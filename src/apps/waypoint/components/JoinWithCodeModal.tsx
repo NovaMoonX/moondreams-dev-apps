@@ -2,6 +2,8 @@ import { useState } from 'react';
 
 import { Input, Modal } from '@moondreamsdev/dreamer-ui/components';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
+
 interface JoinWithCodeModalProps {
   isOpen: boolean;
   onSubmit: (inviteCode: string) => void;
@@ -9,6 +11,7 @@ interface JoinWithCodeModalProps {
 }
 
 function JoinWithCodeModal({ isOpen, onSubmit, onClose }: JoinWithCodeModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const [code, setCode] = useState('');
   const trimmedCode = code.trim().toUpperCase();
   const isValid = trimmedCode.length > 0;
@@ -24,8 +27,9 @@ function JoinWithCodeModal({ isOpen, onSubmit, onClose }: JoinWithCodeModalProps
 
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={onDialogClose}
       title='Join a trip'
       actions={[
         { label: 'Cancel', variant: 'secondary', onClick: onClose },

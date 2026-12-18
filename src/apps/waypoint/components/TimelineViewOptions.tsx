@@ -4,6 +4,7 @@ import { Button, Popover } from '@moondreamsdev/dreamer-ui/components';
 import { SlidersHorizontal } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import AppToggle from '@/components/AppToggle';
 import IconBadge from '@/components/IconBadge';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -29,6 +30,7 @@ interface TimelineViewOptionsProps {
 function TimelineViewOptions({ groups }: TimelineViewOptionsProps) {
   const [isOpen, setIsOpen] = useState(false);
   const isSmallScreen = useMediaQuery().isBelow('sm');
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen && isSmallScreen, () => setIsOpen(false));
   const customizedCount = groups.flatMap((group) => group.options).filter((option) => option.isCustomized).length;
 
   const trigger = (
@@ -68,7 +70,7 @@ function TimelineViewOptions({ groups }: TimelineViewOptionsProps) {
     return (
       <>
         {trigger}
-        <Drawer isOpen={isOpen} onClose={() => setIsOpen(false)} title='View options'>
+        <Drawer id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='View options'>
           {content}
         </Drawer>
       </>

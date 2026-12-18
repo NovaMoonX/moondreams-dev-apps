@@ -6,6 +6,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { CalendarDays } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -205,6 +206,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
   const overlayId = useId();
   const isOpen = useSyncExternalStore(subscribeToOpenIdea, () => openOverlayId === overlayId);
   const setIsOpen = (open: boolean) => setOpenIdea(overlayId, open);
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen && isSmallScreen, () => setIsOpen(false));
   const [isEditing, setIsEditing] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -316,8 +318,9 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
       <>
         {renderTrigger(openProps, (content) => <>{content}</>)}
         <Drawer
+          id={dialogId}
           isOpen={isOpen}
-          onClose={() => setIsOpen(false)}
+          onClose={onDialogClose}
           title={idea.title}
           showCloseButton
           footer={

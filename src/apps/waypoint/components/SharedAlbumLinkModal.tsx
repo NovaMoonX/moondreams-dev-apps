@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { Button, Input, Label, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { ExternalLink } from 'lucide-react';
 
+import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
+
 interface SharedAlbumLinkModalProps {
   isOpen: boolean;
   tripId: string;
@@ -29,10 +31,12 @@ function SharedAlbumLinkModal({
   const [url, setUrl] = useState(currentUrl ?? '');
   const [isChanging, setIsChanging] = useState(currentUrl === null || startChanging);
   const isViewing = currentUrl !== null && !isChanging;
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
+  useBackStep(isOpen && currentUrl !== null && isChanging, () => setIsChanging(false));
 
   if (isViewing) {
     return (
-      <Modal isOpen={isOpen} onClose={onClose} title='Shared album'>
+      <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Shared album'>
         <p className='text-muted-foreground text-sm'>
           Everyone&apos;s trip photos in one place. Add yours from the album.
         </p>
@@ -59,8 +63,9 @@ function SharedAlbumLinkModal({
 
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={onDialogClose}
       title='Shared album link'
       disableCloseOnOverlayClick={isSaving}
     >

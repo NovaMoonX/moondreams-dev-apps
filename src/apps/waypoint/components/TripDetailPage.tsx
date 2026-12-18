@@ -36,6 +36,11 @@ import {
 
 import AppToggle from '@/components/AppToggle';
 import DetailSheet from '@/components/DetailSheet';
+import {
+  isHistoryStep,
+  markHistoryStep,
+  useSheetHistory,
+} from '@/hooks/useBackHistory';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useAppDispatch, type RootState } from '@/store';
@@ -120,6 +125,8 @@ const DAY_SCROLL_OFFSET_PX = 96;
 
 const DAY_MS = 86_400_000;
 
+const SUBVIEW_STEP = 'waypointSubviewStep';
+
 function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageProps) {
   const now = useNow();
   const dispatch = useAppDispatch();
@@ -179,6 +186,18 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
     }
     setSearchParams(nextSearchParams, { replace: true });
   };
+  const isSubviewOpen = subviewTitle !== undefined;
+  useEffect(() => {
+    if (isSubviewOpen) markHistoryStep(SUBVIEW_STEP);
+  }, [isSubviewOpen]);
+  // Its own back control steps off the subview's entry, and the back step lands here again to close it.
+  const closeSubview = () => {
+    if (isHistoryStep(SUBVIEW_STEP)) {
+      window.history.back();
+      return;
+    }
+    setSectionTab('');
+  };
   const [dayTab, setDayTab] = useState('all');
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isUsingShortcuts, setIsUsingShortcuts] = useLocalStoragePreference('waypoint:keyboardShortcuts', true);
@@ -208,6 +227,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const [isSubmittingTripEdit, setIsSubmittingTripEdit] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
+  const { dialogId, onDialogClose } = useSheetHistory(isMobileActionsOpen, () => setIsMobileActionsOpen(false));
   const [ideaFormType, setIdeaFormType] = useState<IdeaType | null>(null);
   const [isSubmittingIdea, setIsSubmittingIdea] = useState(false);
 
@@ -682,7 +702,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
     <RelatedFlowProvider trip={trip} currentUserId={currentUserId}>
       <MemberNamesProbe memberIds={memberIds} />
       {subviewTitle !== undefined && (
-        <Subview title={subviewTitle} onClose={() => setSectionTab('')}>
+        <Subview title={subviewTitle} onClose={closeSubview}>
           {renderSubviewSection()}
         </Subview>
       )}
@@ -1026,8 +1046,9 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
         onClose={() => setEditingField(null)}
       />
       <Drawer
+        id={dialogId}
         isOpen={isMobileActionsOpen}
-        onClose={() => setIsMobileActionsOpen(false)}
+        onClose={onDialogClose}
         title='Trip actions'
       >
         <div className='space-y-4'>

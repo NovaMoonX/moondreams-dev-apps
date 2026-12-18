@@ -3,6 +3,8 @@ import { useState, type ReactNode } from 'react';
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
+
 interface StepThroughModalProps<T> {
   isOpen: boolean;
   title: string;
@@ -28,6 +30,8 @@ function StepThroughModal<T>({
   const currentIndex = Math.min(index, Math.max(items.length - 1, 0));
   const current = items[currentIndex];
   const isLast = currentIndex === items.length - 1;
+  const isShown = isOpen && current !== undefined;
+  const { dialogId, onDialogClose } = useSheetHistory(isShown, onClose);
 
   const handleNext = () => {
     onDismissItem(current);
@@ -35,7 +39,7 @@ function StepThroughModal<T>({
   };
 
   return (
-    <Modal isOpen={isOpen && current !== undefined} onClose={onClose} title={title} hideCloseButton>
+    <Modal id={dialogId} isOpen={isShown} onClose={onDialogClose} title={title} hideCloseButton>
       {current && (
         <div className='space-y-4'>
           {items.length > 1 && (

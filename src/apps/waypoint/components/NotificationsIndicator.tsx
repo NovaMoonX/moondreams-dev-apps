@@ -7,6 +7,7 @@ import { AlertCircle, AlertTriangle, BedDouble, Bell, Info } from 'lucide-react'
 import { shallowEqual } from 'react-redux';
 
 import Drawer from '@/components/Drawer';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import IconBadge from '@/components/IconBadge';
 import { useNow } from '@/hooks/useNow';
 import { useUserInfo } from '@/hooks/useUserInfo';
@@ -217,6 +218,9 @@ function NotificationsIndicator({ trip, currentUserId, isSmallScreen, className 
   );
   const actorsById = useUserInfo(actorUids)?.map ?? {};
   const getActorName = (uid: string) => actorsById[uid]?.displayName || 'Someone';
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen && isSmallScreen && totalCount > 0, () =>
+    setIsOpen(false),
+  );
 
   if (totalCount === 0) {
     return null;
@@ -368,7 +372,7 @@ function NotificationsIndicator({ trip, currentUserId, isSmallScreen, className 
     return (
       <>
         {trigger}
-        <Drawer isOpen={isOpen} onClose={() => setIsOpen(false)} title="What's new">
+        <Drawer id={dialogId} isOpen={isOpen} onClose={onDialogClose} title="What's new">
           {content}
         </Drawer>
       </>
