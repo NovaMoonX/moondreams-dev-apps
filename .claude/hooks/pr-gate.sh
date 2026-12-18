@@ -72,18 +72,20 @@ pr_lines=$(git diff --shortstat "$base" HEAD -- . ':(exclude)*.md' ':(exclude)pa
 pr_lines=${pr_lines:-0}
 
 has() { echo "$1" | grep -qE "$2"; }
-code_re='\.(ts|tsx|js|mjs|cjs|css|json|sh|py|html)$'
+code_re='\.(ts|tsx|js|mjs|cjs|css|json|sh|py|html|kt|kts|swift|m|mm|h|gradle|plist|xml)$'
 ui_re='^(src/.*\.(tsx|css)|src/apps/[^/]+/constants\.ts|src/.*copy.*\.ts|index\.html)$'
 risky_re='^(firestore\.rules|storage\.rules|database\.rules\.json|firestore\.indexes\.json|functions/|cloudflare-worker\.js|src/(components|ui|hooks)/|src/index\.css)'
 rules_re='^(firestore\.rules|storage\.rules|database\.rules\.json|firestore\.indexes\.json)'
 
-# Which lane the PR is in: mobile (native/**, the shared mobile components, mobile workflows), web (everything
-# else), or both. A mobile-only PR carries no site version label and is shown on devices, not in a browser.
-mobile_re='^(native/|packages/native-ui/|\.github/workflows/mobile-)'
+# Which lane the PR is in: mobile (native/** and the mobile workflows), web (everything else, packages/native-ui
+# included), or both. A mobile-only PR carries no site version label and is shown on devices, not in a browser.
+# The same test as pr-version-label.yml and the merge deploy, on both names of a moved file, so the two never disagree.
+mobile_re='^(native/|\.github/workflows/mobile-[^/]*\.yml$)'
+lane_files=$(git diff --name-only --no-renames "$base" HEAD)
 mobile_ui_re='^(native/[^/]+/src/.*\.tsx|packages/native-ui/.*\.tsx)$'
 has_mobile=false; has_web=false
-has "$pr_files" "$mobile_re" && has_mobile=true
-[[ -n "$(echo "$pr_files" | grep -vE "$mobile_re" | grep -v '^$' || true)" ]] && has_web=true
+has "$lane_files" "$mobile_re" && has_mobile=true
+[[ -n "$(echo "$lane_files" | grep -vE "$mobile_re" | grep -v '^$' || true)" ]] && has_web=true
 lane="web"
 $has_mobile && lane="mobile"
 $has_mobile && $has_web && lane="web and mobile"
@@ -124,7 +126,7 @@ if has "$delta_files" "$code_re" || has "$delta_files" "$rules_re" || has "$delt
   if has "$delta_files" "$mobile_ui_re"; then
     steps+=("This push changed a mobile screen: take Android screenshots in light and dark with scripts/native/qa-run.sh (before and after), run the Maestro flows it touches, and say which platforms were checked; iOS is the owner's Mac (pr-wrap-up §1b).")
   fi
-  if has "$delta_files" '^native/'; then
+  if has "$delta_files" '^(native/|packages/native-ui/)'; then
     steps+=("In each touched app under native/: npm run typecheck and npm run react:check; if the PR is labelled ota, show that its native surface is unchanged (pr-wrap-up §1b).")
   fi
   if has "$delta_files" "$ui_re"; then

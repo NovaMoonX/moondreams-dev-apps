@@ -31,6 +31,7 @@ while [[ $# -gt 0 ]]; do
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
+[[ "$PLATFORM" == ios || "$PLATFORM" == android ]] || { echo "the platform is ios or android, not $PLATFORM" >&2; exit 2; }
 [[ -z "$THEME" || "$THEME" == light || "$THEME" == dark ]] || { echo "--theme is light or dark" >&2; exit 2; }
 resolve_flow() { case "$1" in /*) echo "$1" ;; *) [[ -f "$1" ]] && echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")" || echo "$FLOWS/$1" ;; esac; }
 
@@ -57,7 +58,7 @@ stop_app() {
 stop_app
 if [[ "$PLATFORM" == android ]]; then
   # Inside the Android emulator 127.0.0.1 is the phone itself: forward Metro and the emulators to the computer.
-  for port in 8081 9000 9099 8080 9199; do adb -s "$DEVICE" reverse "tcp:$port" "tcp:$port" >/dev/null; done
+  for port in 8081 9000 9099 8080 9199 5001; do adb -s "$DEVICE" reverse "tcp:$port" "tcp:$port" >/dev/null; done
 fi
 if (cd "$APP_DIR" && node -e "process.exit(require('./package.json').scripts?.seed ? 0 : 1)"); then
   (cd "$APP_DIR" && npm run -s seed >/dev/null) || { echo "seed failed (are the emulators running?)" >&2; exit 1; }
@@ -86,6 +87,7 @@ fi
 [[ -n "$FLOW" ]] && { maestro_run "$(resolve_flow "$FLOW")"; sleep 2; }
 
 SHOT="$OUT/$PLATFORM/$NAME${THEME:+-$THEME}.png"
-if [[ "$PLATFORM" == ios ]]; then xcrun simctl io "$DEVICE" screenshot "$SHOT" >/dev/null 2>&1
-else adb -s "$DEVICE" exec-out screencap -p > "$SHOT"; fi
+if [[ "$PLATFORM" == ios ]]; then xcrun simctl io "$DEVICE" screenshot "$SHOT" >/dev/null || { echo "screenshot failed" >&2; exit 1; }
+else adb -s "$DEVICE" exec-out screencap -p > "$SHOT" || { echo "screenshot failed" >&2; exit 1; }; fi
+[[ -s "$SHOT" ]] || { echo "screenshot failed: $SHOT is empty" >&2; exit 1; }
 echo "$SHOT"

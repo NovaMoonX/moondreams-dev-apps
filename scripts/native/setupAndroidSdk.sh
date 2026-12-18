@@ -10,6 +10,12 @@
 # local.properties. Prints what to run next at the end.
 set -euo pipefail
 
+if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
+  echo "This sets up a Linux x86_64 cloud session. On a Mac, use Android Studio's SDK and emulator instead." >&2
+  exit 1
+fi
+command -v java >/dev/null || { echo "Needs JDK 17 or newer (found: none). On Ubuntu: sudo apt-get install -y openjdk-17-jdk-headless" >&2; exit 1; }
+
 ROOT="$(git rev-parse --show-toplevel)"
 APP="${1:-$(basename "$(dirname "$(ls "$ROOT"/native/*/package.json | head -1)")")}"
 APP_DIR="$ROOT/native/$APP"
@@ -29,7 +35,7 @@ SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
 AVD="${AVD_NAME:-moondreams-api$IMAGE_API}"
 
-java_major="$(java -version 2>&1 | sed -nE 's/.*version "([0-9]+).*/\1/p' | head -1)"
+java_major="$(java -version 2>&1 | sed -nE 's/.*version "([0-9]+).*/\1/p' | head -1 || true)"
 if [[ -z "$java_major" || "$java_major" -lt 17 ]]; then
   echo "Needs JDK 17 or newer (found: ${java_major:-none}). On Ubuntu: sudo apt-get install -y openjdk-17-jdk-headless" >&2
   exit 1
@@ -49,7 +55,10 @@ if [[ ! -x "$SDKMANAGER" ]]; then
 fi
 
 echo "Installing platform $COMPILE_SDK, build tools $BUILD_TOOLS, NDK $NDK and the API $IMAGE_API emulator image…"
+# `yes` ends with SIGPIPE once sdkmanager stops reading, which pipefail would count as a failure.
+set +o pipefail
 yes | "$SDKMANAGER" --licenses >/dev/null
+set -o pipefail
 "$SDKMANAGER" --install \
   "platform-tools" "emulator" \
   "platforms;android-$COMPILE_SDK" "build-tools;$BUILD_TOOLS" "ndk;$NDK" \
