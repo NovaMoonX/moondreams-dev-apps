@@ -8,7 +8,7 @@ jobs:
   version-label:
     runs-on: ubuntu-latest
     steps:
-      # Runs on every PR and passes on its own for one that only changes a mobile app (native/** or a mobile workflow),
+      # Runs on every PR and passes on its own for one that only changes a mobile app (native/**, packages/native-ui/** or a mobile workflow),
       # since that PR never bumps the site version. Kept as a step, not a path filter, so the check always reports.
       - name: Require exactly one of patch or minor
         env:
@@ -19,7 +19,7 @@ jobs:
         run: |
           # Old and new names both count, so moving a site file into native/ still needs a label. --paginate fails the step on a failed page.
           files=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')
-          site=$(grep -v -e '^native/' -e '^\.github/workflows/mobile-[^/]*\.yml$' <<< "$files" | grep -c . || true)
+          site=$(grep -v -e '^native/' -e '^packages/native-ui/' -e '^\.github/workflows/mobile-[^/]*\.yml$' <<< "$files" | grep -c . || true)
           if [ -n "$files" ] && [ "$site" -eq 0 ]; then
             echo "Only mobile files changed, so this PR needs no site version label."
             exit 0
