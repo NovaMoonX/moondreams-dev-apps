@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button, Form } from '@moondreamsdev/dreamer-ui/components';
 
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import {
   fromLocalDateAndTimeInputValues,
   toDateInputValue,
@@ -35,6 +36,7 @@ interface EditViewingFormProps {
   now: number;
   isSaving: boolean;
   onCancel: () => void;
+  onDirtyChange?: (isDirty: boolean) => void;
   /** `rating` is only passed for a seen viewing. */
   onSave: (changes: {
     showtimeAt: number;
@@ -49,12 +51,14 @@ function EditViewingForm({
   now,
   isSaving,
   onCancel,
+  onDirtyChange,
   onSave,
 }: EditViewingFormProps) {
-  const [values, setValues] = useState<ShowtimeValues>({
+  const [openedValues] = useState<ShowtimeValues>(() => ({
     date: toLocalDateInputValue(viewing.showtimeAt),
     time: toLocalTimeInputValue(viewing.showtimeAt),
-  });
+  }));
+  const [values, setValues] = useState<ShowtimeValues>(openedValues);
   const [rating, setRating] = useState<number | null>(viewing.rating ?? null);
   const [theatre, setTheatre] = useState<TheatreSnapshot | null>(
     viewing.theatre ?? null,
@@ -74,6 +78,22 @@ function EditViewingForm({
       theatre?.theatreId !== viewing.theatre?.theatreId ||
       (isSeen && rating !== (viewing.rating ?? null)));
   const canSave = hasChanged && !isTooEarlyForSeen && !isBeforeStart;
+  const isDirty =
+    values.date !== openedValues.date ||
+    values.time !== openedValues.time ||
+    theatre?.theatreId !== viewing.theatre?.theatreId ||
+    (isSeen && rating !== (viewing.rating ?? null));
+  const requestCancel = useDiscardGuard({
+    isDirty,
+    onClose: onCancel,
+    isBusy: isSaving,
+    title: 'Discard your changes?',
+  });
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
 
   return (
     <div className='space-y-3'>
@@ -114,7 +134,7 @@ function EditViewingForm({
               type='button'
               variant='secondary'
               disabled={isSaving}
-              onClick={onCancel}
+              onClick={requestCancel}
             >
               Cancel
             </Button>

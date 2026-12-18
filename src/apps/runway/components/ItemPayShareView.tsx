@@ -13,6 +13,7 @@ import ClearOfFooter from '@/components/ClearOfFooter';
 import InlineNotice from '@/components/InlineNotice';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppSelector, type RootState } from '@/store';
@@ -185,6 +186,8 @@ interface ItemPayShareViewProps {
   dayKey: string;
   onBack: () => void;
   onClose: () => void;
+  /** Hears whether the amount differs from the one it opened with, so the sheet's own close asks first. */
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 const getAskOf = (view: DraftView | null, itemId: string) =>
@@ -199,6 +202,7 @@ function ItemPayShareView({
   dayKey,
   onBack,
   onClose,
+  onDirtyChange,
 }: ItemPayShareViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -289,9 +293,10 @@ function ItemPayShareView({
       (line) => line.itemId === itemId && !line.cost,
     ).length > 1;
 
-  const [amount, setAmount] = useState(() =>
+  const [openingAmount] = useState(() =>
     isHidden ? '' : centsToInputValue(currentCents),
   );
+  const [amount, setAmount] = useState(openingAmount);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
@@ -299,6 +304,18 @@ function ItemPayShareView({
     pending: Pending;
     isPartial: boolean;
   } | null>(null);
+  const isDirty = saved === null && amount !== openingAmount;
+  const requestBack = useDiscardGuard({
+    isDirty,
+    isBusy: isSaving,
+    onClose: onBack,
+  });
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
+
   const pendingRef = useRef<Pending | null>(null);
   const isBusyRef = useRef(false);
   const isFinishingRef = useRef(false);
@@ -693,7 +710,7 @@ function ItemPayShareView({
 
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <ActionTitle>{PAY_SHARE_WORDS.itemTitle(name)}</ActionTitle>
       <ClearOfFooter onBlurCapture={snapToCap}>
         <AmountHero
@@ -734,7 +751,7 @@ function ItemPayShareView({
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import {
   Button,
@@ -159,6 +159,8 @@ interface NoteFormProps {
   initialStepIndex?: number | null;
   onCancel: () => void;
   onDone: () => void;
+  /** Hears whether the form holds anything changed since it opened, for the container's way out. */
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 /** A tip, a planned change or a note about the whole recipe, one step or a time it was cooked. Editing saves the words, a change's reason, the step and the cook: an entry's kind and date stay as they were. */
@@ -172,6 +174,7 @@ function NoteForm({
   initialStepIndex = null,
   onCancel,
   onDone,
+  onDirtyChange,
 }: NoteFormProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
@@ -282,6 +285,16 @@ function NoteForm({
       data.cook !== startData.cook
     : data.text.trim() !== '';
   useUnsavedWork(() => isDirty);
+  const hasChanges =
+    data.kind !== startData.kind ||
+    data.text.trim() !== startData.text.trim() ||
+    data.reason.trim() !== startData.reason.trim() ||
+    data.step !== startData.step ||
+    data.cook !== startData.cook;
+  useEffect(() => {
+    onDirtyChange?.(hasChanges && !isSubmitting);
+  }, [hasChanges, isSubmitting, onDirtyChange]);
+
   useKeepFormDraft({
     isRestored: draft.restored !== null,
     key: draftKey,

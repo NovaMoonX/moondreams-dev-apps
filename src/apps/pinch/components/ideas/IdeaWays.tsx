@@ -48,6 +48,17 @@ interface WayProps {
   onClose: () => void;
   /** Called with the saved idea's title. */
   onSaved: (title: string) => void;
+  /** Hears whether the way holds something the person typed or added since it opened. */
+  onDirtyChange?: (isDirty: boolean) => void;
+}
+
+function useReportDirty(
+  isDirty: boolean,
+  onDirtyChange: ((isDirty: boolean) => void) | undefined,
+) {
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
 }
 
 const getShownTitle = (draft: IdeaDraft) =>
@@ -193,6 +204,7 @@ export function IdeaLinkWay({
   uid,
   onClose,
   onSaved,
+  onDirtyChange,
   onOpenExisting,
   initialUrl = '',
 }: LinkWayProps) {
@@ -233,6 +245,12 @@ export function IdeaLinkWay({
   const needsTitle = hasFailed || (preview !== null && pageTitle === '');
   const isInvalid =
     data.url.trim() !== '' && link === null && settledText === data.url;
+  useReportDirty(
+    data.url.trim() !== initialUrl.trim() ||
+      data.note.trim() !== '' ||
+      typed !== null,
+    onDirtyChange,
+  );
 
   const fields = [
     custom({
@@ -418,7 +436,12 @@ export function IdeaLinkWay({
   );
 }
 
-export function IdeaPhotoWay({ uid, onClose, onSaved }: WayProps) {
+export function IdeaPhotoWay({
+  uid,
+  onClose,
+  onSaved,
+  onDirtyChange,
+}: WayProps) {
   const { submit, isSubmitting, error, clearError } = useCreateIdea(
     uid,
     onSaved,
@@ -429,6 +452,11 @@ export function IdeaPhotoWay({ uid, onClose, onSaved }: WayProps) {
   const title = data.title.trim();
   const canSave =
     upload.photos.length > 0 && !upload.isPreparing && title !== '';
+  useReportDirty(
+    !isSubmitting &&
+      (upload.photos.length > 0 || title !== '' || data.note.trim() !== ''),
+    onDirtyChange,
+  );
 
   const fields = [
     custom({
@@ -525,6 +553,7 @@ export function IdeaTextWay({
   uid,
   onClose,
   onSaved,
+  onDirtyChange,
   initialTitle = '',
   initialNote = '',
 }: TextWayProps) {
@@ -549,6 +578,10 @@ export function IdeaTextWay({
 
   const title = data.title.trim();
   const canSave = title !== '';
+  useReportDirty(
+    title !== initialTitle.trim() || data.note.trim() !== initialNote.trim(),
+    onDirtyChange,
+  );
 
   const fields = [
     custom({

@@ -15,6 +15,7 @@ import { COMPACT_INPUT_CLASS } from '@/components/forms/Field';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import ShowMoreButton from '@/components/ShowMoreButton';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useGrowingTextarea } from '@/hooks/useGrowingTextarea';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -121,6 +122,11 @@ function ShoppingItemSheet({
   const isValid = amount !== null && isValidAmount(amount);
   const isChanged = amount !== shown.amount || unit !== shown.unit;
   const canSave = isChanged ? isValid : isNoteChanged;
+  const requestClose = useDiscardGuard({
+    isDirty: isChanged || isNoteChanged,
+    isBusy: isSubmitting,
+    onClose,
+  });
   const newUnitId = getShoppingItemId(item.ingredientId, unit);
   const inNewUnit = rowIds.includes(newUnitId)
     ? undefined
@@ -232,7 +238,7 @@ function ShoppingItemSheet({
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title={name}>
+    <FormSheet isOpen onClose={requestClose} title={name}>
       <div className='mb-4 space-y-1'>
         <Label
           htmlFor='pinch-shopping-note'
@@ -313,7 +319,8 @@ function ShoppingItemSheet({
               <Button
                 type='button'
                 variant='secondary'
-                onClick={onClose}
+                onClick={requestClose}
+
                 disabled={isSubmitting}
               >
                 Cancel

@@ -12,6 +12,7 @@ import FormSheet from '@/components/FormSheet';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
@@ -186,6 +187,11 @@ function CardSheet({
     'menu' | 'history' | 'purchase' | 'archive' | 'moves'
   >(startView);
   const [heldChoice, setHeldChoice] = useState<HeldChoice | null>(null);
+  const [isMoveDirty, setIsMoveDirty] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty: view === 'moves' && isMoveDirty,
+    onClose,
+  });
   const fee = card.annualFee ?? null;
   const isFeeOpen = useAppSelector((state) =>
     fee === null ? false : isFeeBillLive(state, fee.billId),
@@ -342,7 +348,7 @@ function CardSheet({
     <FormSheet
       isOpen
       isDrawerWhenShort
-      onClose={onClose}
+      onClose={requestClose}
       title={name}
       actions={<ValuesEyeButton />}
     >
@@ -362,6 +368,7 @@ function CardSheet({
               : null
           }
           onBack={startView === 'moves' ? onClose : () => setView('menu')}
+          onDirtyChange={setIsMoveDirty}
         />
       ) : view === 'archive' ? (
         <div className='space-y-4'>

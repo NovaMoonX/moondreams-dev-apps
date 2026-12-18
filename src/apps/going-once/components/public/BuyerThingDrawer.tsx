@@ -7,6 +7,7 @@ import CopyTextButton from '@/components/CopyTextButton';
 import DetailSheet from '@/components/DetailSheet';
 import PhotoStrip from '@/components/PhotoStrip';
 import InlineNotice from '@/components/InlineNotice';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { formatDayRuns } from '@/utils/dayRunUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import { getWebLinkHost } from '@/utils/urlUtils';
@@ -47,6 +48,12 @@ function BuyerThingDrawer({
   onClose,
 }: BuyerThingDrawerProps) {
   const [isAsking, setIsAsking] = useState(false);
+  const [isInterestDirty, setIsInterestDirty] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty: isAsking && isInterestDirty,
+    onClose,
+    title: 'Discard your message?',
+  });
   const [footerNode, setFooterNode] = useState<HTMLElement | null>(null);
   const [refusal, setRefusal] = useState<'not_found' | 'not_available' | null>(
     null,
@@ -66,7 +73,7 @@ function BuyerThingDrawer({
   return (
     <DetailSheet
       isOpen
-      onClose={onClose}
+      onClose={requestClose}
       title={thing.title}
       viewKey={isAsking ? 'interest' : 'thing'}
       footer={
@@ -123,6 +130,7 @@ function BuyerThingDrawer({
           onBack={() => setIsAsking(false)}
           onDone={onClose}
           onRefused={setRefusal}
+          onDirtyChange={setIsInterestDirty}
         />
       )}
       <div className={isAsking ? 'hidden' : 'space-y-4'}>

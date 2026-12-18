@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { shallowEqual } from 'react-redux';
 
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { createDateInputField, fromDateInputValue, toDateInputValue } from '@/utils';
 
@@ -94,10 +95,23 @@ function ExpenseFormModal({
   onClose,
 }: ExpenseFormModalProps) {
   const { confirm } = useActionModal();
-  const { dialogId, onDialogClose } = useSheetHistory(
-    isOpen && onClose !== undefined,
-    onClose ?? (() => undefined),
+  const [isFormChanged, setIsFormChanged] = useState(false);
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    setIsFormChanged(false);
+  }
+  const [useDifferentCategories, setUseDifferentCategories] = useState(() =>
+    getInitialUseDifferentCategories(initialExpense),
   );
+  const requestClose = useDiscardGuard({
+    isDirty:
+      isOpen &&
+      (isFormChanged || useDifferentCategories !== getInitialUseDifferentCategories(initialExpense)),
+    isBusy: isSubmitting,
+    onClose: onClose ?? (() => undefined),
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen && onClose !== undefined, requestClose);
   const visits = useAppSelector(selectVisitsByHousehold(householdId), shallowEqual);
   const formId = initialExpense?.id ?? 'new-nine-lives-expense';
   const isEditing = Boolean(initialExpense?.id);
@@ -117,9 +131,6 @@ function ExpenseFormModal({
   const [labelOpen, setLabelOpen] = useState(Boolean(initialExpense?.label));
   const [notesOpen, setNotesOpen] = useState(Boolean(initialExpense?.notes));
   const [mode, setMode] = useState<ExpenseMode>(() => getInitialMode(initialExpense));
-  const [useDifferentCategories, setUseDifferentCategories] = useState(() =>
-    getInitialUseDifferentCategories(initialExpense),
-  );
   const [isValid, setIsValid] = useState(
     Boolean(initialExpense?.catIds?.length && initialExpense?.items?.length && initialExpense?.incurredAt),
   );
@@ -456,6 +467,8 @@ function ExpenseFormModal({
         onDataChange={(data) => {
           const values = data as ExpenseFormValues;
           const nextMode = values.mode === 'itemized' ? 'itemized' : 'simple';
+          setIsFormChanged(JSON.stringify(values) !== JSON.stringify(initialData));
+
 
           if (nextMode !== mode) {
             setMode(nextMode);

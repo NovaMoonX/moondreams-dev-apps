@@ -4,6 +4,7 @@ import { Button, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Pencil } from 'lucide-react';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { getErrorMessage } from '@/utils/errorUtils';
 
 interface NotesFieldProps {
@@ -14,17 +15,37 @@ interface NotesFieldProps {
   placeholder: string;
   /** Lets a card tuck away what hangs over its corner while the editor is open. */
   onEditingChange?: (isEditing: boolean) => void;
+  /** The editor holds a note that differs from the saved one. */
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
-export function NotesField({ notes, canEdit, onSave, variant, placeholder, onEditingChange }: NotesFieldProps) {
+export function NotesField({
+  notes,
+  canEdit,
+  onSave,
+  variant,
+  placeholder,
+  onEditingChange,
+  onDirtyChange,
+}: NotesFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const changeDraft = (next: string | null) => {
     setDraft(next);
     onEditingChange?.(next !== null);
+    onDirtyChange?.(next !== null && next.trim() !== (notes ?? ''));
   };
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isEditing = draft !== null;
+  const cancelEditing = useDiscardGuard({
+    isDirty: draft !== null && draft.trim() !== (notes ?? ''),
+    onClose: () => {
+      changeDraft(null);
+      setError(null);
+    },
+    isBusy: isSaving,
+    title: 'Discard this note?',
+  });
   const isLarge = variant === 'link';
 
   const handleSave = async () => {
@@ -48,7 +69,10 @@ export function NotesField({ notes, canEdit, onSave, variant, placeholder, onEdi
   }
 
   return (
-    <div className='space-y-2' onClick={(clickEvent) => clickEvent.stopPropagation()}>
+    <div
+      className='space-y-2'
+      onClick={(clickEvent) => clickEvent.stopPropagation()}
+    >
       {isEditing ? (
         <>
           <Textarea
@@ -60,16 +84,18 @@ export function NotesField({ notes, canEdit, onSave, variant, placeholder, onEdi
             placeholder={placeholder}
             onChange={(changeEvent) => changeDraft(changeEvent.target.value)}
           />
-          <div className={join('gap-2', isLarge ? 'grid grid-cols-2' : 'flex justify-end')}>
+          <div
+            className={join(
+              'gap-2',
+              isLarge ? 'grid grid-cols-2' : 'flex justify-end',
+            )}
+          >
             <Button
               type='button'
               size={isLarge ? 'md' : 'sm'}
               variant='secondary'
               disabled={isSaving}
-              onClick={() => {
-                changeDraft(null);
-                setError(null);
-              }}
+              onClick={cancelEditing}
             >
               Cancel
             </Button>
@@ -99,7 +125,10 @@ export function NotesField({ notes, canEdit, onSave, variant, placeholder, onEdi
               className='border-border h-10 w-full justify-start gap-3 rounded-xl border px-3 text-sm font-normal'
               onClick={() => changeDraft(notes ?? '')}
             >
-              <Pencil className='text-muted-foreground h-4 w-4' aria-hidden='true' />
+              <Pencil
+                className='text-muted-foreground h-4 w-4'
+                aria-hidden='true'
+              />
               {notes ? 'Edit note' : 'Add a note'}
             </Button>
           )}

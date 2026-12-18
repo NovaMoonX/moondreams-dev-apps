@@ -4,6 +4,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
@@ -45,6 +46,12 @@ function AddToCollectionSheet({
   const [note, setNote] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
   const isNothingPicked = choice.ids.length === 0;
+  const requestClose = useDiscardGuard({
+    isDirty:
+      JSON.stringify(choice) !== JSON.stringify(EMPTY_COLLECTIONS_CHOICE),
+    isBusy: isSaving,
+    onClose,
+  });
 
   const handleAdd = async () => {
     setNote(null);
@@ -65,7 +72,7 @@ function AddToCollectionSheet({
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title={COLLECTIONS_TITLE}>
+    <FormSheet isOpen onClose={requestClose} title={COLLECTIONS_TITLE}>
       <div className='grid gap-4'>
         <p className='text-muted-foreground text-sm'>
           {`${recipeIds.length === 1 ? '1 recipe' : `${recipeIds.length} recipes`} selected. Pick the ${COLLECTION_NOUN_PLURAL} they go into, or name a new one.`}
@@ -91,7 +98,7 @@ function AddToCollectionSheet({
         <ModalFooterActions
           note={isNothingPicked ? `Pick a ${COLLECTION_NOUN} first.` : null}
           cancelAction={
-            <Button type='button' variant='secondary' onClick={onClose}>
+            <Button type='button' variant='secondary' onClick={requestClose}>
               Cancel
             </Button>
           }

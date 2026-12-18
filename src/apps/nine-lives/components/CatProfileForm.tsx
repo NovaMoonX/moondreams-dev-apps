@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Button, Form, FormFactories, Input, Label, Tabs, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
@@ -27,6 +27,7 @@ interface CatProfileFormProps {
   isSubmitting?: boolean;
   onSubmit: (nextCat: Cat) => Promise<void> | void;
   onDelete?: () => Promise<void> | void;
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 interface InsuranceProviderValue {
@@ -614,8 +615,14 @@ function buildPreparedCat(data: CatProfileFormData, householdId: string | undefi
   return result;
 }
 
-function CatProfileForm({ cat, householdId, isSubmitting = false, onSubmit, onDelete }: CatProfileFormProps) {
+function CatProfileForm({ cat, householdId, isSubmitting = false, onSubmit, onDelete, onDirtyChange }: CatProfileFormProps) {
   const initialData = useMemo(() => buildInitialData(cat), [cat]);
+  const [openedWith] = useState(() => JSON.stringify(initialData));
+  const [isDirty, setIsDirty] = useState(false);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
   const formId = cat?.id ?? `${householdId ?? 'new-household'}-cat-profile`;
   const [isValid, setIsValid] = useState(
     Boolean(initialData.name.trim() && initialData.dobGroup.dateOfBirth),
@@ -807,7 +814,9 @@ function CatProfileForm({ cat, householdId, isSubmitting = false, onSubmit, onDe
       onDataChange={(data) => {
         const values = data as CatProfileFormData;
         setIsValid(Boolean(values.name.trim() && values.dobGroup.dateOfBirth));
+        setIsDirty(JSON.stringify(values) !== openedWith);
       }}
+
       onSubmit={(data) => {
         void handleSubmit(data as CatProfileFormData);
       }}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
@@ -20,6 +20,7 @@ import FormSheet from '@/components/FormSheet';
 import GroupRow from '@/components/GroupRow';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import Stepper from '@/components/Stepper';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -75,6 +76,18 @@ type SheetView =
   | { kind: 'count' }
   | { kind: 'history' }
   | { kind: 'boxes' };
+
+function useViewGuard(
+  isDirty: boolean,
+  isSaving: boolean,
+  onBack: () => void,
+  onDirtyChange: (isDirty: boolean) => void,
+) {
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
+  return useDiscardGuard({ isDirty, isBusy: isSaving, onClose: onBack });
+}
 
 interface ErrorLineProps {
   error: string | null;
@@ -155,6 +168,7 @@ interface MoveViewProps {
   isOneOfBatch: boolean;
   onBack: () => void;
   onDone: () => void;
+  onDirtyChange: (isDirty: boolean) => void;
 }
 
 function MoveView({
@@ -164,6 +178,7 @@ function MoveView({
   isOneOfBatch,
   onBack,
   onDone,
+  onDirtyChange,
 }: MoveViewProps) {
   const { move: moveContainer } = useContainerActions(uid);
   const recipe = useAppSelector(selectRecipesById).get(
@@ -186,6 +201,12 @@ function MoveView({
   const eatByText = typedEatBy ?? toDateInputValue(preset.eatBy);
   const eatBy = fromDateInputValue(eatByText) ?? null;
   const isValid = eatBy !== null && isValidEatBy(eatBy);
+  const requestBack = useViewGuard(
+    typedEatBy !== null && typedEatBy !== toDateInputValue(preset.eatBy),
+    isSaving,
+    onBack,
+    onDirtyChange,
+  );
   const label = to === 'FREEZER' ? 'Put in the freezer' : 'Thaw in the fridge';
   const placeWord = to === 'FREEZER' ? 'freezer' : 'fridge';
 
@@ -208,7 +229,7 @@ function MoveView({
 
   return (
     <div className='grid gap-4'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <div className='space-y-1'>
         <p className='font-medium'>{label}</p>
         <p className='text-muted-foreground text-sm'>
@@ -231,7 +252,7 @@ function MoveView({
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel
@@ -256,12 +277,24 @@ interface EatByViewProps {
   eatBy: number;
   onSave: (eatBy: number) => Promise<unknown>;
   onBack: () => void;
+  onDirtyChange: (isDirty: boolean) => void;
 }
 
-function EatByView({ eatBy: current, onSave, onBack }: EatByViewProps) {
+function EatByView({
+  eatBy: current,
+  onSave,
+  onBack,
+  onDirtyChange,
+}: EatByViewProps) {
   const [typedEatBy, setTypedEatBy] = useState(toDateInputValue(current));
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestBack = useViewGuard(
+    typedEatBy !== toDateInputValue(current),
+    isSaving,
+    onBack,
+    onDirtyChange,
+  );
 
   const eatBy = fromDateInputValue(typedEatBy) ?? null;
   const canSave = eatBy !== null && isValidEatBy(eatBy) && eatBy !== current;
@@ -282,7 +315,7 @@ function EatByView({ eatBy: current, onSave, onBack }: EatByViewProps) {
 
   return (
     <div className='grid gap-4'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <p className='font-medium'>Change the eat-by date</p>
       <EatByField
         value={typedEatBy}
@@ -295,7 +328,7 @@ function EatByView({ eatBy: current, onSave, onBack }: EatByViewProps) {
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel
@@ -321,13 +354,26 @@ interface CountViewProps {
   container: Container;
   onBack: () => void;
   onDone: () => void;
+  onDirtyChange: (isDirty: boolean) => void;
 }
 
-function CountView({ uid, container, onBack, onDone }: CountViewProps) {
+function CountView({
+  uid,
+  container,
+  onBack,
+  onDone,
+  onDirtyChange,
+}: CountViewProps) {
   const { eat, correctCount } = useContainerActions(uid);
   const [count, setCount] = useState(container.servings);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestBack = useViewGuard(
+    count !== container.servings,
+    isSaving,
+    onBack,
+    onDirtyChange,
+  );
   const { change, line, action } = getCountChangeCopy(
     container.servings,
     count,
@@ -363,7 +409,7 @@ function CountView({ uid, container, onBack, onDone }: CountViewProps) {
 
   return (
     <div className='grid gap-4'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <p className='font-medium'>How many are left?</p>
       <Stepper
         value={count}
@@ -382,7 +428,7 @@ function CountView({ uid, container, onBack, onDone }: CountViewProps) {
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel
@@ -408,12 +454,25 @@ interface BoxCountViewProps {
   onEat: (eaten: Container[], left: number) => Promise<unknown>;
   onBack: () => void;
   onDone: () => void;
+  onDirtyChange: (isDirty: boolean) => void;
 }
 
-function BoxCountView({ boxes, onEat, onBack, onDone }: BoxCountViewProps) {
+function BoxCountView({
+  boxes,
+  onEat,
+  onBack,
+  onDone,
+  onDirtyChange,
+}: BoxCountViewProps) {
   const [count, setCount] = useState(boxes.length);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestBack = useViewGuard(
+    count !== boxes.length,
+    isSaving,
+    onBack,
+    onDirtyChange,
+  );
   const { eaten, line, action } = getBoxCountCopy(boxes.length, count);
 
   const handleSave = async () => {
@@ -434,7 +493,7 @@ function BoxCountView({ boxes, onEat, onBack, onDone }: BoxCountViewProps) {
 
   return (
     <div className='grid gap-4'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <p className='font-medium'>How many boxes are left?</p>
       <Stepper
         value={count}
@@ -453,7 +512,7 @@ function BoxCountView({ boxes, onEat, onBack, onDone }: BoxCountViewProps) {
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel
@@ -583,6 +642,15 @@ function ContainerSheet({
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isViewDirty, setIsViewDirty] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty:
+      (view.kind === 'move' ||
+        view.kind === 'eatBy' ||
+        view.kind === 'count') &&
+      isViewDirty,
+    onClose,
+  });
 
   const live = containerIds.flatMap((id) => {
     const box = containersById.get(id);
@@ -599,7 +667,10 @@ function ContainerSheet({
   const picked = pickedId === null ? undefined : containersById.get(pickedId);
   const isBatch = picked === undefined && boxes.length > 1;
   const container = picked ?? boxes[0] ?? finished;
-  const backToDetails = () => setView({ kind: 'details' });
+  const backToDetails = () => {
+    setIsViewDirty(false);
+    setView({ kind: 'details' });
+  };
   const pick = (id: string | null) => {
     setPickedId(id);
     setView({ kind: 'details' });
@@ -680,6 +751,7 @@ function ContainerSheet({
           isOneOfBatch={isBatch}
           onBack={backToDetails}
           onDone={onClose}
+          onDirtyChange={setIsViewDirty}
         />
       );
     }
@@ -693,6 +765,7 @@ function ContainerSheet({
               : changeEatBy(container, eatBy)
           }
           onBack={backToDetails}
+          onDirtyChange={setIsViewDirty}
         />
       );
     }
@@ -711,6 +784,7 @@ function ContainerSheet({
           }
           onBack={backToDetails}
           onDone={onClose}
+          onDirtyChange={setIsViewDirty}
         />
       );
     }
@@ -721,6 +795,7 @@ function ContainerSheet({
           container={container}
           onBack={backToDetails}
           onDone={onClose}
+          onDirtyChange={setIsViewDirty}
         />
       );
     }
@@ -988,7 +1063,8 @@ function ContainerSheet({
   return (
     <FormSheet
       isOpen
-      onClose={onClose}
+      onClose={requestClose}
+
       title={
         container
           ? getContainerTitle(container, recipesById, mealsById)

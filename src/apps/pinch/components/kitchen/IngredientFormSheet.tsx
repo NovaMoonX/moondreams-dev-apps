@@ -20,6 +20,7 @@ import MacroStats from '@/components/MacroStats';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import Pill from '@/components/Pill';
 import { PillRow } from '@/components/PillGroup';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import UnitSelect from '@apps/pinch/components/shared/UnitSelect';
 import {
@@ -448,8 +449,14 @@ function IngredientFormSheet({
     [ingredient, record],
   );
   const [formData, setFormData] = useState<FormData>(initialData);
+  const [openedWith] = useState(() => JSON.stringify(initialData));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestClose = useDiscardGuard({
+    isDirty: JSON.stringify(formData) !== openedWith,
+    isBusy: isSubmitting,
+    onClose,
+  });
 
   const gramsPerMl = ingredient?.gramsPerMl ?? null;
   const gramsEach = ingredient?.gramsEach ?? null;
@@ -657,7 +664,7 @@ function IngredientFormSheet({
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title='Ingredient'>
+    <FormSheet isOpen onClose={requestClose} title='Ingredient'>
       {isCatalog && (
         <div className='mb-4 flex items-center gap-3'>
           <div className='min-w-0'>
@@ -693,7 +700,8 @@ function IngredientFormSheet({
               <Button
                 type='button'
                 variant='secondary'
-                onClick={onClose}
+                onClick={requestClose}
+
                 disabled={isSubmitting}
               >
                 Cancel

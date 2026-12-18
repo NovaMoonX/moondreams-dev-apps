@@ -9,6 +9,7 @@ import {
 import { ExternalLink } from 'lucide-react';
 
 import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 interface SharedAlbumLinkModalProps {
   isOpen: boolean;
@@ -38,7 +39,12 @@ function SharedAlbumLinkModal({
     currentUrl === null || startChanging,
   );
   const isViewing = currentUrl !== null && !isChanging;
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
+  const requestClose = useDiscardGuard({
+    isDirty: url !== (currentUrl ?? ''),
+    onClose,
+    isBusy: isSaving,
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   // Opened straight into the edit view by Change, the edit view is the whole dialog: Back and Cancel close it.
   const canStepBack = currentUrl !== null && !startChanging;
   useBackStep(isOpen && canStepBack && isChanging, () => setIsChanging(false));
@@ -76,7 +82,7 @@ function SharedAlbumLinkModal({
             ) : (
               <span />
             )}
-            <Button type='button' variant='tertiary' onClick={onClose}>
+            <Button type='button' variant='tertiary' onClick={requestClose}>
               Close
             </Button>
           </div>

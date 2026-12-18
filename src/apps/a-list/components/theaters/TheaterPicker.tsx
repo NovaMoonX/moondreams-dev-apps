@@ -12,6 +12,8 @@ interface TheaterPickerProps {
   isDisabled?: boolean;
   /** Inside a modal: the results scroll instead of growing the sheet. */
   isCompact?: boolean;
+  /** A theater name is typed but not added yet. */
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 function TheaterPicker({
@@ -20,6 +22,7 @@ function TheaterPicker({
   onAdd,
   isDisabled = false,
   isCompact = false,
+  onDirtyChange,
 }: TheaterPickerProps) {
   const [isTyping, setIsTyping] = useState(false);
 
@@ -37,6 +40,7 @@ function TheaterPicker({
           isDisabled={isDisabled}
           hint='Typed theaters carry just a name, which is all a showing needs.'
           onAdd={onAdd}
+          onDirtyChange={onDirtyChange}
         />
       ) : (
         <CantFindItButton onClick={() => setIsTyping(true)}>

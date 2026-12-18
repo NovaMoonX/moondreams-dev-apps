@@ -643,6 +643,7 @@ function TaskSheet({
           editing={editing}
           onEdit={(id) => go(`step:${id}`)}
           onBack={() => go('main')}
+          onDirtyChange={setIsWordsDirty}
           onOpenProcedure={(procedureId) =>
             afterBackLayersClose(() => void showView('procedure', procedureId))
           }

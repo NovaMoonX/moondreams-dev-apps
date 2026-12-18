@@ -62,6 +62,7 @@ interface HorizonChangeFormProps {
   today: number;
   onBack: () => void;
   onDone: () => void;
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 /** Change an event: its name, emoji, date, how the rest is paid and its priority. Its costs change in their own sheets. */
@@ -71,6 +72,7 @@ function HorizonChangeForm({
   today,
   onBack,
   onDone,
+  onDirtyChange,
 }: HorizonChangeFormProps) {
   const lastDate = addUtcMonths(today, LOOKAHEAD_MONTHS);
   const bills = useAppSelector((state) => selectBills(state, today));
@@ -366,6 +368,7 @@ function HorizonChangeForm({
       reasonChips={CHANGE_REASON_CHIPS.horizon}
       onBack={onBack}
       onDone={onDone}
+      onDirtyChange={onDirtyChange}
     >
       <QuestionFlow flow={questions} />
     </HorizonChangeView>

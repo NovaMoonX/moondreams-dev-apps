@@ -3,6 +3,7 @@ import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { useMemo, useState } from 'react';
 
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 import type { VetClinic } from '@apps/nine-lives/types';
 
@@ -38,10 +39,18 @@ function VetClinicFormModal({
   onDelete,
   onClose,
 }: VetClinicFormModalProps) {
-  const { dialogId, onDialogClose } = useSheetHistory(
-    isOpen && onClose !== undefined,
-    onClose ?? (() => undefined),
-  );
+  const [isDirty, setIsDirty] = useState(false);
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    setIsDirty(false);
+  }
+  const requestClose = useDiscardGuard({
+    isDirty: isOpen && isDirty,
+    isBusy: isSubmitting,
+    onClose: onClose ?? (() => undefined),
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen && onClose !== undefined, requestClose);
   const { confirm } = useActionModal();
   const formId = initialClinic?.id ?? 'new-vet-clinic';
   const isEditing = Boolean(initialClinic?.id);
@@ -155,6 +164,8 @@ function VetClinicFormModal({
         spacing='normal'
         onDataChange={(data) => {
           setIsValid(Boolean((data as VetClinicFormValues).name.trim()));
+          setIsDirty(JSON.stringify(data) !== JSON.stringify(initialData));
+
         }}
         onSubmit={(data) => {
           void handleSubmit(data as VetClinicFormValues);

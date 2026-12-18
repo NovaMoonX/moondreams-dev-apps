@@ -51,6 +51,8 @@ interface CardMoveViewProps {
   minimumCents: Cents | null;
   statementCents: Cents | null;
   onBack: () => void;
+  /** Hears whether the amount step holds something typed or picked. */
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 const describeFor = (row: CardMoveRow) =>
@@ -146,6 +148,7 @@ function CardMoveView({
   minimumCents,
   statementCents,
   onBack,
+  onDirtyChange,
 }: CardMoveViewProps) {
   const { open, moved, isDone, landed } = useOpenCardMoves(cardId, dueOn);
   const accounts = useAppSelector(selectAccounts);
@@ -169,7 +172,10 @@ function CardMoveView({
     step.kind === 'taken'
       ? moved.find((record) => record.id === step.id)
       : undefined;
-  const toList = () => setStep({ kind: 'list' });
+  const toList = () => {
+    onDirtyChange?.(false);
+    setStep({ kind: 'list' });
+  };
 
   if (amountRow) {
     return (
@@ -181,6 +187,7 @@ function CardMoveView({
         minimumCents={minimumCents}
         statementCents={statementCents}
         onBack={toList}
+        onDirtyChange={onDirtyChange}
       />
     );
   }

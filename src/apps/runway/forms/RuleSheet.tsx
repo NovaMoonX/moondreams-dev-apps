@@ -13,6 +13,7 @@ import InlineNotice from '@/components/InlineNotice';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { store, useAppSelector } from '@/store';
 import { RULE_WORDS, SPEND_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -193,6 +194,14 @@ function RuleSheet({
   const [willSend] = useState(
     purchase !== null && (purchase.needsHome || isOpenToPlace(purchase)),
   );
+  const [opening] = useState(() => JSON.stringify({ ticks, picked }));
+  const isDirty = JSON.stringify({ ticks, picked }) !== opening;
+  const requestClose = useDiscardGuard({ isDirty, isBusy, onClose });
+  const requestBack = useDiscardGuard({
+    isDirty,
+    isBusy,
+    onClose: () => onBack?.(),
+  });
 
   const isKindTicked = ticks.kind && (rule !== null || canTickKind);
   const isCardTicked = ticks.card && (rule !== null || canTickCard);
@@ -467,11 +476,11 @@ function RuleSheet({
     <FormSheet
       isOpen
       isDrawerWhenShort
-      onClose={onClose}
+      onClose={requestClose}
       title={rule ? RULE_WORDS.editTitle : RULE_WORDS.sheetTitle}
     >
       <div className='space-y-4 pb-4'>
-        {onBack && <BackLink onBack={onBack} />}
+        {onBack && <BackLink onBack={requestBack} />}
         {rule && isEnded(rule) && (
           <InlineNotice tone='warning'>
             <p>
@@ -603,7 +612,8 @@ function RuleSheet({
             <Button
               type='button'
               variant='secondary'
-              onClick={onDecline ?? onClose}
+              onClick={onDecline ?? requestClose}
+
               disabled={isBusy}
             >
               {onDecline ? RULE_WORDS.notNow : 'Cancel'}

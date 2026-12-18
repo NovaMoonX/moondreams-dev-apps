@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -9,6 +9,7 @@ import DeleteIconButton from '@/components/DeleteIconButton';
 import FormSheet from '@/components/FormSheet';
 import SettingsGroup from '@/components/SettingsGroup';
 import SettingsRow from '@/components/SettingsRow';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { formatDate } from '@/utils/formatUtils';
 import { MAX_PERSON_NAME_LENGTH } from '@apps/a-list/constants';
@@ -67,9 +68,16 @@ interface PersonViewProps {
   person: SharedPerson;
   otherNames: string[];
   onBack: () => void;
+  onDirtyChange: (isDirty: boolean) => void;
 }
 
-function PersonView({ uid, person, otherNames, onBack }: PersonViewProps) {
+function PersonView({
+  uid,
+  person,
+  otherNames,
+  onBack,
+  onDirtyChange,
+}: PersonViewProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
   const { addToast } = useToast();
@@ -88,6 +96,16 @@ function PersonView({ uid, person, otherNames, onBack }: PersonViewProps) {
       ? `${trimmed} is already on your calendar.`
       : null);
   const isChanged = trimmed !== person.personName;
+  const requestBack = useDiscardGuard({
+    isDirty: isChanged,
+    onClose: onBack,
+    isBusy: isRenaming,
+  });
+
+  useEffect(() => {
+    onDirtyChange(isChanged);
+    return () => onDirtyChange(false);
+  }, [isChanged, onDirtyChange]);
 
   const rename = async () => {
     setIsRenaming(true);
@@ -156,7 +174,7 @@ function PersonView({ uid, person, otherNames, onBack }: PersonViewProps) {
 
   return (
     <div className='space-y-4 pb-4'>
-      <BackLink onBack={onBack} label='Back to friends' />
+      <BackLink onBack={requestBack} label='Back to friends' />
       <SettingsGroup title='Your calendar'>
         <SettingsRow
           icon='📅'
@@ -254,6 +272,8 @@ export function FriendsCalendarsSheet({
 }: FriendsCalendarsSheetProps) {
   const people = useAppSelector(selectSharedPeople);
   const [openCalendarId, setOpenCalendarId] = useState<string | null>(null);
+  const [isPersonDirty, setIsPersonDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty: isPersonDirty, onClose });
   const openPerson =
     openCalendarId === null
       ? null
@@ -266,7 +286,7 @@ export function FriendsCalendarsSheet({
       isOpen
       isDrawerWhenShort
       title='Friends’ calendars'
-      onClose={onClose}
+      onClose={requestClose}
       viewKey={
         openPerson ? `person-${openPerson.links[0].calendar.id}` : 'list'
       }
@@ -280,6 +300,7 @@ export function FriendsCalendarsSheet({
             .filter((person) => person !== openPerson)
             .map((person) => person.personName)}
           onBack={() => setOpenCalendarId(null)}
+          onDirtyChange={setIsPersonDirty}
         />
       ) : (
         <div className='space-y-3 pb-4'>

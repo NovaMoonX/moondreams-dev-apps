@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -6,6 +6,7 @@ import { PillGroup, type PillOption } from '@/components/PillGroup';
 import DateInput from '@/components/DateInput';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { HELM_COPY } from '@apps/helm/constants';
 
@@ -24,6 +25,7 @@ interface HabitPauseFormProps extends Omit<
   'isOpen' | 'name'
 > {
   onClose: () => void;
+  onDirtyChange: (isDirty: boolean) => void;
 }
 
 type QuickPick = 'week' | 'twoWeeks' | 'open';
@@ -36,10 +38,20 @@ const QUICK_PICKS: readonly PillOption<QuickPick>[] = [
 
 const QUICK_DAYS = { week: 7, twoWeeks: 14 } as const;
 
-function HabitPauseForm({ todayKey, onClose, onPause }: HabitPauseFormProps) {
+function HabitPauseForm({
+  todayKey,
+  onClose,
+  onPause,
+  onDirtyChange,
+}: HabitPauseFormProps) {
   const [value, setValue] = useState('');
   const [quick, setQuick] = useState<QuickPick>('week');
   const [isCustom, setIsCustom] = useState(false);
+  const isDirty = isCustom || quick !== 'week';
+
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
   const today = Date.parse(`${todayKey}T00:00:00Z`);
   const picked = fromDateInputValue(value) ?? null;
   const isAfterToday = picked !== null && picked > today;
@@ -112,17 +124,21 @@ function HabitPauseSheet({
   onClose,
   onPause,
 }: HabitPauseSheetProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty: isOpen && isDirty, onClose });
+
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={requestClose}
       title={HELM_COPY.habitPauseTitle(name)}
     >
       {isOpen && (
         <HabitPauseForm
           todayKey={todayKey}
-          onClose={onClose}
+          onClose={requestClose}
           onPause={onPause}
+          onDirtyChange={setIsDirty}
         />
       )}
     </FormSheet>

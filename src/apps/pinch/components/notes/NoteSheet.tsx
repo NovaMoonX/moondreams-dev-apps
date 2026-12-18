@@ -1,4 +1,7 @@
+import { useState } from 'react';
+
 import FormSheet from '@/components/FormSheet';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import NoteForm from '@apps/pinch/components/notes/NoteForm';
 import type { WrittenNoteKind } from '@apps/pinch/components/notes/NoteKindPills';
 
@@ -23,8 +26,11 @@ function NoteSheet({
   initialStepIndex = null,
   onClose,
 }: NoteSheetProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose });
+
   return (
-    <FormSheet isOpen onClose={onClose} title='Note'>
+    <FormSheet isOpen onClose={requestClose} title='Note'>
       <NoteForm
         key={noteId ?? 'new'}
         uid={uid}
@@ -34,8 +40,9 @@ function NoteSheet({
         initialKind={initialKind}
         onKindChange={onKindChange}
         initialStepIndex={initialStepIndex}
-        onCancel={onClose}
+        onCancel={requestClose}
         onDone={onClose}
+        onDirtyChange={setIsDirty}
       />
     </FormSheet>
   );

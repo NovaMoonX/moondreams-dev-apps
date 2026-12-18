@@ -10,6 +10,7 @@ import EffectPreview from '@apps/runway/components/EffectPreview';
 import InlineNotice from '@/components/InlineNotice';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector, type RootState } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -100,6 +101,8 @@ interface BillShareViewProps {
   currentCents: Cents;
   onBack: () => void;
   onClose: () => void;
+  /** Hears whether the amount differs from the one it opened with, so the sheet's own close asks first. */
+  onDirtyChange?: (isDirty: boolean) => void;
   /** Opens the bill's form at its Paid from question. */
   onOpenPaidFrom: () => void;
   /** `leftOut`: the bill comes from another pay, so this view only says so. */
@@ -256,6 +259,7 @@ function BillShareView({
   currentCents,
   onBack,
   onClose,
+  onDirtyChange,
   onOpenPaidFrom,
   mode = 'edit',
   paidFromText = '',
@@ -290,10 +294,12 @@ function BillShareView({
     );
     return found ? found.payload : null;
   }, [versions, billId, day, today]);
-  const [amount, setAmount] = useState(() =>
+  const [openingAmount] = useState(() =>
     isHidden ? '' : centsToInputValue(currentCents),
   );
+  const [amount, setAmount] = useState(openingAmount);
   const [isSaving, setIsSaving] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
   const [isAllShown, setIsAllShown] = useState(false);
   const [saved, setSaved] = useState<{
@@ -308,6 +314,17 @@ function BillShareView({
   const isFinishingRef = useRef(false);
   const addToastRef = useRef(addToast);
   const cardRef = useRef<HTMLUListElement | null>(null);
+  const isDirty = mode === 'edit' && saved === null && amount !== openingAmount;
+  const requestBack = useDiscardGuard({
+    isDirty,
+    isBusy: isSaving,
+    onClose: onBack,
+  });
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
 
   useEffect(() => {
     addToastRef.current = addToast;
@@ -853,7 +870,7 @@ function BillShareView({
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
       <div className='[@media(min-height:720px)]:bg-popover flex flex-col gap-3 pb-1 [@media(min-height:720px)]:sticky [@media(min-height:720px)]:top-0 [@media(min-height:720px)]:z-10'>
-        <BackLink onBack={onBack} />
+        <BackLink onBack={requestBack} />
         <ActionTitle>{PAY_SHARE_WORDS.title(bill.name)}</ActionTitle>
         <ClearOfFooter onBlurCapture={snapToCap}>
           <AmountHero
@@ -951,7 +968,7 @@ function BillShareView({
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel

@@ -12,6 +12,7 @@ import DeleteIconButton from '@/components/DeleteIconButton';
 import Field from '@/components/forms/Field';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { blockEnterSubmit } from '@/utils/formKeyUtils';
@@ -75,6 +76,15 @@ function IdeaFormSheet({ uid, idea, onClose }: IdeaFormSheetProps) {
     return duplicate ? "That one's already in your ideas." : null;
   };
   const blocker = getBlocker();
+  const requestClose = useDiscardGuard({
+    isDirty:
+      data.title.trim() !== idea.title.trim() ||
+      data.url.trim() !== (idea.url ?? '').trim() ||
+      data.note.trim() !== (idea.note ?? '').trim() ||
+      upload.photos.length > 0,
+    isBusy: isSubmitting,
+    onClose,
+  });
 
   const fields = useMemo(
     () => [
@@ -226,7 +236,7 @@ function IdeaFormSheet({ uid, idea, onClose }: IdeaFormSheetProps) {
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title='Idea'>
+    <FormSheet isOpen onClose={requestClose} title='Idea'>
       <Form
         id='pinch-idea'
         form={fields}
@@ -255,7 +265,8 @@ function IdeaFormSheet({ uid, idea, onClose }: IdeaFormSheetProps) {
               <Button
                 type='button'
                 variant='secondary'
-                onClick={onClose}
+                onClick={requestClose}
+
                 disabled={isSubmitting}
               >
                 Cancel

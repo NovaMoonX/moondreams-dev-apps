@@ -1,6 +1,9 @@
+import { useState } from 'react';
+
 import { Modal } from '@moondreamsdev/dreamer-ui/components';
 
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 import type { WeightEntry } from '@apps/nine-lives/types';
 
@@ -32,7 +35,9 @@ function WeightEntryFormModal({
   onDelete,
   onClose,
 }: WeightEntryFormModalProps) {
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
+  const [isFormDirty, setIsFormDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty: isOpen && isFormDirty, isBusy: isSubmitting, onClose });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   return (
     <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title={`Weight entry${catName ? ` for ${catName}` : ''}`}>
       <WeightEntryFormFields
@@ -43,7 +48,9 @@ function WeightEntryFormModal({
         isSubmitting={isSubmitting}
         onSubmit={onSubmit}
         onDelete={onDelete}
+        onDirtyChange={setIsFormDirty}
       />
+
     </Modal>
   );
 }

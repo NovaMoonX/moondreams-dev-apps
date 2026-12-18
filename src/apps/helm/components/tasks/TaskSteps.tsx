@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
   Button,
@@ -14,6 +14,7 @@ import BackLink from '@/components/BackLink';
 import EllipsisDropdown from '@/components/EllipsisDropdown';
 import LockedButton from '@/components/LockedButton';
 import TickMark from '@/components/TickMark';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { HELM_COPY, STEP_LIMIT, TASK_TITLE_CAP } from '@apps/helm/constants';
@@ -73,6 +74,8 @@ interface TaskStepsProps {
   onBack: () => void;
   /** Opens the procedure just made from these steps. */
   onOpenProcedure: (procedureId: string) => void;
+  /** Hears whether a step is typed in the add field and not yet added. */
+  onDirtyChange: (isDirty: boolean) => void;
 }
 
 /** The task's steps: each ticked on its own, moved, edited or removed from its menu, with a field at the foot to add one. */
@@ -81,6 +84,7 @@ function TaskSteps({
   onEdit,
   onBack,
   onOpenProcedure,
+  onDirtyChange,
 }: TaskStepsProps) {
   const { task, uid, timeZone, isOffline, run, saveWords } = editing;
   const { addToast } = useToast();
@@ -96,6 +100,16 @@ function TaskSteps({
   const [failure, setFailure] = useState<string | null>(null);
   const [isMakingProcedure, setIsMakingProcedure] = useState(false);
   const madeProcedure = useAppSelector(selectProcedureFromTask(task.id));
+  const isDirty = draft.trim() !== '';
+  const requestBack = useDiscardGuard({
+    isDirty,
+    isBusy: isAdding,
+    onClose: onBack,
+  });
+
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   const reportWords = (outcome: WordsOutcome) => {
     if (outcome === 'saved' || outcome === 'missing') return;
@@ -189,7 +203,8 @@ function TaskSteps({
   return (
     <div className='space-y-4'>
       <div className='space-y-1'>
-        <BackLink onBack={onBack} />
+        <BackLink onBack={requestBack} />
+
         <p className='font-medium'>
           {HELM_COPY.stepsLabel}
           {steps.length > 0 && (

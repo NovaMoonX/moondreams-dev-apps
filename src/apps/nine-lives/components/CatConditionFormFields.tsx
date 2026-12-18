@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Badge, Button, Form, FormFactories, HelpIcon, Label } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
@@ -40,6 +40,7 @@ interface CatConditionFormFieldsProps {
   ) => Promise<void> | void;
   onDelete?: (conditionId: string) => Promise<void> | void;
   onCancel?: () => void;
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 const STATUS_OPTIONS = [
@@ -49,6 +50,19 @@ const STATUS_OPTIONS = [
 ];
 
 const mutedLinkClassName = 'text-muted-foreground hover:text-foreground px-0';
+
+function getOpeningValues(initialCondition: Partial<CatCondition> | null | undefined): CatConditionFormValues {
+  return {
+    name: initialCondition?.name ?? '',
+    category: initialCondition?.category ?? 'illness',
+    description: initialCondition?.description ?? '',
+    isResolved: Boolean(initialCondition?.resolvedAt),
+    occurredAt: toDateInputValue(initialCondition?.occurredAt ?? undefined),
+    resolvedAt: toDateInputValue(initialCondition?.resolvedAt ?? undefined),
+    linkedVisitIds: initialCondition?.linkedVisitIds ?? [],
+  };
+}
+
 
 const { input, select, textarea, checkbox, custom } = FormFactories;
 
@@ -61,6 +75,7 @@ function CatConditionFormFields({
   onSubmit,
   onDelete,
   onCancel,
+  onDirtyChange,
 }: CatConditionFormFieldsProps) {
   const { confirm } = useActionModal();
   const visits = useAppSelector(selectVisitsByHousehold(householdId), shallowEqual);
@@ -82,6 +97,16 @@ function CatConditionFormFields({
   const [isValid, setIsValid] = useState(
     Boolean((!showCatField || catId) && initialCondition?.occurredAt),
   );
+  const [openingValues] = useState(() => JSON.stringify(getOpeningValues(initialCondition)));
+  const [isFormChanged, setIsFormChanged] = useState(false);
+  const isDirty =
+    isFormChanged ||
+    catId !== (initialCondition?.catId ?? '') ||
+    (selectedLibraryCondition?.id ?? null) !== (initialCondition?.libraryConditionId ?? null);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   const hasChosenCondition = mode === 'custom' || Boolean(selectedLibraryCondition);
 
@@ -333,20 +358,13 @@ function CatConditionFormFields({
           key={`${formId}-${mode}`}
           id={formId}
           form={fields}
-          initialData={{
-            name: initialCondition?.name ?? '',
-            category: initialCondition?.category ?? 'illness',
-            description: initialCondition?.description ?? '',
-            isResolved,
-            occurredAt: toDateInputValue(initialCondition?.occurredAt ?? undefined),
-            resolvedAt: toDateInputValue(initialCondition?.resolvedAt ?? undefined),
-            linkedVisitIds: initialCondition?.linkedVisitIds ?? [],
-          }}
+          initialData={{ ...getOpeningValues(initialCondition), isResolved }}
           columns={1}
           spacing='normal'
           onDataChange={(data) => {
             const values = data as CatConditionFormValues;
             const nextIsResolved = Boolean(values.isResolved);
+            setIsFormChanged(JSON.stringify(values) !== openingValues);
 
             if (nextIsResolved !== isResolved) {
               setIsResolved(nextIsResolved);

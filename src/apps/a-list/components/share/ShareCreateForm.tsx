@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Button, Calendar } from '@moondreamsdev/dreamer-ui/components';
 
@@ -34,12 +34,14 @@ interface ShareCreateFormProps {
   onCreate: (range: DayKeyRange | null, hasPin: boolean) => Promise<boolean>;
   onCancel: () => void;
   isDisabled: boolean;
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 function ShareCreateForm({
   onCreate,
   onCancel,
   isDisabled,
+  onDirtyChange,
 }: ShareCreateFormProps) {
   const now = useNow();
   const viewings = useAppSelector((state) => state.aList.viewings.items);
@@ -49,6 +51,13 @@ function ShareCreateForm({
     startKey: '',
     endKey: '',
   });
+  const isDirty =
+    kind !== 'LIVE' || hasPin || custom.startKey !== '' || custom.endKey !== '';
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
 
   const isLive = kind === 'LIVE';
   const range: DayKeyRange = getQuickShareRange(kind, now) ?? custom;

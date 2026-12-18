@@ -21,6 +21,7 @@ import { shallowEqual } from 'react-redux';
 import AppToggle from '@/components/AppToggle';
 import { useAuth } from '@/hooks/useAuth';
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { createDateInputField, fromDateInputValue, toDateInputValue } from '@/utils';
 import { formatDateTime } from '@/utils/formatUtils';
@@ -244,7 +245,18 @@ function LitterBoxFormModal({
   onCancel,
 }: LitterBoxFormModalProps) {
   const { confirm } = useActionModal();
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onCancel);
+  const [isDirty, setIsDirty] = useState(false);
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    setIsDirty(false);
+  }
+  const requestClose = useDiscardGuard({ isDirty: isOpen && isDirty, isBusy: isSubmitting, onClose: onCancel });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
+  const openingValues = {
+    name: initialBox?.name ?? '',
+    location: { value: initialBox?.location ?? '', custom: '' },
+  };
   const isEditing = Boolean(initialBox?.id);
   const formId = initialBox?.id ?? 'new-nine-lives-litter-box';
   const [isValid, setIsValid] = useState(Boolean(initialBox?.name));
@@ -311,15 +323,13 @@ function LitterBoxFormModal({
         key={formId}
         id={formId}
         form={fields}
-        initialData={{
-          name: initialBox?.name ?? '',
-          location: { value: initialBox?.location ?? '', custom: '' },
-        }}
+        initialData={openingValues}
         columns={1}
         spacing='normal'
         onDataChange={(data) => {
           const values = data as LitterBoxFormValues;
           setIsValid(Boolean(values.name?.trim()));
+          setIsDirty(JSON.stringify(values) !== JSON.stringify(openingValues));
         }}
         onSubmit={(data) => {
           void handleSubmit(data as LitterBoxFormValues);
@@ -413,7 +423,14 @@ function LitterFormModal({
 }: LitterFormModalProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onCancel);
+  const [isDirty, setIsDirty] = useState(false);
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    setIsDirty(false);
+  }
+  const requestClose = useDiscardGuard({ isDirty: isOpen && isDirty, isBusy: isSubmitting, onClose: onCancel });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const isEditing = Boolean(initialLitter?.id);
   const formId = initialLitter?.id ?? 'new-nine-lives-litter';
   const [isCostOpen, setIsCostOpen] = useState(Boolean(initialLitter?.cost));
@@ -488,6 +505,13 @@ function LitterFormModal({
     customLitterTypeId: initialLitter?.customLitterTypeId ?? null,
     customLabel: '',
   };
+  const openingValues = {
+    brand: initialLitter?.brand ?? '',
+    litterType: initialLitterType,
+    weight: initialLitter?.weight?.toString() ?? '',
+    weightUnit: initialLitter?.weightUnit ?? 'lb',
+    cost: initialLitter?.cost?.toString() ?? '',
+  };
 
   const handleSubmit = async (data: LitterFormValues) => {
     const brand = data.brand.trim();
@@ -553,17 +577,12 @@ function LitterFormModal({
         key={formId}
         id={formId}
         form={fields}
-        initialData={{
-          brand: initialLitter?.brand ?? '',
-          litterType: initialLitterType,
-          weight: initialLitter?.weight?.toString() ?? '',
-          weightUnit: initialLitter?.weightUnit ?? 'lb',
-          cost: initialLitter?.cost?.toString() ?? '',
-        }}
+        initialData={openingValues}
         columns={1}
         spacing='normal'
         onDataChange={(data) => {
           const values = data as LitterFormValues;
+          setIsDirty(JSON.stringify(values) !== JSON.stringify(openingValues));
           setIsValid(
             Boolean(
               values.brand?.trim() &&
@@ -762,7 +781,14 @@ function LitterEntryFormModal({
   onCancel,
 }: LitterEntryFormModalProps) {
   const { confirm } = useActionModal();
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onCancel);
+  const [isDirty, setIsDirty] = useState(false);
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    setIsDirty(false);
+  }
+  const requestClose = useDiscardGuard({ isDirty: isOpen && isDirty, isBusy: isSubmitting, onClose: onCancel });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const isEditing = Boolean(initialEntry?.id);
   const formId = initialEntry?.id ?? 'new-nine-lives-litter-entry';
   const [isNotesOpen, setIsNotesOpen] = useState(Boolean(initialEntry?.notes));
@@ -772,6 +798,20 @@ function LitterEntryFormModal({
   const [isValid, setIsValid] = useState(
     Boolean(initialEntry?.litterId && initialEntry.weightBefore > 0 && initialEntry.loggedAt),
   );
+  const openingValues = {
+    litterId: initialEntry?.litterId ?? litters[0]?.id ?? '',
+    weightBefore: initialEntry?.weightBefore?.toString() ?? '',
+    weightUnit: initialEntry?.weightUnit ?? 'lb',
+    loggedAt: toDateInputValue(initialEntry?.loggedAt),
+    refillType: (initialEntry?.refillWeight == null
+      ? 'none'
+      : initialEntry.isFullChange
+        ? 'full_change'
+        : 'topped_off') as RefillType,
+    refillWeight: initialEntry?.refillWeight?.toString() ?? '',
+    notes: initialEntry?.notes ?? '',
+  };
+
 
   const litterOptions = useMemo(
     () =>
@@ -907,19 +947,13 @@ function LitterEntryFormModal({
         key={formId}
         id={formId}
         form={fields}
-        initialData={{
-          litterId: initialEntry?.litterId ?? litters[0]?.id ?? '',
-          weightBefore: initialEntry?.weightBefore?.toString() ?? '',
-          weightUnit: initialEntry?.weightUnit ?? 'lb',
-          loggedAt: toDateInputValue(initialEntry?.loggedAt),
-          refillType,
-          refillWeight: initialEntry?.refillWeight?.toString() ?? '',
-          notes: initialEntry?.notes ?? '',
-        }}
+        initialData={{ ...openingValues, refillType }}
         columns={1}
         spacing='normal'
         onDataChange={(data) => {
           const values = data as LitterEntryFormValues;
+          setIsDirty(JSON.stringify(values) !== JSON.stringify(openingValues));
+
           const now = Date.now();
           const loggedAt = values.loggedAt ? fromDateInputValue(values.loggedAt) : undefined;
 
