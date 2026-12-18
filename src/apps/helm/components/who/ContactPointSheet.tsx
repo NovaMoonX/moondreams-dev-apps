@@ -17,6 +17,7 @@ import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAuth } from '@/hooks/useAuth';
+import { useBackStep } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { copyToClipboard } from '@/utils/clipboardUtils';
 import {
@@ -78,6 +79,21 @@ function ContactPointBody({
   const [label, setLabel] = useState(point?.label ?? defaultLabelFor(kind));
   const [note, setNote] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const stopEditing = () => {
+    setValue(point?.value ?? '');
+    setLabel(point?.label ?? defaultLabelFor(kind));
+    setNote(null);
+    onDirtyChange(false);
+    setIsEditing(false);
+  };
+  const leaveEditing = useDiscardGuard({
+    isDirty:
+      value !== (point?.value ?? '') ||
+      label !== (point?.label ?? defaultLabelFor(kind)),
+    isBusy,
+    onClose: stopEditing,
+  });
+  useBackStep(isEditing && point !== null, leaveEditing);
 
   const toNote = (
     result: Exclude<Awaited<ReturnType<typeof setWhoContacts>>, 'saved'>,
@@ -313,17 +329,7 @@ function ContactPointBody({
             type='button'
             variant='tertiary'
             disabled={isBusy}
-            onClick={
-              point
-                ? () => {
-                    setValue(point.value);
-                    setLabel(point.label);
-                    setNote(null);
-                    onDirtyChange(false);
-                    setIsEditing(false);
-                  }
-                : requestClose
-            }
+            onClick={point ? leaveEditing : requestClose}
           >
             {HELM_COPY.editCancel}
           </Button>

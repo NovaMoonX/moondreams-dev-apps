@@ -11,6 +11,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Camera, FileUp } from 'lucide-react';
 import { shallowEqual } from 'react-redux';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useCanTakePhoto } from '@/hooks/useCanTakePhoto';
 import { useAppDispatch, useAppSelector } from '@/store';
 import {
@@ -173,6 +174,7 @@ function HealthRecordUploadModal({
 }: HealthRecordUploadModalProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
 
   const visits = useAppSelector(
     selectVisitsByHousehold(householdId),
@@ -394,7 +396,7 @@ function HealthRecordUploadModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Health record'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Health record'>
       <Form
         key={formId}
         id={formId}

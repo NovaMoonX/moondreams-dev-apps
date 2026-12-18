@@ -10,6 +10,7 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
 import { useAuth } from '@/hooks/useAuth';
+import { useBackStep } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
@@ -310,6 +311,26 @@ function RowBody({
   );
   const [note, setNote] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [isChanged, setIsChanged] = useState(false);
+  const markChanged = () => {
+    setIsChanged(true);
+    onDirtyChange(true);
+  };
+  const stopEditing = () => {
+    setWord(toKinWord(side?.relation ?? null));
+    setStatus(side?.status ?? null);
+    setSince(toDateInputValue(side?.since ?? undefined));
+    setNote(null);
+    setIsChanged(false);
+    onDirtyChange(false);
+    setIsEditing(false);
+  };
+  const leaveEditing = useDiscardGuard({
+    isDirty: isChanged,
+    isBusy,
+    onClose: stopEditing,
+  });
+  useBackStep(isEditing, leaveEditing);
 
   if (!connection || !side || !other)
     return (
@@ -446,15 +467,15 @@ function RowBody({
           since={since}
           onWordChange={(next) => {
             setWord(next);
-            onDirtyChange(true);
+            markChanged();
           }}
           onStatusChange={(next) => {
             setStatus(next);
-            onDirtyChange(true);
+            markChanged();
           }}
           onSinceChange={(next) => {
             setSince(next);
-            onDirtyChange(true);
+            markChanged();
           }}
         />
         <ModalFooterActions
@@ -464,14 +485,7 @@ function RowBody({
               type='button'
               variant='tertiary'
               disabled={isBusy}
-              onClick={() => {
-                setWord(toKinWord(side.relation));
-                setStatus(side.status);
-                setSince(toDateInputValue(side.since ?? undefined));
-                setNote(null);
-                onDirtyChange(false);
-                setIsEditing(false);
-              }}
+              onClick={leaveEditing}
             >
               {HELM_COPY.editCancel}
             </Button>

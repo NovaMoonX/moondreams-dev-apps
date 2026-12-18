@@ -10,8 +10,6 @@ import PhotoSetPicker from '@/components/forms/PhotoSetPicker';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SectionDivider from '@/components/SectionDivider';
 import SummaryRow from '@/components/SummaryRow';
-import { useSheetHistory } from '@/hooks/useBackHistory';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { usePhotoSetUploads } from '@/hooks/usePhotoSetUploads';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch } from '@/store';
@@ -211,9 +209,6 @@ interface ThingFormProps {
 /** Modify: every answer about a thing as a summary row that opens its question in a sheet and saves on Done, in the two audiences' sections. */
 function ThingForm({ item, uid, isSeller, onClose }: ThingFormProps) {
   const now = useNow();
-  // Phones draw Modify as a subview that has its own entry; the desktop modal gets one here so Back returns to the drawer.
-  const isPhone = useMediaQuery().isBelow('sm');
-  const { dialogId, onDialogClose } = useSheetHistory(!isPhone, onClose);
   const canDelete = canDeleteItem(item, { isSeller, uid, now });
   const [openKey, setOpenKey] = useState<RowKey | 'photos' | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -242,11 +237,11 @@ function ThingForm({ item, uid, isSeller, onClose }: ThingFormProps) {
   return (
     <FormScreen
       isOpen
-      onClose={onDialogClose}
+      onClose={onClose}
       title={getItemName(item)}
       backLabel={`Back to ${getItemName(item)}`}
     >
-      <div id={dialogId} className='space-y-5'>
+      <div className='space-y-5'>
         <div className='space-y-2'>
           <SectionDivider label='Buyers see' />
           <SummaryRow label='Photos' onClick={() => setOpenKey('photos')}>
