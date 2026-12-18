@@ -1,0 +1,1645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>9 Lives walkthrough</title>
+<meta name="claude:search" content="A phone-first, tappable walkthrough of the redesigned 9 Lives cat care app. The app fills the screen while a slim guide bar says what to tap next in one of nineteen guided journeys, from filing vet papers (photos and a voice note in one pass, for one cat or several) to a cat on watch mode checked on several times a day. Home has a red Emergency button and a photo-first Capture button side by side, pinned at the top; every entry can carry photos, voice notes show a summary with the full wording one tap away, and the household timeline filters by cat and kind. The guide drawer filters journeys by when they are used, lays out every feature on that cadence, and holds a coverage map that checks each feature in the scope against the journeys and flags the gaps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#FFFFFF, #15101F);
+  --ink: light-dark(#1D1530, #EFEAF7);
+  --mu: light-dark(#5F5574, #ABA1C0);
+  --ln: light-dark(#E4DCF0, #33294A);
+  --sf: light-dark(#F3EEFA, #1E172C);
+  --nv: #4B2A86;
+  --hot: #F2665A;
+  --hotink: #3A0D08;
+  --btn: light-dark(#4B2A86, #7650C0);
+  --out: light-dark(#E7E0F2, #0B0811);
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--out);
+  color: var(--ink);
+  font: 16px/1.5 Inter, system-ui, sans-serif;
+  overflow: hidden;
+}
+button { font: inherit; color: inherit; }
+button:focus-visible, summary:focus-visible, textarea:focus-visible { outline: 3px solid var(--hot); outline-offset: 2px; }
+
+/* ---------- shell and guide bar ---------- */
+.shell { height: 100dvh; display: flex; flex-direction: column; margin: 0 auto; width: 100%; max-width: 440px; }
+@media (min-width: 600px) {
+  .shell { height: min(100dvh, 900px); padding: 16px 0; }
+  .shell > * { box-shadow: 0 0 0 1px rgba(0,0,0,.06); }
+  #pill { border-radius: 24px 24px 0 0; }
+  .ph { border-radius: 0 0 24px 24px; }
+}
+#pill {
+  flex: none; display: flex; align-items: center; gap: 12px; width: 100%; border: 0;
+  background: var(--nv); color: #fff; text-align: left; cursor: pointer; min-height: 58px;
+  padding: calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 10px calc(14px + env(safe-area-inset-left));
+}
+#pill .gr { flex: 1; min-width: 0; }
+#pill small { display: block; font-size: 12px; color: #DCD0F3; font-weight: 600; }
+#pill span.say { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; line-height: 1.3; }
+#pill .n { flex: none; font-size: 12px; font-weight: 700; background: rgba(255,255,255,.16); border-radius: 999px; padding: 4px 9px; font-variant-numeric: tabular-nums; }
+#pill .ring { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2.5px solid var(--hot); }
+
+/* ---------- guide drawer ---------- */
+.gd { position: fixed; inset: 0; z-index: 50; display: none; }
+.gd.open { display: block; }
+.gd .dm { position: absolute; inset: 0; background: rgba(12,6,22,.55); }
+.pn {
+  position: absolute; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 480px; max-height: 90dvh;
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; background: var(--bg); border-radius: 22px 22px 0 0;
+  padding: 8px calc(18px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));
+  display: flex; flex-direction: column; gap: 18px;
+}
+.pn > * { flex-shrink: 0; }
+.pn .grab { width: 40px; height: 5px; border-radius: 3px; background: var(--ln); margin: 0 auto; }
+.pn .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pn h2 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+.x { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--ln); background: var(--sf); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.lab { font-size: 13px; font-weight: 600; color: var(--mu); margin: 0 0 8px; }
+.lvs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: var(--sf); border-radius: 14px; padding: 4px; }
+.lvs button { min-height: 52px; border: 0; border-radius: 11px; background: transparent; font-weight: 600; cursor: pointer; font-size: 13px; line-height: 1.2; padding: 6px 4px; }
+.lvs button[aria-pressed=true] { background: var(--btn); color: #fff; }
+.lvd { font-size: 14px; color: var(--mu); margin: 8px 2px 0; }
+.thm { display: flex; gap: 6px; flex-wrap: wrap; }
+.thm button { min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ln); background: var(--bg); cursor: pointer; font-size: 14px; }
+.thm button[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.jl { display: flex; flex-direction: column; border: 1px solid var(--ln); border-radius: 16px; overflow: hidden; }
+.jl button { display: flex; align-items: center; gap: 12px; border: 0; background: var(--bg); text-align: left; padding: 10px 14px; min-height: 56px; cursor: pointer; }
+.jl button + button { border-top: 1px solid var(--ln); }
+.jl button b { display: block; font-size: 15px; }
+.jl button span { font-size: 13px; color: var(--mu); }
+.jl button[aria-pressed=true] { background: var(--sf); }
+.jl .ck { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--ln); display: flex; align-items: center; justify-content: center; }
+.jl button[aria-pressed=true] .ck { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.jl .mini { font-size: 12px; font-weight: 700; color: var(--ink); background: var(--sf); border: 1px solid var(--ln); border-radius: 999px; padding: 1px 8px; margin-left: 6px; white-space: nowrap; }
+.lab2 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--mu); margin: 10px 14px 6px; }
+.sl { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.sl button { width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 10px; display: flex; gap: 10px; cursor: pointer; font-size: 14px; color: var(--mu); min-height: 44px; align-items: flex-start; }
+.sl i { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--ln); display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 12px; font-weight: 700; }
+.sl li.done button { color: var(--ink); }
+.sl li.done i { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.sl li.now button { color: var(--ink); box-shadow: 0 0 0 2px var(--hot) inset; }
+.sl li.now i { background: var(--hot); border-color: var(--hot); color: var(--hotink); }
+.sl .st { font-size: 12px; font-weight: 700; margin-left: auto; padding-left: 8px; flex: none; }
+details.dx { border: 1px solid var(--ln); border-radius: 16px; }
+details.dx > summary { list-style: none; cursor: pointer; padding: 14px; display: flex; align-items: center; gap: 10px; font-weight: 600; min-height: 52px; }
+details.dx > summary::-webkit-details-marker { display: none; }
+details.dx > summary::after { content: ""; margin-left: auto; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--mu); border-bottom: 2px solid var(--mu); transform: rotate(45deg); transition: transform .15s; }
+details.dx[open] > summary::after { transform: rotate(-135deg); }
+details.dx > summary small { font-weight: 400; color: var(--mu); font-size: 13px; }
+.dxb { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.dxb p { margin: 0; }
+.mp h3 { margin: 6px 0 2px; font-size: 13px; color: var(--mu); font-weight: 600; }
+.mp .bs { display: flex; flex-wrap: wrap; gap: 6px; }
+.mp button, .jc { border: 1px solid var(--ln); background: var(--bg); border-radius: 999px; padding: 6px 12px; min-height: 36px; cursor: pointer; font-size: 13px; }
+.mp button.here { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.cadp .cr { border-top: 1px solid var(--ln); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.cadp .cr:first-of-type { border-top: 0; padding-top: 0; }
+.cadp .cr b { font-size: 15px; }
+.cadp .cr span.s2 { color: var(--mu); }
+.cadp .chs { display: flex; flex-wrap: wrap; gap: 6px; }
+.freq { display: flex; gap: 4px; align-items: flex-end; height: 34px; }
+.freq span { flex: 1; border-radius: 4px 4px 0 0; background: var(--ln); }
+.freq span.on { background: var(--btn); }
+.cov .big2 { font-size: 26px; font-weight: 800; letter-spacing: -.01em; line-height: 1.1; }
+.cov .bar2 { height: 10px; border-radius: 5px; background: var(--ln); overflow: hidden; display: flex; }
+.cov .bar2 span { display: block; height: 100%; }
+.cov h4 { margin: 10px 0 0; font-size: 15px; }
+.cov .fr { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--ln); padding-top: 8px; }
+.cov .fr .tp { display: flex; align-items: flex-start; gap: 8px; }
+.cov .fr .tp b { flex: 1; font-weight: 600; }
+.cov .fr .why { color: var(--mu); font-size: 13px; }
+.tg { flex: none; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; white-space: nowrap; border: 1px solid transparent; }
+.tg.ok { background: color-mix(in srgb, #1F8A5B 16%, var(--bg)); color: light-dark(#14603F, #7FD9AB); }
+.tg.mini { background: var(--sf); border-color: var(--btn); color: var(--ink); }
+.tg.gap { background: color-mix(in srgb, var(--hot) 18%, var(--bg)); border-color: var(--hot); color: var(--ink); }
+.tg.rm { background: var(--sf); color: var(--mu); text-decoration: line-through; }
+.tg.lt { background: var(--sf); color: var(--mu); }
+.lg2 { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--mu); }
+.lg2 span { display: inline-flex; align-items: center; gap: 6px; }
+.lg2 i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.note { font-size: 12px; color: var(--mu); margin: 0; }
+
+/* ---------- the phone ---------- */
+.ph {
+  --pg: #F6F3FB; --cd: #FFFFFF; --pl: #E4DCF0; --tx: #1D1530; --pm: #5F5574; --pb: #4B2A86; --pa: #EEE7F8;
+  --hot: #F2665A; --okc: #1F8A5B; --bad: #B42318;
+  width: 100%; flex: 1; min-height: 0; background: var(--pg); color: var(--tx); position: relative;
+  overflow: hidden; display: flex; flex-direction: column; font-size: 15px; line-height: 1.35;
+}
+:root[data-theme=dark] .ph { --pg: #110C1B; --cd: #1B1428; --pl: #322747; --tx: #EFEAF7; --pm: #ABA1C0; --pb: #7650C0; --pa: #261D38; --okc: #4CC38A; --bad: #FF8A80; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) .ph { --pg: #110C1B; --cd: #1B1428; --pl: #322747; --tx: #EFEAF7; --pm: #ABA1C0; --pb: #7650C0; --pa: #261D38; --okc: #4CC38A; --bad: #FF8A80; }
+}
+:where(.ph) button { cursor: pointer; background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 8px calc(14px + env(safe-area-inset-right)) 8px calc(14px + env(safe-area-inset-left)); font-size: 12px; color: var(--pm); border-bottom: 1px solid var(--pl); background: var(--cd); flex: none; }
+.bar .ap { display: flex; align-items: center; gap: 6px; font-weight: 600; flex: 1; }
+.bar .who { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--tx); }
+.pav { width: 28px; height: 28px; border-radius: 50%; background: var(--pb); color: #fff; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex: none; }
+.scr {
+  flex: 1; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  padding: 0 calc(14px + env(safe-area-inset-right)) calc(86px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+  display: flex; flex-direction: column; gap: 12px;
+}
+.scr > *, .sh > * { flex-shrink: 0; }
+.scr.ob { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+.hd { display: flex; align-items: center; gap: 10px; padding: 16px 2px 4px; min-height: 60px; }
+.hd .ttl { flex: 1; min-width: 0; }
+.hd h4 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.hd .sub { font-size: 13px; color: var(--pm); }
+.hd .bk, .hd .ib { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none; }
+.hd .bk { background: var(--cd); border: 1px solid var(--pl); }
+.hd .ib { color: var(--pm); }
+.hd .ib.em { color: var(--bad); }
+.hint { box-shadow: 0 0 0 3px var(--pg), 0 0 0 6px var(--hot) !important; animation: pu 1.4s ease-in-out infinite; border-radius: 14px; position: relative; z-index: 2; }
+@keyframes pu { 50% { box-shadow: 0 0 0 3px var(--pg), 0 0 0 9px rgba(242,102,90,.35); } }
+@media (prefers-reduced-motion: reduce) {
+  .hint { animation: none; }
+  * { transition: none !important; }
+}
+.cd { background: var(--cd); border: 1px solid var(--pl); border-radius: 16px; }
+.cd.pad { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.rw { display: flex; align-items: center; gap: 12px; padding: 11px 12px; min-height: 52px; width: 100%; }
+.rw + .rw, .rw + .rwx, .rwx + .rw { border-top: 1px solid var(--pl); }
+.bg { width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--pa); color: var(--pb); display: flex; align-items: center; justify-content: center; }
+:root[data-theme=dark] .bg { color: var(--tx); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .bg { color: var(--tx); } }
+.gr { flex: 1; min-width: 0; }
+.t { font-weight: 600; font-size: 15px; display: block; }
+.s { font-size: 13px; color: var(--pm); display: block; }
+.k { font-size: 13px; font-weight: 600; color: var(--pm); margin: 0; }
+.sh2 { margin: 4px 2px -4px; }
+.am { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.big { font-size: 24px; font-weight: 800; letter-spacing: -.01em; line-height: 1.15; margin: 6px 0 0; }
+.lead { font-size: 16px; margin: 0; line-height: 1.4; }
+.inf { font-size: 13px; color: var(--pm); display: flex; gap: 6px; align-items: flex-start; margin: 0; }
+.inf svg { flex: none; margin-top: 1px; }
+.bt { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; border-radius: 14px; background: var(--pb) !important; color: #fff !important; font-weight: 600 !important; width: 100%; text-align: center !important; }
+.bt2 { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border-radius: 12px; border: 1px solid var(--pl) !important; background: var(--cd) !important; font-weight: 600 !important; width: 100%; text-align: center !important; }
+.bt.off { opacity: .45; pointer-events: none; }
+.btd { background: var(--bad) !important; }
+:root[data-theme=dark] .btd { color: #2A0806 !important; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .btd { color: #2A0806 !important; } }
+.lnk { display: flex; align-items: center; gap: 4px; font-weight: 600; color: var(--pb); min-height: 44px; }
+:root[data-theme=dark] .lnk { color: var(--tx); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .lnk { color: var(--tx); } }
+.tabs { position: absolute; left: 0; right: 0; bottom: 0; min-height: 66px; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--cd); border-top: 1px solid var(--pl); display: flex; justify-content: space-around; align-items: center; z-index: 3; }
+.tabs button { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--pm); min-width: 64px; min-height: 52px; justify-content: center; text-align: center; }
+.tabs button.on { color: var(--tx); font-weight: 700; }
+.dim { position: absolute; inset: 0; background: rgba(15,8,28,.45); z-index: 4; }
+.sh { position: absolute; left: 0; right: 0; bottom: 0; max-height: 90%; overflow-y: auto; overflow-x: hidden; background: var(--cd); border-radius: 22px 22px 0 0; padding: 10px calc(16px + env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); z-index: 5; display: flex; flex-direction: column; gap: 12px; }
+.grab { width: 40px; height: 5px; border-radius: 3px; background: var(--pl); margin: 0 auto 4px; }
+.sh h5 { margin: 0; font-size: 19px; font-weight: 700; padding-right: 44px; }
+.shx { position: absolute; top: 10px; right: 12px; width: 44px; height: 44px; border-radius: 50%; background: var(--pa) !important; display: flex !important; align-items: center; justify-content: center; z-index: 2; }
+.flash { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); max-width: calc(100% - 32px); text-align: center; background: var(--tx); color: var(--pg); font-size: 13px; padding: 8px 14px; border-radius: 999px; z-index: 8; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.flash.on { opacity: 1; }
+.snack { position: absolute; left: 12px; right: 12px; bottom: 78px; z-index: 6; background: var(--tx); color: var(--pg); border-radius: 14px; padding: 6px 6px 6px 14px; display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; }
+.snack span { flex: 1; }
+.snack button { min-height: 44px; padding: 0 12px; border-radius: 10px; font-weight: 700 !important; color: var(--pg) !important; text-decoration: underline; }
+
+/* chips, toggles, checks */
+.chipr { display: flex; flex-wrap: wrap; gap: 6px; }
+.chipr button { display: inline-flex !important; align-items: center; gap: 6px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--pl) !important; font-size: 14px; background: var(--cd) !important; min-height: 44px; }
+.chipr button.on { background: var(--tx) !important; color: var(--pg) !important; border-color: var(--tx) !important; }
+.chipr button .cdot { width: 10px; height: 10px; border-radius: 50%; background: var(--cc); flex: none; }
+.chipr button.on .cdot { box-shadow: 0 0 0 2px var(--pg); }
+.sw { width: 44px; height: 26px; border-radius: 13px; background: var(--pl); position: relative; flex: none; transition: background .2s; }
+.sw i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: left .2s; }
+.sw.on { background: var(--okc); }
+.sw.on i { left: 21px; }
+.pk { display: flex; align-items: center; gap: 12px; padding: 11px 12px; min-height: 56px; width: 100%; }
+.pk + .pk { border-top: 1px solid var(--pl); }
+.box { width: 24px; height: 24px; flex: none; border-radius: 7px; border: 2px solid var(--pl); display: flex; align-items: center; justify-content: center; color: #fff; }
+.box svg { width: 16px; height: 16px; }
+.pk.on .box { background: var(--okc); border-color: var(--okc); }
+.fld { border: 1px solid var(--pl); border-radius: 12px; padding: 10px 12px; background: var(--cd); display: block; width: 100%; }
+.fld.in { border-width: 2px; }
+.fld.in.typed { border-color: var(--pb); }
+.fld .v { font-size: 17px; font-weight: 600; display: block; }
+.fld .ph2 { color: var(--pm); font-weight: 500; }
+.caret { display: inline-block; width: 2px; height: 20px; background: var(--pb); margin-left: 2px; vertical-align: -3px; animation: bl 1s steps(1) infinite; }
+@keyframes bl { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+.ok { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.ok svg { flex: none; color: var(--okc); margin-top: 1px; }
+.ok.wn svg { color: var(--hot); }
+.warnc { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 14px; border: 1.5px solid var(--hot); background: color-mix(in srgb, var(--hot) 10%, var(--cd)); font-size: 14px; }
+.warnc svg { flex: none; color: var(--hot); margin-top: 1px; }
+.sum { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--okc) 14%, var(--cd)); font-size: 14px; font-weight: 600; }
+.sum svg { color: var(--okc); flex: none; }
+
+/* cats */
+.cav { border-radius: 50%; background: color-mix(in srgb, var(--cc) 22%, var(--cd)); color: var(--cc); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.cavs { display: inline-flex; }
+.cavs .cav { box-shadow: 0 0 0 2px var(--cd); }
+.cavs .cav + .cav { margin-left: -8px; }
+.cs { border-left: 4px solid var(--cc); }
+.cs > header { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--pl); }
+.tagx { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--pa); color: var(--tx); white-space: nowrap; flex: none; }
+.tagx.hot { background: color-mix(in srgb, var(--hot) 20%, var(--cd)); }
+.tagx.auto { background: var(--pg); border: 1px dashed var(--pl); color: var(--pm); }
+.seg { display: flex; background: var(--pa); border-radius: 12px; padding: 3px; gap: 3px; }
+.seg button { flex: 1; text-align: center; padding: 8px 0; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--pm); min-height: 40px; }
+.seg button.on { background: var(--cd); color: var(--tx); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+
+/* home */
+.qa { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.qa button { display: flex !important; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; border-radius: 18px; min-height: 96px; font-weight: 700; font-size: 16px; }
+.qa .q1 { background: var(--pb) !important; color: #fff !important; }
+.qa .q2 { background: var(--pa) !important; color: var(--tx) !important; border: 1px solid var(--pl) !important; }
+.qa small { font-weight: 500; font-size: 13px; opacity: .9; }
+.hc { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 18px; background: var(--cd); border: 1px solid var(--pl); width: 100%; }
+.hc.now { border: 1.5px solid var(--hot); background: color-mix(in srgb, var(--hot) 6%, var(--cd)); }
+.hc.calm { background: color-mix(in srgb, var(--okc) 9%, var(--cd)); }
+.hc .ic { width: 42px; height: 42px; flex: none; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: var(--pa); color: var(--pb); }
+:root[data-theme=dark] .hc .ic { color: var(--tx); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .hc .ic { color: var(--tx); } }
+.dots { display: inline-flex; gap: 4px; margin-left: 4px; vertical-align: middle; }
+.dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--pm); opacity: .35; animation: dt 1.2s infinite; }
+.dots i:nth-child(2) { animation-delay: .2s; }
+.dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes dt { 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: .7; } }
+
+/* capture */
+.scr.cam { background: #0E0A14; color: #F4F0FA; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+.camtop { display: flex; align-items: center; gap: 10px; padding-top: 12px; }
+.camtop .cx { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.12) !important; display: flex !important; align-items: center; justify-content: center; color: #fff; }
+.camtop .pg { margin-left: auto; font-size: 13px; font-weight: 600; background: rgba(255,255,255,.12); padding: 6px 12px; border-radius: 999px; }
+.vf { border-radius: 18px; overflow: hidden; background: #241A33; }
+.vf svg { display: block; width: 100%; height: auto; }
+.camhint { text-align: center; font-size: 14px; color: #D8CFE8; margin: 0; }
+.camrow { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+.thumbs { display: flex; gap: 4px; }
+.thumbs span { width: 26px; height: 34px; border-radius: 4px; background: #F4F0FA; opacity: .9; }
+.shut { width: 72px; height: 72px; border-radius: 50%; border: 4px solid #fff !important; display: flex !important; align-items: center; justify-content: center; }
+.shut i { width: 56px; height: 56px; border-radius: 50%; background: #fff; display: block; }
+.donec { justify-self: end; min-height: 46px; padding: 0 18px; border-radius: 999px; background: #F4F0FA !important; color: #1D1530 !important; font-weight: 700 !important; display: inline-flex !important; align-items: center; }
+.donec.off { opacity: .35; pointer-events: none; }
+.saybtn { display: flex !important; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border-radius: 12px; border: 1px solid rgba(255,255,255,.25) !important; color: #fff !important; font-weight: 600 !important; width: 100%; }
+
+/* draft */
+.aiv { display: flex !important; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; min-height: 56px; }
+.aiv + .aiv, .aiv + .rw, .rw + .aiv { border-top: 1px solid var(--pl); }
+.aiv .v { font-size: 16px; font-weight: 600; display: block; }
+.aim { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--pa); color: var(--tx); flex: none; }
+.aim svg { color: var(--pb); }
+:root[data-theme=dark] .aim svg { color: #C9B4F5; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .aim svg { color: #C9B4F5; } }
+.doc { border-radius: 14px; overflow: hidden; border: 1px solid var(--pl); background: #FBFAF7; }
+.doc svg { display: block; width: 100%; height: auto; }
+.yes { border: 1.5px solid var(--hot); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: color-mix(in srgb, var(--hot) 6%, var(--cd)); }
+.yes .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.trn { background: var(--pa); border-radius: 14px; padding: 12px; font-size: 15px; }
+.trn .s { margin-bottom: 4px; }
+.mic { width: 84px; height: 84px; border-radius: 50%; background: var(--pb) !important; color: #fff !important; display: flex !important; align-items: center; justify-content: center; margin: 8px auto 0; }
+.mic.rec { background: var(--bad) !important; }
+
+/* timeline */
+.tl { display: flex; flex-direction: column; }
+.tli { display: flex; gap: 10px; padding: 10px 12px; align-items: flex-start; }
+.tli + .tli { border-top: 1px solid var(--pl); }
+.tli .d { width: 46px; flex: none; font-size: 12px; font-weight: 700; color: var(--pm); padding-top: 2px; }
+.tli .fp { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--pm); margin-top: 3px; }
+.tli .gr .chipr { margin-top: 6px; }
+.tli .mk { width: 10px; height: 10px; border-radius: 50%; background: var(--cc, var(--pm)); flex: none; margin-top: 5px; }
+
+/* trend */
+.trend svg { display: block; width: 100%; height: auto; }
+.wk { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.wk div { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--pm); }
+.wk .b { width: 100%; border-radius: 6px 6px 0 0; background: var(--pb); }
+.wk .en { font-weight: 600; color: var(--tx); }
+
+/* misc */
+.scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.scale button { min-height: 44px; border-radius: 12px; border: 1px solid var(--pl) !important; background: var(--cd) !important; text-align: center !important; font-weight: 700 !important; }
+.scale button.on { background: var(--tx) !important; color: var(--pg) !important; }
+.guide3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; font-size: 12px; color: var(--pm); }
+.guide3 svg { width: 100%; height: auto; max-width: 70px; display: block; margin: 0 auto 4px; color: var(--pm); }
+.flyer { border-radius: 16px; overflow: hidden; border: 1px solid var(--pl); background: #FFFFFF; color: #1D1530; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.flyer h6 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
+.flyer svg { display: block; width: 100%; height: auto; border-radius: 10px; }
+.flyer p { margin: 0; font-size: 14px; }
+.emc { border-radius: 18px; border: 2px solid var(--bad); background: var(--cd); overflow: hidden; }
+.emc > header { background: color-mix(in srgb, var(--bad) 12%, var(--cd)); padding: 12px; display: flex; align-items: center; gap: 10px; }
+.kv { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 13fr); gap: 8px 12px; padding: 12px; font-size: 14px; }
+.kv span:nth-child(odd) { color: var(--pm); }
+.kv span:nth-child(even) { font-weight: 600; }
+.lines { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.lines div { display: flex; justify-content: space-between; gap: 10px; }
+.lines div.tot { border-top: 1px solid var(--pl); padding-top: 8px; font-weight: 700; }
+.browser { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--pa); border-radius: 12px; font-size: 13px; color: var(--pm); margin-top: 12px; }
+.built { display: inline-flex; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, var(--hot) 18%, var(--cd)); color: var(--tx); }
+.rad { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--pl) !important; width: 100%; min-height: 56px; }
+.rad.on { border: 2px solid var(--pb) !important; }
+.rb { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--pl); flex: none; }
+.rad.on .rb { border: 6px solid var(--pb); }
+.gone { padding: 40px 16px; text-align: center; color: var(--pm); }
+/* ---------- added in round 4 ---------- */
+.empin { position: sticky; top: 0; z-index: 3; background: var(--pg); padding: 6px 0; margin: -6px 0; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+.embtn, .capbig { display: flex !important; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; padding: 8px 12px !important; border-radius: 14px; font-size: 17px; font-weight: 800; }
+.embtn { background: var(--bad) !important; color: #fff !important; }
+.capbig { background: var(--pb) !important; color: #fff !important; }
+.embtn .t, .capbig b { font-size: 17px; font-weight: 800; }
+.embtn .eic, .capbig .cico { display: flex; align-items: center; justify-content: center; flex: none; }
+:root[data-theme=dark] .embtn { color: #2A0806 !important; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .embtn { color: #2A0806 !important; } }
+.offbtn { display: flex !important; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 12px !important; border-radius: 14px; background: var(--pa) !important; border: 1px solid var(--pl) !important; font-weight: 700 !important; }
+.offbtn small { display: block; font-weight: 500; font-size: 13px; color: var(--pm); }
+.phr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pth { width: 64px; height: 48px; border-radius: 8px; overflow: hidden; flex: none; border: 1px solid var(--pl); display: inline-block; }
+.pth svg { display: block; width: 100%; height: 100%; }
+.tph { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.phb { display: inline-flex !important; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px !important; border-radius: 12px; border: 1px dashed var(--pl) !important; font-size: 14px; font-weight: 600 !important; }
+.vsm { display: inline-flex !important; align-items: center; min-height: 44px; margin-top: 2px; }
+.vsm .tagx { display: inline-flex; align-items: center; gap: 4px; }
+.vsm .tagx svg { width: 13px; height: 13px; }
+.vsm.out .tagx { background: transparent; border: 1px solid var(--pl); color: var(--pm); }
+.vta { display: block; width: 100%; min-height: 96px; resize: vertical; border: 1.5px solid var(--pl); border-radius: 12px; padding: 10px 12px; background: var(--cd); color: var(--tx); font: 15px/1.4 Inter, system-ui, sans-serif; }
+.vta:focus-visible { outline: 3px solid var(--hot); outline-offset: 1px; }
+.vrh { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; align-items: baseline; }
+.mt { display: flex; flex-wrap: wrap; gap: 6px; }
+.mt span { font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 999px; background: var(--pa); }
+.fdr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; font-size: 14px; }
+.fdr span:nth-child(odd) { font-weight: 600; }
+.fdr span:nth-child(even) { color: var(--pm); }
+.camrow2 { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.cmic { justify-self: start; width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.14) !important; color: #fff !important; display: flex !important; align-items: center; justify-content: center; }
+.cmic.rec { background: #E5484D !important; }
+.cmic.done { background: #F4F0FA !important; color: #1D1530 !important; }
+.vnote { text-align: center; font-size: 13px; font-weight: 600; color: #F4F0FA; margin: 0; }
+.fchip { display: flex; flex-wrap: wrap; gap: 6px; }
+.flt .k { margin: 0 0 6px; }
+.cgrp { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--pm); margin: 6px 2px -4px; }
+.rwd { opacity: .5; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <button id="pill" aria-haspopup="dialog" aria-controls="gd"></button>
+  <div class="ph" id="ph" aria-label="9 Lives"></div>
+</div>
+<div class="gd" id="gd"><div class="dm" data-close="1"></div>
+  <div class="pn" role="dialog" aria-modal="true" aria-labelledby="gdh">
+    <div class="grab"></div>
+    <div class="top"><h2 id="gdh">Guide</h2><button class="x" id="gdx" data-close="1" aria-label="Close the guide"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div><p class="lab">When it's used</p><div class="lvs" id="cad" role="group" aria-label="When it's used"></div><p class="lvd" id="cadd"></p></div>
+    <div><p class="lab">Journey</p><div class="jl" id="jl" role="group" aria-label="Journeys"></div></div>
+    <div id="steps"></div>
+    <details class="dx"><summary>Every feature on this cadence <small id="cadc"></small></summary><div class="dxb cadp" id="cadp"></div></details>
+    <details class="dx"><summary>Coverage map <small id="covc"></small></summary><div class="dxb cov" id="cov"></div></details>
+    <details class="dx"><summary>Every screen <small id="mpc"></small></summary><div class="dxb mp" id="map"></div></details>
+    <div><p class="lab">Theme</p><div class="thm" id="thm" role="group" aria-label="Theme"></div></div>
+    <p class="note">Sample cats and records. Nothing here reads a real camera, microphone or vet file.</p>
+  </div>
+</div>
+<script>
+{
+const $ = id => document.getElementById(id);
+
+/* ---------- icons ---------- */
+const sv = (p, w = 22, extra = '') => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${p}</svg>`;
+const IC = {
+  back: sv('<path d="M15 18l-6-6 6-6"/>', 20),
+  chev: sv('<path d="M9 18l6-6-6-6"/>', 16, ' style="flex:none;opacity:.5"'),
+  up: sv('<path d="M6 15l6-6 6 6"/>', 18, ' style="flex:none"'),
+  info: sv('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', 15),
+  ok: sv('<path d="M5 12l5 5L20 7"/>', 18),
+  plus: sv('<path d="M12 5v14M5 12h14"/>', 18),
+  x: sv('<path d="M6 6l12 12M18 6L6 18"/>', 18),
+  warn: sv('<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17h.01"/>', 16),
+  home: sv('<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>'),
+  paw: sv('<circle cx="7" cy="9" r="1.8"/><circle cx="11" cy="5.5" r="1.8"/><circle cx="16" cy="6.5" r="1.8"/><circle cx="18.5" cy="11" r="1.8"/><path d="M8.5 17.5c0-3 2-5.5 4.5-5.5s4 2 4 4.2c0 2.3-2 3.3-4.2 3.3-2.3 0-4.3.4-4.3-2z"/>'),
+  card: sv('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>'),
+  flask: sv('<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3"/><path d="M7.5 15h9"/>'),
+  cam: sv('<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>', 24),
+  off: sv('<path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v4M12 14.5h.01"/>', 24),
+  mic: sv('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', 22),
+  cross: sv('<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/>'),
+  users: sv('<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2A5 5 0 0 1 21 19"/>'),
+  spark: sv('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>', 13),
+  doc: sv('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>'),
+  share: sv('<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/>', 20),
+  link: sv('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', 20),
+  clock: sv('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  pill: sv('<rect x="3" y="9" width="18" height="6" rx="3" transform="rotate(-40 12 12)"/><path d="M9.5 8.5l6 6"/>'),
+  scale: sv('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9a4 4 0 0 1 6 0l-2 2.5"/>'),
+  chip: sv('<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>'),
+  bowl: sv('<path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M8 8c1-1.5 2-1.5 3 0s2 1.5 3 0 2-1.5 3 0"/>'),
+  bell: sv('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>'),
+  leaf: sv('<path d="M5 19c0-9 6-14 15-14 0 9-5 15-14 15"/><path d="M5 19l7-7"/>'),
+  heart: sv('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'),
+  apps: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>'
+};
+
+/* ---------- sample data ---------- */
+const CATS = {
+  miso:    { n: 'Miso',    c: '#E0892B', coat: 'Medium hair', age: '6 years', stage: 'Adult',  pair: 'luna' },
+  luna:    { n: 'Luna',    c: '#3D8BD4', coat: 'Medium hair', age: '6 years', stage: 'Adult',  pair: 'miso' },
+  pepper:  { n: 'Pepper',  c: '#2E9C78', coat: 'Short hair',  age: '11 years', stage: 'Senior' },
+  biscuit: { n: 'Biscuit', c: '#C64F8C', coat: 'Long hair',   age: '3 years', stage: 'Adult' },
+  juniper: { n: 'Juniper', c: '#9A7B3F', coat: 'Short hair',  age: '15 years', stage: 'Senior' }
+};
+const PEOPLE = { maya: 'Maya', theo: 'Theo', ruth: 'Ruth', priya: 'Priya' };
+const CLIN = {
+  riverside: { n: 'Riverside Cat Clinic', g: 'cur', cats: ['miso', 'luna', 'pepper', 'biscuit'], ph: '(555) 014-7730', ad: '1220 River Rd', hrs: 'Mon to Sat, 8 AM to 6 PM', docs: [['Dr. Alvarez', 'Miso and Luna'], ['Dr. Chen', 'Pepper and Biscuit']], visits: [['Dec 18, 2026', 'Miso · checkup, rabies and FVRCP', 'filed'], ['Dec 9, 2026', 'Pepper · kidney diet started'], ['Jun 3, 2026', 'Biscuit · checkup'], ['Dec 10, 2025', 'Miso and Luna · checkups']], added: 'Added by Capture on Dec 10, 2025, the first time it read this clinic on a page.' },
+  elm: { n: 'Elm Park Animal Clinic', g: 'past', last: 'Mar 4, 2024', cats: ['miso', 'luna'], ph: '(555) 014-2045', ad: '9 Elm Park Ave', hrs: 'Mon to Fri, 9 AM to 5 PM', docs: [['Dr. Patel', 'Miso and Luna']], visits: [['Mar 4, 2024', 'Miso and Luna · vaccines'], ['Sep 12, 2023', 'Miso · dental cleaning']], added: 'Added by Capture from older papers. Kept as a past clinic.' },
+  northside: { n: 'Northside Animal Hospital', g: 'em', cats: [], ph: '(555) 014-9911', ad: '88 North Ave', hrs: 'Open 24 hours', docs: [['Emergency team', 'Any cat, no appointment']], visits: [['Feb 20, 2026', 'Pepper · not eating, fluids given']], added: "Came with Pepper's records when Theo's cats moved in." },
+  hillside: { ruth: 1, n: 'Hillside Vet', g: 'cur', cats: ['juniper'], ph: '(555) 017-2201', ad: '31 Hill St', hrs: 'Mon to Fri, 8 AM to 6 PM', docs: [['Dr. Moreau', 'Juniper']], visits: [['Jun 12, 2026', 'Juniper · checkup, weight 9.2 lb'], ['Dec 8, 2025', 'Juniper · thyroid bloodwork']], added: 'Added by Capture the first time it read this clinic on a page.' },
+  cedar: { ruth: 1, n: 'Cedar Lane Clinic', g: 'past', last: 'Jan 9, 2022', cats: ['juniper'], ph: '(555) 017-8834', ad: '5 Cedar Ln', hrs: 'Mon to Sat, 9 AM to 5 PM', docs: [['Dr. Ilves', 'Juniper']], visits: [['Jan 9, 2022', 'Juniper · checkup']], added: 'Added by hand with Add clinic.' },
+  valley: { ruth: 1, n: 'Valley Pet Emergency', g: 'em', cats: [], ph: '(555) 017-4410', ad: '200 Valley Rd', hrs: 'Open 24 hours', docs: [['Emergency team', 'Any cat, no appointment']], visits: [], added: 'Added by hand with Add clinic.' }
+};
+// the dose screen: Ruth's own tablet for Juniper, or the tablet Theo already gave Pepper
+const DOSE = () => F.hh === 'ruth'
+  ? { cat: 'juniper', med: 'Thyroid tablet', amt: '2.5 mg with food', by: 'Ruth', given: F.given, next: 'Next dose 8:40 PM', nextS: 'Counted from when you gave it, not from 8:00', nudge: 'Anna gets a nudge an hour after it was due' }
+  : { cat: 'pepper', med: 'Anti-nausea tablet', amt: 'Half a tablet, as needed', by: 'Theo', given: 1, next: 'Next one not before 8:40 PM', nextS: 'As needed, at least 12 hours apart · counted from 8:40 AM', nudge: '' };
+const fresh = () => ({ me: 'maya', hh: 'home', merged: 1, cat: 'miso', ctab: 'tl', pages: 0, src: 'weight', shareWhat: 'prep', tlen: '10d', wet: '', en: '', vc_miso: 1, ci: 0, hf_cat: 'all', hf_kind: 'all', camsub: 'vet', capfor: '', clin: 'riverside', capmic: 0 });
+let F = fresh(), stack = ['home'];
+
+/* ---------- helpers ---------- */
+const C = (c, cls = '') => `data-c="${c}"${cls ? ` class="${cls}"` : ''}`;
+const HHC = () => F.hh === 'ruth' ? ['juniper'] : F.merged ? ['miso', 'luna', 'pepper', 'biscuit'] : ['pepper', 'biscuit'];
+const hhName = () => F.hh === 'ruth' ? "Ruth's home" : F.merged ? "Maya's home" : "Theo's home";
+const catSvg = s => `<svg viewBox="0 0 40 40" width="${s}" height="${s}" aria-hidden="true"><path d="M8 15 L9.5 4.5 L17 10.5 Q20 9.6 23 10.5 L30.5 4.5 L32 15 Q35 20 33 26.5 Q30 34.5 20 34.5 Q10 34.5 7 26.5 Q5 20 8 15Z" fill="currentColor"/><circle cx="15" cy="20.5" r="2.1" fill="var(--cd)"/><circle cx="25" cy="20.5" r="2.1" fill="var(--cd)"/><path d="M18 25.5 L20 27.5 L22 25.5" stroke="var(--cd)" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`;
+const cav = (id, s = 36) => `<span class="cav" style="--cc:${CATS[id].c};width:${s}px;height:${s}px" aria-hidden="true">${catSvg(Math.round(s * .66))}</span>`;
+const cavs = (ids, s = 28) => `<span class="cavs">${ids.map(id => cav(id, s)).join('')}</span>`;
+const names = ids => { const n = ids.map(i => CATS[i].n); return n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and ' + n.at(-1); };
+const hdr = (t, o = {}) => `<div class="hd">${o.back ? `<button ${C('back', 'bk')} aria-label="Back">${IC.back}</button>` : ''}<span class="ttl"><h4>${t}</h4>${o.sub ? `<span class="sub">${o.sub}</span>` : ''}</span>${o.right || ''}</div>`;
+const bg = i => `<span class="bg" aria-hidden="true">${i}</span>`;
+const rw = (icon, t, s, a, c) => {
+  const inner = `${icon}<span class="gr"><span class="t">${t}</span>${s ? `<span class="s">${s}</span>` : ''}</span>${a ? `<span class="am">${a}</span>` : ''}${c ? IC.chev : ''}`;
+  return c ? `<button ${C(c, 'rw')}>${inner}</button>` : `<div class="rw">${inner}</div>`;
+};
+const inf = t => `<p class="inf">${IC.info}<span>${t}</span></p>`;
+const okl = t => `<div class="ok">${IC.ok}<span>${t}</span></div>`;
+const chips = (key, list) => `<div class="chipr">${list.map(([v, l, cc]) => `<button ${C(`opt:${key}=${v}`, F[key] === v ? 'on' : '')} aria-pressed="${F[key] === v}">${cc ? `<span class="cdot" style="--cc:${cc}"></span>` : ''}${l}</button>`).join('')}</div>`;
+const pchip = (key, l, cc) => `<button ${C('pick:' + key, F[key] ? 'on' : '')} aria-pressed="${!!F[key]}">${cc ? `<span class="cdot" style="--cc:${cc}"></span>` : ''}${l}</button>`;
+const pk = (key, t, s) => `<button ${C('pick:' + key, 'pk' + (F[key] ? ' on' : ''))} role="checkbox" aria-checked="${!!F[key]}"><span class="box" aria-hidden="true">${F[key] ? IC.ok : ''}</span><span class="gr"><span class="t">${t}</span>${s ? `<span class="s">${s}</span>` : ''}</span></button>`;
+const inp = (key, label, val, ph) => `<button ${C('type:' + key, 'fld in' + (F['t_' + key] ? ' typed' : ''))} aria-label="${label}"><span class="s">${label}</span><span class="v">${F['t_' + key] ? val + '<i class="caret"></i>' : `<span class="ph2">${ph}</span>`}</span></button>`;
+const sw = (c, t, s, on) => `<button ${C(c, 'rw')} role="switch" aria-checked="${!!on}"><span class="gr"><span class="t">${t}</span><span class="s">${s}</span></span><span class="sw${on ? ' on' : ''}" aria-hidden="true"><i></i></span></button>`;
+const aim = '<span class="aim" aria-label="Read from the papers">' + IC.spark + 'Read</span>';
+const aiv = (label, val, src) => `<button ${C('src:' + src, 'aiv')}><span class="gr"><span class="s">${label}</span><span class="v">${val}</span></span>${aim}</button>`;
+const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/* photos: small drawn thumbnails, never real images */
+const photoSvg = k => {
+  const lab = { bowl: 'Photo of the bowl', vomit: 'Photo of vomit on the rug', paper: 'Photo of a vet page', label: 'Photo of a food label', litter: 'Photo of a mess by the litter box', pill: 'Photo of the tablet', food: 'Photo of the trial food in the bowl', cat: 'Photo of the cat' }[k] || 'Photo';
+  const body = {
+    bowl: '<rect width="64" height="48" fill="#D9CFBE"/><ellipse cx="32" cy="25" rx="22" ry="16" fill="#F4F2EE"/><ellipse cx="32" cy="25" rx="17" ry="12" fill="#E8E4DD"/><ellipse cx="34" cy="27" rx="9" ry="6" fill="#9A6B45"/>',
+    food: '<rect width="64" height="48" fill="#CFC7D9"/><ellipse cx="32" cy="25" rx="22" ry="16" fill="#F4F2EE"/><ellipse cx="32" cy="25" rx="16" ry="11" fill="#E9A07A"/>',
+    vomit: '<rect width="64" height="48" fill="#8A6F9E"/><path d="M0 34 L64 26 L64 48 L0 48Z" fill="#6E5584"/><path d="M18 26 q6 -8 14 -3 q9 -4 12 4 q4 6 -4 9 q-8 4 -16 0 q-9 -2 -6 -10z" fill="#C9A86A"/>',
+    litter: '<rect width="64" height="48" fill="#E6DFD2"/><rect x="6" y="8" width="30" height="22" rx="4" fill="#B8AFC6"/><rect x="9" y="11" width="24" height="10" rx="2" fill="#EFEAE0"/><ellipse cx="47" cy="36" rx="7" ry="4" fill="#7A5A3A"/>',
+    paper: '<rect width="64" height="48" fill="#3A2E4C"/><rect x="18" y="4" width="28" height="40" rx="2" fill="#F6F3EC"/><rect x="22" y="10" width="16" height="3" rx="1" fill="#B9B2C4"/><rect x="22" y="17" width="20" height="2" rx="1" fill="#B9B2C4"/><rect x="22" y="22" width="18" height="2" rx="1" fill="#B9B2C4"/><rect x="22" y="27" width="20" height="2" rx="1" fill="#B9B2C4"/>',
+    label: '<rect width="64" height="48" fill="#2E2440"/><rect x="20" y="6" width="24" height="36" rx="4" fill="#C9C4D2"/><rect x="20" y="16" width="24" height="16" fill="#F2665A"/>',
+    pill: '<rect width="64" height="48" fill="#EDE6F5"/><rect x="18" y="19" width="28" height="11" rx="5.5" fill="#FFFFFF" stroke="#B9B2C4"/><path d="M32 19 v11" stroke="#B9B2C4"/>',
+    cat: '<rect width="64" height="48" fill="#EFE7DA"/><path d="M20 22 L22 9 L29 15 Q32 14 35 15 L42 9 L44 22 Q46 32 32 36 Q18 32 20 22Z" fill="#E0892B"/>'
+  }[k] || '<rect width="64" height="48" fill="#CFC7D9"/>';
+  return `<svg viewBox="0 0 64 48" role="img" aria-label="${lab}">${body}</svg>`;
+};
+const pth = k => `<span class="pth">${photoSvg(k)}</span>`;
+// "Add photo" on any form. key is the F flag, k the kind of drawn photo it adds.
+const phAdd = (key, k, label = 'Add photo') => F[key]
+  ? `<div class="phr">${pth(k)}<span class="s" style="flex:1">Photo added</span><button ${C('noop', 'phb')}>${IC.plus}Another</button><button ${C('pick:' + key, 'phb')} aria-label="Remove the photo">${IC.x}</button></div>`
+  : `<button ${C('pick:' + key, 'phb')}>${IC.cam.replace('width="24" height="24"', 'width="18" height="18"')}${label} · optional</button>`;
+
+/* the one cat picker: one cat, several, "one of these" suspects, or not sure */
+const pickIds = p => HHC().filter(id => F[p + '_' + id]);
+const pickWho = p => {
+  const ids = pickIds(p);
+  if (F[p + '_unsure']) return { ids: [], one: 0, unsure: 1, text: 'Not sure which cat' };
+  const one = F[p + 'mode'] === 'oneof' && ids.length > 1;
+  return { ids, one, unsure: 0, text: ids.length ? (one ? ids.map(i => CATS[i].n).join(' or ') : names(ids)) : '' };
+};
+const catPick = (p, o = {}) => {
+  const ids = pickIds(p), w = pickWho(p), multi = HHC().length > 1;
+  const sum = w.unsure ? 'Logged for the household. It still counts.' : !ids.length ? 'Pick one cat, several, or the ones it might have been.'
+    : ids.length === 1 ? `For ${w.text}.` : w.one ? `One of ${w.text}, not sure which. It shows on each of them as a suspect.` : p === 'vc' ? `${w.text} ${ids.length === 2 ? 'both' : 'all'} went. The visit lands on each of their timelines.` : `For ${w.text}. It lands on each of their timelines.`;
+  return `<div class="cd pad"><p class="t" style="margin:0">${o.title || 'Which cat?'}</p>${o.sub ? `<p class="s" style="margin:0">${o.sub}</p>` : ''}
+    <div class="chipr">${HHC().map(id => pchip(p + '_' + id, CATS[id].n, CATS[id].c)).join('')}${o.unsure !== false && multi ? pchip(p + '_unsure', 'Not sure which cat') : ''}</div>
+    ${o.suspects !== false && ids.length > 1 && !w.unsure ? `<div class="seg" role="group" aria-label="Was it all of them?">${[['all', ids.length === 2 ? 'Both of them' : 'All of them'], ['oneof', 'One of these']].map(([v, l]) => `<button ${C(`opt:${p}mode=${v}`, (F[p + 'mode'] || 'all') === v ? 'on' : '')} aria-pressed="${(F[p + 'mode'] || 'all') === v}">${l}</button>`).join('')}</div>` : ''}
+    <p class="s" style="margin:0">${sum}</p></div>`;
+};
+
+/* voice: summary first, full wording one tap away, both editable */
+const voiceKept = (key, sum, full) => { const m = F['vw_' + key] || 'sum'; const v = F['vt_' + key + '_' + m]; return v != null ? v : m === 'sum' ? sum : full; };
+const voiceRes = (key, sum, full, title = 'What you said') => {
+  const m = F['vw_' + key] || 'sum';
+  return `<div class="cd pad"><div class="vrh"><span class="t">${title}</span><span class="s">Nothing is saved yet</span></div>
+    <div class="seg" role="group" aria-label="Show the summary or the full wording">${[['sum', 'Summary'], ['full', 'Full wording']].map(([v, l]) => `<button ${C(`opt:vw_${key}=${v}`, m === v ? 'on' : '')} aria-pressed="${m === v}">${l}</button>`).join('')}</div>
+    <textarea class="vta" data-vt="${key}_${m}" aria-label="${m === 'sum' ? 'Summary' : 'Full wording'}, you can edit it">${esc(voiceKept(key, sum, full))}</textarea>
+    <p class="s" style="margin:0">${m === 'sum' ? 'A short summary. Full wording is what you said nearly word for word.' : 'Nearly word for word, with filler like "um" and "uh" taken out.'} Both can be edited. Saving keeps the ${m === 'sum' ? 'summary' : 'full wording'}.</p></div>`;
+};
+const VOICE = {
+  vet: ["Weight 10.1 lb, looks good. Rabies booster given. Start a probiotic, 1 sachet a day for 7 days.", "So the vet said her weight's good, ten point one pounds, and the rabies booster's done, and she wants us to start a probiotic, one sachet a day, for a week."],
+  say: ["Weight 10.1 lb, looks good. Rabies booster given. Start a probiotic for a week.", "Vet said her weight's good, ten point one pounds, rabies booster done, and start a probiotic for a week."],
+  off: ["Luna skipped breakfast. Ate fine at dinner.", "Luna didn't eat her breakfast this morning, she just sniffed it and walked off, but then she ate fine at dinner."],
+  ci: ["Slept most of the evening. Ate most of dinner.", "She slept most of the evening on the couch, but she ate most of her dinner, which is better than this morning."]
+};
+
+/* ---------- drawn pictures ---------- */
+const docSvg = hl => {
+  const rows = [['Riverside Cat Clinic', 'h'], ['Patient: Miso · Dec 18, 2026', ''], ['Exam: wellness checkup', ''], ['Weight: 10.1 lb', 'weight'], ['Vaccines: rabies (1 yr), FVRCP', 'vax'], ['Start probiotic, 1 sachet daily, 7 days', 'med'], ['Total due: $248.60', 'bill']];
+  return `<svg viewBox="0 0 320 250" role="img" aria-label="The scanned page with the matching line highlighted"><rect width="320" height="250" fill="#FBFAF7"/>${rows.map((r, i) => {
+    const y = 34 + i * 30;
+    const on = r[1] === hl;
+    return `${on ? `<rect x="14" y="${y - 19}" width="292" height="27" rx="5" fill="#F2665A" fill-opacity=".22" stroke="#F2665A" stroke-width="1.5"/>` : ''}<text x="24" y="${y}" font-family="Inter, sans-serif" font-size="${r[1] === 'h' ? 16 : 13}" font-weight="${r[1] === 'h' ? 700 : 500}" fill="#2A2238">${r[0]}</text>`;
+  }).join('')}</svg>`;
+};
+const camSvg = n => `<svg viewBox="0 0 320 380" role="img" aria-label="Camera view: a vet page with its edges outlined"><rect width="320" height="380" fill="#2A2038"/><rect x="0" y="300" width="320" height="80" fill="#3A2E4C"/>
+  <g transform="rotate(-4 160 190)"><rect x="62" y="48" width="200" height="268" rx="3" fill="#F6F3EC"/>
+  ${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => `<rect x="80" y="${80 + i * 21}" width="${i === 0 ? 110 : 150 - (i % 3) * 22}" height="${i === 0 ? 9 : 6}" rx="2" fill="#B9B2C4"/>`).join('')}
+  <path d="M60 46 L264 46 L264 318 L60 318 Z" fill="none" stroke="#F2665A" stroke-width="3"/>
+  ${[[60, 46], [264, 46], [264, 318], [60, 318]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="7" fill="#F2665A"/>`).join('')}</g>
+  ${n ? `<text x="160" y="360" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" font-weight="600" fill="#F4F0FA">Page ${n + 1} ready</text>` : ''}</svg>`;
+const camScene = k => k === 'bowl'
+  ? `<svg viewBox="0 0 320 380" role="img" aria-label="Camera view: Pepper's bowl after dinner"><rect width="320" height="380" fill="#3A2E4C"/><rect x="0" y="230" width="320" height="150" fill="#8C7A66"/><ellipse cx="160" cy="250" rx="112" ry="70" fill="#F4F2EE"/><ellipse cx="160" cy="250" rx="88" ry="52" fill="#E8E4DD"/><ellipse cx="170" cy="258" rx="26" ry="16" fill="#9A6B45"/></svg>`
+  : k === 'vomit'
+  ? `<svg viewBox="0 0 320 380" role="img" aria-label="Camera view: vomit on the rug"><rect width="320" height="380" fill="#5E4A70"/><path d="M0 200 L320 150 L320 380 L0 380Z" fill="#8A6F9E"/><path d="M120 250 q30 -40 70 -14 q44 -18 58 22 q18 30 -20 42 q-40 18 -80 2 q-44 -10 -28 -52z" fill="#C9A86A"/></svg>`
+  : camSvg(F.pages);
+const bowlSvg = left => {
+  const r = left === 'all' ? 0 : left === 'most' ? 14 : left === 'half' ? 26 : left === 'little' ? 36 : 44;
+  return `<svg viewBox="0 0 160 120" width="100%" role="img" aria-label="Photo of the bowl"><rect width="160" height="120" rx="12" fill="#D9CFBE"/><ellipse cx="80" cy="62" rx="58" ry="44" fill="#F4F2EE"/><ellipse cx="80" cy="62" rx="46" ry="34" fill="#E8E4DD"/>${r ? `<ellipse cx="${84 - r / 6}" cy="${66 - r / 8}" rx="${r}" ry="${r * .7}" fill="#9A6B45"/>` : ''}</svg>`;
+};
+const canSvg = `<svg viewBox="0 0 160 110" width="100%" role="img" aria-label="Photo of the food label"><rect width="160" height="110" rx="12" fill="#2E2440"/><rect x="40" y="14" width="80" height="84" rx="10" fill="#C9C4D2"/><rect x="40" y="34" width="80" height="44" fill="#F2665A"/><text x="80" y="54" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#fff">Tidewater</text><text x="80" y="70" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#fff">Salmon pate</text></svg>`;
+const flyerCat = `<svg viewBox="0 0 300 170" role="img" aria-label="Photo of Miso"><rect width="300" height="170" fill="#EFE7DA"/><ellipse cx="150" cy="150" rx="90" ry="34" fill="#E0892B"/><path d="M100 80 L106 30 L132 56 Q150 52 168 56 L194 30 L200 80 Q210 110 190 130 Q170 146 150 146 Q130 146 110 130 Q90 110 100 80Z" fill="#E0892B"/><path d="M135 115 Q150 140 165 115 Q150 126 135 115Z" fill="#FFFFFF"/><circle cx="132" cy="92" r="6" fill="#2F2A1E"/><circle cx="168" cy="92" r="6" fill="#2F2A1E"/><path d="M118 72 L126 80 M182 72 L174 80 M150 62 L150 74" stroke="#B8661A" stroke-width="4" stroke-linecap="round"/><rect x="128" y="134" width="44" height="7" rx="3" fill="#2E9C78"/></svg>`;
+const shapeSvg = w => `<svg viewBox="0 0 60 80" aria-hidden="true"><path d="M30 6 C${30 + w} 12 ${30 + w * 1.2} 30 ${30 + w * .8 - (w < 16 ? 4 : 0)} 44 C${30 + w * 1.25} 56 ${30 + w} 72 30 76 C${30 - w} 72 ${30 - w * 1.25} 56 ${30 - w * .8 + (w < 16 ? 4 : 0)} 44 C${30 - w * 1.2} 30 ${30 - w} 12 30 6Z" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>`;
+
+/* ---------- timelines ---------- */
+// An entry: k key, d date, t title, fp footprint, cats (cat ids, or 'hh' for household / not sure), one (suspects), kind, ph photos,
+// vs why it is in the vet summary ('rule' or 'ai'), rule or tag text, act and actl an optional button.
+const VSE = {};
+const RULE = { off: "Something's-off notes always go in", checkin: 'Watch-mode check-ins always go in', weight: 'Weight changes always go in', skip: 'Skipped doses always go in' };
+const offWho = () => F.offWho || { ids: [], one: 0, unsure: 1, text: 'Not sure which cat' };
+const offTitle = () => F.offTitle || 'Vomit on the rug';
+const CI = [
+  { k: 'ci1', d: '7:40 AM', t: 'Check-in · after breakfast: half eaten · energy low', fp: 'Maya · with bowl photo', ph: ['bowl'] },
+  { k: 'ci2', d: '6:30 PM', t: 'Check-in · after dinner: most eaten · energy normal', fp: 'Theo · with bowl photo · note said, summary kept', ph: ['bowl'] }
+];
+const ciRows = () => CI.slice(0, F.ci || 0).reverse().map(e => Object.assign({ cats: ['pepper'], kind: 'checkin', vs: 'rule', rule: RULE.checkin }, e, { d: 'Today ' + e.d }));
+const vcIds = () => HHC().filter(id => F['vc_' + id]);
+const TL = id => {
+  const a = [];
+  const vet = vcIds(), names2 = names(vet.length ? vet : ['miso']);
+  if (F.vomit && (offWho().ids.includes(id))) a.push({ k: 'vomit', d: 'Today', t: offTitle() + ' · ' + offWho().text, fp: 'Household event · Maya' + (F.ph_off ? ' · with photo' : ''), cats: offWho().ids, one: offWho().one, kind: 'off', ph: F.ph_off ? ['vomit'] : null, vs: 'rule', rule: RULE.off });
+  if (id === 'miso') {
+    if (F.weighed) a.push({ k: 'wt', d: 'Today', t: 'Weight 10.3 lb · body shape 5 of 9', fp: 'Logged by Maya', kind: 'doc', vs: 'rule', rule: RULE.weight });
+    if (F.filed) a.push(
+      { k: 'visit', d: 'Dec 18', t: 'Checkup at Riverside Cat Clinic', fp: 'Added from scan · visit summary, page 1' + (vet.length > 1 ? ' · ' + names2 + ' both went' : ''), kind: 'visit', ph: ['paper'] },
+      { k: 'vax', d: 'Dec 18', t: 'Rabies and FVRCP vaccines', fp: 'Added from scan · vaccine certificate, page 3', kind: 'visit' },
+      { k: 'bill', d: 'Dec 18', t: 'Bill $248.60', fp: F.billTyped ? 'Typed by you · the scan is kept' : 'Added from scan · vet invoice, page 2', kind: 'doc', act: 'go:claim', actl: 'Make a claim packet', ph: ['paper'] },
+      { k: 'pro', d: 'Dec 18', t: 'Probiotic, 7 days', fp: 'You said yes · from the visit summary', kind: 'dose' },
+      { k: 'vw', d: 'Dec 18', t: 'Weight 10.1 lb', fp: F.fromVoice ? 'Added from your recap' : 'Added from scan · visit summary, page 1', kind: 'visit', vs: 'rule', rule: RULE.weight });
+    if (F.filed && F.capmic === 2) a.push({ k: 'vnote', d: 'Dec 18', t: 'What the vet said', fp: 'Voice note · ' + ((F.vw_vet || 'sum') === 'sum' ? 'summary kept' : 'full wording kept'), kind: 'visit' });
+    a.push({ k: 'pump12', d: 'Dec 12', t: 'Pumpkin given', fp: 'Theo · for Miso, Luna and Biscuit', kind: 'routine' }, { k: 'nov30', d: 'Nov 30', t: "Something's off: left half her pate", fp: 'Maya · typed', kind: 'off', vs: 'rule', rule: RULE.off });
+  }
+  if (id === 'luna') {
+    if (F.offSaved && (F.offCat || 'luna') === 'luna') a.push({ k: 'lunaoff', d: 'Today', t: "Something's off: " + (F.offTitle || VOICE.off[0]), fp: 'Theo · said it, ' + ((F.vw_off || 'sum') === 'sum' ? 'summary kept' : 'full wording kept') + (F.ph_off ? ' · with photo' : ''), kind: 'off', ph: F.ph_off ? ['food'] : null, vs: 'ai', rule: RULE.off, tag: 'Appetite' });
+    if (F.filed && F.vc_luna) a.push({ k: 'lvisit', d: 'Dec 18', t: 'Checkup at Riverside Cat Clinic', fp: 'Same visit as Miso · added from scan', kind: 'visit', ph: ['paper'] });
+    a.push({ k: 'litter', d: 'Dec 15', t: 'Litter trial started: unscented clay', fp: 'Day 3 of 6', kind: 'trial' }, { k: 'pump12', d: 'Dec 12', t: 'Pumpkin given', fp: 'Theo · for Miso, Luna and Biscuit', kind: 'routine' });
+  }
+  if (id === 'pepper') {
+    a.push(...ciRows());
+    a.push({ k: 'pdose', d: 'Today', t: 'Anti-nausea tablet', fp: 'Given 8:40 AM by Theo', kind: 'dose', ph: null },
+      { k: 'ci16', d: 'Dec 16', t: 'Check-in: most eaten · energy normal', fp: 'Theo · with bowl photo', kind: 'checkin', ph: ['bowl'], vs: 'rule', rule: RULE.checkin },
+      { k: 'pvisit', d: 'Dec 9', t: 'Visit: kidney diet started', fp: 'Added from scan · visit summary, page 1', kind: 'visit', ph: ['paper'] });
+  }
+  if (id === 'biscuit') a.push({ k: 'brush', d: 'Dec 14', t: 'Brushed', fp: 'Theo', kind: 'routine' }, { k: 'pump12', d: 'Dec 12', t: 'Pumpkin given', fp: 'Theo · for Miso, Luna and Biscuit', kind: 'routine' });
+  if (id === 'juniper') {
+    if (F.given) a.push({ k: 'jdose', d: 'Today', t: 'Thyroid tablet given 8:40 AM', fp: 'Ruth' + (F.ph_dose ? ' · with photo' : ''), kind: 'dose', ph: F.ph_dose ? ['pill'] : null });
+    a.push({ k: 'jdrink', d: 'Dec 10', t: "Something's off: drinking more", fp: 'Ruth · typed', kind: 'off', vs: 'rule', rule: RULE.off }, { k: 'jskip', d: 'Nov 2', t: 'Thyroid tablet skipped', fp: 'Ruth · she spat it out', kind: 'dose', vs: 'rule', rule: RULE.skip }, { k: 'jvisit', d: 'Jun 12', t: 'Checkup · weight 9.2 lb', fp: 'Added from scan · visit summary, page 1', kind: 'visit', ph: ['paper'] });
+  }
+  return a.map(e => Object.assign({ cats: [id] }, e));
+};
+// the household timeline: every cat's entries plus household events, once each
+const HHL = () => {
+  const a = [];
+  const w = offWho();
+  if (F.vomit) a.push({ k: 'vomit', d: 'Today', t: offTitle() + ' · ' + w.text, fp: 'Maya' + (F.ph_off ? ' · with photo' : '') + ' · 3rd time this month', cats: w.unsure ? ['hh'] : w.ids, one: w.one, kind: 'off', ph: F.ph_off ? ['vomit'] : null, vs: 'rule', rule: RULE.off });
+  if (F.priyaSent) a.push({ k: 'priya', d: 'Sat', t: 'Priya ticked pumpkin and litter', fp: 'Sitter link · "All four ate. Biscuit was slow."', cats: ['hh'], kind: 'routine' });
+  a.push(...ciRows().map(e => Object.assign({}, e, { t: e.t + ' · Pepper' })));
+  a.push({ k: 'pdose', d: 'Today', t: 'Anti-nausea tablet · Pepper', fp: 'Given 8:40 AM by Theo', cats: ['pepper'], kind: 'dose' });
+  if (F.filed) {
+    const v = vcIds().length ? vcIds() : ['miso'];
+    a.push({ k: 'visit', d: 'Dec 18', t: 'Checkup at Riverside Cat Clinic · ' + names(v), fp: 'Added from scan · 3 pages' + (F.capmic === 2 ? ' and a voice note' : ''), cats: v, kind: 'visit', ph: ['paper'] },
+      { k: 'papers', d: 'Dec 18', t: 'Visit papers, 3 pages · Miso', fp: 'Scan kept as one document', cats: ['miso'], kind: 'doc', ph: ['paper', 'paper', 'paper'] });
+  }
+  a.push({ k: 'ci16', d: 'Dec 16', t: 'Check-in: most eaten · Pepper', fp: 'Theo · with bowl photo', cats: ['pepper'], kind: 'checkin', ph: ['bowl'], vs: 'rule', rule: RULE.checkin },
+    { k: 'litter', d: 'Dec 15', t: 'Litter trial started · Luna', fp: 'Unscented clay · day 3 of 6', cats: ['luna'], kind: 'trial' },
+    { k: 'brush', d: 'Dec 14', t: 'Brushed · Biscuit', fp: 'Theo', cats: ['biscuit'], kind: 'routine' },
+    { k: 'hall', d: 'Dec 12', t: 'Vomit in the hall · not sure which cat', fp: 'Theo · with photo', cats: ['hh'], kind: 'off', ph: ['vomit'], vs: 'rule', rule: RULE.off },
+    { k: 'pump12', d: 'Dec 12', t: 'Pumpkin given · Miso, Luna, Biscuit', fp: 'Theo · one tap for all three', cats: ['miso', 'luna', 'biscuit'], kind: 'routine' },
+    { k: 'mess', d: 'Dec 10', t: 'Mess outside the litter box · not sure which cat', fp: 'Maya · with photo', cats: ['hh'], kind: 'off', ph: ['litter'], vs: 'rule', rule: RULE.off },
+    { k: 'pvisit', d: 'Dec 9', t: 'Visit: kidney diet started · Pepper', fp: 'Added from scan', cats: ['pepper'], kind: 'visit', ph: ['paper'] },
+    { k: 'kdoc', d: 'Dec 9', t: 'Kidney diet feeding sheet · Pepper', fp: 'Scan kept', cats: ['pepper'], kind: 'doc', ph: ['paper'] },
+    { k: 'hair', d: 'Dec 3', t: 'Hairball by the sofa · not sure which cat', fp: 'Maya', cats: ['hh'], kind: 'off', vs: 'rule', rule: RULE.off },
+    { k: 'nov30', d: 'Nov 30', t: "Something's off: left half her pate · Miso", fp: 'Maya · typed', cats: ['miso'], kind: 'off', vs: 'rule', rule: RULE.off });
+  return a;
+};
+const vsOn = k => F['vso_' + k] !== 'out';
+const tlHtml = (rows, dot) => rows.length ? `<div class="cd tl">${rows.map(r => {
+  if (r.vs) VSE[r.k] = r;
+  const cc = r.cats && r.cats[0] && CATS[r.cats[0]] ? CATS[r.cats[0]].c : 'var(--pm)';
+  return `<div class="tli"><span class="d">${r.d}</span>${dot ? `<span class="mk" style="--cc:${cc}"></span>` : ''}<span class="gr"><span class="t">${r.t}</span><span class="fp">${r.fp}</span>${r.ph ? `<div class="tph">${r.ph.map(pth).join('')}</div>` : ''}${r.vs ? `<button ${C('vs:' + r.k, 'vsm' + (vsOn(r.k) ? '' : ' out'))} aria-label="${vsOn(r.k) ? 'In the vet summary' : 'Not in the vet summary'}. Why, and switch it in or out"><span class="tagx">${vsOn(r.k) ? 'In vet summary' : 'Not in vet summary'}${IC.info}</span></button>` : ''}${r.act ? `<div class="chipr"><button ${C(r.act)}>${r.actl}</button></div>` : ''}</span></div>`;
+}).join('')}</div>` : `<div class="cd gone">Nothing for this filter yet.</div>`;
+
+/* ---------- screens ---------- */
+const emBtn = `<div class="empin"><button ${C('go:emerg', 'embtn')}><span class="eic" aria-hidden="true">${IC.cross}</span><span class="t">Emergency</span></button><button ${C('go:capture', 'capbig')}><span class="cico" aria-hidden="true">${IC.cam}</span><b>Capture</b></button></div>`;
+const hhBtn = `<button ${C('go:hhs', 'ib')} aria-label="Households">${IC.users}</button>`;
+const blurSvg = `<svg viewBox="0 0 320 220" role="img" aria-label="The folded invoice page, too blurred to read"><defs><filter id="bl"><feGaussianBlur stdDeviation="2.6"/></filter></defs><rect width="320" height="220" fill="#FBFAF7"/><g filter="url(#bl)">${[0, 1, 2, 3, 4, 5].map(i => `<rect x="24" y="${26 + i * 30}" width="${i ? 220 - (i % 3) * 40 : 150}" height="${i ? 8 : 12}" rx="3" fill="#8F879C"/>`).join('')}</g><path d="M0 120 L320 104" stroke="#D5CEC2" stroke-width="5"/></svg>`;
+const S = {
+home: { name: 'Home', tab: 'home', root: 1, html: () => {
+  const ruth = F.hh === 'ruth';
+  let top = '';
+  if (F.reading) top += `<button ${C('act:ready', 'hc')}><span class="ic">${IC.doc}</span><span class="gr"><span class="t">Reading the visit papers<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></span><span class="s">${F.pages} pages${F.capmic === 2 ? ' and a voice note' : ''} · put your phone away, we'll say when it's ready</span></span></button>`;
+  if (F.ready) top += `<button ${C('go:draft', 'hc now')}><span class="ic">${IC.doc}</span><span class="gr"><span class="t">The visit is ready to check</span><span class="s">${F.unread ? "A draft from 3 pages. Page 2 couldn't be read; its scan is kept." : `A draft from 3 pages${F.capmic === 2 ? ' and your voice note' : ''}. One new med waits for your yes.`}</span></span>${IC.chev}</button>`;
+  if (ruth) {
+    top += F.given
+      ? `<div class="hc calm"><span class="ic">${IC.ok}</span><span class="gr"><span class="t">Thyroid tablet given 8:40 AM by Ruth</span><span class="s">Next dose 8:40 PM, counted from when it was given</span></span></div>`
+      : `<button ${C('go:dose', 'hc now')}><span class="ic">${IC.pill}</span><span class="gr"><span class="t">Juniper's thyroid tablet</span><span class="s">Due 8:00 AM · 2.5 mg with food</span></span>${IC.chev}</button>`;
+    top += `<button ${C('go:prep', 'hc')}><span class="ic">${IC.clock}</span><span class="gr"><span class="t">Juniper's checkup is Thursday</span><span class="s">Since last visit is ready, with room for your questions</span></span>${IC.chev}</button>`;
+  }
+  if (!ruth && F.watch) {
+    const n = F.ci || 0;
+    top += `<button ${C('go:checkin', 'hc' + (n ? '' : ' now'))}>${n ? pth('bowl') : cav('pepper', 42)}<span class="gr"><span class="t">Check in on Pepper</span><span class="s">${n ? `${n} today · last ${CI[n - 1].d}: ${n === 1 ? 'half eaten, energy low' : 'most eaten, energy normal'} · tap for another` : 'Any time, as often as you like: after a meal, or when you notice something'}</span></span>${IC.plus}</button>`;
+    if (n) top += `<button ${C('cat:pepper:tl', 'lnk')}>See Pepper's day ${IC.chev}</button>`;
+  }
+  if (!ruth && F.trial && F.evening && !F.cidone) top += `<button ${C('go:trialci', 'hc')}><span class="ic">${IC.flask}</span><span class="gr"><span class="t">Pate trial · evening check-in</span><span class="s">Two quick questions each for Miso and Luna · optional</span></span>${IC.chev}</button>`;
+  if (!ruth && F.low) top += `<button ${C('go:care', 'hc now')}><span class="ic">${IC.warn}</span><span class="gr"><span class="t">Kidney diet wet food is running low</span><span class="s">Theo marked it on the care card · Pepper's food</span></span>${IC.chev}</button>`;
+  if (!ruth && !F.merged) top += `<button ${C('go:hhs', 'hc')}><span class="ic">${IC.users}</span><span class="gr"><span class="t">You're in two households</span><span class="s">Maya's home and Theo's home</span></span>${IC.chev}</button>`;
+  const today = ruth
+    ? `<div class="cd">${rw(bg(IC.pill), 'Thyroid tablet, evening', F.given ? 'Due 8:40 PM, counted from the morning dose' : 'Due 8:00 PM', null, null)}${rw(bg(IC.flask), 'Kidney diet trial', 'In a separate dish · on the care card', null, 'go:care')}</div>`
+    : `<div class="cd">${rw(cav('pepper', 30), "Pepper's anti-nausea tablet", 'Given 8:40 AM by Theo', null, 'go:dose')}${F.merged ? rw(cavs(['miso', 'luna', 'biscuit'], 26), 'Pumpkin', F.pump ? 'Given 6:10 PM by Theo, for all three' : 'Today, for Miso, Luna and Biscuit', null, 'go:care') : rw(cav('biscuit', 30), 'Pumpkin', 'Today, for Biscuit', null, 'go:care')}</div>`;
+  const coming = ruth
+    ? `<div class="cd">${rw(bg(IC.chip), "Juniper's chip contact", 'Yearly check · March', null, null)}${rw(bg(IC.leaf), 'Flea treatment', 'Jan 4 · counts from the last one', null, null)}</div>`
+    : `<div class="cd">${rw(bg(IC.chip), "Miso's chip contact", F.chipsaved ? 'Confirmed · next check Dec 14, 2027' : 'Yearly check · due this week', null, 'go:chip')}${F.napply ? '' : rw(bg(IC.bell), "Luna's FeLV vaccine", 'Due Jan 9', null, 'go:remind')}${rw(bg(IC.bowl), 'Fountain filter', 'Dec 22 · counts from the last change', null, null)}</div>
+       <button ${C('go:hhtl', 'lnk')}>See the household timeline ${IC.chev}</button>`;
+  return hdr('Today', { sub: hhName(), right: ruth ? '' : hhBtn }) + emBtn
+        + `<button ${C('go:off', 'offbtn')}><span class="bg" aria-hidden="true">${IC.off}</span><span class="gr">Something's off</span>${IC.chev}</button>`
+    + top + `<p class="k sh2">Today</p>${today}<p class="k sh2">What needs you soon</p>${coming}`;
+}},
+hhtl: { name: 'Household timeline', tab: 'home', html: () => {
+  const all = HHL(), fc = F.hf_cat || 'all', fk = F.hf_kind || 'all';
+  const rows = all.filter(e => (fc === 'all' || (fc === 'hh' ? (e.cats.includes('hh') || e.one) : e.cats.includes(fc))) && (fk === 'all' || e.kind === fk));
+  const w = offWho();
+  return hdr('Household timeline', { back: 1, sub: hhName() })
+    + (F.vomit ? `<button ${C('go:prep', 'hc now')}><span class="ic">${IC.warn}</span><span class="gr"><span class="t">Vomit or a hairball, 3 times this month</span><span class="s">Twice not sure which cat, today ${w.unsure ? 'not sure either' : w.text}. It's in since last visit.</span></span>${IC.chev}</button>` : '')
+    + `<div class="cd pad flt"><p class="k">Cat</p>${chips('hf_cat', [['all', 'All cats'], ...HHC().map(id => [id, CATS[id].n, CATS[id].c]), ['hh', 'Household / not sure']])}
+      <p class="k" style="margin-top:4px">Kind</p>${chips('hf_kind', [['all', 'All kinds'], ['visit', 'Visits'], ['off', "Something's off"], ['checkin', 'Check-ins'], ['dose', 'Doses'], ['trial', 'Trials'], ['doc', 'Documents'], ['routine', 'Routines']])}
+      <p class="s" style="margin:0">Showing ${rows.length} of ${all.length}${fc !== 'all' ? ' · a suspect shows under each cat it might be' : ''}</p></div>`
+    + tlHtml(rows, 1) + `<button ${C('go:off', 'bt2')}>${IC.plus}Log a household event</button>`;
+}},
+capture: { name: 'Capture', tab: 'home', ob: 1, dark: 1, html: () => {
+  const vet = F.capfor === 'vet';
+  const mic = F.capmic === 1 ? 'Listening · 0:12 · tap the mic again to stop' : F.capmic === 2 ? 'Voice note added · 0:18 · it goes with these pages' : 'Mic: say what the vet said, in the same go';
+  return `<div class="camtop"><button ${C('back', 'cx')} aria-label="Close the camera">${IC.x}</button><span class="pg">${vet ? F.pages + (F.pages === 1 ? ' page' : ' pages') : 'Photo first'}</span></div>
+  <div class="vf">${vet ? camSvg(F.pages) : camScene(F.camsub)}</div>
+  <p class="camhint">${vet ? 'Next page, the mic, or Done when you have it all.' : "Snap anything. You'll say what it's for next."}</p>
+  ${vet && F.pages ? `<div class="thumbs" style="justify-content:center" aria-hidden="true">${Array.from({ length: F.pages }, () => '<span></span>').join('')}</div>` : ''}
+  <div class="camrow2"><button ${C('act:capmic', 'cmic' + (F.capmic === 1 ? ' rec' : F.capmic === 2 ? ' done' : ''))} aria-label="${F.capmic === 1 ? 'Stop the voice note' : F.capmic === 2 ? 'Voice note added. Record it again' : 'Say what the vet said'}">${F.capmic === 1 ? IC.x : IC.mic}</button><button ${C('act:shot', 'shut')} aria-label="Take a photo"><i></i></button><button ${C('act:capdone', 'donec' + (vet && F.pages ? '' : ' off'))}>Done</button></div>
+  <p class="vnote">${mic}</p>
+  <button ${C('go:say', 'saybtn')}>${IC.mic}No papers? Just say it</button>`;
+}},
+capfor: { name: "What's this for?", tab: 'home', sheet: 1, html: () => {
+  const k = F.camsub === 'bowl' ? 'bowl' : F.camsub === 'vomit' ? 'vomit' : 'paper';
+  const row = (v, icon, t, s, tag, dis) => dis
+    ? `<div class="rw rwd" aria-disabled="true">${icon}<span class="gr"><span class="t">${t}</span><span class="s">${s}</span></span></div>`
+    : `<button ${C('for:' + v, 'rw')}>${icon}<span class="gr"><span class="t">${t}</span><span class="s">${s}</span></span>${tag ? `<span class="tagx hot">${tag}</span>` : ''}${IC.chev}</button>`;
+  return `<div class="grab"></div><h5>What's this for?</h5><div class="phr">${pth(k)}<span class="s" style="flex:1">Photo taken. Nothing is saved until you pick.</span></div>
+  <div class="cd">${F.watch ? row('checkin', cav('pepper', 36), 'Check-in for Pepper', "Watch mode · it's around dinner on the care card", 'Suggested') : ''}${row('vet', bg(IC.doc), 'Papers or a photo for the vet', 'Add more pages and a voice note, then Done')}${row('off', bg(IC.off), "Something's off", 'Like vomit on the floor, or a mess by the box')}${row('trial', bg(IC.flask), 'A trial check-in', F.trial ? 'Salmon pate · Miso and Luna' : 'Only while a trial is running', null, !F.trial)}${row('save', bg(IC.paw), "Just save it to a cat's timeline", 'Pick the cat next')}</div>
+  ${F.capsave ? catPick('sp', { title: 'Save it for', suspects: false, unsure: false }) + `<button ${C('act:savephoto', 'bt' + (pickIds('sp').length ? '' : ' off'))}>Save photo</button>` : ''}`;
+}},
+say: { name: 'Say it instead', tab: 'home', html: () => hdr('Say what the vet said', { back: 1 }) + (F.rec === 2
+  ? voiceRes('say', VOICE.say[0], VOICE.say[1]) + catPick('vc', { title: 'Which cats went?', sub: "The recap doesn't say.", suspects: false, unsure: false })
+    + (vcIds().length ? `<button ${C('act:saydraft', 'bt')}>Make the draft for ${names(vcIds())}</button>` : `<div class="bt off" aria-disabled="true">Pick a cat first</div>`)
+    + `<button ${C('act:rec', 'bt2')}>Say it again</button>`
+  : `<p class="lead">Tap once to start and once to stop. You'll see a summary, and the full wording, before anything is filed.</p>
+     <button ${C(F.rec ? 'act:recstop' : 'act:rec', 'mic' + (F.rec ? ' rec' : ''))} aria-label="${F.rec ? 'Stop recording' : 'Start recording'}">${F.rec ? IC.x : IC.mic.replace('width="22" height="22"', 'width="36" height="36"')}</button>
+     <p class="s" style="text-align:center">${F.rec ? 'Listening · 0:14' : 'No press and hold'}</p>`) },
+draft: { name: 'Draft visit', tab: 'home', html: () => {
+  const ids = vcIds();
+  return hdr('Draft visit', { back: 1, sub: (ids.length ? names(ids) : 'No cat yet') + ' · ' + (F.fromVoice ? 'from your recap' : 'from 3 pages' + (F.capmic === 2 ? ' and a voice note' : '')) }) + `
+  ${inf('This is the real visit entry, filled in. Tap any value to check it or fix it.')}
+  ${catPick('vc', { title: 'Which cats went?', sub: F.fromVoice ? 'Your recap names no cat.' : 'The papers name Miso. Add any cat who came too.', suspects: false, unsure: false })}
+  <div class="cd">${aiv('Date', 'Dec 18, 2026', 'date')}${aiv('Clinic', 'Riverside Cat Clinic · Dr. Alvarez', 'clinic')}${aiv('Vaccines given', 'Miso: rabies (1 year), FVRCP', 'vax')}${aiv('Weight', 'Miso: 10.1 lb', 'weight')}${F.fromVoice ? ''
+    : F.unread ? `<button ${C('go:unread', 'rw')}>${bg(IC.warn)}<span class="gr"><span class="t">Page 2 couldn't be read</span><span class="s">The scan is kept · retake it, type it in, or keep the scan only</span></span>${IC.chev}</button>`
+    : F.billTyped ? `<div class="aiv"><span class="gr"><span class="s">Bill total</span><span class="v">$248.60</span></span><span class="aim">Typed by you</span></div>`
+    : aiv('Bill total', '$248.60 · 5 lines', 'bill')}</div>
+  ${!F.fromVoice && F.capmic === 2 ? voiceRes('vet', VOICE.vet[0], VOICE.vet[1], 'What the vet said') : ''}
+  ${F.medok ? `<div class="cd">${rw(bg(IC.pill), 'Probiotic, 1 sachet daily, 7 days', F.medok === 2 ? 'Not added to Miso · kept in the scan' : 'Added to Miso · you said yes', null, null)}</div>`
+    : `<div class="yes"><span class="t">New med: probiotic, 1 sachet daily, 7 days</span><span class="s">This changes Miso's profile, so it waits for your yes.</span><div class="two"><button ${C('act:medok', 'bt')}>Add to Miso</button><button ${C('act:medno', 'bt2')}>Not now</button></div></div>`}
+  <div class="cd">${rw(bg(IC.doc), 'Scan kept', F.fromVoice ? 'Your recap: the summary and the full wording' : '3 pages, saved as one clean document' + (F.capmic === 2 ? ', with the voice note' : ''), null, 'noop')}</div>
+  ${ids.length > 1 ? inf("Values read from Miso's pages stay on Miso. The visit itself lands on each cat's timeline.") : ''}
+  <button ${C('act:file', 'bt' + (F.medok && ids.length ? '' : ' off'))}>File to ${ids.length ? names(ids) : 'a cat'}</button>`;
+}},
+unread: { name: "A page that can't be read", tab: 'home', html: () => hdr("Page 2 couldn't be read", { back: 1, sub: 'Vet invoice · the scan is kept' }) + `
+  <div class="doc">${blurSvg}</div>
+  <p class="lead">The page was folded, so the words came out blurred. Nothing is lost: the scan stays on the visit as it is.</p>
+  ${F.typein ? `<div class="cd pad"><p class="t" style="margin:0">Type in what you need</p>${inp('billt', 'Bill total', '$248.60', 'Type the total')}<p class="s" style="margin:0">It is marked as typed by you, not read.</p></div><button ${C('act:unreadsave', 'bt' + (F.t_billt ? '' : ' off'))}>Save</button>`
+    : `<div class="cd"><button ${C('act:retake', 'rw')}>${bg(IC.cam)}<span class="gr"><span class="t">Retake page 2</span><span class="s">Opens the camera for this page only</span></span>${IC.chev}</button><button ${C('act:typein', 'rw')}>${bg(IC.doc)}<span class="gr"><span class="t">Type it in</span><span class="s">Just the values you need, like the total</span></span>${IC.chev}</button><button ${C('act:keepscan', 'rw')}>${bg(IC.ok)}<span class="gr"><span class="t">Keep the scan only</span><span class="s">File the rest; this page stays as a picture</span></span>${IC.chev}</button></div>`}` },
+source: { name: 'Where a value came from', tab: 'home', sheet: 1, html: () => {
+  const hl = { date: 'h', clinic: 'h', vax: 'vax', weight: 'weight', bill: 'bill' }[F.src];
+  const pg = { vax: 'vaccine certificate, page 3', bill: 'vet invoice, page 2' }[F.src] || 'visit summary, page 1';
+  if (F.src === 'label') return `<div class="grab"></div><h5>Where this came from</h5><div style="max-width:240px">${canSvg}</div><p class="s" style="margin:0">Read from your photo of the label.</p><button ${C('back', 'bt')}>Looks right</button>`;
+  return `<div class="grab"></div><h5>Where this came from</h5>${F.fromVoice
+    ? `<div class="trn"><span class="s">From your recap</span>"Vet said her weight's good, <b>ten point one pounds</b>, rabies booster done…"</div>`
+    : `<div class="doc">${docSvg(hl)}</div><p class="s" style="margin:0">Highlighted on the ${pg}.</p>`}
+  <div class="cd">${rw(bg(IC.spark), 'Change this value', 'Your edit replaces it', null, 'noop')}${rw(bg(IC.back), 'Restore the read value', 'After an edit, bring it back', null, 'noop')}</div><button ${C('back', 'bt')}>Looks right</button>`;
+}},
+cats: { name: 'Cats', tab: 'cats', root: 1, html: () => hdr('Cats', { sub: hhName() + ' · ' + HHC().length + (HHC().length > 1 ? ' cats' : ' cat') }) + `<div class="cd">${HHC().map(id => {
+  const b = [];
+  if (id === 'pepper' && F.watch) b.push('<span class="tagx hot">Watching</span>');
+  if ((id === 'miso' || id === 'luna') && F.trial && !F.verdict) b.push('<span class="tagx">In a trial</span>');
+  if (id === 'luna' && !(F.trial && !F.verdict)) b.push('<span class="tagx">Litter trial</span>');
+  return `<button ${C('cat:' + id, 'rw')}>${cav(id, 40)}<span class="gr"><span class="t">${CATS[id].n}</span><span class="s">${CATS[id].coat} · ${CATS[id].age}</span></span>${b.join('')}${IC.chev}</button>`;
+}).join('')}</div>${inf('One profile photo per cat. No gallery: your phone already has one.')}` },
+cat: { name: 'A cat', tab: 'cats', html: () => {
+  const id = F.cat, c = CATS[id];
+  const watching = id === 'pepper' && F.watch;
+  let body = '';
+  if (F.ctab === 'tl') body = (watching && F.ci ? `<p class="k sh2">Pepper's day · ${F.ci} check-in${F.ci > 1 ? 's' : ''} so far</p>` : '') + tlHtml(TL(id));
+  if (F.ctab === 'tr') {
+    const wt = id === 'miso' ? [9.8, 9.9, 10.0, 10.1].concat(F.weighed ? [10.3] : []) : id === 'juniper' ? [9.6, 9.4, 9.2, 8.8] : [10.6, 10.5, 10.4, 10.2];
+    const pts = wt.map((w, i) => `${20 + i * (260 / (wt.length - 1))},${90 - (w - 8.5) * 34}`).join(' ');
+    body = `<div class="cd pad trend"><p class="k">Weight, logged now and then</p><svg viewBox="0 0 300 110" role="img" aria-label="Weight trend from ${wt[0]} to ${wt.at(-1)} pounds"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2.5"/>${pts.split(' ').map(p => `<circle cx="${p.split(',')[0]}" cy="${p.split(',')[1]}" r="4" fill="currentColor"/>`).join('')}</svg>
+      <p class="s" style="margin:0">${wt[0]} lb to ${wt.at(-1)} lb${id === 'miso' && F.weighed ? ' · body shape 5 of 9' : ''}. The app shows the trend; it never labels the cat.</p><button ${C('go:weigh', 'bt2')}>${IC.scale}Log a weigh-in</button></div>`;
+    if (id === 'pepper') {
+      const days = [['Mon', 'Most', 'Normal', 78, 3], ['Tue', 'Most', 'Normal', 74, 2], ['Wed', 'Half', 'Low', 50, 3]].concat(F.friday ? [['Thu', 'A little', 'Low', 22, 4]] : []);
+      body = `<div class="cd pad"><p class="k">Watch mode · wet food eaten and energy, from every check-in that day</p><div class="wk" style="height:170px">${days.map(d => `<div><span class="en">${d[1]}</span><span class="b" style="height:${d[3]}px"></span><span>${d[0]}</span><span>${d[2]}</span><span>${d[4]} check-ins</span></div>`).join('')}</div>
+        ${F.friday ? `<div class="warnc">${IC.warn}<span>Wet food went from most to a little over four days.</span></div>` : ''}<button ${C('go:share', 'bt')}>${IC.share}Share this week's check-ins</button></div>` + body;
+    }
+  }
+  if (F.ctab === 'pf') body = `<div class="cd">${rw(bg(IC.paw), 'Coat length', c.coat, null, null)}${rw(bg(IC.clock), 'Life stage', c.stage + ' · ' + c.age, null, null)}${c.pair ? rw(cav(c.pair, 30), 'Bonded with ' + CATS[c.pair].n, 'Entries default to both', null, null) : ''}</div>
+    <div class="cd">${rw(bg(IC.cross), 'Clinics', 'Usual: ' + (id === 'juniper' ? 'Hillside Vet' : 'Riverside Cat Clinic') + ' · past and emergency too', null, 'go:clinics')}${rw(bg(IC.leaf), 'Suggested routines', 'From coat length and age', null, 'go:routines')}${rw(bg(IC.chip), 'Microchip', '985 112 004 567 321', null, 'go:chip')}${rw(bg(IC.heart), 'Insurance', 'Policy 4471-0932', null, F.filed ? 'go:claim' : null)}${rw(bg(IC.clock), 'Prep for the next visit', 'Since last visit', null, 'go:prep')}</div>`;
+  return hdr(c.n, { back: 1, sub: c.coat + ' · ' + c.stage.toLowerCase() + ', ' + c.age, right: cav(id, 44) })
+    + sw('go:watchon', 'Watch mode', watching ? 'On · check in from Home as often as you like' : 'Check-ins as often as needed, only while needed', watching)
+    + `<div class="seg" role="group" aria-label="Show">${[['tl', 'Timeline'], ['tr', 'Trends'], ['pf', 'Profile']].map(([v, l]) => `<button ${C('opt:ctab=' + v, F.ctab === v ? 'on' : '')} aria-pressed="${F.ctab === v}">${l}</button>`).join('')}</div>` + body;
+}},
+watchon: { name: 'Turn on watch mode', tab: 'cats', sheet: 1, html: () => `<div class="grab"></div><h5>Watch Pepper more closely</h5>
+  <p class="s" style="margin:0">While it's on, Home keeps a Check in button for Pepper. Use it as often as you like: after each meal, or whenever you notice something. Everyone in the household sees each one.</p>
+  <div class="cd">${rw(bg(IC.heart), 'Energy', 'Low, normal or lively', null, null)}${rw(bg(IC.bowl), 'Wet food eaten', 'All, most, half, a little or none · bowl photo optional', null, null)}${rw(bg(IC.doc), 'A note', 'Typed or said · optional', null, null)}<div class="rw">${bg(IC.clock)}<span class="gr"><span class="t">Dry food</span><span class="s">Automatic feeder</span></span><span class="tagx auto">Never asked</span></div></div>
+  <div><p class="k" style="margin:0 0 6px">Medicine</p>${chips('wmed', [['sched', 'On a schedule'], ['need', 'As needed'], ['none', 'None']])}</div>
+  ${inf('After two calm weeks, it asks whether to turn watch mode off.')}
+  <button ${C('act:watchon', 'bt')}>Turn on watch mode</button>` },
+checkin: { name: 'Watch mode check-in', tab: 'home', html: () => {
+  const n = F.ci || 0;
+  return hdr('Check in on Pepper', { back: 1, sub: `Today ${n ? '6:30 PM · after dinner' : '7:40 AM · after breakfast'} · check-in ${n + 1} today` }) + `
+  ${inf('Check in as often as you like. Each check-in keeps its own time, so the morning and the evening both show.')}
+  <div class="cd pad"><p class="t" style="margin:0">Wet food</p>${F.ph_ci ? `<div style="max-width:220px">${bowlSvg(F.wet || 'half')}</div><div class="phr"><span class="s" style="flex:1">Photo added</span><button ${C('pick:ph_ci', 'phb')} aria-label="Remove the photo">${IC.x}Remove</button></div>` : phAdd('ph_ci', 'bowl', 'Add a photo of the bowl')}
+  <p class="s" style="margin:0">How much did she eat? A rough amount, no weighing.</p>${chips('wet', [['all', 'All'], ['most', 'Most'], ['half', 'Half'], ['little', 'A little'], ['none', 'None']])}</div>
+  <div class="cd pad"><p class="t" style="margin:0">Energy</p>${chips('en', [['low', 'Low'], ['normal', 'Normal'], ['lively', 'Lively']])}</div>
+  <div class="cd"><div class="rw">${bg(IC.clock)}<span class="gr"><span class="t">Dry food</span><span class="s">Automatic feeder</span></span><span class="tagx auto">Not asked</span></div></div>
+  ${F.cimic ? voiceRes('ci', VOICE.ci[0], VOICE.ci[1], 'Your note') : inp('wnote', 'Note · optional', 'Slept most of the morning', 'Anything else?')}
+  <button ${C('act:cimic', 'bt2')}>${IC.mic}${F.cimic ? 'Say it again' : 'Or say the note'}</button>
+  <button ${C('act:checkin', 'bt' + (F.wet && F.en ? '' : ' off'))}>Save check-in</button>`;
+}},
+off: { name: "Something's off", tab: 'home', html: () => {
+  const txt = F.offmic ? voiceKept('off', VOICE.off[0], VOICE.off[1]) : F.t_vomit ? 'Vomit on the rug' : '';
+  const w = pickWho('oc');
+  return hdr("Something's off", { back: 1, sub: 'For one cat, several, or not sure which' }) + `
+  ${catPick('oc', { sub: 'Tap every cat it might have been.' })}
+  ${F.offmic ? voiceRes('off', VOICE.off[0], VOICE.off[1]) : inp('vomit', 'What did you notice?', 'Vomit on the rug', 'Type it here')}
+  <button ${C('act:offmic', 'bt2')}>${IC.mic}${F.offmic ? 'Say it again' : 'Or say it'}</button>
+  <div class="cd pad"><p class="t" style="margin:0">Photo</p>${phAdd('ph_off', F.offmic ? 'food' : F.camsub === 'litter' ? 'litter' : 'vomit')}</div>
+  ${txt ? `<div><p class="k" style="margin:0 0 6px">Tagged for you · tap to change</p><div class="chipr"><button class="on">${F.offmic ? 'Appetite' : 'Vomit'}</button><button>Litter box</button><button>Energy</button></div></div>
+    <button ${C('vs:_', 'lnk')}>${IC.info}Goes in the vet summary by rule · how entries are marked</button>` : ''}
+  <div class="cd">${rw(bg(IC.link), 'Link to a visit', 'Optional', null, 'noop')}</div>
+  ${inf('Nothing else happens. It shows up in "since last visit" before the next checkup.')}
+  <button ${C('act:offsave', 'bt' + ((txt || F.ph_off) && (w.unsure || w.ids.length) ? '' : ' off'))}>Save note</button>`;
+}},
+care: { name: 'Care card', tab: 'care', root: 1, html: () => {
+  const ids = HHC(), ruth = F.hh === 'ruth';
+  const pumpIds = ids.filter(id => CATS[id].coat !== 'Short hair');
+  const wetf = { miso: 'Chicken shreds, half a can at each meal', luna: 'Chicken shreds, half a can at each meal', pepper: 'Kidney diet, a third of a can at each meal', biscuit: 'Salmon chunks, half a can at each meal', juniper: 'Kidney diet, in a separate dish' };
+  const quirk = { miso: 'Eats faster than Luna; feed apart', luna: 'Hides from the vacuum', pepper: 'Pill in a treat pocket works', biscuit: 'Mats behind the ears', juniper: 'Deaf in one ear; approach from the left' };
+  const sec = id => `<section class="cd cs" style="--cc:${CATS[id].c}"><header>${cav(id, 30)}<span class="gr"><span class="t">${CATS[id].n}</span><span class="s">${CATS[id].coat}</span></span></header>
+    ${rw(bg(IC.bowl), 'Wet food', wetf[id], null, null)}
+    ${CATS[id].coat !== 'Short hair' ? rw(bg(IC.leaf), 'Pumpkin · Mon, Wed, Fri', F.pump ? 'Given 6:10 PM by Theo' : 'Today', F.pump ? IC.ok : null, null) : ''}
+    ${id === 'pepper' ? (F.low ? `<div class="rw">${bg(IC.warn)}<span class="gr"><span class="t">Kidney diet wet food</span><span class="s">Running low · marked by Theo</span></span><span class="tagx hot">Running low</span></div>` : `<button ${C('act:low', 'rw')}>${bg(IC.bowl)}<span class="gr"><span class="t">Kidney diet wet food</span><span class="s">About 4 cans left</span></span><span class="tagx">Mark running low</span></button>`) : ''}
+    ${id === 'pepper' ? rw(bg(IC.pill), 'Anti-nausea tablet', 'Half a tablet, as needed · given 8:40 AM by Theo', null, 'go:dose') : ''}
+    ${id === 'juniper' ? rw(bg(IC.pill), 'Thyroid tablet', '2.5 mg with food · 8 AM and 8 PM', null, 'go:dose') : ''}
+    ${id === 'miso' && F.medok === 1 ? rw(bg(IC.pill), 'Probiotic', '1 sachet daily until Dec 25', null, null) : ''}
+    ${id === 'biscuit' ? rw(bg(IC.leaf), 'Brushing · twice a week', 'Last done Dec 14', null, null) : ''}
+    ${rw(bg(IC.info), 'Quirks', quirk[id], null, null)}</section>`;
+  const meals = `<div class="cd pad"><p class="t" style="margin:0">Usual meal times</p><div class="mt">${(ruth ? ['Morning', 'Evening'] : ['When you wake up', 'Around 1:30 PM', 'At night']).map(t => `<span>${t}</span>`).join('')}</div><p class="s" style="margin:0">Written down for whoever is caring. Never ticked, nothing to log.</p></div>`;
+  const feeder = ruth
+    ? `<div class="cd"><button ${C('noop', 'rw')}>${bg(IC.clock)}<span class="gr"><span class="t">Automatic feeder</span><span class="s">Add one if you use it</span></span><span class="tagx auto">Optional</span></button></div>`
+    : `<div class="cd pad"><div class="vrh"><span class="t">Automatic feeder</span><span class="tagx auto">Optional</span></div><p class="s" style="margin:0">Dry food, for anyone who uses a feeder. It runs by itself; 9 Lives never asks about it.</p><div class="fdr"><span>7:00 AM</span><span>1/4 cup</span><span>5:00 PM</span><span>1/4 cup</span></div></div>`;
+  return hdr('Care card', { sub: hhName() + ' · Wednesday' }) + meals
+    + (F.merged && !ruth && pumpIds.length > 1 ? (F.pump
+      ? `<div class="sum">${IC.ok}<span>Pumpkin given to ${names(pumpIds)} · 6:10 PM · Theo</span></div>`
+      : `<button ${C('act:pumpkinall', 'hc now')}>${cavs(pumpIds, 28)}<span class="gr"><span class="t">Pumpkin today for ${names(pumpIds)}</span><span class="s">Medium and long coats · 3 times a week</span></span><span class="tagx">Tick all ${pumpIds.length}</span></button>`) : '')
+    + ids.map(sec).join('') + feeder
+    + `<div class="cd">${rw(bg(IC.cross), 'Emergency vet', ruth ? 'Valley Pet Emergency · open 24 hours' : 'Northside Animal Hospital · open 24 hours', null, 'go:emerg')}${rw(bg(IC.doc), 'Clinics', 'Current, past and emergency', null, 'go:clinics')}${rw(bg(IC.clock), 'Nail trims · every 3 weeks', 'Counts from the last trim, Dec 4', null, null)}${ruth ? '' : rw(bg(IC.link), 'Sitter link <span class="built">Built last</span>', F.sitter === 1 ? 'On · for Priya' : 'Off', null, 'go:sitter')}</div>`;
+}},
+sitter: { name: 'Sitter link (built last)', tab: 'care', html: () => hdr('Sitter link', { back: 1, sub: 'Built last' }) + `
+  <p class="lead">A link that opens the care card in any browser. No account, no app. Turn it off any time.</p>
+  ${F.sitter === 1 ? `<div class="cd pad"><p class="t" style="margin:0">On · for Priya</p><p class="s" style="margin:0">Made today. Priya reads the meal times and quirks, and can tick routines, meds given and litter done, with a one-line note and a photo.</p><button ${C('noop', 'bt2')}>${IC.link}Copy the link</button><button ${C('act:aspriya', 'bt2')}>See what Priya sees</button></div>
+    ${F.priyaSent ? okl("Priya's ticks are on the household timeline.") : ''}<button ${C('act:sitteroff', 'bt2')}>Turn the link off</button>`
+    : F.sitter === 2 ? `<div class="sum">${IC.ok}<span>The link is off. Opening it now shows nothing.</span></div><button ${C('act:sitterlink', 'bt2')}>Make a new link</button>`
+    : `<div class="cd">${pk('sl_cards', 'The care card', 'Meal times, routines, meds, quirks, emergency vet')}${pk('sl_ticks', 'Ticks and a note', 'Routines, meds given, litter done')}</div><button ${C('act:sitterlink', 'bt')}>Make a sitter link</button>`}` },
+priya: { name: "The sitter's view", tab: null, root: 1, ob: 1, html: () => `<div class="browser">${IC.link}<span>Shared care card · opened in a browser</span></div>
+  ${hdr("Maya's home", { sub: 'From Maya · no account needed' })}
+  ${F.priyaSent ? `<div class="sum">${IC.ok}<span>Sent. Maya sees it on her timeline.</span></div>` : ''}
+  <div class="cd pad"><p class="t" style="margin:0">Meal times</p><div class="mt"><span>When you wake up</span><span>Around 1:30 PM</span><span>At night</span></div><p class="s" style="margin:0">Wet food for each cat is on the care card. Nothing to tick for meals. Dry food is on the automatic feeder.</p></div>
+  <div class="cd">${pk('pz_pump', 'Pumpkin', 'Miso, Luna and Biscuit')}${pk('pz_med', 'Meds given', 'None due today')}${pk('pz_lit', 'Litter done', 'Automatic boxes · empty the drawer')}</div>
+  ${inp('pnote', 'A one-line note', 'All four ate. Biscuit was slow.', 'Anything to tell Maya?')}
+  ${phAdd('pz_ph', 'cat')}
+  <button ${C('act:priyasend', 'bt' + (F.priyaSent ? ' off' : ''))}>Send ticks</button>
+  <div class="cd">${rw(bg(IC.cross), 'Emergency vet', 'Northside Animal Hospital · open 24 hours', null, null)}</div>` },
+trials: { name: 'Trials', tab: 'trials', root: 1, html: () => hdr('Trials', { sub: 'One change at a time' }) + `
+  <button ${C('go:trialnew', 'bt')}>${IC.plus}Start a trial</button>
+  <p class="k sh2">Running</p><div class="cd">
+  ${F.trial && !F.verdict ? (F.trialDay ? `<button ${C('go:verdict', 'rw')}>${cavs(['miso', 'luna'])}<span class="gr"><span class="t">Salmon pate</span><span class="s">Day 21 of 21 · ends today, mark a verdict</span></span><span class="tagx hot">Verdict</span></button>` : rw(cavs(['miso', 'luna']), 'Salmon pate', 'Day 1 of 21 · evening check-in on', null, 'go:trialci')) : ''}
+  ${rw(cav('luna', 28), 'Unscented clay litter', F.trialDay ? 'Done · Luna used it every day' : 'Day 3 of 6 · a third swapped at first', null, null)}</div>
+  <p class="k sh2">What each cat took to</p><div class="cd">
+  ${rw(cav('miso', 28), 'Miso', (F.verdict ? 'Salmon pate: loved it · ' : '') + 'Shreds 4 of 5 · leaves pate more often than shreds', null, null)}
+  ${rw(cav('luna', 28), 'Luna', (F.verdict ? 'Salmon pate: refused · ' : '') + 'Liked chicken pate once, refuses it now', null, null)}</div>
+  <p class="k sh2">Earlier</p><div class="cd">${rw(cavs(['miso', 'luna']), 'Chicken shreds in gravy', 'Oct · Miso loved it, Luna one bite', null, null)}${rw(cav('pepper', 28), 'Water fountain', 'Sep · drinks more from it', null, null)}</div>
+  ${F.months ? inf('Patterns build up over months of verdicts. Sharing results with other cat parents is for much later.') : ''}` },
+trialnew: { name: 'Start a trial', tab: 'trials', html: () => {
+  const len = { wet: 'Food usually takes 7 to 10 days, mixed in gradually.', litter: 'Litter takes about 6 days, a third swapped at first.', diet: 'An elimination diet takes at least 8 weeks.' }[F.tk] || 'Pick what you are trying.';
+  const both = F.tc_m && F.tc_l;
+  return hdr('Start a trial', { back: 1 }) + `
+  <div><p class="k" style="margin:0 0 6px">What are you trying?</p>${chips('tk', [['wet', 'Wet food'], ['dry', 'Dry food'], ['litter', 'Litter'], ['box', 'Litter box'], ['diet', 'Diet'], ['supp', 'Supplement'], ['bowl', 'Bowl or fountain'], ['calm', 'Calming product']])}</div>
+  ${F.label ? `<div class="cd"><div style="padding:12px 12px 0;max-width:200px">${canSvg}</div>${aiv('Brand', 'Tidewater', 'label')}${aiv('Flavour and texture', 'Salmon · pate', 'label')}</div>`
+    : `<button ${C('act:label', 'bt2')}>${IC.cam}Snap the label</button>`}
+  <div class="cd pad"><p class="t" style="margin:0">Who's trying it?</p><div class="chipr">${pchip('tc_m', 'Miso', CATS.miso.c)}${pchip('tc_l', 'Luna', CATS.luna.c)}${F.merged ? pchip('tc_p', 'Pepper', CATS.pepper.c) + pchip('tc_b', 'Biscuit', CATS.biscuit.c) : ''}</div>${both ? '' : `<button ${C('act:bothcats', 'lnk')}>Miso and Luna, in one tap</button>`}</div>
+  ${F.tc_l ? `<div class="warnc">${IC.warn}<span>Luna is already in a litter trial until Dec 21. Two changes at once hide the cause. You can start anyway, or start Luna after.</span></div>` : ''}
+  <div><p class="k" style="margin:0 0 6px">How long?</p>${chips('tlen', [['10d', '10 days'], ['3w', '3 weeks'], ['own', 'Pick a length']])}<p class="s" style="margin:6px 0 0">${len}</p></div>
+  ${sw('noop', 'Evening nudge', 'Only while the trial runs · optional', true)}
+  ${inf('No food for 24 hours, or a cat who stops using the box, means calling the vet.')}
+  <button ${C('act:trialstart', 'bt' + (F.tk && (F.tc_m || F.tc_l) ? '' : ' off'))}>Start the trial</button>`;
+}},
+trialci: { name: 'Trial check-in', tab: 'trials', html: () => hdr('Salmon pate · day 1', { back: 1, sub: 'About 10 seconds per cat' }) + ['m', 'l'].map(k => {
+  const id = k === 'm' ? 'miso' : 'luna';
+  return `<section class="cd cs" style="--cc:${CATS[id].c}"><header>${cav(id, 30)}<span class="t">${CATS[id].n}</span></header><div style="padding:12px;display:flex;flex-direction:column;gap:10px">
+    <p class="s" style="margin:0">Ate it?</p>${chips('ci_' + k, [['all', 'All of it'], ['bite', 'One bite'], ['no', 'Refused']])}
+    <p class="s" style="margin:0">Stool?</p>${chips('st_' + k, [['ok', 'Normal'], ['soft', 'Soft'], ['na', "Didn't see"]])}</div></section>`;
+}).join('') + `<div class="cd pad"><p class="t" style="margin:0">Photo of the bowl</p>${phAdd('ph_tci', 'food')}</div><button ${C('act:trialci', 'bt')}>Save</button>` },
+verdict: { name: 'Trial verdict', tab: 'trials', html: () => hdr('Salmon pate · verdict', { back: 1, sub: '21 days · Miso and Luna' }) + ['m', 'l'].map(k => {
+  const id = k === 'm' ? 'miso' : 'luna';
+  return `<section class="cd cs" style="--cc:${CATS[id].c}"><header>${cav(id, 30)}<span class="gr"><span class="t">${CATS[id].n}</span><span class="s">${k === 'm' ? 'Ate it all 18 of 21 days' : 'One bite most days'}</span></span></header><div style="padding:12px">${chips('v' + k, [['loved', 'Loved it'], ['bite', 'One bite'], ['refused', 'Refused']])}</div></section>`;
+}).join('') + inf('Each cat gets their own verdict. Cats in one home often disagree.') + `<button ${C('act:verdict', 'bt' + (F.vm && F.vl ? '' : ' off'))}>Save verdicts</button>` },
+hhs: { name: 'Households', tab: 'home', html: () => hdr('Households', { back: 1 }) + `<div class="cd">
+  ${rw(cavs(['miso', 'luna']), "Maya's home", F.merged ? 'Miso, Luna, Pepper and Biscuit · Maya and Theo' : 'Miso and Luna · you joined with an invite code', null, null)}
+  ${F.merged ? '' : `<button ${C('go:hhtheo', 'rw')}>${cavs(['pepper', 'biscuit'])}<span class="gr"><span class="t">Theo's home</span><span class="s">Pepper and Biscuit · yours</span></span>${IC.chev}</button>`}</div>
+  <div class="cd">${rw(bg(IC.cross), 'Clinics', 'Current, past and emergency, for every cat', null, 'go:clinics')}${rw(bg(IC.doc), 'Household timeline', 'Every entry, with filters by cat and kind', null, 'go:hhtl')}</div>
+  ${inf('Everyone in a household reads the same care card and ticks things with their name.')}` },
+hhtheo: { name: "Theo's household", tab: 'home', html: () => hdr("Theo's home", { back: 1, sub: 'Pepper and Biscuit' }) + `
+  <div class="hc">${cavs(['miso', 'luna'], 30)}<span class="gr"><span class="t">You're also in Maya's home</span><span class="s">Bring Pepper and Biscuit there, so all four share one care card and one timeline.</span></span></div>
+  <button ${C('go:move', 'bt')}>Move cats here: into Maya's home</button>
+  <div class="cd">${rw(bg(IC.users), 'Caretakers', 'Theo', null, null)}${rw(bg(IC.doc), 'Records', '3 visits · 9 documents', null, null)}</div>` },
+move: { name: 'Move cats here', tab: 'home', html: () => hdr('Move cats here', { back: 1, sub: "From Theo's home into Maya's home" }) + `
+  <div class="cd">${['pepper', 'biscuit'].map(id => rw(cav(id, 36), CATS[id].n, CATS[id].coat + ' · ' + CATS[id].age, null, null)).join('')}</div>
+  <p class="k sh2">What comes with them</p><div class="cd">${rw(bg(IC.doc), '3 visits', 'With their bills and vaccines', null, null)}${rw(bg(IC.doc), '9 documents', 'Scans stay as they are', null, null)}${rw(bg(IC.flask), '1 trial', 'Water fountain, Pepper', null, null)}
+  ${rw(bg(IC.cross), '2 clinics', 'Riverside Cat Clinic is already in Maya\'s list, so they merge. Northside Animal Hospital is added.', null, null)}</div>
+  ${inf("After the move, Theo's home is empty and is deleted. Each of you already belongs to Maya's home.")}
+  <button ${C('act:merge', 'bt')}>Move Pepper and Biscuit</button><button ${C('back', 'bt2')}>Not now</button>` },
+dose: { name: 'Dose due', tab: 'home', html: () => {
+  const d = DOSE();
+  return hdr(d.med, { back: 1, sub: CATS[d.cat].n + ' · ' + d.amt, right: cav(d.cat, 44) }) + (d.given
+  ? `<div class="sum">${IC.ok}<span>Given 8:40 AM by ${d.by}</span></div><div class="cd">${rw(bg(IC.clock), d.next, d.nextS, null, null)}${d.nudge ? rw(bg(IC.bell), 'If nobody logs a dose', d.nudge, null, null) : ''}</div>
+     ${inf('Medicine doses are logged with who gave them, so nobody gives one twice. Meals are never logged.')}
+     <button ${C('act:given2', 'bt2')}>${IC.plus}Log a dose</button>`
+  : `<div class="hc now"><span class="ic">${IC.clock}</span><span class="gr"><span class="t">Due 8:00 AM · now 8:40</span><span class="s">Morning dose</span></span></div>
+     <div><p class="k" style="margin:0 0 6px">Given by</p>${chips('gby', [['ruth', 'Ruth (you)'], ['anna', 'Anna']])}</div>
+     ${inp('dnote', 'Note · optional', 'Took it in a treat pocket', 'Anything to note?')}
+     ${phAdd('ph_dose', 'pill')}
+     <button ${C('act:given', 'bt')}>Given</button><button ${C('noop', 'bt2')}>Skipped</button>`);
+}},
+twice: { name: 'Double-dose check', tab: 'home', sheet: 1, html: () => { const d = DOSE(); return `<div class="grab"></div><h5>Already given today</h5><div class="warnc">${IC.warn}<span>${CATS[d.cat].n}'s ${d.med.toLowerCase()}: given 8:40 AM by ${d.by}. Log another dose?</span></div>
+  <p class="s" style="margin:0">This check is for medicines only.</p>
+  <button ${C('back', 'bt')}>Don't log it</button><button ${C('act:logtwice', 'bt2')}>Log another dose</button>`; } },
+prep: { name: 'Since last visit', tab: 'home', html: () => {
+  const ruth = F.hh === 'ruth';
+  return hdr('Since last visit', { back: 1, sub: ruth ? 'Juniper · last visit Jun 12 · checkup Thursday' : 'Miso · last visit Dec 18 · next Jun 2027' }) + `
+  ${inf('A summary of what was logged. Never an interpretation.')}
+  <button ${C('vs:_', 'lnk')}>${IC.info}How entries get into this summary</button>
+  <div class="cd">${ruth
+    ? rw(bg(IC.off), "Something's off · 2 notes", 'Drinking more, Dec 10 · hid all day after fireworks, Jul 4', null, null) + rw(bg(IC.scale), 'Weight', '9.2 lb to 8.8 lb · body shape 4 of 9 both times', null, null) + rw(bg(IC.pill), 'Meds', 'Thyroid tablet since Jun 12 · 376 of 378 doses logged, 2 skipped', null, null) + rw(bg(IC.flask), 'Trial', 'Kidney diet in a separate dish · eats some days, refuses others', null, null)
+    : rw(bg(IC.off), "Something's off · 1 note", 'Left half her pate, Nov 30', null, null) + rw(bg(IC.users), 'Household events, ' + (F.vomit ? 3 : 2) + ' this month', 'Vomit and a hairball · not sure which cat' + (F.vomit && !offWho().unsure ? ', and today ' + offWho().text : ''), null, null) + rw(bg(IC.flask), 'Trials', F.verdict ? 'Salmon pate: Miso loved it' : 'Chicken shreds: Miso loved it', null, null)}</div>
+  ${ruth ? `<div class="cd pad"><p class="t" style="margin:0">Things to mention for a senior cat</p><p class="s" style="margin:0">From AAHA and AAFP guidelines. Prompts, not advice.</p>${['Drinking or litter box changes', 'Eating less, or on one side', 'Jumping less, stiff on stairs', 'Changes in sleep or grooming'].map(t => `<div class="ok">${IC.ok}<span>${t}</span></div>`).join('')}</div>` : ''}
+  <div class="cd pad"><p class="t" style="margin:0">Your questions</p><div class="ok">${IC.ok}<span>Is her weight loss something to keep an eye on?</span></div>${inp('q', 'Add a question', 'Should the tablet still go with food?', 'Type a question')}</div>
+  <button ${C('go:share', 'bt')}>${IC.share}Share with the clinic</button><button ${C('noop', 'bt2')}>Show it on my phone</button>`;
+}},
+share: { name: 'Share a summary', tab: 'home', sheet: 1, html: () => {
+  const wk = F.shareWhat === 'week';
+  return `<div class="grab"></div><h5>${wk ? "Share Pepper's week" : 'Share the vet-ready summary'}</h5>
+  ${F.shared ? `<div class="sum">${IC.ok}<span>${F.shareHow === 'pdf' ? 'PDF ready to attach' : 'Link ready · stops working Dec 25'}</span></div><button ${C('noop', 'bt2')}>${IC.link}Copy it</button><button ${C('back', 'bt')}>Done</button>`
+    : `<div class="cd pad">${[['link', 'A link that expires', 'Stops working after 7 days'], ['pdf', 'A PDF', 'To email or print'], ['board', 'Proof of vaccines', 'For boarding']].map(([v, t, s]) => `<button ${C('opt:shareHow=' + v, 'rad' + ((F.shareHow || 'link') === v ? ' on' : ''))} role="radio" aria-checked="${(F.shareHow || 'link') === v}"><span class="rb" aria-hidden="true"></span><span class="gr"><span class="t">${t}</span><span class="s">${s}</span></span></button>`).join('')}</div>
+    <p class="s" style="margin:0">${wk ? 'Includes 4 days of check-ins with bowl photos, meds and notes.' : 'Includes the prep, your questions, vaccines, meds and the last 3 visits.'}</p>
+    <button ${C('act:share', 'bt')}>Make it</button>`}`;
+}},
+emerg: { name: 'Emergency card', tab: 'home', html: () => {
+  const id = F.ecat || HHC()[0];
+  const meds = { miso: F.medok === 1 ? 'Probiotic until Dec 25' : 'None', luna: 'None', pepper: 'Kidney diet; anti-nausea as needed', biscuit: 'None', juniper: 'Thyroid tablet 2.5 mg, twice daily' }[id];
+  return hdr('Emergency', { back: 1, sub: hhName() }) + `${HHC().length > 1 ? chips('ecat', HHC().map(i => [i, CATS[i].n, CATS[i].c])) : ''}
+  <div class="emc"><header>${cav(id, 40)}<span class="gr"><span class="t">${CATS[id].n}</span><span class="s">${CATS[id].coat} · ${CATS[id].age}</span></span></header>
+  <div class="kv"><span>Emergency vet</span><span>${F.hh === 'ruth' ? 'Valley Pet Emergency' : 'Northside Animal Hospital'} · open 24 hours · ${F.hh === 'ruth' ? '(555) 017-4410' : '(555) 014-9911'}</span><span>Usual vet</span><span>${F.hh === 'ruth' ? 'Hillside Vet' : 'Riverside Cat Clinic'}</span><span>Meds</span><span>${meds}</span><span>Allergies</span><span>None known</span><span>Insurance</span><span>Policy 4471-0932</span><span>Microchip</span><span>985 112 004 567 321</span></div></div>
+  <button ${C('noop', 'bt')}>Call the emergency vet</button><button ${C('go:clinics', 'bt2')}>All clinics</button>
+  <button ${C('go:flyer', 'bt btd')}>${CATS[id].n} is missing</button>`;
+}},
+clinics: { name: 'Clinics', tab: 'cats', html: () => {
+  const list = Object.entries(CLIN).filter(([, c]) => (F.hh === 'ruth') === !!c.ruth);
+  const grp = (g, t) => { const xs = list.filter(([, c]) => c.g === g); return xs.length ? `<p class="cgrp">${t}</p><div class="cd">${xs.map(([k, c]) => `<button ${C('clin:' + k, 'rw')}>${bg(IC.cross)}<span class="gr"><span class="t">${c.n}</span><span class="s">${g === 'cur' ? 'Usual clinic for ' + names(c.cats.filter(i => HHC().includes(i))) : g === 'past' ? 'Last visit ' + c.last + ' · ' + names(c.cats.filter(i => HHC().includes(i))) : c.hrs}</span><span class="s">${c.ph} · ${c.ad}</span></span>${IC.chev}</button>`).join('')}</div>` : ''; };
+  return hdr('Clinics', { back: 1, sub: hhName() + ' · every cat' }) + grp('cur', 'Current') + grp('past', 'Past') + grp('em', 'Emergency · open 24 hours')
+    + inf('Capture adds a clinic the first time it reads one on a page. You can add one yourself too.')
+    + `<button ${C('act:addclinic', 'bt2')}>${IC.plus}Add clinic</button>`;
+}},
+clinic: { name: 'A clinic', tab: 'cats', html: () => {
+  const c = CLIN[F.clin] || CLIN.riverside;
+  const visits = c.visits.filter(v => !v[2] || F[v[2]]);
+  return hdr(c.n, { back: 1, sub: { cur: 'Current clinic', past: 'Past clinic', em: 'Emergency · open 24 hours' }[c.g] }) + `
+  <div class="cd"><div class="kv"><span>Phone</span><span>${c.ph}</span><span>Address</span><span>${c.ad}</span><span>Hours</span><span>${c.hrs}</span>${c.cats.length ? `<span>Cats</span><span>${names(c.cats.filter(i => HHC().includes(i)))}</span>` : ''}</div></div>
+  <div class="qa"><button ${C('noop', 'q2')}>Call<small style="display:block">${c.ph}</small></button><button ${C('noop', 'q2')}>Directions<small style="display:block">${c.ad}</small></button></div>
+  <p class="k sh2">Doctors</p><div class="cd">${c.docs.map(d => rw(bg(IC.users), d[0], d[1], null, null)).join('')}</div>
+  <p class="k sh2">Visits</p><div class="cd">${visits.length ? visits.map(v => rw(bg(IC.doc), v[0], v[1], null, null)).join('') : '<div class="gone">No visits yet</div>'}</div>
+  ${inf(c.added)}`;
+}},
+vsinfo: { name: 'In the vet summary', tab: 'home', sheet: 1, html: () => {
+  const e = F.vsk && F.vsk !== '_' ? VSE[F.vsk] : null;
+  const on = e ? vsOn(e.k) : 1;
+  return `<div class="grab"></div><h5>${e ? (on ? 'In the vet summary' : 'Not in the vet summary') : 'How the vet summary is marked'}</h5>
+  ${e ? `<div class="cd pad"><span class="t">${e.t}</span><span class="s">${e.d} · ${e.vs === 'ai' ? `In by rule, and tagged ${e.tag} by the same AI call that read the voice note` : e.rule}</span></div>
+    ${sw('vst:' + e.k, 'Include in the vet summary', on ? 'Shows in since last visit and in what you share' : 'Stays on the timeline, left out of the summary', on)}` : ''}
+  <div class="cd">${rw(bg(IC.ok), 'Simple rules', "Something's-off notes, skipped doses, watch-mode check-ins and weight changes always go in.", null, null)}${rw(bg(IC.spark), 'Tags, from a call already made', 'When the AI is already reading a capture or a voice note, that same call adds tags like Appetite or Vomit. No extra step.', null, null)}${rw(bg(IC.users), 'You decide', 'Switch any entry in or out. Your choice wins over the rules.', null, null)}</div>
+  <button ${C('back', 'bt')}>Done</button>`;
+}},
+flyer: { name: 'Lost-cat flyer', tab: 'home', html: () => hdr('Lost-cat flyer', { back: 1, sub: 'Ready to print or share' }) + `
+  <div class="flyer"><h6>Missing cat: Miso</h6>${flyerCat}<p><b>Orange tabby, white chest, medium hair, green collar.</b> Shy; may hide under cars.</p><p>Last seen Dec 18 near Elm St and 4th.</p><p><b>Call Maya · (555) 014-2290</b></p></div>
+  ${F.flyerShared ? `<div class="sum">${IC.ok}<span>Share link made. Turn it off once Miso is home.</span></div>` : `<button ${C('act:flyershare', 'bt')}>${IC.share}Share link</button>`}<button ${C('noop', 'bt2')}>Print the flyer</button>
+  <button ${C('go:chip', 'hc now')}><span class="ic">${IC.chip}</span><span class="gr"><span class="t">Check the chip registry has your current number</span><span class="s">Last confirmed Dec 2025</span></span>${IC.chev}</button>` },
+chip: { name: 'Microchip check', tab: 'cats', html: () => hdr('Microchip', { back: 1, sub: 'Miso' }) + `
+  <div class="cd">${rw(bg(IC.chip), 'Chip number', '985 112 004 567 321', null, null)}${rw(bg(IC.doc), 'Registry', 'The registry named on her chip papers', null, null)}${rw(bg(IC.users), 'Contact on file', 'Maya · (555) 014-2290', null, null)}</div>
+  ${F.chipsaved ? `<div class="sum">${IC.ok}<span>Confirmed on Dec 14. Next check Dec 14, 2027.</span></div><div class="cd">${F.napply ? rw(bg(IC.ok), "Luna's FeLV vaccine", "Doesn't apply · indoor only", null, null) : rw(bg(IC.bell), "Luna's FeLV vaccine", 'Due Jan 9 · done, snooze, skip or doesn\'t apply', null, 'go:remind')}</div>`
+    : F.chipok ? `<div class="cd pad"><p class="t" style="margin:0">When did you check?</p>${chips('chipd', [['today', 'Today, Dec 18'], ['14', 'Dec 14'], ['pick', 'Pick a date']])}<p class="s" style="margin:0">The next yearly check counts from that day.</p></div><button ${C('act:chipsave', 'bt' + (F.chipd ? '' : ' off'))}>Save</button>`
+    : `<p class="lead">Once a year, and before a trip, check the registry still has your current number.</p><button ${C('act:chipok', 'bt')}>My details are current</button><button ${C('noop', 'bt2')}>They need updating</button>`}` },
+remind: { name: 'A reminder', tab: 'home', sheet: 1, html: () => `<div class="grab"></div><h5>Luna's FeLV vaccine</h5><p class="s" style="margin:0">Due Jan 9. Reminders count from the day you actually did it.</p>
+  <div class="opt cd">${rw(bg(IC.ok), 'Done on…', 'Sets the next date from that day', null, 'noop')}${rw(bg(IC.clock), 'Snooze a week', null, null, 'noop')}${rw(bg(IC.back), 'Skip this one', null, null, 'noop')}<button ${C('act:napply', 'rw')}>${bg(IC.x)}<span class="gr"><span class="t">Doesn't apply to Luna</span><span class="s">For a vaccine she won't get, like an indoor cat</span></span></button></div>` },
+claim: { name: 'Insurance claim packet', tab: 'cats', html: () => hdr('Claim packet', { back: 1, sub: 'From the Dec 18 invoice' }) + `
+  <div class="cd"><div class="kv"><span>Date</span><span>Dec 18, 2026</span><span>Clinic</span><span>Riverside Cat Clinic</span><span>Cat</span><span>Miso</span><span>Policy</span><span>4471-0932</span></div>
+  <div class="lines">${[['Wellness exam', '$68.00'], ['Rabies vaccine', '$32.00'], ['FVRCP vaccine', '$38.00'], ['Bloodwork panel', '$86.00'], ['Probiotic', '$24.60']].map(l => `<div><span>${l[0]}</span><span class="am">${l[1]}</span></div>`).join('')}<div class="tot"><span>Total</span><span class="am">$248.60</span></div></div></div>
+  <div class="cd">${rw(bg(IC.doc), 'Attached records', 'Invoice page 2 · visit summary · vaccine certificate', null, null)}</div>
+  ${inf('Ready for you to submit to your insurer. 9 Lives never submits a claim.')}
+  ${F.claimed ? `<div class="sum">${IC.ok}<span>Packet ready to attach in your insurer's app or site</span></div>` : `<button ${C('act:claimcopy', 'bt')}>Get the packet</button>`}` },
+weigh: { name: 'Weigh-in', tab: 'cats', html: () => hdr('Weigh Miso', { back: 1, sub: 'Now and then is plenty' }) + `
+  ${inp('w', 'Weight', '10.3 lb', 'Type the weight')}
+  <div class="cd pad"><p class="t" style="margin:0">Body shape · optional</p><div class="guide3">${[[11, '1 to 3', 'Ribs and hips easy to see'], [16, '4 to 5', 'Ribs felt, waist from above'], [22, '6 to 9', 'Ribs hard to feel, no waist']].map(g => `<div>${shapeSvg(g[0])}<b style="color:var(--tx)">${g[1]}</b><br>${g[2]}</div>`).join('')}</div>
+  <div class="scale" role="group" aria-label="Body shape, 1 to 9">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button ${C('opt:bcs=' + n, F.bcs === String(n) ? 'on' : '')} aria-pressed="${F.bcs === String(n)}">${n}</button>`).join('')}</div>
+  <p class="s" style="margin:0">A simple at-home guide. The app keeps the number and shows the trend; it never labels the cat.</p></div>
+  <button ${C('act:weigh', 'bt' + (F.t_w ? '' : ' off'))}>Save</button>` },
+routines: { name: 'Routines from the profile', tab: 'cats', html: () => hdr('Suggested routines', { back: 1, sub: 'Miso · medium hair, adult, bonded with Luna' }) + `
+  ${inf('Suggestions you accept, from the profile. Not medical advice.')}
+  <div class="cd">${pk('r1', 'Pumpkin · Mon, Wed, Fri', 'Because of her medium coat · hairballs')}${pk('r2', 'Brushing · once a week', 'Because of her medium coat')}${pk('r3', 'Checkup · once a year', 'Because she is an adult · every 6 months once senior')}${pk('r4', 'Log for Miso and Luna together', 'Because they are bonded · you can still pick one')}</div>
+  <button ${C('act:routines', 'bt')}>Add to the care card</button>` }
+};
+
+/* ---------- actions ---------- */
+const ACT = {
+  shot: () => { F.pages = Math.min(F.pages + 1, 9); if (F.capfor !== 'vet') { F.capsave = 0; stack.push('capfor'); } },
+  capmic: () => { F.capmic = F.capmic === 1 ? 2 : 1; },
+  capdone: () => { F.reading = 1; F.capfor = ''; stack = ['home']; },
+  ready: () => { F.reading = 0; F.ready = 1; },
+  rec: () => { F.rec = 1; HHC().forEach(id => { F['vc_' + id] = 0; }); F.vw_say = 'sum'; },
+  recstop: () => { F.rec = 2; },
+  saydraft: () => { F.fromVoice = 1; stack = ['home', 'draft']; },
+  medok: () => { F.medok = 1; },
+  medno: () => { F.medok = 2; F.toast = 'Not added. It stays in the scan.'; },
+  file: () => { F.filed = 1; F.ready = 0; stack = ['home']; F.snack = 1; },
+  undo: () => { F.filed = 0; F.medok = 0; F.toast = 'Removed everything this capture made. The scan is kept.'; },
+  retake: () => { F.toast = 'Opens the camera for page 2 only'; },
+  typein: () => { F.typein = 1; },
+  keepscan: () => { F.unread = 0; stack.pop(); F.toast = 'Page 2 stays on the visit as a picture'; },
+  unreadsave: () => { F.unread = 0; F.billTyped = 1; F.typein = 0; stack.pop(); F.toast = 'Typed by you · the scan is kept'; },
+  offmic: () => { F.offmic = 1; F.vw_off = 'sum'; },
+  offsave: () => {
+    const w = pickWho('oc');
+    F.offTitle = F.offmic ? voiceKept('off', VOICE.off[0], VOICE.off[1]) : F.t_vomit ? 'Vomit on the rug' : 'Photo, no note yet';
+    if (w.unsure || w.one || w.ids.length > 1) {
+      F.vomit = 1; F.offWho = w; stack = ['home', 'hhtl'];
+      F.toast = w.unsure ? 'Logged for the household' : w.one ? `Logged for the household, with ${w.text} as suspects` : `Filed to ${w.text}`;
+    } else { F.offSaved = 1; F.offCat = w.ids[0]; F.cat = w.ids[0]; F.ctab = 'tl'; stack = ['cats', 'cat']; F.toast = `Filed to ${CATS[w.ids[0]].n}'s timeline`; }
+  },
+  watchon: () => { F.watch = 1; stack.pop(); F.toast = 'Watch mode is on for Pepper'; },
+  cimic: () => { F.cimic = 1; F.vw_ci = 'sum'; },
+  checkin: () => {
+    F.ci = Math.min((F.ci || 0) + 1, 2); stack = ['home'];
+    ['wet', 'en'].forEach(k => { F[k] = ''; });
+    ['ph_ci', 'cimic', 't_wnote', 'vt_ci_sum', 'vt_ci_full'].forEach(k => { F[k] = 0; });
+    delete F.vt_ci_sum; delete F.vt_ci_full;
+    F.toast = 'Check-in saved · everyone in the household can see it';
+  },
+  label: () => { F.label = 1; },
+  bothcats: () => { F.tc_m = 1; F.tc_l = 1; },
+  trialstart: () => { F.trial = 1; stack = ['home']; F.toast = 'Salmon pate trial started for Miso and Luna'; },
+  trialci: () => { F.cidone = 1; stack = ['trials']; F.toast = 'Saved for Miso and Luna'; },
+  verdict: () => { F.verdict = 1; stack = ['trials']; },
+  merge: () => { F.merged = 1; stack = ['care']; F.toast = "All four cats are in Maya's home. Theo's home is deleted."; },
+  given: () => { F.given = 1; },
+  given2: () => { stack.push('twice'); },
+  logtwice: () => { stack.pop(); F.toast = 'Logged a second dose'; },
+  share: () => { F.shared = 1; },
+  flyershare: () => { F.flyerShared = 1; },
+  chipok: () => { F.chipok = 1; },
+  chipsave: () => { F.chipsaved = 1; },
+  napply: () => { F.napply = 1; stack.pop(); F.toast = "Luna won't be reminded about FeLV"; },
+  claimcopy: () => { F.claimed = 1; },
+  weigh: () => { F.weighed = 1; F.ctab = 'tr'; stack.pop(); },
+  routines: () => { F.routinesOn = 1; stack = ['care']; F.toast = '3 routines on the care card'; },
+  pumpkinall: () => { F.pump = 1; },
+  low: () => { F.low = 1; F.toast = 'Maya sees it on Home'; },
+  sitterlink: () => { F.sitter = 1; },
+  sitteroff: () => { F.sitter = 2; },
+  aspriya: () => { F.me = 'priya'; stack = ['priya']; },
+  priyasend: () => { F.priyaSent = 1; F.me = 'maya'; stack = ['home', 'hhtl']; },
+  addclinic: () => { F.toast = 'Add clinic asks for a name, phone and address'; },
+  savephoto: () => { const ids = pickIds('sp'); F.pages = 0; F.capsave = 0; stack = ['home']; F.toast = `Photo saved to ${names(ids)}'s timeline`; }
+};
+// "What's this for?" after a photo-first capture: each opens its form with the photo attached
+const FOR = {
+  checkin: () => { F.ph_ci = 1; F.pages = 0; stack = ['home', 'checkin']; },
+  vet: () => { F.capfor = 'vet'; F.camsub = 'vet'; stack.pop(); },
+  off: () => { F.ph_off = 1; F.pages = 0; stack = ['home', 'off']; },
+  trial: () => { F.ph_tci = 1; F.pages = 0; stack = ['home', 'trialci']; },
+  save: () => { F.capsave = 1; }
+};
+/* ---------- journeys ---------- */
+// cad: when it's used. f: features it exercises. mini: added to cover a gap.
+const J = [
+ { id: 'after-the-vet', cad: 'moment', n: 'After the vet', who: 'Maya, leaving the clinic with Miso and Luna.', f: ['capture', 'snap', 'draft', 'bg', 'record', 'costs', 'undo', 'foot', 'due', 'voicesum', 'multicat'], steps: [
+  { st: ['home'], fl: { me: 'maya' }, say: 'Maya just left the vet with Miso and Luna. Capture sits at the top of Home, next to Emergency. Tap it.', tap: 'go:capture' },
+  { st: ['home', 'capture'], say: 'Photo first. Take the first page.', tap: 'act:shot' },
+  { st: ['home', 'capture', 'capfor'], fl: { pages: 1 }, say: "What's this for? Papers for the vet.", tap: 'for:vet' },
+  { st: ['home', 'capture'], fl: { pages: 1, capfor: 'vet' }, say: 'Page 2, the invoice.', tap: 'act:shot' },
+  { st: ['home', 'capture'], fl: { pages: 2 }, say: 'Page 3, the vaccine certificate.', tap: 'act:shot' },
+  { st: ['home', 'capture'], fl: { pages: 3 }, say: 'Same session, no switching: tap the mic and say what the vet said.', tap: 'act:capmic' },
+  { st: ['home', 'capture'], fl: { capmic: 1 }, say: 'Tap the mic again to stop.', tap: 'act:capmic' },
+  { st: ['home', 'capture'], fl: { capmic: 2 }, say: 'Three pages and a voice note, then one Done.', tap: 'act:capdone' },
+  { st: ['home'], fl: { reading: 1, capfor: '' }, say: 'She pockets her phone. A quiet note says what is being read. Tap it to skip ahead a minute.', tap: 'act:ready' },
+  { st: ['home'], fl: { reading: 0, ready: 1 }, say: 'The visit is ready as a draft.', tap: 'go:draft' },
+  { st: ['home', 'draft'], say: 'Luna had her checkup too. Pick Luna: one visit, both cats.', tap: 'pick:vc_luna' },
+  { st: ['home', 'draft'], fl: { vc_luna: 1 }, say: 'What the vet said shows as a summary. Tap Full wording to see it nearly word for word. Both can be edited.', tap: 'opt:vw_vet=full' },
+  { st: ['home', 'draft'], fl: { vw_vet: 'full' }, say: 'Each marked value came from the papers. Tap the weight.', tap: 'src:weight' },
+  { st: ['home', 'draft', 'source'], fl: { src: 'weight' }, say: 'The highlighted line on the page. It looks right.', tap: 'back' },
+  { st: ['home', 'draft'], say: "The new med changes Miso's profile, so it waits for one yes.", tap: 'act:medok' },
+  { st: ['home', 'draft'], fl: { medok: 1 }, say: 'File it to Miso and Luna.', tap: 'act:file' },
+  { st: ['home'], fl: { filed: 1, snack: 1 }, say: 'One Undo would remove everything this capture made. Tap View to see Miso.', tap: 'cat:miso' },
+  { st: ['home', 'cat'], fl: { cat: 'miso', ctab: 'tl' }, say: 'Each entry has a footprint, like "Added from scan · vet invoice, page 2". Luna\'s timeline has the visit too.' }]},
+ { id: 'somethings-off', cad: 'moment', n: "Something's off", who: 'Theo notices Luna skipped breakfast.', f: ['off', 'voice', 'voicesum', 'prep', 'multicat'], steps: [
+  { st: ['home'], fl: { me: 'theo' }, say: "Theo notices Luna skipped breakfast. Tap Something's off.", tap: 'go:off' },
+  { st: ['home', 'off'], say: 'Pick Luna. The same picker takes one cat, several, or the ones it might have been.', tap: 'pick:oc_luna' },
+  { st: ['home', 'off'], fl: { oc_luna: 1 }, say: 'He can type it or say it. Tap Or say it.', tap: 'act:offmic' },
+  { st: ['home', 'off'], fl: { offmic: 1, vw_off: 'sum' }, say: 'A summary shows first, already tagged Appetite. Tap Full wording to see what he said nearly word for word.', tap: 'opt:vw_off=full' },
+  { st: ['home', 'off'], fl: { vw_off: 'full' }, say: 'Both can be edited before saving. He keeps the short summary.', tap: 'opt:vw_off=sum' },
+  { st: ['home', 'off'], fl: { vw_off: 'sum' }, say: 'Save.', tap: 'act:offsave' },
+  { st: ['cats', 'cat'], fl: { offSaved: 1, offCat: 'luna', cat: 'luna', ctab: 'tl' }, say: "A tagged note on Luna's timeline, in the vet summary by rule. Nothing else happens." }]},
+ { id: 'new-food', cad: 'week', n: 'Trying a new food', who: 'Maya trials a new pate for both cats.', f: ['trials', 'both'], steps: [
+  { st: ['trials'], fl: { me: 'maya' }, say: 'Trials shows what is running and what each cat took to. Start one.', tap: 'go:trialnew' },
+  { st: ['trials', 'trialnew'], say: 'Pick what is being tried.', tap: 'opt:tk=wet' },
+  { st: ['trials', 'trialnew'], fl: { tk: 'wet' }, say: 'Snap the label to fill in brand and flavour.', tap: 'act:label' },
+  { st: ['trials', 'trialnew'], fl: { label: 1 }, say: 'Both cats, in one tap.', tap: 'act:bothcats' },
+  { st: ['trials', 'trialnew'], fl: { tc_m: 1, tc_l: 1 }, say: 'It warns that Luna is in a litter trial. Maya goes ahead with 3 weeks.', tap: 'opt:tlen=3w' },
+  { st: ['trials', 'trialnew'], fl: { tlen: '3w' }, say: 'Start it.', tap: 'act:trialstart' },
+  { st: ['home'], fl: { trial: 1, evening: 1 }, say: 'Each evening an optional nudge asks two quick questions per cat.', tap: 'go:trialci' },
+  { st: ['home', 'trialci'], say: 'Miso ate all of it.', tap: 'opt:ci_m=all' },
+  { st: ['home', 'trialci'], fl: { ci_m: 'all' }, say: 'Luna had one bite.', tap: 'opt:ci_l=bite' },
+  { st: ['home', 'trialci'], fl: { ci_l: 'bite' }, say: 'Save. About ten seconds each.', tap: 'act:trialci' },
+  { st: ['trials'], fl: { cidone: 1, trialDay: 21 }, say: 'Day 21. The trial asks for a verdict.', tap: 'go:verdict' },
+  { st: ['trials', 'verdict'], say: 'Miso loved it.', tap: 'opt:vm=loved' },
+  { st: ['trials', 'verdict'], fl: { vm: 'loved' }, say: 'Luna refused it.', tap: 'opt:vl=refused' },
+  { st: ['trials', 'verdict'], fl: { vl: 'refused' }, say: 'Save the verdicts.', tap: 'act:verdict' },
+  { st: ['trials'], fl: { verdict: 1, months: 1 }, say: 'Months later, the list shows which forms and flavours each cat took to.' }]},
+ { id: 'moving-in', cad: 'moment', n: 'Moving in together', who: 'Theo brings two cats into Maya’s household.', f: ['merge', 'hh', 'care', 'diet'], steps: [
+  { st: ['home'], fl: { me: 'theo', merged: 0 }, say: "Theo joined Maya's household with the invite code, as today. Now he is in two. Open them.", tap: 'go:hhs' },
+  { st: ['home', 'hhs'], say: "His own household still holds Pepper and Biscuit.", tap: 'go:hhtheo' },
+  { st: ['home', 'hhs', 'hhtheo'], say: "Move cats here brings them into Maya's home with everything.", tap: 'go:move' },
+  { st: ['home', 'hhs', 'hhtheo', 'move'], say: 'What comes with them: 3 visits, 9 documents, 2 clinics, one already in Maya\'s list. Confirm.', tap: 'act:merge' },
+  { st: ['care'], fl: { merged: 1 }, say: "All four cats share one care card and one timeline. Theo's old household is deleted." }]},
+ { id: 'dose-due', cad: 'moment', n: 'A dose is due', who: 'Ruth, one senior cat on daily meds.', f: ['doses', 'remind', 'due'], steps: [
+  { st: ['home'], fl: { hh: 'ruth', me: 'ruth' }, say: "8 AM reminder: Juniper's tablet. Ruth gets to it at 8:40.", tap: 'go:dose' },
+  { st: ['home', 'dose'], say: 'Tick given, with her name on it.', tap: 'act:given' },
+  { st: ['home', 'dose'], fl: { given: 1 }, say: 'The next one counts from 8:40. Now tap Log a dose, as if by mistake.', tap: 'act:given2' },
+  { st: ['home', 'dose', 'twice'], say: 'It asks first, so nobody gives a dose twice.', tap: 'back' },
+  { st: ['home', 'dose'], say: 'If nobody logs a dose, her daughter Anna gets a nudge.' }]},
+ { id: 'before-checkup', cad: 'year', n: 'Before the checkup', who: 'Ruth, every six months.', f: ['prep', 'summary', 'due', 'profile'], steps: [
+  { st: ['home'], fl: { hh: 'ruth', me: 'ruth' }, say: "A reminder a few days ahead: Juniper's checkup is Thursday.", tap: 'go:prep' },
+  { st: ['home', 'prep'], say: 'What changed since the last visit, from what was logged, plus a senior list. Add a question.', tap: 'type:q' },
+  { st: ['home', 'prep'], fl: { t_q: 1 }, say: 'Share it with the clinic.', tap: 'go:share' },
+  { st: ['home', 'prep', 'share'], fl: { shareWhat: 'prep' }, say: 'A link that expires, a PDF, or proof of vaccines for boarding.', tap: 'act:share' },
+  { st: ['home', 'prep', 'share'], fl: { shared: 1 }, say: 'Ready to send. She can also just show it on her phone.' }]},
+ { id: 'emergency', cad: 'moment', n: 'Emergency or a missing cat', who: 'Maya, when Miso slips out.', f: ['emerg', 'emergbtn', 'ready', 'chip'], steps: [
+  { st: ['home'], fl: { me: 'maya' }, say: 'In a panic: the red Emergency button is pinned to the top of Home. Tap it.', tap: 'go:emerg' },
+  { st: ['home', 'emerg'], say: 'Vet, meds, allergies, insurance and chip, for each cat. Miso is missing.', tap: 'go:flyer' },
+  { st: ['home', 'emerg', 'flyer'], say: 'A flyer with photo, markings and contact, ready in seconds. Share the link.', tap: 'act:flyershare' },
+  { st: ['home', 'emerg', 'flyer'], fl: { flyerShared: 1 }, say: 'Then a reminder to check the chip registry has her current number.', tap: 'go:chip' },
+  { st: ['home', 'emerg', 'flyer', 'chip'], say: 'The chip number and the contact on file, ready to check.' }]},
+ { id: 'sitter', cad: 'moment', n: 'A sitter for the weekend', who: 'Built last. Priya covers a weekend.', last: 1, f: ['sitter', 'care', 'hh', 'meals'], steps: [
+  { st: ['care'], fl: { me: 'maya' }, say: 'Built last. Maya opens the sitter link from the care card.', tap: 'go:sitter' },
+  { st: ['care', 'sitter'], say: 'Make the link.', tap: 'act:sitterlink' },
+  { st: ['care', 'sitter'], fl: { sitter: 1 }, say: 'She texts it to Priya. See what Priya sees when she opens it in a browser.', tap: 'act:aspriya' },
+  { st: ['priya'], fl: { me: 'priya', sitter: 1 }, say: 'No account. Meal times are written down for her, with nothing to tick. Priya ticks pumpkin.', tap: 'pick:pz_pump' },
+  { st: ['priya'], fl: { pz_pump: 1 }, say: 'And litter done.', tap: 'pick:pz_lit' },
+  { st: ['priya'], fl: { pz_lit: 1 }, say: 'A one-line note.', tap: 'type:pnote' },
+  { st: ['priya'], fl: { t_pnote: 1 }, say: 'Send.', tap: 'act:priyasend' },
+  { st: ['home', 'hhtl'], fl: { me: 'maya', priyaSent: 1 }, say: 'Maya sees the ticks on the timeline. On Monday she turns the link off.', tap: 'tab:care' },
+  { st: ['care'], say: 'Open the sitter link.', tap: 'go:sitter' },
+  { st: ['care', 'sitter'], say: 'Turn it off.', tap: 'act:sitteroff' },
+  { st: ['care', 'sitter'], fl: { sitter: 2 }, say: 'Off. The link shows nothing now.' }]},
+ { id: 'watching', cad: 'moment', n: 'A cat who needs watching', who: 'Theo’s cat Pepper has a bad week, checked on morning and evening.', f: ['watch', 'summary', 'care', 'photos', 'voicesum'], steps: [
+  { st: ['cats', 'cat'], fl: { me: 'theo', cat: 'pepper', ctab: 'tl' }, say: 'Pepper is having a bad week. Theo turns on watch mode.', tap: 'go:watchon' },
+  { st: ['cats', 'cat', 'watchon'], say: 'Energy, wet food, a note and photos, as often as needed. Dry food is on the feeder, so it is never asked.', tap: 'act:watchon' },
+  { st: ['cats', 'cat'], fl: { watch: 1 }, say: 'Next morning Maya is home. Go to Home.', tap: 'tab:home' },
+  { st: ['home'], fl: { me: 'maya' }, say: 'Home keeps a Check in on Pepper button, for any time of day.', tap: 'go:checkin' },
+  { st: ['home', 'checkin'], say: '7:40 AM, after breakfast. Add a photo of the bowl.', tap: 'pick:ph_ci' },
+  { st: ['home', 'checkin'], fl: { ph_ci: 1 }, say: 'A rough amount, no weighing: half.', tap: 'opt:wet=half' },
+  { st: ['home', 'checkin'], fl: { wet: 'half' }, say: 'Energy: low.', tap: 'opt:en=low' },
+  { st: ['home', 'checkin'], fl: { en: 'low' }, say: 'Save. About ten seconds.', tap: 'act:checkin' },
+  { st: ['home'], fl: { ci: 1, me: 'theo', wet: '', en: '', ph_ci: 0 }, say: '6:30 PM, after dinner. Theo checks in again from the same button.', tap: 'go:checkin' },
+  { st: ['home', 'checkin'], say: 'Most of it this time.', tap: 'opt:wet=most' },
+  { st: ['home', 'checkin'], fl: { wet: 'most' }, say: 'Energy: normal.', tap: 'opt:en=normal' },
+  { st: ['home', 'checkin'], fl: { en: 'normal' }, say: 'He says the note instead of typing it.', tap: 'act:cimic' },
+  { st: ['home', 'checkin'], fl: { cimic: 1, vw_ci: 'sum' }, say: 'A summary first, with the full wording one tap away. Both can be edited. Save.', tap: 'act:checkin' },
+  { st: ['home'], fl: { ci: 2, wet: '', en: '', cimic: 0 }, say: "Two check-ins today. See Pepper's day.", tap: 'cat:pepper:tl' },
+  { st: ['home', 'cat'], fl: { cat: 'pepper', ctab: 'tl' }, say: 'Each check-in keeps its own time, amount, energy and photo. Open Trends.', tap: 'opt:ctab=tr' },
+  { st: ['home', 'cat'], fl: { ctab: 'tr', friday: 1 }, say: 'By Friday, wet food went from most to a little over four days. Theo calls the vet and shares the week.', tap: 'go:share' },
+  { st: ['home', 'cat', 'share'], fl: { shareWhat: 'week' }, say: 'A link that expires is simplest.', tap: 'act:share' },
+  { st: ['home', 'cat', 'share'], fl: { shared: 1 }, say: 'Shared. The vet sees every check-in, with the bowl photos.' }]},
+ { id: 'who-did-that', cad: 'moment', n: 'Who did that?', who: 'Vomit on the rug, and two suspects.', f: ['unsure', 'multicat', 'off', 'prep', 'photos', 'filters', 'vsmarks'], steps: [
+  { st: ['home'], fl: { me: 'maya' }, say: "Maya finds vomit on the rug. Tap Something's off.", tap: 'go:off' },
+  { st: ['home', 'off'], say: 'Only Miso and Luna were in that room. Pick Miso.', tap: 'pick:oc_miso' },
+  { st: ['home', 'off'], fl: { oc_miso: 1 }, say: 'And Luna.', tap: 'pick:oc_luna' },
+  { st: ['home', 'off'], fl: { oc_luna: 1 }, say: 'One of them, not both: tap One of these. They become suspects.', tap: 'opt:ocmode=oneof' },
+  { st: ['home', 'off'], fl: { ocmode: 'oneof' }, say: 'Add a photo of it.', tap: 'pick:ph_off' },
+  { st: ['home', 'off'], fl: { ph_off: 1 }, say: 'Type what she found.', tap: 'type:vomit' },
+  { st: ['home', 'off'], fl: { t_vomit: 1 }, say: 'Save it for the household.', tap: 'act:offsave' },
+  { st: ['home', 'hhtl'], fl: { vomit: 1, offWho: { ids: ['miso', 'luna'], one: 1, unsure: 0, text: 'Miso or Luna' } }, say: 'Logged as Miso or Luna, with the photo. Tap In vet summary to see why it is there.', tap: 'vs:vomit' },
+  { st: ['home', 'hhtl', 'vsinfo'], fl: { vsk: 'vomit' }, say: "Something's-off notes always go in, by a simple rule. She could switch it out right here. Close it.", tap: 'back' },
+  { st: ['home', 'hhtl'], say: 'Filter the timeline to Luna. The entry stays, because she is a suspect.', tap: 'opt:hf_cat=luna' },
+  { st: ['home', 'hhtl'], fl: { hf_cat: 'luna' }, say: 'It is the third time this month. Tap the banner.', tap: 'go:prep' },
+  { st: ['home', 'hhtl', 'prep'], say: "Since last visit counts household events and suspects alongside each cat's notes." }]},
+ // mini journeys, added so every feature in the scope is walked at least once
+ { id: 'pumpkin-day', cad: 'week', mini: 1, n: 'Pumpkin day', who: 'Meal times written down, routines on certain days, a food running low.', f: ['care', 'diet', 'both', 'low', 'meals', 'feeder'], steps: [
+  { st: ['home'], fl: { me: 'theo' }, say: 'Pumpkin day. Home lists it; no notification. Tap Pumpkin.', tap: 'go:care' },
+  { st: ['care'], say: 'Meal times sit at the top, written down for whoever is caring and never ticked. Pumpkin is for the three medium and long coats: tick all three in one tap.', tap: 'act:pumpkinall' },
+  { st: ['care'], fl: { pump: 1 }, say: "Pepper's kidney diet is nearly gone. Mark it running low.", tap: 'act:low' },
+  { st: ['care'], fl: { low: 1 }, say: 'Lower down, the automatic feeder is an optional section: dry food times and amounts. Now Maya opens Home.', tap: 'tab:home' },
+  { st: ['home'], fl: { me: 'maya' }, say: 'She sees the flag before the prescription food runs out.' }]},
+ { id: 'chip-check', cad: 'year', mini: 1, n: 'Yearly chip check', who: 'Reminders that count from the real date.', f: ['chip', 'remind', 'due'], steps: [
+  { st: ['home'], fl: { me: 'maya' }, say: "Once a year: confirm Miso's chip contact. Tap it.", tap: 'go:chip' },
+  { st: ['home', 'chip'], say: 'The details on file are right.', tap: 'act:chipok' },
+  { st: ['home', 'chip'], fl: { chipok: 1 }, say: 'She actually checked on the 14th. Pick it.', tap: 'opt:chipd=14' },
+  { st: ['home', 'chip'], fl: { chipd: '14' }, say: 'The next check counts from the 14th.', tap: 'act:chipsave' },
+  { st: ['home', 'chip'], fl: { chipsaved: 1 }, say: 'Other reminders work the same way. Open the vaccine one.', tap: 'go:remind' },
+  { st: ['home', 'chip', 'remind'], say: "Done on, snooze, skip, or doesn't apply. Luna lives indoors.", tap: 'act:napply' },
+  { st: ['home', 'chip'], fl: { napply: 1 }, say: "Luna won't be reminded about a vaccine she won't get." }]},
+ { id: 'claim', cad: 'moment', mini: 1, n: 'Claim from a vet bill', who: 'The invoice becomes a claim packet.', f: ['claim', 'costs', 'ready'], steps: [
+  { st: ['cats', 'cat'], fl: { me: 'maya', cat: 'miso', ctab: 'tl', filed: 1, medok: 1 }, say: 'The Dec 18 bill was read from the invoice. Make a claim packet.', tap: 'go:claim' },
+  { st: ['cats', 'cat', 'claim'], say: 'Date, clinic, line items, total, records and policy. Get the packet.', tap: 'act:claimcopy' },
+  { st: ['cats', 'cat', 'claim'], fl: { claimed: 1 }, say: 'Maya submits it herself. 9 Lives never submits a claim.' }]},
+ { id: 'weigh-in', cad: 'year', mini: 1, n: 'An occasional weigh-in', who: 'Weight with an optional body shape.', f: ['weight'], steps: [
+  { st: ['cats', 'cat'], fl: { me: 'maya', cat: 'miso', ctab: 'tr' }, say: 'Weight is logged now and then. Log a weigh-in.', tap: 'go:weigh' },
+  { st: ['cats', 'cat', 'weigh'], say: 'Type the weight.', tap: 'type:w' },
+  { st: ['cats', 'cat', 'weigh'], fl: { t_w: 1 }, say: 'Body shape is optional, with a simple guide. Pick 5.', tap: 'opt:bcs=5' },
+  { st: ['cats', 'cat', 'weigh'], fl: { bcs: '5' }, say: 'Save.', tap: 'act:weigh' },
+  { st: ['cats', 'cat'], fl: { weighed: 1, ctab: 'tr' }, say: 'The trend, never a label.' }]},
+ { id: 'routines', cad: 'year', mini: 1, n: 'Routines from the profile', who: 'Coat and age set routines and checkups.', f: ['routines', 'profile', 'care'], steps: [
+  { st: ['cats', 'cat'], fl: { me: 'maya', cat: 'miso', ctab: 'pf' }, say: "Miso's profile: medium hair, adult, bonded with Luna. Open suggested routines.", tap: 'go:routines' },
+  { st: ['cats', 'cat', 'routines'], say: 'Tick pumpkin.', tap: 'pick:r1' },
+  { st: ['cats', 'cat', 'routines'], fl: { r1: 1 }, say: 'And the yearly checkup.', tap: 'pick:r3' },
+  { st: ['cats', 'cat', 'routines'], fl: { r3: 1 }, say: 'Add them.', tap: 'act:routines' },
+  { st: ['care'], fl: { routinesOn: 1 }, say: 'They show on the care card, not as notifications.' }]},
+ { id: 'snap-first', cad: 'moment', mini: 1, n: 'Snap first, sort after', who: 'One Capture button, then say what the photo is for.', f: ['snap', 'capture', 'watch', 'photos'], steps: [
+  { st: ['home'], fl: { me: 'theo', watch: 1, ci: 1, camsub: 'bowl' }, say: '6:30 PM. Pepper just ate dinner. Capture sits at the top of Home, next to Emergency.', tap: 'go:capture' },
+  { st: ['home', 'capture'], say: 'Photo first. Snap the bowl.', tap: 'act:shot' },
+  { st: ['home', 'capture', 'capfor'], fl: { pages: 1 }, say: "What's this for? Pepper's check-in is suggested first, because it is around a meal time. Pick it.", tap: 'for:checkin' },
+  { st: ['home', 'checkin'], fl: { ph_ci: 1, pages: 0 }, say: 'The check-in opens with the photo attached. Most of it eaten.', tap: 'opt:wet=most' },
+  { st: ['home', 'checkin'], fl: { wet: 'most' }, say: 'Energy: normal.', tap: 'opt:en=normal' },
+  { st: ['home', 'checkin'], fl: { en: 'normal' }, say: "Save. It is Pepper's second check-in today.", tap: 'act:checkin' },
+  { st: ['home'], fl: { ci: 2, wet: '', en: '', ph_ci: 0 }, say: "The same button sorts vet papers, something on the floor, a trial photo, or a photo for a cat's timeline." }]},
+ { id: 'unreadable', cad: 'moment', mini: 1, n: "A page that can't be read", who: 'A folded invoice: the scan is kept, then typed in.', f: ['keep', 'draft'], steps: [
+  { st: ['home'], fl: { me: 'maya', ready: 1, unread: 1, pages: 3 }, say: "This time the invoice was folded. Home says the visit is ready, and that one page couldn't be read.", tap: 'go:draft' },
+  { st: ['home', 'draft'], say: 'The draft says which page. Nothing was lost. Open it.', tap: 'go:unread' },
+  { st: ['home', 'draft', 'unread'], say: 'The scan is kept. Retake it, type it in, or keep the scan only. Type it in.', tap: 'act:typein' },
+  { st: ['home', 'draft', 'unread'], fl: { typein: 1 }, say: 'Type the total.', tap: 'type:billt' },
+  { st: ['home', 'draft', 'unread'], fl: { t_billt: 1 }, say: 'Save.', tap: 'act:unreadsave' },
+  { st: ['home', 'draft'], fl: { unread: 0, billTyped: 1, typein: 0 }, say: 'The bill is marked as typed by you. The blurred page stays on the visit as a picture.' }]},
+ { id: 'find-clinics', cad: 'year', mini: 1, n: 'Find your clinics', who: 'Current, past and emergency clinics, with doctors and visits.', f: ['clinics', 'record'], steps: [
+  { st: ['cats', 'cat'], fl: { me: 'maya', cat: 'miso', ctab: 'pf' }, say: "Miso's profile names her usual clinic. Open Clinics.", tap: 'go:clinics' },
+  { st: ['cats', 'cat', 'clinics'], say: 'Current, past and emergency, each with phone and address. Open Riverside.', tap: 'clin:riverside' },
+  { st: ['cats', 'cat', 'clinics', 'clinic'], fl: { clin: 'riverside' }, say: 'Its doctors, and every visit for every cat. Go back.', tap: 'back' },
+  { st: ['cats', 'cat', 'clinics'], say: 'Capture added each clinic the first time it read one. For one that never sent papers, tap Add clinic.', tap: 'act:addclinic' },
+  { st: ['cats', 'cat', 'clinics'], say: 'Clinics also opens from Households, the care card and the emergency card.' }]},
+ { id: 'say-it', cad: 'moment', mini: 1, n: 'Say what the vet said', who: 'A voice recap instead of photos.', f: ['voice', 'voicesum', 'which', 'draft', 'capture', 'multicat'], steps: [
+  { st: ['home'], fl: { me: 'maya' }, say: 'No papers this time. Open Capture.', tap: 'go:capture' },
+  { st: ['home', 'capture'], say: 'Tap No papers? Just say it.', tap: 'go:say' },
+  { st: ['home', 'capture', 'say'], say: 'Tap once to start. No press and hold.', tap: 'act:rec' },
+  { st: ['home', 'capture', 'say'], fl: { rec: 1, vc_miso: 0 }, say: 'Tap again to stop.', tap: 'act:recstop' },
+  { st: ['home', 'capture', 'say'], fl: { rec: 2, vw_say: 'sum' }, say: 'A summary shows first. Tap Full wording to see what she said nearly word for word.', tap: 'opt:vw_say=full' },
+  { st: ['home', 'capture', 'say'], fl: { vw_say: 'full' }, say: 'Both can be edited. She keeps the summary.', tap: 'opt:vw_say=sum' },
+  { st: ['home', 'capture', 'say'], fl: { vw_say: 'sum' }, say: 'The recap names no cat, so it asks. Pick Miso.', tap: 'pick:vc_miso' },
+  { st: ['home', 'capture', 'say'], fl: { vc_miso: 1 }, say: 'Make the draft.', tap: 'act:saydraft' },
+  { st: ['home', 'draft'], fl: { fromVoice: 1 }, say: 'The same draft, with each value pointing to the sentence it came from. Tap the weight.', tap: 'src:weight' },
+  { st: ['home', 'draft', 'source'], say: 'The sentence from her recap.' }]}
+];
+
+/* ---------- when it's used ---------- */
+const CAD = {
+  moment: { n: 'When something happens', d: 'Moment to moment. Most weeks you won’t open 9 Lives, and that’s fine.', bars: [1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0] },
+  week: { n: 'Week to week', d: 'Only when there’s a reason: a trial running, or routines on certain days.', bars: [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0] },
+  year: { n: 'Month to year', d: 'The app reminds you: checkups, vaccines, visit prep, chip checks.', bars: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1] }
+};
+const MOM = {
+  moment: [
+    ['Leaving the vet', 'Snap the papers and say what the vet said in the same go, for one cat or several', ['after-the-vet', 'say-it'], 'capture'],
+    ['Snap first, sort after', "Capture sits at the top of Home: photo first, then pick what it's for. A check-in is suggested around meal times", ['snap-first', 'after-the-vet'], 'capfor'],
+    ["A page can't be read", 'The scan is kept: retake it, type it in, or keep the scan only', ['unreadable'], 'unread'],
+    ["Something's off", 'Type it or say it, add a photo, for one cat, several or suspects', ['somethings-off', 'who-did-that'], 'off'],
+    ['A cat is being watched', 'Check in any time of day, as often as needed: bowl photo, rough amount, energy, a note', ['watching', 'snap-first'], 'checkin'],
+    ['A dose or routine is due', 'Tick a medicine dose with your name; a second dose asks first. Meals are never ticked', ['dose-due', 'pumpkin-day'], 'dose'],
+    ['An emergency or a missing cat', 'The red Emergency button pinned at the top of Home, then a lost-cat flyer in one tap', ['emergency'], 'emerg'],
+    ['Nobody saw which cat', 'Log it for the household or name suspects; filter the timeline by cat and kind', ['who-did-that'], 'hhtl'],
+    ['A vet bill to claim', 'A claim packet from the scanned invoice', ['claim'], 'claim'],
+    ['Moving in together', 'Once: move one household’s cats into the other', ['moving-in'], 'move'],
+    ['A sitter is coming (built last)', 'Send the care card link: meal times to read, routines to tick', ['sitter'], 'sitter']],
+  week: [
+    ['During a trial', 'A 10-second check-in per cat: ate it, stool, a photo if you like', ['new-food'], 'trialci'],
+    ['Meal times and the feeder', 'Written on the care card for whoever is caring, never ticked. Automatic feeder section is optional', ['pumpkin-day', 'sitter'], 'care'],
+    ['Routines on certain days', 'Pumpkin three times a week, nail trims, on the care card', ['pumpkin-day', 'routines'], 'care'],
+    ['Food or litter running low', 'Flagged on the care card for the other person', ['pumpkin-day'], 'care']],
+  year: [
+    ['Checkups, vaccines, preventives', 'Reminders count from the real date; snooze, skip, doesn’t apply', ['chip-check', 'dose-due'], 'remind'],
+    ['Before a visit', 'Since last visit and questions to ask, then share', ['before-checkup'], 'prep'],
+    ['What goes in the vet summary', 'Simple rules plus tags from a call already made; switch any entry in or out', ['who-did-that'], 'vsinfo'],
+    ['Finding a clinic', 'Current, past and emergency clinics, with phone, address, doctors and visits', ['find-clinics'], 'clinics'],
+    ['Yearly microchip check', 'Confirm the registry contact, and before a trip', ['chip-check', 'emergency'], 'chip'],
+    ['An occasional weigh-in', 'With an optional body shape score', ['weigh-in'], 'weigh'],
+    ['Profile sets the cadence', 'Coat length and age pre-fill routines and checkups', ['routines'], 'routines'],
+    ['Insurance renewal', 'A yearly reminder', [], null]]
+};
+
+/* ---------- coverage ---------- */
+const FEAT = [
+  ['Keep', 'hh', 'Households and caretakers', 'moment'],
+  ['Keep', 'profile', 'Cat profile with coat length and life stage', 'year'],
+  ['Keep', 'record', 'Clinics, doctors, visits, vaccines, preventives, conditions', 'moment'],
+  ['Keep', 'due', "Timeline of what's due, as the home view", 'year'],
+  ['Keep', 'ready', 'Emergency readiness and insurance', 'moment'],
+  ['Change', 'capture', 'Snap-and-go capture', 'moment'],
+  ['Change', 'draft', 'Draft in place, AI values marked, tap for the source', 'moment'],
+  ['Change', 'off', "Symptoms become a something's off note", 'moment'],
+  ['Change', 'weight', 'Weight now and then, with body shape', 'year'],
+  ['Change', 'costs', 'Costs only from vet invoices', 'moment'],
+  ['Change', 'remind', 'Reminders count from the real date', 'year'],
+  ['Change', 'diet', 'Diet moves into the care card', 'week'],
+  ['Add', 'care', 'Care card for the household', 'week'],
+  ['Add', 'trials', 'Food and litter trials', 'week'],
+  ['Add', 'watch', 'Watch mode, checked on as often as needed each day', 'moment'],
+  ['Add', 'unsure', 'Not sure which cat', 'moment'],
+  ['Add', 'low', 'Running low', 'week'],
+  ['Add', 'merge', 'Combining two households', 'moment'],
+  ['Add', 'prep', 'Since last visit prep', 'year'],
+  ['Add', 'summary', 'Vet-ready summary to share', 'year'],
+  ['Add', 'emerg', 'Emergency card and lost-cat flyer', 'moment'],
+  ['Add', 'doses', 'Medicine doses with who gave them, and a double-dose check', 'moment'],
+  ['Add', 'routines', 'Routines from the profile', 'year'],
+  ['Add', 'chip', 'Microchip check', 'year'],
+  ['Add', 'claim', 'Insurance claim packet', 'moment'],
+  ['Add', 'both', 'Both cats in one tap', 'week'],
+  ['How the AI works', 'bg', 'Reads in the background with plain status text', 'moment'],
+  ['How the AI works', 'voice', 'Say it instead, checked before saving', 'moment'],
+  ['How the AI works', 'which', 'Asks "Which cat?" when the papers don’t say', 'moment'],
+  ['How the AI works', 'undo', 'One Undo removes everything a capture made', 'moment'],
+  ['How the AI works', 'foot', 'Footprints on the timeline', 'moment'],
+  ['How the AI works', 'keep', 'Never loses input: an unreadable page is kept, retake or type it', 'moment'],
+  ['From your feedback', 'emergbtn', 'Red Emergency button, pinned at the top of Home', 'moment'],
+  ['From your feedback', 'snap', 'Photo-first Capture, pinned at the top next to Emergency: "What\'s this for?"', 'moment'],
+  ['From your feedback', 'photos', 'Photos on any entry, thumbnails on the timeline', 'moment'],
+  ['From your feedback', 'voicesum', 'Voice: summary first, full wording one tap away, both editable', 'moment'],
+  ['From your feedback', 'multicat', 'One cat, several, suspects ("Miso or Luna") or not sure', 'moment'],
+  ['From your feedback', 'filters', 'Household timeline filters by cat and by kind', 'moment'],
+  ['From your feedback', 'vsmarks', 'Vet summary marks: simple rules, AI tags, in or out per entry', 'year'],
+  ['From your feedback', 'clinics', 'Clinics page: current, past and emergency', 'year'],
+  ['From your feedback', 'meals', 'Meal times written down on the care card, never ticked', 'week'],
+  ['From your feedback', 'feeder', 'Automatic feeder section (optional, later)', 'week'],
+  ['Built last', 'sitter', 'No-account sitter link and sitter check-ins', 'moment']
+];
+const STILL = [
+  ['Insurance renewal reminder', 'Named in the month-to-year moments. No screen or reminder is drawn.', 'gap'],
+  ['Turn watch mode off after two calm weeks', 'A line on the watch mode sheet. The prompt itself is not drawn.', 'gap'],
+  ['Add clinic form', 'The Add clinic button is drawn and walked; the short form it opens (name, phone, address) is not.', 'gap'],
+  ['Existing litter and expense data', 'Hide it, or offer an export first. Still to decide (next steps in the scope).', 'gap'],
+  ['Retake a single page', 'Retake page 2 is on the unreadable-page screen; the one-page camera is not walked.', 'shown'],
+  ['Restore an AI value after an edit', 'A row on the source sheet. No journey edits a value and restores it.', 'shown'],
+  ['Just save a photo to a cat', 'The last choice on "What\'s this for?" picks a cat and saves. No journey takes it.', 'shown'],
+  ['Photos on a dose note or trial check-in', 'Add photo is on both forms. The journeys that visit them don\'t add one.', 'shown'],
+  ['Chip reminder before a trip', 'A line on the chip screen. Trips aren’t modelled anywhere yet.', 'shown'],
+  ['Trial patterns over time', '"Leaves pate more often than shreds" is sample text. How patterns are worked out isn’t designed.', 'shown']
+];
+const REMOVED = [
+  ['Litter weigh-ins', 'Need a scale; automatic boxes make them pointless. Open PR #237 would be closed.'],
+  ['Ticking meals as fed', 'Meal times are written on the care card instead. Medicine doses are still logged.'],
+  ['Budget screen and lifetime totals', 'Costs come only from vet invoices now.'],
+  ['Typing in expenses by hand', 'Nobody splits a grocery receipt for $30 of cat food.'],
+  ['Growth photo timeline and any gallery', 'One profile photo per cat stays. Photos on entries are evidence, not a gallery.'],
+  ['Glossary and resource articles', 'Moved to maybe later.']
+];
+const LATER = ['Reading smart litter box data', 'Food recall alerts', 'Home-screen shortcut to the emergency card', 'Widgets, once the native app exists', 'The bowl photo suggests the amount', 'Sharing trial results with other cat parents'];
+const coverage = () => FEAT.map(([g, id, n, cad, gapWhy]) => {
+  const main = J.filter(j => !j.mini && j.f.includes(id));
+  const mini = J.filter(j => j.mini && j.f.includes(id));
+  return { g, id, n, cad, gapWhy, main, mini, st: main.length ? 'ok' : mini.length ? 'mini' : 'gap' };
+});
+
+/* ---------- screen map ---------- */
+const PATH = {
+  home: { n: 'Home', st: ['home'] },
+  reading: { n: 'Reading papers', st: ['home'], fl: { reading: 1, pages: 3, capmic: 2 } },
+  hhtl: { n: 'Household timeline', st: ['home', 'hhtl'], fl: { vomit: 1, watch: 1, ci: 2, filed: 1, vc_luna: 1 } },
+  vsinfo: { n: 'In the vet summary', st: ['home', 'hhtl', 'vsinfo'], fl: { vomit: 1, vsk: 'vomit' } },
+  emerg: { n: 'Emergency card', st: ['home', 'emerg'] },
+  flyer: { n: 'Lost-cat flyer', st: ['home', 'emerg', 'flyer'] },
+  capture: { n: 'Capture, photo first', st: ['home', 'capture'], fl: { camsub: 'vomit' } },
+  capfor: { n: "What's this for?", st: ['home', 'capture', 'capfor'], fl: { pages: 1, watch: 1, camsub: 'bowl' } },
+  capvet: { n: 'Capture, vet pages and mic', st: ['home', 'capture'], fl: { pages: 2, capfor: 'vet', capmic: 2 } },
+  say: { n: 'Say it instead', st: ['home', 'capture', 'say'], fl: { rec: 2 } },
+  draft: { n: 'Draft visit', st: ['home', 'draft'], fl: { capmic: 2, vc_luna: 1 } },
+  source: { n: 'Where a value came from', st: ['home', 'draft', 'source'], fl: { src: 'bill' } },
+  unread: { n: "A page that can't be read", st: ['home', 'draft', 'unread'], fl: { ready: 1, unread: 1, pages: 3 } },
+  off: { n: "Something's off", st: ['home', 'off'], fl: { oc_miso: 1, oc_luna: 1, ocmode: 'oneof' } },
+  checkin: { n: 'Watch check-in', st: ['home', 'checkin'], fl: { watch: 1, ci: 1 } },
+  dose: { n: 'Dose due', st: ['home', 'dose'], fl: { hh: 'ruth', me: 'ruth' } },
+  twice: { n: 'Double-dose check', st: ['home', 'dose', 'twice'], fl: { hh: 'ruth', me: 'ruth', given: 1 } },
+  dosep: { n: 'Dose given by Theo', st: ['home', 'dose'] },
+  prep: { n: 'Since last visit', st: ['home', 'prep'], fl: { hh: 'ruth', me: 'ruth' } },
+  share: { n: 'Share a summary', st: ['home', 'prep', 'share'], fl: { hh: 'ruth', me: 'ruth' } },
+  remind: { n: 'A reminder', st: ['home', 'remind'] },
+  cats: { n: 'Cats', st: ['cats'] },
+  cat: { n: 'A cat', st: ['cats', 'cat'] },
+  pepper: { n: "Pepper's day", st: ['cats', 'cat'], fl: { cat: 'pepper', ctab: 'tl', watch: 1, ci: 2 } },
+  pepper2: { n: 'Watch trend', st: ['cats', 'cat'], fl: { cat: 'pepper', ctab: 'tr', watch: 1, ci: 2, friday: 1 } },
+  watchon: { n: 'Turn on watch mode', st: ['cats', 'cat', 'watchon'], fl: { cat: 'pepper', me: 'theo' } },
+  weigh: { n: 'Weigh-in', st: ['cats', 'cat', 'weigh'] },
+  routines: { n: 'Suggested routines', st: ['cats', 'cat', 'routines'] },
+  chip: { n: 'Microchip check', st: ['cats', 'cat', 'chip'] },
+  claim: { n: 'Claim packet', st: ['cats', 'cat', 'claim'], fl: { filed: 1 } },
+  clinics: { n: 'Clinics', st: ['cats', 'cat', 'clinics'], fl: { ctab: 'pf' } },
+  clinic: { n: 'A clinic', st: ['cats', 'cat', 'clinics', 'clinic'], fl: { ctab: 'pf', clin: 'riverside' } },
+  care: { n: 'Care card', st: ['care'] },
+  sitter: { n: 'Sitter link', st: ['care', 'sitter'] },
+  priya: { n: "Sitter's view", st: ['priya'], fl: { me: 'priya', sitter: 1 } },
+  trials: { n: 'Trials', st: ['trials'] },
+  trialnew: { n: 'Start a trial', st: ['trials', 'trialnew'], fl: { tk: 'wet', tc_l: 1 } },
+  trialci: { n: 'Trial check-in', st: ['trials', 'trialci'], fl: { trial: 1 } },
+  verdict: { n: 'Trial verdict', st: ['trials', 'verdict'], fl: { trial: 1, trialDay: 21 } },
+  hhs: { n: 'Households', st: ['home', 'hhs'], fl: { me: 'theo', merged: 0 } },
+  hhtheo: { n: "Theo's household", st: ['home', 'hhs', 'hhtheo'], fl: { me: 'theo', merged: 0 } },
+  move: { n: 'Move cats here', st: ['home', 'hhs', 'hhtheo', 'move'], fl: { me: 'theo', merged: 0 } }
+};
+const MAP = [
+  ['Home', ['home', 'reading', 'hhtl', 'vsinfo', 'emerg', 'flyer', 'dose', 'dosep', 'twice', 'prep', 'share', 'remind']],
+  ['Capture', ['capture', 'capfor', 'capvet', 'say', 'draft', 'source', 'unread', 'off', 'checkin']],
+  ['Cats', ['cats', 'cat', 'pepper', 'pepper2', 'watchon', 'weigh', 'routines', 'chip', 'claim', 'clinics', 'clinic']],
+  ['Care card', ['care', 'sitter', 'priya']],
+  ['Trials', ['trials', 'trialnew', 'trialci', 'verdict']],
+  ['Households', ['hhs', 'hhtheo', 'move']]
+];
+
+
+/* ---------- engine ---------- */
+let cad = 'moment', jid = 'after-the-vet', jstep = 0, off = false, theme = 'auto';
+const jOf = () => J.find(x => x.id === jid);
+const steps = () => jOf().steps;
+const sameSt = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const flashT = t => {
+  const f = $('ph').querySelector('.flash');
+  if (!f) return;
+  f.textContent = t;
+  f.classList.add('on');
+  clearTimeout(flashT.t);
+  flashT.t = setTimeout(() => f.classList.remove('on'), 2400);
+};
+
+const run = c => {
+  const [k, ...rest] = c.split(':');
+  const v = rest.join(':');
+  if (c !== 'act:file') F.snack = 0;
+  if (k === 'tab') stack = [v];
+  else if (k === 'go') {
+    if (v === 'share') { F.shareWhat = stack.at(-1) === 'cat' ? 'week' : 'prep'; F.shared = 0; }
+    stack = S[v].root ? [v] : [...stack, v];
+  }
+  else if (k === 'cat') {
+    const [id, tab] = v.split(':');
+    F.cat = id; F.ctab = tab || 'tl';
+    stack = stack.at(-1) === 'cat' ? stack : [...stack, 'cat'];
+  }
+  else if (k === 'src') { F.src = v; stack = [...stack, 'source']; }
+  else if (k === 'clin') { F.clin = v; stack = [...stack, 'clinic']; }
+  else if (k === 'for') FOR[v]();
+  else if (k === 'vs') { F.vsk = v; stack = [...stack, 'vsinfo']; }
+  else if (k === 'vst') F['vso_' + v] = vsOn(v) ? 'out' : 'in';
+  else if (k === 'back') {
+    if (stack.length > 1) stack.pop();
+    else { flashT('Back here would leave 9 Lives'); return; }
+  }
+  else if (k === 'act') ACT[v]();
+  else if (k === 'type') F['t_' + v] = 1;
+  else if (k === 'pick') {
+    F[v] = F[v] ? 0 : 1;
+    // the cat picker: "Not sure which cat" clears the cats, and a cat clears "Not sure"
+    const m = v.match(/^(oc|vc|sp)_(\w+)$/);
+    if (m && F[v]) { if (m[2] === 'unsure') Object.keys(CATS).forEach(id => { F[m[1] + '_' + id] = 0; }); else F[m[1] + '_unsure'] = 0; }
+  }
+  else if (k === 'opt') { const [a, b] = v.split('='); F[a] = b; }
+  else if (k === 'noop') { flashT('In the app this opens its own small screen'); return; }
+  const st = steps();
+  if (st[jstep] && st[jstep].tap === c) {
+    jstep = Math.min(jstep + 1, st.length - 1);
+    Object.assign(F, st[jstep].fl || {});
+  }
+  const same = st.map((s, i) => sameSt(s.st, stack) ? i : -1).filter(i => i >= 0);
+  if (same.length) jstep = same.includes(jstep) ? jstep : same.reduce((a, b) => Math.abs(b - jstep) < Math.abs(a - jstep) ? b : a);
+  off = !same.length;
+  draw();
+  if (F.toast) { flashT(F.toast); F.toast = 0; }
+};
+const goStep = i => {
+  const st = steps();
+  F = fresh();
+  st.slice(0, i + 1).forEach(s => Object.assign(F, s.fl || {}));
+  stack = [...st[i].st];
+  jstep = i;
+  off = false;
+  draw();
+};
+
+const drawPhone = () => {
+  const top = stack.at(-1), sc = S[top];
+  let bi = stack.length - 1;
+  while (bi > 0 && S[stack[bi]].sheet) bi--;
+  const B = S[stack[bi]];
+  const who = PEOPLE[F.me];
+  let h = F.me === 'priya'
+    ? `<div class="bar"><span class="ap">${IC.link}Shared link · no account</span><span class="who"><span class="pav" aria-hidden="true">P</span>${who}</span></div>`
+    : `<div class="bar"><span class="ap">${IC.apps}Moondreams · 9 Lives</span><span class="who"><span class="pav" aria-hidden="true">${who[0]}</span>${who}</span></div>`;
+  h += `<div class="scr${B.ob ? ' ob' : ''}${B.dark ? ' cam' : ''}">${B.html()}</div>`;
+  if (sc.sheet) h += `<div class="dim" ${C('back')} aria-label="Close"></div><div class="sh" role="dialog" aria-label="${sc.name}"><button ${C('back', 'shx')} aria-label="Close">${IC.x}</button>${sc.html()}</div>`;
+  if (F.snack && stack.length === 1 && top === 'home') h += `<div class="snack" role="status"><span>Filed to ${names(vcIds().length ? vcIds() : ['miso'])}</span><button ${C('act:undo')}>Undo</button><button ${C('cat:miso')}>View</button></div>`;
+  if (!B.ob) {
+    const t = B.tab || S[stack[0]].tab || 'home';
+    h += `<nav class="tabs" aria-label="9 Lives">${[['home', 'Home', IC.home], ['cats', 'Cats', IC.paw], ['care', 'Care card', IC.card], ['trials', 'Trials', IC.flask]].map(([x, n, i]) => `<button ${C('tab:' + x, x === t ? 'on' : '')}${x === t ? ' aria-current="page"' : ''}>${i}${n}</button>`).join('')}</nav>`;
+  }
+  h += '<div class="flash" role="status"></div>';
+  $('ph').innerHTML = h;
+  const st = steps(), tap = !off && st[jstep] && st[jstep].tap;
+  if (tap) {
+    const el = (sc.sheet && $('ph').querySelector(`.sh [data-c="${tap}"]`)) || $('ph').querySelector(`[data-c="${tap}"]:not(.dim)`);
+    if (el) {
+      el.classList.add('hint');
+      const box = el.closest('.scr,.sh');
+      if (box) {
+        const r = el.getBoundingClientRect(), q = box.getBoundingClientRect();
+        if (r.bottom > q.bottom - 90 || r.top < q.top) box.scrollTop += r.top - q.top - q.height / 3;
+      }
+    }
+  }
+};
+
+let seen = false;
+try { seen = localStorage.getItem('nl-guide-seen') === '1'; } catch (e) {}
+const drawPill = () => {
+  const j = jOf(), st = steps();
+  let say, n = '';
+  if (off) say = 'You stepped off the journey. Tap here to go back to it.';
+  else { say = st[jstep].say; n = `${jstep + 1}/${st.length}`; }
+  const tapNext = !off && st[jstep].tap;
+  $('pill').innerHTML = `${tapNext ? '<span class="ring" aria-hidden="true"></span>' : ''}<span class="gr"><small>${CAD[j.cad].n} · ${j.n}${seen ? '' : ' · tap to change'}</small><span class="say">${say}</span></span>${n ? `<span class="n">${n}</span>` : ''}${IC.up}`;
+  $('pill').setAttribute('aria-label', `Guide: ${j.n}. ${say}`);
+};
+const jb = j => `<button aria-pressed="${j.id === jid}" data-j="${j.id}"><span class="ck" aria-hidden="true">${j.id === jid ? IC.ok.replace('width="18" height="18"', 'width="13" height="13"') : ''}</span><span class="gr"><b>${j.n}${j.mini ? '<span class="mini">Mini</span>' : ''}${j.last ? '<span class="mini">Built last</span>' : ''}</b><span>${j.who}</span></span></button>`;
+const drawGuide = () => {
+  $('cad').innerHTML = Object.keys(CAD).map(k => `<button aria-pressed="${k === cad}" data-cad="${k}">${CAD[k].n}</button>`).join('');
+  $('cadd').textContent = CAD[cad].d;
+  const inCad = J.filter(j => j.cad === cad);
+  $('jl').innerHTML = `${inCad.filter(j => !j.mini).length ? `<p class="lab2">From the scope</p>${inCad.filter(j => !j.mini).map(jb).join('')}` : ''}${inCad.filter(j => j.mini).length ? `<p class="lab2">Mini journeys, added for gaps</p>${inCad.filter(j => j.mini).map(jb).join('')}` : ''}`;
+  const st = steps();
+  $('steps').innerHTML = `<p class="lab">Steps · tap one to jump there</p><ol class="sl">${st.map((s, i) => {
+    const cls = i < jstep ? 'done' : i === jstep && !off ? 'now' : '';
+    const lab = i < jstep ? 'Done' : i === jstep && !off ? 'Now' : 'To do';
+    return `<li class="${cls}"><button data-step="${i}"><i>${i + 1}</i><span>${s.say}</span><span class="st">${lab}</span></button></li>`;
+  }).join('')}</ol>`;
+  // every feature on this cadence
+  const rows = MOM[cad];
+  $('cadc').textContent = rows.length + ' moments';
+  $('cadp').innerHTML = `<div><p class="lab" style="margin:0 0 4px">How often, over a year</p><div class="freq" aria-hidden="true">${CAD[cad].bars.map(b => `<span class="${b ? 'on' : ''}" style="height:${b ? 100 : 30}%"></span>`).join('')}</div><p class="note" style="margin-top:4px">${cad === 'moment' ? 'Bursts when something happens, then quiet.' : cad === 'week' ? 'Steady for a few weeks while a trial or routine runs.' : 'A few times a year, prompted by the app.'}</p></div>`
+    + rows.map(([t, s, js, scr]) => `<div class="cr"><b>${t}</b><span class="s2">${s}</span><div class="chs">${js.length ? js.map(id => `<button class="jc" data-j="${id}">${J.find(x => x.id === id).n}</button>`).join('') : '<span class="tg gap">Gap · no screen</span>'}${scr ? `<button class="jc" data-map="${scr}">Screen: ${PATH[scr].n}</button>` : ''}</div></div>`).join('');
+  // coverage map
+  const cv = coverage();
+  const nOk = cv.filter(x => x.st === 'ok').length, nMini = cv.filter(x => x.st === 'mini').length, nGap = cv.filter(x => x.st === 'gap').length;
+  $('covc').textContent = `${nOk + nMini} of ${cv.length} covered`;
+  const CN = { moment: 'When something happens', week: 'Week to week', year: 'Month to year' };
+  const groups = [...new Set(cv.map(x => x.g))];
+  $('cov').innerHTML = `<div><span class="big2">${nOk + nMini} of ${cv.length}</span><p>features covered by a journey</p></div>
+    <div class="bar2" aria-hidden="true"><span style="flex:${nOk};background:#1F8A5B"></span><span style="flex:${nMini};background:var(--btn)"></span><span style="flex:${Math.max(nGap, 0)};background:var(--hot)"></span></div>
+    <div class="lg2"><span><i style="background:#1F8A5B"></i>${nOk} by a scope journey</span><span><i style="background:var(--btn)"></i>${nMini} only by a mini journey</span><span><i style="background:var(--hot)"></i>${nGap} gap</span></div>
+    <p class="note">Every feature in the Keep, Change and Add lists, the What changes table, How the AI works and the changes from your feedback, checked against the journeys above.</p>`
+    + groups.map(g => `<h4>${g}</h4>` + cv.filter(x => x.g === g).map(x => `<div class="fr"><div class="tp"><b>${x.n}</b><span class="tg ${x.st}">${x.st === 'ok' ? 'Covered' : x.st === 'mini' ? 'Mini journey' : 'Gap'}</span></div>
+      <span class="why">${CN[x.cad]}${x.st === 'gap' ? ' · ' + x.gapWhy : ''}</span>
+      ${x.main.length + x.mini.length ? `<div class="chs" style="display:flex;flex-wrap:wrap;gap:6px">${[...x.main, ...x.mini].map(j => `<button class="jc" data-j="${j.id}">${j.n}</button>`).join('')}</div>` : ''}</div>`).join('')).join('')
+    + `<h4>Details still missing or only shown</h4>` + STILL.map(([t, s, k]) => `<div class="fr"><div class="tp"><b>${t}</b><span class="tg ${k === 'gap' ? 'gap' : 'lt'}">${k === 'gap' ? 'Gap' : 'Shown, not walked'}</span></div><span class="why">${s}</span></div>`).join('')
+    + `<h4>Removed on purpose</h4>` + REMOVED.map(([t, s]) => `<div class="fr"><div class="tp"><b>${t}</b><span class="tg rm">Removed</span></div><span class="why">${s}</span></div>`).join('')
+    + `<h4>Later, not now</h4><div class="fr"><span class="why">${LATER.join(' · ')}</span></div>`;
+  // every screen
+  let cnt = 0;
+  $('map').innerHTML = MAP.map(([n, ids]) => `<h3>${n}</h3><div class="bs">${ids.map(id => { cnt++; return `<button data-map="${id}" class="${sameSt(PATH[id].st, stack) && stack.at(-1) === PATH[id].st.at(-1) && !['reading', 'pepper', 'pepper2', 'capvet', 'dosep'].includes(id) ? 'here' : ''}">${PATH[id].n}</button>`; }).join('')}</div>`).join('');
+  $('mpc').textContent = cnt + ' screens';
+  $('thm').innerHTML = [['auto', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button aria-pressed="${k === theme}" data-thm="${k}">${l}</button>`).join('');
+};
+const draw = () => { drawPill(); drawPhone(); if ($('gd').classList.contains('open')) drawGuide(); };
+const openG = () => {
+  drawGuide();
+  $('gd').classList.add('open');
+  seen = true;
+  try { localStorage.setItem('nl-guide-seen', '1'); } catch (e) {}
+  drawPill();
+  $('gdx').focus();
+};
+const closeG = () => { $('gd').classList.remove('open'); $('pill').focus(); };
+const pickJ = id => {
+  jid = id;
+  cad = jOf().cad;
+  try { localStorage.setItem('nl-journey', id); history.replaceState(null, '', '#' + id); } catch (e) {}
+  goStep(0);
+};
+const setTheme = t => {
+  theme = t;
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', t);
+  try { localStorage.setItem('nl-theme', t); } catch (e) {}
+};
+
+$('pill').addEventListener('click', () => {
+  if (off) { goStep(jstep); return; }
+  openG();
+});
+$('ph').addEventListener('click', e => { const el = e.target.closest('[data-c]'); if (el) run(el.dataset.c); });
+// voice text areas: keep what was typed, per version, until it is saved
+$('ph').addEventListener('input', e => { const t = e.target.closest('[data-vt]'); if (t) F['vt_' + t.dataset.vt] = t.value; });
+$('gd').addEventListener('click', e => {
+  if (e.target.closest('[data-close]')) return closeG();
+  const cd = e.target.closest('[data-cad]'), j = e.target.closest('[data-j]'), s = e.target.closest('[data-step]'), m = e.target.closest('[data-map]'), t = e.target.closest('[data-thm]');
+  if (cd) { cad = cd.dataset.cad; if (jOf().cad !== cad) pickJ(J.find(x => x.cad === cad).id); drawGuide(); return; }
+  if (j) { pickJ(j.dataset.j); closeG(); return; }
+  if (s) { goStep(+s.dataset.step); closeG(); return; }
+  if (m) {
+    const p = PATH[m.dataset.map];
+    F = Object.assign(fresh(), p.fl || {});
+    stack = [...p.st];
+    const st = steps();
+    const i = st.findIndex(x => sameSt(x.st, stack));
+    if (i >= 0) jstep = i;
+    off = i < 0;
+    draw();
+    closeG();
+    return;
+  }
+  if (t) { setTheme(t.dataset.thm); drawGuide(); }
+});
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if ($('gd').classList.contains('open')) closeG(); else run('back');
+});
+
+// start: a journey named in the address, or the last one picked, or the first
+let start = 'after-the-vet';
+try {
+  const saved = localStorage.getItem('nl-journey');
+  if (saved && J.some(x => x.id === saved)) start = saved;
+  const t = localStorage.getItem('nl-theme');
+  if (t === 'light' || t === 'dark') setTheme(t);
+} catch (e) {}
+const fromHash = location.hash.slice(1);
+if (J.some(x => x.id === fromHash)) start = fromHash;
+jid = start;
+cad = jOf().cad;
+goStep(0);
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (J.some(x => x.id === h) && h !== jid) pickJ(h); });
+}
+</script>
+</body>
+</html>
