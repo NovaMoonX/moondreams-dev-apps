@@ -19,10 +19,18 @@ ios="$(newest 'GoogleService-Info*.plist')"
 [[ -n "$android" ]] || { echo "No google-services*.json in $FROM" >&2; exit 1; }
 [[ -n "$ios" ]] || { echo "No GoogleService-Info*.plist in $FROM" >&2; exit 1; }
 
-grep -q "\"package_name\": *\"$BUNDLE_ID\"" "$android" \
-  || { echo "$(basename "$android") is not for the Android app $BUNDLE_ID (wrong app in the Firebase console?)" >&2; exit 1; }
-grep -A1 '<key>BUNDLE_ID</key>' "$ios" | grep -q "<string>$BUNDLE_ID</string>" \
-  || { echo "$(basename "$ios") is not for the iOS app $BUNDLE_ID (wrong app in the Firebase console?)" >&2; exit 1; }
+# The ids each file was made for. plutil reads any plist (XML or binary) on a Mac; elsewhere the XML is read as text.
+android_ids="$(tr -d '\r' < "$android" | sed -nE 's/.*"package_name": *"([^"]+)".*/\1/p' | sort -u | tr '\n' ' ')"
+if command -v plutil >/dev/null; then
+  ios_id="$(plutil -extract BUNDLE_ID raw -o - "$ios" 2>/dev/null || true)"
+else
+  ios_id="$(tr -d '\r' < "$ios" | tr -d '\n\t ' | sed -nE 's#.*<key>BUNDLE_ID</key><string>([^<]*)</string>.*#\1#p')"
+fi
+
+[[ " $android_ids" == *" $BUNDLE_ID "* ]] \
+  || { echo "$(basename "$android") is for ${android_ids:-no app id}, not $BUNDLE_ID. Pick the Android app $BUNDLE_ID in the Firebase console and download its file again." >&2; exit 1; }
+[[ "$ios_id" == "$BUNDLE_ID" ]] \
+  || { echo "$(basename "$ios") is for ${ios_id:-no bundle id}, not $BUNDLE_ID. Pick the iOS app $BUNDLE_ID in the Firebase console and download its file again." >&2; exit 1; }
 
 cp "$android" "$APP_DIR/google-services.json"
 cp "$ios" "$APP_DIR/GoogleService-Info.plist"
