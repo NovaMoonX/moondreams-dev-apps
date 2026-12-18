@@ -22,6 +22,7 @@ let lastSeq = 0;
 let steppedAt = 0;
 let isFlushQueued = false;
 let adoptUrl: string | null = null;
+let isAnsweringPop = false;
 // Marks the entries this page load kept, so one kept before a reload (an update's restart) never counts as dead.
 const LOAD_ID = generateUuid();
 
@@ -133,10 +134,16 @@ const closePopped = (popped: BackLayer[]) => {
     );
     return;
   }
-  [...popped].reverse().every((layer) => {
-    flushSync(layer.goBack);
-    return !layers.includes(layer);
-  });
+  // A layer opened while one answers Back (a question before closing) waits, so its entry lands above the one given back.
+  isAnsweringPop = true;
+  try {
+    [...popped].reverse().every((layer) => {
+      flushSync(layer.goBack);
+      return !layers.includes(layer);
+    });
+  } finally {
+    isAnsweringPop = false;
+  }
   // A layer still open stepped back inside itself or asked first, so it gets its entry back.
   popped.filter((layer) => layers.includes(layer)).forEach(writeEntry);
 };
@@ -199,7 +206,7 @@ const queueFlush = () => {
 
 const open = (layer: BackLayer) => {
   layers.push(layer);
-  if (isStepping()) {
+  if (isStepping() || isAnsweringPop) {
     waiting.push(layer);
     return;
   }
