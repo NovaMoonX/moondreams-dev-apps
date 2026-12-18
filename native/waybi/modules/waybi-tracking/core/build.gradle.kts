@@ -44,10 +44,21 @@ val embedFixtures by tasks.registering {
     outputs.file(out)
     doLast {
         val files = src.asFile.listFiles { f -> f.extension == "json" }!!.sortedBy { it.name }
-        val body = files.joinToString(",\n") { f ->
-            val text = f.readText().replace("\\", "\\\\").replace("\$", "\\\$").replace("\"\"\"", "\\\"\\\"\\\"")
-            "    \"${f.nameWithoutExtension}\" to \"\"\"$text\"\"\""
+        // Ordinary string literals, escaped character by character, so no fixture text can break the file.
+        fun literal(text: String) = buildString {
+            append('"')
+            for (c in text) when (c) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '$' -> append("\\$")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(c)
+            }
+            append('"')
         }
+        val body = files.joinToString(",\n") { f -> "    ${literal(f.nameWithoutExtension)} to ${literal(f.readText())}" }
         out.get().asFile.apply {
             parentFile.mkdirs()
             writeText("package dev.moondreams.waybi.tracking\n\n// Generated from fixtures/*.json by the embedFixtures task. Do not edit.\ninternal val embeddedFixtures: List<Pair<String, String>> = listOf(\n$body\n)\n")

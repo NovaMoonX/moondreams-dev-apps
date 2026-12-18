@@ -60,8 +60,8 @@ sealed interface Event {
     data class Demand(override val nowMs: Long, val untilMs: Long) : Event
     data class Connectivity(override val nowMs: Long, val online: Boolean) : Event
 
-    /** The adapter uploaded every point persisted so far. */
-    data class Synced(override val nowMs: Long) : Event
+    /** The adapter uploaded [count] points (null: every point kept so far). */
+    data class Synced(override val nowMs: Long, val count: Int? = null) : Event
 }
 
 /** What the core wants done. Adapters carry these out with the platform's own tools. */
@@ -97,6 +97,9 @@ data class State(
     val demandStartedMs: Long? = null,
     val demandUntilMs: Long? = null,
     val demandCooldownUntilMs: Long? = null,
+    /** High-accuracy time already used by windows close together, and when the last one ended. */
+    val demandUsedMs: Long = 0,
+    val demandLastEndMs: Long? = null,
     val profile: Profile = Profile.OFF,
     val intervalMs: Long = 0,
     val wakeAtMs: Long? = null,

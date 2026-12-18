@@ -31,6 +31,16 @@ class EngineTest {
     }
 
     @Test
+    fun restoreSaysTheProfileAndWakeAgain() {
+        var s = engine.process(State(), Event.Start(0)).state
+        s = engine.process(s, Event.Sample(1_000, Point(1_000, 40.0, -74.0, 8.0))).state
+        val r = engine.restore(s, 60_000)
+        assertTrue(Command.SetTrackingProfile(Profile.LOW_POWER, 300_000) in r.commands, "${r.commands}")
+        assertTrue(Command.ScheduleWake(s.wakeAtMs) in r.commands, "${r.commands}")
+        assertTrue(Command.ScheduleSync(SyncUrgency.SOON) in r.commands, "the start point is still waiting: ${r.commands}")
+    }
+
+    @Test
     fun distanceIsRight() {
         // One degree of latitude is about 111.2 km.
         val d = distanceM(Point(0, 40.0, -74.0, 0.0), Point(0, 41.0, -74.0, 0.0))

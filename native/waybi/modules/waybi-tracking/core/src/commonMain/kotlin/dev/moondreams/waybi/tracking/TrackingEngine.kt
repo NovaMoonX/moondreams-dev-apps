@@ -3,6 +3,9 @@ package dev.moondreams.waybi.tracking
 import kotlin.math.max
 import kotlin.math.min
 
+/** Samples kept while a departure is confirmed: enough to judge a new spot, never unbounded. */
+private const val MAX_PENDING = 10
+
 /**
  * Waybi's tracking rules: `process(state, event) -> (nextState, commands)`, with no clock,
  * sensor, storage or network of its own (doc v0.4 §7.2). The adapters feed it events and
@@ -10,20 +13,41 @@ import kotlin.math.min
  */
 class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
 
+    /**
+     * For an adapter that has just loaded saved state (after the process died or the phone
+     * restarted): the commands that put the platform back where the state says, plus anything
+     * that fell due while the process was gone. `process` only reports changes, so it would
+     * not say these again.
+     */
+    fun restore(state: State, nowMs: Long): Result {
+        val r = process(state, Event.Tick(nowMs))
+        val again = buildList {
+            if (r.commands.none { it is Command.SetTrackingProfile }) add(Command.SetTrackingProfile(r.state.profile, r.state.intervalMs))
+            if (r.commands.none { it is Command.ScheduleWake }) add(Command.ScheduleWake(r.state.wakeAtMs))
+            if (r.commands.none { it is Command.ApplyDemandWindow } && r.state.demandUntilMs != null) add(Command.ApplyDemandWindow(r.state.demandUntilMs))
+            if (r.state.unsynced > 0 && r.commands.none { it is Command.ScheduleSync }) add(Command.ScheduleSync(SyncUrgency.SOON))
+        }
+        return Result(r.state, again + r.commands)
+    }
+
     fun process(state: State, event: Event): Result {
         val out = mutableListOf<Command>()
+        // Time limits are checked first, whatever the event: a sample can land on or after a
+        // deadline before the wake for it arrives, and must not carry the deadline away.
+        val due = expire(state, event.nowMs, out)
         val next = when (event) {
-            is Event.Start -> start(state, out)
-            is Event.Stop -> stop(state, out)
-            is Event.Sample -> sample(state, event, out)
-            is Event.ActivityChange -> activity(state, event, out)
-            is Event.Tick -> tick(state, event.nowMs, out)
-            is Event.Demand -> demand(state, event, out)
+            is Event.Start -> start(due, out)
+            is Event.Stop -> stop(due, event.nowMs, out)
+            is Event.Sample -> sample(due, event, out)
+            is Event.ActivityChange -> activity(due, event, out)
+            is Event.Tick -> due
+            is Event.Demand -> demand(due, event, out)
             is Event.Connectivity -> {
-                if (event.online && state.unsynced > 0 && state.mode != Mode.STOPPED) out += Command.ScheduleSync(SyncUrgency.SOON)
-                state
+                // Points kept before a stop still go up when the network comes back.
+                if (event.online && due.unsynced > 0) out += Command.ScheduleSync(SyncUrgency.SOON)
+                due
             }
-            is Event.Synced -> state.copy(unsynced = 0)
+            is Event.Synced -> due.copy(unsynced = if (event.count == null) 0 else (due.unsynced - event.count).coerceAtLeast(0))
         }
         return Result(reconcile(next, event.nowMs, out), out)
     }
@@ -36,14 +60,11 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         return state.copy(mode = Mode.STATIONARY, anchor = null, pending = emptyList(), confirmingSinceMs = null, stillCenter = null, stillSinceMs = null)
     }
 
-    private fun stop(state: State, out: MutableList<Command>): State {
+    private fun stop(state: State, now: Long, out: MutableList<Command>): State {
         if (state.mode == Mode.STOPPED) return state
         if (state.unsynced > 0) out += Command.ScheduleSync(SyncUrgency.SOON)
-        if (state.demandUntilMs != null) out += Command.ApplyDemandWindow(null)
-        return state.copy(
-            mode = Mode.STOPPED, pending = emptyList(), confirmingSinceMs = null,
-            stillCenter = null, stillSinceMs = null, demandStartedMs = null, demandUntilMs = null,
-        )
+        val s = if (state.demandUntilMs != null) endDemand(state.copy(demandUntilMs = min(state.demandUntilMs, now)), now, out) else state
+        return s.copy(mode = Mode.STOPPED, pending = emptyList(), confirmingSinceMs = null, stillCenter = null, stillSinceMs = null)
     }
 
     private fun sample(state: State, event: Event.Sample, out: MutableList<Command>): State {
@@ -100,7 +121,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
             // Back inside: it was drift, or a short step out.
             return s.copy(mode = Mode.STATIONARY, pending = emptyList(), confirmingSinceMs = null)
         }
-        val pending = s.pending + p
+        val pending = (s.pending + p).takeLast(MAX_PENDING)
         val next = s.copy(pending = pending)
         val first = pending.first()
         val gettingFurther = dist > distanceM(anchor, first) + min(p.accuracyM, first.accuracyM) / 2
@@ -116,11 +137,8 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
             next = persist(next, p, PersistReason.MOVING, out)
         }
         val center = next.stillCenter
-        next = if (center == null || distanceM(center, p) > config.stopRadiusM) {
-            next.copy(stillCenter = p, stillSinceMs = p.atMs)
-        } else {
-            next.copy(stillCenter = if (p.accuracyM < center.accuracyM) p else center)
-        }
+        // The first fix inside the circle stays its centre, so a stop keeps the time the phone got there.
+        if (center == null || distanceM(center, p) > config.stopRadiusM) next = next.copy(stillCenter = p, stillSinceMs = p.atMs)
         return maybeStop(next, p.atMs, out)
     }
 
@@ -138,10 +156,22 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         return s
     }
 
-    private fun tick(state: State, nowMs: Long, out: MutableList<Command>): State {
+    /**
+     * The time limits: the confirm window, the end of a trip and the end of a demand window.
+     * A confirm window that ran out with samples agreeing on a new spot moves the anchor there
+     * (a short walk missed between low-power samples, with no speed or activity to show it).
+     */
+    private fun expire(state: State, nowMs: Long, out: MutableList<Command>): State {
         var s = state
-        if (s.mode == Mode.CONFIRMING && s.confirmingSinceMs != null && nowMs >= s.confirmingSinceMs + config.confirmWindowMs) {
+        val since = s.confirmingSinceMs
+        if (s.mode == Mode.CONFIRMING && since != null && nowMs >= since + config.confirmWindowMs) {
+            val newest = s.pending.lastOrNull()
+            val agree = newest != null && s.pending.size >= config.confirmSamples && s.pending.all { distanceM(it, newest) <= config.stopRadiusM }
             s = s.copy(mode = Mode.STATIONARY, pending = emptyList(), confirmingSinceMs = null)
+            if (agree) {
+                val best = state.pending.minBy { it.accuracyM }
+                s = persist(s.copy(anchor = best), state.pending.first(), PersistReason.STOP, out, SyncUrgency.SOON)
+            }
         }
         if (s.mode == Mode.MOVING) s = maybeStop(s, nowMs, out)
         if (s.demandUntilMs != null && nowMs >= s.demandUntilMs) s = endDemand(s, nowMs, out)
@@ -163,14 +193,19 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         if (started == null) {
             val cooldown = state.demandCooldownUntilMs
             if (cooldown != null && now < cooldown) return state
-            val until = min(event.untilMs + config.demandGraceMs, now + config.demandMaxMs)
+            // Windows close together share one allowance, so leaving and coming back does not reset it.
+            val lastEnd = state.demandLastEndMs
+            val used = if (lastEnd != null && now - lastEnd < config.demandCooldownMs) state.demandUsedMs else 0L
+            val left = config.demandMaxMs - used
+            if (left <= 0) return state
+            val until = min(event.untilMs + config.demandGraceMs, now + left)
             out += Command.ApplyDemandWindow(until)
             // Whatever the phone already has goes up now, so the viewer sees something.
             if (state.unsynced > 0) out += Command.ScheduleSync(SyncUrgency.NOW)
-            return state.copy(demandStartedMs = now, demandUntilMs = until)
+            return state.copy(demandStartedMs = now, demandUntilMs = until, demandUsedMs = used)
         }
         // Another viewer, or the same one still looking: extend, but never past the allowance.
-        val until = min(event.untilMs + config.demandGraceMs, started + config.demandMaxMs)
+        val until = min(event.untilMs + config.demandGraceMs, started + config.demandMaxMs - state.demandUsedMs)
         if (until == state.demandUntilMs) return state
         out += Command.ApplyDemandWindow(until)
         return state.copy(demandUntilMs = until)
@@ -228,11 +263,12 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
     }
 
     private fun endDemand(s: State, nowMs: Long, out: MutableList<Command>): State {
-        val usedAll = s.demandStartedMs != null && nowMs - s.demandStartedMs >= config.demandMaxMs
+        val end = s.demandUntilMs ?: nowMs
+        val used = s.demandUsedMs + (end - (s.demandStartedMs ?: end)).coerceAtLeast(0)
         out += Command.ApplyDemandWindow(null)
         return s.copy(
-            demandStartedMs = null, demandUntilMs = null,
-            demandCooldownUntilMs = if (usedAll) nowMs + config.demandCooldownMs else s.demandCooldownUntilMs,
+            demandStartedMs = null, demandUntilMs = null, demandUsedMs = used, demandLastEndMs = end,
+            demandCooldownUntilMs = if (used >= config.demandMaxMs) end + config.demandCooldownMs else s.demandCooldownUntilMs,
         )
     }
 
@@ -246,9 +282,12 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         urgency: SyncUrgency? = null,
         force: Boolean = false,
     ): State {
+        val repeat = s.lastPersisted?.atMs == p.atMs || (s.lastPersisted?.atMs ?: Long.MIN_VALUE) > p.atMs
         if (!force && s.lastPersisted?.atMs == p.atMs) return s
+        // Points are keyed by their measured time, so keeping one again (a trip's first point
+        // becoming its stop) updates it: the waiting count and the latest kept point stay put.
         out += Command.PersistLocation(p, reason)
-        val unsynced = s.unsynced + 1
+        val unsynced = if (repeat) s.unsynced else s.unsynced + 1
         val want = when {
             inDemand(s, p.atMs) -> SyncUrgency.NOW
             reason == PersistReason.START -> SyncUrgency.NOW
@@ -258,7 +297,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
             else -> null
         }
         if (want != null) out += Command.ScheduleSync(want)
-        return s.copy(lastPersisted = p, unsynced = unsynced)
+        return s.copy(lastPersisted = if (repeat) s.lastPersisted else p, unsynced = unsynced)
     }
 
     /** Works out the profile, the next wake and the freshness, and says so only when they change. */

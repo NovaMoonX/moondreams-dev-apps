@@ -8,15 +8,16 @@ The rules that decide how hard Waybi's phone works for a location, shared by And
 - **Events in:** start, stop, a location sample, an activity change (still, walking, cycling, driving), a wake, a viewer's demand window, connectivity, an upload finished.
 - **Commands out:** set the tracking profile (off, passive, low power, balanced, high accuracy) and interval, keep a point, ask for an upload (batched, soon, now), update the phone's own freshness (no fix, fresh, stale), schedule the next wake, apply a demand window, and count an ignored sample.
 - **Thresholds** are all in `TrackingConfig`, as starting values for the battery runs ([#1595](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1595)) to tune.
-- **State is serializable**, so an adapter saves it and tracking carries on after the process dies or the phone restarts.
+- **State is serializable**, so an adapter saves it after every event. After the process dies or the phone restarts, the adapter loads it and calls `restore(state, now)`, which says the profile, wake and demand window again and handles any time limit that passed meanwhile (`process` only reports changes).
+- **Time limits are checked on every event**, not only on the wake: a sample that lands on or after a deadline ends it first.
 
 ## The rules in short
 
 - A sample is ignored when it was measured over 2 minutes ago, is less accurate than 100 m, arrived out of order, or implies a jump faster than 70 m/s beyond both samples' accuracy (the jump check only looks back 10 minutes).
 - **Stationary** keeps the best fix as its anchor and one heartbeat point every 15 minutes. A sample outside the circle (100 m, more when accuracy is poor, at most 300 m) starts Confirming.
-- **Confirming** needs two samples outside, the later one further out or reporting walking speed, or the activity sensor saying the phone is moving. A sample back inside, or 3 minutes without confirmation, settles back. The samples that proved the departure become the trip's first points.
-- **Moving** keeps a point every 25 m or every minute. Three minutes of samples inside a 60 m circle end the trip (one minute when the activity sensor is sure the phone is still), and the stop is kept with the time the phone got there. A gap in samples alone is not a stop; ten minutes of silence ends the trip at the last spot.
-- **A demand window** (someone is looking) raises the profile to high accuracy until the backend's end time plus 30 seconds, at most 5 minutes per window; a window that used its whole allowance makes new ones wait 10 minutes. The backend sends the latest end across all viewers.
+- **Confirming** needs two samples outside, the later one further out or reporting walking speed, or the activity sensor saying the phone is moving. A sample back inside settles back. When the 3 minutes run out, samples that agree on one new spot (within 60 m) move the anchor there and keep the move, since a short walk can fall between low-power samples; otherwise it settles back. The samples that proved a departure become the trip's first points.
+- **Moving** keeps a point every 25 m or every minute. Three minutes of samples inside a 60 m circle end the trip (one minute when the activity sensor is sure the phone is still), and the stop is kept with the time the phone got there (the first fix inside that circle). Points are keyed by their measured time, so a trip point kept again as the stop updates it. A gap in samples alone is not a stop; ten minutes of silence ends the trip at the last spot.
+- **A demand window** (someone is looking) raises the profile to high accuracy until the backend's end time plus 30 seconds. Windows less than 10 minutes apart share one 5-minute allowance, so leaving and coming back does not reset it; once it is used up, new windows wait 10 minutes. The backend sends the latest end across all viewers.
 
 ## Run the tests
 

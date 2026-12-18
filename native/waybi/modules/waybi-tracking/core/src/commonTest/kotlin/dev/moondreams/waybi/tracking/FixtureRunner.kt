@@ -30,22 +30,28 @@ object FixtureRunner {
 
     fun run(name: String, text: String): List<String> {
         val root = json.parseToJsonElement(text).jsonObject
+        strict(name, root, setOf("name", "description", "config", "steps"))
         val config = root["config"]?.let { json.decodeFromJsonElement(TrackingConfig.serializer(), it) } ?: TrackingConfig()
         val engine = TrackingEngine(config)
         var state = State()
         val problems = mutableListOf<String>()
         root.getValue("steps").jsonArray.forEachIndexed { i, el ->
             val step = el.jsonObject
+            strict("$name step ${i + 1}", step, setOf("event", "note", "expect"))
             val event = event(step.getValue("event").jsonObject)
             val result = engine.process(state, event)
             state = result.state
             val got = result.commands.map { describe(it) }
             val expect = step["expect"]?.jsonObject ?: JsonObject(emptyMap())
+            strict("$name step ${i + 1} expect", expect, setOf("mode", "commands", "absent", "exactly"))
             val where = "$name step ${i + 1} (${step["note"]?.jsonPrimitive?.content ?: step.getValue("event").jsonObject.getValue("type").jsonPrimitive.content})"
             expect["mode"]?.let { if (state.mode.name != it.jsonPrimitive.content) problems += "$where: mode ${state.mode}, expected ${it.jsonPrimitive.content}" }
+            // Each actual command satisfies at most one expected entry.
+            val unused = got.toMutableList()
             expect["commands"]?.jsonArray?.forEach { want ->
                 val w = want.jsonObject
-                if (got.none { matches(it, w) }) problems += "$where: missing $w in $got"
+                val hit = unused.indexOfFirst { matches(it, w) }
+                if (hit < 0) problems += "$where: missing $w in $got" else unused.removeAt(hit)
             }
             expect["absent"]?.jsonArray?.forEach { item ->
                 val w = item as? JsonObject ?: JsonObject(mapOf("type" to item))
@@ -56,6 +62,20 @@ object FixtureRunner {
             }
         }
         return problems
+    }
+
+    private val eventFields = mapOf(
+        "start" to setOf(), "stop" to setOf(), "tick" to setOf(),
+        "sample" to setOf("north", "east", "accuracy", "speed", "source", "measuredAt"),
+        "activity" to setOf("activity", "confidence"),
+        "demand" to setOf("until"),
+        "connectivity" to setOf("online"),
+        "synced" to setOf("count"),
+    )
+
+    private fun strict(where: String, o: JsonObject, allowed: Set<String>) {
+        val extra = o.keys - allowed
+        require(extra.isEmpty()) { "$where: unknown keys $extra" }
     }
 
     private fun ms(seconds: JsonElement) = T0 + (seconds.jsonPrimitive.doubleOrNull!! * 1000).toLong()
@@ -78,6 +98,8 @@ object FixtureRunner {
     private fun event(o: JsonObject): Event {
         val at = o.getValue("at")
         val now = ms(at)
+        val type0 = o.getValue("type").jsonPrimitive.content
+        strict("event $type0", o, setOf("type", "at") + (eventFields[type0] ?: error("unknown event type $type0")))
         return when (val type = o.getValue("type").jsonPrimitive.content) {
             "start" -> Event.Start(now)
             "stop" -> Event.Stop(now)
@@ -86,7 +108,7 @@ object FixtureRunner {
             "tick" -> Event.Tick(now)
             "demand" -> Event.Demand(now, ms(o.getValue("until")))
             "connectivity" -> Event.Connectivity(now, o.getValue("online").jsonPrimitive.booleanOrNull!!)
-            "synced" -> Event.Synced(now)
+            "synced" -> Event.Synced(now, o["count"]?.jsonPrimitive?.int)
             else -> error("unknown event type $type")
         }
     }

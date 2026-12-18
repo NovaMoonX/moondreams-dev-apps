@@ -20,7 +20,7 @@ Kotlin Multiplatform, as a standalone Gradle build in `native/waybi/modules/wayb
 
 ## Why, and what would change it
 
-Measured so far, on a Linux cloud machine: the core is about 500 lines, a clean build and all tests take about 4 seconds on the JVM, and the JVM library is 91 KB.
+Measured so far, on a Linux cloud machine: the core is about 600 lines, a clean build and all tests (23 scenarios, plus long simulated runs) take a few seconds on the JVM, and the JVM library is under 100 KB.
 
 Not measured yet, and the reasons this could still flip to two native cores:
 
