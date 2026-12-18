@@ -162,7 +162,7 @@ function TheatersSubview({ onClose }: TheatersSubviewProps) {
   if (linking) {
     const taggedCount = showingCounts[linking.theatreId] ?? 0;
     return (
-      <Subview onClose={onClose}>
+      <Subview onClose={onClose} onBack={() => setLinking(null)}>
         <SubviewHeader
           title='Back to theaters'
           onBack={() => setLinking(null)}
@@ -193,7 +193,7 @@ function TheatersSubview({ onClose }: TheatersSubviewProps) {
 
   if (isAdding) {
     return (
-      <Subview onClose={onClose}>
+      <Subview onClose={onClose} onBack={() => setIsAdding(false)}>
         <SubviewHeader
           title='Back to theaters'
           onBack={() => setIsAdding(false)}

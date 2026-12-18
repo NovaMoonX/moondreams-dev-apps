@@ -12,6 +12,7 @@ import AppSelect from '@/components/AppSelect';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { shallowEqual } from 'react-redux';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { createDateInputField, fromDateInputValue, toDateInputValue } from '@/utils';
 import {
@@ -275,6 +276,7 @@ function PreventiveFormModal({
   onClose,
 }: PreventiveFormModalProps) {
   const dispatch = useAppDispatch();
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const { confirm } = useActionModal();
   const clinics = useAppSelector(selectClinicsByHousehold(householdId), shallowEqual);
   const doctors = useAppSelector(selectDoctorsByHousehold(householdId), shallowEqual);
@@ -483,8 +485,9 @@ function PreventiveFormModal({
 
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={onDialogClose}
       title={title ?? 'Preventive / medication'}
     >
       <Form

@@ -624,6 +624,7 @@ function ItemSheet({
   const [isAskingPaid, setIsAskingPaid] = useState(false);
   const [isStartOpen, setIsStartOpen] = useState(false);
   const [isFromMore, setIsFromMore] = useState(false);
+  const [cameFrom, setCameFrom] = useState<View[]>([]);
   const [isChoosingAdd, setIsChoosingAdd] = useState(false);
   const [isChoosingKept, setIsChoosingKept] = useState(false);
   const isKeptInAsked = useIsKeptInAsked(itemId);
@@ -897,7 +898,7 @@ function ItemSheet({
     ),
   ];
 
-  const goTo = (nextView: View) => {
+  const showView = (nextView: View) => {
     setError(null);
     setReason('');
     setIsReasonOpen(false);
@@ -905,9 +906,22 @@ function ItemSheet({
     setEventId(presetEventId ?? null);
     setPauseDate(toDateInputValue(today));
     setView(nextView);
+  };
+  const goTo = (nextView: View) => {
+    showView(nextView);
+    setCameFrom([]);
     if (nextView === 'menu' || nextView === 'more') setIsFromMore(false);
   };
-  const goBack = () => goTo(isFromMore ? 'more' : 'menu');
+  const goOn = (nextView: View) => {
+    showView(nextView);
+    setCameFrom((views) => [...views, view]);
+  };
+  const goBack = () => {
+    const previous = cameFrom.at(-1);
+    if (previous === undefined) return goTo(isFromMore ? 'more' : 'menu');
+    showView(previous);
+    setCameFrom(cameFrom.slice(0, -1));
+  };
   const openFromMore = (nextView: View) => {
     goTo(nextView);
     setIsFromMore(true);
@@ -2653,7 +2667,7 @@ function ItemSheet({
           }}
           onPickCharge={(dueOn) => {
             setChargeDueOn(dueOn);
-            goTo('charge');
+            goOn('charge');
           }}
         />
       ) : view === 'check' ? (
@@ -2964,7 +2978,7 @@ function ItemSheet({
         today={today}
         onBack={goBack}
         onClose={onClose}
-        onSetHeld={() => goTo('setHeld')}
+        onSetHeld={() => goOn('setHeld')}
       />
     ) : null;
 
@@ -2996,7 +3010,7 @@ function ItemSheet({
       onBack={goBack}
       onSetAside={
         canChange && payment?.paid === null
-          ? () => (hasStarted ? goTo('setAside') : setIsStartOpen(true))
+          ? () => (hasStarted ? goOn('setAside') : setIsStartOpen(true))
           : undefined
       }
     />

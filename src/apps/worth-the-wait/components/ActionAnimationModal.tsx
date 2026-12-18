@@ -6,6 +6,7 @@ import { useWorthTheWait } from '../context/worthTheWaitContext';
 import { useRaffleReveal } from '../hooks/useRaffleReveal';
 import type { ActiveAction, Box, Item } from '../types';
 import { getFriendlyRevealMethod } from '../utils/boxHelpers';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useUserInfo } from '@/hooks/useUserInfo';
 
 interface ActionAnimationModalProps {
@@ -96,7 +97,6 @@ function ActionAnimationModal({ boxes }: ActionAnimationModalProps) {
     ? getRaffleItem(items, presentedAction, now)
     : null;
 
-
   const raffleUser = useUserInfo(raffleItem?.authorId);
 
   const raffleReveal = useRaffleReveal({
@@ -105,6 +105,12 @@ function ActionAnimationModal({ boxes }: ActionAnimationModalProps) {
     completedAt: presentedAction?.completedAt,
     now,
   });
+
+  // Only a finished reveal is a layer, and Back dismisses it; one still running has no close, so Back is never held.
+  const { dialogId } = useSheetHistory(
+    Boolean(targetBox) && presentedAction?.status === 'completed',
+    dismissPresentedAction,
+  );
 
   if (!presentedAction || !targetBox) {
     return null;
@@ -130,6 +136,7 @@ function ActionAnimationModal({ boxes }: ActionAnimationModalProps) {
 
   return (
     <Modal
+      id={dialogId}
       isOpen
       onClose={() => undefined}
       contentOnly
@@ -156,8 +163,10 @@ function ActionAnimationModal({ boxes }: ActionAnimationModalProps) {
           </div>
 
           {isRaffle ? (
-            <div className='border-border bg-muted/40 flex flex-col min-h-44 items-center justify-center rounded-3xl border p-6'>
-              <span className='text-muted-foreground'>{raffleUser?.displayName ?? 'Unknown user'}</span>
+            <div className='border-border bg-muted/40 flex min-h-44 flex-col items-center justify-center rounded-3xl border p-6'>
+              <span className='text-muted-foreground'>
+                {raffleUser?.displayName ?? 'Unknown user'}
+              </span>
               <p
                 className={join(
                   'text-foreground max-w-sm text-2xl leading-8 font-medium wrap-break-word transition-opacity',

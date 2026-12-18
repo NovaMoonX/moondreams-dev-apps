@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import PhotoPicker from '@/components/forms/PhotoPicker';
 import { useImageUpload } from '@/hooks/useImageUpload';
 import { getErrorMessage, getStorageErrorMessage } from '@/utils/errorUtils';
@@ -24,6 +25,7 @@ function EditTripCoverModal({
   onSubmit,
   onClose,
 }: EditTripCoverModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const coverUpload = useImageUpload(trip?.coverImageUrl ?? null, 'cover');
   const [error, setError] = useState<string | null>(null);
   const [isWaiting, setIsWaiting] = useState(false);
@@ -65,7 +67,7 @@ function EditTripCoverModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Cover photo'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Cover photo'>
       <div className='space-y-2'>
         {coverUpload.previewUrl && (
           <FallbackImage

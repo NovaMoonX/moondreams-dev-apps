@@ -5,6 +5,7 @@ import { Archive, Layers, ListChecks, MessageSquarePlus, Receipt } from 'lucide-
 
 import Drawer from '@/components/Drawer';
 import FallbackImage from '@/components/FallbackImage';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { getMapNavigationUrl, openMapNavigation } from '@/utils/mapUrlUtils';
 import { useHasExpense, useIsNoExpense } from '@apps/waypoint/hooks/useHasExpense';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
@@ -45,6 +46,7 @@ export function PlaceDetailsDrawer({
   expenseTarget = null,
   children,
 }: PlaceDetailsDrawerProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const { startLinkExpense, startLinkChecklist, canAddExpenses, canManageChecklist } = useRelatedFlow();
   const hasExpense = useHasExpense(expenseTarget?.link.kind ?? 'EVENT', expenseTarget?.link.id ?? '');
   const isNoExpense = useIsNoExpense(expenseTarget?.link.kind ?? 'EVENT', expenseTarget?.link.id ?? '');
@@ -85,7 +87,7 @@ export function PlaceDetailsDrawer({
   };
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} title={title} showCloseButton={true} footer={getFooter()}>
+    <Drawer id={dialogId} isOpen={isOpen} onClose={onDialogClose} title={title} showCloseButton={true} footer={getFooter()}>
       <div className='space-y-4'>
         {imageUrl && (
           <FallbackImage src={imageUrl} alt='' className='aspect-video max-h-36 w-full rounded-lg object-cover' />

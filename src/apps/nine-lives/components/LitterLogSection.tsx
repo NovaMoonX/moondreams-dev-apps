@@ -20,6 +20,7 @@ import { shallowEqual } from 'react-redux';
 
 import AppToggle from '@/components/AppToggle';
 import { useAuth } from '@/hooks/useAuth';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { createDateInputField, fromDateInputValue, toDateInputValue } from '@/utils';
 import { formatDateTime } from '@/utils/formatUtils';
@@ -243,6 +244,7 @@ function LitterBoxFormModal({
   onCancel,
 }: LitterBoxFormModalProps) {
   const { confirm } = useActionModal();
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onCancel);
   const isEditing = Boolean(initialBox?.id);
   const formId = initialBox?.id ?? 'new-nine-lives-litter-box';
   const [isValid, setIsValid] = useState(Boolean(initialBox?.name));
@@ -304,7 +306,7 @@ function LitterBoxFormModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onCancel} title={isEditing ? 'Edit litter box' : 'Add litter box'}>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title={isEditing ? 'Edit litter box' : 'Add litter box'}>
       <Form
         key={formId}
         id={formId}
@@ -411,6 +413,7 @@ function LitterFormModal({
 }: LitterFormModalProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onCancel);
   const isEditing = Boolean(initialLitter?.id);
   const formId = initialLitter?.id ?? 'new-nine-lives-litter';
   const [isCostOpen, setIsCostOpen] = useState(Boolean(initialLitter?.cost));
@@ -545,7 +548,7 @@ function LitterFormModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onCancel} title={isEditing ? 'Edit litter' : 'Add litter'}>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title={isEditing ? 'Edit litter' : 'Add litter'}>
       <Form
         key={formId}
         id={formId}
@@ -759,6 +762,7 @@ function LitterEntryFormModal({
   onCancel,
 }: LitterEntryFormModalProps) {
   const { confirm } = useActionModal();
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onCancel);
   const isEditing = Boolean(initialEntry?.id);
   const formId = initialEntry?.id ?? 'new-nine-lives-litter-entry';
   const [isNotesOpen, setIsNotesOpen] = useState(Boolean(initialEntry?.notes));
@@ -898,7 +902,7 @@ function LitterEntryFormModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onCancel} title={isEditing ? 'Edit litter entry' : 'Log litter weigh-in'}>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title={isEditing ? 'Edit litter entry' : 'Log litter weigh-in'}>
       <Form
         key={formId}
         id={formId}

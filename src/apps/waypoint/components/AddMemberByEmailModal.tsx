@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button, Input, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
 import { useAppDispatch } from '@/store';
@@ -32,6 +33,7 @@ const ROLE_OPTIONS = ASSIGNABLE_MEMBER_ROLES.map((role) => ({
 
 /** Sets someone up ahead of time: no email goes out, and when they sign in with this address and open the trip they are in. */
 function AddMemberByEmailModal({ isOpen, trip, currentUserId, onClose }: AddMemberByEmailModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const [email, setEmail] = useState('');
@@ -61,7 +63,7 @@ function AddMemberByEmailModal({ isOpen, trip, currentUserId, onClose }: AddMemb
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Member'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Member'>
       <form
         className='space-y-4'
         onSubmit={(event) => {

@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { Button, DropdownMenu, DropdownMenuFactories } from '@moondreamsdev/dreamer-ui/components';
+import {
+  Button,
+  DropdownMenuFactories,
+} from '@moondreamsdev/dreamer-ui/components';
+import DropdownMenu from '@/components/DropdownMenu';
 import { ChevronDown } from '@moondreamsdev/dreamer-ui/symbols';
 import { Activity, Pill, Scale, Stethoscope, Syringe } from 'lucide-react';
 import { shallowEqual } from 'react-redux';
@@ -45,13 +49,21 @@ function CatsSection({ householdId }: CatsSectionProps) {
   const [pendingDetailsCat, setPendingDetailsCat] = useState<Cat | null>(null);
   const [editingCat, setEditingCat] = useState<Cat | null>(null);
   const [selectedCatId, setSelectedCatId] = useState<string | null>(null);
-  const [handledFocusRequestedAt, setHandledFocusRequestedAt] = useState<number | undefined>(undefined);
-  const selectedCat = selectedCatId ? cats.find((cat) => cat.id === selectedCatId) ?? null : null;
+  const [handledFocusRequestedAt, setHandledFocusRequestedAt] = useState<
+    number | undefined
+  >(undefined);
+  const selectedCat = selectedCatId
+    ? (cats.find((cat) => cat.id === selectedCatId) ?? null)
+    : null;
 
   const isCatFocusRequest =
-    focusRequest?.kind === 'vaccination-log-dose' || focusRequest?.kind === 'preventive-log-dose';
+    focusRequest?.kind === 'vaccination-log-dose' ||
+    focusRequest?.kind === 'preventive-log-dose';
 
-  if (isCatFocusRequest && focusRequest.requestedAt !== handledFocusRequestedAt) {
+  if (
+    isCatFocusRequest &&
+    focusRequest.requestedAt !== handledFocusRequestedAt
+  ) {
     setHandledFocusRequestedAt(focusRequest.requestedAt);
     setSelectedCatId(focusRequest.catId);
   }
@@ -87,7 +99,12 @@ function CatsSection({ householdId }: CatsSectionProps) {
 
     try {
       await dispatch(
-        updateCat({ householdId, catId: nextCat.id, reminderUid: user?.uid, changes: nextCat }),
+        updateCat({
+          householdId,
+          catId: nextCat.id,
+          reminderUid: user?.uid,
+          changes: nextCat,
+        }),
       ).unwrap();
       setPendingDetailsCat(null);
       setEditingCat(null);
@@ -140,7 +157,10 @@ function CatsSection({ householdId }: CatsSectionProps) {
   ];
 
   return (
-    <section ref={sectionRef} className='rounded-lg border border-border bg-card p-4'>
+    <section
+      ref={sectionRef}
+      className='border-border bg-card rounded-lg border p-4'
+    >
       <div className='mb-4 flex items-center justify-between gap-2'>
         <h2 className='text-xl font-semibold'>Cats</h2>
         <div className='flex items-center gap-2'>
@@ -163,7 +183,12 @@ function CatsSection({ householdId }: CatsSectionProps) {
             alignment='end'
             offset={8}
             trigger={
-              <Button type='button' variant='secondary' disabled={cats.length === 0} className='gap-1'>
+              <Button
+                type='button'
+                variant='secondary'
+                disabled={cats.length === 0}
+                className='gap-1'
+              >
                 Log
                 <ChevronDown className='h-4 w-4' />
               </Button>
@@ -176,7 +201,9 @@ function CatsSection({ householdId }: CatsSectionProps) {
         </div>
       </div>
 
-      {cats.length === 0 && <p className='text-sm text-muted-foreground'>No cats added yet.</p>}
+      {cats.length === 0 && (
+        <p className='text-muted-foreground text-sm'>No cats added yet.</p>
+      )}
 
       {cats.length > 0 && (
         <div className='grid grid-cols-2 gap-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6'>
@@ -186,7 +213,9 @@ function CatsSection({ householdId }: CatsSectionProps) {
               cat={cat}
               selected={cat.id === selectedCatId}
               onClick={(clickedCat) =>
-                setSelectedCatId((current) => (current === clickedCat.id ? null : clickedCat.id))
+                setSelectedCatId((current) =>
+                  current === clickedCat.id ? null : clickedCat.id,
+                )
               }
             />
           ))}

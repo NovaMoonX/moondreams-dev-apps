@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Drawer from '@/components/Drawer';
 import AppToggle from '@/components/AppToggle';
 import DraftRestoredNotice from '@/components/DraftRestoredNotice';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
 import { CheckCircled, DeepRing } from '@moondreamsdev/dreamer-ui/symbols';
@@ -211,6 +212,7 @@ function BoxDetailDrawer({ isOpen, onClose }: BoxDetailDrawerProps) {
     title: 'Discard this item?',
     message: "What you typed hasn't been added to the box.",
   });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
 
   const isRestored = draft.restored !== null;
   useEffect(() => {
@@ -219,8 +221,9 @@ function BoxDetailDrawer({ isOpen, onClose }: BoxDetailDrawerProps) {
 
   return (
     <Drawer
+      id={dialogId}
       isOpen={isOpen}
-      onClose={requestClose}
+      onClose={onDialogClose}
       title={
         box ? (
           <div className='flex items-center gap-3 pb-2'>

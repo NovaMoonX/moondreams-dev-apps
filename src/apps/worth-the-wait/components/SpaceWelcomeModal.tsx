@@ -1,6 +1,8 @@
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useState } from 'react';
 
+import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
+
 const welcomeSteps = [
   {
     emoji: '👋🏾',
@@ -41,12 +43,16 @@ interface SpaceWelcomeModalProps {
 
 function SpaceWelcomeModal({ isOpen, onClose }: SpaceWelcomeModalProps) {
   const [currentStep, setCurrentStep] = useState(0);
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
+  useBackStep(isOpen && currentStep > 0, () =>
+    setCurrentStep((value) => value - 1),
+  );
 
   const currentStepDetails = welcomeSteps[currentStep];
   const isLastStep = currentStep === welcomeSteps.length - 1;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose}>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose}>
       <div className='space-y-3'>
         <div className='p-4 text-center'>
           <div className='mb-3 text-4xl leading-none'>

@@ -13,6 +13,7 @@ import {
   toLocalDateInputValue,
   toLocalTimeInputValue,
 } from '@/utils/dateInputUtils';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { getErrorMessage } from '@/utils/errorUtils';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
@@ -72,6 +73,7 @@ function AnnouncementFormModal({
   onSubmit,
   onClose,
 }: AnnouncementFormModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const [formData, setFormData] = useState<AnnouncementFormData>(INITIAL_DATA);
   const [error, setError] = useState<string | null>(null);
 
@@ -180,7 +182,7 @@ function AnnouncementFormModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Announcement'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Announcement'>
       <Form
         id='waypoint-announcement'
         form={fields}
