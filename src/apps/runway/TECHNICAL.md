@@ -1389,6 +1389,8 @@ Every `runTransaction` above (except rebuilding closings) runs through `runHeldT
 
 ---
 
+**Back:** Every modal, drawer and prompt registers a history layer (`useSheetHistory`), so Back closes the top one alone; a sheet that swaps its body steps back first, and a close that opens something else waits for the old layer (`afterBackLayersClose`). `check:back-layers` fails CI on a repeat; see design-ux.md, "Back closes the top layer".
+
 ## Security & Privacy Requirements
 
 ### Encryption in the app
