@@ -16,6 +16,13 @@ const cases: { name: string; root: string; want: string[] }[] = [
     ],
   },
   {
+    name: 'a phone app whose runtimeVersion is only in a comment',
+    root: `${FIXTURES}/commented-runtime`,
+    want: [
+      "demo-phone: native/demo-phone/app.config.js does not set runtimeVersion { policy: 'fingerprint' } (mobile-release.md)",
+    ],
+  },
+  {
     name: 'a phone app with no folder',
     root: `${FIXTURES}/no-such-root`,
     want: ['demo-phone: no app folder at native/demo-phone/ (a mobile app lives there)'],

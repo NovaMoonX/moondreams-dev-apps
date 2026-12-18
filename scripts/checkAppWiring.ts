@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { APP_REGISTRY, MOBILE_APP_REGISTRY, WEB_APP_REGISTRY } from '../src/lib/app/app.registry.ts';
+import { APP_REGISTRY, getAppPlatforms, MOBILE_APP_REGISTRY, WEB_APP_REGISTRY } from '../src/lib/app/app.registry.ts';
 import { mobileWiringProblems } from './appWiring/mobileWiring.ts';
 
 // Fails the build when a registered app is missing the usage tracking that the admin dashboard
@@ -144,6 +144,15 @@ const readNothing = [
     : null,
 ].filter((problem): problem is string => problem !== null);
 problems.push(...readNothing.map((problem) => `Route check read nothing: ${problem}`));
+
+// A phone-only app has no pages on the site: a route or a src/apps folder for it would be a page nothing links to.
+const mobileOnlyProblems = MOBILE_APP_REGISTRY.filter((app) => !getAppPlatforms(app).includes('web')).flatMap((app) => [
+  ...routePaths
+    .filter((path) => path === app.id || path.startsWith(`${app.id}/`))
+    .map((path) => `${app.id}: is a phone-only app but src/routes/AppRoutes.tsx has a route ${path}`),
+  existsSync(`src/apps/${app.id}`) ? `${app.id}: is a phone-only app but has site code in src/apps/${app.id}/` : null,
+]).filter((problem): problem is string => problem !== null);
+problems.push(...mobileOnlyProblems);
 
 const routeProblems = [
   ...pagePrefixes

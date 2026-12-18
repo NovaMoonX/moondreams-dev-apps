@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -24,11 +25,20 @@ export function mobileWiringProblems(id: string, root = '.'): string[] {
     has('app.config.js') ? null : `${id}: missing release config native/${id}/app.config.js`,
     has('eas.json') ? null : `${id}: missing release config native/${id}/eas.json (build and submit profiles)`,
     has('fingerprint.config.js') ? null : `${id}: missing release config native/${id}/fingerprint.config.js`,
-    !has('app.config.js') || /runtimeVersion[\s\S]{0,40}fingerprint/.test(appConfig)
+    !has('app.config.js') || /runtimeVersion[\s\S]{0,40}fingerprint/.test(appConfig.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''))
       ? null
       : `${id}: native/${id}/app.config.js does not set runtimeVersion { policy: 'fingerprint' } (mobile-release.md)`,
-    ['google-services.json', 'GoogleService-Info.plist'].some(has)
+    // Tracked files only: the owner keeps local copies in the app folder to build on their machine, and git ignores them.
+    trackedFirebaseConfig(appDir)
       ? `${id}: a Firebase config file is committed under native/${id}/; it comes from an EAS file variable`
       : null,
   ].filter((problem): problem is string => problem !== null);
+}
+
+function trackedFirebaseConfig(appDir: string): boolean {
+  const tracked = execFileSync('git', ['ls-files', '--', 'google-services*.json', 'GoogleService-Info*.plist'], {
+    cwd: appDir,
+    encoding: 'utf8',
+  });
+  return tracked.trim() !== '';
 }
