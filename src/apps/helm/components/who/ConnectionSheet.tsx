@@ -10,6 +10,7 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
 import { useAuth } from '@/hooks/useAuth';
+import { useBackStep } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
@@ -310,6 +311,15 @@ function RowBody({
   );
   const [note, setNote] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const stopEditing = () => {
+    setWord(toKinWord(side?.relation ?? null));
+    setStatus(side?.status ?? null);
+    setSince(toDateInputValue(side?.since ?? undefined));
+    setNote(null);
+    onDirtyChange(false);
+    setIsEditing(false);
+  };
+  useBackStep(isEditing, stopEditing);
 
   if (!connection || !side || !other)
     return (
@@ -464,14 +474,7 @@ function RowBody({
               type='button'
               variant='tertiary'
               disabled={isBusy}
-              onClick={() => {
-                setWord(toKinWord(side.relation));
-                setStatus(side.status);
-                setSince(toDateInputValue(side.since ?? undefined));
-                setNote(null);
-                onDirtyChange(false);
-                setIsEditing(false);
-              }}
+              onClick={stopEditing}
             >
               {HELM_COPY.editCancel}
             </Button>

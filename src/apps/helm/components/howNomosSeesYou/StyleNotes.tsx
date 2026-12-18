@@ -11,6 +11,7 @@ import HelpTip from '@/components/HelpTip';
 import InlineNotice from '@/components/InlineNotice';
 import SectionDivider from '@/components/SectionDivider';
 import { useAuth } from '@/hooks/useAuth';
+import { useBackStep } from '@/hooks/useBackHistory';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useConnections } from '@/lib/connections/useConnections';
 import { useWaitUntilShown } from '@/hooks/useWaitUntilShown';
@@ -101,6 +102,8 @@ function NoteSheet({ target, onClose }: NoteSheetProps) {
   const [isSaving, setIsSaving] = useState(false);
   const isAvoid = target?.kind === 'avoid';
   const isMissing = text.trim() === '';
+  const isEditStep = isEditing && target?.kind !== 'add';
+  useBackStep(isEditStep, () => setIsEditing(false));
 
   const report = (result: StyleResult, doneTitle: string) => {
     if (result.kind === 'done') {
@@ -204,11 +207,7 @@ function NoteSheet({ target, onClose }: NoteSheetProps) {
               <Button
                 type='button'
                 variant='tertiary'
-                onClick={
-                  isEditing && target?.kind !== 'add'
-                    ? () => setIsEditing(false)
-                    : onClose
-                }
+                onClick={isEditStep ? () => setIsEditing(false) : onClose}
                 disabled={isSaving}
               >
                 {HELM_COPY.editCancel}

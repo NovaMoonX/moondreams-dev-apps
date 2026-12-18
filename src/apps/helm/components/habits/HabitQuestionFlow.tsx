@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -10,6 +11,7 @@ import { PillGroup, type PillOption } from '@/components/PillGroup';
 import QuestionFlow from '@/components/QuestionFlow';
 import SayWhenField from '@/components/SayWhenField';
 import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { useAppSelector } from '@/store';
@@ -79,13 +81,15 @@ const toFirstEmoji = (text: string) =>
 
 const SKIPPABLE = ['notes'];
 
-interface HabitFlowFormProps extends Omit<HabitQuestionFlowProps, 'isOpen'> {
+interface HabitFlowFormProps extends Omit<
+  HabitQuestionFlowProps,
+  'isOpen' | 'onClose'
+> {
   requestClose: () => void;
   onDirtyChange: (isDirty: boolean) => void;
 }
 
 function HabitFlowForm({
-  onClose,
   onOpenHabit,
   projectId = null,
   requestClose,
@@ -291,8 +295,8 @@ function HabitFlowForm({
         title: HELM_COPY.habitFlowDuplicate(existing.name),
         type: 'info',
       });
-      onClose();
-      onOpenHabit(existing.id);
+      flushSync(() => onDirtyChange(false));
+      afterBackLayersClose(() => onOpenHabit(existing.id));
       return;
     }
     setIsSaving(true);
@@ -328,8 +332,8 @@ function HabitFlowForm({
             }),
         },
       });
-      onClose();
-      onOpenHabit(made.id);
+      flushSync(() => onDirtyChange(false));
+      afterBackLayersClose(() => onOpenHabit(made.id));
     } catch (error) {
       console.error('Helm habit was not added', error);
       addToast({ title: HELM_COPY.habitCreateFailed, type: 'error' });
@@ -406,7 +410,6 @@ function HabitQuestionFlow({
     >
       {isOpen && (
         <HabitFlowForm
-          onClose={close}
           onOpenHabit={onOpenHabit}
           projectId={projectId}
           requestClose={requestClose}

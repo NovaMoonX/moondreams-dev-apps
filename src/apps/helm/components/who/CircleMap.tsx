@@ -14,6 +14,7 @@ import { Info, Lock, Maximize, ZoomIn, ZoomOut } from 'lucide-react';
 
 import { PillGroup } from '@/components/PillGroup';
 import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useAppSelector } from '@/store';
 import CircleMapCard from '@apps/helm/components/who/CircleMapCard';
 import CircleMapLegend from '@apps/helm/components/who/CircleMapLegend';
@@ -578,7 +579,11 @@ function CircleMap({ onOpenWho }: CircleMapProps) {
         card={card}
         summary={summary}
         onClose={handleCloseCard}
-        onOpen={selected ? () => onOpenWho(selected.id) : null}
+        onOpen={
+          selected
+            ? () => afterBackLayersClose(() => onOpenWho(selected.id))
+            : null
+        }
         onAddConnection={
           selected?.kind === 'person'
             ? () => {

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -9,6 +10,7 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import QuestionFlow from '@/components/QuestionFlow';
 import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { useAppSelector } from '@/store';
@@ -53,14 +55,13 @@ const toFirstEmoji = (text: string) =>
 
 interface ProjectFlowFormProps extends Omit<
   ProjectQuestionFlowProps,
-  'isOpen'
+  'isOpen' | 'onClose'
 > {
   requestClose: () => void;
   onDirtyChange: (isDirty: boolean) => void;
 }
 
 function ProjectFlowForm({
-  onClose,
   onOpenProject,
   requestClose,
   onDirtyChange,
@@ -162,8 +163,8 @@ function ProjectFlowForm({
         title: HELM_COPY.projectFlowDuplicate(existing.name),
         type: 'info',
       });
-      onClose();
-      onOpenProject(existing.id);
+      flushSync(() => onDirtyChange(false));
+      afterBackLayersClose(() => onOpenProject(existing.id));
       return;
     }
     setIsSaving(true);
@@ -195,8 +196,8 @@ function ProjectFlowForm({
             }),
         },
       });
-      onClose();
-      onOpenProject(made.id);
+      flushSync(() => onDirtyChange(false));
+      afterBackLayersClose(() => onOpenProject(made.id));
     } catch (error) {
       console.error('Helm project was not started', error);
       addToast({ title: HELM_COPY.projectCreateFailed, type: 'error' });
@@ -275,7 +276,6 @@ function ProjectQuestionFlow({
     >
       {isOpen && (
         <ProjectFlowForm
-          onClose={close}
           onOpenProject={onOpenProject}
           requestClose={requestClose}
           onDirtyChange={setIsDirty}
