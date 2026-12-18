@@ -72,10 +72,23 @@ pr_lines=$(git diff --shortstat "$base" HEAD -- . ':(exclude)*.md' ':(exclude)pa
 pr_lines=${pr_lines:-0}
 
 has() { echo "$1" | grep -qE "$2"; }
-code_re='\.(ts|tsx|js|mjs|cjs|css|json|sh|py|html)$'
+code_re='\.(ts|tsx|js|mjs|cjs|css|json|sh|py|html|kt|kts|swift|m|mm|h|gradle|plist|xml)$'
 ui_re='^(src/.*\.(tsx|css)|src/apps/[^/]+/constants\.ts|src/.*copy.*\.ts|index\.html)$'
 risky_re='^(firestore\.rules|storage\.rules|database\.rules\.json|firestore\.indexes\.json|functions/|cloudflare-worker\.js|src/(components|ui|hooks)/|src/index\.css)'
 rules_re='^(firestore\.rules|storage\.rules|database\.rules\.json|firestore\.indexes\.json)'
+
+# Which lane the PR is in: mobile (native/**, packages/native-ui/** and the mobile workflows), web (everything else),
+# or both. A mobile-only PR carries no site version label and is shown on devices, not in a browser.
+# The same test as pr-version-label.yml and the merge deploy, on both names of a moved file, so the two never disagree.
+mobile_re='^(native/|packages/native-ui/|\.github/workflows/mobile-[^/]*\.yml$)'
+lane_files=$(git diff --name-only --no-renames "$base" HEAD)
+mobile_ui_re='^(native/[^/]+/src/.*\.tsx|packages/native-ui/.*\.tsx)$'
+has_mobile=false; has_web=false
+has "$lane_files" "$mobile_re" && has_mobile=true
+[[ -n "$(echo "$lane_files" | grep -vE "$mobile_re" | grep -v '^$' || true)" ]] && has_web=true
+lane="web"
+$has_mobile && lane="mobile"
+$has_mobile && $has_web && lane="web and mobile"
 
 pr_code_files=$(echo "$pr_files" | grep -v '\.md$' || true)
 size="S"
@@ -103,9 +116,19 @@ if [[ -n "$code_delta" ]]; then
   [[ -z "$changed_code" ]] && delta_files=$(echo "$delta_files" | grep -vE "$code_re" || true)
 fi
 
-steps=("Make sure an open pull request exists for '$current_branch'; if none, open it as a DRAFT with its patch/minor label and a 'Resolves #N' line per issue it delivers.")
+if [[ "$lane" == "mobile" ]]; then
+  steps=("Make sure an open pull request exists for '$current_branch'; if none, open it as a DRAFT with a 'Resolves #N' line per issue it delivers. It only changes a mobile app, so it carries no patch/minor label (native/README.md).")
+else
+  steps=("Make sure an open pull request exists for '$current_branch'; if none, open it as a DRAFT with its patch/minor label and a 'Resolves #N' line per issue it delivers.")
+fi
 if has "$delta_files" "$code_re" || has "$delta_files" "$rules_re" || has "$delta_files" '^functions/'; then
   steps+=("Run the validator agent over the PR.")
+  if has "$delta_files" "$mobile_ui_re"; then
+    steps+=("This push changed a mobile screen: take Android screenshots in light and dark with scripts/native/qa-run.sh (before and after), run the Maestro flows it touches, and say which platforms were checked; iOS is the owner's Mac (pr-wrap-up §1b).")
+  fi
+  if has "$delta_files" '^(native/|packages/native-ui/)'; then
+    steps+=("In each touched app under native/: npm run typecheck and npm run react:check; if the PR is labelled ota, show that its native surface is unchanged (pr-wrap-up §1b).")
+  fi
   if has "$delta_files" "$ui_re"; then
     steps+=("Re-take and re-publish the screenshots of every screen this push changed (pr-wrap-up §1), then run check-screenshots.sh on the saved body.")
     tap_opened=$(git diff -U0 "$since" HEAD -- $code_delta | grep -E '^\+[^+]' \
@@ -127,7 +150,7 @@ case "$sync_line" in
 esac
 stub_hits=$(git grep -l 'SCREENSHOT-STUB' HEAD -- src functions 2>/dev/null | sed 's/^HEAD://' | tr '\n' ' ')
 [[ -n "$stub_hits" ]] && steps=("A screenshot stub is committed ($stub_hits): revert it in a new commit and push before anything else; stubs stay in the working tree only (pr-wrap-up 'A stub for screenshots never reaches a commit')." "${steps[@]}")
-steps+=("Rewrite the PR's status comment (orchestrate 'The PR status comment') with what must and should be done, next moves and where the PR sits among the planned issues.")
+steps+=("Rewrite the PR's status comment (orchestrate 'The PR status comment') with what must and should be done, next moves and where the PR sits among the planned issues. Lane: $lane$([[ "$lane" != web ]] && echo "; say which of Android and iOS were built, run and shot, and what waits for the owner's Mac").")
 
 {
   echo "Branch '$current_branch' is pushed and clean at ${head_sha:0:7}. Before ending this turn, without asking:"

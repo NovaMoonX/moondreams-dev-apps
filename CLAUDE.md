@@ -19,12 +19,13 @@ The rest of the conventions live in `docs/conventions/`, one file per topic, so 
 | Any code | `code.md` (imports, structure, coding styles, shared helpers), `data-contracts.md` when it reads or writes data |
 | Firestore shapes, timestamps, listeners, TanStack Query, atomic writes, invites and pending requests | `data-contracts.md` |
 | A Dreamer UI component | `dreamer-ui.md` |
-| A new app | `new-app.md`, `naming.md` while it has no name |
+| A new app | `new-app.md` (its "A mobile app" part for a mobile one), `naming.md` while it has no name |
+| A mobile app (`native/**`), `packages/shared`, `packages/native-ui` | `.claude/rules/native.md` (loads itself there), `mobile-design.md` for any screen, `mobile-release.md` for versions, updates, builds and anything the backend changes under installed versions |
 | Any screen, component, copy or CSS | `design-ux.md`, `forms-crud.md` |
 | What a feature does for the person, copy, defaults, totals | `product.md` |
 | An app's theme, tokens, colours, shapes | `app-look.md` |
 | Firestore reads or writes, listeners, queries, Redux, performance | `state-data.md` |
-| `firestore.rules`, `storage.rules`, indexes | `firestore-rules.md` |
+| `firestore.rules`, `storage.rules`, `database.rules.json`, indexes | `firestore-rules.md` |
 | `functions/` | `cloud-functions.md` |
 | Sharing, exports, copies, public pages, pushes, previews | `security-privacy.md` |
 | Another app's data, sharing between apps, Nomos, a connected Google service, or any change to what an app stores | `connections.md` |
@@ -35,6 +36,10 @@ The rest of the conventions live in `docs/conventions/`, one file per topic, so 
 | Reviewing as an agent | technical: `code.md`, `data-contracts.md`, `state-data.md`, `firestore-rules.md`, `cloud-functions.md`, `security-privacy.md`, `validation.md`, `debug.md`; product: `product.md`, `design-ux.md`; design: `design-ux.md`, `forms-crud.md`, `app-look.md` |
 
 Lasting rules taught by a review or the owner go into the narrowest of these files (fold them in, never append); this file keeps only what every task needs. **Every new or changed rule is scoped first:** does it hold for every app (a convention file or a review agent), only this one (its rules file), or every app with a note for this one (both)? First check whether the rule's key word names something that exists outside one app (grep the other apps for it): a rule about a payday, a recipe or a trip, when only one app has paydays, recipes or trips, is that app's, and only the general lesson under it, worded without that noun, is written for all (owner, Runway payday transfers: "it doesn't make sense for there to be a site-wide rule about payday"). A lesson learned in one app is written for all apps whenever the same failure could happen in another, with the app named only as its example (owner, Helm voice: "anytime we're considering a rule change, we consider if it should be applied to just this app or all apps"). **What a person needs is written for all apps; how one app draws it is that app's own:** a picture to skim a list by, a relative time, a door to a named record hold everywhere, while a look or a treatment (an undone entry crossed out, a colour, a badge's shape) goes in the app's rules file by default, since a later app may draw the same need its own way (owner, Done for you round 2: "no guarantee that future apps will follow the same pattern").
+
+## Mobile apps
+
+Mobile apps live in `native/<app>/`, one Expo app each, with their own install and their own CI lane; shared TypeScript lives in `packages/shared` (`native/README.md`). The pipeline is the same for web and mobile: what differs is how a screen is designed and checked (`mobile-design.md`) and how a change ships (`mobile-release.md`). Every plan says its platforms. Cloud sessions build and check Android; iOS is checked on the owner's Mac. The backend stays at the root and must keep working for every app version still installed.
 
 ## Code style
 
@@ -126,7 +131,7 @@ Run automatically, never on request; the full procedure is `.claude/skills/pr-wr
 
 ## Release hygiene
 
-- **Never edit `SITE_VERSION`; label the PR instead.** The site version is worked out at merge: the deploy workflow takes the latest `v*` git tag, adds a patch (or a minor when the merged PR carries the `minor` label), bakes it into the build and tags the commit after the deploy succeeds. Every PR carries exactly one label, `patch` (fix or small tweak) or `minor` (feature; finishing an in-progress feature PR is `minor`), and the `PR version label` check fails without it. Set it when you open the PR (`issue_write` update with `labels`) and change it if the PR's scope changes. Local builds read `dev`.
+- **Never edit `SITE_VERSION`; label the PR instead.** The site version is worked out at merge: the deploy workflow takes the latest `v*` git tag, adds a patch (or a minor when the merged PR carries the `minor` label), bakes it into the build and tags the commit after the deploy succeeds. Every PR carries exactly one label, `patch` (fix or small tweak) or `minor` (feature; finishing an in-progress feature PR is `minor`), and the `PR version label` check fails without it. A PR that only changes a mobile app (every file under `native/`, `packages/native-ui/` or a `.github/workflows/mobile-*.yml`) carries neither: it never bumps the site version, skips the site workflows, and the check passes it on its own (`native/README.md`). Set it when you open the PR (`issue_write` update with `labels`) and change it if the PR's scope changes. Local builds read `dev`.
 - Keep the root `README.md` and the app docs current, concise, and in their existing tone.
 - **A vendored third-party asset (an icon set, a font, a dataset) keeps its licence beside it** and says where it came from: a `NOTICE`/`LICENSE` file in the same folder, the licence outcome stated in the PR that adds it, and an attribution row in the app where the licence requires one. Confirm the licence before committing the asset, and say plainly in the PR what could not be checked from the sandbox. A third-party binary a feature sends to browsers (a WebAssembly build) is the same: name any copyleft inside it (eSpeak NG is GPL-3.0 inside the natural voice's phonemizer), say it where the person turns the feature on, and leave the decision to ship it to the owner in the PR.
 - **A production problem that took real digging is written into the root README's "Troubleshooting" section** in the same PR that fixes it (symptom, cause, fix, how to tell it apart), including what is only a hypothesis and what the person did on their device beforehand. Temporary diagnostics (a debug panel, extra logging) are removed in that PR or the next.

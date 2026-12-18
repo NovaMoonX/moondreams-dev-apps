@@ -36,6 +36,7 @@ Every brief has: the goal in one line; the files to touch (and not to touch); wh
 
 The plan is for the owner, and its job is to lighten their mental load (owner: "the plan is so dense"). Keep it to a short page with plain bullets:
 
+- **Platforms:** one line in every plan, web, mobile or both, and for mobile which of iOS and Android (`plan-check.sh` sends back a plan without it). A mobile plan also covers the phone states it touches (`mobile-design.md` "Phone states") and how it ships (`mobile-release.md`: pooled, an `ota` update or a version bump).
 - **The idea** in a line or two, and **what the person will see or be able to do**. When the app has people (`PRODUCT.md` "Who It Is For"), name the one it serves.
 - **What counts** (the criteria) when the request has them, with any change you made to them in a clause.
 - **A layout said phone first.** Any arrangement the plan describes (a direction, columns, what sits beside what) says how it looks on a phone, then how it changes on wider screens (owner, Runway money routes: "left to right" was written with no screen size).

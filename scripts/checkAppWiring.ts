@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { APP_REGISTRY } from '../src/lib/app/app.registry.ts';
+import { APP_REGISTRY, getAppPlatforms, MOBILE_APP_REGISTRY, WEB_APP_REGISTRY } from '../src/lib/app/app.registry.ts';
+import { mobileWiringProblems } from './appWiring/mobileWiring.ts';
 
 // Fails the build when a registered app is missing the usage tracking that the admin dashboard
-// depends on. The full list of what a new app needs is the New app checklist in
+// depends on. Site apps (`platforms` unset or with 'web') are checked for their site wiring; phone apps
+// ('mobile') for theirs under native/<id>/ (scripts/appWiring/mobileWiring.ts). The full list of what a new app needs is the New app checklist in
 // docs/conventions/new-app.md.
 
 const listFiles = (dir: string): string[] =>
@@ -15,7 +17,7 @@ const listFiles = (dir: string): string[] =>
 
 const finderMap = readFileSync('functions/src/appUsage/registerAppUsage.ts', 'utf8');
 
-const problems = APP_REGISTRY.flatMap((app) => {
+const problems = WEB_APP_REGISTRY.flatMap((app) => {
   const finderPath = `functions/src/apps/${app.id}/findFirstActivityAt.ts`;
   const appDir = `src/apps/${app.id}`;
   const callsTracker =
@@ -69,7 +71,7 @@ problems.push(...themeProblems);
 // A link preview shows the app's banner, so each app's banner must exist, be its own image (a copied placeholder once
 // put Waypoint's banner on every Going Once link), and be the one the worker names for that app.
 const bannerPath = (id: string) => `public/banners/by-app/banner-${id}.png`;
-const bannerHashes = APP_REGISTRY.filter((app) => existsSync(bannerPath(app.id))).map((app) => ({
+const bannerHashes = WEB_APP_REGISTRY.filter((app) => existsSync(bannerPath(app.id))).map((app) => ({
   id: app.id,
   hash: createHash('sha256').update(readFileSync(bannerPath(app.id))).digest('hex'),
 }));
@@ -95,7 +97,7 @@ if (workerApps.length === 0) {
 }
 const workerById = new Map(workerApps.map((entry) => [entry.id, entry]));
 
-const bannerProblems = APP_REGISTRY.flatMap((app) => {
+const bannerProblems = WEB_APP_REGISTRY.flatMap((app) => {
   const own = bannerHashes.find((banner) => banner.id === app.id);
   const twin = own && bannerHashes.find((banner) => banner.id !== app.id && banner.hash === own.hash);
   const worker = workerById.get(app.id);
@@ -121,7 +123,7 @@ problems.push(...bannerProblems);
 // worker, so a preview never falls back to the app's own description for a page that shows something else.
 const routesSource = readFileSync('src/routes/AppRoutes.tsx', 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
 const routePaths = Array.from(routesSource.matchAll(/\bpath:\s*(['"`])([^'"`]+)\1/g), (match) => match[2]);
-const pagePrefixes = APP_REGISTRY.flatMap((app) =>
+const pagePrefixes = WEB_APP_REGISTRY.flatMap((app) =>
   routePaths
     .filter((path) => path.startsWith(`${app.id}/`))
     .map((path) => ({ app, prefix: `/${path.split(/(?=:)/)[0]}` })),
@@ -143,6 +145,15 @@ const readNothing = [
 ].filter((problem): problem is string => problem !== null);
 problems.push(...readNothing.map((problem) => `Route check read nothing: ${problem}`));
 
+// A phone-only app has no pages on the site: a route or a src/apps folder for it would be a page nothing links to.
+const mobileOnlyProblems = MOBILE_APP_REGISTRY.filter((app) => !getAppPlatforms(app).includes('web')).flatMap((app) => [
+  ...routePaths
+    .filter((path) => path === app.id || path.startsWith(`${app.id}/`))
+    .map((path) => `${app.id}: is a phone-only app but src/routes/AppRoutes.tsx has a route ${path}`),
+  existsSync(`src/apps/${app.id}`) ? `${app.id}: is a phone-only app but has site code in src/apps/${app.id}/` : null,
+]).filter((problem): problem is string => problem !== null);
+problems.push(...mobileOnlyProblems);
+
 const routeProblems = [
   ...pagePrefixes
     .filter(({ app, prefix }) => !workerById.get(app.id)?.pages?.some((page) => page.prefix === prefix))
@@ -151,8 +162,8 @@ const routeProblems = [
     .filter(({ prefix }) => !pagePrefixes.some((page) => page.prefix === prefix))
     .map(({ id, prefix }) => `${id}: cloudflare-worker.js has a pages entry for ${prefix}, which no route in AppRoutes.tsx serves`),
   ...workerApps
-    .filter((entry) => !APP_REGISTRY.some((app) => app.id === entry.id))
-    .map((entry) => `cloudflare-worker.js lists ${entry.id}, which is not in APP_REGISTRY`),
+    .filter((entry) => !WEB_APP_REGISTRY.some((app) => app.id === entry.id))
+    .map((entry) => `cloudflare-worker.js lists ${entry.id}, which is not a site app in APP_REGISTRY`),
   ...sharePrefixes
     .filter((prefix) => !workerPrefixes.some((page) => page.prefix === prefix))
     .map((prefix) => `Layout's PUBLIC_SHARE_PREFIXES has ${prefix}, which cloudflare-worker.js gives no pages entry`),
@@ -324,6 +335,8 @@ const contrastProblems = listFiles('src/apps')
 
 problems.push(...contrastProblems);
 
+problems.push(...MOBILE_APP_REGISTRY.flatMap((app) => mobileWiringProblems(app.id)));
+
 if (problems.length > 0) {
   console.error(
     `App wiring is incomplete:\n${problems.map((problem) => `  - ${problem}`).join('\n')}\nSee the New app checklist in docs/conventions/new-app.md.`,
@@ -331,4 +344,6 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-console.log(`App wiring OK for ${APP_REGISTRY.length} apps.`);
+console.log(
+  `App wiring OK for ${APP_REGISTRY.length} apps (${WEB_APP_REGISTRY.length} on the site, ${MOBILE_APP_REGISTRY.length} mobile).`,
+);

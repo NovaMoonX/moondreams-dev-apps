@@ -113,6 +113,7 @@ export default defineConfig({
       '@styles': path.resolve(import.meta.dirname, './src/styles'),
       '@ui': path.resolve(import.meta.dirname, './src/ui'),
       '@utils': path.resolve(import.meta.dirname, './src/utils'),
+      '@shared': path.resolve(import.meta.dirname, './packages/shared/src'),
     },
   },
   optimizeDeps: {
