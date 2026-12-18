@@ -1,10 +1,11 @@
 name: Mobile checks
-# The mobile lane's own checks (native/README.md): each app typechecks, holds one React and bundles for Android.
+# The mobile lane's own checks (native/README.md): each app typechecks, lints, holds one React and bundles for Android.
 on:
   pull_request:
     paths:
       - 'native/**'
       - 'packages/shared/**'
+      - 'packages/native-ui/**'
       - '.github/workflows/mobile-checks.yml'
 permissions:
   contents: read
@@ -14,6 +15,7 @@ concurrency:
 jobs:
   waybi:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: native/waybi
@@ -26,8 +28,11 @@ jobs:
           cache-dependency-path: native/waybi/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
+      # The shared rules still catch hand-made keyboard and safe-area padding (native/eslint.native.cjs).
+      - run: npm run lint:check
       - run: npm run react:check
-      # Bundles the JavaScript the way a build would (Metro, packages/shared, one React) without the Android SDK.
+      # Bundles the JavaScript the way a build would (Metro, packages/, Uniwind's classes, one React) without the Android SDK.
       - run: npx expo export --platform android --output-dir "$RUNNER_TEMP/waybi-export"
         env:
           EXPO_OFFLINE: '1'

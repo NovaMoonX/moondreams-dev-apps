@@ -49,9 +49,18 @@ def mono(path):
     for cx in (78,122): d.ellipse([T(cx-15,75),T(cx+15,105)],fill=clear)
     beak=[T(94,110),T(106,110),T(100,119)]; d.polygon(beak,fill=clear)
     im.resize((size,size),Image.LANCZOS).save(path)
+def splash(path):
+    # Pip on a dusk purple disc, clear around it, so the splash sits on the theme's own background in light and dark.
+    SS=4; size=1024; W=size*SS
+    im=Image.new('RGBA',(W,W),(0,0,0,0)); d=ImageDraw.Draw(im)
+    d.ellipse([0,0,W-1,W-1],fill='#B4A8CC')
+    s=640*SS/200; o=(W-640*SS)/2
+    draw_pip(d,o,o,s)
+    im.resize((size,size),Image.LANCZOS).save(path)
 out=sys.argv[1] if len(sys.argv) > 1 else 'assets'
 
 render(f'{out}/icon.png', 1024, '#B4A8CC', 800)
 render(f'{out}/icon-dark.png', 1024, None, 800)
 render(f'{out}/adaptive-icon.png', 1024, None, 640)
 mono(f'{out}/adaptive-monochrome.png')
+splash(f'{out}/splash-icon.png')
