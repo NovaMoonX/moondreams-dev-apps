@@ -101,7 +101,7 @@ function AList() {
     'view',
     parseAsStringLiteral(A_LIST_URL_VIEWS),
   );
-  const linkedViewingId = searchParams.get('viewing');
+  const [linkedViewingId, setLinkedViewingId] = useQueryState('viewing');
   const isLinkedViewingKnown = useAppSelector(
     (state) =>
       linkedViewingId !== null &&
@@ -134,6 +134,8 @@ function AList() {
 
   const setActiveTab = (tab: AListTab) => {
     const nextSearchParams = new URLSearchParams(searchParams);
+    // The router's copy lags the shallow write that closed a linked showing.
+    nextSearchParams.delete('viewing');
     if (tab === DEFAULT_A_LIST_TAB) {
       nextSearchParams.delete('tab');
     } else {
@@ -213,11 +215,9 @@ function AList() {
 
   const closeOverlay = () => {
     setOverlay(null);
-    if (!searchParams.has('viewing')) return;
-    const nextSearchParams = new URLSearchParams(searchParams);
-    nextSearchParams.delete('viewing');
-    nextSearchParams.delete('view');
-    setSearchParams(nextSearchParams, { replace: true });
+    if (linkedViewingId === null) return;
+    void setLinkedViewingId(null, { history: 'replace' });
+    void setUrlView(null, { history: 'replace' });
   };
 
   const getScreen = () => {

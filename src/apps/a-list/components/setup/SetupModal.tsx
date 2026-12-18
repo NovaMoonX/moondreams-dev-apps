@@ -8,6 +8,7 @@ import {
 } from '@moondreamsdev/dreamer-ui/components';
 
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch } from '@/store';
 import {
@@ -90,6 +91,10 @@ function SetupModal({ uid, onComplete, onClose }: SetupModalProps) {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
+  useBackStep(step > 0, () => {
+    if (!isSubmitting) setStep((current) => current - 1);
+  });
 
   const todayDay = fromDateInputValue(toLocalDateInputValue(now)) ?? 0;
   const cost = evaluateCostStep(costValues, todayDay);
@@ -318,7 +323,12 @@ function SetupModal({ uid, onComplete, onClose }: SetupModalProps) {
   const isLastStep = step === STEP_COUNT - 1;
 
   return (
-    <Modal isOpen onClose={onClose} title={STEP_TITLES[step]}>
+    <Modal
+      id={dialogId}
+      isOpen
+      onClose={onDialogClose}
+      title={STEP_TITLES[step]}
+    >
       <div className='space-y-6'>
         <SetupStepper step={step} total={STEP_COUNT} />
         {body}

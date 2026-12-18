@@ -3,7 +3,6 @@ import { useState, type ReactNode } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import {
-  ChevronLeft,
   CircleCheck,
   Pencil,
   ShoppingBag,
@@ -11,9 +10,11 @@ import {
   Trash2,
 } from 'lucide-react';
 
+import BackLink from '@/components/BackLink';
 import CopyTextButton from '@/components/CopyTextButton';
 import Drawer from '@/components/Drawer';
 import { useAuth } from '@/hooks/useAuth';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useNow } from '@/hooks/useNow';
 import { useAListOverlay } from '@apps/a-list/hooks/useAListOverlay';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -115,6 +116,7 @@ export function ViewingPanel({
   );
   const emailOutcome = emailEvent?.outcome ?? null;
   const [view, setView] = useState<DrawerView>('details');
+  const [cameFrom, setCameFrom] = useState<DrawerView>('details');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [seenRating, setSeenRating] = useState<number | null>(null);
@@ -124,6 +126,16 @@ export function ViewingPanel({
   }
 
   const ticket = viewing.ticket ?? null;
+
+  const showView = (next: DrawerView) => {
+    setCameFrom(view);
+    setView(next);
+  };
+
+  const goBack = () => {
+    setView(cameFrom);
+    setCameFrom('details');
+  };
 
   const runSave = async (action: () => Promise<unknown>, fallback: string) => {
     setIsSaving(true);
@@ -399,15 +411,10 @@ export function ViewingPanel({
   );
 
   const backLink = (
-    <Button
-      type='button'
-      variant='link'
-      size='sm'
-      className='gap-1 px-0'
-      onClick={() => setView('details')}
-    >
-      <ChevronLeft className='h-4 w-4' /> Back to movie
-    </Button>
+    <BackLink
+      label={cameFrom === 'buy' ? 'Back to buy tickets' : 'Back to movie'}
+      onBack={goBack}
+    />
   );
 
   const getContent = () => {
@@ -466,7 +473,7 @@ export function ViewingPanel({
             onPick={(option) => void handlePickShowtime(option)}
             onGoBuy={handleGoBuy}
             onChooseTheater={(chosen) => void handleChooseTheater(chosen)}
-            onEnterManually={() => setView('ticket')}
+            onEnterManually={() => showView('ticket')}
           />
         </div>
       );
@@ -482,7 +489,7 @@ export function ViewingPanel({
             purchase={viewing.purchase ?? null}
             theatre={viewing.theatre ?? null}
             isSaving={isSaving}
-            onCancel={() => setView('details')}
+            onCancel={goBack}
             onSave={(nextTicket) => void handleSaveTicket(nextTicket)}
             onClear={() => void handleClearTicket()}
           />
@@ -492,17 +499,7 @@ export function ViewingPanel({
 
     return (
       <div className='space-y-4'>
-        {onBack && (
-          <Button
-            type='button'
-            variant='link'
-            size='sm'
-            className='gap-1 px-0'
-            onClick={onBack}
-          >
-            <ChevronLeft className='h-4 w-4' /> {backLabel}
-          </Button>
-        )}
+        {onBack && <BackLink label={backLabel} onBack={onBack} />}
         {header}
         <div className='bg-muted/50 divide-border divide-y overflow-hidden rounded-2xl'>
           {viewing.status === 'PLANNED' && viewing.endsAt <= now && (
@@ -510,7 +507,7 @@ export function ViewingPanel({
               icon={<CircleCheck className='h-4 w-4' />}
               label='Mark as seen'
               subtitle='Rate it if you like'
-              onClick={() => setView('seen')}
+              onClick={() => showView('seen')}
             />
           )}
           {canBuyTickets(viewing, now) && (
@@ -518,13 +515,13 @@ export function ViewingPanel({
               icon={<ShoppingBag className='h-4 w-4' />}
               label='Buy tickets'
               subtitle='See showtimes and prices on AMC'
-              onClick={() => setView('buy')}
+              onClick={() => showView('buy')}
             />
           )}
           <ActionRow
             icon={<TicketIcon className='h-4 w-4' />}
             {...getTicketRow()}
-            onClick={() => setView('ticket')}
+            onClick={() => showView('ticket')}
           />
           <ActionRow
             icon={<Pencil className='h-4 w-4' />}
@@ -533,7 +530,7 @@ export function ViewingPanel({
                 ? 'Change details or rating'
                 : 'Change day, time or theater'
             }
-            onClick={() => setView('edit')}
+            onClick={() => showView('edit')}
           />
         </div>
         <Button
@@ -562,8 +559,10 @@ interface ViewingDrawerProps {
 }
 
 function ViewingDrawer({ viewingId, onClose }: ViewingDrawerProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
+
   return (
-    <Drawer isOpen onClose={onClose} title='Movie'>
+    <Drawer id={dialogId} isOpen onClose={onDialogClose} title='Movie'>
       <ViewingPanel viewingId={viewingId} onClose={onClose} />
     </Drawer>
   );

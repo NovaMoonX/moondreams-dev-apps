@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { Button, Form } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -12,6 +12,7 @@ import Pill from '@/components/Pill';
 import { SubviewHeader } from '@/components/Subview';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useAuth } from '@/hooks/useAuth';
+import { useBackStep } from '@/hooks/useBackHistory';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch, useAppSelector, type RootState } from '@/store';
 import {
@@ -147,6 +148,7 @@ interface AddFlowProps {
   onBack?: () => void;
   /** Set when the flow is a screen of its own: it then draws its own header, whose back control steps back before it exits. */
   title?: string;
+  stepBackRef?: RefObject<(() => void) | null>;
 }
 
 export function AddFlow({
@@ -155,6 +157,7 @@ export function AddFlow({
   initialSelection,
   onBack,
   title,
+  stepBackRef,
 }: AddFlowProps) {
   const { user } = useAuth();
   const dispatch = useAppDispatch();
@@ -783,6 +786,10 @@ export function AddFlow({
     setError(null);
   };
 
+  useBackStep(selection !== null || isAddingByTitle, () =>
+    selection !== null ? handleBack() : setIsAddingByTitle(false),
+  );
+
   const getContent = () => {
     if (selection === null && isAddingByTitle) {
       return (
@@ -1157,6 +1164,10 @@ export function AddFlow({
   };
 
   const header = getHeader();
+
+  useEffect(() => {
+    if (stepBackRef) stepBackRef.current = header.onClick;
+  });
 
   return (
     <>

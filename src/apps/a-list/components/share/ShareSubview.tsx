@@ -136,7 +136,7 @@ function ShareSubview({ onClose }: ShareSubviewProps) {
 
   if (isCreating) {
     return (
-      <Subview onClose={onClose}>
+      <Subview onClose={onClose} onBack={() => setIsCreating(false)}>
         <SubviewHeader
           title='Back to links'
           onBack={() => setIsCreating(false)}
