@@ -28,6 +28,10 @@ dist-ssr
 
 # Firebase
 .firebase
+# A mobile app's Firebase config files, anywhere and under any name a download gives them ("google-services (1).json").
+# The repo is public; builds get them from EAS file variables (docs/conventions/mobile-release.md).
+google-services*.json
+GoogleService-Info*.plist
 
 # Scaffold files
 .scaffold-progress
