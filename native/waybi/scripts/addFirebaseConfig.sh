@@ -32,12 +32,13 @@ fi
 [[ "$ios_id" == "$BUNDLE_ID" ]] \
   || { echo "$(basename "$ios") is for ${ios_id:-no bundle id}, not $BUNDLE_ID. Pick the iOS app $BUNDLE_ID in the Firebase console and download its file again." >&2; exit 1; }
 
-cp "$android" "$APP_DIR/google-services.json"
-cp "$ios" "$APP_DIR/GoogleService-Info.plist"
-
+# Checked before copying, so a file git would pick up never lands in the repo (git check-ignore needs no file).
 cd "$APP_DIR"
 git check-ignore -q google-services.json && git check-ignore -q GoogleService-Info.plist \
-  || { echo "Copied, but git is not ignoring them: don't commit until native/waybi/.gitignore lists both." >&2; exit 1; }
+  || { echo "Nothing copied: git is not ignoring these names here, so they could be committed. native/waybi/.gitignore must list both." >&2; exit 1; }
+
+cp "$android" "$APP_DIR/google-services.json"
+cp "$ios" "$APP_DIR/GoogleService-Info.plist"
 
 project="$(sed -nE 's/.*"project_id": *"([^"]+)".*/\1/p' google-services.json | head -1)"
 echo "Copied both files into native/waybi/ (Firebase project: ${project:-unknown}). Git ignores them."

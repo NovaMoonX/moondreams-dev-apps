@@ -4,6 +4,7 @@ on:
     # The mobile apps typecheck in their own lane; packages/shared stays in this one.
     paths-ignore:
       - 'native/**'
+      - 'packages/native-ui/**'
       - '.github/workflows/mobile-*.yml'
 permissions:
   contents: read

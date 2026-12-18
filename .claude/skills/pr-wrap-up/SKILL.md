@@ -46,6 +46,18 @@ The reader should see what changed without checking out the branch.
 - **Check they all render.** Paste the `<img>` tags the publish script prints, each on its own line inside an HTML table, never hand-written `![…](…)`: the PR-edit tool wrapped long image URLs in backticks (and dropped a Markdown image's `!`), so the cell showed a link as text. It happened to every file name past about 50 characters, so the script refuses names over 40 (`csv-done-light.png`, not `marketplace-sheet-saved-mobile-light-after.png`). After writing or editing the body, run `npm run check:pr-screenshots -- <pr>` (it reads the live body): every cell of the Screenshots table must hold an image (`![…](…)` or `<img src>`), nothing written as a bare link, and every URL must load as an image. The `PR screenshots` workflow runs the same check on each body edit, and a PR is never called ready or merged while it fails (owner, Going Once Marketplace).
 - **Keep them current.** Whenever a push changes how something looks, re-take only the affected screens, re-publish, and update the links. The Stop hook reminds you on every new HEAD; treat out-of-date screenshots as an unfinished PR.
 
+## 1b. A mobile PR: screenshots and flows on devices
+
+A PR that touches `native/<app>/` (or `packages/native-ui`) shows the app on phones, not in a browser: web screenshots don't count for it, and a PR that touches both lanes gets both. Mobile design rules are `docs/conventions/mobile-design.md`; how it ships is `mobile-release.md`.
+
+- **Which platforms, said every time.** Cloud sessions run Linux: run `bash scripts/native/setupAndroidSdk.sh <app>` once, boot the emulator it creates, and `npx expo run:android` in the app builds and installs the dev client. iOS builds and screenshots run on the owner's Mac (`npx expo run:ios` on an iOS 18 simulator; newer simulator runtimes draw some emoji as "?"). The PR body and the status comment say which platforms were built, run and shot, and name the one left for the owner's Mac with the exact command.
+- **Before and after, light and dark.** Start the root's emulators, `npm run start:emulators` in the app, then `scripts/native/qa-run.sh <app> android <name> --theme light` and again `--theme dark` for each changed screen, on the base and on the head (Metro hot-swaps the JavaScript, so one dev client serves both). It re-seeds and cold-launches every time, so before and after see the same data.
+- **Flows.** Each journey the PR touches has a Maestro flow in `native/<app>/.maestro/` ([#1533](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1533) runs them in CI on Android); run the touched ones with `--flow` and put pass or fail in the Regression check.
+- **Phone states the PR touches get their own shot:** a permission prompt and its refusal, the screen a notification opens, offline, the largest text size, the narrowest phone.
+- **An `ota`-labelled PR** shows the fingerprint check (`npx expo-updates fingerprint:generate` against the last production build, or the release workflow's dry run once [#1529](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1529) adds it): an unchanged native surface, or the reason it needs a version bump.
+- **A platform that can't run** (no SDK reachable, no Mac) is never a silent skip: the PR body's Not checked block says what wasn't shown and why, and the owner's step to show it.
+- Publish the shots with `publish-screenshots.sh` like any others; iOS shots are 3 px per point, so crop before publishing.
+
 ## 2. Regression check
 
 A `## Regression check` section in the PR body shows that what the PR adds does not break what already worked, **technical regressions first, security rules above all**. Build it from the diff against the base, not from memory.

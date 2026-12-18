@@ -4,8 +4,8 @@ const APP_ID = 'dev.moondreams.waybi';
 
 // Firebase config files are never committed. EAS builds get their paths from file environment variables
 // (GOOGLE_SERVICES_JSON, GOOGLE_SERVICE_INFO_PLIST); a local build reads gitignored copies in this folder.
-const googleServicesFile = process.env.GOOGLE_SERVICES_JSON ?? './google-services.json';
-const googleServiceInfoPlist = process.env.GOOGLE_SERVICE_INFO_PLIST ?? './GoogleService-Info.plist';
+const googleServicesFile = process.env.GOOGLE_SERVICES_JSON || './google-services.json';
+const googleServiceInfoPlist = process.env.GOOGLE_SERVICE_INFO_PLIST || './GoogleService-Info.plist';
 
 /** @type {{ expo: import('expo/config').ExpoConfig }} */
 module.exports = {
