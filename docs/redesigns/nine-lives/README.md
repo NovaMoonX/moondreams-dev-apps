@@ -1,6 +1,6 @@
-# Nine Lives redesign
+# Nine Lives redesign reference
 
-The plan for rethinking Nine Lives: it becomes the cat folder that sorts itself. It helps when something comes up (a vet visit, a new food, a cat who needs watching, an emergency) and never asks for daily admin. Nothing here is built yet unless its issue is merged.
+The plan for rethinking Nine Lives: it becomes the cat folder that sorts itself. It helps when something comes up (a vet visit, a new food, a cat who needs watching, an emergency) and never asks for daily admin. Nothing here is built yet unless its issue is merged. The app's own docs stay in `src/apps/nine-lives/`.
 
 The work is the [Rethink 9 Lives milestone](https://github.com/NovaMoonX/moondreams-dev-apps/milestone/1), issues [#1542](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1542) to [#1564](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1564), in build order.
 

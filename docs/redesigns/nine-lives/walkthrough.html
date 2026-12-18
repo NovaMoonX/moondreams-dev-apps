@@ -835,7 +835,7 @@ care: { name: 'Care card', tab: 'care', root: 1, html: () => {
     ${id === 'miso' && F.medok === 1 ? rw(bg(IC.pill), 'Probiotic', '1 sachet daily until Dec 25', null, null) : ''}
     ${id === 'biscuit' ? rw(bg(IC.leaf), 'Brushing · twice a week', 'Last done Dec 14', null, null) : ''}
     ${rw(bg(IC.info), 'Quirks', quirk[id], null, null)}</section>`;
-  const meals = `<div class="cd pad"><p class="t" style="margin:0">Usual meal times</p><div class="mt">${(ruth ? ['Morning', 'Evening'] : ['When you wake up', 'Around 1:30 PM', 'At night']).map(t => `<span>${t}</span>`).join('')}</div><p class="s" style="margin:0">Written down for whoever is caring. Never ticked, nothing to log.</p></div>`;
+  const meals = `<div class="cd pad"><p class="t" style="margin:0">Usual meal times</p><div class="mt">${(ruth ? ['Morning', 'Evening'] : ['About 7 AM', 'About noon', 'About 6 PM']).map(t => `<span>${t}</span>`).join('')}</div><p class="s" style="margin:0">Written down for whoever is caring. Never ticked, nothing to log.</p></div>`;
   const feeder = ruth
     ? `<div class="cd"><button ${C('noop', 'rw')}>${bg(IC.clock)}<span class="gr"><span class="t">Automatic feeder</span><span class="s">Add one if you use it</span></span><span class="tagx auto">Optional</span></button></div>`
     : `<div class="cd pad"><div class="vrh"><span class="t">Automatic feeder</span><span class="tagx auto">Optional</span></div><p class="s" style="margin:0">Dry food, for anyone who uses a feeder. It runs by itself; 9 Lives never asks about it.</p><div class="fdr"><span>7:00 AM</span><span>1/4 cup</span><span>5:00 PM</span><span>1/4 cup</span></div></div>`;
@@ -855,7 +855,7 @@ sitter: { name: 'Sitter link (built last)', tab: 'care', html: () => hdr('Sitter
 priya: { name: "The sitter's view", tab: null, root: 1, ob: 1, html: () => `<div class="browser">${IC.link}<span>Shared care card · opened in a browser</span></div>
   ${hdr("Maya's home", { sub: 'From Maya · no account needed' })}
   ${F.priyaSent ? `<div class="sum">${IC.ok}<span>Sent. Maya sees it on her timeline.</span></div>` : ''}
-  <div class="cd pad"><p class="t" style="margin:0">Meal times</p><div class="mt"><span>When you wake up</span><span>Around 1:30 PM</span><span>At night</span></div><p class="s" style="margin:0">Wet food for each cat is on the care card. Nothing to tick for meals. Dry food is on the automatic feeder.</p></div>
+  <div class="cd pad"><p class="t" style="margin:0">Meal times</p><div class="mt"><span>About 7 AM</span><span>About noon</span><span>About 6 PM</span></div><p class="s" style="margin:0">Wet food for each cat is on the care card. Nothing to tick for meals. Dry food is on the automatic feeder.</p></div>
   <div class="cd">${pk('pz_pump', 'Pumpkin', 'Miso, Luna and Biscuit')}${pk('pz_med', 'Meds given', 'None due today')}${pk('pz_lit', 'Litter done', 'Automatic boxes · empty the drawer')}</div>
   ${inp('pnote', 'A one-line note', 'All four ate. Biscuit was slow.', 'Anything to tell Maya?')}
   ${phAdd('pz_ph', 'cat')}
