@@ -16,11 +16,11 @@ The phone's back gesture left the page, or skipped a step, in most apps: a Runwa
 - Its allow-list is keyed by file, rule and call, with a reason, and an entry that no longer matches fails the check, so a fixed site cannot stay excused.
 - `check:back-history` drives `useBackHistory`, the site's confirm provider, the discard guard and `FormScreen` in Chromium, at normal speed and with the CPU slowed six times.
 - Lint refuses Dreamer UI's own `ActionModalProvider`; the site's provider gives each confirm a back layer.
-- The question forms (`QuestionFlow`) step back one question per press while they are being filled in.
+- The question forms (`QuestionFlow`) step back one question per press while they are being filled in, and a question reopened mid-flow is one more step back to where the person was.
 
 ## Why
 
-- Run against `main` before the fixes, the scan finds 80 dialogs with no layer, 12 close-then-push sites and 1 swapped view; on this branch it finds none but the one allowed. So it catches what broke, not a guess at it.
+- Run against `main` before the fixes, the scan finds 80 dialogs with no layer, 11 close-then-push sites and 1 swapped view; on this branch it finds none but the five allowed, each with its reason. So it catches what broke, not a guess at it.
 - A browser case settled what the third mistake really is: swapping one sheet for another by state in one tap works (the dead entry under the new sheet is stepped over on the next Back), while closing a sheet and pushing an address in the same tap makes Back skip the page. The scan's first version flagged every close-then-open and would have sent people to wrap harmless swaps.
 - Dreamer UI's dialog unlocks page scrolling as it unmounts, even with another dialog still open under it, and a router replace overwrites `history.state`. Both are outside facts about the libraries, held by the harness and by `keepScrollLocked` in `useBackHistory`.
 

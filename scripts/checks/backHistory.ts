@@ -567,6 +567,69 @@ const overlayJourneys: {
     isRight: ({ path }) => path === '/o/home',
   },
   {
+    name: 'question form, Back steps back one question',
+    steps: [tap('Open questions'), tap('Pick a'), tap('Pick b'), back],
+    isRight: ({ path, text }) =>
+      path === '/o/overlays' &&
+      text.includes('Question b?') &&
+      !text.includes('Question c?'),
+  },
+  {
+    name: 'question form, Back three times closes it',
+    steps: [
+      tap('Open questions'),
+      tap('Pick a'),
+      tap('Pick b'),
+      back,
+      back,
+      back,
+    ],
+    isRight: ({ path, text }) =>
+      path === '/o/overlays' && !text.includes('Questions sheet'),
+  },
+  {
+    name: 'question form, Escape steps back one question',
+    steps: [tap('Open questions'), tap('Pick a'), escape],
+    isRight: ({ text }) =>
+      text.includes('Question a?') && text.includes('Questions sheet'),
+  },
+  {
+    name: 'question form, a row reopened, Back returns to the open question',
+    steps: [
+      tap('Open questions'),
+      tap('Pick a'),
+      tap('Pick b'),
+      tap('Row a'),
+      back,
+    ],
+    isRight: ({ text }) =>
+      text.includes('Question c?') && !text.includes('Question a?'),
+  },
+  {
+    name: 'question form answered, Back closes it',
+    steps: [
+      tap('Open questions'),
+      tap('Pick a'),
+      tap('Pick b'),
+      tap('Pick c'),
+      back,
+    ],
+    isRight: ({ path, text }) =>
+      path === '/o/overlays' && !text.includes('Questions sheet'),
+  },
+  {
+    name: 'question form answered, Back twice leaves the page',
+    steps: [
+      tap('Open questions'),
+      tap('Pick a'),
+      tap('Pick b'),
+      tap('Pick c'),
+      back,
+      back,
+    ],
+    isRight: ({ path }) => path === '/o/home',
+  },
+  {
     name: 'sheet door, Back returns to the page with the sheet closed',
     steps: [tap('Open sheet with door'), tap('Go elsewhere'), back],
     isRight: ({ path, text }) =>

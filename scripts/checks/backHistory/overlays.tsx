@@ -5,9 +5,11 @@ import { Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
 import FormScreen from '@/components/FormScreen';
+import QuestionFlow from '@/components/QuestionFlow';
 import { ActionModalProvider } from '@/contexts/ActionModalContext';
 import { afterBackLayersClose, useSheetHistory } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
+import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 
 // The shared overlays as the apps use them: a confirm over a page, a guarded sheet, the wide-screen form, and a door after a confirm.
 const listeners = new Set<() => void>();
@@ -88,11 +90,41 @@ function SecondSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
+function QuestionsSheet({ onClose }: { onClose: () => void }) {
+  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
+  const [picked, setPicked] = useState<string[]>([]);
+  const steps: QuestionStep[] = ['a', 'b', 'c'].map((id) => ({
+    id,
+    title: `Question ${id}?`,
+    summaryLabel: `Row ${id}`,
+    summaryValue: picked.includes(id) ? `picked ${id}` : '',
+    isAnswered: picked.includes(id),
+    render: ({ moveOn }) => (
+      <button
+        type='button'
+        onClick={() => {
+          setPicked((list) => [...list.filter((other) => other !== id), id]);
+          moveOn();
+        }}
+      >
+        Pick {id}
+      </button>
+    ),
+  }));
+  const flow = useQuestionFlow({ steps });
+  return (
+    <Modal id={dialogId} isOpen onClose={onDialogClose} title='Questions sheet'>
+      <QuestionFlow flow={flow} shouldFocus={false} />
+      {flow.hasReviewed && <p>All answered</p>}
+    </Modal>
+  );
+}
+
 function Page() {
   const { confirm } = useActionModal();
   const [answer, setAnswer] = useState('none');
   const [overlay, setOverlay] = useState<
-    'guarded' | 'form' | 'door' | 'swaps' | 'second' | null
+    'guarded' | 'form' | 'door' | 'swaps' | 'second' | 'questions' | null
   >(null);
   const close = () => setOverlay(null);
   return (
@@ -130,6 +162,9 @@ function Page() {
       <button type='button' onClick={() => setOverlay('door')}>
         Open sheet with door
       </button>
+      <button type='button' onClick={() => setOverlay('questions')}>
+        Open questions
+      </button>
       <button type='button' onClick={() => setOverlay('swaps')}>
         Open sheet that swaps
       </button>
@@ -153,6 +188,7 @@ function Page() {
         <SheetThatSwaps onClose={close} onSwap={() => setOverlay('second')} />
       )}
       {overlay === 'second' && <SecondSheet onClose={close} />}
+      {overlay === 'questions' && <QuestionsSheet onClose={close} />}
       {overlay === 'door' && <SheetWithDoor onClose={close} />}
       <FormScreen isOpen={overlay === 'form'} onClose={close} title='Thing'>
         <p>Form body</p>

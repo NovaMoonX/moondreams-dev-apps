@@ -59,6 +59,7 @@ export function useQuestionFlow({
   const [openId, setOpenId] = useState<string | null>(initialOpenId);
   const [hasReviewed, setHasReviewed] = useState(startFolded);
   const [movedOn, setMovedOn] = useState<readonly string[]>([]);
+  const [isReopenedWhileAsking, setIsReopenedWhileAsking] = useState(false);
 
   const isFoldedIn = (step: QuestionStep, done: ReadonlySet<string>) =>
     step.isAnswered && (step.isPreAnswered === true || done.has(step.id));
@@ -72,6 +73,7 @@ export function useQuestionFlow({
     const done = new Set([...passed, id]);
     setPassed(done);
     setMovedOn((list) => [...list.filter((other) => other !== id), id]);
+    setIsReopenedWhileAsking(false);
     setOpenId(null);
     if (steps.every((step) => step.id === id || isFoldedIn(step, done)))
       setHasReviewed(true);
@@ -92,12 +94,19 @@ export function useQuestionFlow({
     blocker: open !== null && !open.isAnswered ? (open.blocker ?? null) : null,
     reopen: (id: string) => {
       if (open === null) setHasReviewed(true);
+      else if (!hasReviewed) setIsReopenedWhileAsking(true);
       setOpenId(id);
     },
     /** The question the person reopened, which a reviewed form shows in its own sheet; null while none is. */
     reopenedId: openId,
     /** Closes a reopened question's sheet without moving on from it. */
-    close: () => setOpenId(null),
+    close: () => {
+      setIsReopenedWhileAsking(false);
+      setOpenId(null);
+    },
+    /** While asking, a question reopened from its row or Previous is one step of the back gesture, which returns to where the person was. */
+    isReopenedWhileAsking:
+      isReopenedWhileAsking && !hasReviewed && open !== null,
     advance,
     /** The questions moved on from since the form opened, oldest first: while asking, each is one step of the back gesture. */
     movedOn: hasReviewed || open === null ? [] : movedOn,
@@ -105,6 +114,7 @@ export function useQuestionFlow({
     stepBackTo: (id: string) => {
       setPassed((done) => new Set([...done].filter((other) => other !== id)));
       setMovedOn((list) => list.filter((other) => other !== id));
+      setIsReopenedWhileAsking(false);
       setOpenId(null);
     },
     /** Moves on from a question its pick has just answered, before that answer has reached the steps. */

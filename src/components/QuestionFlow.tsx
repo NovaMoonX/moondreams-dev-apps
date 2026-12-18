@@ -125,6 +125,7 @@ function QuestionFlow({
     close,
     movedOn,
     stepBackTo,
+    isReopenedWhileAsking,
   } = flow;
   const open = hasReviewed ? null : asked;
   const reopened = hasReviewed
@@ -217,6 +218,9 @@ function QuestionFlow({
       {movedOn.map((id) => (
         <QuestionBackStep key={id} onBack={() => stepBackTo(id)} />
       ))}
+      {isReopenedWhileAsking && (
+        <QuestionBackStep key={`reopened-${reopenedId}`} onBack={close} />
+      )}
       {renderAnswered ? renderAnswered(before, reopen) : rows(before)}
       {open && (
         <div

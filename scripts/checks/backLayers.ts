@@ -21,6 +21,34 @@ const ALLOWED: {
   reason: string;
 }[] = [
   {
+    path: 'src/screens/Home.tsx',
+    rule: 2,
+    match: 'navigate',
+    reason:
+      'the info drawer calls this door inside afterBackLayersClose (AppInfoDrawer.tsx), so the drawer is gone before the push',
+  },
+  {
+    path: 'src/apps/going-once/components/inbox/InboxTab.tsx',
+    rule: 2,
+    match: 'onOpenThing',
+    reason:
+      "clearing the hold closes nothing, and the thing opens by replacing the address (useGoingOnceUrlState's openThing)",
+  },
+  {
+    path: 'src/apps/pinch/components/ideas/IdeasView.tsx',
+    rule: 2,
+    match: 'onOpenRecipe',
+    reason:
+      'the recipe opens by state in RecipesScreen (setOpenId), a sheet swap that needs no wait',
+  },
+  {
+    path: 'src/apps/runway/components/ItemSheet.tsx',
+    rule: 2,
+    match: 'onOpen',
+    reason:
+      "the income-day door hands the sheet's place to the day; whether Back should reopen the item is the same open product question as ChangeRow",
+  },
+  {
     path: 'src/apps/runway/components/ChangeRow.tsx',
     rule: 2,
     match: 'onOpenPurchase',
@@ -133,7 +161,7 @@ const findOffenders = (path: string): string[] => {
 
   Array.from(
     source.matchAll(
-      /\b(?:on[A-Z]\w*Close|onClose|onDone|close[A-Z]?\w*|handleClose|set[A-Z]\w*Open)\??\.?\((?:false|null)?\);?\s*(navigate|setSearchParams|pushState|go|onOpen\w*|onView\w*|onNavigate\w*|onGo[A-Z]\w*|onLeave\w*)\??\.?\(/g,
+      /\b(?:on[A-Z]\w*Close|onClose|onDone|close[A-Z]?\w*|handleClose|set[A-Z]?\w*Open|set(?!Error|Note|Message|Status)[A-Z]\w*)\??\.?\((?:false|null)?\);?\s*(?:(?:void|await)\s+)?(?:\w+(?:\?\.|\.))?(navigate|setSearchParams|pushState|go|onOpen\w*|onView\w*|onNavigate\w*|onGo[A-Z]\w*|onLeave\w*)\??\.?\(/g,
     ),
   ).forEach((match) => {
     const before = source.slice(
