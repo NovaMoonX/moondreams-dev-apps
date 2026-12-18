@@ -9,8 +9,8 @@ expo-env.d.ts
 .metro-health-check*
 
 # Firebase config files come from EAS file variables (app.config.js).
-google-services.json
-GoogleService-Info.plist
+google-services*.json
+GoogleService-Info*.plist
 
 # Local env and signing files
 .env*.local
