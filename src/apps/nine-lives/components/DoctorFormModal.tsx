@@ -3,6 +3,8 @@ import { useMemo, useState } from 'react';
 import { Button, Form, FormFactories, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
+
 import type { Doctor } from '@apps/nine-lives/types';
 
 import DeleteIconButton from './DeleteIconButton';
@@ -34,6 +36,7 @@ function DoctorFormModal({
   onDelete,
   onClose,
 }: DoctorFormModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const { confirm } = useActionModal();
   const isEditing = Boolean(initialDoctor?.id);
   const formId = initialDoctor?.id ?? 'new-nine-lives-doctor';
@@ -90,8 +93,9 @@ function DoctorFormModal({
 
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={onDialogClose}
       title={`Doctor at ${clinicName}`}
     >
       <Form

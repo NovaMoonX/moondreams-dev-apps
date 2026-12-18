@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { shallowEqual } from 'react-redux';
 
+import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
 import { useAppDispatch, useAppSelector } from '@/store';
 import {
   fromLocalDateAndTimeInputValues,
@@ -113,6 +114,8 @@ interface IngestionDraftReviewModalProps {
   onClose: () => void;
   /** Voice drafts only: discards this draft and starts listening again without leaving the review flow. */
   onReRecord?: () => void;
+  /** Back and Escape take this instead of closing, for a review reached from an earlier step. */
+  onBack?: () => void;
 }
 
 type ReviewSection =
@@ -485,8 +488,11 @@ function IngestionDraftReviewModal({
   intent,
   onClose,
   onReRecord,
+  onBack,
 }: IngestionDraftReviewModalProps) {
   const dispatch = useAppDispatch();
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
+  useBackStep(isOpen && onBack !== undefined, () => onBack?.());
   const { confirm } = useActionModal();
   const cats = useAppSelector(selectCatsByHousehold(householdId), shallowEqual);
   const clinics = useAppSelector(selectClinicsByHousehold(householdId), shallowEqual);
@@ -948,8 +954,9 @@ function IngestionDraftReviewModal({
 
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={onDialogClose}
       title='Review extracted records'
       className='w-full sm:min-w-xl sm:max-w-2xl'
     >
