@@ -19,3 +19,17 @@ Everything a new app has to touch, so nothing is found missing after merge. Regi
 - **Debug view:** `TECHNICAL.md` has a "Debug view" section answering `debug.md`'s question for each outside read and each decision the app makes on its own, and each MVP issue that adds one says what its debug viewer sees.
 - **Release:** never edit `SITE_VERSION`; the PR carries one `patch` or `minor` label (see "Quick reference").
 - **Later:** an app that leaves the site follows `GRADUATING.md`; keeping the app free of the site's chrome and shared files it doesn't need makes that shorter. When creating an app, also consider whether it should have a phone home-screen widget: a note for later, not a requirement.
+
+## A mobile app
+
+A mobile app (Expo, iOS and Android) walks a different list from its id to its first TestFlight build. It shares the Firebase project, the backend, the naming and the planning with the web apps; the steps marked with an issue arrive with that issue.
+
+1. **Name it and pick its ids** (`naming.md`): the app id is its folder (`native/<id>/`), and the iOS bundle id and Android package are `dev.moondreams.<id>`. The bundle id and package can't change once the App Store and Play records exist, so the owner confirms them first; the display name can change later.
+2. **Plan it** with `plan-app`, **Platforms: mobile** in the brief, so the canvas draws the phone states (`mobile-design.md`).
+3. **Register it** in `APP_REGISTRY` with `platforms: ['mobile']` (or both), so the admin dashboard lists it and `check:apps` checks its own wiring ([#1527](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1527)).
+4. **Create the app** under `native/<id>/` the way `native/waybi/` is built ([#1528](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1528)): Expo with dev builds, expo-router, React Native Firebase, the fingerprint runtime version, `eas.json` with `development`, `preview`, `production` and `pr` profiles, and `metro.config.js` reaching `packages/shared`. Its own `.claude/rules/<id>.md` with `paths: native/<id>/**`.
+5. **Data access:** its rules under `apps/<id>/…` in `firestore.rules`, `storage.rules` or `database.rules.json` (private by default, `firestore-rules.md`), with its emulator matrix, all compatible with older installed versions (`mobile-release.md`).
+6. **Accounts and builds** ([#1529](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1529)): the EAS project, the App Store Connect and Play Console records, the Firebase iOS and Android apps with their config files as EAS file variables, and the mobile workflows (PR builds, release, version gate) with the app's id in their tags.
+7. **Sign-in** ([#1530](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1530)): Google and Sign in with Apple (Apple's guideline 4.8 asks for it beside Google), native App Check, and the update prompt.
+8. **Screens** from `packages/native-ui` ([#1531](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1531), [#1532](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1532)), and Maestro flows for each journey ([#1533](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1533)).
+9. **First TestFlight build:** a PR that bumps the version to `1.0.0` with its What's new entry; on merge `mobile-release.yml` builds, submits and tags `<id>-mobile-v1.0.0` (`mobile-release.md` "The model").
