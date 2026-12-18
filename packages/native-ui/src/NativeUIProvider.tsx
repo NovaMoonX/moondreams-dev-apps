@@ -5,16 +5,24 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { ActionModalProvider } from './ActionModal';
+import { ToastProvider } from './Toast';
+
 /**
  * Wraps an app once, in its root layout: gestures, safe areas, the keyboard tracking every Screen, Sheet and
- * StickyFooter reads, and the host sheets open in.
+ * StickyFooter reads, the host sheets open in, the confirm sheet (useActionModal) and the toasts (useToast), which
+ * sit outside the sheets' host so a toast shows above an open sheet.
  */
 export function NativeUIProvider({ children }: { children: ReactNode }) {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <KeyboardProvider>
-          <BottomSheetModalProvider>{children}</BottomSheetModalProvider>
+          <ToastProvider>
+            <BottomSheetModalProvider>
+              <ActionModalProvider>{children}</ActionModalProvider>
+            </BottomSheetModalProvider>
+          </ToastProvider>
         </KeyboardProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
