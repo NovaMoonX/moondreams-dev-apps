@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "main": "index.js",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "start": "expo start --dev-client",
     "start:emulators": "EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true expo start --dev-client",

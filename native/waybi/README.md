@@ -8,8 +8,11 @@ The location sharing app (working name), for iOS and Android. One screen for now
 
 ## Run it
 
+Expo SDK 58 needs Node 22.13 or newer (`.nvmrc` says 22, as CI uses).
+
 ```bash
 cd native/waybi
+nvm use        # or any Node 22
 npm ci
 ```
 
