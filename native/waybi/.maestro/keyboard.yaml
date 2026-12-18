@@ -1,0 +1,51 @@
+# The shared components' keyboard check (#1531): types into a field at the bottom of a Screen, of a Sheet and of a
+# FormSheet; each must stay visible while typing, and nothing may be left behind when the keyboard closes.
+# Run: maestro test .maestro/keyboard.yaml (a dev build, Metro running). CI runs it on Android in #1533.
+appId: dev.moondreams.waybi
+---
+- openLink: waybi://dev/keyboard
+- extendedWaitUntil:
+    visible: Keyboard check
+    timeout: 20000
+
+# A Screen: the bottom field scrolls above the keyboard, and the Save button rides on the keys.
+- tapOn:
+    id: screen-field
+- inputText: Grandma's house
+- assertVisible:
+    id: screen-field
+- assertVisible:
+    id: screen-save
+- hideKeyboard
+- assertVisible:
+    id: screen-save
+
+# A Sheet: its field stays visible above the keyboard.
+- tapOn:
+    id: screen-save
+- assertVisible: A sheet
+- tapOn:
+    id: sheet-field
+- inputText: Work
+- assertVisible:
+    id: sheet-field
+- hideKeyboard
+- swipe:
+    direction: DOWN
+    from:
+      text: A sheet
+- assertNotVisible: A sheet
+
+# A FormSheet: the last field and the submit button both stay above the keyboard.
+- tapOn:
+    id: open-form
+- tapOn:
+    id: form-last
+- inputText: The last one
+- assertVisible:
+    id: form-last
+- assertVisible:
+    id: form-submit
+- tapOn:
+    id: form-submit
+- assertNotVisible: A form sheet

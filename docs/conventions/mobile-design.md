@@ -8,7 +8,7 @@ How a mobile app's screens look and sit, for every app under `native/`. It sits 
 
 - **Screens are built from the shared mobile components first.** `packages/native-ui` ([#1531](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1531), [#1532](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1532)) holds the pieces every app uses (Screen, Sheet, StickyFooter, Button, Input, Label, Form, toast, confirm sheet), with Dreamer UI's names and props where they fit, so a person who knows one app knows the next. A piece an app needs that the set lacks is added to the set when a second app could use it, not drawn inside the app.
 - **A screen never sets its own keyboard or safe-area padding.** `Screen`, `Sheet` and `StickyFooter` own the top and bottom insets and how content moves above the keyboard, so a screen adds no `KeyboardAvoidingView`, raw `Keyboard` listener, keyboard height state or `useSafeAreaInsets()` padding of its own. Angelia hand-wrote keyboard handling in 14 files and each one drifted (a sheet on Android hid its input under the keyboard).
-- **Colours, type and spacing come from the set's tokens**, in light and dark, never a hard-coded colour in a screen.
+- **Colours, type and spacing come from the set's tokens**, in light and dark, never a hard-coded colour in a screen: Tailwind classes on the token names of `packages/native-ui/theme.css`, which each app sets in its `global.css` (`.claude/rules/native.md` "Styling is Tailwind classes through Uniwind").
 
 ## Alignment
 

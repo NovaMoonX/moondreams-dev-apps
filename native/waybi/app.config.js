@@ -38,6 +38,18 @@ module.exports = {
     },
     plugins: [
       'expo-router',
+      [
+        // Pip on the dusk purple, on the theme's background, until the fonts are loaded (src/app/_layout.tsx).
+        'expo-splash-screen',
+        {
+          image: './assets/splash-icon.png',
+          imageWidth: 160,
+          resizeMode: 'contain',
+          backgroundColor: '#FFFFFF',
+          dark: { image: './assets/splash-icon.png', backgroundColor: '#16131D' },
+        },
+      ],
+      'expo-font',
       '@react-native-firebase/app',
       [
         'expo-build-properties',
@@ -49,6 +61,7 @@ module.exports = {
         },
       ],
     ],
-    experiments: { typedRoutes: true },
+    // tsconfigPaths off: metro.config.js resolves the aliases itself (see its ALIASES).
+    experiments: { typedRoutes: true, tsconfigPaths: false },
   },
 };
