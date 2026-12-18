@@ -16,16 +16,24 @@ module.exports = {
     orientation: 'portrait',
     scheme: 'waybi',
     userInterfaceStyle: 'automatic',
+    // Pip on the dusk purple, with a dark iOS variant and an Android themed (monochrome) one.
+    icon: './assets/icon.png',
     // An update only reaches builds with the same native surface (fingerprint.config.js says what's left out).
     runtimeVersion: { policy: 'fingerprint' },
     ios: {
       bundleIdentifier: APP_ID,
+      icon: { light: './assets/icon.png', dark: './assets/icon-dark.png' },
       supportsTablet: false,
       googleServicesFile: googleServiceInfoPlist,
       infoPlist: { ITSAppUsesNonExemptEncryption: false },
     },
     android: {
       package: APP_ID,
+      adaptiveIcon: {
+        foregroundImage: './assets/adaptive-icon.png',
+        monochromeImage: './assets/adaptive-monochrome.png',
+        backgroundColor: '#B4A8CC',
+      },
       googleServicesFile,
     },
     plugins: [
