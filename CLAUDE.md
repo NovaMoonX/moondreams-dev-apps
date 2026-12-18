@@ -19,7 +19,7 @@ The rest of the conventions live in `docs/conventions/`, one file per topic, so 
 | Any code | `code.md` (imports, structure, coding styles, shared helpers), `data-contracts.md` when it reads or writes data |
 | Firestore shapes, timestamps, listeners, TanStack Query, atomic writes, invites and pending requests | `data-contracts.md` |
 | A Dreamer UI component | `dreamer-ui.md` |
-| A new app | `new-app.md` |
+| A new app | `new-app.md`, `naming.md` while it has no name |
 | Any screen, component, copy or CSS | `design-ux.md`, `forms-crud.md` |
 | What a feature does for the person, copy, defaults, totals | `product.md` |
 | An app's theme, tokens, colours, shapes | `app-look.md` |
