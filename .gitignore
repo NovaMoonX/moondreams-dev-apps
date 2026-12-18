@@ -53,3 +53,6 @@ voice-benchmark/
 
 # Screenshots from local walk scripts; published to the pr-screenshots branch only
 /shots/
+
+# Mobile apps: screenshots and flow logs from scripts/native/qa-run.sh
+native/*/.qa/
