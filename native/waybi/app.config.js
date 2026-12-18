@@ -34,8 +34,9 @@ module.exports = {
       [
         'expo-build-properties',
         {
-          // React Native Firebase needs static frameworks on iOS.
-          ios: { useFrameworks: 'static' },
+          // React Native Firebase 22+ pulls the Firebase iOS SDK through Swift Package Manager, which needs dynamic
+          // frameworks: with static ones each Firebase pod embeds its own copy and the link fails (rnfirebase.io/ios-spm).
+          ios: { useFrameworks: 'dynamic' },
           android: { minSdkVersion: 24 },
         },
       ],
