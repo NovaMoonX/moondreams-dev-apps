@@ -1,6 +1,11 @@
 import { useState } from 'react';
 
-import { Button, Input, Label, Modal } from '@moondreamsdev/dreamer-ui/components';
+import {
+  Button,
+  Input,
+  Label,
+  Modal,
+} from '@moondreamsdev/dreamer-ui/components';
 import { ExternalLink } from 'lucide-react';
 
 import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
@@ -29,24 +34,43 @@ function SharedAlbumLinkModal({
   onClose,
 }: SharedAlbumLinkModalProps) {
   const [url, setUrl] = useState(currentUrl ?? '');
-  const [isChanging, setIsChanging] = useState(currentUrl === null || startChanging);
+  const [isChanging, setIsChanging] = useState(
+    currentUrl === null || startChanging,
+  );
   const isViewing = currentUrl !== null && !isChanging;
   const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
-  useBackStep(isOpen && currentUrl !== null && isChanging, () => setIsChanging(false));
+  // Opened straight into the edit view by Change, the edit view is the whole dialog: Back and Cancel close it.
+  const canStepBack = currentUrl !== null && !startChanging;
+  useBackStep(isOpen && canStepBack && isChanging, () => setIsChanging(false));
 
   if (isViewing) {
     return (
-      <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Shared album'>
+      <Modal
+        id={dialogId}
+        isOpen={isOpen}
+        onClose={onDialogClose}
+        title='Shared album'
+      >
         <p className='text-muted-foreground text-sm'>
           Everyone&apos;s trip photos in one place. Add yours from the album.
         </p>
         <div className='mt-4 space-y-2'>
-          <Button href={currentUrl} target='_blank' rel='noreferrer' size='lg' className='w-full'>
+          <Button
+            href={currentUrl}
+            target='_blank'
+            rel='noreferrer'
+            size='lg'
+            className='w-full'
+          >
             Open album <ExternalLink className='h-3.5 w-3.5' />
           </Button>
           <div className='flex items-center justify-between gap-2'>
             {canChange ? (
-              <Button type='button' variant='secondary' onClick={() => setIsChanging(true)}>
+              <Button
+                type='button'
+                variant='secondary'
+                onClick={() => setIsChanging(true)}
+              >
                 Change link
               </Button>
             ) : (
@@ -106,11 +130,15 @@ function SharedAlbumLinkModal({
             type='button'
             variant='secondary'
             disabled={isSaving}
-            onClick={currentUrl ? () => setIsChanging(false) : onClose}
+            onClick={canStepBack ? () => setIsChanging(false) : onDialogClose}
           >
             Cancel
           </Button>
-          <Button type='button' loading={isSaving} onClick={() => onSubmit(url)}>
+          <Button
+            type='button'
+            loading={isSaving}
+            onClick={() => onSubmit(url)}
+          >
             {isSaving ? 'Saving…' : 'Save link'}
           </Button>
         </div>

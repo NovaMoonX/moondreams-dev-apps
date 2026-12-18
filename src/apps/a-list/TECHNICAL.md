@@ -816,7 +816,7 @@ No cached document is ever written back whole. A transaction is used only where 
 
 ---
 
-**Back:** Every modal, drawer and prompt registers a history layer (`useSheetHistory`), so Back closes the top one alone; a sheet that swaps its body steps back first, and a close that opens something else waits for the old layer (`afterBackLayersClose`). `check:back-layers` fails CI on a repeat; see design-ux.md, "Back closes the top layer". Closing the viewing overlay clears both the viewing and the view from the address with replace, so Back never reopens it.
+**Back:** Every modal, drawer and prompt registers a history layer (`useSheetHistory`), so Back closes the top one alone; a sheet that swaps its body steps back first, and a close that opens something else waits for the old layer (`afterBackLayersClose`). `check:back-layers` fails CI on a repeat; see design-ux.md, "Back closes the top layer". A shared link's showing is taken off the address before its drawer opens, so Back closes the drawer and the next Back leaves A-List (a reload after the link no longer reopens the showing).
 
 ## Security & Privacy Requirements
 

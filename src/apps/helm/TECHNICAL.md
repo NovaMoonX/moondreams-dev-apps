@@ -1800,7 +1800,7 @@ Calendar is one connector on the platform (section 19, connector `google:calenda
 | Guardrail on something another device just made | Not shown on this device; the daily check may raise it later | section 29 |
 | Two devices answering the same offer | The pattern's transaction re-reads its state; the second answer finds it already answered and changes nothing | section 29 |
 
-**Back:** Every modal, drawer and prompt registers a history layer (`useSheetHistory`), so Back closes the top one alone; a sheet that swaps its body steps back first, and a close that opens something else waits for the old layer (`afterBackLayersClose`). `check:back-layers` fails CI on a repeat; see design-ux.md, "Back closes the top layer". The question flows (habits, goals, projects) step back one question per press.
+**Back:** Every modal, drawer and prompt registers a history layer (`useSheetHistory`), so Back closes the top one alone; a sheet that swaps its body steps back first, and a close that opens a record's address waits for the old layer (`afterBackLayersClose`). `check:back-layers` fails CI on a repeat; see design-ux.md, "Back closes the top layer". The question flows (habits, goals, projects) step back one question per press while they are filled in (shared `QuestionFlow`). An edit step on a person, a way to reach them or a style note asks Keep editing / Discard on Back and Cancel once something was typed. The live talk screen is a page layer: Back ends the conversation, as its close and Escape do.
 
 ## 14. Security and privacy requirements
 

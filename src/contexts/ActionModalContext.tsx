@@ -8,7 +8,7 @@ import type {
   ConfirmOptions,
 } from '@moondreamsdev/dreamer-ui/providers';
 
-import { useSheetHistory } from '@/hooks/useBackHistory';
+import { STEP_TIMEOUT_MS, useSheetHistory } from '@/hooks/useBackHistory';
 
 type ActionModalState =
   | ({ type: 'confirm'; resolve: (value: boolean) => void } & ConfirmOptions)
@@ -34,17 +34,20 @@ export function ActionModalProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const settle = (isConfirmed: boolean) => {
-    if (modal === null) return;
-    if (modal.type === 'confirm') modal.resolve(isConfirmed);
-    else modal.resolve();
-    setModal(null);
+  const answerRef = useRef<boolean | null>(null);
+  const fallbackRef = useRef<number | null>(null);
+
+  const settle = (question: ActionModalState, isConfirmed: boolean) => {
+    if (fallbackRef.current !== null) window.clearTimeout(fallbackRef.current);
+    fallbackRef.current = null;
+    answerRef.current = null;
+    if (question.type === 'confirm') question.resolve(isConfirmed);
+    else question.resolve();
+    setModal((current) => (current === question ? null : current));
   };
 
-  const answerRef = useRef<boolean | null>(null);
   const answer = () => {
-    settle(answerRef.current ?? false);
-    answerRef.current = null;
+    if (modal !== null) settle(modal, answerRef.current ?? false);
   };
 
   const { dialogId, onDialogClose } = useSheetHistory(modal !== null, answer);
@@ -56,12 +59,15 @@ export function ActionModalProvider({ children }: { children: ReactNode }) {
   };
 
   const confirmByBack = () => {
-    if (answerRef.current !== null) return;
+    if (answerRef.current !== null || modal === null) return;
+    const question = modal;
     answerRef.current = true;
     window.history.back();
-    window.setTimeout(() => {
-      if (answerRef.current === true) answer();
-    }, 1000);
+    // A step back that never lands still answers this question, never a later one.
+    fallbackRef.current = window.setTimeout(() => {
+      fallbackRef.current = null;
+      settle(question, true);
+    }, STEP_TIMEOUT_MS);
   };
 
   const value = useMemo<ActionModalContextValue>(

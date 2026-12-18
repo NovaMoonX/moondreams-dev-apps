@@ -311,15 +311,26 @@ function RowBody({
   );
   const [note, setNote] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [isChanged, setIsChanged] = useState(false);
+  const markChanged = () => {
+    setIsChanged(true);
+    onDirtyChange(true);
+  };
   const stopEditing = () => {
     setWord(toKinWord(side?.relation ?? null));
     setStatus(side?.status ?? null);
     setSince(toDateInputValue(side?.since ?? undefined));
     setNote(null);
+    setIsChanged(false);
     onDirtyChange(false);
     setIsEditing(false);
   };
-  useBackStep(isEditing, stopEditing);
+  const leaveEditing = useDiscardGuard({
+    isDirty: isChanged,
+    isBusy,
+    onClose: stopEditing,
+  });
+  useBackStep(isEditing, leaveEditing);
 
   if (!connection || !side || !other)
     return (
@@ -456,15 +467,15 @@ function RowBody({
           since={since}
           onWordChange={(next) => {
             setWord(next);
-            onDirtyChange(true);
+            markChanged();
           }}
           onStatusChange={(next) => {
             setStatus(next);
-            onDirtyChange(true);
+            markChanged();
           }}
           onSinceChange={(next) => {
             setSince(next);
-            onDirtyChange(true);
+            markChanged();
           }}
         />
         <ModalFooterActions
@@ -474,7 +485,7 @@ function RowBody({
               type='button'
               variant='tertiary'
               disabled={isBusy}
-              onClick={stopEditing}
+              onClick={leaveEditing}
             >
               {HELM_COPY.editCancel}
             </Button>

@@ -97,7 +97,6 @@ function ActionAnimationModal({ boxes }: ActionAnimationModalProps) {
     ? getRaffleItem(items, presentedAction, now)
     : null;
 
-
   const raffleUser = useUserInfo(raffleItem?.authorId);
 
   const raffleReveal = useRaffleReveal({
@@ -107,10 +106,10 @@ function ActionAnimationModal({ boxes }: ActionAnimationModalProps) {
     now,
   });
 
-  // Back is swallowed while the reveal shows: it has no close, so the page under it never changes.
+  // Only a finished reveal is a layer, and Back dismisses it; one still running has no close, so Back is never held.
   const { dialogId } = useSheetHistory(
-    Boolean(presentedAction && targetBox),
-    () => undefined,
+    Boolean(targetBox) && presentedAction?.status === 'completed',
+    dismissPresentedAction,
   );
 
   if (!presentedAction || !targetBox) {
@@ -164,8 +163,10 @@ function ActionAnimationModal({ boxes }: ActionAnimationModalProps) {
           </div>
 
           {isRaffle ? (
-            <div className='border-border bg-muted/40 flex flex-col min-h-44 items-center justify-center rounded-3xl border p-6'>
-              <span className='text-muted-foreground'>{raffleUser?.displayName ?? 'Unknown user'}</span>
+            <div className='border-border bg-muted/40 flex min-h-44 flex-col items-center justify-center rounded-3xl border p-6'>
+              <span className='text-muted-foreground'>
+                {raffleUser?.displayName ?? 'Unknown user'}
+              </span>
               <p
                 className={join(
                   'text-foreground max-w-sm text-2xl leading-8 font-medium wrap-break-word transition-opacity',

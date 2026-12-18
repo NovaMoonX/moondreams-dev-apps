@@ -14,7 +14,10 @@ interface BackLayer {
   goBack: () => void;
 }
 
-const STEP_TIMEOUT_MS = 1000;
+export const STEP_TIMEOUT_MS = 1000;
+// A dialog's exit animation (Dreamer UI's modal fades for 150ms, a drawer slides for 300ms).
+const EXIT_MS = 200;
+const UNMOUNT_MS = 350;
 
 const layers: BackLayer[] = [];
 const waiting: BackLayer[] = [];
@@ -198,10 +201,11 @@ if (typeof window !== 'undefined') {
 const queueFlush = () => {
   if (isFlushQueued) return;
   isFlushQueued = true;
+  // Stepping off the dead entry re-renders the route, which would freeze the closing dialog's fade.
   window.setTimeout(() => {
     isFlushQueued = false;
     leaveDeadEntry(true);
-  }, 0);
+  }, EXIT_MS);
 };
 
 const open = (layer: BackLayer) => {
@@ -211,6 +215,13 @@ const open = (layer: BackLayer) => {
     return;
   }
   writeEntry(layer);
+};
+
+// Dreamer UI's dialog unlocks the page as it unmounts, even with another dialog still open under it.
+const keepScrollLocked = () => {
+  if (document.querySelector('[role="dialog"][aria-modal="true"]') === null)
+    return;
+  document.body.style.overflow = 'hidden';
 };
 
 const close = (layer: BackLayer) => {
@@ -227,6 +238,7 @@ const close = (layer: BackLayer) => {
   const stillWaiting = waiting.filter((other) => !removed.includes(other));
   waiting.splice(0, waiting.length, ...stillWaiting);
   queueFlush();
+  if (layer.kind === 'dialog') window.setTimeout(keepScrollLocked, UNMOUNT_MS);
 };
 
 const useHistoryLayer = (

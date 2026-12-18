@@ -12,6 +12,7 @@ import InlineNotice from '@/components/InlineNotice';
 import SectionDivider from '@/components/SectionDivider';
 import { useAuth } from '@/hooks/useAuth';
 import { useBackStep } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useConnections } from '@/lib/connections/useConnections';
 import { useWaitUntilShown } from '@/hooks/useWaitUntilShown';
@@ -103,7 +104,24 @@ function NoteSheet({ target, onClose }: NoteSheetProps) {
   const isAvoid = target?.kind === 'avoid';
   const isMissing = text.trim() === '';
   const isEditStep = isEditing && target?.kind !== 'add';
-  useBackStep(isEditStep, () => setIsEditing(false));
+  const savedText = target?.kind === 'add' ? '' : (target?.text ?? '');
+  const isChanged = isEditing && text.trim() !== savedText.trim();
+  const stopEditing = () => {
+    setText(savedText);
+    setIsTouched(false);
+    setIsEditing(false);
+  };
+  const leaveEditing = useDiscardGuard({
+    isDirty: isChanged,
+    isBusy: isSaving,
+    onClose: stopEditing,
+  });
+  const requestClose = useDiscardGuard({
+    isDirty: isChanged,
+    isBusy: isSaving,
+    onClose,
+  });
+  useBackStep(isEditStep, leaveEditing);
 
   const report = (result: StyleResult, doneTitle: string) => {
     if (result.kind === 'done') {
@@ -193,7 +211,7 @@ function NoteSheet({ target, onClose }: NoteSheetProps) {
   return (
     <DetailSheet
       isOpen={target !== null}
-      onClose={onClose}
+      onClose={requestClose}
       title={
         target?.kind === 'add'
           ? HELM_COPY.styleAddTitle
@@ -207,7 +225,7 @@ function NoteSheet({ target, onClose }: NoteSheetProps) {
               <Button
                 type='button'
                 variant='tertiary'
-                onClick={isEditStep ? () => setIsEditing(false) : onClose}
+                onClick={isEditStep ? leaveEditing : requestClose}
                 disabled={isSaving}
               >
                 {HELM_COPY.editCancel}

@@ -86,7 +86,14 @@ function ContactPointBody({
     onDirtyChange(false);
     setIsEditing(false);
   };
-  useBackStep(isEditing && point !== null, stopEditing);
+  const leaveEditing = useDiscardGuard({
+    isDirty:
+      value !== (point?.value ?? '') ||
+      label !== (point?.label ?? defaultLabelFor(kind)),
+    isBusy,
+    onClose: stopEditing,
+  });
+  useBackStep(isEditing && point !== null, leaveEditing);
 
   const toNote = (
     result: Exclude<Awaited<ReturnType<typeof setWhoContacts>>, 'saved'>,
@@ -322,7 +329,7 @@ function ContactPointBody({
             type='button'
             variant='tertiary'
             disabled={isBusy}
-            onClick={point ? stopEditing : requestClose}
+            onClick={point ? leaveEditing : requestClose}
           >
             {HELM_COPY.editCancel}
           </Button>
