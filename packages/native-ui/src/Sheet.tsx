@@ -8,7 +8,7 @@ import {
   BottomSheetView,
 } from '@gorhom/bottom-sheet';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 
@@ -42,7 +42,9 @@ export function useIsInSheet(): boolean {
 
 /**
  * A bottom sheet that sizes to its content, lifts above the keyboard while one of its fields is focused, and
- * settles back with no gap when the keyboard closes. Drag it down or tap outside to close.
+ * settles back with no gap when the keyboard closes. Drag it down, tap outside or press Android's back to close.
+ * The sheet lifts itself on both platforms (the library's default); on Android the window never resizes for the
+ * keyboard, since the app draws edge to edge and keyboard-controller tracks the keyboard instead.
  */
 export function Sheet({ isOpen, onClose, title, description, children, footer, scroll = false, className }: SheetProps) {
   const ref = useRef<BottomSheetModal>(null);
@@ -55,6 +57,16 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   useEffect(() => {
     if (isOpen) ref.current?.present();
     else ref.current?.dismiss();
+  }, [isOpen]);
+
+  // Android's back button closes the sheet, not the screen under it (the sheet library leaves it to the app).
+  useEffect(() => {
+    if (!isOpen) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      ref.current?.dismiss();
+      return true;
+    });
+    return () => subscription.remove();
   }, [isOpen]);
 
   const renderBackdrop = useCallback(
@@ -97,7 +109,6 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
       enablePanDownToClose
       keyboardBehavior='interactive'
       keyboardBlurBehavior='restore'
-      android_keyboardInputMode='adjustResize'
       topInset={insets.top}
       backdropComponent={renderBackdrop}
       footerComponent={footer ? renderFooter : undefined}

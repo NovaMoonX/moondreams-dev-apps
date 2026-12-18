@@ -1,7 +1,10 @@
 import '../../global.css';
 
-import { Fredoka_600SemiBold } from '@expo-google-fonts/fredoka';
-import { Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold } from '@expo-google-fonts/nunito';
+// Each weight from its own path: the packages' index would bundle all 21 font files into every build and update.
+import { Fredoka_600SemiBold } from '@expo-google-fonts/fredoka/600SemiBold';
+import { Nunito_400Regular } from '@expo-google-fonts/nunito/400Regular';
+import { Nunito_600SemiBold } from '@expo-google-fonts/nunito/600SemiBold';
+import { Nunito_700Bold } from '@expo-google-fonts/nunito/700Bold';
 import { NativeUIProvider } from '@moondreams/native-ui';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
@@ -19,8 +22,9 @@ export default function RootLayout() {
   const ready = fontsLoaded || fontError !== null;
 
   useEffect(() => {
+    if (fontError) console.error('Waybi fonts failed to load; showing the system font', fontError);
     if (ready) SplashScreen.hideAsync();
-  }, [ready]);
+  }, [ready, fontError]);
 
   if (!ready) return null;
   return (

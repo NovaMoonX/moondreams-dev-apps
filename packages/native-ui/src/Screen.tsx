@@ -27,7 +27,12 @@ export function Screen({ children, scroll = true, footer, className }: ScreenPro
   // With a footer, the content ends where the footer starts; without one, above the home indicator.
   const endPadding = footer ? footerHeight : insets.bottom;
   const sides = { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right };
-  const content = <View className={cn('flex-1 px-6', className)}>{children}</View>;
+  // The end padding sits on the content: keyboard-controller's KeyboardAvoidingView sets its own paddingBottom.
+  const content = (
+    <View className={cn('flex-1 px-6', className)} style={{ paddingBottom: endPadding }}>
+      {children}
+    </View>
+  );
 
   return (
     <View className='flex-1 bg-background' style={sides}>
@@ -35,12 +40,12 @@ export function Screen({ children, scroll = true, footer, className }: ScreenPro
         <KeyboardAwareScrollView
           bottomOffset={(footer ? footerHeight : 0) + FOOTER_GAP}
           keyboardShouldPersistTaps='handled'
-          contentContainerStyle={[styles.grow, { paddingBottom: endPadding }]}
+          contentContainerStyle={styles.grow}
         >
           {content}
         </KeyboardAwareScrollView>
       ) : (
-        <KeyboardAvoidingView behavior='padding' style={[styles.grow, { paddingBottom: endPadding }]}>
+        <KeyboardAvoidingView behavior='padding' style={styles.grow}>
           {content}
         </KeyboardAvoidingView>
       )}

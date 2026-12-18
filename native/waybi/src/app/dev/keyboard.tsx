@@ -50,7 +50,7 @@ export default function KeyboardCheck() {
     <Screen footer={<ProbeButton testID='screen-save' label='Save' onPress={() => setSheetOpen(true)} />} className='gap-4 pt-6'>
       <Text className='font-title text-foreground text-3xl'>Keyboard check</Text>
       <ProbeButton testID='open-form' label='Open the form sheet' onPress={() => setFormOpen(true)} />
-      {Array.from({ length: 8 }, (_, row) => (
+      {Array.from({ length: 20 }, (_, row) => (
         <Text key={row} className='font-sans text-muted-foreground text-base'>
           Filler so the last field starts below the fold and the screen has to scroll it into view.
         </Text>

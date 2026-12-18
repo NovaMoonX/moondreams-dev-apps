@@ -14,8 +14,9 @@ export type FormSheetProps = {
 };
 
 /**
- * A Sheet for a short form: it scrolls when the fields outgrow the screen, scrolls the focused field into view, and
- * keeps the submit button on the keyboard so it can be pressed without closing it.
+ * A Sheet for a short form: it scrolls when the fields outgrow the screen and keeps the submit button on the
+ * keyboard so it can be pressed without closing it. Keep it to a few fields: a field low in a form taller than the
+ * space above the keyboard is reached by scrolling, not brought into view on its own; a long form is a Screen.
  */
 export function FormSheet({ submit, ...sheet }: FormSheetProps) {
   return <Sheet {...sheet} footer={submit} scroll />;

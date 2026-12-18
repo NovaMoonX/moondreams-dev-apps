@@ -1,5 +1,6 @@
 # The shared components' keyboard check (#1531): types into a field at the bottom of a Screen, of a Sheet and of a
-# FormSheet; each must stay visible while typing, and nothing may be left behind when the keyboard closes.
+# FormSheet. A field the keyboard covered could not be typed into, and a button it covered could not be tapped, so
+# each step taps or types while the keyboard is still open.
 # Run: maestro test .maestro/keyboard.yaml (a dev build, Metro running). CI runs it on Android in #1533.
 appId: dev.moondreams.waybi
 ---
@@ -8,27 +9,27 @@ appId: dev.moondreams.waybi
     visible: Keyboard check
     timeout: 20000
 
-# A Screen: the bottom field scrolls above the keyboard, and the Save button rides on the keys.
+# A Screen: the bottom field is below the fold, scrolls above the keyboard, and Save rides on the keys.
+- scrollUntilVisible:
+    element:
+      id: screen-field
+    direction: DOWN
 - tapOn:
     id: screen-field
 - inputText: Grandma's house
-- assertVisible:
-    id: screen-field
-- assertVisible:
-    id: screen-save
-- hideKeyboard
-- assertVisible:
-    id: screen-save
-
-# A Sheet: its field stays visible above the keyboard.
+- assertVisible: Grandma's house
+# Tapped with the keyboard still open: it only lands if Save sits above the keys. It opens the sheet.
 - tapOn:
     id: screen-save
-- assertVisible: A sheet
+
+# A Sheet: its field stays above the keyboard while typing.
+- extendedWaitUntil:
+    visible: A sheet
+    timeout: 5000
 - tapOn:
     id: sheet-field
 - inputText: Work
-- assertVisible:
-    id: sheet-field
+- assertVisible: Work
 - hideKeyboard
 - swipe:
     direction: DOWN
@@ -36,16 +37,18 @@ appId: dev.moondreams.waybi
       text: A sheet
 - assertNotVisible: A sheet
 
-# A FormSheet: the last field and the submit button both stay above the keyboard.
+# A FormSheet: the last field and the Send button both stay above the keyboard.
+- scrollUntilVisible:
+    element:
+      id: open-form
+    direction: UP
 - tapOn:
     id: open-form
 - tapOn:
     id: form-last
 - inputText: The last one
-- assertVisible:
-    id: form-last
-- assertVisible:
-    id: form-submit
+- assertVisible: The last one
+# Tapped with the keyboard still open: Send must sit above the keys.
 - tapOn:
     id: form-submit
 - assertNotVisible: A form sheet

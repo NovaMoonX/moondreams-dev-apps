@@ -13,15 +13,13 @@ async function main() {
   const eslint = new ESLint({ cwd: __dirname + '/..' });
   const errorsIn = async (code) =>
     (await eslint.lintText(code, { filePath: 'src/app/lint-check.tsx' }))[0].messages.filter((m) => m.severity === 2);
-  const problems = [];
-  for (const [name, code] of Object.entries(MUST_FAIL)) {
-    const errors = await errorsIn(code);
-    if (!errors.some((e) => e.ruleId === 'no-restricted-imports' || e.ruleId === 'no-restricted-syntax')) {
-      problems.push(`not caught: ${name}`);
-    }
-  }
+  const caught = (errors) => errors.some((e) => e.ruleId === 'no-restricted-imports' || e.ruleId === 'no-restricted-syntax');
+  const results = await Promise.all(Object.entries(MUST_FAIL).map(async ([name, code]) => [name, caught(await errorsIn(code))]));
   const passing = await errorsIn(MUST_PASS);
-  if (passing.length > 0) problems.push(`an ordinary Keyboard.dismiss() fails: ${passing.map((e) => e.message).join('; ')}`);
+  const problems = [
+    ...results.filter(([, wasCaught]) => !wasCaught).map(([name]) => `not caught: ${name}`),
+    ...(passing.length > 0 ? [`an ordinary Keyboard.dismiss() fails: ${passing.map((e) => e.message).join('; ')}`] : []),
+  ];
   if (problems.length > 0) {
     console.error(`Mobile lint rules are wrong:\n  ${problems.join('\n  ')}`);
     process.exit(1);
