@@ -13,7 +13,7 @@ cd native/waybi
 npm ci
 ```
 
-A Firebase config file is needed to build: `google-services.json` (Android) and `GoogleService-Info.plist` (iOS) from the Firebase console, saved in this folder, where git ignores them. EAS builds get them from file environment variables instead ([#1529](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1529)).
+A Firebase config file is needed to build: `google-services.json` (Android) and `GoogleService-Info.plist` (iOS) from the Firebase console, saved in this folder, where git ignores them. `npm run firebase:config` copies the newest of each from `~/Downloads` (a browser's `(1)` suffix is fine), checks they're for `dev.moondreams.waybi`, and checks git ignores them. EAS builds get them from file environment variables instead ([#1529](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1529)).
 
 ```bash
 npx expo run:android      # Android emulator or a plugged-in phone

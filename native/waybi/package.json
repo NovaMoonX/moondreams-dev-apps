@@ -9,6 +9,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "prebuild": "expo prebuild --clean",
+    "firebase:config": "bash scripts/addFirebaseConfig.sh",
     "typecheck": "tsc --noEmit",
     "packages:check": "expo install --check",
     "react:check": "node scripts/checkOneReact.js",
