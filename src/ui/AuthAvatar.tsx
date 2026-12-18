@@ -8,7 +8,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import Drawer from '@/components/Drawer';
 import { useAccountSwitch } from '@/hooks/useAccountSwitch';
 import type { RememberedAccount } from '@/lib/auth/rememberedAccounts';
-import { useSheetHistory } from '@/hooks/useBackHistory';
+import { afterBackLayersClose, useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import AccountPanel from '@/ui/AccountPanel';
 import UserAvatar from '@/ui/UserAvatar';
@@ -96,8 +96,10 @@ function AuthAvatar({ className }: AuthAvatarProps) {
   );
   const close = () => setIsOpen(false);
   const goTo = (path: string) => {
-    close();
-    navigate(path);
+    afterBackLayersClose(() => {
+      close();
+      navigate(path);
+    });
   };
 
   const panelProps = {

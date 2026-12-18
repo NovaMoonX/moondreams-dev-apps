@@ -1,9 +1,11 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Star } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
 import AppLogo from '@/components/AppLogo';
+import { afterBackLayersClose, useSheetHistory } from '@/hooks/useBackHistory';
 import type { AppMetadata } from '@lib/types/appCatalog';
 
 interface AppInfoDrawerProps {
@@ -16,8 +18,9 @@ interface AppInfoDrawerProps {
 
 /** What a pressed-and-held tile shows: the app's description, Open, and its star. */
 function AppInfoDrawer({ app, isStarred, onOpen, onToggleStar, onClose }: AppInfoDrawerProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(app !== null, onClose);
   return (
-    <Drawer isOpen={app !== null} onClose={onClose} title={app?.name ?? ''} showCloseButton>
+    <Drawer id={dialogId} isOpen={app !== null} onClose={onDialogClose} title={app?.name ?? ''} showCloseButton>
       {app ? (
         <div className='space-y-5 pb-4'>
           <div className='flex items-start gap-4'>
@@ -25,7 +28,7 @@ function AppInfoDrawer({ app, isStarred, onOpen, onToggleStar, onClose }: AppInf
             <p className='text-foreground/70 min-w-0 flex-1 text-sm'>{app.description}</p>
           </div>
           <div className='flex flex-col gap-2'>
-            <Button type='button' rounded='full' className='w-full' onClick={onOpen}>
+            <Button type='button' rounded='full' className='w-full' onClick={() => afterBackLayersClose(onOpen)}>
               Open {app.name}
             </Button>
             {onToggleStar ? (
