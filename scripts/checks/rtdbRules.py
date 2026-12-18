@@ -43,7 +43,7 @@ def main():
     me_tok, other_tok = token(me), token(other)
 
     # Seed as the emulator's admin ("owner" bypasses rules), the way the deploy workflow and functions write.
-    call('PUT', 'appVersion', {'version': '1.0.0'}, 'owner')
+    call('PUT', 'appVersion', '1.0.0', 'owner')  # production stores a plain string (scripts/publishAppVersion.ts)
     call('PUT', f'status/{other}', {'state': 'online', 'lastChanged': NOW}, 'owner')
     call('PUT', 'anythingElse', {'secret': True}, 'owner')
     call('PUT', 'locations/someone', {'lat': 1, 'lng': 2}, 'owner')
@@ -56,7 +56,7 @@ def main():
         ('signed out reads the root', 'GET', '', None, None, 'deny'),
         ('signed out reads /anythingElse', 'GET', 'anythingElse', None, None, 'deny'),
         ('signed out reads /locations', 'GET', 'locations', None, None, 'deny'),
-        ('signed out writes appVersion', 'PUT', 'appVersion', {'version': '9.9.9'}, None, 'deny'),
+        ('signed out writes appVersion', 'PUT', 'appVersion', '9.9.9', None, 'deny'),
         ('signed out writes a status', 'PUT', f'status/{other}', presence, None, 'deny'),
         ('member reads appVersion', 'GET', 'appVersion', None, me_tok, 'allow'),
         ('member reads another member\'s status', 'GET', f'status/{other}', None, me_tok, 'allow'),
