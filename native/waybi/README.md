@@ -1,0 +1,35 @@
+# Waybi
+
+The location sharing app (working name), for iOS and Android. One screen for now: it shows which Firebase project it talks to and reads the site's published version, which anyone may read without signing in. Sign-in, the shared components and the real screens follow in [#1530](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1530) to [#1533](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1533).
+
+- **Ids:** app id `waybi`, iOS bundle id and Android package `dev.moondreams.waybi` (permanent once the store records exist).
+- **Stack:** Expo SDK 58 with development builds (no Expo Go), expo-router (`src/app/`), React Native Firebase, the fingerprint runtime version (`fingerprint.config.js`), and `eas.json` profiles `development`, `preview`, `production` and `pr`.
+- **Shared code:** `@shared/*` is `packages/shared` at the repo root, reached through `metro.config.js`, which also makes every `react` and `react-native` import resolve from this folder (one copy of React).
+
+## Run it
+
+Expo SDK 58 needs Node 22.13 or newer (`.nvmrc` says 22, as CI uses).
+
+```bash
+cd native/waybi
+nvm use        # or any Node 22
+npm ci
+```
+
+A Firebase config file is needed to build: `google-services.json` (Android) and `GoogleService-Info.plist` (iOS) from the Firebase console, saved in this folder, where git ignores them. `npm run firebase:config` copies the newest of each from `~/Downloads` (a browser's `(1)` suffix is fine), checks they're for `dev.moondreams.waybi`, and checks git ignores them. EAS builds get them from file environment variables instead ([#1529](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1529)).
+
+```bash
+npx expo run:android      # Android emulator or a plugged-in phone
+npx expo run:ios          # iOS simulator, on a Mac
+```
+
+Against the local emulators: start them from the repo root, then `npm run start:emulators` here.
+
+## Checks
+
+```bash
+npm run typecheck
+npm run react:check       # one copy of React in this install
+```
+
+On a PR, `Mobile checks` (`.github/workflows/mobile-checks.yml`) runs both and bundles the Android JavaScript.
