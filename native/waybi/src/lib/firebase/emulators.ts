@@ -1,9 +1,11 @@
 import { getApp } from '@react-native-firebase/app';
+import { connectAuthEmulator, getAuth } from '@react-native-firebase/auth';
 import { connectDatabaseEmulator, getDatabase } from '@react-native-firebase/database';
+import { connectFirestoreEmulator, getFirestore } from '@react-native-firebase/firestore';
 import { Platform } from 'react-native';
 
 /** The repo root's firebase.json emulator ports, so the app and the site share one local suite. */
-export const EMULATOR_PORTS = { database: 9000 } as const;
+export const EMULATOR_PORTS = { auth: 9099, database: 9000, firestore: 8080 } as const;
 
 /**
  * Dev only: talk to the local emulators (`npm run emulators` at the repo root) instead of the moondreams-dev-apps
@@ -18,6 +20,8 @@ export const FIREBASE_EMULATOR_HOST =
 
 if (USE_FIREBASE_EMULATORS) {
   getApp();
+  connectAuthEmulator(getAuth(), `http://${FIREBASE_EMULATOR_HOST}:${EMULATOR_PORTS.auth}`);
   connectDatabaseEmulator(getDatabase(), FIREBASE_EMULATOR_HOST, EMULATOR_PORTS.database);
+  connectFirestoreEmulator(getFirestore(), FIREBASE_EMULATOR_HOST, EMULATOR_PORTS.firestore);
   console.log(`[firebase] Using local emulators at ${FIREBASE_EMULATOR_HOST}`, EMULATOR_PORTS);
 }
