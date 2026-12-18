@@ -77,10 +77,10 @@ ui_re='^(src/.*\.(tsx|css)|src/apps/[^/]+/constants\.ts|src/.*copy.*\.ts|index\.
 risky_re='^(firestore\.rules|storage\.rules|database\.rules\.json|firestore\.indexes\.json|functions/|cloudflare-worker\.js|src/(components|ui|hooks)/|src/index\.css)'
 rules_re='^(firestore\.rules|storage\.rules|database\.rules\.json|firestore\.indexes\.json)'
 
-# Which lane the PR is in: mobile (native/** and the mobile workflows), web (everything else, packages/native-ui
-# included), or both. A mobile-only PR carries no site version label and is shown on devices, not in a browser.
+# Which lane the PR is in: mobile (native/**, packages/native-ui/** and the mobile workflows), web (everything else),
+# or both. A mobile-only PR carries no site version label and is shown on devices, not in a browser.
 # The same test as pr-version-label.yml and the merge deploy, on both names of a moved file, so the two never disagree.
-mobile_re='^(native/|\.github/workflows/mobile-[^/]*\.yml$)'
+mobile_re='^(native/|packages/native-ui/|\.github/workflows/mobile-[^/]*\.yml$)'
 lane_files=$(git diff --name-only --no-renames "$base" HEAD)
 mobile_ui_re='^(native/[^/]+/src/.*\.tsx|packages/native-ui/.*\.tsx)$'
 has_mobile=false; has_web=false
