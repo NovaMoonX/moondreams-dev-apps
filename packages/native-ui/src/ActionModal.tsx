@@ -20,26 +20,49 @@ export function useActionModal(): ActionModalContextValue {
   return value;
 }
 
-/** Holds the one open question and draws it as a sheet. Part of NativeUIProvider. */
+/**
+ * Holds the open question and draws it as a sheet. Part of NativeUIProvider. A question asked while another is
+ * still on screen waits until that one has slid away, and the sheet keeps its words until it has closed, so it
+ * never shrinks to an empty handle on its way down.
+ */
 export function ActionModalProvider({ children }: { children: ReactNode }) {
-  const [ask, setAsk] = useState<Ask | null>(null);
+  const [shown, setShown] = useState<Ask | null>(null);
+  const [isOpen, setIsOpen] = useState(false);
   const answer = useRef<((confirmed: boolean) => void) | null>(null);
+  const waiting = useRef<{ ask: Ask; resolve: (confirmed: boolean) => void }[]>([]);
+  const onScreen = useRef(false);
 
-  const close = useCallback((confirmed: boolean) => {
-    answer.current?.(confirmed);
-    answer.current = null;
-    setAsk(null);
+  const showNext = useCallback(() => {
+    const next = waiting.current.shift();
+    if (!next) return;
+    onScreen.current = true;
+    answer.current = next.resolve;
+    setShown(next.ask);
+    setIsOpen(true);
   }, []);
 
+  // A button press answers at once and starts the sheet down; the sheet's dismissal (by a button, a drag, a tap
+  // outside or back) answers Cancel if nothing has answered yet, then shows the next question.
+  const answerWith = useCallback((confirmed: boolean) => {
+    answer.current?.(confirmed);
+    answer.current = null;
+    setIsOpen(false);
+  }, []);
+  const onDismissed = useCallback(() => {
+    answer.current?.(false);
+    answer.current = null;
+    onScreen.current = false;
+    setIsOpen(false);
+    showNext();
+  }, [showNext]);
+
   const open = useCallback(
-    (next: Ask) =>
+    (ask: Ask) =>
       new Promise<boolean>((resolve) => {
-        // A new question while one is open answers the old one with Cancel.
-        answer.current?.(false);
-        answer.current = resolve;
-        setAsk(next);
+        waiting.current.push({ ask, resolve });
+        if (!onScreen.current) showNext();
       }),
-    [],
+    [showNext],
   );
 
   const value = useMemo<ActionModalContextValue>(
@@ -52,11 +75,11 @@ export function ActionModalProvider({ children }: { children: ReactNode }) {
     [open],
   );
 
-  const options = ask?.options;
+  const options = shown?.options;
   return (
     <ActionModalContext.Provider value={value}>
       {children}
-      <Sheet isOpen={ask !== null} onClose={() => close(false)} title={options?.title}>
+      <Sheet isOpen={isOpen} onClose={onDismissed} title={options?.title}>
         {options ? (
           <View className='gap-5'>
             {typeof options.message === 'string' ? (
@@ -64,13 +87,14 @@ export function ActionModalProvider({ children }: { children: ReactNode }) {
             ) : (
               options.message
             )}
-            <View className='gap-2'>
-              <Button size='full' variant={options.destructive ? 'destructive' : 'primary'} onPress={() => close(true)}>
-                {options.confirmText ?? (ask?.kind === 'alert' ? 'OK' : 'Confirm')}
+            <View className='gap-1'>
+              <Button size='full' variant={options.destructive ? 'destructive' : 'primary'} onPress={() => answerWith(true)}>
+                {options.confirmText ?? (shown?.kind === 'alert' ? 'OK' : 'Confirm')}
               </Button>
-              {ask?.kind === 'confirm' ? (
-                <Button size='full' variant='tertiary' onPress={() => close(false)}>
-                  {ask.options.cancelText ?? 'Cancel'}
+              {shown?.kind === 'confirm' ? (
+                // The canvas's "Not now": a quiet 48pt button in the ink colour.
+                <Button size='md' variant='tertiary' className='w-full' onPress={() => answerWith(false)}>
+                  {shown.options.cancelText ?? 'Cancel'}
                 </Button>
               ) : null}
             </View>

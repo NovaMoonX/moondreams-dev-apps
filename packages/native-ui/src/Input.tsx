@@ -31,6 +31,7 @@ export function Input({ type = 'text', ...props }: InputProps) {
             accessibilityRole='button'
             accessibilityLabel={revealed ? 'Hide password' : 'Show password'}
             onPress={() => setRevealed((shown) => !shown)}
+            hitSlop={{ top: 2, bottom: 2 }}
             className='-ml-16 min-h-11 w-16 items-center justify-center'
           >
             <Text className='font-sans-semibold text-primary text-sm'>{revealed ? 'Hide' : 'Show'}</Text>

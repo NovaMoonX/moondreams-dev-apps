@@ -24,9 +24,14 @@ export function Label({ children, required, description, suffix, nativeID, class
   return (
     <View className={cn('gap-0.5', className)}>
       <View className='flex-row items-center justify-between gap-2'>
-        <Text nativeID={nativeID} className='font-sans-semibold text-foreground shrink text-base'>
+        <Text
+          nativeID={nativeID}
+          // A nested Text's label is not read, so the whole label says "required" rather than "star".
+          accessibilityLabel={required && typeof children === 'string' ? `${children}, required` : undefined}
+          className='font-sans-semibold text-foreground shrink text-base'
+        >
           {children}
-          {required ? <Text accessibilityLabel='required' className='text-destructive'> *</Text> : null}
+          {required ? <Text className='text-destructive'> *</Text> : null}
         </Text>
         {suffix}
       </View>

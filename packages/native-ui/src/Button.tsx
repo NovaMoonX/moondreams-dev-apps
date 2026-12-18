@@ -67,7 +67,16 @@ export function Button({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: inactive, busy: loading }}
       disabled={inactive}
-      onPress={type === 'submit' && form ? () => form.submit() : onPress}
+      // 44pt boxes reach Android's 48dp target through the slop; the bigger sizes are already past it.
+      hitSlop={{ top: 2, bottom: 2 }}
+      onPress={
+        type === 'submit' && form
+          ? (event) => {
+              onPress?.(event);
+              form.submit();
+            }
+          : onPress
+      }
       className={cn(
         'flex-row items-center justify-center gap-2 active:opacity-80',
         look.box,

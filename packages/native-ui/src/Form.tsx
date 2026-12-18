@@ -1,7 +1,8 @@
-import { type ReactNode, useState } from 'react';
-import { View } from 'react-native';
+import { type ReactNode, useRef, useState } from 'react';
+import { AccessibilityInfo, View } from 'react-native';
 
 import { Button } from './Button';
+import type { TextInputHandle } from './Field';
 import { cn } from './cn';
 import { FormContext } from './formContext';
 import { Input, type InputType } from './Input';
@@ -73,18 +74,29 @@ export function Form<T extends FormData = FormData>({ form, initialData, onDataC
   // A field shows its problem once the person has tried to send, or has left it.
   const [checked, setChecked] = useState<Record<string, boolean>>({});
 
+  const inputs = useRef<(TextInputHandle | null)[]>([]);
+
   const change = (name: string, value: unknown) => {
-    const next = { ...data, [name]: value } as T;
-    setData(next);
-    onDataChange?.(next);
+    setData((was) => {
+      const next = { ...was, [name]: value } as T;
+      onDataChange?.(next);
+      return next;
+    });
   };
   const submit = () => {
     setChecked(Object.fromEntries(form.map((field) => [field.name, true])));
-    if (form.some((field) => errorFor(field, data[field.name]) !== undefined)) return;
+    const problem = form.map((field) => [field, errorFor(field, data[field.name])] as const).find(([, error]) => error);
+    if (problem) {
+      // The screen reader hears what stopped the send; the field's own label carries it when focus moves there.
+      AccessibilityInfo.announceForAccessibility(`${problem[0].label}: ${problem[1]}`);
+      return;
+    }
     onSubmit?.(data);
   };
+  // Next on a field's keyboard moves to the next text field, keeping the keyboard up; Done on the last sends.
+  const textIndexes = form.flatMap((field, index) => (field.__type === 'custom' ? [] : [index]));
+  const nextAfter = (index: number) => textIndexes.find((other) => other > index);
   const errorShown = (field: FormField) => (checked[field.name] ? errorFor(field, data[field.name]) : undefined);
-  const last = form.length - 1;
 
   return (
     <FormContext.Provider value={{ submit }}>
@@ -112,8 +124,12 @@ export function Form<T extends FormData = FormData>({ form, initialData, onDataC
               </View>
             );
           }
+          const next = nextAfter(index);
           const text = {
             ...shared,
+            ref: (input: TextInputHandle | null) => {
+              inputs.current[index] = input;
+            },
             value: typeof data[field.name] === 'string' ? (data[field.name] as string) : '',
             onChangeText: (value: string) => change(field.name, value),
             placeholder: field.placeholder,
@@ -125,8 +141,9 @@ export function Form<T extends FormData = FormData>({ form, initialData, onDataC
               key={field.name}
               {...text}
               type={field.type}
-              returnKeyType={index === last ? 'done' : 'next'}
-              onSubmitEditing={index === last ? submit : undefined}
+              returnKeyType={next === undefined ? 'done' : 'next'}
+              submitBehavior={next === undefined ? 'blurAndSubmit' : 'submit'}
+              onSubmitEditing={next === undefined ? submit : () => inputs.current[next]?.focus()}
             />
           );
         })}

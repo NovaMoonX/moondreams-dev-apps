@@ -50,7 +50,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const toast = { ...options, id };
       setToasts((shown) => [...shown.filter((other) => other.id !== id), toast].slice(-MAX_TOASTS));
       clearTimeout(timers.current.get(id));
-      timers.current.set(id, setTimeout(() => removeToast(id), options.duration ?? DEFAULT_DURATION));
+      // As on the site, a duration of 0 keeps the toast until it is tapped or removed.
+      const duration = options.duration ?? DEFAULT_DURATION;
+      if (duration > 0) timers.current.set(id, setTimeout(() => removeToast(id), duration));
       // Android reads a live region by itself; iOS needs the words handed to VoiceOver.
       if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility([options.title, options.description].filter(Boolean).join('. '));
       return id;
@@ -75,15 +77,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 function ToastStack({ toasts, onDismiss }: { toasts: ToastData[]; onDismiss: (id: string) => void }) {
   const { top } = useSafeAreaInsets();
   return (
-    <View pointerEvents='box-none' style={[styles.stack, { top: top + 8 }]}>
+    // The live region is on the stack, which is always there, so Android reads each toast as it arrives.
+    <View pointerEvents='box-none' accessibilityLiveRegion='polite' style={[styles.stack, { top: top + 8 }]}>
       {toasts.map((toast) => {
         const look = LOOK[toast.type ?? 'info'];
         return (
           <Animated.View key={toast.id} entering={FadeInUp} exiting={FadeOutUp}>
             <Pressable
               accessibilityRole='alert'
-              accessibilityLiveRegion='polite'
               accessibilityHint='Tap to close'
+              // The toast is one element to a screen reader, so its button is offered as an action on it.
+              accessibilityActions={[
+                { name: 'activate', label: 'Close' },
+                ...(toast.action ? [{ name: 'toastAction', label: toast.action.label }] : []),
+              ]}
+              onAccessibilityAction={(event) => {
+                if (event.nativeEvent.actionName === 'toastAction') toast.action?.onClick();
+                onDismiss(toast.id);
+              }}
               onPress={() => onDismiss(toast.id)}
               className={cn('min-h-12 flex-row items-center gap-3 rounded-2xl px-4 py-3', look.box)}
             >
@@ -98,6 +109,7 @@ function ToastStack({ toasts, onDismiss }: { toasts: ToastData[]; onDismiss: (id
                     toast.action?.onClick();
                     onDismiss(toast.id);
                   }}
+                  hitSlop={{ top: 2, bottom: 2 }}
                   className='min-h-11 justify-center px-2'
                 >
                   <Text className={cn('font-sans-bold text-base underline', look.text)}>{toast.action.label}</Text>

@@ -34,10 +34,11 @@ The hard parts come from established libraries, listed as **peer dependencies** 
 
 - `Sheet` stands in for Dreamer UI's `Modal` (`isOpen`, `onClose`, `title` keep their names): on a phone a panel slides up from the bottom.
 - `Screen` and `StickyFooter` have no site counterpart; on the site the browser owns the keyboard and the safe areas.
-- `Button` takes `onPress`, React Native's name for `onClick`, and has no `href`: a link is `router.push` in `onPress`. Its default shape is the pill every mobile app uses.
-- `Form` stacks its fields (no `columns` on a phone) and has `input`, `textarea` and `custom` fields so far; select, checkbox and radio arrive with the pickers they need. Its submit button is a label or your own `Button` with `type='submit'`.
-- Toasts add a `success` type; `ToastProvider` and `ActionModalProvider` are inside `NativeUIProvider` rather than set up by the app.
-- `Label` names its text with `nativeID` and the field points at it (`accessibilityLabelledBy`), where the site uses `htmlFor`.
+- `Button` takes `onPress`, React Native's name for `onClick`, and has no `href`: a link is `router.push` in `onPress`. Its default shape is the pill every mobile app uses, and it has no `stripped`, `fitted` or `icon` sizes yet. `tertiary` text and the `outline` border use the ink and line colours (the Waybi canvas), where Dreamer UI uses the primary colour.
+- `Input`'s `base` variant is called `solid` here.
+- `Form` stacks its fields (no `columns` on a phone), its fields take no `variant`, `rounded` or `autoExpand` yet, Next on a field's keyboard moves to the next one, and it has `input`, `textarea` and `custom` fields so far; select, checkbox and radio arrive with the pickers they need. Its submit button is a label or your own `Button` with `type='submit'`.
+- Toasts add a `success` type and have no `onRemove` yet; `duration: 0` keeps one until it is tapped, as on the site; `ToastProvider` and `ActionModalProvider` are inside `NativeUIProvider` rather than set up by the app.
+- A field carries its label, "required" and its error in its own accessibility label, read on both platforms, where the site links them with `htmlFor` and `aria-describedby`.
 - No `@rn-primitives` package is used yet: none of these pieces has a native primitive there (its Label pulls in Radix for the web), so they are built on React Native's own accessibility props.
 
 ## Checking it

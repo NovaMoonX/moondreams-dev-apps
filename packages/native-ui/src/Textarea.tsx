@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Text } from 'react-native';
 
 import { FieldShell, type FieldProps } from './Field';
@@ -14,12 +15,18 @@ export type TextareaProps = FieldProps & {
 const LINE = 24;
 
 /** Several lines of text, as Dreamer UI's Textarea. */
-export function Textarea({ rows = 3, autoExpand = true, characterLimit, value, ...props }: TextareaProps) {
-  const used = value?.length ?? 0;
+export function Textarea({ rows = 3, autoExpand = true, characterLimit, value, onChangeText, ...props }: TextareaProps) {
+  // Counted from the value when it is controlled, and from what was typed when it isn't.
+  const [typed, setTyped] = useState(props.defaultValue?.length ?? 0);
+  const used = value !== undefined ? value.length : typed;
   return (
     <FieldShell
       {...props}
       value={value}
+      onChangeText={(text) => {
+        setTyped(text.length);
+        onChangeText?.(text);
+      }}
       multiline
       textAlignVertical='top'
       maxLength={characterLimit}

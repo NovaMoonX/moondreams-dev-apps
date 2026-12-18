@@ -1,7 +1,7 @@
 export { type ActionModalContextValue, type AlertOptions, type ConfirmOptions, useActionModal } from './ActionModal';
 export { Button, type ButtonProps, type ButtonRounded, type ButtonSize, type ButtonVariant } from './Button';
 export { cn } from './cn';
-export type { FieldProps, FieldRounded, FieldVariant } from './Field';
+export type { FieldProps, FieldRounded, FieldVariant, TextInputHandle } from './Field';
 export {
   Form,
   type FormCustomField,
