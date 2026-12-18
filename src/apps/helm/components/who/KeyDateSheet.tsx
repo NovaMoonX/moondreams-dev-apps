@@ -9,6 +9,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup, type PillOption } from '@/components/PillGroup';
 import SuggestionChips from '@/components/SuggestionChips';
 import { useAuth } from '@/hooks/useAuth';
+import { useBackStep } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useAppSelector } from '@/store';
@@ -603,6 +604,7 @@ function KeyDateSheet({
     moments.find((entry) => entry.id === openId) ??
     null;
   const [isEditing, setIsEditing] = useState(startsEditing);
+  const [hasOpenedEdit, setHasOpenedEdit] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
   const [source, setSource] = useState<ReadState | null>(null);
@@ -660,6 +662,7 @@ function KeyDateSheet({
       setIsDirty(false);
     },
   });
+  useBackStep(isEditing && hasOpenedEdit, requestBack);
 
   const remove = async () => {
     if (!user || !date || isRemoving) return;
@@ -785,7 +788,10 @@ function KeyDateSheet({
               type='button'
               variant='secondary'
               disabled={isRemoving}
-              onClick={() => setIsEditing(true)}
+              onClick={() => {
+                setIsEditing(true);
+                setHasOpenedEdit(true);
+              }}
             >
               {HELM_COPY.keyDateSheetEdit}
             </Button>

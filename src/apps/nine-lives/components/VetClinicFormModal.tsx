@@ -2,6 +2,8 @@ import { Button, Form, FormFactories, Modal } from '@moondreamsdev/dreamer-ui/co
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { useMemo, useState } from 'react';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
+
 import type { VetClinic } from '@apps/nine-lives/types';
 
 import DeleteIconButton from './DeleteIconButton';
@@ -36,6 +38,10 @@ function VetClinicFormModal({
   onDelete,
   onClose,
 }: VetClinicFormModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(
+    isOpen && onClose !== undefined,
+    onClose ?? (() => undefined),
+  );
   const { confirm } = useActionModal();
   const formId = initialClinic?.id ?? 'new-vet-clinic';
   const isEditing = Boolean(initialClinic?.id);
@@ -139,7 +145,7 @@ function VetClinicFormModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose ?? (() => undefined)} title='Clinic'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Clinic'>
       <Form
         key={formId}
         id={formId}

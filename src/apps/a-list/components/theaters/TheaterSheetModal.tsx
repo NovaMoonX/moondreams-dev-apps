@@ -5,6 +5,7 @@ import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAuth } from '@/hooks/useAuth';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import TheaterFinder from '@apps/a-list/components/theaters/TheaterFinder';
@@ -45,6 +46,9 @@ function TheaterSheetModal({
   const theatres = useAppSelector(selectTheatres);
   const showingCounts = useAppSelector(selectShowingCountByTheatreId);
   const [isSaving, setIsSaving] = useState(false);
+  const { dialogId, onDialogClose } = useSheetHistory(user !== null, () => {
+    if (!isSaving) onClose();
+  });
 
   if (!user) {
     return null;
@@ -124,13 +128,7 @@ function TheaterSheetModal({
   };
 
   return (
-    <Modal
-      isOpen
-      onClose={() => {
-        if (!isSaving) onClose();
-      }}
-      title='Theater'
-    >
+    <Modal id={dialogId} isOpen onClose={onDialogClose} title='Theater'>
       <div className='space-y-4'>
         {linking ? (
           <div className='space-y-3'>

@@ -3,6 +3,7 @@ import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { useMemo, useState } from 'react';
 import { shallowEqual } from 'react-redux';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useAppSelector } from '@/store';
 import { createDateInputField, fromDateInputValue, toDateInputValue } from '@/utils';
 
@@ -93,6 +94,10 @@ function ExpenseFormModal({
   onClose,
 }: ExpenseFormModalProps) {
   const { confirm } = useActionModal();
+  const { dialogId, onDialogClose } = useSheetHistory(
+    isOpen && onClose !== undefined,
+    onClose ?? (() => undefined),
+  );
   const visits = useAppSelector(selectVisitsByHousehold(householdId), shallowEqual);
   const formId = initialExpense?.id ?? 'new-nine-lives-expense';
   const isEditing = Boolean(initialExpense?.id);
@@ -436,8 +441,9 @@ function ExpenseFormModal({
 
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onClose ?? (() => undefined)}
+      onClose={onDialogClose}
       title={initialExpense?.visitId && !initialExpense.id ? 'Log an expense for this visit' : 'Expense'}
     >
       <Form

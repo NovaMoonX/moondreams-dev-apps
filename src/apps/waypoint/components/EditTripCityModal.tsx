@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import CitySelect from '@/components/forms/CitySelect';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import type { City } from '@/lib/cities/types';
@@ -20,6 +21,7 @@ interface EditTripCityModalProps {
 const toCity = (city: TripCity | null): City | null => city && { ...city, timezone: null };
 
 function EditTripCityModal({ isOpen, trip, isSubmitting = false, onSubmit, onClose }: EditTripCityModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const [city, setCity] = useState<City | null>(toCity(trip.city ?? null));
   const [error, setError] = useState<string | null>(null);
   const hasChanged = (city?.name ?? null) !== (trip.city?.name ?? null) || (city?.latitude ?? null) !== (trip.city?.latitude ?? null);
@@ -42,7 +44,7 @@ function EditTripCityModal({ isOpen, trip, isSubmitting = false, onSubmit, onClo
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='City'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='City'>
       <div className='space-y-3'>
         <CitySelect value={city} onChange={setCity} disabled={isSubmitting} />
         <p className='text-muted-foreground text-sm'>

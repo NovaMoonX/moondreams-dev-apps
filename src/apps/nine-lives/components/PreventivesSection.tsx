@@ -5,6 +5,7 @@ import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { shallowEqual } from 'react-redux';
 
 import { useAuth } from '@/hooks/useAuth';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { formatDateTime } from '@/utils/formatUtils';
 
@@ -178,6 +179,10 @@ function PreventivesSection({ householdId, catId, catName, cats }: PreventivesSe
   const historyRecord = historyRecordId
     ? (preventives.find((preventive) => preventive.id === historyRecordId) ?? null)
     : null;
+  const { dialogId: historyDialogId, onDialogClose: closeHistory } = useSheetHistory(
+    Boolean(historyRecord),
+    () => setHistoryRecordId(null),
+  );
 
   const formInitialValues: PreventiveFormInitialValues | undefined = loggingDoseFor
     ? buildInitialValues(loggingDoseFor, 'log-dose')
@@ -226,8 +231,9 @@ function PreventivesSection({ householdId, catId, catName, cats }: PreventivesSe
       )}
 
       <Modal
+        id={historyDialogId}
         isOpen={Boolean(historyRecord)}
-        onClose={() => setHistoryRecordId(null)}
+        onClose={closeHistory}
         title={historyRecord ? `${historyRecord.name} history` : 'History'}
       >
         {historyRecord && (

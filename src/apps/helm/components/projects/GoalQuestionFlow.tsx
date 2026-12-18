@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -10,6 +11,7 @@ import { PillGroup, type PillOption } from '@/components/PillGroup';
 import QuestionFlow from '@/components/QuestionFlow';
 import SkipQuestionButton from '@/components/SkipQuestionButton';
 import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { useAppSelector } from '@/store';
@@ -77,13 +79,15 @@ const STEP_OPTIONS: readonly PillOption<StepChoice>[] = [
 const toFirstEmoji = (text: string) =>
   Array.from(new Intl.Segmenter().segment(text.trim()))[0]?.segment ?? '';
 
-interface GoalFlowFormProps extends Omit<GoalQuestionFlowProps, 'isOpen'> {
+interface GoalFlowFormProps extends Omit<
+  GoalQuestionFlowProps,
+  'isOpen' | 'onClose'
+> {
   requestClose: () => void;
   onDirtyChange: (isDirty: boolean) => void;
 }
 
 function GoalFlowForm({
-  onClose,
   onOpenProject,
   requestClose,
   onDirtyChange,
@@ -262,8 +266,8 @@ function GoalFlowForm({
         title: HELM_COPY.goalFlowDuplicate(existing.name),
         type: 'info',
       });
-      onClose();
-      onOpenProject(existing.id);
+      flushSync(() => onDirtyChange(false));
+      afterBackLayersClose(() => onOpenProject(existing.id));
       return;
     }
     setIsSaving(true);
@@ -323,8 +327,8 @@ function GoalFlowForm({
             ),
         },
       });
-      onClose();
-      onOpenProject(made.id);
+      flushSync(() => onDirtyChange(false));
+      afterBackLayersClose(() => onOpenProject(made.id));
     } catch (error) {
       console.error('Helm goal was not started', error);
       addToast({ title: HELM_COPY.goalCreateFailed, type: 'error' });
@@ -396,7 +400,6 @@ function GoalQuestionFlow({
     >
       {isOpen && (
         <GoalFlowForm
-          onClose={close}
           onOpenProject={onOpenProject}
           requestClose={requestClose}
           onDirtyChange={setIsDirty}
