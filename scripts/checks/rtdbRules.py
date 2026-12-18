@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Realtime Database rules matrix: what signed-out callers, a member and another member may read and write.
+
+Reads are denied at the root (database.rules.json), so every path is private until its own rule opens it.
+Today only `appVersion` (the site's version check, read before sign-in) and `status/$uid` (presence) are open.
+Run by `npm run check:rtdb-rules`, which starts the database emulator with this repo's rules. The emulator accepts
+unsigned tokens, so each caller is a token made here rather than an Auth emulator account.
+"""
+import base64, json, os, sys, time, urllib.request, urllib.error
+
+DB_HOST = os.environ['FIREBASE_DATABASE_EMULATOR_HOST']
+PROJECT = os.environ.get('GCLOUD_PROJECT', 'demo-rules-matrix')
+NS = f'{PROJECT}-default-rtdb'
+NOW = int(time.time() * 1000)
+
+
+def call(method, path, body=None, tok=None):
+    url = f'http://{DB_HOST}/{path}.json?ns={NS}'
+    h = {'Content-Type': 'application/json'}
+    # "owner" is the emulator's admin and goes in the header; a member's ID token goes in `auth=`, as the REST API takes it.
+    if tok == 'owner': h['Authorization'] = 'Bearer owner'
+    elif tok: url += '&auth=' + tok
+    data = None if body is None else json.dumps(body).encode()
+    try:
+        urllib.request.urlopen(urllib.request.Request(url, data=data, headers=h, method=method)).read()
+        return 'allow'
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403): return 'deny'
+        raise
+
+
+def token(uid):
+    """An unsigned ID token for `uid`, which the database emulator accepts as a signed-in caller."""
+    b64 = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip('=')
+    now = int(time.time())
+    claims = {'iss': f'https://securetoken.google.com/{PROJECT}', 'aud': PROJECT, 'sub': uid, 'user_id': uid,
+              'iat': now, 'exp': now + 3600, 'auth_time': now, 'firebase': {'sign_in_provider': 'google.com'}}
+    return f"{b64({'alg': 'none', 'typ': 'JWT'})}.{b64(claims)}."
+
+
+def main():
+    me, other = f'me-{NOW}', f'other-{NOW}'
+    me_tok, other_tok = token(me), token(other)
+
+    # Seed as the emulator's admin ("owner" bypasses rules), the way the deploy workflow and functions write.
+    call('PUT', 'appVersion', {'version': '1.0.0'}, 'owner')
+    call('PUT', f'status/{other}', {'state': 'online', 'lastChanged': NOW}, 'owner')
+    call('PUT', 'anythingElse', {'secret': True}, 'owner')
+    call('PUT', 'locations/someone', {'lat': 1, 'lng': 2}, 'owner')
+
+    presence = {'state': 'online', 'lastChanged': NOW}
+    # (case, method, path, body, token, expected)
+    cases = [
+        ('signed out reads appVersion', 'GET', 'appVersion', None, None, 'allow'),
+        ('signed out reads someone\'s status', 'GET', f'status/{other}', None, None, 'allow'),
+        ('signed out reads the root', 'GET', '', None, None, 'deny'),
+        ('signed out reads /anythingElse', 'GET', 'anythingElse', None, None, 'deny'),
+        ('signed out reads /locations', 'GET', 'locations', None, None, 'deny'),
+        ('signed out writes appVersion', 'PUT', 'appVersion', {'version': '9.9.9'}, None, 'deny'),
+        ('signed out writes a status', 'PUT', f'status/{other}', presence, None, 'deny'),
+        ('member reads appVersion', 'GET', 'appVersion', None, me_tok, 'allow'),
+        ('member reads another member\'s status', 'GET', f'status/{other}', None, me_tok, 'allow'),
+        ('member reads the root', 'GET', '', None, me_tok, 'deny'),
+        ('member reads /anythingElse', 'GET', 'anythingElse', None, me_tok, 'deny'),
+        ('member reads the status list', 'GET', 'status', None, me_tok, 'deny'),
+        ('member writes own status', 'PUT', f'status/{me}', presence, me_tok, 'allow'),
+        ('member clears own status on disconnect', 'DELETE', f'status/{me}', None, me_tok, 'allow'),
+        ('member writes another member\'s status', 'PUT', f'status/{other}', presence, me_tok, 'deny'),
+        ('member writes appVersion', 'PUT', 'appVersion', {'version': '9.9.9'}, me_tok, 'deny'),
+        ('member writes /anythingElse', 'PUT', 'anythingElse', {'x': 1}, me_tok, 'deny'),
+        ('other member writes their own status', 'PUT', f'status/{other}', presence, other_tok, 'allow'),
+    ]
+
+    failures = 0
+    for name, method, path, body, tok, want in cases:
+        got = call(method, path, body, tok)
+        ok = got == want
+        failures += 0 if ok else 1
+        print(f"{'ok  ' if ok else 'FAIL'} {name}: {got} (want {want})")
+    print(f'{len(cases) - failures}/{len(cases)} cases passed')
+    sys.exit(1 if failures else 0)
+
+
+if __name__ == '__main__':
+    main()

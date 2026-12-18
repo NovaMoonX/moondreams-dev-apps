@@ -24,7 +24,7 @@ The rest of the conventions live in `docs/conventions/`, one file per topic, so 
 | What a feature does for the person, copy, defaults, totals | `product.md` |
 | An app's theme, tokens, colours, shapes | `app-look.md` |
 | Firestore reads or writes, listeners, queries, Redux, performance | `state-data.md` |
-| `firestore.rules`, `storage.rules`, indexes | `firestore-rules.md` |
+| `firestore.rules`, `storage.rules`, `database.rules.json`, indexes | `firestore-rules.md` |
 | `functions/` | `cloud-functions.md` |
 | Sharing, exports, copies, public pages, pushes, previews | `security-privacy.md` |
 | Another app's data, sharing between apps, Nomos, a connected Google service, or any change to what an app stores | `connections.md` |
