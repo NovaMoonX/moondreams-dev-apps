@@ -6,6 +6,7 @@ import { useWorthTheWait } from '../context/worthTheWaitContext';
 import { useRaffleReveal } from '../hooks/useRaffleReveal';
 import type { ActiveAction, Box, Item } from '../types';
 import { getFriendlyRevealMethod } from '../utils/boxHelpers';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useUserInfo } from '@/hooks/useUserInfo';
 
 interface ActionAnimationModalProps {
@@ -106,6 +107,12 @@ function ActionAnimationModal({ boxes }: ActionAnimationModalProps) {
     now,
   });
 
+  // Back is swallowed while the reveal shows: it has no close, so the page under it never changes.
+  const { dialogId } = useSheetHistory(
+    Boolean(presentedAction && targetBox),
+    () => undefined,
+  );
+
   if (!presentedAction || !targetBox) {
     return null;
   }
@@ -130,6 +137,7 @@ function ActionAnimationModal({ boxes }: ActionAnimationModalProps) {
 
   return (
     <Modal
+      id={dialogId}
       isOpen
       onClose={() => undefined}
       contentOnly
