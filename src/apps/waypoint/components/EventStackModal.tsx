@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button, Input, Label, Modal } from '@moondreamsdev/dreamer-ui/components';
 
 import { getStackKey, normalizeLabel } from '@apps/waypoint/utils/eventGroups';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import PickOrCreate, { NEW_CHOICE } from '@/components/forms/PickOrCreate';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import type { TimelineEvent } from '@apps/waypoint/types';
@@ -37,6 +38,7 @@ function EventStackModal({
   onUnstackAll,
   onClose,
 }: EventStackModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const currentName = event.stackLabel ?? null;
   const sameTypeStacks = events
     .filter((other) => other.eventType === event.eventType && other.stackLabel && other.id !== event.id)
@@ -62,7 +64,7 @@ function EventStackModal({
   );
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Stack'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Stack'>
       {currentName ? (
         <div className='space-y-4'>
           <p className='text-muted-foreground text-sm'>

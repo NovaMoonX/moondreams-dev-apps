@@ -2,6 +2,7 @@ import { Avatar, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import PhotoPicker from '@/components/forms/PhotoPicker';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useImageUpload } from '@/hooks/useImageUpload';
 import { getInitials } from '@/utils/accountUtils';
 import { getErrorMessage, getStorageErrorMessage } from '@/utils/errorUtils';
@@ -29,6 +30,7 @@ function CatDetailsModal({
   onDelete,
   onClose,
 }: CatDetailsModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const { confirm } = useActionModal();
 
   const handleDelete = async () => {
@@ -48,7 +50,7 @@ function CatDetailsModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose}>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose}>
       {cat && (
         <CatDetailsModalContent
           key={cat.id}

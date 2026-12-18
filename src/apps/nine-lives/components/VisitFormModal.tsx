@@ -24,6 +24,7 @@ import {
 } from '@/utils';
 import { getInitials } from '@/utils/accountUtils';
 
+import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
 import { useAppSelector } from '@/store';
 
 import {
@@ -975,6 +976,18 @@ function VisitOutcomeForm({
     null,
   );
   const [showExpenseStep, setShowExpenseStep] = useState(false);
+  const [isExpenseFromReview, setIsExpenseFromReview] = useState(true);
+  const isExpenseShown = showExpenseStep && pendingOutcome !== null;
+  const isReviewShown = !isExpenseShown && pendingOutcome !== null;
+  const isCatDetailShown =
+    pendingOutcome === null && cats.some((cat) => cat.id === activeCatId);
+
+  useBackStep(isExpenseShown, () => {
+    setShowExpenseStep(false);
+    if (!isExpenseFromReview) setPendingOutcome(null);
+  });
+  useBackStep(isReviewShown, () => setPendingOutcome(null));
+  useBackStep(isCatDetailShown, () => setActiveCatId(null));
 
   const updateCatValue = (catId: string, value: VisitOutcomeCatValue) =>
     setCatValues((current) => ({ ...current, [catId]: value }));
@@ -1002,7 +1015,10 @@ function VisitOutcomeForm({
             current ? removeReviewItem(current, item) : current,
           )
         }
-        onConfirm={() => setShowExpenseStep(true)}
+        onConfirm={() => {
+          setIsExpenseFromReview(true);
+          setShowExpenseStep(true);
+        }}
       />
     );
   }
@@ -1062,6 +1078,7 @@ function VisitOutcomeForm({
           variant='secondary'
           onClick={() => {
             setPendingOutcome({});
+            setIsExpenseFromReview(false);
             setShowExpenseStep(true);
           }}
           disabled={isSubmitting}
@@ -1098,6 +1115,7 @@ function VisitFormModal({
   onClose,
 }: VisitFormModalProps) {
   const { confirm } = useActionModal();
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const isEditing = Boolean(initialVisit?.id);
   const showOutcome = Boolean(isCompleting && initialVisit && onComplete);
   const formId = initialVisit?.id ?? 'new-nine-lives-visit';
@@ -1228,8 +1246,9 @@ function VisitFormModal({
 
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={onDialogClose}
       title={showOutcome ? 'Complete visit' : 'Visit'}
     >
       {showOutcome ? (

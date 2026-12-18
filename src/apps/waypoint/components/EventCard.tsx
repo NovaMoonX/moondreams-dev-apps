@@ -17,6 +17,7 @@ import MapNavigationButton from '@apps/waypoint/components/MapNavigationButton';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
 import NotesField from '@apps/waypoint/components/NotesField';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import FallbackImage from '@/components/FallbackImage';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import ExternalLinkText from '@/components/ExternalLinkText';
@@ -288,6 +289,7 @@ export function EventCard({
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const imageUrl = showCover ? getDisplayImage(event) : null;
   const isTravel = event.eventType === 'TRAVEL';
+  const { dialogId, onDialogClose } = useSheetHistory(isDrawerOpen && isTravel && !isSmallScreen, closeDrawer);
   const transitEmoji =
     event.eventDetails && 'transitType' in event.eventDetails ? TRANSIT_TYPE_EMOJIS[event.eventDetails.transitType] : '🧭';
   const drawerTriggerProps = isSmallScreen
@@ -481,7 +483,7 @@ export function EventCard({
       )}
       </div>}
       {isTravel && !isSmallScreen && (
-        <Modal isOpen={isDrawerOpen} onClose={closeDrawer} title={event.title}>
+        <Modal id={dialogId} isOpen={isDrawerOpen} onClose={onDialogClose} title={event.title}>
           <div className='space-y-3'>
             <EventDetailLines
               trip={trip}

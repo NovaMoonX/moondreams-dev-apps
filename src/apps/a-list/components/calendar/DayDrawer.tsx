@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import Drawer from '@/components/Drawer';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { fromLocalDateAndTimeInputValues } from '@/utils/dateInputUtils';
@@ -33,6 +34,7 @@ interface DayDrawerProps {
 /** One day's movies and the watchlist movies opening that day; picking one swaps the drawer in place, with a way back to the list. */
 function DayDrawer({ dayKey, onClose }: DayDrawerProps) {
   const { openOverlay } = useAListOverlay();
+  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
   const now = useNow();
   const viewings = useAppSelector(selectViewingsByDay)[dayKey] ?? [];
   const openings =
@@ -50,7 +52,7 @@ function DayDrawer({ dayKey, onClose }: DayDrawerProps) {
 
   if (viewingId !== null) {
     return (
-      <Drawer isOpen onClose={onClose} title='Movie'>
+      <Drawer id={dialogId} isOpen onClose={onDialogClose} title='Movie'>
         <ViewingPanel
           viewingId={viewingId}
           onClose={() => setViewingId(null)}
@@ -63,7 +65,12 @@ function DayDrawer({ dayKey, onClose }: DayDrawerProps) {
 
   if (planRow !== null) {
     return (
-      <Drawer isOpen onClose={onClose} title='Plan a movie'>
+      <Drawer
+        id={dialogId}
+        isOpen
+        onClose={onDialogClose}
+        title='Plan a movie'
+      >
         <AddFlow
           overlay={{
             kind: 'add',
@@ -85,7 +92,12 @@ function DayDrawer({ dayKey, onClose }: DayDrawerProps) {
   }
 
   return (
-    <Drawer isOpen onClose={onClose} title={formatDate(dayStart)}>
+    <Drawer
+      id={dialogId}
+      isOpen
+      onClose={onDialogClose}
+      title={formatDate(dayStart)}
+    >
       <div className='space-y-4'>
         {viewings.length === 0 &&
           openings.length === 0 &&

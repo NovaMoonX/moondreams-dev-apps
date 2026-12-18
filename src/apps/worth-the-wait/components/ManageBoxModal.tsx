@@ -5,6 +5,8 @@ import {
   Textarea,
 } from '@moondreamsdev/dreamer-ui/components';
 import { useState } from 'react';
+
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { BOX_DESCRIPTION_MAX_LENGTH } from '../utils/boxHelpers';
 
 export type BoxDraft = {
@@ -32,6 +34,7 @@ function ManageBoxModal({
   onClose,
   onCreate,
 }: ManageBoxModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const [name, setName] = useState(initialValues?.name ?? '');
   const [emoji, setEmoji] = useState(initialValues?.emoji ?? '');
   const [description, setDescription] = useState(
@@ -59,7 +62,12 @@ function ManageBoxModal({
   const descriptionRemaining = BOX_DESCRIPTION_MAX_LENGTH - description.length;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={title}>
+    <Modal
+      id={dialogId}
+      isOpen={isOpen}
+      onClose={onDialogClose}
+      title={title}
+    >
       <div className='space-y-4'>
         <div className='grid grid-cols-[50px_1fr] items-center gap-3'>
           <Input

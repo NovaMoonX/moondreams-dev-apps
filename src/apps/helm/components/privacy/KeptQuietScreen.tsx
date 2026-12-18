@@ -13,6 +13,7 @@ import ActionRow from '@/components/ActionRow';
 import DateInput from '@/components/DateInput';
 import FormSheet from '@/components/FormSheet';
 import Subview from '@/components/Subview';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useAppSelector } from '@/store';
 import { formatDateShortUTC } from '@/utils/formatUtils';
 import SearchSheets from '@apps/helm/components/search/SearchSheets';
@@ -247,12 +248,11 @@ function KeptQuietScreen({ onClose }: { onClose: () => void }) {
   const open = items.find((item) => item.key === openKey) ?? null;
 
   const openRecord = (item: QuietItem) => {
-    setOpenKey(null);
     if (item.kind === 'project') {
-      onClose();
-      void showView('project', item.id);
+      afterBackLayersClose(() => void showView('project', item.id));
       return;
     }
+    setOpenKey(null);
     setShown({ kind: item.kind, id: item.id });
   };
 

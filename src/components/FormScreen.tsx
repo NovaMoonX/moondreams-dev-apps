@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Modal } from '@moondreamsdev/dreamer-ui/components';
 
 import Subview, { SubviewBackButton } from '@/components/Subview';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 
 interface FormScreenProps {
@@ -28,6 +29,11 @@ function FormScreen({
   backLabel,
 }: FormScreenProps) {
   const isPhone = useMediaQuery().isBelow('sm');
+  // The phone's subview keeps its own entry; the modal needs one so Back closes it, not the screen under it.
+  const { dialogId, onDialogClose } = useSheetHistory(
+    isOpen && !isPhone,
+    onClose,
+  );
 
   if (!isOpen) {
     return null;
@@ -43,8 +49,9 @@ function FormScreen({
 
   return (
     <Modal
+      id={dialogId}
       isOpen
-      onClose={onClose}
+      onClose={onDialogClose}
       title={
         backLabel === undefined ? (
           title
