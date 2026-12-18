@@ -1,10 +1,12 @@
-import type { AppId } from '../types/appCatalog';
+import type { AppId, AppPlatform } from '../types/appCatalog';
 
 export type AppRegistryEntry = {
   id: AppId;
   name: string;
   path: string;
   description: string;
+  /** Where it runs. Omit for a site-only app (the default, `['web']`); a phone app lists `'mobile'` and lives in `native/<id>/`. */
+  platforms?: AppPlatform[];
   createdAt?: string; // YYYY-MM-DD
   /** Query params that say where you were in the app (a tab, an open trip); leaving and coming back restores them. Omit for none; never list a code or token. */
   resumeParams?: string[];
@@ -19,6 +21,8 @@ export type AppRegistryEntry = {
    - cloudflare-worker.js
    - repo root README.md (its "Current apps" list: one line per app)
    - `resumeParams` for an app that keeps its place in the URL
+   A phone app sets `platforms` and has no site pages, banner or worker entry; `npm run check:apps` checks its own
+   wiring under native/<id>/ instead (new-app.md "A mobile app").
 */
 export const APP_REGISTRY: AppRegistryEntry[] = [
   {
@@ -96,12 +100,37 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
   },
 ];
 
+/** Where a registered app runs; `['web']` for an entry that names none. */
+export function getAppPlatforms(app: Pick<AppRegistryEntry, 'platforms'>): AppPlatform[] {
+  return app.platforms && app.platforms.length > 0 ? app.platforms : ['web'];
+}
+
+/** True when the app has pages on the site. An id the registry doesn't know (a catalog doc only) counts as a site app. */
+export function isWebApp(id: AppId): boolean {
+  const entry = APP_REGISTRY.find((app) => app.id === id);
+  return entry === undefined || getAppPlatforms(entry).includes('web');
+}
+
+/** How the admin dashboard names where an app runs: nothing for a site-only app, `Mobile` or `Web and mobile` otherwise. */
+export function getPlatformLabel(id: AppId): string | null {
+  const entry = APP_REGISTRY.find((app) => app.id === id);
+  const platforms = entry ? getAppPlatforms(entry) : ['web'];
+  if (!platforms.includes('mobile')) return null;
+  return platforms.includes('web') ? 'Web and mobile' : 'Mobile';
+}
+
+/** The apps with pages on the site: routes, link previews, banners and Home use these. */
+export const WEB_APP_REGISTRY = APP_REGISTRY.filter((app) => getAppPlatforms(app).includes('web'));
+
+/** The phone apps, each with its folder under `native/<id>/`. */
+export const MOBILE_APP_REGISTRY = APP_REGISTRY.filter((app) => getAppPlatforms(app).includes('mobile'));
+
 export const APP_REGISTRY_ID_MAP = Object.fromEntries(
   APP_REGISTRY.map((app) => [app.id, app]),
 ) as Record<string, AppRegistryEntry>;
 
 export const APP_REGISTRY_PATH_MAP = Object.fromEntries(
-  APP_REGISTRY.map((app) => [app.path, app]),
+  WEB_APP_REGISTRY.map((app) => [app.path, app]),
 ) as Record<string, AppRegistryEntry>;
 
 /** The registered app that owns a pathname, matched on its first path segment (`/a-list/`, `/a-list/shared/x`), or null for the hub and other site pages. */

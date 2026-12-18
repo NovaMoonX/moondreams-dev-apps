@@ -2,6 +2,7 @@ import AppLogo from '@/components/AppLogo';
 import { TabPanel, UnderlineTabs } from '@/components/UnderlineTabs';
 import type { AppMetadata, UserProfile } from '@lib/types/appCatalog';
 
+import { isWebApp } from '@lib/app';
 import { getAppFeatureGates } from '@lib/gates/gates.registry';
 
 import AppFeaturesTab from './AppFeaturesTab';
@@ -74,7 +75,9 @@ function AppDetail({
               {app.name}
             </h2>
             <p className='text-muted-foreground text-sm'>
-              /{app.path.replace(/^\//, '') || app.id}
+              {isWebApp(app.id)
+                ? `/${app.path.replace(/^\//, '') || app.id}`
+                : `Phone app · native/${app.id}`}
             </p>
           </div>
         </div>
