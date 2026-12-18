@@ -10,6 +10,7 @@ import {
 import DateRangeField, {
   type DateRangeValue,
 } from '@/components/forms/DateRangeField';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import CitySelect from '@/components/forms/CitySelect';
 import TimezoneSelect from '@/components/forms/TimezoneSelect';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -53,6 +54,7 @@ function CreateTripModal({
   onSubmit,
   onClose,
 }: CreateTripModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const [error, setError] = useState<string | null>(null);
   const [formData, setFormData] = useState<CreateTripFormData>(INITIAL_DATA);
   const [formKey, setFormKey] = useState(0);
@@ -152,7 +154,7 @@ function CreateTripModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='New trip'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='New trip'>
       <Form
         key={formKey}
         id='waypoint-create-trip'

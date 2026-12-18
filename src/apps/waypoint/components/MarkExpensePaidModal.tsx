@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Button, Form, FormFactories, Modal } from '@moondreamsdev/dreamer-ui/components';
 import type { FormField } from '@moondreamsdev/dreamer-ui/components';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { PillGroup } from '@/components/PillGroup';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import type { TripExpense, TripSpace } from '@apps/waypoint/types';
@@ -50,6 +51,7 @@ function MarkExpensePaidModal({
   onSubmit,
   onClose,
 }: MarkExpensePaidModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const memberIds = Object.keys(trip.members);
   const memberInfo = useUserInfo(memberIds);
   const initialData: MarkExpensePaidFormData = {
@@ -126,7 +128,7 @@ function MarkExpensePaidModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Paid'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Paid'>
       {isRange && (
         <p className='text-muted-foreground mb-4 text-sm'>
           {expense?.title} was estimated as a range.{' '}
