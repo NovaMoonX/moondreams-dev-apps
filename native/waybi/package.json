@@ -1,0 +1,40 @@
+{
+  "name": "waybi",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "start:emulators": "EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true expo start --dev-client",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "prebuild": "expo prebuild --clean",
+    "typecheck": "tsc --noEmit",
+    "packages:check": "expo install --check",
+    "react:check": "node scripts/checkOneReact.js",
+    "build:dev:android": "eas build --profile development --platform android",
+    "build:dev:ios": "eas build --profile development --platform ios"
+  },
+  "dependencies": {
+    "@react-native-firebase/app": "^27.2.0",
+    "@react-native-firebase/database": "^27.2.0",
+    "expo": "~58.1.4",
+    "expo-build-properties": "~58.0.12",
+    "expo-constants": "~58.0.16",
+    "expo-dev-client": "~58.0.23",
+    "expo-linking": "~58.0.17",
+    "expo-router": "~58.1.1",
+    "expo-status-bar": "~58.0.6",
+    "expo-system-ui": "~58.0.7",
+    "expo-updates": "~58.0.24",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.4",
+    "typescript": "~6.0.2"
+  }
+}
