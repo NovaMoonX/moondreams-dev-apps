@@ -1,10 +1,11 @@
 import { getApp } from '@react-native-firebase/app';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
+import { useWaybiColors } from '@/theme/colors';
 import type { PresenceStatus } from '@shared/presence';
 
 // Sign-in arrives in #1530; until then the app reads only what anyone may read.
@@ -15,8 +16,7 @@ type SiteVersion = { kind: 'reading' } | { kind: 'read'; version: string | null 
 // The first screen: proves the app builds, reaches packages/shared and talks to Firebase. The shared Screen
 // component (packages/native-ui, #1531) takes over the safe-area handling here once it exists.
 export default function Home() {
-  const isDark = useColorScheme() === 'dark';
-  const colors = isDark ? DARK : LIGHT;
+  const colors = useWaybiColors();
   const [siteVersion, setSiteVersion] = useState<SiteVersion>({ kind: 'reading' });
 
   useEffect(
@@ -38,21 +38,18 @@ export default function Home() {
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.body}>
-        <Text style={[styles.title, { color: colors.foreground }]}>Waybi</Text>
-        <Text style={[styles.line, { color: colors.muted }]}>
+        <Text style={[styles.title, { color: colors.text }]}>Waybi</Text>
+        <Text style={[styles.line, { color: colors.textMuted }]}>
           {`Firebase: ${getApp().options.projectId ?? 'unknown project'}${USE_FIREBASE_EMULATORS ? ' (local emulators)' : ''}`}
         </Text>
-        <Text style={[styles.line, { color: colors.muted }]}>{versionLine}</Text>
-        <Text style={[styles.line, { color: colors.muted }]}>
+        <Text style={[styles.line, { color: colors.textMuted }]}>{versionLine}</Text>
+        <Text style={[styles.line, { color: colors.textMuted }]}>
           {SIGNED_OUT.state === 'offline' ? 'Not signed in yet' : 'Signed in'}
         </Text>
       </View>
     </SafeAreaView>
   );
 }
-
-const LIGHT = { background: '#ffffff', foreground: '#18181b', muted: '#52525b' };
-const DARK = { background: '#09090b', foreground: '#fafafa', muted: '#a1a1aa' };
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
