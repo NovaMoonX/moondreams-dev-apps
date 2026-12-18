@@ -10,6 +10,7 @@ import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAuth } from '@/hooks/useAuth';
+import { useBackStep } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { HELM_COPY } from '@apps/helm/constants';
@@ -86,6 +87,7 @@ function Body({ who, otherId, onClose, onDirtyChange }: BodyProps) {
     setNote(null);
     onDirtyChange(false);
   };
+  useBackStep(isFixing, backToFirstView);
   const other = people.find((entry) => entry.id === otherId) ?? null;
   const findLink = () =>
     figuredOut

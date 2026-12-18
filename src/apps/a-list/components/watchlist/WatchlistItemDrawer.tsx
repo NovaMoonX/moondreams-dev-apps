@@ -17,6 +17,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import { generateUuid } from '@/utils';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useAuth } from '@/hooks/useAuth';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch, useAppSelector } from '@/store';
 import {
@@ -79,6 +80,7 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
   const [customReason, setCustomReason] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { dialogId, onDialogClose } = useSheetHistory(user !== null, onClose);
 
   if (!user) {
     return null;
@@ -86,7 +88,7 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
 
   if (!row) {
     return (
-      <Drawer isOpen onClose={onClose} title='Movie'>
+      <Drawer id={dialogId} isOpen onClose={onDialogClose} title='Movie'>
         <div className='space-y-4'>
           <p className='text-muted-foreground text-sm'>
             Looks like this movie is already off your watchlist.
@@ -530,7 +532,7 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
   };
 
   return (
-    <Drawer isOpen onClose={onClose} title='Movie'>
+    <Drawer id={dialogId} isOpen onClose={onDialogClose} title='Movie'>
       {getContent()}
       {error && <p className='text-destructive mt-3 text-sm'>{error}</p>}
     </Drawer>

@@ -1,5 +1,7 @@
 import { Modal } from '@moondreamsdev/dreamer-ui/components';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
+
 import type { VaccinationFormSubmission } from '@apps/nine-lives/store/actions/vaccinationsActions';
 
 import VaccinationFormFields, { type VaccinationFormInitialValues } from './VaccinationFormFields';
@@ -33,8 +35,9 @@ function VaccinationFormModal({
   onDelete,
   onClose,
 }: VaccinationFormModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={title ?? `Vaccination${catName ? ` for ${catName}` : ''}`}>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title={title ?? `Vaccination${catName ? ` for ${catName}` : ''}`}>
       <VaccinationFormFields
         householdId={householdId}
         catOptions={catOptions}

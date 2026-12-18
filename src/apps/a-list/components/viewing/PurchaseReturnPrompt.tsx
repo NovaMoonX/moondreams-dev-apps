@@ -4,6 +4,7 @@ import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 
 import Drawer from '@/components/Drawer';
 import MoneyInput from '@/components/MoneyInput';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 
 import { formatDate } from '@/utils/formatUtils';
@@ -65,6 +66,10 @@ function PurchaseReturnPrompt({
   const suggestion = useTicketSuggestion(
     viewing.theatre?.theatreId ?? null,
     draft?.format ?? 'STANDARD',
+  );
+  const { dialogId, onDialogClose } = useSheetHistory(
+    Boolean(purchase) && draft !== null,
+    onLater,
   );
 
   if (!purchase || !draft) {
@@ -244,11 +249,11 @@ function PurchaseReturnPrompt({
   );
 
   return isPhone ? (
-    <Drawer isOpen onClose={onLater} title='Welcome back'>
+    <Drawer id={dialogId} isOpen onClose={onDialogClose} title='Welcome back'>
       {content}
     </Drawer>
   ) : (
-    <Modal isOpen onClose={onLater} title='Welcome back'>
+    <Modal id={dialogId} isOpen onClose={onDialogClose} title='Welcome back'>
       {content}
     </Modal>
   );

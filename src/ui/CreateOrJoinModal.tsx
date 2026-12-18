@@ -9,6 +9,7 @@ import {
 } from '@moondreamsdev/dreamer-ui/components';
 import { useState, type ReactNode } from 'react';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { getErrorMessage } from '@/utils';
 
 function capitalize(value: string) {
@@ -60,6 +61,11 @@ function CreateOrJoinModal({
 }: CreateOrJoinModalProps) {
   const [joinInput, setJoinInput] = useState(searchJoinCode ?? '');
   const [joinError, setJoinError] = useState<string | null>(null);
+  // With no close, Back leaves the page as before rather than being held here.
+  const { dialogId, onDialogClose } = useSheetHistory(
+    isOpen && onClose !== undefined,
+    onClose ?? (() => undefined),
+  );
 
   const nounLabel = capitalize(noun);
 
@@ -82,8 +88,9 @@ function CreateOrJoinModal({
 
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onClose ?? (() => undefined)}
+      onClose={onDialogClose}
       title={hasJoinBeenSubmitted ? 'Request sent' : `Create or join a ${noun}`}
       hideCloseButton={false}
     >

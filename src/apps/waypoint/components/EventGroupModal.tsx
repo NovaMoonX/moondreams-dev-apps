@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { Button, Input, Label, Modal } from '@moondreamsdev/dreamer-ui/components';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import type { TimelineEvent } from '@apps/waypoint/types';
 
@@ -24,12 +25,13 @@ function EventGroupModal({
   onUngroup,
   onClose,
 }: EventGroupModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const currentName = event.groupLabel ?? '';
   const [name, setName] = useState(currentName);
   const trimmedName = name.trim();
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Group'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Group'>
       <div className='space-y-4'>
         <p className='text-muted-foreground text-sm'>
           {legCount} event{legCount === 1 ? '' : 's'} grouped together, like the legs of one trip.

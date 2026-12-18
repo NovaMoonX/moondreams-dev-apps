@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { Button, Input, Label, Modal } from '@moondreamsdev/dreamer-ui/components';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { getErrorMessage } from '@/utils/errorUtils';
 import type { EditTripValues } from '@apps/waypoint/store/actions/tripActions';
 import type { TripSpace } from '@apps/waypoint/types';
@@ -21,6 +22,7 @@ function EditTripTitleModal({
   onSubmit,
   onClose,
 }: EditTripTitleModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const [title, setTitle] = useState(trip?.title ?? '');
   const [error, setError] = useState<string | null>(null);
 
@@ -54,7 +56,7 @@ function EditTripTitleModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Trip title'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Trip title'>
       <div className='space-y-2'>
         <Label htmlFor={`trip-title-${trip.id}`}>Title</Label>
         <Input

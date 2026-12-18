@@ -966,10 +966,7 @@ function HorizonSheet({
             setCostEdit(null);
           }}
           onChange={() => setCostEdit('form')}
-          onCallOff={() => {
-            setCostId(null);
-            setView('callOff');
-          }}
+          onCallOff={() => setView('callOff')}
           onBringBack={() => setView('bringBack')}
         />
       ) : addState !== null ? (
