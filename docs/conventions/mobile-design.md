@@ -1,0 +1,60 @@
+# Mobile design (native apps)
+
+Part of the repo conventions (see `CLAUDE.md` "Read before you touch"). These files are the source of truth; nothing else keeps a copy.
+
+How a mobile app's screens look and sit, for every app under `native/`. It sits on top of `design-ux.md` and `product.md`, which hold for mobile too (copy, states, undo, one primary action); this file adds what a phone app on two platforms needs. Ported from the owner's Angelia React Native repo (`apps/mobile/docs/design-ux.md`), with Angelia's misses kept as examples. Each rule is a bold title and a line or two, so a reviewer lists the titles (`grep -n '^- \*\*' docs/conventions/mobile-design.md`) and reads the ones that apply.
+
+## Built from the shared set
+
+- **Screens are built from the shared mobile components first.** `packages/native-ui` ([#1531](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1531), [#1532](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1532)) holds the pieces every app uses (Screen, Sheet, StickyFooter, Button, Input, Label, Form, toast, confirm sheet), with Dreamer UI's names and props where they fit, so a person who knows one app knows the next. A piece an app needs that the set lacks is added to the set when a second app could use it, not drawn inside the app.
+- **A screen never sets its own keyboard or safe-area padding.** `Screen`, `Sheet` and `StickyFooter` own the top and bottom insets and how content moves above the keyboard, so a screen adds no `KeyboardAvoidingView`, raw `Keyboard` listener, keyboard height state or `useSafeAreaInsets()` padding of its own. Angelia hand-wrote keyboard handling in 14 files and each one drifted (a sheet on Android hid its input under the keyboard).
+- **Colours, type and spacing come from the set's tokens**, in light and dark, never a hard-coded colour in a screen.
+
+## Alignment
+
+Misalignment is what people notice first, so it is measured, never eyeballed. "Lines up" means within 1pt; 2pt or more is a finding.
+
+- **Every edge sits on a guide line.** Text in a list starts on one left edge, trailing controls (counts, chevrons, switches, ⋯) end on one right edge, and a row's detail line starts under its title, not under its icon. A glyph has built-in padding, so measure its ink, not its box.
+- **Text side by side shares a baseline.** Two `Text`s in one row sit on the same baseline as the first line of the wrapping one: one shared `lineHeight` and no per-`Text` `paddingTop`, or `alignItems: 'baseline'`.
+- **Numbers in a column line up on the right with tabular figures** (`fontVariant: ['tabular-nums']`), in a column sized for the widest value.
+- **Centre what the eye sees, not the box.** Emoji and icons don't fill their boxes, so a row of mixed items is centred on its ink and a glyph in a round button on its visible mass.
+- **A connector reaches what it connects.** A line, rail or stub ends on the dot, avatar or card it points to, its length derived from the same layout constants as the rows it joins.
+- **A centred column centres every child**, including children with their own `alignSelf`.
+- **Equal things get equal gaps**, and a card's inner padding is the same on both sides.
+- **Optical nudges are per platform.** Apple and Noto (Android) draw the same emoji with different side bearings, so a nudge is measured on each and set with `Platform.select`.
+
+## Fit
+
+- **Narrowest phone first, longest real content.** Every changed screen is checked at 375pt (iPhone SE) and on a mid-size Android phone with the longest names and texts the seed has. Nothing clips, overlaps or scrolls sideways; a name that truncates is one tap from its full text, and a tag beside a name lets the name shrink (`flexShrink: 1`, `numberOfLines={1}`).
+- **Large text doesn't break the layout.** At the largest Dynamic Type and Android font scale, text wraps and rows grow instead of clipping, and tap targets stay reachable. A sheet's only action is pinned in its footer while the body scrolls.
+- **A row of choices fits its container.** Chips, tabs and pickers are sized to the measured width: shrink to a floor, then show fewer rather than scroll with the last item half hidden.
+- **A scrolling list in a sheet shows that it scrolls**: its height is not a whole number of rows, so a part row peeks out.
+- **Emoji text gets an explicit `lineHeight`**, or iOS clips the taller glyph at large text.
+- **A map fills its space and keeps its controls clear of the system's.** The person's own location, the zoom and the attribution stay visible above sheets and the home bar, and nothing the app draws sits under the status bar or the notch.
+
+## Phone states
+
+What a web screen never has, every mobile plan and review covers.
+
+- **Every permission has its moment and its refusal.** The app asks for location, notifications, contacts or the camera at the point where the person is about to use it, with a sentence of its own before the system prompt, never on first launch. Each permission has a designed screen for "denied" and "only while using" (or "approximate" on iOS) that says what still works and opens the system settings.
+- **Background and killed are states.** A plan says what the app does when it is in the background, killed, or the phone restarts (a location update, a timer, a pending upload), and what the person sees when they come back.
+- **Notifications are designed like screens.** Each push has its words, its grouping, what a tap opens (the exact screen, not the home screen) and what it says when the thing it points to is gone.
+- **Offline and slow are designed.** A cached screen says how old its data is; an action taken offline either queues with a visible pending mark or is refused with a reason.
+- **iOS and Android each get their own shot.** Back gestures, the hardware back button on Android, sheets, pickers, fonts, shadows and ripple differ, so both platforms are checked (Android in a cloud session, iOS on the owner's Mac; `mobile-release.md` "Who checks which platform").
+
+## Both themes
+
+- **Light and dark follow the system**, and text keeps 4.5:1 contrast on its own background in both, including a small tag on a filled button.
+- **Tinted surfaces keep text neutral.** A notice or badge on a light tint uses the theme's text colours and carries its accent in one small element (an icon, a left rule).
+
+## Weight and calm
+
+- **One primary per screen or sheet**; destructive actions are red and confirmed with the shared confirm sheet.
+- **Tap targets are at least 44pt (iOS) and 48dp (Android)**, even when the drawn mark is smaller (`hitSlop` or padding), and neighbouring targets don't overlap.
+- **Every state is designed:** loading (the shape of the content), empty (with the next step), error (what happened and what to do), pressed and disabled.
+- **Long-press is a shortcut, never the only way to an action.**
+
+## How to measure
+
+- Screenshots and flows: `scripts/native/qa-run.sh` and Maestro ([#1526](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1526), [#1533](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1533)). iOS simulator screenshots are 3 px per point; Android's are pixels (`adb shell wm density` ÷ 160 = px per dp).
+- Element bounds: `maestro hierarchy`. Android reports every view; iOS merges a pressable row into one element, so measure inside it from pixels.
