@@ -5,6 +5,7 @@ on:
     # Web screenshots only: a mobile-only PR shows emulator screenshots, checked in the mobile lane.
     paths-ignore:
       - 'native/**'
+      - 'packages/native-ui/**'
       - '.github/workflows/mobile-*.yml'
 permissions:
   contents: read
