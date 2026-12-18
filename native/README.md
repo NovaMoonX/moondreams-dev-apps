@@ -1,0 +1,12 @@
+# native/
+
+The mobile apps. One folder per app, named by its app id (`native/<app>/`), each its own Expo app with its own `package.json` and lockfile.
+
+- **Not a root npm workspace, on purpose.** The site pins React `^19.2.x`; React Native pins one exact React. Installing both from the root risks two copies of React in one bundle, so each app installs inside its own folder (`cd native/<app> && npm ci`).
+- **Shared TypeScript lives in `packages/shared`**, never copied into an app. An app's `metro.config.js` adds `../../packages/shared` to `watchFolders` and resolves React from the app's own `node_modules` only; its `tsconfig.json` maps `@shared/*` to the same folder.
+- **The backend stays at the root.** Cloud Functions, `firestore.rules`, `storage.rules` and `database.rules.json` deploy from the site workflow (`firebase-hosting-merge.yml`) and must keep working for app versions still installed on phones.
+- **Its own CI lane.** A PR that only touches `native/**` (or a `.github/workflows/mobile-*.yml` file) skips the site deploy, the site version bump and its `patch`/`minor` label, the browser checks, web screenshots and the Firestore index checks. A PR that also touches the site or the backend runs everything as before.
+
+| App | Folder | Bundle id |
+|---|---|---|
+| Waybi (location sharing, working name) | `native/waybi/` (coming in [#1528](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1528)) | `dev.moondreams.waybi` |

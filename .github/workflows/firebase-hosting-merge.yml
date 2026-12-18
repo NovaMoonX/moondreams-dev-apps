@@ -6,6 +6,10 @@ on:
   push:
     branches:
       - main
+    # A push that only changes a mobile app skips the site deploy and its version; any site or backend file in it still deploys.
+    paths-ignore:
+      - 'native/**'
+      - '.github/workflows/mobile-*.yml'
 # One deploy at a time, so two quick merges never work out the same version.
 concurrency:
   group: deploy-main

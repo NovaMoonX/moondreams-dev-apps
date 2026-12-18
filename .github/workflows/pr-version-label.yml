@@ -8,10 +8,25 @@ jobs:
   version-label:
     runs-on: ubuntu-latest
     steps:
+      # Runs on every PR and passes on its own for one that only changes a mobile app (native/** or a mobile workflow),
+      # since that PR never bumps the site version. Kept as a step, not a path filter, so the check always reports.
       - name: Require exactly one of patch or minor
         env:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
+          files=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100&page=1" --jq '.[].filename')
+          page=2
+          while batch=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100&page=$page" --jq '.[].filename') && [ -n "$batch" ]; do
+            files="$files"$'\n'"$batch"; page=$((page + 1))
+          done
+          site=$(grep -v -e '^native/' -e '^\.github/workflows/mobile-[^/]*\.yml$' <<< "$files" | grep -c . || true)
+          if [ -n "$files" ] && [ "$site" -eq 0 ]; then
+            echo "Only mobile files changed, so this PR needs no site version label."
+            exit 0
+          fi
           picked=$(tr ' ' '\n' <<< "$LABELS" | grep -cx -e patch -e minor || true)
           if [ "$picked" -ne 1 ]; then
             echo "::error::Add exactly one label: 'patch' (fix or small tweak) or 'minor' (feature). The merge workflow bumps the site version from it."

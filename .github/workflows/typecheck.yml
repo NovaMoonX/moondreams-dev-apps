@@ -1,6 +1,10 @@
 name: Typecheck
 on:
   pull_request:
+    # The mobile apps typecheck in their own lane; packages/shared stays in this one.
+    paths-ignore:
+      - 'native/**'
+      - '.github/workflows/mobile-*.yml'
 permissions:
   contents: read
 concurrency:
