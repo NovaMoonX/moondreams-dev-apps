@@ -1,6 +1,6 @@
 # Waybi
 
-The location sharing app (working name), for iOS and Android. One screen for now: it shows which Firebase project it talks to and reads the site's published version, the one Realtime Database path anyone may read. Sign-in, the shared components and the real screens follow in [#1530](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1530) to [#1533](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1533).
+The location sharing app (working name), for iOS and Android. One screen for now: it shows which Firebase project it talks to and reads the site's published version, which anyone may read without signing in. Sign-in, the shared components and the real screens follow in [#1530](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1530) to [#1533](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1533).
 
 - **Ids:** app id `waybi`, iOS bundle id and Android package `dev.moondreams.waybi` (permanent once the store records exist).
 - **Stack:** Expo SDK 58 with development builds (no Expo Go), expo-router (`src/app/`), React Native Firebase, the fingerprint runtime version (`fingerprint.config.js`), and `eas.json` profiles `development`, `preview`, `production` and `pr`.
