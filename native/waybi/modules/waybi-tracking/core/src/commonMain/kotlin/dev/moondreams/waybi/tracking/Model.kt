@@ -1,0 +1,107 @@
+package dev.moondreams.waybi.tracking
+
+import kotlinx.serialization.Serializable
+
+/** Where the phone thinks it is in its day. STOPPED means tracking is off. */
+@Serializable
+enum class Mode { STOPPED, STATIONARY, CONFIRMING, MOVING }
+
+/**
+ * How hard the platform should work for a location, as a wish rather than an API call.
+ * Android maps these to Fused Location priorities; iOS to Core Location accuracy and its
+ * significant-change and visit services. PASSIVE never asks for a fix of its own.
+ */
+@Serializable
+enum class Profile { OFF, PASSIVE, LOW_POWER, BALANCED, HIGH_ACCURACY }
+
+@Serializable
+enum class Activity { STILL, WALKING, CYCLING, DRIVING, UNKNOWN }
+
+@Serializable
+enum class Source { GPS, NETWORK, FUSED, PASSIVE }
+
+@Serializable
+enum class SyncUrgency { BATCHED, SOON, NOW }
+
+/** How fresh this phone's own last spot is, for the status the app and viewers see. */
+@Serializable
+enum class Freshness { NO_FIX, FRESH, STALE }
+
+@Serializable
+enum class PersistReason { START, HEARTBEAT, MOVING, STOP, DEMAND }
+
+@Serializable
+enum class DiscardReason { TOO_OLD, INACCURATE, OUT_OF_ORDER, IMPLAUSIBLE_JUMP, NOT_TRACKING }
+
+/** One location sample after the adapter normalized it. Times are Unix milliseconds. */
+@Serializable
+data class Point(
+    val atMs: Long,
+    val lat: Double,
+    val lon: Double,
+    val accuracyM: Double,
+    val speedMps: Double? = null,
+    val source: Source = Source.FUSED,
+)
+
+/** Everything that can happen to the core. Each event carries the clock, so the core never reads one. */
+sealed interface Event {
+    val nowMs: Long
+
+    data class Start(override val nowMs: Long) : Event
+    data class Stop(override val nowMs: Long) : Event
+    data class Sample(override val nowMs: Long, val point: Point) : Event
+    data class ActivityChange(override val nowMs: Long, val activity: Activity, val confidence: Int) : Event
+
+    /** The wake the core asked for with [Command.ScheduleWake] (or any later time). */
+    data class Tick(override val nowMs: Long) : Event
+
+    /** A viewer wants a fresher spot until [untilMs]; a time in the past ends the wish. */
+    data class Demand(override val nowMs: Long, val untilMs: Long) : Event
+    data class Connectivity(override val nowMs: Long, val online: Boolean) : Event
+
+    /** The adapter uploaded every point persisted so far. */
+    data class Synced(override val nowMs: Long) : Event
+}
+
+/** What the core wants done. Adapters carry these out with the platform's own tools. */
+sealed interface Command {
+    data class SetTrackingProfile(val profile: Profile, val intervalMs: Long) : Command
+    data class PersistLocation(val point: Point, val reason: PersistReason) : Command
+    data class ScheduleSync(val urgency: SyncUrgency) : Command
+    data class UpdateFreshnessStatus(val status: Freshness) : Command
+
+    /** Send a [Event.Tick] at [atMs]; null cancels the wake. Replaces any earlier wake. */
+    data class ScheduleWake(val atMs: Long?) : Command
+
+    /** A demand window started, moved or ended (null): the adapter may report it to the app. */
+    data class ApplyDemandWindow(val expiresAtMs: Long?) : Command
+
+    /** A sample was ignored, for the test screen's counters. */
+    data class DiscardSample(val reason: DiscardReason) : Command
+}
+
+/** The core's whole memory. Adapters save it so tracking picks up where it was after the process dies. */
+@Serializable
+data class State(
+    val mode: Mode = Mode.STOPPED,
+    val anchor: Point? = null,
+    val lastAccepted: Point? = null,
+    val lastPersisted: Point? = null,
+    val pending: List<Point> = emptyList(),
+    val confirmingSinceMs: Long? = null,
+    val stillCenter: Point? = null,
+    val stillSinceMs: Long? = null,
+    val activity: Activity = Activity.UNKNOWN,
+    val activityConfidence: Int = 0,
+    val demandStartedMs: Long? = null,
+    val demandUntilMs: Long? = null,
+    val demandCooldownUntilMs: Long? = null,
+    val profile: Profile = Profile.OFF,
+    val intervalMs: Long = 0,
+    val wakeAtMs: Long? = null,
+    val freshness: Freshness = Freshness.NO_FIX,
+    val unsynced: Int = 0,
+)
+
+data class Result(val state: State, val commands: List<Command>)
