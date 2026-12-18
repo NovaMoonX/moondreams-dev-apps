@@ -17,11 +17,8 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          files=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100&page=1" --jq '.[].filename')
-          page=2
-          while batch=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100&page=$page" --jq '.[].filename') && [ -n "$batch" ]; do
-            files="$files"$'\n'"$batch"; page=$((page + 1))
-          done
+          # Old and new names both count, so moving a site file into native/ still needs a label. --paginate fails the step on a failed page.
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')
           site=$(grep -v -e '^native/' -e '^\.github/workflows/mobile-[^/]*\.yml$' <<< "$files" | grep -c . || true)
           if [ -n "$files" ] && [ "$site" -eq 0 ]; then
             echo "Only mobile files changed, so this PR needs no site version label."

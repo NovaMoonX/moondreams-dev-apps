@@ -6,10 +6,6 @@ on:
   push:
     branches:
       - main
-    # A push that only changes a mobile app skips the site deploy and its version; any site or backend file in it still deploys.
-    paths-ignore:
-      - 'native/**'
-      - '.github/workflows/mobile-*.yml'
 # One deploy at a time, so two quick merges never work out the same version.
 concurrency:
   group: deploy-main
@@ -19,7 +15,34 @@ permissions:
   checks: write
   pull-requests: write
 jobs:
+  # A push that only changes a mobile app (native/** or a mobile workflow) skips the site deploy and its version; any site
+  # or backend file in it still deploys. Worked out from git, not a path filter, since a filter reads only 300 files.
+  classify:
+    runs-on: ubuntu-latest
+    outputs:
+      site: ${{ steps.files.outputs.site }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: files
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "site=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(git diff --name-only --no-renames "$BEFORE" "${{ github.sha }}")
+          site=$(grep -v -e '^native/' -e '^\.github/workflows/mobile-[^/]*\.yml$' <<< "$files" | grep -c . || true)
+          if [ -n "$files" ] && [ "$site" -eq 0 ]; then
+            echo "Only mobile files changed: skipping the site deploy."
+            echo "site=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "site=true" >> "$GITHUB_OUTPUT"
+          fi
   build_and_deploy:
+    needs: classify
+    if: needs.classify.outputs.site == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
