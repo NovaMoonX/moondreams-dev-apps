@@ -1,7 +1,8 @@
 {
   "rules": {
-    ".read": true,
-    ".write": false,
+    "appVersion": {
+      ".read": true
+    },
     "status": {
       "$uid": {
         ".read": true,
