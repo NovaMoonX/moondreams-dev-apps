@@ -11,6 +11,7 @@ import {
 import DateRangeField, {
   type DateRangeValue,
 } from '@/components/forms/DateRangeField';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import TimezoneSelect from '@/components/forms/TimezoneSelect';
 import { useAppSelector } from '@/store';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
@@ -76,6 +77,7 @@ function EditTripDatesModal({
   onSubmit,
   onClose,
 }: EditTripDatesModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
   const initialData = useMemo<TripDatesFormData>(
     () => ({
       dates: {
@@ -270,7 +272,7 @@ function EditTripDatesModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Trip dates'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Trip dates'>
       <Form
         id='waypoint-trip-dates'
         form={fields}

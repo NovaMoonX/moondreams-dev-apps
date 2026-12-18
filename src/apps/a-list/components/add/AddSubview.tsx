@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+
 import { AddFlow } from '@apps/a-list/components/add/AddFlow';
 import Subview from '@/components/Subview';
 import type { AListOverlay } from '@apps/a-list/types';
@@ -16,10 +18,19 @@ function AddSubview({ overlay, onClose }: AddSubviewProps) {
     return 'Find a movie';
   };
   const title = getTitle();
+  const stepBackRef = useRef<(() => void) | null>(null);
 
   return (
-    <Subview onClose={onClose}>
-      <AddFlow overlay={overlay} onClose={onClose} title={title} />
+    <Subview
+      onClose={onClose}
+      onBack={() => (stepBackRef.current ?? onClose)()}
+    >
+      <AddFlow
+        overlay={overlay}
+        onClose={onClose}
+        title={title}
+        stepBackRef={stepBackRef}
+      />
     </Subview>
   );
 }

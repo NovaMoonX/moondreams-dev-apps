@@ -3,6 +3,7 @@ import { LoaderCircle, Mic, Square } from 'lucide-react';
 
 import MicrophoneAccess from '@/components/MicrophoneAccess';
 import SpeechDebugDetails from '@/components/SpeechDebugDetails';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMicrophonePermission } from '@/hooks/useMicrophonePermission';
 import { canRequestMicrophone } from '@/lib/speech/microphonePermission';
 
@@ -37,6 +38,7 @@ function VoiceQuickEntryModals({
   const needsMicrophone = isBlocked && permission !== 'granted';
   const isRetryInNotice = needsMicrophone && canRequestMicrophone();
   const shownError = isBlocked && permission === 'granted' ? GRANTED_BUT_REFUSED : error;
+  const { dialogId, onDialogClose } = useSheetHistory(isModalOpen && !activeDraft, handleClose);
 
   if (activeDraft) {
     return (
@@ -54,8 +56,9 @@ function VoiceQuickEntryModals({
 
   return (
     <Modal
+      id={dialogId}
       isOpen={isModalOpen}
-      onClose={handleClose}
+      onClose={onDialogClose}
       title='Voice quick entry'
       hideCloseButton={isListening || isExtracting}
     >

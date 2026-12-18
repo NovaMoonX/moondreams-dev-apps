@@ -22,6 +22,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
 import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { shiftDayKeyBy } from '@/utils/cadenceUtils';
@@ -373,10 +374,7 @@ function ScheduledSheet({
             type='button'
             variant='tertiary'
             className={join(rowClass, 'min-h-13')}
-            onClick={() => {
-              close();
-              onOpenActivity();
-            }}
+            onClick={() => afterBackLayersClose(onOpenActivity)}
           >
             <span className='min-w-0 flex-1'>
               <span className='block text-[15px] text-pretty break-words'>

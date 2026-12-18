@@ -187,6 +187,7 @@ function AccountSheet({
     () => new Set(account.holds),
   );
   const [holdsFrom, setHoldsFrom] = useState<'menu' | 'contents'>('menu');
+  const [balanceFrom, setBalanceFrom] = useState<'menu' | 'gap' | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [isLinking, setIsLinking] = useState(false);
   const [isShowingMoves, setIsShowingMoves] = useState(false);
@@ -311,6 +312,12 @@ function AccountSheet({
     setError(null);
     setView(next);
   };
+  const openBalance = (from: 'menu' | 'gap') => {
+    setBalanceFrom(from);
+    goTo('balance');
+  };
+  const leaveBalance = () =>
+    balanceFrom === null ? onClose() : goTo(balanceFrom);
 
   const run = async (
     work: (uid: string) => Promise<void>,
@@ -869,7 +876,10 @@ function AccountSheet({
     if (view === 'balance' && !isBankBalance) {
       return (
         <div className='space-y-4'>
-          {viewTitle(ACCOUNT_WORDS.balanceTitle)}
+          <BackHeading
+            onBack={leaveBalance}
+            title={ACCOUNT_WORDS.balanceTitle}
+          />
           <AmountHero
             label={ACCOUNT_WORDS.balanceLabel}
             value={balanceText}
@@ -889,7 +899,7 @@ function AccountSheet({
               <Button
                 type='button'
                 variant='secondary'
-                onClick={() => goTo(holdsFrom)}
+                onClick={leaveBalance}
                 disabled={isBusy}
               >
                 Cancel
@@ -946,7 +956,7 @@ function AccountSheet({
                           formatDateOrdinalUTC(account.balanceOn),
                         )
                   }
-                  onClick={() => goTo('balance')}
+                  onClick={() => openBalance('gap')}
                 />
               )}
             </ActionGroup>
@@ -1270,7 +1280,7 @@ function AccountSheet({
               icon={<Wallet />}
               label={ACCOUNT_WORDS.updateBalance}
               subtitle={ACCOUNT_WORDS.updateBalanceSub}
-              onClick={() => goTo('balance')}
+              onClick={() => openBalance('menu')}
             />
           )}
           <LinkToBankRow

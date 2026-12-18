@@ -11,6 +11,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronRight, HandCoins, ListFilter, Lock, Receipt, Users } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import AppToggle from '@/components/AppToggle';
 import HelpTip from '@/components/HelpTip';
 import LockedButton from '@/components/LockedButton';
@@ -277,6 +278,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   );
   const [totalsView, setTotalsView] = useState<ExpenseTotalsView>('per-person');
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
+  const { dialogId, onDialogClose } = useSheetHistory(isFilterDrawerOpen, () => setIsFilterDrawerOpen(false));
   const [dayFilter, setDayFilter] = useState<string[]>([]);
   const [payerFilter, setPayerFilter] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<ExpenseStatus[]>([]);
@@ -1310,8 +1312,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         </div>
       )}
       <Drawer
+        id={dialogId}
         isOpen={isFilterDrawerOpen}
-        onClose={() => setIsFilterDrawerOpen(false)}
+        onClose={onDialogClose}
         title='Filters'
         footer={
           <div className='flex items-center justify-between gap-2'>
