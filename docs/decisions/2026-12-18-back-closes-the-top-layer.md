@@ -15,20 +15,21 @@ The phone's back gesture left the page, or skipped a step, in most apps: a Runwa
 - `check:back-layers` (`scripts/checks/backLayers.ts`) reads every `.tsx` under `src` and fails CI on: a Dreamer UI `Modal`, `Drawer`, `Panel` or `ActionModal` (aliases and the local `Drawer` included) with no `id` from `useSheetHistory`, or a hand-made `role="dialog"` in a file with no layer hook; a close followed in the same tap by an address push (`navigate`, `setSearchParams`, `pushState`, or a parent's `onOpen…`/`onView…` door) outside `afterBackLayersClose`; and a sheet that swaps its view by state with no back step in it or in the app's own parts it draws.
 - Its allow-list is keyed by file, rule and call, with a reason, and an entry that no longer matches fails the check, so a fixed site cannot stay excused.
 - `check:back-history` drives `useBackHistory`, the site's confirm provider, the discard guard and `FormScreen` in Chromium, at normal speed and with the CPU slowed six times.
-- Lint refuses Dreamer UI's own `ActionModalProvider`; the site's provider gives each confirm a back layer.
+- Lint refuses Dreamer UI's own `ActionModalProvider`, `Popover` and `DropdownMenu`; the site's provider gives each confirm a back layer, and the site's `Popover` and `DropdownMenu` give each open menu one. A menu pick steps back over the menu's own entry before it runs, since a pick that pushes an address while the menu closes is the same trap as rule 2.
 - The question forms (`QuestionFlow`) step back one question per press while they are being filled in, and a question reopened mid-flow is one more step back to where the person was.
 
 ## Why
 
 - Run against `main` before the fixes, the scan finds 80 dialogs with no layer, 11 close-then-push sites and 1 swapped view; on this branch it finds none but the five allowed, each with its reason. So it catches what broke, not a guess at it.
 - A browser case settled what the third mistake really is: swapping one sheet for another by state in one tap works (the dead entry under the new sheet is stepped over on the next Back), while closing a sheet and pushing an address in the same tap makes Back skip the page. The scan's first version flagged every close-then-open and would have sent people to wrap harmless swaps.
+- Dreamer UI's popover is drawn in place with `role="dialog"`, its id on the box that holds the trigger, and in held-open use it leaves the trigger's toggle to its caller. So `useBackHistory` finds a popover's dialog under its id as well as around it, and the wrapper toggles the trigger itself.
 - Dreamer UI's dialog unlocks page scrolling as it unmounts, even with another dialog still open under it, and a router replace overwrites `history.state`. Both are outside facts about the libraries, held by the harness and by `keepScrollLocked` in `useBackHistory`.
 
 ## How it is held
 
 - `docs/conventions/design-ux.md` "Back closes the top layer".
 - `npm run check:back-layers` (in the Firestore-indexes workflow, with the other source checks) and `npm run check:back-history` (the browser-checks workflow, run when the shared history files or a caller of them changes).
-- `eslint.config.js` `no-restricted-imports` for `ActionModalProvider`.
+- `eslint.config.js` `no-restricted-imports` for `ActionModalProvider`, `Popover` and `DropdownMenu`.
 
 ## When to revisit
 

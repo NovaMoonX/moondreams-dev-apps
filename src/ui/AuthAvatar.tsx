@@ -1,4 +1,5 @@
-import { Button, Popover } from '@moondreamsdev/dreamer-ui/components';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import Popover from '@/components/Popover';
 import { ChevronDown, Google } from '@moondreamsdev/dreamer-ui/symbols';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { House } from 'lucide-react';

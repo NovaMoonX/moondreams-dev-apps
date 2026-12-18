@@ -117,11 +117,19 @@ const leaveDeadEntry = (isClosing = false) => {
   window.history.back();
 };
 
+// A sheet's id sits inside its dialog; a popover's sits on the box that holds its trigger and its dialog.
+const findDialog = (dialogId: string) => {
+  const node = document.getElementById(dialogId);
+  const dialog =
+    node?.closest('[role="dialog"]') ??
+    node?.querySelector(':scope > [role="dialog"]') ??
+    null;
+  return dialog;
+};
+
 const getDialog = (layer: BackLayer | undefined) => {
   if (!layer?.dialogId) return null;
-  const dialog =
-    document.getElementById(layer.dialogId)?.closest('[role="dialog"]') ?? null;
-  return dialog;
+  return findDialog(layer.dialogId);
 };
 
 const closePopped = (popped: BackLayer[]) => {
@@ -391,8 +399,7 @@ export function useSheetHistory(isOpen: boolean, onClose: () => void) {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      const dialog =
-        document.getElementById(dialogId)?.closest('[role="dialog"]') ?? null;
+      const dialog = findDialog(dialogId);
       if (dialog === null || getDialogsAbove(dialog).length === 0) return;
       isEscapeForAboveRef.current = true;
       window.setTimeout(() => {

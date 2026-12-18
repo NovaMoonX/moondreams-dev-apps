@@ -4,7 +4,9 @@ import { createRoot } from 'react-dom/client';
 import { Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
+import DropdownMenu from '@/components/DropdownMenu';
 import FormScreen from '@/components/FormScreen';
+import Popover from '@/components/Popover';
 import QuestionFlow from '@/components/QuestionFlow';
 import { ActionModalProvider } from '@/contexts/ActionModalContext';
 import { afterBackLayersClose, useSheetHistory } from '@/hooks/useBackHistory';
@@ -120,11 +122,32 @@ function QuestionsSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
+// Helm's Browse on a phone: a pushed `?browse` entry, the sheet's layer above it, and a pick that replaces the address in place as the sheet closes.
+function BrowseSheet({ onPick }: { onPick: () => void }) {
+  const { dialogId, onDialogClose } = useSheetHistory(true, () =>
+    window.history.back(),
+  );
+  return (
+    <Modal id={dialogId} isOpen onClose={onDialogClose} title='Browse sheet'>
+      <button type='button' onClick={onPick}>
+        Pick a place
+      </button>
+    </Modal>
+  );
+}
+
 function Page() {
   const { confirm } = useActionModal();
   const [answer, setAnswer] = useState('none');
   const [overlay, setOverlay] = useState<
-    'guarded' | 'form' | 'door' | 'swaps' | 'second' | 'questions' | null
+    | 'guarded'
+    | 'form'
+    | 'door'
+    | 'swaps'
+    | 'second'
+    | 'questions'
+    | 'browse'
+    | null
   >(null);
   const close = () => setOverlay(null);
   return (
@@ -162,6 +185,29 @@ function Page() {
       <button type='button' onClick={() => setOverlay('door')}>
         Open sheet with door
       </button>
+      <DropdownMenu
+        trigger={<button type='button'>Open menu</button>}
+        items={[
+          { __type: 'option', label: 'Menu go elsewhere', value: 'go' },
+          { __type: 'option', label: 'Menu open sheet', value: 'sheet' },
+        ]}
+        onItemSelect={(value) => {
+          if (value === 'go') go('/o/elsewhere');
+          else setOverlay('second');
+        }}
+      />
+      <Popover trigger={<button type='button'>Open popover</button>}>
+        <p>Popover body</p>
+      </Popover>
+      <button
+        type='button'
+        onClick={() => {
+          window.history.pushState(window.history.state, '', '?browse=true');
+          setOverlay('browse');
+        }}
+      >
+        Open browse
+      </button>
       <button type='button' onClick={() => setOverlay('questions')}>
         Open questions
       </button>
@@ -189,6 +235,15 @@ function Page() {
       )}
       {overlay === 'second' && <SecondSheet onClose={close} />}
       {overlay === 'questions' && <QuestionsSheet onClose={close} />}
+      {overlay === 'browse' && (
+        <BrowseSheet
+          onPick={() => {
+            window.history.replaceState(window.history.state, '', '/o/place');
+            listeners.forEach((l) => l());
+            close();
+          }}
+        />
+      )}
       {overlay === 'door' && <SheetWithDoor onClose={close} />}
       <FormScreen isOpen={overlay === 'form'} onClose={close} title='Thing'>
         <p>Form body</p>
@@ -207,6 +262,7 @@ function Overlays() {
     );
   }
   if (path === '/o/elsewhere') return <p>Elsewhere page</p>;
+  if (path === '/o/place') return <p>Place page</p>;
   return <Page />;
 }
 

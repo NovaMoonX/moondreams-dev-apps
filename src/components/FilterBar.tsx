@@ -1,7 +1,8 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { Button, Popover } from '@moondreamsdev/dreamer-ui/components';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import Popover from '@/components/Popover';
 import { FilterX, SlidersHorizontal, X } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
@@ -90,7 +91,11 @@ function FilterBar({
 }: FilterBarProps) {
   const [isOpen, setIsOpen] = useState(false);
   const isPhone = useMediaQuery().isBelow('sm');
-  const isNarrow = useSyncExternalStore(subscribeNarrow, getIsNarrow, () => false);
+  const isNarrow = useSyncExternalStore(
+    subscribeNarrow,
+    getIsNarrow,
+    () => false,
+  );
   const content =
     typeof children === 'function'
       ? children(() => setIsOpen(false))
@@ -111,7 +116,10 @@ function FilterBar({
           hasActive ? `${filterLabel}, ${activeCount} on` : filterLabel
         }
         aria-expanded={isOpen}
-        className={join('h-12 w-12 shrink-0 p-0 max-[359px]:h-10 max-[359px]:w-10', hasActive && 'bg-accent!')}
+        className={join(
+          'h-12 w-12 shrink-0 p-0 max-[359px]:h-10 max-[359px]:w-10',
+          hasActive && 'bg-accent!',
+        )}
         onClick={() => setIsOpen((open) => !open)}
       >
         <SlidersHorizontal className='h-5 w-5' aria-hidden='true' />

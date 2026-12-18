@@ -53,6 +53,12 @@ export default defineConfig([
                 "Use '@/components/Drawer': it closes with a swipe down anywhere on the sheet, the same way its close control does.",
             },
             {
+              name: '@moondreamsdev/dreamer-ui/components',
+              importNames: ['Popover', 'DropdownMenu'],
+              message:
+                "Use '@/components/Popover' or '@/components/DropdownMenu': they register a history layer, so Back closes an open menu or popover instead of leaving the page, and a menu pick lands above the page.",
+            },
+            {
               name: '@moondreamsdev/dreamer-ui/providers',
               importNames: ['ActionModalProvider'],
               message:
@@ -106,7 +112,12 @@ export default defineConfig([
     rules: { 'no-restricted-syntax': 'off' },
   },
   {
-    files: ['src/components/Drawer.tsx', 'src/components/AppSelect.tsx'],
+    files: [
+      'src/components/Drawer.tsx',
+      'src/components/AppSelect.tsx',
+      'src/components/Popover.tsx',
+      'src/components/DropdownMenu.tsx',
+    ],
     rules: { 'no-restricted-imports': 'off' },
   },
   {

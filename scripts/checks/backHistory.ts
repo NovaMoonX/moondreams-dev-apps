@@ -18,6 +18,10 @@ interface Page {
     role: string,
     options: { name: string },
   ) => { click: () => Promise<void> };
+  getByText: (
+    text: string,
+    options: { exact: boolean },
+  ) => { click: () => Promise<void> };
   context: () => {
     newCDPSession: (page: Page) => Promise<{
       send: (method: string, params: object) => Promise<unknown>;
@@ -83,6 +87,12 @@ const tap =
   async (page) => {
     await page.getByRole('button', { name }).click();
     await page.waitForTimeout(400);
+  };
+const tapItem =
+  (name: string): Step =>
+  async (page) => {
+    await page.getByText(name, { exact: true }).click();
+    await page.waitForTimeout(600);
   };
 const back: Step = async (page) => {
   await page.goBack();
@@ -460,6 +470,8 @@ await [1, 6].reduce(
 interface OverlayLanding {
   path: string;
   text: string;
+  /** Labels of the triggers whose popover or menu is open. */
+  expanded: string[];
 }
 const overlayJourneys: {
   name: string;
@@ -567,6 +579,49 @@ const overlayJourneys: {
     isRight: ({ path }) => path === '/o/home',
   },
   {
+    name: 'a pick from a browse sheet replaces the address, Back returns to the page',
+    steps: [tap('Open browse'), tap('Pick a place'), back],
+    isRight: ({ path, text }) =>
+      path === '/o/overlays' && !text.includes('Browse sheet'),
+  },
+  {
+    name: 'a pick from a browse sheet lands on the place',
+    steps: [tap('Open browse'), tap('Pick a place')],
+    isRight: ({ path, text }) =>
+      path === '/o/place' && text.includes('Place page'),
+  },
+  {
+    name: 'menu, Back closes only the menu',
+    steps: [tap('Open menu'), back],
+    isRight: ({ path, expanded }) =>
+      path === '/o/overlays' && !expanded.includes('Open menu'),
+  },
+  {
+    name: 'menu, Back twice leaves the page',
+    steps: [tap('Open menu'), back, back],
+    isRight: ({ path }) => path === '/o/home',
+  },
+  {
+    name: 'menu pick that leaves, Back returns to the page',
+    steps: [tap('Open menu'), tapItem('Menu go elsewhere'), back],
+    isRight: ({ path, expanded }) =>
+      path === '/o/overlays' && !expanded.includes('Open menu'),
+  },
+  {
+    name: 'menu pick that opens a sheet, Back closes the sheet',
+    steps: [tap('Open menu'), tapItem('Menu open sheet'), back],
+    isRight: ({ path, text, expanded }) =>
+      path === '/o/overlays' &&
+      !text.includes('Second body') &&
+      !expanded.includes('Open menu'),
+  },
+  {
+    name: 'popover, Back closes only the popover',
+    steps: [tap('Open popover'), back],
+    isRight: ({ path, expanded }) =>
+      path === '/o/overlays' && !expanded.includes('Open popover'),
+  },
+  {
     name: 'question form, Back steps back one question',
     steps: [tap('Open questions'), tap('Pick a'), tap('Pick b'), back],
     isRight: ({ path, text }) =>
@@ -661,6 +716,9 @@ const runOverlay = async (
   const landing = await page.evaluate(() => ({
     path: window.location.pathname,
     text: document.body.innerText,
+    expanded: Array.from(
+      document.querySelectorAll('[aria-expanded="true"]'),
+    ).map((node) => (node.textContent ?? '').trim()),
   }));
   const label = `${name}${cpuRate > 1 ? ` (CPU ×${cpuRate})` : ''}`;
   const result = isRight(landing);
