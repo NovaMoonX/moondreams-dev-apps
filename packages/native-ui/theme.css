@@ -27,6 +27,7 @@
       --color-popover: var(--color-white);
       --color-popover-foreground: var(--color-zinc-950);
       --color-backdrop: rgba(0, 0, 0, 0.4);
+      --color-handle: var(--color-slate-300);
     }
     @variant dark {
       --color-background: var(--color-zinc-950);
@@ -49,6 +50,7 @@
       --color-popover: var(--color-slate-900);
       --color-popover-foreground: var(--color-white);
       --color-backdrop: rgba(0, 0, 0, 0.6);
+      --color-handle: var(--color-slate-600);
     }
   }
 }

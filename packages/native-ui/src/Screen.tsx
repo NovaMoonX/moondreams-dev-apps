@@ -12,7 +12,7 @@ export type ScreenProps = {
   scroll?: boolean;
   /** Pinned to the bottom and carried above the keyboard: the screen's main button. */
   footer?: ReactNode;
-  /** Classes for the content area (padding is px-6 unless you set your own). */
+  /** Classes for the content area (padding is px-5 unless you set your own). */
   className?: string;
 };
 
@@ -29,7 +29,7 @@ export function Screen({ children, scroll = true, footer, className }: ScreenPro
   const sides = { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right };
   // The end padding sits on the content: keyboard-controller's KeyboardAvoidingView sets its own paddingBottom.
   const content = (
-    <View className={cn('flex-1 px-6', className)} style={{ paddingBottom: endPadding }}>
+    <View className={cn('flex-1 px-5', className)} style={{ paddingBottom: endPadding }}>
       {children}
     </View>
   );

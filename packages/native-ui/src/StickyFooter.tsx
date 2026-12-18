@@ -27,7 +27,7 @@ export function StickyFooter({ children, className, onLayout }: StickyFooterProp
     // Opened, the keyboard already covers the home indicator, so the footer gives back the part of its padding
     // that only cleared it.
     <KeyboardStickyView offset={{ closed: 0, opened: padBottom - FOOTER_GAP }} style={styles.pinned} onLayout={onLayout}>
-      <View className={cn('bg-background px-6 pt-3', className)} style={{ paddingBottom: padBottom }}>
+      <View className={cn('bg-background px-5 pt-3', className)} style={{ paddingBottom: padBottom }}>
         {children}
       </View>
     </KeyboardStickyView>

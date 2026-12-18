@@ -26,7 +26,7 @@ export type SheetProps = {
   footer?: ReactNode;
   /** Scrolls when the content is taller than the screen allows. Default false: the sheet fits its content. */
   scroll?: boolean;
-  /** Classes for the content area (padding is px-6 unless you set your own). */
+  /** Classes for the content area (padding is px-5 unless you set your own). */
   className?: string;
 };
 
@@ -51,7 +51,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   const insets = useSafeAreaInsets();
   const [footerHeight, setFooterHeight] = useState(0);
   const surface = String(useCSSVariable('--color-popover') ?? '');
-  const handle = String(useCSSVariable('--color-border') ?? '');
+  const handle = String(useCSSVariable('--color-handle') ?? '');
   const scrim = String(useCSSVariable('--color-backdrop') ?? '');
 
   useEffect(() => {
@@ -81,7 +81,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
     (props: BottomSheetFooterProps) => (
       <BottomSheetFooter {...props}>
         <View
-          className='bg-popover px-6 pt-3'
+          className='bg-popover px-5 pt-3'
           style={{ paddingBottom: padBottom }}
           onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
         >
@@ -93,8 +93,8 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   );
 
   const body = (
-    <View className={cn('px-6', className)}>
-      {title ? <Text className='font-title text-popover-foreground text-xl'>{title}</Text> : null}
+    <View className={cn('px-5', className)}>
+      {title ? <Text className='font-title text-popover-foreground pt-2 text-2xl'>{title}</Text> : null}
       {description ? <Text className='font-sans text-muted-foreground mt-1 text-base'>{description}</Text> : null}
       <View className={title || description ? 'mt-4' : undefined}>{children}</View>
     </View>
@@ -113,7 +113,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
       backdropComponent={renderBackdrop}
       footerComponent={footer ? renderFooter : undefined}
       backgroundStyle={[styles.background, { backgroundColor: surface }]}
-      handleIndicatorStyle={{ backgroundColor: handle }}
+      handleIndicatorStyle={[styles.handle, { backgroundColor: handle }]}
     >
       <InSheet.Provider value>
         {scroll ? (
@@ -128,5 +128,8 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   );
 }
 
-// Waybi's look and the site's: a 20px top edge, no shadow (the edge is the sheet's only lift).
-const styles = StyleSheet.create({ background: { borderTopLeftRadius: 20, borderTopRightRadius: 20 } });
+// Rounded 28pt at the top and no shadow: the edge is the sheet's only lift (Waybi's look and feel canvas).
+const styles = StyleSheet.create({
+  background: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
+  handle: { width: 40, height: 5, borderRadius: 3 },
+});
