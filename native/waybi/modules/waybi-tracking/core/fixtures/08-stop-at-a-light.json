@@ -1,0 +1,113 @@
+{
+  "name": "08-stop-at-a-light",
+  "description": "A minute stopped at a red light does not end the trip.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 10,
+        "activity": "driving",
+        "confidence": 90
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 20,
+        "north": 0,
+        "east": 300,
+        "accuracy": 10,
+        "speed": 15
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 30,
+        "north": 0,
+        "east": 450,
+        "accuracy": 10,
+        "speed": 15
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 40,
+        "north": 0,
+        "east": 600,
+        "accuracy": 10,
+        "speed": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 50,
+        "north": 0,
+        "east": 602,
+        "accuracy": 10,
+        "speed": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 100,
+        "north": 0,
+        "east": 603,
+        "accuracy": 10,
+        "speed": 0
+      },
+      "note": "60 s stopped",
+      "expect": {
+        "mode": "MOVING",
+        "absent": [
+          {
+            "type": "persist",
+            "reason": "STOP"
+          },
+          {
+            "type": "profile",
+            "profile": "LOW_POWER"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 110,
+        "north": 0,
+        "east": 750,
+        "accuracy": 10,
+        "speed": 15
+      },
+      "note": "off again",
+      "expect": {
+        "mode": "MOVING",
+        "absent": [
+          {
+            "type": "persist",
+            "reason": "STOP"
+          }
+        ]
+      }
+    }
+  ]
+}

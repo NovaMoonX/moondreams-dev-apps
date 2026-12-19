@@ -15,6 +15,7 @@ Waybi is the location sharing app (working name; the display name can change). I
 - **Every request carries App Check** (`src/lib/firebase/appCheck.ts`): Play Integrity and App Attest in release builds, the debug provider in development and on the emulators.
 - **An install older than the version gate sees only the update screen** (`src/versionGate/`), from `appConfig/waybi` (`iosVersion`, `androidVersion`, `iosStoreUrl`, `androidStoreUrl`, the shape of Angelia's `appConfig/mobile`), which the release workflows write. A missing or unreadable gate never blocks.
 - **It talks to the moondreams-dev-apps Firebase project**, and to the root's emulators locally (`npm run start:emulators` with the suite from the repo root's `firebase.json` ports).
+- **Tracking rules live in the shared core**, `modules/waybi-tracking/core/` (Kotlin Multiplatform, `docs/decisions/2026-12-18-waybi-tracking-core.md`). The Android and iOS adapters carry out its commands and never decide when to track themselves. A change to the rules comes with a fixture in `core/fixtures/` that shows it, and `gradle jvmTest` passes.
 
 ## The look
 

@@ -33,3 +33,5 @@ npm run react:check       # one copy of React in this install
 ```
 
 On a PR, `Mobile checks` (`.github/workflows/mobile-checks.yml`) runs both and bundles the Android JavaScript.
+
+The tracking rules are a Kotlin Multiplatform core in [`modules/waybi-tracking/core/`](modules/waybi-tracking/core/README.md), tested on its own with `gradle jvmTest` (also in `Mobile checks`).
