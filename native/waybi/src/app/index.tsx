@@ -1,7 +1,8 @@
-import { Screen } from '@moondreams/native-ui';
+import { Button, Screen } from '@moondreams/native-ui';
 import { getApp } from '@react-native-firebase/app';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
@@ -33,7 +34,23 @@ export default function Home() {
         : `Site version ${siteVersion.version ?? 'not published yet'}`;
 
   return (
-    <Screen scroll={false} className='justify-center gap-2'>
+    <Screen
+      scroll={false}
+      className='justify-center gap-2'
+      // Development builds only: the shared pieces and the keyboard check, until real screens use them (#1530).
+      footer={
+        __DEV__ ? (
+          <View className='gap-2'>
+            <Button size='full' onPress={() => router.push('/dev/components')}>
+              See the components
+            </Button>
+            <Button size='full' variant='tertiary' onPress={() => router.push('/dev/keyboard')}>
+              Keyboard check
+            </Button>
+          </View>
+        ) : undefined
+      }
+    >
       <Text className='font-title text-primary mb-2 text-4xl'>waybi</Text>
       <Text className='font-sans text-muted-foreground text-base'>
         {`Firebase: ${getApp().options.projectId ?? 'unknown project'}${USE_FIREBASE_EMULATORS ? ' (local emulators)' : ''}`}

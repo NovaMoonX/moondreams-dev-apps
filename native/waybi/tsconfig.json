@@ -17,6 +17,7 @@
       "react-native-safe-area-context": ["./node_modules/react-native-safe-area-context"],
       "react-native-keyboard-controller": ["./node_modules/react-native-keyboard-controller"],
       "react-native-gesture-handler": ["./node_modules/react-native-gesture-handler"],
+      "react-native-reanimated": ["./node_modules/react-native-reanimated"],
       "@gorhom/bottom-sheet": ["./node_modules/@gorhom/bottom-sheet"],
       "uniwind": ["./node_modules/uniwind/dist/module/index.d.ts"]
     }
