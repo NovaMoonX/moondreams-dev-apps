@@ -35,8 +35,12 @@ import type { OpenChange } from '@apps/runway/types';
 
 interface ItemHistoryViewProps {
   itemId: string;
-  /** Opens a purchase from its row; without it a purchase row opens nothing. */
-  onOpenPurchase?: (purchaseId: string) => void;
+  /** Opens a purchase from its row (or from a change's sheet, naming the change); without it a purchase row opens nothing. */
+  onOpenPurchase?: (purchaseId: string, fromChangeId?: string) => void;
+  /** The change whose sheet opened a purchase, reopened on the way back. */
+  reopenChangeId?: string | null;
+  /** The person closed that change's sheet, so it isn't reopened again. */
+  onReopenDone?: () => void;
   /** Opens the charge picker for a bill's payment from its paid mark's sheet. */
   onPickCharge?: (dueOn: number) => void;
 }
@@ -82,6 +86,8 @@ function ItemHistoryView({
   itemId,
   onOpenPurchase,
   onPickCharge,
+  reopenChangeId = null,
+  onReopenDone,
 }: ItemHistoryViewProps) {
   const state = useItemChanges(itemId);
   const money = useItemMoney(itemId);
@@ -307,6 +313,8 @@ function ItemHistoryView({
         moneyRow={rowLook}
         onOpenPurchase={onOpenPurchase}
         onPickCharge={onPickCharge}
+        isReopened={reopenChangeId === moveChange.id}
+        onSheetClosed={onReopenDone}
       />
     );
   };
@@ -386,6 +394,8 @@ function ItemHistoryView({
               itemName={itemName}
               onOpenPurchase={onOpenPurchase}
               onPickCharge={onPickCharge}
+              isReopened={reopenChangeId === entry.change.id}
+              onSheetClosed={onReopenDone}
             />
           ),
         )}
