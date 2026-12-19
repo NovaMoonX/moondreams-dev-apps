@@ -7,6 +7,25 @@ const APP_ID = 'dev.moondreams.waybi';
 const googleServicesFile = process.env.GOOGLE_SERVICES_JSON || './google-services.json';
 const googleServiceInfoPlist = process.env.GOOGLE_SERVICE_INFO_PLIST || './GoogleService-Info.plist';
 
+// Google sign-in reads two ids from those same files, so neither is ever typed into source: the web client id
+// (google-services.json's OAuth client of type 3), which Firebase checks Google's token against, and the iOS URL
+// scheme (the plist's REVERSED_CLIENT_ID), which brings Google's sign-in page back to the app. Missing files
+// leave them empty: the app still builds and says Google sign-in isn't set up.
+const fs = require('fs');
+const path = require('path');
+const readIfThere = (file) => {
+  try {
+    return fs.readFileSync(path.resolve(__dirname, file), 'utf8');
+  } catch {
+    return null;
+  }
+};
+const googleServices = readIfThere(googleServicesFile);
+const googleWebClientId = googleServices
+  ? (JSON.parse(googleServices).client ?? []).flatMap((client) => client.oauth_client ?? []).find((oauth) => oauth.client_type === 3)?.client_id
+  : undefined;
+const iosUrlScheme = readIfThere(googleServiceInfoPlist)?.match(/<key>REVERSED_CLIENT_ID<\/key>\s*<string>([^<]+)<\/string>/)?.[1];
+
 /** @type {{ expo: import('expo/config').ExpoConfig }} */
 module.exports = {
   expo: {
@@ -26,6 +45,10 @@ module.exports = {
       supportsTablet: false,
       googleServicesFile: googleServiceInfoPlist,
       infoPlist: { ITSAppUsesNonExemptEncryption: false },
+      usesAppleSignIn: true,
+      // App Check's App Attest needs this entitlement (and App Attest on the app id in Apple's developer portal),
+      // or release iPhones get no token once enforcement is on.
+      entitlements: { 'com.apple.developer.devicecheck.appattest-environment': 'production' },
     },
     android: {
       package: APP_ID,
@@ -50,6 +73,10 @@ module.exports = {
         },
       ],
       'expo-font',
+      '@react-native-firebase/auth',
+      '@react-native-firebase/app-check',
+      'expo-apple-authentication',
+      ...(iosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme }]] : []),
       '@react-native-firebase/app',
       [
         'expo-build-properties',
@@ -63,5 +90,6 @@ module.exports = {
     ],
     // tsconfigPaths off: metro.config.js resolves the aliases itself (see its ALIASES).
     experiments: { typedRoutes: true, tsconfigPaths: false },
+    extra: { googleWebClientId },
   },
 };

@@ -11,6 +11,9 @@ Waybi is the location sharing app (working name; the display name can change). I
 
 - **Its ids are permanent.** App id `waybi` (this folder), iOS bundle id and Android package `dev.moondreams.waybi`. Never change them in `app.config.js`; the App Store and Play records are tied to them. The display name (`name`) can change.
 - **Live locations are private by default.** Every Realtime Database or Firestore path that holds a location adds its own rule and its rows to the rules matrix in the same PR (`firestore-rules.md` "The Realtime Database is private by default"); nothing is readable by a person the owner of the location hasn't chosen.
+- **Sign-in is Google or Apple, through Firebase Auth** (`src/auth/`), never a password; Apple's rule 4.8 asks for the private option beside Google. Google's ids come from the Firebase config files at build time (`app.config.js`), never from source. Signed out, only `sign-in` is reachable (`Stack.Protected` in `src/app/_layout.tsx`); a new screen goes inside the signed-in group.
+- **Every request carries App Check** (`src/lib/firebase/appCheck.ts`): Play Integrity and App Attest in release builds, the debug provider in development and on the emulators.
+- **An install older than the version gate sees only the update screen** (`src/versionGate/`), from `appConfig/waybi` (`iosVersion`, `androidVersion`, `iosStoreUrl`, `androidStoreUrl`, the shape of Angelia's `appConfig/mobile`), which the release workflows write. A missing or unreadable gate never blocks.
 - **It talks to the moondreams-dev-apps Firebase project**, and to the root's emulators locally (`npm run start:emulators` with the suite from the repo root's `firebase.json` ports).
 
 ## The look

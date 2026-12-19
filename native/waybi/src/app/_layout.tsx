@@ -14,8 +14,15 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useCSSVariable } from 'uniwind';
 
-// Pip's splash stays up until the fonts are in, so no screen ever draws in the system font first.
+import { AuthProvider, useAuth } from '@/auth/AuthProvider';
+import { startAppCheck } from '@/lib/firebase/appCheck';
+import { UpdateRequired } from '@/versionGate/UpdateRequired';
+import { useVersionGate } from '@/versionGate/versionGate';
+
+// Pip's splash stays up until the fonts are in and any earlier sign-in is restored, so no screen draws in the
+// system font or flashes the sign-in screen first.
 SplashScreen.preventAutoHideAsync();
+startAppCheck();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -25,19 +32,44 @@ export default function RootLayout() {
     Nunito_700Bold,
     Nunito_800ExtraBold,
   });
-  const background = String(useCSSVariable('--color-background') ?? '');
-  const ready = fontsLoaded || fontError !== null;
-
   useEffect(() => {
     if (fontError) console.error('Waybi fonts failed to load; showing the system font', fontError);
-    if (ready) SplashScreen.hideAsync();
-  }, [ready, fontError]);
+  }, [fontError]);
 
-  if (!ready) return null;
+  if (!fontsLoaded && fontError === null) return null;
   return (
     <NativeUIProvider>
-      <StatusBar style='auto' />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }} />
+      <AuthProvider>
+        <StatusBar style='auto' />
+        <Routes />
+      </AuthProvider>
     </NativeUIProvider>
+  );
+}
+
+// Signed out, only the sign-in screen is reachable; signed in, everything but it. An install older than the version
+// gate sees only the update screen.
+function Routes() {
+  const { user, checking } = useAuth();
+  const gate = useVersionGate();
+  const background = String(useCSSVariable('--color-background') ?? '');
+
+  useEffect(() => {
+    if (!checking) SplashScreen.hideAsync();
+  }, [checking]);
+
+  if (checking) return null;
+  if (gate.updateRequired) return <UpdateRequired minimum={gate.minimum} storeUrl={gate.storeUrl} />;
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }}>
+      <Stack.Protected guard={user !== null}>
+        <Stack.Screen name='index' />
+        <Stack.Screen name='dev/components' />
+        <Stack.Screen name='dev/keyboard' />
+      </Stack.Protected>
+      <Stack.Protected guard={user === null}>
+        <Stack.Screen name='sign-in' />
+      </Stack.Protected>
+    </Stack>
   );
 }
