@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
@@ -23,6 +23,7 @@ import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
 import { useAuth } from '@/hooks/useAuth';
 import { afterBackLayersClose } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { shiftDayKeyBy } from '@/utils/cadenceUtils';
@@ -156,11 +157,33 @@ function ScheduledSheet({
   const action = actionId ? (byId.get(actionId) ?? null) : null;
   const isOpen = action !== null && action.status !== 'ended';
 
+  const [isViewDirty, setIsViewDirty] = useState(false);
   const close = () => {
+    setIsViewDirty(false);
     setView({ kind: 'main' });
     onClose();
   };
-  const back = () => setView({ kind: 'main' });
+  const back = () => {
+    setIsViewDirty(false);
+    setView({ kind: 'main' });
+  };
+  const isViewChanged =
+    (view.kind === 'pause' || view.kind === 'move') && isViewDirty;
+  const requestClose = useDiscardGuard({
+    isDirty: isViewChanged,
+    onClose: close,
+  });
+  const requestBack = useDiscardGuard({
+    isDirty: isViewChanged,
+    onClose: () => {
+      if (view.kind !== 'move') {
+        back();
+        return;
+      }
+      setIsViewDirty(false);
+      setView({ kind: 'run', key: view.key });
+    },
+  });
 
   if (!action || !isOpen) {
     return (
@@ -444,7 +467,8 @@ function ScheduledSheet({
       title={action.title}
       nextWords={next[0] ? formatRunDay(next[0].day) : null}
       today={toDayKeyIn(now, zone)}
-      onCancel={back}
+      onCancel={requestBack}
+      onDirtyChange={setIsViewDirty}
       onPause={(choice, day) => {
         if (!user) return;
         const write =
@@ -527,7 +551,8 @@ function ScheduledSheet({
       after={after ? formatRunDay(after.day) : null}
       rule={words}
       time={action.time}
-      onCancel={() => setView({ kind: 'run', key: run.key })}
+      onCancel={requestBack}
+      onDirtyChange={setIsViewDirty}
       onMove={(day, time) => {
         if (!user) return;
         const isDone = report(
@@ -568,7 +593,7 @@ function ScheduledSheet({
     <>
       <DetailSheet
         isOpen={form === null}
-        onClose={close}
+        onClose={requestClose}
         title={title}
         viewKey={view.kind === 'main' ? 'main' : `${view.kind}`}
       >
@@ -576,8 +601,8 @@ function ScheduledSheet({
           {view.kind !== 'main' && (
             <BackLink
               onBack={
-                view.kind === 'move' && run
-                  ? () => setView({ kind: 'run', key: run.key })
+                view.kind === 'pause' || view.kind === 'move'
+                  ? requestBack
                   : back
               }
               label={
@@ -614,6 +639,7 @@ interface PauseViewProps {
   today: string;
   onCancel: () => void;
   onPause: (choice: PauseChoice, day: string | null) => void;
+  onDirtyChange: (isDirty: boolean) => void;
 }
 
 function PauseView({
@@ -621,9 +647,15 @@ function PauseView({
   today,
   onCancel,
   onPause,
+  onDirtyChange,
 }: Omit<PauseViewProps, 'title'> & { title: string }) {
   const [choice, setChoice] = useState<PauseChoice>('next');
   const [day, setDay] = useState('');
+  const isDirty = choice !== 'next' || day !== '';
+
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
   const tomorrow = shiftDayKeyBy(today, 1);
   const canPause = choice !== 'until' || day >= tomorrow;
   return (
@@ -688,6 +720,7 @@ interface MoveViewProps {
   time: string;
   onCancel: () => void;
   onMove: (day: string, time: string | null) => void;
+  onDirtyChange: (isDirty: boolean) => void;
 }
 
 function MoveView({
@@ -698,9 +731,16 @@ function MoveView({
   time: ruleTime,
   onCancel,
   onMove,
+  onDirtyChange,
 }: MoveViewProps) {
   const [day, setDay] = useState(run.day);
   const [time, setTime] = useState(run.time);
+  const isDirty = day !== run.day || time !== run.time;
+
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
+
   const isDayValid =
     range !== null &&
     day >= range.earliest &&

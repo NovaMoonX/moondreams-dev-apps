@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -8,6 +8,7 @@ import CodeChip from '@/components/CodeChip';
 import FoldedDateField from '@/components/FoldedDateField';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import RevealChip from '@/components/RevealChip';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import {
@@ -40,6 +41,8 @@ interface CardMoveAmountViewProps {
   /** The bank's statement balance for this due day, when it says. */
   statementCents: Cents | null;
   onBack: () => void;
+  /** Hears whether an amount or a day was typed or picked, so the sheet's own close asks first. */
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 /** "How much did you move?": the open amount ready to save, quick picks for what the bank asks, and the day it was moved; saving less leaves the rest open. */
@@ -51,6 +54,7 @@ function CardMoveAmountView({
   minimumCents,
   statementCents,
   onBack,
+  onDirtyChange,
 }: CardMoveAmountViewProps) {
   const mask = useMaskedText();
   const writes = useCardMoveWrites();
@@ -60,6 +64,13 @@ function CardMoveAmountView({
   const amount = typed ?? (isHidden ? '' : centsToInputValue(row.cents));
   const setAmount = setTyped;
   const [day, setDay] = useState(toDateInputValue(today));
+  const isDirty = typed !== null || day !== toDateInputValue(today);
+  const requestBack = useDiscardGuard({ isDirty, onClose: onBack });
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
   const cents = parseMoneyToCents(amount);
   const movedOn = fromDateInputValue(day) ?? null;
   const blocker =
@@ -104,7 +115,7 @@ function CardMoveAmountView({
   ].flatMap((pick) => (pick === null ? [] : [pick]));
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <ActionTitle>{CARD_MOVE_WORDS.recordTitle}</ActionTitle>
       <HopRoute
         fromAccountId={row.fromAccountId}
@@ -153,7 +164,7 @@ function CardMoveAmountView({
       <ModalFooterActions
         note={blocker}
         cancelAction={
-          <Button type='button' variant='secondary' onClick={onBack}>
+          <Button type='button' variant='secondary' onClick={requestBack}>
             {CARD_MOVE_WORDS.cancel}
           </Button>
         }

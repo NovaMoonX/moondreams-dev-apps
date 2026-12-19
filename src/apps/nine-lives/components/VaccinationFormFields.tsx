@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Button, Form, FormFactories, Input, Label } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
@@ -129,6 +129,7 @@ interface VaccinationFormFieldsProps {
   onDelete?: (vaccinationId: string) => Promise<void> | void;
   /** When provided, renders a Cancel button (for inline/non-modal usage). */
   onCancel?: () => void;
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 const { input, select, custom } = FormFactories;
@@ -141,8 +142,28 @@ function VaccinationFormFields({
   onSubmit,
   onDelete,
   onCancel,
+  onDirtyChange,
 }: VaccinationFormFieldsProps) {
   const { confirm } = useActionModal();
+  const [openingValues] = useState(() =>
+    JSON.stringify({
+      catId: initialVaccination?.catId ?? '',
+      name: initialVaccination?.name ?? '',
+      administeredAt: toDateInputValue(initialVaccination?.administeredAt ?? undefined),
+      additionalDetails: {
+        expiresAt: toDateInputValue(initialVaccination?.expiresAt ?? undefined),
+        clinicId: initialVaccination?.clinicId ?? '',
+        doctorId: initialVaccination?.doctorId ?? '',
+        lotNumber: initialVaccination?.lotNumber ?? '',
+        linkedVisitId: initialVaccination?.linkedVisitId ?? '',
+      },
+    }),
+  );
+  const [isDirty, setIsDirty] = useState(false);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
   const clinics = useAppSelector(selectClinicsByHousehold(householdId), shallowEqual);
   const doctors = useAppSelector(selectDoctorsByHousehold(householdId), shallowEqual);
   const visits = useAppSelector(selectVisitsByHousehold(householdId), shallowEqual);
@@ -275,6 +296,8 @@ function VaccinationFormFields({
       onDataChange={(data) => {
         const values = data as VaccinationFormValues;
         setIsValid(Boolean(values.name.trim() && values.administeredAt && (!showCatField || values.catId)));
+        setIsDirty(JSON.stringify(values) !== openingValues);
+
       }}
       onSubmit={(data) => {
         void handleSubmit(data as VaccinationFormValues);

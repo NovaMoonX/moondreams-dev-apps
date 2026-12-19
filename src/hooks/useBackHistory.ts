@@ -26,6 +26,7 @@ let steppedAt = 0;
 let isFlushQueued = false;
 let adoptUrl: string | null = null;
 let isAnsweringPop = false;
+let isLeavingStepOnPop = false;
 // Marks the entries this page load kept, so one kept before a reload (an update's restart) never counts as dead.
 const LOAD_ID = generateUuid();
 
@@ -156,6 +157,11 @@ const closePopped = (popped: BackLayer[]) => {
     isAnsweringPop = false;
   }
   // A layer still open stepped back inside itself or asked first, so it gets its entry back.
+  // A layer that answered by stepping off an entry of its own (`stepBackFromLayer`) closes on the next pop, so its entry stays given back.
+  if (isLeavingStepOnPop) {
+    isLeavingStepOnPop = false;
+    return;
+  }
   popped.filter((layer) => layers.includes(layer)).forEach(writeEntry);
 };
 
@@ -314,11 +320,59 @@ export function pushAddressStep(
     }
     address.searchParams.set(key, value);
   });
-  const { backLayerKey, backLayerSeq, ...entry } = window.history.state ?? {};
+  const { backLayerKey, backLayerSeq, returnTo, ...entry } =
+    window.history.state ?? {};
   void backLayerKey;
   void backLayerSeq;
+  void returnTo;
   window.history.pushState(entry, '', address);
   markHistoryStep(flag, entry);
+}
+
+/** Steps back over an entry a door pushed (`pushAddressStep`), from a layer's own close. Answering Back, the layer stays open until that step lands, so its entry is not written again. */
+export function stepBackFromLayer() {
+  if (isAnsweringPop) isLeavingStepOnPop = true;
+  window.history.back();
+}
+
+/** Answering Back, a layer whose screen closes by the address alone (Back already took its param off) keeps its entry given back while it unmounts. */
+export function closeLayerByAddress() {
+  if (isAnsweringPop) isLeavingStepOnPop = true;
+}
+
+type ReturnMark = { key: string; value: unknown; load: string };
+
+const readMark = (): ReturnMark | null => {
+  const mark = (window.history.state as { returnTo?: ReturnMark } | null)
+    ?.returnTo;
+  return mark && mark.load === LOAD_ID ? mark : null;
+};
+
+/** Notes on the current entry that `key`'s sheet was open as `value`, before a door pushes a screen over it, so Back to this entry reopens the sheet (`readReturn`). */
+export function markReturn(key: string, value: unknown) {
+  const state = (window.history.state ?? {}) as Record<string, unknown>;
+  window.history.replaceState(
+    { ...state, returnTo: { key, value, load: LOAD_ID } },
+    '',
+  );
+}
+
+/** The sheet `key` was open as when a door left this entry, for the sheet's host to reopen it on Back; null when none was. */
+export function readReturn<T>(key: string): T | null {
+  if (typeof window === 'undefined') return null;
+  const mark = readMark();
+  return mark?.key === key ? (mark.value as T) : null;
+}
+
+/** Takes the note off once the host has reopened its sheet, so a later visit to this entry opens nothing. Call it in a layout effect, before the sheet's own entry is written over this one. */
+export function clearReturn(key: string) {
+  if (readMark()?.key !== key) return;
+  const { returnTo, ...entry } = window.history.state as Record<
+    string,
+    unknown
+  >;
+  void returnTo;
+  window.history.replaceState(entry, '');
 }
 
 /** Whether the current entry is a step this page load marked with `markHistoryStep`. */

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Button, Form, FormFactories } from '@moondreamsdev/dreamer-ui/components';
 
@@ -18,6 +18,7 @@ export interface CatQuickAddValues {
 interface CatQuickAddFormProps {
   isSubmitting?: boolean;
   onSubmit: (values: CatQuickAddValues) => Promise<void> | void;
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 interface CatQuickAddFormData {
@@ -36,8 +37,13 @@ const initialData: CatQuickAddFormData = {
   isDateOfBirthEstimated: false,
 };
 
-function CatQuickAddForm({ isSubmitting = false, onSubmit }: CatQuickAddFormProps) {
+function CatQuickAddForm({ isSubmitting = false, onSubmit, onDirtyChange }: CatQuickAddFormProps) {
   const [isValid, setIsValid] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   const fields = useMemo(
     () => [
@@ -97,6 +103,8 @@ function CatQuickAddForm({ isSubmitting = false, onSubmit }: CatQuickAddFormProp
       spacing='normal'
       onDataChange={(data) => {
         setIsValid(Boolean((data as CatQuickAddFormData).name.trim()));
+        setIsDirty(JSON.stringify(data) !== JSON.stringify(initialData));
+
       }}
       onSubmit={(data) => {
         void handleSubmit(data as CatQuickAddFormData);

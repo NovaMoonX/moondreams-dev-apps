@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -8,6 +8,7 @@ import BackLink from '@/components/BackLink';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup, type PillOption } from '@/components/PillGroup';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -63,6 +64,8 @@ interface PutTowardViewProps {
   /** An amount to start the field on; the person can change it. */
   initialCents?: number | null;
   onBack: () => void;
+  /** Hears whether an amount or a source was typed or picked, so the sheet's own close asks first. */
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 /** The view a Horizon item's sheet swaps in to put more money toward it from Free to Spend, an envelope or goal, or from outside the plan. */
@@ -72,6 +75,7 @@ function PutTowardView({
   today,
   initialCents = null,
   onBack,
+  onDirtyChange,
 }: PutTowardViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -88,13 +92,27 @@ function PutTowardView({
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const emojiOf = useLiveEmojiResolver();
   const [moveId] = useState(newTransferMoveId);
-  const [amount, setAmount] = useState(() =>
+  const [openingAmount] = useState(() =>
     initialCents === null || isHidden ? '' : centsToInputValue(initialCents),
   );
+  const [amount, setAmount] = useState(openingAmount);
   const [pick, setPick] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [isPayDirty, setIsPayDirty] = useState(false);
+  const isOwnDirty = amount !== openingAmount || pick !== null;
+  const isDirty = pick === PAY ? isPayDirty : isOwnDirty;
+  const requestBack = useDiscardGuard({
+    isDirty: isOwnDirty,
+    isBusy: isSaving,
+    onClose: onBack,
+  });
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
 
   const places = [
     ...envelopes.map(({ item, version }) => ({
@@ -165,8 +183,12 @@ function PutTowardView({
         name={name}
         days={comingDays}
         initialCents={cents}
-        onBack={() => setPick(null)}
+        onBack={() => {
+          setIsPayDirty(false);
+          setPick(null);
+        }}
         onDone={onBack}
+        onDirtyChange={setIsPayDirty}
       />
     );
   }
@@ -257,7 +279,7 @@ function PutTowardView({
 
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <ActionTitle>{HORIZON_WORDS.putMoreTitle}</ActionTitle>
       <AmountHero
         label={HORIZON_WORDS.putMoreAmount}
@@ -289,7 +311,7 @@ function PutTowardView({
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Button, Form, FormFactories } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
@@ -34,6 +34,7 @@ interface WeightEntryFormFieldsProps {
   onDelete?: (weightEntryId: string) => Promise<void> | void;
   /** When provided, renders a Cancel button (for inline/non-modal usage). */
   onCancel?: () => void;
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 const { input, select } = FormFactories;
@@ -47,8 +48,23 @@ function WeightEntryFormFields({
   onSubmit,
   onDelete,
   onCancel,
+  onDirtyChange,
 }: WeightEntryFormFieldsProps) {
   const { confirm } = useActionModal();
+  const [openingValues] = useState(() =>
+    JSON.stringify({
+      catId: initialWeightEntry?.catId ?? '',
+      weight: initialWeightEntry?.weight?.toString() ?? '',
+      unit: initialWeightEntry?.unit ?? 'lb',
+      measuredAt: toDateInputValue(initialWeightEntry?.measuredAt ?? undefined),
+      linkedVisitId: initialWeightEntry?.linkedVisitId ?? '',
+    }),
+  );
+  const [isDirty, setIsDirty] = useState(false);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
   const visits = useAppSelector(selectVisitsByHousehold(householdId), shallowEqual);
   const isEditing = Boolean(initialWeightEntry?.id);
   const formId = initialWeightEntry?.id ?? 'new-nine-lives-weight-entry';
@@ -157,7 +173,9 @@ function WeightEntryFormFields({
       spacing='normal'
       onDataChange={(data) => {
         const values = data as WeightEntryFormValues;
+        setIsDirty(JSON.stringify(values) !== openingValues);
         const weight = Number(values.weight);
+
         setIsValid(
           Boolean(Number.isFinite(weight) && weight > 0 && values.measuredAt && (!showCatField || values.catId)),
         );

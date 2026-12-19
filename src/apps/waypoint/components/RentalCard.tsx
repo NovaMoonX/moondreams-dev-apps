@@ -62,6 +62,7 @@ export interface RentalDetailLinesProps {
   zoneStyle?: ZoneStyle;
   canEdit: boolean;
   onSaveNotes: (rental: Rental, notes: string) => Promise<void>;
+  onNotesDirtyChange?: (isDirty: boolean) => void;
 }
 
 export function RentalDetailLines({
@@ -72,6 +73,7 @@ export function RentalDetailLines({
   zoneStyle = 'short',
   canEdit,
   onSaveNotes,
+  onNotesDirtyChange,
 }: RentalDetailLinesProps) {
   const timezoneLabel = getRentalTimezoneLabel(trip, rental, zoneStyle);
 
@@ -82,21 +84,38 @@ export function RentalDetailLines({
         <Badge variant='muted' outline>
           {RENTAL_TYPE_LABELS[rental.rentalType ?? 'CAR']}
         </Badge>
-        {!showTitle && <NoExpenseBadge getSubject={() => getRentalSubject(rental)} isStatic />}
+        {!showTitle && (
+          <NoExpenseBadge
+            getSubject={() => getRentalSubject(rental)}
+            isStatic
+          />
+        )}
       </div>
       {rental.vehicle && <p className='text-sm'>{rental.vehicle}</p>}
       <div className='flex flex-col items-start gap-1'>
         <LocationLink
           {...getPickupLocation(rental)}
           showCopy={!showTitle}
-          label={rental.returnAddress ? `Pickup · ${rental.pickupAddress}` : rental.pickupAddress}
+          label={
+            rental.returnAddress
+              ? `Pickup · ${rental.pickupAddress}`
+              : rental.pickupAddress
+          }
         />
         {rental.returnAddress && (
-          <LocationLink {...getReturnLocation(rental)} label={`Return · ${rental.returnAddress}`} showCopy={!showTitle} />
+          <LocationLink
+            {...getReturnLocation(rental)}
+            label={`Return · ${rental.returnAddress}`}
+            showCopy={!showTitle}
+          />
         )}
       </div>
-      <p className='text-muted-foreground text-sm'>{formatRentalTimeRange(trip, rental)}</p>
-      {timezoneLabel && <p className='text-muted-foreground text-xs'>{timezoneLabel}</p>}
+      <p className='text-muted-foreground text-sm'>
+        {formatRentalTimeRange(trip, rental)}
+      </p>
+      {timezoneLabel && (
+        <p className='text-muted-foreground text-xs'>{timezoneLabel}</p>
+      )}
       {rental.linkUrl && (
         <div onClick={(clickEvent) => clickEvent.stopPropagation()}>
           <ExternalLinkText href={rental.linkUrl} />
@@ -115,6 +134,7 @@ export function RentalDetailLines({
           canEdit={canEdit}
           onSave={(notes) => onSaveNotes(rental, notes)}
           variant='link'
+          onDirtyChange={onNotesDirtyChange}
           placeholder={RENTAL_NOTES_PLACEHOLDER}
         />
       )}
@@ -122,12 +142,25 @@ export function RentalDetailLines({
   );
 }
 
-export function RentalCard({ trip, rental, canEdit, onEdit, onSaveNotes }: RentalCardProps) {
+export function RentalCard({
+  trip,
+  rental,
+  canEdit,
+  onEdit,
+  onSaveNotes,
+}: RentalCardProps) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isEditingNotes, setIsEditingNotes] = useState(false);
-  const closeDrawer = () => setIsDrawerOpen(false);
+  const [isNoteDirty, setIsNoteDirty] = useState(false);
+  const closeDrawer = () => {
+    setIsNoteDirty(false);
+    setIsDrawerOpen(false);
+  };
   const isSmallScreen = useMediaQuery().isBelow('sm');
-  const imageUrl = getDisplayImage({ place: rental.pickupPlace, linkPreview: rental.linkPreview });
+  const imageUrl = getDisplayImage({
+    place: rental.pickupPlace,
+    linkPreview: rental.linkPreview,
+  });
   const drawerTriggerProps = isSmallScreen
     ? {
         role: 'button',
@@ -135,7 +168,10 @@ export function RentalCard({ trip, rental, canEdit, onEdit, onSaveNotes }: Renta
         'aria-label': `Open details for ${rental.name}`,
         onClick: () => setIsDrawerOpen(true),
         onKeyDown: (keyEvent: KeyboardEvent<HTMLElement>) => {
-          if (keyEvent.target === keyEvent.currentTarget && (keyEvent.key === 'Enter' || keyEvent.key === ' ')) {
+          if (
+            keyEvent.target === keyEvent.currentTarget &&
+            (keyEvent.key === 'Enter' || keyEvent.key === ' ')
+          ) {
             keyEvent.preventDefault();
             setIsDrawerOpen(true);
           }
@@ -146,79 +182,103 @@ export function RentalCard({ trip, rental, canEdit, onEdit, onSaveNotes }: Renta
   return (
     <>
       <div>
-      <article
-        {...drawerTriggerProps}
-        className={join(
-          'border-border bg-card relative flex flex-col overflow-hidden rounded-lg border sm:flex-row',
-          isSmallScreen && 'cursor-pointer',
-        )}
-      >
-        {imageUrl && (
-          <FallbackImage
-            src={imageUrl}
-            alt=''
-            className='aspect-video w-full object-cover sm:aspect-auto sm:w-44 sm:shrink-0'
-          />
-        )}
-        <div className='flex min-w-0 flex-1 flex-col'>
-          <div className='flex min-w-0 items-start justify-between gap-3 p-4'>
-            <div className='min-w-0 space-y-1'>
-              <RentalDetailLines
-                trip={trip}
-                rental={rental}
-                showTitle
-                showExtras={false}
-                canEdit={canEdit}
-                onSaveNotes={onSaveNotes}
-              />
+        <article
+          {...drawerTriggerProps}
+          className={join(
+            'border-border bg-card relative flex flex-col overflow-hidden rounded-lg border sm:flex-row',
+            isSmallScreen && 'cursor-pointer',
+          )}
+        >
+          {imageUrl && (
+            <FallbackImage
+              src={imageUrl}
+              alt=''
+              className='aspect-video w-full object-cover sm:aspect-auto sm:w-44 sm:shrink-0'
+            />
+          )}
+          <div className='flex min-w-0 flex-1 flex-col'>
+            <div className='flex min-w-0 items-start justify-between gap-3 p-4'>
+              <div className='min-w-0 space-y-1'>
+                <RentalDetailLines
+                  trip={trip}
+                  rental={rental}
+                  showTitle
+                  showExtras={false}
+                  canEdit={canEdit}
+                  onSaveNotes={onSaveNotes}
+                />
+              </div>
+              {!isSmallScreen && (
+                <div className='flex shrink-0 gap-2'>
+                  <MapNavigationButton {...getPickupLocation(rental)} />
+                  {canEdit && (
+                    <Button
+                      type='button'
+                      size='sm'
+                      variant='secondary'
+                      onClick={() => onEdit(rental)}
+                    >
+                      Modify
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
-            {!isSmallScreen && (
-              <div className='flex shrink-0 gap-2'>
-                <MapNavigationButton {...getPickupLocation(rental)} />
-                {canEdit && (
-                  <Button type='button' size='sm' variant='secondary' onClick={() => onEdit(rental)}>
-                    Modify
-                  </Button>
-                )}
+            {!isSmallScreen && (rental.notes || canEdit) && (
+              <div className='-mt-2 px-4 pb-3'>
+                <NotesField
+                  key={rental.id}
+                  notes={rental.notes}
+                  canEdit={canEdit}
+                  onSave={(notes) => onSaveNotes(rental, notes)}
+                  variant='subtle'
+                  onEditingChange={setIsEditingNotes}
+                  placeholder={RENTAL_NOTES_PLACEHOLDER}
+                />
               </div>
             )}
           </div>
-          {!isSmallScreen && (rental.notes || canEdit) && (
-            <div className='-mt-2 px-4 pb-3'>
-              <NotesField
-                key={rental.id}
-                notes={rental.notes}
-                canEdit={canEdit}
-                onSave={(notes) => onSaveNotes(rental, notes)}
-                variant='subtle'
-              onEditingChange={setIsEditingNotes}
-                placeholder={RENTAL_NOTES_PLACEHOLDER}
-              />
+          {!isSmallScreen && (
+            <div
+              className={join(
+                'absolute right-4 bottom-4',
+                isEditingNotes && 'hidden',
+              )}
+            >
+              <NoExpenseBadge getSubject={() => getRentalSubject(rental)} />
             </div>
           )}
-        </div>
-        {!isSmallScreen && (
-          <div className={join('absolute right-4 bottom-4', isEditingNotes && 'hidden')}>
-            <NoExpenseBadge getSubject={() => getRentalSubject(rental)} />
+        </article>
+        {isSmallScreen && (
+          <div className='flex justify-end pr-4'>
+            <NoExpenseBadge
+              variant='tab'
+              getSubject={() => getRentalSubject(rental)}
+            />
           </div>
         )}
-      </article>
-      {isSmallScreen && (
-        <div className='flex justify-end pr-4'>
-          <NoExpenseBadge variant='tab' getSubject={() => getRentalSubject(rental)} />
-        </div>
-      )}
       </div>
       {isSmallScreen && (
         <PlaceDetailsDrawer
+          isNoteDirty={isNoteDirty}
           isOpen={isDrawerOpen}
           onClose={closeDrawer}
           title={rental.name}
           imageUrl={imageUrl}
           location={getPickupLocation(rental)}
           linkUrl={rental.linkUrl}
-          onEdit={canEdit ? () => { closeDrawer(); onEdit(rental); } : null}
-          expenseTarget={{ link: { kind: 'RENTAL', id: rental.id }, getSubject: () => getRentalSubject(rental) }}
+          onEdit={
+            canEdit
+              ? () => {
+                  closeDrawer();
+                  onEdit(rental);
+                }
+              : null
+          }
+          expenseTarget={{
+            link: { kind: 'RENTAL', id: rental.id },
+            getSubject: () => getRentalSubject(rental),
+          }}
         >
           <RentalDetailLines
             trip={trip}
@@ -228,6 +288,7 @@ export function RentalCard({ trip, rental, canEdit, onEdit, onSaveNotes }: Renta
             showExtras
             canEdit={canEdit}
             onSaveNotes={onSaveNotes}
+            onNotesDirtyChange={setIsNoteDirty}
           />
         </PlaceDetailsDrawer>
       )}

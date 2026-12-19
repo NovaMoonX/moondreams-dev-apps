@@ -18,6 +18,7 @@ import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocat
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
 import NotesField from '@apps/waypoint/components/NotesField';
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import FallbackImage from '@/components/FallbackImage';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import ExternalLinkText from '@/components/ExternalLinkText';
@@ -42,9 +43,13 @@ import {
 } from '@apps/waypoint/constants';
 import { formatTimezoneAbbreviation } from '@/utils/timezoneUtils';
 import { getEventBadge } from '@apps/waypoint/utils/eventBadge';
-import { getFlightTrackingUrl, getTransitSummary } from '@apps/waypoint/utils/transitDetails';
+import {
+  getFlightTrackingUrl,
+  getTransitSummary,
+} from '@apps/waypoint/utils/transitDetails';
 
-const EVENT_NOTES_PLACEHOLDER = 'Reservation name, what to bring, where to meet…';
+const EVENT_NOTES_PLACEHOLDER =
+  'Reservation name, what to bring, where to meet…';
 
 interface EventCardProps {
   trip: TripSpace;
@@ -76,10 +81,15 @@ interface EventCardProps {
 function getTravelRowTime(trip: TripSpace, event: TimelineEvent) {
   const start = formatEventStartTime(trip, event);
   const { timezone, startMs } = getEventTime(trip, event);
-  return start ? `${start}${timezone && timezone !== trip.timezone ? ` ${formatTimezoneAbbreviation(timezone, startMs ?? undefined)}` : ''}` : undefined;
+  return start
+    ? `${start}${timezone && timezone !== trip.timezone ? ` ${formatTimezoneAbbreviation(timezone, startMs ?? undefined)}` : ''}`
+    : undefined;
 }
 
-function getQuickField(event: TimelineEvent, isCompact: boolean): string | null {
+function getQuickField(
+  event: TimelineEvent,
+  isCompact: boolean,
+): string | null {
   const details = event.eventDetails;
   if (event.eventType === 'TRAVEL' && details && 'transitType' in details) {
     return TRANSIT_TYPE_LABELS[details.transitType] ?? details.transitType;
@@ -93,7 +103,9 @@ function getQuickField(event: TimelineEvent, isCompact: boolean): string | null 
   if (event.eventType === 'ACTIVITY' && details && 'settings' in details) {
     return isCompact && details.settings.length > 1
       ? 'Both'
-      : details.settings.map((setting) => ACTIVITY_SETTING_LABELS[setting] ?? setting).join(' / ');
+      : details.settings
+          .map((setting) => ACTIVITY_SETTING_LABELS[setting] ?? setting)
+          .join(' / ');
   }
   return null;
 }
@@ -112,6 +124,7 @@ export interface EventDetailLinesProps {
   weatherPlace?: string | null;
   canEdit: boolean;
   onSaveNotes: (event: TimelineEvent, notes: string) => Promise<void>;
+  onNotesDirtyChange?: (isDirty: boolean) => void;
 }
 
 export function EventDetailLines({
@@ -127,18 +140,27 @@ export function EventDetailLines({
   weatherPlace = null,
   canEdit,
   onSaveNotes,
+  onNotesDirtyChange,
 }: EventDetailLinesProps) {
   const isCompact = useMediaQuery().isBelow('sm');
   const quickField = getQuickField(event, isCompact && showTitle);
   // On a phone the card leaves an activity's setting for its details drawer.
-  const isSettingHidden = isCompact && showTitle && event.eventType === 'ACTIVITY';
+  const isSettingHidden =
+    isCompact && showTitle && event.eventType === 'ACTIVITY';
   const badge = getEventBadge(event);
   const arriveByLabel = formatEventArriveBy(trip, event);
-  const locationLabel = [event.locationName, event.address].filter(Boolean).join(' · ');
+  const locationLabel = [event.locationName, event.address]
+    .filter(Boolean)
+    .join(' · ');
   const { startMs, endMs } = getEventTime(trip, event);
-  const impliedDurationMs = startMs !== null && endMs !== null && endMs > startMs ? endMs - startMs : null;
+  const impliedDurationMs =
+    startMs !== null && endMs !== null && endMs > startMs
+      ? endMs - startMs
+      : null;
   const transitLines =
-    event.eventType === 'TRAVEL' && event.eventDetails && 'transitType' in event.eventDetails
+    event.eventType === 'TRAVEL' &&
+    event.eventDetails &&
+    'transitType' in event.eventDetails
       ? getTransitSummary(
           event.eventDetails.transitType,
           event.eventDetails.transitDetails,
@@ -147,8 +169,13 @@ export function EventDetailLines({
         )
       : [];
   const trackingUrl =
-    event.eventType === 'TRAVEL' && event.eventDetails && 'transitType' in event.eventDetails
-      ? getFlightTrackingUrl(event.eventDetails.transitType, event.eventDetails.transitDetails)
+    event.eventType === 'TRAVEL' &&
+    event.eventDetails &&
+    'transitType' in event.eventDetails
+      ? getFlightTrackingUrl(
+          event.eventDetails.transitType,
+          event.eventDetails.transitDetails,
+        )
       : null;
 
   return (
@@ -157,11 +184,16 @@ export function EventDetailLines({
         <Badge variant='base' className={join(badge.className, 'shrink-0')}>
           {badge.emoji} {badge.label}
         </Badge>
-        <span className='text-muted-foreground shrink-0 text-sm whitespace-nowrap' title={formatEventTimeRange(trip, event, zoneStyle)}>
+        <span
+          className='text-muted-foreground shrink-0 text-sm whitespace-nowrap'
+          title={formatEventTimeRange(trip, event, zoneStyle)}
+        >
           {formatEventTimeRange(trip, event, zoneStyle)}
         </span>
         <span className='ml-auto flex min-w-0 shrink items-center gap-2'>
-          {weather && <EventWeatherChip weather={weather} placeName={weatherPlace} />}
+          {weather && (
+            <EventWeatherChip weather={weather} placeName={weatherPlace} />
+          )}
           {showNotesIndicator && event.notes && (
             <span
               className='bg-primary inline-block h-1.5 w-1.5 shrink-0 rounded-full'
@@ -173,26 +205,41 @@ export function EventDetailLines({
         </span>
       </div>
       {(event.isArchived ||
-        (!showTitle && EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) && !event.isArchived)) && (
+        (!showTitle &&
+          EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) &&
+          !event.isArchived)) && (
         <div className='flex flex-wrap items-center gap-2'>
           {event.isArchived && (
             <Badge variant='muted' outline className='items-center gap-1'>
               <Archive className='h-3 w-3' /> Archived
             </Badge>
           )}
-          {!showTitle && EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) && !event.isArchived && (
-            <>
-              <LinkedTodosBadge getSubject={() => getEventSubject(trip, event)} isStatic />
-              <LinkedExpensesBadge getSubject={() => getEventSubject(trip, event)} isStatic />
-              <NoExpenseBadge getSubject={() => getEventSubject(trip, event)} isStatic />
-            </>
-          )}
+          {!showTitle &&
+            EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) &&
+            !event.isArchived && (
+              <>
+                <LinkedTodosBadge
+                  getSubject={() => getEventSubject(trip, event)}
+                  isStatic
+                />
+                <LinkedExpensesBadge
+                  getSubject={() => getEventSubject(trip, event)}
+                  isStatic
+                />
+                <NoExpenseBadge
+                  getSubject={() => getEventSubject(trip, event)}
+                  isStatic
+                />
+              </>
+            )}
         </div>
       )}
       {showTitle && <h3 className='font-semibold'>{event.title}</h3>}
-      {quickField && !isSettingHidden && !event.title.toLowerCase().includes(quickField.toLowerCase()) && (
-        <p className='text-muted-foreground text-sm'>{quickField}</p>
-      )}
+      {quickField &&
+        !isSettingHidden &&
+        !event.title.toLowerCase().includes(quickField.toLowerCase()) && (
+          <p className='text-muted-foreground text-sm'>{quickField}</p>
+        )}
       {transitLines.length > 0 && (
         <dl className='text-muted-foreground grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm'>
           {transitLines.map((line) => (
@@ -208,30 +255,51 @@ export function EventDetailLines({
           <ExternalLinkText href={trackingUrl} label='Track flight status' />
         </div>
       )}
-      {showAttendees && event.attendeeTargetType !== 'EVERYONE_INCLUDING_FUTURE' && (
-        <EventAttendeeAvatars trip={trip} events={[event]} />
-      )}
+      {showAttendees &&
+        event.attendeeTargetType !== 'EVERYONE_INCLUDING_FUTURE' && (
+          <EventAttendeeAvatars trip={trip} events={[event]} />
+        )}
       {arriveByLabel && (
         <div className='space-y-0.5 text-sm'>
           <p className='flex items-center gap-2 font-medium'>
-            <DoorOpen className='text-muted-foreground h-4 w-5 shrink-0' aria-hidden='true' />
+            <DoorOpen
+              className='text-muted-foreground h-4 w-5 shrink-0'
+              aria-hidden='true'
+            />
             <span>
               Arrive by {arriveByLabel}
-              <span className='text-muted-foreground font-normal'> · starts {formatEventStartTime(trip, event)}</span>
+              <span className='text-muted-foreground font-normal'>
+                {' '}
+                · starts {formatEventStartTime(trip, event)}
+              </span>
             </span>
           </p>
-          {event.arriveByNote && <p className='text-muted-foreground pl-7 italic'>{event.arriveByNote}</p>}
+          {event.arriveByNote && (
+            <p className='text-muted-foreground pl-7 italic'>
+              {event.arriveByNote}
+            </p>
+          )}
         </div>
       )}
-      {locationLabel && <LocationLink {...getEventNavigationLocation(event)} label={locationLabel} showCopy={!showTitle} />}
+      {locationLabel && (
+        <LocationLink
+          {...getEventNavigationLocation(event)}
+          label={locationLabel}
+          showCopy={!showTitle}
+        />
+      )}
       {(event.venueOpenTime || event.venueCloseTime) && (
         <p className='text-muted-foreground text-sm'>
-          Open {event.venueOpenTime ? formatClockTime(event.venueOpenTime) : '?'} -{' '}
+          Open{' '}
+          {event.venueOpenTime ? formatClockTime(event.venueOpenTime) : '?'} -{' '}
           {event.venueCloseTime ? formatClockTime(event.venueCloseTime) : '?'}
         </p>
       )}
       {event.linkUrl && (
-        <div className='flex min-w-0 items-center gap-1.5' onClick={(clickEvent) => clickEvent.stopPropagation()}>
+        <div
+          className='flex min-w-0 items-center gap-1.5'
+          onClick={(clickEvent) => clickEvent.stopPropagation()}
+        >
           {event.linkKind && (
             <span className='text-muted-foreground shrink-0 text-sm'>
               {EVENT_LINK_KIND_LABELS[event.linkKind]}:
@@ -247,6 +315,7 @@ export function EventDetailLines({
           canEdit={canEdit}
           onSave={(notes) => onSaveNotes(event, notes)}
           variant='link'
+          onDirtyChange={onNotesDirtyChange}
           placeholder={EVENT_NOTES_PLACEHOLDER}
         />
       )}
@@ -280,18 +349,38 @@ export function EventCard({
   // An archived event is read-only for everyone but an admin, who may only unarchive it.
   const canModify = canEdit && !event.isArchived;
   const canToggleArchive = canArchive;
-  const stackActionLabel = isStacked ? 'Edit stack' : isGrouped ? 'Stack whole group' : 'Stack event';
+  const stackActionLabel = isStacked
+    ? 'Edit stack'
+    : isGrouped
+      ? 'Stack whole group'
+      : 'Stack event';
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const hasDesktopNotes = Boolean(event.notes) || canModify;
-  const hasDesktopBadges = EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) && !event.isArchived;
-  const closeDrawer = () => setIsDrawerOpen(false);
+  const hasDesktopBadges =
+    EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) && !event.isArchived;
+  const [isNoteDirty, setIsNoteDirty] = useState(false);
+  const closeDrawer = () => {
+    setIsNoteDirty(false);
+    setIsDrawerOpen(false);
+  };
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const imageUrl = showCover ? getDisplayImage(event) : null;
   const isTravel = event.eventType === 'TRAVEL';
-  const { dialogId, onDialogClose } = useSheetHistory(isDrawerOpen && isTravel && !isSmallScreen, closeDrawer);
+  const isDetailsModal = isDrawerOpen && isTravel && !isSmallScreen;
+  const requestCloseDetails = useDiscardGuard({
+    isDirty: isDetailsModal && isNoteDirty,
+    onClose: closeDrawer,
+    title: 'Discard this note?',
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(
+    isDetailsModal,
+    requestCloseDetails,
+  );
   const transitEmoji =
-    event.eventDetails && 'transitType' in event.eventDetails ? TRANSIT_TYPE_EMOJIS[event.eventDetails.transitType] : '🧭';
+    event.eventDetails && 'transitType' in event.eventDetails
+      ? TRANSIT_TYPE_EMOJIS[event.eventDetails.transitType]
+      : '🧭';
   const drawerTriggerProps = isSmallScreen
     ? {
         role: 'button',
@@ -299,7 +388,10 @@ export function EventCard({
         'aria-label': `Open details for ${event.title}`,
         onClick: () => setIsDrawerOpen(true),
         onKeyDown: (keyEvent: KeyboardEvent<HTMLElement>) => {
-          if (keyEvent.target === keyEvent.currentTarget && (keyEvent.key === 'Enter' || keyEvent.key === ' ')) {
+          if (
+            keyEvent.target === keyEvent.currentTarget &&
+            (keyEvent.key === 'Enter' || keyEvent.key === ' ')
+          ) {
             keyEvent.preventDefault();
             setIsDrawerOpen(true);
           }
@@ -309,7 +401,9 @@ export function EventCard({
 
   const actionButtons = (
     <div className='flex flex-wrap gap-2'>
-      {!event.isArchived && <MapNavigationButton {...getEventNavigationLocation(event)} />}
+      {!event.isArchived && (
+        <MapNavigationButton {...getEventNavigationLocation(event)} />
+      )}
       {canToggleArchive && showArchiveToggle && (
         <Button
           type='button'
@@ -318,7 +412,11 @@ export function EventCard({
           aria-label={event.isArchived ? 'Unarchive event' : 'Archive event'}
           onClick={() => onToggleArchived(event, closeDrawer)}
         >
-          {event.isArchived ? <ArchiveRestore className='h-4 w-4' /> : <Archive className='h-4 w-4' />}
+          {event.isArchived ? (
+            <ArchiveRestore className='h-4 w-4' />
+          ) : (
+            <Archive className='h-4 w-4' />
+          )}
         </Button>
       )}
       {canModify && (
@@ -333,7 +431,12 @@ export function EventCard({
             onStack(event);
           }}
         >
-          <Layers className={join('h-4 w-4', isStacked && 'fill-current text-primary')} />
+          <Layers
+            className={join(
+              'h-4 w-4',
+              isStacked && 'text-primary fill-current',
+            )}
+          />
         </Button>
       )}
       {onSuggest && (
@@ -377,113 +480,162 @@ export function EventCard({
           onOpen={() => setIsDrawerOpen(true)}
         />
       )}
-      {!isTravel && <div>
-      <article
-        {...drawerTriggerProps}
-        className={join(
-          'border-border bg-card relative overflow-hidden rounded-lg border',
-          imageUrl && 'md:flex',
-          isSmallScreen && 'cursor-pointer',
-          event.isArchived && 'opacity-60',
-        )}
-      >
-        {imageUrl && (
-          <FallbackImage
-            src={imageUrl}
-            alt=''
-            className='aspect-video w-full object-cover sm:aspect-2/1 md:aspect-auto md:w-44 md:shrink-0 md:self-stretch'
-          />
-        )}
-        <div className={join(imageUrl && 'md:flex md:min-w-0 md:flex-1 md:flex-col')}>
-          <div className='flex items-start justify-between gap-3 p-4'>
-            <div className='min-w-0 flex-1 space-y-1'>
-              <EventDetailLines
-                trip={trip}
-                event={event}
-                showTitle
-                showNotes={false}
-                showNotesIndicator={isSmallScreen}
-                showAttendees={showAttendees}
-                weather={weather}
-                weatherPlace={weatherPlace}
-                canEdit={canModify}
-                onSaveNotes={onSaveNotes}
-              />
-            </div>
-            {!isSmallScreen && (
-              <div className='flex shrink-0 gap-2'>
-                {!event.isArchived && <MapNavigationButton {...getEventNavigationLocation(event)} />}
-                {canToggleArchive && showArchiveToggle && (
-                  <Button
-                    type='button'
-                    size='sm'
-                    variant='secondary'
-                    aria-label={event.isArchived ? 'Unarchive event' : 'Archive event'}
-                    onClick={() => onToggleArchived(event)}
-                  >
-                    {event.isArchived ? (
-                      <ArchiveRestore className='h-4 w-4' />
-                    ) : (
-                      <Archive className='h-4 w-4' />
-                    )}
-                  </Button>
-                )}
-                {canModify && (
-                  <Button
-                    type='button'
-                    size='sm'
-                    variant='secondary'
-                    aria-label={stackActionLabel}
-                    title={stackActionLabel}
-                    onClick={() => onStack(event)}
-                  >
-                    <Layers className={join('h-4 w-4', isStacked && 'fill-current text-primary')} />
-                  </Button>
-                )}
-                {canModify && (
-                  <Button type='button' size='sm' variant='secondary' onClick={() => onEdit(event)}>
-                    Modify
-                  </Button>
-                )}
-              </div>
+      {!isTravel && (
+        <div>
+          <article
+            {...drawerTriggerProps}
+            className={join(
+              'border-border bg-card relative overflow-hidden rounded-lg border',
+              imageUrl && 'md:flex',
+              isSmallScreen && 'cursor-pointer',
+              event.isArchived && 'opacity-60',
             )}
-          </div>
-          {!isSmallScreen && (hasDesktopNotes || hasDesktopBadges) && (
-            <div className='-mt-2 flex items-end gap-3 px-4 pb-3'>
-              <div className='min-w-0 flex-1'>
-                {hasDesktopNotes && (
-                  <NotesField
-                    key={event.id}
-                    notes={event.notes}
+          >
+            {imageUrl && (
+              <FallbackImage
+                src={imageUrl}
+                alt=''
+                className='aspect-video w-full object-cover sm:aspect-2/1 md:aspect-auto md:w-44 md:shrink-0 md:self-stretch'
+              />
+            )}
+            <div
+              className={join(
+                imageUrl && 'md:flex md:min-w-0 md:flex-1 md:flex-col',
+              )}
+            >
+              <div className='flex items-start justify-between gap-3 p-4'>
+                <div className='min-w-0 flex-1 space-y-1'>
+                  <EventDetailLines
+                    trip={trip}
+                    event={event}
+                    showTitle
+                    showNotes={false}
+                    showNotesIndicator={isSmallScreen}
+                    showAttendees={showAttendees}
+                    weather={weather}
+                    weatherPlace={weatherPlace}
                     canEdit={canModify}
-                    onSave={(notes) => onSaveNotes(event, notes)}
-                    variant='subtle'
-                    onEditingChange={setIsEditingNotes}
-                    placeholder={EVENT_NOTES_PLACEHOLDER}
+                    onSaveNotes={onSaveNotes}
                   />
+                </div>
+                {!isSmallScreen && (
+                  <div className='flex shrink-0 gap-2'>
+                    {!event.isArchived && (
+                      <MapNavigationButton
+                        {...getEventNavigationLocation(event)}
+                      />
+                    )}
+                    {canToggleArchive && showArchiveToggle && (
+                      <Button
+                        type='button'
+                        size='sm'
+                        variant='secondary'
+                        aria-label={
+                          event.isArchived ? 'Unarchive event' : 'Archive event'
+                        }
+                        onClick={() => onToggleArchived(event)}
+                      >
+                        {event.isArchived ? (
+                          <ArchiveRestore className='h-4 w-4' />
+                        ) : (
+                          <Archive className='h-4 w-4' />
+                        )}
+                      </Button>
+                    )}
+                    {canModify && (
+                      <Button
+                        type='button'
+                        size='sm'
+                        variant='secondary'
+                        aria-label={stackActionLabel}
+                        title={stackActionLabel}
+                        onClick={() => onStack(event)}
+                      >
+                        <Layers
+                          className={join(
+                            'h-4 w-4',
+                            isStacked && 'text-primary fill-current',
+                          )}
+                        />
+                      </Button>
+                    )}
+                    {canModify && (
+                      <Button
+                        type='button'
+                        size='sm'
+                        variant='secondary'
+                        onClick={() => onEdit(event)}
+                      >
+                        Modify
+                      </Button>
+                    )}
+                  </div>
                 )}
               </div>
-              {hasDesktopBadges && (
-                <div className={join('flex shrink-0 items-center gap-2', isEditingNotes && 'hidden')}>
-                  <LinkedTodosBadge getSubject={() => getEventSubject(trip, event)} />
-                  <LinkedExpensesBadge getSubject={() => getEventSubject(trip, event)} />
-                  <NoExpenseBadge getSubject={() => getEventSubject(trip, event)} />
+              {!isSmallScreen && (hasDesktopNotes || hasDesktopBadges) && (
+                <div className='-mt-2 flex items-end gap-3 px-4 pb-3'>
+                  <div className='min-w-0 flex-1'>
+                    {hasDesktopNotes && (
+                      <NotesField
+                        key={event.id}
+                        notes={event.notes}
+                        canEdit={canModify}
+                        onSave={(notes) => onSaveNotes(event, notes)}
+                        variant='subtle'
+                        onEditingChange={setIsEditingNotes}
+                        placeholder={EVENT_NOTES_PLACEHOLDER}
+                      />
+                    )}
+                  </div>
+                  {hasDesktopBadges && (
+                    <div
+                      className={join(
+                        'flex shrink-0 items-center gap-2',
+                        isEditingNotes && 'hidden',
+                      )}
+                    >
+                      <LinkedTodosBadge
+                        getSubject={() => getEventSubject(trip, event)}
+                      />
+                      <LinkedExpensesBadge
+                        getSubject={() => getEventSubject(trip, event)}
+                      />
+                      <NoExpenseBadge
+                        getSubject={() => getEventSubject(trip, event)}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-          )}
-        </div>
-      </article>
-      {isSmallScreen && EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) && !event.isArchived && (
-        <div className='flex justify-end gap-2 pr-4'>
-          <LinkedTodosBadge variant='tab' getSubject={() => getEventSubject(trip, event)} />
-          <LinkedExpensesBadge variant='tab' getSubject={() => getEventSubject(trip, event)} />
-          <NoExpenseBadge variant='tab' getSubject={() => getEventSubject(trip, event)} />
+          </article>
+          {isSmallScreen &&
+            EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) &&
+            !event.isArchived && (
+              <div className='flex justify-end gap-2 pr-4'>
+                <LinkedTodosBadge
+                  variant='tab'
+                  getSubject={() => getEventSubject(trip, event)}
+                />
+                <LinkedExpensesBadge
+                  variant='tab'
+                  getSubject={() => getEventSubject(trip, event)}
+                />
+                <NoExpenseBadge
+                  variant='tab'
+                  getSubject={() => getEventSubject(trip, event)}
+                />
+              </div>
+            )}
         </div>
       )}
-      </div>}
       {isTravel && !isSmallScreen && (
-        <Modal id={dialogId} isOpen={isDrawerOpen} onClose={onDialogClose} title={event.title}>
+        <Modal
+          id={dialogId}
+          isOpen={isDrawerOpen}
+          onClose={onDialogClose}
+          title={event.title}
+        >
           <div className='space-y-3'>
             <EventDetailLines
               trip={trip}
@@ -495,6 +647,7 @@ export function EventCard({
               showNotes
               canEdit={canModify}
               onSaveNotes={onSaveNotes}
+              onNotesDirtyChange={setIsNoteDirty}
             />
             {actionButtons}
           </div>
@@ -503,22 +656,52 @@ export function EventCard({
       {isSmallScreen && (
         <PlaceDetailsDrawer
           isOpen={isDrawerOpen}
-          onClose={() => setIsDrawerOpen(false)}
+          onClose={closeDrawer}
+          isNoteDirty={isNoteDirty}
           title={event.title}
           imageUrl={getDisplayImage(event)}
           location={getEventNavigationLocation(event)}
           linkUrl={event.linkUrl}
-          onEdit={canModify ? () => { closeDrawer(); onEdit(event); } : null}
+          onEdit={
+            canModify
+              ? () => {
+                  closeDrawer();
+                  onEdit(event);
+                }
+              : null
+          }
           stackLabel={stackActionLabel}
-          onStack={canModify ? () => { closeDrawer(); onStack(event); } : null}
-          onSuggest={onSuggest ? () => { closeDrawer(); onSuggest(event); } : null}
+          onStack={
+            canModify
+              ? () => {
+                  closeDrawer();
+                  onStack(event);
+                }
+              : null
+          }
+          onSuggest={
+            onSuggest
+              ? () => {
+                  closeDrawer();
+                  onSuggest(event);
+                }
+              : null
+          }
           expenseTarget={
-            EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) && !event.isArchived
-              ? { link: { kind: 'EVENT', id: event.id }, getSubject: () => getEventSubject(trip, event) }
+            EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) &&
+            !event.isArchived
+              ? {
+                  link: { kind: 'EVENT', id: event.id },
+                  getSubject: () => getEventSubject(trip, event),
+                }
               : null
           }
           archiveLabel={event.isArchived ? 'Unarchive event' : 'Archive event'}
-          onArchive={canToggleArchive && showArchiveToggle ? () => onToggleArchived(event, closeDrawer) : null}
+          onArchive={
+            canToggleArchive && showArchiveToggle
+              ? () => onToggleArchived(event, closeDrawer)
+              : null
+          }
         >
           <EventDetailLines
             trip={trip}
@@ -530,6 +713,7 @@ export function EventCard({
             showNotes
             canEdit={canModify}
             onSaveNotes={onSaveNotes}
+            onNotesDirtyChange={setIsNoteDirty}
           />
         </PlaceDetailsDrawer>
       )}

@@ -514,8 +514,14 @@ function BillLineSheet({
                     formatCents(line.bill.totalCents),
                   ),
                 ),
-                renderView: ({ onBack, onClose, openChange }) => (
+                renderView: ({
+                  onBack,
+                  onClose,
+                  openChange,
+                  onDirtyChange,
+                }) => (
                   <BillShareView
+                    onDirtyChange={onDirtyChange}
                     billId={line.itemId}
                     dayKey={dayKey}
                     currentCents={line.demandCents}
@@ -571,8 +577,9 @@ function ItemLineSheet({
         label: PAY_SHARE_WORDS.action,
         icon: <CalendarDays />,
         subtitle: PAY_SHARE_WORDS.itemActionSub,
-        renderView: ({ onBack, onClose }) => (
+        renderView: ({ onBack, onClose, onDirtyChange }) => (
           <ItemPayShareView
+            onDirtyChange={onDirtyChange}
             itemId={line.itemId}
             kind={kind}
             dayKey={dayKey}

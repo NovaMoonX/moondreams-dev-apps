@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -24,6 +24,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
 import RevealChip from '@/components/RevealChip';
 import { COMPACT_INPUT_CLASS } from '@/components/forms/Field';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateShort, formatTime } from '@/utils/formatUtils';
@@ -90,9 +91,22 @@ interface ViewProps {
   name: string;
   onBack: () => void;
   onDone: () => void;
+  onDirtyChange: (isDirty: boolean) => void;
 }
 
-function UseView({ uid, pkg, name, onBack, onDone }: ViewProps) {
+function useViewGuard(
+  isDirty: boolean,
+  isSaving: boolean,
+  onBack: () => void,
+  onDirtyChange: (isDirty: boolean) => void,
+) {
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
+  return useDiscardGuard({ isDirty, isBusy: isSaving, onClose: onBack });
+}
+
+function UseView({ uid, pkg, name, onBack, onDone, onDirtyChange }: ViewProps) {
   const units = useAppSelector(selectUnitSettings);
   const { consume } = usePackageActions(uid);
   const [text, setText] = useState('');
@@ -103,6 +117,12 @@ function UseView({ uid, pkg, name, onBack, onDone }: ViewProps) {
   const isAll = isNumber && amount >= pkg.amount - 0.005;
   const isOver = isNumber && amount > pkg.amount + 0.005;
   const left = isNumber && !isOver ? pkg.amount - amount : null;
+  const requestBack = useViewGuard(
+    text.trim() !== '',
+    isSaving,
+    onBack,
+    onDirtyChange,
+  );
 
   const getLine = () => {
     if (isOver) {
@@ -135,7 +155,7 @@ function UseView({ uid, pkg, name, onBack, onDone }: ViewProps) {
 
   return (
     <div className='grid gap-4'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <div className='space-y-1'>
         <p className='font-medium'>How much did you use?</p>
         <p className='text-muted-foreground text-sm'>
@@ -180,7 +200,7 @@ function UseView({ uid, pkg, name, onBack, onDone }: ViewProps) {
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel
@@ -201,7 +221,14 @@ function UseView({ uid, pkg, name, onBack, onDone }: ViewProps) {
   );
 }
 
-function MoveView({ uid, pkg, name, onBack, onDone }: ViewProps) {
+function MoveView({
+  uid,
+  pkg,
+  name,
+  onBack,
+  onDone,
+  onDirtyChange,
+}: ViewProps) {
   const { move } = usePackageActions(uid);
   const [to, setTo] = useState<PackagePlace | null>(null);
   const [date, setDate] = useState<DateAnswer | null>(null);
@@ -210,6 +237,15 @@ function MoveView({ uid, pkg, name, onBack, onDone }: ViewProps) {
   const answer = date === null ? null : getAnswerDate(date);
   const isDateChosen = answer !== null && answer.isAnswered;
   const current = getPackageLabel(pkg.expiresAt);
+  const [openingDate] = useState(() =>
+    JSON.stringify(getDateAnswer(pkg.expiresAt)),
+  );
+  const requestBack = useViewGuard(
+    to !== null || (date !== null && JSON.stringify(date) !== openingDate),
+    isSaving,
+    onBack,
+    onDirtyChange,
+  );
 
   const handleMove = async () => {
     if (to === null || isSaving || (date !== null && !isDateChosen)) return;
@@ -227,9 +263,10 @@ function MoveView({ uid, pkg, name, onBack, onDone }: ViewProps) {
 
   return (
     <div className='grid gap-4'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <div className='space-y-1'>
         <p className='font-medium'>Move it</p>
+
         <p className='text-muted-foreground text-sm'>
           The whole package goes. It keeps its amount.
         </p>
@@ -273,7 +310,7 @@ function MoveView({ uid, pkg, name, onBack, onDone }: ViewProps) {
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel
@@ -459,12 +496,20 @@ function PackageSheet({
   );
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isViewDirty, setIsViewDirty] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty: (view.kind === 'use' || view.kind === 'move') && isViewDirty,
+    onClose,
+  });
 
   const packages = byIngredient.get(ingredientId) ?? [];
   const picked = pickedId === null ? undefined : packagesById.get(pickedId);
   const only = packages.length === 1 ? packages[0] : undefined;
   const pkg = picked ?? only;
-  const backToPackage = () => setView({ kind: 'package' });
+  const backToPackage = () => {
+    setIsViewDirty(false);
+    setView({ kind: 'package' });
+  };
   const backToList = () => {
     setPickedId(null);
     setView({ kind: 'list' });
@@ -553,6 +598,7 @@ function PackageSheet({
       name,
       onBack: backToPackage,
       onDone: afterAct,
+      onDirtyChange: setIsViewDirty,
     };
     if (view.kind === 'use') return <UseView {...viewProps} />;
     if (view.kind === 'move') return <MoveView {...viewProps} />;
@@ -732,7 +778,7 @@ function PackageSheet({
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title={name}>
+    <FormSheet isOpen onClose={requestClose} title={name}>
       {getBody()}
     </FormSheet>
   );

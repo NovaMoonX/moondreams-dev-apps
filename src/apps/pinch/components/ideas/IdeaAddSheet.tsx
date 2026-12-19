@@ -5,6 +5,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import BackLink from '@/components/BackLink';
 import FormSheet from '@/components/FormSheet';
 import MethodPicker from '@/components/MethodPicker';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import {
   IdeaLinkWay,
   IdeaPhotoWay,
@@ -32,6 +33,16 @@ function IdeaAddSheet({
 }: IdeaAddSheetProps) {
   const { addToast } = useToast();
   const [stage, setStage] = useState<Stage>('pick');
+  const [isWayDirty, setIsWayDirty] = useState(false);
+  const isDirty = stage !== 'pick' && isWayDirty;
+  const requestClose = useDiscardGuard({ isDirty, onClose });
+  const requestBack = useDiscardGuard({
+    isDirty,
+    onClose: () => {
+      setIsWayDirty(false);
+      setStage('pick');
+    },
+  });
   const handleSaved = (title: string) => {
     if (confirmsWithToast) {
       addToast({
@@ -48,7 +59,7 @@ function IdeaAddSheet({
   return (
     <FormSheet
       isOpen
-      onClose={onClose}
+      onClose={requestClose}
       title={stage === 'pick' ? 'New idea' : 'Idea'}
     >
       {stage === 'pick' ? (
@@ -66,20 +77,31 @@ function IdeaAddSheet({
         </div>
       ) : (
         <div className='space-y-3'>
-          <BackLink onBack={() => setStage('pick')} />
+          <BackLink onBack={requestBack} />
           {stage === 'link' && (
             <IdeaLinkWay
               uid={uid}
-              onClose={onClose}
+              onClose={requestClose}
               onSaved={handleSaved}
+              onDirtyChange={setIsWayDirty}
               onOpenExisting={onOpenExisting}
             />
           )}
           {stage === 'photo' && (
-            <IdeaPhotoWay uid={uid} onClose={onClose} onSaved={handleSaved} />
+            <IdeaPhotoWay
+              uid={uid}
+              onClose={requestClose}
+              onSaved={handleSaved}
+              onDirtyChange={setIsWayDirty}
+            />
           )}
           {stage === 'text' && (
-            <IdeaTextWay uid={uid} onClose={onClose} onSaved={handleSaved} />
+            <IdeaTextWay
+              uid={uid}
+              onClose={requestClose}
+              onSaved={handleSaved}
+              onDirtyChange={setIsWayDirty}
+            />
           )}
         </div>
       )}

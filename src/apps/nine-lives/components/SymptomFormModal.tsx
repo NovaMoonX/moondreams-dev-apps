@@ -1,6 +1,9 @@
+import { useState } from 'react';
+
 import { Modal } from '@moondreamsdev/dreamer-ui/components';
 
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 import type { CatCondition, Symptom } from '../types';
 import SymptomFormFields from './SymptomFormFields';
@@ -31,7 +34,9 @@ function SymptomFormModal({
   onDelete,
   onClose,
 }: SymptomFormModalProps) {
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
+  const [isFormDirty, setIsFormDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty: isOpen && isFormDirty, isBusy: isSubmitting, onClose });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   return (
     <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title={`Symptom${catName ? ` for ${catName}` : ''}`}>
       <SymptomFormFields
@@ -42,7 +47,9 @@ function SymptomFormModal({
         isSubmitting={isSubmitting}
         onSubmit={onSubmit}
         onDelete={onDelete}
+        onDirtyChange={setIsFormDirty}
       />
+
     </Modal>
   );
 }

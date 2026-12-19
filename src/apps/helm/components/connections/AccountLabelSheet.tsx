@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 
@@ -10,6 +10,7 @@ import { MAX_ACCOUNT_LABEL_LENGTH } from '@/lib/connections/contract';
 import { useConnectionAccounts } from '@/lib/connections/useConnectionAccounts';
 import { useConnections } from '@/lib/connections/useConnections';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useWaitUntilShown } from '@/hooks/useWaitUntilShown';
 import { HELM_COPY } from '@apps/helm/constants';
@@ -21,11 +22,18 @@ interface AccountLabelSheetProps {
   label: string | null;
 }
 
+interface LabelFormProps extends Omit<AccountLabelSheetProps, 'isOpen'> {
+  requestClose: () => void;
+  onDirtyChange: (isDirty: boolean) => void;
+}
+
 function LabelForm({
   onClose,
+  requestClose,
+  onDirtyChange,
   grantId,
   label,
-}: Omit<AccountLabelSheetProps, 'isOpen'>) {
+}: LabelFormProps) {
   const fieldId = useId();
   const isOffline = useNetworkStatus() === 'offline';
   const [value, setValue] = useState(label ?? '');
@@ -37,6 +45,11 @@ function LabelForm({
   const accountId =
     grants.find((grant) => grant.id === grantId)?.accountId ?? null;
   const waitFor = useWaitUntilShown({ accounts, isLoading });
+  const isDirty = !isSaving && value.trim() !== (label ?? '').trim();
+
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   const save = async () => {
     if (isSaving) return;
@@ -88,7 +101,7 @@ function LabelForm({
           <Button
             type='button'
             variant='tertiary'
-            onClick={onClose}
+            onClick={requestClose}
             disabled={isSaving}
           >
             {HELM_COPY.disconnectCancel}
@@ -119,13 +132,25 @@ function LabelForm({
 
 /** A short name for an account ("work"), shown beside its email wherever the account is named. */
 function AccountLabelSheet({ isOpen, ...form }: AccountLabelSheetProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty: isOpen && isDirty,
+    onClose: form.onClose,
+  });
+
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={form.onClose}
+      onClose={requestClose}
       title={HELM_COPY.googleLabelTitle}
     >
-      {isOpen && <LabelForm {...form} />}
+      {isOpen && (
+        <LabelForm
+          {...form}
+          requestClose={requestClose}
+          onDirtyChange={setIsDirty}
+        />
+      )}
     </FormSheet>
   );
 }

@@ -282,6 +282,7 @@ import { isTrackingLevel } from '@apps/runway/engine/level';
 import { isCardFeeBill, isCardFeeGroup } from '@apps/runway/engine/cardFees';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import AlertsPanel from '@apps/runway/components/AlertsPanel';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { getEachTimeCents } from '@apps/runway/engine/alerts';
 import { useAlerts } from '@apps/runway/hooks/useAlerts';
 import { getAlertsSummary } from '@apps/runway/utils/alertText';
@@ -346,12 +347,13 @@ export interface ItemSheetProps {
     label: string;
     subtitle?: string;
     icon?: ReactNode;
-    /** Opens somewhere else instead of a view, closing this sheet first. */
+    /** Opens another sheet over this one instead of a view, so Back from it returns here. */
     onOpen?: () => void;
     renderView?: (controls: {
       onBack: () => void;
       onClose: () => void;
       openChange: (step: string) => void;
+      onDirtyChange: (isDirty: boolean) => void;
     }) => ReactNode;
   };
   /** An optional extra's own action row, opening the change at that question. */
@@ -536,6 +538,8 @@ function ItemSheet({
   const [placed, setPlaced] = useState<OpenPurchase | null>(null);
   const [spillIds, setSpillIds] = useState<string[]>([]);
   const [isPickingSpill, setIsPickingSpill] = useState(false);
+  const [isViewDirty, setIsViewDirty] = useState(false);
+  const closeAsking = useDiscardGuard({ isDirty: isViewDirty, onClose });
   const [selectedSpillId, setSelectedSpillId] = useState<string | null>(null);
   const assignedByItem = useAppSelector(
     (state) => selectBalances(state).assignedByItem,
@@ -555,6 +559,7 @@ function ItemSheet({
   const header = useAppSelector(
     (state) => state.runway.items.find((item) => item.id === itemId) ?? null,
   );
+  const [reopenChangeId, setReopenChangeId] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>(
     startsAtStep === undefined || startsAtStep === 'end' ? 'sheet' : 'change',
   );
@@ -2140,7 +2145,6 @@ function ItemSheet({
             subtitle={dayAction.subtitle}
             onClick={() => {
               if (!dayAction.onOpen) return goTo('dayAction');
-              onClose();
               dayAction.onOpen();
             }}
           />
@@ -2661,10 +2665,13 @@ function ItemSheet({
       ) : view === 'history' ? (
         <ItemHistoryView
           itemId={itemId}
-          onOpenPurchase={(id) => {
+          onOpenPurchase={(id, fromChangeId) => {
+            setReopenChangeId(fromChangeId ?? null);
             setPurchaseId(id);
             setPhase('purchaseDetail');
           }}
+          reopenChangeId={reopenChangeId}
+          onReopenDone={() => setReopenChangeId(null)}
           onPickCharge={(dueOn) => {
             setChargeDueOn(dueOn);
             goOn('charge');
@@ -2979,6 +2986,7 @@ function ItemSheet({
         onBack={goBack}
         onClose={onClose}
         onSetHeld={() => goOn('setHeld')}
+        onDirtyChange={setIsViewDirty}
       />
     ) : null;
 
@@ -3323,7 +3331,7 @@ function ItemSheet({
     <FormSheet
       isOpen
       isDrawerWhenShort
-      onClose={onClose}
+      onClose={closeAsking}
       title={payload.name}
       actions={<ValuesEyeButton />}
     >
@@ -3381,6 +3389,8 @@ function ItemSheet({
                                                         onBack: goBack,
                                                         onClose,
                                                         openChange,
+                                                        onDirtyChange:
+                                                          setIsViewDirty,
                                                       })
                                                     : action
         }

@@ -8,6 +8,7 @@ import {
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Plus } from 'lucide-react';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import BackLink from '@/components/BackLink';
 import FormSheet from '@/components/FormSheet';
@@ -229,6 +230,8 @@ interface DetailsFormProps {
   isChangeable: boolean;
   onChange: () => void;
   onClose: () => void;
+  requestClose: () => void;
+  onDirtyChange: (isDirty: boolean) => void;
 }
 
 function DetailsForm({
@@ -237,6 +240,8 @@ function DetailsForm({
   isChangeable,
   onChange,
   onClose,
+  requestClose,
+  onDirtyChange,
 }: DetailsFormProps) {
   const recipe = useAppSelector(selectRecipesById).get(
     subject.kind === 'recipe' ? subject.id : '',
@@ -261,6 +266,9 @@ function DetailsForm({
         : 1,
   });
   useUnsavedWork(() => draft.isDirty);
+  useEffect(() => {
+    onDirtyChange(draft.isDirty);
+  }, [draft.isDirty, onDirtyChange]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -331,7 +339,7 @@ function DetailsForm({
               <Button
                 type='button'
                 variant='secondary'
-                onClick={onClose}
+                onClick={requestClose}
                 disabled={isSubmitting}
               >
                 Cancel
@@ -371,10 +379,15 @@ function ContainerFormSheet({
 }: ContainerFormSheetProps) {
   const [subject, setSubject] = useState<ContainerSubject | null>(initial);
   const [isPicking, setIsPicking] = useState(false);
+  const [isDetailsDirty, setIsDetailsDirty] = useState(false);
   const isPickerShown = subject === null || isPicking;
+  const requestClose = useDiscardGuard({
+    isDirty: isDetailsDirty || subject !== initial,
+    onClose,
+  });
 
   return (
-    <FormSheet isOpen onClose={onClose} title='Fridge & freezer'>
+    <FormSheet isOpen onClose={requestClose} title='Fridge & freezer'>
       {isPickerShown && (
         <SubjectPicker
           onPick={(next) => {
@@ -393,6 +406,8 @@ function ContainerFormSheet({
             isChangeable={initial === null}
             onChange={() => setIsPicking(true)}
             onClose={onClose}
+            requestClose={requestClose}
+            onDirtyChange={setIsDetailsDirty}
           />
         </div>
       )}

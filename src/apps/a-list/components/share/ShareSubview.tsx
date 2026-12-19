@@ -6,6 +6,7 @@ import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import SectionHeader from '@/components/SectionHeader';
 import Subview, { SubviewHeader } from '@/components/Subview';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { copyToClipboard } from '@/utils/clipboardUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -45,6 +46,20 @@ function ShareSubview({ onClose }: ShareSubviewProps) {
   const loadError = useAppSelector(selectCalendarSharesLoadError);
   const [isCreating, setIsCreating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isCreateDirty, setIsCreateDirty] = useState(false);
+  const isLinkDraftDirty = isCreating && isCreateDirty;
+  const requestStopCreating = useDiscardGuard({
+    isDirty: isLinkDraftDirty,
+    onClose: () => setIsCreating(false),
+    isBusy: isSaving,
+    title: 'Discard this link?',
+  });
+  const requestClose = useDiscardGuard({
+    isDirty: isLinkDraftDirty,
+    onClose,
+    isBusy: isSaving,
+    title: 'Discard this link?',
+  });
   const isFull = shares.length >= MAX_CALENDAR_SHARES;
 
   if (!user) {
@@ -136,15 +151,13 @@ function ShareSubview({ onClose }: ShareSubviewProps) {
 
   if (isCreating) {
     return (
-      <Subview onClose={onClose} onBack={() => setIsCreating(false)}>
-        <SubviewHeader
-          title='Back to links'
-          onBack={() => setIsCreating(false)}
-        />
+      <Subview onClose={requestClose} onBack={requestStopCreating}>
+        <SubviewHeader title='Back to links' onBack={requestStopCreating} />
         <ShareCreateForm
           isDisabled={isSaving}
           onCreate={handleCreate}
-          onCancel={() => setIsCreating(false)}
+          onCancel={requestStopCreating}
+          onDirtyChange={setIsCreateDirty}
         />
       </Subview>
     );

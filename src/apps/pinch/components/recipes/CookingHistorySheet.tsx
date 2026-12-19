@@ -13,6 +13,7 @@ import IconBadge from '@/components/IconBadge';
 import { PillGroup } from '@/components/PillGroup';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import StarRating from '@/components/StarRating';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateShort } from '@/utils/formatUtils';
@@ -149,6 +150,15 @@ function CookingHistorySheet({
   const [undoError, setUndoError] = useState<string | null>(null);
   const [lastKind, setLastKind] = useState<WrittenNoteKind>('NOTE');
   const [view, setView] = useState<HistoryView>({ kind: 'list' });
+  const [isNoteDirty, setIsNoteDirty] = useState(false);
+  const isNoteOpen = view.kind === 'note' && isNoteDirty;
+  const requestClose = useDiscardGuard({ isDirty: isNoteOpen, onClose });
+  const requestCloseNote = useDiscardGuard({
+    isDirty: isNoteOpen,
+    onClose: () => {
+      if (view.kind === 'note') closeView(view.token);
+    },
+  });
   const [limit, setLimit] = useState(COOK_HISTORY_FIRST_PAGE);
   const lastToken = useRef(0);
 
@@ -301,7 +311,7 @@ function CookingHistorySheet({
       const closeNote = () => closeView(noteView.token);
       return (
         <div className='space-y-4'>
-          <BackLink onBack={closeNote} />
+          <BackLink onBack={requestCloseNote} />
           <div className='space-y-0.5'>
             <p className='font-medium wrap-break-word'>
               {recipe?.title ?? 'This recipe'}
@@ -327,8 +337,9 @@ function CookingHistorySheet({
             initialCookId={noteView.cookId}
             initialKind={noteView.noteId === null ? lastKind : null}
             onKindChange={setLastKind}
-            onCancel={closeNote}
+            onCancel={requestCloseNote}
             onDone={closeNote}
+            onDirtyChange={setIsNoteDirty}
           />
         </div>
       );
@@ -590,7 +601,7 @@ function CookingHistorySheet({
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title='Cooking history'>
+    <FormSheet isOpen onClose={requestClose} title='Cooking history'>
       {getBody()}
     </FormSheet>
   );

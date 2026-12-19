@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
@@ -15,6 +15,7 @@ interface TheaterNameFormProps {
   isDisabled?: boolean;
   /** Replaces the default line under the field; null shows none. */
   hint?: string | null;
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 function TheaterNameForm({
@@ -22,9 +23,16 @@ function TheaterNameForm({
   onAdd,
   isDisabled = false,
   hint,
+  onDirtyChange,
 }: TheaterNameFormProps) {
   const [name, setName] = useState('');
   const trimmedName = name.trim().replace(/\s+/g, ' ');
+  const isDirty = trimmedName !== '';
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
   const isFull = savedNames.length >= MAX_THEATRES;
   const isDuplicate = savedNames.some(
     (saved) => saved.toLowerCase() === trimmedName.toLowerCase(),

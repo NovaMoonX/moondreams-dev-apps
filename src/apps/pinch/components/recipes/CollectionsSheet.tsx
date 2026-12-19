@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import {
   Button,
@@ -16,6 +16,7 @@ import FormSheet from '@/components/FormSheet';
 import IntroCard from '@/components/IntroCard';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SearchInput from '@/components/SearchInput';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
@@ -59,6 +60,7 @@ interface CollectionEditViewProps {
   collection: Collection;
   recipeCount: number;
   onBack: () => void;
+  onDirtyChange: (isDirty: boolean) => void;
 }
 
 function CollectionEditView({
@@ -66,6 +68,7 @@ function CollectionEditView({
   collection,
   recipeCount,
   onBack,
+  onDirtyChange,
 }: CollectionEditViewProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
@@ -79,6 +82,15 @@ function CollectionEditView({
   const duplicate = findCollectionByLabel(collections, trimmed, collection.id);
   const isChanged = trimmed !== collection.label;
   const isValid = trimmed !== '' && duplicate === null;
+  const requestBack = useDiscardGuard({
+    isDirty: isChanged,
+    isBusy: isSubmitting,
+    onClose: onBack,
+  });
+
+  useEffect(() => {
+    onDirtyChange(isChanged);
+  }, [isChanged, onDirtyChange]);
 
   const handleSubmit = async () => {
     setError(null);
@@ -138,7 +150,7 @@ function CollectionEditView({
 
   return (
     <div className='space-y-4'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <Form
         id='pinch-collection'
         form={[
@@ -188,7 +200,7 @@ function CollectionEditView({
               <Button
                 type='button'
                 variant='secondary'
-                onClick={onBack}
+                onClick={requestBack}
                 disabled={isSubmitting}
               >
                 Cancel
@@ -249,10 +261,18 @@ function CollectionsSheet({ uid, onClose }: CollectionsSheetProps) {
   );
   const editing =
     collections.find((collection) => collection.id === editingId) ?? null;
-  const closeEdit = () => setEditingId(null);
+  const [isEditDirty, setIsEditDirty] = useState(false);
+  const closeEdit = () => {
+    setIsEditDirty(false);
+    setEditingId(null);
+  };
+  const requestClose = useDiscardGuard({
+    isDirty: editing !== null && isEditDirty,
+    onClose,
+  });
 
   return (
-    <FormSheet isOpen onClose={onClose} title={COLLECTIONS_TITLE}>
+    <FormSheet isOpen onClose={requestClose} title={COLLECTIONS_TITLE}>
       {editing ? (
         <CollectionEditView
           key={editing.id}
@@ -260,6 +280,7 @@ function CollectionsSheet({ uid, onClose }: CollectionsSheetProps) {
           collection={editing}
           recipeCount={counts.get(editing.id) ?? 0}
           onBack={closeEdit}
+          onDirtyChange={setIsEditDirty}
         />
       ) : (
         <div className='space-y-4'>

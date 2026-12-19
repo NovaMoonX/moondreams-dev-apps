@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'react';
+
 import { Avatar, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import PhotoPicker from '@/components/forms/PhotoPicker';
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useImageUpload } from '@/hooks/useImageUpload';
 import { getInitials } from '@/utils/accountUtils';
 import { getErrorMessage, getStorageErrorMessage } from '@/utils/errorUtils';
@@ -30,7 +33,13 @@ function CatDetailsModal({
   onDelete,
   onClose,
 }: CatDetailsModalProps) {
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
+  const [isContentDirty, setIsContentDirty] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty: isOpen && cat !== null && isContentDirty,
+    isBusy: isSubmitting,
+    onClose,
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const { confirm } = useActionModal();
 
   const handleDelete = async () => {
@@ -59,6 +68,7 @@ function CatDetailsModal({
           isSubmitting={isSubmitting}
           onSubmit={onSubmit}
           onDelete={onDelete ? handleDelete : undefined}
+          onDirtyChange={setIsContentDirty}
         />
       )}
     </Modal>
@@ -71,6 +81,7 @@ interface CatDetailsModalContentProps {
   isSubmitting?: boolean;
   onSubmit: (nextCat: Cat) => Promise<void> | void;
   onDelete?: () => Promise<void> | void;
+  onDirtyChange: (isDirty: boolean) => void;
 }
 
 /** Keyed by `cat.id` in the parent so photo-picker state resets when switching cats without remounting the modal itself. */
@@ -80,9 +91,16 @@ function CatDetailsModalContent({
   isSubmitting,
   onSubmit,
   onDelete,
+  onDirtyChange,
 }: CatDetailsModalContentProps) {
   const photoUpload = useImageUpload(cat.photoURL ?? null, 'avatar');
   const photoRemoved = photoUpload.previewUrl === null && Boolean(cat.photoURL);
+  const [isFormDirty, setIsFormDirty] = useState(false);
+  const isDirty = isFormDirty || photoUpload.file !== null || photoUpload.isPreparing || photoRemoved;
+
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
   const { addToast } = useToast();
 
   const handleFormSubmit = async (nextCat: Cat) => {
@@ -141,7 +159,9 @@ function CatDetailsModalContent({
         isSubmitting={isSubmitting}
         onSubmit={handleFormSubmit}
         onDelete={onDelete}
+        onDirtyChange={setIsFormDirty}
       />
+
     </>
   );
 }

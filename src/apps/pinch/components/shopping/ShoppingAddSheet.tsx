@@ -6,6 +6,7 @@ import { Check } from 'lucide-react';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { toLocalDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -69,10 +70,15 @@ function ShoppingAddSheet({ uid, onClose }: ShoppingAddSheetProps) {
   } | null>(null);
   const [listOnlyWords, setListOnlyWords] = useState<string[]>([]);
   const [searchKey, setSearchKey] = useState(0);
+  const [isPlanDirty, setIsPlanDirty] = useState(false);
   const fieldRef = useRef<HTMLDivElement>(null);
 
   const hasPlan = [...plannedByDay.keys()].some((dayKey) => dayKey >= todayKey);
   const shownMode = hasPlan ? mode : 'one';
+  const requestClose = useDiscardGuard({
+    isDirty: shownMode === 'plan' && isPlanDirty,
+    onClose,
+  });
   const isReady = isLoaded && loadError === null;
   const getNote = () => {
     if (loadError !== null)
@@ -224,7 +230,7 @@ function ShoppingAddSheet({ uid, onClose }: ShoppingAddSheetProps) {
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title='Shopping list'>
+    <FormSheet isOpen onClose={requestClose} title='Shopping list'>
       <div className='space-y-4'>
         {hasPlan && (
           <PillGroup
@@ -247,7 +253,10 @@ function ShoppingAddSheet({ uid, onClose }: ShoppingAddSheetProps) {
               endKey: addDaysToKey(todayKey, PLAN_DAYS - 1),
             }}
             onClose={onClose}
+            requestClose={requestClose}
+            onDirtyChange={setIsPlanDirty}
             columnClassName='max-h-[max(22rem,calc(92dvh-19rem))]'
+
             hasViewAction={false}
           />
         ) : (

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -15,6 +15,7 @@ import CopyTextButton from '@/components/CopyTextButton';
 import Drawer from '@/components/Drawer';
 import { useAuth } from '@/hooks/useAuth';
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useAListOverlay } from '@apps/a-list/hooks/useAListOverlay';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -89,6 +90,8 @@ interface ViewingPanelProps {
   /** Set when the panel sits inside a list's drawer, so the details view can step back to it. */
   onBack?: () => void;
   backLabel?: string;
+  /** An edit in progress would be lost if the drawer closed now. */
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 /** A viewing's details and actions, for a drawer to hold; it swaps its own content in place instead of stacking overlays. */
@@ -97,6 +100,7 @@ export function ViewingPanel({
   onClose,
   onBack,
   backLabel = 'Back',
+  onDirtyChange,
 }: ViewingPanelProps) {
   const { user } = useAuth();
   const dispatch = useAppDispatch();
@@ -120,6 +124,23 @@ export function ViewingPanel({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [seenRating, setSeenRating] = useState<number | null>(null);
+  const [isFormDirty, setIsFormDirty] = useState(false);
+  const isStepDirty = (view === 'edit' || view === 'ticket') && isFormDirty;
+  const isViewDirty = isStepDirty || (view === 'seen' && seenRating !== null);
+  const requestBack = useDiscardGuard({
+    isDirty: isStepDirty,
+    onClose: () => {
+      setView(cameFrom);
+      setCameFrom('details');
+    },
+    isBusy: isSaving,
+    title: 'Discard your changes?',
+  });
+
+  useEffect(() => {
+    onDirtyChange?.(isViewDirty);
+    return () => onDirtyChange?.(false);
+  }, [isViewDirty, onDirtyChange]);
 
   if (!viewing || !user || !membership) {
     return null;
@@ -413,7 +434,7 @@ export function ViewingPanel({
   const backLink = (
     <BackLink
       label={cameFrom === 'buy' ? 'Back to buy tickets' : 'Back to movie'}
-      onBack={goBack}
+      onBack={requestBack}
     />
   );
 
@@ -430,6 +451,7 @@ export function ViewingPanel({
             now={now}
             isSaving={isSaving}
             onCancel={() => setView('details')}
+            onDirtyChange={setIsFormDirty}
             onSave={(changes) => void handleSaveShowtime(changes)}
           />
         </div>
@@ -490,6 +512,7 @@ export function ViewingPanel({
             theatre={viewing.theatre ?? null}
             isSaving={isSaving}
             onCancel={goBack}
+            onDirtyChange={setIsFormDirty}
             onSave={(nextTicket) => void handleSaveTicket(nextTicket)}
             onClear={() => void handleClearTicket()}
           />
@@ -559,11 +582,21 @@ interface ViewingDrawerProps {
 }
 
 function ViewingDrawer({ viewingId, onClose }: ViewingDrawerProps) {
-  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
+  const [isPanelDirty, setIsPanelDirty] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty: isPanelDirty,
+    onClose,
+    title: 'Discard your changes?',
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(true, requestClose);
 
   return (
     <Drawer id={dialogId} isOpen onClose={onDialogClose} title='Movie'>
-      <ViewingPanel viewingId={viewingId} onClose={onClose} />
+      <ViewingPanel
+        viewingId={viewingId}
+        onClose={onClose}
+        onDirtyChange={setIsPanelDirty}
+      />
     </Drawer>
   );
 }

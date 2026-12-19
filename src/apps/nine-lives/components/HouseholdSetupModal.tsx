@@ -1,6 +1,7 @@
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useState } from 'react';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import CreateOrJoinModal from '@/ui/CreateOrJoinModal';
 import { getErrorMessage } from '@/utils';
 
@@ -25,6 +26,11 @@ function HouseholdSetupModal({
 }: HouseholdSetupModalProps) {
   const [name, setName] = useState(defaultName);
   const [createError, setCreateError] = useState<string | null>(null);
+  const requestClose = useDiscardGuard({
+    isDirty: isOpen && name.trim() !== defaultName.trim(),
+    isBusy: isSubmitting,
+    onClose: onClose ?? (() => undefined),
+  });
 
   const handleCreate = async () => {
     const trimmedName = name.trim();
@@ -46,7 +52,8 @@ function HouseholdSetupModal({
   return (
     <CreateOrJoinModal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={onClose && requestClose}
+
       isSubmitting={isSubmitting}
       noun='household'
       createDescription='Start a household for your cats, vets, and care records.'

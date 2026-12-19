@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import AppCheckbox from '@/components/AppCheckbox';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
@@ -134,6 +136,8 @@ interface AccountSheetProps {
   startView?: 'menu' | 'balance';
   onClose: () => void;
   onChange: () => void;
+  /** Opens a day over the screen and notes this sheet (in `view`), so Back from the day reopens it. Without it the sheet closes and the day replaces it. */
+  onLeaveForDay?: (dayKey: string, view: 'menu' | 'balance') => void;
 }
 
 /** What an account row opens: what it holds as the figure, then updating the balance, choosing what it holds, changing it and archiving it. */
@@ -142,6 +146,7 @@ function AccountSheet({
   startView = 'menu',
   onClose,
   onChange,
+  onLeaveForDay,
 }: AccountSheetProps) {
   const { user } = useAuth();
   const { confirm } = useActionModal();
@@ -178,11 +183,12 @@ function AccountSheet({
     'menu' | 'balance' | 'holds' | 'contents' | 'gap'
   >(startView);
   // An old figure saved untouched would read as checked today and shrink a move to nothing.
-  const [balanceText, setBalanceText] = useState(() =>
+  const [startBalanceText] = useState(() =>
     startView === 'balance' && account.balanceOn !== today
       ? ''
       : centsToInputValue(account.balanceCents),
   );
+  const [balanceText, setBalanceText] = useState(startBalanceText);
   const [picked, setPicked] = useState<ReadonlySet<string>>(
     () => new Set(account.holds),
   );
@@ -316,8 +322,13 @@ function AccountSheet({
     setBalanceFrom(from);
     goTo('balance');
   };
+  const closeAsking = useDiscardGuard({
+    isDirty: view === 'balance' && balanceText !== startBalanceText,
+    isBusy,
+    onClose,
+  });
   const leaveBalance = () =>
-    balanceFrom === null ? onClose() : goTo(balanceFrom);
+    balanceFrom === null ? closeAsking() : goTo(balanceFrom);
 
   const run = async (
     work: (uid: string) => Promise<void>,
@@ -541,6 +552,10 @@ function AccountSheet({
     if (door.kind === 'card')
       setOpenCard({ cardId: door.cardId, view: 'moves' });
     else if (door.kind === 'payday') {
+      if (onLeaveForDay) {
+        onLeaveForDay(door.dayKey, 'menu');
+        return;
+      }
       onClose();
       openDay(door.dayKey);
     } else {
@@ -938,6 +953,10 @@ function AccountSheet({
                   label={ACCOUNT_WORDS.gapMoves}
                   subtitle={ACCOUNT_WORDS.gapMovesSub}
                   onClick={() => {
+                    if (onLeaveForDay) {
+                      onLeaveForDay(gapMoveDay, 'balance');
+                      return;
+                    }
                     onClose();
                     openDay(gapMoveDay);
                   }}
@@ -1347,7 +1366,7 @@ function AccountSheet({
     <FormSheet
       isOpen
       isDrawerWhenShort
-      onClose={onClose}
+      onClose={closeAsking}
       title={account.name}
       actions={<ValuesEyeButton />}
     >
