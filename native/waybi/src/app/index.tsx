@@ -1,22 +1,22 @@
+import { Button, Screen, useActionModal, useToast } from '@moondreams/native-ui';
 import { getApp } from '@react-native-firebase/app';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Text, View } from 'react-native';
 
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
-import { useWaybiColors } from '@/theme/colors';
-import type { PresenceStatus } from '@shared/presence';
-
-// Sign-in arrives in #1530; until then the app reads only what anyone may read.
-const SIGNED_OUT: PresenceStatus = { state: 'offline', currentLocation: null, lastChanges: null };
+import { useAuth } from '@/auth/AuthProvider';
+import { signOut } from '@/auth/signIn';
 
 type SiteVersion = { kind: 'reading' } | { kind: 'read'; version: string | null } | { kind: 'failed'; message: string };
 
-// The first screen: proves the app builds, reaches packages/shared and talks to Firebase. The shared Screen
-// component (packages/native-ui, #1531) takes over the safe-area handling here once it exists.
+// The first screen after sign-in, until the map arrives: who is signed in, the Firebase project and the site's
+// version, which prove the build reaches packages/ and Firebase.
 export default function Home() {
-  const colors = useWaybiColors();
+  const { user } = useAuth();
+  const { confirm } = useActionModal();
+  const { addToast } = useToast();
   const [siteVersion, setSiteVersion] = useState<SiteVersion>({ kind: 'reading' });
 
   useEffect(
@@ -36,24 +36,44 @@ export default function Home() {
         : `Site version ${siteVersion.version ?? 'not published yet'}`;
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={styles.body}>
-        <Text style={[styles.title, { color: colors.text }]}>Waybi</Text>
-        <Text style={[styles.line, { color: colors.textMuted }]}>
-          {`Firebase: ${getApp().options.projectId ?? 'unknown project'}${USE_FIREBASE_EMULATORS ? ' (local emulators)' : ''}`}
-        </Text>
-        <Text style={[styles.line, { color: colors.textMuted }]}>{versionLine}</Text>
-        <Text style={[styles.line, { color: colors.textMuted }]}>
-          {SIGNED_OUT.state === 'offline' ? 'Not signed in yet' : 'Signed in'}
-        </Text>
-      </View>
-    </SafeAreaView>
+    <Screen
+      scroll={false}
+      className='justify-center gap-2'
+      // Sign out for everyone; the shared pieces and the keyboard check in development builds only.
+      footer={
+        <View className='gap-2'>
+          {__DEV__ ? (
+            <>
+            <Button size='full' onPress={() => router.push('/dev/components')}>
+              See the components
+            </Button>
+              <Button size='full' variant='tertiary' onPress={() => router.push('/dev/keyboard')}>
+                Keyboard check
+              </Button>
+            </>
+          ) : null}
+          <Button
+            size='full'
+            variant='outline'
+            onPress={async () => {
+              if (!(await confirm({ title: 'Sign out?', message: 'You can sign in again with Apple or Google.', confirmText: 'Sign out' }))) return;
+              await signOut().catch((error) => {
+                console.error('Sign out failed', error);
+                addToast({ title: "Couldn't sign out. Try again.", type: 'error' });
+              });
+            }}
+          >
+            Sign out
+          </Button>
+        </View>
+      }
+    >
+      <Text className='font-title text-primary mb-2 text-4xl'>waybi</Text>
+      <Text className='font-sans text-muted-foreground text-base'>
+        {`Firebase: ${getApp().options.projectId ?? 'unknown project'}${USE_FIREBASE_EMULATORS ? ' (local emulators)' : ''}`}
+      </Text>
+      <Text className='font-sans text-muted-foreground text-base'>{versionLine}</Text>
+      <Text className='font-sans text-muted-foreground text-base'>{`Signed in as ${user?.displayName ?? user?.email ?? 'you'}`}</Text>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  body: { flex: 1, justifyContent: 'center', paddingHorizontal: 24, gap: 8 },
-  title: { fontSize: 34, fontWeight: '700', marginBottom: 8 },
-  line: { fontSize: 16, lineHeight: 22 },
-});

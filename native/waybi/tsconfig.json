@@ -6,8 +6,30 @@
     "noUnusedParameters": true,
     "paths": {
       "@/*": ["./src/*"],
-      "@shared/*": ["../../packages/shared/src/*"]
+      "@shared/*": ["../../packages/shared/src/*"],
+      "@moondreams/native-ui": ["../../packages/native-ui/src"],
+      // The aliases above match metro.config.js's ALIASES. The lines below are for the type checker only: files under
+      // packages/ find their libraries' types in this app, as Metro's resolveRequest finds the code.
+      // One line per library a shared package imports; a new peer dependency adds its line here.
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
+      "react-native": ["./node_modules/react-native/types_generated/index.d.ts"],
+      "react-native-safe-area-context": ["./node_modules/react-native-safe-area-context"],
+      "react-native-keyboard-controller": ["./node_modules/react-native-keyboard-controller"],
+      "react-native-gesture-handler": ["./node_modules/react-native-gesture-handler"],
+      "react-native-reanimated": ["./node_modules/react-native-reanimated"],
+      "@gorhom/bottom-sheet": ["./node_modules/@gorhom/bottom-sheet"],
+      "uniwind": ["./node_modules/uniwind/dist/module/index.d.ts"]
     }
   },
-  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts", "../../packages/shared/src/**/*.ts"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts",
+    "uniwind-types.d.ts",
+    "../../packages/shared/src/**/*.ts",
+    "../../packages/native-ui/src/**/*.ts",
+    "../../packages/native-ui/src/**/*.tsx"
+  ]
 }
