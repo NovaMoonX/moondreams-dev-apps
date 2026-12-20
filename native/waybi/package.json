@@ -19,7 +19,11 @@
     "packages:check": "expo install --check",
     "react:check": "node scripts/checkOneReact.js",
     "build:dev:android": "eas build --profile development --platform android",
-    "build:dev:ios": "eas build --profile development --platform ios"
+    "build:dev:ios": "eas build --profile development --platform ios",
+    "release:setup": "bash scripts/releaseSetup.sh",
+    "release:check": "bash scripts/releaseSetup.sh --check",
+    "release:ota-check": "bash ../../scripts/native/release/releaseOta.sh waybi --check",
+    "eas-build-pre-install": "bash scripts/easPreInstall.sh"
   },
   "dependencies": {
     "@expo-google-fonts/fredoka": "^0.4.1",

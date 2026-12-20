@@ -33,10 +33,11 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
-      # A stand-in Firebase file so the build configures; it names no real project and is never committed.
+      # A stand-in Firebase file at the path app.config.js reads, so the build configures; it names no real project, and
+      # the app's .gitignore keeps it out of git.
       - name: Stand-in google-services.json
         run: |
-          cat > "$RUNNER_TEMP/google-services.json" <<'JSON'
+          cat > google-services.json <<'JSON'
           {
             "project_info": { "project_number": "000000000000", "project_id": "waybi-ci-stand-in", "storage_bucket": "waybi-ci-stand-in.appspot.com" },
             "client": [{
@@ -48,7 +49,6 @@ jobs:
             "configuration_version": "1"
           }
           JSON
-          echo "GOOGLE_SERVICES_JSON=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
       - run: npx expo prebuild --platform android --no-install
         env:
           EXPO_NO_TELEMETRY: '1'
