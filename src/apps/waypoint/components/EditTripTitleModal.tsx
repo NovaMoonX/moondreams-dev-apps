@@ -1,8 +1,14 @@
 import { useState } from 'react';
 
-import { Button, Input, Label, Modal } from '@moondreamsdev/dreamer-ui/components';
+import {
+  Button,
+  Input,
+  Label,
+  Modal,
+} from '@moondreamsdev/dreamer-ui/components';
 
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { getErrorMessage } from '@/utils/errorUtils';
 import type { EditTripValues } from '@apps/waypoint/store/actions/tripActions';
 import type { TripSpace } from '@apps/waypoint/types';
@@ -22,9 +28,15 @@ function EditTripTitleModal({
   onSubmit,
   onClose,
 }: EditTripTitleModalProps) {
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
-  const [title, setTitle] = useState(trip?.title ?? '');
+  const [openedTitle] = useState(() => trip?.title ?? '');
+  const [title, setTitle] = useState(openedTitle);
   const [error, setError] = useState<string | null>(null);
+  const requestClose = useDiscardGuard({
+    isDirty: title !== openedTitle,
+    onClose,
+    isBusy: isSubmitting,
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
 
   if (!trip) {
     return null;
@@ -56,7 +68,12 @@ function EditTripTitleModal({
   };
 
   return (
-    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Trip title'>
+    <Modal
+      id={dialogId}
+      isOpen={isOpen}
+      onClose={onDialogClose}
+      title='Trip title'
+    >
       <div className='space-y-2'>
         <Label htmlFor={`trip-title-${trip.id}`}>Title</Label>
         <Input
@@ -69,7 +86,7 @@ function EditTripTitleModal({
       </div>
       {error && <p className='text-destructive mt-3 text-sm'>{error}</p>}
       <div className='mt-4 flex justify-end gap-2'>
-        <Button type='button' variant='secondary' onClick={onClose}>
+        <Button type='button' variant='secondary' onClick={requestClose}>
           Cancel
         </Button>
         <Button

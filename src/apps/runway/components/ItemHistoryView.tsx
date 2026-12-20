@@ -35,8 +35,12 @@ import type { OpenChange } from '@apps/runway/types';
 
 interface ItemHistoryViewProps {
   itemId: string;
-  /** Opens a purchase from its row; without it a purchase row opens nothing. */
-  onOpenPurchase?: (purchaseId: string) => void;
+  /** Opens a purchase from its row (or from a change's sheet, naming the change); without it a purchase row opens nothing. */
+  onOpenPurchase?: (purchaseId: string, fromChangeId?: string) => void;
+  /** The change whose sheet opened a purchase, reopened on the way back. */
+  reopenChangeId?: string | null;
+  /** The person closed that change's sheet, so it isn't reopened again. */
+  onReopenDone?: () => void;
   /** Opens the charge picker for a bill's payment from its paid mark's sheet. */
   onPickCharge?: (dueOn: number) => void;
 }
@@ -82,10 +86,13 @@ function ItemHistoryView({
   itemId,
   onOpenPurchase,
   onPickCharge,
+  reopenChangeId = null,
+  onReopenDone,
 }: ItemHistoryViewProps) {
   const state = useItemChanges(itemId);
   const money = useItemMoney(itemId);
-  const [isAll, setIsAll] = useState(false);
+  const [isAllChosen, setIsAllChosen] = useState<boolean | null>(null);
+  const [reopenedOnOpen] = useState(reopenChangeId);
   const looks = useAppSelector(selectItemLooks);
   const level = useAppSelector(selectLevel);
   const kind = useAppSelector(
@@ -307,6 +314,8 @@ function ItemHistoryView({
         moneyRow={rowLook}
         onOpenPurchase={onOpenPurchase}
         onPickCharge={onPickCharge}
+        isReopened={reopenChangeId === moveChange.id}
+        onSheetClosed={onReopenDone}
       />
     );
   };
@@ -369,6 +378,12 @@ function ItemHistoryView({
     };
   };
 
+  const reopenedAt = entries.findIndex(
+    (entry) =>
+      (entry.type === 'money' ? entry.moveChange?.id : entry.change.id) ===
+      reopenedOnOpen,
+  );
+  const isAll = isAllChosen ?? reopenedAt >= ITEM_HISTORY_PREVIEW;
   const shown = isAll ? entries : entries.slice(0, ITEM_HISTORY_PREVIEW);
   return (
     <div className='space-y-1'>
@@ -386,6 +401,8 @@ function ItemHistoryView({
               itemName={itemName}
               onOpenPurchase={onOpenPurchase}
               onPickCharge={onPickCharge}
+              isReopened={reopenChangeId === entry.change.id}
+              onSheetClosed={onReopenDone}
             />
           ),
         )}
@@ -396,10 +413,7 @@ function ItemHistoryView({
         )}
       </ul>
       {entries.length > ITEM_HISTORY_PREVIEW && (
-        <ShowMoreButton
-          isOpen={isAll}
-          onClick={() => setIsAll((open) => !open)}
-        >
+        <ShowMoreButton isOpen={isAll} onClick={() => setIsAllChosen(!isAll)}>
           {isAll ? 'Show fewer' : `Show all ${entries.length}`}
         </ShowMoreButton>
       )}

@@ -12,6 +12,7 @@ import RevealChip from '@/components/RevealChip';
 import SearchInput from '@/components/SearchInput';
 import SectionDivider from '@/components/SectionDivider';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
@@ -102,14 +103,21 @@ function MoveLeftoverView({
   const goals = useAppSelector((state) => selectGoals(state, today));
   const emojiOf = useLiveEmojiResolver();
   const [moveId] = useState(newTransferMoveId);
-  const [amount, setAmount] = useState(() =>
+  const [openingAmount] = useState(() =>
     isHidden ? '' : centsToInputValue(leftCents),
   );
+  const [amount, setAmount] = useState(openingAmount);
   const [pick, setPick] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [isNoting, setIsNoting] = useState(false);
   const [note, setNote] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const requestBack = useDiscardGuard({
+    isDirty: amount !== openingAmount || pick !== null || note.trim() !== '',
+    isBusy: isSaving,
+    onClose: onBack,
+  });
+
   const isSavingRef = useRef(false);
   const resultsRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -322,7 +330,7 @@ function MoveLeftoverView({
 
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <ActionTitle>{MOVE_WORDS.title(name)}</ActionTitle>
       <AmountHero
         label={MOVE_WORDS.amount}
@@ -424,7 +432,7 @@ function MoveLeftoverView({
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel

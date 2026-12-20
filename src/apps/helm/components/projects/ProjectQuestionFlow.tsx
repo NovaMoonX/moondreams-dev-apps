@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import { flushSync } from 'react-dom';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
@@ -55,17 +56,18 @@ const toFirstEmoji = (text: string) =>
 
 interface ProjectFlowFormProps extends Omit<
   ProjectQuestionFlowProps,
-  'isOpen' | 'onClose'
+  'isOpen'
 > {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 function ProjectFlowForm({
   onOpenProject,
-  requestClose,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: ProjectFlowFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const active = useAppSelector(selectOpenProjects);
@@ -73,7 +75,7 @@ function ProjectFlowForm({
   const [isSaving, setIsSaving] = useState(false);
   const set = (patch: Partial<Answers>) => {
     setAnswers((current) => ({ ...current, ...patch }));
-    onDirtyChange(true);
+    setIsDirty(true);
   };
   const [isNameTouched, setIsNameTouched] = useState(false);
   const isSkipped = (id: string) => answers.skipped.includes(id);
@@ -163,7 +165,7 @@ function ProjectFlowForm({
         title: HELM_COPY.projectFlowDuplicate(existing.name),
         type: 'info',
       });
-      flushSync(() => onDirtyChange(false));
+      flushSync(() => setIsDirty(false));
       afterBackLayersClose(() => onOpenProject(existing.id));
       return;
     }
@@ -196,7 +198,7 @@ function ProjectFlowForm({
             }),
         },
       });
-      flushSync(() => onDirtyChange(false));
+      flushSync(() => setIsDirty(false));
       afterBackLayersClose(() => onOpenProject(made.id));
     } catch (error) {
       console.error('Helm project was not started', error);
@@ -261,12 +263,8 @@ function ProjectQuestionFlow({
   onClose,
   onOpenProject,
 }: ProjectQuestionFlowProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -277,8 +275,8 @@ function ProjectQuestionFlow({
       {isOpen && (
         <ProjectFlowForm
           onOpenProject={onOpenProject}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

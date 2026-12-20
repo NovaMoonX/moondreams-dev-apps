@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -46,9 +46,12 @@ function TheaterSheetModal({
   const theatres = useAppSelector(selectTheatres);
   const showingCounts = useAppSelector(selectShowingCountByTheatreId);
   const [isSaving, setIsSaving] = useState(false);
-  const { dialogId, onDialogClose } = useSheetHistory(user !== null, () => {
-    if (!isSaving) onClose();
-  });
+  const nameCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (nameCloseRef.current ?? onClose)();
+  const { dialogId, onDialogClose } = useSheetHistory(
+    user !== null,
+    requestClose,
+  );
 
   if (!user) {
     return null;
@@ -154,6 +157,7 @@ function TheaterSheetModal({
             savedNames={theatres.map((theatre) => theatre.name)}
             isDisabled={isSaving}
             onAdd={handleAdd}
+            leave={{ onClose, closeRef: nameCloseRef }}
           />
         )}
         <ModalFooterActions
@@ -163,7 +167,7 @@ function TheaterSheetModal({
               variant='secondary'
               rounded='full'
               disabled={isSaving}
-              onClick={onClose}
+              onClick={requestClose}
             >
               Close
             </Button>
