@@ -2192,6 +2192,8 @@ const line = (name: string, extra: Fields = {}) => ({
         'Photo changed',
         'Keeping it: fridge time set to 4 days',
         'Source cream 1 → 2 cup',
+        'Source set to another source',
+        'Went back to before the Friday change',
       ],
     },
     [`${K}/notes/t1`]: {
@@ -2228,7 +2230,9 @@ const line = (name: string, extra: Fields = {}) => ({
   assert.ok(
     off.includes('Serves 4 → 6') &&
       off.includes('Photo changed') &&
-      off.includes('Keeping it: fridge time'),
+      off.includes('Keeping it: fridge time') &&
+      off.includes('Source set to another source') &&
+      off.includes('Went back to before the Friday change'),
   );
   assert.ok(
     !off.includes('Source cream'),

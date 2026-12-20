@@ -41,7 +41,7 @@ const STEP_LINE =
   /^(Step \d+ now reads|Added step \d|Removed step \d|(Removed|Renamed) the section “|Took step \d+ out of its section$|Took \d+ steps out of their sections$|Moved step \d+ to “|Moved \d+ steps to “)/;
 
 const OTHER_LINE =
-  /^(Renamed to “|Serves \S+ → |Categories: |Source (removed$|“.*” removed$|set to “|changed to )|Went back to before the |(Added to|Taken out of) (the “.*” collection|a collection|\d+ )|(Prep|Cook) time |Steps (reordered|sorted into sections|taken out of their sections|split into sections)$|Photo (added|changed|removed)$|(Added|Removed|Changed) (a link|the how-to link)$|Links reordered$|Keeping it: |and \d+ more$|The recipe changed$)/;
+  /^(Renamed to “|Serves \S+ → |Categories: |Source (removed$|“.*” removed$|(set|changed) to )|Went back to before the |(Added to|Taken out of) (the “.*” collection|a collection|\d+ )|(Prep|Cook) time |Steps (reordered|sorted into sections|taken out of their sections|split into sections)$|Photo (added|changed|removed)$|(Added|Removed|Changed) (a link|the how-to link)$|Links reordered$|Keeping it: |and \d+ more$|The recipe changed$)/;
 
 const kindOfChange = (line: string): ChangeContent => {
   if (/^(Calories|Protein|Carbs|Fat) /.test(line)) return 'nutrition';
