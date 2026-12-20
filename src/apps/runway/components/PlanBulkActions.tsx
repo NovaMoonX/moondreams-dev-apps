@@ -1031,7 +1031,7 @@ function GroupPickSheet({
                   onMove({ newName: resolved.name }, resolved.name)
                 }
               >
-                {typed === ''
+                {typed === '' || resolved.name.length > 12
                   ? PLAN_SELECT_WORDS.groupMoveOnly(ticked.length, noun)
                   : PLAN_SELECT_WORDS.groupMove(
                       ticked.length,
@@ -1096,7 +1096,7 @@ function GroupPickSheet({
             loading={isSaving}
             onClick={() => onMove({ groupId: null }, null)}
           >
-            <FolderMinus className='size-4' />
+            <FolderMinus className='mr-2 size-4' />
             {PLAN_SELECT_WORDS.groupTakeOut}
           </Button>
         )}

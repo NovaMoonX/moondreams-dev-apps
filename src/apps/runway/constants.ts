@@ -6997,7 +6997,8 @@ export const GROUP_MEMBERS_WORDS = {
   nameLabel: 'What is the group called?',
   namePlaceholder: 'Like Pets or Home',
   nameNeeded: 'Name the group to continue.',
-  make: (name: string) => (name === '' ? 'Make the group' : `Make ${name}`),
+  make: (name: string) =>
+    name === '' || name.length > 16 ? 'Make the group' : `Make ${name}`,
   addTo: (name: string) => `Add to ${name}`,
   leftEmpty: (name: string) =>
     `${name} was left in your plan with nothing in it. You can archive it from its sheet.`,
@@ -7070,7 +7071,7 @@ export const PLAN_SELECT_WORDS = {
   groupTitle: 'Which group?',
   groupAllHere: 'All here',
   groupNew: 'New group',
-  groupNewSub: 'Put them under a new name',
+  groupNewSub: 'Name it and move them in',
   groupNewTitle: 'What is the group called?',
   groupNameLabel: 'Group name',
   groupNamePlaceholder: 'Like Pets or Home',
