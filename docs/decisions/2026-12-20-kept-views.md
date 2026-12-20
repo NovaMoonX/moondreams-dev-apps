@@ -15,7 +15,7 @@ Going back to a Runway tab rebuilt the whole screen each time: Home took 74 to 2
 - An app's tabs are drawn with `KeptViews` (`@/components/KeptViews`). A page-sized screen opened over them hides them in one more `KeptView`, so they are not unmounted.
 - Sibling views inside a screen get `KeptView` when their switch fails the responsive check (`state-data.md` "Every tap feels instant"), or when losing their place on return would annoy. Profile first: `Activity` speeds up the return to a view, never its first visit.
 - Nothing opened per record is kept: a record's sheet or screen, a row's detail, a form meant to start fresh.
-- Every cost below is handled centrally, or by a rule a reviewer checks.
+- Every time a view is considered for `Activity`, the PR answers each of the seven costs below for that view, and the session and the reviewer look for costs the seven miss. A new one is added to this list and to the convention.
 
 ## Why
 
@@ -58,3 +58,5 @@ On a phone app, Expo Router's tabs already keep a visited tab mounted, so this r
 - If hidden re-renders show up in a profile (a tap that is slow only while other tabs are kept): consider pausing kept views' store reads.
 
 ## Changes
+
+- 2026-12-20: the seven costs became a checklist each PR that keeps a view answers, one line per cost, with a search for costs they miss (owner: "at a minimum, we should evaluate against each 7 before we consider").
