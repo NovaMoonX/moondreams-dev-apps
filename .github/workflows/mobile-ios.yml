@@ -1,0 +1,65 @@
+name: Mobile iOS build
+# Builds Waybi's own iOS code (its local Expo modules, with the shared Kotlin core as an XCFramework) on a Mac,
+# which the cloud sessions don't have.
+on:
+  pull_request:
+    paths:
+      - 'native/waybi/modules/**'
+      - 'native/waybi/app.config.js'
+      - 'native/waybi/package.json'
+      - 'native/waybi/package-lock.json'
+      - '.github/workflows/mobile-ios.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mobile-ios-${{ github.head_ref }}
+  cancel-in-progress: true
+jobs:
+  waybi-ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: native/waybi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: native/waybi/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - run: npm ci
+      # A stand-in Firebase file so prebuild configures; it names no real project and is never committed.
+      - name: Stand-in GoogleService-Info.plist
+        run: |
+          cat > "$RUNNER_TEMP/GoogleService-Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>API_KEY</key><string>stand-in</string>
+            <key>GCM_SENDER_ID</key><string>000000000000</string>
+            <key>BUNDLE_ID</key><string>dev.moondreams.waybi</string>
+            <key>PROJECT_ID</key><string>waybi-ci-stand-in</string>
+            <key>GOOGLE_APP_ID</key><string>1:000000000000:ios:0000000000000000</string>
+            <key>CLIENT_ID</key><string>000000000000-standin.apps.googleusercontent.com</string>
+            <key>REVERSED_CLIENT_ID</key><string>com.googleusercontent.apps.000000000000-standin</string>
+            <key>DATABASE_URL</key><string>https://waybi-ci-stand-in-default-rtdb.firebaseio.com</string>
+          </dict></plist>
+          PLIST
+          echo "GOOGLE_SERVICE_INFO_PLIST=$RUNNER_TEMP/GoogleService-Info.plist" >> "$GITHUB_ENV"
+      # Prebuild runs pod install, whose podspec builds the Kotlin core into WaybiTrackingCore.xcframework.
+      - run: npx expo prebuild --platform ios
+        env:
+          EXPO_NO_TELEMETRY: '1'
+      - name: Compile the tracking module for the simulator
+        run: |
+          xcodebuild -project ios/Pods/Pods.xcodeproj -target WaybiTracking -configuration Debug \
+            -sdk iphonesimulator -arch arm64 CODE_SIGNING_ALLOWED=NO build | tail -40
+          test "${PIPESTATUS[0]}" -eq 0

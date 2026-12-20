@@ -13,6 +13,7 @@ import {
   getRecentPoints,
   getTrackingStatus,
   isTrackingAvailable,
+  requestIosLocationPermission,
   setTrackingDemand,
   startTracking,
   stopTracking,
@@ -30,6 +31,8 @@ const REFRESH_MS = 2_000;
 async function askForPermissions(): Promise<
   'granted' | 'foreground-only' | 'denied'
 > {
+  // iOS asks When In Use, then Always, in its own dialogs; motion is asked the first time tracking reads it.
+  if (Platform.OS === 'ios') return requestIosLocationPermission();
   if (Platform.OS !== 'android') return 'denied';
   const P = PermissionsAndroid.PERMISSIONS;
   const location = await PermissionsAndroid.requestMultiple([
@@ -111,7 +114,7 @@ export default function TrackingTest() {
           Tracking test
         </Text>
         <Text className='text-muted-foreground font-sans text-base'>
-          Tracking runs on Android for now. The iPhone side comes next.
+          Tracking is not built into this version of the app.
         </Text>
       </Screen>
     );
