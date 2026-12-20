@@ -119,6 +119,17 @@ const bannerProblems = WEB_APP_REGISTRY.flatMap((app) => {
 
 problems.push(...bannerProblems);
 
+// A branded app shows its see-through marks beside the menu button and sets its name in its own font
+// (docs/conventions/brand.md), so each file the brand names must be committed.
+const brandProblems = WEB_APP_REGISTRY.flatMap((app) =>
+  app.brand
+    ? [`public/logos/by-app/${app.id}/mark.svg`, `public/logos/by-app/${app.id}/mark-dark.svg`, `public/fonts/${app.brand.font.file}`]
+        .filter((path) => !existsSync(path))
+        .map((path) => `${app.id}: its brand needs ${path} (docs/conventions/brand.md)`)
+    : [],
+);
+problems.push(...brandProblems);
+
 // Every page an app has besides its root (a share link, a public page) gets its own link-preview text in the
 // worker, so a preview never falls back to the app's own description for a page that shows something else.
 const routesSource = readFileSync('src/routes/AppRoutes.tsx', 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
