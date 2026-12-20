@@ -24,7 +24,7 @@ Measured so far, on a Linux cloud machine: the core is about 600 lines, a clean 
 
 Not measured yet, and the reasons this could still flip to two native cores:
 
-- **iOS:** Kotlin/Native build time, framework size and how the Swift adapter feels against the generated API ([#1593](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1593), on the owner's Mac).
+- **iOS:** on GitHub's Mac, building the XCFramework from clean takes about 5 minutes, most of it downloading the Kotlin/Native toolchain once; later builds reuse it. The Swift adapter talks to the core through `JsonEngine`, a text-only door, so the generated API's awkward parts (no default arguments, Kotlin's own number and list types) never reach Swift ([#1593](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1593)). How it runs on an iPhone is still to be seen.
 - **Android:** compiling the core inside the Expo module worked without friction in CI ([#1592](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1592)); how it runs on the phones is still to be seen.
 - **Real phones:** whether battery and freshness on the OnePlus 12 and Galaxy Fold 8 are good enough with these rules ([#1595](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1595)).
 

@@ -58,8 +58,14 @@ jobs:
       - run: npx expo prebuild --platform ios
         env:
           EXPO_NO_TELEMETRY: '1'
-      - name: Compile the tracking module for the simulator
+      # The whole app for the simulator: React Native's Swift packages need the workspace, so one pod can't be built alone.
+      - name: Build the app for the simulator
         run: |
-          xcodebuild -project ios/Pods/Pods.xcodeproj -target WaybiTracking -configuration Debug \
-            -sdk iphonesimulator -arch arm64 CODE_SIGNING_ALLOWED=NO build | tail -40
-          test "${PIPESTATUS[0]}" -eq 0
+          workspace=$(ls -d ios/*.xcworkspace | head -1)
+          scheme=$(basename "$workspace" .xcworkspace)
+          set +e
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/xcodebuild.log" 2>&1
+          status=$?
+          grep -E 'error:|BUILD (SUCCEEDED|FAILED)|(TrackingController|TrackingStore|WaybiTrackingModule)\.swift' "$RUNNER_TEMP/xcodebuild.log" | tail -80
+          exit $status
