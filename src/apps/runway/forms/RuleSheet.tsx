@@ -613,7 +613,6 @@ function RuleSheet({
               type='button'
               variant='secondary'
               onClick={onDecline ?? requestClose}
-
               disabled={isBusy}
             >
               {onDecline ? RULE_WORDS.notNow : 'Cancel'}

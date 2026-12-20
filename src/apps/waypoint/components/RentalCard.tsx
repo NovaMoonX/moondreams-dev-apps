@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
 import { Badge, Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -7,7 +7,9 @@ import LocationLink from '@apps/waypoint/components/LocationLink';
 import NoExpenseBadge from '@apps/waypoint/components/NoExpenseBadge';
 import { getRentalSubject } from '@apps/waypoint/utils/relatedSubjects';
 import MapNavigationButton from '@apps/waypoint/components/MapNavigationButton';
-import NotesField from '@apps/waypoint/components/NotesField';
+import NotesField, {
+  type NoteLeave,
+} from '@apps/waypoint/components/NotesField';
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
 import FallbackImage from '@/components/FallbackImage';
 import ExternalLinkText from '@/components/ExternalLinkText';
@@ -62,7 +64,7 @@ export interface RentalDetailLinesProps {
   zoneStyle?: ZoneStyle;
   canEdit: boolean;
   onSaveNotes: (rental: Rental, notes: string) => Promise<void>;
-  onNotesDirtyChange?: (isDirty: boolean) => void;
+  noteLeaveRef?: RefObject<NoteLeave | null>;
 }
 
 export function RentalDetailLines({
@@ -73,7 +75,7 @@ export function RentalDetailLines({
   zoneStyle = 'short',
   canEdit,
   onSaveNotes,
-  onNotesDirtyChange,
+  noteLeaveRef,
 }: RentalDetailLinesProps) {
   const timezoneLabel = getRentalTimezoneLabel(trip, rental, zoneStyle);
 
@@ -134,7 +136,7 @@ export function RentalDetailLines({
           canEdit={canEdit}
           onSave={(notes) => onSaveNotes(rental, notes)}
           variant='link'
-          onDirtyChange={onNotesDirtyChange}
+          leaveRef={noteLeaveRef}
           placeholder={RENTAL_NOTES_PLACEHOLDER}
         />
       )}
@@ -151,11 +153,8 @@ export function RentalCard({
 }: RentalCardProps) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isEditingNotes, setIsEditingNotes] = useState(false);
-  const [isNoteDirty, setIsNoteDirty] = useState(false);
-  const closeDrawer = () => {
-    setIsNoteDirty(false);
-    setIsDrawerOpen(false);
-  };
+  const noteLeaveRef = useRef<NoteLeave | null>(null);
+  const closeDrawer = () => setIsDrawerOpen(false);
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const imageUrl = getDisplayImage({
     place: rental.pickupPlace,
@@ -260,7 +259,7 @@ export function RentalCard({
       </div>
       {isSmallScreen && (
         <PlaceDetailsDrawer
-          isNoteDirty={isNoteDirty}
+          noteLeaveRef={noteLeaveRef}
           isOpen={isDrawerOpen}
           onClose={closeDrawer}
           title={rental.name}
@@ -288,7 +287,7 @@ export function RentalCard({
             showExtras
             canEdit={canEdit}
             onSaveNotes={onSaveNotes}
-            onNotesDirtyChange={setIsNoteDirty}
+            noteLeaveRef={noteLeaveRef}
           />
         </PlaceDetailsDrawer>
       )}

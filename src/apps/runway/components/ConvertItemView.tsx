@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { Eye, Ruler, Scale } from 'lucide-react';
@@ -128,8 +128,8 @@ interface ConvertItemViewProps {
   onClose: () => void;
   /** Opens the view that sets what it holds, the fix for an item that is over. */
   onSetHeld: () => void;
-  /** Hears whether an answer was typed or picked, so the sheet's own close asks first. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** The view an item's sheet swaps in to make it another kind: what is asked (a goal's target, a bill's due date), what changes, and the shop rules that will need a new envelope. */
@@ -144,7 +144,7 @@ function ConvertItemView({
   onBack,
   onClose,
   onSetHeld,
-  onDirtyChange,
+  closeRef,
 }: ConvertItemViewProps) {
   const { user } = useAuth();
   const { isHidden, toggle: showAmounts } = useValuesHidden();
@@ -173,10 +173,7 @@ function ConvertItemView({
     onClose: onBack,
   });
 
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-    return () => onDirtyChange?.(false);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, isBusy: isSaving, onClose, closeRef });
 
   const name = source.payload.name;
 

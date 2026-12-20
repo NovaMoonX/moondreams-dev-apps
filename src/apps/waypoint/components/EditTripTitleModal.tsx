@@ -28,10 +28,11 @@ function EditTripTitleModal({
   onSubmit,
   onClose,
 }: EditTripTitleModalProps) {
-  const [title, setTitle] = useState(trip?.title ?? '');
+  const [openedTitle] = useState(() => trip?.title ?? '');
+  const [title, setTitle] = useState(openedTitle);
   const [error, setError] = useState<string | null>(null);
   const requestClose = useDiscardGuard({
-    isDirty: title !== (trip?.title ?? ''),
+    isDirty: title !== openedTitle,
     onClose,
     isBusy: isSubmitting,
   });

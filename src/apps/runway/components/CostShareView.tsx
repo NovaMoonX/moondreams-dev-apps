@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useState } from 'react';
+import { useDeferredValue, useState, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -46,8 +46,8 @@ interface CostShareViewProps {
   maxCents: number;
   onBack: () => void;
   onClose: () => void;
-  /** Hears whether the amount differs from the one it opened with, so the sheet's own close asks first. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** The view a cost line's sheet swaps in: what this one pay puts toward a cost, and what that moves on the other pays. */
@@ -61,7 +61,7 @@ function CostShareView({
   maxCents,
   onBack,
   onClose,
-  onDirtyChange,
+  closeRef,
 }: CostShareViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -87,10 +87,7 @@ function CostShareView({
     onClose: onBack,
   });
 
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-    return () => onDirtyChange?.(false);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, isBusy: isSaving, onClose, closeRef });
 
   const parsed = parseMoneyToCents(amount);
   const target =

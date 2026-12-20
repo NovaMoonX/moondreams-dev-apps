@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
 import { Badge, Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -16,9 +16,10 @@ import { getEventSubject } from '@apps/waypoint/utils/relatedSubjects';
 import MapNavigationButton from '@apps/waypoint/components/MapNavigationButton';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
-import NotesField from '@apps/waypoint/components/NotesField';
+import NotesField, {
+  type NoteLeave,
+} from '@apps/waypoint/components/NotesField';
 import { useSheetHistory } from '@/hooks/useBackHistory';
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import FallbackImage from '@/components/FallbackImage';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import ExternalLinkText from '@/components/ExternalLinkText';
@@ -124,7 +125,7 @@ export interface EventDetailLinesProps {
   weatherPlace?: string | null;
   canEdit: boolean;
   onSaveNotes: (event: TimelineEvent, notes: string) => Promise<void>;
-  onNotesDirtyChange?: (isDirty: boolean) => void;
+  noteLeaveRef?: RefObject<NoteLeave | null>;
 }
 
 export function EventDetailLines({
@@ -140,7 +141,7 @@ export function EventDetailLines({
   weatherPlace = null,
   canEdit,
   onSaveNotes,
-  onNotesDirtyChange,
+  noteLeaveRef,
 }: EventDetailLinesProps) {
   const isCompact = useMediaQuery().isBelow('sm');
   const quickField = getQuickField(event, isCompact && showTitle);
@@ -315,7 +316,7 @@ export function EventDetailLines({
           canEdit={canEdit}
           onSave={(notes) => onSaveNotes(event, notes)}
           variant='link'
-          onDirtyChange={onNotesDirtyChange}
+          leaveRef={noteLeaveRef}
           placeholder={EVENT_NOTES_PLACEHOLDER}
         />
       )}
@@ -359,23 +360,19 @@ export function EventCard({
   const hasDesktopNotes = Boolean(event.notes) || canModify;
   const hasDesktopBadges =
     EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) && !event.isArchived;
-  const [isNoteDirty, setIsNoteDirty] = useState(false);
-  const closeDrawer = () => {
-    setIsNoteDirty(false);
-    setIsDrawerOpen(false);
+  const noteLeaveRef = useRef<NoteLeave | null>(null);
+  const leaveThen = (then: () => void) => {
+    const leave = noteLeaveRef.current;
+    if (leave) leave(then);
+    else then();
   };
+  const closeDrawer = () => setIsDrawerOpen(false);
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const imageUrl = showCover ? getDisplayImage(event) : null;
   const isTravel = event.eventType === 'TRAVEL';
   const isDetailsModal = isDrawerOpen && isTravel && !isSmallScreen;
-  const requestCloseDetails = useDiscardGuard({
-    isDirty: isDetailsModal && isNoteDirty,
-    onClose: closeDrawer,
-    title: 'Discard this note?',
-  });
-  const { dialogId, onDialogClose } = useSheetHistory(
-    isDetailsModal,
-    requestCloseDetails,
+  const { dialogId, onDialogClose } = useSheetHistory(isDetailsModal, () =>
+    leaveThen(closeDrawer),
   );
   const transitEmoji =
     event.eventDetails && 'transitType' in event.eventDetails
@@ -410,7 +407,7 @@ export function EventCard({
           size='sm'
           variant='secondary'
           aria-label={event.isArchived ? 'Unarchive event' : 'Archive event'}
-          onClick={() => onToggleArchived(event, closeDrawer)}
+          onClick={() => leaveThen(() => onToggleArchived(event, closeDrawer))}
         >
           {event.isArchived ? (
             <ArchiveRestore className='h-4 w-4' />
@@ -426,10 +423,12 @@ export function EventCard({
           variant='secondary'
           aria-label={stackActionLabel}
           title={stackActionLabel}
-          onClick={() => {
-            closeDrawer();
-            onStack(event);
-          }}
+          onClick={() =>
+            leaveThen(() => {
+              closeDrawer();
+              onStack(event);
+            })
+          }
         >
           <Layers
             className={join(
@@ -444,10 +443,12 @@ export function EventCard({
           type='button'
           size='sm'
           variant='secondary'
-          onClick={() => {
-            closeDrawer();
-            onSuggest(event);
-          }}
+          onClick={() =>
+            leaveThen(() => {
+              closeDrawer();
+              onSuggest(event);
+            })
+          }
         >
           Suggest a change
         </Button>
@@ -457,10 +458,12 @@ export function EventCard({
           type='button'
           size='sm'
           variant='secondary'
-          onClick={() => {
-            closeDrawer();
-            onEdit(event);
-          }}
+          onClick={() =>
+            leaveThen(() => {
+              closeDrawer();
+              onEdit(event);
+            })
+          }
         >
           Modify
         </Button>
@@ -647,7 +650,7 @@ export function EventCard({
               showNotes
               canEdit={canModify}
               onSaveNotes={onSaveNotes}
-              onNotesDirtyChange={setIsNoteDirty}
+              noteLeaveRef={noteLeaveRef}
             />
             {actionButtons}
           </div>
@@ -657,7 +660,7 @@ export function EventCard({
         <PlaceDetailsDrawer
           isOpen={isDrawerOpen}
           onClose={closeDrawer}
-          isNoteDirty={isNoteDirty}
+          noteLeaveRef={noteLeaveRef}
           title={event.title}
           imageUrl={getDisplayImage(event)}
           location={getEventNavigationLocation(event)}
@@ -713,7 +716,7 @@ export function EventCard({
             showNotes
             canEdit={canModify}
             onSaveNotes={onSaveNotes}
-            onNotesDirtyChange={setIsNoteDirty}
+            noteLeaveRef={noteLeaveRef}
           />
         </PlaceDetailsDrawer>
       )}

@@ -4,7 +4,6 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import Drawer from '@/components/Drawer';
 import { useSheetHistory } from '@/hooks/useBackHistory';
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { fromLocalDateAndTimeInputValues } from '@/utils/dateInputUtils';
@@ -36,15 +35,10 @@ interface DayDrawerProps {
 function DayDrawer({ dayKey, onClose }: DayDrawerProps) {
   const { openOverlay } = useAListOverlay();
   const [viewingId, setViewingId] = useState<string | null>(null);
-  const [isPanelDirty, setIsPanelDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty: viewingId !== null && isPanelDirty,
-    onClose,
-    title: 'Discard your changes?',
-  });
   const addCloseRef = useRef<(() => void) | null>(null);
+  const panelCloseRef = useRef<(() => void) | null>(null);
   const { dialogId, onDialogClose } = useSheetHistory(true, () =>
-    (addCloseRef.current ?? requestClose)(),
+    (addCloseRef.current ?? panelCloseRef.current ?? onClose)(),
   );
   const now = useNow();
   const viewings = useAppSelector(selectViewingsByDay)[dayKey] ?? [];
@@ -68,7 +62,8 @@ function DayDrawer({ dayKey, onClose }: DayDrawerProps) {
           onClose={() => setViewingId(null)}
           onBack={() => setViewingId(null)}
           backLabel='Back to the day'
-          onDirtyChange={setIsPanelDirty}
+          onCloseDrawer={onClose}
+          closeRef={panelCloseRef}
         />
       </Drawer>
     );

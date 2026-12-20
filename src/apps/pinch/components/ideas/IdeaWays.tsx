@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 
 import {
   Button,
@@ -12,6 +18,7 @@ import FallbackImage from '@/components/FallbackImage';
 import Field, { COMPACT_INPUT_CLASS } from '@/components/forms/Field';
 import IntroCard from '@/components/IntroCard';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useLinkLookup } from '@/hooks/useLinkPreview';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { generateUuid } from '@/utils';
@@ -48,17 +55,19 @@ interface WayProps {
   onClose: () => void;
   /** Called with the saved idea's title. */
   onSaved: (title: string) => void;
-  /** Hears whether the way holds something the person typed or added since it opened. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  /** Filled with the way's guarded close, for the host sheet's own close. */
+  closeRef?: RefObject<(() => void) | null>;
+  onBack?: () => void;
+  /** Filled with the way's guarded Back, for the host's Back link. */
+  backRef?: RefObject<(() => void) | null>;
 }
 
-function useReportDirty(
+function useWayGuard(
   isDirty: boolean,
-  onDirtyChange: ((isDirty: boolean) => void) | undefined,
+  { onClose, closeRef, onBack, backRef }: WayProps,
 ) {
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, onClose: onBack ?? onClose, closeRef: backRef });
+  return useDiscardGuard({ isDirty, onClose, closeRef });
 }
 
 const getShownTitle = (draft: IdeaDraft) =>
@@ -200,14 +209,8 @@ interface LinkWayProps extends WayProps {
   initialUrl?: string;
 }
 
-export function IdeaLinkWay({
-  uid,
-  onClose,
-  onSaved,
-  onDirtyChange,
-  onOpenExisting,
-  initialUrl = '',
-}: LinkWayProps) {
+export function IdeaLinkWay(props: LinkWayProps) {
+  const { uid, onSaved, onOpenExisting, initialUrl = '' } = props;
   const ideas = useAppSelector(selectIdeas);
   const { submit, isSubmitting, error, clearError } = useCreateIdea(
     uid,
@@ -245,12 +248,19 @@ export function IdeaLinkWay({
   const needsTitle = hasFailed || (preview !== null && pageTitle === '');
   const isInvalid =
     data.url.trim() !== '' && link === null && settledText === data.url;
-  useReportDirty(
+  const requestClose = useWayGuard(
     data.url.trim() !== initialUrl.trim() ||
       data.note.trim() !== '' ||
       typed !== null,
-    onDirtyChange,
+    props,
   );
+  const openingIdRef = useRef<string | null>(null);
+  const requestOpenExisting = useDiscardGuard({
+    isDirty: data.note.trim() !== '',
+    onClose: () => {
+      if (openingIdRef.current !== null) onOpenExisting?.(openingIdRef.current);
+    },
+  });
 
   const fields = [
     custom({
@@ -311,7 +321,10 @@ export function IdeaLinkWay({
                   variant='secondary'
                   size='sm'
                   className='h-10 shrink-0'
-                  onClick={() => onOpenExisting(duplicate.id)}
+                  onClick={() => {
+                    openingIdRef.current = duplicate.id;
+                    requestOpenExisting();
+                  }}
                 >
                   Open it
                 </Button>
@@ -428,7 +441,7 @@ export function IdeaLinkWay({
                   : undefined
             }
             error={error}
-            onCancel={onClose}
+            onCancel={requestClose}
           />
         }
       />
@@ -436,12 +449,8 @@ export function IdeaLinkWay({
   );
 }
 
-export function IdeaPhotoWay({
-  uid,
-  onClose,
-  onSaved,
-  onDirtyChange,
-}: WayProps) {
+export function IdeaPhotoWay(props: WayProps) {
+  const { uid, onSaved } = props;
   const { submit, isSubmitting, error, clearError } = useCreateIdea(
     uid,
     onSaved,
@@ -452,10 +461,10 @@ export function IdeaPhotoWay({
   const title = data.title.trim();
   const canSave =
     upload.photos.length > 0 && !upload.isPreparing && title !== '';
-  useReportDirty(
+  const requestClose = useWayGuard(
     !isSubmitting &&
       (upload.photos.length > 0 || title !== '' || data.note.trim() !== ''),
-    onDirtyChange,
+    props,
   );
 
   const fields = [
@@ -536,7 +545,7 @@ export function IdeaPhotoWay({
                   ? 'Give it a title to save.'
                   : null
             }
-            onCancel={onClose}
+            onCancel={requestClose}
           />
         }
       />
@@ -549,14 +558,8 @@ interface TextWayProps extends WayProps {
   initialNote?: string;
 }
 
-export function IdeaTextWay({
-  uid,
-  onClose,
-  onSaved,
-  onDirtyChange,
-  initialTitle = '',
-  initialNote = '',
-}: TextWayProps) {
+export function IdeaTextWay(props: TextWayProps) {
+  const { uid, onSaved, initialTitle = '', initialNote = '' } = props;
   const { submit, isSubmitting, error, clearError } = useCreateIdea(
     uid,
     onSaved,
@@ -578,9 +581,9 @@ export function IdeaTextWay({
 
   const title = data.title.trim();
   const canSave = title !== '';
-  useReportDirty(
+  const requestClose = useWayGuard(
     title !== initialTitle.trim() || data.note.trim() !== initialNote.trim(),
-    onDirtyChange,
+    props,
   );
 
   const fields = [
@@ -642,7 +645,7 @@ export function IdeaTextWay({
             isSubmitting={isSubmitting}
             error={error}
             note={title === '' ? 'Write a few words to save.' : null}
-            onCancel={onClose}
+            onCancel={requestClose}
           />
         }
       />

@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -66,8 +66,9 @@ interface HorizonFromPayViewProps {
   initialCents?: number | null;
   onBack: () => void;
   onDone: () => void;
-  /** Hears whether a pay or an amount was picked or typed, so the sheet's own close asks first. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  onClose?: () => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef?: RefObject<(() => void) | null>;
 }
 
 /** What one coming pay puts toward a Horizon item on top of its costs: both doors (the item's "Put more toward it" and a pay's "Add to this pay") end here, with one write. */
@@ -79,7 +80,8 @@ function HorizonFromPayView({
   initialCents = null,
   onBack,
   onDone,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: HorizonFromPayViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -109,10 +111,12 @@ function HorizonFromPayView({
     onClose: onBack,
   });
 
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-    return () => onDirtyChange?.(false);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({
+    isDirty,
+    isBusy: isSaving,
+    onClose: onClose ?? onBack,
+    closeRef,
+  });
 
   const [isAllShown, setIsAllShown] = useState(false);
   const [error, setError] = useState<{ line: string; raw: string } | null>(

@@ -32,7 +32,6 @@ import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAuth } from '@/hooks/useAuth';
 import { afterBackLayersClose } from '@/hooks/useBackHistory';
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -212,8 +211,8 @@ function HorizonSheet({
   const { isHidden } = useValuesHidden();
   const { showOnPlan } = useRunwayUrlState();
   const [isTakingFromPays, setIsTakingFromPays] = useState(false);
-  const [isViewDirty, setIsViewDirty] = useState(false);
-  const requestClose = useDiscardGuard({ isDirty: isViewDirty, onClose });
+  const viewCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (viewCloseRef.current ?? onClose)();
   const { user } = useAuth();
   const { addToast } = useToast();
   const mask = useMaskedText();
@@ -877,7 +876,7 @@ function HorizonSheet({
           stance={stance}
           onBack={() => setView('main')}
           onClose={onClose}
-          onDirtyChange={setIsViewDirty}
+          closeRef={viewCloseRef}
         />
       ) : view === 'bringBack' ? (
         <HorizonBringBackView
@@ -909,7 +908,8 @@ function HorizonSheet({
           today={today}
           onBack={() => setView('main')}
           onDone={() => setView('main')}
-          onDirtyChange={setIsViewDirty}
+          onClose={onClose}
+          closeRef={viewCloseRef}
         />
       ) : view === 'convert' ? (
         <ConvertItemView
@@ -927,7 +927,7 @@ function HorizonSheet({
           onBack={() => setView('main')}
           onClose={onClose}
           onSetHeld={() => setView('main')}
-          onDirtyChange={setIsViewDirty}
+          closeRef={viewCloseRef}
         />
       ) : view === 'heldIn' ? (
         <HorizonHeldInView
@@ -954,7 +954,8 @@ function HorizonSheet({
           reasonChips={CHANGE_REASON_CHIPS.horizon}
           onBack={() => setCostEdit(null)}
           onDone={() => setCostEdit(null)}
-          onDirtyChange={setIsViewDirty}
+          onClose={onClose}
+          closeRef={viewCloseRef}
         />
       ) : openCost ? (
         <CostSheet
@@ -975,7 +976,8 @@ function HorizonSheet({
           onChange={() => setCostEdit('form')}
           onCallOff={() => setView('callOff')}
           onBringBack={() => setView('bringBack')}
-          onDirtyChange={setIsViewDirty}
+          onClose={onClose}
+          closeRef={viewCloseRef}
         />
       ) : addState !== null ? (
         <HorizonChangeView
@@ -992,7 +994,8 @@ function HorizonSheet({
           reasonChips={CHANGE_REASON_CHIPS.horizon}
           onBack={() => setAddState(null)}
           onDone={() => setAddState(null)}
-          onDirtyChange={setIsViewDirty}
+          onClose={onClose}
+          closeRef={viewCloseRef}
         />
       ) : isTakingFromPays ? (
         <TakeFromPaysView
@@ -1008,7 +1011,8 @@ function HorizonSheet({
           today={today}
           initialCents={putting.initialCents}
           onBack={() => setPutting(null)}
-          onDirtyChange={setIsViewDirty}
+          onClose={onClose}
+          closeRef={viewCloseRef}
         />
       ) : isDone ? (
         <div className='flex flex-1 flex-col gap-4'>

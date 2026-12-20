@@ -1,4 +1,11 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { useStore } from 'react-redux';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -101,8 +108,8 @@ interface BillShareViewProps {
   currentCents: Cents;
   onBack: () => void;
   onClose: () => void;
-  /** Hears whether the amount differs from the one it opened with, so the sheet's own close asks first. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
   /** Opens the bill's form at its Paid from question. */
   onOpenPaidFrom: () => void;
   /** `leftOut`: the bill comes from another pay, so this view only says so. */
@@ -259,7 +266,7 @@ function BillShareView({
   currentCents,
   onBack,
   onClose,
-  onDirtyChange,
+  closeRef,
   onOpenPaidFrom,
   mode = 'edit',
   paidFromText = '',
@@ -321,10 +328,7 @@ function BillShareView({
     onClose: onBack,
   });
 
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-    return () => onDirtyChange?.(false);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, isBusy: isSaving, onClose, closeRef });
 
   useEffect(() => {
     addToastRef.current = addToast;

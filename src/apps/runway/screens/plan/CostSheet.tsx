@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import {
   CircleCheck,
@@ -128,7 +128,9 @@ interface PriceViewProps {
   /** Settles the cost at what is paid, the way That's everything does. */
   onSettle: () => Promise<unknown>;
   onBack: () => void;
-  onDirtyChange?: (isDirty: boolean) => void;
+  onClose: () => void;
+  /** Filled with the edit's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** Say what the cost really is: an exact amount or a range, from today. The way is asked first, with nothing chosen for the person. */
@@ -140,7 +142,8 @@ function PriceView({
   paidCents,
   onSettle,
   onBack,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: PriceViewProps) {
   const { confirm } = useActionModal();
   const mask = useMaskedText();
@@ -200,7 +203,8 @@ function PriceView({
       onBeforeSave={askIfBelowPaid}
       onBack={onBack}
       onDone={onBack}
-      onDirtyChange={onDirtyChange}
+      onClose={onClose}
+      closeRef={closeRef}
       isFieldsDirty={way !== null}
     >
       <ChoiceCards options={PRICE_WAYS} value={way} onChange={pickWay} />
@@ -252,7 +256,9 @@ interface CostSheetProps {
   /** Calls the whole event off, offered where Remove would leave an event with no cost. */
   onCallOff: () => void;
   onBringBack: () => void;
-  onDirtyChange?: (isDirty: boolean) => void;
+  onClose: () => void;
+  /** Filled with the edit's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** One cost of an event, swapped into the event's sheet: set its price, change it, or remove it. */
@@ -267,7 +273,8 @@ function CostSheet({
   onChange,
   onCallOff,
   onBringBack,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: CostSheetProps) {
   const { dial } = usePriorityDial();
   const { user } = useAuth();
@@ -411,7 +418,8 @@ function CostSheet({
         paidCents={canClose ? partsCents : 0}
         onSettle={() => costPaid.closeParts(partsCents)}
         onBack={() => setView('menu')}
-        onDirtyChange={onDirtyChange}
+        onClose={onClose}
+        closeRef={closeRef}
       />
     );
   }

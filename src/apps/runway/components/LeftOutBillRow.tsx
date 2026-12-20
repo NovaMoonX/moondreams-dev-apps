@@ -83,9 +83,9 @@ function LeftOutBillRow({
           today={today}
           dayAction={{
             label: PAY_SHARE_WORDS.whyNothing,
-            renderView: ({ onBack, onClose, openChange, onDirtyChange }) => (
+            renderView: ({ onBack, onClose, openChange, closeRef }) => (
               <BillShareView
-                onDirtyChange={onDirtyChange}
+                closeRef={closeRef}
                 billId={billId}
                 dayKey={dayKey}
                 currentCents={0}

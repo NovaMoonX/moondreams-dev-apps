@@ -40,11 +40,6 @@ function VetClinicFormModal({
   onClose,
 }: VetClinicFormModalProps) {
   const [isDirty, setIsDirty] = useState(false);
-  const [wasOpen, setWasOpen] = useState(isOpen);
-  if (wasOpen !== isOpen) {
-    setWasOpen(isOpen);
-    setIsDirty(false);
-  }
   const requestClose = useDiscardGuard({
     isDirty: isOpen && isDirty,
     isBusy: isSubmitting,
@@ -165,7 +160,6 @@ function VetClinicFormModal({
         onDataChange={(data) => {
           setIsValid(Boolean((data as VetClinicFormValues).name.trim()));
           setIsDirty(JSON.stringify(data) !== JSON.stringify(initialData));
-
         }}
         onSubmit={(data) => {
           void handleSubmit(data as VetClinicFormValues);

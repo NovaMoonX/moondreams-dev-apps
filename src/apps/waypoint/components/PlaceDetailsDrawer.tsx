@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import {
@@ -12,12 +12,12 @@ import {
 import Drawer from '@/components/Drawer';
 import FallbackImage from '@/components/FallbackImage';
 import { useSheetHistory } from '@/hooks/useBackHistory';
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { getMapNavigationUrl, openMapNavigation } from '@/utils/mapUrlUtils';
 import {
   useHasExpense,
   useIsNoExpense,
 } from '@apps/waypoint/hooks/useHasExpense';
+import type { NoteLeave } from '@apps/waypoint/components/NotesField';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import type { ExpenseLink, TimelineEvent } from '@apps/waypoint/types';
 import type { RelatedSubject } from '@apps/waypoint/utils/relatedSubjects';
@@ -43,8 +43,8 @@ interface PlaceDetailsDrawerProps {
     link: ExpenseLink;
     getSubject: () => RelatedSubject;
   } | null;
-  /** A note is being typed in the details: closing the drawer asks first. */
-  isNoteDirty?: boolean;
+  /** The note in the details: every way out of the drawer asks through it first. */
+  noteLeaveRef?: RefObject<NoteLeave | null>;
   children: ReactNode;
 }
 
@@ -62,15 +62,17 @@ export function PlaceDetailsDrawer({
   onStack,
   onSuggest,
   expenseTarget = null,
-  isNoteDirty = false,
+  noteLeaveRef,
   children,
 }: PlaceDetailsDrawerProps) {
-  const requestClose = useDiscardGuard({
-    isDirty: isOpen && isNoteDirty,
-    onClose,
-    title: 'Discard this note?',
-  });
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
+  const leaveThen = (then: () => void) => {
+    const leave = noteLeaveRef?.current;
+    if (leave) leave(then);
+    else then();
+  };
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, () =>
+    leaveThen(onClose),
+  );
   const {
     startLinkExpense,
     startLinkChecklist,
@@ -135,7 +137,7 @@ export function PlaceDetailsDrawer({
             type='button'
             size='lg'
             className='flex-1'
-            onClick={() => onEdit()}
+            onClick={() => leaveThen(onEdit)}
           >
             Modify
           </Button>
@@ -145,7 +147,7 @@ export function PlaceDetailsDrawer({
             type='button'
             size='lg'
             variant='secondary'
-            onClick={() => onEdit()}
+            onClick={() => leaveThen(onEdit)}
           >
             Modify
           </Button>
@@ -179,10 +181,12 @@ export function PlaceDetailsDrawer({
                 type='button'
                 variant='tertiary'
                 className='h-10 w-full justify-start gap-3 px-3 text-sm font-normal'
-                onClick={() => {
-                  onClose();
-                  startLinkExpense(expenseTarget.getSubject());
-                }}
+                onClick={() =>
+                  leaveThen(() => {
+                    onClose();
+                    startLinkExpense(expenseTarget.getSubject());
+                  })
+                }
               >
                 <Receipt className='text-muted-foreground h-4 w-4' />
                 Link or add an expense
@@ -193,10 +197,12 @@ export function PlaceDetailsDrawer({
                 type='button'
                 variant='tertiary'
                 className='h-10 w-full justify-start gap-3 px-3 text-sm font-normal'
-                onClick={() => {
-                  onClose();
-                  startLinkChecklist(expenseTarget.getSubject());
-                }}
+                onClick={() =>
+                  leaveThen(() => {
+                    onClose();
+                    startLinkChecklist(expenseTarget.getSubject());
+                  })
+                }
               >
                 <ListChecks className='text-muted-foreground h-4 w-4' />
                 Link or add a to-do
@@ -207,7 +213,7 @@ export function PlaceDetailsDrawer({
                 type='button'
                 variant='tertiary'
                 className='h-10 w-full justify-start gap-3 px-3 text-sm font-normal'
-                onClick={() => onSuggest()}
+                onClick={() => leaveThen(onSuggest)}
               >
                 <MessageSquarePlus className='text-muted-foreground h-4 w-4' />
                 Suggest a change
@@ -218,7 +224,7 @@ export function PlaceDetailsDrawer({
                 type='button'
                 variant='tertiary'
                 className='h-10 w-full justify-start gap-3 px-3 text-sm font-normal'
-                onClick={() => onStack()}
+                onClick={() => leaveThen(onStack)}
               >
                 <Layers className='text-muted-foreground h-4 w-4' />
                 {stackLabel}
@@ -229,7 +235,7 @@ export function PlaceDetailsDrawer({
                 type='button'
                 variant='tertiary'
                 className='h-10 w-full justify-start gap-3 px-3 text-sm font-normal'
-                onClick={() => onArchive()}
+                onClick={() => leaveThen(onArchive)}
               >
                 <Archive className='text-muted-foreground h-4 w-4' />
                 {archiveLabel}

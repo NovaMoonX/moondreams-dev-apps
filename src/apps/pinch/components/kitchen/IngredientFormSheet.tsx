@@ -701,7 +701,6 @@ function IngredientFormSheet({
                 type='button'
                 variant='secondary'
                 onClick={requestClose}
-
                 disabled={isSubmitting}
               >
                 Cancel

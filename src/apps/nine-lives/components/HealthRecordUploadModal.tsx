@@ -177,11 +177,6 @@ function HealthRecordUploadModal({
   const { confirm } = useActionModal();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
-  const [wasOpen, setWasOpen] = useState(isOpen);
-  if (wasOpen !== isOpen) {
-    setWasOpen(isOpen);
-    setIsDirty(false);
-  }
   const requestClose = useDiscardGuard({
     isDirty: isOpen && isDirty,
     isBusy: isSubmitting,
@@ -428,7 +423,6 @@ function HealthRecordUploadModal({
           const values = data as HealthRecordFormValues;
           setIsDirty(JSON.stringify(values) !== JSON.stringify(openingValues));
           const catIds =
-
             values.catIds.length > 0
               ? values.catIds
               : (initialRecord?.catIds ?? []);

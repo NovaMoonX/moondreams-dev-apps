@@ -1,11 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { CalendarClock, DoorOpen, Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
@@ -57,11 +56,8 @@ function CostLineSheet({
   const stance = useAppSelector(selectStance);
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const [view, setView] = useState<'menu' | 'change' | 'item'>('menu');
-  const [isShareDirty, setIsShareDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty: view === 'change' && isShareDirty,
-    onClose,
-  });
+  const shareCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (shareCloseRef.current ?? onClose)();
   const found = horizons.find(({ item }) => item.id === line.itemId) ?? null;
   const { cost } = line;
   const cents = formatCents(line.cents);
@@ -114,12 +110,9 @@ function CostLineSheet({
           dayKey={dayKey}
           currentCents={line.demandCents}
           maxCents={cost.needCents}
-          onBack={() => {
-            setIsShareDirty(false);
-            setView('menu');
-          }}
+          onBack={() => setView('menu')}
           onClose={onClose}
-          onDirtyChange={setIsShareDirty}
+          closeRef={shareCloseRef}
         />
       ) : (
         <div className='space-y-4'>

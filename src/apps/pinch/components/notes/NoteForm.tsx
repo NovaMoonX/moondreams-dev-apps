@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import type { RefObject } from 'react';
 
 import {
   Button,
@@ -10,6 +11,7 @@ import { CircleCheck } from 'lucide-react';
 
 import ActionRow from '@/components/ActionRow';
 import BackLink from '@/components/BackLink';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
 import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import DeleteIconButton from '@/components/DeleteIconButton';
@@ -159,8 +161,12 @@ interface NoteFormProps {
   initialStepIndex?: number | null;
   onCancel: () => void;
   onDone: () => void;
-  /** Hears whether the form holds anything changed since it opened, for the container's way out. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  /** The container's own close; falls back to `onCancel`. */
+  onClose?: () => void;
+  /** Filled with the form's guarded close, for the container's own close. */
+  closeRef?: RefObject<(() => void) | null>;
+  /** Filled with the form's guarded Cancel, for the container's Back link. */
+  cancelRef?: RefObject<(() => void) | null>;
 }
 
 /** A tip, a planned change or a note about the whole recipe, one step or a time it was cooked. Editing saves the words, a change's reason, the step and the cook: an entry's kind and date stay as they were. */
@@ -174,7 +180,9 @@ function NoteForm({
   initialStepIndex = null,
   onCancel,
   onDone,
-  onDirtyChange,
+  onClose = onCancel,
+  closeRef,
+  cancelRef,
 }: NoteFormProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
@@ -291,9 +299,19 @@ function NoteForm({
     data.reason.trim() !== startData.reason.trim() ||
     data.step !== startData.step ||
     data.cook !== startData.cook;
-  useEffect(() => {
-    onDirtyChange?.(hasChanges && !isSubmitting);
-  }, [hasChanges, isSubmitting, onDirtyChange]);
+  const isTyped =
+    data.text.trim() !== startData.text.trim() ||
+    data.reason.trim() !== startData.reason.trim();
+  const leaveGuard = {
+    isDirty: hasChanges && !isSubmitting,
+    title: isTyped ? undefined : 'Discard your changes?',
+  };
+  const requestCancel = useDiscardGuard({
+    ...leaveGuard,
+    onClose: onCancel,
+    closeRef: cancelRef,
+  });
+  useDiscardGuard({ ...leaveGuard, onClose, closeRef });
 
   useKeepFormDraft({
     isRestored: draft.restored !== null,
@@ -687,7 +705,7 @@ function NoteForm({
               <Button
                 type='button'
                 variant='secondary'
-                onClick={onCancel}
+                onClick={requestCancel}
                 disabled={isSubmitting}
               >
                 Cancel

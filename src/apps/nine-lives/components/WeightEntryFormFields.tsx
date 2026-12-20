@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Form, FormFactories } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { shallowEqual } from 'react-redux';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { createDateInputField, fromDateInputValue, toDateInputValue } from '@/utils';
 import { selectVisitsByHousehold } from '@apps/nine-lives/store/selectors';
@@ -34,7 +36,8 @@ interface WeightEntryFormFieldsProps {
   onDelete?: (weightEntryId: string) => Promise<void> | void;
   /** When provided, renders a Cancel button (for inline/non-modal usage). */
   onCancel?: () => void;
-  onDirtyChange?: (isDirty: boolean) => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const { input, select } = FormFactories;
@@ -48,7 +51,8 @@ function WeightEntryFormFields({
   onSubmit,
   onDelete,
   onCancel,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: WeightEntryFormFieldsProps) {
   const { confirm } = useActionModal();
   const [openingValues] = useState(() =>
@@ -61,10 +65,7 @@ function WeightEntryFormFields({
     }),
   );
   const [isDirty, setIsDirty] = useState(false);
-
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, isBusy: isSubmitting, onClose, closeRef });
   const visits = useAppSelector(selectVisitsByHousehold(householdId), shallowEqual);
   const isEditing = Boolean(initialWeightEntry?.id);
   const formId = initialWeightEntry?.id ?? 'new-nine-lives-weight-entry';
@@ -175,7 +176,6 @@ function WeightEntryFormFields({
         const values = data as WeightEntryFormValues;
         setIsDirty(JSON.stringify(values) !== openingValues);
         const weight = Number(values.weight);
-
         setIsValid(
           Boolean(Number.isFinite(weight) && weight > 0 && values.measuredAt && (!showCatField || values.catId)),
         );

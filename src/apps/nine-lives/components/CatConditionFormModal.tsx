@@ -1,9 +1,8 @@
-import { useState } from 'react';
+import { useRef } from 'react';
 
 import { Modal } from '@moondreamsdev/dreamer-ui/components';
 
 import { useSheetHistory } from '@/hooks/useBackHistory';
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 import type { CatCondition, LibraryCondition } from '../types';
 import CatConditionFormFields from './CatConditionFormFields';
@@ -34,8 +33,8 @@ function CatConditionFormModal({
   onDelete,
   onClose,
 }: CatConditionFormModalProps) {
-  const [isFormDirty, setIsFormDirty] = useState(false);
-  const requestClose = useDiscardGuard({ isDirty: isOpen && isFormDirty, isBusy: isSubmitting, onClose });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
   const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   return (
     <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Condition'>
@@ -47,9 +46,9 @@ function CatConditionFormModal({
         isSubmitting={isSubmitting}
         onSubmit={onSubmit}
         onDelete={onDelete}
-        onDirtyChange={setIsFormDirty}
+        onClose={onClose}
+        closeRef={closeRef}
       />
-
     </Modal>
   );
 }

@@ -320,7 +320,6 @@ function ShoppingItemSheet({
                 type='button'
                 variant='secondary'
                 onClick={requestClose}
-
                 disabled={isSubmitting}
               >
                 Cancel

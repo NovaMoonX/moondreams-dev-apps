@@ -14,9 +14,8 @@ import {
 } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import AppCheckbox from '@/components/AppCheckbox';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionGroup from '@/components/ActionGroup';
@@ -132,12 +131,12 @@ import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 interface AccountSheetProps {
   account: OpenAccount;
-  /** Opens on the balance question instead of the menu. */
-  startView?: 'menu' | 'balance';
+  /** Opens on the balance question, or on what is planned beyond the balance, instead of the menu. */
+  startView?: 'menu' | 'balance' | 'gap';
   onClose: () => void;
   onChange: () => void;
   /** Opens a day over the screen and notes this sheet (in `view`), so Back from the day reopens it. Without it the sheet closes and the day replaces it. */
-  onLeaveForDay?: (dayKey: string, view: 'menu' | 'balance') => void;
+  onLeaveForDay?: (dayKey: string, view: 'menu' | 'balance' | 'gap') => void;
 }
 
 /** What an account row opens: what it holds as the figure, then updating the balance, choosing what it holds, changing it and archiving it. */
@@ -322,13 +321,25 @@ function AccountSheet({
     setBalanceFrom(from);
     goTo('balance');
   };
+  const isBalanceDirty =
+    view === 'balance' &&
+    balanceText !== centsToInputValue(account.balanceCents) &&
+    balanceText !== startBalanceText;
   const closeAsking = useDiscardGuard({
-    isDirty: view === 'balance' && balanceText !== startBalanceText,
+    isDirty: isBalanceDirty,
     isBusy,
     onClose,
   });
+  const backAsking = useDiscardGuard({
+    isDirty: isBalanceDirty,
+    isBusy,
+    onClose: () => {
+      if (isBalanceDirty) setBalanceText(startBalanceText);
+      goTo(balanceFrom ?? 'menu');
+    },
+  });
   const leaveBalance = () =>
-    balanceFrom === null ? closeAsking() : goTo(balanceFrom);
+    balanceFrom === null ? closeAsking() : backAsking();
 
   const run = async (
     work: (uid: string) => Promise<void>,
@@ -954,7 +965,7 @@ function AccountSheet({
                   subtitle={ACCOUNT_WORDS.gapMovesSub}
                   onClick={() => {
                     if (onLeaveForDay) {
-                      onLeaveForDay(gapMoveDay, 'balance');
+                      onLeaveForDay(gapMoveDay, 'gap');
                       return;
                     }
                     onClose();

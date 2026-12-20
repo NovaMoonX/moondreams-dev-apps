@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -6,7 +6,6 @@ import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAuth } from '@/hooks/useAuth';
 import { useSheetHistory } from '@/hooks/useBackHistory';
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import TheaterFinder from '@apps/a-list/components/theaters/TheaterFinder';
@@ -47,12 +46,8 @@ function TheaterSheetModal({
   const theatres = useAppSelector(selectTheatres);
   const showingCounts = useAppSelector(selectShowingCountByTheatreId);
   const [isSaving, setIsSaving] = useState(false);
-  const [isNameDirty, setIsNameDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty: isNameDirty,
-    onClose,
-    isBusy: isSaving,
-  });
+  const nameCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (nameCloseRef.current ?? onClose)();
   const { dialogId, onDialogClose } = useSheetHistory(
     user !== null,
     requestClose,
@@ -162,7 +157,7 @@ function TheaterSheetModal({
             savedNames={theatres.map((theatre) => theatre.name)}
             isDisabled={isSaving}
             onAdd={handleAdd}
-            onDirtyChange={setIsNameDirty}
+            leave={{ onClose, closeRef: nameCloseRef }}
           />
         )}
         <ModalFooterActions

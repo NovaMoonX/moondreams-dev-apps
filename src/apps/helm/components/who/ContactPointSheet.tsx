@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -56,8 +57,7 @@ interface ContactPointSheetProps {
 }
 
 interface BodyProps extends Omit<ContactPointSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const open = (url: string) => window.open(url, '_self');
@@ -69,8 +69,7 @@ function ContactPointBody({
   point,
   points,
   isMissing,
-  requestClose,
-  onDirtyChange,
+  closeRef,
 }: BodyProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -83,16 +82,17 @@ function ContactPointBody({
     setValue(point?.value ?? '');
     setLabel(point?.label ?? defaultLabelFor(kind));
     setNote(null);
-    onDirtyChange(false);
     setIsEditing(false);
   };
+  const isDirty =
+    value !== (point?.value ?? '') ||
+    label !== (point?.label ?? defaultLabelFor(kind));
   const leaveEditing = useDiscardGuard({
-    isDirty:
-      value !== (point?.value ?? '') ||
-      label !== (point?.label ?? defaultLabelFor(kind)),
+    isDirty,
     isBusy,
     onClose: stopEditing,
   });
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   useBackStep(isEditing && point !== null, leaveEditing);
 
   const toNote = (
@@ -140,10 +140,7 @@ function ContactPointBody({
         ? { kind: 'change', id: point.id, value, label }
         : { kind: 'add', id: generateUuid(), value, label },
     );
-    if (isDone) {
-      onDirtyChange(false);
-      onClose();
-    }
+    if (isDone) onClose();
   };
 
   const copy = async () => {
@@ -303,24 +300,14 @@ function ContactPointBody({
           type={kind === 'phone' ? 'tel' : 'email'}
           value={value}
           autoFocus={canFocusFieldOnOpen()}
-          onChange={(event) => {
-            setValue(event.target.value);
-            onDirtyChange(true);
-          }}
+          onChange={(event) => setValue(event.target.value)}
         />
       </div>
       <div className='space-y-1.5'>
         <span className='block text-sm font-medium'>
           {HELM_COPY.contactLabelField}
         </span>
-        <ContactLabelPicker
-          kind={kind}
-          label={label}
-          onChange={(next) => {
-            setLabel(next);
-            onDirtyChange(true);
-          }}
-        />
+        <ContactLabelPicker kind={kind} label={label} onChange={setLabel} />
       </div>
       <ModalFooterActions
         note={note}
@@ -350,20 +337,13 @@ function ContactPointSheet({
   onClose,
   ...rest
 }: ContactPointSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty,
-    onClose: () => {
-      setIsDirty(false);
-      onClose();
-    },
-  });
+  const closeRef = useRef<(() => void) | null>(null);
   const { kind, point } = rest;
 
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={requestClose}
+      onClose={() => (closeRef.current ?? onClose)()}
       title={
         kind === 'phone'
           ? point
@@ -375,15 +355,7 @@ function ContactPointSheet({
       }
     >
       {isOpen && (
-        <ContactPointBody
-          {...rest}
-          onClose={() => {
-            setIsDirty(false);
-            onClose();
-          }}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
-        />
+        <ContactPointBody {...rest} onClose={onClose} closeRef={closeRef} />
       )}
     </FormSheet>
   );

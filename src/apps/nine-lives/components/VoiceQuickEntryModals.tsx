@@ -40,7 +40,8 @@ function VoiceQuickEntryModals({
   const isRetryInNotice = needsMicrophone && canRequestMicrophone();
   const shownError = isBlocked && permission === 'granted' ? GRANTED_BUT_REFUSED : error;
   const requestClose = useDiscardGuard({
-    isDirty: isModalOpen && !activeDraft && !isExtracting && transcript.trim() !== '',
+    isDirty: isModalOpen && !activeDraft && transcript.trim() !== '',
+    isBusy: isExtracting,
     onClose: handleClose,
     title: 'Discard what you said?',
   });
@@ -82,7 +83,6 @@ function VoiceQuickEntryModals({
         {shownError && !needsMicrophone && <SpeechDebugDetails message={shownError} />}
         <div className='flex justify-end gap-2'>
           <Button type='button' variant='secondary' onClick={requestClose} disabled={isExtracting}>
-
             Cancel
           </Button>
           {isListening ? (

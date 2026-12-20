@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -6,7 +6,6 @@ import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import SectionHeader from '@/components/SectionHeader';
 import Subview, { SubviewHeader } from '@/components/Subview';
 import { useAuth } from '@/hooks/useAuth';
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import TheaterFinder from '@apps/a-list/components/theaters/TheaterFinder';
@@ -45,18 +44,11 @@ function TheatersSubview({ onClose }: TheatersSubviewProps) {
   const [isAdding, setIsAdding] = useState(false);
   const [linking, setLinking] = useState<TheatreSnapshot | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [isNameDirty, setIsNameDirty] = useState(false);
-  const isAddDirty = isAdding && isNameDirty;
-  const requestStopAdding = useDiscardGuard({
-    isDirty: isAddDirty,
-    onClose: () => setIsAdding(false),
-    isBusy: isSaving,
-  });
-  const requestClose = useDiscardGuard({
-    isDirty: isAddDirty,
-    onClose,
-    isBusy: isSaving,
-  });
+  const nameBackRef = useRef<(() => void) | null>(null);
+  const nameCloseRef = useRef<(() => void) | null>(null);
+  const stopAdding = () => setIsAdding(false);
+  const requestStopAdding = () => (nameBackRef.current ?? stopAdding)();
+  const requestClose = () => (nameCloseRef.current ?? onClose)();
   const favoriteId = membership?.favoriteTheatreId ?? null;
 
   if (!user) {
@@ -213,7 +205,12 @@ function TheatersSubview({ onClose }: TheatersSubviewProps) {
           savedNames={theatres.map((theatre) => theatre.name)}
           isDisabled={isSaving}
           onAdd={handleAdd}
-          onDirtyChange={setIsNameDirty}
+          leave={{
+            onClose,
+            closeRef: nameCloseRef,
+            onBack: stopAdding,
+            backRef: nameBackRef,
+          }}
         />
       </Subview>
     );

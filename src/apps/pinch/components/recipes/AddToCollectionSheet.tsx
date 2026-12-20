@@ -51,6 +51,7 @@ function AddToCollectionSheet({
       JSON.stringify(choice) !== JSON.stringify(EMPTY_COLLECTIONS_CHOICE),
     isBusy: isSaving,
     onClose,
+    title: 'Discard your changes?',
   });
 
   const handleAdd = async () => {

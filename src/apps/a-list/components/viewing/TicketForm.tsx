@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -22,7 +23,9 @@ interface TicketFormProps {
   theatre: TheatreSnapshot | null;
   isSaving: boolean;
   onCancel: () => void;
-  onDirtyChange?: (isDirty: boolean) => void;
+  onClose: () => void;
+  cancelRef: RefObject<(() => void) | null>;
+  closeRef: RefObject<(() => void) | null>;
   onSave: (ticket: Ticket) => void;
   onClear: () => void;
 }
@@ -33,7 +36,9 @@ function TicketForm({
   theatre,
   isSaving,
   onCancel,
-  onDirtyChange,
+  onClose,
+  cancelRef,
+  closeRef,
   onSave,
   onClear,
 }: TicketFormProps) {
@@ -48,12 +53,9 @@ function TicketForm({
     isDirty,
     onClose: onCancel,
     isBusy: isSaving,
+    closeRef: cancelRef,
   });
-
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-    return () => onDirtyChange?.(false);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, onClose, isBusy: isSaving, closeRef });
   const suggestion = useTicketSuggestion(
     theatre?.theatreId ?? null,
     draft.format,

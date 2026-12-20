@@ -278,11 +278,6 @@ function PreventiveFormModal({
 }: PreventiveFormModalProps) {
   const dispatch = useAppDispatch();
   const [isDirty, setIsDirty] = useState(false);
-  const [wasOpen, setWasOpen] = useState(isOpen);
-  if (wasOpen !== isOpen) {
-    setWasOpen(isOpen);
-    setIsDirty(false);
-  }
   const requestClose = useDiscardGuard({ isDirty: isOpen && isDirty, isBusy: isSubmitting, onClose });
   const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const { confirm } = useActionModal();
@@ -522,7 +517,6 @@ function PreventiveFormModal({
           const values = data as PreventiveFormValues;
           setIsValid(Boolean(values.catIds.length > 0 && values.administeredAt));
           setIsDirty(JSON.stringify(values) !== JSON.stringify(openingValues));
-
         }}
         onSubmit={(data) => {
           void handleSubmit(data as PreventiveFormValues);

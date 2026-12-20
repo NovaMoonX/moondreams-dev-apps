@@ -77,21 +77,31 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
   const [editValues, setEditValues] = useState<WatchlistDetailsValues | null>(
     null,
   );
+  const [openedEditValues, setOpenedEditValues] =
+    useState<WatchlistDetailsValues | null>(null);
   const [archiveReason, setArchiveReason] = useState<string | null>(null);
   const [customReason, setCustomReason] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isEditDirty =
     editValues !== null &&
-    row !== null &&
-    (editValues.priority !== row.item.priority ||
-      editValues.preferredFormat !== (row.item.preferredFormat ?? 'NONE'));
+    openedEditValues !== null &&
+    (editValues.priority !== openedEditValues.priority ||
+      editValues.preferredFormat !== openedEditValues.preferredFormat);
   const isArchiveDirty = archiveReason !== null || customReason.trim() !== '';
   const isViewDirty =
     (view === 'edit' && isEditDirty) || (view === 'archive' && isArchiveDirty);
   const showView = (next: DrawerView) => {
     setError(null);
     setEditValues(null);
+    setOpenedEditValues(
+      next === 'edit' && row !== null
+        ? {
+            priority: row.item.priority,
+            preferredFormat: row.item.preferredFormat ?? 'NONE',
+          }
+        : null,
+    );
     setArchiveReason(null);
     setCustomReason('');
     setView(next);

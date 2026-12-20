@@ -124,6 +124,7 @@ function QuietItemSheet({
     isDirty: isChanging && day !== (item.until ?? ''),
     isBusy: isWriting,
     onClose,
+    title: 'Discard your changes?',
   });
 
   const stop = async () => {

@@ -27,6 +27,8 @@ let isFlushQueued = false;
 let adoptUrl: string | null = null;
 let isAnsweringPop = false;
 let isLeavingStepOnPop = false;
+let returnArmedAt = 0;
+const RETURN_WINDOW_MS = 1500;
 // Marks the entries this page load kept, so one kept before a reload (an update's restart) never counts as dead.
 const LOAD_ID = generateUuid();
 
@@ -332,12 +334,14 @@ export function pushAddressStep(
 /** Steps back over an entry a door pushed (`pushAddressStep`), from a layer's own close. Answering Back, the layer stays open until that step lands, so its entry is not written again. */
 export function stepBackFromLayer() {
   if (isAnsweringPop) isLeavingStepOnPop = true;
+  armReturn();
   window.history.back();
 }
 
 /** Answering Back, a layer whose screen closes by the address alone (Back already took its param off) keeps its entry given back while it unmounts. */
 export function closeLayerByAddress() {
   if (isAnsweringPop) isLeavingStepOnPop = true;
+  armReturn();
 }
 
 type ReturnMark = { key: string; value: unknown; load: string };
@@ -349,6 +353,18 @@ const readMark = (): ReturnMark | null => {
 };
 
 /** Notes on the current entry that `key`'s sheet was open as `value`, before a door pushes a screen over it, so Back to this entry reopens the sheet (`readReturn`). */
+function armReturn() {
+  if (!isSteppingBack) returnArmedAt = Date.now();
+}
+
+function dropReturnMark() {
+  const state = window.history.state as Record<string, unknown> | null;
+  if (!state || !('returnTo' in state)) return;
+  const { returnTo, ...entry } = state;
+  void returnTo;
+  window.history.replaceState(entry, '');
+}
+
 export function markReturn(key: string, value: unknown) {
   const state = (window.history.state ?? {}) as Record<string, unknown>;
   window.history.replaceState(
@@ -360,6 +376,7 @@ export function markReturn(key: string, value: unknown) {
 /** The sheet `key` was open as when a door left this entry, for the sheet's host to reopen it on Back; null when none was. */
 export function readReturn<T>(key: string): T | null {
   if (typeof window === 'undefined') return null;
+  if (Date.now() - returnArmedAt > RETURN_WINDOW_MS) return null;
   const mark = readMark();
   return mark?.key === key ? (mark.value as T) : null;
 }
@@ -420,6 +437,7 @@ export function afterBackLayersClose(action: () => void) {
     const isLayerEntry = readEntry().key !== null || readKeptFor() !== null;
     if ((!isLeavingDead && !isLayerEntry) || stepsLeft === 0) {
       isSteppingBack = false;
+      dropReturnMark();
       action();
       return;
     }
@@ -431,7 +449,10 @@ export function afterBackLayersClose(action: () => void) {
       window.removeEventListener('popstate', onPop);
       isSteppingBack = false;
       // A dead-entry step with nothing under it never lands; the sheets are closed all the same.
-      if (isLeavingDead) action();
+      if (isLeavingDead) {
+        dropReturnMark();
+        action();
+      }
     }, BACK_STEP_TIMEOUT_MS);
     window.addEventListener('popstate', onPop, { once: true });
     if (isLeavingDead) return;

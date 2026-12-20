@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
@@ -157,33 +158,22 @@ function ScheduledSheet({
   const action = actionId ? (byId.get(actionId) ?? null) : null;
   const isOpen = action !== null && action.status !== 'ended';
 
-  const [isViewDirty, setIsViewDirty] = useState(false);
+  const closeRef = useRef<(() => void) | null>(null);
+  const backRef = useRef<(() => void) | null>(null);
   const close = () => {
-    setIsViewDirty(false);
     setView({ kind: 'main' });
     onClose();
   };
-  const back = () => {
-    setIsViewDirty(false);
-    setView({ kind: 'main' });
+  const back = () => setView({ kind: 'main' });
+  const stepBack = () => {
+    if (view.kind !== 'move') {
+      back();
+      return;
+    }
+    setView({ kind: 'run', key: view.key });
   };
-  const isViewChanged =
-    (view.kind === 'pause' || view.kind === 'move') && isViewDirty;
-  const requestClose = useDiscardGuard({
-    isDirty: isViewChanged,
-    onClose: close,
-  });
-  const requestBack = useDiscardGuard({
-    isDirty: isViewChanged,
-    onClose: () => {
-      if (view.kind !== 'move') {
-        back();
-        return;
-      }
-      setIsViewDirty(false);
-      setView({ kind: 'run', key: view.key });
-    },
-  });
+  const requestClose = () => (closeRef.current ?? close)();
+  const requestBack = () => (backRef.current ?? stepBack)();
 
   if (!action || !isOpen) {
     return (
@@ -467,8 +457,10 @@ function ScheduledSheet({
       title={action.title}
       nextWords={next[0] ? formatRunDay(next[0].day) : null}
       today={toDayKeyIn(now, zone)}
-      onCancel={requestBack}
-      onDirtyChange={setIsViewDirty}
+      onCancel={stepBack}
+      onClose={close}
+      closeRef={closeRef}
+      backRef={backRef}
       onPause={(choice, day) => {
         if (!user) return;
         const write =
@@ -551,8 +543,10 @@ function ScheduledSheet({
       after={after ? formatRunDay(after.day) : null}
       rule={words}
       time={action.time}
-      onCancel={requestBack}
-      onDirtyChange={setIsViewDirty}
+      onCancel={stepBack}
+      onClose={close}
+      closeRef={closeRef}
+      backRef={backRef}
       onMove={(day, time) => {
         if (!user) return;
         const isDone = report(
@@ -638,24 +632,36 @@ interface PauseViewProps {
   nextWords: string | null;
   today: string;
   onCancel: () => void;
+  onClose: () => void;
   onPause: (choice: PauseChoice, day: string | null) => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
+  backRef: RefObject<(() => void) | null>;
 }
 
 function PauseView({
   nextWords,
   today,
   onCancel,
+  onClose,
   onPause,
-  onDirtyChange,
+  closeRef,
+  backRef,
 }: Omit<PauseViewProps, 'title'> & { title: string }) {
   const [choice, setChoice] = useState<PauseChoice>('next');
   const [day, setDay] = useState('');
   const isDirty = choice !== 'next' || day !== '';
-
-  useEffect(() => {
-    onDirtyChange(isDirty);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({
+    isDirty,
+    onClose,
+    closeRef,
+    title: 'Discard your changes?',
+  });
+  const requestCancel = useDiscardGuard({
+    isDirty,
+    onClose: onCancel,
+    closeRef: backRef,
+    title: 'Discard your changes?',
+  });
   const tomorrow = shiftDayKeyBy(today, 1);
   const canPause = choice !== 'until' || day >= tomorrow;
   return (
@@ -694,7 +700,7 @@ function PauseView({
             : null
         }
         cancelAction={
-          <Button type='button' variant='tertiary' onClick={onCancel}>
+          <Button type='button' variant='tertiary' onClick={requestCancel}>
             {HELM_COPY.editCancel}
           </Button>
         }
@@ -719,8 +725,10 @@ interface MoveViewProps {
   rule: string;
   time: string;
   onCancel: () => void;
+  onClose: () => void;
   onMove: (day: string, time: string | null) => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
+  backRef: RefObject<(() => void) | null>;
 }
 
 function MoveView({
@@ -730,16 +738,26 @@ function MoveView({
   rule,
   time: ruleTime,
   onCancel,
+  onClose,
   onMove,
-  onDirtyChange,
+  closeRef,
+  backRef,
 }: MoveViewProps) {
   const [day, setDay] = useState(run.day);
   const [time, setTime] = useState(run.time);
   const isDirty = day !== run.day || time !== run.time;
-
-  useEffect(() => {
-    onDirtyChange(isDirty);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({
+    isDirty,
+    onClose,
+    closeRef,
+    title: 'Discard your changes?',
+  });
+  const requestCancel = useDiscardGuard({
+    isDirty,
+    onClose: onCancel,
+    closeRef: backRef,
+    title: 'Discard your changes?',
+  });
 
   const isDayValid =
     range !== null &&
@@ -792,7 +810,7 @@ function MoveView({
       )}
       <ModalFooterActions
         cancelAction={
-          <Button type='button' variant='tertiary' onClick={onCancel}>
+          <Button type='button' variant='tertiary' onClick={requestCancel}>
             {HELM_COPY.editCancel}
           </Button>
         }

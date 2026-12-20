@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Form, FormFactories } from '@moondreamsdev/dreamer-ui/components';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { createDateInputField, fromDateInputValue } from '@/utils';
 import { getBreedInitialValue, resolveBreedValue, type BreedValue } from '@apps/nine-lives/utils/breedUtils';
 
@@ -18,7 +20,8 @@ export interface CatQuickAddValues {
 interface CatQuickAddFormProps {
   isSubmitting?: boolean;
   onSubmit: (values: CatQuickAddValues) => Promise<void> | void;
-  onDirtyChange?: (isDirty: boolean) => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 interface CatQuickAddFormData {
@@ -37,13 +40,10 @@ const initialData: CatQuickAddFormData = {
   isDateOfBirthEstimated: false,
 };
 
-function CatQuickAddForm({ isSubmitting = false, onSubmit, onDirtyChange }: CatQuickAddFormProps) {
+function CatQuickAddForm({ isSubmitting = false, onSubmit, onClose, closeRef }: CatQuickAddFormProps) {
   const [isValid, setIsValid] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
-
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, isBusy: isSubmitting, onClose, closeRef });
 
   const fields = useMemo(
     () => [
@@ -104,7 +104,6 @@ function CatQuickAddForm({ isSubmitting = false, onSubmit, onDirtyChange }: CatQ
       onDataChange={(data) => {
         setIsValid(Boolean((data as CatQuickAddFormData).name.trim()));
         setIsDirty(JSON.stringify(data) !== JSON.stringify(initialData));
-
       }}
       onSubmit={(data) => {
         void handleSubmit(data as CatQuickAddFormData);

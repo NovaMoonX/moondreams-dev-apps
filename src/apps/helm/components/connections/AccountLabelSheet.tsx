@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 
@@ -23,17 +24,10 @@ interface AccountLabelSheetProps {
 }
 
 interface LabelFormProps extends Omit<AccountLabelSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
-function LabelForm({
-  onClose,
-  requestClose,
-  onDirtyChange,
-  grantId,
-  label,
-}: LabelFormProps) {
+function LabelForm({ onClose, closeRef, grantId, label }: LabelFormProps) {
   const fieldId = useId();
   const isOffline = useNetworkStatus() === 'offline';
   const [value, setValue] = useState(label ?? '');
@@ -46,10 +40,7 @@ function LabelForm({
     grants.find((grant) => grant.id === grantId)?.accountId ?? null;
   const waitFor = useWaitUntilShown({ accounts, isLoading });
   const isDirty = !isSaving && value.trim() !== (label ?? '').trim();
-
-  useEffect(() => {
-    onDirtyChange(isDirty);
-  }, [isDirty, onDirtyChange]);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
 
   const save = async () => {
     if (isSaving) return;
@@ -132,25 +123,15 @@ function LabelForm({
 
 /** A short name for an account ("work"), shown beside its email wherever the account is named. */
 function AccountLabelSheet({ isOpen, ...form }: AccountLabelSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty: isOpen && isDirty,
-    onClose: form.onClose,
-  });
+  const closeRef = useRef<(() => void) | null>(null);
 
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={requestClose}
+      onClose={() => (closeRef.current ?? form.onClose)()}
       title={HELM_COPY.googleLabelTitle}
     >
-      {isOpen && (
-        <LabelForm
-          {...form}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
-        />
-      )}
+      {isOpen && <LabelForm {...form} closeRef={closeRef} />}
     </FormSheet>
   );
 }

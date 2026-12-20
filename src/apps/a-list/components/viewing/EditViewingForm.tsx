@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Form } from '@moondreamsdev/dreamer-ui/components';
 
@@ -24,6 +25,11 @@ interface ShowtimeValues {
   time: string;
 }
 
+interface OpenedValues extends ShowtimeValues {
+  theatreId: string | undefined;
+  rating: number | null;
+}
+
 const SHOWTIME_FIELDS = [
   createDateInputField({ name: 'date', label: 'Date', variant: 'outline' }),
   createTimeInputField({ name: 'time', label: 'Showtime', variant: 'outline' }),
@@ -36,7 +42,9 @@ interface EditViewingFormProps {
   now: number;
   isSaving: boolean;
   onCancel: () => void;
-  onDirtyChange?: (isDirty: boolean) => void;
+  onClose: () => void;
+  cancelRef: RefObject<(() => void) | null>;
+  closeRef: RefObject<(() => void) | null>;
   /** `rating` is only passed for a seen viewing. */
   onSave: (changes: {
     showtimeAt: number;
@@ -51,14 +59,21 @@ function EditViewingForm({
   now,
   isSaving,
   onCancel,
-  onDirtyChange,
+  onClose,
+  cancelRef,
+  closeRef,
   onSave,
 }: EditViewingFormProps) {
-  const [openedValues] = useState<ShowtimeValues>(() => ({
+  const [opened] = useState<OpenedValues>(() => ({
     date: toLocalDateInputValue(viewing.showtimeAt),
     time: toLocalTimeInputValue(viewing.showtimeAt),
+    theatreId: viewing.theatre?.theatreId,
+    rating: viewing.rating ?? null,
   }));
-  const [values, setValues] = useState<ShowtimeValues>(openedValues);
+  const [values, setValues] = useState<ShowtimeValues>(() => ({
+    date: opened.date,
+    time: opened.time,
+  }));
   const [rating, setRating] = useState<number | null>(viewing.rating ?? null);
   const [theatre, setTheatre] = useState<TheatreSnapshot | null>(
     viewing.theatre ?? null,
@@ -79,21 +94,24 @@ function EditViewingForm({
       (isSeen && rating !== (viewing.rating ?? null)));
   const canSave = hasChanged && !isTooEarlyForSeen && !isBeforeStart;
   const isDirty =
-    values.date !== openedValues.date ||
-    values.time !== openedValues.time ||
-    theatre?.theatreId !== viewing.theatre?.theatreId ||
-    (isSeen && rating !== (viewing.rating ?? null));
+    values.date !== opened.date ||
+    values.time !== opened.time ||
+    theatre?.theatreId !== opened.theatreId ||
+    (isSeen && rating !== opened.rating);
   const requestCancel = useDiscardGuard({
     isDirty,
     onClose: onCancel,
     isBusy: isSaving,
     title: 'Discard your changes?',
+    closeRef: cancelRef,
   });
-
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-    return () => onDirtyChange?.(false);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({
+    isDirty,
+    onClose,
+    isBusy: isSaving,
+    title: 'Discard your changes?',
+    closeRef,
+  });
 
   return (
     <div className='space-y-3'>

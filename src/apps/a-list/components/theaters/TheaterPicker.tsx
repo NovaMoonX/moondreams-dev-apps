@@ -2,7 +2,9 @@ import { useState } from 'react';
 
 import CantFindItButton from '@/components/CantFindItButton';
 import TheaterFinder from '@apps/a-list/components/theaters/TheaterFinder';
-import TheaterNameForm from '@apps/a-list/components/theaters/TheaterNameForm';
+import TheaterNameForm, {
+  type TheaterNameLeave,
+} from '@apps/a-list/components/theaters/TheaterNameForm';
 import type { TheatreDraft } from '@apps/a-list/types';
 
 interface TheaterPickerProps {
@@ -12,8 +14,8 @@ interface TheaterPickerProps {
   isDisabled?: boolean;
   /** Inside a modal: the results scroll instead of growing the sheet. */
   isCompact?: boolean;
-  /** A theater name is typed but not added yet. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  /** The host's ways out, asked through the typed name's guard while it holds a name. */
+  leave?: TheaterNameLeave;
 }
 
 function TheaterPicker({
@@ -22,7 +24,7 @@ function TheaterPicker({
   onAdd,
   isDisabled = false,
   isCompact = false,
-  onDirtyChange,
+  leave,
 }: TheaterPickerProps) {
   const [isTyping, setIsTyping] = useState(false);
 
@@ -40,7 +42,7 @@ function TheaterPicker({
           isDisabled={isDisabled}
           hint='Typed theaters carry just a name, which is all a showing needs.'
           onAdd={onAdd}
-          onDirtyChange={onDirtyChange}
+          leave={leave}
         />
       ) : (
         <CantFindItButton onClick={() => setIsTyping(true)}>

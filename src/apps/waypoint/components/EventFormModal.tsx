@@ -762,7 +762,8 @@ function EventFormModal({
   const [openedBookingItemIds] = useState(bookingItemIds);
   const requestClose = useDiscardGuard({
     isDirty:
-      JSON.stringify(draft) !== JSON.stringify(openedDraft) ||
+      JSON.stringify({ ...draft, linkPreview: null }) !==
+        JSON.stringify({ ...openedDraft, linkPreview: null }) ||
       JSON.stringify(bookingItemIds) !== JSON.stringify(openedBookingItemIds),
     onClose,
     isBusy: isSubmitting,

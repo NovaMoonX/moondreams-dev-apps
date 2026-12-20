@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type RefObject } from 'react';
 import { BellRing, Check, ChevronRight, Landmark } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -51,8 +51,9 @@ interface CardMoveViewProps {
   minimumCents: Cents | null;
   statementCents: Cents | null;
   onBack: () => void;
-  /** Hears whether the amount step holds something typed or picked. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  onClose: () => void;
+  /** Filled with the amount step's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const describeFor = (row: CardMoveRow) =>
@@ -148,7 +149,8 @@ function CardMoveView({
   minimumCents,
   statementCents,
   onBack,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: CardMoveViewProps) {
   const { open, moved, isDone, landed } = useOpenCardMoves(cardId, dueOn);
   const accounts = useAppSelector(selectAccounts);
@@ -172,10 +174,7 @@ function CardMoveView({
     step.kind === 'taken'
       ? moved.find((record) => record.id === step.id)
       : undefined;
-  const toList = () => {
-    onDirtyChange?.(false);
-    setStep({ kind: 'list' });
-  };
+  const toList = () => setStep({ kind: 'list' });
 
   if (amountRow) {
     return (
@@ -187,7 +186,8 @@ function CardMoveView({
         minimumCents={minimumCents}
         statementCents={statementCents}
         onBack={toList}
-        onDirtyChange={onDirtyChange}
+        onClose={onClose}
+        closeRef={closeRef}
       />
     );
   }

@@ -266,7 +266,6 @@ function IdeaFormSheet({ uid, idea, onClose }: IdeaFormSheetProps) {
                 type='button'
                 variant='secondary'
                 onClick={requestClose}
-
                 disabled={isSubmitting}
               >
                 Cancel

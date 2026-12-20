@@ -49,9 +49,9 @@ import type { MoreEntry, PlanSection, RunwayTab } from '@apps/runway/types';
 /** True inside a view drawn only as a preview (the next Plan view under a swiping finger), which must never act on what the URL asks for. */
 export const RunwayPreviewContext = createContext(false);
 
-/** Runway's open tab and income day, kept in the URL so a reload and a return from another app land on the same tab. */
 const DAY_DOOR_STEP = 'runwayDayDoor';
 
+/** Runway's open tab and income day, kept in the URL so a reload and a return from another app land on the same tab. */
 export function useRunwayUrlState() {
   const isPreview = useContext(RunwayPreviewContext);
   const navigate = useNavigate();

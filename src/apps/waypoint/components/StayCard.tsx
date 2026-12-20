@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
 import { Badge, Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -9,7 +9,9 @@ import { getStaySubject } from '@apps/waypoint/utils/relatedSubjects';
 import MapNavigationButton from '@apps/waypoint/components/MapNavigationButton';
 import { getStayNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
-import NotesField from '@apps/waypoint/components/NotesField';
+import NotesField, {
+  type NoteLeave,
+} from '@apps/waypoint/components/NotesField';
 import FallbackImage from '@/components/FallbackImage';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import ExternalLinkText from '@/components/ExternalLinkText';
@@ -44,7 +46,7 @@ export interface StayDetailLinesProps {
   zoneStyle?: ZoneStyle;
   canEdit: boolean;
   onSaveNotes: (stay: Stay, notes: string) => Promise<void>;
-  onNotesDirtyChange?: (isDirty: boolean) => void;
+  noteLeaveRef?: RefObject<NoteLeave | null>;
 }
 
 export function StayDetailLines({
@@ -56,7 +58,7 @@ export function StayDetailLines({
   zoneStyle = 'short',
   canEdit,
   onSaveNotes,
-  onNotesDirtyChange,
+  noteLeaveRef,
 }: StayDetailLinesProps) {
   const timezoneLabel = getStayTimezoneLabel(trip, stay, zoneStyle);
 
@@ -111,7 +113,7 @@ export function StayDetailLines({
           canEdit={canEdit}
           onSave={(notes) => onSaveNotes(stay, notes)}
           variant='link'
-          onDirtyChange={onNotesDirtyChange}
+          leaveRef={noteLeaveRef}
           placeholder={STAY_NOTES_PLACEHOLDER}
         />
       )}
@@ -128,11 +130,8 @@ export function StayCard({
 }: StayCardProps) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isEditingNotes, setIsEditingNotes] = useState(false);
-  const [isNoteDirty, setIsNoteDirty] = useState(false);
-  const closeDrawer = () => {
-    setIsNoteDirty(false);
-    setIsDrawerOpen(false);
-  };
+  const noteLeaveRef = useRef<NoteLeave | null>(null);
+  const closeDrawer = () => setIsDrawerOpen(false);
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const imageUrl = getDisplayImage(stay);
   const drawerTriggerProps = isSmallScreen
@@ -235,7 +234,7 @@ export function StayCard({
       </div>
       {isSmallScreen && (
         <PlaceDetailsDrawer
-          isNoteDirty={isNoteDirty}
+          noteLeaveRef={noteLeaveRef}
           isOpen={isDrawerOpen}
           onClose={closeDrawer}
           title={stay.name}
@@ -263,7 +262,7 @@ export function StayCard({
             showExtras
             canEdit={canEdit}
             onSaveNotes={onSaveNotes}
-            onNotesDirtyChange={setIsNoteDirty}
+            noteLeaveRef={noteLeaveRef}
           />
         </PlaceDetailsDrawer>
       )}

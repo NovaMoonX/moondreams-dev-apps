@@ -91,7 +91,8 @@ function ItemHistoryView({
 }: ItemHistoryViewProps) {
   const state = useItemChanges(itemId);
   const money = useItemMoney(itemId);
-  const [isAll, setIsAll] = useState(false);
+  const [isAllChosen, setIsAllChosen] = useState<boolean | null>(null);
+  const [reopenedOnOpen] = useState(reopenChangeId);
   const looks = useAppSelector(selectItemLooks);
   const level = useAppSelector(selectLevel);
   const kind = useAppSelector(
@@ -377,6 +378,12 @@ function ItemHistoryView({
     };
   };
 
+  const reopenedAt = entries.findIndex(
+    (entry) =>
+      (entry.type === 'money' ? entry.moveChange?.id : entry.change.id) ===
+      reopenedOnOpen,
+  );
+  const isAll = isAllChosen ?? reopenedAt >= ITEM_HISTORY_PREVIEW;
   const shown = isAll ? entries : entries.slice(0, ITEM_HISTORY_PREVIEW);
   return (
     <div className='space-y-1'>
@@ -406,10 +413,7 @@ function ItemHistoryView({
         )}
       </ul>
       {entries.length > ITEM_HISTORY_PREVIEW && (
-        <ShowMoreButton
-          isOpen={isAll}
-          onClick={() => setIsAll((open) => !open)}
-        >
+        <ShowMoreButton isOpen={isAll} onClick={() => setIsAllChosen(!isAll)}>
           {isAll ? 'Show fewer' : `Show all ${entries.length}`}
         </ShowMoreButton>
       )}

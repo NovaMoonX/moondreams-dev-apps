@@ -26,16 +26,16 @@ function EditTripCoverModal({
   onSubmit,
   onClose,
 }: EditTripCoverModalProps) {
-  const coverUpload = useImageUpload(trip?.coverImageUrl ?? null, 'cover');
+  const [openedCoverUrl] = useState(() => trip?.coverImageUrl ?? null);
+  const coverUpload = useImageUpload(openedCoverUrl, 'cover');
   const [error, setError] = useState<string | null>(null);
   const [isWaiting, setIsWaiting] = useState(false);
   const requestClose = useDiscardGuard({
     isDirty:
-      coverUpload.file !== null ||
-      coverUpload.previewUrl !== (trip?.coverImageUrl ?? null),
+      coverUpload.file !== null || coverUpload.previewUrl !== openedCoverUrl,
     onClose,
     isBusy: isSubmitting || isWaiting,
-    title: 'Discard this cover change?',
+    title: 'Discard your changes?',
   });
   const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const isSavingRef = useRef(false);

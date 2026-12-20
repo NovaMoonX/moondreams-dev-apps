@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import {
   Avatar,
@@ -958,13 +959,15 @@ function VisitOutcomeForm({
   cats,
   isSubmitting,
   onComplete,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: {
   visit: Visit;
   cats: Cat[];
   isSubmitting: boolean;
   onComplete: (outcome: VisitOutcome, expenseDraft?: VisitExpenseDraft) => Promise<void> | void;
-  onDirtyChange: (isDirty: boolean) => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }) {
   const [summary, setSummary] = useState('');
   const [catValues, setCatValues] = useState<
@@ -988,10 +991,7 @@ function VisitOutcomeForm({
     summary.trim() !== '' ||
     pendingOutcome !== null ||
     Object.values(catValues).some(hasOutcomeCatValueEntries);
-
-  useEffect(() => {
-    onDirtyChange(isDirty);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, isBusy: isSubmitting, onClose, closeRef });
 
   useBackStep(isExpenseShown, () => {
     setShowExpenseStep(false);
@@ -1129,17 +1129,13 @@ function VisitFormModal({
   const isEditing = Boolean(initialVisit?.id);
   const showOutcome = Boolean(isCompleting && initialVisit && onComplete);
   const [isFormDirty, setIsFormDirty] = useState(false);
-  const [isOutcomeDirty, setIsOutcomeDirty] = useState(false);
-  const [wasOpen, setWasOpen] = useState(isOpen);
-  if (wasOpen !== isOpen) {
-    setWasOpen(isOpen);
-    setIsFormDirty(false);
-  }
-  const requestClose = useDiscardGuard({
-    isDirty: isOpen && (showOutcome ? isOutcomeDirty : isFormDirty),
+  const outcomeCloseRef = useRef<(() => void) | null>(null);
+  const requestFormClose = useDiscardGuard({
+    isDirty: isOpen && !showOutcome && isFormDirty,
     isBusy: isSubmitting,
     onClose,
   });
+  const requestClose = () => (outcomeCloseRef.current ?? requestFormClose)();
   const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const formId = initialVisit?.id ?? 'new-nine-lives-visit';
   const [isValid, setIsValid] = useState(
@@ -1299,7 +1295,8 @@ function VisitFormModal({
           cats={cats.filter((cat) => initialVisit?.catIds.includes(cat.id))}
           isSubmitting={isSubmitting}
           onComplete={onComplete!}
-          onDirtyChange={setIsOutcomeDirty}
+          onClose={onClose}
+          closeRef={outcomeCloseRef}
         />
       ) : (
         <Form
@@ -1315,7 +1312,6 @@ function VisitFormModal({
               JSON.stringify(data) !== JSON.stringify(openingValues),
             );
           }}
-
           onSubmit={(data) => {
             void handleSubmit(data as VisitFormValues);
           }}

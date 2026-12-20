@@ -1144,7 +1144,6 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
         ) : isRenaming ? (
           <>
             <BackLink onBack={requestBack} />
-
             <div className='space-y-1.5'>
               <p className='text-muted-foreground text-xs'>
                 {GROUP_WORDS.nameLabel}

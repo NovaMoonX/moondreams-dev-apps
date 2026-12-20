@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { useQueryClient } from '@tanstack/react-query';
@@ -47,9 +48,10 @@ interface InterestViewProps {
   onDaysAnswered: (answer: DaysAnswer) => void;
   footerNode: HTMLElement | null;
   onBack: () => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
   onDone: () => void;
   onRefused: (status: 'not_found' | 'not_available') => void;
-  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 type Sent = { contact: string };
@@ -85,9 +87,10 @@ function InterestView({
   onDaysAnswered,
   footerNode,
   onBack,
+  onClose,
+  closeRef,
   onDone,
   onRefused,
-  onDirtyChange,
 }: InterestViewProps) {
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
@@ -124,11 +127,13 @@ function InterestView({
     isBusy: isWorking,
     title: 'Discard your message?',
   });
-
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-    return () => onDirtyChange?.(false);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({
+    isDirty,
+    onClose,
+    isBusy: isWorking,
+    title: 'Discard your message?',
+    closeRef,
+  });
   const isAsked = openDays.length > 0;
   const hasDays = !isAsked || isDaysAnswered(days);
   const isReady = name.trim() !== '' && read !== null && hasDays;

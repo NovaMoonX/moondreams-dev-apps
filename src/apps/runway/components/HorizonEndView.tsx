@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowRightLeft, Check } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -142,8 +142,8 @@ interface HorizonEndViewProps {
   stance: Stance;
   onBack: () => void;
   onClose: () => void;
-  /** Hears whether an answer was picked or a reason typed, so the sheet's own close asks first. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** The view an event's sheet swaps in to finish it or call it off: what stops (calling off), where the money it holds goes, and, for calling off, why. */
@@ -155,7 +155,7 @@ function HorizonEndView({
   stance,
   onBack,
   onClose,
-  onDirtyChange,
+  closeRef,
 }: HorizonEndViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -200,10 +200,7 @@ function HorizonEndView({
     onClose: onBack,
   });
 
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-    return () => onDirtyChange?.(false);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, isBusy: isSaving, onClose, closeRef });
 
   const isCallOff = mode === 'callOff';
   const leftCents = Math.max(0, balances.assignedByItem[itemId] ?? 0);

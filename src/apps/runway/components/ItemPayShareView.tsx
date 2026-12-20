@@ -1,4 +1,11 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { useStore } from 'react-redux';
 import { Undo2 } from 'lucide-react';
 
@@ -186,8 +193,8 @@ interface ItemPayShareViewProps {
   dayKey: string;
   onBack: () => void;
   onClose: () => void;
-  /** Hears whether the amount differs from the one it opened with, so the sheet's own close asks first. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const getAskOf = (view: DraftView | null, itemId: string) =>
@@ -202,7 +209,7 @@ function ItemPayShareView({
   dayKey,
   onBack,
   onClose,
-  onDirtyChange,
+  closeRef,
 }: ItemPayShareViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -311,10 +318,7 @@ function ItemPayShareView({
     onClose: onBack,
   });
 
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-    return () => onDirtyChange?.(false);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, isBusy: isSaving, onClose, closeRef });
 
   const pendingRef = useRef<Pending | null>(null);
   const isBusyRef = useRef(false);

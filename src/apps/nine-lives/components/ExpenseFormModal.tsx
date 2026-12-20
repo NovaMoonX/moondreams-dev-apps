@@ -96,11 +96,6 @@ function ExpenseFormModal({
 }: ExpenseFormModalProps) {
   const { confirm } = useActionModal();
   const [isFormChanged, setIsFormChanged] = useState(false);
-  const [wasOpen, setWasOpen] = useState(isOpen);
-  if (wasOpen !== isOpen) {
-    setWasOpen(isOpen);
-    setIsFormChanged(false);
-  }
   const [useDifferentCategories, setUseDifferentCategories] = useState(() =>
     getInitialUseDifferentCategories(initialExpense),
   );
@@ -468,7 +463,6 @@ function ExpenseFormModal({
           const values = data as ExpenseFormValues;
           const nextMode = values.mode === 'itemized' ? 'itemized' : 'simple';
           setIsFormChanged(JSON.stringify(values) !== JSON.stringify(initialData));
-
 
           if (nextMode !== mode) {
             setMode(nextMode);

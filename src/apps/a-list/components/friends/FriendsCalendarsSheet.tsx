@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -68,7 +69,8 @@ interface PersonViewProps {
   person: SharedPerson;
   otherNames: string[];
   onBack: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 function PersonView({
@@ -76,11 +78,13 @@ function PersonView({
   person,
   otherNames,
   onBack,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: PersonViewProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
   const { addToast } = useToast();
+  const [savedName, setSavedName] = useState(() => person.personName);
   const [name, setName] = useState(person.personName);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isRenaming, setIsRenaming] = useState(false);
@@ -95,17 +99,18 @@ function PersonView({
     (isTaken && trimmed !== ''
       ? `${trimmed} is already on your calendar.`
       : null);
-  const isChanged = trimmed !== person.personName;
+  const isChanged = trimmed !== savedName;
   const requestBack = useDiscardGuard({
     isDirty: isChanged,
     onClose: onBack,
     isBusy: isRenaming,
   });
-
-  useEffect(() => {
-    onDirtyChange(isChanged);
-    return () => onDirtyChange(false);
-  }, [isChanged, onDirtyChange]);
+  useDiscardGuard({
+    isDirty: isChanged,
+    onClose,
+    isBusy: isRenaming,
+    closeRef,
+  });
 
   const rename = async () => {
     setIsRenaming(true);
@@ -119,6 +124,7 @@ function PersonView({
           otherNames,
         }),
       ).unwrap();
+      setSavedName(trimmed);
     } catch (renameError) {
       setSaveError(
         typeof renameError === 'string' ? renameError : 'Unable to rename.',
@@ -272,8 +278,8 @@ export function FriendsCalendarsSheet({
 }: FriendsCalendarsSheetProps) {
   const people = useAppSelector(selectSharedPeople);
   const [openCalendarId, setOpenCalendarId] = useState<string | null>(null);
-  const [isPersonDirty, setIsPersonDirty] = useState(false);
-  const requestClose = useDiscardGuard({ isDirty: isPersonDirty, onClose });
+  const personCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (personCloseRef.current ?? onClose)();
   const openPerson =
     openCalendarId === null
       ? null
@@ -300,7 +306,8 @@ export function FriendsCalendarsSheet({
             .filter((person) => person !== openPerson)
             .map((person) => person.personName)}
           onBack={() => setOpenCalendarId(null)}
-          onDirtyChange={setIsPersonDirty}
+          onClose={onClose}
+          closeRef={personCloseRef}
         />
       ) : (
         <div className='space-y-3 pb-4'>

@@ -218,7 +218,6 @@ function DocumentIngestionModal({
           <Button type='button' variant='secondary' onClick={requestClose}>
             Cancel
           </Button>
-
           <Button type='button' disabled={!file || isPreparing} onClick={() => void handleSubmit()}>
             Review document
           </Button>

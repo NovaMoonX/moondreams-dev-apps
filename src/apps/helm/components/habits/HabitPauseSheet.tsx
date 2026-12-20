@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -25,7 +26,7 @@ interface HabitPauseFormProps extends Omit<
   'isOpen' | 'name'
 > {
   onClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 type QuickPick = 'week' | 'twoWeeks' | 'open';
@@ -42,16 +43,18 @@ function HabitPauseForm({
   todayKey,
   onClose,
   onPause,
-  onDirtyChange,
+  closeRef,
 }: HabitPauseFormProps) {
   const [value, setValue] = useState('');
   const [quick, setQuick] = useState<QuickPick>('week');
   const [isCustom, setIsCustom] = useState(false);
   const isDirty = isCustom || quick !== 'week';
-
-  useEffect(() => {
-    onDirtyChange(isDirty);
-  }, [isDirty, onDirtyChange]);
+  const requestClose = useDiscardGuard({
+    isDirty,
+    onClose,
+    closeRef,
+    title: 'Discard your changes?',
+  });
   const today = Date.parse(`${todayKey}T00:00:00Z`);
   const picked = fromDateInputValue(value) ?? null;
   const isAfterToday = picked !== null && picked > today;
@@ -96,7 +99,7 @@ function HabitPauseForm({
       <ModalFooterActions
         note={isCustom && !isAfterToday ? HELM_COPY.habitPauseNeedsDay : null}
         cancelAction={
-          <Button type='button' variant='tertiary' onClick={onClose}>
+          <Button type='button' variant='tertiary' onClick={requestClose}>
             {HELM_COPY.editCancel}
           </Button>
         }
@@ -124,21 +127,20 @@ function HabitPauseSheet({
   onClose,
   onPause,
 }: HabitPauseSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const requestClose = useDiscardGuard({ isDirty: isOpen && isDirty, onClose });
+  const closeRef = useRef<(() => void) | null>(null);
 
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={requestClose}
+      onClose={() => (closeRef.current ?? onClose)()}
       title={HELM_COPY.habitPauseTitle(name)}
     >
       {isOpen && (
         <HabitPauseForm
           todayKey={todayKey}
-          onClose={requestClose}
+          onClose={onClose}
           onPause={onPause}
-          onDirtyChange={setIsDirty}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

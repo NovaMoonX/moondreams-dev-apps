@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Calendar } from '@moondreamsdev/dreamer-ui/components';
 import AppCheckbox from '@/components/AppCheckbox';
@@ -90,6 +91,7 @@ import {
 const NO_MEALS: PlannedMeal[] = [];
 
 const NEXT_DAYS = 7;
+const PICKS_TITLE = 'Discard your changes?';
 
 // The calendar's own selection is cleared: the cells draw the range this sheet holds, which can start preset.
 const RANGE_STYLES = {
@@ -202,10 +204,12 @@ interface ShoppingPickProps {
   uid: string;
   request: ShoppingRequest;
   onClose: () => void;
-  /** Cancel's way out, which asks first once something was changed; `onClose` when absent. */
-  requestClose?: () => void;
-  /** Hears whether the person changed the servings, the days or a tick since it opened. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  /** Filled with the pick's guarded close, for the host sheet's own close. */
+  closeRef?: RefObject<(() => void) | null>;
+  /** Where the host goes when it leaves the pick without closing; asked first once something was changed. */
+  onLeave?: () => void;
+  /** Filled with the pick's guarded `onLeave`. */
+  leaveRef?: RefObject<(() => void) | null>;
   /** The cap on the header and list together, so the sheet's own body never scrolls. */
   columnClassName?: string;
   /** False on the Shopping tab itself, where the toast has nowhere to take the person. */
@@ -217,8 +221,9 @@ export function ShoppingPick({
   uid,
   request,
   onClose,
-  requestClose = onClose,
-  onDirtyChange,
+  closeRef,
+  onLeave = onClose,
+  leaveRef,
   columnClassName = 'max-h-[max(22rem,calc(92dvh-14rem))]',
   hasViewAction = true,
 }: ShoppingPickProps) {
@@ -262,9 +267,18 @@ export function ShoppingPick({
     days.startKey !== openingDays.startKey ||
     days.endKey !== openingDays.endKey ||
     Object.keys(choices).length > 0;
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-  }, [isDirty, onDirtyChange]);
+  const requestClose = useDiscardGuard({
+    isDirty,
+    onClose,
+    closeRef,
+    title: PICKS_TITLE,
+  });
+  useDiscardGuard({
+    isDirty,
+    onClose: onLeave,
+    closeRef: leaveRef,
+    title: PICKS_TITLE,
+  });
   const { held, toggle, releaseAll, rowEls } = useHeldMoves();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -905,8 +919,8 @@ function AddToShoppingSheet({
   request,
   onClose,
 }: AddToShoppingSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const requestClose = useDiscardGuard({ isDirty, onClose });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet isOpen onClose={requestClose} title='Shopping list'>
@@ -914,8 +928,7 @@ function AddToShoppingSheet({
         uid={uid}
         request={request}
         onClose={onClose}
-        requestClose={requestClose}
-        onDirtyChange={setIsDirty}
+        closeRef={closeRef}
       />
     </FormSheet>
   );

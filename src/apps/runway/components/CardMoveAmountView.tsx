@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -41,8 +41,9 @@ interface CardMoveAmountViewProps {
   /** The bank's statement balance for this due day, when it says. */
   statementCents: Cents | null;
   onBack: () => void;
-  /** Hears whether an amount or a day was typed or picked, so the sheet's own close asks first. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  onClose: () => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** "How much did you move?": the open amount ready to save, quick picks for what the bank asks, and the day it was moved; saving less leaves the rest open. */
@@ -54,7 +55,8 @@ function CardMoveAmountView({
   minimumCents,
   statementCents,
   onBack,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: CardMoveAmountViewProps) {
   const mask = useMaskedText();
   const writes = useCardMoveWrites();
@@ -67,10 +69,7 @@ function CardMoveAmountView({
   const isDirty = typed !== null || day !== toDateInputValue(today);
   const requestBack = useDiscardGuard({ isDirty, onClose: onBack });
 
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-    return () => onDirtyChange?.(false);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, onClose, closeRef });
   const cents = parseMoneyToCents(amount);
   const movedOn = fromDateInputValue(day) ?? null;
   const blocker =

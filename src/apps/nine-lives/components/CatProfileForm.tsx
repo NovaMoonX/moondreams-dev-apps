@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Form, FormFactories, Input, Label, Tabs, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
 import AppCheckbox from '@/components/AppCheckbox';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { fromDateInputValue, toDateInputValue } from '@/utils';
 import {
   COAT_COLOR_OPTIONS,
@@ -27,7 +29,9 @@ interface CatProfileFormProps {
   isSubmitting?: boolean;
   onSubmit: (nextCat: Cat) => Promise<void> | void;
   onDelete?: () => Promise<void> | void;
-  onDirtyChange?: (isDirty: boolean) => void;
+  isPhotoChanged?: boolean;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 interface InsuranceProviderValue {
@@ -615,14 +619,20 @@ function buildPreparedCat(data: CatProfileFormData, householdId: string | undefi
   return result;
 }
 
-function CatProfileForm({ cat, householdId, isSubmitting = false, onSubmit, onDelete, onDirtyChange }: CatProfileFormProps) {
+function CatProfileForm({
+  cat,
+  householdId,
+  isSubmitting = false,
+  onSubmit,
+  onDelete,
+  isPhotoChanged = false,
+  onClose,
+  closeRef,
+}: CatProfileFormProps) {
   const initialData = useMemo(() => buildInitialData(cat), [cat]);
   const [openedWith] = useState(() => JSON.stringify(initialData));
   const [isDirty, setIsDirty] = useState(false);
-
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty: isDirty || isPhotoChanged, isBusy: isSubmitting, onClose, closeRef });
   const formId = cat?.id ?? `${householdId ?? 'new-household'}-cat-profile`;
   const [isValid, setIsValid] = useState(
     Boolean(initialData.name.trim() && initialData.dobGroup.dateOfBirth),
@@ -816,7 +826,6 @@ function CatProfileForm({ cat, householdId, isSubmitting = false, onSubmit, onDe
         setIsValid(Boolean(values.name.trim() && values.dobGroup.dateOfBirth));
         setIsDirty(JSON.stringify(values) !== openedWith);
       }}
-
       onSubmit={(data) => {
         void handleSubmit(data as CatProfileFormData);
       }}

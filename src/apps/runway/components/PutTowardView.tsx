@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -64,8 +64,9 @@ interface PutTowardViewProps {
   /** An amount to start the field on; the person can change it. */
   initialCents?: number | null;
   onBack: () => void;
-  /** Hears whether an amount or a source was typed or picked, so the sheet's own close asks first. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  onClose: () => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** The view a Horizon item's sheet swaps in to put more money toward it from Free to Spend, an envelope or goal, or from outside the plan. */
@@ -75,7 +76,8 @@ function PutTowardView({
   today,
   initialCents = null,
   onBack,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: PutTowardViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -100,19 +102,19 @@ function PutTowardView({
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPayDirty, setIsPayDirty] = useState(false);
   const isOwnDirty = amount !== openingAmount || pick !== null;
-  const isDirty = pick === PAY ? isPayDirty : isOwnDirty;
   const requestBack = useDiscardGuard({
     isDirty: isOwnDirty,
     isBusy: isSaving,
     onClose: onBack,
   });
 
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-    return () => onDirtyChange?.(false);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({
+    isDirty: isOwnDirty,
+    isBusy: isSaving,
+    onClose,
+    closeRef: pick === PAY ? undefined : closeRef,
+  });
 
   const places = [
     ...envelopes.map(({ item, version }) => ({
@@ -183,12 +185,10 @@ function PutTowardView({
         name={name}
         days={comingDays}
         initialCents={cents}
-        onBack={() => {
-          setIsPayDirty(false);
-          setPick(null);
-        }}
+        onBack={() => setPick(null)}
         onDone={onBack}
-        onDirtyChange={setIsPayDirty}
+        onClose={onClose}
+        closeRef={closeRef}
       />
     );
   }

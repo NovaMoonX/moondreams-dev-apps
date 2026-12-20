@@ -197,7 +197,9 @@ export function RentalFormModal({
   const [draft, setDraft] = useState(openedDraft);
   const [error, setError] = useState<string | null>(null);
   const requestClose = useDiscardGuard({
-    isDirty: JSON.stringify(draft) !== JSON.stringify(openedDraft),
+    isDirty:
+      JSON.stringify({ ...draft, linkPreview: null }) !==
+      JSON.stringify({ ...openedDraft, linkPreview: null }),
     onClose,
     isBusy: isSubmitting,
   });

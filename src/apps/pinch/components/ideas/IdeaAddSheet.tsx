@@ -1,11 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import BackLink from '@/components/BackLink';
 import FormSheet from '@/components/FormSheet';
 import MethodPicker from '@/components/MethodPicker';
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import {
   IdeaLinkWay,
   IdeaPhotoWay,
@@ -33,16 +32,11 @@ function IdeaAddSheet({
 }: IdeaAddSheetProps) {
   const { addToast } = useToast();
   const [stage, setStage] = useState<Stage>('pick');
-  const [isWayDirty, setIsWayDirty] = useState(false);
-  const isDirty = stage !== 'pick' && isWayDirty;
-  const requestClose = useDiscardGuard({ isDirty, onClose });
-  const requestBack = useDiscardGuard({
-    isDirty,
-    onClose: () => {
-      setIsWayDirty(false);
-      setStage('pick');
-    },
-  });
+  const wayCloseRef = useRef<(() => void) | null>(null);
+  const wayBackRef = useRef<(() => void) | null>(null);
+  const backToPick = () => setStage('pick');
+  const requestClose = () => (wayCloseRef.current ?? onClose)();
+  const requestBack = () => (wayBackRef.current ?? backToPick)();
   const handleSaved = (title: string) => {
     if (confirmsWithToast) {
       addToast({
@@ -81,26 +75,32 @@ function IdeaAddSheet({
           {stage === 'link' && (
             <IdeaLinkWay
               uid={uid}
-              onClose={requestClose}
+              onClose={onClose}
               onSaved={handleSaved}
-              onDirtyChange={setIsWayDirty}
+              closeRef={wayCloseRef}
+              onBack={backToPick}
+              backRef={wayBackRef}
               onOpenExisting={onOpenExisting}
             />
           )}
           {stage === 'photo' && (
             <IdeaPhotoWay
               uid={uid}
-              onClose={requestClose}
+              onClose={onClose}
               onSaved={handleSaved}
-              onDirtyChange={setIsWayDirty}
+              closeRef={wayCloseRef}
+              onBack={backToPick}
+              backRef={wayBackRef}
             />
           )}
           {stage === 'text' && (
             <IdeaTextWay
               uid={uid}
-              onClose={requestClose}
+              onClose={onClose}
               onSaved={handleSaved}
-              onDirtyChange={setIsWayDirty}
+              closeRef={wayCloseRef}
+              onBack={backToPick}
+              backRef={wayBackRef}
             />
           )}
         </div>

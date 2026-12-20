@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Archive, History, Pencil } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -12,7 +12,6 @@ import FormSheet from '@/components/FormSheet';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
@@ -187,11 +186,8 @@ function CardSheet({
     'menu' | 'history' | 'purchase' | 'archive' | 'moves'
   >(startView);
   const [heldChoice, setHeldChoice] = useState<HeldChoice | null>(null);
-  const [isMoveDirty, setIsMoveDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty: view === 'moves' && isMoveDirty,
-    onClose,
-  });
+  const moveCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (moveCloseRef.current ?? onClose)();
   const fee = card.annualFee ?? null;
   const isFeeOpen = useAppSelector((state) =>
     fee === null ? false : isFeeBillLive(state, fee.billId),
@@ -368,7 +364,8 @@ function CardSheet({
               : null
           }
           onBack={startView === 'moves' ? onClose : () => setView('menu')}
-          onDirtyChange={setIsMoveDirty}
+          onClose={onClose}
+          closeRef={moveCloseRef}
         />
       ) : view === 'archive' ? (
         <div className='space-y-4'>

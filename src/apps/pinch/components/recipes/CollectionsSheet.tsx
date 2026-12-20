@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import {
   Button,
@@ -60,7 +61,8 @@ interface CollectionEditViewProps {
   collection: Collection;
   recipeCount: number;
   onBack: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 function CollectionEditView({
@@ -68,7 +70,8 @@ function CollectionEditView({
   collection,
   recipeCount,
   onBack,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: CollectionEditViewProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
@@ -87,10 +90,7 @@ function CollectionEditView({
     isBusy: isSubmitting,
     onClose: onBack,
   });
-
-  useEffect(() => {
-    onDirtyChange(isChanged);
-  }, [isChanged, onDirtyChange]);
+  useDiscardGuard({ isDirty: isChanged, onClose, closeRef });
 
   const handleSubmit = async () => {
     setError(null);
@@ -261,15 +261,9 @@ function CollectionsSheet({ uid, onClose }: CollectionsSheetProps) {
   );
   const editing =
     collections.find((collection) => collection.id === editingId) ?? null;
-  const [isEditDirty, setIsEditDirty] = useState(false);
-  const closeEdit = () => {
-    setIsEditDirty(false);
-    setEditingId(null);
-  };
-  const requestClose = useDiscardGuard({
-    isDirty: editing !== null && isEditDirty,
-    onClose,
-  });
+  const closeEdit = () => setEditingId(null);
+  const editCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (editCloseRef.current ?? onClose)();
 
   return (
     <FormSheet isOpen onClose={requestClose} title={COLLECTIONS_TITLE}>
@@ -280,7 +274,8 @@ function CollectionsSheet({ uid, onClose }: CollectionsSheetProps) {
           collection={editing}
           recipeCount={counts.get(editing.id) ?? 0}
           onBack={closeEdit}
-          onDirtyChange={setIsEditDirty}
+          onClose={onClose}
+          closeRef={editCloseRef}
         />
       ) : (
         <div className='space-y-4'>

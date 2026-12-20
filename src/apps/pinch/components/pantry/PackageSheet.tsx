@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -91,22 +92,26 @@ interface ViewProps {
   name: string;
   onBack: () => void;
   onDone: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
-function useViewGuard(
-  isDirty: boolean,
-  isSaving: boolean,
-  onBack: () => void,
-  onDirtyChange: (isDirty: boolean) => void,
+interface ViewGuard {
+  isDirty: boolean;
+  isSaving: boolean;
+  title?: string;
+}
+
+function useStepGuard(
+  { isDirty, isSaving, title }: ViewGuard,
+  { onBack, onClose, closeRef }: ViewProps,
 ) {
-  useEffect(() => {
-    onDirtyChange(isDirty);
-  }, [isDirty, onDirtyChange]);
-  return useDiscardGuard({ isDirty, isBusy: isSaving, onClose: onBack });
+  useDiscardGuard({ isDirty, onClose, closeRef, title });
+  return useDiscardGuard({ isDirty, isBusy: isSaving, onClose: onBack, title });
 }
 
-function UseView({ uid, pkg, name, onBack, onDone, onDirtyChange }: ViewProps) {
+function UseView(props: ViewProps) {
+  const { uid, pkg, name, onBack, onDone } = props;
   const units = useAppSelector(selectUnitSettings);
   const { consume } = usePackageActions(uid);
   const [text, setText] = useState('');
@@ -117,11 +122,9 @@ function UseView({ uid, pkg, name, onBack, onDone, onDirtyChange }: ViewProps) {
   const isAll = isNumber && amount >= pkg.amount - 0.005;
   const isOver = isNumber && amount > pkg.amount + 0.005;
   const left = isNumber && !isOver ? pkg.amount - amount : null;
-  const requestBack = useViewGuard(
-    text.trim() !== '',
-    isSaving,
-    onBack,
-    onDirtyChange,
+  const requestBack = useStepGuard(
+    { isDirty: text.trim() !== '', isSaving },
+    props,
   );
 
   const getLine = () => {
@@ -221,14 +224,8 @@ function UseView({ uid, pkg, name, onBack, onDone, onDirtyChange }: ViewProps) {
   );
 }
 
-function MoveView({
-  uid,
-  pkg,
-  name,
-  onBack,
-  onDone,
-  onDirtyChange,
-}: ViewProps) {
+function MoveView(props: ViewProps) {
+  const { uid, pkg, name, onDone } = props;
   const { move } = usePackageActions(uid);
   const [to, setTo] = useState<PackagePlace | null>(null);
   const [date, setDate] = useState<DateAnswer | null>(null);
@@ -240,11 +237,14 @@ function MoveView({
   const [openingDate] = useState(() =>
     JSON.stringify(getDateAnswer(pkg.expiresAt)),
   );
-  const requestBack = useViewGuard(
-    to !== null || (date !== null && JSON.stringify(date) !== openingDate),
-    isSaving,
-    onBack,
-    onDirtyChange,
+  const requestBack = useStepGuard(
+    {
+      isDirty:
+        to !== null || (date !== null && JSON.stringify(date) !== openingDate),
+      isSaving,
+      title: 'Discard your changes?',
+    },
+    props,
   );
 
   const handleMove = async () => {
@@ -266,7 +266,6 @@ function MoveView({
       <BackLink onBack={requestBack} />
       <div className='space-y-1'>
         <p className='font-medium'>Move it</p>
-
         <p className='text-muted-foreground text-sm'>
           The whole package goes. It keeps its amount.
         </p>
@@ -496,20 +495,14 @@ function PackageSheet({
   );
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isViewDirty, setIsViewDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty: (view.kind === 'use' || view.kind === 'move') && isViewDirty,
-    onClose,
-  });
+  const viewCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (viewCloseRef.current ?? onClose)();
 
   const packages = byIngredient.get(ingredientId) ?? [];
   const picked = pickedId === null ? undefined : packagesById.get(pickedId);
   const only = packages.length === 1 ? packages[0] : undefined;
   const pkg = picked ?? only;
-  const backToPackage = () => {
-    setIsViewDirty(false);
-    setView({ kind: 'package' });
-  };
+  const backToPackage = () => setView({ kind: 'package' });
   const backToList = () => {
     setPickedId(null);
     setView({ kind: 'list' });
@@ -598,7 +591,8 @@ function PackageSheet({
       name,
       onBack: backToPackage,
       onDone: afterAct,
-      onDirtyChange: setIsViewDirty,
+      onClose,
+      closeRef: viewCloseRef,
     };
     if (view.kind === 'use') return <UseView {...viewProps} />;
     if (view.kind === 'move') return <MoveView {...viewProps} />;

@@ -249,7 +249,6 @@ function SourceFormSheet({
                 type='button'
                 variant='secondary'
                 onClick={requestClose}
-
                 disabled={isSubmitting}
               >
                 Cancel

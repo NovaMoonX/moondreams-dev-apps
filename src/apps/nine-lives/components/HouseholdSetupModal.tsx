@@ -25,9 +25,10 @@ function HouseholdSetupModal({
   onClose,
 }: HouseholdSetupModalProps) {
   const [name, setName] = useState(defaultName);
+  const [joinInput, setJoinInput] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
   const requestClose = useDiscardGuard({
-    isDirty: isOpen && name.trim() !== defaultName.trim(),
+    isDirty: isOpen && (name.trim() !== defaultName.trim() || joinInput.trim() !== ''),
     isBusy: isSubmitting,
     onClose: onClose ?? (() => undefined),
   });
@@ -53,7 +54,6 @@ function HouseholdSetupModal({
     <CreateOrJoinModal
       isOpen={isOpen}
       onClose={onClose && requestClose}
-
       isSubmitting={isSubmitting}
       noun='household'
       createDescription='Start a household for your cats, vets, and care records.'
@@ -79,6 +79,8 @@ function HouseholdSetupModal({
       joinDescription='Enter the code shared by someone already in the household.'
       inviteCodeLength={HOUSEHOLD_CODE_LENGTH}
       joinFieldName='nine-lives-household-invite-code'
+      joinInput={joinInput}
+      onJoinInputChange={setJoinInput}
       onJoin={onJoin}
     />
   );

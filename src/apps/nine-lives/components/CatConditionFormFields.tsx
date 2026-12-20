@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Badge, Button, Form, FormFactories, HelpIcon, Label } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
@@ -6,6 +7,7 @@ import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { shallowEqual } from 'react-redux';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { createDateInputField, fromDateInputValue, toDateInputValue } from '@/utils';
 
@@ -40,7 +42,8 @@ interface CatConditionFormFieldsProps {
   ) => Promise<void> | void;
   onDelete?: (conditionId: string) => Promise<void> | void;
   onCancel?: () => void;
-  onDirtyChange?: (isDirty: boolean) => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const STATUS_OPTIONS = [
@@ -63,7 +66,6 @@ function getOpeningValues(initialCondition: Partial<CatCondition> | null | undef
   };
 }
 
-
 const { input, select, textarea, checkbox, custom } = FormFactories;
 
 function CatConditionFormFields({
@@ -75,7 +77,8 @@ function CatConditionFormFields({
   onSubmit,
   onDelete,
   onCancel,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: CatConditionFormFieldsProps) {
   const { confirm } = useActionModal();
   const visits = useAppSelector(selectVisitsByHousehold(householdId), shallowEqual);
@@ -98,15 +101,14 @@ function CatConditionFormFields({
     Boolean((!showCatField || catId) && initialCondition?.occurredAt),
   );
   const [openingValues] = useState(() => JSON.stringify(getOpeningValues(initialCondition)));
+  const [openingLibraryConditionId] = useState(selectedLibraryCondition?.id ?? null);
   const [isFormChanged, setIsFormChanged] = useState(false);
   const isDirty =
     isFormChanged ||
     catId !== (initialCondition?.catId ?? '') ||
-    (selectedLibraryCondition?.id ?? null) !== (initialCondition?.libraryConditionId ?? null);
-
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-  }, [isDirty, onDirtyChange]);
+    status !== (initialCondition?.status ?? 'active') ||
+    (selectedLibraryCondition?.id ?? null) !== openingLibraryConditionId;
+  useDiscardGuard({ isDirty, isBusy: isSubmitting, onClose, closeRef });
 
   const hasChosenCondition = mode === 'custom' || Boolean(selectedLibraryCondition);
 

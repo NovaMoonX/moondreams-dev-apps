@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { Camera } from 'lucide-react';
@@ -6,7 +6,6 @@ import { Camera } from 'lucide-react';
 import DetailSheet from '@/components/DetailSheet';
 import FallbackImage from '@/components/FallbackImage';
 import InlineNotice from '@/components/InlineNotice';
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import InterestView from '@apps/going-once/components/public/InterestView';
 import PriceTag from '@apps/going-once/components/things/PriceTag';
@@ -79,12 +78,8 @@ function BuyerBundleDrawer({
   onClose,
 }: BuyerBundleDrawerProps) {
   const [isAsking, setIsAsking] = useState(false);
-  const [isInterestDirty, setIsInterestDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty: isAsking && isInterestDirty,
-    onClose,
-    title: 'Discard your message?',
-  });
+  const interestCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (interestCloseRef.current ?? onClose)();
   const [footerNode, setFooterNode] = useState<HTMLElement | null>(null);
   const [refusal, setRefusal] = useState<'not_found' | 'not_available' | null>(
     null,
@@ -147,9 +142,10 @@ function BuyerBundleDrawer({
           onDaysAnswered={onDaysAnswered}
           footerNode={footerNode}
           onBack={() => setIsAsking(false)}
+          onClose={onClose}
+          closeRef={interestCloseRef}
           onDone={onClose}
           onRefused={setRefusal}
-          onDirtyChange={setIsInterestDirty}
         />
       )}
       <div className={isAsking ? 'hidden' : 'space-y-4'}>

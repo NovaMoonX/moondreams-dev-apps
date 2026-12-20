@@ -41,16 +41,17 @@ function EditTripMealsModal({
   onClose,
 }: EditTripMealsModalProps) {
   const saved = getWatchedMeals(trip);
-  const [isOn, setIsOn] = useState(saved.length > 0);
-  const [meals, setMeals] = useState<MealType[]>(sortMeals(saved));
+  const [openedMeals] = useState(() => sortMeals(saved));
+  const [isOn, setIsOn] = useState(openedMeals.length > 0);
+  const [meals, setMeals] = useState<MealType[]>(openedMeals);
   const [error, setError] = useState<string | null>(null);
   const next = isOn ? meals : [];
   const hasChanged = next.join() !== sortMeals(saved).join();
   const requestClose = useDiscardGuard({
-    isDirty: hasChanged,
+    isDirty: next.join() !== openedMeals.join(),
     onClose,
     isBusy: isSubmitting,
-    title: 'Discard this change?',
+    title: 'Discard your changes?',
   });
   const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
 

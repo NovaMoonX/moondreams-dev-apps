@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import {
   Button,
@@ -229,9 +230,10 @@ interface DetailsFormProps {
   subject: ContainerSubject;
   isChangeable: boolean;
   onChange: () => void;
+  isSubjectChanged: boolean;
   onClose: () => void;
   requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 function DetailsForm({
@@ -239,9 +241,10 @@ function DetailsForm({
   subject,
   isChangeable,
   onChange,
+  isSubjectChanged,
   onClose,
   requestClose,
-  onDirtyChange,
+  closeRef,
 }: DetailsFormProps) {
   const recipe = useAppSelector(selectRecipesById).get(
     subject.kind === 'recipe' ? subject.id : '',
@@ -266,9 +269,11 @@ function DetailsForm({
         : 1,
   });
   useUnsavedWork(() => draft.isDirty);
-  useEffect(() => {
-    onDirtyChange(draft.isDirty);
-  }, [draft.isDirty, onDirtyChange]);
+  useDiscardGuard({
+    isDirty: draft.isDirty || isSubjectChanged,
+    onClose,
+    closeRef,
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -377,14 +382,12 @@ function ContainerFormSheet({
   initial,
   onClose,
 }: ContainerFormSheetProps) {
+  const [openedSubject] = useState(initial);
   const [subject, setSubject] = useState<ContainerSubject | null>(initial);
   const [isPicking, setIsPicking] = useState(false);
-  const [isDetailsDirty, setIsDetailsDirty] = useState(false);
   const isPickerShown = subject === null || isPicking;
-  const requestClose = useDiscardGuard({
-    isDirty: isDetailsDirty || subject !== initial,
-    onClose,
-  });
+  const detailsCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (detailsCloseRef.current ?? onClose)();
 
   return (
     <FormSheet isOpen onClose={requestClose} title='Fridge & freezer'>
@@ -403,11 +406,12 @@ function ContainerFormSheet({
             key={`${subject.kind}-${subject.kind === 'typed' ? subject.name : subject.id}`}
             uid={uid}
             subject={subject}
-            isChangeable={initial === null}
+            isChangeable={openedSubject === null}
             onChange={() => setIsPicking(true)}
+            isSubjectChanged={subject !== openedSubject}
             onClose={onClose}
             requestClose={requestClose}
-            onDirtyChange={setIsDetailsDirty}
+            closeRef={detailsCloseRef}
           />
         </div>
       )}

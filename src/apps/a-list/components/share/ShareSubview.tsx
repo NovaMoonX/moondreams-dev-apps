@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -6,7 +6,6 @@ import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import SectionHeader from '@/components/SectionHeader';
 import Subview, { SubviewHeader } from '@/components/Subview';
 import { useAuth } from '@/hooks/useAuth';
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { copyToClipboard } from '@/utils/clipboardUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -46,20 +45,11 @@ function ShareSubview({ onClose }: ShareSubviewProps) {
   const loadError = useAppSelector(selectCalendarSharesLoadError);
   const [isCreating, setIsCreating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isCreateDirty, setIsCreateDirty] = useState(false);
-  const isLinkDraftDirty = isCreating && isCreateDirty;
-  const requestStopCreating = useDiscardGuard({
-    isDirty: isLinkDraftDirty,
-    onClose: () => setIsCreating(false),
-    isBusy: isSaving,
-    title: 'Discard this link?',
-  });
-  const requestClose = useDiscardGuard({
-    isDirty: isLinkDraftDirty,
-    onClose,
-    isBusy: isSaving,
-    title: 'Discard this link?',
-  });
+  const createBackRef = useRef<(() => void) | null>(null);
+  const createCloseRef = useRef<(() => void) | null>(null);
+  const stopCreating = () => setIsCreating(false);
+  const requestStopCreating = () => (createBackRef.current ?? stopCreating)();
+  const requestClose = () => (createCloseRef.current ?? onClose)();
   const isFull = shares.length >= MAX_CALENDAR_SHARES;
 
   if (!user) {
@@ -156,8 +146,10 @@ function ShareSubview({ onClose }: ShareSubviewProps) {
         <ShareCreateForm
           isDisabled={isSaving}
           onCreate={handleCreate}
-          onCancel={requestStopCreating}
-          onDirtyChange={setIsCreateDirty}
+          onCancel={stopCreating}
+          onClose={onClose}
+          backRef={createBackRef}
+          closeRef={createCloseRef}
         />
       </Subview>
     );

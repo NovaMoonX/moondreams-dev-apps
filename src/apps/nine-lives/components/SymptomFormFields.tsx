@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Badge, Button, Form, FormFactories, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { shallowEqual } from 'react-redux';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAuth } from '@/hooks/useAuth';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { createDateInputField, fromDateInputValue, toDateInputValue } from '@/utils';
@@ -133,7 +135,8 @@ interface SymptomFormFieldsProps {
   onSubmit: (symptom: Partial<Symptom> & Pick<Symptom, 'firstNoticedAt'>) => Promise<void> | void;
   onDelete?: (symptomId: string) => Promise<void> | void;
   onCancel?: () => void;
-  onDirtyChange?: (isDirty: boolean) => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const QUICK_TAG_OPTIONS: Array<{ value: SymptomQuickTag; label: string }> = [
@@ -164,7 +167,8 @@ function SymptomFormFields({
   onSubmit,
   onDelete,
   onCancel,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: SymptomFormFieldsProps) {
   const { user } = useAuth();
   const [openingValues] = useState(() =>
@@ -179,10 +183,7 @@ function SymptomFormFields({
     }),
   );
   const [isDirty, setIsDirty] = useState(false);
-
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, isBusy: isSubmitting, onClose, closeRef });
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
   const visits = useAppSelector(selectVisitsByHousehold(householdId), shallowEqual);
@@ -355,7 +356,6 @@ function SymptomFormFields({
         const values = data as SymptomFormValues;
         setIsValid(Boolean(values.firstNoticedAt && (!showCatField || values.catId)));
         setIsDirty(JSON.stringify(values) !== openingValues);
-
       }}
       onSubmit={(data) => {
         void handleSubmit(data as SymptomFormValues);

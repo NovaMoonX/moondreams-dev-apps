@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -46,8 +46,9 @@ interface HorizonChangeViewProps {
   onBeforeSave?: () => Promise<boolean>;
   onBack: () => void;
   onDone: () => void;
-  /** Hears whether the edit or its reason holds anything changed, so the sheet's own close asks first. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  onClose: () => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
   /** The fields hold something typed or picked; absent, any change to the event counts. */
   isFieldsDirty?: boolean;
   children?: ReactNode;
@@ -66,7 +67,8 @@ function HorizonChangeView({
   onBeforeSave,
   onBack,
   onDone,
-  onDirtyChange,
+  onClose,
+  closeRef,
   isFieldsDirty,
   children,
 }: HorizonChangeViewProps) {
@@ -98,10 +100,7 @@ function HorizonChangeView({
     onClose: onBack,
   });
 
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-    return () => onDirtyChange?.(false);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, isBusy: flow.isSaving, onClose, closeRef });
   const readSide = (payload: HorizonSealed) => {
     const { plan, figures } = getHorizonStatus(
       payload,

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import {
   Button,
@@ -46,7 +47,7 @@ interface OwnStoreFormProps {
   store: Store | null;
   onClose: () => void;
   requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 function OwnStoreForm({
@@ -54,7 +55,7 @@ function OwnStoreForm({
   store,
   onClose,
   requestClose,
-  onDirtyChange,
+  closeRef,
 }: OwnStoreFormProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
@@ -76,10 +77,7 @@ function OwnStoreForm({
       upload.file !== null ||
       upload.isPreparing ||
       (isRemoved && store?.imagePath != null));
-
-  useEffect(() => {
-    onDirtyChange(isDirty);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, onClose, closeRef });
 
   const handleDelete = async () => {
     if (!store) {
@@ -370,12 +368,8 @@ function CatalogPicker({ uid, onOwn, onClose }: CatalogPickerProps) {
 
 function StoreFormSheet({ uid, store, onClose }: StoreFormSheetProps) {
   const [isOwn, setIsOwn] = useState(false);
-  const [isOwnDirty, setIsOwnDirty] = useState(false);
-  const isOwnForm = !store?.catalogStoreId && (store !== null || isOwn);
-  const requestClose = useDiscardGuard({
-    isDirty: isOwnForm && isOwnDirty,
-    onClose,
-  });
+  const ownCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (ownCloseRef.current ?? onClose)();
 
   const getBody = () => {
     if (store?.catalogStoreId)
@@ -387,7 +381,7 @@ function StoreFormSheet({ uid, store, onClose }: StoreFormSheetProps) {
           store={store}
           onClose={onClose}
           requestClose={requestClose}
-          onDirtyChange={setIsOwnDirty}
+          closeRef={ownCloseRef}
         />
       );
     return (

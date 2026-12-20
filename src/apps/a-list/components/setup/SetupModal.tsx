@@ -93,7 +93,7 @@ function SetupModal({ uid, onComplete, onClose }: SetupModalProps) {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const requestLeave = useLeaveFlowGuard({
+  const askToLeave = useLeaveFlowGuard({
     hasActed:
       step > 0 ||
       JSON.stringify(costValues) !== JSON.stringify(openedCostValues) ||
@@ -105,6 +105,9 @@ function SetupModal({ uid, onComplete, onClose }: SetupModalProps) {
       'Nothing is saved until you finish, so your answers so far are dropped.',
     isLosingWork: true,
   });
+  const requestLeave = () => {
+    if (!isSubmitting) askToLeave();
+  };
   const { dialogId, onDialogClose } = useSheetHistory(true, requestLeave);
   useBackStep(step > 0, () => {
     if (!isSubmitting) setStep((current) => current - 1);

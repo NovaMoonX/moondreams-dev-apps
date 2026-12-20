@@ -6,7 +6,7 @@ import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 export type OpenedAccount = {
   accountId: string;
-  view: 'menu' | 'change' | 'balance';
+  view: 'menu' | 'change' | 'balance' | 'gap';
 };
 
 interface AccountSheetsProps {
@@ -41,7 +41,7 @@ function AccountSheets({
   return (
     <AccountSheet
       account={opened}
-      startView={open.view === 'balance' ? 'balance' : 'menu'}
+      startView={open.view}
       onClose={() => onChange(null)}
       onChange={() => onChange({ accountId: opened.id, view: 'change' })}
       onLeaveForDay={

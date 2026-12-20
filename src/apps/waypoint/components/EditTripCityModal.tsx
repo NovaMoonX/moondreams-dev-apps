@@ -29,16 +29,19 @@ function EditTripCityModal({
   onSubmit,
   onClose,
 }: EditTripCityModalProps) {
-  const [city, setCity] = useState<City | null>(toCity(trip.city ?? null));
+  const [openedCity] = useState(() => toCity(trip.city ?? null));
+  const [city, setCity] = useState<City | null>(openedCity);
   const [error, setError] = useState<string | null>(null);
   const hasChanged =
     (city?.name ?? null) !== (trip.city?.name ?? null) ||
     (city?.latitude ?? null) !== (trip.city?.latitude ?? null);
   const requestClose = useDiscardGuard({
-    isDirty: hasChanged,
+    isDirty:
+      (city?.name ?? null) !== (openedCity?.name ?? null) ||
+      (city?.latitude ?? null) !== (openedCity?.latitude ?? null),
     onClose,
     isBusy: isSubmitting,
-    title: 'Discard this change?',
+    title: 'Discard your changes?',
   });
   const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
 

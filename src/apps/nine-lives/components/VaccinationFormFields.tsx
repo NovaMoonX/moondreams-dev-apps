@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Form, FormFactories, Input, Label } from '@moondreamsdev/dreamer-ui/components';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import AppSelect from '@/components/AppSelect';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { shallowEqual } from 'react-redux';
@@ -129,7 +131,8 @@ interface VaccinationFormFieldsProps {
   onDelete?: (vaccinationId: string) => Promise<void> | void;
   /** When provided, renders a Cancel button (for inline/non-modal usage). */
   onCancel?: () => void;
-  onDirtyChange?: (isDirty: boolean) => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const { input, select, custom } = FormFactories;
@@ -142,7 +145,8 @@ function VaccinationFormFields({
   onSubmit,
   onDelete,
   onCancel,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: VaccinationFormFieldsProps) {
   const { confirm } = useActionModal();
   const [openingValues] = useState(() =>
@@ -160,10 +164,7 @@ function VaccinationFormFields({
     }),
   );
   const [isDirty, setIsDirty] = useState(false);
-
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-  }, [isDirty, onDirtyChange]);
+  useDiscardGuard({ isDirty, isBusy: isSubmitting, onClose, closeRef });
   const clinics = useAppSelector(selectClinicsByHousehold(householdId), shallowEqual);
   const doctors = useAppSelector(selectDoctorsByHousehold(householdId), shallowEqual);
   const visits = useAppSelector(selectVisitsByHousehold(householdId), shallowEqual);
@@ -297,7 +298,6 @@ function VaccinationFormFields({
         const values = data as VaccinationFormValues;
         setIsValid(Boolean(values.name.trim() && values.administeredAt && (!showCatField || values.catId)));
         setIsDirty(JSON.stringify(values) !== openingValues);
-
       }}
       onSubmit={(data) => {
         void handleSubmit(data as VaccinationFormValues);

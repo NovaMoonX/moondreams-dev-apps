@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -81,6 +81,60 @@ function ActionRow({ icon, label, subtitle, onClick }: ActionRowProps) {
   );
 }
 
+interface SeenStepProps {
+  isSaving: boolean;
+  onMarkSeen: (rating: number | null) => void;
+  onBack: () => void;
+  onClose: () => void;
+  backRef: RefObject<(() => void) | null>;
+  closeRef: RefObject<(() => void) | null>;
+}
+
+function SeenStep({
+  isSaving,
+  onMarkSeen,
+  onBack,
+  onClose,
+  backRef,
+  closeRef,
+}: SeenStepProps) {
+  const [rating, setRating] = useState<number | null>(null);
+  const isDirty = rating !== null;
+  useDiscardGuard({
+    isDirty,
+    onClose: onBack,
+    isBusy: isSaving,
+    title: 'Discard your changes?',
+    closeRef: backRef,
+  });
+  useDiscardGuard({
+    isDirty,
+    onClose,
+    isBusy: isSaving,
+    title: 'Discard your changes?',
+    closeRef,
+  });
+
+  return (
+    <>
+      <div className='space-y-1'>
+        <p className='text-sm font-medium'>How was it? Stars are optional.</p>
+        <StarRating value={rating} onChange={setRating} size='lg' />
+      </div>
+      <div className='flex justify-end'>
+        <Button
+          type='button'
+          loading={isSaving}
+          disabled={isSaving}
+          onClick={() => onMarkSeen(rating)}
+        >
+          Seen it
+        </Button>
+      </div>
+    </>
+  );
+}
+
 type DrawerView = 'details' | 'edit' | 'ticket' | 'seen' | 'buy';
 
 interface ViewingPanelProps {
@@ -90,8 +144,10 @@ interface ViewingPanelProps {
   /** Set when the panel sits inside a list's drawer, so the details view can step back to it. */
   onBack?: () => void;
   backLabel?: string;
-  /** An edit in progress would be lost if the drawer closed now. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  /** Closes the drawer the panel sits in. */
+  onCloseDrawer: () => void;
+  /** Filled with the drawer's guarded close while a step is open. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** A viewing's details and actions, for a drawer to hold; it swaps its own content in place instead of stacking overlays. */
@@ -100,7 +156,8 @@ export function ViewingPanel({
   onClose,
   onBack,
   backLabel = 'Back',
-  onDirtyChange,
+  onCloseDrawer,
+  closeRef,
 }: ViewingPanelProps) {
   const { user } = useAuth();
   const dispatch = useAppDispatch();
@@ -123,24 +180,7 @@ export function ViewingPanel({
   const [cameFrom, setCameFrom] = useState<DrawerView>('details');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [seenRating, setSeenRating] = useState<number | null>(null);
-  const [isFormDirty, setIsFormDirty] = useState(false);
-  const isStepDirty = (view === 'edit' || view === 'ticket') && isFormDirty;
-  const isViewDirty = isStepDirty || (view === 'seen' && seenRating !== null);
-  const requestBack = useDiscardGuard({
-    isDirty: isStepDirty,
-    onClose: () => {
-      setView(cameFrom);
-      setCameFrom('details');
-    },
-    isBusy: isSaving,
-    title: 'Discard your changes?',
-  });
-
-  useEffect(() => {
-    onDirtyChange?.(isViewDirty);
-    return () => onDirtyChange?.(false);
-  }, [isViewDirty, onDirtyChange]);
+  const stepBackRef = useRef<(() => void) | null>(null);
 
   if (!viewing || !user || !membership) {
     return null;
@@ -157,6 +197,7 @@ export function ViewingPanel({
     setView(cameFrom);
     setCameFrom('details');
   };
+  const requestBack = () => (stepBackRef.current ?? goBack)();
 
   const runSave = async (action: () => Promise<unknown>, fallback: string) => {
     setIsSaving(true);
@@ -303,14 +344,14 @@ export function ViewingPanel({
       'Unable to save this ticket.',
     );
 
-  const handleMarkSeen = () =>
+  const handleMarkSeen = (rating: number | null) =>
     runSave(
       () =>
         dispatch(
           markViewingSeen({
             uid: user.uid,
             id: viewing.id,
-            rating: seenRating,
+            rating,
           }),
         ).unwrap(),
       'Unable to mark this movie seen.',
@@ -450,8 +491,10 @@ export function ViewingPanel({
             startDate={membership.startDate}
             now={now}
             isSaving={isSaving}
-            onCancel={() => setView('details')}
-            onDirtyChange={setIsFormDirty}
+            onCancel={goBack}
+            onClose={onCloseDrawer}
+            cancelRef={stepBackRef}
+            closeRef={closeRef}
             onSave={(changes) => void handleSaveShowtime(changes)}
           />
         </div>
@@ -463,22 +506,14 @@ export function ViewingPanel({
         <div className='space-y-4'>
           {backLink}
           {header}
-          <div className='space-y-1'>
-            <p className='text-sm font-medium'>
-              How was it? Stars are optional.
-            </p>
-            <StarRating value={seenRating} onChange={setSeenRating} size='lg' />
-          </div>
-          <div className='flex justify-end'>
-            <Button
-              type='button'
-              loading={isSaving}
-              disabled={isSaving}
-              onClick={() => void handleMarkSeen()}
-            >
-              Seen it
-            </Button>
-          </div>
+          <SeenStep
+            isSaving={isSaving}
+            onMarkSeen={(rating) => void handleMarkSeen(rating)}
+            onBack={goBack}
+            onClose={onCloseDrawer}
+            backRef={stepBackRef}
+            closeRef={closeRef}
+          />
         </div>
       );
     }
@@ -512,7 +547,9 @@ export function ViewingPanel({
             theatre={viewing.theatre ?? null}
             isSaving={isSaving}
             onCancel={goBack}
-            onDirtyChange={setIsFormDirty}
+            onClose={onCloseDrawer}
+            cancelRef={stepBackRef}
+            closeRef={closeRef}
             onSave={(nextTicket) => void handleSaveTicket(nextTicket)}
             onClear={() => void handleClearTicket()}
           />
@@ -582,20 +619,18 @@ interface ViewingDrawerProps {
 }
 
 function ViewingDrawer({ viewingId, onClose }: ViewingDrawerProps) {
-  const [isPanelDirty, setIsPanelDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty: isPanelDirty,
-    onClose,
-    title: 'Discard your changes?',
-  });
-  const { dialogId, onDialogClose } = useSheetHistory(true, requestClose);
+  const panelCloseRef = useRef<(() => void) | null>(null);
+  const { dialogId, onDialogClose } = useSheetHistory(true, () =>
+    (panelCloseRef.current ?? onClose)(),
+  );
 
   return (
     <Drawer id={dialogId} isOpen onClose={onDialogClose} title='Movie'>
       <ViewingPanel
         viewingId={viewingId}
         onClose={onClose}
-        onDirtyChange={setIsPanelDirty}
+        onCloseDrawer={onClose}
+        closeRef={panelCloseRef}
       />
     </Drawer>
   );

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -6,6 +7,9 @@ import { Pencil } from 'lucide-react';
 
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { getErrorMessage } from '@/utils/errorUtils';
+
+/** Leaves the note, asking first when it holds typed text, and then runs the given step. */
+export type NoteLeave = (then: () => void) => void;
 
 interface NotesFieldProps {
   notes: string | null;
@@ -15,8 +19,8 @@ interface NotesFieldProps {
   placeholder: string;
   /** Lets a card tuck away what hangs over its corner while the editor is open. */
   onEditingChange?: (isEditing: boolean) => void;
-  /** The editor holds a note that differs from the saved one. */
-  onDirtyChange?: (isDirty: boolean) => void;
+  /** Filled with this note's way out while it is shown, so a host's buttons that leave ask first. */
+  leaveRef?: RefObject<NoteLeave | null>;
 }
 
 export function NotesField({
@@ -26,25 +30,39 @@ export function NotesField({
   variant,
   placeholder,
   onEditingChange,
-  onDirtyChange,
+  leaveRef,
 }: NotesFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const changeDraft = (next: string | null) => {
     setDraft(next);
     onEditingChange?.(next !== null);
-    onDirtyChange?.(next !== null && next.trim() !== (notes ?? ''));
   };
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isEditing = draft !== null;
-  const cancelEditing = useDiscardGuard({
+  const afterLeaveRef = useRef<() => void>(() => {});
+  const requestLeave = useDiscardGuard({
     isDirty: draft !== null && draft.trim() !== (notes ?? ''),
     onClose: () => {
       changeDraft(null);
       setError(null);
+      afterLeaveRef.current();
     },
     isBusy: isSaving,
     title: 'Discard this note?',
+  });
+  const leaveThen: NoteLeave = (then) => {
+    afterLeaveRef.current = then;
+    requestLeave();
+  };
+  const cancelEditing = () => leaveThen(() => {});
+
+  useLayoutEffect(() => {
+    if (!leaveRef) return;
+    leaveRef.current = leaveThen;
+    return () => {
+      leaveRef.current = null;
+    };
   });
   const isLarge = variant === 'link';
 

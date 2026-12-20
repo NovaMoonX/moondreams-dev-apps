@@ -268,7 +268,7 @@ function ChangeRow({
               icon={<Undo2 />}
               label={words.undoThis}
               onClick={() => {
-                setIsOpen(false);
+                closeSheet();
                 void takeBack();
               }}
             />
