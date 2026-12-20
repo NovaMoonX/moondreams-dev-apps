@@ -1372,7 +1372,18 @@ export function buildHelmTools(scope: HelmToolScope) {
   const appTools = (scope.appActions?.apps ?? []).flatMap((app) => {
     const appLabel = connectorLabel(app.connectorId);
     const where = `Helm > Connected apps > ${appLabel}`;
-    const lead = `${app.about} The person asks about it as ${app.askedAbout.join(', ')}.`;
+    const alias =
+      app.alsoCalled.length > 0
+        ? ` (the person may also call it ${app.alsoCalled.join(' or ')})`
+        : '';
+    const lead = `${alias === '' ? '' : `${appLabel}${alias}. `}${app.about} The person asks about it as ${app.askedAbout.join(', ')}.`;
+    const routeNote = ` When they talk about any of that, even without naming ${[appLabel, ...app.alsoCalled].join(', ')} or Helm (and also when they say "ask Helm"), use ${appLabel}'s tools first, before another connector or saying you can't reach it, and never also call ask_helm, search_synced or search_app_records for the same thing.`;
+    const searchNote =
+      " Search once with the person's words, as they said them; call a get only when the search returned several.";
+    const lineNote =
+      ' In any text field, separate points with real line breaks, never the characters backslash and n.';
+    const saveNote =
+      ' When the person asks to save or keep something of this kind from the chat, call this tool without waiting for them to say where.';
     const offNote = (option: AppEntry) =>
       option.isOn
         ? ''
@@ -1400,13 +1411,18 @@ export function buildHelmTools(scope: HelmToolScope) {
         : `Reads ${appLabel} through Helm, only what the person shares; nothing is changed. It always answers with a status: ok, switchedOff (a named switch is off), assistantCannotRead or notFound; say exactly what a status says.`;
       const optionLine = (option: AppEntry) =>
         `- ${option.id}: ${option.action.description}${offNote(option)} Fields: ${describeFields(option.action.shape)}.`;
+      const note = !isChange
+        ? `${routeNote}${searchNote}${lineNote}`
+        : options.some((entry) => !entry.changesExisting)
+          ? `${routeNote}${saveNote}${lineNote}`
+          : `${routeNote}${lineNote}`;
       const description = isGrouped
         ? [
-            `${lead}${blockedNote} Set action to one of these, with the fields it lists:`,
+            `${lead}${blockedNote}${note} Set action to one of these, with the fields it lists:`,
             ...options.map(optionLine),
             promise,
           ].join('\n')
-        : `${lead}${blockedNote} ${options[0].action.description}${offNote(options[0])} ${promise}`;
+        : `${lead}${blockedNote}${note} ${options[0].action.description}${offNote(options[0])} ${promise}`;
       const runOption = isChange ? runAppChange : runAppRead;
       return [
         {

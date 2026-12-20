@@ -403,13 +403,17 @@ export const PINCH_SHARES: SourceShares = {
         },
       ],
       tools: [
-        { id: 'read', title: 'Read Pinch' },
+        {
+          id: 'read',
+          title: 'Read Pinch: recipes, meal plan, shopping list, kitchen',
+        },
         { id: 'save', title: 'Add or edit a recipe' },
         {
           id: 'add',
-          title: 'Plan a meal, or add groceries, ideas, tips or nutrition',
+          title: 'Plan a meal, add groceries, recipe ideas or tips',
         },
       ],
+      alsoCalled: ['Pepper'],
       askedAbout: [
         'meals',
         'meal plan',

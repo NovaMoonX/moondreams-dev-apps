@@ -34,12 +34,17 @@ export const helmGuideFor = (
         ? ''
         : !canChangeApps
           ? ` Changing it needs "Change things in your apps" on for this assistant (Helm > Settings > Connected assistants).`
-          : off.length === new Set(changes.map(({ permission }) => permission?.id)).size
+          : off.length ===
+              new Set(changes.map(({ permission }) => permission?.id)).size
             ? ` Every kind of change is switched off (${where}).`
             : off.length > 0
               ? ` Switched off: ${off.join(', ')} (${where}).`
               : '';
-    return `${label}, through its ${app.appId}_ tools, when they talk about ${app.askedAbout.join(', ')}.${changeNote}`;
+    const alias =
+      app.alsoCalled.length > 0
+        ? ` (the person may also call it ${app.alsoCalled.join(' or ')})`
+        : '';
+    return `${label}${alias}, through its ${app.appId}_ tools, when they talk about ${app.askedAbout.join(', ')}.${changeNote}`;
   });
   const canChangeSome =
     canChangeApps &&
@@ -49,7 +54,7 @@ export const helmGuideFor = (
     `This connection is ${name}, the person's own assistant in their Helm app (the name is theirs, and they may change it).`,
     `Helm reaches the person's topics and procedures (list_topics, get_topic, search_procedures), tasks (search_tasks), calendar (get_calendar)${appLines.length > 0 ? ` and the apps they connected: ${appLines.join(' ')}` : '.'} Whenever the conversation touches their own life (their things, people, plans or routines), check Helm on your own, without waiting to be told. Use only what the tools return; if they find nothing, say so rather than guessing.`,
     appLines.length > 0
-      ? 'For anything in a connected app, call its tools directly, never ask_helm. Each call checks what the person shares and allows at that moment.'
+      ? `For anything in a connected app, call its tools first and directly, even when the person names neither the app nor Helm (or says "ask Helm"), before suggesting another connector or saying you can't reach it. One app tool that covers the ask is the whole answer: never also call ask_helm, search_synced or search_app_records for it. Search once with their words and call a get only when the search returned several. To save or keep something an app holds, call its tool without asking where. In any text, separate points with real line breaks, never the characters backslash and n. Each call checks what the person shares and allows at that moment.`
       : '',
     canChangeSome
       ? `Helm can also change what the person allowed in their apps, never delete. A change applies at once, and the person can undo it in the app and in Helm, so say what you are about to change and get their go-ahead first, then tell them what it did from its summary. Each call checks the switches live, so one the person turns on while you talk works at once. A change answers switchedOff when that kind of change is off, and assistantCannotChange when this assistant may not change apps; say exactly that and don't try another way.`
@@ -69,4 +74,3 @@ export const helmGuideFor = (
     .filter((line) => line !== '')
     .join(' ');
 };
-

@@ -62,6 +62,7 @@ const pinchApp = {
   appId: 'pinch',
   about: PINCH_MANIFEST.about,
   askedAbout: PINCH_MANIFEST.askedAbout,
+  alsoCalled: PINCH_MANIFEST.alsoCalled,
   tools: PINCH_MANIFEST.tools,
   get actions() {
     return PINCH_ACTIONS.map((action) => ({
@@ -472,13 +473,23 @@ assert.match(
   /list_topics, get_topic, search_procedures\), tasks \(search_tasks\), calendar \(get_calendar\)/,
 );
 assert.match(fullGuide, /Use only what the tools return/);
-assert.match(fullGuide, /call its tools directly, never ask_helm/);
+assert.match(fullGuide, /call its tools first and directly/);
 assert.match(fullGuide, /a result with status switchedOff names the switch that is off/);
 // Each connected app is named with its tool prefix and the words people use for it, never its tool list.
-assert.match(fullGuide, /Pinch, through its pinch_ tools, when they talk about meals, meal plan/);
+assert.match(fullGuide, /Pinch \(the person may also call it Pepper\), through its pinch_ tools, when they talk about meals, meal plan/);
 for (const name of OUTSIDE_TOOLS.filter((tool) => tool.startsWith('pinch_'))) {
   assert.ok(!fullGuide.includes(name), `the guide never lists ${name}`);
 }
+// The app's other names reach the guide from its manifest, and the guide's own code names no app.
+PINCH_MANIFEST.alsoCalled.forEach((other) => assert.ok(fullGuide.includes(other), `the guide names ${other}`));
+assert.ok(PINCH_MANIFEST.alsoCalled.length > 0, 'Pinch is also called by its assistant');
+assert.ok(
+  !/recipe|pinch|pepper/i.test(readFileSync(new URL('../../functions/src/apps/helm/mcp/guide.ts', import.meta.url), 'utf8')),
+  'the guide is written for every app',
+);
+assert.match(fullGuide, /even when the person names neither the app nor Helm/);
+assert.match(fullGuide, /never also call ask_helm, search_synced or search_app_records/);
+assert.match(fullGuide, /real line breaks, never the characters backslash and n/);
 assert.ok(
   fullGuide.length <= GUIDE_CHAR_CAP,
   `the guide is ${fullGuide.length} characters; keep it under ${GUIDE_CHAR_CAP} by moving detail into the tools`,
@@ -1047,7 +1058,7 @@ PINCH_READS.forEach((action) =>
 );
 assert.match(
   readTool().description,
-  /^Pinch is the person's kitchen planner.*asks about it as meals, meal plan/,
+  /^Pinch \(the person may also call it Pepper\)\. Pinch is the person's kitchen planner.*asks about it as meals, meal plan/,
   'an app tool leads with what the app is and the words people use for it',
 );
 assert.equal(
@@ -1694,6 +1705,14 @@ console.log(`Outside tools with Pinch connected and every switch on: ${OUTSIDE_T
     assert.equal(tool.annotations?.openWorldHint, false, `${tool.name} stays in the person's own records`);
     assert.ok((tool.description ?? '').length >= MIN_OPTION_DESCRIPTION, `${tool.name} says enough to choose by`);
   });
+  listed
+    .filter((tool) => tool.name.startsWith('pinch_'))
+    .forEach((tool) => {
+      const head = `Pinch (the person may also call it ${PINCH_MANIFEST.alsoCalled.join(' or ')}). `;
+      assert.ok((tool.description ?? '').startsWith(head), `${tool.name} opens with the app and its other names`);
+      assert.ok(tool.title?.includes('Pinch'), `${tool.name}'s title names the app`);
+      assert.match(tool.description ?? '', /never also call ask_helm, search_synced or search_app_records/);
+    });
   const hintsOf = (name: string) => listed.find((tool) => tool.name === name)!.annotations!;
   assert.equal(hintsOf('pinch_read').readOnlyHint, true);
   assert.equal(hintsOf('pinch_save').destructiveHint, true, 'an edit can replace what is there');
