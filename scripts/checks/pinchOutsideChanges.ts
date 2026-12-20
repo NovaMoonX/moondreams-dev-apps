@@ -18,6 +18,7 @@ import {
   type OutsideChange,
 } from '../../functions/src/apps/pinch/share/changes.ts';
 import { searchRecipes } from '../../functions/src/apps/pinch/share/adapter.ts';
+import { readRecipeNotes } from '../../functions/src/apps/pinch/share/recipeHistory.ts';
 import { withRealLineBreaks } from '../../functions/src/apps/pinch/share/assistantText.ts';
 import {
   findRecipePhoto,
@@ -1911,6 +1912,9 @@ const line = (name: string, extra: Fields = {}) => ({
     'refused',
     "another recipe's change is not on this recipe's history",
   );
+  const unversioned = await ask(['recipes'], { changeId: firstNoteId });
+  assert.equal(unversioned.status, 'refused');
+  assert.match(message(unversioned), /basedOn/);
   const stale = await ask(['recipes'], {
     changeId: firstNoteId,
     basedOn: NOW + 1000,
@@ -1953,7 +1957,11 @@ const line = (name: string, extra: Fields = {}) => ({
     'the change taken back stays in the history',
   );
 
-  const again = await ask(['recipes'], { changeId: firstNoteId }, 4000);
+  const again = await ask(
+    ['recipes'],
+    { changeId: firstNoteId, basedOn: NOW + 3000 },
+    4000,
+  );
   assert.equal(again.status, 'refused');
   assert.match(message(again), /already reads the way it did/);
 
@@ -1970,7 +1978,14 @@ const line = (name: string, extra: Fields = {}) => ({
   assert.ok(!store.docs.has(`${K}/notes/${record.noteId}`));
 
   const withHistory = dataOf(
-    await ask(['recipes', 'recipeNotes'], { changeId: firstNoteId }, 6000),
+    await ask(
+      ['recipes', 'recipeNotes'],
+      {
+        changeId: firstNoteId,
+        basedOn: Number(store.docs.get(`${K}/recipes/r1`)?.updatedAt),
+      },
+      6000,
+    ),
   );
   assert.match(
     withHistory.reply.lines.join('\n'),
@@ -2108,6 +2123,37 @@ const line = (name: string, extra: Fields = {}) => ({
     store.docs.get(`${K}/recipes/${insecure.recipeId}`)?.coverUrl,
     null,
   );
+  for (const [index, imageUrl] of [
+    'https://user:pw@example.com/a.jpg',
+    'https://127.0.0.1/a.jpg',
+    'https://[::1]/a.jpg',
+    'https://localhost/a.jpg',
+    'https://printer.local/a.jpg',
+    'https://db.internal/a.jpg',
+    'https://example.com:8443/a.jpg',
+  ].entries()) {
+    const unsafe = dataOf(
+      await addRecipe(
+        store.firestore,
+        ctx(NOW + 10 + index),
+        { title: 'Pie', imageUrl },
+        async () => 'https://img/found.jpg',
+      ),
+    );
+    assert.equal(
+      store.docs.get(`${K}/recipes/${unsafe.recipeId}`)?.coverUrl,
+      'https://img/found.jpg',
+      imageUrl,
+    );
+  }
+  assert.ok(
+    withPhoto.reply.lines.some((line) => /image search/.test(line)),
+    'a photo found by search is said so',
+  );
+  assert.ok(
+    !given.reply.lines.some((line) => /image search/.test(line)),
+    'a photo the assistant sent is not',
+  );
   const undone = await undoPinchOutsideChange(
     store.firestore,
     UID,
@@ -2119,6 +2165,70 @@ const line = (name: string, extra: Fields = {}) => ({
   assert.equal(
     store.docs.get(`${K}/recipes/${withPhoto.recipeId}`)?.isArchived,
     true,
+  );
+}
+
+// A recipe's history says what an edit changed in general words when the category covering that content is off.
+{
+  const store = createStore({
+    [`${K}/notes/e1`]: {
+      id: 'e1',
+      recipeId: 'r1',
+      kind: 'TWEAK',
+      createdAt: NOW,
+      by: null,
+      text: null,
+      previous: {},
+      changes: [
+        'Step 2 now reads: “Fold in the secret saffron.”',
+        'Added Saffron, 1 tsp',
+        'Serves 4 → 6',
+        'Some new line about “a hidden quote”',
+      ],
+    },
+    [`${K}/notes/t1`]: {
+      id: 't1',
+      recipeId: 'r1',
+      kind: 'TIP',
+      createdAt: NOW,
+      text: 'Go slow.',
+      stepIndex: 0,
+      stepText: 'Secret step words',
+    },
+  });
+  const read = async (open: string[]) =>
+    JSON.stringify(
+      await readRecipeNotes(
+        store.firestore,
+        UID,
+        'r1',
+        ['Secret step words'],
+        new Set(open),
+      ),
+    );
+  const all = await read(['recipeNotes', 'fullRecipes', 'recipeIngredients']);
+  assert.ok(
+    all.includes('secret saffron') && all.includes('Secret step words'),
+  );
+  const off = await read(['recipeNotes']);
+  assert.ok(!off.includes('saffron') && !off.includes('Saffron'), off);
+  assert.ok(!off.includes('Secret step words'), off);
+  assert.ok(
+    off.includes('Changed the steps') &&
+      off.includes('Changed the ingredients'),
+  );
+  assert.ok(off.includes('Serves 4 → 6'));
+  const onlyIngredients = await read(['recipeNotes', 'recipeIngredients']);
+  assert.ok(
+    !onlyIngredients.includes('hidden quote') &&
+      onlyIngredients.includes('Changed the recipe'),
+    'a quoted line of an unknown shape needs both recipe switches',
+  );
+  assert.ok(all.includes('hidden quote'));
+  const onlySteps = await read(['recipeNotes', 'fullRecipes']);
+  assert.ok(
+    onlySteps.includes('secret saffron') &&
+      !onlySteps.includes('Added Saffron'),
   );
 }
 
@@ -2152,12 +2262,18 @@ const line = (name: string, extra: Fields = {}) => ({
     'JIMMY JOHN’S',
     'pepe jimmy',
     '"the pepe" 4',
+    'john',
+    'home jim',
   ]) {
     const found = await search(query);
     assert.ok(
       found.results.some((entry) => entry.name === title),
       query,
     );
+  }
+  for (const query of ['ohn', 'epe', 'jimmy ohn']) {
+    const missed = await search(query);
+    assert.ok(!missed.results.some((entry) => entry.name === title), query);
   }
   assert.equal(
     (await search('creme pepe')).results[0].name,

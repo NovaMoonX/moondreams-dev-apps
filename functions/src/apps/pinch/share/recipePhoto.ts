@@ -1,3 +1,5 @@
+import { logger } from 'firebase-functions';
+
 import type { ImageResult } from '../../../imageSearch/types.js';
 
 const TOP_RESULTS = 5;
@@ -23,7 +25,10 @@ export const findRecipePhoto = async (
 ) => {
   try {
     return pickRecipePhoto(await search(title), random);
-  } catch {
+  } catch (error) {
+    logger.warn('Recipe photo search failed', {
+      reason: error instanceof Error ? error.name : 'unknown',
+    });
     return null;
   }
 };

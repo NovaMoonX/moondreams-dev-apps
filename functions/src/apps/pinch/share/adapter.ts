@@ -775,11 +775,15 @@ const toQueryWords = (value: unknown) => {
   return words.length === 0 ? null : words;
 };
 
-/** True when every word typed is somewhere in the names, in any order. */
+/** True when every word typed starts some word in the names, in any order. */
 const matchesText = (words: string[] | null, ...names: (string | null)[]) => {
   if (words === null) return true;
-  const haystack = foldText(names.filter((name) => name !== null).join(' '));
-  return words.every((word) => haystack.includes(word));
+  const nameWords = foldText(names.filter((name) => name !== null).join(' '))
+    .split(' ')
+    .filter(Boolean);
+  return words.every((word) =>
+    nameWords.some((nameWord) => nameWord.startsWith(word)),
+  );
 };
 
 /** As many items as fit in the room, the rest named as a count; the tail is counted from what is shown. */
@@ -1512,7 +1516,13 @@ const readRecipeData = async (
         : steps,
     }),
     ...(ctx.allowedCategories.has('recipeNotes') &&
-      (await readRecipeNotes(firestore, ctx.uid, doc.id, steps))),
+      (await readRecipeNotes(
+        firestore,
+        ctx.uid,
+        doc.id,
+        steps,
+        ctx.allowedCategories,
+      ))),
   };
 };
 
@@ -1704,12 +1714,12 @@ export function createPinchAdapter(
         (ctx, input) => getMealPlan(deps.firestore(), ctx, input),
       ),
       search_recipes: toAppAction(
-        'Finds the person\'s recipes, saved meals and recipe ideas by name or kind of dish, up to 15, exact names first, archived ones left out. Search once with the person\'s own words: case, accents, apostrophes and word order don\'t matter ("jimmy johns" finds "Jimmy John’s #4"), so never retry with other spellings and never also call ask_helm, search_synced or search_app_records for a recipe. When exactly one recipe matches (or one is named exactly like the search), it comes back already opened in `opened`, the same as get_recipe, so no second call is needed. Otherwise each result has an id: pass a recipe\'s id to get_recipe. A recipe also has its link, the web address that opens it in Pinch, to give the person when they ask for it.',
+        'Finds the person\'s recipes, saved meals and recipe ideas by name or kind of dish, up to 15, exact names first, archived ones left out. Search once with the person\'s own words: case, accents, apostrophes and word order don\'t matter ("jimmy johns" finds "Jimmy John’s #4"), so never retry with other spellings. When exactly one recipe matches (or one is named exactly like the search), it comes back already opened in `opened`, the same as get_recipe, so no second call is needed. Otherwise each result has an id: pass a recipe\'s id to get_recipe. A recipe also has its link, the web address that opens it in Pinch, to give the person when they ask for it.',
         SEARCH_RECIPES_SHAPE,
         (ctx, input) => searchRecipes(deps.firestore(), ctx, input),
       ),
       get_recipe: toAppAction(
-        "Opens one recipe, only when search_recipes did not already return it in `opened`: its link (the web address that opens it in Pinch, to give the person), its version (pass it as basedOn to pinch_save (action update_recipe)), servings, times, kinds of dish, ingredients under their headings, the description and steps when the person shares full recipes, and, when they share notes, tips and changes, their notes, tips, planned changes and the recipe's change history (newest first, each change with an id and whether canTakeBack: pass it to pinch_save (action take_back_change)). heldBack names what a switched-off category kept out. recipeId comes from search_recipes or get_meal_plan.",
+        "Opens one recipe, only when search_recipes did not already return it in `opened`: its link (the web address that opens it in Pinch, to give the person), its version (pass it as basedOn to pinch_save (action update_recipe)), servings, times, kinds of dish, ingredients under their headings, the description and steps when the person shares full recipes, and, when they share notes, tips and changes, their notes, tips, planned changes and the recipe's history of edits, each list newest first with when it was written or made (each edit has an id and whether canTakeBack: pass it to pinch_save (action take_back_change)). heldBack names what a switched-off category kept out; when Notes, tips and changes is off it says so, and the person turns it on in Helm > Connected apps > Pinch. recipeId comes from search_recipes or get_meal_plan.",
         GET_RECIPE_SHAPE,
         (ctx, input) => getRecipe(deps.firestore(), ctx, input),
       ),
@@ -1729,12 +1739,12 @@ export function createPinchAdapter(
         (ctx, input) => findKitchenIngredients(deps.firestore(), ctx, input),
       ),
       update_recipe: toAppAction(
-        `Edits one of the person's recipes: send only what should change (title, servings, prepMinutes, cookMinutes, description, ingredients, steps, addLinks). addLinks puts links on the recipe, such as a how-to video or the article it came from; it only adds, never removes or changes a link, and needs no read first. ingredients and steps replace the whole list, so read the recipe with pinch_read (action get_recipe) first, send every line you want kept and pass its version as basedOn (required with ingredients or steps; if the recipe changed in Pinch since you read it, nothing is written and you are told to read it again). recipeId comes from pinch_read (action search_recipes) or pinch_read (action get_meal_plan). It applies at once; it shows in the recipe's Changes in Pinch with an Undo, and in Helm. It answers with the recipe's link, the web address that opens it in Pinch: give it to the person. Confirm with the person what you will change before you call it. Writing steps and times: ${WRITING_RULES}`,
+        `Edits one of the person's recipes: send only what should change (title, servings, prepMinutes, cookMinutes, description, ingredients, steps, addLinks). addLinks puts links on the recipe, such as a how-to video or the article it came from; it only adds, never removes or changes a link, and needs no read first. ingredients and steps replace the whole list, so read the recipe with pinch_read (action get_recipe) first, send every line you want kept and pass its version as basedOn (required with ingredients or steps; if the recipe changed in Pinch since you read it, nothing is written and you are told to read it again). recipeId comes from pinch_read (action search_recipes) or pinch_read (action get_meal_plan). It applies at once; it shows in the recipe's Changes in Pinch with an Undo, and in Helm. It answers with the recipe's link, the web address that opens it in Pinch: give it to the person. Confirm with the person what you will change before you call it. Write steps and times by the rules under add_recipe.`,
         UPDATE_RECIPE_SHAPE,
         (ctx, input) => updateRecipe(deps.firestore(), ctx, input),
       ),
       take_back_change: toAppAction(
-        "Takes one of the person's recipes back to how it was before one of its changes in Pinch's Changes: recipeId plus changeId, a change from pinch_read (action get_recipe) whose canTakeBack is true (any change in the history, the person's own included). The whole recipe goes back to before that change, so an edit made after it goes back too (the reply says so). Nothing is erased: Pinch records the going back as a new change, which the person can undo in Pinch's Changes or Helm. It refuses, writing nothing and saying why, when the change was already taken back or removed or the recipe was edited since you read it (pass basedOn, the version get_recipe returned). Always tell the person which change you will take back and what it did, and wait for their yes before you call it, then report what you did from the reply.",
+        "Takes a recipe back to before one of its changes: recipeId, changeId (a change from pinch_read (action get_recipe) with canTakeBack true, any edit including the person's own; get_recipe lists them only while Notes, tips and changes is on) and basedOn (required: the version get_recipe returned). Ask first: say which change and what it did, and wait for their yes. Later edits go back too (the reply says so). Nothing is erased: the going back is a new change the person can undo in Pinch or Helm. It refuses, writing nothing, when the change was already taken back or the recipe changed since you read it. Report what you did from the reply.",
         TAKE_BACK_CHANGE_SHAPE,
         (ctx, input) => takeBackChange(deps.firestore(), ctx, input),
       ),
@@ -1744,7 +1754,7 @@ export function createPinchAdapter(
         (ctx, input) => addTips(deps.firestore(), ctx, input),
       ),
       add_recipe: toAppAction(
-        `Saves a new recipe in the person's Recipes: a title, and optionally servings, prepMinutes, cookMinutes, description, ingredients and steps, plus its categories (always send at least one) and any of the person's collections it fits (8 or more servings suits a Bulk-style collection). It applies at once and returns the new recipeId and its link, the web address that opens it in Pinch: give the link to the person. Send imageUrl when you have the recipe's photo from the page you read; without one Pinch looks for a photo by the title. Pinch and Helm show it with an Undo (which archives it). To give it tips, call pinch_add (action add_tips) with that recipeId. Confirm with the person what you will add before you call it. Writing steps and times: ${WRITING_RULES}`,
+        `Saves a new recipe in the person's Recipes: a title, and optionally servings, prepMinutes, cookMinutes, description, ingredients and steps, plus its categories (always send at least one) and any of the person's collections it fits (8 or more servings suits a Bulk-style collection). It applies at once and returns the new recipeId and its link, the web address that opens it in Pinch: give the link to the person. Send imageUrl when you have the recipe's photo from the page you read; without one Pinch looks for a photo by the title. Pinch and Helm show it with an Undo (which archives it). To give it tips, call pinch_add (action add_tips) with that recipeId. When the person asked you to save it, that is their go-ahead; otherwise confirm first. Writing steps and times: ${WRITING_RULES}`,
         ADD_RECIPE_SHAPE,
         (ctx, input) =>
           addRecipe(deps.firestore(), ctx, input, (title) =>

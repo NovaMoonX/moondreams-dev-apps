@@ -282,14 +282,16 @@ export const PINCH_SHARES: SourceShares = {
           kind: 'artifact',
           label: 'Notes, tips and changes',
           meaning:
-            'What the person wrote on their recipes: notes, tips (each with the step it is about) and changes they plan, plus the history of every edit to a recipe, with when it was made, who made it and a line on what it changed.',
-          detail: "Each recipe's notes, tips, planned changes and edit history",
+            'What the person wrote on their recipes, including notes written after a cook: notes, tips (each with the step it is about), the changes they plan and the history of edits (when, who, and a line on what changed). Lists are newest first.',
+          detail:
+            "Each recipe's notes, tips, planned changes and history of edits",
           mode: 'live',
           isOnAtConnect: false,
           addedInVersion: 5,
           reads: [
             {
-              label: 'Your notes and tips on each recipe',
+              label:
+                'Your notes and tips on each recipe, and the day each was written',
               sinceVersion: 1,
               addedOn: '2026-12-20',
             },
@@ -314,11 +316,11 @@ export const PINCH_SHARES: SourceShares = {
         },
       ],
       never: [
-        'Recipe links',
+        'the pages your recipe links open',
         "a recipe's earlier versions in full",
         'prices and costs',
         'nutrition',
-        'how a cook turned out',
+        'ratings and photos of a cook',
       ],
       actions: [
         {
@@ -448,7 +450,7 @@ export const PINCH_SHARES: SourceShares = {
           kind: 'change',
           categories: [],
           permission: 'editRecipes',
-          label: 'Take a recipe back to before one of its changes',
+          label: 'Undo: take a recipe back to before one of its changes',
           tool: 'save',
           changesExisting: true,
         },
@@ -458,7 +460,7 @@ export const PINCH_SHARES: SourceShares = {
           id: 'read',
           title: 'Read Pinch: recipes, meal plan, shopping list, kitchen',
         },
-        { id: 'save', title: 'Add or edit a recipe' },
+        { id: 'save', title: 'Add, edit or undo a change to a recipe' },
         {
           id: 'add',
           title: 'Plan a meal, add groceries, recipe ideas or tips',
@@ -479,13 +481,16 @@ export const PINCH_SHARES: SourceShares = {
         'food to use up',
         'recipe ideas',
         'nutrition',
+        'undo a change to a recipe',
+        'what was changed in a recipe',
+        'recipe notes, tips and changes',
       ],
       changes: [
         {
           id: 'editRecipes',
           label: 'Edit recipes',
           meaning:
-            "Change a recipe's name, servings, times, description, ingredients or steps, adding an ingredient it needs that you don't have, and add links such as a how-to video and tips. It can also take a recipe back to before one of its changes, which also undoes any edit made after that change (the going back is itself a change you can undo). It never deletes a tip.",
+            "Change a recipe's name, servings, times, description, ingredients or steps, adding an ingredient it needs that you don't have, and add links such as a how-to video and tips. It never deletes a tip. It can also take a recipe back to before one of its changes. That undoes any later edit too, and the going back is itself a change you can undo.",
         },
         {
           id: 'addRecipes',

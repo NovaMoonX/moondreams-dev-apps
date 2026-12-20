@@ -26,12 +26,58 @@ const readNotes = async (firestore: Firestore, uid: string, id: string) => {
     .filter((note) => typeof note.createdAt === 'number');
 };
 
-const toStep = (note: RecipeNote, steps: string[]) => {
+const toStep = (note: RecipeNote, steps: string[], canQuoteSteps: boolean) => {
   const at = resolveNoteStep(note, steps);
   return {
     step: at === null ? null : at + 1,
-    ...(note.stepText != null && { stepWords: note.stepText }),
+    ...(canQuoteSteps && note.stepText != null && { stepWords: note.stepText }),
   };
+};
+
+type ChangeContent =
+  'steps' | 'description' | 'ingredients' | 'quoted' | 'other';
+
+const kindOfChange = (line: string): ChangeContent => {
+  if (/^(Step \d+ now reads|Added step|Removed step)/.test(line))
+    return 'steps';
+  if (/^(Renamed|Removed|Took|Moved) .*\b(section|step)s?\b/.test(line)) {
+    return 'steps';
+  }
+  if (/^Description:/.test(line)) return 'description';
+  if (
+    /^(Renamed to |Serves |Categories: |Source |Went back |Added to |Taken out of |(Prep|Cook|Total)\b|Calories|Protein|Carbs|Fat\b)/.test(
+      line,
+    )
+  ) {
+    return 'other';
+  }
+  return line.includes('“') ? 'quoted' : 'ingredients';
+};
+
+const GENERIC_LINE: Record<Exclude<ChangeContent, 'other'>, string> = {
+  steps: 'Changed the steps',
+  description: 'Changed the description',
+  ingredients: 'Changed the ingredients',
+  quoted: 'Changed the recipe',
+};
+
+/** An edit's lines with what a switched-off category covers (step words, the description, ingredient lines) said only as the kind of change. */
+const toSummaryLines = (lines: string[], granted: ReadonlySet<string>) => {
+  const isShown = (kind: ChangeContent) =>
+    kind === 'other' ||
+    (kind === 'quoted'
+      ? granted.has('recipeIngredients') && granted.has('fullRecipes')
+      : kind === 'ingredients'
+        ? granted.has('recipeIngredients')
+        : granted.has('fullRecipes'));
+  const kept = lines.filter((line) => isShown(kindOfChange(line)));
+  const hidden = (
+    ['steps', 'description', 'ingredients', 'quoted'] as const
+  ).filter(
+    (kind) =>
+      !isShown(kind) && lines.some((line) => kindOfChange(line) === kind),
+  );
+  return [...kept, ...hidden.map((kind) => GENERIC_LINE[kind])];
 };
 
 const toWho = (note: RecipeNote) => getMadeByName(note.by) ?? 'you';
@@ -44,14 +90,16 @@ export const canTakeBack = (note: RecipeNote) =>
   note.kind === 'TWEAK' && note.previous != null;
 
 /**
- * What a recipe's journal says, for the assistant: the person's notes, tips, planned changes and the history of edits, each newest first and capped. Edits carry one line of what changed and never the recipe as it was before them. The caller has already checked the notes category is on.
+ * What a recipe's journal says, for the assistant: the person's notes, tips, planned changes and the history of edits, each newest first and capped. Edits carry one line of what changed and never the recipe as it was before them. The caller has already checked the notes category is on; `granted` is every category the person shares, and an edit's lines that quote steps, the description or ingredients are said generically when theirs is off.
  */
 export const readRecipeNotes = async (
   firestore: Firestore,
   uid: string,
   recipeId: string,
   steps: string[],
+  granted: ReadonlySet<string>,
 ) => {
+  const canQuoteSteps = granted.has('fullRecipes');
   const all = await readNotes(firestore, uid, recipeId);
   const ofKind = (kind: RecipeNote['kind']) =>
     all.filter((note) => note.kind === kind).sort(newestFirst);
@@ -73,26 +121,31 @@ export const readRecipeNotes = async (
       when: toWhen(note.createdAt),
       by: toWho(note),
       text: readWords(note.text),
-      ...toStep(note, steps),
+      ...toStep(note, steps, canQuoteSteps),
     })),
     tips: tips.slice(0, SHOWN_PER_LIST).map((note) => ({
       when: toWhen(note.createdAt),
       by: toWho(note),
       text: readWords(note.text),
-      ...toStep(note, steps),
+      ...toStep(note, steps, canQuoteSteps),
     })),
     plannedChanges: planned.slice(0, SHOWN_PER_LIST).map((note) => ({
       when: toWhen(note.createdAt),
       text: readWords(note.text),
       reason: readWords(note.reason),
-      ...toStep(note, steps),
+      ...toStep(note, steps, canQuoteSteps),
     })),
     changes: edits.slice(0, SHOWN_PER_LIST).map((note) => ({
       id: note.id,
       when: toWhen(note.createdAt),
       by: toWho(note),
       summary: clipAt(
-        (Array.isArray(note.changes) ? note.changes : []).join('; '),
+        toSummaryLines(
+          (Array.isArray(note.changes) ? note.changes : []).filter(
+            (line): line is string => typeof line === 'string',
+          ),
+          granted,
+        ).join('; '),
         SUMMARY_LIMIT,
       ),
       reason: readWords(note.text),

@@ -218,6 +218,8 @@ const isValidAmount = (amount: number) =>
 const clipText = (text: string, max: number) =>
   withRealLineBreaks(text).trim().slice(0, max);
 
+const clipLine = (text: string, max: number) => text.trim().slice(0, max);
+
 const toBy = (actor: ChangeActor): OutsideChange['by'] => ({
   kind: actor.kind === 'nomos' ? 'nomos' : 'assistant',
   name: actor.name.trim() === '' ? null : actor.name.trim(),
@@ -501,7 +503,7 @@ const joinNote = (noteWords: string[], note: string | null | undefined) => {
   const have = (note ?? '').toLowerCase();
   const added = noteWords.filter((word) => !have.includes(word));
   return (
-    clipText(
+    clipLine(
       [added.join(' '), (note ?? '').trim()].filter(Boolean).join(', '),
       MAX_NOTE_LENGTH,
     ) || null
@@ -565,7 +567,7 @@ const buildLines = (
         unit: amount === null ? 'EACH' : (readUnit(entry.unit) ?? 'EACH'),
         amountText:
           amount === null
-            ? clipText(entry.amountText ?? '', MAX_AMOUNT_TEXT_LENGTH).trim() ||
+            ? clipLine(entry.amountText ?? '', MAX_AMOUNT_TEXT_LENGTH).trim() ||
               null
             : null,
         note: joinNote(noteWords, entry.note),
@@ -763,7 +765,7 @@ export const planAddedLinks = (
   if (bad !== undefined) {
     return {
       kind: 'refused',
-      message: `"${clipText(bad.url, 80)}" isn't a web address, so no link was added. Send each link on its own, starting with http:// or https://.`,
+      message: `"${clipLine(bad.url, 80)}" isn't a web address, so no link was added. Send each link on its own, starting with http:// or https://.`,
     };
   }
   const comparable = (url: string) =>
@@ -785,7 +787,7 @@ export const planAddedLinks = (
         asked === 'HOW_TO' &&
         state.links.some((link) => link.kind === 'HOW_TO');
       const label =
-        clipText(
+        clipLine(
           (entry.label ?? '').replace(/\s+/g, ' '),
           MAX_LINK_LABEL_LENGTH,
         ).trim() || null;
@@ -1182,7 +1184,7 @@ export const updateRecipe = async (
       ]),
     };
     const title = patchOf(input, 'title')
-      ? clipText(String(input.title), MAX_RECIPE_TITLE_LENGTH)
+      ? clipLine(String(input.title), MAX_RECIPE_TITLE_LENGTH)
       : null;
     if (title === '') return refused('The title can not be empty.');
     const after = {
@@ -1306,9 +1308,8 @@ export const TAKE_BACK_CHANGE_SHAPE = {
     ),
   basedOn: z
     .number()
-    .optional()
     .describe(
-      'The version pinch_read (action get_recipe) returned. If the recipe was changed in Pinch since you read it, nothing is written and you are told to read it again.',
+      'Required: the version pinch_read (action get_recipe) returned. If the recipe was changed in Pinch since you read it, nothing is written and you are told to read it again.',
     ),
 };
 
@@ -1373,7 +1374,12 @@ export const takeBackChange = async (
     }
     const updatedAt = readNumber(found.recipe.updatedAt) ?? 0;
     const basedOn = readNumber(input.basedOn);
-    if (basedOn !== null && basedOn !== updatedAt) {
+    if (basedOn === null) {
+      return refused(
+        'Taking a change back needs basedOn: the version pinch_read (action get_recipe) returned for this recipe. Read it first, then try again.',
+      );
+    }
+    if (basedOn !== updatedAt) {
       return refused(
         'This recipe was changed in Pinch since you read it, so nothing was written. Read it again with pinch_read (action get_recipe) and take the change back from what it says now.',
       );
@@ -1598,10 +1604,29 @@ export const addTips = async (
   });
 };
 
+const isPublicHost = (host: string) =>
+  host.includes('.') &&
+  !host.startsWith('[') &&
+  !/^\d+(\.\d+)*$/.test(host) &&
+  !/\.(local|localhost|internal)$/.test(host) &&
+  host !== 'localhost';
+
 const readCoverUrl = (value: unknown) => {
   const typed = typeof value === 'string' ? value.trim() : '';
   const url = /^https:\/\//i.test(typed) ? toWebLink(typed) : null;
-  return url !== null && url.length <= MAX_LINK_URL_LENGTH ? url : null;
+  if (url === null || url.length > MAX_LINK_URL_LENGTH) return null;
+  try {
+    const parsed = new URL(url);
+    const isPlain =
+      parsed.protocol === 'https:' &&
+      parsed.username === '' &&
+      parsed.password === '' &&
+      (parsed.port === '' || parsed.port === '443') &&
+      isPublicHost(parsed.hostname.toLowerCase());
+    return isPlain ? url : null;
+  } catch {
+    return null;
+  }
 };
 
 export const addRecipe = async (
@@ -1610,7 +1635,7 @@ export const addRecipe = async (
   input: Record<string, unknown>,
   findPhoto: (title: string) => Promise<string | null> = async () => null,
 ): Promise<AppActionResult> => {
-  const title = clipText(String(input.title ?? ''), MAX_RECIPE_TITLE_LENGTH);
+  const title = clipLine(String(input.title ?? ''), MAX_RECIPE_TITLE_LENGTH);
   if (title === '') return refused('The recipe needs a title.');
   const book = await readIngredientBook(firestore, ctx.uid);
   const lines = buildLines((input.ingredients ?? []) as LineInput[], book, []);
@@ -1625,8 +1650,9 @@ export const addRecipe = async (
     input.collections,
   );
   const givenPhoto = readCoverUrl(input.imageUrl);
-  const coverUrl = givenPhoto ?? (await findPhoto(title));
-  const assistantName = clipText(ctx.actor.name, MAX_SOURCE_LABEL_LENGTH);
+  const foundPhoto = givenPhoto === null ? await findPhoto(title) : null;
+  const coverUrl = givenPhoto ?? foundPhoto;
+  const assistantName = clipLine(ctx.actor.name, MAX_SOURCE_LABEL_LENGTH);
   // A fallback name stands for no one the person would recognise as a source.
   const sourceLabel =
     ctx.actor.kind === 'outside' &&
@@ -1673,6 +1699,8 @@ export const addRecipe = async (
       : null,
     sourceLabel === '' ? null : `Where it’s from: ${sourceLabel}`,
   ].filter((line): line is string => line !== null);
+  const photoLines =
+    foundPhoto === null ? [] : ['Photo picked from an image search'];
   const missedCategories = readMissedCategories(input.categories);
   const missedLine = [
     ...(missedCategories.length === 0
@@ -1693,6 +1721,7 @@ export const addRecipe = async (
       `Added the recipe ${title}`,
       `${countOf(lines.value.lines.length, 'ingredient')}, ${countOf(steps.value.steps.length, 'step')}`,
       ...placedLines,
+      ...photoLines,
       ...newIngredientsLines(lines.value.created),
     ],
     recipeId: id,
@@ -1744,6 +1773,7 @@ export const addRecipe = async (
       lines: [
         `${countOf(lines.value.lines.length, 'ingredient')}, ${countOf(steps.value.steps.length, 'step')}`,
         ...placedLines,
+        ...photoLines,
         ...missedLine,
         ...toIngredientReply(ctx, lines.value),
       ],
@@ -2307,7 +2337,7 @@ export const saveIdea = async (
   ctx: ChangeContext,
   input: Record<string, unknown>,
 ): Promise<AppActionResult> => {
-  const title = clipText(String(input.title ?? ''), MAX_IDEA_TITLE_LENGTH);
+  const title = clipLine(String(input.title ?? ''), MAX_IDEA_TITLE_LENGTH);
   if (title === '') return refused('The idea needs a title.');
   const note = readText(
     clipText(String(input.note ?? ''), MAX_IDEA_NOTE_LENGTH),
@@ -2348,7 +2378,7 @@ export const saveIdea = async (
       .find(Boolean) ?? null;
   const lines = [
     ...(host === null ? [] : [`From ${host}`]),
-    ...(firstLine === null ? [] : [clipText(firstLine, 100)]),
+    ...(firstLine === null ? [] : [clipLine(firstLine, 100)]),
   ];
   const record = changeRecord(ctx, {
     kind: 'ideaSaved',
