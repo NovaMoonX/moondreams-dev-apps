@@ -96,7 +96,7 @@ function NewGroupSheet({
               onClose();
               return;
             }
-            if (result.failed.length === items.length) {
+            if (result.isAllFailed) {
               setError(GROUP_MEMBERS_WORDS.failed);
               return;
             }

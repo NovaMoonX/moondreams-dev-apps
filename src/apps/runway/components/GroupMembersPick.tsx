@@ -114,7 +114,7 @@ function GroupMembersPick({
   const count = ticked.size;
   const note =
     blocker ??
-    error ??
+    (count > 0 ? error : null) ??
     (count === 0 ? GROUP_MEMBERS_WORDS.pickToContinue : null);
 
   return (

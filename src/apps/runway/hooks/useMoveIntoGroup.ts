@@ -77,7 +77,11 @@ export function useMoveIntoGroup(view: SelectView | 'mixed') {
     items: readonly MoveItem[],
     target: MoveTarget,
     title: (count: number) => string,
-  ): Promise<{ failed: string[]; isNothing: boolean } | null> => {
+  ): Promise<{
+    failed: string[];
+    isNothing: boolean;
+    isAllFailed: boolean;
+  } | null> => {
     if (!user || isMaking) return null;
     setIsMaking(true);
     try {
@@ -102,7 +106,7 @@ export function useMoveIntoGroup(view: SelectView | 'mixed') {
       const plans = bulk.plan(items, (payload) => ({ ...payload, groupId }));
       if (plans.length === 0) {
         if (made) await stopUsing(made.id, made.name);
-        return { failed: [], isNothing: true };
+        return { failed: [], isNothing: true, isAllFailed: false };
       }
       const failed = await bulk.run(plans, {
         title,
@@ -110,7 +114,13 @@ export function useMoveIntoGroup(view: SelectView | 'mixed') {
       });
       if (made && (failed === null || failed.length === plans.length))
         await stopUsing(made.id, made.name);
-      return failed === null ? null : { failed, isNothing: false };
+      return failed === null
+        ? null
+        : {
+            failed,
+            isNothing: false,
+            isAllFailed: failed.length === plans.length,
+          };
     } finally {
       setIsMaking(false);
     }
