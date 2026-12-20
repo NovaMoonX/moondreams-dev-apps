@@ -12,6 +12,21 @@ export type AppRegistryEntry = {
   resumeParams?: string[];
   /** Set when the app takes files shared to the site from the phone's share sheet: the kinds it takes (MIME prefixes) and what it does with them, shown on the Shared with you screen. The app reads the share from `?shared=<id>`. */
   shareTarget?: { accepts: string[]; does: string };
+  /** Set once the app has its own brand (docs/conventions/brand.md): see-through marks at `public/logos/by-app/<id>/mark.svg` and `mark-dark.svg`, shown beside the menu button, and the banner drawn on `paper` with the name and tagline in `font`. */
+  brand?: AppBrand;
+};
+
+export type AppBrand = {
+  /** A snappy line that says what the app does, 36 characters at most, shown under the name on the banner. */
+  tagline: string;
+  /** The light background the icon tile and banner sit on. */
+  paper: string;
+  /** The name's colour on the banner, and the mark's main colour. */
+  ink: string;
+  /** The tagline and the "A Moondreams Dev app" credit on the banner. */
+  muted: string;
+  /** The display font: its family, its file under `public/fonts/`, the weight the name is set in and any variation settings. */
+  font: { family: string; file: string; weight: number; variation: string | null };
 };
 
 /* IMPORTANT: A new app is more than an entry here: follow the New app checklist in
@@ -66,6 +81,13 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
     description:
       'Bring in recipes from a chat, a photo or a link, plan your week and get a shopping list, with what it costs.',
     createdAt: '2026-10-12',
+    brand: {
+      tagline: 'Your kitchen, one recipe at a time.',
+      paper: '#FFFCF7',
+      ink: '#332219',
+      muted: '#7A6A5E',
+      font: { family: 'Fraunces', file: 'fraunces/fraunces-latin-soft-normal.woff2', weight: 600, variation: "'SOFT' 100" },
+    },
   },
   {
     id: 'runway',
