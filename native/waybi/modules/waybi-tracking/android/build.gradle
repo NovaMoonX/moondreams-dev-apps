@@ -42,3 +42,9 @@ dependencies {
   implementation 'com.google.firebase:firebase-appcheck-debug'
   implementation 'androidx.work:work-runtime-ktx:2.10.1'
 }
+
+// Firebase's newest Android libraries (Auth 25) are built with a newer Kotlin than React Native's (2.2), so their
+// metadata reads as too new. Only this module's own Kotlin is compiled with the check off; nothing else changes.
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+  compilerOptions.freeCompilerArgs.add('-Xskip-metadata-version-check')
+}
