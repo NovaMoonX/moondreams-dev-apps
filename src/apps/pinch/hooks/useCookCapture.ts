@@ -247,7 +247,11 @@ export function useCookCapture({
     setText: (text: string) => patch({ text }),
     setReason: (reason: string) => patch({ reason }),
     setStepIndex: (stepIndex: number | null) => patch({ stepIndex }),
-    cancel: close,
+    /** Leaves the composer: back to the read view for a saved entry, else closed. */
+    cancel: () =>
+      draft !== null && draft.noteId !== null && !draft.isReading
+        ? patch({ ...draft.initial, isReading: true })
+        : close(),
     save,
     remove,
     quickAdd,

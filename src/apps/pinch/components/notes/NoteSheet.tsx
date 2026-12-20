@@ -1,5 +1,8 @@
 import FormSheet from '@/components/FormSheet';
+import { useAppSelector } from '@/store';
 import NoteForm from '@apps/pinch/components/notes/NoteForm';
+import { NOTE_KIND_LABELS } from '@apps/pinch/constants';
+import { selectNotesById } from '@apps/pinch/store/selectors';
 import type { WrittenNoteKind } from '@apps/pinch/components/notes/NoteKindPills';
 
 interface NoteSheetProps {
@@ -23,8 +26,13 @@ function NoteSheet({
   initialStepIndex = null,
   onClose,
 }: NoteSheetProps) {
+  const kind = useAppSelector(selectNotesById).get(noteId ?? '')?.kind;
   return (
-    <FormSheet isOpen onClose={onClose} title='Note'>
+    <FormSheet
+      isOpen
+      onClose={onClose}
+      title={kind === undefined ? 'Note' : NOTE_KIND_LABELS[kind]}
+    >
       <NoteForm
         key={noteId ?? 'new'}
         uid={uid}

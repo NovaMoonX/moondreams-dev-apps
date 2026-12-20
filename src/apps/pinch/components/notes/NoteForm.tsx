@@ -297,6 +297,20 @@ function NoteForm({
     value: data,
     isDirty,
   });
+  const backToReading = async () => {
+    const isLeaving =
+      !isDirty ||
+      (await confirm({
+        title: 'Discard what you typed?',
+        message: 'It will not be saved.',
+        confirmText: 'Discard',
+        cancelText: 'Keep editing',
+        destructive: true,
+      }));
+    if (!isLeaving) return;
+    setData(startData);
+    setIsReading(true);
+  };
   const startOver = () => {
     setData(startData);
     setFormKey((current) => current + 1);
@@ -739,7 +753,11 @@ function NoteForm({
               <Button
                 type='button'
                 variant='secondary'
-                onClick={onCancel}
+                onClick={
+                  isReadFirst && note !== null && draft.restored === null
+                    ? backToReading
+                    : onCancel
+                }
                 disabled={isSubmitting}
               >
                 Cancel
