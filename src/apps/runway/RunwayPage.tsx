@@ -1,12 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import {
-  Activity,
-  Fragment,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   History,
   Loader,
@@ -19,7 +12,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import EmptyCard from '@/components/EmptyCard';
-import KeptViews from '@/components/KeptViews';
+import KeptViews, { KeptView } from '@/components/KeptViews';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useDoneForYouToast } from '@/hooks/useDoneForYouToast';
 import { useNow } from '@/hooks/useNow';
@@ -778,14 +771,14 @@ function RunwayContent() {
     <>
       <Fragment key={isScrambled ? 'made-up' : 'real'}>
         {canKeepTabs && (
-          <Activity mode={shownView === null ? 'visible' : 'hidden'}>
+          <KeptView isShown={shownView === null}>
             <RunwayTabs
               activeTab={activeTab}
               onChange={showTab}
               hasUnseenDoneForYou={doneForYou.hasUnseen}
               onOpenDoneForYou={openDoneForYou}
             />
-          </Activity>
+          </KeptView>
         )}
         {shownView}
       </Fragment>

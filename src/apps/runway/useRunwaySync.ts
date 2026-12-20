@@ -22,7 +22,11 @@ import { startChangesListener } from '@apps/runway/store/listeners/changeListene
 import { useAppDispatch, useAppSelector } from '@/store';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { unlockSealedFormDrafts } from '@lib/app/formDrafts';
-import { FORM_DRAFT_PREFIX, SORT_WAIT_MS } from '@apps/runway/constants';
+import {
+  DEFAULT_SPEND_PERIOD,
+  FORM_DRAFT_PREFIX,
+  SORT_WAIT_MS,
+} from '@apps/runway/constants';
 import {
   getRunwayEncryption,
   openRunwayEncryption,
@@ -781,10 +785,12 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     };
   }, [uid, keyStatus, historyDayIds, historyKey, dispatch]);
 
-  // Once read, a period stays listened to after Spend closes, so going back to Spend (a kept tab) changes no figure.
-  const isPeriodHeld = useAppSelector(
+  // This month stays listened to after Spend closes, so returning to Spend (a kept tab) changes no figure.
+  // An older period is let go, so what Home reads never depends on a Spend visit.
+  const isPeriodRead = useAppSelector(
     (state) => state.runway.periodFor === periodKey,
   );
+  const isPeriodHeld = isPeriodRead && spendPeriod === DEFAULT_SPEND_PERIOD;
   const isPeriodWanted = isSpendOpen || isPeriodHeld;
 
   useEffect(() => {
