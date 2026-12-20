@@ -34,6 +34,7 @@ function NoteSheet({
         initialKind={initialKind}
         onKindChange={onKindChange}
         initialStepIndex={initialStepIndex}
+        isReadFirst
         onCancel={onClose}
         onDone={onClose}
       />

@@ -32,6 +32,8 @@ interface CaptureDraft {
   stepIndex: number | null;
   /** What the form held when it opened, to tell an edit from an untouched one. */
   initial: { text: string; reason: string; stepIndex: number | null };
+  /** A saved entry opens to be read in full; Edit turns the view into the composer. */
+  isReading: boolean;
 }
 
 interface OpenCaptureOptions {
@@ -87,10 +89,11 @@ export function useCookCapture({
       reason: '',
       stepIndex,
       initial: { text: '', reason: '', stepIndex },
+      isReading: false,
     });
   };
 
-  const edit = (noteId: string) => {
+  const view = (noteId: string) => {
     const note = notesById.get(noteId);
     if (note === undefined || note.kind === 'TWEAK') return;
     const stepIndex = resolveNoteStep(note, getSteps(note.recipeId));
@@ -106,6 +109,7 @@ export function useCookCapture({
       kind: note.kind,
       ...initial,
       initial,
+      isReading: true,
     });
   };
 
@@ -236,7 +240,9 @@ export function useCookCapture({
       return step === undefined ? null : getStepAnchorText(step);
     },
     open,
-    edit,
+    /** Opens a saved entry to read in full, with Edit to change it. */
+    view,
+    startEditing: () => patch({ isReading: false }),
     setKind: (kind: WrittenNoteKind) => patch({ kind }),
     setText: (text: string) => patch({ text }),
     setReason: (reason: string) => patch({ reason }),

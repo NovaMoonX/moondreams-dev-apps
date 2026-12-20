@@ -57,7 +57,9 @@ import {
   getCookChoiceLabels,
   getNoteCookChoices,
   getResolveCandidates,
+  getMadeByName,
   isNoteHistoryFull,
+  isStepLost,
   isValidNoteText,
   resolveNoteStep,
 } from '@apps/pinch/utils/notes';
@@ -157,6 +159,8 @@ interface NoteFormProps {
   onKindChange?: (kind: WrittenNoteKind) => void;
   /** The step a new entry starts on (0-based); null starts on the whole recipe. */
   initialStepIndex?: number | null;
+  /** A saved entry opens to be read in full, with Edit to change it; false opens straight into the form (an Edit the person already tapped). */
+  isReadFirst?: boolean;
   onCancel: () => void;
   onDone: () => void;
 }
@@ -170,6 +174,7 @@ function NoteForm({
   initialKind = null,
   onKindChange,
   initialStepIndex = null,
+  isReadFirst = false,
   onCancel,
   onDone,
 }: NoteFormProps) {
@@ -246,6 +251,9 @@ function NoteForm({
   const [error, setError] = useState<string | null>(null);
   const [isPickingEdit, setIsPickingEdit] = useState(false);
   const [isResolveBusy, setIsResolveBusy] = useState(false);
+  const [isReading, setIsReading] = useState(
+    isReadFirst && noteId !== null && draft.restored === null,
+  );
 
   const isEditing = noteId !== null;
   const noteCookId = note?.cookId ?? null;
@@ -606,6 +614,96 @@ function NoteForm({
     );
   }
 
+  const deleteButton = note && (
+    <DeleteIconButton
+      label={`Delete this ${NOTE_KIND_LABELS[note.kind].toLowerCase()}`}
+      onClick={() => void handleDelete()}
+      disabled={isSubmitting}
+    />
+  );
+  const changeStatus = note?.kind === 'CHANGE' && (
+    <div className='mb-4 space-y-2'>
+      {doneLine !== '' ? (
+        <>
+          <p className='text-muted-foreground text-sm'>{doneLine}</p>
+          <ActionRow
+            icon={<CircleCheck className='h-4 w-4' />}
+            label='Plan it again'
+            subtitle='Puts it back on your planned changes'
+            isDisabled={isResolveBusy}
+            onClick={() => void handleReopen()}
+          />
+        </>
+      ) : (
+        <ActionRow
+          icon={<CircleCheck className='h-4 w-4' />}
+          label='Mark done'
+          subtitle="When it's taken care of, with or without an edit"
+          hasChevron
+          isDisabled={isResolveBusy}
+          onClick={() => setIsPickingEdit(true)}
+        />
+      )}
+      {error && <p className='text-destructive text-sm'>{error}</p>}
+    </div>
+  );
+
+  if (isReading && note) {
+    const stepAt = resolveNoteStep(note, steps);
+    const madeBy = getMadeByName(note.by);
+    return (
+      <>
+        <div className='mb-4 space-y-3'>
+          <p className='text-muted-foreground text-xs'>
+            {NOTE_KIND_LABELS[note.kind]} from {formatDateShort(note.createdAt)}
+            {noteCook &&
+              ` · after cooking on ${formatDateShort(noteCook.cookedAt)}`}
+            {steps.length > 0 &&
+              ` · ${stepAt === null ? 'Whole recipe' : `Step ${stepAt + 1}`}`}
+          </p>
+          <p className='wrap-break-word whitespace-pre-wrap'>{note.text}</p>
+          {note.kind === 'CHANGE' && (note.reason ?? '') !== '' && (
+            <p className='text-muted-foreground text-sm wrap-break-word whitespace-pre-wrap'>
+              Why: {note.reason}
+            </p>
+          )}
+          {madeBy !== null && (
+            <p className='text-muted-foreground text-xs'>From {madeBy}</p>
+          )}
+          {isStepLost(note, steps) && (
+            <p className='text-muted-foreground text-xs'>
+              Written for a step that has changed since
+            </p>
+          )}
+        </div>
+        {changeStatus}
+        <ModalFooterActions
+          note={error && <span className='text-destructive'>{error}</span>}
+          leftActions={deleteButton}
+          cancelAction={
+            <Button
+              type='button'
+              variant='secondary'
+              onClick={onCancel}
+              disabled={isSubmitting}
+            >
+              Close
+            </Button>
+          }
+          rightActions={
+            <Button
+              type='button'
+              disabled={isSubmitting}
+              onClick={() => setIsReading(false)}
+            >
+              Edit
+            </Button>
+          }
+        />
+      </>
+    );
+  }
+
   return (
     <>
       {draft.isNoticeShown && (
@@ -616,32 +714,7 @@ function NoteForm({
           />
         </div>
       )}
-      {note?.kind === 'CHANGE' && (
-        <div className='mb-4 space-y-2'>
-          {doneLine !== '' ? (
-            <>
-              <p className='text-muted-foreground text-sm'>{doneLine}</p>
-              <ActionRow
-                icon={<CircleCheck className='h-4 w-4' />}
-                label='Plan it again'
-                subtitle='Puts it back on your planned changes'
-                isDisabled={isResolveBusy}
-                onClick={() => void handleReopen()}
-              />
-            </>
-          ) : (
-            <ActionRow
-              icon={<CircleCheck className='h-4 w-4' />}
-              label='Mark done'
-              subtitle="When it's taken care of, with or without an edit"
-              hasChevron
-              isDisabled={isResolveBusy}
-              onClick={() => setIsPickingEdit(true)}
-            />
-          )}
-          {error && <p className='text-destructive text-sm'>{error}</p>}
-        </div>
-      )}
+      {changeStatus}
       <Form
         key={formKey}
         id='pinch-note'
@@ -661,15 +734,7 @@ function NoteForm({
               blocker ??
               (error && <span className='text-destructive'>{error}</span>)
             }
-            leftActions={
-              note && (
-                <DeleteIconButton
-                  label={`Delete this ${note ? NOTE_KIND_LABELS[note.kind].toLowerCase() : 'entry'}`}
-                  onClick={() => void handleDelete()}
-                  disabled={isSubmitting}
-                />
-              )
-            }
+            leftActions={deleteButton}
             cancelAction={
               <Button
                 type='button'
