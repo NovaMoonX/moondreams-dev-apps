@@ -132,11 +132,14 @@ import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 interface AccountSheetProps {
   account: OpenAccount;
   /** Opens on the balance question, or on what is planned beyond the balance, instead of the menu. */
-  startView?: 'menu' | 'balance' | 'gap';
+  startView?: 'menu' | 'balance' | 'gap' | 'contents';
   onClose: () => void;
   onChange: () => void;
   /** Opens a day over the screen and notes this sheet (in `view`), so Back from the day reopens it. Without it the sheet closes and the day replaces it. */
-  onLeaveForDay?: (dayKey: string, view: 'menu' | 'balance' | 'gap') => void;
+  onLeaveForDay?: (
+    dayKey: string,
+    view: 'menu' | 'balance' | 'gap' | 'contents',
+  ) => void;
 }
 
 /** What an account row opens: what it holds as the figure, then updating the balance, choosing what it holds, changing it and archiving it. */
@@ -564,7 +567,7 @@ function AccountSheet({
       setOpenCard({ cardId: door.cardId, view: 'moves' });
     else if (door.kind === 'payday') {
       if (onLeaveForDay) {
-        onLeaveForDay(door.dayKey, 'menu');
+        onLeaveForDay(door.dayKey, view === 'contents' ? 'contents' : 'menu');
         return;
       }
       onClose();

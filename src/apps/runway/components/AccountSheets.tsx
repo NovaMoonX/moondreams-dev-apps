@@ -6,7 +6,7 @@ import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 export type OpenedAccount = {
   accountId: string;
-  view: 'menu' | 'change' | 'balance' | 'gap';
+  view: 'menu' | 'change' | 'balance' | 'gap' | 'contents';
 };
 
 interface AccountSheetsProps {
