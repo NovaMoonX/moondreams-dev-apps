@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 
-import { selectRefillWaitingIds } from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
+import {
+  selectRefillMarkPatch,
+  selectRefillWaitingIds,
+} from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
 import { runwaySlice } from '../../src/apps/runway/store/runwaySlice.ts';
 import type { RootState } from '../../src/store/index.ts';
 import { todayAsUtcDate } from '../../src/apps/runway/engine/dates.ts';
@@ -473,6 +476,20 @@ assert.equal(askOf(true), 0, 'waiting, it asks nothing');
       build({ car: { on: today - 40 * DAY, heldCents: 50_000 } }),
     ).has('car'),
     'a mark from before the loaded window keeps it waiting',
+  );
+  assert.equal(
+    selectRefillMarkPatch(
+      build({ car: { on: today - 40 * DAY, heldCents: 50_000 } }),
+    ),
+    null,
+    'nothing loaded decides, so the kept mark is left as it is',
+  );
+  assert.equal(
+    selectRefillMarkPatch(
+      build({ gone: { on: today - 40 * DAY, heldCents: 50_000 } }),
+    ),
+    null,
+    'a mark for an item this device does not list is never dropped',
   );
 }
 

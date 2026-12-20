@@ -89,6 +89,13 @@ export interface RefillMark {
   heldCents: Cents;
 }
 
+/** A change to the plan's kept start-again marks: marks to set, the ones to set even over a newer day, and envelopes that no longer have a level. */
+export interface RefillMarkPatch {
+  set: Record<string, RefillMark>;
+  replace: string[];
+  drop: string[];
+}
+
 /** Money the person moved from one account to a card's pay-from account for one due day; recorded by them, never made by Runway. */
 export interface CardMoveRecord {
   id: string;

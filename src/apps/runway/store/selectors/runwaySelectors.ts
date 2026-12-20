@@ -166,7 +166,7 @@ import type {
   OpenVersion,
   PayLineVersion,
   PlanItemDoc,
-  RefillMark,
+  RefillMarkPatch,
   SourceVersion,
   Stance,
 } from '@apps/runway/types';
@@ -1315,33 +1315,63 @@ export const selectRefillWaitingIds = createSelector(
         ),
 );
 
-/** The days envelopes with a start-again level were last seen at their limit or under it, where that differs from what the plan keeps; empty when nothing has changed. */
-export const selectRefillMarkUpdates = createSelector(
-  [selectRefillEnvelopes, () => todayAsUtcDate()],
-  (envelopes, today): Record<string, RefillMark> =>
-    Object.fromEntries(
-      envelopes.flatMap(
-        ({ itemId, maxCents, refillBelow, heldCents, entries, refillMark }) => {
-          const below = getRefillBelowCents(maxCents, refillBelow);
-          if (maxCents === null || below === null) return [];
-          const seen = getLatestRefillMark(
-            maxCents,
-            below,
-            heldCents,
-            entries,
-            today,
-          );
-          if (seen === null) return [];
-          // Only a change of state is written, so a full envelope is not saved again each day.
-          const kept = readRefillMark(refillMark, maxCents, below);
-          const isChanged =
-            kept === null ||
-            (seen.on >= (refillMark?.on ?? seen.on) &&
-              kept !== readRefillMark(seen, maxCents, below));
-          return isChanged ? [[itemId, seen]] : [];
-        },
+/**
+ * What to change in the plan's kept start-again marks: the days envelopes with a level were last seen
+ * at their limit or under it, where that differs from what is kept; null when nothing has changed.
+ */
+export const selectRefillMarkPatch = createSelector(
+  [
+    selectRefillEnvelopes,
+    selectItems,
+    (state: RootState) => state.runway.plan?.refillMarks ?? null,
+    () => todayAsUtcDate(),
+  ],
+  (envelopes, items, kept, today): RefillMarkPatch | null => {
+    const changes = envelopes.flatMap(
+      ({ itemId, maxCents, refillBelow, heldCents, entries, refillMark }) => {
+        const below = getRefillBelowCents(maxCents, refillBelow);
+        if (maxCents === null || below === null) return [];
+        const seen = getLatestRefillMark(
+          maxCents,
+          below,
+          heldCents,
+          entries,
+          today,
+        );
+        if (seen === null) return [];
+        // Only a change of state is written, so a full envelope is not saved again each day.
+        const keptState = readRefillMark(refillMark, maxCents, below);
+        const isChanged =
+          keptState === null ||
+          (seen.on >= (refillMark?.on ?? seen.on) &&
+            keptState !== readRefillMark(seen, maxCents, below));
+        if (!isChanged) return [];
+        // A kept mark that reads neither way at today's limit is replaced even by an older day.
+        return [
+          {
+            itemId,
+            seen,
+            isReplacing: refillMark !== null && keptState === null,
+          },
+        ];
+      },
+    );
+    const withLevel = new Set(envelopes.map((envelope) => envelope.itemId));
+    const known = new Set(items.map((item) => item.id));
+    const drop = Object.keys(kept ?? {}).filter(
+      (id) => known.has(id) && !withLevel.has(id),
+    );
+    if (changes.length === 0 && drop.length === 0) return null;
+    return {
+      set: Object.fromEntries(
+        changes.map(({ itemId, seen }) => [itemId, seen]),
       ),
-    ),
+      replace: changes
+        .filter((change) => change.isReplacing)
+        .map((change) => change.itemId),
+      drop,
+    };
+  },
 );
 
 /**

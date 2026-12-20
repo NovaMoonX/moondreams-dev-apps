@@ -23,6 +23,7 @@ import type {
   CardMoveRecord,
   HomeSectionSetting,
   RefillMark,
+  RefillMarkPatch,
 } from '@apps/runway/types';
 import { toDayStamp, todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
@@ -425,22 +426,29 @@ export async function setHomeSections(
 export async function keepRefillMarks(
   uid: string,
   encryption: RunwayEncryption,
-  seen: Record<string, RefillMark>,
+  patch: RefillMarkPatch,
 ) {
   await patchSealedFields(
     uid,
     encryption,
-    (current) => ({
-      refillMarks: Object.entries(seen).reduce<Record<string, RefillMark>>(
-        (merged, [id, mark]) => {
-          const saved = merged[id];
-          return saved !== undefined && saved.on > mark.on
-            ? merged
-            : { ...merged, [id]: mark };
-        },
-        current.refillMarks ?? {},
-      ),
-    }),
+    (current) => {
+      const saved = Object.fromEntries(
+        Object.entries(current.refillMarks ?? {}).filter(
+          ([id]) => !patch.drop.includes(id),
+        ),
+      );
+      const merged = Object.entries(patch.set).reduce<
+        Record<string, RefillMark>
+      >((marks, [id, mark]) => {
+        const was = marks[id];
+        const isKept =
+          was !== undefined && was.on > mark.on && !patch.replace.includes(id);
+        return isKept ? marks : { ...marks, [id]: mark };
+      }, saved);
+      return {
+        refillMarks: Object.keys(merged).length === 0 ? null : merged,
+      };
+    },
     false,
   );
 }
