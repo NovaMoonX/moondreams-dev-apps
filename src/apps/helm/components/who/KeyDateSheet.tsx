@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
@@ -281,9 +282,10 @@ interface FormProps {
   hasBirthday: boolean;
   startKind: KeyDateKind | null;
   onSaved?: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
   onClose: () => void;
   onCancel: () => void;
+  closeRef: RefObject<(() => void) | null>;
+  cancelRef: RefObject<(() => void) | null>;
 }
 
 function KeyDateForm({
@@ -292,9 +294,10 @@ function KeyDateForm({
   hasBirthday,
   startKind,
   onSaved,
-  onDirtyChange,
   onClose,
   onCancel,
+  closeRef,
+  cancelRef,
 }: FormProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -306,12 +309,18 @@ function KeyDateForm({
   const [note, setNote] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const isNew = date === null;
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  useDiscardGuard({ isDirty, onClose, closeRef });
+  const requestCancel = useDiscardGuard({
+    isDirty,
+    onClose: onCancel,
+    closeRef: cancelRef,
+  });
 
   const change = (patch: Partial<Draft>) => {
     const next = { ...draft, ...patch };
     setDraft(next);
     setNote(null);
-    onDirtyChange(JSON.stringify(next) !== JSON.stringify(initial));
   };
 
   const kinds = (
@@ -398,7 +407,6 @@ function KeyDateForm({
               : HELM_COPY.momentAdded(title),
         )
       ) {
-        onDirtyChange(false);
         onSaved?.();
         onClose();
         return;
@@ -564,7 +572,7 @@ function KeyDateForm({
           <Button
             type='button'
             variant='tertiary'
-            onClick={onCancel}
+            onClick={requestCancel}
             disabled={isSaving}
           >
             {HELM_COPY.editCancel}
@@ -605,7 +613,8 @@ function KeyDateSheet({
     null;
   const [isEditing, setIsEditing] = useState(startsEditing);
   const [hasOpenedEdit, setHasOpenedEdit] = useState(false);
-  const [isDirty, setIsDirty] = useState(false);
+  const closeRef = useRef<(() => void) | null>(null);
+  const cancelRef = useRef<(() => void) | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
   const [source, setSource] = useState<ReadState | null>(null);
   const sourceNow = source?.id === openId ? source : null;
@@ -651,18 +660,12 @@ function KeyDateSheet({
 
   const close = () => {
     setIsEditing(false);
-    setIsDirty(false);
     onClose();
   };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
-  const requestBack = useDiscardGuard({
-    isDirty,
-    onClose: () => {
-      setIsEditing(false);
-      setIsDirty(false);
-    },
-  });
-  useBackStep(isEditing && hasOpenedEdit, requestBack);
+  const stepBack = () => setIsEditing(false);
+  useBackStep(isEditing && hasOpenedEdit, () =>
+    (cancelRef.current ?? stepBack)(),
+  );
 
   const remove = async () => {
     if (!user || !date || isRemoving) return;
@@ -764,7 +767,7 @@ function KeyDateSheet({
   return (
     <DetailSheet
       isOpen={isOpen}
-      onClose={requestClose}
+      onClose={() => (closeRef.current ?? close)()}
       title={sheetTitle}
       viewKey={gate ?? (isForm ? 'form' : 'read')}
       footer={
@@ -821,9 +824,10 @@ function KeyDateSheet({
             hasBirthday={hasBirthday}
             startKind={startKind ?? null}
             onSaved={onSaved}
-            onDirtyChange={setIsDirty}
             onClose={close}
-            onCancel={isAdding ? requestClose : requestBack}
+            onCancel={isAdding ? close : stepBack}
+            closeRef={closeRef}
+            cancelRef={cancelRef}
           />
         </div>
       ) : (

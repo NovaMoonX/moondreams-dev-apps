@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
@@ -23,6 +24,7 @@ import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
 import { useAuth } from '@/hooks/useAuth';
 import { afterBackLayersClose } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { shiftDayKeyBy } from '@/utils/cadenceUtils';
@@ -156,11 +158,22 @@ function ScheduledSheet({
   const action = actionId ? (byId.get(actionId) ?? null) : null;
   const isOpen = action !== null && action.status !== 'ended';
 
+  const closeRef = useRef<(() => void) | null>(null);
+  const backRef = useRef<(() => void) | null>(null);
   const close = () => {
     setView({ kind: 'main' });
     onClose();
   };
   const back = () => setView({ kind: 'main' });
+  const stepBack = () => {
+    if (view.kind !== 'move') {
+      back();
+      return;
+    }
+    setView({ kind: 'run', key: view.key });
+  };
+  const requestClose = () => (closeRef.current ?? close)();
+  const requestBack = () => (backRef.current ?? stepBack)();
 
   if (!action || !isOpen) {
     return (
@@ -444,7 +457,10 @@ function ScheduledSheet({
       title={action.title}
       nextWords={next[0] ? formatRunDay(next[0].day) : null}
       today={toDayKeyIn(now, zone)}
-      onCancel={back}
+      onCancel={stepBack}
+      onClose={close}
+      closeRef={closeRef}
+      backRef={backRef}
       onPause={(choice, day) => {
         if (!user) return;
         const write =
@@ -527,7 +543,10 @@ function ScheduledSheet({
       after={after ? formatRunDay(after.day) : null}
       rule={words}
       time={action.time}
-      onCancel={() => setView({ kind: 'run', key: run.key })}
+      onCancel={stepBack}
+      onClose={close}
+      closeRef={closeRef}
+      backRef={backRef}
       onMove={(day, time) => {
         if (!user) return;
         const isDone = report(
@@ -568,7 +587,7 @@ function ScheduledSheet({
     <>
       <DetailSheet
         isOpen={form === null}
-        onClose={close}
+        onClose={requestClose}
         title={title}
         viewKey={view.kind === 'main' ? 'main' : `${view.kind}`}
       >
@@ -576,8 +595,8 @@ function ScheduledSheet({
           {view.kind !== 'main' && (
             <BackLink
               onBack={
-                view.kind === 'move' && run
-                  ? () => setView({ kind: 'run', key: run.key })
+                view.kind === 'pause' || view.kind === 'move'
+                  ? requestBack
                   : back
               }
               label={
@@ -613,17 +632,36 @@ interface PauseViewProps {
   nextWords: string | null;
   today: string;
   onCancel: () => void;
+  onClose: () => void;
   onPause: (choice: PauseChoice, day: string | null) => void;
+  closeRef: RefObject<(() => void) | null>;
+  backRef: RefObject<(() => void) | null>;
 }
 
 function PauseView({
   nextWords,
   today,
   onCancel,
+  onClose,
   onPause,
+  closeRef,
+  backRef,
 }: Omit<PauseViewProps, 'title'> & { title: string }) {
   const [choice, setChoice] = useState<PauseChoice>('next');
   const [day, setDay] = useState('');
+  const isDirty = choice !== 'next' || day !== '';
+  useDiscardGuard({
+    isDirty,
+    onClose,
+    closeRef,
+    title: 'Discard your changes?',
+  });
+  const requestCancel = useDiscardGuard({
+    isDirty,
+    onClose: onCancel,
+    closeRef: backRef,
+    title: 'Discard your changes?',
+  });
   const tomorrow = shiftDayKeyBy(today, 1);
   const canPause = choice !== 'until' || day >= tomorrow;
   return (
@@ -662,7 +700,7 @@ function PauseView({
             : null
         }
         cancelAction={
-          <Button type='button' variant='tertiary' onClick={onCancel}>
+          <Button type='button' variant='tertiary' onClick={requestCancel}>
             {HELM_COPY.editCancel}
           </Button>
         }
@@ -687,7 +725,10 @@ interface MoveViewProps {
   rule: string;
   time: string;
   onCancel: () => void;
+  onClose: () => void;
   onMove: (day: string, time: string | null) => void;
+  closeRef: RefObject<(() => void) | null>;
+  backRef: RefObject<(() => void) | null>;
 }
 
 function MoveView({
@@ -697,10 +738,27 @@ function MoveView({
   rule,
   time: ruleTime,
   onCancel,
+  onClose,
   onMove,
+  closeRef,
+  backRef,
 }: MoveViewProps) {
   const [day, setDay] = useState(run.day);
   const [time, setTime] = useState(run.time);
+  const isDirty = day !== run.day || time !== run.time;
+  useDiscardGuard({
+    isDirty,
+    onClose,
+    closeRef,
+    title: 'Discard your changes?',
+  });
+  const requestCancel = useDiscardGuard({
+    isDirty,
+    onClose: onCancel,
+    closeRef: backRef,
+    title: 'Discard your changes?',
+  });
+
   const isDayValid =
     range !== null &&
     day >= range.earliest &&
@@ -752,7 +810,7 @@ function MoveView({
       )}
       <ModalFooterActions
         cancelAction={
-          <Button type='button' variant='tertiary' onClick={onCancel}>
+          <Button type='button' variant='tertiary' onClick={requestCancel}>
             {HELM_COPY.editCancel}
           </Button>
         }

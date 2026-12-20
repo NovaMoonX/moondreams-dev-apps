@@ -11,24 +11,48 @@ import {
 import AppSelect from '@/components/AppSelect';
 import type { FormField } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
-import { ArrowLeftRight, CalendarDays, ChevronUp, Link2, Pencil, Receipt, Route, StickyNote } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  CalendarDays,
+  ChevronUp,
+  Link2,
+  Pencil,
+  Receipt,
+  Route,
+  StickyNote,
+} from 'lucide-react';
 
 import { getErrorMessage } from '@/utils/errorUtils';
 import { useAppSelector } from '@/store';
-import { selectExpenseLinkKeys, selectSortedRentals, selectSortedStays, selectSortedTimelineEvents } from '@apps/waypoint/store/selectors';
+import {
+  selectExpenseLinkKeys,
+  selectSortedRentals,
+  selectSortedStays,
+  selectSortedTimelineEvents,
+} from '@apps/waypoint/store/selectors';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { getDayDateLabel, getDayOptions } from '@/utils/dateRangeUtils';
 import DeleteIconButton from '@/components/DeleteIconButton';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
-import AddFieldChips, { RemovableField } from '@/components/forms/AddFieldChips';
+import AddFieldChips, {
+  RemovableField,
+} from '@/components/forms/AddFieldChips';
 import Pill from '@/components/Pill';
 import { MultiPillGroup, PillGroup, PillRow } from '@/components/PillGroup';
 import type { ReceiptSplitPrefill } from '@apps/waypoint/components/ReceiptSplitScreen';
 import type { PersonalExpenseSubmitValues } from '@apps/waypoint/components/PersonalExpenseFormModal';
-import { getActiveSplitAmounts, getEarlyPayments, getSplitMemberIds } from '@apps/waypoint/utils/splitCalculators';
+import {
+  getActiveSplitAmounts,
+  getEarlyPayments,
+  getSplitMemberIds,
+} from '@apps/waypoint/utils/splitCalculators';
 import PickOrCreate, { NEW_CHOICE } from '@/components/forms/PickOrCreate';
-import { EVENT_TYPE_EMOJIS, MAX_DAYS_OUTSIDE_TRIP } from '@apps/waypoint/constants';
+import {
+  EVENT_TYPE_EMOJIS,
+  MAX_DAYS_OUTSIDE_TRIP,
+} from '@apps/waypoint/constants';
 import type {
   ExpenseCategory,
   ExpenseLink,
@@ -37,7 +61,10 @@ import type {
   TripExpense,
   TripSpace,
 } from '@apps/waypoint/types';
-import { getExpenseLinkKey, getLinkableSubjects } from '@apps/waypoint/utils/relatedSubjects';
+import {
+  getExpenseLinkKey,
+  getLinkableSubjects,
+} from '@apps/waypoint/utils/relatedSubjects';
 import {
   getExpenseCategoryKey,
   getExpenseCategoryKeyEmoji,
@@ -46,7 +73,10 @@ import {
   toCustomCategoryKey,
 } from '@apps/waypoint/utils/expenseCategories';
 
-const usd = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
+const usd = new Intl.NumberFormat(undefined, {
+  style: 'currency',
+  currency: 'USD',
+});
 
 const describePrice = ({
   isEach,
@@ -68,7 +98,10 @@ const describePrice = ({
   if (customSplit === 'kept') {
     return `Shared by ${people} with amounts you set in Edit split.`;
   }
-  const resetNote = customSplit === 'reset' ? ' Your custom split starts over as an even one.' : '';
+  const resetNote =
+    customSplit === 'reset'
+      ? ' Your custom split starts over as an even one.'
+      : '';
   if (amount !== null) {
     return isEach
       ? `Each of the ${people} pays ${usd.format(amount)}, so ${usd.format(amount * headcount)} in total.${resetNote}`
@@ -84,7 +117,11 @@ const describePrice = ({
 
 type PlanGroup = 'TRAVEL' | 'ACTIVITY' | 'DINING' | 'STAY' | 'RENTAL' | 'OTHER';
 
-const PLAN_GROUP_FILTERS: { value: 'ALL' | PlanGroup; label: string; emoji?: string }[] = [
+const PLAN_GROUP_FILTERS: {
+  value: 'ALL' | PlanGroup;
+  label: string;
+  emoji?: string;
+}[] = [
   { value: 'ALL', label: 'All' },
   { value: 'TRAVEL', label: 'Travel', emoji: EVENT_TYPE_EMOJIS.TRAVEL },
   { value: 'ACTIVITY', label: 'Activities', emoji: EVENT_TYPE_EMOJIS.ACTIVITY },
@@ -94,12 +131,17 @@ const PLAN_GROUP_FILTERS: { value: 'ALL' | PlanGroup; label: string; emoji?: str
   { value: 'OTHER', label: 'Other' },
 ];
 
-const getPlanGroup = (link: ExpenseLink, events: TimelineEvent[]): PlanGroup => {
+const getPlanGroup = (
+  link: ExpenseLink,
+  events: TimelineEvent[],
+): PlanGroup => {
   if (link.kind !== 'EVENT') {
     return link.kind;
   }
   const type = events.find((event) => event.id === link.id)?.eventType;
-  return type === 'TRAVEL' || type === 'ACTIVITY' || type === 'DINING' ? type : 'OTHER';
+  return type === 'TRAVEL' || type === 'ACTIVITY' || type === 'DINING'
+    ? type
+    : 'OTHER';
 };
 
 interface ChoiceValue {
@@ -148,7 +190,10 @@ export interface ExpenseSubmitValues {
   isPerPerson: boolean;
   linkedTo: ExpenseLink | null;
   /** Who shares it; `null` when editing, where the split has its own action. */
-  split: { targetType: 'EVERYONE_CURRENT' | 'SPECIFIC_MEMBERS'; targetMemberIds: string[] } | null;
+  split: {
+    targetType: 'EVERYONE_CURRENT' | 'SPECIFIC_MEMBERS';
+    targetMemberIds: string[];
+  } | null;
 }
 
 export interface ExpensePrefill {
@@ -178,7 +223,9 @@ interface ExpenseFormModalProps {
   isSubmitting?: boolean;
   onSubmit: (values: ExpenseSubmitValues) => Promise<void> | void;
   /** Saves it as private to the person adding it; without it, "Just me" isn't offered. */
-  onSubmitPersonal?: (values: PersonalExpenseSubmitValues) => Promise<void> | void;
+  onSubmitPersonal?: (
+    values: PersonalExpenseSubmitValues,
+  ) => Promise<void> | void;
   /** Hands what the form already knows to the receipt splitter; without it, the door isn't offered. */
   onSplitReceipt?: (prefill: ReceiptSplitPrefill) => void;
   onDelete?: () => Promise<void> | void;
@@ -189,7 +236,9 @@ const { custom } = FormFactories;
 
 function parseAmount(value: string): number | null {
   const parsed = Number(value);
-  return value.trim() === '' || !Number.isFinite(parsed) || parsed < 0 ? null : parsed;
+  return value.trim() === '' || !Number.isFinite(parsed) || parsed < 0
+    ? null
+    : parsed;
 }
 
 function resolveChoice({ choice, newLabel }: ChoiceValue): string | null {
@@ -199,37 +248,97 @@ function resolveChoice({ choice, newLabel }: ChoiceValue): string | null {
   return choice;
 }
 
-function getAudienceFromAttendees(attendeeIds: string[] | null | undefined, tripMemberIds: string[]): AudienceValue {
-  const current = (attendeeIds ?? []).filter((uid) => tripMemberIds.includes(uid));
-  return current.length === 0 ? { audience: 'EVERYONE', memberIds: [] } : { audience: 'PICK', memberIds: current };
+function getAudienceFromAttendees(
+  attendeeIds: string[] | null | undefined,
+  tripMemberIds: string[],
+): AudienceValue {
+  const current = (attendeeIds ?? []).filter((uid) =>
+    tripMemberIds.includes(uid),
+  );
+  return current.length === 0
+    ? { audience: 'EVERYONE', memberIds: [] }
+    : { audience: 'PICK', memberIds: current };
 }
 
-function getAudienceFromExpense(expense: TripExpense, tripMemberIds: string[]): AudienceValue {
-  const isEveryone = expense.targetType === 'EVERYONE_CURRENT' || expense.targetType === 'EVERYONE_INCLUDING_FUTURE';
+function getAudienceFromExpense(
+  expense: TripExpense,
+  tripMemberIds: string[],
+): AudienceValue {
+  const isEveryone =
+    expense.targetType === 'EVERYONE_CURRENT' ||
+    expense.targetType === 'EVERYONE_INCLUDING_FUTURE';
   return isEveryone
     ? { audience: 'EVERYONE', memberIds: [] }
-    : { audience: 'PICK', memberIds: getSplitMemberIds(expense, tripMemberIds).filter((uid) => tripMemberIds.includes(uid)) };
+    : {
+        audience: 'PICK',
+        memberIds: getSplitMemberIds(expense, tripMemberIds).filter((uid) =>
+          tripMemberIds.includes(uid),
+        ),
+      };
 }
 
 function getDayValue(dayIndex: number | null | undefined): string {
   return dayIndex === null || dayIndex === undefined ? '' : String(dayIndex);
 }
 
-function getInitialFormData(initialExpense?: TripExpense, prefill?: ExpensePrefill): ExpenseFormData {
+function isSameChoice(a: ChoiceValue, b: ChoiceValue) {
+  return a.choice === b.choice && a.newLabel.trim() === b.newLabel.trim();
+}
+
+function isSameFormData(a: ExpenseFormData, b: ExpenseFormData) {
+  return (
+    a.title.trim() === b.title.trim() &&
+    isSameChoice(a.category, b.category) &&
+    a.price.mode === b.price.mode &&
+    a.price.isPerPerson === b.price.isPerPerson &&
+    a.price.amount.trim() === b.price.amount.trim() &&
+    a.price.min.trim() === b.price.min.trim() &&
+    a.price.max.trim() === b.price.max.trim() &&
+    a.dayIndex === b.dayIndex &&
+    a.note.trim() === b.note.trim() &&
+    isSameChoice(a.group, b.group)
+  );
+}
+
+function isSameAudience(a: AudienceValue, b: AudienceValue) {
+  return (
+    a.audience === b.audience &&
+    a.memberIds.length === b.memberIds.length &&
+    a.memberIds.every((uid) => b.memberIds.includes(uid))
+  );
+}
+
+function getInitialFormData(
+  initialExpense?: TripExpense,
+  prefill?: ExpensePrefill,
+): ExpenseFormData {
   return {
     title: initialExpense?.title ?? prefill?.title ?? '',
     category: {
-      choice: initialExpense ? getExpenseCategoryKey(initialExpense) : (prefill?.category ?? ''),
+      choice: initialExpense
+        ? getExpenseCategoryKey(initialExpense)
+        : (prefill?.category ?? ''),
       newLabel: '',
     },
     price: {
-      mode: initialExpense ? (initialExpense.amount === null ? 'range' : 'amount') : prefill?.prefersEstimate ? 'range' : 'amount',
+      mode: initialExpense
+        ? initialExpense.amount === null
+          ? 'range'
+          : 'amount'
+        : prefill?.prefersEstimate
+          ? 'range'
+          : 'amount',
       isPerPerson: initialExpense?.isPerPerson ?? false,
-      amount: initialExpense?.amount === null ? '' : String(initialExpense?.amount ?? ''),
+      amount:
+        initialExpense?.amount === null
+          ? ''
+          : String(initialExpense?.amount ?? ''),
       min: String(initialExpense?.amountMin ?? ''),
       max: String(initialExpense?.amountMax ?? ''),
     },
-    dayIndex: getDayValue(initialExpense ? initialExpense.dayIndex : prefill?.dayIndex),
+    dayIndex: getDayValue(
+      initialExpense ? initialExpense.dayIndex : prefill?.dayIndex,
+    ),
     note: initialExpense?.note ?? '',
     group: { choice: initialExpense?.groupLabel ?? '', newLabel: '' },
   };
@@ -265,8 +374,14 @@ function ExpenseFormModal({
     () => (isOpen ? getLinkableSubjects(trip, events, stays, rentals) : []),
     [isOpen, trip, events, stays, rentals],
   );
-  const linkables = useMemo(() => (prefill ? [] : allSubjects), [prefill, allSubjects]);
-  const [formData, setFormData] = useState<ExpenseFormData>(() => getInitialFormData(initialExpense, prefill));
+  const linkables = useMemo(
+    () => (prefill ? [] : allSubjects),
+    [prefill, allSubjects],
+  );
+  const [openedFormData] = useState<ExpenseFormData>(() =>
+    getInitialFormData(initialExpense, prefill),
+  );
+  const [formData, setFormData] = useState<ExpenseFormData>(openedFormData);
   // The form reads its data once, so picking a plan remounts it with the filled-in values.
   const [formKey, setFormKey] = useState(0);
   const [audienceValue, setAudienceValue] = useState<AudienceValue>(() => {
@@ -277,15 +392,41 @@ function ExpenseFormModal({
       ? { audience: 'ME', memberIds: [] }
       : getAudienceFromAttendees(prefill?.attendeeIds, memberIds);
   });
-  const autoFill = useRef({ title: prefill?.title ?? '', category: prefill?.category ?? '', dayIndex: getDayValue(prefill?.dayIndex) });
+  const autoFill = useRef({
+    title: prefill?.title ?? '',
+    category: prefill?.category ?? '',
+    dayIndex: getDayValue(prefill?.dayIndex),
+  });
   const hasChosenAudience = useRef(false);
   const isModeAutoSet = useRef(Boolean(prefill?.prefersEstimate));
-  const startsPrivate = !initialExpense && Boolean(onSubmitPersonal) && (!canShare || initialAudience === 'ME');
-  const [link, setLink] = useState<ExpenseLink | null>(initialExpense?.linkedTo ?? prefill?.link ?? null);
-  const [showGroupField, setShowGroupField] = useState(Boolean(initialExpense?.groupLabel));
-  const [showNoteField, setShowNoteField] = useState(Boolean(initialExpense?.note));
+  const startsPrivate =
+    !initialExpense &&
+    Boolean(onSubmitPersonal) &&
+    (!canShare || initialAudience === 'ME');
+  const [openedAudience] = useState(audienceValue);
+  const [link, setLink] = useState<ExpenseLink | null>(
+    initialExpense?.linkedTo ?? prefill?.link ?? null,
+  );
+  const [openedLink] = useState(link);
+  const requestClose = useDiscardGuard({
+    isDirty:
+      !isSameFormData(formData, openedFormData) ||
+      !isSameAudience(audienceValue, openedAudience) ||
+      link?.kind !== openedLink?.kind ||
+      link?.id !== openedLink?.id,
+    onClose,
+    isBusy: isSubmitting,
+  });
+  const [showGroupField, setShowGroupField] = useState(
+    Boolean(initialExpense?.groupLabel),
+  );
+  const [showNoteField, setShowNoteField] = useState(
+    Boolean(initialExpense?.note),
+  );
   const [showDayField, setShowDayField] = useState(
-    initialExpense ? initialExpense.dayIndex !== null : prefill?.dayIndex != null,
+    initialExpense
+      ? initialExpense.dayIndex !== null
+      : prefill?.dayIndex != null,
   );
   const [showTitleFields, setShowTitleFields] = useState(false);
   const [isPlanAnswered, setIsPlanAnswered] = useState(false);
@@ -309,24 +450,47 @@ function ExpenseFormModal({
   const planPills = useMemo(
     () =>
       linkables
-        .map((subject) => ({ key: getExpenseLinkKey(subject.link), label: subject.title, group: getPlanGroup(subject.link, events) }))
-        .filter(({ key }) => isPrivate || key === linkKey || !expenseLinkKeys.has(key)),
+        .map((subject) => ({
+          key: getExpenseLinkKey(subject.link),
+          label: subject.title,
+          group: getPlanGroup(subject.link, events),
+        }))
+        .filter(
+          ({ key }) =>
+            isPrivate || key === linkKey || !expenseLinkKeys.has(key),
+        ),
     [linkables, expenseLinkKeys, linkKey, events, isPrivate],
   );
   const shownPlanPills = planPills
     .filter(({ group }) => planGroup === 'ALL' || group === planGroup)
     .map(({ key, label }) => ({ value: key, label }));
-  const pickedSubject = allSubjects.find((subject) => getExpenseLinkKey(subject.link) === linkKey);
-  const linkedDay = !isEditing && pickedSubject?.dayIndex != null ? pickedSubject.dayIndex : null;
-  const canChoosePlan = !isEditing && !prefill && (startsPrivate || (canShare && !isPrivate));
-  const asksAboutPlan = canChoosePlan && planPills.length > 0 && !isPlanAnswered;
+  const pickedSubject = allSubjects.find(
+    (subject) => getExpenseLinkKey(subject.link) === linkKey,
+  );
+  const linkedDay =
+    !isEditing && pickedSubject?.dayIndex != null
+      ? pickedSubject.dayIndex
+      : null;
+  const canChoosePlan =
+    !isEditing && !prefill && (startsPrivate || (canShare && !isPrivate));
+  const asksAboutPlan =
+    canChoosePlan && planPills.length > 0 && !isPlanAnswered;
   const isLinked = !isEditing && Boolean(pickedSubject);
-  const storedDayIndex = initialExpense?.dayIndex ?? pickedSubject?.dayIndex ?? prefill?.dayIndex ?? null;
+  const storedDayIndex =
+    initialExpense?.dayIndex ??
+    pickedSubject?.dayIndex ??
+    prefill?.dayIndex ??
+    null;
   const showLinkPicker = isEditing && linkables.length > 0;
   const dayOptions = useMemo(
     () => [
       { value: '', label: 'No specific day' },
-      ...getDayOptions(trip.startDate, trip.endDate, storedDayIndex, MAX_DAYS_OUTSIDE_TRIP),
+      ...getDayOptions(
+        trip.startDate,
+        trip.endDate,
+        storedDayIndex,
+        MAX_DAYS_OUTSIDE_TRIP,
+      ),
     ],
     [trip.startDate, trip.endDate, storedDayIndex],
   );
@@ -340,27 +504,38 @@ function ExpenseFormModal({
   );
   const categoryOptions = useMemo(
     () =>
-      (isPrivate ? (personalCategoryKeys ?? categoryKeys) : categoryKeys).map((key) => ({
-        value: key,
-        text: getExpenseCategoryKeyLabel(key),
-        emoji: getExpenseCategoryKeyEmoji(key),
-      })),
+      (isPrivate ? (personalCategoryKeys ?? categoryKeys) : categoryKeys).map(
+        (key) => ({
+          value: key,
+          text: getExpenseCategoryKeyLabel(key),
+          emoji: getExpenseCategoryKeyEmoji(key),
+        }),
+      ),
     [categoryKeys, isPrivate, personalCategoryKeys],
   );
   const groupOptions = useMemo(
     () => existingGroupLabels.map((label) => ({ value: label, text: label })),
     [existingGroupLabels],
   );
-  const sharesPrice = !isPrivate && !(audience === 'PICK' && pickedIds.length <= 1);
+  const sharesPrice =
+    !isPrivate && !(audience === 'PICK' && pickedIds.length <= 1);
   const hasPriceChanged =
     initialExpense !== undefined &&
-    ((mode === 'amount' ? parseAmount(price.amount) : null) !== initialExpense.amount ||
+    ((mode === 'amount' ? parseAmount(price.amount) : null) !==
+      initialExpense.amount ||
       (sharesPrice && price.isPerPerson !== initialExpense.isPerPerson));
-  const hasCustomSplit = initialExpense !== undefined && getActiveSplitAmounts(initialExpense, memberIds) !== null;
+  const hasCustomSplit =
+    initialExpense !== undefined &&
+    getActiveSplitAmounts(initialExpense, memberIds) !== null;
   const willResetSplit = hasPriceChanged && hasCustomSplit;
 
-  const areTitleFieldsVisible = isEditing || !isLinked || showTitleFields || resolveChoice(formData.category) === null;
-  const hasDayField = linkedDay === null && (showDayField || formData.dayIndex !== '');
+  const areTitleFieldsVisible =
+    isEditing ||
+    !isLinked ||
+    showTitleFields ||
+    resolveChoice(formData.category) === null;
+  const hasDayField =
+    linkedDay === null && (showDayField || formData.dayIndex !== '');
 
   const resetField = (patch: Partial<ExpenseFormData>) => {
     setFormData((current) => ({ ...current, ...patch }));
@@ -368,7 +543,8 @@ function ExpenseFormModal({
   };
 
   const fields = useMemo(() => {
-    const itemDay = pickedSubject?.dayIndex == null ? null : String(pickedSubject.dayIndex);
+    const itemDay =
+      pickedSubject?.dayIndex == null ? null : String(pickedSubject.dayIndex);
     const nextFields: FormField[] = areTitleFieldsVisible
       ? [
           custom({
@@ -385,7 +561,9 @@ function ExpenseFormModal({
                     placeholder='Dinner reservation'
                     variant='outline'
                     value={title}
-                    onChange={(event) => props.onValueChange(event.target.value)}
+                    onChange={(event) =>
+                      props.onValueChange(event.target.value)
+                    }
                   />
                   {itemTitle !== null && title.trim() !== itemTitle && (
                     <div className='flex justify-end'>
@@ -410,7 +588,9 @@ function ExpenseFormModal({
             renderComponent: (props) => (
               <ChoiceField
                 value={props.value as ChoiceValue}
-                onValueChange={props.onValueChange as (value: ChoiceValue) => void}
+                onValueChange={
+                  props.onValueChange as (value: ChoiceValue) => void
+                }
                 label='Category'
                 options={categoryOptions}
                 newPillLabel='New category'
@@ -438,7 +618,12 @@ function ExpenseFormModal({
                   variant='link'
                   size='sm'
                   className='min-h-10 px-0!'
-                  onClick={() => props.onValueChange({ ...value, isPerPerson: !value.isPerPerson })}
+                  onClick={() =>
+                    props.onValueChange({
+                      ...value,
+                      isPerPerson: !value.isPerPerson,
+                    })
+                  }
                 >
                   {isEach ? 'Switch to total' : 'Switch to per person'}
                 </Button>
@@ -464,19 +649,36 @@ function ExpenseFormModal({
               )}
               {valueMode === 'amount' ? (
                 <div className={sharesPrice ? '-mt-1' : 'mt-1'}>
-                  {getAmountHeader(isEach ? 'Amount per person' : sharesPrice ? 'Total amount' : 'Amount')}
+                  {getAmountHeader(
+                    isEach
+                      ? 'Amount per person'
+                      : sharesPrice
+                        ? 'Total amount'
+                        : 'Amount',
+                  )}
                   <Input
                     type='number'
                     aria-label='Amount'
                     placeholder='0.00'
                     variant='outline'
                     value={value.amount}
-                    onChange={(event) => props.onValueChange({ ...value, amount: event.target.value })}
+                    onChange={(event) =>
+                      props.onValueChange({
+                        ...value,
+                        amount: event.target.value,
+                      })
+                    }
                   />
                 </div>
               ) : (
                 <div className={sharesPrice ? '-mt-1' : 'mt-1'}>
-                  {getAmountHeader(isEach ? 'Estimate per person' : sharesPrice ? 'Estimated total' : 'Estimate')}
+                  {getAmountHeader(
+                    isEach
+                      ? 'Estimate per person'
+                      : sharesPrice
+                        ? 'Estimated total'
+                        : 'Estimate',
+                  )}
                   <div className='grid grid-cols-2 gap-3'>
                     <div className='space-y-1.5'>
                       <p className='text-muted-foreground text-xs'>Lowest</p>
@@ -486,7 +688,12 @@ function ExpenseFormModal({
                         placeholder='0.00'
                         variant='outline'
                         value={value.min}
-                        onChange={(event) => props.onValueChange({ ...value, min: event.target.value })}
+                        onChange={(event) =>
+                          props.onValueChange({
+                            ...value,
+                            min: event.target.value,
+                          })
+                        }
                       />
                     </div>
                     <div className='space-y-1.5'>
@@ -497,7 +704,12 @@ function ExpenseFormModal({
                         placeholder='0.00'
                         variant='outline'
                         value={value.max}
-                        onChange={(event) => props.onValueChange({ ...value, max: event.target.value })}
+                        onChange={(event) =>
+                          props.onValueChange({
+                            ...value,
+                            max: event.target.value,
+                          })
+                        }
                       />
                     </div>
                   </div>
@@ -507,10 +719,16 @@ function ExpenseFormModal({
                 <p className='text-muted-foreground text-xs'>
                   {describePrice({
                     isEach,
-                    amount: valueMode === 'amount' ? parseAmount(value.amount) : null,
-                    headcount: audience === 'PICK' ? pickedIds.length : memberIds.length,
+                    amount:
+                      valueMode === 'amount' ? parseAmount(value.amount) : null,
+                    headcount:
+                      audience === 'PICK' ? pickedIds.length : memberIds.length,
                     isPick: audience === 'PICK',
-                    customSplit: !hasCustomSplit ? null : willResetSplit ? 'reset' : 'kept',
+                    customSplit: !hasCustomSplit
+                      ? null
+                      : willResetSplit
+                        ? 'reset'
+                        : 'kept',
                   })}
                 </p>
               )}
@@ -535,7 +753,10 @@ function ExpenseFormModal({
               }}
             >
               <AppSelect
-                options={dayOptions.map(({ value, label }) => ({ value, text: label }))}
+                options={dayOptions.map(({ value, label }) => ({
+                  value,
+                  text: label,
+                }))}
                 value={props.value as string}
                 onChange={(value) => props.onValueChange(value)}
               />
@@ -564,10 +785,16 @@ function ExpenseFormModal({
           name: 'group',
           label: '',
           renderComponent: (props) => (
-            <RemovableField label='Group' removeLabel='Remove from group' onRemove={() => setShowGroupField(false)}>
+            <RemovableField
+              label='Group'
+              removeLabel='Remove from group'
+              onRemove={() => setShowGroupField(false)}
+            >
               <ChoiceField
                 value={props.value as ChoiceValue}
-                onValueChange={props.onValueChange as (value: ChoiceValue) => void}
+                onValueChange={
+                  props.onValueChange as (value: ChoiceValue) => void
+                }
                 label='Group'
                 options={groupOptions}
                 newPillLabel='New group'
@@ -585,7 +812,11 @@ function ExpenseFormModal({
           name: 'note',
           label: '',
           renderComponent: (props) => (
-            <RemovableField label='Note' removeLabel='Remove note' onRemove={() => setShowNoteField(false)}>
+            <RemovableField
+              label='Note'
+              removeLabel='Remove note'
+              onRemove={() => setShowNoteField(false)}
+            >
               <Textarea
                 rows={2}
                 value={props.value as string}
@@ -620,7 +851,9 @@ function ExpenseFormModal({
   ]);
 
   const pickLink = (nextKey: string) => {
-    const picked = linkables.find((subject) => getExpenseLinkKey(subject.link) === nextKey);
+    const picked = linkables.find(
+      (subject) => getExpenseLinkKey(subject.link) === nextKey,
+    );
     if (!picked) {
       return;
     }
@@ -629,28 +862,49 @@ function ExpenseFormModal({
     setIsPlanAnswered(true);
     if (isEditing) {
       if (formData.dayIndex === '' && picked.dayIndex !== null) {
-        setFormData((current) => ({ ...current, dayIndex: getDayValue(picked.dayIndex) }));
+        setFormData((current) => ({
+          ...current,
+          dayIndex: getDayValue(picked.dayIndex),
+        }));
         setFormKey((key) => key + 1);
       }
       return;
     }
-    const nextAudience = getAudienceFromAttendees(picked.attendeeIds, memberIds);
+    const nextAudience = getAudienceFromAttendees(
+      picked.attendeeIds,
+      memberIds,
+    );
     const isAudienceUntouched = !hasChosenAudience.current && !isPrivate;
     const previous = autoFill.current;
-    const isPriceUntouched = price.amount === '' && price.min === '' && price.max === '';
-    const canFollowItem = isPriceUntouched && !isPrivate && (price.mode === 'amount' || isModeAutoSet.current);
-    const nextMode = canFollowItem ? (picked.prefersEstimate ? 'range' : 'amount') : price.mode;
+    const isPriceUntouched =
+      price.amount === '' && price.min === '' && price.max === '';
+    const canFollowItem =
+      isPriceUntouched &&
+      !isPrivate &&
+      (price.mode === 'amount' || isModeAutoSet.current);
+    const nextMode = canFollowItem
+      ? picked.prefersEstimate
+        ? 'range'
+        : 'amount'
+      : price.mode;
     if (canFollowItem) {
       isModeAutoSet.current = picked.prefersEstimate;
     }
     setFormData((current) => ({
       ...current,
       price: { ...current.price, mode: nextMode },
-      title: current.title.trim() === '' || current.title === previous.title ? picked.title : current.title,
+      title:
+        current.title.trim() === '' || current.title === previous.title
+          ? picked.title
+          : current.title,
       dayIndex:
-        current.dayIndex === previous.dayIndex || current.dayIndex === '' ? getDayValue(picked.dayIndex) : current.dayIndex,
+        current.dayIndex === previous.dayIndex || current.dayIndex === ''
+          ? getDayValue(picked.dayIndex)
+          : current.dayIndex,
       category:
-        picked.expenseCategory && (current.category.choice === '' || current.category.choice === previous.category)
+        picked.expenseCategory &&
+        (current.category.choice === '' ||
+          current.category.choice === previous.category)
           ? { choice: picked.expenseCategory, newLabel: '' }
           : current.category,
     }));
@@ -668,9 +922,12 @@ function ExpenseFormModal({
   const handleSubmit = async (submitted: ExpenseFormData, markPaid = false) => {
     const data = { ...formData, ...submitted };
     const submittedMode = isPrivate ? 'amount' : data.price.mode;
-    const amount = submittedMode === 'amount' ? parseAmount(data.price.amount) : null;
-    const amountMin = submittedMode === 'range' ? parseAmount(data.price.min) : null;
-    const amountMax = submittedMode === 'range' ? parseAmount(data.price.max) : null;
+    const amount =
+      submittedMode === 'amount' ? parseAmount(data.price.amount) : null;
+    const amountMin =
+      submittedMode === 'range' ? parseAmount(data.price.min) : null;
+    const amountMax =
+      submittedMode === 'range' ? parseAmount(data.price.max) : null;
     const categoryChoice = resolveChoice(data.category);
 
     if (
@@ -683,9 +940,18 @@ function ExpenseFormModal({
       return;
     }
 
-    const categoryKey = data.category.choice === NEW_CHOICE ? toCustomCategoryKey(categoryChoice) : categoryChoice;
-    const { category, customCategoryLabel } = parseExpenseCategoryKey(categoryKey);
-    const dayIndex = linkedDay !== null ? linkedDay : data.dayIndex === '' ? null : Number(data.dayIndex);
+    const categoryKey =
+      data.category.choice === NEW_CHOICE
+        ? toCustomCategoryKey(categoryChoice)
+        : categoryChoice;
+    const { category, customCategoryLabel } =
+      parseExpenseCategoryKey(categoryKey);
+    const dayIndex =
+      linkedDay !== null
+        ? linkedDay
+        : data.dayIndex === ''
+          ? null
+          : Number(data.dayIndex);
 
     setError(null);
     try {
@@ -706,7 +972,11 @@ function ExpenseFormModal({
         amount,
         amountMin,
         amountMax,
-        payerUid: initialExpense ? initialExpense.payerUid : markPaid ? currentUserId : null,
+        payerUid: initialExpense
+          ? initialExpense.payerUid
+          : markPaid
+            ? currentUserId
+            : null,
         status: initialExpense?.status ?? (markPaid ? 'PAID' : 'EXPECTED'),
         dayIndex,
         currency: 'USD',
@@ -715,16 +985,30 @@ function ExpenseFormModal({
         customCategoryLabel,
         note: showNoteField ? data.note.trim() || null : null,
         groupLabel: showGroupField ? resolveChoice(data.group) : null,
-        isPerPerson: sharesPrice ? data.price.isPerPerson : (initialExpense?.isPerPerson ?? false),
+        isPerPerson: sharesPrice
+          ? data.price.isPerPerson
+          : (initialExpense?.isPerPerson ?? false),
         linkedTo: link,
         split: isEditing
           ? null
           : audience === 'EVERYONE'
             ? { targetType: 'EVERYONE_CURRENT', targetMemberIds: [] }
-            : { targetType: 'SPECIFIC_MEMBERS', targetMemberIds: pickedIds.filter((uid) => memberIds.includes(uid)) },
+            : {
+                targetType: 'SPECIFIC_MEMBERS',
+                targetMemberIds: pickedIds.filter((uid) =>
+                  memberIds.includes(uid),
+                ),
+              },
       });
     } catch (submitError) {
-      setError(getErrorMessage(submitError, isEditing ? 'Unable to update this expense.' : 'Unable to add this expense.'));
+      setError(
+        getErrorMessage(
+          submitError,
+          isEditing
+            ? 'Unable to update this expense.'
+            : 'Unable to add this expense.',
+        ),
+      );
     }
   };
 
@@ -732,8 +1016,13 @@ function ExpenseFormModal({
     if (!onDelete) {
       return;
     }
-    if (initialExpense && Object.keys(getEarlyPayments(initialExpense)).length > 0) {
-      setError('Someone recorded paying toward this early. Remove it from the Dues summary (Remove, next to the early payment) before deleting.');
+    if (
+      initialExpense &&
+      Object.keys(getEarlyPayments(initialExpense)).length > 0
+    ) {
+      setError(
+        'Someone recorded paying toward this early. Remove it from the Dues summary (Remove, next to the early payment) before deleting.',
+      );
       return;
     }
 
@@ -752,28 +1041,69 @@ function ExpenseFormModal({
   const audienceOptions = [
     { value: 'EVERYONE' as const, label: 'Everyone', emoji: '👥' },
     { value: 'PICK' as const, label: 'Pick people', emoji: '🎯' },
-    ...(onSubmitPersonal ? [{ value: 'ME' as const, label: 'Just me', emoji: '🔒' }] : []),
+    ...(onSubmitPersonal
+      ? [{ value: 'ME' as const, label: 'Just me', emoji: '🔒' }]
+      : []),
   ];
-  const privateNote = 'Only you can see this. It stays out of everyone’s list, totals and dues.';
+  const privateNote =
+    'Only you can see this. It stays out of everyone’s list, totals and dues.';
 
   const getReceiptCategory = () => {
     const key = resolveChoice(formData.category);
-    const parsed = key === null ? null : parseExpenseCategoryKey(formData.category.choice === NEW_CHOICE ? toCustomCategoryKey(key) : key);
-    return { category: parsed?.category ?? null, customCategoryLabel: parsed?.customCategoryLabel ?? null };
+    const parsed =
+      key === null
+        ? null
+        : parseExpenseCategoryKey(
+            formData.category.choice === NEW_CHOICE
+              ? toCustomCategoryKey(key)
+              : key,
+          );
+    return {
+      category: parsed?.category ?? null,
+      customCategoryLabel: parsed?.customCategoryLabel ?? null,
+    };
   };
-  const canSplitReceipt = !isEditing && !isPrivate && canShare && Boolean(onSplitReceipt);
-  const receiptChip = { key: 'receipt', label: 'Split a receipt', icon: <Receipt className='h-4 w-4' />, isWide: true };
+  const canSplitReceipt =
+    !isEditing && !isPrivate && canShare && Boolean(onSplitReceipt);
+  const receiptChip = {
+    key: 'receipt',
+    label: 'Split a receipt',
+    icon: <Receipt className='h-4 w-4' />,
+    isWide: true,
+  };
   const splitReceipt = () =>
     onSplitReceipt?.({
       title: formData.title.trim() || pickedSubject?.title || '',
-      dayIndex: linkedDay ?? (formData.dayIndex === '' ? null : Number(formData.dayIndex)),
+      dayIndex:
+        linkedDay ??
+        (formData.dayIndex === '' ? null : Number(formData.dayIndex)),
       link,
       ...getReceiptCategory(),
     });
   const chips = [
-    ...(hasDayField || linkedDay !== null ? [] : [{ key: 'day', label: 'Trip day', icon: <CalendarDays className='h-4 w-4' /> }]),
-    ...(showGroupField || isPrivate ? [] : [{ key: 'group', label: 'Group', icon: <Route className='h-4 w-4' /> }]),
-    ...(showNoteField ? [] : [{ key: 'note', label: 'Note', icon: <StickyNote className='h-4 w-4' /> }]),
+    ...(hasDayField || linkedDay !== null
+      ? []
+      : [
+          {
+            key: 'day',
+            label: 'Trip day',
+            icon: <CalendarDays className='h-4 w-4' />,
+          },
+        ]),
+    ...(showGroupField || isPrivate
+      ? []
+      : [
+          { key: 'group', label: 'Group', icon: <Route className='h-4 w-4' /> },
+        ]),
+    ...(showNoteField
+      ? []
+      : [
+          {
+            key: 'note',
+            label: 'Note',
+            icon: <StickyNote className='h-4 w-4' />,
+          },
+        ]),
     ...(canSplitReceipt ? [receiptChip] : []),
   ];
   const addChip = (key: string) => {
@@ -787,32 +1117,38 @@ function ExpenseFormModal({
       setShowNoteField(true);
     }
   };
-  const summaryDay = formData.dayIndex === '' ? null : getDayDateLabel(trip.startDate, Number(formData.dayIndex));
+  const summaryDay =
+    formData.dayIndex === ''
+      ? null
+      : getDayDateLabel(trip.startDate, Number(formData.dayIndex));
   const summaryCategory = resolveChoice(formData.category);
   const planPicker = (
     <>
-        <PillRow label='Kind'>
-          {PLAN_GROUP_FILTERS.filter(({ value }) => value === 'ALL' || planPills.some(({ group }) => group === value)).map(({ value, label, emoji }) => (
-            <Pill
-              key={value}
-              emoji={emoji}
-              isSelected={planGroup === value}
-              onClick={() => setPlanGroup(value)}
-              isThin
-            >
-              {label}
-            </Pill>
-          ))}
-        </PillRow>
-        <PillGroup
-          label={isPrivate ? 'Your itinerary' : 'Without an expense yet'}
-          options={shownPlanPills}
-          value={linkKey || null}
-          onChange={(key) => {
-            pickLink(key);
-            setIsLinkPickerOpen(false);
-          }}
-        />
+      <PillRow label='Kind'>
+        {PLAN_GROUP_FILTERS.filter(
+          ({ value }) =>
+            value === 'ALL' || planPills.some(({ group }) => group === value),
+        ).map(({ value, label, emoji }) => (
+          <Pill
+            key={value}
+            emoji={emoji}
+            isSelected={planGroup === value}
+            onClick={() => setPlanGroup(value)}
+            isThin
+          >
+            {label}
+          </Pill>
+        ))}
+      </PillRow>
+      <PillGroup
+        label={isPrivate ? 'Your itinerary' : 'Without an expense yet'}
+        options={shownPlanPills}
+        value={linkKey || null}
+        onChange={(key) => {
+          pickLink(key);
+          setIsLinkPickerOpen(false);
+        }}
+      />
     </>
   );
   const planQuestion = (
@@ -832,19 +1168,33 @@ function ExpenseFormModal({
       >
         Something else
       </Button>
-      {canSplitReceipt && <AddFieldChips heading='Have the bill?' chips={[receiptChip]} onAdd={splitReceipt} />}
+      {canSplitReceipt && (
+        <AddFieldChips
+          heading='Have the bill?'
+          chips={[receiptChip]}
+          onAdd={splitReceipt}
+        />
+      )}
     </div>
   );
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title={isPrivate ? 'Personal expense' : 'Expense'}>
+    <FormSheet
+      isOpen={isOpen}
+      onClose={requestClose}
+      title={isPrivate ? 'Personal expense' : 'Expense'}
+    >
       {asksAboutPlan ? (
         <>
           {planQuestion}
           <div className='mt-6'>
             <ModalFooterActions
               cancelAction={
-                <Button type='button' variant='secondary' onClick={onClose}>
+                <Button
+                  type='button'
+                  variant='secondary'
+                  onClick={requestClose}
+                >
                   Cancel
                 </Button>
               }
@@ -862,7 +1212,9 @@ function ExpenseFormModal({
               <p className='font-semibold'>{pickedSubject.title}</p>
               <p className='text-muted-foreground text-sm'>
                 {[
-                  summaryCategory ? getExpenseCategoryKeyLabel(summaryCategory) : null,
+                  summaryCategory
+                    ? getExpenseCategoryKeyLabel(summaryCategory)
+                    : null,
                   summaryDay,
                 ]
                   .filter(Boolean)
@@ -870,16 +1222,19 @@ function ExpenseFormModal({
               </p>
               <div className='flex flex-wrap gap-x-4 gap-y-1 pt-1'>
                 {!prefill && (
-                <Button
-                  type='button'
-                  variant='link'
-                  size='sm'
-                  className='min-h-10 gap-1.5 px-0!'
-                  onClick={() => setIsPlanAnswered(false)}
-                >
-                  <ArrowLeftRight className='h-3.5 w-3.5' aria-hidden='true' />
-                  Change
-                </Button>
+                  <Button
+                    type='button'
+                    variant='link'
+                    size='sm'
+                    className='min-h-10 gap-1.5 px-0!'
+                    onClick={() => setIsPlanAnswered(false)}
+                  >
+                    <ArrowLeftRight
+                      className='h-3.5 w-3.5'
+                      aria-hidden='true'
+                    />
+                    Change
+                  </Button>
                 )}
                 {!showTitleFields && (
                   <Button
@@ -918,12 +1273,25 @@ function ExpenseFormModal({
                 onChange={(next) => {
                   hasChosenAudience.current = true;
                   setIsPlanAnswered(true);
-                  setAudienceValue((current) => ({ ...current, audience: next }));
+                  setAudienceValue((current) => ({
+                    ...current,
+                    audience: next,
+                  }));
                   if (next !== 'ME' && expenseLinkKeys.has(linkKey)) {
                     setLink(null);
                   }
-                  if (next === 'ME' && price.mode === 'range' && price.amount.trim() === '') {
-                    resetField({ price: { ...price, mode: 'amount', amount: price.max || price.min } });
+                  if (
+                    next === 'ME' &&
+                    price.mode === 'range' &&
+                    price.amount.trim() === ''
+                  ) {
+                    resetField({
+                      price: {
+                        ...price,
+                        mode: 'amount',
+                        amount: price.max || price.min,
+                      },
+                    });
                   }
                 }}
               />
@@ -935,45 +1303,83 @@ function ExpenseFormModal({
                     values={pickedIds}
                     onChange={(next) => {
                       hasChosenAudience.current = true;
-                      setAudienceValue((current) => ({ ...current, memberIds: next }));
+                      setAudienceValue((current) => ({
+                        ...current,
+                        memberIds: next,
+                      }));
                     }}
                   />
                   {pickedIds.length === 0 && (
-                    <p className='text-muted-foreground text-sm'>Pick at least one person to share it.</p>
+                    <p className='text-muted-foreground text-sm'>
+                      Pick at least one person to share it.
+                    </p>
                   )}
                 </>
               )}
-              {isPrivate && <p className='text-muted-foreground text-xs'>{privateNote}</p>}
+              {isPrivate && (
+                <p className='text-muted-foreground text-xs'>{privateNote}</p>
+              )}
             </div>
           )}
-          {!isEditing && (!canShare || startsPrivate) && <p className='text-muted-foreground mb-4 text-sm'>{privateNote}</p>}
+          {!isEditing && (!canShare || startsPrivate) && (
+            <p className='text-muted-foreground mb-4 text-sm'>{privateNote}</p>
+          )}
           {showLinkPicker && (
             <div className='mb-4 space-y-2'>
               {isLinkPickerOpen ? (
                 <>
                   <Label>What&apos;s this expense for?</Label>
                   {planPicker}
-                  <Button type='button' variant='secondary' size='sm' className='w-full gap-1.5' onClick={() => setIsLinkPickerOpen(false)}>
+                  <Button
+                    type='button'
+                    variant='secondary'
+                    size='sm'
+                    className='w-full gap-1.5'
+                    onClick={() => setIsLinkPickerOpen(false)}
+                  >
                     <ChevronUp className='h-4 w-4' aria-hidden='true' />
                     Hide itinerary
                   </Button>
                 </>
               ) : pickedSubject ? (
                 <div className='bg-muted/50 space-y-1 rounded-xl p-3'>
-                  <p className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>Linked to</p>
+                  <p className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>
+                    Linked to
+                  </p>
                   <p className='font-semibold'>{pickedSubject.title}</p>
                   <div className='flex flex-wrap gap-x-4 gap-y-1'>
-                    <Button type='button' variant='link' size='sm' className='min-h-10 gap-1.5 px-0!' onClick={() => setIsLinkPickerOpen(true)}>
-                      <ArrowLeftRight className='h-3.5 w-3.5' aria-hidden='true' />
+                    <Button
+                      type='button'
+                      variant='link'
+                      size='sm'
+                      className='min-h-10 gap-1.5 px-0!'
+                      onClick={() => setIsLinkPickerOpen(true)}
+                    >
+                      <ArrowLeftRight
+                        className='h-3.5 w-3.5'
+                        aria-hidden='true'
+                      />
                       Change
                     </Button>
-                    <Button type='button' variant='link' size='sm' className='min-h-10 px-0!' onClick={() => setLink(null)}>
+                    <Button
+                      type='button'
+                      variant='link'
+                      size='sm'
+                      className='min-h-10 px-0!'
+                      onClick={() => setLink(null)}
+                    >
                       Remove link
                     </Button>
                   </div>
                 </div>
               ) : (
-                <Button type='button' variant='link' size='sm' className='min-h-10 gap-1.5 px-0!' onClick={() => setIsLinkPickerOpen(true)}>
+                <Button
+                  type='button'
+                  variant='link'
+                  size='sm'
+                  className='min-h-10 gap-1.5 px-0!'
+                  onClick={() => setIsLinkPickerOpen(true)}
+                >
                   <Link2 className='h-3.5 w-3.5' aria-hidden='true' />
                   Choose from your itinerary
                 </Button>
@@ -987,7 +1393,12 @@ function ExpenseFormModal({
             initialData={formData}
             columns={1}
             spacing='normal'
-            onDataChange={(data) => setFormData((current) => ({ ...current, ...(data as ExpenseFormData) }))}
+            onDataChange={(data) =>
+              setFormData((current) => ({
+                ...current,
+                ...(data as ExpenseFormData),
+              }))
+            }
             onSubmit={(data) => void handleSubmit(data as ExpenseFormData)}
             submitButton={
               <div className='contents'>
@@ -997,7 +1408,9 @@ function ExpenseFormModal({
                       type='button'
                       variant='secondary'
                       className='w-full'
-                      disabled={isSubmitting || !isFormComplete || mode === 'range'}
+                      disabled={
+                        isSubmitting || !isFormComplete || mode === 'range'
+                      }
                       onClick={() => void handleSubmit(formData, true)}
                     >
                       Add and mark paid
@@ -1006,7 +1419,9 @@ function ExpenseFormModal({
                       {mode === 'range' ? (
                         'Pick an exact amount to mark it paid.'
                       ) : isPrivate ? null : (
-                        <strong className='font-semibold'>Recorded as paid by you.</strong>
+                        <strong className='font-semibold'>
+                          Recorded as paid by you.
+                        </strong>
                       )}
                     </p>
                   </div>
@@ -1022,7 +1437,11 @@ function ExpenseFormModal({
                 )}
                 {chips.length > 0 && (
                   <div className='col-span-full mb-4'>
-                    <AddFieldChips heading='Add to this expense' chips={chips} onAdd={addChip} />
+                    <AddFieldChips
+                      heading='Add to this expense'
+                      chips={chips}
+                      onAdd={addChip}
+                    />
                   </div>
                 )}
                 {error && (
@@ -1038,16 +1457,35 @@ function ExpenseFormModal({
                 <ModalFooterActions
                   leftActions={
                     isEditing &&
-                    onDelete && <DeleteIconButton onClick={() => void handleDelete()} disabled={isSubmitting} />
+                    onDelete && (
+                      <DeleteIconButton
+                        onClick={() => void handleDelete()}
+                        disabled={isSubmitting}
+                      />
+                    )
                   }
                   cancelAction={
-                    <Button type='button' variant='secondary' onClick={onClose}>
+                    <Button
+                      type='button'
+                      variant='secondary'
+                      onClick={requestClose}
+                    >
                       Cancel
                     </Button>
                   }
                   rightActions={
-                    <Button type='submit' loading={isSubmitting} disabled={isSubmitting || !isFormComplete}>
-                      {isSubmitting ? (isEditing ? 'Saving…' : 'Adding…') : isEditing ? 'Save' : 'Add'}
+                    <Button
+                      type='submit'
+                      loading={isSubmitting}
+                      disabled={isSubmitting || !isFormComplete}
+                    >
+                      {isSubmitting
+                        ? isEditing
+                          ? 'Saving…'
+                          : 'Adding…'
+                        : isEditing
+                          ? 'Save'
+                          : 'Add'}
                     </Button>
                   }
                 />
@@ -1080,7 +1518,11 @@ function ChoiceField({
   return (
     <PickOrCreate
       label={label}
-      options={options.map((option) => ({ value: option.value, label: option.text, emoji: option.emoji }))}
+      options={options.map((option) => ({
+        value: option.value,
+        label: option.text,
+        emoji: option.emoji,
+      }))}
       choice={value.choice}
       newText={value.newLabel}
       newPillLabel={newPillLabel}

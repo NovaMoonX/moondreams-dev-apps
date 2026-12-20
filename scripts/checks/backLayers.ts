@@ -42,18 +42,11 @@ const ALLOWED: {
       'the recipe opens by state in RecipesScreen (setOpenId), a sheet swap that needs no wait',
   },
   {
-    path: 'src/apps/runway/components/ItemSheet.tsx',
-    rule: 2,
-    match: 'onOpen',
-    reason:
-      "the income-day door hands the sheet's place to the day; whether Back should reopen the item is the same open product question as ChangeRow",
-  },
-  {
     path: 'src/apps/runway/components/ChangeRow.tsx',
     rule: 2,
     match: 'onOpenPurchase',
     reason:
-      'the purchase opens in place of the change list; whether Back should reopen the list is an open product question (TECHNICAL.md)',
+      "the purchase opens by state in ItemSheet's place, and the change's sheet reopens on the way back (ItemSheet's reopenChangeId)",
   },
 ];
 

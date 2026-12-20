@@ -1,23 +1,36 @@
 import { useMemo, useState } from 'react';
 
-import { Button, Form, FormFactories, Textarea } from '@moondreamsdev/dreamer-ui/components';
+import {
+  Button,
+  Form,
+  FormFactories,
+  Textarea,
+} from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
 import type { FormField } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { Lock, StickyNote } from 'lucide-react';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
 import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import DeleteIconButton from '@/components/DeleteIconButton';
 import DraftRestoredNotice from '@/components/DraftRestoredNotice';
-import AddFieldChips, { RemovableField } from '@/components/forms/AddFieldChips';
+import AddFieldChips, {
+  RemovableField,
+} from '@/components/forms/AddFieldChips';
 import PickOrCreate, { NEW_CHOICE } from '@/components/forms/PickOrCreate';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { getDayOptions } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { MAX_DAYS_OUTSIDE_TRIP } from '@apps/waypoint/constants';
-import type { ExpenseCategory, ExpenseStatus, PersonalExpense, TripSpace } from '@apps/waypoint/types';
+import type {
+  ExpenseCategory,
+  ExpenseStatus,
+  PersonalExpense,
+  TripSpace,
+} from '@apps/waypoint/types';
 import {
   getExpenseCategoryKey,
   getExpenseCategoryKeyLabel,
@@ -66,7 +79,9 @@ const { custom, input } = FormFactories;
 
 const parseAmount = (value: string) => {
   const parsed = Number(value);
-  return value.trim() === '' || !Number.isFinite(parsed) || parsed < 0 ? null : parsed;
+  return value.trim() === '' || !Number.isFinite(parsed) || parsed < 0
+    ? null
+    : parsed;
 };
 
 interface PersonalExpenseDraft {
@@ -76,10 +91,17 @@ interface PersonalExpenseDraft {
 
 const TEXT_KEYS = ['title', 'amount', 'status', 'dayIndex', 'note'] as const;
 
-function parsePersonalExpenseDraft(stored: unknown): PersonalExpenseDraft | null {
+function parsePersonalExpenseDraft(
+  stored: unknown,
+): PersonalExpenseDraft | null {
   if (typeof stored !== 'object' || stored === null) return null;
   const { formData, showNoteField } = stored as Partial<PersonalExpenseDraft>;
-  if (typeof showNoteField !== 'boolean' || typeof formData !== 'object' || formData === null) return null;
+  if (
+    typeof showNoteField !== 'boolean' ||
+    typeof formData !== 'object' ||
+    formData === null
+  )
+    return null;
   const isShaped =
     TEXT_KEYS.every((key) => typeof formData[key] === 'string') &&
     typeof formData.category?.choice === 'string' &&
@@ -109,11 +131,16 @@ function PersonalExpenseFormModal({
     category: { choice: getExpenseCategoryKey(initialExpense), newLabel: '' },
     amount: String(initialExpense.amount),
     status: initialExpense.status,
-    dayIndex: initialExpense.dayIndex === null ? '' : String(initialExpense.dayIndex),
+    dayIndex:
+      initialExpense.dayIndex === null ? '' : String(initialExpense.dayIndex),
     note: initialExpense.note ?? '',
   };
   const draftKey = `waypoint:personal-expense:${initialExpense.id}`;
-  const draft = useFormDraft({ key: draftKey, base: startData, parse: parsePersonalExpenseDraft });
+  const draft = useFormDraft({
+    key: draftKey,
+    base: startData,
+    parse: parsePersonalExpenseDraft,
+  });
   const [showNoteField, setShowNoteField] = useState(
     draft.restored?.showNoteField ?? Boolean(initialExpense.note),
   );
@@ -121,21 +148,40 @@ function PersonalExpenseFormModal({
     const restored = draft.restored?.formData;
     if (!restored) return startData;
     const { choice } = restored.category;
-    const isCategoryKnown = choice === '' || choice === NEW_CHOICE || categoryKeys.includes(choice);
-    return isCategoryKnown ? restored : { ...restored, category: startData.category };
+    const isCategoryKnown =
+      choice === '' || choice === NEW_CHOICE || categoryKeys.includes(choice);
+    return isCategoryKnown
+      ? restored
+      : { ...restored, category: startData.category };
   });
   const [formKey, setFormKey] = useState(0);
   const isDirty =
     formData.title !== initialExpense.title ||
     formData.amount !== String(initialExpense.amount) ||
-    formData.dayIndex !== (initialExpense.dayIndex === null ? '' : String(initialExpense.dayIndex)) ||
+    formData.dayIndex !==
+      (initialExpense.dayIndex === null
+        ? ''
+        : String(initialExpense.dayIndex)) ||
     formData.note !== (initialExpense.note ?? '') ||
     showNoteField !== Boolean(initialExpense.note) ||
     formData.category.choice !== getExpenseCategoryKey(initialExpense);
   useUnsavedWork(() => isDirty);
-  const draftValue = useMemo(() => ({ formData, showNoteField }), [formData, showNoteField]);
+  const requestClose = useDiscardGuard({
+    isDirty,
+    onClose,
+    isBusy: isSubmitting,
+  });
+  const draftValue = useMemo(
+    () => ({ formData, showNoteField }),
+    [formData, showNoteField],
+  );
   useKeepFormDraft({
-    isRestored: draft.restored !== null, key: draftKey, base: startData, value: draftValue, isDirty });
+    isRestored: draft.restored !== null,
+    key: draftKey,
+    base: startData,
+    value: draftValue,
+    isDirty,
+  });
 
   const startOver = () => {
     setFormData(startData);
@@ -144,25 +190,45 @@ function PersonalExpenseFormModal({
     draft.hideNotice();
   };
   const isFormComplete =
-    formData.title.trim() !== '' && resolveCategory(formData.category) !== null && parseAmount(formData.amount) !== null;
+    formData.title.trim() !== '' &&
+    resolveCategory(formData.category) !== null &&
+    parseAmount(formData.amount) !== null;
   const dayOptions = useMemo(
     () => [
       { value: '', text: 'No specific day' },
-      ...getDayOptions(trip.startDate, trip.endDate, initialExpense.dayIndex, MAX_DAYS_OUTSIDE_TRIP).map(
-        ({ value, label }) => ({ value, text: label }),
-      ),
+      ...getDayOptions(
+        trip.startDate,
+        trip.endDate,
+        initialExpense.dayIndex,
+        MAX_DAYS_OUTSIDE_TRIP,
+      ).map(({ value, label }) => ({ value, text: label })),
     ],
     [trip.startDate, trip.endDate, initialExpense.dayIndex],
   );
   const categoryOptions = useMemo(
-    () => categoryKeys.map((key) => ({ value: key, label: getExpenseCategoryKeyLabel(key) })),
+    () =>
+      categoryKeys.map((key) => ({
+        value: key,
+        label: getExpenseCategoryKeyLabel(key),
+      })),
     [categoryKeys],
   );
 
   const fields = useMemo(() => {
     const nextFields: FormField[] = [
-      input({ name: 'title', label: 'Expense title', placeholder: 'Dinner reservation', variant: 'outline' }),
-      input({ name: 'amount', label: 'How much is it?', type: 'number', placeholder: '0.00', variant: 'outline' }),
+      input({
+        name: 'title',
+        label: 'Expense title',
+        placeholder: 'Dinner reservation',
+        variant: 'outline',
+      }),
+      input({
+        name: 'amount',
+        label: 'How much is it?',
+        type: 'number',
+        placeholder: '0.00',
+        variant: 'outline',
+      }),
       custom({
         name: 'category',
         label: 'Category',
@@ -177,7 +243,9 @@ function PersonalExpenseFormModal({
               newPillLabel='New category'
               newPlaceholder='Souvenirs'
               showAll
-              onChange={(choice, newLabel) => props.onValueChange({ choice, newLabel })}
+              onChange={(choice, newLabel) =>
+                props.onValueChange({ choice, newLabel })
+              }
             />
           );
         },
@@ -186,7 +254,11 @@ function PersonalExpenseFormModal({
         name: 'dayIndex',
         label: 'Trip day',
         renderComponent: (props) => (
-          <AppSelect options={dayOptions} value={props.value as string} onChange={(value) => props.onValueChange(value)} />
+          <AppSelect
+            options={dayOptions}
+            value={props.value as string}
+            onChange={(value) => props.onValueChange(value)}
+          />
         ),
       }),
     ];
@@ -197,7 +269,11 @@ function PersonalExpenseFormModal({
           name: 'note',
           label: '',
           renderComponent: (props) => (
-            <RemovableField label='Note' removeLabel='Remove note' onRemove={() => setShowNoteField(false)}>
+            <RemovableField
+              label='Note'
+              removeLabel='Remove note'
+              onRemove={() => setShowNoteField(false)}
+            >
               <Textarea
                 rows={2}
                 value={props.value as string}
@@ -223,7 +299,9 @@ function PersonalExpenseFormModal({
     }
 
     const { category, customCategoryLabel } = parseExpenseCategoryKey(
-      data.category.choice === NEW_CHOICE ? toCustomCategoryKey(categoryChoice) : categoryChoice,
+      data.category.choice === NEW_CHOICE
+        ? toCustomCategoryKey(categoryChoice)
+        : categoryChoice,
     );
     setError(null);
     try {
@@ -269,15 +347,22 @@ function PersonalExpenseFormModal({
   };
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title='Personal expense'>
+    <FormSheet isOpen={isOpen} onClose={requestClose} title='Personal expense'>
       <p className='text-muted-foreground mb-4 flex items-start gap-2 text-sm'>
         <Lock className='mt-0.5 h-4 w-4 shrink-0' aria-hidden='true' />
-        <span>Only you can see this. It stays out of everyone’s list, totals and dues.</span>
+        <span>
+          Only you can see this. It stays out of everyone’s list, totals and
+          dues.
+        </span>
       </p>
       <div className='bg-muted/50 mb-4 flex items-center justify-between gap-3 rounded-xl px-3'>
-        <p className='text-sm font-medium'>{initialExpense.status === 'PAID' ? '💸 Paid' : '⏳ Still to pay'}</p>
+        <p className='text-sm font-medium'>
+          {initialExpense.status === 'PAID' ? '💸 Paid' : '⏳ Still to pay'}
+        </p>
         {isDirty ? (
-          <p className='text-muted-foreground text-xs'>Save your changes first</p>
+          <p className='text-muted-foreground text-xs'>
+            Save your changes first
+          </p>
         ) : (
           <Button
             type='button'
@@ -294,7 +379,10 @@ function PersonalExpenseFormModal({
       </div>
       {draft.isNoticeShown && (
         <div className='mb-4'>
-          <DraftRestoredNotice onStartOver={startOver} onDismiss={draft.hideNotice} />
+          <DraftRestoredNotice
+            onStartOver={startOver}
+            onDismiss={draft.hideNotice}
+          />
         </div>
       )}
       <Form
@@ -312,32 +400,49 @@ function PersonalExpenseFormModal({
               <div className='col-span-full mb-4'>
                 <AddFieldChips
                   heading='Add to this expense'
-                  chips={[{ key: 'note', label: 'Note', icon: <StickyNote className='h-4 w-4' /> }]}
+                  chips={[
+                    {
+                      key: 'note',
+                      label: 'Note',
+                      icon: <StickyNote className='h-4 w-4' />,
+                    },
+                  ]}
                   onAdd={() => setShowNoteField(true)}
                 />
               </div>
             )}
             {error && (
-                  <p
-                    key={error}
-                    role='alert'
-                    ref={(node) => node?.scrollIntoView({ block: 'center' })}
-                    className='text-destructive col-span-full mb-3 text-sm'
-                  >
-                    {error}
-                  </p>
-                )}
+              <p
+                key={error}
+                role='alert'
+                ref={(node) => node?.scrollIntoView({ block: 'center' })}
+                className='text-destructive col-span-full mb-3 text-sm'
+              >
+                {error}
+              </p>
+            )}
             <ModalFooterActions
               leftActions={
-                <DeleteIconButton onClick={() => void handleDelete()} disabled={isSubmitting} />
+                <DeleteIconButton
+                  onClick={() => void handleDelete()}
+                  disabled={isSubmitting}
+                />
               }
               cancelAction={
-                <Button type='button' variant='secondary' onClick={onClose}>
+                <Button
+                  type='button'
+                  variant='secondary'
+                  onClick={requestClose}
+                >
                   Cancel
                 </Button>
               }
               rightActions={
-                <Button type='submit' loading={isSubmitting} disabled={isSubmitting || !isFormComplete}>
+                <Button
+                  type='submit'
+                  loading={isSubmitting}
+                  disabled={isSubmitting || !isFormComplete}
+                >
                   {isSubmitting ? 'Saving…' : 'Save'}
                 </Button>
               }

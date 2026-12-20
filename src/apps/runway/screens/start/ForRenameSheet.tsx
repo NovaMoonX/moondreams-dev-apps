@@ -9,6 +9,7 @@ import ActionRow from '@/components/ActionRow';
 import EmojiField from '@/components/EmojiField';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import {
   BUDGET_WORDS,
   GROUP_WORDS,
@@ -35,9 +36,13 @@ function ForRenameSheet({
   const [text, setText] = useState(name);
   const [emojiText, setEmojiText] = useState(emoji ?? '');
   const trimmed = text.trim();
+  const requestClose = useDiscardGuard({
+    isDirty: trimmed !== name.trim() || emojiText.trim() !== (emoji ?? ''),
+    onClose,
+  });
 
   return (
-    <FormSheet isOpen onClose={onClose} title={name}>
+    <FormSheet isOpen onClose={requestClose} title={name}>
       <form
         className='space-y-4'
         onSubmit={(event) => {
