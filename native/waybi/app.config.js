@@ -44,7 +44,15 @@ module.exports = {
       icon: { light: './assets/icon.png', dark: './assets/icon-dark.png' },
       supportsTablet: false,
       googleServicesFile: googleServiceInfoPlist,
-      infoPlist: { ITSAppUsesNonExemptEncryption: false },
+      infoPlist: {
+        ITSAppUsesNonExemptEncryption: false,
+        // Background tracking (modules/waybi-tracking): location all the time, and motion to tell still from moving.
+        UIBackgroundModes: ['location'],
+        NSLocationWhenInUseUsageDescription: 'Waybi shares where you are with the people you pick.',
+        NSLocationAlwaysAndWhenInUseUsageDescription:
+          'Waybi keeps sharing where you are with the people you pick when the app is closed, checking only as often as it needs to.',
+        NSMotionUsageDescription: 'Waybi uses motion to tell when you are still, so it checks your location less and saves battery.',
+      },
       usesAppleSignIn: true,
       // App Check's App Attest needs this entitlement (and App Attest on the app id in Apple's developer portal),
       // or release iPhones get no token once enforcement is on.

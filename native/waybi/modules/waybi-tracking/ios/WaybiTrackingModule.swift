@@ -1,0 +1,42 @@
+import ExpoModulesCore
+
+/// The app's handle on tracking, as on Android: JavaScript starts and stops it and reads where it stands, and is
+/// never called back, so tracking wakes no JavaScript in the background.
+public final class WaybiTrackingModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("WaybiTracking")
+
+    AsyncFunction("start") { TrackingController.shared.start() }
+
+    AsyncFunction("stop") { TrackingController.shared.stop() }
+
+    Function("getStatus") { () -> [String: Any] in TrackingController.shared.status() }
+
+    Function("getRecentPoints") { (limit: Int) -> [[String: Any]] in
+      TrackingController.shared.recentPoints(limit: max(1, min(limit, 500)))
+    }
+
+    AsyncFunction("setDemand") { (untilMs: Double) in
+      guard untilMs.isFinite else { return }
+      TrackingController.shared.send(["type": "demand", "untilMs": Int64(untilMs)])
+    }
+
+    AsyncFunction("clearData") { TrackingController.shared.clearData() }
+
+    // Uploads on iOS come later; the setup is accepted so the app's start-up call is the same on both platforms.
+    Function("configureUploads") { (_: String?, _: Int?, _: Bool) in }
+
+    AsyncFunction("requestPermission") { (promise: Promise) in
+      TrackingController.shared.requestPermission { promise.resolve($0) }
+    }
+  }
+}
+
+/// Resumes tracking at launch, including when iOS relaunches the app in the background for a location event.
+public final class WaybiTrackingAppDelegate: ExpoAppDelegateSubscriber {
+  public func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+    if launchOptions?[.location] != nil { TrackingController.shared.prepareForLocationLaunch() }
+    TrackingController.shared.resumeIfTracking()
+    return true
+  }
+}
