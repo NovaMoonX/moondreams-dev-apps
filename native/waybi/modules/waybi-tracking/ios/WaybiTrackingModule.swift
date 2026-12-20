@@ -23,7 +23,8 @@ public final class WaybiTrackingModule: Module {
 
     AsyncFunction("clearData") { TrackingController.shared.clearData() }
 
-    // Uploads on iOS come later; the setup is accepted so the app's start-up call is the same on both platforms.
+    // On iOS the app's JavaScript and the uploads share one Firebase setup in the same process: React Native
+    // Firebase sets App Check and the emulator on the shared instances, so there is nothing more to keep here.
     Function("configureUploads") { (_: String?, _: Int?, _: Bool) in }
 
     AsyncFunction("requestPermission") { (promise: Promise) in

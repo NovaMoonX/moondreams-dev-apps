@@ -28,7 +28,7 @@ The tracking prototype's real-phone results ([#1595](https://github.com/NovaMoon
 - `discarded.*`: fixes the rules ignored (too old, too inaccurate, out of order, an impossible jump).
 - `kept.*`: points kept, by reason (start, heartbeat, moving, stop, demand).
 - `profileMs.*`: minutes spent at each effort level. High accuracy should be short and only while someone looks.
-- `syncAsks.*`, `sync.batches`, `sync.points`, `sync.failed`, `sync.refused`: uploads.
+- `syncAsks.*`, `sync.batches`, `sync.points`, `sync.failed`, `sync.refused`, `sync.timedOut`, `sync.signedOut`: uploads (`sync.notReady` on iOS: an upload asked before Firebase was set up at launch).
 - `wakes`, `activity.updates`, `resumes.*`: how often the phone was woken.
 - `errors.*`: anything that went wrong, such as a missing permission or Android refusing to restart the service.
 - JavaScript wakeups from tracking are zero by design: the app reads these counters only while it's open.
