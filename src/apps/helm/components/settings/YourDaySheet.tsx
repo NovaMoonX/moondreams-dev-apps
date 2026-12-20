@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -17,16 +18,18 @@ interface YourDaySheetProps {
 }
 
 interface YourDayFormProps {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
   onSaved: () => void;
 }
 
-function YourDayForm({
-  requestClose,
-  onDirtyChange,
-  onSaved,
-}: YourDayFormProps) {
+function YourDayForm({ closeRef, onSaved }: YourDayFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty,
+    onClose: onSaved,
+    closeRef,
+    title: 'Discard your changes?',
+  });
   const { user } = useAuth();
   const { addToast } = useToast();
   const fieldId = useId();
@@ -39,7 +42,7 @@ function YourDayForm({
   const change = (nextStart: string, nextEnd: string) => {
     setStart(nextStart);
     setEnd(nextEnd);
-    onDirtyChange(
+    setIsDirty(
       nextStart !== profile?.dayStartTime || nextEnd !== profile?.dayEndTime,
     );
   };
@@ -121,26 +124,15 @@ function YourDayForm({
 
 /** Your day: the hours suggestions stay inside. */
 function YourDaySheet({ isOpen, onClose }: YourDaySheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
 
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={requestClose}
+      onClose={() => (closeRef.current ?? onClose)()}
       title={HELM_COPY.yourDayRow}
     >
-      {isOpen && (
-        <YourDayForm
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
-          onSaved={close}
-        />
-      )}
+      {isOpen && <YourDayForm closeRef={closeRef} onSaved={onClose} />}
     </FormSheet>
   );
 }

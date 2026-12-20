@@ -6,6 +6,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
@@ -15,7 +16,11 @@ import {
   getResolvedExpenseAmount,
   scaleAmount,
 } from '@apps/waypoint/utils/splitCalculators';
-import type { ExpenseTargetType, TripExpense, TripSpace } from '@apps/waypoint/types';
+import type {
+  ExpenseTargetType,
+  TripExpense,
+  TripSpace,
+} from '@apps/waypoint/types';
 
 export interface ExpenseSplitSubmitValues {
   targetType: ExpenseTargetType;
@@ -32,7 +37,11 @@ interface ExpenseSplitModalProps {
   onClose: () => void;
 }
 
-const targetTypeOptions: { value: ExpenseTargetType; label: string; emoji: string }[] = [
+const targetTypeOptions: {
+  value: ExpenseTargetType;
+  label: string;
+  emoji: string;
+}[] = [
   { value: 'EVERYONE_CURRENT', label: 'Everyone', emoji: '👥' },
   { value: 'SPECIFIC_MEMBERS', label: 'Pick people', emoji: '🎯' },
 ];
@@ -42,14 +51,18 @@ function getInitialTargetType(expense: TripExpense | null): ExpenseTargetType {
   if (!expense || expense.targetType === 'EVERYONE_INCLUDING_FUTURE') {
     return 'EVERYONE_CURRENT';
   }
-  return expense.targetType === 'JUST_ME' ? 'SPECIFIC_MEMBERS' : expense.targetType;
+  return expense.targetType === 'JUST_ME'
+    ? 'SPECIFIC_MEMBERS'
+    : expense.targetType;
 }
 
 function getInitialSpecificMemberIds(expense: TripExpense | null): string[] {
   if (expense?.targetType === 'JUST_ME') {
     return expense.payerUid === null ? [] : [expense.payerUid];
   }
-  return expense?.targetType === 'SPECIFIC_MEMBERS' ? expense.targetMemberIds : [];
+  return expense?.targetType === 'SPECIFIC_MEMBERS'
+    ? expense.targetMemberIds
+    : [];
 }
 
 const BASE_PERCENTS = [25, 50, 75, 100];
@@ -57,8 +70,12 @@ const BASE_PERCENTS = [25, 50, 75, 100];
 /** The usual quarter steps, plus an even share of the group when it isn't one of them (20% of five, 33.3% of three). */
 function getPercentPresets(memberCount: number): number[] {
   const evenShare = memberCount > 0 ? 100 / memberCount : null;
-  const isCovered = evenShare === null || BASE_PERCENTS.some((percent) => Math.abs(percent - evenShare) < 0.0001);
-  return isCovered ? BASE_PERCENTS : [...BASE_PERCENTS, evenShare].sort((first, second) => first - second);
+  const isCovered =
+    evenShare === null ||
+    BASE_PERCENTS.some((percent) => Math.abs(percent - evenShare) < 0.0001);
+  return isCovered
+    ? BASE_PERCENTS
+    : [...BASE_PERCENTS, evenShare].sort((first, second) => first - second);
 }
 
 const formatPercent = (percent: number) => `${Number(percent.toFixed(1))}%`;
@@ -73,13 +90,19 @@ function ExpenseSplitModal({
 }: ExpenseSplitModalProps) {
   const [error, setError] = useState<string | null>(null);
   const memberIds = useMemo(() => Object.keys(trip.members), [trip.members]);
-  const activeSplitAmounts = expense ? getActiveSplitAmounts(expense, memberIds) : null;
+  const activeSplitAmounts = expense
+    ? getActiveSplitAmounts(expense, memberIds)
+    : null;
   const memberInfo = useUserInfo(memberIds);
   const memberLabel = (uid: string) =>
     memberInfo?.map[uid]?.displayName || 'Trip member';
 
-  const [targetType, setTargetType] = useState<ExpenseTargetType>(() => getInitialTargetType(expense));
-  const [specificMemberIds, setSpecificMemberIds] = useState<string[]>(() => getInitialSpecificMemberIds(expense));
+  const [targetType, setTargetType] = useState<ExpenseTargetType>(() =>
+    getInitialTargetType(expense),
+  );
+  const [specificMemberIds, setSpecificMemberIds] = useState<string[]>(() =>
+    getInitialSpecificMemberIds(expense),
+  );
   const [customSplitAmounts, setCustomSplitAmounts] = useState<Record<
     string,
     string
@@ -93,6 +116,23 @@ function ExpenseSplitModal({
         )
       : null,
   );
+  const [opened] = useState(() => ({
+    targetType,
+    specificMemberIds,
+    customSplitAmounts,
+  }));
+  const requestClose = useDiscardGuard({
+    isDirty:
+      targetType !== opened.targetType ||
+      specificMemberIds.length !== opened.specificMemberIds.length ||
+      specificMemberIds.some(
+        (uid) => !opened.specificMemberIds.includes(uid),
+      ) ||
+      JSON.stringify(customSplitAmounts) !==
+        JSON.stringify(opened.customSplitAmounts),
+    onClose,
+    isBusy: isSubmitting,
+  });
 
   const splitMemberIds = useMemo(() => {
     if (!expense) {
@@ -103,7 +143,9 @@ function ExpenseSplitModal({
   }, [expense, targetType, specificMemberIds, memberIds]);
 
   const unitAmount = expense ? (getResolvedExpenseAmount(expense) ?? 0) : 0;
-  const multiplier = expense ? getPerPersonMultiplier(expense, splitMemberIds) : 1;
+  const multiplier = expense
+    ? getPerPersonMultiplier(expense, splitMemberIds)
+    : 1;
   const amount = scaleAmount(unitAmount, multiplier);
   const formatAmount = (value: number) =>
     new Intl.NumberFormat(undefined, {
@@ -124,7 +166,8 @@ function ExpenseSplitModal({
   const remainder = amount - customTotal;
   const isMemberSelectionValid =
     targetType !== 'SPECIFIC_MEMBERS' || specificMemberIds.length > 0;
-  const isAmountsValid = !isCustomSplit || Math.abs(customTotal - amount) < 0.01;
+  const isAmountsValid =
+    !isCustomSplit || Math.abs(customTotal - amount) < 0.01;
 
   const updateAmount = (uid: string, value: string) => {
     setCustomSplitAmounts({ ...displayAmounts, [uid]: value });
@@ -159,13 +202,13 @@ function ExpenseSplitModal({
     }
 
     setError(null);
-    const targetMemberIds = targetType === 'EVERYONE_CURRENT' ? memberIds : specificMemberIds;
-    const splitAmounts =
-      isCustomSplit
-        ? Object.fromEntries(
-            splitMemberIds.map((uid) => [uid, Number(displayAmounts[uid]) || 0]),
-          )
-        : null;
+    const targetMemberIds =
+      targetType === 'EVERYONE_CURRENT' ? memberIds : specificMemberIds;
+    const splitAmounts = isCustomSplit
+      ? Object.fromEntries(
+          splitMemberIds.map((uid) => [uid, Number(displayAmounts[uid]) || 0]),
+        )
+      : null;
 
     try {
       await onSubmit({ targetType, targetMemberIds, splitAmounts });
@@ -179,15 +222,18 @@ function ExpenseSplitModal({
   }
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title='Split'>
+    <FormSheet isOpen={isOpen} onClose={requestClose} title='Split'>
       <div className='space-y-4'>
         {expense.isPerPerson && (
           <p className='text-muted-foreground text-sm'>
             {formatAmount(unitAmount)} per person
             {splitMemberIds.length > 0 && (
               <>
-                {' '}× {multiplier} {multiplier === 1 ? 'person' : 'people'} ={' '}
-                <span className='text-foreground font-medium'>{formatAmount(amount)}</span>
+                {' '}
+                × {multiplier} {multiplier === 1 ? 'person' : 'people'} ={' '}
+                <span className='text-foreground font-medium'>
+                  {formatAmount(amount)}
+                </span>
               </>
             )}
           </p>
@@ -204,13 +250,18 @@ function ExpenseSplitModal({
         {targetType === 'SPECIFIC_MEMBERS' && (
           <MultiPillGroup
             label='Members'
-            options={memberIds.map((uid) => ({ value: uid, label: memberLabel(uid) }))}
+            options={memberIds.map((uid) => ({
+              value: uid,
+              label: memberLabel(uid),
+            }))}
             values={specificMemberIds}
             onChange={handleSpecificMembersChange}
           />
         )}
         {!isMemberSelectionValid && (
-          <p className='text-muted-foreground text-sm'>Pick at least one person to share it.</p>
+          <p className='text-muted-foreground text-sm'>
+            Pick at least one person to share it.
+          </p>
         )}
         {splitMemberIds.length > 0 && (
           <div className='space-y-1.5'>
@@ -228,12 +279,14 @@ function ExpenseSplitModal({
                 </Button>
               )}
             </div>
-            <p className='text-muted-foreground text-xs'>Total {formatAmount(amount)}</p>
+            <p className='text-muted-foreground text-xs'>
+              Total {formatAmount(amount)}
+            </p>
             <div className='space-y-3'>
               {splitMemberIds.map((uid) => (
                 <div key={uid} className='space-y-1'>
                   <div className='flex items-center gap-2'>
-                    <span className='text-sm flex-1'>{memberLabel(uid)}</span>
+                    <span className='flex-1 text-sm'>{memberLabel(uid)}</span>
                     <span className='text-muted-foreground text-xs'>
                       even {formatAmount(evenSplit[uid] ?? 0)}
                     </span>
@@ -241,7 +294,9 @@ function ExpenseSplitModal({
                       type='number'
                       className='w-28'
                       value={displayAmounts[uid] ?? ''}
-                      onChange={(event) => updateAmount(uid, event.target.value)}
+                      onChange={(event) =>
+                        updateAmount(uid, event.target.value)
+                      }
                     />
                   </div>
                   <div className='flex justify-end gap-1'>
@@ -280,19 +335,21 @@ function ExpenseSplitModal({
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           cancelAction={
-              <Button type='button' variant='secondary' onClick={onClose}>
-                Cancel
-              </Button>
+            <Button type='button' variant='secondary' onClick={requestClose}>
+              Cancel
+            </Button>
           }
           rightActions={
             <Button
-                type='button'
-                loading={isSubmitting}
-                disabled={isSubmitting || !isMemberSelectionValid || !isAmountsValid}
-                onClick={() => void handleSubmit()}
-              >
-                {isSubmitting ? 'Saving…' : 'Save'}
-              </Button>
+              type='button'
+              loading={isSubmitting}
+              disabled={
+                isSubmitting || !isMemberSelectionValid || !isAmountsValid
+              }
+              onClick={() => void handleSubmit()}
+            >
+              {isSubmitting ? 'Saving…' : 'Save'}
+            </Button>
           }
         />
       </div>

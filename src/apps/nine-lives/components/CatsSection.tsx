@@ -43,6 +43,7 @@ function CatsSection({ householdId }: CatsSectionProps) {
   const [showAddCatModal, setShowAddCatModal] = useState(false);
   const [showQuickAddVaccination, setShowQuickAddVaccination] = useState(false);
   const [showQuickAddPreventive, setShowQuickAddPreventive] = useState(false);
+  const [quickPreventiveCount, setQuickPreventiveCount] = useState(0);
   const [showQuickAddWeightEntry, setShowQuickAddWeightEntry] = useState(false);
   const [showQuickAddCondition, setShowQuickAddCondition] = useState(false);
   const [showQuickAddSymptom, setShowQuickAddSymptom] = useState(false);
@@ -170,6 +171,7 @@ function CatsSection({ householdId }: CatsSectionProps) {
               if (value === 'log-vaccination') {
                 setShowQuickAddVaccination(true);
               } else if (value === 'log-preventive') {
+                setQuickPreventiveCount((count) => count + 1);
                 setShowQuickAddPreventive(true);
               } else if (value === 'log-weight') {
                 setShowQuickAddWeightEntry(true);
@@ -267,6 +269,7 @@ function CatsSection({ householdId }: CatsSectionProps) {
       />
 
       <QuickAddPreventiveModal
+        key={quickPreventiveCount}
         isOpen={showQuickAddPreventive}
         householdId={householdId}
         cats={cats}

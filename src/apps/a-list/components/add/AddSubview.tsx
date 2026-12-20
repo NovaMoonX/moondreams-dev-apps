@@ -11,7 +11,8 @@ interface AddSubviewProps {
 
 function AddSubview({ overlay, onClose }: AddSubviewProps) {
   const isPast = overlay.destination === 'calendar' && overlay.mode === 'past';
-  const isQuick = overlay.destination === 'watchlist' && overlay.mode === 'quick';
+  const isQuick =
+    overlay.destination === 'watchlist' && overlay.mode === 'quick';
   const getTitle = () => {
     if (isPast) return 'Movies you have seen';
     if (isQuick) return 'Trailer picks';
@@ -19,17 +20,20 @@ function AddSubview({ overlay, onClose }: AddSubviewProps) {
   };
   const title = getTitle();
   const stepBackRef = useRef<(() => void) | null>(null);
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <Subview
-      onClose={onClose}
-      onBack={() => (stepBackRef.current ?? onClose)()}
+      onClose={requestClose}
+      onBack={() => (stepBackRef.current ?? requestClose)()}
     >
       <AddFlow
         overlay={overlay}
         onClose={onClose}
         title={title}
         stepBackRef={stepBackRef}
+        closeRef={closeRef}
       />
     </Subview>
   );

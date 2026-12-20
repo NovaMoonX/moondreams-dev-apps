@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -35,16 +36,14 @@ interface SelfFactAddSheetProps {
 }
 
 interface SelfFactAddFormProps extends Omit<SelfFactAddSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 function SelfFactAddForm({
   selfWhoId,
   topicsByKind,
   onClose,
-  requestClose,
-  onDirtyChange,
+  closeRef,
 }: SelfFactAddFormProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -55,6 +54,8 @@ function SelfFactAddForm({
   const [isTouched, setIsTouched] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const isMissing = statement.trim() === '';
+  const isDirty = !isMissing || topic.trim() !== '';
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const hasTopic = kind !== 'identity';
   const suggestions = topicsByKind[kind];
 
@@ -124,12 +125,7 @@ function SelfFactAddForm({
           maxLength={FACT_STATEMENT_MAX}
           placeholder={HELM_COPY.seesYouStatementPlaceholder[kind]}
           autoFocus={canFocusFieldOnOpen()}
-          onChange={(event) => {
-            setStatement(event.target.value);
-            onDirtyChange(
-              event.target.value.trim() !== '' || topic.trim() !== '',
-            );
-          }}
+          onChange={(event) => setStatement(event.target.value)}
         />
         <p className='text-muted-foreground text-[13px] text-pretty'>
           {HELM_COPY.seesYouStatementHelp}
@@ -145,12 +141,7 @@ function SelfFactAddForm({
             value={topic}
             maxLength={TOPIC_MAX}
             placeholder={HELM_COPY.seesYouTopicPlaceholder}
-            onChange={(event) => {
-              setTopic(event.target.value);
-              onDirtyChange(
-                statement.trim() !== '' || event.target.value.trim() !== '',
-              );
-            }}
+            onChange={(event) => setTopic(event.target.value)}
           />
           {suggestions.length > 0 && (
             <SuggestionChips
@@ -190,31 +181,20 @@ function SelfFactAddSheet({
   selfWhoId,
   topicsByKind,
 }: SelfFactAddSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty,
-    onClose: () => {
-      setIsDirty(false);
-      onClose();
-    },
-  });
+  const closeRef = useRef<(() => void) | null>(null);
 
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={requestClose}
+      onClose={() => (closeRef.current ?? onClose)()}
       title={HELM_COPY.seesYouAddTitle}
     >
       {isOpen && (
         <SelfFactAddForm
           selfWhoId={selfWhoId}
           topicsByKind={topicsByKind}
-          onClose={() => {
-            setIsDirty(false);
-            onClose();
-          }}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

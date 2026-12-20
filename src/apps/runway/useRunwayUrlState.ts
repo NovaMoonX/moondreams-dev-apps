@@ -16,6 +16,8 @@ import {
   leaveEntryToReopen,
   markHistoryStep,
   pushAddressStep,
+  stepBackFromLayer,
+  closeLayerByAddress,
 } from '@/hooks/useBackHistory';
 
 import {
@@ -46,6 +48,8 @@ import type { MoreEntry, PlanSection, RunwayTab } from '@apps/runway/types';
 
 /** True inside a view drawn only as a preview (the next Plan view under a swiping finger), which must never act on what the URL asks for. */
 export const RunwayPreviewContext = createContext(false);
+
+const DAY_DOOR_STEP = 'runwayDayDoor';
 
 /** Runway's open tab and income day, kept in the URL so a reload and a return from another app land on the same tab. Read once for all of Runway by `RunwayUrlStateProvider`; screens read it through `useRunwayUrlState`. */
 export function useRunwayUrlSource() {
@@ -418,7 +422,25 @@ export function useRunwayUrlSource() {
 
   const openDay = (dayKey: string) =>
     setRequestedDay(dayKey, { history: 'replace' });
-  const closeDay = () => setRequestedDay(null, { history: 'replace' });
+  /** Opens a day over the screen a sheet left, on an entry of its own, so Back returns to the screen and the sheet it noted (`markReturn`). */
+  const openDayAbove = async (dayKey: string) => {
+    pushAddressStep({ day: dayKey }, DAY_DOOR_STEP);
+    // The day's own layer takes this entry, so one Back returns to the screen under it.
+    leaveEntryToReopen('day');
+    await setRequestedDay(dayKey, { history: 'replace' });
+  };
+  const closeDay = () => {
+    if (isHistoryStep(DAY_DOOR_STEP)) {
+      stepBackFromLayer();
+      return;
+    }
+    // Back already took the day off the address; writing it again would bring the stale day back for a moment.
+    if (!new URLSearchParams(window.location.search).has('day')) {
+      closeLayerByAddress();
+      return;
+    }
+    return setRequestedDay(null, { history: 'replace' });
+  };
 
   const openMoreEntry = (entry: MoreEntry) =>
     setRequestedMore(entry, { history: 'replace' });
@@ -536,6 +558,7 @@ export function useRunwayUrlSource() {
     showPlanSection,
     openDayKey: requestedDay,
     openDay,
+    openDayAbove,
     closeDay,
     settingsView: requestedSettingsView,
     openSettingsView,

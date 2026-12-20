@@ -60,7 +60,9 @@ function BoxDetailDrawer({ isOpen, onClose }: BoxDetailDrawerProps) {
     base: null,
     parse: (stored) => (typeof stored === 'string' ? stored : null),
   });
-  const [draftItemContent, setDraftItemContent] = useState(draft.restored ?? '');
+  const [draftItemContent, setDraftItemContent] = useState(
+    draft.restored ?? '',
+  );
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const forgetDraft = useKeepFormDraft({
     isRestored: draft.restored !== null,
@@ -212,11 +214,20 @@ function BoxDetailDrawer({ isOpen, onClose }: BoxDetailDrawerProps) {
     title: 'Discard this item?',
     message: "What you typed hasn't been added to the box.",
   });
+  const requestCancelEdit = useDiscardGuard({
+    isDirty:
+      editingItemId !== null &&
+      typedText !== (itemsById[editingItemId]?.content.trim() ?? ''),
+    onClose: clearEditingItem,
+    title: 'Discard your changes?',
+    message: 'The item stays as it was.',
+  });
   const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
 
   const isRestored = draft.restored !== null;
   useEffect(() => {
-    if (isRestored) itemTextareaRef.current?.scrollIntoView({ block: 'center' });
+    if (isRestored)
+      itemTextareaRef.current?.scrollIntoView({ block: 'center' });
   }, [isRestored]);
 
   return (
@@ -304,10 +315,10 @@ function BoxDetailDrawer({ isOpen, onClose }: BoxDetailDrawerProps) {
                   </div>
                 </div>
               }
-              className='border-border rounded-2xl border bg-slate-950/10 overflow-visible!'
+              className='border-border overflow-visible! rounded-2xl border bg-slate-950/10'
               buttonClassName='w-full justify-between rounded-2xl px-4 py-3 text-left'
             >
-              <div className='space-y-3 px-4 pt-3 pb-4 '>
+              <div className='space-y-3 px-4 pt-3 pb-4'>
                 <div className='flex items-center justify-between gap-3'>
                   <span className='text-muted-foreground text-xs tracking-[0.14em] uppercase'>
                     {filteredItems.length} item
@@ -410,7 +421,7 @@ function BoxDetailDrawer({ isOpen, onClose }: BoxDetailDrawerProps) {
               value={draftItemContent}
               onChange={setDraftItemContent}
               editingItemId={editingItemId}
-              onCancelEdit={editingItemId ? clearEditingItem : undefined}
+              onCancelEdit={editingItemId ? requestCancelEdit : undefined}
               onSubmit={async (content) => {
                 if (editingItemId) {
                   await updateItem(box.id, editingItemId, content);

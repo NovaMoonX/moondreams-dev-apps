@@ -9,6 +9,7 @@ import {
 import { ExternalLink } from 'lucide-react';
 
 import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 interface SharedAlbumLinkModalProps {
   isOpen: boolean;
@@ -33,15 +34,35 @@ function SharedAlbumLinkModal({
   onSubmit,
   onClose,
 }: SharedAlbumLinkModalProps) {
-  const [url, setUrl] = useState(currentUrl ?? '');
+  const [baseUrl, setBaseUrl] = useState(() => currentUrl ?? '');
+  const [url, setUrl] = useState(() => currentUrl ?? '');
   const [isChanging, setIsChanging] = useState(
     currentUrl === null || startChanging,
   );
   const isViewing = currentUrl !== null && !isChanging;
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
+  const isDirty = url !== baseUrl;
+  const requestClose = useDiscardGuard({
+    isDirty,
+    onClose,
+    isBusy: isSaving,
+  });
+  const requestStopChanging = useDiscardGuard({
+    isDirty,
+    onClose: () => {
+      setUrl(currentUrl ?? '');
+      setIsChanging(false);
+    },
+    isBusy: isSaving,
+  });
+  const startChange = () => {
+    setBaseUrl(currentUrl ?? '');
+    setUrl(currentUrl ?? '');
+    setIsChanging(true);
+  };
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   // Opened straight into the edit view by Change, the edit view is the whole dialog: Back and Cancel close it.
   const canStepBack = currentUrl !== null && !startChanging;
-  useBackStep(isOpen && canStepBack && isChanging, () => setIsChanging(false));
+  useBackStep(isOpen && canStepBack && isChanging, requestStopChanging);
 
   if (isViewing) {
     return (
@@ -66,17 +87,13 @@ function SharedAlbumLinkModal({
           </Button>
           <div className='flex items-center justify-between gap-2'>
             {canChange ? (
-              <Button
-                type='button'
-                variant='secondary'
-                onClick={() => setIsChanging(true)}
-              >
+              <Button type='button' variant='secondary' onClick={startChange}>
                 Change link
               </Button>
             ) : (
               <span />
             )}
-            <Button type='button' variant='tertiary' onClick={onClose}>
+            <Button type='button' variant='tertiary' onClick={requestClose}>
               Close
             </Button>
           </div>
@@ -130,7 +147,7 @@ function SharedAlbumLinkModal({
             type='button'
             variant='secondary'
             disabled={isSaving}
-            onClick={canStepBack ? () => setIsChanging(false) : onDialogClose}
+            onClick={canStepBack ? requestStopChanging : onDialogClose}
           >
             Cancel
           </Button>

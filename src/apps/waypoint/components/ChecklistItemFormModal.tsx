@@ -12,7 +12,9 @@ import type { FormField } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
 import AppToggle from '@/components/AppToggle';
-import AddFieldChips, { RemovableField } from '@/components/forms/AddFieldChips';
+import AddFieldChips, {
+  RemovableField,
+} from '@/components/forms/AddFieldChips';
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
 import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getDayCount, getDayInputValue } from '@/utils/dateRangeUtils';
@@ -24,8 +26,13 @@ import {
 import DeleteIconButton from '@/components/DeleteIconButton';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
-import type { ChecklistCategory, ChecklistItem, TripSpace } from '@apps/waypoint/types';
+import type {
+  ChecklistCategory,
+  ChecklistItem,
+  TripSpace,
+} from '@apps/waypoint/types';
 import DateInput from '@/components/DateInput';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 interface ChecklistFormData {
   title: string;
@@ -79,7 +86,9 @@ const DAY_MS = 86_400_000;
 
 function getDayIndexFromDate(trip: TripSpace, date: string) {
   const parsed = fromDateInputValue(date);
-  return parsed === undefined ? null : Math.round((parsed - trip.startDate) / DAY_MS);
+  return parsed === undefined
+    ? null
+    : Math.round((parsed - trip.startDate) / DAY_MS);
 }
 
 /** How far a due day sits from the trip, in words — it is stored as that distance, so it moves with the trip. */
@@ -95,12 +104,27 @@ function describeDueDay(trip: TripSpace, dayIndex: number) {
   return `Day ${dayIndex + 1} of the trip`;
 }
 
+function isSameFormData(a: ChecklistFormData, b: ChecklistFormData) {
+  return (
+    a.title.trim() === b.title.trim() &&
+    a.category === b.category &&
+    a.customCategoryLabel.trim() === b.customCategoryLabel.trim() &&
+    a.dueDate.enabled === b.dueDate.enabled &&
+    (!a.dueDate.enabled || a.dueDate.date === b.dueDate.date) &&
+    a.note.trim() === b.note.trim() &&
+    a.assignedToUids.length === b.assignedToUids.length &&
+    a.assignedToUids.every((uid) => b.assignedToUids.includes(uid))
+  );
+}
+
 function getInitialFormData(
   trip: TripSpace,
   item?: ChecklistItem | null,
   prefill?: ChecklistPrefill,
 ): ChecklistFormData {
-  const dueDayIndex = item ? item.completeByDayIndex : (prefill?.completeByDayIndex ?? null);
+  const dueDayIndex = item
+    ? item.completeByDayIndex
+    : (prefill?.completeByDayIndex ?? null);
   return {
     title: item?.title ?? '',
     category: item?.category ?? prefill?.category ?? 'DOCUMENTS',
@@ -108,7 +132,10 @@ function getInitialFormData(
     dueDate:
       dueDayIndex === null
         ? { enabled: false, date: getDayInputValue(trip.startDate, 0) }
-        : { enabled: true, date: getDayInputValue(trip.startDate, dueDayIndex) },
+        : {
+            enabled: true,
+            date: getDayInputValue(trip.startDate, dueDayIndex),
+          },
     note: item?.note ?? '',
     assignedToUids: item?.assignedToUids ?? [],
   };
@@ -131,7 +158,11 @@ export default function ChecklistItemFormModal({
   onClose,
 }: ChecklistItemFormModalProps) {
   const { confirm } = useActionModal();
-  const initialData = useMemo(() => getInitialFormData(trip, item, prefill), [trip, item, prefill]);
+  const initialData = useMemo(
+    () => getInitialFormData(trip, item, prefill),
+    [trip, item, prefill],
+  );
+  const [openedData] = useState(initialData);
   const [formData, setFormData] = useState<ChecklistFormData>(initialData);
   const [error, setError] = useState<string | null>(null);
   const [showNoteField, setShowNoteField] = useState(Boolean(item?.note));
@@ -142,8 +173,18 @@ export default function ChecklistItemFormModal({
     return assigned.length > 0 ? 'pick' : 'everyone';
   });
   const [keepPrivate, setKeepPrivate] = useState(false);
+  const [openedAudience] = useState(audience);
+  const requestClose = useDiscardGuard({
+    isDirty:
+      !isSameFormData(formData, openedData) ||
+      audience !== openedAudience ||
+      keepPrivate,
+    onClose,
+    isBusy: isSubmitting,
+  });
   const isAudienceAsked = canShare && !isItemPrivate;
-  const isPrivate = isItemPrivate || !canShare || (!item && audience === 'me' && keepPrivate);
+  const isPrivate =
+    isItemPrivate || !canShare || (!item && audience === 'me' && keepPrivate);
   // The form reads its data once, so a change made from outside it remounts it.
   const [formKey, setFormKey] = useState(0);
   const resetField = (patch: Partial<ChecklistFormData>) => {
@@ -153,8 +194,10 @@ export default function ChecklistItemFormModal({
 
   const isFormComplete =
     formData.title.trim() !== '' &&
-    (formData.category !== 'OTHER' || formData.customCategoryLabel.trim() !== '') &&
-    (!formData.dueDate.enabled || getDayIndexFromDate(trip, formData.dueDate.date) !== null);
+    (formData.category !== 'OTHER' ||
+      formData.customCategoryLabel.trim() !== '') &&
+    (!formData.dueDate.enabled ||
+      getDayIndexFromDate(trip, formData.dueDate.date) !== null);
 
   const fields = useMemo(() => {
     const nextFields: FormField[] = [
@@ -189,7 +232,7 @@ export default function ChecklistItemFormModal({
           label: 'Custom category label',
           placeholder: 'Health & safety',
           variant: 'outline',
-          }),
+        }),
       );
     }
 
@@ -221,21 +264,30 @@ export default function ChecklistItemFormModal({
             ) : null}
             {isAudienceAsked && allowPrivate && audience === 'me' && !item && (
               <label className='flex items-start gap-3 text-sm'>
-                <AppToggle size='sm' checked={keepPrivate} onCheckedChange={setKeepPrivate} />
+                <AppToggle
+                  size='sm'
+                  checked={keepPrivate}
+                  onCheckedChange={setKeepPrivate}
+                />
                 <span>
                   <span className='font-medium'>Keep it private</span>
                   <span className='text-muted-foreground block'>
                     {keepPrivate
                       ? "Only you see it, and it stays off Overview. It can't be shared later."
-                      : "Everyone can follow along, with you as the person on it."}
+                      : 'Everyone can follow along, with you as the person on it.'}
                   </span>
                 </span>
               </label>
             )}
             {!isAudienceAsked && (
               <p className='text-muted-foreground text-sm'>
-                <span className='text-foreground font-medium'>Only you see this task,</span> in your own checklist. It
-                doesn&apos;t show on Overview.{canShare && item ? ' To share it, add it again for everyone.' : ''}
+                <span className='text-foreground font-medium'>
+                  Only you see this task,
+                </span>{' '}
+                in your own checklist. It doesn&apos;t show on Overview.
+                {canShare && item
+                  ? ' To share it, add it again for everyone.'
+                  : ''}
               </p>
             )}
             {audience === 'pick' && (
@@ -263,17 +315,26 @@ export default function ChecklistItemFormModal({
               <RemovableField
                 label='Complete by'
                 removeLabel='Remove date'
-                onRemove={() => resetField({ dueDate: { ...due, enabled: false } })}
+                onRemove={() =>
+                  resetField({ dueDate: { ...due, enabled: false } })
+                }
               >
                 <DateInput
                   variant='outline'
                   aria-label='Due date'
                   value={due.date}
-                  onChange={(event) => props.onValueChange({ ...due, enabled: true, date: event.target.value })}
+                  onChange={(event) =>
+                    props.onValueChange({
+                      ...due,
+                      enabled: true,
+                      date: event.target.value,
+                    })
+                  }
                 />
                 {dayIndex !== null && (
                   <p className='text-muted-foreground mt-1 text-xs'>
-                    {describeDueDay(trip, dayIndex)}. It stays that far from the trip if the trip&apos;s dates move.
+                    {describeDueDay(trip, dayIndex)}. It stays that far from the
+                    trip if the trip&apos;s dates move.
                   </p>
                 )}
               </RemovableField>
@@ -289,7 +350,11 @@ export default function ChecklistItemFormModal({
           name: 'note',
           label: '',
           renderComponent: (props) => (
-            <RemovableField label='Note' removeLabel='Remove note' onRemove={() => setShowNoteField(false)}>
+            <RemovableField
+              label='Note'
+              removeLabel='Remove note'
+              onRemove={() => setShowNoteField(false)}
+            >
               <Textarea
                 rows={2}
                 value={props.value as string}
@@ -304,7 +369,19 @@ export default function ChecklistItemFormModal({
     }
 
     return nextFields;
-  }, [trip, formData.category, formData.dueDate.enabled, audience, keepPrivate, isAudienceAsked, allowPrivate, canShare, item, memberOptions, showNoteField]);
+  }, [
+    trip,
+    formData.category,
+    formData.dueDate.enabled,
+    audience,
+    keepPrivate,
+    isAudienceAsked,
+    allowPrivate,
+    canShare,
+    item,
+    memberOptions,
+    showNoteField,
+  ]);
 
   const getAssignedUids = (data: ChecklistFormData) => {
     if (isPrivate) return [];
@@ -322,7 +399,9 @@ export default function ChecklistItemFormModal({
       return;
     }
 
-    const completeByDayIndex = data.dueDate.enabled ? getDayIndexFromDate(trip, data.dueDate.date) : null;
+    const completeByDayIndex = data.dueDate.enabled
+      ? getDayIndexFromDate(trip, data.dueDate.date)
+      : null;
     if (data.dueDate.enabled && completeByDayIndex === null) {
       setError('Pick a valid due date, or choose No date.');
       return;
@@ -366,7 +445,7 @@ export default function ChecklistItemFormModal({
   };
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title='Checklist item'>
+    <FormSheet isOpen={isOpen} onClose={requestClose} title='Checklist item'>
       {forTitle && (
         <p className='text-muted-foreground mb-3 text-sm'>
           For <span className='text-foreground font-medium'>{forTitle}</span>
@@ -378,7 +457,12 @@ export default function ChecklistItemFormModal({
         form={fields}
         initialData={formData}
         columns={1}
-        onDataChange={(data) => setFormData((current) => ({ ...current, ...(data as ChecklistFormData) }))}
+        onDataChange={(data) =>
+          setFormData((current) => ({
+            ...current,
+            ...(data as ChecklistFormData),
+          }))
+        }
         onSubmit={(data) => {
           void handleSubmit(data as ChecklistFormData);
         }}
@@ -391,37 +475,62 @@ export default function ChecklistItemFormModal({
                   chips={[
                     ...(formData.dueDate.enabled
                       ? []
-                      : [{ key: 'due', label: 'Complete by', icon: <CalendarDays className='h-4 w-4' /> }]),
-                    ...(showNoteField ? [] : [{ key: 'note', label: 'Note', icon: <StickyNote className='h-4 w-4' /> }]),
+                      : [
+                          {
+                            key: 'due',
+                            label: 'Complete by',
+                            icon: <CalendarDays className='h-4 w-4' />,
+                          },
+                        ]),
+                    ...(showNoteField
+                      ? []
+                      : [
+                          {
+                            key: 'note',
+                            label: 'Note',
+                            icon: <StickyNote className='h-4 w-4' />,
+                          },
+                        ]),
                   ]}
                   onAdd={(key) =>
                     key === 'due'
-                      ? resetField({ dueDate: { ...formData.dueDate, enabled: true } })
+                      ? resetField({
+                          dueDate: { ...formData.dueDate, enabled: true },
+                        })
                       : setShowNoteField(true)
                   }
                 />
               </div>
             )}
-          <ModalFooterActions
-            leftActions={
-              item &&
-              onDelete && <DeleteIconButton onClick={() => void handleDelete()} disabled={isSubmitting} />
-            }
-            cancelAction={
-                <Button type='button' variant='secondary' onClick={onClose}>
+            <ModalFooterActions
+              leftActions={
+                item &&
+                onDelete && (
+                  <DeleteIconButton
+                    onClick={() => void handleDelete()}
+                    disabled={isSubmitting}
+                  />
+                )
+              }
+              cancelAction={
+                <Button
+                  type='button'
+                  variant='secondary'
+                  onClick={requestClose}
+                >
                   Cancel
                 </Button>
-            }
-            rightActions={
-              <Button
+              }
+              rightActions={
+                <Button
                   type='submit'
                   loading={isSubmitting}
                   disabled={isSubmitting || !isFormComplete}
                 >
                   {isSubmitting ? 'Saving…' : item ? 'Save' : 'Add'}
                 </Button>
-            }
-          />
+              }
+            />
           </div>
         }
       />
