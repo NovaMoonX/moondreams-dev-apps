@@ -10,21 +10,27 @@ import dev.moondreams.waybi.tracking.Point
 /**
  * The phone's own copy of every kept point, the source of truth until an upload succeeds
  * (doc v0.4 §9.2). Points are keyed by their measured time, so keeping one again updates it.
+ * Each point carries the account that was signed in when it was kept, and only goes up under
+ * that account.
  */
-internal class PointStore(context: Context) : SQLiteOpenHelper(context, "waybi_tracking.db", null, 1) {
+internal class PointStore(context: Context) : SQLiteOpenHelper(context, "waybi_tracking.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE points (at INTEGER PRIMARY KEY, lat REAL NOT NULL, lon REAL NOT NULL, accuracy REAL NOT NULL, " +
-                "speed REAL, source TEXT NOT NULL, reason TEXT NOT NULL, uploaded INTEGER NOT NULL DEFAULT 0)",
+                "speed REAL, source TEXT NOT NULL, reason TEXT NOT NULL, uploaded INTEGER NOT NULL DEFAULT 0, uid TEXT)",
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Version 1 had no account column; its points belong to nobody known and never go up.
+        if (oldVersion < 2) db.execSQL("ALTER TABLE points ADD COLUMN uid TEXT")
+    }
 
-    fun keep(point: Point, reason: PersistReason) {
+    fun keep(point: Point, reason: PersistReason, uid: String?) {
         val values = ContentValues().apply {
             put("at", point.atMs)
+            uid?.let { put("uid", it) } ?: putNull("uid")
             put("lat", point.lat)
             put("lon", point.lon)
             put("accuracy", point.accuracyM)
@@ -65,6 +71,54 @@ internal class PointStore(context: Context) : SQLiteOpenHelper(context, "waybi_t
             c.moveToFirst()
             c.getLong(0) to c.getLong(1)
         }
+
+    /** The oldest of [uid]'s points still waiting for an upload, as the upload writes them. */
+    fun waiting(uid: String, limit: Int): List<Pair<Long, Map<String, Any>>> =
+        readableDatabase.rawQuery(
+            "SELECT at, lat, lon, accuracy, speed, source, reason FROM points WHERE uploaded = 0 AND uid = ? ORDER BY at LIMIT ?",
+            arrayOf(uid, limit.toString()),
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val row = buildMap<String, Any> {
+                        put("lat", c.getDouble(1))
+                        put("lon", c.getDouble(2))
+                        put("accuracyM", c.getDouble(3))
+                        if (!c.isNull(4)) put("speedMps", c.getDouble(4))
+                        put("source", c.getString(5))
+                        put("reason", c.getString(6))
+                    }
+                    add(c.getLong(0) to row)
+                }
+            }
+        }
+
+    /** The newest point already uploaded for [uid], so the latest spot never moves back in time. */
+    fun newestUploadedAt(uid: String): Long? =
+        readableDatabase.rawQuery("SELECT MAX(at) FROM points WHERE uploaded = 1 AND uid = ?", arrayOf(uid)).use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+        }
+
+    /**
+     * Marks what went up. A point kept again while the upload ran (a trip's first point becoming
+     * its stop) has a new reason, so it stays waiting and goes up next time.
+     */
+    fun markUploaded(sent: List<Pair<Long, String>>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for ((t, reason) in sent) db.execSQL("UPDATE points SET uploaded = 1 WHERE at = ? AND reason = ?", arrayOf<Any>(t, reason))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** Drops every point not kept under [uid] (another account's, or nobody's). */
+    fun keepOnly(uid: String?) {
+        if (uid == null) writableDatabase.delete("points", null, null)
+        else writableDatabase.delete("points", "uid IS NULL OR uid != ?", arrayOf(uid))
+    }
 
     fun clear() {
         writableDatabase.delete("points", null, null)
