@@ -34,7 +34,10 @@ internal class PointStore(context: Context) : SQLiteOpenHelper(context, "waybi_t
             put("uploaded", 0)
         }
         writableDatabase.insertWithOnConflict("points", null, values, SQLiteDatabase.CONFLICT_REPLACE)
-        trim()
+        if (++insertsSinceTrim >= TRIM_EVERY) {
+            insertsSinceTrim = 0
+            trim()
+        }
     }
 
     fun recent(limit: Int): List<Map<String, Any?>> =
@@ -67,10 +70,20 @@ internal class PointStore(context: Context) : SQLiteOpenHelper(context, "waybi_t
         writableDatabase.delete("points", null, null)
     }
 
-    /** Uploaded points go after a week; the store never holds more than 20,000. */
+    private var insertsSinceTrim = 0
+
+    /**
+     * Uploaded points go after a week. The store never holds more than 20,000 points: past that,
+     * the oldest go first, uploaded or not, so a phone that can't upload for weeks keeps its latest.
+     */
     private fun trim() {
         val weekAgo = System.currentTimeMillis() - 7L * 24 * 3600 * 1000
         writableDatabase.delete("points", "uploaded = 1 AND at < ?", arrayOf(weekAgo.toString()))
-        writableDatabase.execSQL("DELETE FROM points WHERE at NOT IN (SELECT at FROM points ORDER BY at DESC LIMIT 20000)")
+        writableDatabase.execSQL("DELETE FROM points WHERE at <= (SELECT at FROM points ORDER BY at DESC LIMIT 1 OFFSET $MAX_POINTS)")
+    }
+
+    private companion object {
+        const val TRIM_EVERY = 200
+        const val MAX_POINTS = 20_000
     }
 }

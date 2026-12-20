@@ -14,6 +14,8 @@ class WakeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         TrackingController.init(context)
         TrackingController.counters.add("wakes")
+        // An inexact alarm can't start a foreground service; if the service died, the gap is counted
+        // (errors.serviceMissing) and the next app open, restart or update resumes it.
         TrackingController.send(Event.Tick(TrackingController.now()))
     }
 }

@@ -1,13 +1,17 @@
 package dev.moondreams.waybi.tracking.android
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.google.android.gms.location.ActivityRecognition
 import dev.moondreams.waybi.tracking.Command
 import dev.moondreams.waybi.tracking.Event
 import dev.moondreams.waybi.tracking.Mode
@@ -27,6 +31,7 @@ internal object TrackingController {
     private const val TAG = "WaybiTracking"
     private const val PREFS = "waybi_tracking"
     private const val STATE = "state"
+    private const val COUNTERS = "waybi_tracking_counters"
 
     private val engine = TrackingEngine()
     private val thread = Executors.newSingleThreadExecutor { Thread(it, "waybi-tracking") }
@@ -49,7 +54,7 @@ internal object TrackingController {
         if (::context.isInitialized) return
         context = appContext.applicationContext
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        counters = Counters(prefs)
+        counters = Counters(context.getSharedPreferences(COUNTERS, Context.MODE_PRIVATE))
         store = PointStore(context)
         state = StateCodec.decode(prefs.getString(STATE, null))
     }
@@ -58,7 +63,7 @@ internal object TrackingController {
 
     fun start(appContext: Context) {
         init(appContext)
-        startService()
+        if (!startService(needBackground = false)) return
         send(Event.Start(now()))
     }
 
@@ -67,16 +72,27 @@ internal object TrackingController {
         send(Event.Stop(now()))
     }
 
-    /** After the process died, the phone restarted or the app was updated: carry on if tracking was on. */
+    /**
+     * After the phone restarted or the app was updated (BootReceiver), or when the app opens:
+     * carry on if tracking was on. Android may refuse the start (no background location, or the
+     * app not allowed to start a service just then); that is counted, and the next chance retries.
+     */
     fun resumeIfTracking(appContext: Context) {
         init(appContext)
         if (state.mode == Mode.STOPPED) return
-        startService()
+        if (service == null && !startService(needBackground = true)) return
+        restoreState()
+    }
+
+    /** The system restarted the service itself: the state picks up, without starting it again. */
+    fun restoreState() {
         thread.execute {
             val r = engine.restore(state, now())
             commit(r.state, r.commands)
         }
     }
+
+    fun isServiceRunning() = service != null
 
     fun send(event: Event) {
         thread.execute {
@@ -103,6 +119,9 @@ internal object TrackingController {
         thread.execute {
             store.clear()
             counters.clear()
+            // The core's count of points waiting for upload goes back to zero with them.
+            val r = engine.process(state, Event.Synced(now()))
+            commit(r.state, r.commands)
         }
     }
 
@@ -112,7 +131,10 @@ internal object TrackingController {
         val before = state
         state = next
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(STATE, StateCodec.encode(next)).apply()
-        if (before.profile != next.profile) countProfileTime(before.profile)
+        if (before.profile != next.profile) {
+            countProfileTime(before.profile)
+            counters.flush()
+        }
         for (c in commands) {
             try {
                 run(c)
@@ -129,9 +151,12 @@ internal object TrackingController {
                 counters.add("profileChanges")
                 if (c.profile == Profile.OFF) {
                     service?.applyProfile(Profile.OFF, 0)
+                    // Activity updates go through Play services and outlive the service: always remove them.
+                    runCatching { ActivityRecognition.getClient(context).removeActivityUpdates(ActivityReceiver.pendingIntent(context)) }
                     context.stopService(Intent(context, TrackingService::class.java))
                 } else {
-                    service?.applyProfile(c.profile, c.intervalMs)
+                    val s = service
+                    if (s == null) counters.add("errors.serviceMissing") else s.applyProfile(c.profile, c.intervalMs)
                 }
             }
             is Command.PersistLocation -> {
@@ -168,8 +193,28 @@ internal object TrackingController {
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, intent)
     }
 
-    private fun startService() {
-        ContextCompat.startForegroundService(context, Intent(context, TrackingService::class.java))
+    /** Starts the foreground service if the permissions allow it. Never throws: a refusal is counted. */
+    private fun startService(needBackground: Boolean): Boolean {
+        if (!hasLocationPermission(context, needBackground)) {
+            counters.add("errors.permission")
+            return false
+        }
+        return try {
+            ContextCompat.startForegroundService(context, Intent(context, TrackingService::class.java))
+            true
+        } catch (e: Exception) {
+            // Android 12 and later refuse a foreground service started from the background.
+            Log.w(TAG, "could not start the tracking service", e)
+            counters.add("errors.serviceStart")
+            false
+        }
+    }
+
+    fun hasLocationPermission(context: Context, needBackground: Boolean): Boolean {
+        fun granted(p: String) = ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
+        val location = granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)
+        val background = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        return location && (!needBackground || background)
     }
 
     fun now() = System.currentTimeMillis()
