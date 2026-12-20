@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type RefObject } from 'react';
 import { BellRing, Check, ChevronRight, Landmark } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -51,6 +51,9 @@ interface CardMoveViewProps {
   minimumCents: Cents | null;
   statementCents: Cents | null;
   onBack: () => void;
+  onClose: () => void;
+  /** Filled with the amount step's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const describeFor = (row: CardMoveRow) =>
@@ -146,6 +149,8 @@ function CardMoveView({
   minimumCents,
   statementCents,
   onBack,
+  onClose,
+  closeRef,
 }: CardMoveViewProps) {
   const { open, moved, isDone, landed } = useOpenCardMoves(cardId, dueOn);
   const accounts = useAppSelector(selectAccounts);
@@ -181,6 +186,8 @@ function CardMoveView({
         minimumCents={minimumCents}
         statementCents={statementCents}
         onBack={toList}
+        onClose={onClose}
+        closeRef={closeRef}
       />
     );
   }

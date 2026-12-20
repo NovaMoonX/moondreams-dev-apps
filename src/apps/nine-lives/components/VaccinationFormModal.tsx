@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+
 import { Modal } from '@moondreamsdev/dreamer-ui/components';
 
 import { useSheetHistory } from '@/hooks/useBackHistory';
@@ -35,7 +37,9 @@ function VaccinationFormModal({
   onDelete,
   onClose,
 }: VaccinationFormModalProps) {
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   return (
     <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title={title ?? `Vaccination${catName ? ` for ${catName}` : ''}`}>
       <VaccinationFormFields
@@ -45,6 +49,8 @@ function VaccinationFormModal({
         isSubmitting={isSubmitting}
         onSubmit={onSubmit}
         onDelete={onDelete}
+        onClose={onClose}
+        closeRef={closeRef}
       />
     </Modal>
   );

@@ -13,6 +13,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import RevealChip from '@/components/RevealChip';
 import SearchInput from '@/components/SearchInput';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -178,9 +179,10 @@ function SetHeldView({
     frozen === null ? (ownShare?.freeCents ?? null) : frozen.ownFreeCents;
   const [moveId] = useState(newTransferMoveId);
   const isBill = kind === 'bill';
-  const [amount, setAmount] = useState(() =>
+  const [openingAmount] = useState(() =>
     isHidden || heldCents < 0 ? '' : centsToInputValue(heldCents),
   );
+  const [amount, setAmount] = useState(openingAmount);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -196,6 +198,11 @@ function SetHeldView({
     choice: string;
     isRaising: boolean;
   } | null>(null);
+  const requestBack = useDiscardGuard({
+    isDirty: saved === null && (amount !== openingAmount || picked !== null),
+    isBusy: isSaving,
+    onClose: onBack,
+  });
 
   const parsed = parseMoneyToCents(amount);
   const target =
@@ -736,7 +743,7 @@ function SetHeldView({
 
   return (
     <div className='flex flex-1 flex-col gap-2 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <h3 className='sr-only'>
         {isBill ? BILL_SET_ASIDE_WORDS.title(name) : SET_HELD_WORDS.title(name)}
       </h3>
@@ -894,7 +901,7 @@ function SetHeldView({
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel

@@ -36,6 +36,7 @@ import {
 import { shallowEqual } from 'react-redux';
 
 import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import {
   fromLocalDateAndTimeInputValues,
@@ -143,6 +144,8 @@ interface IngestionDraftReviewModalProps {
   onReRecord?: () => void;
   /** Back and Escape take this instead of closing, for a review reached from an earlier step. */
   onBack?: () => void;
+  /** Closing throws the draft away (a voice entry), so every way out asks first. */
+  isDiscardedOnClose?: boolean;
 }
 
 type ReviewSection =
@@ -599,10 +602,9 @@ function IngestionDraftReviewModal({
   onClose,
   onReRecord,
   onBack,
+  isDiscardedOnClose = false,
 }: IngestionDraftReviewModalProps) {
   const dispatch = useAppDispatch();
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
-  useBackStep(isOpen && onBack !== undefined, () => onBack?.());
   const { confirm } = useActionModal();
   const cats = useAppSelector(selectCatsByHousehold(householdId), shallowEqual);
   const clinics = useAppSelector(
@@ -700,6 +702,32 @@ function IngestionDraftReviewModal({
   const [recordLabelOpen, setRecordLabelOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [openingChoices] = useState(() =>
+    JSON.stringify({ selections, recordTypeChoice }),
+  );
+  const isChoicesChanged =
+    JSON.stringify({ selections, recordTypeChoice }) !== openingChoices ||
+    recordLabel.trim() !== '';
+  const discardWords = isDiscardedOnClose
+    ? { title: 'Discard this entry?', message: 'Nothing from it is saved.' }
+    : {
+        title: 'Discard your choices?',
+        message: 'The document stays in Unfinished uploads.',
+      };
+  const requestClose = useDiscardGuard({
+    isDirty: isOpen && (isDiscardedOnClose || isChoicesChanged),
+    isBusy: isSubmitting,
+    onClose,
+    ...discardWords,
+  });
+  const requestBack = useDiscardGuard({
+    isDirty: isOpen && isChoicesChanged,
+    isBusy: isSubmitting,
+    onClose: () => onBack?.(),
+    ...discardWords,
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
+  useBackStep(isOpen && onBack !== undefined, requestBack);
 
   const toggleSection = (section: ReviewSection) => {
     setExpanded((current) => (current === section ? null : section));
@@ -2439,7 +2467,7 @@ function IngestionDraftReviewModal({
             type='button'
             variant='secondary'
             disabled={isSubmitting}
-            onClick={onClose}
+            onClick={requestClose}
           >
             Cancel
           </Button>

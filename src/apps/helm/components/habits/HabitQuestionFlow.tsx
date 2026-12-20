@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import { flushSync } from 'react-dom';
 
 import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
@@ -81,20 +82,18 @@ const toFirstEmoji = (text: string) =>
 
 const SKIPPABLE = ['notes'];
 
-interface HabitFlowFormProps extends Omit<
-  HabitQuestionFlowProps,
-  'isOpen' | 'onClose'
-> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+interface HabitFlowFormProps extends Omit<HabitQuestionFlowProps, 'isOpen'> {
+  closeRef: RefObject<(() => void) | null>;
 }
 
 function HabitFlowForm({
   onOpenHabit,
   projectId = null,
-  requestClose,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: HabitFlowFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const clock = useHabitClock();
@@ -106,7 +105,7 @@ function HabitFlowForm({
   const [isNameTouched, setIsNameTouched] = useState(false);
   const set = (patch: Partial<Answers>) => {
     setAnswers((current) => ({ ...current, ...patch }));
-    onDirtyChange(true);
+    setIsDirty(true);
   };
   const name = answers.name.trim();
   const whenBlocker = readWhenBlocker(answers.when);
@@ -295,7 +294,7 @@ function HabitFlowForm({
         title: HELM_COPY.habitFlowDuplicate(existing.name),
         type: 'info',
       });
-      flushSync(() => onDirtyChange(false));
+      flushSync(() => setIsDirty(false));
       afterBackLayersClose(() => onOpenHabit(existing.id));
       return;
     }
@@ -332,7 +331,7 @@ function HabitFlowForm({
             }),
         },
       });
-      flushSync(() => onDirtyChange(false));
+      flushSync(() => setIsDirty(false));
       afterBackLayersClose(() => onOpenHabit(made.id));
     } catch (error) {
       console.error('Helm habit was not added', error);
@@ -395,12 +394,8 @@ function HabitQuestionFlow({
   onOpenHabit,
   projectId = null,
 }: HabitQuestionFlowProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -412,8 +407,8 @@ function HabitQuestionFlow({
         <HabitFlowForm
           onOpenHabit={onOpenHabit}
           projectId={projectId}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

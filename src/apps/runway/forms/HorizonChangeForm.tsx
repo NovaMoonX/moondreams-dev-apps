@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type RefObject } from 'react';
 import { CalendarRange, Clock, Pin, Plus, Wallet } from 'lucide-react';
 
 import { Input } from '@moondreamsdev/dreamer-ui/components';
@@ -62,6 +62,9 @@ interface HorizonChangeFormProps {
   today: number;
   onBack: () => void;
   onDone: () => void;
+  onClose: () => void;
+  /** Filled with the edit's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** Change an event: its name, emoji, date, how the rest is paid and its priority. Its costs change in their own sheets. */
@@ -71,6 +74,8 @@ function HorizonChangeForm({
   today,
   onBack,
   onDone,
+  onClose,
+  closeRef,
 }: HorizonChangeFormProps) {
   const lastDate = addUtcMonths(today, LOOKAHEAD_MONTHS);
   const bills = useAppSelector((state) => selectBills(state, today));
@@ -366,6 +371,8 @@ function HorizonChangeForm({
       reasonChips={CHANGE_REASON_CHIPS.horizon}
       onBack={onBack}
       onDone={onDone}
+      onClose={onClose}
+      closeRef={closeRef}
     >
       <QuestionFlow flow={questions} />
     </HorizonChangeView>
