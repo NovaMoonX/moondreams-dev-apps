@@ -62,6 +62,7 @@ import {
   selectBillProgress,
   selectComingDays,
   selectDraftHeldByItem,
+  selectRefillWaitingIds,
   selectResolvedPlan,
   selectSettledKey,
   selectStance,
@@ -222,6 +223,7 @@ function ItemPayShareView({
   const openDays = useAppSelector((state) => state.runway.days);
   const stance = useAppSelector(selectStance);
   const heldByItem = useAppSelector(selectDraftHeldByItem);
+  const waitingIds = useAppSelector(selectRefillWaitingIds);
   const settledKey = useAppSelector(selectSettledKey);
   const billProgress = useAppSelector(selectBillProgress);
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
@@ -252,6 +254,7 @@ function ItemPayShareView({
       dayKey,
       today,
       heldByItem,
+      waitingIds,
       settledKey,
       billProgress,
       { isCached: false, coming: comingDays },
@@ -266,6 +269,7 @@ function ItemPayShareView({
       openDays,
       stance,
       heldByItem,
+      waitingIds,
       settledKey,
       billProgress,
       comingDays,
