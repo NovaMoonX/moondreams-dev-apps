@@ -1,0 +1,52 @@
+# Waybi tracking: battery and freshness runs
+
+The tracking prototype's real-phone results ([#1595](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1595), doc v0.4 §14 and §15), compared with Life360 on the same phone on the same day. The phones are the owner's OnePlus 12 and her partner's Galaxy Fold 8, both Android; iPhone results wait for an iPhone.
+
+## How to run one
+
+1. Build Waybi onto the phone from the owner's Mac: `cd native/waybi && npm ci && npx expo run:android --device` (a development build; a preview build once [#1529](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1529) makes them).
+2. Sign in, open **Tracking test** from Home, tap **Clear the test data**, then **Start tracking**. Allow location "all the time", notifications and physical activity.
+3. Note the battery level, the time and whether Life360 is running.
+4. Do the scenario below, then open **Tracking test** again and copy the counters. Settings > Battery > App battery usage gives each app's share.
+5. Add a row to the tables here (or tell Claude the numbers and it fills them in).
+
+## Scenarios
+
+| Scenario                | What to do                                                 |
+| ----------------------- | ---------------------------------------------------------- |
+| Still, 8 hours          | Phone on a table at home overnight, screen off             |
+| Commute                 | A 30 to 60 minute drive, no navigation app                 |
+| Commute with navigation | The same drive with Google Maps navigating (passive fixes) |
+| Walk                    | A 20 to 40 minute walk                                     |
+| Someone looking         | Still at home; tap **Look 5 min** three times over an hour |
+| Poor network            | Airplane mode for 30 minutes while moving, then back on    |
+| Killed and restarted    | Swipe Waybi away while tracking; then restart the phone    |
+
+## What the counters mean
+
+- `samples.requested` and `samples.passive`: fixes from Waybi's own requests, and free ones other apps paid for. `samples.passiveOwn` are copies of Waybi's own fixes, not free.
+- `discarded.*`: fixes the rules ignored (too old, too inaccurate, out of order, an impossible jump).
+- `kept.*`: points kept, by reason (start, heartbeat, moving, stop, demand).
+- `profileMs.*`: minutes spent at each effort level. High accuracy should be short and only while someone looks.
+- `syncAsks.*`, `sync.batches`, `sync.points`, `sync.failed`, `sync.refused`: uploads.
+- `wakes`, `activity.updates`, `resumes.*`: how often the phone was woken.
+- `errors.*`: anything that went wrong, such as a missing permission or Android refusing to restart the service.
+- JavaScript wakeups from tracking are zero by design: the app reads these counters only while it's open.
+
+## Results
+
+| Date | Phone | Scenario | Hours | Waybi battery | Life360 battery | Fixes (own / passive) | Kept | High accuracy minutes | Notes |
+| ---- | ----- | -------- | ----- | ------------- | --------------- | --------------------- | ---- | --------------------- | ----- |
+|      |       |          |       |               |                 |                       |      |                       |       |
+
+## Arrivals and departures
+
+For [#1605](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1605): when the phone noticed a stop at home, against the real time.
+
+| Date | Phone | Real arrival | Waybi's stop | Delay | Notes |
+| ---- | ----- | ------------ | ------------ | ----- | ----- |
+|      |       |              |              |       |       |
+
+## What the runs decided
+
+Nothing yet. Each run that changes a threshold in `TrackingConfig` or the Kotlin Multiplatform decision (`docs/decisions/2026-12-18-waybi-tracking-core.md`) is noted here.
