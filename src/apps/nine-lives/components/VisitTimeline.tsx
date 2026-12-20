@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react';
 import {
   Badge,
   Button,
-  Input,
   Pagination,
 } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
@@ -15,6 +14,7 @@ import { formatDateTime } from '@/utils/formatUtils';
 import { MARK_VISIT_DONE_LABEL } from '../constants/copy';
 import type { Cat, Expense, Visit } from '../types';
 import { getDefaultVisitTitle } from '../utils/dateHelpers';
+import SearchInput from '@/components/SearchInput';
 
 const PAGE_SIZE = 5;
 
@@ -156,11 +156,11 @@ function VisitTimeline({
       {hasVisits && (
         <div className='mt-2 mb-3 flex flex-wrap items-center gap-x-4 gap-y-2'>
           <div className='min-w-40 flex-1'>
-            <Input
+            <SearchInput
               value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
+              onChange={setSearchQuery}
               placeholder='Search visits'
-              variant='outline'
+              isCompact
             />
           </div>
 

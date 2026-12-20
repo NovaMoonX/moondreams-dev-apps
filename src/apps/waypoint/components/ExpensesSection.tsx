@@ -3,7 +3,6 @@ import { memo, useMemo, useState, type CSSProperties } from 'react';
 import {
   Button,
   Clickable,
-  Input,
 } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
@@ -1266,13 +1265,11 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       </div>
       <div className='flex flex-wrap items-center gap-2'>
         <div className='w-full min-w-0 sm:w-auto sm:flex-1'>
-          <Input
-            type='search'
+          <SearchInput
             placeholder='Search expenses'
-            aria-label='Search expenses by title'
+            isCompact
             value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            className='h-10'
+            onChange={setSearchQuery}
           />
         </div>
         <AppSelect
