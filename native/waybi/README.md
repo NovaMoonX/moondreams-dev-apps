@@ -1,6 +1,6 @@
 # Waybi
 
-The location sharing app (working name), for iOS and Android. One screen for now: it shows which Firebase project it talks to and reads the site's published version, which anyone may read without signing in. Sign-in, the shared components and the real screens follow in [#1530](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1530) to [#1533](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1533).
+The location sharing app (working name), for iOS and Android. Sign-in with Apple or Google, then one screen for now: who is signed in, the Firebase project and the site's published version. Development builds also open the shared components and a keyboard check from there. Release builds and the Maestro flows in CI follow in [#1529](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1529) and [#1533](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1533).
 
 - **Ids:** app id `waybi`, iOS bundle id and Android package `dev.moondreams.waybi` (permanent once the store records exist).
 - **Stack:** Expo SDK 58 with development builds (no Expo Go), expo-router (`src/app/`), React Native Firebase, the fingerprint runtime version (`fingerprint.config.js`), and `eas.json` profiles `development`, `preview`, `production` and `pr`.
@@ -33,3 +33,5 @@ npm run react:check       # one copy of React in this install
 ```
 
 On a PR, `Mobile checks` (`.github/workflows/mobile-checks.yml`) runs both and bundles the Android JavaScript.
+
+Background tracking is the local Expo module [`modules/waybi-tracking/`](modules/waybi-tracking/README.md): its rules are a Kotlin Multiplatform core in `core/`, tested on its own with `gradle jvmTest` (also in `Mobile checks`), and its Android side runs them in a foreground service. `Mobile Android build` (`.github/workflows/mobile-android.yml`) compiles the module with the Android SDK on PRs that touch it.
