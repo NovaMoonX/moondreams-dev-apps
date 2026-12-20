@@ -1168,6 +1168,7 @@ assert.deepEqual(PINCH_CHANGES.map((action) => action.id).sort(), [
   'fill_nutrition',
   'plan_meal',
   'save_idea',
+  'take_back_change',
   'update_recipe',
 ]);
 [...new Set(PINCH_CHANGES.map((action) => action.tool))].forEach((id) => {
@@ -1414,7 +1415,12 @@ assert.ok(
 );
 assert.deepEqual(
   closedRecipe.heldBack.map((heldOut) => heldOut.category),
-  ['fullRecipes'],
+  ['fullRecipes', 'recipeNotes'],
+);
+assert.ok(
+  !('notes' in (closedRecipe.data as object)) &&
+    !('changes' in (closedRecipe.data as object)),
+  'recipeNotes off holds the notes, tips and changes back',
 );
 assert.deepEqual((closedRecipe.data as { ingredients: unknown }).ingredients, [
   { group: null, lines: ['Salt to taste'] },
@@ -1428,7 +1434,10 @@ assert.deepEqual((openRecipe.data as { steps: string[] }).steps, [
   'Boil.',
   'Serve.',
 ]);
-assert.deepEqual(openRecipe.heldBack, []);
+assert.deepEqual(
+  openRecipe.heldBack.map((heldOut) => heldOut.category),
+  ['recipeNotes'],
+);
 assert.equal(
   (await getRecipeAction.run(recipeCtx(['fullRecipes']), { recipeId: 'r1' }))
     .status,

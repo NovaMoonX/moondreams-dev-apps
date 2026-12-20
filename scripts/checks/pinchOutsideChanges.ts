@@ -9,6 +9,7 @@ import {
   planAddedLinks,
   planMeal,
   saveIdea,
+  takeBackChange,
   toRecipeLink,
   undoPinchOutsideChange,
   updateRecipe,
@@ -38,6 +39,11 @@ import {
 import { getMergedFields } from '../../src/apps/pinch/utils/shopping.ts';
 
 type Fields = Record<string, unknown>;
+type RecipeNoteLike = {
+  changes: string[];
+  by: unknown;
+  createdAt: number;
+};
 
 /** Just enough Firestore for the change actions: documents by path, queries that read a collection, counts, and transactions that read first and write at the end. */
 const createStore = (seed: Record<string, Fields> = {}) => {
@@ -1828,6 +1834,149 @@ const line = (name: string, extra: Fields = {}) => ({
     ).status,
     'notFound',
   );
+}
+
+// Taking a recipe back to before a change: one transaction, recorded as its own change, filed for Undo, and refused with a sentence when it can't be done.
+{
+  const store = createStore({ [`${K}/recipes/r1`]: recipe() });
+  const first = dataOf(
+    await updateRecipe(store.firestore, ctx(NOW + 1000), {
+      recipeId: 'r1',
+      servings: 6,
+    }),
+  );
+  const firstNoteId = recordOf(store, first.changes[0].id).noteId!;
+  dataOf(
+    await updateRecipe(store.firestore, ctx(NOW + 2000), {
+      recipeId: 'r1',
+      title: 'Renamed soup',
+    }),
+  );
+  const ask = (open: string[], input: Record<string, unknown>, at = 3000) =>
+    takeBackChange(store.firestore, ctx(NOW + at, open), {
+      recipeId: 'r1',
+      ...input,
+    });
+  const message = (result: AppActionResult) =>
+    (result as { message: string }).message;
+  const before = JSON.stringify([...store.docs.entries()]);
+
+  const unknown = await ask(['recipes'], { changeId: 'nope' });
+  assert.equal(unknown.status, 'refused');
+  assert.match(message(unknown), /isn't in the recipe's history/);
+  const aTip = createStore({
+    [`${K}/recipes/r1`]: recipe(),
+    [`${K}/notes/t1`]: {
+      id: 't1',
+      recipeId: 'r1',
+      kind: 'TIP',
+      text: 'Salt it.',
+      previous: null,
+    },
+  });
+  assert.equal(
+    (
+      await takeBackChange(aTip.firestore, ctx(NOW), {
+        recipeId: 'r1',
+        changeId: 't1',
+      })
+    ).status,
+    'refused',
+    'only an edit in the history can be taken back',
+  );
+  assert.equal(
+    (
+      await takeBackChange(aTip.firestore, ctx(NOW), {
+        recipeId: 'other',
+        changeId: 't1',
+      })
+    ).status,
+    'notFound',
+  );
+  const otherRecipe = createStore({
+    [`${K}/recipes/r1`]: recipe(),
+    [`${K}/recipes/r2`]: recipe({ id: 'r2' }),
+    [`${K}/notes/${firstNoteId}`]: {
+      ...(store.docs.get(`${K}/notes/${firstNoteId}`) as Fields),
+      recipeId: 'r2',
+    },
+  });
+  assert.equal(
+    (
+      await takeBackChange(otherRecipe.firestore, ctx(NOW), {
+        recipeId: 'r1',
+        changeId: firstNoteId,
+      })
+    ).status,
+    'refused',
+    "another recipe's change is not on this recipe's history",
+  );
+  const stale = await ask(['recipes'], {
+    changeId: firstNoteId,
+    basedOn: NOW + 1000,
+  });
+  assert.equal(stale.status, 'refused');
+  assert.match(message(stale), /changed in Pinch since you read it/);
+  assert.equal(
+    JSON.stringify([...store.docs.entries()]),
+    before,
+    'a refusal writes nothing',
+  );
+
+  const quiet = dataOf(
+    await ask([], { changeId: firstNoteId, basedOn: NOW + 2000 }),
+  );
+  assert.equal(
+    quiet.reply.summary,
+    'Took the recipe back to before the Nov 25 change.',
+  );
+  assert.ok(
+    !JSON.stringify(quiet.reply).includes('Chicken soup') &&
+      !JSON.stringify(quiet.reply).includes('Edits made after'),
+    'the reply names nothing the assistant cannot read',
+  );
+  const recipeNow = store.docs.get(`${K}/recipes/r1`)!;
+  assert.equal(recipeNow.servings, 4);
+  assert.equal(recipeNow.title, 'Chicken soup');
+  assert.equal(recipeNow.updatedAt, NOW + 3000);
+  const record = recordOf(store, quiet.changes[0].id);
+  assert.equal(record.kind, 'recipeUpdated');
+  assert.equal(record.by.name, 'Gemini');
+  const entry = store.docs.get(
+    `${K}/notes/${record.noteId}`,
+  ) as unknown as RecipeNoteLike;
+  assert.deepEqual(entry.changes, ['Went back to before the Nov 25 change']);
+  assert.deepEqual(entry.by, { kind: 'assistant', name: 'Gemini' });
+  assert.equal(entry.createdAt, NOW + 3000);
+  assert.ok(
+    store.docs.has(`${K}/notes/${firstNoteId}`),
+    'the change taken back stays in the history',
+  );
+
+  const again = await ask(['recipes'], { changeId: firstNoteId }, 4000);
+  assert.equal(again.status, 'refused');
+  assert.match(message(again), /already reads the way it did/);
+
+  const undone = await undoPinchOutsideChange(
+    store.firestore,
+    UID,
+    record.id,
+    'pinch',
+    NOW + 5000,
+  );
+  assert.equal(undone.ok, true, JSON.stringify(undone));
+  assert.equal(store.docs.get(`${K}/recipes/r1`)?.servings, 6);
+  assert.equal(store.docs.get(`${K}/recipes/r1`)?.title, 'Renamed soup');
+  assert.ok(!store.docs.has(`${K}/notes/${record.noteId}`));
+
+  const withHistory = dataOf(
+    await ask(['recipes', 'recipeNotes'], { changeId: firstNoteId }, 6000),
+  );
+  assert.match(
+    withHistory.reply.lines.join('\n'),
+    /Edits made after that change went back as well/,
+  );
+  assert.match(withHistory.reply.summary, /Chicken soup/);
 }
 
 // A recipe edit and a new recipe answer with the recipe's link.

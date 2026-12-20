@@ -38,6 +38,7 @@ import {
   FIND_INGREDIENTS_SHAPE,
   PLAN_MEAL_SHAPE,
   SAVE_IDEA_SHAPE,
+  TAKE_BACK_CHANGE_SHAPE,
   UPDATE_RECIPE_SHAPE,
   addRecipe,
   addTips,
@@ -46,12 +47,15 @@ import {
   findIngredients,
   planMeal,
   saveIdea,
+  takeBackChange,
   toRecipeLink,
   undoPinchOutsideChange,
   updateRecipe,
 } from './changes.js';
 import { groupIngredientLines } from './ingredientGroups.js';
 import { PINCH_SHARES } from './manifest.js';
+import { countRecipeNotes, readRecipeNotes } from './recipeHistory.js';
+import type { RecipeNote } from './pinchTypes.js';
 import { findRecipePhoto } from './recipePhoto.js';
 import { RECIPE_WRITING_GUIDE } from './recipeWriting.js';
 import { toComparable } from '../../../vendor/optionMatchUtils.js';
@@ -1008,6 +1012,86 @@ async function queryFullRecipes(
   };
 }
 
+const NOTE_READ_LIMIT = 3000;
+
+const countOf = (count: number, noun: string) =>
+  `${count} ${noun}${count === 1 ? '' : 's'}`;
+
+async function queryRecipeNotes(
+  firestore: Firestore,
+  uid: string,
+  args: LiveArgs,
+): Promise<LiveQueryResult> {
+  const [recipes, notes] = await Promise.all([
+    firestore
+      .collection(kitchenPath(uid, 'recipes'))
+      .select('title', 'isArchived')
+      .limit(RECIPE_LIMIT)
+      .get(),
+    firestore
+      .collection(kitchenPath(uid, 'notes'))
+      .select('recipeId', 'kind', 'text', 'createdAt', 'resolvedAt')
+      .limit(NOTE_READ_LIMIT)
+      .get(),
+  ]);
+  const byRecipe = notes.docs
+    .map((doc) => doc.data() as RecipeNote)
+    .reduce(
+      (groups, note) =>
+        groups.set(note.recipeId, [...(groups.get(note.recipeId) ?? []), note]),
+      new Map<string, RecipeNote[]>(),
+    );
+  const records = recipes.docs.flatMap((doc) => {
+    const title = readText(doc.get('title'));
+    const entries = byRecipe.get(doc.id) ?? [];
+    const counts = countRecipeNotes(entries);
+    const isMatch =
+      matchesText(args.words, title) ||
+      entries.some(
+        (note) =>
+          note.kind !== 'TWEAK' && matchesText(args.words, readText(note.text)),
+      );
+    if (
+      title === null ||
+      doc.get('isArchived') === true ||
+      entries.length === 0 ||
+      !isMatch
+    ) {
+      return [];
+    }
+    return [
+      toRecord({
+        sourceRef: `recipes/${doc.id}`,
+        kind: 'artifact',
+        title,
+        detail: clip(
+          joinLines([
+            counts.notes > 0 ? countOf(counts.notes, 'note') : null,
+            counts.tips > 0 ? countOf(counts.tips, 'tip') : null,
+            counts.planned > 0
+              ? countOf(counts.planned, 'planned change')
+              : null,
+            counts.edits > 0 ? countOf(counts.edits, 'edit') : null,
+          ]),
+        ),
+        sourceUpdatedAt: counts.latestAt === 0 ? null : counts.latestAt,
+      }),
+    ];
+  });
+  return {
+    records: records.slice(0, MAX_RECORDS_PER_CATEGORY),
+    matchedCount: records.length,
+    totalCents: null,
+    currency: null,
+    isPartial:
+      recipes.size >= RECIPE_LIMIT ||
+      notes.size >= NOTE_READ_LIMIT ||
+      records.length > MAX_RECORDS_PER_CATEGORY,
+    from: null,
+    to: null,
+  };
+}
+
 const ACTION_RESULT_LIMIT = 15;
 const MAX_PLAN_DAYS = 14;
 const DEFAULT_PLAN_DAYS = 7;
@@ -1427,6 +1511,8 @@ const readRecipeData = async (
           }))
         : steps,
     }),
+    ...(ctx.allowedCategories.has('recipeNotes') &&
+      (await readRecipeNotes(firestore, ctx.uid, doc.id, steps))),
   };
 };
 
@@ -1603,6 +1689,8 @@ export function createPinchAdapter(
           return queryRecipeIngredients(firestore, ctx.uid, args);
         case 'fullRecipes':
           return queryFullRecipes(firestore, ctx.uid, args);
+        case 'recipeNotes':
+          return queryRecipeNotes(firestore, ctx.uid, args);
         case 'cooked':
           return queryCooked(firestore, ctx.uid, args);
         default:
@@ -1621,7 +1709,7 @@ export function createPinchAdapter(
         (ctx, input) => searchRecipes(deps.firestore(), ctx, input),
       ),
       get_recipe: toAppAction(
-        'Opens one recipe, only when search_recipes did not already return it in `opened`: its link (the web address that opens it in Pinch, to give the person), its version (pass it as basedOn to pinch_save (action update_recipe)), servings, times, kinds of dish, ingredients under their headings, and the description and steps when the person shares full recipes. heldBack names what a switched-off category kept out. recipeId comes from search_recipes or get_meal_plan.',
+        "Opens one recipe, only when search_recipes did not already return it in `opened`: its link (the web address that opens it in Pinch, to give the person), its version (pass it as basedOn to pinch_save (action update_recipe)), servings, times, kinds of dish, ingredients under their headings, the description and steps when the person shares full recipes, and, when they share notes, tips and changes, their notes, tips, planned changes and the recipe's change history (newest first, each change with an id and whether canTakeBack: pass it to pinch_save (action take_back_change)). heldBack names what a switched-off category kept out. recipeId comes from search_recipes or get_meal_plan.",
         GET_RECIPE_SHAPE,
         (ctx, input) => getRecipe(deps.firestore(), ctx, input),
       ),
@@ -1644,6 +1732,11 @@ export function createPinchAdapter(
         `Edits one of the person's recipes: send only what should change (title, servings, prepMinutes, cookMinutes, description, ingredients, steps, addLinks). addLinks puts links on the recipe, such as a how-to video or the article it came from; it only adds, never removes or changes a link, and needs no read first. ingredients and steps replace the whole list, so read the recipe with pinch_read (action get_recipe) first, send every line you want kept and pass its version as basedOn (required with ingredients or steps; if the recipe changed in Pinch since you read it, nothing is written and you are told to read it again). recipeId comes from pinch_read (action search_recipes) or pinch_read (action get_meal_plan). It applies at once; it shows in the recipe's Changes in Pinch with an Undo, and in Helm. It answers with the recipe's link, the web address that opens it in Pinch: give it to the person. Confirm with the person what you will change before you call it. Writing steps and times: ${WRITING_RULES}`,
         UPDATE_RECIPE_SHAPE,
         (ctx, input) => updateRecipe(deps.firestore(), ctx, input),
+      ),
+      take_back_change: toAppAction(
+        "Takes one of the person's recipes back to how it was before one of its changes in Pinch's Changes: recipeId plus changeId, a change from pinch_read (action get_recipe) whose canTakeBack is true (any change in the history, the person's own included). The whole recipe goes back to before that change, so an edit made after it goes back too (the reply says so). Nothing is erased: Pinch records the going back as a new change, which the person can undo in Pinch's Changes or Helm. It refuses, writing nothing and saying why, when the change was already taken back or removed or the recipe was edited since you read it (pass basedOn, the version get_recipe returned). Always tell the person which change you will take back and what it did, and wait for their yes before you call it, then report what you did from the reply.",
+        TAKE_BACK_CHANGE_SHAPE,
+        (ctx, input) => takeBackChange(deps.firestore(), ctx, input),
       ),
       add_tips: toAppAction(
         "Adds tips to one of the person's recipes, shown under its Tips in Pinch and, when a tip names a step, beside that step while cooking: advice for anyone cooking it, never a change to the recipe itself (send that through update_recipe). It only adds, never changes or removes a tip or note, and needs no read first unless a tip is about a step. recipeId comes from pinch_read (action search_recipes) or add_recipe. It applies at once, shows in Pinch's Done for you with an Undo and in Helm, and answers with the recipe's link to give the person. Confirm the tips with the person before you call it.",

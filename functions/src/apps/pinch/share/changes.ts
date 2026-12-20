@@ -28,7 +28,7 @@ import {
   matchIngredientWithNote,
   suggestIngredients,
 } from './ingredientMatch.js';
-import { getStepAnchor, planTweakUndo } from './notes.js';
+import { getStepAnchor, planGoBack, planTweakUndo } from './notes.js';
 import { DISH_CATEGORIES } from './pinchConstants.js';
 import {
   MAX_IDEA_NOTE_LENGTH,
@@ -1285,6 +1285,160 @@ export const updateRecipe = async (
           ...linkReply,
         ]),
       }),
+    );
+  });
+};
+
+export const TAKE_BACK_CHANGE_SHAPE = {
+  recipeId: z
+    .string()
+    .min(1)
+    .max(128)
+    .describe(
+      'A recipe id exactly as pinch_read (action search_recipes) or pinch_read (action get_meal_plan) returned it.',
+    ),
+  changeId: z
+    .string()
+    .min(1)
+    .max(128)
+    .describe(
+      "A change id exactly as pinch_read (action get_recipe) returned it in the recipe's changes, one with canTakeBack true.",
+    ),
+  basedOn: z
+    .number()
+    .optional()
+    .describe(
+      'The version pinch_read (action get_recipe) returned. If the recipe was changed in Pinch since you read it, nothing is written and you are told to read it again.',
+    ),
+};
+
+const changeDayFormatter = (timeZone: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone,
+  });
+
+const toStableJson = (value: unknown): string =>
+  JSON.stringify(value, (_, inner: unknown) =>
+    inner !== null && typeof inner === 'object' && !Array.isArray(inner)
+      ? Object.fromEntries(
+          Object.entries(inner as Record<string, unknown>)
+            .filter(([, field]) => field !== undefined)
+            .sort(([a], [b]) => a.localeCompare(b)),
+        )
+      : inner,
+  );
+
+const NOT_IN_HISTORY =
+  "That change isn't in the recipe's history any more (it was already taken back, or removed). Read the recipe again with pinch_read (action get_recipe) to see its changes.";
+
+/** Puts a recipe back to how one recorded change found it, the way Pinch's Changes screen does, in one transaction that records the going back as a new change in the history (so it can be undone and nothing is erased) and files it for Undo in Pinch and Helm. */
+export const takeBackChange = async (
+  firestore: Firestore,
+  ctx: ChangeContext,
+  input: Record<string, unknown>,
+): Promise<AppActionResult> => {
+  const recipeId = typeof input.recipeId === 'string' ? input.recipeId : '';
+  const changeId = typeof input.changeId === 'string' ? input.changeId : '';
+  if (recipeId === '' || recipeId.includes('/')) {
+    return { status: 'notFound', message: NOT_FOUND_RECIPE };
+  }
+  if (changeId === '' || changeId.includes('/')) {
+    return refused(NOT_IN_HISTORY);
+  }
+  const recipeRef = ref(firestore, ctx.uid, 'recipes', recipeId);
+  return firestore.runTransaction(async (transaction) => {
+    const [found, journal] = await Promise.all([
+      readLiveRecipe(transaction, recipeRef),
+      transaction.get(
+        firestore
+          .collection(kitchenPath(ctx.uid, 'notes'))
+          .where('recipeId', '==', recipeId),
+      ),
+    ]);
+    if (!found) return { status: 'notFound', message: NOT_FOUND_RECIPE };
+    const entries = journal.docs.map((entry) => ({
+      ...(entry.data() as RecipeNote),
+      id: entry.id,
+    }));
+    const target = entries.find((entry) => entry.id === changeId) ?? null;
+    if (target === null || target.kind !== 'TWEAK') {
+      return refused(NOT_IN_HISTORY);
+    }
+    if (target.previous == null) {
+      return refused(
+        "That change was saved before Pinch kept what the recipe was, so it can't be taken back automatically. The person can edit the recipe in Pinch.",
+      );
+    }
+    const updatedAt = readNumber(found.recipe.updatedAt) ?? 0;
+    const basedOn = readNumber(input.basedOn);
+    if (basedOn !== null && basedOn !== updatedAt) {
+      return refused(
+        'This recipe was changed in Pinch since you read it, so nothing was written. Read it again with pinch_read (action get_recipe) and take the change back from what it says now.',
+      );
+    }
+    if (entries.length >= SOFT_MAX_RECIPE_NOTES) {
+      return refused(
+        `Pinch keeps up to ${SOFT_MAX_RECIPE_NOTES} entries in its recipe notes and history, and it is full, so this can't be recorded. The person can clear old notes in Pinch first.`,
+      );
+    }
+    const dayLabel = changeDayFormatter(ctx.timeZone).format(
+      new Date(target.createdAt),
+    );
+    const plan = planGoBack({
+      recipe: { ...found.recipe, id: found.id, updatedAt },
+      target,
+      seenUpdatedAt: updatedAt,
+      newId: randomUUID(),
+      dayLabel,
+      now: ctx.now,
+    });
+    if (plan.kind === 'REFUSE') return refused(plan.message);
+    if (
+      toStableJson(getRecipeSnapshot(found.recipe)) ===
+      toStableJson(plan.fields)
+    ) {
+      return refused(
+        'The recipe already reads the way it did before that change, so nothing was written.',
+      );
+    }
+    const entry: RecipeNote = { ...plan.entry, by: toBy(ctx.actor) };
+    const isNewest = !entries.some(
+      (other) =>
+        other.kind === 'TWEAK' &&
+        other.previous != null &&
+        other.createdAt > target.createdAt,
+    );
+    const record = changeRecord(ctx, {
+      kind: 'recipeUpdated',
+      title: plan.fields.title,
+      lines: entry.changes,
+      recipeId,
+      noteId: entry.id,
+    });
+    transaction.update(recipeRef, { ...plan.fields, updatedAt: ctx.now });
+    transaction.create(ref(firestore, ctx.uid, 'notes', entry.id), entry);
+    transaction.create(
+      ref(firestore, ctx.uid, 'outsideChanges', record.id),
+      record,
+    );
+    const isTitleShown = ctx.allowedCategories.has('recipes');
+    const isHistoryShown = ctx.allowedCategories.has('recipeNotes');
+    return ok(
+      toData(
+        `Took ${plan.fields.title} back to before the ${dayLabel} change.`,
+        [record],
+        {
+          summary: `Took ${isTitleShown ? plan.fields.title : 'the recipe'} back to before the ${dayLabel} change.`,
+          lines: [
+            ...(isHistoryShown && !isNewest
+              ? ['Edits made after that change went back as well.']
+              : []),
+            'Pinch recorded this as a new change, which the person can undo in Pinch.',
+          ],
+        },
+      ),
     );
   });
 };
