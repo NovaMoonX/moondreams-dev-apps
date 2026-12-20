@@ -129,6 +129,15 @@ final class TrackingStore {
     exec("COMMIT")
   }
 
+  /// Gives points kept with no account (before Firebase was set up at launch) to [uid].
+  func adopt(uid: String) {
+    var stmt: OpaquePointer?
+    guard sqlite3_prepare_v2(db, "UPDATE points SET uid = ? WHERE uid IS NULL", -1, &stmt, nil) == SQLITE_OK else { return }
+    defer { sqlite3_finalize(stmt) }
+    bindText(stmt, 1, uid)
+    sqlite3_step(stmt)
+  }
+
   /// Drops every point not kept under [uid] (another account's, or nobody's).
   func keepOnly(uid: String?) {
     guard let uid else {

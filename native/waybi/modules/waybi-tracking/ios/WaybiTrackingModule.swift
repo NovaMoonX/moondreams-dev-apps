@@ -24,8 +24,9 @@ public final class WaybiTrackingModule: Module {
     AsyncFunction("clearData") { TrackingController.shared.clearData() }
 
     // On iOS the app's JavaScript and the uploads share one Firebase setup in the same process: React Native
-    // Firebase sets App Check and the emulator on the shared instances, so there is nothing more to keep here.
-    Function("configureUploads") { (_: String?, _: Int?, _: Bool) in }
+    // Firebase sets App Check and the emulator on the shared instances. The app calls this once that setup is done
+    // (src/lib/firebase/appCheck.ts), and uploads wait for it, so nothing touches the database before.
+    Function("configureUploads") { (_: String?, _: Int?, _: Bool) in Uploader.firebaseConfigured = true }
 
     AsyncFunction("requestPermission") { (promise: Promise) in
       TrackingController.shared.requestPermission { promise.resolve($0) }

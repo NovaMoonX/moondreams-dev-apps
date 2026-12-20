@@ -1,7 +1,7 @@
 import CoreLocation
 import CoreMotion
-import FirebaseAuth
-import FirebaseCore
+@_implementationOnly import FirebaseAuth
+@_implementationOnly import FirebaseCore
 import Foundation
 import WaybiTrackingCore
 
@@ -31,7 +31,6 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   /// The account signed in now, whose points these are. On the queue.
   private var uid: String?
   private var watchingAccount = false
-  private var authListener: AuthStateDidChangeListenerHandle?
   private static let lastUidKey = "waybi.tracking.lastUid"
 
   private lazy var uploader = Uploader(
@@ -175,7 +174,10 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     guard !watchingAccount, FirebaseApp.app() != nil else { return }
     watchingAccount = true
     uid = Auth.auth().currentUser?.uid
-    authListener = Auth.auth().addStateDidChangeListener { [weak self] _, user in
+    // Points kept before Firebase was set up at this launch carry no account; they are this account's.
+    if let uid, uid == UserDefaults.standard.string(forKey: Self.lastUidKey) { store.adopt(uid: uid) }
+    // The listener stays registered for the life of the process, so its handle isn't kept.
+    _ = Auth.auth().addStateDidChangeListener { [weak self] _, user in
       let signedIn = user?.uid
       self?.queue.async { self?.accountChanged(to: signedIn) }
     }
@@ -192,6 +194,8 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     }
     store.keepOnly(uid: signedIn)
     store.count(signedIn == nil ? "account.signedOut" : "account.signedIn")
+    // A backoff for the last account says nothing about this one.
+    uploader.reset()
     if signedIn != nil { uploader.request(.now) }
   }
 
@@ -304,6 +308,12 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
 
   func locationManager(_ manager: CLLocationManager, didVisit visit: CLVisit) {
     queue.async { self.store.count("samples.visit") }
+    // A visit can come with no spot (an invalid coordinate and a negative accuracy): only its fresh fix counts then.
+    guard visit.horizontalAccuracy >= 0, CLLocationCoordinate2DIsValid(visit.coordinate) else {
+      queue.async { self.store.count("discarded.invalidVisit") }
+      manager.requestLocation()
+      return
+    }
     // A visit arrives minutes late and is often coarse, so the core may set it aside; a fresh fix follows it.
     manager.requestLocation()
     let at = visit.departureDate == .distantFuture ? visit.arrivalDate : visit.departureDate
