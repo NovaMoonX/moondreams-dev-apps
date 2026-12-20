@@ -89,6 +89,7 @@ import {
   selectGroups,
   selectStance,
   selectAllPurposeEmojis,
+  selectRefillWaitingIds,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { GroupTotal } from '@apps/runway/engine/groups';
 import {
@@ -100,6 +101,7 @@ import { toOrdinal } from '@apps/runway/utils/monthDays';
 import { getNextTierRank } from '@apps/runway/engine/priorities';
 import { isSavingFor } from '@apps/runway/engine/pace';
 import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
+import { getRefillBelowCents } from '@apps/runway/engine/refill';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   getSectionPick,
@@ -206,6 +208,7 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
   const isManaged = isCardFeeGroup(groupId);
   const level = useAppSelector(selectLevel);
   const balances = useAppSelector(selectBalances);
+  const waitingIds = useAppSelector(selectRefillWaitingIds);
   const [isRenaming, setIsRenaming] = useState(false);
   const [isPickingEmoji, setIsPickingEmoji] = useState(false);
   const [emoji, setEmoji] = useState('');
@@ -1332,16 +1335,27 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                   {envelopes.map(({ item, version }) => {
                     const { maxCents } = version.payload;
+                    const isWaiting = waitingIds.has(item.id);
                     const row =
                       !isHidden &&
                       isEnvelopeFull(
                         maxCents,
                         balances.assignedByItem[item.id] ?? 0,
+                        isWaiting,
                       )
                         ? {
-                            detail: ITEM_SHEET_R2_WORDS.fullAt(
-                              formatCentsShort(maxCents ?? 0),
-                            ),
+                            detail: isWaiting
+                              ? ITEM_SHEET_R2_WORDS.waitingBelow(
+                                  formatCentsShort(
+                                    getRefillBelowCents(
+                                      maxCents,
+                                      version.payload.refillBelow,
+                                    ) ?? 0,
+                                  ),
+                                )
+                              : ITEM_SHEET_R2_WORDS.fullAt(
+                                  formatCentsShort(maxCents ?? 0),
+                                ),
                             figure: formatCents(0),
                             figureWord: BILL_WORDS.aMonth,
                           }

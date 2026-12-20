@@ -32,6 +32,7 @@ import ValuesHiddenProvider from '@/components/ValuesHiddenProvider';
 import Loading from '@/ui/Loading';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { useDoneForYou } from '@apps/runway/hooks/useDoneForYou';
+import { useKeepRefillMarks } from '@apps/runway/hooks/useKeepRefillMarks';
 import {
   pruneDoneForYou,
   setDoneForYouSeen,
@@ -436,6 +437,7 @@ function RunwayContent() {
   useLoadFeatureGates('runway', user?.uid ?? null);
   useRunwaySync(user?.uid ?? null, attempt);
   useSyncOnReturn();
+  useKeepRefillMarks();
   useFreshListenersOnReturn(useIsGateOpen('runway', EMAIL_PURCHASES_GATE_ID));
   const doneForYou = useDoneForYou();
   const [isDoneForYouOpen, setIsDoneForYouOpen] = useState(false);

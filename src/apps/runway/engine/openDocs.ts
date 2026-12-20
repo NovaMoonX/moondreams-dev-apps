@@ -265,9 +265,13 @@ export async function openVersion(
   }
   if (version.kind === 'envelope') {
     const payload = await read<
-      Omit<EnvelopeSealed, 'groupId' | 'maxCents' | 'spillTo'> & {
+      Omit<
+        EnvelopeSealed,
+        'groupId' | 'maxCents' | 'refillBelow' | 'spillTo'
+      > & {
         groupId?: string | null;
         maxCents?: Cents | null;
+        refillBelow?: EnvelopeSealed['refillBelow'];
         spillTo?: string[] | null;
       }
     >(version.sealed);
@@ -278,6 +282,7 @@ export async function openVersion(
         ...payload,
         funding: normalizeFunding(payload.funding),
         maxCents: payload.maxCents ?? null,
+        refillBelow: payload.refillBelow ?? null,
         groupId: payload.groupId ?? null,
         spillTo: payload.spillTo ?? [],
       },
@@ -419,6 +424,7 @@ export function openPlan(
     homeSections: null,
     moneyRoutes: null,
     cardMoves: null,
+    refillMarks: null,
   };
   const result: OpenPlan = {
     uid: plan.uid,
@@ -450,6 +456,7 @@ export function openPlan(
     homeSections: fields.homeSections ?? null,
     moneyRoutes: fields.moneyRoutes ?? null,
     cardMoves: fields.cardMoves ?? null,
+    refillMarks: fields.refillMarks ?? null,
   };
   return result;
 }
