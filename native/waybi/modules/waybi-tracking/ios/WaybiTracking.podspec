@@ -9,7 +9,7 @@ inputs = Dir.glob(File.join(core_dir, 'src', 'commonMain', '**', '*.kt')) +
          %w[build.gradle.kts settings.gradle.kts gradle.properties].map { |f| File.join(core_dir, f) }.select { |f| File.exist?(f) }
 stale = !File.exist?(xcframework) || inputs.any? { |f| File.mtime(f) > File.mtime(xcframework) }
 
-def waybi_java_home
+waybi_java_home = lambda do
   return ENV['JAVA_HOME'] if ENV['JAVA_HOME'] && File.exist?(File.join(ENV['JAVA_HOME'], 'bin', 'java'))
   if File.executable?('/usr/libexec/java_home')
     home = `/usr/libexec/java_home -v 17+ 2>/dev/null`.strip
@@ -23,7 +23,7 @@ def waybi_java_home
   nil
 end
 
-def waybi_gradle
+waybi_gradle = lambda do
   return ENV['WAYBI_GRADLE'] if ENV['WAYBI_GRADLE']
   candidates = ENV['PATH'].to_s.split(File::PATH_SEPARATOR).map { |d| File.join(d, 'gradle') } +
                %w[/opt/homebrew/opt/gradle@8/bin/gradle /usr/local/opt/gradle@8/bin/gradle /opt/homebrew/bin/gradle /usr/local/bin/gradle]
@@ -31,8 +31,8 @@ def waybi_gradle
 end
 
 if stale
-  java_home = waybi_java_home
-  gradle = waybi_gradle
+  java_home = waybi_java_home.call
+  gradle = waybi_gradle.call
   help = 'Install a JDK 17+ and Gradle 8.14 (for example brew install openjdk@17 gradle@8), or set JAVA_HOME and ' \
          'WAYBI_GRADLE, then run pod install again.'
   raise "[waybi-tracking] No JDK 17 or newer found. #{help}" unless java_home
