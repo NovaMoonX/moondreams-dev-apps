@@ -56,6 +56,12 @@ class WaybiTrackingModule : Module() {
             TrackingController.send(Event.Demand(TrackingController.now(), untilMs.toLong()))
         }
 
+        // The app's Firebase setup, for uploads that run while its JavaScript isn't running.
+        Function("configureUploads") { emulatorHost: String?, emulatorPort: Int?, debugAppCheck: Boolean ->
+            TrackingController.init(context)
+            TrackingController.saveFirebaseSettings(emulatorHost, emulatorPort, debugAppCheck)
+        }
+
         AsyncFunction("clearData") {
             TrackingController.init(context)
             TrackingController.clearData()
