@@ -9,6 +9,7 @@ The rules that decide how hard Waybi's phone works for a location, shared by And
 - **Commands out:** set the tracking profile (off, passive, low power, balanced, high accuracy) and interval, keep a point, ask for an upload (batched, soon, now), update the phone's own freshness (no fix, fresh, stale), schedule the next wake, apply a demand window, and count an ignored sample.
 - **Thresholds** are all in `TrackingConfig`, as starting values for the battery runs ([#1595](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1595)) to tune.
 - **State is serializable** (`StateCodec`), so an adapter saves it after every event. After the process dies or the phone restarts, the adapter loads it and calls `restore(state, now)`, which says the profile, wake and demand window again and handles any time limit that passed meanwhile (`process` only reports changes).
+- **A JSON door** (`JsonEngine`): an event and the saved state in as text, the next state and the commands out as text, for adapters that would otherwise handle Kotlin's generated types (iOS).
 - **Time limits are checked on every event**, not only on the wake: a sample that lands on or after a deadline ends it first.
 
 ## The rules in short
