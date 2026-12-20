@@ -4578,6 +4578,7 @@ const version = (
     groupId: null,
     maxCents: null,
     spillTo: [],
+    refillBelow: null,
   });
   const base: OpenVersion[] = [
     {
@@ -4955,6 +4956,7 @@ const version = (
     groupId: null,
     maxCents: null,
     spillTo: [],
+    refillBelow: null,
   });
   const goalPayload = (state?: 'active' | 'paused') =>
     ({
@@ -13114,6 +13116,7 @@ const version = (
     },
     maxCents: null,
     spillTo: [],
+    refillBelow: null,
     groupId: null,
   } as unknown as ItemPayload;
   const goal = {

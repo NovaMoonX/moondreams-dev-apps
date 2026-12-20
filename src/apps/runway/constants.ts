@@ -3711,13 +3711,17 @@ export const FORM_FLOW_WORDS = {
   noMax: 'No limit',
   clearMax: 'Remove the limit',
   refillTitle: 'Start filling again below',
-  refill: 'Start again below',
+  refill: 'Start filling again below',
   refillHint:
-    'Once it is full, it waits until it drops under this before pays fill it again.',
+    'Once it reaches its limit, pays skip it until it falls under this.',
+  refillHintAmount: (amount: string) =>
+    `That is ${amount}. Once it reaches its limit, pays skip it until it falls under this.`,
   refillRightAway: 'Right away',
   refillPercentLink: 'A % of the limit',
   refillPercentOf: 'of the limit',
   refillPercentSummary: (percent: number) => `${percent}% of the limit`,
+  refillPercentAmount: (percent: number, amount: string) =>
+    `${percent}% of the limit, ${amount}`,
   clearRefill: 'Start again right away',
   badRefillPercent: 'Use a whole percent from 1 to 99.',
   refillTooHigh: 'Make it lower than where it stops filling.',

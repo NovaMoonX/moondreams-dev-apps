@@ -424,6 +424,7 @@ export function openPlan(
     homeSections: null,
     moneyRoutes: null,
     cardMoves: null,
+    refillMarks: null,
   };
   const result: OpenPlan = {
     uid: plan.uid,
@@ -455,6 +456,7 @@ export function openPlan(
     homeSections: fields.homeSections ?? null,
     moneyRoutes: fields.moneyRoutes ?? null,
     cardMoves: fields.cardMoves ?? null,
+    refillMarks: fields.refillMarks ?? null,
   };
   return result;
 }

@@ -121,7 +121,10 @@ import type {
   Priority,
   RefillBelow,
 } from '@apps/runway/types';
-import { isRefillPercent } from '@apps/runway/engine/refill';
+import {
+  getRefillBelowCents,
+  isRefillPercent,
+} from '@apps/runway/engine/refill';
 import { maskSummaries } from '@apps/runway/utils/maskSummaries';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
@@ -189,12 +192,20 @@ const getRefillBelow = (
   return cents !== null && cents > 0 ? { kind: 'cents', cents } : undefined;
 };
 
-const describeRefillAnswer = (refillBelow: RefillBelow | null) =>
-  refillBelow === null
-    ? FORM_FLOW_WORDS.refillRightAway
-    : refillBelow.kind === 'percent'
-      ? FORM_FLOW_WORDS.refillPercentSummary(refillBelow.percent)
-      : formatCents(refillBelow.cents);
+const describeRefillAnswer = (
+  refillBelow: RefillBelow | null,
+  maxCents: number | null,
+) => {
+  if (refillBelow === null) return FORM_FLOW_WORDS.refillRightAway;
+  if (refillBelow.kind === 'cents') return formatCents(refillBelow.cents);
+  const cents = getRefillBelowCents(maxCents, refillBelow);
+  return cents === null
+    ? FORM_FLOW_WORDS.refillPercentSummary(refillBelow.percent)
+    : FORM_FLOW_WORDS.refillPercentAmount(
+        refillBelow.percent,
+        formatCents(cents),
+      );
+};
 
 const toRefillForm = (refillBelow: RefillBelow | null) =>
   refillBelow === null
@@ -450,6 +461,8 @@ function EnvelopeFormBody({
   });
   const maxCents = parseMoneyToCents(formData.max);
   const refillBelow = getRefillBelow(formData) ?? null;
+  const { isHidden } = useValuesHidden();
+  const mask = useMaskedText();
   const steps: QuestionStep[] = [
     {
       id: 'name',
@@ -646,7 +659,7 @@ function EnvelopeFormBody({
             id: 'refill',
             title: FORM_FLOW_WORDS.refillTitle,
             summaryLabel: FORM_FLOW_WORDS.refill,
-            summaryValue: describeRefillAnswer(refillBelow),
+            summaryValue: describeRefillAnswer(refillBelow, maxCents),
             isAnswered: true,
             isPreAnswered: true,
             render: () => (
@@ -666,12 +679,25 @@ function EnvelopeFormBody({
                   percentOfLabel={FORM_FLOW_WORDS.refillPercentOf}
                   value={formData.refill}
                   onChange={(refill) => set({ refill })}
-                  hint={FORM_FLOW_WORDS.refillHint}
+                  hint={
+                    refillBelow?.kind === 'percent' &&
+                    getRefillBelowCents(maxCents, refillBelow) !== null
+                      ? mask(
+                          FORM_FLOW_WORDS.refillHintAmount(
+                            formatCents(
+                              getRefillBelowCents(maxCents, refillBelow) ?? 0,
+                            ),
+                          ),
+                        )
+                      : FORM_FLOW_WORDS.refillHint
+                  }
                 />
                 {formData.refill !== '' && (
-                  <RevealChip onClick={() => set({ refill: '' })}>
-                    {FORM_FLOW_WORDS.clearRefill}
-                  </RevealChip>
+                  <div className='flex justify-center'>
+                    <RevealChip onClick={() => set({ refill: '' })}>
+                      {FORM_FLOW_WORDS.clearRefill}
+                    </RevealChip>
+                  </div>
                 )}
               </div>
             ),
@@ -680,8 +706,6 @@ function EnvelopeFormBody({
       : []),
   ];
   const [isAll, setIsAll] = useState(false);
-  const { isHidden } = useValuesHidden();
-  const mask = useMaskedText();
   const maskNote = (note: string | null | undefined) =>
     note ? mask(note) : null;
   const questions = useQuestionFlow({

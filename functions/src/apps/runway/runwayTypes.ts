@@ -80,6 +80,13 @@ export interface PlanSealedFields {
   moneyRoutes: MoneyRoute[] | null;
   /** The card payment moves the person recorded, and the due days they said were enough for now; kept with the plan so every device agrees. Null until one is recorded; a plan sealed before it existed lacks the key. */
   cardMoves: CardMovesSealed | null;
+  /** Envelope id to the last day it was seen at its limit and what it held then, for the envelopes with a start-again level; lets a wait that began before the loaded window survive. Null until one is seen full; a plan sealed before it existed lacks the key. */
+  refillMarks: Record<string, RefillMark> | null;
+}
+
+export interface RefillMark {
+  on: DateOnly;
+  heldCents: Cents;
 }
 
 /** Money the person moved from one account to a card's pay-from account for one due day; recorded by them, never made by Runway. */

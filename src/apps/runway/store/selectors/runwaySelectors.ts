@@ -109,8 +109,12 @@ import { capEnding } from '@apps/runway/engine/endings';
 import { getGoalStretches } from '@apps/runway/engine/goalTimeline';
 import { findReturning } from '@apps/runway/engine/stretch';
 import {
+  getLatestRefillMark,
+  getRefillBelowCents,
   getRefillWaitingIds,
   isStillWaiting,
+  readRefillMark,
+  type RefillEnvelope,
 } from '@apps/runway/engine/refill';
 import { collectItemMoney } from '@apps/runway/engine/itemMoney';
 import { resolve, resolveCurrentOrNext } from '@apps/runway/engine/resolve';
@@ -142,6 +146,7 @@ import { readHomeSections } from '@apps/runway/utils/homeSections';
 import type {
   BillFundedBy,
   BillVersion,
+  Cents,
   DateOnly,
   DayOverrideSealed,
   OpenDay,
@@ -161,6 +166,7 @@ import type {
   OpenVersion,
   PayLineVersion,
   PlanItemDoc,
+  RefillMark,
   SourceVersion,
   Stance,
 } from '@apps/runway/types';
@@ -1252,34 +1258,90 @@ export const selectDraftHeldByItem = createSelector(
 
 const NO_WAITING: ReadonlySet<string> = new Set();
 
-/** The envelopes holding at least their start-again level but less than their limit that wait for spending to bring them under it, as of today. */
-export const selectRefillWaitingIds = createSelector(
+type RefillCandidate = Omit<RefillEnvelope, 'movedCents'> & {
+  entries: readonly { on: DateOnly; cents: Cents }[];
+};
+
+const NO_REFILL_ENVELOPES: readonly RefillCandidate[] = [];
+
+const selectRefillEnvelopes = createSelector(
   [
     selectItems,
     selectVersions,
     selectBalanceInputs,
     selectDraftHeldByItem,
+    (state: RootState) => state.runway.plan?.refillMarks ?? null,
     () => todayAsUtcDate(),
   ],
-  (items, versions, inputs, held, today): ReadonlySet<string> => {
+  (
+    items,
+    versions,
+    inputs,
+    held,
+    refillMarks,
+    today,
+  ): readonly RefillCandidate[] => {
     const envelopes = resolve(
       items.filter((item) => item.kind === 'envelope'),
       versions.filter(isEnvelope),
       today,
     ).filter(({ version }) => version.payload.refillBelow !== null);
-    if (envelopes.length === 0) return NO_WAITING;
-    return getRefillWaitingIds(
-      envelopes.map(({ item, version }) => ({
-        itemId: item.id,
-        maxCents: version.payload.maxCents,
-        refillBelow: version.payload.refillBelow,
-        heldCents: held[item.id] ?? 0,
-        movedCents: collectItemMoney(item.id, inputs).map(
-          (entry) => entry.cents,
-        ),
+    if (envelopes.length === 0) return NO_REFILL_ENVELOPES;
+    return envelopes.map(({ item, version }) => ({
+      itemId: item.id,
+      maxCents: version.payload.maxCents,
+      refillBelow: version.payload.refillBelow,
+      heldCents: held[item.id] ?? 0,
+      entries: collectItemMoney(item.id, inputs).map(({ on, cents }) => ({
+        on,
+        cents,
       })),
-    );
+      refillMark: refillMarks?.[item.id] ?? null,
+    }));
   },
+);
+
+/** The envelopes holding at least their start-again level but less than their limit that wait for spending to bring them under it, as of today. */
+export const selectRefillWaitingIds = createSelector(
+  [selectRefillEnvelopes],
+  (envelopes): ReadonlySet<string> =>
+    envelopes.length === 0
+      ? NO_WAITING
+      : getRefillWaitingIds(
+          envelopes.map(({ entries, ...envelope }) => ({
+            ...envelope,
+            movedCents: entries.map((entry) => entry.cents),
+          })),
+        ),
+);
+
+/** The days envelopes with a start-again level were last seen at their limit or under it, where that differs from what the plan keeps; empty when nothing has changed. */
+export const selectRefillMarkUpdates = createSelector(
+  [selectRefillEnvelopes, () => todayAsUtcDate()],
+  (envelopes, today): Record<string, RefillMark> =>
+    Object.fromEntries(
+      envelopes.flatMap(
+        ({ itemId, maxCents, refillBelow, heldCents, entries, refillMark }) => {
+          const below = getRefillBelowCents(maxCents, refillBelow);
+          if (maxCents === null || below === null) return [];
+          const seen = getLatestRefillMark(
+            maxCents,
+            below,
+            heldCents,
+            entries,
+            today,
+          );
+          if (seen === null) return [];
+          // Only a change of state is written, so a full envelope is not saved again each day.
+          const kept = readRefillMark(refillMark, maxCents, below);
+          const isChanged =
+            kept === null ||
+            (seen.on >= (refillMark?.on ?? seen.on) &&
+              kept !== readRefillMark(seen, maxCents, below));
+          return isChanged ? [[itemId, seen]] : [];
+        },
+      ),
+    ),
 );
 
 /**

@@ -6,6 +6,8 @@ import type { RootState } from '../../src/store/index.ts';
 import { todayAsUtcDate } from '../../src/apps/runway/engine/dates.ts';
 import { buildDemands } from '../../src/apps/runway/engine/demands.ts';
 import {
+  getLatestRefillMark,
+  readRefillMark,
   getRefillBelowCents,
   getRefillWaitingIds,
   isRefillPercent,
@@ -28,6 +30,7 @@ const envelope = (overrides: Partial<RefillEnvelope> = {}): RefillEnvelope => ({
   refillBelow: { kind: 'cents', cents: 12_500 },
   heldCents: 30_000,
   movedCents: [],
+  refillMark: null,
   ...overrides,
 });
 
@@ -124,6 +127,107 @@ assert.deepEqual(
   ]),
   ['gifts'],
 );
+// A kept mark answers for what the loaded entries do not reach
+assert.deepEqual(
+  waitingOf([
+    envelope({
+      movedCents: [-5_000],
+      refillMark: { on: utc(2026, 11, 20), heldCents: 50_000 },
+    }),
+  ]),
+  ['gifts'],
+  "nothing loaded decides, and the kept mark says it was full at today's limit: it waits",
+);
+assert.deepEqual(
+  waitingOf([
+    envelope({
+      maxCents: 80_000,
+      movedCents: [-5_000],
+      refillMark: { on: utc(2026, 11, 20), heldCents: 50_000 },
+    }),
+  ]),
+  [],
+  'a mark from an older, lower limit starts no wait',
+);
+assert.deepEqual(
+  waitingOf([
+    envelope({
+      movedCents: [10_000, 10_000],
+      refillMark: { on: utc(2026, 11, 20), heldCents: 50_000 },
+    }),
+  ]),
+  [],
+  'it fell under the level in the loaded entries: it fills, whatever the mark says',
+);
+assert.deepEqual(
+  getLatestRefillMark(50_000, 30_000, 50_000, [], utc(2026, 12, 20)),
+  { on: utc(2026, 12, 20), heldCents: 50_000 },
+  'full now is full today',
+);
+assert.deepEqual(
+  getLatestRefillMark(
+    50_000,
+    12_500,
+    30_000,
+    [
+      { on: utc(2026, 12, 10), cents: -20_000 },
+      { on: utc(2026, 12, 1), cents: 5_000 },
+    ],
+    utc(2026, 12, 20),
+  ),
+  { on: utc(2026, 12, 1), heldCents: 50_000 },
+  'the day it last reached its limit, and what it held then',
+);
+assert.equal(
+  getLatestRefillMark(
+    50_000,
+    12_500,
+    30_000,
+    [{ on: utc(2026, 12, 10), cents: 10_000 }],
+    utc(2026, 12, 20),
+  ),
+  null,
+  'never reached in what is loaded',
+);
+assert.deepEqual(
+  getLatestRefillMark(50_000, 30_000, 20_000, [], utc(2026, 12, 20)),
+  { on: utc(2026, 12, 20), heldCents: 20_000 },
+  'under the level now is under it today',
+);
+assert.deepEqual(
+  getLatestRefillMark(
+    50_000,
+    30_000,
+    40_000,
+    [
+      { on: utc(2026, 12, 10), cents: 15_000 },
+      { on: utc(2026, 12, 1), cents: -30_000 },
+    ],
+    utc(2026, 12, 20),
+  ),
+  { on: utc(2026, 12, 1), heldCents: 25_000 },
+  'the day it last fell under the level, and what it held then',
+);
+assert.deepEqual(
+  [
+    readRefillMark({ on: utc(2026, 12, 1), heldCents: 50_000 }, 50_000, 30_000),
+    readRefillMark({ on: utc(2026, 12, 1), heldCents: 20_000 }, 50_000, 30_000),
+    readRefillMark({ on: utc(2026, 12, 1), heldCents: 40_000 }, 60_000, 30_000),
+    readRefillMark(null, 50_000, 30_000),
+  ],
+  [true, false, null, null],
+  "a kept mark reads full, under, or neither at today's limit",
+);
+assert.deepEqual(
+  waitingOf([
+    envelope({
+      movedCents: [5_000],
+      refillMark: { on: utc(2026, 11, 20), heldCents: 10_000 },
+    }),
+  ]),
+  [],
+  'a kept mark from under the level means it is filling again',
+);
 assert.ok(
   isStillWaiting(true, 50_000, { kind: 'cents', cents: 12_500 }, 12_500) &&
     !isStillWaiting(true, 50_000, { kind: 'cents', cents: 12_500 }, 12_000) &&
@@ -140,7 +244,7 @@ const planned = [
     dayKey: 'd3',
     sourceId: null,
     on: utc(2026, 12, 15),
-    amount: { minCents: 200_000, maxCents: 200_000 },
+    amount: { lowCents: 200_000, highCents: 200_000 },
   },
 ];
 const askOf = (isWaiting: boolean) =>
@@ -268,6 +372,107 @@ assert.equal(askOf(true), 0, 'waiting, it asks nothing');
   assert.ok(
     waiting.has('car'),
     'filled to its limit, then spent to $300: it waits',
+  );
+}
+
+// A mark kept from before the loaded window keeps the wait; none leaves it filling
+{
+  const DAY = 86_400_000;
+  const today = todayAsUtcDate();
+  const build = (
+    refillMarks: Record<string, { on: number; heldCents: number }> | null,
+  ) =>
+    ({
+      runway: {
+        ...runwaySlice.getInitialState(),
+        items: [
+          {
+            id: 'car',
+            kind: 'envelope',
+            parentId: null,
+            createdAt: 0,
+            endedAt: null,
+            archivedAt: null,
+            heldReleasedOn: null,
+            becameItemId: null,
+          },
+        ],
+        versions: [
+          {
+            id: 'car-v1',
+            itemId: 'car',
+            kind: 'envelope',
+            payload: {
+              name: 'Car repairs',
+              emoji: null,
+              priority: 'should',
+              orderIndex: 0,
+              groupId: null,
+              maxCents: 50_000,
+              refillBelow: { kind: 'percent', percent: 25 },
+              spillTo: [],
+              funding,
+              extras: null,
+            },
+            effectiveFrom: today - 45 * DAY,
+            effectiveUntil: null,
+            createdAt: 0,
+          },
+        ],
+        plan: {
+          ...runwaySlice.getInitialState().plan,
+          startDate: today - 45 * DAY,
+          refillMarks,
+        },
+        shown: {
+          from: today - 10 * DAY,
+          startDate: today - 45 * DAY,
+          closing: {
+            month: 'closed',
+            startDate: today - 45 * DAY,
+            arrivedCents: 0,
+            given: { car: 30_000 },
+            spentCents: 0,
+            spentByItem: {},
+            billFunded: {},
+            billPaid: {},
+            late: [],
+            chargedByCard: {},
+            cardPaid: {},
+            costPaid: {},
+            repaid: {},
+            transfers: [],
+          },
+        },
+        moves: [
+          {
+            id: 'out',
+            kind: 'transfer',
+            date: today - 2 * DAY,
+            refId: 'car',
+            reversesMoveId: null,
+            createdAt: 0,
+            payload: {
+              fromId: 'car',
+              toId: null,
+              cents: 5_000,
+              note: null,
+              isOutside: false,
+              route: null,
+            },
+          },
+        ],
+      },
+    }) as unknown as RootState;
+  assert.ok(
+    !selectRefillWaitingIds(build(null)).has('car'),
+    'with no mark and nothing loaded to decide, it fills',
+  );
+  assert.ok(
+    selectRefillWaitingIds(
+      build({ car: { on: today - 40 * DAY, heldCents: 50_000 } }),
+    ).has('car'),
+    'a mark from before the loaded window keeps it waiting',
   );
 }
 

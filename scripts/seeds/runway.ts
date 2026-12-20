@@ -278,7 +278,15 @@ export async function seedRunway(context: SeedContext): Promise<SeedResult> {
     key: data.key.toString('hex'),
   };
   const sealed = await sealJson(
-    { currencyCode: DEFAULT_CURRENCY_CODE },
+    {
+      currencyCode: DEFAULT_CURRENCY_CODE,
+      refillMarks: {
+        'seed-envelope-car-repairs': {
+          on: startOfUtcDay(context.now) - 30 * DAY_MS,
+          heldCents: 50_000,
+        },
+      },
+    } satisfies Partial<PlanSealedFields>,
     encryption,
   );
 
@@ -1176,6 +1184,7 @@ async function writeSeedKeptEnvelope(
     groupId: null,
     maxCents: null,
     spillTo: [],
+    refillBelow: null,
     funding: {
       amount: { kind: 'exact', cents: 6_000 },
       cadence: { kind: 'everyIncomeDay' },
@@ -1362,6 +1371,7 @@ async function writeSeedLifecycle(
     groupId: null,
     maxCents: null,
     spillTo: [],
+    refillBelow: null,
     funding: funding(cents),
   });
   const phonePlan: BillSealed = {
@@ -1427,6 +1437,7 @@ async function writeSeedLifecycle(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: funding(150_000),
       } satisfies EnvelopeSealed,
     },
@@ -2925,6 +2936,7 @@ async function writeSeedEnvelopes(
         groupId: 'seed-group-home',
         maxCents: 90_000,
         spillTo: [],
+        refillBelow: null,
         funding: { amount: exact(15_000), cadence: { kind: 'everyIncomeDay' } },
         extras: [{ tier: 'want', cents: 5_000, orderIndex: 9 }],
       },
@@ -2939,6 +2951,7 @@ async function writeSeedEnvelopes(
         groupId: 'seed-group-home',
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: { amount: exact(0), cadence: { kind: 'none' } },
       },
     },
@@ -2952,6 +2965,7 @@ async function writeSeedEnvelopes(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: {
           amount: exact(6_000),
           cadence: { kind: 'everyNth', n: 2, anchorDayKey: paydayKey(0) },
@@ -2968,6 +2982,7 @@ async function writeSeedEnvelopes(
         groupId: null,
         maxCents: null,
         spillTo: ['seed-envelope-everyday', 'seed-envelope-gifts'],
+        refillBelow: null,
         funding: { amount: exact(5_000), cadence: { kind: 'everyIncomeDay' } },
       },
     },
@@ -2981,6 +2996,7 @@ async function writeSeedEnvelopes(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: {
           amount: exact(4_000),
           cadence: { kind: 'everyNth', n: 3, anchorDayKey: paydayKey(0) },
@@ -2997,6 +3013,7 @@ async function writeSeedEnvelopes(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: {
           amount: exact(20_000),
           cadence: {
@@ -3016,6 +3033,7 @@ async function writeSeedEnvelopes(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: {
           amount: { kind: 'percent', bps: 1_000, of: 'dayMoney' },
           cadence: { kind: 'everyIncomeDay' },
@@ -3032,6 +3050,7 @@ async function writeSeedEnvelopes(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: {
           amount: { kind: 'rest' },
           cadence: { kind: 'everyNth', n: 2, anchorDayKey: paydayKey(0) },
@@ -3048,6 +3067,7 @@ async function writeSeedEnvelopes(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: {
           amount: exact(9_500),
           cadence: {
@@ -3070,6 +3090,7 @@ async function writeSeedEnvelopes(
               groupId: null,
               maxCents: null,
               spillTo: [],
+              refillBelow: null,
               funding: {
                 amount: exact(2_000),
                 cadence: {

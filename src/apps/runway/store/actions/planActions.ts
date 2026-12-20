@@ -19,7 +19,11 @@ import {
   withHiddenPins,
 } from '@apps/runway/utils/homePins';
 import { readHomeSections } from '@apps/runway/utils/homeSections';
-import type { CardMoveRecord, HomeSectionSetting } from '@apps/runway/types';
+import type {
+  CardMoveRecord,
+  HomeSectionSetting,
+  RefillMark,
+} from '@apps/runway/types';
 import { toDayStamp, todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   withCardMoveDone,
@@ -86,6 +90,7 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       timeZone: null,
       moneyRoutes: null,
       cardMoves: null,
+      refillMarks: null,
     } satisfies PlanSealedFields,
     encryption,
   );
@@ -171,6 +176,7 @@ export async function setNotify(
         timeZone: current.timeZone ?? null,
         moneyRoutes: current.moneyRoutes ?? null,
         cardMoves: current.cardMoves ?? null,
+        refillMarks: current.refillMarks ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -195,6 +201,7 @@ export type SealedPatch = Partial<
     | 'timeZone'
     | 'moneyRoutes'
     | 'cardMoves'
+    | 'refillMarks'
   >
 >;
 
@@ -229,6 +236,7 @@ export async function sealPlanFields(
       timeZone: current.timeZone ?? null,
       moneyRoutes: current.moneyRoutes ?? null,
       cardMoves: current.cardMoves ?? null,
+      refillMarks: current.refillMarks ?? null,
       ...patch,
     } satisfies PlanSealedFields,
     encryption,
@@ -347,6 +355,7 @@ export async function dismissHorizonNudge(
         timeZone: current.timeZone ?? null,
         moneyRoutes: current.moneyRoutes ?? null,
         cardMoves: current.cardMoves ?? null,
+        refillMarks: current.refillMarks ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -410,6 +419,30 @@ export async function setHomeSections(
     return { homeSections: written.sections };
   });
   return written.sections;
+}
+
+/** Keeps the days envelopes were last seen at their limit or under their start-again level, merged into what is saved so another device's newer day stays; not stamped, since no figure changes. */
+export async function keepRefillMarks(
+  uid: string,
+  encryption: RunwayEncryption,
+  seen: Record<string, RefillMark>,
+) {
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({
+      refillMarks: Object.entries(seen).reduce<Record<string, RefillMark>>(
+        (merged, [id, mark]) => {
+          const saved = merged[id];
+          return saved !== undefined && saved.on > mark.on
+            ? merged
+            : { ...merged, [id]: mark };
+        },
+        current.refillMarks ?? {},
+      ),
+    }),
+    false,
+  );
 }
 
 /** Adds a route between two of the person's own accounts; reads the plan fresh so another device's routes are kept, and refuses a route to itself or a repeat. */
