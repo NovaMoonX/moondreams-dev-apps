@@ -65,7 +65,10 @@ import {
   keepPullAccountId,
 } from '@apps/runway/engine/accounts';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
-import { selectLedgerOnlyBalances as selectBalances } from '@apps/runway/store/selectors/balanceSelectors';
+import {
+  selectBalanceInputs,
+  selectLedgerOnlyBalances as selectBalances,
+} from '@apps/runway/store/selectors/balanceSelectors';
 import { deriveHeldByItem } from '@apps/runway/engine/closings';
 import {
   selectClosingBase,
@@ -105,6 +108,15 @@ import {
 import { capEnding } from '@apps/runway/engine/endings';
 import { getGoalStretches } from '@apps/runway/engine/goalTimeline';
 import { findReturning } from '@apps/runway/engine/stretch';
+import {
+  getLatestRefillMark,
+  getRefillBelowCents,
+  getRefillWaitingIds,
+  isStillWaiting,
+  readRefillMark,
+  type RefillEnvelope,
+} from '@apps/runway/engine/refill';
+import { collectItemMoney } from '@apps/runway/engine/itemMoney';
 import { resolve, resolveCurrentOrNext } from '@apps/runway/engine/resolve';
 import {
   getEffectiveRest,
@@ -134,6 +146,7 @@ import { readHomeSections } from '@apps/runway/utils/homeSections';
 import type {
   BillFundedBy,
   BillVersion,
+  Cents,
   DateOnly,
   DayOverrideSealed,
   OpenDay,
@@ -153,6 +166,7 @@ import type {
   OpenVersion,
   PayLineVersion,
   PlanItemDoc,
+  RefillMarkPatch,
   SourceVersion,
   Stance,
 } from '@apps/runway/types';
@@ -855,6 +869,7 @@ export function computeDraftView(
   dayKey: string,
   today: number,
   heldByItem: Record<string, number>,
+  waitingIds: ReadonlySet<string>,
   settledKey: string,
   billProgress: Record<string, BillProgressInput>,
   options: DraftViewOptions = {},
@@ -983,7 +998,9 @@ export function computeDraftView(
             hashProgress(billProgress[item.id]),
           ]),
           resolved.map(({ item, version }) =>
-            version.payload.maxCents === null ? 0 : (heldByItem[item.id] ?? 0),
+            version.payload.maxCents === null
+              ? 0
+              : [heldByItem[item.id] ?? 0, waitingIds.has(item.id)],
           ),
           [...returning].sort(),
           hashText(priorDays.map((entry) => entry.dayKey).join(',')),
@@ -1034,6 +1051,12 @@ export function computeDraftView(
       fundingRuns: getFundingRunsOf(versions, item.id),
       maxCents: payload.maxCents,
       heldCents: heldByItem[item.id] ?? 0,
+      isWaiting: isStillWaiting(
+        waitingIds.has(item.id),
+        payload.maxCents,
+        payload.refillBelow,
+        heldByItem[item.id] ?? 0,
+      ),
     };
   });
   const fixedByBill = getFixedByBill(openDays);
@@ -1233,6 +1256,124 @@ export const selectDraftHeldByItem = createSelector(
   }),
 );
 
+const NO_WAITING: ReadonlySet<string> = new Set();
+
+type RefillCandidate = Omit<RefillEnvelope, 'movedCents'> & {
+  entries: readonly { on: DateOnly; cents: Cents }[];
+};
+
+const NO_REFILL_ENVELOPES: readonly RefillCandidate[] = [];
+
+const selectRefillEnvelopes = createSelector(
+  [
+    selectItems,
+    selectVersions,
+    selectBalanceInputs,
+    selectDraftHeldByItem,
+    (state: RootState) => state.runway.plan?.refillMarks ?? null,
+    () => todayAsUtcDate(),
+  ],
+  (
+    items,
+    versions,
+    inputs,
+    held,
+    refillMarks,
+    today,
+  ): readonly RefillCandidate[] => {
+    const envelopes = resolve(
+      items.filter((item) => item.kind === 'envelope'),
+      versions.filter(isEnvelope),
+      today,
+    ).filter(({ version }) => version.payload.refillBelow !== null);
+    if (envelopes.length === 0) return NO_REFILL_ENVELOPES;
+    return envelopes.map(({ item, version }) => ({
+      itemId: item.id,
+      maxCents: version.payload.maxCents,
+      refillBelow: version.payload.refillBelow,
+      heldCents: held[item.id] ?? 0,
+      entries: collectItemMoney(item.id, inputs).map(({ on, cents }) => ({
+        on,
+        cents,
+      })),
+      refillMark: refillMarks?.[item.id] ?? null,
+    }));
+  },
+);
+
+/** The envelopes holding at least their start-again level but less than their limit that wait for spending to bring them under it, as of today. */
+export const selectRefillWaitingIds = createSelector(
+  [selectRefillEnvelopes],
+  (envelopes): ReadonlySet<string> =>
+    envelopes.length === 0
+      ? NO_WAITING
+      : getRefillWaitingIds(
+          envelopes.map(({ entries, ...envelope }) => ({
+            ...envelope,
+            movedCents: entries.map((entry) => entry.cents),
+          })),
+        ),
+);
+
+/**
+ * What to change in the plan's kept start-again marks: the days envelopes with a level were last seen
+ * at their limit or under it, where that differs from what is kept; null when nothing has changed.
+ */
+export const selectRefillMarkPatch = createSelector(
+  [
+    selectRefillEnvelopes,
+    selectItems,
+    (state: RootState) => state.runway.plan?.refillMarks ?? null,
+    () => todayAsUtcDate(),
+  ],
+  (envelopes, items, kept, today): RefillMarkPatch | null => {
+    const changes = envelopes.flatMap(
+      ({ itemId, maxCents, refillBelow, heldCents, entries, refillMark }) => {
+        const below = getRefillBelowCents(maxCents, refillBelow);
+        if (maxCents === null || below === null) return [];
+        const seen = getLatestRefillMark(
+          maxCents,
+          below,
+          heldCents,
+          entries,
+          today,
+        );
+        if (seen === null) return [];
+        // Only a change of state is written, so a full envelope is not saved again each day.
+        const keptState = readRefillMark(refillMark, maxCents, below);
+        const isChanged =
+          keptState === null ||
+          (seen.on >= (refillMark?.on ?? seen.on) &&
+            keptState !== readRefillMark(seen, maxCents, below));
+        if (!isChanged) return [];
+        // A kept mark that reads neither way at today's limit is replaced even by an older day.
+        return [
+          {
+            itemId,
+            seen,
+            isReplacing: refillMark !== null && keptState === null,
+          },
+        ];
+      },
+    );
+    const withLevel = new Set(envelopes.map((envelope) => envelope.itemId));
+    const known = new Set(items.map((item) => item.id));
+    const drop = Object.keys(kept ?? {}).filter(
+      (id) => known.has(id) && !withLevel.has(id),
+    );
+    if (changes.length === 0 && drop.length === 0) return null;
+    return {
+      set: Object.fromEntries(
+        changes.map(({ itemId, seen }) => [itemId, seen]),
+      ),
+      replace: changes
+        .filter((change) => change.isReplacing)
+        .map((change) => change.itemId),
+      drop,
+    };
+  },
+);
+
 /**
  * The draft for one coming income day, computed from the plan and never stored. Drafts are kept by a
  * hash of the resolved versions and held against the versions array itself, so an unrelated change
@@ -1247,6 +1388,7 @@ export const selectDraft = createSelector(
     selectDayKey,
     selectToday,
     selectDraftHeldByItem,
+    selectRefillWaitingIds,
     selectSettledKey,
     selectBillProgress,
   ],
