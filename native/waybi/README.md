@@ -34,4 +34,4 @@ npm run react:check       # one copy of React in this install
 
 On a PR, `Mobile checks` (`.github/workflows/mobile-checks.yml`) runs both and bundles the Android JavaScript.
 
-The tracking rules are a Kotlin Multiplatform core in [`modules/waybi-tracking/core/`](modules/waybi-tracking/core/README.md), tested on its own with `gradle jvmTest` (also in `Mobile checks`).
+Background tracking is the local Expo module [`modules/waybi-tracking/`](modules/waybi-tracking/README.md): its rules are a Kotlin Multiplatform core in `core/`, tested on its own with `gradle jvmTest` (also in `Mobile checks`), and its Android side runs them in a foreground service. `Mobile Android build` (`.github/workflows/mobile-android.yml`) compiles the module with the Android SDK on PRs that touch it.
