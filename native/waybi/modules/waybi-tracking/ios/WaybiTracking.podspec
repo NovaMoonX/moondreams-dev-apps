@@ -1,10 +1,5 @@
-require 'json'
 # Waybi's iOS tracking (#1593): Swift adapters around the shared Kotlin core, built as an XCFramework.
 core_dir = File.expand_path('../core', __dir__)
-# Uploads use the Firebase SDK that React Native Firebase brings in (through Swift Package Manager), at its version.
-rnfb_app = File.dirname(IO.popen(['node', '--print', "require.resolve('@react-native-firebase/app/package.json')"], chdir: __dir__, &:read).strip)
-require File.join(rnfb_app, 'firebase_spm')
-firebase_sdk_version = JSON.parse(File.read(File.join(rnfb_app, 'package.json')))['sdkVersions']['ios']['firebase']
 xcframework = File.join(__dir__, 'WaybiTrackingCore.xcframework')
 
 # The core is built from its Kotlin sources when the framework is missing or older than any of its inputs.
@@ -64,12 +59,11 @@ Pod::Spec.new do |s|
   s.platforms      = { :ios => '16.4' }
   s.swift_version  = '5.9'
   s.source         = { git: 'https://github.com/NovaMoonX/moondreams-dev-apps.git' }
-  # Dynamic, like React Native Firebase's pods: the app uses dynamic frameworks so Firebase is linked once.
-  s.static_framework = false
+  s.static_framework = true
 
   s.dependency 'ExpoModulesCore'
-  s.dependency 'RNFBApp'
-  firebase_dependency(s, firebase_sdk_version, ['FirebaseAuth', 'FirebaseDatabase'], ['Firebase/Auth', 'Firebase/Database'])
+  # No Firebase dependency: uploads reach the Firebase SDK that React Native Firebase links into the app at run time
+  # (FirebaseBridge.swift), since linking it here too breaks React Native Firebase's own pods under Swift Package Manager.
 
   s.source_files = '*.swift'
   s.vendored_frameworks = 'WaybiTrackingCore.xcframework'

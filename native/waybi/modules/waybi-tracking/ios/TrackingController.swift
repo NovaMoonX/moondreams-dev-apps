@@ -1,7 +1,5 @@
 import CoreLocation
 import CoreMotion
-@_implementationOnly import FirebaseAuth
-@_implementationOnly import FirebaseCore
 import Foundation
 import WaybiTrackingCore
 
@@ -171,14 +169,12 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   /// points; signing in as someone else drops the last account's; signing in asks for an upload of what waited.
   /// Starts once Firebase is set up, which the app does at launch before tracking resumes. On the queue.
   private func watchAccountIfReady() {
-    guard !watchingAccount, FirebaseApp.app() != nil else { return }
+    guard !watchingAccount, FirebaseBridge.isConfigured else { return }
     watchingAccount = true
-    uid = Auth.auth().currentUser?.uid
+    uid = FirebaseBridge.currentUid
     // Points kept before Firebase was set up at this launch carry no account; they are this account's.
     if let uid, uid == UserDefaults.standard.string(forKey: Self.lastUidKey) { store.adopt(uid: uid) }
-    // The listener stays registered for the life of the process, so its handle isn't kept.
-    _ = Auth.auth().addStateDidChangeListener { [weak self] _, user in
-      let signedIn = user?.uid
+    FirebaseBridge.observeAccount { [weak self] signedIn in
       self?.queue.async { self?.accountChanged(to: signedIn) }
     }
   }

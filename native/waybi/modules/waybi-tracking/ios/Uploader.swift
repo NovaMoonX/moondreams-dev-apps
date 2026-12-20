@@ -1,8 +1,3 @@
-// Implementation-only: no Firebase type is part of this pod's interface, so the app target that imports the pod
-// needn't see Firebase's modules.
-@_implementationOnly import FirebaseAuth
-@_implementationOnly import FirebaseCore
-@_implementationOnly import FirebaseDatabase
 import Foundation
 import Network
 import UIKit
@@ -132,13 +127,13 @@ final class Uploader {
   }
 
   private func run() {
-    guard Self.firebaseConfigured, FirebaseApp.app() != nil else {
+    guard Self.firebaseConfigured, FirebaseBridge.isConfigured else {
       // Too early in a background launch: try again shortly.
       store.count("sync.notReady")
       finish(failed: true)
       return
     }
-    guard let uid = Auth.auth().currentUser?.uid else {
+    guard let uid = FirebaseBridge.currentUid else {
       // Nobody signed in: the points wait, and signing in asks for an upload.
       store.count("sync.signedOut")
       finish(failed: false)
@@ -174,19 +169,24 @@ final class Uploader {
       spot["atMs"] = newest.at
       spot["mode"] = state.mode
       spot["freshness"] = state.freshness
-      spot["updatedAt"] = ServerValue.timestamp()
+      spot["updatedAt"] = FirebaseBridge.serverTimestamp
       updates["waybi/live/\(uid)"] = spot
     }
     attempt += 1
     let mine = attempt
     beginBackgroundTime(for: mine)
-    let database = Database.database()
-    database.reference().updateChildValues(updates) { [weak self] error, _ in
+    let sent = FirebaseBridge.update(updates) { [weak self] error in
       self?.queue.async {
         guard let self, self.attempt == mine, self.running else { return }
         self.attempt += 1
         self.done(batch: batch, error: error)
       }
+    }
+    guard sent else {
+      attempt += 1
+      store.count("sync.notReady")
+      finish(failed: true)
+      return
     }
     // Wall-clock, so time asleep counts.
     let t = DispatchSource.makeTimerSource(queue: queue)
@@ -201,7 +201,7 @@ final class Uploader {
   private func abandon(_ mine: Int, counter: String) {
     guard attempt == mine, running else { return }
     attempt += 1
-    Database.database().purgeOutstandingWrites()
+    FirebaseBridge.purgeOutstandingWrites()
     store.count(counter)
     finish(failed: true)
   }
@@ -214,11 +214,11 @@ final class Uploader {
     return lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 && accuracy >= 0 && reason.count <= 16 && source.count <= 16
   }
 
-  private func done(batch: [(at: Int64, row: [String: Any])], error: Error?) {
+  private func done(batch: [(at: Int64, row: [String: Any])], error: NSError?) {
     if let error {
       // A write that can't reach the server waits in the SDK instead of failing, so a failed write was refused.
       // Trying again sends the same refusal: counted, and the points stay waiting for the next ask.
-      let e = error as NSError
+      let e = error
       let refused = e.code == 1 || e.localizedDescription.localizedCaseInsensitiveContains("permission")
       store.count(refused ? "sync.refused" : "sync.failed")
       finish(failed: !refused)
