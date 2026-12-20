@@ -16,6 +16,12 @@ import {
   type ChangeData,
   type OutsideChange,
 } from '../../functions/src/apps/pinch/share/changes.ts';
+import { searchRecipes } from '../../functions/src/apps/pinch/share/adapter.ts';
+import { withRealLineBreaks } from '../../functions/src/apps/pinch/share/assistantText.ts';
+import {
+  findRecipePhoto,
+  pickRecipePhoto,
+} from '../../functions/src/apps/pinch/share/recipePhoto.ts';
 import { CATALOG_NUTRITION_IDS } from '../../functions/src/apps/pinch/share/catalogNutrition.ts';
 import { runSiteAction } from '../../functions/src/connections/liveRouter.ts';
 import {
@@ -71,6 +77,7 @@ const createStore = (seed: Record<string, Fields> = {}) => {
       path,
       rows,
       select: () => self,
+      orderBy: () => self,
       limit: () => self,
       where: (field: string, operator: string, value: unknown) =>
         query(path, [
@@ -1833,6 +1840,192 @@ const line = (name: string, extra: Fields = {}) => ({
     }),
   );
   assert.equal(data.link, toRecipeLink('r1'));
+}
+
+// Typed backslash sequences become real line breaks, in tips, a new recipe's text and its steps.
+{
+  assert.equal(withRealLineBreaks('a\\nb\\r\\nc\\td'), 'a\nb\nc d');
+  assert.equal(withRealLineBreaks('already\nreal'), 'already\nreal');
+  const store = createStore({ [`${K}/recipes/r1`]: recipe() });
+  await addTips(store.firestore, ctx(NOW), {
+    recipeId: 'r1',
+    tips: [{ text: 'Choosing bread:\\n- Shortcut: rolls\\n- Other: baguette' }],
+  });
+  const tip = [...store.docs.entries()].find(([path]) =>
+    path.startsWith(`${K}/notes/`),
+  )?.[1];
+  assert.equal(
+    tip?.text,
+    'Choosing bread:\n- Shortcut: rolls\n- Other: baguette',
+  );
+  const added = dataOf(
+    await addRecipe(store.firestore, ctx(NOW + 1), {
+      title: 'Fish pie',
+      description: 'Creamy.\\nComforting.',
+      steps: [{ text: 'Poach.\\nFlake.' }],
+    }),
+  );
+  const stored = store.docs.get(`${K}/recipes/${added.recipeId}`);
+  assert.equal(stored?.description, 'Creamy.\nComforting.');
+  assert.deepEqual(stored?.steps, ['Poach.\nFlake.']);
+  const idea = dataOf(
+    await saveIdea(store.firestore, ctx(NOW + 2), {
+      title: 'Soup',
+      note: 'One\\nTwo',
+    }),
+  );
+  assert.equal(
+    store.docs.get(`${K}/ideas/${recordOf(store, idea.changes[0].id).ideaId}`)
+      ?.note,
+    'One\nTwo',
+  );
+}
+
+// A new recipe gets the assistant's photo, else a random one of the top five https results; a failed or empty search leaves it bare and still adds.
+{
+  const picture = (index: number, scheme = 'https') => ({
+    thumbUrl: `https://t/${index}`,
+    imageUrl: `${scheme}://img/${index}.jpg`,
+    title: 'x',
+    host: 'img',
+  });
+  const results = [
+    picture(0),
+    picture(1, 'http'),
+    ...[2, 3, 4, 5, 6].map((n) => picture(n)),
+  ];
+  assert.equal(
+    pickRecipePhoto(results, () => 0),
+    'https://img/0.jpg',
+  );
+  assert.equal(
+    pickRecipePhoto(results, () => 0.999),
+    'https://img/5.jpg',
+  );
+  assert.equal(
+    pickRecipePhoto([], () => 0.5),
+    null,
+  );
+  assert.equal(
+    pickRecipePhoto([picture(1, 'http')], () => 0.5),
+    null,
+  );
+  assert.equal(await findRecipePhoto(async () => [], 'Fish pie'), null);
+  assert.equal(
+    await findRecipePhoto(async () => {
+      throw new Error('rate_limited');
+    }, 'Fish pie'),
+    null,
+  );
+  assert.equal(
+    await findRecipePhoto(
+      async () => results,
+      'Fish pie',
+      () => 0,
+    ),
+    'https://img/0.jpg',
+  );
+  const store = createStore();
+  const withPhoto = dataOf(
+    await addRecipe(
+      store.firestore,
+      ctx(NOW),
+      { title: 'Fish pie' },
+      async () => 'https://img/9.jpg',
+    ),
+  );
+  const first = store.docs.get(`${K}/recipes/${withPhoto.recipeId}`);
+  assert.equal(first?.coverUrl, 'https://img/9.jpg');
+  assert.equal(first?.coverPath, null);
+  const given = dataOf(
+    await addRecipe(
+      store.firestore,
+      ctx(NOW + 1),
+      { title: 'Soup', imageUrl: 'https://example.com/soup.jpg' },
+      async () => 'https://img/9.jpg',
+    ),
+  );
+  assert.equal(
+    store.docs.get(`${K}/recipes/${given.recipeId}`)?.coverUrl,
+    'https://example.com/soup.jpg',
+  );
+  const insecure = dataOf(
+    await addRecipe(store.firestore, ctx(NOW + 2), {
+      title: 'Stew',
+      imageUrl: 'http://example.com/stew.jpg',
+    }),
+  );
+  assert.equal(
+    store.docs.get(`${K}/recipes/${insecure.recipeId}`)?.coverUrl,
+    null,
+  );
+  const undone = await undoPinchOutsideChange(
+    store.firestore,
+    UID,
+    withPhoto.changes[0].id,
+    'pinch',
+    NOW + 5,
+  );
+  assert.equal(undone.ok, true);
+  assert.equal(
+    store.docs.get(`${K}/recipes/${withPhoto.recipeId}`)?.isArchived,
+    true,
+  );
+}
+
+// Search folds accents, case, punctuation and curly apostrophes, finds words in any order, ranks the exact title first and opens a lone recipe.
+{
+  const title = 'Homemade Jimmy John’s #4 "The Pepe"';
+  const store = createStore({
+    [`${K}/recipes/pepe`]: recipe({ id: 'pepe', title, steps: ['Slice.'] }),
+    [`${K}/recipes/soup`]: recipe({ id: 'soup', title: 'Crème de Pepe soup' }),
+    [`${K}/meals/m1`]: { name: 'Jimmy John’s lunch', isFavorite: false },
+  });
+  const search = async (query: string, open = ALL_CATEGORIES) => {
+    const result = await searchRecipes(
+      store.firestore,
+      { uid: UID, allowedCategories: new Set(open), now: NOW } as never,
+      { query },
+    );
+    assert.equal(result.status, 'ok');
+    return (
+      result as {
+        data: {
+          results: { name: string }[];
+          opened?: { id: string; steps?: unknown };
+        };
+      }
+    ).data;
+  };
+  for (const query of [
+    "Jimmy John's",
+    'jimmy johns',
+    'JIMMY JOHN’S',
+    'pepe jimmy',
+    '"the pepe" 4',
+  ]) {
+    const found = await search(query);
+    assert.ok(
+      found.results.some((entry) => entry.name === title),
+      query,
+    );
+  }
+  assert.equal(
+    (await search('creme pepe')).results[0].name,
+    'Crème de Pepe soup',
+  );
+  const lone = await search('jimmy johns pepe');
+  assert.equal(lone.results.filter((entry) => entry.name === title).length, 1);
+  assert.equal(lone.opened?.id, 'pepe');
+  assert.deepEqual(lone.opened?.steps, ['Slice.']);
+  assert.equal(
+    (await search('jimmy johns pepe', ['recipes'])).opened?.steps,
+    undefined,
+  );
+  const two = await search('pepe');
+  assert.equal(two.opened, undefined);
+  assert.equal((await search('nothing like it')).results.length, 0);
+  assert.equal((await search('Crème de Pepe soup')).opened?.id, 'soup');
 }
 
 console.log('check:pinch-outside passed');

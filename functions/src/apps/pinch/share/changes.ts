@@ -22,6 +22,7 @@ import {
 import { dayToUtcMidnight, getLocalMoment } from '../eatSoonDigest.js';
 import { CATALOG_NAMES } from './catalogNames.js';
 import { CATALOG_NUTRITION_IDS } from './catalogNutrition.js';
+import { withRealLineBreaks } from './assistantText.js';
 import { cleanGroupName } from './ingredientGroups.js';
 import {
   matchIngredientWithNote,
@@ -214,7 +215,8 @@ const roundAmount = (value: number) => Math.round(value * 100) / 100;
 const isValidAmount = (amount: number) =>
   Number.isFinite(amount) && amount > 0 && amount <= MAX_SHOPPING_AMOUNT;
 
-const clipText = (text: string, max: number) => text.trim().slice(0, max);
+const clipText = (text: string, max: number) =>
+  withRealLineBreaks(text).trim().slice(0, max);
 
 const toBy = (actor: ChangeActor): OutsideChange['by'] => ({
   kind: actor.kind === 'nomos' ? 'nomos' : 'assistant',
@@ -442,7 +444,7 @@ const lineShape = z.object({
     .max(MAX_NOTE_LENGTH)
     .nullish()
     .describe(
-      'A short note: a preparation such as "finely chopped", the cut, leanness or variety ("93% lean"), or the brand.',
+      'A short note: a preparation such as "finely chopped", the cut, leanness or variety ("93% lean"), or the brand. Real line breaks only, never a typed backslash and n.',
     ),
   group: z
     .string()
@@ -458,7 +460,13 @@ const lineShape = z.object({
 });
 
 const stepShape = z.object({
-  text: z.string().min(1).max(MAX_STEP_LENGTH),
+  text: z
+    .string()
+    .min(1)
+    .max(MAX_STEP_LENGTH)
+    .describe(
+      'One moment the cook acts on. Use real line breaks, never a typed backslash and n, between separate points.',
+    ),
   section: z
     .string()
     .max(80)
@@ -655,7 +663,7 @@ const buildSteps = (
       message: `A recipe holds up to ${MAX_RECIPE_STEPS} steps.`,
     };
   }
-  const steps = input.map((step) => step.text.trim());
+  const steps = input.map((step) => withRealLineBreaks(step.text).trim());
   if (steps.some((step) => step === '')) {
     return { kind: 'refused', message: 'A step can not be empty.' };
   }
@@ -688,7 +696,9 @@ const recipeFields = {
     .string()
     .max(MAX_RECIPE_DESCRIPTION_LENGTH)
     .nullish()
-    .describe('One or two sentences about the dish; null or empty clears it.'),
+    .describe(
+      'One or two sentences about the dish; null or empty clears it. Use real line breaks, never a typed backslash and n, between separate points.',
+    ),
   ingredients: z
     .array(lineShape)
     .max(MAX_RECIPE_INGREDIENTS)
@@ -854,6 +864,13 @@ export const ADD_RECIPE_SHAPE = {
   description: recipeFields.description,
   ingredients: recipeFields.ingredients.optional(),
   steps: recipeFields.steps.optional(),
+  imageUrl: z
+    .string()
+    .max(MAX_LINK_URL_LENGTH)
+    .nullish()
+    .describe(
+      "An https address of the dish's photo from the page you read. Leave it out and Pinch looks for a photo by the title.",
+    ),
   categories: z
     .array(z.string().max(20))
     .max(DISH_CATEGORIES.length)
@@ -1317,7 +1334,7 @@ export const ADD_TIPS_SHAPE = {
           .min(1)
           .max(MAX_RECIPE_NOTE_LENGTH)
           .describe(
-            'One piece of advice for anyone cooking it, in plain words: "Rest the dough 10 minutes so it rolls thin".',
+            'One piece of advice for anyone cooking it, in plain words: "Rest the dough 10 minutes so it rolls thin". Use real line breaks, never a typed backslash and n, between separate points (a list, a shortcut versus an alternative).',
           ),
         step: z
           .number()
@@ -1427,10 +1444,17 @@ export const addTips = async (
   });
 };
 
+const readCoverUrl = (value: unknown) => {
+  const typed = typeof value === 'string' ? value.trim() : '';
+  const url = /^https:\/\//i.test(typed) ? toWebLink(typed) : null;
+  return url !== null && url.length <= MAX_LINK_URL_LENGTH ? url : null;
+};
+
 export const addRecipe = async (
   firestore: Firestore,
   ctx: ChangeContext,
   input: Record<string, unknown>,
+  findPhoto: (title: string) => Promise<string | null> = async () => null,
 ): Promise<AppActionResult> => {
   const title = clipText(String(input.title ?? ''), MAX_RECIPE_TITLE_LENGTH);
   if (title === '') return refused('The recipe needs a title.');
@@ -1446,6 +1470,8 @@ export const addRecipe = async (
     ctx.uid,
     input.collections,
   );
+  const givenPhoto = readCoverUrl(input.imageUrl);
+  const coverUrl = givenPhoto ?? (await findPhoto(title));
   const assistantName = clipText(ctx.actor.name, MAX_SOURCE_LABEL_LENGTH);
   // A fallback name stands for no one the person would recognise as a source.
   const sourceLabel =
@@ -1465,7 +1491,7 @@ export const addRecipe = async (
     prepMinutes: readNumber(input.prepMinutes),
     cookMinutes: readNumber(input.cookMinutes),
     coverPath: null,
-    coverUrl: null,
+    coverUrl,
     ingredients: lines.value.lines,
     steps: steps.value.steps,
     stepSections: steps.value.stepSections,
@@ -2116,7 +2142,9 @@ export const SAVE_IDEA_SHAPE = {
     .string()
     .max(MAX_IDEA_NOTE_LENGTH)
     .nullish()
-    .describe('Why it is worth trying, or what to remember about it.'),
+    .describe(
+      'Why it is worth trying, or what to remember about it. Use real line breaks, never a typed backslash and n, between separate points.',
+    ),
 };
 
 /** Saves a link or a written idea the way Pinch's own Ideas screen does: never changes or removes one, and refuses a link or title that is already saved. */
