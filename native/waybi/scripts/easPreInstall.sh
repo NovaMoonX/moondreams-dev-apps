@@ -31,6 +31,10 @@ echo "[waybi] JDK: $jdk"
 if [[ ! -x "$TOOLS/gradle/bin/gradle" ]]; then
   echo "[waybi] Downloading Gradle $GRADLE_VERSION"
   curl -fsSL "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" -o "$TOOLS/gradle.zip"
+  # Gradle publishes each download's checksum beside it; a mismatch stops the build.
+  expected="$(curl -fsSL "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip.sha256")"
+  actual="$(shasum -a 256 "$TOOLS/gradle.zip" | cut -d' ' -f1)"
+  [[ "$expected" == "$actual" ]] || { echo "[waybi] Gradle's download doesn't match its published checksum." >&2; exit 1; }
   unzip -q -o "$TOOLS/gradle.zip" -d "$TOOLS"
   rm -f "$TOOLS/gradle.zip"
   ln -sfn "$TOOLS/gradle-$GRADLE_VERSION" "$TOOLS/gradle"
