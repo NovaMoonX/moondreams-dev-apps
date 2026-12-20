@@ -24,6 +24,11 @@ export function getRefillBelowCents(
   return cents > 0 && cents < maxCents ? cents : null;
 }
 
+/** A past income day as the wait reads it: a scheduled one, or a confirmed day the schedule no longer reaches. */
+export type RefillDay = Pick<ComingDay, 'dayKey' | 'on' | 'sourceId'> & {
+  carriesNoShares?: boolean;
+};
+
 export interface RefillEnvelope {
   itemId: string;
   maxCents: Cents | null;
@@ -41,7 +46,7 @@ export interface RefillEnvelope {
  */
 export function getRefillWaitingIds(
   envelopes: readonly RefillEnvelope[],
-  pastDays: readonly ComingDay[],
+  pastDays: readonly RefillDay[],
   records: readonly OpenRecord[],
 ): Set<string> {
   const confirmed = new Map(
@@ -63,7 +68,7 @@ export function getRefillWaitingIds(
     const latest = selectRuleDays(
       envelope.funding,
       days.filter((day) => day.on >= envelope.fundingFrom),
-    ).reduce<ComingDay | null>(
+    ).reduce<RefillDay | null>(
       (last, day) => (last === null || day.on >= last.on ? day : last),
       null,
     );

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 
 import type { ComingDay } from '../../src/apps/runway/engine/comingDays.ts';
+import { selectRefillWaitingIds } from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
+import { runwaySlice } from '../../src/apps/runway/store/runwaySlice.ts';
+import type { RootState } from '../../src/store/index.ts';
+import { todayAsUtcDate } from '../../src/apps/runway/engine/dates.ts';
 import { buildDemands } from '../../src/apps/runway/engine/demands.ts';
 import {
   getRefillBelowCents,
@@ -205,5 +209,101 @@ const askOf = (isWaiting: boolean) =>
 
 assert.equal(askOf(false), 10_000, 'filling, it asks its amount');
 assert.equal(askOf(true), 0, 'waiting, it asks nothing');
+
+// The selector reads confirmed pays the schedule no longer reaches (a pay line whose version starts later)
+{
+  const DAY = 86_400_000;
+  const today = todayAsUtcDate();
+  const paidOn = today - 11 * DAY;
+  const envelopePayload = {
+    name: 'Car repairs',
+    emoji: null,
+    priority: 'should',
+    orderIndex: 0,
+    groupId: null,
+    maxCents: 50_000,
+    refillBelow: { kind: 'percent', percent: 25 },
+    spillTo: [],
+    funding,
+    extras: null,
+  };
+  const runway = {
+    ...runwaySlice.getInitialState(),
+    items: [
+      {
+        id: 'car',
+        kind: 'envelope',
+        parentId: null,
+        createdAt: 0,
+        endedAt: null,
+        archivedAt: null,
+        heldReleasedOn: null,
+        becameItemId: null,
+      },
+    ],
+    versions: [
+      {
+        id: 'car-v1',
+        itemId: 'car',
+        kind: 'envelope',
+        payload: envelopePayload,
+        effectiveFrom: today - 45 * DAY,
+        effectiveUntil: null,
+        createdAt: 0,
+      },
+    ],
+    days: [
+      {
+        id: 'pay_1',
+        payLineId: 'pay',
+        sourceId: null,
+        expectedOn: paidOn,
+        arrivedOn: paidOn,
+        confirmedAt: paidOn,
+        status: 'confirmed',
+        doneLineIds: [],
+        moveNotes: {},
+        override: {},
+      },
+    ],
+    plan: {
+      ...runwaySlice.getInitialState().plan,
+      startDate: today - 45 * DAY,
+    },
+    records: [confirmed('pay_1', [])],
+    moves: [
+      {
+        id: 'start',
+        kind: 'start',
+        date: today - 45 * DAY,
+        refId: null,
+        reversesMoveId: null,
+        createdAt: 0,
+        payload: { amountCents: 100_000, holding: 'money' },
+      },
+      {
+        id: 'in',
+        kind: 'transfer',
+        date: today - 30 * DAY,
+        refId: 'car',
+        reversesMoveId: null,
+        createdAt: 0,
+        payload: {
+          fromId: null,
+          toId: 'car',
+          cents: 30_000,
+          note: null,
+          isOutside: false,
+          route: null,
+        },
+      },
+    ],
+  };
+  const waiting = selectRefillWaitingIds({ runway } as unknown as RootState);
+  assert.ok(
+    waiting.has('car'),
+    'a confirmed pay with no scheduled day still starts the wait',
+  );
+}
 
 console.log('runwayRefill: all cases pass');

@@ -1290,6 +1290,14 @@ export const selectRefillWaitingIds = createSelector(
       ),
       getDayPairingMap(days),
     ).filter((day) => day.on <= today);
+    const scheduled = new Set(pastDays.map((day) => day.dayKey));
+    const confirmedDays = days
+      .filter((day) => day.status === 'confirmed' && !scheduled.has(day.id))
+      .map((day) => ({
+        dayKey: day.id,
+        on: day.expectedOn,
+        sourceId: day.sourceId,
+      }));
     return getRefillWaitingIds(
       envelopes.map(({ item, version }) => ({
         itemId: item.id,
@@ -1299,7 +1307,7 @@ export const selectRefillWaitingIds = createSelector(
         fundingFrom: getSameFundingFrom(versions, item.id, today),
         heldCents: held[item.id] ?? 0,
       })),
-      pastDays,
+      [...pastDays, ...confirmedDays],
       records,
     );
   },

@@ -327,6 +327,11 @@ export async function seedRunway(context: SeedContext): Promise<SeedResult> {
     owner.uid,
     encryption,
   );
+  const waitingDocuments = await writeSeedWaitingEnvelope(
+    context,
+    owner.uid,
+    encryption,
+  );
   const startDocuments = await writeSeedStart(
     context,
     owner.uid,
@@ -396,6 +401,7 @@ export async function seedRunway(context: SeedContext): Promise<SeedResult> {
       horizonDocuments +
       lifecycleDocuments +
       keptDocuments +
+      waitingDocuments +
       startDocuments +
       historyDocuments +
       masterKeyIds.length,
@@ -1228,6 +1234,82 @@ async function writeSeedKeptEnvelope(
       archived,
     ),
   );
+  await batch.commit();
+  return 4;
+}
+
+/** Car repairs stops at $500 and starts filling again below 25% of it: $300 moved in 30 days ago and no confirmed pay since asked for it, so it waits. */
+async function writeSeedWaitingEnvelope(
+  context: SeedContext,
+  uid: string,
+  encryption: Parameters<typeof sealJson>[1],
+) {
+  const plan = `apps/runway/plans/${uid}`;
+  const today = startOfUtcDay(context.now);
+  const id = 'seed-envelope-car-repairs';
+  const startsOn = today - 45 * DAY_MS;
+  const movedOn = today - 30 * DAY_MS;
+  const payload: EnvelopeSealed = {
+    name: 'Car repairs',
+    emoji: '🔧',
+    priority: 'should',
+    orderIndex: 12,
+    groupId: null,
+    maxCents: 50_000,
+    refillBelow: { kind: 'percent', percent: 25 },
+    spillTo: [],
+    funding: {
+      amount: { kind: 'exact', cents: 10_000 },
+      cadence: { kind: 'everyIncomeDay' },
+    },
+  };
+  const transfer: TransferSealed = {
+    fromId: null,
+    toId: id,
+    cents: 30_000,
+    note: null,
+    isOutside: false,
+    route: null,
+  };
+  const [sealed, added, moved] = await Promise.all([
+    sealJson(payload, encryption),
+    sealJson(
+      { summary: 'Added Car repairs.' } satisfies ChangeSealed,
+      encryption,
+    ),
+    sealJson(transfer, encryption),
+  ]);
+  const batch = context.firestore.batch();
+  batch.set(
+    context.firestore.doc(`${plan}/items/${id}`),
+    header(id, 'envelope', null, startsOn),
+  );
+  batch.set(
+    context.firestore.doc(`${plan}/versions/seed-version-${id}`),
+    version(
+      `seed-version-${id}`,
+      id,
+      'envelope',
+      startsOn,
+      startsOn,
+      `seed-change-${id}`,
+      sealed,
+    ),
+  );
+  batch.set(
+    context.firestore.doc(`${plan}/changes/seed-change-${id}`),
+    change(`seed-change-${id}`, startsOn, startsOn, [id], added),
+  );
+  const moveId = `transfer_seed-into-${id}`;
+  batch.set(context.firestore.doc(`${plan}/moves/${moveId}`), {
+    id: moveId,
+    kind: 'transfer',
+    date: movedOn,
+    refId: id,
+    reversesMoveId: null,
+    createdAt: movedOn + 10 * 3_600_000,
+    sealed: moved,
+  } satisfies MoveDoc);
   await batch.commit();
   return 4;
 }
