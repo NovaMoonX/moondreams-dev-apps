@@ -6962,7 +6962,6 @@ const listNames = (names: readonly string[]) =>
     ? names.join(', ').replace(/, ([^,]*)$/, ' and $1')
     : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
 
-/** Putting bills, envelopes and goals you already have into a group, from the group or from a Plan view. */
 export const GROUP_MEMBERS_WORDS = {
   addExisting: 'Add ones you already have',
   addExistingSub: 'Bills, envelopes and goals in your plan',

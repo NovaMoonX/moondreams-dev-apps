@@ -52,7 +52,6 @@ const KIND_OF: Record<BulkView, MemberKind> = {
 /** One ticked item's stretches from today on, as they are and as the change writes them. */
 export interface BulkPlan {
   itemId: string;
-  /** Only for a plan that mixes kinds; otherwise the view's own kind. */
   kind?: MemberKind;
   name: string;
   original: VersionStretch<MemberPayload>[];

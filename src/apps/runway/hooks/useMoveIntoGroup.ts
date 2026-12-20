@@ -21,7 +21,7 @@ export interface MoveItem {
 
 export type MoveTarget = { groupId: string | null } | { newName: string };
 
-/** Puts items into a group (an existing one, none, or one made in the same go) through the Plan views' bulk write, so one toast carries one Undo that also stops using a group the move made. */
+/** Moves items into a group, an existing one, none or a new one, with one Undo that also archives a group it made. */
 export function useMoveIntoGroup(view: SelectView | 'mixed') {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -64,7 +64,8 @@ export function useMoveIntoGroup(view: SelectView | 'mixed') {
         },
         todayAsUtcDate(),
       );
-    } catch {
+    } catch (error) {
+      console.error('An empty group was not archived', error);
       addToast({
         title: GROUP_MEMBERS_WORDS.leftEmpty(name),
         type: 'warning',
@@ -72,7 +73,6 @@ export function useMoveIntoGroup(view: SelectView | 'mixed') {
     }
   };
 
-  /** The ids that did not save and whether the move changed nothing (all already there), or null when it did not run. */
   const move = async (
     items: readonly MoveItem[],
     target: MoveTarget,

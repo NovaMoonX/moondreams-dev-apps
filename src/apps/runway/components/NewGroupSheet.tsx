@@ -24,7 +24,6 @@ const FIRST_KIND = {
   goals: 'goal',
 } as const;
 
-/** Starts a group without pressing and holding: its name, then the bills, envelopes and goals that go in it. */
 function NewGroupSheet({
   view,
   onClose,

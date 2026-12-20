@@ -489,7 +489,7 @@ export async function buildGroupDocs(
   return { groupId, header, version, change };
 }
 
-/** Writes a new group on its own, for a caller that moves existing items into it afterwards; returns its id. */
+/** Writes a new, empty group and returns its id; the caller moves items into it. */
 export async function createGroup(
   uid: string,
   encryption: RunwayEncryption,

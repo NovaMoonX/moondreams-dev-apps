@@ -28,23 +28,17 @@ type Kind = 'bill' | 'envelope' | 'goal';
 const KINDS: readonly Kind[] = ['bill', 'envelope', 'goal'];
 
 interface GroupMembersPickProps {
-  /** Items already in this group are left out. */
   excludeGroupId?: string;
-  /** The kind listed first, for a Plan view that began the pick. */
   firstKind?: Kind;
-  /** Pinned above the search, such as the new group's name field. */
   header?: ReactNode;
   getActionLabel: (count: number) => string;
-  /** Turns the primary off, with this as the footer note, while something other than the pick is missing. */
   blocker?: string | null;
-  /** Shown in the footer after a failed save; the primary stays on so the person can try again. */
   error?: string | null;
   isSaving: boolean;
   onCancel: () => void;
   onSave: (items: MoveItem[]) => void;
 }
 
-/** Bills, envelopes and goals to tick into a group: one list under a divider per kind, searched from five rows, with its own pinned footer. */
 function GroupMembersPick({
   excludeGroupId,
   firstKind,

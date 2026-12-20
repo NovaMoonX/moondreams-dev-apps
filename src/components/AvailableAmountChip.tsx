@@ -8,7 +8,7 @@ interface AvailableAmountChipProps {
   ariaLabel?: string;
 }
 
-/** A soft accent pill under an amount figure that states the most it can be, and fills the field when tapped. */
+/** A pill under an amount that states what is available and fills it on a tap. */
 function AvailableAmountChip({
   children,
   onClick,

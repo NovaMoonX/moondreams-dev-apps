@@ -15,7 +15,7 @@ interface AvailableChipProps {
   words?: (amount: string) => string;
 }
 
-/** What can be put in the amount, as a tap that fills it; while amounts are hidden it is a door that shows them, and it is absent while they are made up (a tap would fill the real figure) or once the field already holds it. */
+// Not drawn while amounts are made up: a tap would fill the real figure.
 function AvailableChip({
   cents,
   onUse,
