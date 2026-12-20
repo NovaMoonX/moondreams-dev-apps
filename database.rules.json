@@ -8,6 +8,75 @@
         ".read": true,
         ".write": "auth != null && auth.uid === $uid"
       }
+    },
+    "waybi": {
+      "live": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.hasChildren(['lat', 'lon', 'accuracyM', 'atMs', 'updatedAt'])",
+          "atMs": {
+            ".validate": "newData.isNumber() && newData.val() <= now + 300000"
+          },
+          "mode": {
+            ".validate": "newData.isString() && newData.val().length <= 16"
+          },
+          "freshness": {
+            ".validate": "newData.isString() && newData.val().length <= 16"
+          },
+          "updatedAt": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          },
+          "lat": {
+            ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+          },
+          "lon": {
+            ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+          },
+          "accuracyM": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "speedMps": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "source": {
+            ".validate": "newData.isString() && newData.val().length <= 16"
+          }
+        }
+      },
+      "points": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          "$at": {
+            ".validate": "$at.matches(/^[0-9]{13}$/) && newData.hasChildren(['lat', 'lon', 'accuracyM', 'reason'])",
+            "reason": {
+              ".validate": "newData.isString() && newData.val().length <= 16"
+            },
+            "$other": {
+              ".validate": false
+            },
+            "lat": {
+              ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+            },
+            "lon": {
+              ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+            },
+            "accuracyM": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "speedMps": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "source": {
+              ".validate": "newData.isString() && newData.val().length <= 16"
+            }
+          }
+        }
+      }
     }
   }
 }

@@ -113,6 +113,14 @@ internal object TrackingController {
 
     fun recentPoints(limit: Int) = store.recent(limit)
 
+    fun waitingPoints(limit: Int) = store.waiting(limit)
+
+    /** The database accepted these points: mark them and tell the core how many went up. */
+    fun uploaded(times: List<Long>) {
+        store.markUploaded(times)
+        send(Event.Synced(now(), times.size))
+    }
+
     fun storedCounts() = store.counts()
 
     fun clearData() {
@@ -163,8 +171,10 @@ internal object TrackingController {
                 store.keep(c.point, c.reason)
                 counters.add("kept.${c.reason.name.lowercase()}")
             }
-            // Uploading is #1594; until then the asks are counted, so the battery runs see how often they come.
-            is Command.ScheduleSync -> counters.add("syncAsks.${c.urgency.name.lowercase()}")
+            is Command.ScheduleSync -> {
+                counters.add("syncAsks.${c.urgency.name.lowercase()}")
+                SyncWorker.Scheduler.request(context, c.urgency)
+            }
             is Command.UpdateFreshnessStatus -> counters.add("freshness.${c.status.name.lowercase()}")
             is Command.ScheduleWake -> scheduleWake(c.atMs)
             is Command.ApplyDemandWindow -> counters.add(if (c.expiresAtMs == null) "demand.ended" else "demand.applied")

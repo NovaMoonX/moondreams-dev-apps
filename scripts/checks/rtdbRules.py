@@ -2,7 +2,9 @@
 """Realtime Database rules matrix: what signed-out callers, a member and another member may read and write.
 
 Reads are denied at the root (database.rules.json), so every path is private until its own rule opens it.
-Today only `appVersion` (the site's version check, read before sign-in) and `status/$uid` (presence) are open.
+Today only `appVersion` (the site's version check, read before sign-in), `status/$uid` (presence) and Waybi's own
+`waybi/live/$uid` and `waybi/points/$uid` (a person's latest spot and kept points, the owner only until sharing lands)
+are open.
 Run by `npm run check:rtdb-rules`, which starts the database emulator with this repo's rules. The emulator accepts
 unsigned tokens, so each caller is a token made here rather than an Auth emulator account.
 """
@@ -49,6 +51,13 @@ def main():
     call('PUT', 'locations/someone', {'lat': 1, 'lng': 2}, 'owner')
 
     presence = {'state': 'online', 'lastChanged': NOW}
+    # Waybi's upload (native/waybi/modules/waybi-tracking): one multi-path update per batch, as the Android SDK sends it.
+    at = str(NOW)
+    live = {'lat': 40.7, 'lon': -74.0, 'accuracyM': 12, 'atMs': NOW, 'mode': 'MOVING', 'freshness': 'FRESH',
+            'updatedAt': {'.sv': 'timestamp'}}
+    point = {'lat': 40.7, 'lon': -74.0, 'accuracyM': 12, 'speedMps': 1.4, 'source': 'FUSED', 'reason': 'MOVING'}
+    call('PUT', f'waybi/live/{other}', live, 'owner')
+    call('PUT', f'waybi/points/{other}/{at}', point, 'owner')
     # (case, method, path, body, token, expected)
     cases = [
         ('signed out reads appVersion', 'GET', 'appVersion', None, None, 'allow'),
@@ -73,6 +82,23 @@ def main():
         ('member writes appVersion', 'PUT', 'appVersion', {'version': '9.9.9'}, me_tok, 'deny'),
         ('member writes /anythingElse', 'PUT', 'anythingElse', {'x': 1}, me_tok, 'deny'),
         ('other member writes their own status', 'PUT', f'status/{other}', presence, other_tok, 'allow'),
+        # Waybi: a person's latest spot and kept points are theirs alone until sharing rules land (#1596).
+        ('waybi uploads a batch (multi-path update of points and the latest spot)', 'PATCH', 'waybi',
+         {f'points/{me}/{at}': point, f'live/{me}': live}, me_tok, 'allow'),
+        ('waybi reads own latest spot', 'GET', f'waybi/live/{me}', None, me_tok, 'allow'),
+        ('waybi reads own points', 'GET', f'waybi/points/{me}', None, me_tok, 'allow'),
+        ('waybi deletes own points', 'DELETE', f'waybi/points/{me}', None, me_tok, 'allow'),
+        ('waybi reads another member\'s latest spot', 'GET', f'waybi/live/{other}', None, me_tok, 'deny'),
+        ('waybi reads another member\'s points', 'GET', f'waybi/points/{other}', None, me_tok, 'deny'),
+        ('waybi reads every latest spot', 'GET', 'waybi/live', None, me_tok, 'deny'),
+        ('waybi signed out reads someone\'s latest spot', 'GET', f'waybi/live/{other}', None, None, 'deny'),
+        ('waybi writes another member\'s latest spot', 'PUT', f'waybi/live/{other}', live, me_tok, 'deny'),
+        ('waybi writes a point into another member\'s points', 'PUT', f'waybi/points/{other}/{at}', point, me_tok, 'deny'),
+        ('waybi writes a latest spot with a latitude past 90', 'PUT', f'waybi/live/{me}', {**live, 'lat': 91}, me_tok, 'deny'),
+        ('waybi writes a latest spot with an extra field', 'PUT', f'waybi/live/{me}', {**live, 'note': 'x'}, me_tok, 'deny'),
+        ('waybi writes a latest spot with a made-up update time', 'PUT', f'waybi/live/{me}', {**live, 'updatedAt': 1}, me_tok, 'deny'),
+        ('waybi writes a point under a key that is not a time', 'PUT', f'waybi/points/{me}/abc', point, me_tok, 'deny'),
+        ('waybi writes a point with no reason', 'PUT', f'waybi/points/{me}/{at}', {k: v for k, v in point.items() if k != 'reason'}, me_tok, 'deny'),
     ]
 
     failures = 0

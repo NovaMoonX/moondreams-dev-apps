@@ -66,6 +66,35 @@ internal class PointStore(context: Context) : SQLiteOpenHelper(context, "waybi_t
             c.getLong(0) to c.getLong(1)
         }
 
+    /** The oldest points still waiting for an upload, as the upload writes them. */
+    fun waiting(limit: Int): List<Pair<Long, Map<String, Any>>> =
+        readableDatabase.rawQuery("SELECT at, lat, lon, accuracy, speed, source, reason FROM points WHERE uploaded = 0 ORDER BY at LIMIT ?", arrayOf(limit.toString())).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val row = buildMap<String, Any> {
+                        put("lat", c.getDouble(1))
+                        put("lon", c.getDouble(2))
+                        put("accuracyM", c.getDouble(3))
+                        if (!c.isNull(4)) put("speedMps", c.getDouble(4))
+                        put("source", c.getString(5))
+                        put("reason", c.getString(6))
+                    }
+                    add(c.getLong(0) to row)
+                }
+            }
+        }
+
+    fun markUploaded(times: List<Long>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (t in times) db.execSQL("UPDATE points SET uploaded = 1 WHERE at = ?", arrayOf(t))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun clear() {
         writableDatabase.delete("points", null, null)
     }
