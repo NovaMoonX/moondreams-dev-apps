@@ -65,7 +65,10 @@ import {
   keepPullAccountId,
 } from '@apps/runway/engine/accounts';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
-import { selectLedgerOnlyBalances as selectBalances } from '@apps/runway/store/selectors/balanceSelectors';
+import {
+  selectBalanceInputs,
+  selectLedgerOnlyBalances as selectBalances,
+} from '@apps/runway/store/selectors/balanceSelectors';
 import { deriveHeldByItem } from '@apps/runway/engine/closings';
 import {
   selectClosingBase,
@@ -105,7 +108,11 @@ import {
 import { capEnding } from '@apps/runway/engine/endings';
 import { getGoalStretches } from '@apps/runway/engine/goalTimeline';
 import { findReturning } from '@apps/runway/engine/stretch';
-import { getRefillWaitingIds } from '@apps/runway/engine/refill';
+import {
+  getRefillWaitingIds,
+  isStillWaiting,
+} from '@apps/runway/engine/refill';
+import { collectItemMoney } from '@apps/runway/engine/itemMoney';
 import { resolve, resolveCurrentOrNext } from '@apps/runway/engine/resolve';
 import {
   getEffectiveRest,
@@ -1038,7 +1045,12 @@ export function computeDraftView(
       fundingRuns: getFundingRunsOf(versions, item.id),
       maxCents: payload.maxCents,
       heldCents: heldByItem[item.id] ?? 0,
-      isWaiting: waitingIds.has(item.id),
+      isWaiting: isStillWaiting(
+        waitingIds.has(item.id),
+        payload.maxCents,
+        payload.refillBelow,
+        heldByItem[item.id] ?? 0,
+      ),
     };
   });
   const fixedByBill = getFixedByBill(openDays);
@@ -1238,30 +1250,6 @@ export const selectDraftHeldByItem = createSelector(
   }),
 );
 
-/** How far back the confirmed pays are read for whether an envelope at its limit is still waiting. */
-const REFILL_LOOKBACK_DAYS = 120;
-
-/** Since when the funding in force on `on` has been the same, so a rename or another field's change does not forget a wait. */
-const getSameFundingFrom = (
-  versions: readonly OpenVersion[],
-  itemId: string,
-  on: number,
-) => {
-  const runs = getFundingRunsOf(versions, itemId)
-    .filter((run) => run.from <= on)
-    .sort((a, b) => a.from - b.from);
-  const current = runs.at(-1);
-  if (current === undefined) return on;
-  const key = JSON.stringify(current.funding);
-  const result =
-    runs.reduce<number | null>(
-      (from, run) =>
-        JSON.stringify(run.funding) === key ? (from ?? run.from) : null,
-      null,
-    ) ?? current.from;
-  return result;
-};
-
 const NO_WAITING: ReadonlySet<string> = new Set();
 
 /** The envelopes holding at least their start-again level but less than their limit that wait for spending to bring them under it, as of today. */
@@ -1269,46 +1257,27 @@ export const selectRefillWaitingIds = createSelector(
   [
     selectItems,
     selectVersions,
-    selectOpenDays,
-    selectRecords,
+    selectBalanceInputs,
     selectDraftHeldByItem,
     () => todayAsUtcDate(),
   ],
-  (items, versions, days, records, held, today): ReadonlySet<string> => {
+  (items, versions, inputs, held, today): ReadonlySet<string> => {
     const envelopes = resolve(
       items.filter((item) => item.kind === 'envelope'),
       versions.filter(isEnvelope),
       today,
     ).filter(({ version }) => version.payload.refillBelow !== null);
     if (envelopes.length === 0) return NO_WAITING;
-    const pastDays = withDayPairings(
-      buildComingDays(
-        items,
-        versions,
-        today,
-        today - REFILL_LOOKBACK_DAYS * DAY_MS,
-      ),
-      getDayPairingMap(days),
-    ).filter((day) => day.on <= today);
-    const scheduled = new Set(pastDays.map((day) => day.dayKey));
-    const confirmedDays = days
-      .filter((day) => day.status === 'confirmed' && !scheduled.has(day.id))
-      .map((day) => ({
-        dayKey: day.id,
-        on: day.expectedOn,
-        sourceId: day.sourceId,
-      }));
     return getRefillWaitingIds(
       envelopes.map(({ item, version }) => ({
         itemId: item.id,
         maxCents: version.payload.maxCents,
         refillBelow: version.payload.refillBelow,
-        funding: version.payload.funding,
-        fundingFrom: getSameFundingFrom(versions, item.id, today),
         heldCents: held[item.id] ?? 0,
+        movedCents: collectItemMoney(item.id, inputs).map(
+          (entry) => entry.cents,
+        ),
       })),
-      [...pastDays, ...confirmedDays],
-      records,
     );
   },
 );

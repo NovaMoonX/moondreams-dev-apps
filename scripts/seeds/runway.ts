@@ -1238,7 +1238,7 @@ async function writeSeedKeptEnvelope(
   return 4;
 }
 
-/** Car repairs stops at $500 and starts filling again below 25% of it: $300 moved in 30 days ago and no confirmed pay since asked for it, so it waits. */
+/** Car repairs stops at $500 and starts filling again below 25% of it: filled to $500 30 days ago, then $200 went back to Free to Spend, so it waits at $300. */
 async function writeSeedWaitingEnvelope(
   context: SeedContext,
   uid: string,
@@ -1249,6 +1249,7 @@ async function writeSeedWaitingEnvelope(
   const id = 'seed-envelope-car-repairs';
   const startsOn = today - 45 * DAY_MS;
   const movedOn = today - 30 * DAY_MS;
+  const spentOn = today - 20 * DAY_MS;
   const payload: EnvelopeSealed = {
     name: 'Car repairs',
     emoji: '🔧',
@@ -1266,18 +1267,25 @@ async function writeSeedWaitingEnvelope(
   const transfer: TransferSealed = {
     fromId: null,
     toId: id,
-    cents: 30_000,
+    cents: 50_000,
     note: null,
     isOutside: false,
     route: null,
   };
-  const [sealed, added, moved] = await Promise.all([
+  const back: TransferSealed = {
+    ...transfer,
+    fromId: id,
+    toId: null,
+    cents: 20_000,
+  };
+  const [sealed, added, moved, movedBack] = await Promise.all([
     sealJson(payload, encryption),
     sealJson(
       { summary: 'Added Car repairs.' } satisfies ChangeSealed,
       encryption,
     ),
     sealJson(transfer, encryption),
+    sealJson(back, encryption),
   ]);
   const batch = context.firestore.batch();
   batch.set(
@@ -1310,8 +1318,18 @@ async function writeSeedWaitingEnvelope(
     createdAt: movedOn + 10 * 3_600_000,
     sealed: moved,
   } satisfies MoveDoc);
+  const backId = `transfer_seed-out-of-${id}`;
+  batch.set(context.firestore.doc(`${plan}/moves/${backId}`), {
+    id: backId,
+    kind: 'transfer',
+    date: spentOn,
+    refId: id,
+    reversesMoveId: null,
+    createdAt: spentOn + 10 * 3_600_000,
+    sealed: movedBack,
+  } satisfies MoveDoc);
   await batch.commit();
-  return 4;
+  return 5;
 }
 
 /** Items that change for a stretch or stop (Home projects asks $1,500.00 every income day at rank 2.5 in Should, so the first coming pay runs out inside Should and Priorities draws its line there): Eating out at $40 for the next four income days then back to $80, Meal kit that ends in a month, an old phone plan that ended, a paused goal and an archived envelope. Each has its entries, the ended ones the `ended_` one. */

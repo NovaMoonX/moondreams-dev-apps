@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 
-import type { ComingDay } from '../../src/apps/runway/engine/comingDays.ts';
 import { selectRefillWaitingIds } from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
 import { runwaySlice } from '../../src/apps/runway/store/runwaySlice.ts';
 import type { RootState } from '../../src/store/index.ts';
@@ -10,13 +9,10 @@ import {
   getRefillBelowCents,
   getRefillWaitingIds,
   isRefillPercent,
+  isStillWaiting,
   type RefillEnvelope,
 } from '../../src/apps/runway/engine/refill.ts';
-import type {
-  FundingRule,
-  OpenRecord,
-  RecordLine,
-} from '../../src/apps/runway/types.ts';
+import type { FundingRule } from '../../src/apps/runway/types.ts';
 
 const utc = (year: number, month: number, day: number) =>
   Date.UTC(year, month - 1, day);
@@ -26,50 +22,14 @@ const funding: FundingRule = {
   cadence: { kind: 'everyIncomeDay' },
 };
 
-const day = (dayKey: string, on: number): ComingDay => ({
-  dayKey,
-  payLineId: 'pay',
-  sourceId: null,
-  on,
-  sourceName: null,
-  payLineName: 'Pay',
-  amount: { minCents: 200_000, maxCents: 200_000 },
-  stanceOverride: null,
-});
-
-const line = (itemId: string, demandCents: number, cents: number) =>
-  ({
-    lineId: `${itemId}-line`,
-    itemId,
-    name: itemId,
-    emoji: null,
-    tier: 'should',
-    demandCents,
-    cents,
-    shortBy: demandCents - cents,
-    paidBy: [],
-    costId: null,
-  }) as RecordLine;
-
-const confirmed = (dayId: string, lines: RecordLine[]) =>
-  ({
-    id: `${dayId}-record`,
-    dayId,
-    kind: 'confirmed',
-    payload: { lines },
-  }) as unknown as OpenRecord;
-
 const envelope = (overrides: Partial<RefillEnvelope> = {}): RefillEnvelope => ({
   itemId: 'gifts',
   maxCents: 50_000,
   refillBelow: { kind: 'cents', cents: 12_500 },
-  funding,
-  fundingFrom: utc(2026, 1, 1),
   heldCents: 30_000,
+  movedCents: [],
   ...overrides,
 });
-
-const days = [day('d1', utc(2026, 11, 15)), day('d2', utc(2026, 11, 30))];
 
 // The level itself
 assert.equal(
@@ -95,90 +55,80 @@ assert.equal(getRefillBelowCents(50_000, null), null);
 assert.ok(isRefillPercent(25) && !isRefillPercent(0) && !isRefillPercent(12.5));
 assert.ok(!isRefillPercent(100));
 
-// Waiting or filling
-const waitingOf = (
-  envelopes: RefillEnvelope[],
-  records: OpenRecord[],
-  pastDays = days,
-) => [...getRefillWaitingIds(envelopes, pastDays, records)];
+// Waiting or filling, read from what moved its money, newest first
+const waitingOf = (envelopes: RefillEnvelope[]) => [
+  ...getRefillWaitingIds(envelopes),
+];
 
 assert.deepEqual(
-  waitingOf([envelope()], [confirmed('d2', [])]),
+  waitingOf([envelope({ movedCents: [-20_000, 10_000] })]),
   ['gifts'],
-  'the latest pay asked nothing of it, so it was full and waits',
+  'it reached its limit, then spending took it to $300: it waits',
 );
 assert.deepEqual(
-  waitingOf([envelope()], [confirmed('d2', [line('gifts', 10_000, 10_000)])]),
+  waitingOf([envelope({ movedCents: [10_000, 10_000, 10_000] })]),
   [],
-  'the latest pay asked for money, so it is still filling',
+  'it has been filling up from $0 and never reached its limit',
 );
 assert.deepEqual(
-  waitingOf([envelope()], [confirmed('d2', [line('gifts', 10_000, 0)])]),
-  [],
-  'a pay cut to $0 still asked, so it never starts the wait',
-);
-assert.deepEqual(
-  waitingOf(
-    [envelope()],
-    [confirmed('d1', []), confirmed('d2', [line('gifts', 5_000, 5_000)])],
-  ),
-  [],
-  'the latest confirmed pay decides, not an earlier one',
-);
-assert.deepEqual(
-  waitingOf(
-    [envelope()],
-    [confirmed('d1', [line('gifts', 10_000, 10_000)]), confirmed('d2', [])],
-  ),
+  waitingOf([envelope({ movedCents: [-20_000, 10_000, 30_000] })]),
   ['gifts'],
+  'it went under the level before, then filled to its limit since',
 );
 assert.deepEqual(
-  waitingOf([envelope({ heldCents: 12_000 })], [confirmed('d2', [])]),
+  waitingOf([envelope({ movedCents: [20_000, -30_000, 10_000] })]),
+  [],
+  'it reached its limit, then fell under the level, and is filling again',
+);
+assert.deepEqual(
+  waitingOf([envelope({ movedCents: [-5_000, -5_000] })]),
+  [],
+  'nothing loaded reaches the limit or the level, so it fills as before',
+);
+assert.deepEqual(
+  waitingOf([envelope({ maxCents: 80_000, movedCents: [-20_000] })]),
+  [],
+  'a raised limit it never reached starts no wait',
+);
+assert.deepEqual(
+  waitingOf([envelope({ heldCents: 12_000, movedCents: [-38_000] })]),
   [],
   'below the level it fills again',
 );
 assert.deepEqual(
-  waitingOf([envelope({ heldCents: 12_500 })], [confirmed('d2', [])]),
+  waitingOf([envelope({ heldCents: 12_500, movedCents: [-37_500] })]),
   ['gifts'],
   'at the level it still waits; it fills once below it',
 );
 assert.deepEqual(
-  waitingOf([envelope({ heldCents: 50_000 })], [confirmed('d2', [])]),
+  waitingOf([envelope({ heldCents: 50_000, movedCents: [10_000] })]),
   [],
   'at the limit it reads as full, not waiting',
 );
 assert.deepEqual(
-  waitingOf([envelope({ refillBelow: null })], [confirmed('d2', [])]),
+  waitingOf([envelope({ refillBelow: null, movedCents: [-20_000] })]),
   [],
   'with no level it fills as soon as it holds less',
 );
 assert.deepEqual(
-  waitingOf([envelope()], []),
+  waitingOf([envelope({ movedCents: [] })]),
   [],
-  'with no confirmed pay it fills, as today',
+  'with nothing loaded it fills, as today',
 );
 assert.deepEqual(
-  waitingOf(
-    [envelope({ fundingFrom: utc(2026, 12, 1) })],
-    [confirmed('d2', [])],
-  ),
-  [],
-  'a pay before the funding changed says nothing about it',
-);
-assert.deepEqual(
-  waitingOf(
-    [envelope({ funding: { ...funding, amount: { kind: 'rest' } } })],
-    [confirmed('d2', [])],
-  ),
-  [],
-  'whatever is left never waits',
-);
-assert.deepEqual(
-  waitingOf(
-    [envelope({ refillBelow: { kind: 'percent', percent: 25 } })],
-    [confirmed('d2', [])],
-  ),
+  waitingOf([
+    envelope({
+      refillBelow: { kind: 'percent', percent: 25 },
+      movedCents: [-20_000],
+    }),
+  ]),
   ['gifts'],
+);
+assert.ok(
+  isStillWaiting(true, 50_000, { kind: 'cents', cents: 12_500 }, 12_500) &&
+    !isStillWaiting(true, 50_000, { kind: 'cents', cents: 12_500 }, 12_000) &&
+    !isStillWaiting(false, 50_000, { kind: 'cents', cents: 12_500 }, 30_000),
+  'a preview that takes it under its level ends the wait',
 );
 
 // The draft asks nothing of a waiting envelope
@@ -210,7 +160,7 @@ const askOf = (isWaiting: boolean) =>
 assert.equal(askOf(false), 10_000, 'filling, it asks its amount');
 assert.equal(askOf(true), 0, 'waiting, it asks nothing');
 
-// The selector reads confirmed pays the schedule no longer reaches (a pay line whose version starts later)
+// The selector reads the envelope's own money: filled to its limit, then $200 moved back out
 {
   const DAY = 86_400_000;
   const today = todayAsUtcDate();
@@ -270,7 +220,6 @@ assert.equal(askOf(true), 0, 'waiting, it asks nothing');
       ...runwaySlice.getInitialState().plan,
       startDate: today - 45 * DAY,
     },
-    records: [confirmed('pay_1', [])],
     moves: [
       {
         id: 'start',
@@ -291,7 +240,23 @@ assert.equal(askOf(true), 0, 'waiting, it asks nothing');
         payload: {
           fromId: null,
           toId: 'car',
-          cents: 30_000,
+          cents: 50_000,
+          note: null,
+          isOutside: false,
+          route: null,
+        },
+      },
+      {
+        id: 'out',
+        kind: 'transfer',
+        date: today - 20 * DAY,
+        refId: 'car',
+        reversesMoveId: null,
+        createdAt: 0,
+        payload: {
+          fromId: 'car',
+          toId: null,
+          cents: 20_000,
           note: null,
           isOutside: false,
           route: null,
@@ -302,7 +267,7 @@ assert.equal(askOf(true), 0, 'waiting, it asks nothing');
   const waiting = selectRefillWaitingIds({ runway } as unknown as RootState);
   assert.ok(
     waiting.has('car'),
-    'a confirmed pay with no scheduled day still starts the wait',
+    'filled to its limit, then spent to $300: it waits',
   );
 }
 
