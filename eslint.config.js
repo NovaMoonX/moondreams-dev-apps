@@ -75,6 +75,11 @@ export default defineConfig([
             "Use '@/components/DateInput': an empty native date input draws as a blank box on phones, and DateInput shows the format or a placeholder.",
         },
         {
+          selector: "JSXAttribute[name.name='type'][value.value='search']",
+          message:
+            "Use '@/components/SearchInput': every search is one component, with its full-size clear button (the browser's own is hidden site-wide).",
+        },
+        {
           selector:
             'CallExpression[callee.property.name=/^(replaceState|pushState)$/] > ObjectExpression > Property > Literal[value=true]',
           message:
@@ -108,7 +113,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/components/DateInput.tsx'],
+    files: ['src/components/DateInput.tsx', 'src/components/SearchInput.tsx'],
     rules: { 'no-restricted-syntax': 'off' },
   },
   {

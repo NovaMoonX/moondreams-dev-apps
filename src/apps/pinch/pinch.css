@@ -214,11 +214,6 @@ html.pinch-theme .app-checkbox[data-variant='mark'] {
   --checkbox-accent: var(--pinch-drizzle);
 }
 
-/* The search field's native clear icon is drawn in the browser's blue; it is a control, not a link. */
-html.pinch-theme input[type='search']::-webkit-search-cancel-button {
-  filter: grayscale(1);
-}
-
 /* A meal's soft tint: its colour thinned into the page, for an emoji chip or a calendar pill. */
 html.pinch-theme {
   --pinch-meal-breakfast-soft: color-mix(
