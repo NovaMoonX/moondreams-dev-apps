@@ -67,5 +67,10 @@ jobs:
           xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/xcodebuild.log" 2>&1
           status=$?
-          grep -E 'error:|BUILD (SUCCEEDED|FAILED)|(TrackingController|TrackingStore|WaybiTrackingModule)\.swift' "$RUNNER_TEMP/xcodebuild.log" | tail -80
+          grep -E 'error:|BUILD (SUCCEEDED|FAILED)|(TrackingController|TrackingStore|Uploader|WaybiTrackingModule)\.swift' "$RUNNER_TEMP/xcodebuild.log" | tail -80
+          if [ "$status" -ne 0 ]; then
+            # The linker explains itself on lines without "error:" (undefined or duplicate symbols, the files it read).
+            echo "--- linker output ---"
+            grep -E -B2 -A25 'Undefined symbols|duplicate symbol|^ld: ' "$RUNNER_TEMP/xcodebuild.log" | head -200
+          fi
           exit $status
