@@ -9,6 +9,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   Archive,
   CalendarDays,
+  FolderInput,
   Pencil,
   Receipt,
   Smile,
@@ -48,9 +49,11 @@ import {
   BILL_WORDS,
   FORM_FLOW_WORDS,
   CARD_FEE_WORDS,
+  GROUP_MEMBERS_WORDS,
   GROUP_WORDS,
   HOW_OFTEN_WORDS,
   ITEM_SHEET_R2_WORDS,
+  PLAN_SELECT_WORDS,
   PRIORITY_DIAL_WORDS,
   MAX_EMOJI_LENGTH,
   MAX_NAME_LENGTH,
@@ -64,6 +67,8 @@ import BillForm from '@apps/runway/forms/BillForm';
 import EnvelopeForm from '@apps/runway/forms/EnvelopeForm';
 import GoalForm from '@apps/runway/forms/GoalForm';
 import ItemRow from '@apps/runway/components/ItemRow';
+import GroupMembersPick from '@apps/runway/components/GroupMembersPick';
+import { useMoveIntoGroup } from '@apps/runway/hooks/useMoveIntoGroup';
 import {
   useGroupFigures,
   useIncomeDaysPerMonth,
@@ -220,6 +225,9 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
   const figures = useGroupFigures(today, dial).find(({ id }) => id === groupId);
   const getIncomeDays = useIncomeDaysPerMonth(today);
   const [adding, setAdding] = useState<GroupSection | null>(null);
+  const [isAddingExisting, setIsAddingExisting] = useState(false);
+  const [addTicked, setAddTicked] = useState<ReadonlySet<string>>(new Set());
+  const { move: moveIn, isBusy: isMovingIn } = useMoveIntoGroup('mixed');
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const [isSettingDue, setIsSettingDue] = useState(false);
   const [dueText, setDueText] = useState('');
@@ -236,19 +244,24 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
   const isViewDirty =
     (isPickingEmoji && emoji.trim() !== (shownGroup?.emoji ?? '')) ||
     (isSettingDue && dueText !== '') ||
-    (isRenaming && name.trim() !== (shownGroup?.name ?? ''));
+    (isRenaming && name.trim() !== (shownGroup?.name ?? '')) ||
+    (isAddingExisting && addTicked.size > 0);
   const requestClose = useDiscardGuard({
     isDirty: isViewDirty,
-    isBusy: isSaving,
+    isBusy: isSaving || isMovingIn,
+    title: isAddingExisting ? GROUP_MEMBERS_WORDS.discardTitle : undefined,
     onClose,
   });
   const requestBack = useDiscardGuard({
     isDirty: isViewDirty,
-    isBusy: isSaving,
+    isBusy: isSaving || isMovingIn,
+    title: isAddingExisting ? GROUP_MEMBERS_WORDS.discardTitle : undefined,
     onClose: () => {
       setIsPickingEmoji(false);
       setIsSettingDue(false);
       setIsRenaming(false);
+      setIsAddingExisting(false);
+      setAddTicked(new Set());
     },
   });
 
@@ -1048,7 +1061,50 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
       actions={<ValuesEyeButton />}
     >
       <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
-        {isPickingEmoji ? (
+        {isAddingExisting ? (
+          <>
+            <BackLink onBack={requestBack} />
+            <ActionTitle>
+              {GROUP_MEMBERS_WORDS.pickTitle(payload.name)}
+            </ActionTitle>
+            <GroupMembersPick
+              excludeGroupId={groupId}
+              isSaving={isMovingIn}
+              ticked={addTicked}
+              onTickedChange={setAddTicked}
+              getActionLabel={(count) =>
+                count === 0
+                  ? GROUP_MEMBERS_WORDS.addTo(payload.name)
+                  : GROUP_MEMBERS_WORDS.add(count, payload.name)
+              }
+              error={error}
+              onCancel={requestBack}
+              onSave={(items) => {
+                setError(null);
+                void moveIn(items, { groupId }, (count) =>
+                  GROUP_MEMBERS_WORDS.added(count, payload.name),
+                ).then((result) => {
+                  if (result === null) return;
+                  if (result.isNothing) {
+                    addToast({
+                      title: PLAN_SELECT_WORDS.nothingChanges,
+                      type: 'info',
+                    });
+                    setIsAddingExisting(false);
+                    setAddTicked(new Set());
+                    return;
+                  }
+                  if (result.isAllFailed) {
+                    setError(GROUP_MEMBERS_WORDS.failed);
+                    return;
+                  }
+                  setIsAddingExisting(false);
+                  setAddTicked(new Set());
+                });
+              }}
+            />
+          </>
+        ) : isPickingEmoji ? (
           <>
             <BackLink onBack={requestBack} />
             <div className='space-y-1.5'>
@@ -1430,6 +1486,17 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
               </p>
             ) : (
               <ActionGroup>
+                <ActionRow
+                  isGrouped
+                  hasChevron
+                  icon={<FolderInput />}
+                  label={GROUP_MEMBERS_WORDS.addExisting}
+                  subtitle={GROUP_MEMBERS_WORDS.addExistingSub}
+                  onClick={() => {
+                    setError(null);
+                    setIsAddingExisting(true);
+                  }}
+                />
                 <ActionRow
                   isGrouped
                   hasChevron
