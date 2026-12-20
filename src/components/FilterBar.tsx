@@ -151,14 +151,24 @@ function FilterBar({
 
   const footer = (
     <div className='flex items-center gap-2'>
-      {(hasActive || canReset) && (
+      {canReset && (
         <Button
           type='button'
           variant='secondary'
           className='h-11'
-          onClick={canReset ? onReset : onClearFilters}
+          onClick={onReset}
         >
-          {canReset ? 'Reset' : 'Clear'}
+          Reset
+        </Button>
+      )}
+      {hasActive && (
+        <Button
+          type='button'
+          variant='secondary'
+          className='h-11'
+          onClick={onClearFilters}
+        >
+          Clear
         </Button>
       )}
       <Button

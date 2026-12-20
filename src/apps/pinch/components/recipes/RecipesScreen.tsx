@@ -597,15 +597,16 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
       : (collectionsById.get(collectionFilter)?.label ?? '');
 
   const isSearching = trimmed !== '';
-  const hasEverySectionSwitch =
+  const hasEverySectionRow =
     activeSort.key === DEFAULT_LIST_SORT.key &&
-    categoryFilter === CATEGORY_FILTER_ANY &&
     !isSearching &&
     categorySource.some((item) => getCategories(item).length > 1);
+  const hasEverySectionSwitch =
+    hasEverySectionRow && categoryFilter === CATEGORY_FILTER_ANY;
   const isEverySectionShown = isEverySection && hasEverySectionSwitch;
   const customizedViewCount =
     viewOptions.customizedCount -
-    (isEverySection && !hasEverySectionSwitch ? 1 : 0);
+    (isEverySection && !hasEverySectionRow ? 1 : 0);
   const searchIndex = useMemo(
     () =>
       isSearching
@@ -1517,10 +1518,15 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
                     defaultLabel={SECTION_SORT_LABEL}
                   />
                 )}
-                {hasEverySectionSwitch && (
+                {hasEverySectionRow && (
                   <ViewOptionSwitch
                     label='Show in every section'
-                    description='A dish in Drinks and Breakfast shows under both.'
+                    description={
+                      hasEverySectionSwitch
+                        ? 'Puts a dish under each category.'
+                        : 'Works with Any category picked.'
+                    }
+                    isDisabled={!hasEverySectionSwitch}
                     checked={isEverySection}
                     onCheckedChange={(showEverySection) =>
                       viewOptions.update({ showEverySection })
