@@ -3710,6 +3710,17 @@ export const FORM_FLOW_WORDS = {
     'Paid after everything above it, so a short income day trims it first.',
   noMax: 'No limit',
   clearMax: 'Remove the limit',
+  refillTitle: 'Start filling again below',
+  refill: 'Start again below',
+  refillHint:
+    'Once it is full, it waits until it drops under this before pays fill it again.',
+  refillRightAway: 'Right away',
+  refillPercentLink: 'A % of the limit',
+  refillPercentOf: 'of the limit',
+  refillPercentSummary: (percent: number) => `${percent}% of the limit`,
+  clearRefill: 'Start again right away',
+  badRefillPercent: 'Use a whole percent from 1 to 99.',
+  refillTooHigh: 'Make it lower than where it stops filling.',
   billAmountTitle: 'How much is it?',
   expenseAmountTitle: 'How much will it be?',
   amount: 'Amount',
@@ -3976,6 +3987,13 @@ export const ITEM_SHEET_R2_WORDS = {
   stopsAt: (amount: string) => `Stops filling at ${amount}`,
   fullStopsAt: (amount: string) => `Full · stops at ${amount}`,
   fullAt: (amount: string) => `Full\u00a0at\u00a0${amount}`,
+  waitingBelow: (amount: string) => `Waiting\u00a0· fills below\u00a0${amount}`,
+  stopsAtRefill: (limit: string, refill: string) =>
+    `Stops filling at ${limit}, starts again below ${refill}`,
+  waitingHelp: (held: string, refill: string) =>
+    `Waiting: it holds ${held}, so nothing goes in until spending brings it under ${refill}.`,
+  fullRefillHelp: (held: string, limit: string, refill: string) =>
+    `Full: it holds ${held} and stops at ${limit}, so nothing goes in until spending brings it under ${refill}.`,
   fullHelp: (held: string, limit: string) =>
     `Full: it holds ${held} and stops at ${limit}, so nothing goes in until spending brings it under.`,
   removeLimit: 'Remove limit',

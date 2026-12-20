@@ -26,6 +26,7 @@ What the other items take from a pay comes from their own rules:
 
 - **Bills** split what is still owed over the pays before the due date. A pay takes its even share of what is left, so a pay that gave less than planned is caught up by the later ones, and the last pay before the due date takes what remains.
 - **Envelopes and goals** with an amount per period share that period's amount evenly over the pays that fall in it. Pays earlier in the period count first, so a month's second payday asks only for what the first did not. A goal never takes more than its target has left.
+- **An envelope with a limit** asks only for the room left under it. With a start-again level it asks nothing once it is full, until spending brings it under that level; whether it is still waiting is read from the last confirmed pay its funding counts.
 - **Envelopes and goals set to a percent of each pay** take that percent of the pay, and the percent rows of one pay are shared out together so they never add up to more than the pay.
 
 ## Who gets paid first

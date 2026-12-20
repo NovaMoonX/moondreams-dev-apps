@@ -47,6 +47,7 @@ import {
 import {
   selectBillProgress,
   selectDraftHeldByItem,
+  selectRefillWaitingIds,
   selectSettledKey,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -105,6 +106,7 @@ function HorizonFromPayView({
   const openDays = useAppSelector((state) => state.runway.days);
   const stance = useAppSelector(selectStance);
   const heldByItem = useAppSelector(selectDraftHeldByItem);
+  const waitingIds = useAppSelector(selectRefillWaitingIds);
   const settledKey = useAppSelector(selectSettledKey);
   const billProgress = useAppSelector(selectBillProgress);
 
@@ -125,6 +127,7 @@ function HorizonFromPayView({
       stance,
       today: todayAsUtcDate(),
       heldByItem,
+      waitingIds,
       settledKey,
       billProgress,
     };
@@ -150,6 +153,7 @@ function HorizonFromPayView({
     openDays,
     stance,
     heldByItem,
+    waitingIds,
     settledKey,
     billProgress,
     shown,

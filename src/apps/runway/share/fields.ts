@@ -370,6 +370,7 @@ const ENVELOPE_SEALED_FIELDS = {
   orderIndex: 'notUseful',
   funding: 'notUseful',
   maxCents: 'never',
+  refillBelow: 'never',
   groupId: 'notUseful',
   spillTo: 'notUseful',
   startingCents: 'never',

@@ -498,6 +498,10 @@ export interface PriorityExtra {
   orderIndex: number;
 }
 
+/** The level an envelope at its limit must fall below before pays fill it again: an amount, or a whole-number share of the limit. */
+export type RefillBelow =
+  { kind: 'cents'; cents: Cents } | { kind: 'percent'; percent: number };
+
 export interface EnvelopeSealed {
   name: string;
   emoji: string | null;
@@ -507,6 +511,8 @@ export interface EnvelopeSealed {
   funding: FundingRule;
   /** The most it should hold; it gets nothing more once it does. A version written before the max reads as null. */
   maxCents: Cents | null;
+  /** Where filling starts again once it has reached `maxCents`; null starts again as soon as it holds less. A version written before it reads as null. */
+  refillBelow: RefillBelow | null;
   /** The group that lists this envelope; a version written before envelopes had groups reads as null. */
   groupId: string | null;
   /** The envelopes that pay, in order, when a purchase runs this one out; a version written before it reads as none. */

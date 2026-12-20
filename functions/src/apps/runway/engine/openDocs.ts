@@ -266,9 +266,13 @@ export async function openVersion(
   }
   if (version.kind === 'envelope') {
     const payload = await read<
-      Omit<EnvelopeSealed, 'groupId' | 'maxCents' | 'spillTo'> & {
+      Omit<
+        EnvelopeSealed,
+        'groupId' | 'maxCents' | 'refillBelow' | 'spillTo'
+      > & {
         groupId?: string | null;
         maxCents?: Cents | null;
+        refillBelow?: EnvelopeSealed['refillBelow'];
         spillTo?: string[] | null;
       }
     >(version.sealed);
@@ -279,6 +283,7 @@ export async function openVersion(
         ...payload,
         funding: normalizeFunding(payload.funding),
         maxCents: payload.maxCents ?? null,
+        refillBelow: payload.refillBelow ?? null,
         groupId: payload.groupId ?? null,
         spillTo: payload.spillTo ?? [],
       },
