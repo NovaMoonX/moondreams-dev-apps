@@ -98,6 +98,8 @@ def main():
         ('waybi writes a latest spot with an extra field', 'PUT', f'waybi/live/{me}', {**live, 'note': 'x'}, me_tok, 'deny'),
         ('waybi writes a latest spot with a made-up update time', 'PUT', f'waybi/live/{me}', {**live, 'updatedAt': 1}, me_tok, 'deny'),
         ('waybi writes a point under a key that is not a time', 'PUT', f'waybi/points/{me}/abc', point, me_tok, 'deny'),
+        # A phone whose clock runs fast still uploads: its fix times come from its own clock.
+        ('waybi writes a latest spot measured by a clock an hour fast', 'PUT', f'waybi/live/{me}', {**live, 'atMs': NOW + 3600000}, me_tok, 'allow'),
         ('waybi writes a point with no reason', 'PUT', f'waybi/points/{me}/{at}', {k: v for k, v in point.items() if k != 'reason'}, me_tok, 'deny'),
     ]
 

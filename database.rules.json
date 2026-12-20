@@ -16,7 +16,7 @@
           ".write": "auth != null && auth.uid === $uid",
           ".validate": "newData.hasChildren(['lat', 'lon', 'accuracyM', 'atMs', 'updatedAt'])",
           "atMs": {
-            ".validate": "newData.isNumber() && newData.val() <= now + 300000"
+            ".validate": "newData.isNumber() && newData.val() > 0"
           },
           "mode": {
             ".validate": "newData.isString() && newData.val().length <= 16"
