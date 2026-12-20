@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -15,6 +15,7 @@ import CopyTextButton from '@/components/CopyTextButton';
 import Drawer from '@/components/Drawer';
 import { useAuth } from '@/hooks/useAuth';
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useAListOverlay } from '@apps/a-list/hooks/useAListOverlay';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -80,6 +81,60 @@ function ActionRow({ icon, label, subtitle, onClick }: ActionRowProps) {
   );
 }
 
+interface SeenStepProps {
+  isSaving: boolean;
+  onMarkSeen: (rating: number | null) => void;
+  onBack: () => void;
+  onClose: () => void;
+  backRef: RefObject<(() => void) | null>;
+  closeRef: RefObject<(() => void) | null>;
+}
+
+function SeenStep({
+  isSaving,
+  onMarkSeen,
+  onBack,
+  onClose,
+  backRef,
+  closeRef,
+}: SeenStepProps) {
+  const [rating, setRating] = useState<number | null>(null);
+  const isDirty = rating !== null;
+  useDiscardGuard({
+    isDirty,
+    onClose: onBack,
+    isBusy: isSaving,
+    title: 'Discard your changes?',
+    closeRef: backRef,
+  });
+  useDiscardGuard({
+    isDirty,
+    onClose,
+    isBusy: isSaving,
+    title: 'Discard your changes?',
+    closeRef,
+  });
+
+  return (
+    <>
+      <div className='space-y-1'>
+        <p className='text-sm font-medium'>How was it? Stars are optional.</p>
+        <StarRating value={rating} onChange={setRating} size='lg' />
+      </div>
+      <div className='flex justify-end'>
+        <Button
+          type='button'
+          loading={isSaving}
+          disabled={isSaving}
+          onClick={() => onMarkSeen(rating)}
+        >
+          Seen it
+        </Button>
+      </div>
+    </>
+  );
+}
+
 type DrawerView = 'details' | 'edit' | 'ticket' | 'seen' | 'buy';
 
 interface ViewingPanelProps {
@@ -89,6 +144,10 @@ interface ViewingPanelProps {
   /** Set when the panel sits inside a list's drawer, so the details view can step back to it. */
   onBack?: () => void;
   backLabel?: string;
+  /** Closes the drawer the panel sits in. */
+  onCloseDrawer: () => void;
+  /** Filled with the drawer's guarded close while a step is open. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** A viewing's details and actions, for a drawer to hold; it swaps its own content in place instead of stacking overlays. */
@@ -97,6 +156,8 @@ export function ViewingPanel({
   onClose,
   onBack,
   backLabel = 'Back',
+  onCloseDrawer,
+  closeRef,
 }: ViewingPanelProps) {
   const { user } = useAuth();
   const dispatch = useAppDispatch();
@@ -119,7 +180,7 @@ export function ViewingPanel({
   const [cameFrom, setCameFrom] = useState<DrawerView>('details');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [seenRating, setSeenRating] = useState<number | null>(null);
+  const stepBackRef = useRef<(() => void) | null>(null);
 
   if (!viewing || !user || !membership) {
     return null;
@@ -136,6 +197,7 @@ export function ViewingPanel({
     setView(cameFrom);
     setCameFrom('details');
   };
+  const requestBack = () => (stepBackRef.current ?? goBack)();
 
   const runSave = async (action: () => Promise<unknown>, fallback: string) => {
     setIsSaving(true);
@@ -282,14 +344,14 @@ export function ViewingPanel({
       'Unable to save this ticket.',
     );
 
-  const handleMarkSeen = () =>
+  const handleMarkSeen = (rating: number | null) =>
     runSave(
       () =>
         dispatch(
           markViewingSeen({
             uid: user.uid,
             id: viewing.id,
-            rating: seenRating,
+            rating,
           }),
         ).unwrap(),
       'Unable to mark this movie seen.',
@@ -413,7 +475,7 @@ export function ViewingPanel({
   const backLink = (
     <BackLink
       label={cameFrom === 'buy' ? 'Back to buy tickets' : 'Back to movie'}
-      onBack={goBack}
+      onBack={requestBack}
     />
   );
 
@@ -429,7 +491,10 @@ export function ViewingPanel({
             startDate={membership.startDate}
             now={now}
             isSaving={isSaving}
-            onCancel={() => setView('details')}
+            onCancel={goBack}
+            onClose={onCloseDrawer}
+            cancelRef={stepBackRef}
+            closeRef={closeRef}
             onSave={(changes) => void handleSaveShowtime(changes)}
           />
         </div>
@@ -441,22 +506,14 @@ export function ViewingPanel({
         <div className='space-y-4'>
           {backLink}
           {header}
-          <div className='space-y-1'>
-            <p className='text-sm font-medium'>
-              How was it? Stars are optional.
-            </p>
-            <StarRating value={seenRating} onChange={setSeenRating} size='lg' />
-          </div>
-          <div className='flex justify-end'>
-            <Button
-              type='button'
-              loading={isSaving}
-              disabled={isSaving}
-              onClick={() => void handleMarkSeen()}
-            >
-              Seen it
-            </Button>
-          </div>
+          <SeenStep
+            isSaving={isSaving}
+            onMarkSeen={(rating) => void handleMarkSeen(rating)}
+            onBack={goBack}
+            onClose={onCloseDrawer}
+            backRef={stepBackRef}
+            closeRef={closeRef}
+          />
         </div>
       );
     }
@@ -490,6 +547,9 @@ export function ViewingPanel({
             theatre={viewing.theatre ?? null}
             isSaving={isSaving}
             onCancel={goBack}
+            onClose={onCloseDrawer}
+            cancelRef={stepBackRef}
+            closeRef={closeRef}
             onSave={(nextTicket) => void handleSaveTicket(nextTicket)}
             onClear={() => void handleClearTicket()}
           />
@@ -559,11 +619,19 @@ interface ViewingDrawerProps {
 }
 
 function ViewingDrawer({ viewingId, onClose }: ViewingDrawerProps) {
-  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
+  const panelCloseRef = useRef<(() => void) | null>(null);
+  const { dialogId, onDialogClose } = useSheetHistory(true, () =>
+    (panelCloseRef.current ?? onClose)(),
+  );
 
   return (
     <Drawer id={dialogId} isOpen onClose={onDialogClose} title='Movie'>
-      <ViewingPanel viewingId={viewingId} onClose={onClose} />
+      <ViewingPanel
+        viewingId={viewingId}
+        onClose={onClose}
+        onCloseDrawer={onClose}
+        closeRef={panelCloseRef}
+      />
     </Drawer>
   );
 }

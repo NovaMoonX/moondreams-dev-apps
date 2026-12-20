@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+
 import { Modal } from '@moondreamsdev/dreamer-ui/components';
 
 import { useSheetHistory } from '@/hooks/useBackHistory';
@@ -31,7 +33,9 @@ function CatConditionFormModal({
   onDelete,
   onClose,
 }: CatConditionFormModalProps) {
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   return (
     <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Condition'>
       <CatConditionFormFields
@@ -42,6 +46,8 @@ function CatConditionFormModal({
         isSubmitting={isSubmitting}
         onSubmit={onSubmit}
         onDelete={onDelete}
+        onClose={onClose}
+        closeRef={closeRef}
       />
     </Modal>
   );

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Archive, History, Pencil } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -186,6 +186,8 @@ function CardSheet({
     'menu' | 'history' | 'purchase' | 'archive' | 'moves'
   >(startView);
   const [heldChoice, setHeldChoice] = useState<HeldChoice | null>(null);
+  const moveCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (moveCloseRef.current ?? onClose)();
   const fee = card.annualFee ?? null;
   const isFeeOpen = useAppSelector((state) =>
     fee === null ? false : isFeeBillLive(state, fee.billId),
@@ -342,7 +344,7 @@ function CardSheet({
     <FormSheet
       isOpen
       isDrawerWhenShort
-      onClose={onClose}
+      onClose={requestClose}
       title={name}
       actions={<ValuesEyeButton />}
     >
@@ -362,6 +364,8 @@ function CardSheet({
               : null
           }
           onBack={startView === 'moves' ? onClose : () => setView('menu')}
+          onClose={onClose}
+          closeRef={moveCloseRef}
         />
       ) : view === 'archive' ? (
         <div className='space-y-4'>

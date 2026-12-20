@@ -21,6 +21,7 @@ import { shallowEqual } from 'react-redux';
 import AppToggle from '@/components/AppToggle';
 import { useAuth } from '@/hooks/useAuth';
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { createDateInputField, fromDateInputValue, toDateInputValue } from '@/utils';
 import { formatDateTime } from '@/utils/formatUtils';
@@ -244,7 +245,13 @@ function LitterBoxFormModal({
   onCancel,
 }: LitterBoxFormModalProps) {
   const { confirm } = useActionModal();
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onCancel);
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty: isOpen && isDirty, isBusy: isSubmitting, onClose: onCancel });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
+  const openingValues = {
+    name: initialBox?.name ?? '',
+    location: { value: initialBox?.location ?? '', custom: '' },
+  };
   const isEditing = Boolean(initialBox?.id);
   const formId = initialBox?.id ?? 'new-nine-lives-litter-box';
   const [isValid, setIsValid] = useState(Boolean(initialBox?.name));
@@ -311,15 +318,13 @@ function LitterBoxFormModal({
         key={formId}
         id={formId}
         form={fields}
-        initialData={{
-          name: initialBox?.name ?? '',
-          location: { value: initialBox?.location ?? '', custom: '' },
-        }}
+        initialData={openingValues}
         columns={1}
         spacing='normal'
         onDataChange={(data) => {
           const values = data as LitterBoxFormValues;
           setIsValid(Boolean(values.name?.trim()));
+          setIsDirty(JSON.stringify(values) !== JSON.stringify(openingValues));
         }}
         onSubmit={(data) => {
           void handleSubmit(data as LitterBoxFormValues);
@@ -413,7 +418,9 @@ function LitterFormModal({
 }: LitterFormModalProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onCancel);
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty: isOpen && isDirty, isBusy: isSubmitting, onClose: onCancel });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const isEditing = Boolean(initialLitter?.id);
   const formId = initialLitter?.id ?? 'new-nine-lives-litter';
   const [isCostOpen, setIsCostOpen] = useState(Boolean(initialLitter?.cost));
@@ -488,6 +495,13 @@ function LitterFormModal({
     customLitterTypeId: initialLitter?.customLitterTypeId ?? null,
     customLabel: '',
   };
+  const openingValues = {
+    brand: initialLitter?.brand ?? '',
+    litterType: initialLitterType,
+    weight: initialLitter?.weight?.toString() ?? '',
+    weightUnit: initialLitter?.weightUnit ?? 'lb',
+    cost: initialLitter?.cost?.toString() ?? '',
+  };
 
   const handleSubmit = async (data: LitterFormValues) => {
     const brand = data.brand.trim();
@@ -553,17 +567,12 @@ function LitterFormModal({
         key={formId}
         id={formId}
         form={fields}
-        initialData={{
-          brand: initialLitter?.brand ?? '',
-          litterType: initialLitterType,
-          weight: initialLitter?.weight?.toString() ?? '',
-          weightUnit: initialLitter?.weightUnit ?? 'lb',
-          cost: initialLitter?.cost?.toString() ?? '',
-        }}
+        initialData={openingValues}
         columns={1}
         spacing='normal'
         onDataChange={(data) => {
           const values = data as LitterFormValues;
+          setIsDirty(JSON.stringify(values) !== JSON.stringify(openingValues));
           setIsValid(
             Boolean(
               values.brand?.trim() &&
@@ -608,6 +617,13 @@ function LittersManager({ householdId }: LittersManagerProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingLitter, setEditingLitter] = useState<Litter | null>(null);
+  const [formOpenCount, setFormOpenCount] = useState(0);
+
+  const openForm = (litter: Litter | null) => {
+    setEditingLitter(litter);
+    setFormOpenCount((count) => count + 1);
+    setIsFormOpen(true);
+  };
 
   const closeForm = () => {
     setIsFormOpen(false);
@@ -661,10 +677,7 @@ function LittersManager({ householdId }: LittersManagerProps) {
           variant='link'
           size='sm'
           className={mutedLinkClassName}
-          onClick={() => {
-            setEditingLitter(null);
-            setIsFormOpen(true);
-          }}
+          onClick={() => openForm(null)}
         >
           + Add litter
         </Button>
@@ -691,10 +704,7 @@ function LittersManager({ householdId }: LittersManagerProps) {
                 type='button'
                 variant='link'
                 size='sm'
-                onClick={() => {
-                  setEditingLitter(litter);
-                  setIsFormOpen(true);
-                }}
+                onClick={() => openForm(litter)}
               >
                 Edit
               </Button>
@@ -704,7 +714,7 @@ function LittersManager({ householdId }: LittersManagerProps) {
       )}
 
       <LitterFormModal
-        key={editingLitter?.id ?? 'new'}
+        key={`${editingLitter?.id ?? 'new'}-${formOpenCount}`}
         isOpen={isFormOpen}
         householdId={householdId}
         uid={user?.uid ?? ''}
@@ -762,7 +772,9 @@ function LitterEntryFormModal({
   onCancel,
 }: LitterEntryFormModalProps) {
   const { confirm } = useActionModal();
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onCancel);
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty: isOpen && isDirty, isBusy: isSubmitting, onClose: onCancel });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const isEditing = Boolean(initialEntry?.id);
   const formId = initialEntry?.id ?? 'new-nine-lives-litter-entry';
   const [isNotesOpen, setIsNotesOpen] = useState(Boolean(initialEntry?.notes));
@@ -772,6 +784,20 @@ function LitterEntryFormModal({
   const [isValid, setIsValid] = useState(
     Boolean(initialEntry?.litterId && initialEntry.weightBefore > 0 && initialEntry.loggedAt),
   );
+  const openingValues = {
+    litterId: initialEntry?.litterId ?? litters[0]?.id ?? '',
+    weightBefore: initialEntry?.weightBefore?.toString() ?? '',
+    weightUnit: initialEntry?.weightUnit ?? 'lb',
+    loggedAt: toDateInputValue(initialEntry?.loggedAt),
+    refillType: (initialEntry?.refillWeight == null
+      ? 'none'
+      : initialEntry.isFullChange
+        ? 'full_change'
+        : 'topped_off') as RefillType,
+    refillWeight: initialEntry?.refillWeight?.toString() ?? '',
+    notes: initialEntry?.notes ?? '',
+  };
+
 
   const litterOptions = useMemo(
     () =>
@@ -907,19 +933,12 @@ function LitterEntryFormModal({
         key={formId}
         id={formId}
         form={fields}
-        initialData={{
-          litterId: initialEntry?.litterId ?? litters[0]?.id ?? '',
-          weightBefore: initialEntry?.weightBefore?.toString() ?? '',
-          weightUnit: initialEntry?.weightUnit ?? 'lb',
-          loggedAt: toDateInputValue(initialEntry?.loggedAt),
-          refillType,
-          refillWeight: initialEntry?.refillWeight?.toString() ?? '',
-          notes: initialEntry?.notes ?? '',
-        }}
+        initialData={{ ...openingValues, refillType }}
         columns={1}
         spacing='normal'
         onDataChange={(data) => {
           const values = data as LitterEntryFormValues;
+          setIsDirty(JSON.stringify(values) !== JSON.stringify(openingValues));
           const now = Date.now();
           const loggedAt = values.loggedAt ? fromDateInputValue(values.loggedAt) : undefined;
 
@@ -992,6 +1011,7 @@ function SelectedLitterBoxPanel({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<LitterEntry | null>(null);
+  const [formOpenCount, setFormOpenCount] = useState(0);
   const [handledAutoOpenAt, setHandledAutoOpenAt] = useState(autoOpenEntry?.requestedAt);
 
   useEffect(() => {
@@ -1071,6 +1091,12 @@ function SelectedLitterBoxPanel({
         })),
     [entriesWithUsage, chartUnit],
   );
+
+  const openForm = (entry: LitterEntry | null) => {
+    setEditingEntry(entry);
+    setFormOpenCount((count) => count + 1);
+    setIsFormOpen(true);
+  };
 
   const closeForm = () => {
     setIsFormOpen(false);
@@ -1164,10 +1190,7 @@ function SelectedLitterBoxPanel({
           <Button
             type='button'
             size='sm'
-            onClick={() => {
-              setEditingEntry(null);
-              setIsFormOpen(true);
-            }}
+            onClick={() => openForm(null)}
           >
             Log weigh-in
           </Button>
@@ -1253,10 +1276,7 @@ function SelectedLitterBoxPanel({
                         type='button'
                         variant='link'
                         size='sm'
-                        onClick={() => {
-                          setEditingEntry(entry);
-                          setIsFormOpen(true);
-                        }}
+                        onClick={() => openForm(entry)}
                       >
                         Edit
                       </Button>
@@ -1307,10 +1327,7 @@ function SelectedLitterBoxPanel({
                   type='button'
                   variant='link'
                   size='sm'
-                  onClick={() => {
-                    setEditingEntry(entry);
-                    setIsFormOpen(true);
-                  }}
+                  onClick={() => openForm(entry)}
                 >
                   Edit
                 </Button>
@@ -1321,7 +1338,7 @@ function SelectedLitterBoxPanel({
       )}
 
       <LitterEntryFormModal
-        key={editingEntry?.id ?? 'new'}
+        key={`${editingEntry?.id ?? 'new'}-${formOpenCount}-${handledAutoOpenAt ?? 0}`}
         isOpen={isFormOpen}
         litterBoxId={box.id}
         initialEntry={editingEntry}
@@ -1349,6 +1366,7 @@ function LitterLogSection({ householdId }: LitterLogSectionProps) {
   const [isBoxSubmitting, setIsBoxSubmitting] = useState(false);
   const [isBoxFormOpen, setIsBoxFormOpen] = useState(false);
   const [editingBox, setEditingBox] = useState<LitterBox | null>(null);
+  const [boxFormOpenCount, setBoxFormOpenCount] = useState(0);
   const [selectedBoxId, setSelectedBoxId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('boxes');
   const [modalOpenBoxId, setModalOpenBoxId] = useState<string | null>(null);
@@ -1386,6 +1404,12 @@ function LitterLogSection({ householdId }: LitterLogSectionProps) {
       ),
     [litterBoxes],
   );
+
+  const openBoxForm = (box: LitterBox | null) => {
+    setEditingBox(box);
+    setBoxFormOpenCount((count) => count + 1);
+    setIsBoxFormOpen(true);
+  };
 
   const closeBoxForm = () => {
     setIsBoxFormOpen(false);
@@ -1452,10 +1476,7 @@ function LitterLogSection({ householdId }: LitterLogSectionProps) {
                     variant='link'
                     size='sm'
                     className={mutedLinkClassName}
-                    onClick={() => {
-                      setEditingBox(null);
-                      setIsBoxFormOpen(true);
-                    }}
+                    onClick={() => openBoxForm(null)}
                   >
                     + Add litter box
                   </Button>
@@ -1487,7 +1508,7 @@ function LitterLogSection({ householdId }: LitterLogSectionProps) {
                 )}
 
                 <LitterBoxFormModal
-                  key={editingBox?.id ?? 'new'}
+                  key={`${editingBox?.id ?? 'new'}-${boxFormOpenCount}`}
                   isOpen={isBoxFormOpen}
                   initialBox={editingBox}
                   existingLocations={existingLocations}
@@ -1509,10 +1530,7 @@ function LitterLogSection({ householdId }: LitterLogSectionProps) {
               key={selectedBox.id}
               householdId={householdId}
               box={selectedBox}
-              onEditDetails={() => {
-                setEditingBox(selectedBox);
-                setIsBoxFormOpen(true);
-              }}
+              onEditDetails={() => openBoxForm(selectedBox)}
               autoOpenEntry={autoOpenEntry}
               onModalOpenChange={(isOpen) => setModalOpenBoxId(isOpen ? selectedBox.id : null)}
             />

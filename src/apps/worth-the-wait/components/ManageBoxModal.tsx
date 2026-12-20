@@ -7,6 +7,7 @@ import {
 import { useState } from 'react';
 
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { BOX_DESCRIPTION_MAX_LENGTH } from '../utils/boxHelpers';
 
 export type BoxDraft = {
@@ -34,12 +35,24 @@ function ManageBoxModal({
   onClose,
   onCreate,
 }: ManageBoxModalProps) {
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
-  const [name, setName] = useState(initialValues?.name ?? '');
-  const [emoji, setEmoji] = useState(initialValues?.emoji ?? '');
-  const [description, setDescription] = useState(
-    initialValues?.description ?? '',
-  );
+  const [opened] = useState(() => ({
+    name: initialValues?.name ?? '',
+    emoji: initialValues?.emoji ?? '',
+    description: initialValues?.description ?? '',
+  }));
+  const [name, setName] = useState(opened.name);
+  const [emoji, setEmoji] = useState(opened.emoji);
+  const [description, setDescription] = useState(opened.description);
+  const requestClose = useDiscardGuard({
+    isDirty:
+      isOpen &&
+      (name.trim() !== opened.name.trim() ||
+        emoji.trim() !== opened.emoji.trim() ||
+        description.trim() !== opened.description.trim()),
+    onClose,
+    isBusy: isSubmitting,
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
 
   const handleSubmit = async () => {
     const sanitizedDraft: BoxDraft = {
@@ -48,7 +61,10 @@ function ManageBoxModal({
       description: description.trim(),
     };
 
-    if (!sanitizedDraft.name || sanitizedDraft.description.length > BOX_DESCRIPTION_MAX_LENGTH) {
+    if (
+      !sanitizedDraft.name ||
+      sanitizedDraft.description.length > BOX_DESCRIPTION_MAX_LENGTH
+    ) {
       return;
     }
 
@@ -62,12 +78,7 @@ function ManageBoxModal({
   const descriptionRemaining = BOX_DESCRIPTION_MAX_LENGTH - description.length;
 
   return (
-    <Modal
-      id={dialogId}
-      isOpen={isOpen}
-      onClose={onDialogClose}
-      title={title}
-    >
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title={title}>
       <div className='space-y-4'>
         <div className='grid grid-cols-[50px_1fr] items-center gap-3'>
           <Input
@@ -95,7 +106,9 @@ function ManageBoxModal({
           <Textarea
             value={description}
             onChange={(event) =>
-              setDescription(event.target.value.slice(0, BOX_DESCRIPTION_MAX_LENGTH))
+              setDescription(
+                event.target.value.slice(0, BOX_DESCRIPTION_MAX_LENGTH),
+              )
             }
             placeholder='Short description'
             aria-label='Box description'
@@ -111,7 +124,11 @@ function ManageBoxModal({
         <Button
           type='button'
           onClick={() => void handleSubmit()}
-          disabled={isSubmitting || !name.trim() || description.length > BOX_DESCRIPTION_MAX_LENGTH}
+          disabled={
+            isSubmitting ||
+            !name.trim() ||
+            description.length > BOX_DESCRIPTION_MAX_LENGTH
+          }
           className='w-full'
         >
           {isSubmitting ? 'Saving...' : submitLabel}

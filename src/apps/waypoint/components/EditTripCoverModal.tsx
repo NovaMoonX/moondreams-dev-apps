@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import PhotoPicker from '@/components/forms/PhotoPicker';
 import { useImageUpload } from '@/hooks/useImageUpload';
 import { getErrorMessage, getStorageErrorMessage } from '@/utils/errorUtils';
@@ -25,10 +26,18 @@ function EditTripCoverModal({
   onSubmit,
   onClose,
 }: EditTripCoverModalProps) {
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
-  const coverUpload = useImageUpload(trip?.coverImageUrl ?? null, 'cover');
+  const [openedCoverUrl] = useState(() => trip?.coverImageUrl ?? null);
+  const coverUpload = useImageUpload(openedCoverUrl, 'cover');
   const [error, setError] = useState<string | null>(null);
   const [isWaiting, setIsWaiting] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty:
+      coverUpload.file !== null || coverUpload.previewUrl !== openedCoverUrl,
+    onClose,
+    isBusy: isSubmitting || isWaiting,
+    title: 'Discard your changes?',
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const isSavingRef = useRef(false);
 
   if (!trip) {
@@ -48,7 +57,8 @@ function EditTripCoverModal({
         endDate: trip.endDate,
         coverImageUrl: trip.coverImageUrl,
         coverImageFile,
-        coverImageRemoved: coverUpload.previewUrl === null && Boolean(trip.coverImageUrl),
+        coverImageRemoved:
+          coverUpload.previewUrl === null && Boolean(trip.coverImageUrl),
         defaultCurrency: trip.defaultCurrency,
         timezone: trip.timezone,
         keepOriginalDates: false,
@@ -67,7 +77,12 @@ function EditTripCoverModal({
   };
 
   return (
-    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Cover photo'>
+    <Modal
+      id={dialogId}
+      isOpen={isOpen}
+      onClose={onDialogClose}
+      title='Cover photo'
+    >
       <div className='space-y-2'>
         {coverUpload.previewUrl && (
           <FallbackImage
@@ -88,7 +103,7 @@ function EditTripCoverModal({
       </div>
       {error && <p className='text-destructive mt-3 text-sm'>{error}</p>}
       <div className='mt-4 flex justify-end gap-2'>
-        <Button type='button' variant='secondary' onClick={onClose}>
+        <Button type='button' variant='secondary' onClick={requestClose}>
           Cancel
         </Button>
         <Button

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -60,8 +61,7 @@ interface BodyProps {
   who: OpenWho;
   target: ConnectionTarget;
   onClose: () => void;
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const KIND_OPTIONS = CONNECTION_KINDS.map((kind) => ({
@@ -88,12 +88,7 @@ const toRowTitle = (
   return people.find((entry) => entry.id === otherId)?.name ?? null;
 };
 
-function AddBody({
-  who,
-  onClose,
-  requestClose,
-  onDirtyChange,
-}: Omit<BodyProps, 'target'>) {
+function AddBody({ who, onClose, closeRef }: Omit<BodyProps, 'target'>) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const people = useAppSelector((state) => state.helm.who.items);
@@ -106,6 +101,12 @@ function AddBody({
   const [note, setNote] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const other = people.find((entry) => entry.id === otherId) ?? null;
+  const requestClose = useDiscardGuard({
+    isDirty: otherId !== null,
+    onClose,
+    closeRef,
+    title: 'Discard your changes?',
+  });
   const others = people
     .filter(
       (entry) =>
@@ -169,7 +170,6 @@ function AddBody({
         },
       );
       if (result === 'saved') {
-        onDirtyChange(false);
         onClose();
         addToast({
           title: HELM_COPY.connectionAddedToast(preview),
@@ -191,14 +191,7 @@ function AddBody({
         <p className='text-muted-foreground text-[15px] text-pretty'>
           {HELM_COPY.connectionPickLead(who.name)}
         </p>
-        <ConnectionPersonPicker
-          people={others}
-          you={you}
-          onPick={(id) => {
-            setOtherId(id);
-            onDirtyChange(true);
-          }}
-        />
+        <ConnectionPersonPicker people={others} you={you} onPick={setOtherId} />
       </div>
     );
 
@@ -288,8 +281,8 @@ function RowBody({
   who,
   target,
   onClose,
-  onDirtyChange,
-}: Omit<BodyProps, 'requestClose' | 'target'> & {
+  closeRef,
+}: Omit<BodyProps, 'target'> & {
   target: { kind: 'row'; id: string };
 }) {
   const { user } = useAuth();
@@ -312,25 +305,28 @@ function RowBody({
   const [note, setNote] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [isChanged, setIsChanged] = useState(false);
-  const markChanged = () => {
-    setIsChanged(true);
-    onDirtyChange(true);
-  };
+  const markChanged = () => setIsChanged(true);
   const stopEditing = () => {
     setWord(toKinWord(side?.relation ?? null));
     setStatus(side?.status ?? null);
     setSince(toDateInputValue(side?.since ?? undefined));
     setNote(null);
     setIsChanged(false);
-    onDirtyChange(false);
     setIsEditing(false);
   };
   const leaveEditing = useDiscardGuard({
     isDirty: isChanged,
     isBusy,
     onClose: stopEditing,
+    title: 'Discard your changes?',
   });
   useBackStep(isEditing, leaveEditing);
+  useDiscardGuard({
+    isDirty: isChanged,
+    onClose,
+    closeRef,
+    title: 'Discard your changes?',
+  });
 
   if (!connection || !side || !other)
     return (
@@ -370,7 +366,6 @@ function RowBody({
         },
       );
       if (result === 'saved') {
-        onDirtyChange(false);
         onClose();
         if (before && connection.kind === 'couple' && status !== side.status)
           addToast({
@@ -543,29 +538,18 @@ function ConnectionSheet({
   who,
   target,
 }: ConnectionSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
+  const closeRef = useRef<(() => void) | null>(null);
   const connections = useAppSelector(selectShownConnections);
   const people = useAppSelector((state) => state.helm.who.items);
   const rowTitle =
     target?.kind === 'row'
       ? toRowTitle(connections, people, who.id, target.id)
       : null;
-  const requestClose = useDiscardGuard({
-    isDirty,
-    onClose: () => {
-      setIsDirty(false);
-      onClose();
-    },
-  });
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
 
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={requestClose}
+      onClose={() => (closeRef.current ?? onClose)()}
       title={
         target?.kind === 'row'
           ? (rowTitle ?? HELM_COPY.connectionTitle)
@@ -573,19 +557,14 @@ function ConnectionSheet({
       }
     >
       {isOpen && target?.kind === 'add' && (
-        <AddBody
-          who={who}
-          onClose={close}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
-        />
+        <AddBody who={who} onClose={onClose} closeRef={closeRef} />
       )}
       {isOpen && target?.kind === 'row' && (
         <RowBody
           who={who}
           target={target}
-          onClose={close}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

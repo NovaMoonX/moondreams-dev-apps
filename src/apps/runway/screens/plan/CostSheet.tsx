@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import {
   CircleCheck,
@@ -128,6 +128,9 @@ interface PriceViewProps {
   /** Settles the cost at what is paid, the way That's everything does. */
   onSettle: () => Promise<unknown>;
   onBack: () => void;
+  onClose: () => void;
+  /** Filled with the edit's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** Say what the cost really is: an exact amount or a range, from today. The way is asked first, with nothing chosen for the person. */
@@ -139,6 +142,8 @@ function PriceView({
   paidCents,
   onSettle,
   onBack,
+  onClose,
+  closeRef,
 }: PriceViewProps) {
   const { confirm } = useActionModal();
   const mask = useMaskedText();
@@ -198,6 +203,9 @@ function PriceView({
       onBeforeSave={askIfBelowPaid}
       onBack={onBack}
       onDone={onBack}
+      onClose={onClose}
+      closeRef={closeRef}
+      isFieldsDirty={way !== null}
     >
       <ChoiceCards options={PRICE_WAYS} value={way} onChange={pickWay} />
       {way !== null && (
@@ -248,6 +256,9 @@ interface CostSheetProps {
   /** Calls the whole event off, offered where Remove would leave an event with no cost. */
   onCallOff: () => void;
   onBringBack: () => void;
+  onClose: () => void;
+  /** Filled with the edit's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** One cost of an event, swapped into the event's sheet: set its price, change it, or remove it. */
@@ -262,6 +273,8 @@ function CostSheet({
   onChange,
   onCallOff,
   onBringBack,
+  onClose,
+  closeRef,
 }: CostSheetProps) {
   const { dial } = usePriorityDial();
   const { user } = useAuth();
@@ -392,8 +405,8 @@ function CostSheet({
     : cost.hasNoDate
       ? HORIZON_WORDS.costNoDate
       : HORIZON_WORDS.costDue(
-        formatDateOrdinalUTC(cost.schedule.anchor ?? today),
-      );
+          formatDateOrdinalUTC(cost.schedule.anchor ?? today),
+        );
 
   if (view === 'price') {
     return (
@@ -405,6 +418,8 @@ function CostSheet({
         paidCents={canClose ? partsCents : 0}
         onSettle={() => costPaid.closeParts(partsCents)}
         onBack={() => setView('menu')}
+        onClose={onClose}
+        closeRef={closeRef}
       />
     );
   }

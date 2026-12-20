@@ -17,6 +17,7 @@ The phone's back gesture left the page, or skipped a step, in most apps: a Runwa
 - `check:back-history` drives `useBackHistory`, the site's confirm provider, the discard guard and `FormScreen` in Chromium, at normal speed and with the CPU slowed six times.
 - Lint refuses Dreamer UI's own `ActionModalProvider`, `Popover` and `DropdownMenu`; the site's provider gives each confirm a back layer, and the site's `Popover` and `DropdownMenu` give each open menu one. A menu pick runs inside the tap (Safari only opens a file picker or writes the clipboard from a real tap, so a pick deferred past a Back step would fail there), and an address it pushes is cleared of the menu's mark, since a push that copies the closing layer's state is the same trap as rule 2.
 - The question forms (`QuestionFlow`) step back one question per press while they are being filled in, and a question reopened mid-flow is one more step back to where the person was.
+- Three choices the owner made after the first fix (Dec 18): a door from a sheet returns to that sheet on Back ("take them back to literally where they just came from"), so `useBackHistory` gained `markReturn`/`readReturn` and `stepBackFromLayer`; a way out that could lose work or be risky always asks first ("we always stop them to confirm"), so every form with typed or picked work in every app goes through `useDiscardGuard`; and Pinch's cook screen stays its own mode, so Back from it does not reopen the recipe drawer.
 
 ## Why
 
