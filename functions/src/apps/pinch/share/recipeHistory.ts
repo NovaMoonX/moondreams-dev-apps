@@ -41,7 +41,7 @@ const STEP_LINE =
   /^(Step \d+ now reads|Added step \d|Removed step \d|(Removed|Renamed) the section “|Took step \d+ out of its section$|Took \d+ steps out of their sections$|Moved step \d+ to “|Moved \d+ steps to “)/;
 
 const OTHER_LINE =
-  /^(Renamed to |Serves |Categories: |Source |Went back |Added to |Taken out of |(Prep|Cook|Total)\b|Steps |Photo |(Added|Removed|Changed) (a link|the how-to link)$|(fridge time|freezer time|reheating|tip) )/;
+  /^(Renamed to “|Serves \S+ → |Categories: |Source (removed$|“.*” removed$|set to “|changed to )|Went back to before the |(Added to|Taken out of) (the “.*” collection|a collection|\d+ )|(Prep|Cook) time |Steps (reordered|sorted into sections|taken out of their sections|split into sections)$|Photo (added|changed|removed)$|(Added|Removed|Changed) (a link|the how-to link)$|Links reordered$|Keeping it: |and \d+ more$|The recipe changed$)/;
 
 const kindOfChange = (line: string): ChangeContent => {
   if (/^(Calories|Protein|Carbs|Fat) /.test(line)) return 'nutrition';
@@ -75,14 +75,11 @@ const toSummaryLines = (lines: string[], granted: ReadonlySet<string>) => {
         : kind === 'ingredients'
           ? granted.has('recipeIngredients')
           : granted.has('fullRecipes')));
-  const kept = lines.filter((line) => isShown(kindOfChange(line)));
-  const hidden = (
-    ['steps', 'description', 'ingredients', 'quoted', 'nutrition'] as const
-  ).filter(
-    (kind) =>
-      !isShown(kind) && lines.some((line) => kindOfChange(line) === kind),
-  );
-  return [...kept, ...hidden.map((kind) => GENERIC_LINE[kind])];
+  const shown = lines.map((line) => {
+    const kind = kindOfChange(line);
+    return kind === 'other' || isShown(kind) ? line : GENERIC_LINE[kind];
+  });
+  return Array.from(new Set(shown));
 };
 
 const toWho = (note: RecipeNote) => getMadeByName(note.by) ?? 'you';

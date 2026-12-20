@@ -2132,6 +2132,7 @@ const line = (name: string, extra: Fields = {}) => ({
     'https://db.internal/a.jpg',
     'https://example.com:8443/a.jpg',
     'https://localhost./a.jpg',
+    'https://localhost../a.jpg',
     'https://metadata.google.internal./a.jpg',
   ].entries()) {
     const unsafe = dataOf(
@@ -2189,6 +2190,8 @@ const line = (name: string, extra: Fields = {}) => ({
         'Calories 300 → 412',
         'Removed the group “Sections”',
         'Photo changed',
+        'Keeping it: fridge time set to 4 days',
+        'Source cream 1 → 2 cup',
       ],
     },
     [`${K}/notes/t1`]: {
@@ -2222,7 +2225,15 @@ const line = (name: string, extra: Fields = {}) => ({
     off.includes('Changed the steps') &&
       off.includes('Changed the ingredients'),
   );
-  assert.ok(off.includes('Serves 4 → 6') && off.includes('Photo changed'));
+  assert.ok(
+    off.includes('Serves 4 → 6') &&
+      off.includes('Photo changed') &&
+      off.includes('Keeping it: fridge time'),
+  );
+  assert.ok(
+    !off.includes('Source cream'),
+    'an ingredient named like another line stays an ingredient line',
+  );
   assert.ok(
     !all.includes('412') && all.includes('Changed the nutrition'),
     'nutrition values never show',
