@@ -42,6 +42,8 @@ function ClinicsSection({ householdId }: ClinicsSectionProps) {
     null,
   );
   const [editingDoctorId, setEditingDoctorId] = useState<string | null>(null);
+  const [clinicFormCount, setClinicFormCount] = useState(0);
+  const [doctorFormCount, setDoctorFormCount] = useState(0);
 
   const editingClinic =
     clinics.find((clinic) => clinic.id === editingClinicId) ?? null;
@@ -194,7 +196,10 @@ function ClinicsSection({ householdId }: ClinicsSectionProps) {
               type='button'
               variant='primary'
               size='sm'
-              onClick={() => setShowClinicForm(true)}
+              onClick={() => {
+                setClinicFormCount((count) => count + 1);
+                setShowClinicForm(true);
+              }}
             >
               <span className='hidden sm:inline'>Add clinic</span>
               <span className='sm:hidden'>Add</span>
@@ -219,12 +224,21 @@ function ClinicsSection({ householdId }: ClinicsSectionProps) {
                     key={clinic.id}
                     clinic={clinic}
                     doctors={clinicDoctors}
-                    onEditClinic={(clinicId) => setEditingClinicId(clinicId)}
-                    onAddDoctor={(clinicId) => setDoctorModalClinicId(clinicId)}
+                    onEditClinic={(clinicId) => {
+                      setClinicFormCount((count) => count + 1);
+                      setEditingClinicId(clinicId);
+                    }}
+                    onAddDoctor={(clinicId) => {
+                      setDoctorFormCount((count) => count + 1);
+                      setDoctorModalClinicId(clinicId);
+                    }}
                     onDeleteClinic={async (clinicId) => {
                       await handleDeleteClinic(clinicId);
                     }}
-                    onEditDoctor={(doctorId) => setEditingDoctorId(doctorId)}
+                    onEditDoctor={(doctorId) => {
+                      setDoctorFormCount((count) => count + 1);
+                      setEditingDoctorId(doctorId);
+                    }}
                   />
                 );
               })}
@@ -240,6 +254,7 @@ function ClinicsSection({ householdId }: ClinicsSectionProps) {
       </DetailsDisclosure>
 
       <VetClinicFormModal
+        key={clinicFormCount}
         isOpen={showClinicForm || Boolean(editingClinic)}
         initialClinic={editingClinic ?? undefined}
         isSubmitting={isSubmitting}
@@ -254,6 +269,7 @@ function ClinicsSection({ householdId }: ClinicsSectionProps) {
       />
 
       <DoctorFormModal
+        key={doctorFormCount}
         isOpen={Boolean(doctorModalClinic) || Boolean(editingDoctor)}
         clinicName={doctorFormClinic?.name ?? ''}
         initialDoctor={editingDoctor ?? undefined}

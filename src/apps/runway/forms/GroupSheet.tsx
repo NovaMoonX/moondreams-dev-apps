@@ -28,6 +28,7 @@ import { PillGroup } from '@/components/PillGroup';
 import SensitiveValue from '@/components/SensitiveValue';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useStore } from 'react-redux';
 
@@ -231,6 +232,25 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
   const [isUndoingDue, setIsUndoingDue] = useState(false);
   const isApplyingPriority = useRef(false);
   const allVersions = useAppSelector((state) => state.runway.versions);
+  const shownGroup = group?.version.payload;
+  const isViewDirty =
+    (isPickingEmoji && emoji.trim() !== (shownGroup?.emoji ?? '')) ||
+    (isSettingDue && dueText !== '') ||
+    (isRenaming && name.trim() !== (shownGroup?.name ?? ''));
+  const requestClose = useDiscardGuard({
+    isDirty: isViewDirty,
+    isBusy: isSaving,
+    onClose,
+  });
+  const requestBack = useDiscardGuard({
+    isDirty: isViewDirty,
+    isBusy: isSaving,
+    onClose: () => {
+      setIsPickingEmoji(false);
+      setIsSettingDue(false);
+      setIsRenaming(false);
+    },
+  });
 
   if (!group || !figures) return null;
   const {
@@ -1023,14 +1043,14 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
   return (
     <FormSheet
       isOpen
-      onClose={onClose}
+      onClose={requestClose}
       title={payload.emoji ? `${payload.emoji} ${payload.name}` : payload.name}
       actions={<ValuesEyeButton />}
     >
       <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
         {isPickingEmoji ? (
           <>
-            <BackLink onBack={() => setIsPickingEmoji(false)} />
+            <BackLink onBack={requestBack} />
             <div className='space-y-1.5'>
               <p className='text-muted-foreground text-xs'>
                 {GROUP_WORDS.emojiLabel}
@@ -1075,7 +1095,7 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
           </>
         ) : isSettingDue ? (
           <>
-            <BackLink onBack={() => setIsSettingDue(false)} />
+            <BackLink onBack={requestBack} />
             <ActionTitle>{GROUP_WORDS.dueQuestion}</ActionTitle>
             <div>
               <DateInput
@@ -1123,7 +1143,7 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
           </>
         ) : isRenaming ? (
           <>
-            <BackLink onBack={() => setIsRenaming(false)} />
+            <BackLink onBack={requestBack} />
             <div className='space-y-1.5'>
               <p className='text-muted-foreground text-xs'>
                 {GROUP_WORDS.nameLabel}

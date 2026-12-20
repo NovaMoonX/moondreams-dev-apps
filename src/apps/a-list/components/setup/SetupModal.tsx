@@ -9,6 +9,7 @@ import {
 
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
+import { useLeaveFlowGuard } from '@/hooks/useLeaveFlowGuard';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch } from '@/store';
 import {
@@ -81,6 +82,7 @@ function SetupModal({ uid, onComplete, onClose }: SetupModalProps) {
     ...EMPTY_COST_STEP,
     showBillTotal: true,
   });
+  const [openedCostValues] = useState(costValues);
   const [goalValues, setGoalValues] = useState<GoalValues>({
     weeklyGoal: '',
     monthlyGoal: '',
@@ -91,7 +93,22 @@ function SetupModal({ uid, onComplete, onClose }: SetupModalProps) {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
+  const askToLeave = useLeaveFlowGuard({
+    hasActed:
+      step > 0 ||
+      JSON.stringify(costValues) !== JSON.stringify(openedCostValues) ||
+      goalValues.weeklyGoal.trim() !== '' ||
+      goalValues.monthlyGoal.trim() !== '' ||
+      theatreValues.theatres.length > 0,
+    onLeave: onClose,
+    message:
+      'Nothing is saved until you finish, so your answers so far are dropped.',
+    isLosingWork: true,
+  });
+  const requestLeave = () => {
+    if (!isSubmitting) askToLeave();
+  };
+  const { dialogId, onDialogClose } = useSheetHistory(true, requestLeave);
   useBackStep(step > 0, () => {
     if (!isSubmitting) setStep((current) => current - 1);
   });

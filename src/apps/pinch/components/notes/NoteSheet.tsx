@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+
 import FormSheet from '@/components/FormSheet';
 import { useAppSelector } from '@/store';
 import NoteForm from '@apps/pinch/components/notes/NoteForm';
@@ -27,10 +29,13 @@ function NoteSheet({
   onClose,
 }: NoteSheetProps) {
   const kind = useAppSelector(selectNotesById).get(noteId ?? '')?.kind;
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
+
   return (
     <FormSheet
       isOpen
-      onClose={onClose}
+      onClose={requestClose}
       title={kind === undefined ? 'Note' : NOTE_KIND_LABELS[kind]}
     >
       <NoteForm
@@ -45,6 +50,7 @@ function NoteSheet({
         isReadFirst
         onCancel={onClose}
         onDone={onClose}
+        closeRef={closeRef}
       />
     </FormSheet>
   );
