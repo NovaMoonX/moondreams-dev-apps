@@ -278,7 +278,15 @@ export async function seedRunway(context: SeedContext): Promise<SeedResult> {
     key: data.key.toString('hex'),
   };
   const sealed = await sealJson(
-    { currencyCode: DEFAULT_CURRENCY_CODE },
+    {
+      currencyCode: DEFAULT_CURRENCY_CODE,
+      refillMarks: {
+        'seed-envelope-car-repairs': {
+          on: startOfUtcDay(context.now) - 30 * DAY_MS,
+          heldCents: 50_000,
+        },
+      },
+    } satisfies Partial<PlanSealedFields>,
     encryption,
   );
 
@@ -323,6 +331,11 @@ export async function seedRunway(context: SeedContext): Promise<SeedResult> {
     encryption,
   );
   const keptDocuments = await writeSeedKeptEnvelope(
+    context,
+    owner.uid,
+    encryption,
+  );
+  const waitingDocuments = await writeSeedWaitingEnvelope(
     context,
     owner.uid,
     encryption,
@@ -396,6 +409,7 @@ export async function seedRunway(context: SeedContext): Promise<SeedResult> {
       horizonDocuments +
       lifecycleDocuments +
       keptDocuments +
+      waitingDocuments +
       startDocuments +
       historyDocuments +
       masterKeyIds.length,
@@ -1170,6 +1184,7 @@ async function writeSeedKeptEnvelope(
     groupId: null,
     maxCents: null,
     spillTo: [],
+    refillBelow: null,
     funding: {
       amount: { kind: 'exact', cents: 6_000 },
       cadence: { kind: 'everyIncomeDay' },
@@ -1232,6 +1247,100 @@ async function writeSeedKeptEnvelope(
   return 4;
 }
 
+/** Car repairs stops at $500 and starts filling again below 25% of it: filled to $500 30 days ago, then $200 went back to Free to Spend, so it waits at $300. */
+async function writeSeedWaitingEnvelope(
+  context: SeedContext,
+  uid: string,
+  encryption: Parameters<typeof sealJson>[1],
+) {
+  const plan = `apps/runway/plans/${uid}`;
+  const today = startOfUtcDay(context.now);
+  const id = 'seed-envelope-car-repairs';
+  const startsOn = today - 45 * DAY_MS;
+  const movedOn = today - 30 * DAY_MS;
+  const spentOn = today - 20 * DAY_MS;
+  const payload: EnvelopeSealed = {
+    name: 'Car repairs',
+    emoji: '🔧',
+    priority: 'should',
+    orderIndex: 12,
+    groupId: null,
+    maxCents: 50_000,
+    refillBelow: { kind: 'percent', percent: 25 },
+    spillTo: [],
+    funding: {
+      amount: { kind: 'exact', cents: 10_000 },
+      cadence: { kind: 'everyIncomeDay' },
+    },
+  };
+  const transfer: TransferSealed = {
+    fromId: null,
+    toId: id,
+    cents: 50_000,
+    note: null,
+    isOutside: false,
+    route: null,
+  };
+  const back: TransferSealed = {
+    ...transfer,
+    fromId: id,
+    toId: null,
+    cents: 20_000,
+  };
+  const [sealed, added, moved, movedBack] = await Promise.all([
+    sealJson(payload, encryption),
+    sealJson(
+      { summary: 'Added Car repairs.' } satisfies ChangeSealed,
+      encryption,
+    ),
+    sealJson(transfer, encryption),
+    sealJson(back, encryption),
+  ]);
+  const batch = context.firestore.batch();
+  batch.set(
+    context.firestore.doc(`${plan}/items/${id}`),
+    header(id, 'envelope', null, startsOn),
+  );
+  batch.set(
+    context.firestore.doc(`${plan}/versions/seed-version-${id}`),
+    version(
+      `seed-version-${id}`,
+      id,
+      'envelope',
+      startsOn,
+      startsOn,
+      `seed-change-${id}`,
+      sealed,
+    ),
+  );
+  batch.set(
+    context.firestore.doc(`${plan}/changes/seed-change-${id}`),
+    change(`seed-change-${id}`, startsOn, startsOn, [id], added),
+  );
+  const moveId = `transfer_seed-into-${id}`;
+  batch.set(context.firestore.doc(`${plan}/moves/${moveId}`), {
+    id: moveId,
+    kind: 'transfer',
+    date: movedOn,
+    refId: id,
+    reversesMoveId: null,
+    createdAt: movedOn + 10 * 3_600_000,
+    sealed: moved,
+  } satisfies MoveDoc);
+  const backId = `transfer_seed-out-of-${id}`;
+  batch.set(context.firestore.doc(`${plan}/moves/${backId}`), {
+    id: backId,
+    kind: 'transfer',
+    date: spentOn,
+    refId: id,
+    reversesMoveId: null,
+    createdAt: spentOn + 10 * 3_600_000,
+    sealed: movedBack,
+  } satisfies MoveDoc);
+  await batch.commit();
+  return 5;
+}
+
 /** Items that change for a stretch or stop (Home projects asks $1,500.00 every income day at rank 2.5 in Should, so the first coming pay runs out inside Should and Priorities draws its line there): Eating out at $40 for the next four income days then back to $80, Meal kit that ends in a month, an old phone plan that ended, a paused goal and an archived envelope. Each has its entries, the ended ones the `ended_` one. */
 async function writeSeedLifecycle(
   context: SeedContext,
@@ -1262,6 +1371,7 @@ async function writeSeedLifecycle(
     groupId: null,
     maxCents: null,
     spillTo: [],
+    refillBelow: null,
     funding: funding(cents),
   });
   const phonePlan: BillSealed = {
@@ -1327,6 +1437,7 @@ async function writeSeedLifecycle(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: funding(150_000),
       } satisfies EnvelopeSealed,
     },
@@ -2825,6 +2936,7 @@ async function writeSeedEnvelopes(
         groupId: 'seed-group-home',
         maxCents: 90_000,
         spillTo: [],
+        refillBelow: null,
         funding: { amount: exact(15_000), cadence: { kind: 'everyIncomeDay' } },
         extras: [{ tier: 'want', cents: 5_000, orderIndex: 9 }],
       },
@@ -2839,6 +2951,7 @@ async function writeSeedEnvelopes(
         groupId: 'seed-group-home',
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: { amount: exact(0), cadence: { kind: 'none' } },
       },
     },
@@ -2852,6 +2965,7 @@ async function writeSeedEnvelopes(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: {
           amount: exact(6_000),
           cadence: { kind: 'everyNth', n: 2, anchorDayKey: paydayKey(0) },
@@ -2868,6 +2982,7 @@ async function writeSeedEnvelopes(
         groupId: null,
         maxCents: null,
         spillTo: ['seed-envelope-everyday', 'seed-envelope-gifts'],
+        refillBelow: null,
         funding: { amount: exact(5_000), cadence: { kind: 'everyIncomeDay' } },
       },
     },
@@ -2881,6 +2996,7 @@ async function writeSeedEnvelopes(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: {
           amount: exact(4_000),
           cadence: { kind: 'everyNth', n: 3, anchorDayKey: paydayKey(0) },
@@ -2897,6 +3013,7 @@ async function writeSeedEnvelopes(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: {
           amount: exact(20_000),
           cadence: {
@@ -2916,6 +3033,7 @@ async function writeSeedEnvelopes(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: {
           amount: { kind: 'percent', bps: 1_000, of: 'dayMoney' },
           cadence: { kind: 'everyIncomeDay' },
@@ -2932,6 +3050,7 @@ async function writeSeedEnvelopes(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: {
           amount: { kind: 'rest' },
           cadence: { kind: 'everyNth', n: 2, anchorDayKey: paydayKey(0) },
@@ -2948,6 +3067,7 @@ async function writeSeedEnvelopes(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: {
           amount: exact(9_500),
           cadence: {
@@ -2970,6 +3090,7 @@ async function writeSeedEnvelopes(
               groupId: null,
               maxCents: null,
               spillTo: [],
+              refillBelow: null,
               funding: {
                 amount: exact(2_000),
                 cadence: {
