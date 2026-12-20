@@ -1,0 +1,37 @@
+// Waybi's Android tracking (#1592): the shared rules in ../core run inside a foreground service.
+buildscript {
+  def kotlinVersion = rootProject.ext.has('kotlinVersion') ? rootProject.ext.get('kotlinVersion') : '2.2.0'
+  repositories {
+    mavenCentral()
+  }
+  dependencies {
+    classpath "org.jetbrains.kotlin:kotlin-serialization:${kotlinVersion}"
+  }
+}
+
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+apply plugin: 'org.jetbrains.kotlin.plugin.serialization'
+
+group = 'dev.moondreams.waybi'
+version = '0.1.0'
+
+android {
+  namespace 'dev.moondreams.waybi.tracking.android'
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+  sourceSets {
+    // The shared core is compiled straight into this library: it is plain Kotlin with no platform API.
+    main.java.srcDirs += ['../core/src/commonMain/kotlin']
+  }
+}
+
+dependencies {
+  implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0'
+  implementation 'com.google.android.gms:play-services-location:21.3.0'
+  implementation 'androidx.core:core-ktx:1.13.1'
+}
