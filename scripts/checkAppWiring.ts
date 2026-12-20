@@ -120,12 +120,17 @@ const bannerProblems = WEB_APP_REGISTRY.flatMap((app) => {
 problems.push(...bannerProblems);
 
 // A branded app shows its see-through marks beside the menu button and sets its name in its own font
-// (docs/conventions/brand.md), so each file the brand names must be committed.
+// (docs/conventions/brand.md), so each file the brand names must be committed and its tagline kept short.
 const brandProblems = WEB_APP_REGISTRY.flatMap((app) =>
   app.brand
     ? [`public/logos/by-app/${app.id}/mark.svg`, `public/logos/by-app/${app.id}/mark-dark.svg`, `public/fonts/${app.brand.font.file}`]
         .filter((path) => !existsSync(path))
         .map((path) => `${app.id}: its brand needs ${path} (docs/conventions/brand.md)`)
+        .concat(
+          app.brand.tagline.length > 30
+            ? [`${app.id}: its tagline is ${app.brand.tagline.length} characters; brand.md allows 30`]
+            : [],
+        )
     : [],
 );
 problems.push(...brandProblems);

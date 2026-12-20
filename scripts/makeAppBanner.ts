@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { APP_REGISTRY } from '../src/lib/app/app.registry';
 
-/** Renders `public/banners/by-app/banner-<id>.png` (2560x1440, the link preview's picture): from the app's brand (its mark, paper, ink and font) once it has one, else from its logo, name and primary colour. */
+/** Renders `public/banners/by-app/banner-<id>.png` (2560x1440, the link preview's picture): from the app's brand (its mark, tagline, paper, ink and font) once it has one, else from its logo, name and primary colour. */
 
 const args = process.argv.slice(2);
 const appId = args[0];
@@ -48,8 +48,9 @@ html,body{margin:0;width:2560px;height:1440px}
 body{background:${brand.paper};display:flex;align-items:center;justify-content:center;gap:160px;font-family:'${brand.font.family}',serif;${variation}}
 img{width:820px;height:820px}
 h1{color:${brand.ink};font-size:${app.name.length > 12 ? 190 : 250}px;font-weight:${brand.font.weight};margin:0;line-height:1;max-width:1400px}
-p{color:${brand.muted};font-size:72px;font-weight:500;margin:40px 0 0 8px}
-</style></head><body><img src="${logo}" alt=""><div><h1>${escapeHtml(app.name)}</h1><p>Moondreams Dev</p></div></body></html>`;
+p{color:${brand.ink};font-size:92px;font-weight:500;margin:48px 0 0 8px;line-height:1.1;max-width:1300px}
+small{position:absolute;right:88px;bottom:72px;color:${brand.muted};font-size:44px;font-weight:500}
+</style></head><body><img src="${logo}" alt=""><div><h1>${escapeHtml(app.name)}</h1><p>${escapeHtml(brand.tagline)}</p></div><small>A Moondreams Dev app</small></body></html>`;
 };
 
 const plainHtml = () => {
