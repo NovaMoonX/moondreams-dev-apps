@@ -34,7 +34,7 @@ import ContainerFormSheet, {
 import IdeasView from '@apps/pinch/components/ideas/IdeasView';
 import AddToShoppingSheet from '@apps/pinch/components/shared/AddToShoppingSheet';
 import FillInSheet from '@apps/pinch/components/shared/FillInSheet';
-import { ListSortSection } from '@apps/pinch/components/shared/ListSortControl';
+import { ListSortSection } from '@apps/pinch/components/shared/ListSortSection';
 import { ListViewSwitches } from '@apps/pinch/components/shared/ListViewControls';
 import AddToCollectionSheet from '@apps/pinch/components/recipes/AddToCollectionSheet';
 import CollectionsSheet from '@apps/pinch/components/recipes/CollectionsSheet';

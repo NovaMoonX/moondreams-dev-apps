@@ -1,6 +1,6 @@
 import { FilterSection } from '@/components/FilterBar';
 import { PillGroup } from '@/components/PillGroup';
-import SortControl, { type SortOrder } from '@/components/SortControl';
+import { type SortOrder } from '@/components/SortControl';
 import {
   LIST_SORT_OPTIONS,
   LIST_SORT_ORDER_LABELS,
@@ -28,34 +28,13 @@ const getSortOptions = (defaultLabel: string | undefined) =>
 const pickSort = (sort: ListSort, key: ListSortKey): ListSort =>
   key === sort.key ? sort : { key, order: DEFAULT_LIST_SORT.order };
 
-interface ListSortControlProps {
-  /** Names the button and says what it sorts ("Sort recipes"). */
+interface ListSortSectionProps {
+  /** Names the pills and says what they sort ("Sort recipes"). */
   label: string;
   sort: ListSort;
   onChange: (sort: ListSort) => void;
   /** What the view's own order is called ("By section"), when it is more than "Default". */
   defaultLabel?: string;
-}
-
-/** The sort icon beside a Recipes view's search: Default, Date created, Last edited and Name, each in two directions. */
-function ListSortControl({
-  label,
-  sort,
-  onChange,
-  defaultLabel,
-}: ListSortControlProps) {
-  return (
-    <SortControl
-      label={label}
-      options={getSortOptions(defaultLabel)}
-      value={sort.key}
-      defaultValue={DEFAULT_LIST_SORT.key}
-      onChange={(key) => onChange(pickSort(sort, key))}
-      getOrderOptions={getOrderOptions}
-      order={sort.order}
-      onOrderChange={(order) => onChange({ ...sort, order })}
-    />
-  );
 }
 
 /** The same choices as pills, for the top of a list's options sheet. */
@@ -64,7 +43,7 @@ export function ListSortSection({
   sort,
   onChange,
   defaultLabel,
-}: ListSortControlProps) {
+}: ListSortSectionProps) {
   const orderOptions = getOrderOptions(sort.key);
 
   return (
@@ -87,5 +66,3 @@ export function ListSortSection({
     </FilterSection>
   );
 }
-
-export default ListSortControl;
