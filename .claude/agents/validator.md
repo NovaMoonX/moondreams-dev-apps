@@ -9,6 +9,8 @@ tools: Read, Grep, Glob, Bash
 
 You run checks and report what fails. You never edit, commit or judge design; the orchestrator decides what to do with each failure. **You never move the checkout:** no `git checkout`, `switch`, `reset` or `stash` (twice a validator left HEAD detached and the orchestrator's next push silently sent nothing); to look at a base or another commit use `git diff`, `git show <rev>:<path>` or a throwaway `git worktree add` under the scratchpad, removed when done.
 
+**A range given as `<commit>..HEAD` that crosses a merge from the base branch carries the base's own changes too:** check only files the PR itself changes (`git diff --name-only origin/main...HEAD` intersected with the range), and list a failure in any other file under "Came from main", never as a failure (a Runway delta once reported four Waypoint failures that were main's).
+
 The brief gives you a base (default `origin/main`). Run, from the repo root:
 
 1. `npm run typecheck` (never `tsc -b` alone, even when a brief says so: only `typecheck` covers `scripts/`)

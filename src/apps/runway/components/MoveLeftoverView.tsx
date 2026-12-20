@@ -26,6 +26,7 @@ import {
   ActionSection,
   ActionTitle,
 } from '@apps/runway/components/ActionSection';
+import AvailableChip from '@apps/runway/components/AvailableChip';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   LIFECYCLE_WORDS,
@@ -34,7 +35,9 @@ import {
   MOVE_TODO_WORDS,
   MOVE_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
+  SET_HELD_WORDS,
 } from '@apps/runway/constants';
+import { getKeptInAccountId } from '@apps/runway/engine/accounts';
 import { deriveBalances } from '@apps/runway/engine/balances';
 import {
   getHolderMoveCode,
@@ -49,6 +52,7 @@ import {
 } from '@apps/runway/store/actions/transferActions';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import {
   selectAccounts,
   selectEnvelopes,
@@ -142,6 +146,15 @@ function MoveLeftoverView({
       emoji: emojiOf(version.payload.emoji, version.payload.groupId),
     }));
   const places = [...envelopePlaces, ...goalPlaces];
+  const shares = useAppSelector((state) =>
+    selectAccountSharesWaiting(state, today),
+  );
+  const ownAccountId = getKeptInAccountId(envelopeId, accounts, mainAccountId);
+  const ownAccount =
+    accounts.find((account) => account.id === ownAccountId) ?? null;
+  const ownShare = shares.accounts.find(
+    (entry) => entry.accountId === ownAccountId,
+  );
   const hasSearch = places.length >= RUNWAY_SEARCH_THRESHOLD;
   const trimmedQuery = hasSearch ? query.trim().toLowerCase() : '';
   const toOptions = (list: Place[]): PillOption<string>[] =>
@@ -252,13 +265,15 @@ function MoveLeftoverView({
               ),
             },
         ...(pick !== FREE && isFreeChanging ? [freeRow] : []),
+        ...(pick === FREE && ownShare?.freeCents != null && ownAccount !== null
+          ? [
+              {
+                name: SET_HELD_WORDS.freeInAccount(ownAccount.name),
+                text: `${formatCents(ownShare.freeCents)} → ${formatCents(ownShare.freeCents + cents)}`,
+              },
+            ]
+          : []),
       ];
-  const allLabel = isHidden
-    ? MOVE_WORDS.moveAllHidden
-    : MOVE_WORDS.moveAll(formatCents(leftCents));
-  const isOverLeft = cents !== null && cents > leftCents;
-  const isAllOffered =
-    leftCents > 0 && (isOverLeft || (isHidden && amount === ''));
 
   const move = async () => {
     if (isSavingRef.current || !user || cents === null || toName === null) {
@@ -338,11 +353,9 @@ function MoveLeftoverView({
         onChange={setAmount}
         disabled={isSaving}
       />
-      {isAllOffered && (
-        <div>
-          <RevealChip onClick={() => setAmount(centsToInputValue(leftCents))}>
-            {allLabel}
-          </RevealChip>
+      {leftCents > 0 && !isSaving && (
+        <div className='flex justify-center'>
+          <AvailableChip cents={leftCents} onUse={setAmount} current={amount} />
         </div>
       )}
       <ActionSection caption={MOVE_WORDS.moveTo}>
@@ -398,7 +411,7 @@ function MoveLeftoverView({
             <li key={row.name} className='px-3 py-2 text-sm'>
               <p className='flex items-baseline justify-between gap-3'>
                 <span className='min-w-0 break-words'>{row.name}</span>
-                <span className='font-medium whitespace-nowrap tabular-nums'>
+                <span className='shrink-0 font-medium whitespace-nowrap tabular-nums'>
                   <MaskedText>{row.text}</MaskedText>
                 </span>
               </p>
