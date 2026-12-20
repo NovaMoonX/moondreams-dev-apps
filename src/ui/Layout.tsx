@@ -173,7 +173,7 @@ function Layout() {
           )}
           {...swipeToOpen}
         >
-          <div className='pointer-events-auto flex min-w-20 flex-1 basis-0 items-center justify-start'>
+          <div className='pointer-events-auto flex min-w-20 flex-1 basis-0 items-center justify-start gap-1.5'>
             <AppNavPanel
               isOpen={isNavOpen}
               onOpenChange={(isOpen) =>
