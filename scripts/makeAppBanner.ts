@@ -45,10 +45,10 @@ const brandedHtml = (brand: NonNullable<typeof app.brand>) => {
   return `<!doctype html><html><head><style>
 @font-face{font-family:'${brand.font.family}';src:url(${font}) format('woff2');font-weight:100 900}
 html,body{margin:0;width:2560px;height:1440px}
-body{background:${brand.paper};display:flex;align-items:center;justify-content:center;gap:160px;font-family:'${brand.font.family}',serif;${variation}}
-img{width:820px;height:820px}
+body{background:${brand.paper};display:flex;align-items:center;justify-content:center;gap:140px;font-family:'${brand.font.family}',serif;${variation}}
+img{width:720px;height:720px}
 h1{color:${brand.ink};font-size:${app.name.length > 12 ? 190 : 250}px;font-weight:${brand.font.weight};margin:0;line-height:1;max-width:1400px}
-p{color:${brand.ink};font-size:92px;font-weight:500;margin:48px 0 0 8px;line-height:1.1;max-width:1300px}
+p{color:${brand.ink};font-size:76px;font-weight:500;margin:44px 0 0 8px;line-height:1.1;max-width:1500px}
 small{position:absolute;right:88px;bottom:72px;color:${brand.muted};font-size:44px;font-weight:500}
 </style></head><body><img src="${logo}" alt=""><div><h1>${escapeHtml(app.name)}</h1><p>${escapeHtml(brand.tagline)}</p></div><small>A Moondreams Dev app</small></body></html>`;
 };

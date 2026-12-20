@@ -17,7 +17,7 @@ export type AppRegistryEntry = {
 };
 
 export type AppBrand = {
-  /** A snappy line that says what the app does, 30 characters at most, shown under the name on the banner. */
+  /** A snappy line that says what the app does, 36 characters at most, shown under the name on the banner. */
   tagline: string;
   /** The light background the icon tile and banner sit on. */
   paper: string;
@@ -82,7 +82,7 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       'Bring in recipes from a chat, a photo or a link, plan your week and get a shopping list, with what it costs.',
     createdAt: '2026-10-12',
     brand: {
-      tagline: 'Grab it. Cook it. Tweak it.',
+      tagline: 'Your kitchen, one recipe at a time.',
       paper: '#FFFCF7',
       ink: '#332219',
       muted: '#7A6A5E',

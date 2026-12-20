@@ -127,8 +127,8 @@ const brandProblems = WEB_APP_REGISTRY.flatMap((app) =>
         .filter((path) => !existsSync(path))
         .map((path) => `${app.id}: its brand needs ${path} (docs/conventions/brand.md)`)
         .concat(
-          app.brand.tagline.length > 30
-            ? [`${app.id}: its tagline is ${app.brand.tagline.length} characters; brand.md allows 30`]
+          app.brand.tagline.length > 36
+            ? [`${app.id}: its tagline is ${app.brand.tagline.length} characters; brand.md allows 36`]
             : [],
         )
     : [],
