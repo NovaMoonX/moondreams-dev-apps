@@ -13,6 +13,7 @@ import {
   getCategoryCounts,
   getCategoryFilterOptions,
   getCategoryLabels,
+  groupByCategory,
 } from '../../src/apps/pinch/utils/categories.ts';
 import {
   DEFAULT_LIST_SORT,
@@ -202,5 +203,36 @@ assert.deepEqual(
   ['Any', 'Sides · 1'],
   'no "No category" pill when every dish has one',
 );
+
+const toSections = (filter: string, isEverySection: boolean) =>
+  groupByCategory(filterByCategory(items, filter), filter, isEverySection).map(
+    (section) =>
+      `${section.category ?? 'NONE'}: ${section.items.map((item) => item.id).join(', ')}`,
+  );
+assert.deepEqual(
+  toSections(CATEGORY_FILTER_ANY, false),
+  ['BREAKFAST: smoothie, pancakes', 'MAIN: adobo', 'NONE: legacy, empty'],
+  'the cookbook order puts a dish under its earliest category, keeps the given order inside a section and ends with the dishes that have none',
+);
+assert.deepEqual(
+  toSections('DRINK', false),
+  ['DRINK: smoothie'],
+  'with one category picked, a dish shows under that one even when an earlier one holds it too',
+);
+assert.deepEqual(toSections('BAKING', false), ['BAKING: pancakes']);
+assert.deepEqual(
+  toSections(CATEGORY_FILTER_ANY, true),
+  [
+    'BREAKFAST: smoothie, pancakes',
+    'MAIN: adobo',
+    'BAKING: pancakes',
+    'DRINK: smoothie',
+    'NONE: legacy, empty',
+  ],
+  'every section it is in, when the person asks for that',
+);
+assert.deepEqual(toSections(CATEGORY_FILTER_NONE, false), [
+  'NONE: legacy, empty',
+]);
 
 console.log('pinch sort and category checks passed');
