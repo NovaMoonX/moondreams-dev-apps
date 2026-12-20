@@ -32,6 +32,11 @@ fi
 if ! echo "$plan" | grep -qiE '^[-*]? *\**platforms\**:' && (( $(echo "$plan" | wc -l) > 2 )); then
   problems+=("has no \"Platforms:\" line (web, mobile or both; for mobile, which of iOS and Android)")
 fi
+# A 🚩 question carries a worked example (a figure, a date or "for example") on its line or the three after it.
+bare=$(echo "$plan" | awk '/🚩.*\?/ {flag=NR; text=$0; next} flag && NR<=flag+3 {text=text" "$0} flag && NR==flag+3 {if (text !~ /[0-9]|[Ff]or example|e\.g\./) n++; flag=0} END {if (flag && text !~ /[0-9]|[Ff]or example|e\.g\./) n++; print n+0}')
+if (( bare > 0 )); then
+  problems+=("has ${bare} 🚩 question(s) with no worked example of what the person sees under each answer (a figure, a date, \"for example\")")
+fi
 # The closing "How we'll catch this next time" section is required and doesn't count toward the limit.
 words=$(echo "$plan" | sed -n "/^#\+ *How we'll catch this next time/q;p" | wc -w)
 if (( words > 350 )); then

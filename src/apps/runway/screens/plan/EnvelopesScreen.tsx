@@ -29,6 +29,7 @@ import {
   selectIsMovesLoaded,
   selectIsRecordsReady,
   selectStance,
+  selectRefillWaitingIds,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { describePairedBy } from '@apps/runway/utils/fundingText';
 import GroupTotalHelp from '@apps/runway/components/GroupTotalHelp';
@@ -54,6 +55,7 @@ const TIP_MIN_ROWS = 3;
 function EnvelopesScreen() {
   const today = todayAsUtcDate(useNow(60_000));
   const balances = useAppSelector(selectBalances);
+  const waitingIds = useAppSelector(selectRefillWaitingIds);
   const { isHidden } = useValuesHidden();
   const isLoaded = useAppSelector(
     (state) =>
@@ -95,6 +97,7 @@ function EnvelopesScreen() {
       isEnvelopeFull(
         version.payload.maxCents,
         balances.assignedByItem[item.id] ?? 0,
+        waitingIds.has(item.id),
       )
     ) {
       return 0;

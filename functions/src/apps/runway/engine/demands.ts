@@ -114,6 +114,8 @@ export interface DraftEnvelopeInput {
   maxCents?: Cents | null;
   /** What it holds before any planned day, which a max counts against. */
   heldCents?: Cents;
+  /** It reached its max and still holds at least its start-again level, so it asks for nothing (`getRefillWaitingIds`). */
+  isWaiting?: boolean;
   /** Lower-priority extras on the same days; each is its own demand at its own tier. */
   extras?: readonly PriorityExtra[] | null;
   /** The funding as each of its versions set it: a walk over earlier days reads each one's own, and the drafted day's own funding stands for itself. */
@@ -373,7 +375,9 @@ export function buildDemands(
         room:
           max === null
             ? Number.MAX_SAFE_INTEGER
-            : Math.max(0, max - (envelope.heldCents ?? 0)),
+            : envelope.isWaiting === true
+              ? 0
+              : Math.max(0, max - (envelope.heldCents ?? 0)),
         parts: [],
       },
     ).parts;

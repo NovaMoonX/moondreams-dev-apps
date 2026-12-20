@@ -88,6 +88,7 @@ import {
   selectHeldByItem,
   selectPurposeEmojis,
   selectResolvedPlan,
+  selectRefillWaitingIds,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type {
   BillFundedBy,
@@ -134,11 +135,12 @@ const canPayOnDay = (payload: MemberPayload) =>
 const isFeeBill = (payload: MemberPayload) =>
   'timing' in payload && isCardFeeBill(payload);
 
-/** Whether an item adds to a usual month at the dial, as the selection's total counts it: a bill paid once or with no fixed beat, an envelope with no fixed amount at the dial, and a goal not being saved for or already reached, and an envelope at its limit add nothing. */
+/** Whether an item adds to a usual month at the dial, as the selection's total counts it: a bill paid once or with no fixed beat, an envelope with no fixed amount at the dial, and a goal not being saved for or already reached, and an envelope at its limit or waiting to fall below its start-again level add nothing. */
 const isInMonthly = (
   payload: MemberPayload,
   dial: Priority,
   heldCents: number,
+  isWaiting: boolean,
 ) => {
   if ('timing' in payload)
     return (
@@ -153,7 +155,7 @@ const isInMonthly = (
     );
   return (
     fundingAtLevel(payload, dial)?.amount.kind === 'exact' &&
-    !isEnvelopeFull(payload.maxCents, heldCents)
+    !isEnvelopeFull(payload.maxCents, heldCents, isWaiting)
   );
 };
 
@@ -209,11 +211,17 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
         ? totals.envelopes.total
         : goalsMonthly;
   const assignedByItem = useAppSelector(selectBalances).assignedByItem;
+  const waitingIds = useAppSelector(selectRefillWaitingIds);
   const notBegun = useNotBegunIds(today);
   const notCounted = ticked.filter(
     ({ itemId, payload }) =>
       notBegun.has(itemId) ||
-      !isInMonthly(payload, dial, Math.max(0, assignedByItem[itemId] ?? 0)),
+      !isInMonthly(
+        payload,
+        dial,
+        Math.max(0, assignedByItem[itemId] ?? 0),
+        waitingIds.has(itemId),
+      ),
   ).length;
   const { isHidden } = useValuesHidden();
   const selectedNote = isHidden
