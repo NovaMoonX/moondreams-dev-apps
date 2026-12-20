@@ -5,7 +5,9 @@
 #   npm run release:setup                  picks up what is still missing
 #   npm run release:setup -- --from 12     redoes step 12 onwards (a checked step is redone even when it looks done)
 #   npm run release:setup -- --restart     forgets every console step you confirmed and starts over
-#   npm run release:check                  read-only: what is missing, and whether a release would get past its checks
+#   npm run release:check                  read-only: what is missing, whether a release would get past its checks, and whether releases are on
+# Its last step turns the app's releases on (the WAYBI_RELEASES repository variable), only once everything else is in place;
+# until then every mobile workflow skips the app with a notice.
 set -Eeuo pipefail
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$(dirname "$0")/../../.."
@@ -314,10 +316,29 @@ gate_writer_done() {
   fi
   console_done 6 "Cloud Datastore User on the deploy account"
 }
+# GitHub never shows a secret back, so the account in DEPLOY_SECRET is read from who made the site's live release (the
+# site workflow deploys with it) and confirmed by the owner, or pasted; the IAM change is shown and asked before it runs.
 gate_writer_run() {
-  if (( HAVE_GCLOUD )) && find_deploy_sa; then
-    run_quiet gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$DEPLOY_SA" --role=roles/datastore.user --condition=None --quiet || return 1
-    ok "Granted Cloud Datastore User to $DEPLOY_SA"; return 0
+  local email=""
+  if (( HAVE_GCLOUD )); then
+    if find_deploy_sa; then
+      echo "   The site's live release was deployed by $DEPLOY_SA, which should be the account in $DEPLOY_SECRET"
+      echo "   (its client_email; GitHub never shows a secret back, so this can't read it)."
+      ask_yes "   Is that the account in $DEPLOY_SECRET?" || DEPLOY_SA=""
+    fi
+    if [[ -z "$DEPLOY_SA" ]]; then
+      ask_until email "   Paste the client_email from $DEPLOY_SECRET's JSON (Enter for the console steps instead):" \
+        '[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com' "a service account email, like github-action-123@$PROJECT.iam.gserviceaccount.com"
+      DEPLOY_SA="$email"
+    fi
+    if [[ -n "$DEPLOY_SA" ]]; then
+      echo "   This adds one IAM role binding to the Google Cloud project $PROJECT:"
+      echo "     member: serviceAccount:$DEPLOY_SA"
+      echo "     role:   roles/datastore.user (Cloud Datastore User: read and write Firestore)"
+      ask_yes "   Grant it?" || { info "Not granted; nothing changed."; return 2; }
+      run_quiet gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$DEPLOY_SA" --role=roles/datastore.user --condition=None --quiet || return 1
+      ok "Granted Cloud Datastore User to $DEPLOY_SA"; return 0
+    fi
   fi
   console_step 6 gate_writer_clicks
 }
@@ -388,7 +409,7 @@ asc_key_done() {
   local name missing=()
   for name in ASC_API_KEY_ID ASC_API_ISSUER_ID ASC_API_KEY_P8; do secret_exists "$name" || missing+=("$name"); done
   (( ${#missing[@]} == 0 )) && { ok "ASC_API_KEY_ID, ASC_API_ISSUER_ID and ASC_API_KEY_P8 are set"; return 0; }
-  problem "Missing ${missing[*]} (without the key the release waits a blind 45 minutes and can't hand builds to testers)" "npm run release:setup"; return 1
+  problem "Missing ${missing[*]} (without the key the version gate can't check TestFlight, hand the release's build to testers or prompt iOS users)" "npm run release:setup"; return 1
 }
 asc_key_run() {
   local key_id="" issuer="" p8="" candidate=""
@@ -509,7 +530,12 @@ eas_play_done() {
   problem "EAS has no Google Play key for submissions (Android builds can't reach internal testing)" "npm run release:setup"; return 1
 }
 eas_play_run() {
-  local key="" email="$PLAY_SA_NAME@$PROJECT.iam.gserviceaccount.com" answer=""
+  local key="" email="$PLAY_SA_NAME@$PROJECT.iam.gserviceaccount.com" answer="" existing=""
+  # A key EAS already holds is kept: a redo (--from) makes no new key unless asked.
+  if [[ -n "$(cred playKey)" ]]; then
+    ok "EAS already submits to Google Play as $(cred playKey)"
+    ask_yes "   Replace that key with another one?" || return 0
+  fi
   printf '   Already have a JSON key for a service account with Play access? Its path (Enter to make one): '; read -r key || true
   key="${key/#\~/$HOME}"
   if [[ -z "$key" ]]; then
@@ -517,6 +543,11 @@ eas_play_run() {
       run_quiet gcloud services enable androidpublisher.googleapis.com --project="$PROJECT" || return 1
       gcloud iam service-accounts describe "$email" --project="$PROJECT" >/dev/null 2>&1 \
         || run_quiet gcloud iam service-accounts create "$PLAY_SA_NAME" --project="$PROJECT" --display-name="EAS Submit to Google Play" || return 1
+      existing="$(gcloud iam service-accounts keys list --iam-account="$email" --project="$PROJECT" --managed-by=user --format='value(name)' 2>/dev/null | wc -l | tr -d ' ')"
+      if (( existing > 0 )); then
+        echo "   $email already has $existing key(s). A key's JSON downloads only when it is made, so give that file's path above if you kept it."
+        ask_yes "   Make another key anyway?" || return 2
+      fi
       key="$WORK/play-key.json"
       run_quiet gcloud iam service-accounts keys create "$key" --iam-account="$email" --project="$PROJECT" || return 1
       ok "Made a key for $email (in a private temp folder, deleted when this script ends)"
@@ -638,20 +669,52 @@ echo
 echo "17. Release preflight"
 preflight
 
+# ---------------------------------------------------------------- 18. Releases on (last, only once everything else is in place)
+
+DRY_RUN_CMD="gh workflow run mobile-release.yml --repo $REPO --ref main -f app=$APP -f dry_run=true"
+workflow_on_main() { (( HAVE_GH )) && gh api "repos/$REPO/contents/.github/workflows/mobile-release.yml?ref=main" >/dev/null 2>&1; }
+required_skipped() { [[ -n "$(grep -v -e '^11\. ' -e '^$' <<<"$SKIPPED_LIST" || true)" ]]; }
+CURRENT_STEP=18; CURRENT="turning releases on"
+echo
+echo "18. Releases on (${PREFIX}_RELEASES)"
+if (( ! HAVE_GH )); then
+  problem "Can't read ${PREFIX}_RELEASES without gh" "brew install gh && gh auth login"
+elif [[ "$(variable_value "${PREFIX}_RELEASES")" == on ]]; then
+  ok "${PREFIX}_RELEASES is on: PRs touching native/$APP get store builds, and merges release or ship updates"
+elif (( CHECK )); then
+  problem "${PREFIX}_RELEASES isn't on, so the workflows skip $APP with a notice (green runs, nothing built or shipped)" \
+    "npm run release:setup turns it on last, once everything above is in place"
+elif [[ -n "$PROBLEMS" ]] || required_skipped; then
+  info "Left off until everything above is done (the workflows skip $APP with a notice until then); run npm run release:setup again."
+else
+  if workflow_on_main; then
+    echo "   Everything above is in place. First, a dry run on GitHub tests every secret and builds, submits and publishes nothing:"
+    echo "   $DRY_RUN_CMD"
+    if ask_yes "   Start that dry run now?"; then
+      gh workflow run mobile-release.yml --repo "$REPO" --ref main -f app="$APP" -f dry_run=true
+      sleep 5
+      gh run watch --repo "$REPO" "$(gh run list --repo "$REPO" --workflow mobile-release.yml --limit 1 --json databaseId --jq '.[0].databaseId')" --exit-status \
+        || { echo "✗ The dry run failed (its log is linked above), so releases stay off." >&2; exit 1; }
+    fi
+  fi
+  echo "   Turning releases on means: the next ready PR touching native/$APP builds and submits to TestFlight and Play internal"
+  echo "   testing, and the next merge touching it releases this version (or pools/ships an update once it is released)."
+  if ask_yes "   Turn $APP releases on now (sets the ${PREFIX}_RELEASES repository variable to on)?"; then
+    run_quiet gh variable set "${PREFIX}_RELEASES" --repo "$REPO" --body on || { echo "✗ Couldn't set ${PREFIX}_RELEASES (gh variable set failed)." >&2; exit 1; }
+    ok "Set ${PREFIX}_RELEASES to on"; add DONE_LIST "18. Releases on (set up now)"
+  else
+    info "Left off. Run npm run release:setup again when you're ready; it asks again here."
+  fi
+fi
+
 echo
 echo "Summary"
 [[ -n "$DONE_LIST" ]] && { echo "Done:"; printf '%s' "$DONE_LIST" | sed 's/^/  ✓ /'; }
 [[ -n "$SKIPPED_LIST" ]] && { echo "Skipped for now (run npm run release:setup again to finish them):"; printf '%s' "$SKIPPED_LIST" | sed 's/^/  • /'; }
 [[ -n "$PROBLEMS" ]] && { echo "Still open:"; printf '%s' "$PROBLEMS" | sed 's/^/  ✗ /'; }
-DRY_RUN_CMD="gh workflow run mobile-release.yml --repo $REPO --ref main -f app=$APP -f dry_run=true"
-if (( HAVE_GH )) && gh api "repos/$REPO/contents/.github/workflows/mobile-release.yml?ref=main" >/dev/null 2>&1; then
-  echo "Test every secret from GitHub (builds, submits and publishes nothing):"
+if workflow_on_main; then
+  echo "Test every secret from GitHub any time (builds, submits and publishes nothing, with releases on or off):"
   echo "  $DRY_RUN_CMD"
-  if (( ! CHECK )) && [[ -z "$PROBLEMS" ]] && ask_yes "Start that dry run now?"; then
-    gh workflow run mobile-release.yml --repo "$REPO" --ref main -f app="$APP" -f dry_run=true
-    sleep 5
-    gh run watch --repo "$REPO" "$(gh run list --repo "$REPO" --workflow mobile-release.yml --limit 1 --json databaseId --jq '.[0].databaseId')" --exit-status
-  fi
 fi
 echo "Check any time (read-only): npm run release:check"
 if (( CHECK )); then [[ -z "$PROBLEMS" ]]; exit $?; fi

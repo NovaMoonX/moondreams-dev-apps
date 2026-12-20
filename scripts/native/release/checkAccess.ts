@@ -142,7 +142,7 @@ async function checkAsc(): Promise<void> {
     process.env.ASC_API_KEY_P8 || (p8Path ? readFileSync(p8Path, 'utf8') : '');
   if (!keyId || !issuerId || !p8)
     return note(
-      'The App Store Connect key is not set, so the release waits a fixed 45 minutes for TestFlight instead of checking.',
+      "The App Store Connect key is not set, so the version gate can't check TestFlight or hand the build to testers; iOS users are prompted only by running it by hand with force.",
     );
   if (!appId)
     return fail(

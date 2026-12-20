@@ -3,17 +3,18 @@ core_dir = File.expand_path('../core', __dir__)
 xcframework = File.join(__dir__, 'WaybiTrackingCore.xcframework')
 
 # The core is built from its Kotlin sources when the framework is missing or older than any of its inputs.
-# Needs a JDK 17 or newer and Gradle 8.14 on the Mac. WAYBI_GRADLE can point at a Gradle binary and JAVA_HOME
-# at a JDK; otherwise both are looked for in the app's .tools/ (put there on EAS by scripts/easPreInstall.sh) and the
-# usual places, Homebrew's included.
+# Needs a JDK 17 or newer and Gradle 8.14 on the Mac. The JDK is the app's .tools/jdk when there (put there on EAS by
+# scripts/easPreInstall.sh), else JAVA_HOME; Gradle is WAYBI_GRADLE when set, else .tools/; then the usual places,
+# Homebrew's included.
 app_tools = File.expand_path('../../../.tools', __dir__)
 inputs = Dir.glob(File.join(core_dir, 'src', 'commonMain', '**', '*.kt')) +
          %w[build.gradle.kts settings.gradle.kts gradle.properties].map { |f| File.join(core_dir, f) }.select { |f| File.exist?(f) }
 stale = !File.exist?(xcframework) || inputs.any? { |f| File.mtime(f) > File.mtime(xcframework) }
 
 waybi_java_home = lambda do
-  return ENV['JAVA_HOME'] if ENV['JAVA_HOME'] && File.exist?(File.join(ENV['JAVA_HOME'], 'bin', 'java'))
+  # .tools/jdk first: the EAS hook checked it is 17 to 21, while the machine's JAVA_HOME may be any version.
   return File.join(app_tools, 'jdk') if File.exist?(File.join(app_tools, 'jdk', 'bin', 'java'))
+  return ENV['JAVA_HOME'] if ENV['JAVA_HOME'] && File.exist?(File.join(ENV['JAVA_HOME'], 'bin', 'java'))
   if File.executable?('/usr/libexec/java_home')
     home = `/usr/libexec/java_home -v 17+ 2>/dev/null`.strip
     return home if $?.success? && !home.empty?

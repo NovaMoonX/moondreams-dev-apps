@@ -2,10 +2,11 @@
 // exist; the display name can. Release rules: docs/conventions/mobile-release.md.
 const APP_ID = 'dev.moondreams.waybi';
 
-// Firebase config files are never committed. EAS builds get their paths from file environment variables
-// (GOOGLE_SERVICES_JSON, GOOGLE_SERVICE_INFO_PLIST); a local build reads gitignored copies in this folder.
-const googleServicesFile = process.env.GOOGLE_SERVICES_JSON || './google-services.json';
-const googleServiceInfoPlist = process.env.GOOGLE_SERVICE_INFO_PLIST || './GoogleService-Info.plist';
+// Firebase config files are never committed: they are gitignored copies in this folder, always at these two paths, so
+// the config (and the fingerprint made from it) is the same on a laptop, in CI and on EAS. EAS builds copy them here from
+// the GOOGLE_SERVICES_JSON and GOOGLE_SERVICE_INFO_PLIST file variables (scripts/easPreInstall.sh).
+const googleServicesFile = './google-services.json';
+const googleServiceInfoPlist = './GoogleService-Info.plist';
 
 // Google sign-in reads two ids from those same files, so neither is ever typed into source: the web client id
 // (google-services.json's OAuth client of type 3), which Firebase checks Google's token against, and the iOS URL

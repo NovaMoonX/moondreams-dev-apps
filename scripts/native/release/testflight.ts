@@ -1,10 +1,11 @@
 import { asc, type Resource } from './asc.ts';
 import { readApp, readWhatsNew } from './app.ts';
 
-// TestFlight steps of a release, for APP's version APP_VERSION in the App Store Connect app ASC_APP_ID:
-//   wait        until the build BUILD_NUMBER has finished processing (TIMEOUT_MINUTES, default 90)
-//   distribute  give the newest build of the version to the external group, with What to Test, and submit it for Beta App Review
-//   status      exit 0 once the group can install the version, 3 while it can't yet (mobile-version-gate.yml)
+// TestFlight steps of a release, for build BUILD_NUMBER of APP's version APP_VERSION in the App Store Connect app ASC_APP_ID
+// (mobile-version-gate.yml). Always one build by number: PR builds share the version and reach TestFlight too.
+//   distribute  once the build is processed, give it to the external group with What to Test and submit it for Beta App
+//               Review; exit 3 while it is still processing
+//   status      exit 0 once the group can install that build, 3 while it can't yet
 const mode = process.argv[2] ?? '';
 const NOT_YET = 3;
 const INSTALLABLE = new Set(['IN_BETA_TESTING', 'BETA_APPROVED']);
@@ -17,6 +18,14 @@ const {
   APP_VERSION = app.version,
   BUILD_NUMBER = '',
 } = process.env;
+
+function buildNumber(): string {
+  if (!/^\d+$/.test(BUILD_NUMBER))
+    throw new Error(
+      `Set BUILD_NUMBER to the release's iOS build number (the release tag's "ios-build:" line), not "${BUILD_NUMBER}".`,
+    );
+  return BUILD_NUMBER;
+}
 
 /** App Store Connect refuses emoji in What to Test, so they go, with the words they leave dangling. */
 function withoutEmoji(text: string): string {
@@ -78,53 +87,26 @@ async function findGroup(): Promise<Resource | null> {
   );
 }
 
-async function group(): Promise<Resource> {
-  const found = await findGroup();
-  if (!found)
-    throw new Error(
-      `No TestFlight group named "${GROUP}" (App Store Connect → ${app.name} → TestFlight → External Testing)`,
+async function distribute(): Promise<number> {
+  const number = buildNumber();
+  const build = (await builds({ 'filter[version]': number, limit: '1' }))
+    .data[0];
+  const state = String(build?.attributes?.processingState ?? 'not visible yet');
+  console.log(`Build ${APP_VERSION} (${number}): ${state}`);
+  if (state === 'FAILED' || state === 'INVALID')
+    throw new Error(`TestFlight processing ended in ${state}`);
+  if (!build || state !== 'VALID') return NOT_YET;
+  const testers = await findGroup();
+  if (!testers) {
+    console.log(
+      `No group named "${GROUP}": the team's own testers get build ${number} now that it is processed`,
     );
-  if (found.attributes?.isInternalGroup)
+    return 0;
+  }
+  if (testers.attributes?.isInternalGroup)
     throw new Error(
       `"${GROUP}" is an internal group; this step is for an external one`,
     );
-  return found;
-}
-
-async function wait(): Promise<number> {
-  if (!BUILD_NUMBER)
-    throw new Error('Set BUILD_NUMBER (the EAS build’s appBuildVersion).');
-  const deadline =
-    Date.now() + Number(process.env.TIMEOUT_MINUTES ?? '90') * 60_000;
-  const poll = async (): Promise<number> => {
-    const state = String(
-      (await builds({ 'filter[version]': BUILD_NUMBER, limit: '1' })).data[0]
-        ?.attributes?.processingState ?? 'not visible yet',
-    );
-    console.log(
-      `${new Date().toISOString()} build ${APP_VERSION} (${BUILD_NUMBER}): ${state}`,
-    );
-    if (state === 'VALID') return 0;
-    if (state === 'FAILED' || state === 'INVALID')
-      throw new Error(`TestFlight processing ended in ${state}`);
-    if (Date.now() > deadline)
-      throw new Error('Timed out waiting for TestFlight processing');
-    await new Promise((done) => setTimeout(done, 60_000));
-    return poll();
-  };
-  return poll();
-}
-
-async function distribute(): Promise<number> {
-  const build = (
-    await builds({
-      limit: '1',
-      ...(BUILD_NUMBER ? { 'filter[version]': BUILD_NUMBER } : {}),
-    })
-  ).data[0];
-  if (!build)
-    throw new Error(`Build ${APP_VERSION} isn't in App Store Connect yet`);
-  const testers = await group();
   const whatsNew = await whatToTest();
   const localizations = (
     await asc('GET', `/builds/${build.id}/betaBuildLocalizations`)
@@ -176,21 +158,23 @@ async function distribute(): Promise<number> {
 }
 
 async function status(): Promise<number> {
+  const number = buildNumber();
   const testers = await findGroup();
   if (!testers) {
     // With no external group only the team's internal testers install, and they can once the build is processed.
-    const processed = (await builds({ limit: '20' })).data.some(
-      (build) => build.attributes?.processingState === 'VALID',
-    );
+    const processed = (
+      await builds({ 'filter[version]': number, limit: '1' })
+    ).data.some((build) => build.attributes?.processingState === 'VALID');
     console.log(
-      `No group named "${GROUP}": the team's own testers ${processed ? 'can' : "can't yet"} install ${APP_VERSION}`,
+      `No group named "${GROUP}": the team's own testers ${processed ? 'can' : "can't yet"} install ${APP_VERSION} (${number})`,
     );
     return processed ? 0 : NOT_YET;
   }
   const body = await builds({
     'filter[betaGroups]': testers.id,
+    'filter[version]': number,
     include: 'buildBetaDetail',
-    limit: '20',
+    limit: '1',
   });
   const details = new Map(
     (body.included ?? [])
@@ -208,12 +192,11 @@ async function status(): Promise<number> {
     return state;
   });
   if (states.length === 0)
-    console.log(`No build of ${APP_VERSION} is in "${GROUP}" yet`);
+    console.log(`Build ${APP_VERSION} (${number}) isn't in "${GROUP}" yet`);
   return states.some((state) => INSTALLABLE.has(state)) ? 0 : NOT_YET;
 }
 
 const modes: Record<string, () => Promise<number>> = {
-  wait,
   distribute,
   status,
 };
@@ -225,7 +208,7 @@ const missing = [
 ].filter((name) => !process.env[name]);
 if (!modes[mode]) {
   console.error(
-    'Use: tsx scripts/native/release/testflight.ts wait | distribute | status',
+    'Use: BUILD_NUMBER=<n> tsx scripts/native/release/testflight.ts distribute | status',
   );
   process.exit(2);
 }

@@ -5,13 +5,14 @@ name: Mobile PR builds
 # reopened or marked ready, not on every push; the owner adds the `eas-build` label to build again or build a draft, and
 # the label removes itself. When the PR has the `ota` label, the comment says whether it can ship over the air.
 # Run it by hand with dry_run to check the token, What's new and the config without building.
+# An app builds only once its <APP>_RELEASES repository variable is on (its npm run release:setup sets it last); until
+# then its PRs get a notice and a green run. A dry run by hand works without it.
+# packages/ alone starts no builds: a change there reaches an app with the app's next own change or version bump.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, labeled]
     paths:
       - 'native/**'
-      - 'packages/shared/**'
-      - 'packages/native-ui/**'
       - '!**/*.md'
       - '!native/*/BETA_UPDATE_NOTES.txt'
   workflow_dispatch:
@@ -44,7 +45,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_APP: ${{ inputs.app }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO_VARS: ${{ toJSON(vars) }}
         run: |
           all=$(for d in native/*/; do [ -f "$d/eas.json" ] && basename "$d"; done)
           if [ -z "$PR_NUMBER" ]; then
@@ -52,10 +55,15 @@ jobs:
             picked="$INPUT_APP"
           else
             files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename' | grep -v -e '\.md$' -e '/BETA_UPDATE_NOTES\.txt$' || true)
-            if grep -qE '^packages/(shared|native-ui)/' <<<"$files"; then picked="$all"
-            else picked=$(for app in $all; do grep -q "^native/$app/" <<<"$files" && echo "$app"; done || true); fi
+            picked=$(for app in $all; do grep -q "^native/$app/" <<<"$files" && echo "$app"; done || true)
           fi
-          apps=$(for app in $picked; do echo "$app"; done | jq -Rnc '[inputs | select(length > 0) | {app: ., prefix: (ascii_upcase | gsub("-"; "_"))}]')
+          ready=""
+          for app in $picked; do
+            prefix=$(tr 'a-z-' 'A-Z_' <<<"$app")
+            if [ "$(jq -r --arg name "${prefix}_RELEASES" '.[$name] // ""' <<<"$REPO_VARS")" = on ] || [ "$DRY_RUN" = true ]; then ready="$ready $app"
+            else echo "::notice::$app releases aren't set up yet (the ${prefix}_RELEASES repository variable isn't on), so no builds were started. Run npm run release:setup in native/$app; it turns them on last."; fi
+          done
+          apps=$(for app in $ready; do echo "$app"; done | jq -Rnc '[inputs | select(length > 0) | {app: ., prefix: (ascii_upcase | gsub("-"; "_"))}]')
           echo "Apps: $apps"
           echo "apps=$apps" >> "$GITHUB_OUTPUT"
 
@@ -97,15 +105,16 @@ jobs:
             package-lock.json
             native/${{ matrix.app }}/package-lock.json
 
+      # EAS reads app.config.js and its plugins, which need the app's packages; the What's new check runs with the root's tsx.
+      # Both installs run before the Expo token is in the job's environment, so no package's install script can read it.
+      - run: npm ci
+      - working-directory: .
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
       - uses: expo/expo-github-action@v8
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
-
-      # EAS reads app.config.js and its plugins, which need the app's packages; the What's new check runs with the root's tsx.
-      - run: npm ci
-      - working-directory: .
-        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Check What's new has an entry for the app version
         working-directory: .
