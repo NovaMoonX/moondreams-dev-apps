@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["dev.moondreams.waybi.tracking.android.WaybiTrackingModule"]
+  }
+}

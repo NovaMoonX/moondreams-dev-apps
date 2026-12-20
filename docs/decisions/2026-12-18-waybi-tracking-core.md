@@ -14,7 +14,7 @@ Waybi's background tracking has to run without JavaScript, on Android and iOS, a
 
 Kotlin Multiplatform, as a standalone Gradle build in `native/waybi/modules/waybi-tracking/core/`, with these limits:
 
-- **No Android Gradle plugin.** The core uses no Android API, so Android links its plain JVM build (Java 17 bytecode). This keeps the core buildable where Google's Maven host is out of reach and keeps Android's build untouched until the adapter links it.
+- **No Android Gradle plugin.** The core uses no Android API. Its own build stays plain Kotlin (buildable where Google's Maven host is out of reach), and the Android module compiles the same `commonMain` sources in with the app's Kotlin and the serialization plugin ([#1592](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1592)), so there is no second build to link.
 - **No platform API in `commonMain`**, and only one dependency (kotlinx.serialization, so adapters can save the state).
 - **The fixtures are JSON, not Kotlin**, so a Swift core could run the same files if we fall back.
 
@@ -25,7 +25,7 @@ Measured so far, on a Linux cloud machine: the core is about 600 lines, a clean 
 Not measured yet, and the reasons this could still flip to two native cores:
 
 - **iOS:** Kotlin/Native build time, framework size and how the Swift adapter feels against the generated API ([#1593](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1593), on the owner's Mac).
-- **Android:** linking the JVM library into the Expo module's Gradle build ([#1592](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1592)).
+- **Android:** compiling the core inside the Expo module worked without friction in CI ([#1592](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1592)); how it runs on the phones is still to be seen.
 - **Real phones:** whether battery and freshness on the OnePlus 12 and Galaxy Fold 8 are good enough with these rules ([#1595](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1595)).
 
 This record is updated with those numbers as each lands, and states then whether Kotlin Multiplatform stays.
