@@ -107,7 +107,7 @@ internal class PointStore(context: Context) : SQLiteOpenHelper(context, "waybi_t
         val db = writableDatabase
         db.beginTransaction()
         try {
-            for ((t, reason) in sent) db.execSQL("UPDATE points SET uploaded = 1 WHERE at = ? AND reason = ?", arrayOf(t, reason))
+            for ((t, reason) in sent) db.execSQL("UPDATE points SET uploaded = 1 WHERE at = ? AND reason = ?", arrayOf<Any>(t, reason))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
