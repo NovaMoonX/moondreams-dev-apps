@@ -9,12 +9,13 @@ enum FirebaseBridge {
   private typealias AuthListener = @convention(block) (AnyObject?, AnyObject?) -> Void
   private typealias UpdateDone = @convention(block) (NSError?, AnyObject?) -> Void
 
-  private static func classNamed(_ name: String) -> NSObject.Type? {
-    NSClassFromString(name) as? NSObject.Type
+  /// The class object, which answers class methods such as `+[FIRAuth auth]`.
+  private static func classNamed(_ name: String) -> AnyObject? {
+    NSClassFromString(name).map { $0 as AnyObject }
   }
 
   /// A call to a method that returns an object (never use it for one that returns nothing).
-  private static func call(_ target: NSObject?, _ selector: String) -> NSObject? {
+  private static func call(_ target: AnyObject?, _ selector: String) -> NSObject? {
     guard let target, target.responds(to: NSSelectorFromString(selector)) else { return nil }
     return target.perform(NSSelectorFromString(selector))?.takeUnretainedValue() as? NSObject
   }
