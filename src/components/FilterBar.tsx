@@ -65,6 +65,10 @@ interface FilterBarProps {
   doneLabel?: string;
   /** A shorter button label for the narrowest phones, where the full one would be cut off ("Show 150"). */
   compactDoneLabel?: string;
+  /** Draws the search field; a short list leaves it out and keeps only the button. */
+  hasSearch?: boolean;
+  /** Something in the sheet other than a filter differs from its default (a sort, what rows show): the button is tinted, with no count. */
+  isCustomized?: boolean;
   /** The filter controls: a `FilterSection` per question. A function gets a way to close the panel, for a link that leaves it. */
   children: ReactNode | ((close: () => void) => ReactNode);
 }
@@ -87,6 +91,8 @@ function FilterBar({
   trailing,
   doneLabel = 'Done',
   compactDoneLabel,
+  hasSearch = true,
+  isCustomized = false,
   children,
 }: FilterBarProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -117,12 +123,12 @@ function FilterBar({
         }
         aria-expanded={isOpen}
         className={join(
-          'h-12 w-12 shrink-0 p-0 max-[359px]:h-10 max-[359px]:w-10',
-          hasActive && 'bg-accent!',
+          'h-12 w-12 shrink-0 p-0! max-[359px]:h-10 max-[359px]:w-10',
+          (hasActive || isCustomized) && 'bg-accent!',
         )}
         onClick={() => setIsOpen((open) => !open)}
       >
-        <SlidersHorizontal className='h-5 w-5' aria-hidden='true' />
+        <SlidersHorizontal className='h-5 w-5 shrink-0' aria-hidden='true' />
       </Button>
       {hasActive && (
         <span
@@ -176,11 +182,13 @@ function FilterBar({
     <div className={join('space-y-2', className)}>
       <div className='flex items-center gap-2'>
         <div className='min-w-0 flex-1'>
-          <SearchInput
-            value={query}
-            onChange={onQueryChange}
-            placeholder={searchPlaceholder}
-          />
+          {hasSearch && (
+            <SearchInput
+              value={query}
+              onChange={onQueryChange}
+              placeholder={searchPlaceholder}
+            />
+          )}
         </div>
         {!isPhone && leading && (
           <div className='flex shrink-0 items-center gap-2'>{leading}</div>

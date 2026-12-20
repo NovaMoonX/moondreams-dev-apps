@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 
-import { Button, Input, Pagination } from '@moondreamsdev/dreamer-ui/components';
+import { Button, Pagination } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
@@ -8,6 +8,7 @@ import { formatDateTime } from '@/utils/formatUtils';
 
 import type { Cat, CustomHealthRecordType, HealthRecord, HealthRecordType } from '../types';
 import { usePagination } from '../utils/usePagination';
+import SearchInput from '@/components/SearchInput';
 
 const PAGE_SIZE = 5;
 
@@ -135,11 +136,10 @@ function HealthRecordTimeline({
       {hasRecords && (
         <div className='mt-2 mb-3 flex flex-wrap items-center gap-x-4 gap-y-2'>
           <div className='min-w-40 flex-1'>
-            <Input
+            <SearchInput
               value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
+              onChange={setSearchQuery}
               placeholder='Search records'
-              variant='outline'
             />
           </div>
 
