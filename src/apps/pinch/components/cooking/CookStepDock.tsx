@@ -320,7 +320,7 @@ function CookStepDock({
                   {entry.text}
                 </span>
                 {isChange && (entry.reason ?? '') !== '' && (
-                  <span className='text-muted-foreground line-clamp-1 w-full text-xs sm:[@media(min-height:701px)]:text-sm'>
+                  <span className='text-muted-foreground line-clamp-1 w-full text-xs whitespace-pre-line sm:[@media(min-height:701px)]:text-sm'>
                     Why: {entry.reason}
                   </span>
                 )}

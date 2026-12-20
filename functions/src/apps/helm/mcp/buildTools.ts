@@ -1428,7 +1428,7 @@ export function buildHelmTools(scope: HelmToolScope) {
             : '';
       const isGrouped = options.length > 1;
       const promise = isChange
-        ? `Changes ${appLabel} through Helm, only what the person allowed; it never deletes. It applies at once and the person can undo it in ${appLabel} and in Helm, so confirm with the person before calling it. It always answers with a status: ok, switchedOff (a named switch is off), assistantCannotChange, refused (nothing was changed; the message says why) or notFound (nothing was changed; the id was not found); say exactly what a status says.`
+        ? `Changes ${appLabel} through Helm, only what the person allowed; it never deletes. It applies at once and the person can undo it in ${appLabel} and in Helm, so confirm with the person before calling it, unless they just asked for exactly this. It always answers with a status: ok, switchedOff (a named switch is off), assistantCannotChange, refused (nothing was changed; the message says why) or notFound (nothing was changed; the id was not found); say exactly what a status says.`
         : `Reads ${appLabel} through Helm, only what the person shares; nothing is changed. It always answers with a status: ok, switchedOff (a named switch is off), assistantCannotRead or notFound; say exactly what a status says.`;
       const optionLine = (option: AppEntry) =>
         `- ${option.id}: ${option.action.description}${offNote(option)}${addNote(option)} Fields: ${describeFields(option.action.shape)}.`;

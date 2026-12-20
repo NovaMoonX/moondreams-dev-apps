@@ -35,22 +35,25 @@ const toStep = (note: RecipeNote, steps: string[], canQuoteSteps: boolean) => {
 };
 
 type ChangeContent =
-  'steps' | 'description' | 'ingredients' | 'quoted' | 'other';
+  'steps' | 'description' | 'ingredients' | 'quoted' | 'nutrition' | 'other';
+
+const STEP_LINE =
+  /^(Step \d+ now reads|Added step \d|Removed step \d|(Removed|Renamed) the section “|Took step \d+ out of its section$|Took \d+ steps out of their sections$|Moved step \d+ to “|Moved \d+ steps to “)/;
+
+const OTHER_LINE =
+  /^(Renamed to |Serves |Categories: |Source |Went back |Added to |Taken out of |(Prep|Cook|Total)\b|Steps |Photo |(Added|Removed|Changed) (a link|the how-to link)$|(fridge time|freezer time|reheating|tip) )/;
 
 const kindOfChange = (line: string): ChangeContent => {
-  if (/^(Step \d+ now reads|Added step|Removed step)/.test(line))
-    return 'steps';
-  if (/^(Renamed|Removed|Took|Moved) .*\b(section|step)s?\b/.test(line)) {
-    return 'steps';
-  }
-  if (/^Description:/.test(line)) return 'description';
+  if (/^(Calories|Protein|Carbs|Fat) /.test(line)) return 'nutrition';
+  if (STEP_LINE.test(line)) return 'steps';
   if (
-    /^(Renamed to |Serves |Categories: |Source |Went back |Added to |Taken out of |(Prep|Cook|Total)\b|Calories|Protein|Carbs|Fat\b)/.test(
+    /^(Description:|Description changed$|(Added a|Removed the) description$)/.test(
       line,
     )
   ) {
-    return 'other';
+    return 'description';
   }
+  if (OTHER_LINE.test(line)) return 'other';
   return line.includes('“') ? 'quoted' : 'ingredients';
 };
 
@@ -59,20 +62,22 @@ const GENERIC_LINE: Record<Exclude<ChangeContent, 'other'>, string> = {
   description: 'Changed the description',
   ingredients: 'Changed the ingredients',
   quoted: 'Changed the recipe',
+  nutrition: 'Changed the nutrition',
 };
 
-/** An edit's lines with what a switched-off category covers (step words, the description, ingredient lines) said only as the kind of change. */
+/** An edit's lines with what a switched-off category covers (step words, the description, ingredient lines) said only as the kind of change; nutrition values never show, since nutrition is never shared. */
 const toSummaryLines = (lines: string[], granted: ReadonlySet<string>) => {
   const isShown = (kind: ChangeContent) =>
     kind === 'other' ||
-    (kind === 'quoted'
-      ? granted.has('recipeIngredients') && granted.has('fullRecipes')
-      : kind === 'ingredients'
-        ? granted.has('recipeIngredients')
-        : granted.has('fullRecipes'));
+    (kind !== 'nutrition' &&
+      (kind === 'quoted'
+        ? granted.has('recipeIngredients') && granted.has('fullRecipes')
+        : kind === 'ingredients'
+          ? granted.has('recipeIngredients')
+          : granted.has('fullRecipes')));
   const kept = lines.filter((line) => isShown(kindOfChange(line)));
   const hidden = (
-    ['steps', 'description', 'ingredients', 'quoted'] as const
+    ['steps', 'description', 'ingredients', 'quoted', 'nutrition'] as const
   ).filter(
     (kind) =>
       !isShown(kind) && lines.some((line) => kindOfChange(line) === kind),

@@ -1622,7 +1622,7 @@ const readCoverUrl = (value: unknown) => {
       parsed.username === '' &&
       parsed.password === '' &&
       (parsed.port === '' || parsed.port === '443') &&
-      isPublicHost(parsed.hostname.toLowerCase());
+      isPublicHost(parsed.hostname.toLowerCase().replace(/\.$/, ''));
     return isPlain ? url : null;
   } catch {
     return null;

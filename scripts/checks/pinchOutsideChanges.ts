@@ -2131,6 +2131,8 @@ const line = (name: string, extra: Fields = {}) => ({
     'https://printer.local/a.jpg',
     'https://db.internal/a.jpg',
     'https://example.com:8443/a.jpg',
+    'https://localhost./a.jpg',
+    'https://metadata.google.internal./a.jpg',
   ].entries()) {
     const unsafe = dataOf(
       await addRecipe(
@@ -2184,6 +2186,9 @@ const line = (name: string, extra: Fields = {}) => ({
         'Added Saffron, 1 tsp',
         'Serves 4 → 6',
         'Some new line about “a hidden quote”',
+        'Calories 300 → 412',
+        'Removed the group “Sections”',
+        'Photo changed',
       ],
     },
     [`${K}/notes/t1`]: {
@@ -2217,7 +2222,11 @@ const line = (name: string, extra: Fields = {}) => ({
     off.includes('Changed the steps') &&
       off.includes('Changed the ingredients'),
   );
-  assert.ok(off.includes('Serves 4 → 6'));
+  assert.ok(off.includes('Serves 4 → 6') && off.includes('Photo changed'));
+  assert.ok(
+    !all.includes('412') && all.includes('Changed the nutrition'),
+    'nutrition values never show',
+  );
   const onlyIngredients = await read(['recipeNotes', 'recipeIngredients']);
   assert.ok(
     !onlyIngredients.includes('hidden quote') &&
@@ -2228,7 +2237,9 @@ const line = (name: string, extra: Fields = {}) => ({
   const onlySteps = await read(['recipeNotes', 'fullRecipes']);
   assert.ok(
     onlySteps.includes('secret saffron') &&
-      !onlySteps.includes('Added Saffron'),
+      !onlySteps.includes('Added Saffron') &&
+      !onlySteps.includes('“Sections”'),
+    'an ingredient group named like a step heading stays an ingredient line',
   );
 }
 
@@ -2239,6 +2250,7 @@ const line = (name: string, extra: Fields = {}) => ({
     [`${K}/recipes/pepe`]: recipe({ id: 'pepe', title, steps: ['Slice.'] }),
     [`${K}/recipes/soup`]: recipe({ id: 'soup', title: 'Crème de Pepe soup' }),
     [`${K}/meals/m1`]: { name: 'Jimmy John’s lunch', isFavorite: false },
+    [`${K}/recipes/curry`]: recipe({ id: 'curry', title: 'カレーライス' }),
   });
   const search = async (query: string, open = ALL_CATEGORIES) => {
     const result = await searchRecipes(
@@ -2290,6 +2302,7 @@ const line = (name: string, extra: Fields = {}) => ({
   const two = await search('pepe');
   assert.equal(two.opened, undefined);
   assert.equal((await search('nothing like it')).results.length, 0);
+  assert.equal((await search('ライス')).opened?.id, 'curry');
   assert.equal((await search('Crème de Pepe soup')).opened?.id, 'soup');
 }
 
