@@ -140,6 +140,7 @@ function HealthRecordTimeline({
               value={searchQuery}
               onChange={setSearchQuery}
               placeholder='Search records'
+              isCompact
             />
           </div>
 

@@ -1267,6 +1267,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         <div className='w-full min-w-0 sm:w-auto sm:flex-1'>
           <SearchInput
             placeholder='Search expenses'
+            isCompact
             value={searchQuery}
             onChange={setSearchQuery}
           />

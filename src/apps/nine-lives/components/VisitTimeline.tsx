@@ -160,6 +160,7 @@ function VisitTimeline({
               value={searchQuery}
               onChange={setSearchQuery}
               placeholder='Search visits'
+              isCompact
             />
           </div>
 
