@@ -281,6 +281,7 @@ function PutTowardView({
               cents={leftCents}
               words={(left) => HORIZON_WORDS.putHolds(fromName, left)}
               onUse={setAmount}
+              current={amount}
             />
           )}
         </div>

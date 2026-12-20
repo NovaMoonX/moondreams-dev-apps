@@ -136,6 +136,7 @@ function CardMoveAmountView({
           cents={row.cents}
           words={CARD_MOVE_WORDS.toMove}
           onUse={setAmount}
+          current={amount}
         />
       </div>
       {picks.length > 0 && (

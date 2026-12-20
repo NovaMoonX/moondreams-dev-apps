@@ -52,6 +52,7 @@ import {
   GROUP_WORDS,
   HOW_OFTEN_WORDS,
   ITEM_SHEET_R2_WORDS,
+  PLAN_SELECT_WORDS,
   PRIORITY_DIAL_WORDS,
   MAX_EMOJI_LENGTH,
   MAX_NAME_LENGTH,
@@ -1045,24 +1046,33 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
               isSaving={isMovingIn}
               getActionLabel={(count) =>
                 count === 0
-                  ? GROUP_MEMBERS_WORDS.addExisting
+                  ? GROUP_MEMBERS_WORDS.addTo(payload.name)
                   : GROUP_MEMBERS_WORDS.add(count, payload.name)
               }
+              error={error}
               onCancel={() => setIsAddingExisting(false)}
-              onSave={(items) =>
+              onSave={(items) => {
+                setError(null);
                 void moveIn(items, { groupId }, (count) =>
                   GROUP_MEMBERS_WORDS.added(count, payload.name),
                 ).then((result) => {
                   if (result === null) return;
+                  if (result.isNothing) {
+                    addToast({
+                      title: PLAN_SELECT_WORDS.nothingChanges,
+                      type: 'info',
+                    });
+                    setIsAddingExisting(false);
+                    return;
+                  }
                   if (result.failed.length === items.length) {
                     setError(GROUP_MEMBERS_WORDS.failed);
                     return;
                   }
                   setIsAddingExisting(false);
-                })
-              }
+                });
+              }}
             />
-            {error && <p className='text-destructive text-sm'>{error}</p>}
           </>
         ) : isPickingEmoji ? (
           <>
@@ -1449,6 +1459,17 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
                 <ActionRow
                   isGrouped
                   hasChevron
+                  icon={<FolderInput />}
+                  label={GROUP_MEMBERS_WORDS.addExisting}
+                  subtitle={GROUP_MEMBERS_WORDS.addExistingSub}
+                  onClick={() => {
+                    setError(null);
+                    setIsAddingExisting(true);
+                  }}
+                />
+                <ActionRow
+                  isGrouped
+                  hasChevron
                   icon={<Receipt />}
                   label={GROUP_WORDS.addBill(payload.name)}
                   onClick={() => setAdding('bill')}
@@ -1504,17 +1525,6 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
                   icon={<Target />}
                   label={GROUP_WORDS.addGoal(payload.name)}
                   onClick={() => setAdding('goal')}
-                />
-                <ActionRow
-                  isGrouped
-                  hasChevron
-                  icon={<FolderInput />}
-                  label={GROUP_MEMBERS_WORDS.addExisting}
-                  subtitle={GROUP_MEMBERS_WORDS.addExistingSub}
-                  onClick={() => {
-                    setError(null);
-                    setIsAddingExisting(true);
-                  }}
                 />
                 <ActionRow
                   isGrouped

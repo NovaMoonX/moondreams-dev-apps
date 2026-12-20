@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { Input } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import FormSheet from '@/components/FormSheet';
 import { useAppSelector } from '@/store';
@@ -9,15 +10,13 @@ import {
   GROUP_MEMBERS_WORDS,
   GROUP_WORDS,
   MAX_NAME_LENGTH,
+  PLAN_SELECT_WORDS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useMoveIntoGroup } from '@apps/runway/hooks/useMoveIntoGroup';
 import type { SelectView } from '@apps/runway/hooks/usePlanSelection';
 import { selectGroups } from '@apps/runway/store/selectors/runwaySelectors';
-import {
-  getGroupChoices,
-  resolveGroupRename,
-} from '@apps/runway/utils/groupChoice';
+import { resolveGroupRename } from '@apps/runway/utils/groupChoice';
 
 const FIRST_KIND = {
   bills: 'bill',
@@ -38,17 +37,16 @@ function NewGroupSheet({
   const groups = useAppSelector((state) =>
     selectGroups(state, todayAsUtcDate()),
   );
+  const { addToast } = useToast();
   const { move, isBusy } = useMoveIntoGroup('mixed');
   const typed = name.trim();
   const resolved = resolveGroupRename(
     typed,
     '',
-    getGroupChoices(
-      groups.map(({ item, version }) => ({
-        id: item.id,
-        name: version.payload.name,
-      })),
-    ),
+    groups.map(({ item, version }) => ({
+      id: item.id,
+      name: version.payload.name,
+    })),
   );
   const blocker =
     typed === ''
@@ -62,12 +60,9 @@ function NewGroupSheet({
       <GroupMembersPick
         firstKind={FIRST_KIND[view]}
         isSaving={isBusy}
-        blocker={blocker ?? error}
-        getActionLabel={(count) =>
-          count === 0
-            ? GROUP_MEMBERS_WORDS.makeBlank
-            : GROUP_MEMBERS_WORDS.make(resolved.name)
-        }
+        blocker={blocker}
+        error={error}
+        getActionLabel={() => GROUP_MEMBERS_WORDS.make(resolved.name)}
         header={
           <div className='space-y-1.5'>
             <p className='text-muted-foreground text-xs'>
@@ -87,18 +82,27 @@ function NewGroupSheet({
           </div>
         }
         onCancel={onClose}
-        onSave={(items) =>
+        onSave={(items) => {
+          setError(null);
           void move(items, { newName: resolved.name }, (count) =>
             GROUP_MEMBERS_WORDS.added(count, resolved.name),
           ).then((result) => {
             if (result === null) return;
+            if (result.isNothing) {
+              addToast({
+                title: PLAN_SELECT_WORDS.nothingChanges,
+                type: 'info',
+              });
+              onClose();
+              return;
+            }
             if (result.failed.length === items.length) {
               setError(GROUP_MEMBERS_WORDS.failed);
               return;
             }
             onClose();
-          })
-        }
+          });
+        }}
       />
     </FormSheet>
   );

@@ -169,10 +169,13 @@ function SetHeldView({
     heldCents: Cents;
     account: typeof liveAccount;
     inputs: typeof liveInputs;
+    ownFreeCents: Cents | null;
   } | null>(null);
   const heldCents = frozen?.heldCents ?? liveHeldCents;
   const account = frozen === null ? liveAccount : frozen.account;
   const inputs = frozen?.inputs ?? liveInputs;
+  const ownFreeCents =
+    frozen === null ? (ownShare?.freeCents ?? null) : frozen.ownFreeCents;
   const [moveId] = useState(newTransferMoveId);
   const isBill = kind === 'bill';
   const [amount, setAmount] = useState(() =>
@@ -463,10 +466,10 @@ function SetHeldView({
     return (source === 'account' || source === 'free') &&
       place === null &&
       ownAccount !== undefined &&
-      ownShare?.freeCents != null
+      ownFreeCents !== null
       ? {
           name: SET_HELD_WORDS.freeInAccount(ownAccount.name),
-          spare: ownShare.freeCents,
+          spare: ownFreeCents,
         }
       : null;
   };
@@ -474,8 +477,12 @@ function SetHeldView({
   const freeIn = (spare: Cents) =>
     `${formatCents(spare)} → ${formatCents(spare + (isRaising ? -cents : cents))}`;
   const getMaxHeld = () => {
-    if (account !== null && !account.isCounted) return null;
-    if (account?.spareCents != null) return heldCents + account.spareCents;
+    if (place !== null && isRaising)
+      return place.spareCents === null ? null : heldCents + place.spareCents;
+    if (account !== null)
+      return account.isCounted && account.spareCents !== null
+        ? heldCents + account.spareCents
+        : null;
     return before.hasMoney ? heldCents + before.freeToSpendCents : null;
   };
   const maxHeldCents = getMaxHeld();
@@ -543,7 +550,7 @@ function SetHeldView({
     setError(null);
     setRawError(null);
     setIsSaving(true);
-    setFrozen({ heldCents, account, inputs });
+    setFrozen({ heldCents, account, inputs, ownFreeCents });
     try {
       const encryption = await getRunwayEncryption(user.uid);
       const date = await moveLeftover(user.uid, encryption, {
@@ -753,8 +760,9 @@ function SetHeldView({
         <div className='flex justify-center'>
           <AvailableChip
             cents={maxHeldCents}
-            words={isBill ? AVAILABLE_WORDS.freeToAdd : AVAILABLE_WORDS.upTo}
+            words={AVAILABLE_WORDS.upTo}
             onUse={setAmount}
+            current={amount}
           />
         </div>
       )}
@@ -871,7 +879,7 @@ function SetHeldView({
             <li key={row.name} className='px-3 py-2 text-sm'>
               <p className='flex items-baseline justify-between gap-3'>
                 <span className='min-w-0 break-words'>{row.name}</span>
-                <span className='font-medium whitespace-nowrap tabular-nums'>
+                <span className='shrink-0 font-medium whitespace-nowrap tabular-nums'>
                   <MaskedText>{row.text}</MaskedText>
                 </span>
               </p>

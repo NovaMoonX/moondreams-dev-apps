@@ -529,7 +529,7 @@ function MoveMoneySheet({
           />
           {fromPlace !== null && fromPlace.spareCents !== null && (
             <div className='flex justify-center'>
-              <AvailableChip cents={cap} onUse={setAmount} />
+              <AvailableChip cents={cap} onUse={setAmount} current={amount} />
             </div>
           )}
         </div>

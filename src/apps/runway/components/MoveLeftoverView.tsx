@@ -347,7 +347,7 @@ function MoveLeftoverView({
       />
       {leftCents > 0 && !isSaving && (
         <div className='flex justify-center'>
-          <AvailableChip cents={leftCents} onUse={setAmount} />
+          <AvailableChip cents={leftCents} onUse={setAmount} current={amount} />
         </div>
       )}
       <ActionSection caption={MOVE_WORDS.moveTo}>
@@ -403,7 +403,7 @@ function MoveLeftoverView({
             <li key={row.name} className='px-3 py-2 text-sm'>
               <p className='flex items-baseline justify-between gap-3'>
                 <span className='min-w-0 break-words'>{row.name}</span>
-                <span className='font-medium whitespace-nowrap tabular-nums'>
+                <span className='shrink-0 font-medium whitespace-nowrap tabular-nums'>
                   <MaskedText>{row.text}</MaskedText>
                 </span>
               </p>

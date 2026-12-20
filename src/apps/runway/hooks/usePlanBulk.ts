@@ -212,7 +212,7 @@ export function usePlanBulk(view: BulkView) {
       const skipped = written
         .filter((entry) => !done.includes(entry))
         .map((entry) => entry.name);
-      if (skipped.length === 0) await onUndone?.().catch(() => undefined);
+      if (skipped.length === 0) await onUndone?.();
       addToast({
         title:
           skipped.length === 0

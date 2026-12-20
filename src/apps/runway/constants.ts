@@ -3513,10 +3513,9 @@ export const CONVERT_WORDS = {
 } as const;
 
 export const AVAILABLE_WORDS = {
-  hidden: 'Show amounts to see what’s available',
+  hidden: 'Show amounts',
   available: (amount: string) => `${amount} available`,
   upTo: (amount: string) => `Up to ${amount}`,
-  freeToAdd: (amount: string) => `${amount} free to add`,
   allOf: (amount: string) => `Use all ${amount}`,
 } as const;
 
@@ -6984,23 +6983,25 @@ export const GROUP_MEMBERS_WORDS = {
   startRow: {
     bills: {
       label: 'New group',
-      sub: 'Put bills that belong together under one name',
+      sub: 'Put bills under one name',
     },
     envelopes: {
       label: 'New group',
-      sub: 'Put envelopes that belong together under one name',
+      sub: 'Put envelopes under one name',
     },
     goals: {
       label: 'New group',
-      sub: 'Put goals that belong together under one name',
+      sub: 'Put goals under one name',
     },
   } as const,
   startTitle: 'New group',
   nameLabel: 'What is the group called?',
   namePlaceholder: 'Like Pets or Home',
   nameNeeded: 'Name the group to continue.',
-  make: (name: string) => `Make ${name}`,
-  makeBlank: 'Make the group',
+  make: (name: string) => (name === '' ? 'Make the group' : `Make ${name}`),
+  addTo: (name: string) => `Add to ${name}`,
+  leftEmpty: (name: string) =>
+    `${name} was left in your plan with nothing in it. You can archive it from its sheet.`,
   failed: 'That did not save. Nothing was changed.',
 } as const;
 
@@ -7081,6 +7082,8 @@ export const PLAN_SELECT_WORDS = {
     `Move ${count} ${count === 1 ? noun[0] : noun[1]} to ${name}`,
   groupMoved: (count: number, noun: readonly [string, string], name: string) =>
     `Moved ${count} ${count === 1 ? noun[0] : noun[1]} to ${name}`,
+  groupMoveOnly: (count: number, noun: readonly [string, string]) =>
+    `Move ${count} ${count === 1 ? noun[0] : noun[1]}`,
   groupTakeOut: 'Take them out of their group',
   groupTakenOut: (count: number, noun: readonly [string, string]) =>
     `Took ${count} ${count === 1 ? noun[0] : noun[1]} out of their group`,

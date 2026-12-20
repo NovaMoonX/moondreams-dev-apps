@@ -6,6 +6,7 @@ import {
   CreditCard,
   Equal,
   FolderInput,
+  FolderMinus,
   FolderPlus,
   Landmark,
   Layers,
@@ -973,16 +974,15 @@ function GroupPickSheet({
   const today = todayAsUtcDate();
   const groups = useAppSelector((state) => selectGroups(state, today));
   const emojis = useAppSelector(selectPurposeEmojis);
-  const choices = getGroupChoices(
-    groups.map(({ item, version }) => ({
-      id: item.id,
-      name: version.payload.name,
-    })),
-  );
+  const allNames = groups.map(({ item, version }) => ({
+    id: item.id,
+    name: version.payload.name,
+  }));
+  const choices = getGroupChoices(allNames);
   const [isNaming, setIsNaming] = useState(choices.length === 0);
   const [name, setName] = useState('');
   const typed = name.trim();
-  const resolved = resolveGroupRename(typed, '', choices);
+  const resolved = resolveGroupRename(typed, '', allNames);
   const blocker =
     typed === ''
       ? PLAN_SELECT_WORDS.groupNameNeeded
@@ -998,7 +998,7 @@ function GroupPickSheet({
         isOpen
         isDrawerWhenShort
         onClose={onClose}
-        title={PLAN_SELECT_WORDS.group}
+        title={PLAN_SELECT_WORDS.groupNew}
       >
         <div className='space-y-4'>
           {choices.length > 0 && <BackLink onBack={() => setIsNaming(false)} />}
@@ -1016,9 +1016,11 @@ function GroupPickSheet({
           <ModalFooterActions
             note={blocker}
             cancelAction={
-              <Button type='button' variant='secondary' onClick={onClose}>
-                Cancel
-              </Button>
+              choices.length === 0 ? (
+                <Button type='button' variant='secondary' onClick={onClose}>
+                  Cancel
+                </Button>
+              ) : undefined
             }
             rightActions={
               <Button
@@ -1029,11 +1031,13 @@ function GroupPickSheet({
                   onMove({ newName: resolved.name }, resolved.name)
                 }
               >
-                {PLAN_SELECT_WORDS.groupMove(
-                  ticked.length,
-                  noun,
-                  resolved.name,
-                )}
+                {typed === ''
+                  ? PLAN_SELECT_WORDS.groupMoveOnly(ticked.length, noun)
+                  : PLAN_SELECT_WORDS.groupMove(
+                      ticked.length,
+                      noun,
+                      resolved.name,
+                    )}
               </Button>
             }
           />
@@ -1043,56 +1047,61 @@ function GroupPickSheet({
   }
 
   return (
-    <SmallSheet
-      title={PLAN_SELECT_WORDS.groupTitle}
-      sheetTitle={PLAN_SELECT_WORDS.group}
+    <FormSheet
+      isOpen
+      isDrawerWhenShort
       onClose={onClose}
+      title={PLAN_SELECT_WORDS.groupTitle}
     >
-      {feeNote}
-      <ul className='border-border divide-border bg-card max-h-[max(14rem,calc(92dvh-23rem))] divide-y overflow-y-auto rounded-2xl border'>
-        {groups
-          .filter(({ item }) => choiceIds.has(item.id))
-          .map(({ item, version }) => {
-            const isAllHere = ticked.every(
-              ({ payload }) => payload.groupId === item.id,
-            );
-            return (
-              <ItemRow
-                key={item.id}
-                name={version.payload.name}
-                emoji={emojis.get(item.id) ?? null}
-                detail={isAllHere ? PLAN_SELECT_WORDS.groupAllHere : null}
-                isPrivate={false}
-                ariaLabel={version.payload.name}
-                isAction
-                onOpen={
-                  isAllHere
-                    ? undefined
-                    : () => onMove({ groupId: item.id }, version.payload.name)
-                }
-              />
-            );
-          })}
-      </ul>
-      <ActionRow
-        icon={<FolderPlus />}
-        label={PLAN_SELECT_WORDS.groupNew}
-        subtitle={PLAN_SELECT_WORDS.groupNewSub}
-        hasChevron
-        onClick={() => setIsNaming(true)}
-      />
-      {isAnyGrouped && (
-        <Button
-          type='button'
-          variant='tertiary'
-          className='w-full'
-          loading={isSaving}
-          onClick={() => onMove({ groupId: null }, null)}
-        >
-          {PLAN_SELECT_WORDS.groupTakeOut}
-        </Button>
-      )}
-    </SmallSheet>
+      <div className='space-y-4'>
+        {feeNote}
+        <ul className='border-border divide-border bg-card max-h-[max(14rem,calc(92dvh-23rem))] divide-y overflow-y-auto rounded-2xl border'>
+          {groups
+            .filter(({ item }) => choiceIds.has(item.id))
+            .map(({ item, version }) => {
+              const isAllHere = ticked.every(
+                ({ payload }) => payload.groupId === item.id,
+              );
+              return (
+                <ItemRow
+                  key={item.id}
+                  name={version.payload.name}
+                  emoji={emojis.get(item.id) ?? null}
+                  detail={isAllHere ? PLAN_SELECT_WORDS.groupAllHere : null}
+                  isPrivate={false}
+                  ariaLabel={version.payload.name}
+                  isAction
+                  onOpen={
+                    isAllHere
+                      ? undefined
+                      : () => onMove({ groupId: item.id }, version.payload.name)
+                  }
+                />
+              );
+            })}
+        </ul>
+        <ActionRow
+          isRoomy
+          icon={<FolderPlus />}
+          label={PLAN_SELECT_WORDS.groupNew}
+          subtitle={PLAN_SELECT_WORDS.groupNewSub}
+          hasChevron
+          onClick={() => setIsNaming(true)}
+        />
+        {isAnyGrouped && (
+          <Button
+            type='button'
+            variant='secondary'
+            className='w-full'
+            loading={isSaving}
+            onClick={() => onMove({ groupId: null }, null)}
+          >
+            <FolderMinus className='size-4' />
+            {PLAN_SELECT_WORDS.groupTakeOut}
+          </Button>
+        )}
+      </div>
+    </FormSheet>
   );
 }
 

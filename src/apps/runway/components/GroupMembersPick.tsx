@@ -37,6 +37,8 @@ interface GroupMembersPickProps {
   getActionLabel: (count: number) => string;
   /** Turns the primary off, with this as the footer note, while something other than the pick is missing. */
   blocker?: string | null;
+  /** Shown in the footer after a failed save; the primary stays on so the person can try again. */
+  error?: string | null;
   isSaving: boolean;
   onCancel: () => void;
   onSave: (items: MoveItem[]) => void;
@@ -49,6 +51,7 @@ function GroupMembersPick({
   header,
   getActionLabel,
   blocker = null,
+  error = null,
   isSaving,
   onCancel,
   onSave,
@@ -110,7 +113,9 @@ function GroupMembersPick({
     );
   const count = ticked.size;
   const note =
-    blocker ?? (count === 0 ? GROUP_MEMBERS_WORDS.pickToContinue : null);
+    blocker ??
+    error ??
+    (count === 0 ? GROUP_MEMBERS_WORDS.pickToContinue : null);
 
   return (
     <div className='flex flex-1 flex-col gap-3'>

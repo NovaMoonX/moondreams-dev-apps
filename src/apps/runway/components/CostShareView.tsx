@@ -207,6 +207,7 @@ function CostShareView({
             cents={maxCents}
             words={AVAILABLE_WORDS.upTo}
             onUse={setAmount}
+            current={amount}
           />
         </div>
       )}
