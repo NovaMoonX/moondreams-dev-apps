@@ -198,6 +198,12 @@ const getSectionOffsets = (sections: { items: readonly unknown[] }[]) =>
   );
 const NO_CATEGORY_LABEL = 'No category';
 
+const getEverySectionHint = (isOn: boolean, isSectionSort: boolean) => {
+  if (isOn) return 'Puts a dish under each category.';
+  if (!isSectionSort) return `Works with the ${SECTION_SORT_LABEL} sort.`;
+  return 'Works with Any category picked.';
+};
+
 const getSectionLabel = (section: CategorySection<unknown>) => {
   const category = DISH_CATEGORIES.find(
     (candidate) => candidate.value === section.category,
@@ -598,11 +604,13 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
 
   const isSearching = trimmed !== '';
   const hasEverySectionRow =
-    activeSort.key === DEFAULT_LIST_SORT.key &&
     !isSearching &&
     categorySource.some((item) => getCategories(item).length > 1);
+  const isSectionSort = activeSort.key === DEFAULT_LIST_SORT.key;
   const hasEverySectionSwitch =
-    hasEverySectionRow && categoryFilter === CATEGORY_FILTER_ANY;
+    hasEverySectionRow &&
+    isSectionSort &&
+    categoryFilter === CATEGORY_FILTER_ANY;
   const isEverySectionShown = isEverySection && hasEverySectionSwitch;
   const customizedViewCount =
     viewOptions.customizedCount -
@@ -1522,9 +1530,10 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
                   <ViewOptionSwitch
                     label='Show in every section'
                     description={
-                      hasEverySectionSwitch
-                        ? 'Puts a dish under each category.'
-                        : 'Works with Any category picked.'
+                      getEverySectionHint(
+                        hasEverySectionSwitch,
+                        isSectionSort,
+                      )
                     }
                     isDisabled={!hasEverySectionSwitch}
                     checked={isEverySection}
