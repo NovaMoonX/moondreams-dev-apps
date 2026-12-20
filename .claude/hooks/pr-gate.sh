@@ -134,6 +134,10 @@ if has "$delta_files" "$code_re" || has "$delta_files" "$rules_re" || has "$delt
     tap_opened=$(git diff -U0 "$since" HEAD -- $code_delta | grep -E '^\+[^+]' \
       | grep -oE '<(HelpTip|Popover|DetailSheet|DropdownMenu)\b|\b(help|infoLabel|badgeLabel)=' | sort -u | tr '\n' ' ' || true)
     [[ -n "$tap_opened" ]] && steps+=("This push adds something that opens on a tap ($tap_opened): open each one and shoot what it shows, on a phone and, where it differs, on a computer (pr-wrap-up §1 'What an info icon … opens gets its own shot').")
+    root=$(git rev-parse --show-toplevel)
+    scale_seeds=$(echo "$delta_files" | sed -nE 's#^src/apps/([^/]+)/.*#\1#p' | sort -u \
+      | while read -r app; do grep -q "\"seed:$app-scale\"" "$root/package.json" && echo "npm run seed:$app-scale"; done | tr '\n' ',' | sed 's/,$//; s/,/, /g' || true)
+    [[ -n "$scale_seeds" ]] && steps+=("Look at every list, row of pills and sheet this push changed on the app's scale fixture ($scale_seeds; seed:reset after), at 390 and 320, and put a shot of the longest one in the PR body; brief every reviewer with it (design-ux 'Design for 5 and for 50').")
   fi
   if has "$delta_files" "$rules_re"; then
     steps+=("Re-run the rules rows of the Regression check against the emulator, against the base rules too (pr-wrap-up §2).")
