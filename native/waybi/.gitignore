@@ -19,3 +19,6 @@ GoogleService-Info*.plist
 *.p12
 *.key
 *.mobileprovision
+
+# Release tools the EAS pre-install hook downloads (scripts/easPreInstall.sh).
+/.tools/

@@ -26,11 +26,17 @@ const googleWebClientId = googleServices
   : undefined;
 const iosUrlScheme = readIfThere(googleServiceInfoPlist)?.match(/<key>REVERSED_CLIENT_ID<\/key>\s*<string>([^<]+)<\/string>/)?.[1];
 
+// The EAS project (@novamoon/waybi) is linked by `npm run release:setup`, which writes its id to eas-project.json
+// (an id, not a secret, so it is committed). Until then builds and updates have no project to go to.
+const easProjectId = JSON.parse(readIfThere('./eas-project.json') ?? '{}').projectId;
+
 /** @type {{ expo: import('expo/config').ExpoConfig }} */
 module.exports = {
   expo: {
     name: 'Waybi',
     slug: 'waybi',
+    owner: 'novamoon',
+    // Moves with APP_VERSION in src/constants/version.ts; a new version here is a store release (mobile-release.md).
     version: '0.1.0',
     orientation: 'portrait',
     scheme: 'waybi',
@@ -39,6 +45,7 @@ module.exports = {
     icon: './assets/icon.png',
     // An update only reaches builds with the same native surface (fingerprint.config.js says what's left out).
     runtimeVersion: { policy: 'fingerprint' },
+    ...(easProjectId ? { updates: { url: `https://u.expo.dev/${easProjectId}` } } : {}),
     ios: {
       bundleIdentifier: APP_ID,
       icon: { light: './assets/icon.png', dark: './assets/icon-dark.png' },
@@ -98,6 +105,6 @@ module.exports = {
     ],
     // tsconfigPaths off: metro.config.js resolves the aliases itself (see its ALIASES).
     experiments: { typedRoutes: true, tsconfigPaths: false },
-    extra: { googleWebClientId },
+    extra: { googleWebClientId, ...(easProjectId ? { eas: { projectId: easProjectId } } : {}) },
   },
 };

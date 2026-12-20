@@ -4,13 +4,16 @@ xcframework = File.join(__dir__, 'WaybiTrackingCore.xcframework')
 
 # The core is built from its Kotlin sources when the framework is missing or older than any of its inputs.
 # Needs a JDK 17 or newer and Gradle 8.14 on the Mac. WAYBI_GRADLE can point at a Gradle binary and JAVA_HOME
-# at a JDK; otherwise both are looked for in the usual places, Homebrew's included.
+# at a JDK; otherwise both are looked for in the app's .tools/ (put there on EAS by scripts/easPreInstall.sh) and the
+# usual places, Homebrew's included.
+app_tools = File.expand_path('../../../.tools', __dir__)
 inputs = Dir.glob(File.join(core_dir, 'src', 'commonMain', '**', '*.kt')) +
          %w[build.gradle.kts settings.gradle.kts gradle.properties].map { |f| File.join(core_dir, f) }.select { |f| File.exist?(f) }
 stale = !File.exist?(xcframework) || inputs.any? { |f| File.mtime(f) > File.mtime(xcframework) }
 
 waybi_java_home = lambda do
   return ENV['JAVA_HOME'] if ENV['JAVA_HOME'] && File.exist?(File.join(ENV['JAVA_HOME'], 'bin', 'java'))
+  return File.join(app_tools, 'jdk') if File.exist?(File.join(app_tools, 'jdk', 'bin', 'java'))
   if File.executable?('/usr/libexec/java_home')
     home = `/usr/libexec/java_home -v 17+ 2>/dev/null`.strip
     return home if $?.success? && !home.empty?
@@ -25,7 +28,7 @@ end
 
 waybi_gradle = lambda do
   return ENV['WAYBI_GRADLE'] if ENV['WAYBI_GRADLE']
-  candidates = ENV['PATH'].to_s.split(File::PATH_SEPARATOR).map { |d| File.join(d, 'gradle') } +
+  candidates = [File.join(app_tools, 'gradle', 'bin', 'gradle')] + ENV['PATH'].to_s.split(File::PATH_SEPARATOR).map { |d| File.join(d, 'gradle') } +
                %w[/opt/homebrew/opt/gradle@8/bin/gradle /usr/local/opt/gradle@8/bin/gradle /opt/homebrew/bin/gradle /usr/local/bin/gradle]
   candidates.find { |g| File.executable?(g) }
 end

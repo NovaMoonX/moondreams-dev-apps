@@ -2,14 +2,14 @@
 
 Part of the repo conventions (see `CLAUDE.md` "Read before you touch"). These files are the source of truth; nothing else keeps a copy.
 
-How a change in `native/<app>/` reaches phones: versions, store builds, over-the-air (OTA) updates, what people are told, and why the backend must keep working for versions still installed. Ported from the owner's Angelia React Native repo (`apps/mobile/docs/release-process.md`), which runs this model today. The workflows that carry it out (`mobile-pr-builds.yml`, `mobile-release.yml`, `mobile-version-gate.yml`) arrive in [#1529](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1529); until then a rule below that names one says what it will do.
+How a change in `native/<app>/` reaches phones: versions, store builds, over-the-air (OTA) updates, what people are told, and why the backend must keep working for versions still installed. Ported from the owner's Angelia React Native repo (`apps/mobile/docs/release-process.md`), which runs this model today. The workflows that carry it out are `mobile-pr-builds.yml`, `mobile-release.yml` and `mobile-version-gate.yml`, one matrix entry per app under `native/` that has an `eas.json`; their helpers are `scripts/native/release/` (run with the root's `tsx`), and each app's one-time setup is `npm run release:setup` in its folder (`release:check` reads without changing anything).
 
 ## The model
 
-- **A version bump means a release.** Merges to main pool there; they reach people when a PR bumps the app's version (`version` in `native/<app>/app.config.js` and the app's `APP_VERSION` together). That one merge sends a store build to TestFlight and Play internal testing, then the in-app update prompt and the What's new note. Five PRs can pool before a sixth bumps.
+- **A version bump means a release.** Merges to main pool there; they reach people when a PR bumps the app's version (`version` in `native/<app>/app.config.js` and `APP_VERSION` in its `src/constants/version.ts` together). That one merge sends a store build to TestFlight and Play internal testing, then the in-app update prompt and the What's new note. Five PRs can pool before a sixth bumps.
 - **A PR that can't wait says so with the `ota` label.** On merge it ships as an over-the-air update under the same version, if its native code is unchanged. No label, no update: nothing is inferred from "the version didn't change".
 - **Three outcomes per merge, decided by `mobile-release.yml`:** the version has no `<app>-mobile-v<version>` tag yet → a release; any merge to that app since the last update or release has the `ota` label → an update tagged `<app>-mobile-v<version>-ota.<N>`; otherwise → pooled, nothing published. It reads every merge since the last tag, not only the one that started the run, since a newer run can cancel a pending one.
-- **Each app releases on its own.** Tags, labels and workflow runs carry the app id (`waybi-mobile-v1.0.0`), so two mobile apps never share a version or a release. The site's `v*` tags and `patch`/`minor` labels are separate and never move for a mobile-only PR (`native/README.md`).
+- **Each app releases on its own.** Tags and workflow runs carry the app id (`waybi-mobile-v1.0.0`, `waybi-mobile-v1.0.0-ota.2`, `waybi-mobile-gate-ios-v1.0.0`), and so do its secrets and variables (`WAYBI_ASC_APP_ID`, `WAYBI_GOOGLE_SERVICES_JSON_B64`, `WAYBI_GOOGLE_SERVICE_INFO_PLIST_B64`; `EXPO_TOKEN`, the `ASC_API_*` key and `FIREBASE_SERVICE_ACCOUNT_MOONDREAMS_DEV_APPS` are shared), so two mobile apps never share a version or a release. A merge that changes `packages/shared` or `packages/native-ui` counts as a merge to every app. The site's `v*` tags and `patch`/`minor` labels are separate and never move for a mobile-only PR (`native/README.md`).
 
 ## What can't go over the air
 
@@ -20,7 +20,7 @@ How a change in `native/<app>/` reaches phones: versions, store builds, over-the
 
 ## The backend and installed versions
 
-- **The backend ships first, on every merge, and must work with every version still installed.** Cloud Functions and the Firestore, Storage and Realtime Database rules deploy from the site workflow and reach every phone at once, including phones on last month's build. A change that an older build can't live with (a required new field, a renamed path, a refused write) is either made backward-compatible or held until the release that needs it, and the version gate raised once that release is out.
+- **The backend ships first, on every merge, and must work with every version still installed.** Cloud Functions and the Firestore, Storage and Realtime Database rules deploy from the site workflow (a store build or an update waits for that workflow's run on the same commit, and stops if it failed) and reach every phone at once, including phones on last month's build. A change that an older build can't live with (a required new field, a renamed path, a refused write) is either made backward-compatible or held until the release that needs it, and the version gate raised once that release is out.
 - **A data shape both platforms use lives in `packages/shared`**, so a rename shows up in the site's typecheck and the app's at once.
 - **Old builds are expected to keep reading and writing.** A rules matrix for a path a mobile app uses includes the shape the oldest supported version writes.
 
@@ -35,9 +35,10 @@ How a change in `native/<app>/` reaches phones: versions, store builds, over-the
 ## Builds, testers and the update prompt
 
 - **A ready PR gets builds; a draft gets them on request.** `mobile-pr-builds.yml` builds the `pr` profile (production settings on its own `pr-builds` channel) when a PR touching the app is opened, reopened or marked ready, and again when the owner adds the `eas-build` label (drafts too; the label removes itself). Pushes alone don't rebuild.
-- **The update prompt goes out per platform once that platform can install the build.** Android right after the Play internal-track submission; iOS once the TestFlight external group's Beta App Review approves it. The version is written as `x.y.z` only, never with the build number (`1.0.0 (13)` would prompt people already on it).
+- **The update prompt goes out per platform once that platform can install the build.** It is `appConfig/<app>` (`iosVersion`, `androidVersion`), which anyone may read (the app checks it before sign-in) and no client may write (`npm run check:app-config-rules`). Android right after the Play internal-track submission; iOS once the TestFlight external group (`Family & Friends`, or the app's `<APP>_TESTFLIGHT_GROUP` variable) has the build approved by Beta App Review, or, for an app with no external group, once the build is processed for the team's own testers. The version is written as `x.y.z` only, never with the build number (`1.0.0 (13)` would prompt people already on it).
 - **Who checks which platform.** Cloud sessions run Linux: they build the Android app and run it on an emulator. iOS builds run on EAS's macOS machines, and iOS simulator screenshots and flows run on the owner's Mac. A PR says which platforms were checked and which waits for the owner.
 - **Labels are made by the owner.** `ota` and `eas-build` exist once in the repo; no workflow creates them.
+- **Before an app's setup has run, a merge ships nothing.** With no `EXPO_TOKEN` secret, `mobile-release.yml` notes that releases aren't set up and ends; once it is set, a missing secret fails the run. Every workflow takes `dry_run` by hand, and `mobile-release.yml` also `publish_ota`.
 
 ## Rolling back
 
