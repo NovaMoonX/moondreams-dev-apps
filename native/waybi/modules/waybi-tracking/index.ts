@@ -45,12 +45,13 @@ interface NativeTracking {
     emulatorPort: number | null,
     debugAppCheck: boolean,
   ): void;
+  /** iOS only: asks for When In Use, then Always, as iOS requires. */
+  requestPermission?(): Promise<'granted' | 'foreground-only' | 'denied'>;
 }
 
-// Android only until iOS tracking lands (#1593).
 const native = requireOptionalNativeModule<NativeTracking>('WaybiTracking');
 
-/** False where the native side isn't built in yet (iOS until #1593). */
+/** False where the native side isn't built in (a build without the module, or the web). */
 export const isTrackingAvailable = native != null;
 
 function need(): NativeTracking {
@@ -58,6 +59,13 @@ function need(): NativeTracking {
     throw new Error('Waybi tracking is not available on this platform yet');
   return native;
 }
+
+/**
+ * iOS: asks for location When In Use, then Always. Android asks with PermissionsAndroid instead (the app's job),
+ * so this answers 'denied' there; use it on iOS only.
+ */
+export const requestIosLocationPermission = async () =>
+  native?.requestPermission ? native.requestPermission() : 'denied';
 
 /** Starts tracking. Location permission, background location included, must already be granted. */
 export const startTracking = () => need().start();
