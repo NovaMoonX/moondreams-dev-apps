@@ -4,6 +4,7 @@ import { ChevronRight, CircleCheck, Target, TriangleAlert } from 'lucide-react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import EmptyCard from '@/components/EmptyCard';
+import NewGroupRow from '@apps/runway/components/NewGroupRow';
 import StoppedHoldingList from '@apps/runway/components/StoppedHoldingList';
 import FloatingAction from '@/components/FloatingAction';
 import SearchInput from '@/components/SearchInput';
@@ -371,6 +372,9 @@ function GoalsScreen() {
       )}
       {isLoaded && behindGoals.length === 0 && !isSelecting && <HorizonNudge />}
       {getBody()}
+      {isLoaded && !isSelecting && goals.length >= 2 && (
+        <NewGroupRow view='goals' />
+      )}
       {isLoaded && !isSelecting && (
         <StoppedHoldingList kind='goal' today={today} />
       )}
