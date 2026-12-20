@@ -20,7 +20,9 @@ import { ActionTitle } from '@apps/runway/components/ActionSection';
 import ClearOfFooter from '@/components/ClearOfFooter';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import { MaskedText } from '@apps/runway/components/MaskedText';
+import AvailableChip from '@apps/runway/components/AvailableChip';
 import {
+  AVAILABLE_WORDS,
   HORIZON_WORDS,
   MAX_PURCHASE_CENTS,
   PAY_SHARE_WORDS,
@@ -199,6 +201,15 @@ function CostShareView({
           }
         />
       </ClearOfFooter>
+      {!isSaving && (
+        <div className='flex justify-center'>
+          <AvailableChip
+            cents={maxCents}
+            words={AVAILABLE_WORDS.upTo}
+            onUse={setAmount}
+          />
+        </div>
+      )}
       <EffectPreview changeJson={changeJson} />
       <ModalFooterActions
         note={error ?? blocker}

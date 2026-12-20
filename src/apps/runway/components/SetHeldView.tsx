@@ -21,10 +21,12 @@ import {
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
+import AvailableChip from '@apps/runway/components/AvailableChip';
 import BankBadge from '@apps/runway/components/BankBadge';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import MoveSavedView from '@apps/runway/components/MoveSavedView';
 import {
+  AVAILABLE_WORDS,
   BILL_SET_ASIDE_WORDS,
   MAX_PURCHASE_CENTS,
   MOVE_WORDS,
@@ -451,6 +453,32 @@ function SetHeldView({
       ? formatCents(value)
       : describeEnvelopeFigure('track', value).value;
   const change = (from: Cents, to: Cents) => `${figure(from)} → ${figure(to)}`;
+  const getFreeChange = () => {
+    if (place !== null && place.itemId === null) {
+      return place.spareCents === null
+        ? null
+        : { name: place.name, spare: place.spareCents };
+    }
+    const ownAccount = accounts.find((entry) => entry.id === accountId);
+    return (source === 'account' || source === 'free') &&
+      place === null &&
+      ownAccount !== undefined &&
+      ownShare?.freeCents != null
+      ? {
+          name: SET_HELD_WORDS.freeInAccount(ownAccount.name),
+          spare: ownShare.freeCents,
+        }
+      : null;
+  };
+  const freeChange = getFreeChange();
+  const freeIn = (spare: Cents) =>
+    `${formatCents(spare)} → ${formatCents(spare + (isRaising ? -cents : cents))}`;
+  const getMaxHeld = () => {
+    if (account !== null && !account.isCounted) return null;
+    if (account?.spareCents != null) return heldCents + account.spareCents;
+    return before.hasMoney ? heldCents + before.freeToSpendCents : null;
+  };
+  const maxHeldCents = getMaxHeld();
   const rows =
     blocker !== null || target === null
       ? []
@@ -479,6 +507,9 @@ function SetHeldView({
                 },
               ]
             : []),
+          ...(freeChange === null
+            ? []
+            : [{ name: freeChange.name, text: freeIn(freeChange.spare) }]),
         ];
 
   const getFreeName = () => {
@@ -718,6 +749,15 @@ function SetHeldView({
         onChange={setAmount}
         disabled={isSaving}
       />
+      {!isSaving && (
+        <div className='flex justify-center'>
+          <AvailableChip
+            cents={maxHeldCents}
+            words={isBill ? AVAILABLE_WORDS.freeToAdd : AVAILABLE_WORDS.upTo}
+            onUse={setAmount}
+          />
+        </div>
+      )}
       {isBill &&
         !isHidden &&
         paymentCents !== null &&

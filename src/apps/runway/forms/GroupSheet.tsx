@@ -9,6 +9,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   Archive,
   CalendarDays,
+  FolderInput,
   Pencil,
   Receipt,
   Smile,
@@ -47,6 +48,7 @@ import {
   BILL_WORDS,
   FORM_FLOW_WORDS,
   CARD_FEE_WORDS,
+  GROUP_MEMBERS_WORDS,
   GROUP_WORDS,
   HOW_OFTEN_WORDS,
   ITEM_SHEET_R2_WORDS,
@@ -63,6 +65,8 @@ import BillForm from '@apps/runway/forms/BillForm';
 import EnvelopeForm from '@apps/runway/forms/EnvelopeForm';
 import GoalForm from '@apps/runway/forms/GoalForm';
 import ItemRow from '@apps/runway/components/ItemRow';
+import GroupMembersPick from '@apps/runway/components/GroupMembersPick';
+import { useMoveIntoGroup } from '@apps/runway/hooks/useMoveIntoGroup';
 import {
   useGroupFigures,
   useIncomeDaysPerMonth,
@@ -219,6 +223,8 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
   const figures = useGroupFigures(today, dial).find(({ id }) => id === groupId);
   const getIncomeDays = useIncomeDaysPerMonth(today);
   const [adding, setAdding] = useState<GroupSection | null>(null);
+  const [isAddingExisting, setIsAddingExisting] = useState(false);
+  const { move: moveIn, isBusy: isMovingIn } = useMoveIntoGroup('mixed');
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const [isSettingDue, setIsSettingDue] = useState(false);
   const [dueText, setDueText] = useState('');
@@ -1028,7 +1034,37 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
       actions={<ValuesEyeButton />}
     >
       <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
-        {isPickingEmoji ? (
+        {isAddingExisting ? (
+          <>
+            <BackLink onBack={() => setIsAddingExisting(false)} />
+            <ActionTitle>
+              {GROUP_MEMBERS_WORDS.pickTitle(payload.name)}
+            </ActionTitle>
+            <GroupMembersPick
+              excludeGroupId={groupId}
+              isSaving={isMovingIn}
+              getActionLabel={(count) =>
+                count === 0
+                  ? GROUP_MEMBERS_WORDS.addExisting
+                  : GROUP_MEMBERS_WORDS.add(count, payload.name)
+              }
+              onCancel={() => setIsAddingExisting(false)}
+              onSave={(items) =>
+                void moveIn(items, { groupId }, (count) =>
+                  GROUP_MEMBERS_WORDS.added(count, payload.name),
+                ).then((result) => {
+                  if (result === null) return;
+                  if (result.failed.length === items.length) {
+                    setError(GROUP_MEMBERS_WORDS.failed);
+                    return;
+                  }
+                  setIsAddingExisting(false);
+                })
+              }
+            />
+            {error && <p className='text-destructive text-sm'>{error}</p>}
+          </>
+        ) : isPickingEmoji ? (
           <>
             <BackLink onBack={() => setIsPickingEmoji(false)} />
             <div className='space-y-1.5'>
@@ -1468,6 +1504,17 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
                   icon={<Target />}
                   label={GROUP_WORDS.addGoal(payload.name)}
                   onClick={() => setAdding('goal')}
+                />
+                <ActionRow
+                  isGrouped
+                  hasChevron
+                  icon={<FolderInput />}
+                  label={GROUP_MEMBERS_WORDS.addExisting}
+                  subtitle={GROUP_MEMBERS_WORDS.addExistingSub}
+                  onClick={() => {
+                    setError(null);
+                    setIsAddingExisting(true);
+                  }}
                 />
                 <ActionRow
                   isGrouped

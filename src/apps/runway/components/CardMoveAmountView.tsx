@@ -16,6 +16,7 @@ import {
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
+import AvailableChip from '@apps/runway/components/AvailableChip';
 import HopRoute from '@apps/runway/components/HopRoute';
 import { getCardMoveCode } from '@apps/runway/engine/cardMoveCodes';
 import {
@@ -129,8 +130,14 @@ function CardMoveAmountView({
         label={CARD_MOVE_WORDS.amountLabel}
         value={amount}
         onChange={setAmount}
-        suffix={mask(CARD_MOVE_WORDS.toMove(formatCents(row.cents)))}
       />
+      <div className='flex flex-wrap justify-center gap-2'>
+        <AvailableChip
+          cents={row.cents}
+          words={CARD_MOVE_WORDS.toMove}
+          onUse={setAmount}
+        />
+      </div>
       {picks.length > 0 && (
         <div className='flex flex-wrap gap-2'>
           {picks.map((pick) => (

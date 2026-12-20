@@ -26,6 +26,7 @@ import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
+import AvailableChip from '@apps/runway/components/AvailableChip';
 import BankBadge from '@apps/runway/components/BankBadge';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import { MaskedText } from '@apps/runway/components/MaskedText';
@@ -526,12 +527,10 @@ function MoveMoneySheet({
             onChange={setAmount}
             disabled={isSaving}
           />
-          {fromPlace !== null && (
-            <p className='text-muted-foreground text-center text-sm'>
-              <MaskedText>
-                {MOVE_MONEY_WORDS.canMove(fromPlace.name, formatCents(cap))}
-              </MaskedText>
-            </p>
+          {fromPlace !== null && fromPlace.spareCents !== null && (
+            <div className='flex justify-center'>
+              <AvailableChip cents={cap} onUse={setAmount} />
+            </div>
           )}
         </div>
       ),

@@ -16,8 +16,8 @@ import {
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
+import AvailableChip from '@apps/runway/components/AvailableChip';
 import HorizonFromPayView from '@apps/runway/components/HorizonFromPayView';
-import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   ActionSection,
   ActionTitle,
@@ -275,13 +275,15 @@ function PutTowardView({
             onChange={setPick}
           />
         </div>
-        <p className='text-muted-foreground mt-2 min-h-5 text-sm'>
+        <div className='mt-2 flex min-h-10 justify-center'>
           {fromName !== null && leftCents !== Infinity && (
-            <MaskedText>
-              {HORIZON_WORDS.putHolds(fromName, formatCents(leftCents))}
-            </MaskedText>
+            <AvailableChip
+              cents={leftCents}
+              words={(left) => HORIZON_WORDS.putHolds(fromName, left)}
+              onUse={setAmount}
+            />
           )}
-        </p>
+        </div>
       </ActionSection>
       <ModalFooterActions
         note={error ?? blocker ?? '\u00A0'}
