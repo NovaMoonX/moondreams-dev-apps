@@ -32,6 +32,7 @@ import Pill from '@/components/Pill';
 import SectionHeader from '@/components/SectionHeader';
 import SelectionBar from '@/components/SelectionBar';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { store, useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
 import ChoiceCard from '@apps/runway/components/ChoiceCard';
@@ -983,6 +984,19 @@ function GroupPickSheet({
   const [name, setName] = useState('');
   const typed = name.trim();
   const resolved = resolveGroupRename(typed, '', allNames);
+  const requestClose = useDiscardGuard({
+    isDirty: typed !== '',
+    isBusy: isSaving,
+    onClose,
+  });
+  const requestBack = useDiscardGuard({
+    isDirty: typed !== '',
+    isBusy: isSaving,
+    onClose: () => {
+      setName('');
+      setIsNaming(false);
+    },
+  });
   const blocker =
     typed === ''
       ? PLAN_SELECT_WORDS.groupNameNeeded
@@ -997,11 +1011,11 @@ function GroupPickSheet({
       <FormSheet
         isOpen
         isDrawerWhenShort
-        onClose={onClose}
+        onClose={requestClose}
         title={PLAN_SELECT_WORDS.groupNew}
       >
         <div className='space-y-4'>
-          {choices.length > 0 && <BackLink onBack={() => setIsNaming(false)} />}
+          {choices.length > 0 && <BackLink onBack={requestBack} />}
           <h3 className='text-2xl font-semibold'>
             {PLAN_SELECT_WORDS.groupNewTitle}
           </h3>
@@ -1017,7 +1031,11 @@ function GroupPickSheet({
             note={blocker}
             cancelAction={
               choices.length === 0 ? (
-                <Button type='button' variant='secondary' onClick={onClose}>
+                <Button
+                  type='button'
+                  variant='secondary'
+                  onClick={requestClose}
+                >
                   Cancel
                 </Button>
               ) : undefined

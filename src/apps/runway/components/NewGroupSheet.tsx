@@ -4,6 +4,7 @@ import { Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import FormSheet from '@/components/FormSheet';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import GroupMembersPick from '@apps/runway/components/GroupMembersPick';
 import {
@@ -33,6 +34,7 @@ function NewGroupSheet({
 }) {
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const groups = useAppSelector((state) =>
     selectGroups(state, todayAsUtcDate()),
   );
@@ -47,6 +49,11 @@ function NewGroupSheet({
       name: version.payload.name,
     })),
   );
+  const requestClose = useDiscardGuard({
+    isDirty: typed !== '' || ticked.size > 0,
+    isBusy,
+    onClose,
+  });
   const blocker =
     typed === ''
       ? GROUP_MEMBERS_WORDS.nameNeeded
@@ -55,10 +62,16 @@ function NewGroupSheet({
         : null;
 
   return (
-    <FormSheet isOpen onClose={onClose} title={GROUP_MEMBERS_WORDS.startTitle}>
+    <FormSheet
+      isOpen
+      onClose={requestClose}
+      title={GROUP_MEMBERS_WORDS.startTitle}
+    >
       <GroupMembersPick
         firstKind={FIRST_KIND[view]}
         isSaving={isBusy}
+        ticked={ticked}
+        onTickedChange={setTicked}
         blocker={blocker}
         error={error}
         getActionLabel={() => GROUP_MEMBERS_WORDS.make(resolved.name)}
@@ -80,7 +93,7 @@ function NewGroupSheet({
             />
           </div>
         }
-        onCancel={onClose}
+        onCancel={requestClose}
         onSave={(items) => {
           setError(null);
           void move(items, { newName: resolved.name }, (count) =>

@@ -35,6 +35,8 @@ interface GroupMembersPickProps {
   blocker?: string | null;
   error?: string | null;
   isSaving: boolean;
+  ticked: ReadonlySet<string>;
+  onTickedChange: (ticked: ReadonlySet<string>) => void;
   onCancel: () => void;
   onSave: (items: MoveItem[]) => void;
 }
@@ -47,6 +49,8 @@ function GroupMembersPick({
   blocker = null,
   error = null,
   isSaving,
+  ticked,
+  onTickedChange,
   onCancel,
   onSave,
 }: GroupMembersPickProps) {
@@ -57,7 +61,6 @@ function GroupMembersPick({
   const groups = useAppSelector((state) => selectGroups(state, today));
   const emojis = useAppSelector(selectAllPurposeEmojis);
   const [query, setQuery] = useState('');
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
 
   const groupNames = new Map(
     groups
@@ -100,10 +103,10 @@ function GroupMembersPick({
     .filter(({ rows }) => rows.length > 0);
 
   const toggle = (itemId: string) =>
-    setTicked((current) =>
-      current.has(itemId)
-        ? new Set([...current].filter((id) => id !== itemId))
-        : new Set([...current, itemId]),
+    onTickedChange(
+      ticked.has(itemId)
+        ? new Set([...ticked].filter((id) => id !== itemId))
+        : new Set([...ticked, itemId]),
     );
   const count = ticked.size;
   const note =

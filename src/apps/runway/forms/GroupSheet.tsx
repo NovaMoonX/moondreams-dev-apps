@@ -226,6 +226,7 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
   const getIncomeDays = useIncomeDaysPerMonth(today);
   const [adding, setAdding] = useState<GroupSection | null>(null);
   const [isAddingExisting, setIsAddingExisting] = useState(false);
+  const [addTicked, setAddTicked] = useState<ReadonlySet<string>>(new Set());
   const { move: moveIn, isBusy: isMovingIn } = useMoveIntoGroup('mixed');
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const [isSettingDue, setIsSettingDue] = useState(false);
@@ -243,19 +244,22 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
   const isViewDirty =
     (isPickingEmoji && emoji.trim() !== (shownGroup?.emoji ?? '')) ||
     (isSettingDue && dueText !== '') ||
-    (isRenaming && name.trim() !== (shownGroup?.name ?? ''));
+    (isRenaming && name.trim() !== (shownGroup?.name ?? '')) ||
+    (isAddingExisting && addTicked.size > 0);
   const requestClose = useDiscardGuard({
     isDirty: isViewDirty,
-    isBusy: isSaving,
+    isBusy: isSaving || isMovingIn,
     onClose,
   });
   const requestBack = useDiscardGuard({
     isDirty: isViewDirty,
-    isBusy: isSaving,
+    isBusy: isSaving || isMovingIn,
     onClose: () => {
       setIsPickingEmoji(false);
       setIsSettingDue(false);
       setIsRenaming(false);
+      setIsAddingExisting(false);
+      setAddTicked(new Set());
     },
   });
 
@@ -1057,20 +1061,22 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
       <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
         {isAddingExisting ? (
           <>
-            <BackLink onBack={() => setIsAddingExisting(false)} />
+            <BackLink onBack={requestBack} />
             <ActionTitle>
               {GROUP_MEMBERS_WORDS.pickTitle(payload.name)}
             </ActionTitle>
             <GroupMembersPick
               excludeGroupId={groupId}
               isSaving={isMovingIn}
+              ticked={addTicked}
+              onTickedChange={setAddTicked}
               getActionLabel={(count) =>
                 count === 0
                   ? GROUP_MEMBERS_WORDS.addTo(payload.name)
                   : GROUP_MEMBERS_WORDS.add(count, payload.name)
               }
               error={error}
-              onCancel={() => setIsAddingExisting(false)}
+              onCancel={requestBack}
               onSave={(items) => {
                 setError(null);
                 void moveIn(items, { groupId }, (count) =>
@@ -1083,6 +1089,7 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
                       type: 'info',
                     });
                     setIsAddingExisting(false);
+                    setAddTicked(new Set());
                     return;
                   }
                   if (result.isAllFailed) {
@@ -1090,6 +1097,7 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
                     return;
                   }
                   setIsAddingExisting(false);
+                  setAddTicked(new Set());
                 });
               }}
             />
