@@ -47,7 +47,8 @@ enum FirebaseBridge {
 
   /// The database's "now" placeholder, so the server stamps the time.
   static var serverTimestamp: Any {
-    call(classNamed("FIRServerValue"), "timestamp") ?? [".sv": "timestamp"]
+    if let placeholder = call(classNamed("FIRServerValue"), "timestamp") { return placeholder }
+    return [".sv": "timestamp"]
   }
 
   /// One multi-path update at the database's root. [done] gets nil on success, or the database's error.
