@@ -100,8 +100,6 @@ interface ListViewSwitchesProps {
   hasBasis?: boolean;
   /** A recipe or meal list can hide its fridge and freezer lines. */
   hasStockLines?: boolean;
-  /** Drawn while the list is in sections: a dish with several categories shows under each. */
-  hasEverySection?: boolean;
 }
 
 /** What a Pinch list's rows show, as sections of a sheet: the "View options" sheet's body, or the end of a list's one options sheet. */
@@ -110,7 +108,6 @@ export function ListViewSwitches({
   onChange,
   hasBasis = false,
   hasStockLines = false,
-  hasEverySection = false,
 }: ListViewSwitchesProps) {
   const isAnyMetricOn = hasAnyMetricOn(useAppSelector(selectShowNutrition));
   const hasNumbersLoadError = useAppSelector(selectNutritionLoadError) !== null;
@@ -119,16 +116,6 @@ export function ListViewSwitches({
     <>
       <FilterSection title='On this list'>
         <div className='divide-border divide-y'>
-          {hasEverySection && (
-            <ViewOptionSwitch
-              label='Show a dish in every section'
-              description='A smoothie that is Drinks and Breakfast shows under both. Kept on this device.'
-              checked={options.showEverySection}
-              onCheckedChange={(showEverySection) =>
-                onChange({ showEverySection })
-              }
-            />
-          )}
           <ViewOptionSwitch
             label='Show prices'
             checked={options.showPrices}

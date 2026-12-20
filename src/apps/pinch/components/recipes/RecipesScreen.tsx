@@ -15,6 +15,7 @@ import { BookOpen, Check, ListChecks, Pencil, Plus, Star } from 'lucide-react';
 
 import EmptyCard from '@/components/EmptyCard';
 import FilterBar, { FilterSection } from '@/components/FilterBar';
+import { ViewOptionSwitch } from '@/components/ViewOptions';
 import HeaderIconButton from '@/components/HeaderIconButton';
 import LazyMount from '@/components/LazyMount';
 import Pill from '@/components/Pill';
@@ -111,6 +112,7 @@ import {
 } from '@apps/pinch/utils/containers';
 import {
   filterByCategory,
+  getCategories,
   getCategoryCounts,
   getCategoryFilterOptions,
   groupByCategory,
@@ -145,6 +147,17 @@ const SHORT_WIDE_HIDDEN =
 const RECIPE_CHUNK = 20;
 const PEEK_ROWS = 12;
 const SECTION_SORT_LABEL = 'By section';
+
+/** Whether a Recipes or Saved meals list draws its search row; the live list and its swipe peek both ask this, so the row never pops in after a swipe. */
+const getHasListSearch = (
+  view: RecipesView,
+  count: number,
+  hasCategories: boolean,
+  hasRecipeFilters: boolean,
+) =>
+  count >= LIST_SEARCH_THRESHOLD ||
+  hasCategories ||
+  (view === 'recipes' && hasRecipeFilters);
 const NO_CATEGORY_LABEL = 'No category';
 
 const getSectionLabel = (section: CategorySection<unknown>) => {
@@ -472,22 +485,29 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
     !isIdeas &&
     stockOptions.length > 0 &&
     (shownView === 'recipes' || meals.length >= LIST_SEARCH_THRESHOLD);
-  const hasFilterBar =
-    !isIdeas &&
-    (hasCategoryFilter ||
-      hasSourceSection ||
-      hasCollectionSection ||
-      hasFavoritesFilter ||
-      hasStockFilter);
   const hasPillRow = visibleViews.length > 1;
   const hasOptions = !isIdeas && total > 0;
-  const hasSearch = hasFilterBar || total >= LIST_SEARCH_THRESHOLD;
+  const hasSearch =
+    !isIdeas &&
+    getHasListSearch(
+      shownView,
+      total,
+      hasCategoryFilter,
+      hasSourceSection || hasCollectionSection || hasStockFilter,
+    );
   const trimmed = hasSearch ? query.trim() : '';
   const hasSort = !isIdeas && total >= 2;
   const activeRecipeSort = hasSort ? recipeSort : DEFAULT_LIST_SORT;
   const activeMealSort = hasSort ? mealSort : DEFAULT_LIST_SORT;
   const activeSort = shownView === 'meals' ? activeMealSort : activeRecipeSort;
+  const hasEverySectionSwitch =
+    hasSort &&
+    activeSort.key === DEFAULT_LIST_SORT.key &&
+    categorySource.some((item) => getCategories(item).length > 1);
   const isEverySection = viewOptions.options.showEverySection;
+  const customizedViewCount =
+    viewOptions.customizedCount -
+    (isEverySection && !hasEverySectionSwitch ? 1 : 0);
   const swipeRef = useRef<SwipeViewsHandle<RecipesView>>(null);
 
   const getCategoryFilter = () => {
@@ -1037,7 +1057,8 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
 
   const showView = (next: RecipesView) => {
     setQuery('');
-    clearFilters();
+    setStockPlaces([]);
+    setPickedCategory(CATEGORY_FILTER_ANY);
     setView(next);
   };
 
@@ -1067,13 +1088,14 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
       list.map((item) => item.id),
       peekView === 'meals' ? stockByMeal : stockByRecipe,
     );
-    const hasPeekSearch =
-      list.length >= LIST_SEARCH_THRESHOLD ||
-      getCategoryCounts(list).byCategory.size > 0 ||
-      (peekView === 'recipes' &&
-        (sources.length > 0 ||
-          collections.length > 0 ||
-          CONTAINER_PLACES.some((place) => peekStock[place] > 0)));
+    const hasPeekSearch = getHasListSearch(
+      peekView,
+      list.length,
+      getCategoryCounts(list).byCategory.size > 0,
+      sources.length > 0 ||
+        collections.length > 0 ||
+        CONTAINER_PLACES.some((place) => peekStock[place] > 0),
+    );
     const options = (
       <FilterBar
         className='pb-4'
@@ -1374,7 +1396,7 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
             onClearFilters={clearFilters}
             hasSearch={hasSearch}
             isCustomized={
-              viewOptions.customizedCount > 0 ||
+              customizedViewCount > 0 ||
               activeSort.key !== DEFAULT_LIST_SORT.key ||
               activeSort.order !== DEFAULT_LIST_SORT.order
             }
@@ -1401,14 +1423,21 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
                     defaultLabel={SECTION_SORT_LABEL}
                   />
                 )}
+                {hasEverySectionSwitch && (
+                  <ViewOptionSwitch
+                    label='Show a dish in every section it belongs to'
+                    description='A smoothie that is Drinks and Breakfast shows under both. Kept on this device.'
+                    checked={isEverySection}
+                    onCheckedChange={(showEverySection) =>
+                      viewOptions.update({ showEverySection })
+                    }
+                  />
+                )}
                 {renderFilterSections(closeFilters)}
                 <ListViewSwitches
                   options={viewOptions.options}
                   onChange={viewOptions.update}
                   hasStockLines
-                  hasEverySection={
-                    activeSort.key === 'default' && hasCategoryFilter
-                  }
                 />
               </>
             )}
