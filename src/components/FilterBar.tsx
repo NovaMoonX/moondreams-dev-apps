@@ -69,6 +69,8 @@ interface FilterBarProps {
   hasSearch?: boolean;
   /** Something in the sheet other than a filter differs from its default (a sort, what rows show): the button is tinted, with no count. */
   isCustomized?: boolean;
+  /** Puts everything in the sheet back to its default (filters, sort and row switches); offered while `isCustomized`. */
+  onReset?: () => void;
   /** The filter controls: a `FilterSection` per question. A function gets a way to close the panel, for a link that leaves it. */
   children: ReactNode | ((close: () => void) => ReactNode);
 }
@@ -93,6 +95,7 @@ function FilterBar({
   compactDoneLabel,
   hasSearch = true,
   isCustomized = false,
+  onReset,
   children,
 }: FilterBarProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -111,6 +114,7 @@ function FilterBar({
   );
   const activeCount = activeFilters.length;
   const hasActive = activeCount > 0;
+  const canReset = isCustomized && onReset !== undefined;
 
   const trigger = (
     <span className='relative inline-flex shrink-0'>
@@ -118,9 +122,13 @@ function FilterBar({
         type='button'
         variant='secondary'
         rounded='full'
-        aria-label={
-          hasActive ? `${filterLabel}, ${activeCount} on` : filterLabel
-        }
+        aria-label={[
+          filterLabel,
+          hasActive && `${activeCount} on`,
+          isCustomized && 'changed',
+        ]
+          .filter(Boolean)
+          .join(', ')}
         aria-expanded={isOpen}
         className={join(
           'h-12 w-12 shrink-0 p-0! max-[359px]:h-10 max-[359px]:w-10',
@@ -143,14 +151,14 @@ function FilterBar({
 
   const footer = (
     <div className='flex items-center gap-2'>
-      {hasActive && (
+      {(hasActive || canReset) && (
         <Button
           type='button'
           variant='secondary'
           className='h-11'
-          onClick={onClearFilters}
+          onClick={canReset ? onReset : onClearFilters}
         >
-          Clear
+          {canReset ? 'Reset' : 'Clear'}
         </Button>
       )}
       <Button

@@ -158,6 +158,44 @@ const getHasListSearch = (
   count >= LIST_SEARCH_THRESHOLD ||
   hasCategories ||
   (view === 'recipes' && hasRecipeFilters);
+
+/** The filters that stay on when the person changes view: a source, a collection and Favorites. */
+interface KeptFilters {
+  source: string;
+  collection: string;
+  isFavorites: boolean;
+}
+
+/** Applies the kept filters to recipes; the live list and its swipe peek both call it, so a swipe lands on the list it showed. */
+const filterRecipesByKept = (
+  list: Recipe[],
+  kept: KeptFilters,
+  sourcesById: Parameters<typeof getRecipeSource>[1],
+  collections: Parameters<typeof filterByCollection>[2],
+) => {
+  const inSource =
+    kept.source === SOURCE_FILTER_ANY
+      ? list
+      : list.filter(
+          (recipe) =>
+            (getRecipeSource(recipe, sourcesById)?.id ?? SOURCE_FILTER_NONE) ===
+            kept.source,
+        );
+  const inCollection = filterByCollection(
+    inSource,
+    kept.collection,
+    collections,
+  );
+  return kept.isFavorites ? inCollection.filter(isStarred) : inCollection;
+};
+
+/** Running row offsets of each section, so lazy rows mount by their place in the whole list. */
+const getSectionOffsets = (sections: { items: readonly unknown[] }[]) =>
+  sections.map((_, index) =>
+    sections
+      .slice(0, index)
+      .reduce((sum, section) => sum + section.items.length, 0),
+  );
 const NO_CATEGORY_LABEL = 'No category';
 
 const getSectionLabel = (section: CategorySection<unknown>) => {
@@ -500,14 +538,7 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
   const activeRecipeSort = hasSort ? recipeSort : DEFAULT_LIST_SORT;
   const activeMealSort = hasSort ? mealSort : DEFAULT_LIST_SORT;
   const activeSort = shownView === 'meals' ? activeMealSort : activeRecipeSort;
-  const hasEverySectionSwitch =
-    hasSort &&
-    activeSort.key === DEFAULT_LIST_SORT.key &&
-    categorySource.some((item) => getCategories(item).length > 1);
   const isEverySection = viewOptions.options.showEverySection;
-  const customizedViewCount =
-    viewOptions.customizedCount -
-    (isEverySection && !hasEverySectionSwitch ? 1 : 0);
   const swipeRef = useRef<SwipeViewsHandle<RecipesView>>(null);
 
   const getCategoryFilter = () => {
@@ -530,36 +561,51 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
     DISH_CATEGORIES.find((category) => category.value === categoryFilter)
       ?.label ?? '';
 
-  const getSourceFilter = () => {
-    if (!hasSourceFilter) return SOURCE_FILTER_ANY;
-    if (pickedSource === SOURCE_FILTER_NONE || sourcesById.has(pickedSource)) {
-      return pickedSource;
-    }
-    return SOURCE_FILTER_ANY;
+  const getKeptFilters = (view: RecipesView): KeptFilters => {
+    const list = view === 'meals' ? meals : recipes;
+    const isRecipes = view === 'recipes';
+    const isSourceKept =
+      isRecipes &&
+      sourceCounts.bySource.size > 0 &&
+      (pickedSource === SOURCE_FILTER_NONE || sourcesById.has(pickedSource));
+    const isCollectionKept =
+      isRecipes &&
+      collections.length > 0 &&
+      collectionCounts.byCollection.size > 0 &&
+      (pickedCollection === COLLECTION_FILTER_NONE ||
+        collectionsById.has(pickedCollection));
+    return {
+      source: isSourceKept ? pickedSource : SOURCE_FILTER_ANY,
+      collection: isCollectionKept ? pickedCollection : COLLECTION_FILTER_ANY,
+      isFavorites:
+        view !== 'ideas' &&
+        pickedFavorites &&
+        list.length >= LIST_SEARCH_THRESHOLD &&
+        list.some(isStarred),
+    };
   };
-  const sourceFilter = getSourceFilter();
+  const { source: sourceFilter, collection: collectionFilter } =
+    getKeptFilters(shownView);
   const sourceLabel =
     sourceFilter === SOURCE_FILTER_NONE
       ? 'No source'
       : (sourcesById.get(sourceFilter)?.label ?? '');
 
-  const getCollectionFilter = () => {
-    if (!hasCollectionFilter) return COLLECTION_FILTER_ANY;
-    if (
-      pickedCollection === COLLECTION_FILTER_NONE ||
-      collectionsById.has(pickedCollection)
-    ) {
-      return pickedCollection;
-    }
-    return COLLECTION_FILTER_ANY;
-  };
-  const collectionFilter = getCollectionFilter();
   const collectionLabel =
     collectionFilter === COLLECTION_FILTER_NONE
       ? `No ${COLLECTION_NOUN}`
       : (collectionsById.get(collectionFilter)?.label ?? '');
 
   const isSearching = trimmed !== '';
+  const hasEverySectionSwitch =
+    activeSort.key === DEFAULT_LIST_SORT.key &&
+    categoryFilter === CATEGORY_FILTER_ANY &&
+    !isSearching &&
+    categorySource.some((item) => getCategories(item).length > 1);
+  const isEverySectionShown = isEverySection && hasEverySectionSwitch;
+  const customizedViewCount =
+    viewOptions.customizedCount -
+    (isEverySection && !hasEverySectionSwitch ? 1 : 0);
   const searchIndex = useMemo(
     () =>
       isSearching
@@ -577,20 +623,17 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
     [searchIndex, trimmed, recipes],
   );
   const shown = useMemo(() => {
-    const inSource =
-      sourceFilter === SOURCE_FILTER_ANY
-        ? searched
-        : searched.filter(
-            (recipe) =>
-              (getRecipeSource(recipe, sourcesById)?.id ??
-                SOURCE_FILTER_NONE) === sourceFilter,
-          );
-    const inCollection = filterByCollection(
-      inSource,
-      collectionFilter,
+    const inKept = filterRecipesByKept(
+      searched,
+      {
+        source: sourceFilter,
+        collection: collectionFilter,
+        isFavorites: isFavoritesOn,
+      },
+      sourcesById,
       collections,
     );
-    const inCategory = filterByCategory(inCollection, categoryFilter);
+    const inCategory = filterByCategory(inKept, categoryFilter);
     const inStock =
       stockPlaces.length === 0
         ? inCategory
@@ -599,8 +642,7 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
               hasStockIn(stockByRecipe.get(recipe.id), place),
             ),
           );
-    const starred = isFavoritesOn ? inStock.filter(isStarred) : inStock;
-    return orderRecipes(starred, activeRecipeSort);
+    return orderRecipes(inStock, activeRecipeSort);
   }, [
     searched,
     sourcesById,
@@ -651,6 +693,41 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
       ),
     [collections, collectionCounts, collectionFilter],
   );
+  const getKeptChips = (filters: KeptFilters) => {
+    const keptSourceLabel =
+      filters.source === SOURCE_FILTER_NONE
+        ? 'No source'
+        : (sourcesById.get(filters.source)?.label ?? '');
+    const keptCollectionLabel =
+      collectionsById.get(filters.collection)?.label ?? '';
+    return [
+      ...(filters.source === SOURCE_FILTER_ANY
+        ? []
+        : [
+            {
+              key: 'source',
+              label:
+                filters.source === SOURCE_FILTER_NONE
+                  ? keptSourceLabel
+                  : `From ${keptSourceLabel}`,
+            },
+          ]),
+      ...(filters.collection === COLLECTION_FILTER_ANY
+        ? []
+        : [
+            {
+              key: 'collection',
+              label:
+                filters.collection === COLLECTION_FILTER_NONE
+                  ? `In no ${COLLECTION_NOUN}`
+                  : `In ${keptCollectionLabel}`,
+            },
+          ]),
+      ...(filters.isFavorites
+        ? [{ key: 'favorites', label: 'Favorites' }]
+        : []),
+    ];
+  };
   const activeFilters = [
     ...(categoryFilter === CATEGORY_FILTER_ANY
       ? []
@@ -663,29 +740,11 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
                 : categoryLabel,
           },
         ]),
-    ...(sourceFilter === SOURCE_FILTER_ANY
-      ? []
-      : [
-          {
-            key: 'source',
-            label:
-              sourceFilter === SOURCE_FILTER_NONE
-                ? sourceLabel
-                : `From ${sourceLabel}`,
-          },
-        ]),
-    ...(collectionFilter === COLLECTION_FILTER_ANY
-      ? []
-      : [
-          {
-            key: 'collection',
-            label:
-              collectionFilter === COLLECTION_FILTER_NONE
-                ? `In no ${COLLECTION_NOUN}`
-                : `In ${collectionLabel}`,
-          },
-        ]),
-    ...(isFavoritesOn ? [{ key: 'favorites', label: 'Favorites' }] : []),
+    ...getKeptChips({
+      source: sourceFilter,
+      collection: collectionFilter,
+      isFavorites: isFavoritesOn,
+    }),
     ...stockPlaces.map((place) => ({
       key: `stock-${place}`,
       label: `In the ${CONTAINER_PLACE_LABELS[place].toLowerCase()}`,
@@ -697,6 +756,11 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
     setPickedCollection(COLLECTION_FILTER_ANY);
     setPickedFavorites(false);
     setStockPlaces([]);
+  };
+  const resetOptions = () => {
+    clearFilters();
+    (shownView === 'meals' ? setMealSort : setRecipeSort)(DEFAULT_LIST_SORT);
+    viewOptions.reset();
   };
   const removeFilter = (key: string) => {
     if (key === 'category') return setPickedCategory(CATEGORY_FILTER_ANY);
@@ -754,19 +818,20 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
     filter: string,
   ): CategorySection<T>[] =>
     isSectioned
-      ? groupByCategory(list, filter, isEverySection)
+      ? groupByCategory(list, filter, isEverySectionShown)
       : [{ category: null, items: list }];
 
   const renderSectioned = <T extends Recipe | Meal>(
     sections: CategorySection<T>[],
-    renderItems: (items: T[], key: string) => ReactNode,
+    renderItems: (items: T[], key: string, offset: number) => ReactNode,
   ) => {
     if (sections.length <= 1) {
-      return renderItems(sections[0]?.items ?? [], 'all');
+      return renderItems(sections[0]?.items ?? [], 'all', 0);
     }
+    const offsets = getSectionOffsets(sections);
     return (
       <div className='space-y-2'>
-        {sections.map((section) => {
+        {sections.map((section, index) => {
           const key = section.category ?? 'none';
           return (
             <section key={key} aria-label={getSectionLabel(section)}>
@@ -774,7 +839,7 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
                 label={getSectionLabel(section)}
                 className='pt-3 pb-1'
               />
-              {renderItems(section.items, key)}
+              {renderItems(section.items, key, offsets[index])}
             </section>
           );
         })}
@@ -823,7 +888,11 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
   const RECIPE_LIST_CLASS =
     'divide-border divide-y lg:grid lg:grid-cols-2 lg:gap-x-8 lg:divide-y-0';
 
-  const renderRecipeChunks = (list: Recipe[], sectionKey: string) =>
+  const renderRecipeChunks = (
+    list: Recipe[],
+    sectionKey: string,
+    offset: number,
+  ) =>
     Array.from(
       { length: Math.ceil(list.length / RECIPE_CHUNK) },
       (_, chunk) => {
@@ -846,7 +915,7 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
         );
         return (
           <div
-            key={`${sectionKey}-${sourceFilter}-${collectionFilter}-${categoryFilter}-${activeRecipeSort.key}-${activeRecipeSort.order}-${isEverySection}-${stockPlaces.join(',')}-${chunk}`}
+            key={`${sectionKey}-${sourceFilter}-${collectionFilter}-${categoryFilter}-${activeRecipeSort.key}-${activeRecipeSort.order}-${isEverySectionShown}-${stockPlaces.join(',')}-${chunk}`}
             className={join(
               'defer-offscreen',
               chunk > 0 && 'border-border border-t',
@@ -856,7 +925,8 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
             <LazyMount
               estimatedHeight={estimatedHeight}
               eager={
-                chunk < EAGER_RECIPE_CHUNKS ||
+                offset + chunk * RECIPE_CHUNK <
+                  RECIPE_CHUNK * EAGER_RECIPE_CHUNKS ||
                 rows.some((recipe) => recipe.id === revealId)
               }
             >
@@ -1039,9 +1109,12 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
       };
       return <NoMatch {...getWider()} />;
     }
-    return renderSectioned(toSections(shown, categoryFilter), (items, key) => (
-      <div>{renderRecipeChunks(items, key)}</div>
-    ));
+    return renderSectioned(
+      toSections(shown, categoryFilter),
+      (items, key, offset) => (
+        <div>{renderRecipeChunks(items, key, offset)}</div>
+      ),
+    );
   };
 
   const getSearchPlaceholder = (forView: RecipesView) => {
@@ -1084,6 +1157,14 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
           : recipeSort
         : DEFAULT_LIST_SORT;
     const isPeekSectioned = peekSort.key === 'default';
+    const peekKept = getKeptFilters(peekView);
+    const isPeekEverySection =
+      isEverySection &&
+      isPeekSectioned &&
+      list.some((item) => getCategories(item).length > 1);
+    const peekCustomizedCount =
+      viewOptions.customizedCount -
+      (isEverySection && !isPeekEverySection ? 1 : 0);
     const peekStock = getStockPlaceCounts(
       list.map((item) => item.id),
       peekView === 'meals' ? stockByMeal : stockByRecipe,
@@ -1103,18 +1184,27 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
         onQueryChange={() => undefined}
         searchPlaceholder={getSearchPlaceholder(peekView)}
         filterLabel={getOptionsLabel(peekView)}
-        activeFilters={[]}
+        activeFilters={getKeptChips(peekKept)}
         onRemoveFilter={() => undefined}
         onClearFilters={() => undefined}
         hasSearch={hasPeekSearch}
+        isCustomized={
+          peekCustomizedCount > 0 ||
+          peekSort.key !== DEFAULT_LIST_SORT.key ||
+          peekSort.order !== DEFAULT_LIST_SORT.order
+        }
       >
         {null}
       </FilterBar>
     );
     if (peekView === 'meals') {
-      const ordered = sortList(meals, peekSort, (meal) => meal.name);
+      const ordered = sortList(
+        peekKept.isFavorites ? meals.filter(isStarred) : meals,
+        peekSort,
+        (meal) => meal.name,
+      );
       const sections = isPeekSectioned
-        ? groupByCategory(ordered, CATEGORY_FILTER_ANY, isEverySection)
+        ? groupByCategory(ordered, CATEGORY_FILTER_ANY, isPeekEverySection)
         : [{ category: null, items: ordered }];
       return (
         <>
@@ -1123,9 +1213,12 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
         </>
       );
     }
-    const ordered = orderRecipes(recipes, peekSort);
+    const ordered = orderRecipes(
+      filterRecipesByKept(recipes, peekKept, sourcesById, collections),
+      peekSort,
+    );
     const sections = isPeekSectioned
-      ? groupByCategory(ordered, CATEGORY_FILTER_ANY, isEverySection)
+      ? groupByCategory(ordered, CATEGORY_FILTER_ANY, isPeekEverySection)
       : [{ category: null, items: ordered }];
     return (
       <>
@@ -1394,6 +1487,7 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
             activeFilters={activeFilters}
             onRemoveFilter={removeFilter}
             onClearFilters={clearFilters}
+            onReset={resetOptions}
             hasSearch={hasSearch}
             isCustomized={
               customizedViewCount > 0 ||
@@ -1425,8 +1519,8 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
                 )}
                 {hasEverySectionSwitch && (
                   <ViewOptionSwitch
-                    label='Show a dish in every section it belongs to'
-                    description='A smoothie that is Drinks and Breakfast shows under both. Kept on this device.'
+                    label='Show in every section'
+                    description='A dish in Drinks and Breakfast shows under both.'
                     checked={isEverySection}
                     onCheckedChange={(showEverySection) =>
                       viewOptions.update({ showEverySection })
