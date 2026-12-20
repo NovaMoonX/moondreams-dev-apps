@@ -51,6 +51,7 @@ function NewGroupSheet({
   );
   const requestClose = useDiscardGuard({
     isDirty: typed !== '' || ticked.size > 0,
+    title: GROUP_MEMBERS_WORDS.discardTitle,
     isBusy,
     onClose,
   });

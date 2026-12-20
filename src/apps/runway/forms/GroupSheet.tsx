@@ -249,11 +249,13 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
   const requestClose = useDiscardGuard({
     isDirty: isViewDirty,
     isBusy: isSaving || isMovingIn,
+    title: isAddingExisting ? GROUP_MEMBERS_WORDS.discardTitle : undefined,
     onClose,
   });
   const requestBack = useDiscardGuard({
     isDirty: isViewDirty,
     isBusy: isSaving || isMovingIn,
+    title: isAddingExisting ? GROUP_MEMBERS_WORDS.discardTitle : undefined,
     onClose: () => {
       setIsPickingEmoji(false);
       setIsSettingDue(false);

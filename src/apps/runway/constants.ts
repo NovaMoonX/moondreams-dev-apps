@@ -6997,6 +6997,7 @@ export const GROUP_MEMBERS_WORDS = {
   nameLabel: 'What is the group called?',
   namePlaceholder: 'Like Pets or Home',
   nameNeeded: 'Name the group to continue.',
+  discardTitle: 'Discard your changes?',
   make: (name: string) =>
     name === '' || name.length > 16 ? 'Make the group' : `Make ${name}`,
   addTo: (name: string) => `Add to ${name}`,
