@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.ActivityRecognition
+import com.google.firebase.auth.FirebaseAuth
 import dev.moondreams.waybi.tracking.Command
 import dev.moondreams.waybi.tracking.Event
 import dev.moondreams.waybi.tracking.Mode
@@ -32,6 +33,7 @@ internal object TrackingController {
     private const val PREFS = "waybi_tracking"
     private const val STATE = "state"
     private const val COUNTERS = "waybi_tracking_counters"
+    private const val LAST_UID = "lastUid"
 
     private val engine = TrackingEngine()
     private val thread = Executors.newSingleThreadExecutor { Thread(it, "waybi-tracking") }
@@ -57,6 +59,38 @@ internal object TrackingController {
         counters = Counters(context.getSharedPreferences(COUNTERS, Context.MODE_PRIVATE))
         store = PointStore(context)
         state = StateCodec.decode(prefs.getString(STATE, null))
+        watchAccount(prefs)
+    }
+
+    /** The account signed in now, whose points these are. */
+    @Volatile
+    var uid: String? = null
+        private set
+
+    /**
+     * Points belong to the account signed in when they were kept. Signing out stops tracking and
+     * drops the phone's points; signing in as someone else drops the last account's; signing in
+     * asks for an upload of what waited.
+     */
+    private fun watchAccount(prefs: android.content.SharedPreferences) {
+        val auth = runCatching { FirebaseAuth.getInstance() }.getOrNull() ?: return
+        uid = auth.currentUser?.uid
+        auth.addAuthStateListener { a ->
+            val signedIn = a.currentUser?.uid
+            thread.execute {
+                val before = prefs.getString(LAST_UID, null)
+                uid = signedIn
+                if (signedIn == before) return@execute
+                prefs.edit().putString(LAST_UID, signedIn).apply()
+                if (signedIn == null && state.mode != Mode.STOPPED) {
+                    val r = engine.process(state, Event.Stop(now()))
+                    commit(r.state, r.commands)
+                }
+                store.keepOnly(signedIn)
+                counters.add(if (signedIn == null) "account.signedOut" else "account.signedIn")
+                if (signedIn != null) SyncWorker.Scheduler.request(context, dev.moondreams.waybi.tracking.SyncUrgency.NOW)
+            }
+        }
     }
 
     // ---- what the app, the service and the receivers call ------------------------------------
@@ -113,6 +147,27 @@ internal object TrackingController {
 
     fun recentPoints(limit: Int) = store.recent(limit)
 
+    fun waitingPoints(uid: String, limit: Int) = store.waiting(uid, limit)
+
+    fun newestUploadedAt(uid: String) = store.newestUploadedAt(uid)
+
+    /** The database accepted these points: mark them and tell the core how many went up. */
+    fun uploaded(sent: List<Pair<Long, String>>) {
+        store.markUploaded(sent)
+        send(Event.Synced(now(), sent.size))
+    }
+
+    /** What the app's JavaScript set up for Firebase, for uploads that run while it isn't running. */
+    fun firebaseSettings() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun saveFirebaseSettings(emulatorHost: String?, emulatorPort: Int?, debugAppCheck: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(FirebaseSetup.EMULATOR_HOST, emulatorHost)
+            .putInt(FirebaseSetup.EMULATOR_PORT, emulatorPort ?: 0)
+            .putBoolean(FirebaseSetup.DEBUG_APP_CHECK, debugAppCheck)
+            .apply()
+    }
+
     fun storedCounts() = store.counts()
 
     fun clearData() {
@@ -160,11 +215,13 @@ internal object TrackingController {
                 }
             }
             is Command.PersistLocation -> {
-                store.keep(c.point, c.reason)
+                store.keep(c.point, c.reason, uid)
                 counters.add("kept.${c.reason.name.lowercase()}")
             }
-            // Uploading is #1594; until then the asks are counted, so the battery runs see how often they come.
-            is Command.ScheduleSync -> counters.add("syncAsks.${c.urgency.name.lowercase()}")
+            is Command.ScheduleSync -> {
+                counters.add("syncAsks.${c.urgency.name.lowercase()}")
+                SyncWorker.Scheduler.request(context, c.urgency)
+            }
             is Command.UpdateFreshnessStatus -> counters.add("freshness.${c.status.name.lowercase()}")
             is Command.ScheduleWake -> scheduleWake(c.atMs)
             is Command.ApplyDemandWindow -> counters.add(if (c.expiresAtMs == null) "demand.ended" else "demand.applied")

@@ -40,6 +40,11 @@ interface NativeTracking {
   getRecentPoints(limit: number): TrackedPoint[];
   setDemand(untilMs: number): Promise<void>;
   clearData(): Promise<void>;
+  configureUploads(
+    emulatorHost: string | null,
+    emulatorPort: number | null,
+    debugAppCheck: boolean,
+  ): void;
 }
 
 // Android only until iOS tracking lands (#1593).
@@ -61,5 +66,22 @@ export const getTrackingStatus = () => need().getStatus();
 export const getRecentPoints = (limit = 50) => need().getRecentPoints(limit);
 /** Asks for fresher spots until `untilMs`, as a viewer would; a time in the past ends it. */
 export const setTrackingDemand = (untilMs: number) => need().setDemand(untilMs);
+/**
+ * Tells the native side how the app set up Firebase (the local emulator in development, and which App Check
+ * provider), so uploads that run while JavaScript isn't running go to the same place with the same check.
+ * Called once at start-up; does nothing where tracking isn't available.
+ */
+export function configureTrackingUploads(options: {
+  emulatorHost?: string;
+  emulatorPort?: number;
+  debugAppCheck: boolean;
+}) {
+  native?.configureUploads(
+    options.emulatorHost ?? null,
+    options.emulatorPort ?? null,
+    options.debugAppCheck,
+  );
+}
+
 /** Deletes the phone's kept points and counters, to start a test run clean. */
 export const clearTrackingData = () => need().clearData();
