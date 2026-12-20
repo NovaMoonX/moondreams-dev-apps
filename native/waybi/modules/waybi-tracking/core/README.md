@@ -1,6 +1,6 @@
 # Waybi tracking core
 
-The rules that decide how hard Waybi's phone works for a location, shared by Android and iOS ([#1591](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1591), doc v0.4 §7). It is Kotlin Multiplatform: a JVM build that the Android side links, and an XCFramework (`WaybiTrackingCore`) for iOS.
+The rules that decide how hard Waybi's phone works for a location, shared by Android and iOS ([#1591](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1591), doc v0.4 §7). It is Kotlin Multiplatform: the Android side compiles these sources straight into the `waybi-tracking` module, and iOS gets an XCFramework (`WaybiTrackingCore`).
 
 `TrackingEngine.process(state, event)` returns the next state and a list of commands. It never reads a clock, a sensor, storage or the network: every event carries the time, and the adapters in the `waybi-tracking` Expo module do what the commands say ([#1592](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1592) Android, [#1593](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1593) iOS).
 
@@ -8,7 +8,8 @@ The rules that decide how hard Waybi's phone works for a location, shared by And
 - **Events in:** start, stop, a location sample, an activity change (still, walking, cycling, driving), a wake, a viewer's demand window, connectivity, an upload finished.
 - **Commands out:** set the tracking profile (off, passive, low power, balanced, high accuracy) and interval, keep a point, ask for an upload (batched, soon, now), update the phone's own freshness (no fix, fresh, stale), schedule the next wake, apply a demand window, and count an ignored sample.
 - **Thresholds** are all in `TrackingConfig`, as starting values for the battery runs ([#1595](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1595)) to tune.
-- **State is serializable**, so an adapter saves it after every event. After the process dies or the phone restarts, the adapter loads it and calls `restore(state, now)`, which says the profile, wake and demand window again and handles any time limit that passed meanwhile (`process` only reports changes).
+- **State is serializable** (`StateCodec`), so an adapter saves it after every event. After the process dies or the phone restarts, the adapter loads it and calls `restore(state, now)`, which says the profile, wake and demand window again and handles any time limit that passed meanwhile (`process` only reports changes).
+- **A JSON door** (`JsonEngine`): an event and the saved state in as text, the next state and the commands out as text, for adapters that would otherwise handle Kotlin's generated types (iOS).
 - **Time limits are checked on every event**, not only on the wake: a sample that lands on or after a deadline ends it first.
 
 ## The rules in short

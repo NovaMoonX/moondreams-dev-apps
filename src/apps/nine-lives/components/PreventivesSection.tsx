@@ -67,6 +67,7 @@ function PreventivesSection({ householdId, catId, catName, cats }: PreventivesSe
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editingPreventive, setEditingPreventive] = useState<Preventive | null>(null);
   const [loggingDoseFor, setLoggingDoseFor] = useState<Preventive | null>(null);
+  const [modalOpenCount, setModalOpenCount] = useState(0);
   const [historyRecordId, setHistoryRecordId] = useState<string | null>(null);
   const [handledFocusRequestedAt, setHandledFocusRequestedAt] = useState<number | undefined>(undefined);
 
@@ -161,18 +162,21 @@ function PreventivesSection({ householdId, catId, catName, cats }: PreventivesSe
   const openCreate = () => {
     setEditingPreventive(null);
     setLoggingDoseFor(null);
+    setModalOpenCount((count) => count + 1);
     setIsModalOpen(true);
   };
 
   const openEdit = (preventive: Preventive) => {
     setEditingPreventive(preventive);
     setLoggingDoseFor(null);
+    setModalOpenCount((count) => count + 1);
     setIsModalOpen(true);
   };
 
   const openLogDose = (preventive: Preventive) => {
     setEditingPreventive(null);
     setLoggingDoseFor(preventive);
+    setModalOpenCount((count) => count + 1);
     setIsModalOpen(true);
   };
 
@@ -215,7 +219,7 @@ function PreventivesSection({ householdId, catId, catName, cats }: PreventivesSe
       />
       {user?.uid && (
         <PreventiveFormModal
-          key={editingPreventive?.id ?? loggingDoseFor?.id ?? 'new'}
+          key={`${editingPreventive?.id ?? loggingDoseFor?.id ?? 'new'}-${modalOpenCount}`}
           isOpen={isModalOpen}
           householdId={householdId}
           uid={user.uid}

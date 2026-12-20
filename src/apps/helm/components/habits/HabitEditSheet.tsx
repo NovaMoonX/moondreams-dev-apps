@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -28,19 +29,15 @@ interface HabitEditSheetProps {
 }
 
 interface HabitEditFormProps extends Omit<HabitEditSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const toFirstEmoji = (text: string) =>
   Array.from(new Intl.Segmenter().segment(text.trim()))[0]?.segment ?? '';
 
-function HabitEditForm({
-  habit,
-  onClose,
-  requestClose,
-  onDirtyChange,
-}: HabitEditFormProps) {
+function HabitEditForm({ habit, onClose, closeRef }: HabitEditFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const fieldId = useId();
@@ -58,7 +55,7 @@ function HabitEditForm({
     <T,>(set: (value: T) => void) =>
     (value: T) => {
       set(value);
-      onDirtyChange(true);
+      setIsDirty(true);
     };
 
   const save = async () => {
@@ -198,12 +195,8 @@ function HabitEditForm({
 
 /** Change a habit's name, emoji, notes and, for care, its medicine. */
 function HabitEditSheet({ isOpen, onClose, habit }: HabitEditSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -212,12 +205,7 @@ function HabitEditSheet({ isOpen, onClose, habit }: HabitEditSheetProps) {
       title={HELM_COPY.habitEditTitle}
     >
       {isOpen && (
-        <HabitEditForm
-          habit={habit}
-          onClose={close}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
-        />
+        <HabitEditForm habit={habit} onClose={onClose} closeRef={closeRef} />
       )}
     </FormSheet>
   );

@@ -4,6 +4,7 @@ import { Button, Input, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
 import { useAppDispatch } from '@/store';
@@ -32,14 +33,24 @@ const ROLE_OPTIONS = ASSIGNABLE_MEMBER_ROLES.map((role) => ({
 }));
 
 /** Sets someone up ahead of time: no email goes out, and when they sign in with this address and open the trip they are in. */
-function AddMemberByEmailModal({ isOpen, trip, currentUserId, onClose }: AddMemberByEmailModalProps) {
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onClose);
+function AddMemberByEmailModal({
+  isOpen,
+  trip,
+  currentUserId,
+  onClose,
+}: AddMemberByEmailModalProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<TripEmailInvite['role']>('VIEWER');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestClose = useDiscardGuard({
+    isDirty: email.trim() !== '' || role !== 'VIEWER',
+    onClose,
+    isBusy: isSaving,
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
 
   const normalized = normalizeEmail(email);
   const canSave = isValidEmail(normalized) && !isSaving;
@@ -48,7 +59,9 @@ function AddMemberByEmailModal({ isOpen, trip, currentUserId, onClose }: AddMemb
     setIsSaving(true);
     setError(null);
     try {
-      await dispatch(addMemberByEmail({ trip, uid: currentUserId, email: normalized, role })).unwrap();
+      await dispatch(
+        addMemberByEmail({ trip, uid: currentUserId, email: normalized, role }),
+      ).unwrap();
       addToast({
         title: 'Added to the trip',
         description: `${normalized} joins as ${MEMBER_ROLE_LABELS[role]} once they sign in and open the trip.`,
@@ -74,8 +87,9 @@ function AddMemberByEmailModal({ isOpen, trip, currentUserId, onClose }: AddMemb
         }}
       >
         <p className='text-muted-foreground text-sm'>
-          Add their email and role now. We don&apos;t send anything: when they sign in with this address and open the
-          trip, they&apos;re in without asking.
+          Add their email and role now. We don&apos;t send anything: when they
+          sign in with this address and open the trip, they&apos;re in without
+          asking.
         </p>
         <Input
           type='email'
@@ -90,20 +104,27 @@ function AddMemberByEmailModal({ isOpen, trip, currentUserId, onClose }: AddMemb
           }}
         />
         <div className='space-y-2'>
-          <PillGroup label='Role' options={ROLE_OPTIONS} value={role} onChange={setRole} />
-          <p className='text-muted-foreground text-xs'>{MEMBER_ROLE_DESCRIPTIONS[role]}</p>
+          <PillGroup
+            label='Role'
+            options={ROLE_OPTIONS}
+            value={role}
+            onChange={setRole}
+          />
+          <p className='text-muted-foreground text-xs'>
+            {MEMBER_ROLE_DESCRIPTIONS[role]}
+          </p>
         </div>
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           cancelAction={
-              <Button type='button' variant='secondary' onClick={onClose}>
-                Cancel
-              </Button>
+            <Button type='button' variant='secondary' onClick={requestClose}>
+              Cancel
+            </Button>
           }
           rightActions={
             <Button type='submit' loading={isSaving} disabled={!canSave}>
-                Add
-              </Button>
+              Add
+            </Button>
           }
         />
       </form>

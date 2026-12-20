@@ -13,6 +13,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import RevealChip from '@/components/RevealChip';
 import SearchInput from '@/components/SearchInput';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -21,10 +22,12 @@ import {
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
+import AvailableChip from '@apps/runway/components/AvailableChip';
 import BankBadge from '@apps/runway/components/BankBadge';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import MoveSavedView from '@apps/runway/components/MoveSavedView';
 import {
+  AVAILABLE_WORDS,
   BILL_SET_ASIDE_WORDS,
   MAX_PURCHASE_CENTS,
   MOVE_WORDS,
@@ -167,15 +170,19 @@ function SetHeldView({
     heldCents: Cents;
     account: typeof liveAccount;
     inputs: typeof liveInputs;
+    ownFreeCents: Cents | null;
   } | null>(null);
   const heldCents = frozen?.heldCents ?? liveHeldCents;
   const account = frozen === null ? liveAccount : frozen.account;
   const inputs = frozen?.inputs ?? liveInputs;
+  const ownFreeCents =
+    frozen === null ? (ownShare?.freeCents ?? null) : frozen.ownFreeCents;
   const [moveId] = useState(newTransferMoveId);
   const isBill = kind === 'bill';
-  const [amount, setAmount] = useState(() =>
+  const [openingAmount] = useState(() =>
     isHidden || heldCents < 0 ? '' : centsToInputValue(heldCents),
   );
+  const [amount, setAmount] = useState(openingAmount);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -191,6 +198,11 @@ function SetHeldView({
     choice: string;
     isRaising: boolean;
   } | null>(null);
+  const requestBack = useDiscardGuard({
+    isDirty: saved === null && (amount !== openingAmount || picked !== null),
+    isBusy: isSaving,
+    onClose: onBack,
+  });
 
   const parsed = parseMoneyToCents(amount);
   const target =
@@ -451,6 +463,36 @@ function SetHeldView({
       ? formatCents(value)
       : describeEnvelopeFigure('track', value).value;
   const change = (from: Cents, to: Cents) => `${figure(from)} → ${figure(to)}`;
+  const getFreeChange = () => {
+    if (place !== null && place.itemId === null) {
+      return place.spareCents === null
+        ? null
+        : { name: place.name, spare: place.spareCents };
+    }
+    const ownAccount = accounts.find((entry) => entry.id === accountId);
+    return (source === 'account' || source === 'free') &&
+      place === null &&
+      ownAccount !== undefined &&
+      ownFreeCents !== null
+      ? {
+          name: SET_HELD_WORDS.freeInAccount(ownAccount.name),
+          spare: ownFreeCents,
+        }
+      : null;
+  };
+  const freeChange = getFreeChange();
+  const freeIn = (spare: Cents) =>
+    `${formatCents(spare)} → ${formatCents(spare + (isRaising ? -cents : cents))}`;
+  const getMaxHeld = () => {
+    if (place !== null && isRaising)
+      return place.spareCents === null ? null : heldCents + place.spareCents;
+    if (account !== null)
+      return account.isCounted && account.spareCents !== null
+        ? heldCents + account.spareCents
+        : null;
+    return before.hasMoney ? heldCents + before.freeToSpendCents : null;
+  };
+  const maxHeldCents = getMaxHeld();
   const rows =
     blocker !== null || target === null
       ? []
@@ -479,6 +521,9 @@ function SetHeldView({
                 },
               ]
             : []),
+          ...(freeChange === null
+            ? []
+            : [{ name: freeChange.name, text: freeIn(freeChange.spare) }]),
         ];
 
   const getFreeName = () => {
@@ -512,7 +557,7 @@ function SetHeldView({
     setError(null);
     setRawError(null);
     setIsSaving(true);
-    setFrozen({ heldCents, account, inputs });
+    setFrozen({ heldCents, account, inputs, ownFreeCents });
     try {
       const encryption = await getRunwayEncryption(user.uid);
       const date = await moveLeftover(user.uid, encryption, {
@@ -698,7 +743,7 @@ function SetHeldView({
 
   return (
     <div className='flex flex-1 flex-col gap-2 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <h3 className='sr-only'>
         {isBill ? BILL_SET_ASIDE_WORDS.title(name) : SET_HELD_WORDS.title(name)}
       </h3>
@@ -718,6 +763,16 @@ function SetHeldView({
         onChange={setAmount}
         disabled={isSaving}
       />
+      {!isSaving && (
+        <div className='flex justify-center'>
+          <AvailableChip
+            cents={maxHeldCents}
+            words={AVAILABLE_WORDS.upTo}
+            onUse={setAmount}
+            current={amount}
+          />
+        </div>
+      )}
       {isBill &&
         !isHidden &&
         paymentCents !== null &&
@@ -831,7 +886,7 @@ function SetHeldView({
             <li key={row.name} className='px-3 py-2 text-sm'>
               <p className='flex items-baseline justify-between gap-3'>
                 <span className='min-w-0 break-words'>{row.name}</span>
-                <span className='font-medium whitespace-nowrap tabular-nums'>
+                <span className='shrink-0 font-medium whitespace-nowrap tabular-nums'>
                   <MaskedText>{row.text}</MaskedText>
                 </span>
               </p>
@@ -846,7 +901,7 @@ function SetHeldView({
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel

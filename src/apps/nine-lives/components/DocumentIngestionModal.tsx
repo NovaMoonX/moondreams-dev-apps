@@ -8,6 +8,7 @@ import { shallowEqual } from 'react-redux';
 
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useCanTakePhoto } from '@/hooks/useCanTakePhoto';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { openFileChooser } from '@/utils/fileUtils';
 import { shrinkDocumentPhoto } from '@/utils/imageCompression';
@@ -80,9 +81,14 @@ function DocumentIngestionModal({
     onClose();
   };
 
+  const requestClose = useDiscardGuard({
+    isDirty: isOpen && activeDraft === null && (file !== null || isPreparing),
+    isBusy: isSubmitting,
+    onClose: handleClose,
+  });
   const { dialogId, onDialogClose } = useSheetHistory(
     isOpen && activeDraft === null,
-    isSubmitting ? () => undefined : handleClose,
+    requestClose,
   );
 
   const backToUpload = () => {
@@ -209,7 +215,7 @@ function DocumentIngestionModal({
         {file && <p className='text-muted-foreground truncate text-sm'>{file.name}</p>}
         {error && <p className='text-sm text-red-500'>{error}</p>}
         <div className='flex justify-end gap-2'>
-          <Button type='button' variant='secondary' onClick={handleClose}>
+          <Button type='button' variant='secondary' onClick={requestClose}>
             Cancel
           </Button>
           <Button type='button' disabled={!file || isPreparing} onClick={() => void handleSubmit()}>

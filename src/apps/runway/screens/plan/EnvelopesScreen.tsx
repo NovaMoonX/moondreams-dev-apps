@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Wallet } from 'lucide-react';
 
 import EmptyCard from '@/components/EmptyCard';
+import NewGroupRow from '@apps/runway/components/NewGroupRow';
 import StoppedHoldingList from '@apps/runway/components/StoppedHoldingList';
 import FloatingAction from '@/components/FloatingAction';
 import SearchInput from '@/components/SearchInput';
@@ -291,6 +292,9 @@ function EnvelopesScreen() {
         />
       )}
       {getBody()}
+      {isLoaded && !isSelecting && envelopes.length >= 2 && (
+        <NewGroupRow view='envelopes' />
+      )}
       {isLoaded && !isSelecting && (
         <StoppedHoldingList kind='envelope' today={today} />
       )}

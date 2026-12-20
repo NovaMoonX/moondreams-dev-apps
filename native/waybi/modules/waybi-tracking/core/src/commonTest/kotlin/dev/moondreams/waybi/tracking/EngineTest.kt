@@ -41,6 +41,15 @@ class EngineTest {
     }
 
     @Test
+    fun codecReadsWhatItWritesAndShrugsOffJunk() {
+        var s = engine.process(State(), Event.Start(0)).state
+        s = engine.process(s, Event.Sample(1_000, Point(1_000, 40.0, -74.0, 8.0))).state
+        assertEquals(s, StateCodec.decode(StateCodec.encode(s)))
+        assertEquals(State(), StateCodec.decode("not json"))
+        assertEquals(State(), StateCodec.decode(null))
+    }
+
+    @Test
     fun distanceIsRight() {
         // One degree of latitude is about 111.2 km.
         val d = distanceM(Point(0, 40.0, -74.0, 0.0), Point(0, 41.0, -74.0, 0.0))

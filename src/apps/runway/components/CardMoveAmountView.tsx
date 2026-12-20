@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -8,6 +8,7 @@ import CodeChip from '@/components/CodeChip';
 import FoldedDateField from '@/components/FoldedDateField';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import RevealChip from '@/components/RevealChip';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import {
@@ -16,6 +17,7 @@ import {
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
+import AvailableChip from '@apps/runway/components/AvailableChip';
 import HopRoute from '@apps/runway/components/HopRoute';
 import { getCardMoveCode } from '@apps/runway/engine/cardMoveCodes';
 import {
@@ -40,6 +42,9 @@ interface CardMoveAmountViewProps {
   /** The bank's statement balance for this due day, when it says. */
   statementCents: Cents | null;
   onBack: () => void;
+  onClose: () => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** "How much did you move?": the open amount ready to save, quick picks for what the bank asks, and the day it was moved; saving less leaves the rest open. */
@@ -51,6 +56,8 @@ function CardMoveAmountView({
   minimumCents,
   statementCents,
   onBack,
+  onClose,
+  closeRef,
 }: CardMoveAmountViewProps) {
   const mask = useMaskedText();
   const writes = useCardMoveWrites();
@@ -60,6 +67,10 @@ function CardMoveAmountView({
   const amount = typed ?? (isHidden ? '' : centsToInputValue(row.cents));
   const setAmount = setTyped;
   const [day, setDay] = useState(toDateInputValue(today));
+  const isDirty = typed !== null || day !== toDateInputValue(today);
+  const requestBack = useDiscardGuard({ isDirty, onClose: onBack });
+
+  useDiscardGuard({ isDirty, onClose, closeRef });
   const cents = parseMoneyToCents(amount);
   const movedOn = fromDateInputValue(day) ?? null;
   const blocker =
@@ -104,7 +115,7 @@ function CardMoveAmountView({
   ].flatMap((pick) => (pick === null ? [] : [pick]));
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <ActionTitle>{CARD_MOVE_WORDS.recordTitle}</ActionTitle>
       <HopRoute
         fromAccountId={row.fromAccountId}
@@ -129,8 +140,15 @@ function CardMoveAmountView({
         label={CARD_MOVE_WORDS.amountLabel}
         value={amount}
         onChange={setAmount}
-        suffix={mask(CARD_MOVE_WORDS.toMove(formatCents(row.cents)))}
       />
+      <div className='flex flex-wrap justify-center gap-2'>
+        <AvailableChip
+          cents={row.cents}
+          words={CARD_MOVE_WORDS.toMove}
+          onUse={setAmount}
+          current={amount}
+        />
+      </div>
       {picks.length > 0 && (
         <div className='flex flex-wrap gap-2'>
           {picks.map((pick) => (
@@ -153,7 +171,7 @@ function CardMoveAmountView({
       <ModalFooterActions
         note={blocker}
         cancelAction={
-          <Button type='button' variant='secondary' onClick={onBack}>
+          <Button type='button' variant='secondary' onClick={requestBack}>
             {CARD_MOVE_WORDS.cancel}
           </Button>
         }

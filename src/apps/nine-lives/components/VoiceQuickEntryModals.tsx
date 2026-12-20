@@ -4,6 +4,7 @@ import { LoaderCircle, Mic, Square } from 'lucide-react';
 import MicrophoneAccess from '@/components/MicrophoneAccess';
 import SpeechDebugDetails from '@/components/SpeechDebugDetails';
 import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useMicrophonePermission } from '@/hooks/useMicrophonePermission';
 import { canRequestMicrophone } from '@/lib/speech/microphonePermission';
 
@@ -38,7 +39,13 @@ function VoiceQuickEntryModals({
   const needsMicrophone = isBlocked && permission !== 'granted';
   const isRetryInNotice = needsMicrophone && canRequestMicrophone();
   const shownError = isBlocked && permission === 'granted' ? GRANTED_BUT_REFUSED : error;
-  const { dialogId, onDialogClose } = useSheetHistory(isModalOpen && !activeDraft, handleClose);
+  const requestClose = useDiscardGuard({
+    isDirty: isModalOpen && !activeDraft && transcript.trim() !== '',
+    isBusy: isExtracting,
+    onClose: handleClose,
+    title: 'Discard what you said?',
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isModalOpen && !activeDraft, requestClose);
 
   if (activeDraft) {
     return (
@@ -50,6 +57,7 @@ function VoiceQuickEntryModals({
         file={null}
         onClose={handleClose}
         onReRecord={handleReRecord}
+        isDiscardedOnClose
       />
     );
   }
@@ -74,7 +82,7 @@ function VoiceQuickEntryModals({
         {shownError && !needsMicrophone && <p className='text-sm text-red-500'>{shownError}</p>}
         {shownError && !needsMicrophone && <SpeechDebugDetails message={shownError} />}
         <div className='flex justify-end gap-2'>
-          <Button type='button' variant='secondary' onClick={handleClose} disabled={isExtracting}>
+          <Button type='button' variant='secondary' onClick={requestClose} disabled={isExtracting}>
             Cancel
           </Button>
           {isListening ? (
