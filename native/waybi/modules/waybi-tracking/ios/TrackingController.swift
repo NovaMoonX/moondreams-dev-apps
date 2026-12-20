@@ -29,7 +29,22 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   private override init() {
     super.init()
     // Before any event can be queued, so no queue is needed here.
-    reply = Self.parse(engine.status(savedState: store.state))
+    reply = (try? Self.parse(engine.status(savedState: store.state))) ?? [:]
+  }
+
+  /// iOS shows its Always prompt once, ever; whether it was asked is kept so it's never asked again unprompted.
+  private static let askedAlwaysKey = "waybi.tracking.askedAlways"
+  private var askedAlways: Bool {
+    get { UserDefaults.standard.bool(forKey: Self.askedAlwaysKey) }
+    set { UserDefaults.standard.set(newValue, forKey: Self.askedAlwaysKey) }
+  }
+  /// The profile the core last asked for, on the main thread, so a permission change can apply it again.
+  private var lastProfile = "OFF"
+
+  /// Called during launch when iOS relaunched the app for a location event: the manager and its delegate must
+  /// exist before launch ends for that event to be delivered.
+  func prepareForLocationLaunch() {
+    _ = location
   }
 
   // MARK: What the app and the app delegate call
@@ -47,7 +62,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     queue.async {
       guard (self.reply["mode"] as? String) != "STOPPED" else { return }
       self.store.count("resumes.launch")
-      self.commit(Self.parse(self.engine.restore(savedState: self.store.state, nowMs: Self.now())))
+      self.commit(self.call { try self.engine.restore(savedState: self.store.state, nowMs: Self.now()) })
     }
   }
 
@@ -56,7 +71,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     e["nowMs"] = Self.now()
     guard let data = try? JSONSerialization.data(withJSONObject: e), let json = String(data: data, encoding: .utf8) else { return }
     queue.async {
-      self.commit(Self.parse(self.engine.process(savedState: self.store.state, eventJson: json)))
+      self.commit(self.call { try self.engine.process(savedState: self.store.state, eventJson: json) })
     }
   }
 
@@ -85,30 +100,49 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   func clearData() {
     queue.async {
       self.store.clear()
-      self.commit(Self.parse(self.engine.process(savedState: self.store.state, eventJson: "{\"type\":\"synced\",\"nowMs\":\(Self.now())}")))
+      self.commit(self.call { try self.engine.process(savedState: self.store.state, eventJson: "{\"type\":\"synced\",\"nowMs\":\(Self.now())}") })
     }
   }
 
-  /// When In Use first, then Always, as iOS requires. Answers "granted", "foreground-only" or "denied".
+  /// When In Use first, then Always, as iOS requires. Answers "granted", "foreground-only" or "denied", and never
+  /// waits on the Always prompt, which iOS shows once at most (and sometimes later, on its own schedule).
   func requestPermission(_ done: @escaping (String) -> Void) {
     DispatchQueue.main.async {
       switch self.location.authorizationStatus {
       case .authorizedAlways: done("granted")
       case .denied, .restricted: done("denied")
       case .notDetermined:
+        // Answered from the authorization callback once the person picks.
         self.permissionWaiters.append(done)
         self.location.requestWhenInUseAuthorization()
       case .authorizedWhenInUse:
-        self.permissionWaiters.append(done)
-        self.location.requestAlwaysAuthorization()
+        self.askForAlwaysOnce()
+        done("foreground-only")
       @unknown default: done("denied")
       }
     }
   }
 
+  private func askForAlwaysOnce() {
+    guard !askedAlways else { return }
+    askedAlways = true
+    location.requestAlwaysAuthorization()
+  }
+
   // MARK: Carrying out the core's commands
 
+  /// One call into the core; a failure is counted and leaves the saved state as it was.
+  private func call(_ body: () throws -> String) -> [String: Any] {
+    do {
+      return Self.parse(try body())
+    } catch {
+      store.count("errors.core")
+      return [:]
+    }
+  }
+
   private func commit(_ next: [String: Any]) {
+    guard next["state"] is String else { return }
     let before = reply
     reply = next
     store.state = next["state"] as? String
@@ -137,14 +171,16 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     }
   }
 
-  /// iOS has no alarms for apps: a timer fires while the app runs (it does while it tracks in the background),
-  /// and every time limit is also checked on the next sample, so a missed wake costs nothing.
+  /// iOS has no alarms for apps: this timer fires only while the app runs, which it does in the background while
+  /// standard updates run (balanced or high accuracy). While still (low power: significant changes and visits
+  /// only) iOS suspends the app, so no wake fires until the next location event; every time limit is checked then.
   private func scheduleWake(atMs: Double?) {
     wake?.cancel()
     wake = nil
     guard let atMs else { return }
     let timer = DispatchSource.makeTimerSource(queue: queue)
-    timer.schedule(deadline: .now() + max(0, (atMs - Double(Self.now())) / 1000))
+    // Wall-clock time, which keeps counting while the phone sleeps.
+    timer.schedule(wallDeadline: .now() + max(0, (atMs - Double(Self.now())) / 1000))
     timer.setEventHandler { [weak self] in
       self?.store.count("wakes")
       self?.send(["type": "tick"])
@@ -156,6 +192,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   /// Profiles as Core Location understands them. Significant changes and visits run whenever tracking is on, so
   /// iOS relaunches the app after it was closed; standard updates run only while the core wants more.
   private func apply(profile: String) {
+    lastProfile = profile
     let m = location
     if profile == "OFF" {
       m.stopUpdatingLocation()
@@ -196,7 +233,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
       guard let self, let a else { return }
       let activity = a.automotive ? "DRIVING" : a.cycling ? "CYCLING" : (a.walking || a.running) ? "WALKING" : a.stationary ? "STILL" : "UNKNOWN"
       let confidence = a.confidence == .high ? 90 : a.confidence == .medium ? 60 : 30
-      self.store.count("activity.updates")
+      self.queue.async { self.store.count("activity.updates") }
       self.send(["type": "activity", "activity": activity, "confidence": confidence])
     }
   }
@@ -212,6 +249,8 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
 
   func locationManager(_ manager: CLLocationManager, didVisit visit: CLVisit) {
     queue.async { self.store.count("samples.visit") }
+    // A visit arrives minutes late and is often coarse, so the core may set it aside; a fresh fix follows it.
+    manager.requestLocation()
     let at = visit.departureDate == .distantFuture ? visit.arrivalDate : visit.departureDate
     send([
       "type": "sample", "atMs": Int64(at.timeIntervalSince1970 * 1000),
@@ -227,18 +266,19 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
     let status = manager.authorizationStatus
     if status == .notDetermined { return }
-    let answer = status == .authorizedAlways ? "granted" : status == .authorizedWhenInUse ? "foreground-only" : "denied"
-    // After When In Use, ask for Always once; iOS may show that later, so the first answer is returned now.
-    if status == .authorizedWhenInUse && !askedAlways {
-      askedAlways = true
-      manager.requestAlwaysAuthorization()
+    if manager.accuracyAuthorization == .reducedAccuracy {
+      // Precise Location off: fixes are kilometres wide and the core sets them aside as inaccurate.
+      queue.async { self.store.count("errors.reducedAccuracy") }
     }
+    let answer = status == .authorizedAlways ? "granted" : status == .authorizedWhenInUse ? "foreground-only" : "denied"
     let waiters = permissionWaiters
     permissionWaiters = []
+    // Only while the person is going through the ask: then When In Use is followed by the Always prompt.
+    if status == .authorizedWhenInUse && !waiters.isEmpty { askForAlwaysOnce() }
     waiters.forEach { $0(answer) }
+    // Granted (or restored in Settings) after the core chose a profile: apply it now.
+    if lastProfile != "OFF" { apply(profile: lastProfile) }
   }
-
-  private var askedAlways = false
 
   // MARK: Helpers
 

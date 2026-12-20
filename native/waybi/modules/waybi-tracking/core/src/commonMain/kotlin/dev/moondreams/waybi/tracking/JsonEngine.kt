@@ -35,14 +35,18 @@ import kotlinx.serialization.json.put
 class JsonEngine {
     private val engine = TrackingEngine()
 
+    // @Throws lets Swift catch a bad input as an error instead of the process ending.
+    @Throws(Throwable::class)
     fun process(savedState: String?, eventJson: String): String {
         val r = engine.process(StateCodec.decode(savedState), event(Json.parseToJsonElement(eventJson).jsonObject))
         return reply(r).toString()
     }
 
+    @Throws(Throwable::class)
     fun restore(savedState: String?, nowMs: Long): String = reply(engine.restore(StateCodec.decode(savedState), nowMs)).toString()
 
     /** Where tracking stands, without an event: what the app's status call reads. */
+    @Throws(Throwable::class)
     fun status(savedState: String?): String = reply(Result(StateCodec.decode(savedState), emptyList())).toString()
 
     private fun event(o: JsonObject): Event {

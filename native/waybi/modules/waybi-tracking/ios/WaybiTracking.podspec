@@ -2,15 +2,47 @@
 core_dir = File.expand_path('../core', __dir__)
 xcframework = File.join(__dir__, 'WaybiTrackingCore.xcframework')
 
-# The core is built from its Kotlin sources when the framework is missing or older than any source.
-# Needs a JDK (17 or newer) and Gradle 8.14 on the Mac (or set WAYBI_GRADLE to a Gradle binary).
-sources = Dir.glob(File.join(core_dir, 'src', 'commonMain', '**', '*.kt')) + [File.join(core_dir, 'build.gradle.kts')]
-stale = !File.exist?(xcframework) || sources.any? { |f| File.mtime(f) > File.mtime(xcframework) }
+# The core is built from its Kotlin sources when the framework is missing or older than any of its inputs.
+# Needs a JDK 17 or newer and Gradle 8.14 on the Mac. WAYBI_GRADLE can point at a Gradle binary and JAVA_HOME
+# at a JDK; otherwise both are looked for in the usual places, Homebrew's included.
+inputs = Dir.glob(File.join(core_dir, 'src', 'commonMain', '**', '*.kt')) +
+         %w[build.gradle.kts settings.gradle.kts gradle.properties].map { |f| File.join(core_dir, f) }.select { |f| File.exist?(f) }
+stale = !File.exist?(xcframework) || inputs.any? { |f| File.mtime(f) > File.mtime(xcframework) }
+
+def waybi_java_home
+  return ENV['JAVA_HOME'] if ENV['JAVA_HOME'] && File.exist?(File.join(ENV['JAVA_HOME'], 'bin', 'java'))
+  if File.executable?('/usr/libexec/java_home')
+    home = `/usr/libexec/java_home -v 17+ 2>/dev/null`.strip
+    return home if $?.success? && !home.empty?
+  end
+  # Homebrew's openjdk is keg-only, so java_home doesn't list it.
+  %w[/opt/homebrew/opt /usr/local/opt].product(%w[openjdk@17 openjdk@21 openjdk]).each do |prefix, keg|
+    home = File.join(prefix, keg, 'libexec', 'openjdk.jdk', 'Contents', 'Home')
+    return home if File.exist?(File.join(home, 'bin', 'java'))
+  end
+  nil
+end
+
+def waybi_gradle
+  return ENV['WAYBI_GRADLE'] if ENV['WAYBI_GRADLE']
+  candidates = ENV['PATH'].to_s.split(File::PATH_SEPARATOR).map { |d| File.join(d, 'gradle') } +
+               %w[/opt/homebrew/opt/gradle@8/bin/gradle /usr/local/opt/gradle@8/bin/gradle /opt/homebrew/bin/gradle /usr/local/bin/gradle]
+  candidates.find { |g| File.executable?(g) }
+end
+
 if stale
-  gradle = ENV['WAYBI_GRADLE'] || 'gradle'
+  java_home = waybi_java_home
+  gradle = waybi_gradle
+  help = 'Install a JDK 17+ and Gradle 8.14 (for example brew install openjdk@17 gradle@8), or set JAVA_HOME and ' \
+         'WAYBI_GRADLE, then run pod install again.'
+  raise "[waybi-tracking] No JDK 17 or newer found. #{help}" unless java_home
+  raise "[waybi-tracking] No Gradle found. #{help}" unless gradle
+  env = { 'JAVA_HOME' => java_home }
+  version = IO.popen(env, [gradle, '--version'], err: File::NULL, &:read).to_s[/Gradle (\d+)\./, 1].to_i
+  Pod::UI.warn "[waybi-tracking] #{gradle} is Gradle #{version}; the core is tested with Gradle 8.14." if version != 8
   Pod::UI.puts "[waybi-tracking] Building WaybiTrackingCore.xcframework with #{gradle}"
-  ok = system({ 'JAVA_TOOL_OPTIONS' => ENV['JAVA_TOOL_OPTIONS'].to_s }, gradle, '-p', core_dir, '--console=plain', 'assembleWaybiTrackingCoreReleaseXCFramework')
-  raise '[waybi-tracking] Building the Kotlin core failed. Install a JDK 17+ and Gradle 8.14 (brew install openjdk@17 gradle), then run pod install again.' unless ok
+  ok = system(env, gradle, '-p', core_dir, '--console=plain', 'assembleWaybiTrackingCoreReleaseXCFramework')
+  raise "[waybi-tracking] Building the Kotlin core failed. #{help}" unless ok
   built = File.join(core_dir, 'build', 'XCFrameworks', 'release', 'WaybiTrackingCore.xcframework')
   FileUtils.rm_rf(xcframework)
   FileUtils.cp_r(built, xcframework)

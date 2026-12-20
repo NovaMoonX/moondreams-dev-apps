@@ -17,6 +17,7 @@ public final class WaybiTrackingModule: Module {
     }
 
     AsyncFunction("setDemand") { (untilMs: Double) in
+      guard untilMs.isFinite else { return }
       TrackingController.shared.send(["type": "demand", "untilMs": Int64(untilMs)])
     }
 
@@ -34,6 +35,7 @@ public final class WaybiTrackingModule: Module {
 /// Resumes tracking at launch, including when iOS relaunches the app in the background for a location event.
 public final class WaybiTrackingAppDelegate: ExpoAppDelegateSubscriber {
   public func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+    if launchOptions?[.location] != nil { TrackingController.shared.prepareForLocationLaunch() }
     TrackingController.shared.resumeIfTracking()
     return true
   }
