@@ -13,6 +13,7 @@ import { X } from 'lucide-react';
 
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { getDialogsAbove } from '@/utils/dialogUtils';
+import { useIsViewShown } from '@/hooks/useIsViewShown';
 
 const CLOSE_MS = 200;
 const SWIPE_CLOSE_PX = 72;
@@ -37,7 +38,12 @@ interface DragState {
   lastDx: number;
 }
 
-function SideSheetPanel({ onClose, title, children, footer }: Omit<SideSheetProps, 'isOpen'>) {
+function SideSheetPanel({
+  onClose,
+  title,
+  children,
+  footer,
+}: Omit<SideSheetProps, 'isOpen'>) {
   const [isClosing, setIsClosing] = useState(false);
   const [dragX, setDragX] = useState<number | null>(null);
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
@@ -63,7 +69,10 @@ function SideSheetPanel({ onClose, title, children, footer }: Omit<SideSheetProp
     return () => {
       root.style.overflow = overflow;
       root.style.scrollbarGutter = scrollbarGutter;
-      if (opener?.isConnected && !opener.matches('input, textarea, select, [contenteditable]')) {
+      if (
+        opener?.isConnected &&
+        !opener.matches('input, textarea, select, [contenteditable]')
+      ) {
         opener.focus({ preventScroll: true });
       }
     };
@@ -82,7 +91,9 @@ function SideSheetPanel({ onClose, title, children, footer }: Omit<SideSheetProp
       if (event.key !== 'Tab') {
         return;
       }
-      const focusable = Array.from(panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+      const focusable = Array.from(
+        panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [],
+      );
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       const active = document.activeElement;
@@ -149,7 +160,9 @@ function SideSheetPanel({ onClose, title, children, footer }: Omit<SideSheetProp
 
   const isDragging = dragX !== null;
   const translate = isClosing ? '-100%' : `${dragX ?? 0}px`;
-  const scrimOpacity = isClosing ? 0 : Math.max(0, 1 + (dragX ?? 0) / PANEL_WIDTH_PX);
+  const scrimOpacity = isClosing
+    ? 0
+    : Math.max(0, 1 + (dragX ?? 0) / PANEL_WIDTH_PX);
 
   return createPortal(
     <div
@@ -163,7 +176,8 @@ function SideSheetPanel({ onClose, title, children, footer }: Omit<SideSheetProp
         aria-hidden='true'
         className={join(
           'side-sheet-scrim absolute inset-0 bg-black/40',
-          !isDragging && 'transition-opacity duration-200 motion-reduce:transition-none',
+          !isDragging &&
+            'transition-opacity duration-200 motion-reduce:transition-none',
         )}
         style={{ opacity: scrimOpacity }}
         onClick={close}
@@ -176,7 +190,8 @@ function SideSheetPanel({ onClose, title, children, footer }: Omit<SideSheetProp
         aria-label={title}
         className={join(
           'side-sheet-panel bg-background border-border absolute inset-y-0 left-0 flex w-[min(20rem,85vw)] touch-pan-y flex-col overscroll-y-contain border-r shadow-xl',
-          !isDragging && 'transition-transform duration-200 motion-reduce:transition-none',
+          !isDragging &&
+            'transition-transform duration-200 motion-reduce:transition-none',
         )}
         style={{ transform: `translateX(${translate})` }}
       >
@@ -210,7 +225,8 @@ function SideSheetPanel({ onClose, title, children, footer }: Omit<SideSheetProp
 
 /** A panel that slides in from the left over a scrim: Escape, a scrim tap, a swipe left or the close button dismiss it. */
 function SideSheet({ isOpen, ...panelProps }: SideSheetProps) {
-  if (!isOpen) {
+  const isViewShown = useIsViewShown();
+  if (!isOpen || !isViewShown) {
     return null;
   }
 

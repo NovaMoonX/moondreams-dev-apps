@@ -17,6 +17,7 @@ import LockedButton from '@/components/LockedButton';
 import SectionDivider from '@/components/SectionDivider';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import {
@@ -210,8 +211,7 @@ function StartRunBody({
         console.error('Helm run was not saved', error);
         addToast({ title: HELM_COPY.runStartFailed, type: 'error' });
       });
-      onClose();
-      onStarted(made.id);
+      afterBackLayersClose(() => onStarted(made.id));
     } catch (error) {
       console.error('Helm run was not started', error);
       addToast({ title: HELM_COPY.runStartFailed, type: 'error' });
@@ -254,8 +254,7 @@ function StartRunBody({
                     void start(row);
                     return;
                   }
-                  onClose();
-                  onStarted(existing.id);
+                  afterBackLayersClose(() => onStarted(existing.id));
                 }}
               />
             );

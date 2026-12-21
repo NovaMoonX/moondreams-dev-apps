@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAppDispatch } from '@/store';
+import { isHistoryStep, markHistoryStep } from '@/hooks/useBackHistory';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { cancelJoinRequest } from '@apps/waypoint/store/actions/membershipActions';
 import TripJoinCard from '@apps/waypoint/components/TripJoinCard';
@@ -16,6 +17,8 @@ import type {
 } from '@apps/waypoint/types';
 import EmailInviteJoinModal from '@apps/waypoint/components/EmailInviteJoinModal';
 import { useTripInvite } from '@apps/waypoint/hooks/useTripInvite';
+
+const JOIN_STEP = 'waypointJoinStep';
 
 interface JoinTripModalProps {
   inviteCode: string;
@@ -93,12 +96,21 @@ function JoinTripModal({
     }
   };
 
+  // Its own controls step back off the dialog's entry, and the back step lands here again to clear the code.
+  const close = () => {
+    if (isHistoryStep(JOIN_STEP)) {
+      window.history.back();
+      return;
+    }
+    onClose();
+  };
+
   const closeButton = (label: string) => (
     <Button
       type='button'
       variant='secondary'
       disabled={isSubmitting || isCancelling}
-      onClick={onClose}
+      onClick={close}
     >
       {label}
     </Button>
@@ -118,7 +130,7 @@ function JoinTripModal({
         footer: (
           <ModalFooterActions
             rightActions={
-              <Button type='button' variant='secondary' onClick={onClose}>
+              <Button type='button' variant='secondary' onClick={close}>
                 Close
               </Button>
             }
@@ -138,7 +150,7 @@ function JoinTripModal({
         footer: (
           <ModalFooterActions
             rightActions={
-              <Button type='button' variant='secondary' onClick={onClose}>
+              <Button type='button' variant='secondary' onClick={close}>
                 Close
               </Button>
             }
@@ -201,7 +213,7 @@ function JoinTripModal({
               </Button>
             }
             rightActions={
-              <Button type='button' disabled={isCancelling} onClick={onClose}>
+              <Button type='button' disabled={isCancelling} onClick={close}>
                 Done
               </Button>
             }
@@ -241,6 +253,11 @@ function JoinTripModal({
     (!membership && (emailInvite || uidInvite)
       ? { emailInvite: emailInvite ?? null, uidInvite: uidInvite ?? null }
       : null);
+
+  useEffect(() => {
+    markHistoryStep(JOIN_STEP);
+  }, []);
+
   if (shownInvites) {
     return (
       <EmailInviteJoinModal
@@ -249,7 +266,7 @@ function JoinTripModal({
         uid={uid}
         onJoined={() => setJoinedInvites(shownInvites)}
         onViewTrip={onViewTrip}
-        onClose={onClose}
+        onClose={close}
       />
     );
   }
@@ -257,7 +274,7 @@ function JoinTripModal({
   const { title, body, footer } = getView();
 
   return (
-    <FormSheet isOpen onClose={onClose} title={title}>
+    <FormSheet isOpen onClose={close} title={title}>
       <div className='space-y-4'>
         {body}
         {error && <p className='text-destructive text-sm'>{error}</p>}

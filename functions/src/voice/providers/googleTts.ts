@@ -43,6 +43,7 @@ export interface SynthesisCall {
 
 export interface GoogleTtsClient {
   streamingSynthesize(): SynthesisCall;
+  listVoices?(request: { languageCode: string }): Promise<unknown>;
 }
 
 const toBytes = (audio: unknown) =>
@@ -70,6 +71,10 @@ export function createGoogleTts({
 }): TtsProvider {
   return {
     id: 'googleTts',
+    // Listing voices is free and makes the first real call that opens the channel and fetches credentials.
+    async warm() {
+      await client.listVoices?.({ languageCode: 'en-US' });
+    },
     // Streaming synthesis takes plain text and raw PCM only, so `format` is ignored.
     async speak({ text, voiceId, speed = 1, signal, delivery }) {
       const isWhisper = delivery === 'whisper';

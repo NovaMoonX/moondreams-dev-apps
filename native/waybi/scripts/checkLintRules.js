@@ -1,0 +1,33 @@
+// Proves the shared mobile lint rules (native/eslint.native.cjs) catch what they are for: each snippet must fail,
+// and an ordinary screen must pass. Run by `npm run lint:check` and the Mobile checks workflow.
+const { ESLint } = require('eslint');
+
+const MUST_FAIL = {
+  "React Native's KeyboardAvoidingView": "import { KeyboardAvoidingView } from 'react-native';\nexport const a = KeyboardAvoidingView;\n",
+  'a raw keyboard listener': "import { Keyboard } from 'react-native';\nKeyboard.addListener('keyboardDidShow', () => {});\n",
+  'safe-area padding by hand': "import { useSafeAreaInsets } from 'react-native-safe-area-context';\nexport const b = useSafeAreaInsets;\n",
+};
+const MUST_PASS = "import { Keyboard } from 'react-native';\nexport const close = () => Keyboard.dismiss();\n";
+
+async function main() {
+  const eslint = new ESLint({ cwd: __dirname + '/..' });
+  const errorsIn = async (code) =>
+    (await eslint.lintText(code, { filePath: 'src/app/lint-check.tsx' }))[0].messages.filter((m) => m.severity === 2);
+  const caught = (errors) => errors.some((e) => e.ruleId === 'no-restricted-imports' || e.ruleId === 'no-restricted-syntax');
+  const results = await Promise.all(Object.entries(MUST_FAIL).map(async ([name, code]) => [name, caught(await errorsIn(code))]));
+  const passing = await errorsIn(MUST_PASS);
+  const problems = [
+    ...results.filter(([, wasCaught]) => !wasCaught).map(([name]) => `not caught: ${name}`),
+    ...(passing.length > 0 ? [`an ordinary Keyboard.dismiss() fails: ${passing.map((e) => e.message).join('; ')}`] : []),
+  ];
+  if (problems.length > 0) {
+    console.error(`Mobile lint rules are wrong:\n  ${problems.join('\n  ')}`);
+    process.exit(1);
+  }
+  console.log(`Mobile lint rules OK: ${Object.keys(MUST_FAIL).length} misuses caught, an ordinary screen passes.`);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

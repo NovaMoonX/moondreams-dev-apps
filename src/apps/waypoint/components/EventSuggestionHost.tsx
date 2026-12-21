@@ -15,9 +15,20 @@ interface EventSuggestionHostProps {
 }
 
 // Owns the option form so it can open from a details sheet that has already closed, or from a row on the page.
-function EventSuggestionHost({ trip, currentUserId, handleRef }: EventSuggestionHostProps) {
-  const [target, setTarget] = useState<{ event: TimelineEvent; option?: OptionView } | null>(null);
-  useImperativeHandle(handleRef, () => ({ open: (event, option) => setTarget({ event, option }) }), []);
+function EventSuggestionHost({
+  trip,
+  currentUserId,
+  handleRef,
+}: EventSuggestionHostProps) {
+  const [target, setTarget] = useState<{
+    event: TimelineEvent;
+    option?: OptionView;
+  } | null>(null);
+  useImperativeHandle(
+    handleRef,
+    () => ({ open: (event, option) => setTarget({ event, option }) }),
+    [],
+  );
 
   return target ? (
     <OptionFormSheet

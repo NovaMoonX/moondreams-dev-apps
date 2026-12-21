@@ -15,7 +15,10 @@ import { formatClockTime, formatCountdown } from '@/utils/formatUtils';
 import { getDayCount, getLocalDayIndex } from '@/utils/dateRangeUtils';
 import { isSameLocalCalendarDay } from '@/utils/dateInputUtils';
 import { getDisplayImage } from '@/utils/enrichmentUtils';
-import { formatTimezoneAbbreviation, formatTimezoneLabel } from '@/utils/timezoneUtils';
+import {
+  formatTimezoneAbbreviation,
+  formatTimezoneLabel,
+} from '@/utils/timezoneUtils';
 
 import DayWeather from '@apps/waypoint/components/DayWeather';
 import TripScrubber from '@apps/waypoint/components/TripScrubber';
@@ -25,16 +28,28 @@ import { RentalDetailLines } from '@apps/waypoint/components/RentalCard';
 import { StayDetailLines } from '@apps/waypoint/components/StayCard';
 import LocationLink from '@apps/waypoint/components/LocationLink';
 import MapNavigationButton from '@apps/waypoint/components/MapNavigationButton';
-import { getEventNavigationLocation, getStayNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
+import {
+  getEventNavigationLocation,
+  getStayNavigationLocation,
+} from '@apps/waypoint/utils/navigationLocation';
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
 import SharedAlbumSection from '@apps/waypoint/components/SharedAlbumSection';
 import NotesViewButton from '@apps/waypoint/components/NotesViewButton';
-import TodayAgenda, { TravelAgendaRow } from '@apps/waypoint/components/TodayAgenda';
+import TodayAgenda, {
+  TravelAgendaRow,
+} from '@apps/waypoint/components/TodayAgenda';
 import ArrivalsSheet from '@apps/waypoint/components/ArrivalsSheet';
-import { groupDayMarkers, type TravelDirectionKey, type TravelRowGroup } from '@apps/waypoint/utils/travelRows';
+import {
+  groupDayMarkers,
+  type TravelDirectionKey,
+  type TravelRowGroup,
+} from '@apps/waypoint/utils/travelRows';
 import { canWriteTravel } from '@apps/waypoint/store/actions/travelInfoActions';
 import { getTravelMarkers } from '@apps/waypoint/utils/travelInfo';
-import { getLogisticsEntries, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
+import {
+  getLogisticsEntries,
+  type LogisticsEntry,
+} from '@apps/waypoint/utils/timelineLogistics';
 import { toLocalHour } from '@apps/waypoint/utils/weather';
 import LiveOverview from '@apps/waypoint/components/LiveOverview';
 import WeatherAttribution from '@apps/waypoint/components/WeatherAttribution';
@@ -55,8 +70,16 @@ import {
   selectStays,
   selectUpNextEvent,
 } from '@apps/waypoint/store/selectors';
-import type { Rental, Stay, TimelineEvent, TripSpace } from '@apps/waypoint/types';
-import { canEditExistingItem, isTripAdmin } from '@apps/waypoint/utils/roleGuards';
+import type {
+  Rental,
+  Stay,
+  TimelineEvent,
+  TripSpace,
+} from '@apps/waypoint/types';
+import {
+  canEditExistingItem,
+  isTripAdmin,
+} from '@apps/waypoint/utils/roleGuards';
 import {
   getEventTime,
   getRentalTime,
@@ -113,7 +136,10 @@ function getOpenDetailsProps(label: string, onOpenDetails: () => void) {
     'aria-label': `Open details for ${label}`,
     onClick: onOpenDetails,
     onKeyDown: (keyEvent: KeyboardEvent<HTMLElement>) => {
-      if (keyEvent.target === keyEvent.currentTarget && (keyEvent.key === 'Enter' || keyEvent.key === ' ')) {
+      if (
+        keyEvent.target === keyEvent.currentTarget &&
+        (keyEvent.key === 'Enter' || keyEvent.key === ' ')
+      ) {
         keyEvent.preventDefault();
         onOpenDetails();
       }
@@ -121,22 +147,38 @@ function getOpenDetailsProps(label: string, onOpenDetails: () => void) {
   };
 }
 
-function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberSlot, onOpenTravel }: OverviewSectionProps) {
+function OverviewSection({
+  trip,
+  currentUserId,
+  onViewDay,
+  onOpenToDo,
+  scrubberSlot,
+  onOpenTravel,
+}: OverviewSectionProps) {
   const now = useNow();
   const dispatch = useAppDispatch();
   const isLive = getTripStatus(trip, now) === 'ACTIVE';
-  const activeEvent = useAppSelector(selectActiveEvent(trip, now, currentUserId));
-  const upNextEvent = useAppSelector(selectUpNextEvent(trip, now, currentUserId));
+  const activeEvent = useAppSelector(
+    selectActiveEvent(trip, now, currentUserId),
+  );
+  const upNextEvent = useAppSelector(
+    selectUpNextEvent(trip, now, currentUserId),
+  );
   const stays = useAppSelector(selectStays);
   const events = useAppSelector(selectSortedTimelineEvents);
   const weather = useTripWeather(trip, events, now);
   const rentals = useAppSelector(selectRentals);
   const travelInfos = useShownTravelInfos();
-  const [arrivalsDirection, setArrivalsDirection] = useState<TravelDirectionKey | null>(null);
+  const [arrivalsDirection, setArrivalsDirection] =
+    useState<TravelDirectionKey | null>(null);
   const openTravelGroup = (group: TravelRowGroup) => {
     const [first] = group.markers;
     const isOne = group.markers.length === 1;
-    if (isOne && onOpenTravel && canWriteTravel(trip, currentUserId, first.travellerIds)) {
+    if (
+      isOne &&
+      onOpenTravel &&
+      canWriteTravel(trip, currentUserId, first.travellerIds)
+    ) {
       onOpenTravel(first.travelInfoId);
       return;
     }
@@ -152,7 +194,13 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const [isReplanOpen, setIsReplanOpen] = useState(false);
-  const headsUp = useHeadsUp(trip, currentUserId, now, weather, isEasierPlanning);
+  const headsUp = useHeadsUp(
+    trip,
+    currentUserId,
+    now,
+    weather,
+    isEasierPlanning,
+  );
 
   if (!isLive) {
     return null;
@@ -161,21 +209,32 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
   const todayIndex = getLocalDayIndex(trip.startDate, now);
   const todayWeather = weather.getDay(todayIndex);
   const weatherZone = weather.getTimezone(todayIndex);
-  const showWeatherZone = weatherZone !== null && weatherZone !== Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const hasTomorrow = todayIndex + 1 < getDayCount(trip.startDate, trip.endDate);
+  const showWeatherZone =
+    weatherZone !== null &&
+    weatherZone !== Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const hasTomorrow =
+    todayIndex + 1 < getDayCount(trip.startDate, trip.endDate);
   const isCheckInToday = (stay: Stay) =>
     isRelativeTrip(trip)
       ? getStayTime(trip, stay).checkIn.dayIndex === todayIndex
       : stay.checkInAt !== null && isSameLocalCalendarDay(stay.checkInAt, now);
   const checkInStays = stays
     .filter(isCheckInToday)
-    .sort((a, b) => (getStayTime(trip, a).checkInMs ?? 0) - (getStayTime(trip, b).checkInMs ?? 0));
+    .sort(
+      (a, b) =>
+        (getStayTime(trip, a).checkInMs ?? 0) -
+        (getStayTime(trip, b).checkInMs ?? 0),
+    );
   const getLegTime = ({ rental, leg }: RentalToday) =>
     leg === 'pickup' ? rental.pickupTime : rental.returnTime;
   const rentalsToday = rentals
     .flatMap((rental): RentalToday[] => [
-      ...(rental.pickupDayIndex === todayIndex ? [{ rental, leg: 'pickup' as const }] : []),
-      ...(rental.returnDayIndex === todayIndex ? [{ rental, leg: 'return' as const }] : []),
+      ...(rental.pickupDayIndex === todayIndex
+        ? [{ rental, leg: 'pickup' as const }]
+        : []),
+      ...(rental.returnDayIndex === todayIndex
+        ? [{ rental, leg: 'return' as const }]
+        : []),
     ])
     .sort((a, b) => getLegTime(a).localeCompare(getLegTime(b)));
   // Nothing left today — no event running right now, and whatever's next (if
@@ -189,11 +248,15 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
   // At `sm`+, the cards show everything inline instead and are never clickable.
   const openEventDrawer = (event: TimelineEvent) => {
     setDetail({ type: 'event', event });
-    void dispatch(markEventSeen({ uid: currentUserId, trip, eventId: event.id }));
+    void dispatch(
+      markEventSeen({ uid: currentUserId, trip, eventId: event.id }),
+    );
   };
 
   const canReplan =
-    isEasierPlanning && isTripAdmin(trip, currentUserId) && getRemainingToday(trip, events, now).length > 0;
+    isEasierPlanning &&
+    isTripAdmin(trip, currentUserId) &&
+    getRemainingToday(trip, events, now).length > 0;
 
   const openStayDrawer = (stay: Stay) => {
     setDetail({ type: 'stay', stay });
@@ -205,28 +268,48 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
 
   // On a phone the cards only open their sheet, so with the gate open they become Rest of today's rows, in time order.
   const isLogisticsInAgenda = isEasierPlanning && isSmallScreen;
-  const todayTravel = getTravelMarkers(travelInfos).filter((marker) => marker.dayIndex === todayIndex);
-  const todayLogistics = getLogisticsEntries(trip, stays, rentals).filter((entry) => entry.dayIndex === todayIndex);
+  const todayTravel = getTravelMarkers(travelInfos).filter(
+    (marker) => marker.dayIndex === todayIndex,
+  );
+  const todayLogistics = getLogisticsEntries(trip, stays, rentals).filter(
+    (entry) => entry.dayIndex === todayIndex,
+  );
   const openLogistics = (entry: LogisticsEntry) => {
-    const stay = entry.subject.kind === 'STAY' ? stays.find((candidate) => candidate.id === entry.subject.id) : undefined;
+    const stay =
+      entry.subject.kind === 'STAY'
+        ? stays.find((candidate) => candidate.id === entry.subject.id)
+        : undefined;
     const rental =
-      entry.subject.kind === 'RENTAL' ? rentals.find((candidate) => candidate.id === entry.subject.id) : undefined;
+      entry.subject.kind === 'RENTAL'
+        ? rentals.find((candidate) => candidate.id === entry.subject.id)
+        : undefined;
     if (stay) {
       openStayDrawer(stay);
     }
     if (rental) {
-      openRentalDrawer(rental, entry.key.endsWith('-return') ? 'return' : 'pickup');
+      openRentalDrawer(
+        rental,
+        entry.key.endsWith('-return') ? 'return' : 'pickup',
+      );
     }
   };
 
   const weatherCard = todayWeather && (
     <section className='border-border space-y-2 border-t pt-5'>
-      <div className={join('flex items-baseline justify-between gap-3', isEasierPlanning && isSmallScreen && 'px-1')}>
+      <div
+        className={join(
+          'flex items-baseline justify-between gap-3',
+          isEasierPlanning && isSmallScreen && 'px-1',
+        )}
+      >
         <h3 className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>
           Today&apos;s weather
         </h3>
         {showWeatherZone && (
-          <span className='text-muted-foreground text-[11px]' title={formatTimezoneLabel(weatherZone)}>
+          <span
+            className='text-muted-foreground text-[11px]'
+            title={formatTimezoneLabel(weatherZone)}
+          >
             Times in {formatTimezoneAbbreviation(weatherZone, now)}
           </span>
         )}
@@ -235,7 +318,8 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
         forecast={todayWeather}
         also={weather.getAlso(todayIndex)}
         placeName={
-          weather.getAlso(todayIndex).length > 0 || weather.getPlaceName(todayIndex) !== (trip.city?.name ?? null)
+          weather.getAlso(todayIndex).length > 0 ||
+          weather.getPlaceName(todayIndex) !== (trip.city?.name ?? null)
             ? weather.getPlaceName(todayIndex)
             : null
         }
@@ -255,9 +339,16 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
           setWeatherDay(null);
           setWeatherFocusAt(null);
         }}
-        title={weatherDay === todayIndex + 1 ? "Tomorrow's weather" : "Today's weather"}
+        title={
+          weatherDay === todayIndex + 1
+            ? "Tomorrow's weather"
+            : "Today's weather"
+        }
         details={weather.getDayDetails(weatherDay ?? todayIndex)}
-        focusHour={toLocalHour(weatherFocusAt, weather.getTimezone(weatherDay ?? todayIndex))}
+        focusHour={toLocalHour(
+          weatherFocusAt,
+          weather.getTimezone(weatherDay ?? todayIndex),
+        )}
       />
       {isEasierPlanning &&
         scrubberSlot !== null &&
@@ -292,7 +383,9 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
           onOpenToDo={onOpenToDo}
           onOpenWeather={(line) => {
             const dayIndex = headsUp.window?.dayIndex ?? todayIndex;
-            const event = events.find((candidate) => candidate.id === line.eventId);
+            const event = events.find(
+              (candidate) => candidate.id === line.eventId,
+            );
             if (!weather.getDayDetails(dayIndex) && event) {
               openEventDrawer(event);
               return;
@@ -303,39 +396,51 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
         />
       )}
       <div className='space-y-3'>
-        {!isLogisticsInAgenda && checkInStays.map((stay) => (
-          <CheckInStayCard
-            key={stay.id}
-            trip={trip}
-            stay={stay}
-            now={now}
-            isSmallScreen={isSmallScreen}
-            onOpenDetails={() => openStayDrawer(stay)}
-            onEdit={canEdit ? () => stayEditor.openEditor(stay) : null}
-          />
-        ))}
-        {!isLogisticsInAgenda && rentalsToday.map(({ rental, leg }) => (
-          <RentalTodayCard
-            key={`${rental.id}-${leg}`}
-            trip={trip}
-            rental={rental}
-            leg={leg}
-            now={now}
-            isSmallScreen={isSmallScreen}
-            onOpenDetails={() => openRentalDrawer(rental, leg)}
-            onEdit={canEdit ? () => rentalEditor.openEditor(rental) : null}
-          />
-        ))}
+        {!isLogisticsInAgenda &&
+          checkInStays.map((stay) => (
+            <CheckInStayCard
+              key={stay.id}
+              trip={trip}
+              stay={stay}
+              now={now}
+              isSmallScreen={isSmallScreen}
+              onOpenDetails={() => openStayDrawer(stay)}
+              onEdit={canEdit ? () => stayEditor.openEditor(stay) : null}
+            />
+          ))}
+        {!isLogisticsInAgenda &&
+          rentalsToday.map(({ rental, leg }) => (
+            <RentalTodayCard
+              key={`${rental.id}-${leg}`}
+              trip={trip}
+              rental={rental}
+              leg={leg}
+              now={now}
+              isSmallScreen={isSmallScreen}
+              onOpenDetails={() => openRentalDrawer(rental, leg)}
+              onEdit={canEdit ? () => rentalEditor.openEditor(rental) : null}
+            />
+          ))}
         {!isSmallScreen && todayTravel.length > 0 && (
           <ul className='divide-border border-border divide-y rounded-xl border'>
             {groupDayMarkers(todayTravel).map((group) => (
-              <TravelAgendaRow key={group.key} trip={trip} group={group} now={now} onOpen={openTravelGroup} />
+              <TravelAgendaRow
+                key={group.key}
+                trip={trip}
+                group={group}
+                now={now}
+                onOpen={openTravelGroup}
+              />
             ))}
           </ul>
         )}
         {!isEasierPlanning && weatherCard}
         {isDoneForToday && !isEasierPlanning && (
-          <SharedAlbumSection trip={trip} currentUserId={currentUserId} variant='banner' />
+          <SharedAlbumSection
+            trip={trip}
+            currentUserId={currentUserId}
+            variant='banner'
+          />
         )}
       </div>
       {isSmallScreen && (
@@ -358,7 +463,9 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
                 >
                   <Route className='h-3.5 w-3.5' aria-hidden='true' />
                   <span className='min-[360px]:hidden'>Replan today</span>
-                  <span className='max-[359px]:hidden'>Replan the rest of today</span>
+                  <span className='max-[359px]:hidden'>
+                    Replan the rest of today
+                  </span>
                 </Button>
               ) : null
             }
@@ -486,7 +593,10 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
           isOpen
           onClose={() => setDetail(null)}
           title={detail.rental.name}
-          imageUrl={getDisplayImage({ place: detail.rental.pickupPlace, linkPreview: detail.rental.linkPreview })}
+          imageUrl={getDisplayImage({
+            place: detail.rental.pickupPlace,
+            linkPreview: detail.rental.linkPreview,
+          })}
           location={getRentalLocation(detail.rental, detail.leg)}
           linkUrl={detail.rental.linkUrl}
           onEdit={
@@ -550,7 +660,9 @@ function CheckInStayCard({
   onEdit: (() => void) | null;
 }) {
   const imageUrl = getDisplayImage(stay);
-  const clickProps = isSmallScreen ? getOpenDetailsProps(stay.name, onOpenDetails) : {};
+  const clickProps = isSmallScreen
+    ? getOpenDetailsProps(stay.name, onOpenDetails)
+    : {};
   const { checkIn, checkInMs } = getStayTime(trip, stay);
   const hasCheckedIn = checkInMs !== null && checkInMs <= now;
   const timezoneLabel = getStayTimezoneLabel(trip, stay);
@@ -573,19 +685,29 @@ function CheckInStayCard({
         )}
         <div className='min-w-0 flex-1 space-y-0.5'>
           <p className='text-muted-foreground flex items-center gap-1 text-xs font-medium tracking-wide uppercase'>
-            <LogIn className='h-3 w-3' /> {hasCheckedIn ? 'Checked in' : 'Checking in today'}
+            <LogIn className='h-3 w-3' />{' '}
+            {hasCheckedIn ? 'Checked in' : 'Checking in today'}
           </p>
-          <h3 className='truncate text-sm font-semibold sm:text-base'>{stay.name}</h3>
+          <h3 className='truncate text-sm font-semibold sm:text-base'>
+            {stay.name}
+          </h3>
           <p className='text-muted-foreground truncate text-xs'>
             {checkIn.time ? formatClockTime(checkIn.time) : ''}
-            {hasCheckedIn || checkInMs === null ? '' : ` · ${formatCountdown(checkInMs, now)}`}
+            {hasCheckedIn || checkInMs === null
+              ? ''
+              : ` · ${formatCountdown(checkInMs, now)}`}
             {timezoneLabel ? ` · ${timezoneLabel}` : ''}
           </p>
         </div>
         {!isSmallScreen && (
           <div className='flex shrink-0 gap-2'>
             {onEdit && (
-              <Button type='button' size='sm' variant='secondary' onClick={onEdit}>
+              <Button
+                type='button'
+                size='sm'
+                variant='secondary'
+                onClick={onEdit}
+              >
                 Modify
               </Button>
             )}
@@ -595,7 +717,11 @@ function CheckInStayCard({
       </div>
       {!isSmallScreen && (
         <div className='mt-2 space-y-1'>
-          <LocationLink {...getStayNavigationLocation(stay)} label={stay.address} className='text-xs' />
+          <LocationLink
+            {...getStayNavigationLocation(stay)}
+            label={stay.address}
+            className='text-xs'
+          />
           {stay.confirmationCode && (
             <p className='text-xs'>
               <span className='text-muted-foreground'>Confirmation · </span>
@@ -632,16 +758,25 @@ function RentalTodayCard({
   onEdit: (() => void) | null;
 }) {
   const isPickup = leg === 'pickup';
-  const imageUrl = getDisplayImage({ place: rental.pickupPlace, linkPreview: rental.linkPreview });
-  const clickProps = isSmallScreen ? getOpenDetailsProps(rental.name, onOpenDetails) : {};
+  const imageUrl = getDisplayImage({
+    place: rental.pickupPlace,
+    linkPreview: rental.linkPreview,
+  });
+  const clickProps = isSmallScreen
+    ? getOpenDetailsProps(rental.name, onOpenDetails)
+    : {};
   const { pickupMs, returnMs } = getRentalTime(trip, rental);
   const legMs = isPickup ? pickupMs : returnMs;
   const isDone = legMs !== null && legMs <= now;
   const location = getRentalLocation(rental, leg);
   const timezoneLabel = getRentalTimezoneLabel(trip, rental, 'short', legMs);
   const label = isPickup
-    ? isDone ? 'Picked up' : 'Picking up today'
-    : isDone ? 'Returned' : 'Returning today';
+    ? isDone
+      ? 'Picked up'
+      : 'Picking up today'
+    : isDone
+      ? 'Returned'
+      : 'Returning today';
   const Icon = isPickup ? Car : KeyRound;
 
   return (
@@ -664,17 +799,26 @@ function RentalTodayCard({
           <p className='text-muted-foreground flex items-center gap-1 text-xs font-medium tracking-wide uppercase'>
             <Icon className='h-3 w-3' /> {label}
           </p>
-          <h3 className='truncate text-sm font-semibold sm:text-base'>{rental.name}</h3>
+          <h3 className='truncate text-sm font-semibold sm:text-base'>
+            {rental.name}
+          </h3>
           <p className='text-muted-foreground truncate text-xs'>
             {formatClockTime(isPickup ? rental.pickupTime : rental.returnTime)}
-            {isDone || legMs === null ? '' : ` · ${formatCountdown(legMs, now)}`}
+            {isDone || legMs === null
+              ? ''
+              : ` · ${formatCountdown(legMs, now)}`}
             {timezoneLabel ? ` · ${timezoneLabel}` : ''}
           </p>
         </div>
         {!isSmallScreen && (
           <div className='flex shrink-0 gap-2'>
             {onEdit && (
-              <Button type='button' size='sm' variant='secondary' onClick={onEdit}>
+              <Button
+                type='button'
+                size='sm'
+                variant='secondary'
+                onClick={onEdit}
+              >
                 Modify
               </Button>
             )}
@@ -684,7 +828,11 @@ function RentalTodayCard({
       </div>
       {!isSmallScreen && (
         <div className='mt-2 space-y-1'>
-          <LocationLink {...location} label={location.address} className='text-xs' />
+          <LocationLink
+            {...location}
+            label={location.address}
+            className='text-xs'
+          />
           {rental.vehicle && <p className='text-xs'>{rental.vehicle}</p>}
           {rental.confirmationCode && (
             <p className='text-xs'>
