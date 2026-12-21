@@ -5,6 +5,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { getPlaceBiasFromItems } from '@/lib/places/placesApi';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { store, useAppDispatch, useAppSelector } from '@/store';
+import ChangeTimeSheet from '@apps/waypoint/components/ChangeTimeSheet';
 import EventFormModal, {
   type DeleteLinked,
   type EventFormValues,
@@ -40,6 +41,7 @@ export function useEventEditor(trip: TripSpace, currentUserId: string, events: T
   const stays = useAppSelector(selectStays);
   const [isOpen, setIsOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<TimelineEvent | undefined>();
+  const [changingTimeId, setChangingTimeId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [legSeed, setLegSeed] = useState<NextLegSeed | undefined>();
   const [legCount, setLegCount] = useState(0);
@@ -145,31 +147,43 @@ export function useEventEditor(trip: TripSpace, currentUserId: string, events: T
     setIsOpen(true);
   };
 
+  const changingTime = changingTimeId === null ? null : (events.find((event) => event.id === changingTimeId) ?? null);
+
   const editor: ReactNode = (
-    <EventFormModal
-      key={`${editingEvent?.id ?? 'new'}-${isOpen ? 'open' : 'closed'}-${legCount}`}
-      isOpen={isOpen}
-      legFrom={legSeed}
-      trip={trip}
-      currentUserId={currentUserId}
-      memberOptions={memberOptions}
-      event={editingEvent}
-      events={events}
-      initialDayIndex={newDayIndex}
-      prefill={newPrefill}
-      placeBias={placeBias}
-      isSubmitting={isSubmitting}
-      onSubmit={handleSubmit}
-      onDelete={editingEvent ? (linked) => handleDelete(editingEvent, linked) : undefined}
-      onClose={() => {
-        setIsOpen(false);
-        setEditingEvent(undefined);
-        setLegSeed(undefined);
-        // Canceling leaves the mobile drawer open, if it's the one that opened this form.
-        editSuccessRef.current = undefined;
-      }}
-    />
+    <>
+      <ChangeTimeSheet
+        key={changingTimeId ?? 'none'}
+        trip={trip}
+        currentUserId={currentUserId}
+        event={changingTime}
+        events={events}
+        onClose={() => setChangingTimeId(null)}
+      />
+      <EventFormModal
+        key={`${editingEvent?.id ?? 'new'}-${isOpen ? 'open' : 'closed'}-${legCount}`}
+        isOpen={isOpen}
+        legFrom={legSeed}
+        trip={trip}
+        currentUserId={currentUserId}
+        memberOptions={memberOptions}
+        event={editingEvent}
+        events={events}
+        initialDayIndex={newDayIndex}
+        prefill={newPrefill}
+        placeBias={placeBias}
+        isSubmitting={isSubmitting}
+        onSubmit={handleSubmit}
+        onDelete={editingEvent ? (linked) => handleDelete(editingEvent, linked) : undefined}
+        onClose={() => {
+          setIsOpen(false);
+          setEditingEvent(undefined);
+          setLegSeed(undefined);
+          // Canceling leaves the mobile drawer open, if it's the one that opened this form.
+          editSuccessRef.current = undefined;
+        }}
+      />
+    </>
   );
 
-  return { openEditor, openNew, editor, memberOptions };
+  return { openEditor, openNew, openChangeTime: (event: TimelineEvent) => setChangingTimeId(event.id), editor, memberOptions };
 }

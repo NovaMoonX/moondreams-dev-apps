@@ -3,6 +3,7 @@ import type { ReactNode, RefObject } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import {
   Archive,
+  Clock,
   Layers,
   ListChecks,
   MessageSquarePlus,
@@ -41,6 +42,7 @@ interface PlaceDetailsDrawerProps {
   stackLabel?: string | null;
   onStack?: (() => void) | null;
   onSuggest?: (() => void) | null;
+  onChangeTime?: (() => void) | null;
   /** Offers to link or add an expense while this item has none and nobody marked it as needing none. */
   expenseTarget?: {
     link: ExpenseLink;
@@ -65,6 +67,7 @@ export function PlaceDetailsDrawer({
   stackLabel,
   onStack,
   onSuggest,
+  onChangeTime,
   expenseTarget = null,
   noteLeaveRef,
   children,
@@ -99,7 +102,12 @@ export function PlaceDetailsDrawer({
     expenseTarget.getSubject().tracksTodos;
   const canNavigate = getMapNavigationUrl(location) !== null;
   const hasMoreActions = Boolean(
-    onStack || onArchive || onSuggest || canLinkExpense || canLinkTodo,
+    onStack ||
+    onArchive ||
+    onSuggest ||
+    onChangeTime ||
+    canLinkExpense ||
+    canLinkTodo,
   );
   const primaryLabel = canNavigate
     ? 'Navigate'
@@ -239,6 +247,17 @@ export function PlaceDetailsDrawer({
               >
                 <ListChecks className='text-muted-foreground h-4 w-4' />
                 Link or add a to-do
+              </Button>
+            )}
+            {onChangeTime && (
+              <Button
+                type='button'
+                variant='tertiary'
+                className='h-10 w-full justify-start gap-3 px-3 text-sm font-normal'
+                onClick={() => onChangeTime()}
+              >
+                <Clock className='text-muted-foreground h-4 w-4' />
+                Change time
               </Button>
             )}
             {onSuggest && (

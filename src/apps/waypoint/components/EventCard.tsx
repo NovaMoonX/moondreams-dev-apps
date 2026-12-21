@@ -100,6 +100,8 @@ interface EventCardProps {
   onToggleArchived: (event: TimelineEvent, onSuccess?: () => void) => void;
   /** Offered in the opened details only; `undefined` when this person can't suggest. */
   onSuggest?: (event: TimelineEvent) => void;
+  /** Offered in the opened details only; `undefined` when this person can't change the time or the screen has no such sheet. */
+  onChangeTime?: (event: TimelineEvent) => void;
   weather?: HourForecast | null;
   weatherPlace?: string | null;
 }
@@ -377,6 +379,7 @@ export function EventCard({
   onSaveNotes,
   onToggleArchived,
   onSuggest,
+  onChangeTime,
   weather = null,
   weatherPlace = null,
 }: EventCardProps) {
@@ -553,6 +556,19 @@ export function EventCard({
             <UserPlus className='h-4 w-4' />
           )}
           {joinAction.label}
+        </Button>
+      )}
+      {onChangeTime && (
+        <Button
+          type='button'
+          size='sm'
+          variant='secondary'
+          onClick={() => {
+            closeDrawer();
+            onChangeTime(event);
+          }}
+        >
+          Change time
         </Button>
       )}
       {canChangeThis && (
@@ -808,6 +824,14 @@ export function EventCard({
               ? () => {
                   closeDrawer();
                   onSuggest(event);
+                }
+              : null
+          }
+          onChangeTime={
+            onChangeTime
+              ? () => {
+                  closeDrawer();
+                  onChangeTime(event);
                 }
               : null
           }
