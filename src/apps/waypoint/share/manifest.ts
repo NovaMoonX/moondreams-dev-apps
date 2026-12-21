@@ -9,7 +9,7 @@ export const WAYPOINT_SHARES: SourceShares = {
       contractVersion: 1,
       about:
         "Waypoint is the person's group travel planner: trips with a day-by-day itinerary, a Before the Road checklist and shared expenses split between travelers.",
-      transformVersion: 4,
+      transformVersion: 5,
       categories: [
         {
           id: 'trips',
@@ -87,8 +87,13 @@ export const WAYPOINT_SHARES: SourceShares = {
               sinceVersion: 4,
               addedOn: '2026-12-08',
             },
+            {
+              label: "A plan's links, by name and site",
+              sinceVersion: 5,
+              addedOn: '2026-12-10',
+            },
           ],
-          scopeVersion: 4,
+          scopeVersion: 5,
         },
         {
           id: 'myTasks',

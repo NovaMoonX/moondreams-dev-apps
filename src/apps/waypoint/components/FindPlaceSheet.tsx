@@ -46,6 +46,10 @@ import type {
   TripIdea,
   TripSpace,
 } from '@apps/waypoint/types';
+import {
+  createEventLink,
+  readEventLinks,
+} from '@apps/waypoint/utils/eventLinks';
 import { offerIdeasForDay } from '@apps/waypoint/utils/ideaOffers';
 import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
 import {
@@ -91,6 +95,16 @@ const MEAL_PARTS: Partial<Record<MealType, TimeBlock>> = {
   BREAKFAST: 'MORNING',
   LUNCH: 'AFTERNOON',
   DINNER: 'EVENING',
+};
+
+const getDecidedLinks = (event: TimelineEvent, ideaUrl: string | null) => {
+  const existing = readEventLinks(event);
+  if (existing.length > 0 || !ideaUrl) return existing;
+  return [
+    createEventLink(ideaUrl, [], {
+      kind: EVENT_LINK_KINDS_BY_TYPE[event.eventType][0] ?? null,
+    }),
+  ];
 };
 
 /** A meal held with no time keeps its place in the day once decided, as the part of day the meal falls in. */
@@ -223,7 +237,10 @@ function PlaceholderSheet({
       latitude: placed?.latitude ?? null,
       longitude: placed?.longitude ?? null,
       place: placed?.place ?? null,
-      linkUrl: event.linkUrl ?? choice.idea?.linkUrl ?? null,
+      links: getDecidedLinks(event, choice.idea?.linkUrl ?? null),
+      linkUrl: null,
+      linkPreview: null,
+      linkKind: null,
       partOfDay:
         event.startTime === null
           ? (event.partOfDay ?? getMealPart(event))
@@ -468,9 +485,16 @@ const buildNearbyEvent = (
     arriveByNote: null,
     changeHistory: [],
     place: place?.place ?? null,
-    linkUrl,
+    links: linkUrl
+      ? [
+          createEventLink(linkUrl, [], {
+            kind: EVENT_LINK_KINDS_BY_TYPE[eventType][0] ?? null,
+          }),
+        ]
+      : [],
+    linkUrl: null,
     linkPreview: null,
-    linkKind: linkUrl ? (EVENT_LINK_KINDS_BY_TYPE[eventType][0] ?? null) : null,
+    linkKind: null,
     groupLabel: null,
     stackLabel: null,
     outingId: null,

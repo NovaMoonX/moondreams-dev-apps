@@ -57,10 +57,10 @@ import {
   canJoinEvent,
 } from '@apps/waypoint/utils/roleGuards';
 import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useLongPress } from '@/hooks/useLongPress';
 import type { HourForecast } from '@/lib/weather/types';
-import { getDisplayImage } from '@/utils/enrichmentUtils';
 import type {
   ChecklistItem,
   TimelineEvent,
@@ -72,10 +72,20 @@ import {
   formatEventStartTime,
   getEventTime,
 } from '@apps/waypoint/utils/tripTime';
-import { EXPENSE_TRACKED_EVENT_TYPES } from '@apps/waypoint/constants';
+import {
+  EVENT_LINK_KIND_LABELS,
+  EXPENSE_TRACKED_EVENT_TYPES,
+} from '@apps/waypoint/constants';
 import { formatTimezoneAbbreviation } from '@/utils/timezoneUtils';
 import { toMark } from '@apps/waypoint/marks';
-import { getEventMarkView } from '@apps/waypoint/utils/eventMark';
+import {
+  getPrimaryEventLink,
+  readEventLinks,
+} from '@apps/waypoint/utils/eventLinks';
+import {
+  getEventMarkView,
+  getEventPhoto,
+} from '@apps/waypoint/utils/eventMark';
 
 const NO_ITEMS: ChecklistItem[] = [];
 const NO_ROWS: DueBeforeEventRow[] = [];
@@ -317,9 +327,12 @@ export function EventCard({
   // Inside the gate a card is the same at every width: a tap opens its details, which hold every action.
   const opensDetails = isSmallScreen || isEasierPlanning;
   // Inside the gate the photo lives in the mark's tile, so the cover is not drawn as well.
-  const imageUrl =
-    showCover && !isEasierPlanning ? getDisplayImage(event) : null;
-  const hasHeroPhoto = getDisplayImage(event) !== null;
+  const imageUrl = showCover && !isEasierPlanning ? getEventPhoto(event) : null;
+  const isLinkGateOpen = useIsGateOpen('waypoint', 'easier-planning');
+  const primary = getPrimaryEventLink(readEventLinks(event), {
+    isAnyKind: !isLinkGateOpen,
+  });
+  const hasHeroPhoto = getEventPhoto(event) !== null;
   const canChooseMark =
     isEasierPlanning && canChangeThis && event.isPlaceholder !== true;
   const openMarkFromDrawer = () =>
@@ -329,7 +342,12 @@ export function EventCard({
         setIsMarkOpen(true);
       }),
     );
-  const chosenEmojiMark = { ...event, linkPreview: null, place: null };
+  const chosenEmojiMark = {
+    ...event,
+    links: [],
+    linkPreview: null,
+    place: null,
+  };
   const titleMark =
     !isEasierPlanning ||
     event.isPlaceholder === true ||
@@ -803,7 +821,7 @@ export function EventCard({
           onClose={closeDrawer}
           noteLeaveRef={noteLeaveRef}
           title={event.title}
-          imageUrl={getDisplayImage(event)}
+          imageUrl={getEventPhoto(event)}
           titleMark={titleMark}
           onChooseMark={
             canChooseMark && hasHeroPhoto && titleMark === null
@@ -811,7 +829,8 @@ export function EventCard({
               : null
           }
           location={getEventNavigationLocation(event)}
-          linkUrl={event.linkUrl}
+          linkUrl={primary?.url ?? null}
+          linkLabel={primary ? EVENT_LINK_KIND_LABELS[primary.kind] : null}
           onEdit={
             canChangeThis
               ? () => {

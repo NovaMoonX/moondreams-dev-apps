@@ -85,6 +85,23 @@ service cloud.firestore {
       return request.resource.data.get('linkUrl', null) == null || isWebAddress(request.resource.data.linkUrl);
     }
 
+    // An event's links: at most ten, each a web address.
+    function hasSafeLinks() {
+      let links = request.resource.data.get('links', []);
+      return links is list
+          && links.size() <= 10
+          && (links.size() <= 0 || isWebAddress(links[0].get('url', null)))
+          && (links.size() <= 1 || isWebAddress(links[1].get('url', null)))
+          && (links.size() <= 2 || isWebAddress(links[2].get('url', null)))
+          && (links.size() <= 3 || isWebAddress(links[3].get('url', null)))
+          && (links.size() <= 4 || isWebAddress(links[4].get('url', null)))
+          && (links.size() <= 5 || isWebAddress(links[5].get('url', null)))
+          && (links.size() <= 6 || isWebAddress(links[6].get('url', null)))
+          && (links.size() <= 7 || isWebAddress(links[7].get('url', null)))
+          && (links.size() <= 8 || isWebAddress(links[8].get('url', null)))
+          && (links.size() <= 9 || isWebAddress(links[9].get('url', null)));
+    }
+
     // For fields saved as typed (`vet.com`), where only a script scheme is refused. Browsers drop
     // tabs and newlines inside a scheme, so they are removed before matching.
     function hasNoScriptUrl(field) {
@@ -1200,16 +1217,16 @@ service cloud.firestore {
       }
 
       allow read: if isTripMemberOf(tripId);
-      allow create: if (canAddToTrip(tripId) && isCreatedByMe() && hasSafeLinkUrl() && isMarkValid())
+      allow create: if (canAddToTrip(tripId) && isCreatedByMe() && hasSafeLinkUrl() && hasSafeLinks() && isMarkValid())
         || (canAddOwnThing()
           && isOwnThing(request.resource.data)
           && request.resource.data.assignedMemberIds == [request.auth.uid]
           && request.resource.data.tripId == tripId
           && request.resource.data.get('isArchived', false) == false
           && request.resource.data.get('lastJoin', null) == null
-          && hasSafeLinkUrl()
+          && hasSafeLinkUrl() && hasSafeLinks()
           && isMarkValid());
-      allow update: if (canEditTripPlan(tripId) && isTripIdKept() && isCreatedByKept() && hasSafeLinkUrl() && isMarkValid() && (isArchiveKept() || isTripAdminOf(tripId)))
+      allow update: if (canEditTripPlan(tripId) && isTripIdKept() && isCreatedByKept() && hasSafeLinkUrl() && hasSafeLinks() && isMarkValid() && (isArchiveKept() || isTripAdminOf(tripId)))
         // Its author changes their own thing, but not its kind or who has joined.
         || (canAddOwnThing()
           && isOwnThing(resource.data)
@@ -1219,7 +1236,7 @@ service cloud.firestore {
           && request.resource.data.assignedMemberIds == resource.data.assignedMemberIds
           && request.resource.data.get('lastJoin', null) == resource.data.get('lastJoin', null)
           && request.resource.data.get('keepVotes', null) == resource.data.get('keepVotes', null)
-          && isTripIdKept() && isCreatedByKept() && isArchiveKept() && hasSafeLinkUrl() && isMarkValid())
+          && isTripIdKept() && isCreatedByKept() && isArchiveKept() && hasSafeLinkUrl() && hasSafeLinks() && isMarkValid())
         || (isTripMemberOf(tripId)
           && resource.data.get('isArchived', false) == false
           && resource.data.get('attendeeTargetType', null) == 'SPECIFIC_MEMBERS'

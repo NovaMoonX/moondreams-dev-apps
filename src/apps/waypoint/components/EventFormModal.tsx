@@ -66,6 +66,12 @@ import DeleteEventChoices, {
 } from '@apps/waypoint/components/DeleteEventChoices';
 import ItineraryPlacePicks from '@apps/waypoint/components/ItineraryPlacePicks';
 import TransitDetailsFields from '@apps/waypoint/components/TransitDetailsFields';
+import { EventLinksField } from '@apps/waypoint/components/EventLinks';
+import {
+  createEventLink,
+  readEventLinks,
+  setFirstEventLink,
+} from '@apps/waypoint/utils/eventLinks';
 import UploadAutofill from '@apps/waypoint/components/UploadAutofill';
 import { flightToPrefill } from '@apps/waypoint/utils/bookingImport';
 import { getLiveLink, isLinkedTo } from '@apps/waypoint/utils/bookingItems';
@@ -82,6 +88,7 @@ import {
   DEFAULT_REMINDER_MINUTES_BEFORE,
   MAX_DAYS_OUTSIDE_TRIP,
   EVENT_LINK_KIND_LABELS,
+  EVENT_LINK_LIMIT,
   TRANSIT_ARRIVAL,
   TRANSIT_PLACE_PLACEHOLDERS,
   EVENT_LINK_KINDS_BY_TYPE,
@@ -99,6 +106,7 @@ import type {
   ActivitySetting,
   EventAttendeeTargetType,
   EventDetails,
+  EventLink,
   EventLinkKind,
   EventType,
   MealType,
@@ -315,6 +323,8 @@ interface EventDraft {
   linkUrl: string;
   linkPreview: LinkPreview | null;
   linkKind: EventLinkKind | null;
+  /** Every link under Easier planning; outside it, the links the single field leaves alone after the first. */
+  links: EventLink[];
   groupLabel: string;
   isGrouped: boolean;
   hasLink: boolean;
@@ -366,6 +376,7 @@ function getPlaceFill(
   trip: TripSpace,
   draft: EventDraft,
   answer: PlaceDetailsAnswer,
+  isEasierPlanning: boolean,
 ): Partial<EventDraft> {
   const isOwnHours =
     draft.hoursSource === 'GOOGLE_MAPS' ||
@@ -397,6 +408,9 @@ function getPlaceFill(
               venueCloseTime: '',
             }
           : {};
+  if (isEasierPlanning) {
+    return { ...hours, ...getPlaceLinks(draft, answer) };
+  }
   const isOwnLink =
     !draft.linkUrl.trim() ||
     (draft.placeWebsite !== null && draft.linkUrl === draft.placeWebsite);
@@ -422,6 +436,29 @@ function getPlaceFill(
             }
           : {};
   return { ...hours, ...link };
+}
+
+/** Under Easier planning a pick's website joins the links, replacing an earlier pick's, unless the person added their own website. */
+function getPlaceLinks(
+  draft: EventDraft,
+  answer: PlaceDetailsAnswer,
+): Partial<EventDraft> {
+  if (!LINK_ATTACHABLE_EVENT_TYPES.includes(draft.eventType)) return {};
+  const own = draft.links.filter((link) => !link.isFromGoogleMaps);
+  const hasOwnWebsite = own.some((link) => link.kind === 'WEBSITE');
+  if (answer.website && !hasOwnWebsite && own.length < EVENT_LINK_LIMIT) {
+    return {
+      hasLink: true,
+      links: [
+        ...own,
+        createEventLink(answer.website, own, {
+          kind: 'WEBSITE',
+          isFromGoogleMaps: true,
+        }),
+      ],
+    };
+  }
+  return own.length === draft.links.length ? {} : { links: own };
 }
 
 const NO_PLACE_DETAILS: PlaceDetailsAnswer = { website: null, periods: [] };
@@ -703,6 +740,7 @@ function getPrefilledDraft(trip: TripSpace, prefill: EventPrefill): EventDraft {
     cuisines: prefill.cuisines.join(', '),
     hasCuisines: prefill.cuisines.length > 0,
     linkUrl: prefill.linkUrl ?? '',
+    links: prefill.linkUrl ? [createEventLink(prefill.linkUrl, [])] : [],
     hasLink: Boolean(prefill.linkUrl),
     locationName: prefill.place?.name ?? prefill.locationName ?? '',
     hasLocation: Boolean(prefill.place ?? prefill.locationName),
@@ -775,6 +813,8 @@ function getBaseDraft(
 ): EventDraft {
   const time = event ? getEventTime(trip, event) : null;
   const newDayIndex = initialDayIndex ?? getDefaultDayIndex(trip);
+  const savedLinks = event ? readEventLinks(event) : [];
+  const firstLink = savedLinks[0] ?? null;
   return {
     eventType: event?.eventType ?? 'ACTIVITY',
     customTypeLabel: event?.customTypeLabel ?? '',
@@ -820,14 +860,15 @@ function getBaseDraft(
     latitude: event?.latitude ?? null,
     longitude: event?.longitude ?? null,
     place: event?.place ?? null,
-    linkUrl: event?.linkUrl ?? '',
-    linkPreview: event?.linkPreview ?? null,
-    linkKind: event?.linkKind ?? null,
+    linkUrl: firstLink?.url ?? '',
+    linkPreview: firstLink?.preview ?? null,
+    linkKind: firstLink?.kind ?? null,
+    links: savedLinks,
     groupLabel: event?.groupLabel ?? '',
     isGrouped: Boolean(event?.groupLabel),
     isAttendeeAuto: false,
     isPickingPeople: false,
-    hasLink: Boolean(event?.linkUrl),
+    hasLink: savedLinks.length > 0,
     hasCuisines: Boolean(
       event?.eventType === 'DINING' &&
       event.eventDetails &&
@@ -1415,6 +1456,24 @@ function EventFormModal({
         ? draft.title
         : getDerivedTitle(draft);
     const linkKinds = EVENT_LINK_KINDS_BY_TYPE[draft.eventType];
+    const getSavedLinks = () => {
+      if (isEasierPlanning) return draft.links;
+      const kind =
+        draft.linkKind && linkKinds.includes(draft.linkKind)
+          ? draft.linkKind
+          : (linkKinds[0] ?? null);
+      const links = setFirstEventLink(draft.links, {
+        url: draft.linkUrl,
+        preview: draft.linkPreview,
+        kind,
+      });
+      const first = links[0];
+      return first &&
+        first.url !== draft.links[0]?.url &&
+        first.url === draft.placeWebsite
+        ? [{ ...first, isFromGoogleMaps: true }, ...links.slice(1)]
+        : links;
+    };
     const getGroupLabel = () => {
       if (draft.isGrouped && draft.groupLabel.trim()) {
         return draft.groupLabel.trim();
@@ -1506,14 +1565,10 @@ function EventFormModal({
               : null,
           changeHistory: event?.changeHistory ?? [],
           place: draft.place,
-          linkUrl: isLinkable ? draft.linkUrl : null,
-          linkPreview: isLinkable ? draft.linkPreview : null,
-          linkKind:
-            isLinkable && draft.linkUrl.trim()
-              ? draft.linkKind && linkKinds.includes(draft.linkKind)
-                ? draft.linkKind
-                : (linkKinds[0] ?? null)
-              : null,
+          links: isLinkable ? getSavedLinks() : [],
+          linkUrl: null,
+          linkPreview: null,
+          linkKind: null,
           groupLabel,
           stackLabel: event?.stackLabel ?? legFrom?.previous.stackLabel ?? null,
           outingId: event?.outingId ?? null,
@@ -1775,7 +1830,7 @@ function EventFormModal({
           updateDraft({
             locationName,
             ...UNLINKED_PLACE,
-            ...getPlaceFill(trip, draft, NO_PLACE_DETAILS),
+            ...getPlaceFill(trip, draft, NO_PLACE_DETAILS, isEasierPlanning),
           });
         }}
         bias={placeBias}
@@ -1787,7 +1842,7 @@ function EventFormModal({
             latitude: result.latitude,
             longitude: result.longitude,
             place: result.place,
-            ...getPlaceFill(trip, draft, NO_PLACE_DETAILS),
+            ...getPlaceFill(trip, draft, NO_PLACE_DETAILS, isEasierPlanning),
           });
           const placeId = result.place?.placeId ?? null;
           placeLookupRef.current = placeId;
@@ -1796,7 +1851,7 @@ function EventFormModal({
             if (answer === null || placeLookupRef.current !== placeId) return;
             setDraft((current) => ({
               ...current,
-              ...getPlaceFill(trip, current, answer),
+              ...getPlaceFill(trip, current, answer, isEasierPlanning),
             }));
           });
         }}
@@ -2021,6 +2076,7 @@ function EventFormModal({
                   linkUrl: current.linkUrl,
                   linkPreview: current.linkPreview,
                   linkKind: current.linkKind,
+                  links: current.links,
                   hasLink: current.hasLink,
                   groupLabel: current.groupLabel,
                   isGrouped: current.isGrouped,
@@ -2354,7 +2410,36 @@ function EventFormModal({
             />
           </RemovableField>
         )}
-        {isLinkable && draft.hasLink && (
+        {isLinkable && draft.hasLink && isEasierPlanning && (
+          <RemovableField
+            label='Links'
+            removeLabel='Remove links'
+            onRemove={() => {
+              const names = draft.links.map((link) => link.label);
+              if (names.length < 2) {
+                updateDraft({ hasLink: false, links: [] });
+                return;
+              }
+              void confirm({
+                title: `Remove all ${names.length} links?`,
+                message:
+                  names.length > 3
+                    ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`
+                    : names.join(', '),
+                confirmText: 'Remove links',
+                destructive: true,
+              }).then((isConfirmed) => {
+                if (isConfirmed) updateDraft({ hasLink: false, links: [] });
+              });
+            }}
+          >
+            <EventLinksField
+              links={draft.links}
+              onChange={(links) => updateDraft({ links })}
+            />
+          </RemovableField>
+        )}
+        {isLinkable && draft.hasLink && !isEasierPlanning && (
           <RemovableField
             label='Link'
             removeLabel='Remove link'

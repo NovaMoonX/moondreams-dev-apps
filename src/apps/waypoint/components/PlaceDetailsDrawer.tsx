@@ -45,6 +45,8 @@ interface PlaceDetailsDrawerProps {
     'locationName' | 'address' | 'latitude' | 'longitude'
   >;
   linkUrl: string | null;
+  /** The link button's words under Easier planning ("Reservation", "Tickets", "Website"). */
+  linkLabel?: string | null;
   onEdit: (() => void) | null;
   /** "I'm in" or "I'm out", beside the main action. */
   join?: { label: string; onClick: () => void } | null;
@@ -80,6 +82,7 @@ export function PlaceDetailsDrawer({
   imageUrl,
   location,
   linkUrl,
+  linkLabel = null,
   onEdit,
   join = null,
   archiveLabel,
@@ -181,7 +184,7 @@ export function PlaceDetailsDrawer({
             size='lg'
             className='flex-1'
           >
-            Visit site
+            {isEasierPlanning && linkLabel ? linkLabel : 'Visit site'}
           </Button>
         )}
         {primaryLabel === 'Modify' && onEdit && (

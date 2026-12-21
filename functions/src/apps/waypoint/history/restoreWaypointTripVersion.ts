@@ -23,6 +23,18 @@ if (getApps().length === 0) {
 
 // A transaction commits at most 500 writes.
 const MAX_WRITES = 450;
+// A list of records is tracked as JSON text, so a restore writes it back as the list.
+const toStoredList = (value: unknown): unknown[] => {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string') return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
 const SNAPSHOT_FIELDS = [
   'startAt',
   'endAt',
@@ -246,10 +258,12 @@ export const restoreWaypointTripVersion = onCall(
             }
             const tracked = pickTracked(kind, data);
             const fieldUpdate = Object.fromEntries(
-              Object.entries(targetFields).filter(
-                ([field, value]) =>
-                  field !== 'isArchived' && !isSameValue(value, tracked[field]),
-              ),
+              Object.entries(targetFields)
+                .filter(
+                  ([field, value]) =>
+                    field !== 'isArchived' && !isSameValue(value, tracked[field]),
+                )
+                .map(([field, value]) => [field, field === 'links' ? toStoredList(value) : value]),
             );
             const shouldBeArchived =
               kind === 'EVENT' && targetFields.isArchived === true;

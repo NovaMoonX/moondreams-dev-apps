@@ -37,6 +37,7 @@ import {
   cancelEventReminder,
   scheduleEventReminder,
 } from '@apps/waypoint/utils/reminders';
+import { createEventLink, readEventLinks, toSavedLinks } from '@apps/waypoint/utils/eventLinks';
 import {
   canCreateItem,
   canDeleteIdea,
@@ -301,7 +302,6 @@ export const convertIdeaToEvent = createAsyncThunk<
       uid,
       event: { ...event, id: eventRef.id, title: trimmedTitle },
     });
-    const linkUrl = event.linkUrl?.trim() || null;
     const createdEvent: TimelineEvent = {
       ...event,
       id: eventRef.id,
@@ -309,9 +309,10 @@ export const convertIdeaToEvent = createAsyncThunk<
       title: trimmedTitle,
       locationName: event.locationName?.trim() || null,
       address: event.address?.trim() || null,
-      linkUrl,
-      linkPreview: linkUrl ? event.linkPreview : null,
-      linkKind: linkUrl ? event.linkKind : null,
+      links: toSavedLinks(readEventLinks(event)),
+      linkUrl: null,
+      linkPreview: null,
+      linkKind: null,
       groupLabel: event.groupLabel?.trim() || null,
       stackLabel: event.stackLabel?.trim() || null,
       notes: event.notes?.trim() || null,
@@ -511,9 +512,10 @@ export const buildIdeaEvent = (idea: TripIdea, dayIndex: number): EventFields =>
     arriveByNote: null,
     changeHistory: [],
     place: null,
-    linkUrl,
+    links: linkUrl ? [createEventLink(linkUrl, [], { kind: EVENT_LINK_KINDS_BY_TYPE[eventType][0] ?? null })] : [],
+    linkUrl: null,
     linkPreview: null,
-    linkKind: linkUrl ? (EVENT_LINK_KINDS_BY_TYPE[eventType][0] ?? null) : null,
+    linkKind: null,
     groupLabel: null,
     stackLabel: null,
     outingId: null,

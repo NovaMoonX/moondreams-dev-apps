@@ -19,6 +19,7 @@ import type {
   EventChangeSnapshot,
   EventDetails,
   EventFieldChange,
+  EventLink,
   EventType,
   TimelineEvent,
   TripSpace,
@@ -35,6 +36,7 @@ import {
   type EventReminderSource,
   scheduleEventReminder,
 } from '@apps/waypoint/utils/reminders';
+import { readEventLinks, toSavedLinks } from '@apps/waypoint/utils/eventLinks';
 import { settlePlaceholder } from '@apps/waypoint/utils/placeholders';
 import {
   canShiftWithinDay,
@@ -326,9 +328,10 @@ export const createEvent = createAsyncThunk<
       title: trimmedTitle,
       locationName: event.locationName?.trim() || null,
       address: event.address?.trim() || null,
-      linkUrl: event.linkUrl?.trim() || null,
-      linkPreview: event.linkUrl?.trim() ? event.linkPreview : null,
-      linkKind: event.linkUrl?.trim() ? event.linkKind : null,
+      links: toSavedLinks(readEventLinks(event)),
+      linkUrl: null,
+      linkPreview: null,
+      linkKind: null,
       groupLabel: event.groupLabel?.trim() || null,
       stackLabel: event.stackLabel?.trim() || null,
       outingId: event.outingId ?? null,
@@ -422,9 +425,10 @@ export const updateEvent = createAsyncThunk<
       title: trimmedTitle,
       locationName: event.locationName?.trim() || null,
       address: event.address?.trim() || null,
-      linkUrl: event.linkUrl?.trim() || null,
-      linkPreview: event.linkUrl?.trim() ? event.linkPreview : null,
-      linkKind: event.linkUrl?.trim() ? event.linkKind : null,
+      links: toSavedLinks(readEventLinks(event)),
+      linkUrl: null,
+      linkPreview: null,
+      linkKind: null,
       groupLabel: event.groupLabel?.trim() || null,
       stackLabel: event.stackLabel?.trim() || null,
       reminderId,
@@ -744,6 +748,7 @@ export function getMissingEventFields(event: TimelineEvent): Partial<TimelineEve
     arriveByNote: null,
     changeHistory: [],
     place: null,
+    links: [],
     linkUrl: null,
     linkPreview: null,
     linkKind: null,
@@ -795,6 +800,43 @@ export const updateEventNotes = createAsyncThunk<
     const changes = {
       ...getMissingEventFields(event),
       notes: notes.trim() || null,
+      lastEditedAt: Date.now(),
+    };
+    await updateDoc(
+      doc(db, 'apps', 'waypoint', 'trips', trip.id, 'events', event.id),
+      changes,
+    );
+    return { ...event, ...changes };
+  },
+);
+
+interface UpdateEventLinksInput {
+  uid: string;
+  trip: TripSpace;
+  event: TimelineEvent;
+  links: EventLink[];
+}
+
+export const updateEventLinks = createAsyncThunk<
+  TimelineEvent,
+  UpdateEventLinksInput,
+  { rejectValue: string }
+>(
+  'waypoint/events/updateLinks',
+  async ({ uid, trip, event, links }, { rejectWithValue }) => {
+    if (!canChangeEvent(trip, uid, event)) {
+      return rejectWithValue('You do not have permission to edit this event.');
+    }
+
+    const changes = {
+      ...getMissingEventFields(event),
+      links: toSavedLinks(links),
+      linkUrl: null,
+      linkPreview: null,
+      linkKind: null,
+      historyBatchId: null,
+      historyBatchKind: null,
+      historyRelatedId: null,
       lastEditedAt: Date.now(),
     };
     await updateDoc(
@@ -997,6 +1039,7 @@ function buildEventFields(
     arriveByNote: null,
     changeHistory: [],
     place: null,
+    links: [],
     linkUrl: null,
     linkPreview: null,
     linkKind: null,

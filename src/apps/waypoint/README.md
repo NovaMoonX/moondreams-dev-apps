@@ -31,6 +31,7 @@ Built:
 - [x] Adding a stay or a rental one question at a time
 - [x] A photo of the kind of car for a rental, with its mileage allowance and gas policy
 - [x] Picking a place fills in its opening hours and website, and warns when a time falls while it is closed
+- [x] Up to ten links on an event, each named from its address, shown quietly in its details
 
 Next:
 - [ ] Live travel status updates from members

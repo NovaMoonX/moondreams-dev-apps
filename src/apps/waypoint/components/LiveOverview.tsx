@@ -6,13 +6,15 @@ import { ChevronRight } from 'lucide-react';
 
 import FallbackImage from '@/components/FallbackImage';
 import { formatClockTime } from '@/utils/formatUtils';
-import { getDisplayImage } from '@/utils/enrichmentUtils';
 
 import BeforeYouHeadOut from '@apps/waypoint/components/BeforeYouHeadOut';
 import EventMark from '@apps/waypoint/components/EventMark';
 import type { HeadsUp } from '@apps/waypoint/hooks/useHeadsUp';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
-import { getEventMarkView } from '@apps/waypoint/utils/eventMark';
+import {
+  getEventMarkView,
+  getEventPhoto,
+} from '@apps/waypoint/utils/eventMark';
 import {
   getHeadsUpWeight,
   type HeadsUpLine,
@@ -74,7 +76,7 @@ function LiveOverview({
   const isNextToday = nextTime?.dayIndex === todayIndex;
   const imageUrl =
     upNextEvent && getEventMarkView(upNextEvent).kind === 'photo'
-      ? getDisplayImage(upNextEvent)
+      ? getEventPhoto(upNextEvent)
       : null;
   const isCompact = position === 'LEAD';
   const activeEnd = activeEvent
@@ -133,7 +135,12 @@ function LiveOverview({
               <EventMark
                 event={
                   !isCompact && imageUrl
-                    ? { ...upNextEvent, linkPreview: null, place: null }
+                    ? {
+                        ...upNextEvent,
+                        links: [],
+                        linkPreview: null,
+                        place: null,
+                      }
                     : upNextEvent
                 }
               />

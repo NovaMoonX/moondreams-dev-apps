@@ -258,14 +258,19 @@ export const TRANSIT_LOCATION_MIRROR_KEYS: Partial<Record<TransitType, string>> 
 export const EVENT_LINK_KIND_LABELS: Record<EventLinkKind, string> = {
   WEBSITE: 'Website',
   RESERVATION: 'Reservation',
+  TICKETS: 'Tickets',
   MENU: 'Menu',
   BOOKING: 'Booking',
+  OTHER: 'Link',
 };
+
+export const EVENT_LINK_LIMIT = 10;
+export const EVENT_LINK_LABEL_MAX = 40;
 
 export const EVENT_LINK_KINDS_BY_TYPE: Record<EventType, readonly EventLinkKind[]> = {
   TRAVEL: ['BOOKING', 'WEBSITE'],
   DINING: ['MENU', 'RESERVATION', 'WEBSITE'],
-  ACTIVITY: ['BOOKING', 'WEBSITE'],
+  ACTIVITY: ['BOOKING', 'TICKETS', 'WEBSITE'],
   FREE_TIME: [],
   ERRAND: ['WEBSITE'],
   OTHER: ['BOOKING', 'WEBSITE'],

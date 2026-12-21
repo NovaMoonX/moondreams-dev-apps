@@ -4,15 +4,21 @@ import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { CircleDot, SkipForward } from 'lucide-react';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { formatCountdown, formatDuration } from '@/utils/formatUtils';
-import { getDisplayImage } from '@/utils/enrichmentUtils';
 import FallbackImage from '@/components/FallbackImage';
+import { EVENT_LINK_KIND_LABELS } from '@apps/waypoint/constants';
 import { EventDetailLines } from '@apps/waypoint/components/EventDetails';
 import MapNavigationButton from '@apps/waypoint/components/MapNavigationButton';
+import {
+  getPrimaryEventLink,
+  readEventLinks,
+} from '@apps/waypoint/utils/eventLinks';
+import { getEventPhoto } from '@apps/waypoint/utils/eventMark';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
 import { getLiveOutingId } from '@apps/waypoint/utils/eventGroups';
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
@@ -76,6 +82,7 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
     undefined,
   );
   const [openEventId, setOpenEventId] = useState<string | null>(null);
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
 
   const getView = (): View | null => {
     if (peekedFor === (activeEvent?.id ?? null) && upNextEvent) return 'next';
@@ -99,10 +106,19 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
 
   const getTitle = (target: TimelineEvent) => {
     const liveOutingId = getLiveOutingId(target, allEvents);
-    const outing = liveOutingId ? allEvents.find((candidate) => candidate.id === liveOutingId) : undefined;
-    return outing ? `${outing.title} · at ${target.title}` : formatEventTitle(target);
+    const outing = liveOutingId
+      ? allEvents.find((candidate) => candidate.id === liveOutingId)
+      : undefined;
+    return outing
+      ? `${outing.title} · at ${target.title}`
+      : formatEventTitle(target);
   };
   const canSwap = Boolean(activeEvent && upNextEvent);
+  const primary = openEvent
+    ? getPrimaryEventLink(readEventLinks(openEvent), {
+        isAnyKind: !isEasierPlanning,
+      })
+    : null;
   const open = (target: TimelineEvent) => {
     setOpenEventId(target.id);
     void dispatch(
@@ -271,9 +287,10 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
             isOpen
             onClose={() => setOpenEventId(null)}
             title={openEvent.title}
-            imageUrl={getDisplayImage(openEvent)}
+            imageUrl={getEventPhoto(openEvent)}
             location={getEventNavigationLocation(openEvent)}
-            linkUrl={openEvent.linkUrl}
+            linkUrl={primary?.url ?? null}
+            linkLabel={primary ? EVENT_LINK_KIND_LABELS[primary.kind] : null}
             onEdit={null}
           >
             {details}
@@ -286,9 +303,9 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
             title={openEvent.title}
           >
             <div className='space-y-4'>
-              {getDisplayImage(openEvent) && (
+              {getEventPhoto(openEvent) && (
                 <FallbackImage
-                  src={getDisplayImage(openEvent) as string}
+                  src={getEventPhoto(openEvent) as string}
                   alt=''
                   className='aspect-video w-full rounded-lg object-cover'
                 />
@@ -299,9 +316,9 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
                   {...getEventNavigationLocation(openEvent)}
                   variant='primary'
                 />
-                {openEvent.linkUrl && (
+                {primary && (
                   <Button
-                    href={openEvent.linkUrl}
+                    href={primary.url}
                     target='_blank'
                     rel='noreferrer'
                     variant='secondary'

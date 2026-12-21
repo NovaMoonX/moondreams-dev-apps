@@ -20,17 +20,17 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-import { getDisplayImage } from '@/utils/enrichmentUtils';
 import {
   EVENT_MARK_EMOJI,
   EVENT_MARK_SUGGESTIONS,
   type EventMarkCategoryId,
 } from '@apps/waypoint/constants';
 import type { MealType, TimelineEvent } from '@apps/waypoint/types';
+import { getEventLinkImage, readEventLinks } from '@apps/waypoint/utils/eventLinks';
 
 export type MarkableEvent = Pick<
   TimelineEvent,
-  'title' | 'eventType' | 'eventDetails' | 'place' | 'linkPreview' | 'markEmoji' | 'showPhotoOnRoute' | 'isPlaceholder'
+  'title' | 'eventType' | 'eventDetails' | 'place' | 'links' | 'linkUrl' | 'linkPreview' | 'linkKind' | 'markEmoji' | 'showPhotoOnRoute' | 'isPlaceholder'
 >;
 
 export type EventMarkView =
@@ -76,7 +76,8 @@ const toPaddedWords = (event: MarkableEvent) =>
 
 const hasWord = (padded: string, words: readonly string[]) => words.some((word) => padded.includes(` ${word} `));
 
-export const getEventPhoto = (event: MarkableEvent): string | null => getDisplayImage(event);
+export const getEventPhoto = (event: MarkableEvent): string | null =>
+  getEventLinkImage(readEventLinks(event)) ?? event.place?.photoUrl ?? null;
 
 export function getDefaultEventMark(event: MarkableEvent): LucideIcon {
   const padded = toPaddedWords(event);
