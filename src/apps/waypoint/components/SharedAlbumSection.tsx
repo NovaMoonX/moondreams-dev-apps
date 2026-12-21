@@ -1,16 +1,13 @@
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ExternalLink, Images, Settings2 } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
-import { useAppDispatch, useAppSelector } from '@/store';
-import { getErrorMessage } from '@/utils/errorUtils';
+import { useAppSelector } from '@/store';
 
-import SharedAlbumLinkModal from '@apps/waypoint/components/SharedAlbumLinkModal';
-import { setSharedAlbumLink } from '@apps/waypoint/store/actions/tripActions';
+import AlbumSheet from '@apps/waypoint/components/AlbumSheet';
 import { selectShouldShowAlbumReminder } from '@apps/waypoint/store/selectors';
 import type { TripSpace } from '@apps/waypoint/types';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
@@ -27,9 +24,11 @@ interface SharedAlbumSectionProps {
   variant?: 'full' | 'icon' | 'banner';
 }
 
-function SharedAlbumSection({ trip, currentUserId, variant = 'full' }: SharedAlbumSectionProps) {
-  const dispatch = useAppDispatch();
-  const { addToast } = useToast();
+function SharedAlbumSection({
+  trip,
+  currentUserId,
+  variant = 'full',
+}: SharedAlbumSectionProps) {
   const now = useNow();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [startChanging, setStartChanging] = useState(false);
@@ -37,7 +36,6 @@ function SharedAlbumSection({ trip, currentUserId, variant = 'full' }: SharedAlb
     setStartChanging(changing);
     setIsModalOpen(true);
   };
-  const [isSaving, setIsSaving] = useState(false);
   const shouldShowReminder = useAppSelector((state) =>
     selectShouldShowAlbumReminder(state, trip.id, currentUserId, now),
   );
@@ -45,29 +43,6 @@ function SharedAlbumSection({ trip, currentUserId, variant = 'full' }: SharedAlb
     trip.members[currentUserId]?.role === 'ADMIN' ||
     trip.members[currentUserId]?.role === 'EDITOR';
   const canSet = trip.sharedAlbumUrl === null || canChangeExisting;
-
-  const handleSave = async (url: string) => {
-    setIsSaving(true);
-    try {
-      await dispatch(
-        setSharedAlbumLink({ uid: currentUserId, trip, url }),
-      ).unwrap();
-      setIsModalOpen(false);
-      addToast({
-        title: url.trim()
-          ? 'Shared album link saved.'
-          : 'Shared album link removed.',
-      });
-    } catch (error) {
-      addToast({
-        title: 'Unable to save album link',
-        description: getErrorMessage(error, 'Please try again.'),
-        type: 'error',
-      });
-    } finally {
-      setIsSaving(false);
-    }
-  };
 
   const description = shouldShowReminder
     ? trip.sharedAlbumUrl
@@ -96,9 +71,11 @@ function SharedAlbumSection({ trip, currentUserId, variant = 'full' }: SharedAlb
           />
           <div className='from-background via-background/90 absolute inset-0 bg-linear-to-r via-60% to-transparent' />
           <div className='relative flex min-w-0 flex-1 items-center gap-3 p-4'>
-            <Images className='text-fuchsia-600/70 dark:text-fuchsia-300/70 h-5 w-5 shrink-0' />
+            <Images className='h-5 w-5 shrink-0 text-fuchsia-600/70 dark:text-fuchsia-300/70' />
             <div className='min-w-0 flex-1'>
-              <p className='text-sm font-medium'>Catch any good moments today?</p>
+              <p className='text-sm font-medium'>
+                Catch any good moments today?
+              </p>
               <p className='text-muted-foreground text-xs'>
                 {trip.sharedAlbumUrl
                   ? "Add today's photos to the shared album"
@@ -107,15 +84,12 @@ function SharedAlbumSection({ trip, currentUserId, variant = 'full' }: SharedAlb
             </div>
           </div>
         </Button>
-        <SharedAlbumLinkModal
+        <AlbumSheet
           key={isModalOpen ? 'open' : 'closed'}
+          trip={trip}
+          currentUserId={currentUserId}
           isOpen={isModalOpen}
-          tripId={trip.id}
-          currentUrl={trip.sharedAlbumUrl}
-          canChange={canChangeExisting}
           startChanging={startChanging}
-          isSaving={isSaving}
-          onSubmit={(url) => void handleSave(url)}
           onClose={() => setIsModalOpen(false)}
         />
       </>
@@ -136,15 +110,12 @@ function SharedAlbumSection({ trip, currentUserId, variant = 'full' }: SharedAlb
         >
           <Images className='h-4 w-4' />
         </Button>
-        <SharedAlbumLinkModal
+        <AlbumSheet
           key={isModalOpen ? 'open' : 'closed'}
+          trip={trip}
+          currentUserId={currentUserId}
           isOpen={isModalOpen}
-          tripId={trip.id}
-          currentUrl={trip.sharedAlbumUrl}
-          canChange={canChangeExisting}
           startChanging={startChanging}
-          isSaving={isSaving}
-          onSubmit={(url) => void handleSave(url)}
           onClose={() => setIsModalOpen(false)}
         />
       </>
@@ -175,6 +146,7 @@ function SharedAlbumSection({ trip, currentUserId, variant = 'full' }: SharedAlb
                 variant='link'
                 size='sm'
                 className='h-auto p-0'
+                aria-label='Change album link'
                 onClick={() => openModal(true)}
               >
                 <span className='hidden sm:inline'>Change</span>
@@ -206,15 +178,12 @@ function SharedAlbumSection({ trip, currentUserId, variant = 'full' }: SharedAlb
           </div>
         </div>
       </div>
-      <SharedAlbumLinkModal
+      <AlbumSheet
         key={isModalOpen ? 'open' : 'closed'}
+        trip={trip}
+        currentUserId={currentUserId}
         isOpen={isModalOpen}
-        tripId={trip.id}
-        currentUrl={trip.sharedAlbumUrl}
-        canChange={canChangeExisting}
-          startChanging={startChanging}
-        isSaving={isSaving}
-        onSubmit={(url) => void handleSave(url)}
+        startChanging={startChanging}
         onClose={() => setIsModalOpen(false)}
       />
     </>
