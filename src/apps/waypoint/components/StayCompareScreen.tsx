@@ -6,6 +6,7 @@ import { ChevronRight } from 'lucide-react';
 import AppToggle from '@/components/AppToggle';
 import Drawer from '@/components/Drawer';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { afterBackLayersClose, useSheetHistory } from '@/hooks/useBackHistory';
 import SectionDivider from '@/components/SectionDivider';
 import Subview from '@/components/Subview';
 import {
@@ -96,6 +97,7 @@ function StayCompareScreen({
   const [isOnlyDiffering, setIsOnlyDiffering] = useState(true);
   const [isChoosing, setIsChoosing] = useState(false);
   const [bookingId, setBookingId] = useState<string | null>(null);
+  const chooser = useSheetHistory(isChoosing, () => setIsChoosing(false));
   const criteria = trip.stayCriteria;
   const times = useStayTimes(trip.id, ideas, criteria, true);
   const canBook = canCreateItem(trip, currentUserId);
@@ -181,7 +183,9 @@ function StayCompareScreen({
                     <>
                       <p className='text-sm font-medium'>
                         {formatStayMoney(
-                          isShared ? price.perUnitEachMinor : price.perUnitMinor,
+                          isShared
+                            ? price.perUnitEachMinor
+                            : price.perUnitMinor,
                           getStayCurrency(trip, idea.stay),
                         )}
                       </p>
@@ -272,8 +276,9 @@ function StayCompareScreen({
         )}
       </div>
       <Drawer
+        id={chooser.dialogId}
         isOpen={isChoosing}
-        onClose={() => setIsChoosing(false)}
+        onClose={chooser.onDialogClose}
         title='Which one did you book?'
         showCloseButton
       >
@@ -284,10 +289,12 @@ function StayCompareScreen({
                 type='button'
                 variant='tertiary'
                 className='h-14 w-full justify-between gap-3 !px-0 text-left font-normal'
-                onClick={() => {
-                  setIsChoosing(false);
-                  setBookingId(idea.id);
-                }}
+                onClick={() =>
+                  afterBackLayersClose(() => {
+                    setIsChoosing(false);
+                    setBookingId(idea.id);
+                  })
+                }
               >
                 <span className='min-w-0 flex-1'>
                   <span className='line-clamp-1 text-sm font-medium'>

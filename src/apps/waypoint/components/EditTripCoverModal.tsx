@@ -6,6 +6,7 @@ import { Image as ImageIcon } from 'lucide-react';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import FallbackImage from '@/components/FallbackImage';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import PhotoPicker from '@/components/forms/PhotoPicker';
 import { useImageUpload } from '@/hooks/useImageUpload';
 import { getErrorMessage, getStorageErrorMessage } from '@/utils/errorUtils';
@@ -27,9 +28,17 @@ function EditTripCoverModal({
   onSubmit,
   onClose,
 }: EditTripCoverModalProps) {
-  const coverUpload = useImageUpload(trip?.coverImageUrl ?? null, 'cover');
+  const [openedCoverUrl] = useState(() => trip?.coverImageUrl ?? null);
+  const coverUpload = useImageUpload(openedCoverUrl, 'cover');
   const [error, setError] = useState<string | null>(null);
   const [isWaiting, setIsWaiting] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty:
+      coverUpload.file !== null || coverUpload.previewUrl !== openedCoverUrl,
+    onClose,
+    isBusy: isSubmitting || isWaiting,
+    title: 'Discard your changes?',
+  });
   const isSavingRef = useRef(false);
 
   if (!trip) {
@@ -72,7 +81,7 @@ function EditTripCoverModal({
   const hasChanged = coverUpload.previewUrl !== (trip.coverImageUrl ?? null);
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title='Cover photo'>
+    <FormSheet isOpen={isOpen} onClose={requestClose} title='Cover photo'>
       <div className='space-y-4'>
         {coverUpload.previewUrl ? (
           <FallbackImage
@@ -98,7 +107,7 @@ function EditTripCoverModal({
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           cancelAction={
-            <Button type='button' variant='secondary' onClick={onClose}>
+            <Button type='button' variant='secondary' onClick={requestClose}>
               Cancel
             </Button>
           }

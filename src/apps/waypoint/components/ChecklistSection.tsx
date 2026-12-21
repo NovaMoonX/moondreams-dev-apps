@@ -1,15 +1,13 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 
-import {
-  Button,
-  Tooltip,
-} from '@moondreamsdev/dreamer-ui/components';
+import { Button, Tooltip } from '@moondreamsdev/dreamer-ui/components';
 import AppCheckbox from '@/components/AppCheckbox';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import Drawer from '@/components/Drawer';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
 import { useUserInfo } from '@/hooks/useUserInfo';
@@ -329,6 +327,9 @@ export default function ChecklistSection({
   const remindName = getMemberFirstName(
     remindUid === null ? null : members[remindUid]?.displayName,
   );
+  const { dialogId, onDialogClose } = useSheetHistory(detailItem !== null, () =>
+    setDetailItemId(null),
+  );
 
   return (
     <section className='space-y-4 pt-4'>
@@ -406,7 +407,12 @@ export default function ChecklistSection({
                     item.completeByDayIndex,
                     now,
                   );
-                  const eventLine = getEventDueLine(item, eventsById, trip, now);
+                  const eventLine = getEventDueLine(
+                    item,
+                    eventsById,
+                    trip,
+                    now,
+                  );
                   const doneBy = item.markedCompletedByUid;
                   const status = item.isCompleted
                     ? doneBy === null
@@ -494,7 +500,10 @@ export default function ChecklistSection({
                             )}
                           </div>
                           <p className='text-muted-foreground mt-0.5 text-sm'>
-                            <WaypointMark mark={toMark('checklist', item.category)} className='h-3.5 w-3.5'>
+                            <WaypointMark
+                              mark={toMark('checklist', item.category)}
+                              className='h-3.5 w-3.5'
+                            >
                               {getChecklistCategoryLabel(item)}
                             </WaypointMark>
                           </p>
@@ -564,8 +573,9 @@ export default function ChecklistSection({
       )}
 
       <Drawer
+        id={dialogId}
         isOpen={detailItem !== null}
-        onClose={() => setDetailItemId(null)}
+        onClose={onDialogClose}
         title={detailItem?.title ?? 'Checklist item'}
         showCloseButton
         footer={
@@ -598,7 +608,10 @@ export default function ChecklistSection({
         {detailItem && (
           <div className='space-y-2 pb-2'>
             <p className='text-muted-foreground text-sm'>
-              <WaypointMark mark={toMark('checklist', detailItem.category)} className='h-3.5 w-3.5'>
+              <WaypointMark
+                mark={toMark('checklist', detailItem.category)}
+                className='h-3.5 w-3.5'
+              >
                 {getChecklistCategoryLabel(detailItem)}
               </WaypointMark>
             </p>
@@ -635,9 +648,7 @@ export default function ChecklistSection({
         isItemPrivate={editingItem !== null && isPrivateItem(editingItem)}
         canShare={canEdit}
         memberOptions={memberIds.map((uid) => ({
-          label:
-            members[uid]?.displayName?.trim() ||
-            'Trip member',
+          label: members[uid]?.displayName?.trim() || 'Trip member',
           value: uid,
         }))}
         isSubmitting={isSubmitting}
