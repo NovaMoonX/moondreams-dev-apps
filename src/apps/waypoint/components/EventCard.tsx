@@ -2,6 +2,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -24,6 +25,8 @@ import EventPeopleLine from '@apps/waypoint/components/EventPeopleLine';
 import EventWeatherChip from '@apps/waypoint/components/EventWeatherChip';
 import LocationLink from '@apps/waypoint/components/LocationLink';
 import SlimTimelineRow from '@apps/waypoint/components/SlimTimelineRow';
+import DragTimeHandle from '@apps/waypoint/components/DragTimeHandle';
+import SelectCheck from '@apps/waypoint/components/SelectCheck';
 import LinkedExpensesBadge from '@apps/waypoint/components/LinkedExpensesBadge';
 import LinkedTodosBadge from '@apps/waypoint/components/LinkedTodosBadge';
 import NoExpenseBadge from '@apps/waypoint/components/NoExpenseBadge';
@@ -41,6 +44,7 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { setEventAttendance } from '@apps/waypoint/store/actions/eventActions';
 import { canJoinEvent } from '@apps/waypoint/utils/roleGuards';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useLongPress } from '@/hooks/useLongPress';
 import ExternalLinkText from '@/components/ExternalLinkText';
 import type { HourForecast } from '@/lib/weather/types';
 import { formatClockTime } from '@/utils/formatUtils';
@@ -102,8 +106,19 @@ interface EventCardProps {
   onSuggest?: (event: TimelineEvent) => void;
   /** Offered in the opened details only; `undefined` when this person can't change the time or the screen has no such sheet. */
   onChangeTime?: (event: TimelineEvent) => void;
+  /** Offered beside Change time under the same conditions. */
+  onMoveToDay?: (event: TimelineEvent) => void;
   weather?: HourForecast | null;
   weatherPlace?: string | null;
+  /** Set when this event can be picked with others: a hold starts picking, and while picking a tap toggles it instead of opening. */
+  selection?: {
+    isActive: boolean;
+    isSelected: boolean;
+    onToggle: () => void;
+    onHold: () => void;
+  };
+  /** Set on desktop when this event's start can be dragged; moves it by these minutes. */
+  onShift?: (event: TimelineEvent, minutes: number) => void;
 }
 
 function getTravelRowTime(trip: TripSpace, event: TimelineEvent) {
@@ -380,8 +395,11 @@ export function EventCard({
   onToggleArchived,
   onSuggest,
   onChangeTime,
+  onMoveToDay,
   weather = null,
   weatherPlace = null,
+  selection,
+  onShift,
 }: EventCardProps) {
   // An archived event is read-only for everyone but an admin, who may only unarchive it.
   const canModify = canEdit && !event.isArchived;
@@ -468,23 +486,52 @@ export function EventCard({
       ? event.eventDetails.transitType
       : 'OTHER',
   );
-  const drawerTriggerProps = isSmallScreen
-    ? {
-        role: 'button',
-        tabIndex: 0,
-        'aria-label': `Open details for ${event.title}`,
-        onClick: () => setIsDrawerOpen(true),
-        onKeyDown: (keyEvent: KeyboardEvent<HTMLElement>) => {
-          if (
-            keyEvent.target === keyEvent.currentTarget &&
-            (keyEvent.key === 'Enter' || keyEvent.key === ' ')
-          ) {
-            keyEvent.preventDefault();
-            setIsDrawerOpen(true);
-          }
-        },
-      }
-    : {};
+  const isSelecting = selection?.isActive === true;
+  const isPicked = selection?.isSelected === true;
+  const press = useLongPress(() => selection?.onHold());
+  const isDesktop = useMediaQuery().isAtLeast('md');
+  const handleRowClick = (clickEvent: MouseEvent<HTMLElement>) => {
+    if (selection === undefined) {
+      if (isSmallScreen) setIsDrawerOpen(true);
+      return;
+    }
+    press.onClick(clickEvent);
+    if (clickEvent.defaultPrevented) return;
+    if (selection.isActive) {
+      const control =
+        clickEvent.target instanceof Element
+          ? clickEvent.target.closest('button, a, input, textarea')
+          : null;
+      if (control === null || control === clickEvent.currentTarget)
+        selection.onToggle();
+      return;
+    }
+    if (isSmallScreen) setIsDrawerOpen(true);
+  };
+  const activateFromKey = (keyEvent: KeyboardEvent<HTMLElement>) => {
+    if (
+      keyEvent.target === keyEvent.currentTarget &&
+      (keyEvent.key === 'Enter' || keyEvent.key === ' ')
+    ) {
+      keyEvent.preventDefault();
+      if (selection?.isActive) selection.onToggle();
+      else setIsDrawerOpen(true);
+    }
+  };
+  const rowPress =
+    selection === undefined ? undefined : { ...press, onClick: handleRowClick };
+  const drawerTriggerProps =
+    isSmallScreen || isSelecting
+      ? {
+          role: 'button',
+          tabIndex: 0,
+          'aria-label': isSelecting
+            ? `${isPicked ? 'Deselect' : 'Select'} ${event.title}`
+            : `Open details for ${event.title}`,
+          'aria-pressed': isSelecting ? isPicked : undefined,
+          onKeyDown: activateFromKey,
+        }
+      : {};
 
   const actionButtons = (
     <div className='flex flex-wrap gap-2'>
@@ -571,6 +618,19 @@ export function EventCard({
           Change time
         </Button>
       )}
+      {onMoveToDay && (
+        <Button
+          type='button'
+          size='sm'
+          variant='secondary'
+          onClick={() => {
+            closeDrawer();
+            onMoveToDay(event);
+          }}
+        >
+          Move to another day
+        </Button>
+      )}
       {canChangeThis && (
         <Button
           type='button'
@@ -599,19 +659,34 @@ export function EventCard({
           ariaLabel={`Open details for ${event.title}`}
           className={event.isArchived ? 'opacity-60' : undefined}
           onOpen={() => setIsDrawerOpen(true)}
+          isSelected={isSelecting ? isPicked : undefined}
+          pressProps={rowPress}
         />
       )}
       {!isTravel && (
         <div>
           <article
+            {...rowPress}
             {...drawerTriggerProps}
+            onClick={
+              rowPress !== undefined || isSmallScreen
+                ? handleRowClick
+                : undefined
+            }
             className={join(
               'border-border bg-card relative overflow-hidden rounded-lg border',
               imageUrl && 'md:flex',
-              isSmallScreen && 'cursor-pointer',
+              (isSmallScreen || isSelecting) && 'cursor-pointer',
+              isPicked && isSelecting && 'border-primary',
               event.isArchived && 'opacity-60',
             )}
           >
+            {isSelecting && (
+              <SelectCheck
+                isSelected={isPicked}
+                className='absolute top-3 left-3 z-10'
+              />
+            )}
             {imageUrl && (
               <FallbackImage
                 src={imageUrl}
@@ -624,7 +699,12 @@ export function EventCard({
                 imageUrl && 'md:flex md:min-w-0 md:flex-1 md:flex-col',
               )}
             >
-              <div className='flex items-start justify-between gap-3 p-4'>
+              <div
+                className={join(
+                  'flex items-start justify-between gap-3 p-4',
+                  isSelecting && !imageUrl && 'pl-12',
+                )}
+              >
                 <div className='min-w-0 flex-1 space-y-1'>
                   <EventDetailLines
                     trip={trip}
@@ -706,6 +786,12 @@ export function EventCard({
                       >
                         Modify
                       </Button>
+                    )}
+                    {onShift && isDesktop && !isSelecting && (
+                      <DragTimeHandle
+                        event={event}
+                        onShift={(minutes) => onShift(event, minutes)}
+                      />
                     )}
                   </div>
                 )}
@@ -832,6 +918,14 @@ export function EventCard({
               ? () => {
                   closeDrawer();
                   onChangeTime(event);
+                }
+              : null
+          }
+          onMoveToDay={
+            onMoveToDay
+              ? () => {
+                  closeDrawer();
+                  onMoveToDay(event);
                 }
               : null
           }

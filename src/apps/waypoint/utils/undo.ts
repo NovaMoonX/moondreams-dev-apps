@@ -2,7 +2,9 @@ import type {
   HistoryItemKind,
   TrackedValue,
   TripHistoryEntry,
+  TimelineEvent,
 } from '@apps/waypoint/types';
+import { pickTracked } from '@apps/waypoint/utils/planAt';
 
 type Fields = Record<string, TrackedValue>;
 
@@ -213,3 +215,29 @@ export function canPutBack(
   });
   return { kind: 'ok', plan: { relatedId: toRelatedId(undoRow), items } };
 }
+
+/** The Undo for a batch that changed events: each moved event goes back to its previous values for the fields that differ. */
+export const toEventsUndoPlan = (
+  batchId: string,
+  previous: TimelineEvent[],
+  next: TimelineEvent[],
+  fields: readonly (keyof TimelineEvent & string)[],
+): UndoPlan => ({
+  relatedId: batchId,
+  items: previous.map((event, index) => {
+    const changed = fields.filter(
+      (field) => (event[field] ?? null) !== (next[index][field] ?? null),
+    );
+    const after = pickTracked('EVENT', { ...next[index] });
+    const before = pickTracked('EVENT', { ...event });
+    const pick = (values: Fields) =>
+      Object.fromEntries(changed.map((field) => [field, values[field] ?? null]));
+    return {
+      itemKind: 'EVENT' as const,
+      itemId: event.id,
+      title: event.title,
+      expected: pick(after),
+      write: pick(before),
+    };
+  }),
+});

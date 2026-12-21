@@ -3,6 +3,7 @@ import type { ReactNode, RefObject } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import {
   Archive,
+  CalendarDays,
   Clock,
   Layers,
   ListChecks,
@@ -43,6 +44,7 @@ interface PlaceDetailsDrawerProps {
   onStack?: (() => void) | null;
   onSuggest?: (() => void) | null;
   onChangeTime?: (() => void) | null;
+  onMoveToDay?: (() => void) | null;
   /** Offers to link or add an expense while this item has none and nobody marked it as needing none. */
   expenseTarget?: {
     link: ExpenseLink;
@@ -68,6 +70,7 @@ export function PlaceDetailsDrawer({
   onStack,
   onSuggest,
   onChangeTime,
+  onMoveToDay,
   expenseTarget = null,
   noteLeaveRef,
   children,
@@ -106,6 +109,7 @@ export function PlaceDetailsDrawer({
     onArchive ||
     onSuggest ||
     onChangeTime ||
+    onMoveToDay ||
     canLinkExpense ||
     canLinkTodo,
   );
@@ -258,6 +262,17 @@ export function PlaceDetailsDrawer({
               >
                 <Clock className='text-muted-foreground h-4 w-4' />
                 Change time
+              </Button>
+            )}
+            {onMoveToDay && (
+              <Button
+                type='button'
+                variant='tertiary'
+                className='h-10 w-full justify-start gap-3 px-3 text-sm font-normal'
+                onClick={() => onMoveToDay()}
+              >
+                <CalendarDays className='text-muted-foreground h-4 w-4' />
+                Move to another day
               </Button>
             )}
             {onSuggest && (
