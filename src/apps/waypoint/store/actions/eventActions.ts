@@ -75,6 +75,8 @@ interface DeleteEventInput {
   uid: string;
   trip: TripSpace;
   eventId: string;
+  /** The event as it was when the delete was asked for, for a delete written after the item was hidden. */
+  event?: TimelineEvent;
 }
 
 const CONCURRENTLY_WRITTEN_EVENT_FIELDS = [
@@ -175,7 +177,7 @@ export function validateEventTime(trip: TripSpace, event: EventFields) {
   return hasValidStart && hasValidEnd && isRangeOrdered ? null : message;
 }
 
-function buildChangeSnapshot(
+export function buildChangeSnapshot(
   trip: TripSpace,
   previousEvent: TimelineEvent,
   nextEvent: TimelineEvent,
@@ -205,7 +207,7 @@ function buildChangeSnapshot(
   return { changes, latestChangedBy: uid, latestChangedAt: now };
 }
 
-async function resolveEventReminderId(
+export async function resolveEventReminderId(
   trip: TripSpace,
   uid: string,
   previousEvent: TimelineEvent,
@@ -455,7 +457,7 @@ export const updateEvent = createAsyncThunk<
 
 // The rule validates the whole merged document, so an event saved before these
 // fields existed needs them written alongside any partial update.
-function getMissingEventFields(event: TimelineEvent): Partial<TimelineEvent> {
+export function getMissingEventFields(event: TimelineEvent): Partial<TimelineEvent> {
   const defaults: Partial<TimelineEvent> = {
     endDayIndex: event.dayIndex ?? null,
     startAt: null,
@@ -681,10 +683,12 @@ export const deleteEvent = createAsyncThunk<
   { rejectValue: string }
 >(
   'waypoint/events/delete',
-  async ({ uid, trip, eventId }, { getState, rejectWithValue }) => {
-    const current = (getState() as RootState).waypoint.events.items.find(
-      (event) => event.id === eventId,
-    );
+  async ({ uid, trip, eventId, event }, { getState, rejectWithValue }) => {
+    const current =
+      event ??
+      (getState() as RootState).waypoint.events.items.find(
+        (candidate) => candidate.id === eventId,
+      );
     if (!current || !canChangeEvent(trip, uid, current)) {
       return rejectWithValue(
         'You do not have permission to delete timeline events.',
