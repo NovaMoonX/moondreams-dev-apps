@@ -474,7 +474,7 @@ Enumerated from `src/apps/waypoint/components`. Design draws the ones marked res
 | Stack (`EventStackModal`) | Fold | No new stacks; an old one reads as arrivals or opens read-only. |
 | Suggest a change (`EventSuggestionFormModal`) | Redesign | "Add another option" (Step 3, Other options). |
 | Idea (`IdeaFormModal`) | Restyle, Stay kind added | The drop field is the main way in; the form stays for adding by hand (Step 3b). |
-| Idea to event (`IdeaToEventModal`) | Redesign | "Add to the plan" opens quick add filled (Step 3b). |
+| Idea to event (`IdeaToEventModal`) | Redesign | "Add to the plan" opens quick add filled (Step 3b). Done behind Easier planning (`IdeaToPlan`); the modal stays outside the gate until graduation. |
 | Stay (`StayFormModal`) | Redesign | A question flow; "We booked this one" fills it (Step 4, Step 3b). |
 | Rental (`RentalFormModal`) | Redesign | A question flow with the car photo and its size for gas (Steps 4, 5). |
 | Shared album link (`SharedAlbumLinkModal`) | Restyle | Leads with "Open album" (rules file); works. |
@@ -1483,7 +1483,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [ ] Close-out at scale: "Settle what closed" with its batches, "Who paid these?" with the batch's payer (unset until picked) and any row's own, estimates taking amount and payer in one row, "Just yours" for the person's own, each amount labelled "each" or "total", select to put back or delete, "Leave the rest closed"; asked of Admins and the expense's creator (a)
 - [x] The group expense form as a question flow: what it's for, who, how it's priced (total or each), exact or roughly, how much with worked rows, paid yet (one payer), chips; a draft kept (a, b)
 - [ ] The personal expense flow: the same steps, estimates allowed, fill from a receipt, its row opens details (a, b)
-- [ ] The other forms restyled as audited (no behaviour change except the dates switch, split's running line and Mark paid asking an estimate's amount first) (none on its own). The Idea form is done: one sheet with Stay as a kind ([#1323](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1323))
+- [ ] The other forms restyled as audited (no behaviour change except the dates switch, split's running line and Mark paid asking an estimate's amount first) (none on its own). The Idea form is done: one sheet with Stay as a kind ([#1323](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1323)); idea to event is done: "Add to the plan" opens quick add filled from the idea ([#1324](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1324))
 
 **Step 2: Starting a trip, Needs you, a real checklist, the live Overview (Easier planning)**
 - [x] Waypoint's own emoji become icons (kinds, meals, transit, categories, roles, tones, weather, packing, badges), Copy as Markdown in words; today's emoji with the gate closed (Issue 102) (none on its own)

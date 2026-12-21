@@ -25,7 +25,7 @@ import { useAppDispatch, useAppSelector } from '@/store';
 import { getDayLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import BookStayIdeaForm from '@apps/waypoint/components/BookStayIdeaForm';
-import IdeaToEventModal from '@apps/waypoint/components/IdeaToEventModal';
+import IdeaToPlan from '@apps/waypoint/components/IdeaToPlan';
 import IdeaFormModal, {
   type IdeaFormFields,
 } from '@apps/waypoint/components/IdeaFormModal';
@@ -593,7 +593,7 @@ function IdeaDetailsOverlay({
   );
 
   const convertModal = isConverting && (
-    <IdeaToEventModal
+    <IdeaToPlan
       key={idea.id}
       trip={trip}
       idea={idea}

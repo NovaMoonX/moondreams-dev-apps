@@ -84,7 +84,7 @@ import QuickAdd from '@apps/waypoint/components/QuickAdd';
 import EmptyDayRow from '@apps/waypoint/components/EmptyDayRow';
 import FillDaySheet from '@apps/waypoint/components/FillDaySheet';
 import FindPlaceSheet from '@apps/waypoint/components/FindPlaceSheet';
-import IdeaToEventModal from '@apps/waypoint/components/IdeaToEventModal';
+import IdeaToPlan from '@apps/waypoint/components/IdeaToPlan';
 import PencilInFlow from '@apps/waypoint/components/PencilInFlow';
 import PencilledStop from '@apps/waypoint/components/PencilledStop';
 import {
@@ -1819,7 +1819,7 @@ export function TimelineSection({
         />
       )}
       {addingIdea !== null && (
-        <IdeaToEventModal
+        <IdeaToPlan
           trip={trip}
           idea={addingIdea.idea}
           dayIndex={addingIdea.dayIndex}
