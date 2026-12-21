@@ -30,6 +30,8 @@ export type PepperCookCommand = Extract<
       | 'STOP_TIMER'
       | 'EXTEND_TIMER'
       | 'SET_SERVINGS'
+      | 'ADD_DISH'
+      | 'SWITCH_DISH'
       | 'SHOW_ENTRIES'
       | 'GOT_INGREDIENT'
       | 'GOT_GROUP'
@@ -254,6 +256,15 @@ export const readPepperAction = (action: {
       return step === null || step < 1
         ? invalid("I didn't catch which step.")
         : { kind: 'go_to_step', step };
+    }
+    case 'switch_dish':
+    case 'add_dish': {
+      const query = clipText(readText(input.name), MAX_NAME_CHARS);
+      if (query === '') return invalid("I didn't catch which dish.");
+      return cook({
+        kind: action.name === 'add_dish' ? 'ADD_DISH' : 'SWITCH_DISH',
+        query,
+      });
     }
     case 'timer':
       return readTimer(input);

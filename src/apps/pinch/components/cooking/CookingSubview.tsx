@@ -113,6 +113,7 @@ import {
   selectNotesByRecipe,
   selectPinchSettings,
   selectPlannedMeals,
+  selectRecipes,
   selectRecipesById,
 } from '@apps/pinch/store/selectors';
 import {
@@ -195,8 +196,10 @@ import {
   describeTimerGuess,
   describeTimerQuestion,
   describeTimersLeft,
+  findDishMatches,
   isBeforeDeadline,
   pickTimersToTell,
+  resolveSwitch,
   resolveVoiceTimers,
   toSpokenLabel,
   withTimeLeft,
@@ -348,6 +351,7 @@ type PendingQuestion =
     }
   | { kind: 'LENGTH'; name: string | null }
   | { kind: 'DISH'; change: CookServingsChange }
+  | { kind: 'ADD_DISH'; dishes: { id: string; title: string }[] }
   /** Waiting for the words of a tip, note or change to write for the step on screen. */
   | {
       kind: 'DICTATE';
@@ -400,6 +404,7 @@ const toVoiceTimerRef = (timer: CookTimer): CookVoiceTimer => ({
 });
 
 const MAX_TOLD_TIMERS = 4;
+const MAX_TOLD_DISH_CHOICES = 4;
 const SAVED_DICTATION_MS = 7000;
 
 const LIST_FORMAT = new Intl.ListFormat('en-US', { type: 'conjunction' });
@@ -644,6 +649,7 @@ function CookingSession({
     entries[0];
   const { recipe, isRemoved, plannedServings } = entry;
   const recipesById = useAppSelector(selectRecipesById);
+  const libraryRecipes = useAppSelector(selectRecipes);
   const {
     stepIndex,
     servings,
@@ -2565,6 +2571,66 @@ function CookingSession({
     return null;
   };
 
+  const isDishCapReached = entries.length >= MAX_COOK_DISHES;
+  const dishCapRefusal = refuse(
+    COOK_DISH_CAP_LINE,
+    `${COOK_DISH_CAP_LINE} Finish one to add another.`,
+  );
+  const addDishById = (recipeId: string): CookVoiceResult => {
+    const existing = entries.find(
+      (candidate) => candidate.recipe.id === recipeId,
+    );
+    if (existing) {
+      const { title } = existing.recipe;
+      const state = finishedIds.includes(recipeId) ? 'cooked' : 'cooking';
+      showExistingDish(recipeId);
+      return done(
+        `${title} is already ${state}`,
+        `The ${title} is already ${state}.`,
+      );
+    }
+    if (isDishCapReached) return dishCapRefusal;
+    const found = recipesById.get(recipeId);
+    if (!found) return refuse("I couldn't find that recipe.");
+    addDishes([{ recipeId, plannedServings: null, plannedMealId: null }]);
+    return done(
+      `Added ${found.title}`,
+      found.ingredients.length > 0
+        ? `Added the ${found.title}. Get its ingredients out.`
+        : `Added the ${found.title}.`,
+    );
+  };
+  const switchToDish = (
+    recipeId: string | null,
+    candidates: string[],
+  ): CookVoiceResult => {
+    if (recipeId === null) {
+      const titles = entries
+        .filter((candidate) => candidates.includes(candidate.recipe.id))
+        .map((candidate) => candidate.recipe.title);
+      return refuse(
+        `Which one: ${CHOICE_FORMAT.format(titles)}?`,
+        `Say more of the name: ${CHOICE_FORMAT.format(titles)}.`,
+      );
+    }
+    const target = entries.find(
+      (candidate) => candidate.recipe.id === recipeId,
+    );
+    if (!target) return refuse('That dish isn’t on this plate.');
+    if (finishedIds.includes(recipeId)) {
+      showExistingDish(recipeId);
+      return done(
+        `Showing ${target.recipe.title}. It's cooked`,
+        `The ${target.recipe.title} is already cooked.`,
+      );
+    }
+    if (target.recipe.id === recipe.id && focused === null) {
+      return done(`You're on ${recipe.title}`);
+    }
+    showDish(target.recipe.id);
+    return done(`Showing ${target.recipe.title}`, '');
+  };
+
   const makeVoiceActions = (): CookVoiceActions => ({
     next: () => {
       if (timerSecondary === 'NEXT') {
@@ -2788,11 +2854,37 @@ function CookingSession({
           label: timer.label,
           name: timer.stepName,
           callName: isNamedKitchenTimer(timer) ? timer.stepName : null,
+          dishTitle: isPlate ? timer.recipeTitle : null,
           status: timer.status,
           remainingMs: timer.remainingMs,
           clock: formatClock(timer.remainingMs),
         })),
         Math.max(0, told.length - MAX_TOLD_TIMERS),
+      );
+      return done(show, speak);
+    },
+    dishTimeLeft: (recipeId) => {
+      const dishTimers = getVoiceTimers().filter(
+        (timer) => timer.recipeId === recipeId,
+      );
+      if (dishTimers.length === 0) {
+        const title = getTitle(recipeId);
+        return refuse(
+          `No timer is going for ${title}.`,
+          `No timer is going for the ${title}.`,
+        );
+      }
+      const { show, speak } = describeTimersLeft(
+        dishTimers.slice(0, MAX_TOLD_TIMERS).map((timer) => ({
+          label: timer.label,
+          name: timer.stepName,
+          callName: null,
+          dishTitle: null,
+          status: timer.status,
+          remainingMs: timer.remainingMs,
+          clock: formatClock(timer.remainingMs),
+        })),
+        Math.max(0, dishTimers.length - MAX_TOLD_TIMERS),
       );
       return done(show, speak);
     },
@@ -2884,25 +2976,85 @@ function CookingSession({
         ? done(answer.show, answer.speak)
         : refuse(answer.show, answer.speak);
     },
-    switchRecipe: (recipeId, candidates) => {
-      if (recipeId === null) {
-        const titles = entries
-          .filter((candidate) => candidates.includes(candidate.recipe.id))
-          .map((candidate) => candidate.recipe.title);
+    switchRecipe: switchToDish,
+    switchDish: (query) => {
+      const found = resolveSwitch(
+        query,
+        entries.map((candidate) => ({
+          id: candidate.recipe.id,
+          title: candidate.recipe.title,
+        })),
+        recipe.id,
+      );
+      return found
+        ? switchToDish(found.recipeId, found.candidates)
+        : refuse(
+            `No dish called ${query} on the line.`,
+            `I couldn't find a dish called ${query} on the line.`,
+          );
+    },
+    addDish: (query) => {
+      if (pending !== null) return refuse('Answer the question first.');
+      if (isFinishShown) {
         return refuse(
-          `Which one: ${CHOICE_FORMAT.format(titles)}?`,
-          `Say more of the name: ${CHOICE_FORMAT.format(titles)}.`,
+          'Cooking is finished.',
+          'Cooking is finished. Start a new cook to add a dish.',
         );
       }
-      const target = entries.find(
-        (candidate) => candidate.recipe.id === recipeId,
-      );
-      if (!target) return refuse('That dish isn’t on this plate.');
-      if (target.recipe.id === recipe.id && focused === null) {
-        return done(`You're on ${recipe.title}`);
+      if (isRingingInFront) {
+        return refuse(
+          'Dismiss the timer first.',
+          'The timer is ringing. Dismiss it first.',
+        );
       }
-      showDish(target.recipe.id);
-      return done(`Showing ${target.recipe.title}`, '');
+      if (isEditing || capture.isOpen) {
+        return refuse('Finish what you are writing first.');
+      }
+      if (isDishCapReached) return dishCapRefusal;
+      if (query === null) {
+        openAdd();
+        return done(
+          'Pick a dish to add',
+          'Pick the dish to add on the screen.',
+        );
+      }
+      const pool = [
+        ...entries.map((candidate) => candidate.recipe),
+        ...libraryRecipes.filter((candidate) => candidate.steps.length > 0),
+      ].filter(
+        (candidate, at, all) =>
+          all.findIndex((other) => other.id === candidate.id) === at,
+      );
+      const matches = findDishMatches(query, pool);
+      if (matches.length === 0) {
+        return refuse(`I couldn't find a recipe called ${query}.`);
+      }
+      if (matches.length === 1) return addDishById(matches[0].id);
+      if (matches.length > MAX_TOLD_DISH_CHOICES) {
+        return refuse('Say more of the name.');
+      }
+      const titles = matches.map((candidate) => candidate.title);
+      setPending({
+        kind: 'ADD_DISH',
+        dishes: matches.map((candidate) => ({
+          id: candidate.id,
+          title: candidate.title,
+        })),
+      });
+      const question = `Which one? ${CHOICE_FORMAT.format(titles)}?`;
+      return done(question, question);
+    },
+    listDishes: () => {
+      const told = entries.map((candidate) => {
+        const { id, title, steps } = candidate.recipe;
+        return finishedIds.includes(id)
+          ? `${title} is cooked`
+          : `${title} on step ${(plate[id]?.stepIndex ?? 0) + 1} of ${steps.length}`;
+      });
+      const text = isPlate
+        ? `${told.join(', ')}.`
+        : `You're cooking ${told[0]}.`;
+      return done(text, text);
     },
     readTips: () => {
       const text = getSpokenEntries(
@@ -3099,6 +3251,11 @@ function CookingSession({
     answerDish: (recipeId) => {
       const question = pending;
       setPending(null);
+      if (question?.kind === 'ADD_DISH') {
+        return question.dishes.some((dish) => dish.id === recipeId)
+          ? addDishById(recipeId)
+          : refuse('That was not one of them.');
+      }
       if (question?.kind !== 'DISH') return refuse('Nothing was asked.');
       const target = entries.find(
         (candidate) => candidate.recipe.id === recipeId,
@@ -3323,6 +3480,9 @@ function CookingSession({
           }
         : null;
     }
+    if (pending.kind === 'ADD_DISH') {
+      return { kind: 'DISH', dishes: pending.dishes };
+    }
     if (pending.kind === 'DICTATE') {
       return isDictationHere(pending)
         ? { kind: 'DICTATE', entryKind: pending.entryKind }
@@ -3404,6 +3564,9 @@ function CookingSession({
       id: candidate.recipe.id,
       title: candidate.recipe.title,
     })),
+    library: libraryRecipes
+      .filter((candidate) => candidate.steps.length > 0)
+      .map((candidate) => ({ id: candidate.id, title: candidate.title })),
     shownRecipeId: voiceStep.recipe.id,
     timers: timers.timers.map(toVoiceTimerRef),
     choice: getVoiceChoice(),
@@ -3660,10 +3823,20 @@ function CookingSession({
         title: candidate.recipe.title,
         servings: getVoiceServings(candidate.recipe.id),
       })),
+      dishes: isPlate
+        ? entries.map((candidate) => ({
+            title: candidate.recipe.title,
+            step: (plate[candidate.recipe.id]?.stepIndex ?? 0) + 1,
+            count: candidate.recipe.steps.length,
+            isFinished: finishedIds.includes(candidate.recipe.id),
+            isShown: candidate.recipe.id === voiceStep.recipe.id,
+          }))
+        : [],
       timers: timers.timers.map((timer) => ({
         name: isNamedKitchenTimer(timer)
           ? timer.stepName
           : `${timer.label}, ${timer.stepName}`,
+        dish: isPlate ? timer.recipeTitle : null,
         status: timer.status,
         leftMs: getRemainingMs(timer, now),
       })),

@@ -73,12 +73,16 @@ function CookDishStrip({
         'shrink-0 gap-1.5 text-sm font-normal whitespace-nowrap',
         isAlone
           ? "relative h-8 min-h-0 px-3 py-0 before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
-          : 'h-10 px-4',
+          : 'h-10 w-10 p-0',
       )}
+      aria-label={isAlone ? undefined : 'Add a dish'}
       onClick={onAdd}
     >
-      <Plus className='h-3.5 w-3.5' aria-hidden='true' />
-      Add a dish
+      <Plus
+        className={isAlone ? 'h-3.5 w-3.5' : 'h-4 w-4'}
+        aria-hidden='true'
+      />
+      {isAlone && 'Add a dish'}
     </Button>
   );
 

@@ -324,7 +324,9 @@ function CookTimerView({
               )}
             </div>
             <span role='status' className='sr-only'>
-              {isDone ? `The ${timer.label} timer is done.` : ''}
+              {isDone
+                ? `The ${timer.label} timer${recipeTitle === null ? '' : ` for ${recipeTitle}`} is done.`
+                : ''}
             </span>
           </section>
         </div>
