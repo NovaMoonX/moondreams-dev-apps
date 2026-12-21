@@ -1120,6 +1120,7 @@ function TripDetailPage({
                   trip={trip}
                   currentUserId={currentUserId}
                   onOpenTab={setSectionTab}
+                  onAddIdea={() => setIdeaFormType('ACTIVITY')}
                   onOpenToDo={(itemId) => {
                     setSectionTab('checklist');
                     setSentToDo({ itemId, at: Date.now() });

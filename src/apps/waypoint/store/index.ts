@@ -21,6 +21,7 @@ import {
   personalChecklistReducer,
   type PersonalChecklistState,
 } from './slices/personalChecklistSlice';
+import { tripPrefsReducer, type TripPrefsState } from './slices/tripPrefsSlice';
 import { eventsReducer, type EventsState } from './slices/eventsSlice';
 import {
   eventSuggestionsReducer,
@@ -43,6 +44,7 @@ export interface WaypointState {
   expenses: ExpensesState;
   personalExpenses: PersonalExpensesState;
   personalChecklist: PersonalChecklistState;
+  tripPrefs: TripPrefsState;
   events: EventsState;
   eventSuggestions: EventSuggestionsState;
   announcements: AnnouncementsState;
@@ -60,6 +62,7 @@ export const waypointReducer = combineReducers({
   expenses: expensesReducer,
   personalExpenses: personalExpensesReducer,
   personalChecklist: personalChecklistReducer,
+  tripPrefs: tripPrefsReducer,
   events: eventsReducer,
   eventSuggestions: eventSuggestionsReducer,
   announcements: announcementsReducer,
@@ -82,6 +85,7 @@ export { type UidInvitesState } from './slices/uidInvitesSlice';
 export { type ExpensesState } from './slices/expensesSlice';
 export { type PersonalExpensesState } from './slices/personalExpensesSlice';
 export { type PersonalChecklistState } from './slices/personalChecklistSlice';
+export { type TripPrefsState } from './slices/tripPrefsSlice';
 export { type EventsState } from './slices/eventsSlice';
 export { type EventSuggestionsState } from './slices/eventSuggestionsSlice';
 export { type AnnouncementsState } from './slices/announcementsSlice';

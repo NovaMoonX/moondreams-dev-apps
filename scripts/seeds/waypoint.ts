@@ -1075,6 +1075,17 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       declinedAt: null,
     });
 
+  // Accepting that invitation is the seeded first landing: everyone already on the main trip has put the welcome away.
+  await Promise.all(
+    [taylor.uid, jamie.uid].map((uid) =>
+      context.firestore.doc(`apps/waypoint/tripPrefs/${uid}/trips/${TRIP_ID}`).set({
+        tripId: TRIP_ID,
+        welcomeClosedAt: context.now,
+        updatedAt: context.now,
+      }),
+    ),
+  );
+
   // An address Alex typed that said "Not for me", so it stays off Alex's "From your trips".
   await context.firestore
     .collection('apps')

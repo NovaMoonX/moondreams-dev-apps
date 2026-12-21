@@ -606,3 +606,11 @@ export interface ChecklistItem {
   createdAt: number;
   lastEditedAt: number;
 }
+
+/** A member's own settings for one trip, private to them. */
+export interface TripMemberPrefs {
+  tripId: string;
+  /** When they finished or put away the welcome card; null while it is open. */
+  welcomeClosedAt: number | null;
+  updatedAt: number;
+}

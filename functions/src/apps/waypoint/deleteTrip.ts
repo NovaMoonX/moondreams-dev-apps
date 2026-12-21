@@ -83,6 +83,8 @@ export const deleteTrip = onCall(
         ),
       );
 
+      const prefsRefs = memberIds.map((uid) => firestore.doc(`apps/waypoint/tripPrefs/${uid}/trips/${tripId}`));
+
       const batch = firestore.batch();
       batch.delete(tripRef);
       if (typeof trip.inviteCode === 'string' && trip.inviteCode) {
@@ -100,6 +102,7 @@ export const deleteTrip = onCall(
         ...uidInvitesSnapshot.docs.map((d) => d.ref),
         ...remindLogSnapshot.docs.map((d) => d.ref),
         ...personalSnapshots.flatMap((snapshot) => snapshot.docs.map((d) => d.ref)),
+        ...prefsRefs,
       ];
       for (let i = 0; i < looseRefs.length; i += BATCH_LIMIT) {
         const cleanup = firestore.batch();
