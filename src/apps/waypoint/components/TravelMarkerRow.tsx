@@ -3,7 +3,9 @@ import { useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 
+import FlightStatusText from '@apps/waypoint/components/FlightStatusText';
 import TravelMarkerIcon from '@apps/waypoint/components/TravelMarkerIcon';
+import type { TripSpace } from '@apps/waypoint/types';
 import { formatMarkerTime } from '@apps/waypoint/utils/travelInfo';
 import {
   getGroupLine,
@@ -12,6 +14,7 @@ import {
 } from '@apps/waypoint/utils/travelRows';
 
 interface TravelMarkerRowProps {
+  trip: TripSpace;
   group: TravelRowGroup;
   nameOf: (uid: string) => string;
   /** A single way in or out; a fold unfolds in place instead. */
@@ -21,7 +24,7 @@ interface TravelMarkerRowProps {
 const ROW_CLASS =
   'bg-muted/60 border-border/60 text-foreground! h-auto min-h-11 w-full justify-start gap-3 rounded-lg border px-3 py-2 text-left text-sm font-normal';
 
-function SingleRow({ group, nameOf, onOpen }: TravelMarkerRowProps) {
+function SingleRow({ trip, group, nameOf, onOpen }: TravelMarkerRowProps) {
   const [first] = group.markers;
   const label = getGroupLine(group, nameOf);
   const detail = [formatMarkerTime(first), first.place]
@@ -45,6 +48,7 @@ function SingleRow({ group, nameOf, onOpen }: TravelMarkerRowProps) {
             {detail}
           </span>
         )}
+        <FlightStatusText trip={trip} marker={first} className='block' />
       </span>
       <ChevronRight
         className='text-muted-foreground h-4 w-4 shrink-0'
@@ -55,10 +59,17 @@ function SingleRow({ group, nameOf, onOpen }: TravelMarkerRowProps) {
 }
 
 /** A way in or out on the route, or three or more folded into one row that unfolds in place. */
-function TravelMarkerRow({ group, nameOf, onOpen }: TravelMarkerRowProps) {
+function TravelMarkerRow({
+  trip,
+  group,
+  nameOf,
+  onOpen,
+}: TravelMarkerRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   if (!isFoldedGroup(group)) {
-    return <SingleRow group={group} nameOf={nameOf} onOpen={onOpen} />;
+    return (
+      <SingleRow trip={trip} group={group} nameOf={nameOf} onOpen={onOpen} />
+    );
   }
   const Chevron = isOpen ? ChevronDown : ChevronRight;
   return (
@@ -86,6 +97,7 @@ function TravelMarkerRow({ group, nameOf, onOpen }: TravelMarkerRowProps) {
           {group.markers.map((marker) => (
             <li key={marker.key}>
               <SingleRow
+                trip={trip}
                 group={{ ...group, key: marker.key, markers: [marker] }}
                 nameOf={nameOf}
                 onOpen={onOpen}

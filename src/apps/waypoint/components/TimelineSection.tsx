@@ -1096,6 +1096,7 @@ export function TimelineSection({
       node: (
         <TravelMarkerRow
           key={group.key}
+          trip={trip}
           group={group}
           nameOf={nameOf}
           onOpen={openMarker}
