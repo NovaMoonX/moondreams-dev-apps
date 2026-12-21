@@ -8,6 +8,7 @@ import { formatClockTime } from '@/utils/formatUtils';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import type { LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
 import { formatEventStartTime, getEventSortTime, getEventTime } from '@apps/waypoint/utils/tripTime';
+import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 
 export interface DayDetailHandle {
   open: (dayIndex: number) => void;
@@ -32,7 +33,7 @@ function DayDetailHost({ trip, events, logisticsByDay, handleRef, onAdd }: DayDe
       : [
           ...events
             .filter((event) => !event.isArchived)
-            .map((event) => ({ key: event.id, event, time: getEventTime(trip, event), title: event.title }))
+            .map((event) => ({ key: event.id, event, time: getEventTime(trip, event), title: formatEventTitle(event) }))
             .filter(({ time }) => time.dayIndex === dayIndex)
             .map(({ key, event, title }) => ({
               key,

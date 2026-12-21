@@ -501,7 +501,9 @@ export const selectActiveEvent =
     const peers = state.waypoint.events.items.filter(
       (event) => !event.isArchived && isEventForMember(event, memberIds, uid),
     );
-    const activeEvents = peers.filter((event) => getLiveEventStatus(trip, event, peers, now) === 'ACTIVE');
+    const activeEvents = peers.filter(
+      (event) => event.isPlaceholder !== true && getLiveEventStatus(trip, event, peers, now) === 'ACTIVE',
+    );
     if (activeEvents.length === 0) {
       return null;
     }
@@ -516,10 +518,13 @@ export const selectUpNextEvent =
     const upcomingEvents = state.waypoint.events.items.filter(
       (event) => isEventForMember(event, memberIds, uid) && getEventStatus(trip, event, now) === 'UPCOMING',
     );
-    if (upcomingEvents.length === 0) {
+    const decided = upcomingEvents.filter((event) => event.isPlaceholder !== true);
+    // A held time with no place is next only when nothing decided is.
+    const candidates = decided.length > 0 ? decided : upcomingEvents;
+    if (candidates.length === 0) {
       return null;
     }
-    return upcomingEvents.reduce((soonest, event) =>
+    return candidates.reduce((soonest, event) =>
       (getEventTime(trip, event).startMs ?? 0) < (getEventTime(trip, soonest).startMs ?? 0) ? event : soonest,
     );
   };

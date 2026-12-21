@@ -41,7 +41,7 @@ export const waypointReminderSendHook: ReminderSendHook = {
     ]);
 
     const data = event.data();
-    if (!data || data.isArchived === true || data.reminderEnabled === false) {
+    if (!data || data.isArchived === true || data.isPlaceholder === true || data.reminderEnabled === false) {
       return null;
     }
 

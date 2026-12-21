@@ -30,6 +30,7 @@ import type {
   ActivityEventDetails,
   EventFieldChange,
   EventJoin,
+  PlaceholderArea,
   EventChangeSnapshot,
   TimelineEvent,
   EventSuggestion,
@@ -396,6 +397,8 @@ const TIMELINE_EVENT_FIELDS = {
   archivedAt: 'notUseful',
   seenBy: 'notUseful',
   lastJoin: 'notUseful',
+  isPlaceholder: 'shared',
+  placeholderArea: 'notUseful',
   createdBy: 'notUseful',
   createdAt: 'notUseful',
   lastEditedAt: 'shared',
@@ -492,6 +495,12 @@ const EVENT_JOIN_FIELDS = {
   at: 'notUseful',
 } satisfies Record<keyof EventJoin, ShareDecision>;
 
+const PLACEHOLDER_AREA_FIELDS = {
+  label: 'notUseful',
+  latitude: 'notUseful',
+  longitude: 'notUseful',
+} satisfies Record<keyof PlaceholderArea, ShareDecision>;
+
 const TRIP_MEMBER_PREFS_FIELDS = {
   tripId: 'never',
   welcomeClosedAt: 'never',
@@ -532,6 +541,7 @@ export const SHARE_FIELDS = {
   EventChangeSnapshot: EVENT_CHANGE_SNAPSHOT_FIELDS,
   TimelineEvent: TIMELINE_EVENT_FIELDS,
   EventJoin: EVENT_JOIN_FIELDS,
+  PlaceholderArea: PLACEHOLDER_AREA_FIELDS,
   EventSuggestion: EVENT_SUGGESTION_FIELDS,
   Announcement: ANNOUNCEMENT_FIELDS,
   SingleOccasionIdeaDetails: SINGLE_OCCASION_IDEA_DETAILS_FIELDS,

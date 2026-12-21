@@ -1165,6 +1165,22 @@ service cloud.firestore {
           && !exists(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.convertedToEntityId))
           && existsAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.convertedToEntityId))
           && getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.convertedToEntityId)).data.createdBy == request.auth.uid)
+        // Deciding a pencilled-in spot with an idea marks the idea in the same commit, and pencilling it in again clears the mark.
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['convertedToEntityId'])
+          && isTripMemberOf(tripId)
+          && request.resource.data.convertedToEntityId is string
+          && (resource.data.get('convertedToEntityId', null) == null
+            || !exists(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(resource.data.convertedToEntityId)))
+          && get(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.convertedToEntityId)).data.get('isPlaceholder', null) == true
+          && getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.convertedToEntityId)).data.get('isPlaceholder', null) == false
+          && (canEditTripPlan(tripId)
+            || getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.convertedToEntityId)).data.createdBy == request.auth.uid))
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['convertedToEntityId'])
+          && isTripMemberOf(tripId)
+          && resource.data.get('convertedToEntityId', null) is string
+          && request.resource.data.convertedToEntityId == null
+          && get(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(resource.data.convertedToEntityId)).data.get('isPlaceholder', null) != true
+          && getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(resource.data.convertedToEntityId)).data.get('isPlaceholder', null) == true)
         // Whoever may delete events takes an idea back off the itinerary once its event no longer exists.
         || (canEditTripPlan(tripId)
           && resource.data.get('convertedToEntityId', null) is string

@@ -16,6 +16,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronDown,
+  CircleDashed,
   Lightbulb,
   MapPin,
   Mic,
@@ -75,6 +76,7 @@ import type {
   TripIdea,
   TripSpace,
 } from '@apps/waypoint/types';
+import { formatPencilledIn } from '@apps/waypoint/utils/placeholders';
 import {
   readQuickAdd,
   type QuickAddLine,
@@ -97,6 +99,7 @@ interface LineOverride {
   };
   people?: QuickAddLine['people'];
   isPlaceDropped?: boolean;
+  isPencilled?: boolean;
   isIdea?: boolean;
   isChecked?: boolean;
 }
@@ -109,6 +112,7 @@ interface LineView {
   place: PlaceSelectionResult | null;
   title: string;
   isIdea: boolean;
+  isPencilled: boolean;
   isChecked: boolean;
   note: string | null;
   isLocked: boolean;
@@ -220,6 +224,11 @@ const buildEvent = (
   const linkUrl = NO_LINK_TYPES.includes(line.eventType) ? null : line.linkUrl;
   const isJustMe = line.people === 'JUST_ME';
   return {
+    isPlaceholder: view.isPencilled,
+    placeholderArea:
+      view.isPencilled && line.placeholderArea
+        ? { label: line.placeholderArea, latitude: null, longitude: null }
+        : null,
     eventType: line.eventType,
     customTypeLabel: null,
     dayIndex: line.dayIndex,
@@ -463,8 +472,11 @@ export default function QuickAdd({
     const key = `${index}:${raw.source}`;
     const override = overrides[key];
     const line = applyOverride(raw, override, canAddForEveryone);
+    const isIdea = override?.isIdea ?? false;
+    const isPencilled =
+      !line.isFlight && !isIdea && (override?.isPencilled ?? raw.isPlaceholder);
     const place =
-      override?.isPlaceDropped || !raw.placeQuery
+      isPencilled || override?.isPlaceDropped || !raw.placeQuery
         ? null
         : (placeByQuery.get(raw.placeQuery) ?? null);
     const title = place?.name ?? line.title;
@@ -474,7 +486,6 @@ export default function QuickAdd({
         event.dayIndex === line.dayIndex &&
         normalizeTitle(event.title) === normalizeTitle(title),
     );
-    const isIdea = override?.isIdea ?? false;
     const note = line.isFlight
       ? 'A flight is your travel, kept apart from the plan.'
       : isDuplicate && !isIdea
@@ -488,6 +499,7 @@ export default function QuickAdd({
       title,
       isDayCarried: index > 0 && !line.isDaySaid,
       isIdea,
+      isPencilled,
       isLocked: line.isFlight,
       isChecked: !line.isFlight && (override?.isChecked ?? !isDuplicate),
       note,
@@ -569,6 +581,7 @@ export default function QuickAdd({
     if (saved.length > 1) return `Added ${saved.length} things`;
     const [{ event, idea }] = saved;
     if (idea) return `Added ${idea.title} to Ideas`;
+    if (event?.isPlaceholder) return formatPencilledIn(trip, event);
     return event
       ? `Added ${event.title} to ${getWeekday(trip, event.dayIndex ?? 0)}`
       : 'Added';
@@ -688,6 +701,15 @@ export default function QuickAdd({
                       <span className='text-muted-foreground font-normal'>
                         {' '}
                         · as an idea
+                      </span>
+                    )}
+                    {view.isPencilled && (
+                      <span className='text-muted-foreground font-normal'>
+                        {' '}
+                        · to decide
+                        {line.placeholderArea
+                          ? ` · around ${line.placeholderArea}`
+                          : ''}
                       </span>
                     )}
                   </p>
@@ -817,6 +839,37 @@ export default function QuickAdd({
                           {line.people === 'JUST_ME' ? 'Just me' : 'Everyone'}
                         </Button>
                       )}
+                      {!view.isIdea &&
+                        (view.isPencilled ||
+                          !view.raw.placeQuery ||
+                          overrides[view.key]?.isPlaceDropped) && (
+                          <Button
+                            type='button'
+                            variant='tertiary'
+                            size='sm'
+                            aria-pressed={view.isPencilled}
+                            className={join(
+                              CHIP_HIT,
+                              'h-7 gap-1 rounded-full px-2.5 text-xs',
+                            )}
+                            onClick={() =>
+                              setOverride(view.key, {
+                                isPencilled: !view.isPencilled,
+                              })
+                            }
+                          >
+                            <CircleDashed
+                              className={join(
+                                'h-3 w-3',
+                                view.isPencilled && 'text-primary',
+                              )}
+                              aria-hidden='true'
+                            />
+                            {view.isPencilled
+                              ? 'Pencilled in'
+                              : 'Pencil it in instead'}
+                          </Button>
+                        )}
                       <Button
                         type='button'
                         variant='tertiary'

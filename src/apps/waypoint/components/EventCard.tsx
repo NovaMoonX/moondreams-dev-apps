@@ -68,6 +68,7 @@ import {
 } from '@apps/waypoint/utils/transitDetails';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { toMark } from '@apps/waypoint/marks';
+import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 
 const EVENT_NOTES_PLACEHOLDER =
   'Reservation name, what to bring, where to meet…';
@@ -264,7 +265,9 @@ export function EventDetailLines({
             )}
         </div>
       )}
-      {showTitle && <h3 className='font-semibold'>{event.title}</h3>}
+      {showTitle && (
+        <h3 className='font-semibold'>{formatEventTitle(event)}</h3>
+      )}
       {quickField &&
         !isSettingHidden &&
         !event.title.toLowerCase().includes(quickField.toLowerCase()) && (

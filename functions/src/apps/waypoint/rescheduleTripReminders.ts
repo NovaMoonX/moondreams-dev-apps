@@ -82,7 +82,7 @@ export const rescheduleTripReminders = onDocumentUpdated(
             return [];
           }
 
-          const scheduledFor = event.isArchived === true ? null : getReminderInstant(after, event);
+          const scheduledFor = event.isArchived === true || event.isPlaceholder === true ? null : getReminderInstant(after, event);
           const reminderRef =
             typeof event.reminderId === 'string' ? firestore.doc(`reminders/${event.reminderId}`) : null;
           const reminder = reminderRef ? (await reminderRef.get()).data() : undefined;

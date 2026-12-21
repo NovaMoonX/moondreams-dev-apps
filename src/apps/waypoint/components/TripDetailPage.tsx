@@ -343,6 +343,21 @@ function TripDetailPage({
     setDayTab(String(dayIndex));
   };
 
+  const scrollToFirstShown = (selector: string, framesLeft = 60) =>
+    window.requestAnimationFrame(() => {
+      const target = document.querySelector(selector);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      if (framesLeft > 0) scrollToFirstShown(selector, framesLeft - 1);
+    });
+
+  const handleOpenToDecide = (dayIndex: number) => {
+    handleViewDay(dayIndex);
+    scrollToFirstShown('[data-to-decide]');
+  };
+
   const handlePostAnnouncement = async (
     fields: Omit<Parameters<typeof createAnnouncement>[0], 'uid' | 'trip'>,
   ) => {
@@ -1201,6 +1216,7 @@ function TripDetailPage({
                   onOpenTab={setSectionTab}
                   onAddIdea={() => setIdeaFormType('ACTIVITY')}
                   onOpenToDo={openToDo}
+                  onOpenDay={handleOpenToDecide}
                 />
               </div>
             )}
