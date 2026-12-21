@@ -181,29 +181,31 @@ export function EventDetailLines({
 
   return (
     <>
-      <div className='flex min-w-0 items-center gap-2'>
+      <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1'>
         <Badge variant='base' className={join(badge.className, 'shrink-0')}>
           {badge.emoji} {badge.label}
         </Badge>
         <span
-          className='text-muted-foreground shrink-0 text-sm whitespace-nowrap'
+          className='text-muted-foreground min-w-0 text-sm'
           title={formatEventTimeRange(trip, event, zoneStyle)}
         >
           {formatEventTimeRange(trip, event, zoneStyle)}
         </span>
-        <span className='ml-auto flex min-w-0 shrink items-center gap-2'>
-          {weather && (
-            <EventWeatherChip weather={weather} placeName={weatherPlace} />
-          )}
-          {showNotesIndicator && event.notes && (
-            <span
-              className='bg-primary inline-block h-1.5 w-1.5 shrink-0 rounded-full'
-              role='img'
-              aria-label='Has notes'
-              title='Has notes'
-            />
-          )}
-        </span>
+        {(weather || (showNotesIndicator && event.notes)) && (
+          <span className='ml-auto flex min-w-0 shrink items-center gap-2'>
+            {weather && (
+              <EventWeatherChip weather={weather} placeName={weatherPlace} />
+            )}
+            {showNotesIndicator && event.notes && (
+              <span
+                className='bg-primary inline-block h-1.5 w-1.5 shrink-0 rounded-full'
+                role='img'
+                aria-label='Has notes'
+                title='Has notes'
+              />
+            )}
+          </span>
+        )}
       </div>
       {(event.isArchived ||
         (!showTitle &&

@@ -126,7 +126,7 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
         )}
       />
       <span className='min-w-0 text-left'>
-        <span className='text-muted-foreground block text-[11px] leading-tight font-medium tracking-wide whitespace-nowrap uppercase'>
+        <span className='text-muted-foreground block truncate text-[11px] leading-tight font-medium tracking-wide uppercase max-[400px]:tracking-normal max-[400px]:normal-case'>
           {getStatusLine(trip, target, rowView, now)}
         </span>
         <span className='text-foreground block max-w-48 truncate text-sm leading-tight font-semibold sm:max-w-96'>
