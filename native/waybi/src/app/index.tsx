@@ -1,8 +1,6 @@
 import {
   Button,
   Screen,
-  useActionModal,
-  useToast,
 } from '@moondreams/native-ui';
 import { getApp } from '@react-native-firebase/app';
 import { router } from 'expo-router';
@@ -12,7 +10,6 @@ import { Text, View } from 'react-native';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
 import { useAuth } from '@/auth/AuthProvider';
-import { signOut } from '@/auth/signIn';
 
 type SiteVersion =
   | { kind: 'reading' }
@@ -23,8 +20,6 @@ type SiteVersion =
 // version, which prove the build reaches packages/ and Firebase.
 export default function Home() {
   const { user } = useAuth();
-  const { confirm } = useActionModal();
-  const { addToast } = useToast();
   const [siteVersion, setSiteVersion] = useState<SiteVersion>({
     kind: 'reading',
   });
@@ -49,7 +44,7 @@ export default function Home() {
     <Screen
       scroll={false}
       className='justify-center gap-2'
-      // Sign out for everyone; the shared pieces and the keyboard check in development builds only.
+      // Your account for everyone; the shared pieces and the keyboard check in development builds only.
       footer={
         <View className='gap-2'>
           {/* In every build for now: the tracking prototype's battery runs use a preview build (#1595). */}
@@ -77,28 +72,8 @@ export default function Home() {
               </Button>
             </>
           ) : null}
-          <Button
-            size='full'
-            variant='outline'
-            onPress={async () => {
-              if (
-                !(await confirm({
-                  title: 'Sign out?',
-                  message: 'You can sign in again with Apple or Google.',
-                  confirmText: 'Sign out',
-                }))
-              )
-                return;
-              await signOut().catch((error) => {
-                console.error('Sign out failed', error);
-                addToast({
-                  title: "Couldn't sign out. Try again.",
-                  type: 'error',
-                });
-              });
-            }}
-          >
-            Sign out
+          <Button size='full' variant='outline' onPress={() => router.push('/account')}>
+            Your account
           </Button>
         </View>
       }
