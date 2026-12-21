@@ -72,6 +72,7 @@ import CookTimerView from '@apps/pinch/components/cooking/CookTimerView';
 import RecipeNotes from '@apps/pinch/components/notes/RecipeNotes';
 import {
   CookVoiceButton,
+  CookCloudListenNotice,
   CookVoiceExplainer,
   CookVoiceLine,
   PepperHeaderOrb,
@@ -5112,6 +5113,7 @@ function CookingSession({
           voice={voice}
           ingredientExample={ingredientExample}
         />
+        {voice.isOn && <CookCloudListenNotice voice={voice} />}
       </Subview>
     </CookConversionContext.Provider>
   );

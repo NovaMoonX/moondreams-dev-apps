@@ -97,6 +97,8 @@ const PINCH_VOICE_SETTINGS_FIELDS = {
   isReadingAloud: 'notUseful',
   isReadingNotes: 'notUseful',
   isWaiting: 'notUseful',
+  isDeviceListening: 'notUseful',
+  cloudListenSeenAt: 'notUseful',
   look: 'notUseful',
 } satisfies Record<keyof PinchVoiceSettings, ShareDecision>;
 
