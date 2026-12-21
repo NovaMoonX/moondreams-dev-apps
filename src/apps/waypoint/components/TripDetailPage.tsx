@@ -1339,6 +1339,7 @@ function TripDetailPage({
                   activeDayTab={dayTab}
                   onActiveDayTabChange={setDayTab}
                   onCopyTimeline={() => void handleCopyTimelineMarkdown()}
+                  onOpenIdeas={() => setSectionTab('ideas')}
                 />
               </TabsContent>
               <TabsContent value='members'>{renderMembers()}</TabsContent>
