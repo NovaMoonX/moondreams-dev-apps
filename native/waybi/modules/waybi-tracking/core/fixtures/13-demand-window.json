@@ -1,0 +1,123 @@
+{
+  "name": "13-demand-window",
+  "description": "A viewer opens Kai's page: effort goes up for the window plus a grace period, fresh points go up straight away, then effort drops back.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 100,
+        "until": 160
+      },
+      "note": "viewer opens the page",
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": 190
+          },
+          {
+            "type": "profile",
+            "profile": "HIGH_ACCURACY",
+            "interval": 5
+          },
+          {
+            "type": "sync",
+            "urgency": "NOW"
+          },
+          {
+            "type": "wake",
+            "at": 190
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 105,
+        "north": 2,
+        "east": 0,
+        "accuracy": 10
+      },
+      "note": "fresher fix",
+      "expect": {
+        "mode": "STATIONARY",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "DEMAND",
+            "at": 105
+          },
+          {
+            "type": "sync",
+            "urgency": "NOW"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 110,
+        "north": 3,
+        "east": 0,
+        "accuracy": 10
+      },
+      "note": "5 s and 1 m later",
+      "expect": {
+        "absent": ["persist"]
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 190
+      },
+      "note": "window over",
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": null
+          },
+          {
+            "type": "profile",
+            "profile": "LOW_POWER",
+            "interval": 300
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 200,
+        "until": 260
+      },
+      "note": "another look soon after is fine",
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": 290
+          }
+        ]
+      }
+    }
+  ]
+}

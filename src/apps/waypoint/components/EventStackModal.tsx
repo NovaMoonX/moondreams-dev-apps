@@ -1,8 +1,15 @@
 import { useState } from 'react';
 
-import { Button, Input, Label, Modal } from '@moondreamsdev/dreamer-ui/components';
+import {
+  Button,
+  Input,
+  Label,
+  Modal,
+} from '@moondreamsdev/dreamer-ui/components';
 
 import { getStackKey, normalizeLabel } from '@apps/waypoint/utils/eventGroups';
+import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import PickOrCreate, { NEW_CHOICE } from '@/components/forms/PickOrCreate';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import type { TimelineEvent } from '@apps/waypoint/types';
@@ -41,15 +48,30 @@ function EventStackModal({
 }: EventStackModalProps) {
   const currentName = event.stackLabel ?? null;
   const sameTypeStacks = events
-    .filter((other) => other.eventType === event.eventType && other.stackLabel && other.id !== event.id)
+    .filter(
+      (other) =>
+        other.eventType === event.eventType &&
+        other.stackLabel &&
+        other.id !== event.id,
+    )
     .map((other) => other.stackLabel as string)
     .filter(
       (label, index, all) =>
-        all.findIndex((candidate) => normalizeLabel(candidate) === normalizeLabel(label)) === index,
+        all.findIndex(
+          (candidate) => normalizeLabel(candidate) === normalizeLabel(label),
+        ) === index,
     );
   const [choice, setChoice] = useState('');
   const [name, setName] = useState(currentName ?? '');
   const [newName, setNewName] = useState('');
+  const requestClose = useDiscardGuard({
+    isDirty: currentName
+      ? name !== currentName
+      : choice !== '' || newName.trim() !== '',
+    onClose,
+    isBusy: isSubmitting,
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const isNewStack = choice === NEW_CHOICE;
   const stackToJoin = isNewStack ? newName.trim() : choice;
   const stackedCount = currentName
@@ -59,14 +81,14 @@ function EventStackModal({
   const groupNote = group && group.size > 1 && (
     <p className='bg-muted/50 rounded-lg p-3 text-sm'>
       <WaypointMark mark={toMark('misc', 'LUGGAGE')}>
-        This event is part of <span className='font-medium'>{group.label}</span>, so the whole group of {group.size}{' '}
-        events stacks together.
+        This event is part of <span className='font-medium'>{group.label}</span>
+        , so the whole group of {group.size} events stacks together.
       </WaypointMark>
     </p>
   );
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Stack'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Stack'>
       {currentName ? (
         <div className='space-y-4'>
           <p className='text-muted-foreground text-sm'>
@@ -77,46 +99,72 @@ function EventStackModal({
           {groupNote}
           <div className='space-y-1.5'>
             <Label>Stack name</Label>
-            <Input value={name} onChange={(changeEvent) => setName(changeEvent.target.value)} />
+            <Input
+              value={name}
+              onChange={(changeEvent) => setName(changeEvent.target.value)}
+            />
           </div>
           <div className='flex flex-wrap gap-2'>
             {canRemoveTrip && (
-              <Button type='button' variant='secondary' size='sm' disabled={isSubmitting} onClick={onRemove}>
+              <Button
+                type='button'
+                variant='secondary'
+                size='sm'
+                disabled={isSubmitting}
+                onClick={onRemove}
+              >
                 Take this trip out
               </Button>
             )}
-            <Button type='button' variant='tertiary' size='sm' disabled={isSubmitting} onClick={onUnstackAll}>
+            <Button
+              type='button'
+              variant='tertiary'
+              size='sm'
+              disabled={isSubmitting}
+              onClick={onUnstackAll}
+            >
               Unstack all
             </Button>
           </div>
           <ModalFooterActions
             cancelAction={
-                <Button type='button' variant='secondary' onClick={onClose} disabled={isSubmitting}>
-                  Cancel
-                </Button>
+              <Button
+                type='button'
+                variant='secondary'
+                onClick={requestClose}
+                disabled={isSubmitting}
+              >
+                Cancel
+              </Button>
             }
             rightActions={
               <Button
-                  type='button'
-                  disabled={isSubmitting || !trimmedName || trimmedName === currentName}
-                  onClick={() => onRename(trimmedName)}
-                >
-                  Rename
-                </Button>
+                type='button'
+                disabled={
+                  isSubmitting || !trimmedName || trimmedName === currentName
+                }
+                onClick={() => onRename(trimmedName)}
+              >
+                Rename
+              </Button>
             }
           />
         </div>
       ) : (
         <div className='space-y-4'>
           <p className='text-muted-foreground text-sm'>
-            Stack the trips of everyone heading to the same place, so the whole itinerary sits together and each person can flip to their own.
+            Stack the trips of everyone heading to the same place, so the whole
+            itinerary sits together and each person can flip to their own.
           </p>
           {groupNote}
           <div className='space-y-1.5'>
             <Label>{sameTypeStacks.length > 0 ? 'Add to' : 'Stack name'}</Label>
             <PickOrCreate
               label='Stack'
-              options={sameTypeStacks.map((stack) => ({ value: stack, label: stack }))}
+              options={sameTypeStacks.map((stack) => ({
+                value: stack,
+                label: stack,
+              }))}
               choice={choice}
               newText={newName}
               newPillLabel='New stack'
@@ -129,18 +177,23 @@ function EventStackModal({
           </div>
           <ModalFooterActions
             cancelAction={
-                <Button type='button' variant='secondary' onClick={onClose} disabled={isSubmitting}>
-                  Cancel
-                </Button>
+              <Button
+                type='button'
+                variant='secondary'
+                onClick={requestClose}
+                disabled={isSubmitting}
+              >
+                Cancel
+              </Button>
             }
             rightActions={
               <Button
-                  type='button'
-                  disabled={isSubmitting || stackToJoin === ''}
-                  onClick={() => onStack(stackToJoin)}
-                >
-                  Stack
-                </Button>
+                type='button'
+                disabled={isSubmitting || stackToJoin === ''}
+                onClick={() => onStack(stackToJoin)}
+              >
+                Stack
+              </Button>
             }
           />
         </div>
