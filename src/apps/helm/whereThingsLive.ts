@@ -752,6 +752,7 @@ export const WHERE_THINGS_LIVE: WhereRow[] = [
   liveApp('app:pinch', 'recipeIngredients', 'Recipe ingredients'),
   liveApp('app:pinch', 'fullRecipes', 'Recipe steps and descriptions'),
   liveApp('app:pinch', 'cooked', 'Recipes the person cooked'),
+  liveApp('app:pinch', 'recipeNotes', 'Recipe notes, tips and changes'),
   syncedApp('app:runway', 'moneySummary', 'Free to Spend'),
   syncedApp('app:runway', 'upcomingBills', 'Bills coming up', ['relate']),
   syncedApp('app:runway', 'horizon', 'Horizon goals', ['relate']),
