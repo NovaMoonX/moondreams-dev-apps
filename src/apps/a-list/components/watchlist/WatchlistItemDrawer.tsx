@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { Button, Input, Label } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -17,6 +17,8 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import { generateUuid } from '@/utils';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useAuth } from '@/hooks/useAuth';
+import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch, useAppSelector } from '@/store';
 import {
@@ -75,10 +77,51 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
   const [editValues, setEditValues] = useState<WatchlistDetailsValues | null>(
     null,
   );
+  const [openedEditValues, setOpenedEditValues] =
+    useState<WatchlistDetailsValues | null>(null);
   const [archiveReason, setArchiveReason] = useState<string | null>(null);
   const [customReason, setCustomReason] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isEditDirty =
+    editValues !== null &&
+    openedEditValues !== null &&
+    (editValues.priority !== openedEditValues.priority ||
+      editValues.preferredFormat !== openedEditValues.preferredFormat);
+  const isArchiveDirty = archiveReason !== null || customReason.trim() !== '';
+  const isViewDirty =
+    (view === 'edit' && isEditDirty) || (view === 'archive' && isArchiveDirty);
+  const showView = (next: DrawerView) => {
+    setError(null);
+    setEditValues(null);
+    setOpenedEditValues(
+      next === 'edit' && row !== null
+        ? {
+            priority: row.item.priority,
+            preferredFormat: row.item.preferredFormat ?? 'NONE',
+          }
+        : null,
+    );
+    setArchiveReason(null);
+    setCustomReason('');
+    setView(next);
+  };
+  const requestClose = useDiscardGuard({
+    isDirty: isViewDirty,
+    onClose,
+    isBusy: isSaving,
+    title: 'Discard your changes?',
+  });
+  const requestDetails = useDiscardGuard({
+    isDirty: isViewDirty,
+    onClose: () => showView('details'),
+    isBusy: isSaving,
+    title: 'Discard your changes?',
+  });
+  const addCloseRef = useRef<(() => void) | null>(null);
+  const { dialogId, onDialogClose } = useSheetHistory(user !== null, () =>
+    (addCloseRef.current ?? requestClose)(),
+  );
 
   if (!user) {
     return null;
@@ -86,7 +129,7 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
 
   if (!row) {
     return (
-      <Drawer isOpen onClose={onClose} title='Movie'>
+      <Drawer id={dialogId} isOpen onClose={onDialogClose} title='Movie'>
         <div className='space-y-4'>
           <p className='text-muted-foreground text-sm'>
             Looks like this movie is already off your watchlist.
@@ -116,14 +159,6 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
   const hasChanges =
     draft.priority !== savedValues.priority ||
     draft.preferredFormat !== savedValues.preferredFormat;
-
-  const showView = (next: DrawerView) => {
-    setError(null);
-    setEditValues(null);
-    setArchiveReason(null);
-    setCustomReason('');
-    setView(next);
-  };
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -273,6 +308,7 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
           }}
           onBack={() => showView('details')}
           onClose={onClose}
+          closeRef={addCloseRef}
         />
       );
     }
@@ -280,7 +316,7 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
     if (view === 'archive') {
       return (
         <div className='space-y-4'>
-          <BackLink label='Back to movie' onBack={() => showView('details')} />
+          <BackLink label='Back to movie' onBack={requestDetails} />
           <p className='text-lg leading-tight font-semibold'>
             {item.movie.title}
           </p>
@@ -329,7 +365,7 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
                   rounded='full'
                   variant='secondary'
                   disabled={isSaving}
-                  onClick={() => showView('details')}
+                  onClick={requestDetails}
                 >
                   Cancel
                 </Button>
@@ -352,7 +388,7 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
     if (view === 'edit') {
       return (
         <div className='space-y-4'>
-          <BackLink label='Back to movie' onBack={() => showView('details')} />
+          <BackLink label='Back to movie' onBack={requestDetails} />
           <div className='flex items-center gap-3'>
             <span className='h-24 w-16 shrink-0 overflow-hidden rounded-xl shadow-md'>
               <PosterCover
@@ -374,7 +410,7 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
                   rounded='full'
                   variant='secondary'
                   disabled={isSaving}
-                  onClick={() => showView('details')}
+                  onClick={requestDetails}
                 >
                   Cancel
                 </Button>
@@ -530,7 +566,7 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
   };
 
   return (
-    <Drawer isOpen onClose={onClose} title='Movie'>
+    <Drawer id={dialogId} isOpen onClose={onDialogClose} title='Movie'>
       {getContent()}
       {error && <p className='text-destructive mt-3 text-sm'>{error}</p>}
     </Drawer>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { Camera } from 'lucide-react';
@@ -78,6 +78,8 @@ function BuyerBundleDrawer({
   onClose,
 }: BuyerBundleDrawerProps) {
   const [isAsking, setIsAsking] = useState(false);
+  const interestCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (interestCloseRef.current ?? onClose)();
   const [footerNode, setFooterNode] = useState<HTMLElement | null>(null);
   const [refusal, setRefusal] = useState<'not_found' | 'not_available' | null>(
     null,
@@ -87,7 +89,7 @@ function BuyerBundleDrawer({
   return (
     <DetailSheet
       isOpen
-      onClose={onClose}
+      onClose={requestClose}
       title={bundle.name}
       viewKey={isAsking ? 'interest' : 'bundle'}
       footer={
@@ -140,6 +142,8 @@ function BuyerBundleDrawer({
           onDaysAnswered={onDaysAnswered}
           footerNode={footerNode}
           onBack={() => setIsAsking(false)}
+          onClose={onClose}
+          closeRef={interestCloseRef}
           onDone={onClose}
           onRefused={setRefusal}
         />

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import {
   Button,
@@ -13,6 +14,7 @@ import PhotoPicker from '@/components/forms/PhotoPicker';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SearchInput from '@/components/SearchInput';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useImageUpload } from '@/hooks/useImageUpload';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -44,9 +46,17 @@ interface OwnStoreFormProps {
   uid: string;
   store: Store | null;
   onClose: () => void;
+  requestClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
-function OwnStoreForm({ uid, store, onClose }: OwnStoreFormProps) {
+function OwnStoreForm({
+  uid,
+  store,
+  onClose,
+  requestClose,
+  closeRef,
+}: OwnStoreFormProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
   const existingUrl = useStorageImageUrl(
@@ -61,6 +71,13 @@ function OwnStoreForm({ uid, store, onClose }: OwnStoreFormProps) {
 
   const photoUrl = upload.previewUrl ?? (isRemoved ? null : existingUrl);
   const isFormComplete = name.trim() !== '' && name.length <= MAX_NAME_LENGTH;
+  const isDirty =
+    !isSubmitting &&
+    (name.trim() !== (store?.name ?? '').trim() ||
+      upload.file !== null ||
+      upload.isPreparing ||
+      (isRemoved && store?.imagePath != null));
+  useDiscardGuard({ isDirty, onClose, closeRef });
 
   const handleDelete = async () => {
     if (!store) {
@@ -177,7 +194,7 @@ function OwnStoreForm({ uid, store, onClose }: OwnStoreFormProps) {
               <Button
                 type='button'
                 variant='secondary'
-                onClick={onClose}
+                onClick={requestClose}
                 disabled={isSubmitting}
               >
                 Cancel
@@ -351,19 +368,29 @@ function CatalogPicker({ uid, onOwn, onClose }: CatalogPickerProps) {
 
 function StoreFormSheet({ uid, store, onClose }: StoreFormSheetProps) {
   const [isOwn, setIsOwn] = useState(false);
+  const ownCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (ownCloseRef.current ?? onClose)();
 
   const getBody = () => {
     if (store?.catalogStoreId)
       return <CatalogStoreView uid={uid} store={store} onClose={onClose} />;
     if (store || isOwn)
-      return <OwnStoreForm uid={uid} store={store} onClose={onClose} />;
+      return (
+        <OwnStoreForm
+          uid={uid}
+          store={store}
+          onClose={onClose}
+          requestClose={requestClose}
+          closeRef={ownCloseRef}
+        />
+      );
     return (
       <CatalogPicker uid={uid} onOwn={() => setIsOwn(true)} onClose={onClose} />
     );
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title='Store'>
+    <FormSheet isOpen onClose={requestClose} title='Store'>
       {getBody()}
     </FormSheet>
   );

@@ -89,3 +89,47 @@ export const getCategoryFilterOptions = (counts: CategoryCounts) => {
 
   return options;
 };
+
+export interface CategorySection<T> {
+  /** Null is the dishes with no category, which come last. */
+  category: DishCategory | null;
+  items: T[];
+}
+
+/**
+ * The cookbook order: one section per category in the fixed order, then the dishes with none, each keeping the order
+ * given. A dish with several categories sits under the earliest one the filter leaves on screen (with one category
+ * picked, that one), or under each of them when `isEverySection` is on.
+ */
+export const groupByCategory = <T extends HasCategories>(
+  items: readonly T[],
+  filter: string,
+  isEverySection: boolean,
+): CategorySection<T>[] => {
+  const shown =
+    filter === CATEGORY_FILTER_ANY || filter === CATEGORY_FILTER_NONE
+      ? null
+      : filter;
+  const getPlaces = (item: T): (DishCategory | null)[] => {
+    const held = getCategories(item).filter(
+      (value) => shown === null || value === shown,
+    );
+    if (held.length === 0) return [null];
+    return isEverySection ? held : held.slice(0, 1);
+  };
+  const placed = items.map((item) => ({ item, places: getPlaces(item) }));
+  const order: (DishCategory | null)[] = [
+    ...DISH_CATEGORIES.map((category) => category.value),
+    null,
+  ];
+  const result = order
+    .map((category) => ({
+      category,
+      items: placed
+        .filter(({ places }) => places.includes(category))
+        .map(({ item }) => item),
+    }))
+    .filter((section) => section.items.length > 0);
+
+  return result;
+};

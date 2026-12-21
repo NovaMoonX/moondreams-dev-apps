@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 
@@ -107,6 +107,22 @@ function AList() {
       linkedViewingId !== null &&
       selectViewingById(state, linkedViewingId) !== null,
   );
+  const [takenLinkId, setTakenLinkId] = useState<string | null>(null);
+  if (
+    isLinkedViewingKnown &&
+    linkedViewingId !== null &&
+    linkedViewingId !== takenLinkId
+  ) {
+    setTakenLinkId(linkedViewingId);
+    setHeldOverlay({ kind: 'viewing', id: linkedViewingId });
+  }
+  // A shared link's showing is taken off the address before its drawer opens, so Back from the drawer never lands on an entry that reopens it.
+  useLayoutEffect(() => {
+    if (linkedViewingId === null || !isLinkedViewingKnown) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('viewing');
+    window.history.replaceState(window.history.state, '', url);
+  }, [linkedViewingId, isLinkedViewingKnown]);
   // Ephemeral: a reload simply lands on the empty calendar, whose nudge offers the same thing.
   const [isPastOfferOpen, setIsPastOfferOpen] = useState(false);
   const [isSetupDismissed, setIsSetupDismissed] = useState(false);
@@ -133,7 +149,8 @@ function AList() {
     A_LIST_TABS.find((tab) => tab === requestedTab) ?? DEFAULT_A_LIST_TAB;
 
   const setActiveTab = (tab: AListTab) => {
-    const nextSearchParams = new URLSearchParams(searchParams);
+    // The router's copy lags the shallow writes that open and close overlays.
+    const nextSearchParams = new URLSearchParams(window.location.search);
     if (tab === DEFAULT_A_LIST_TAB) {
       nextSearchParams.delete('tab');
     } else {
@@ -199,26 +216,25 @@ function AList() {
   const setOverlay = (next: AListOverlay | null) => {
     const view = next === null ? null : toUrlView(next);
     setHeldOverlay(view === null ? next : null);
+    // Cleared at once: a prompt that opens as this closes copies the address into its own entry.
+    if (
+      view === null &&
+      new URLSearchParams(window.location.search).has('view')
+    ) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('view');
+      window.history.replaceState(window.history.state, '', url);
+    }
     void setUrlView(view, { history: 'replace' });
   };
 
   // A link to a showing deleted since it was shared opens nothing rather than an empty sheet.
   const overlay: AListOverlay | null =
-    (openedOverlay?.kind === 'emailTickets' && !isEmailGateOpen
+    openedOverlay?.kind === 'emailTickets' && !isEmailGateOpen
       ? null
-      : openedOverlay) ??
-    (linkedViewingId !== null && isLinkedViewingKnown
-      ? { kind: 'viewing', id: linkedViewingId }
-      : null);
+      : openedOverlay;
 
-  const closeOverlay = () => {
-    setOverlay(null);
-    if (!searchParams.has('viewing')) return;
-    const nextSearchParams = new URLSearchParams(searchParams);
-    nextSearchParams.delete('viewing');
-    nextSearchParams.delete('view');
-    setSearchParams(nextSearchParams, { replace: true });
-  };
+  const closeOverlay = () => setOverlay(null);
 
   const getScreen = () => {
     if (activeTab === 'dashboard')

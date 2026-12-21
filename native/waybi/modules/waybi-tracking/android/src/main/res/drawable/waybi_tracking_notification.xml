@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The tracking notification's icon: Pip's round outline with two eyes, in one colour, as Android draws status bar icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:fillColor="#FFFFFFFF"
+      android:fillType="evenOdd"
+      android:pathData="M12,3C16.97,3 21,7.03 21,12C21,16.97 16.97,21 12,21C7.03,21 3,16.97 3,12C3,7.03 7.03,3 12,3ZM8.5,8.5A2.5,2.5 0,1 0,8.5 13.5A2.5,2.5 0,1 0,8.5 8.5ZM15.5,8.5A2.5,2.5 0,1 0,15.5 13.5A2.5,2.5 0,1 0,15.5 8.5ZM12,14L10.5,16H13.5Z" />
+</vector>

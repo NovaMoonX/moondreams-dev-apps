@@ -1,6 +1,7 @@
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useState } from 'react';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import CreateOrJoinModal from '@/ui/CreateOrJoinModal';
 import { getErrorMessage } from '@/utils';
 
@@ -24,7 +25,13 @@ function HouseholdSetupModal({
   onClose,
 }: HouseholdSetupModalProps) {
   const [name, setName] = useState(defaultName);
+  const [joinInput, setJoinInput] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
+  const requestClose = useDiscardGuard({
+    isDirty: isOpen && (name.trim() !== defaultName.trim() || joinInput.trim() !== ''),
+    isBusy: isSubmitting,
+    onClose: onClose ?? (() => undefined),
+  });
 
   const handleCreate = async () => {
     const trimmedName = name.trim();
@@ -46,7 +53,7 @@ function HouseholdSetupModal({
   return (
     <CreateOrJoinModal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={onClose && requestClose}
       isSubmitting={isSubmitting}
       noun='household'
       createDescription='Start a household for your cats, vets, and care records.'
@@ -72,6 +79,8 @@ function HouseholdSetupModal({
       joinDescription='Enter the code shared by someone already in the household.'
       inviteCodeLength={HOUSEHOLD_CODE_LENGTH}
       joinFieldName='nine-lives-household-invite-code'
+      joinInput={joinInput}
+      onJoinInputChange={setJoinInput}
       onJoin={onJoin}
     />
   );
