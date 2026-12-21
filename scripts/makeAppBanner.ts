@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { APP_REGISTRY } from '../src/lib/app/app.registry';
 
-/** Renders `public/banners/by-app/banner-<id>.png` (2560x1440, the link preview's picture): from the app's brand (its mark, tagline, paper, ink and font) once it has one, else from its logo, name and primary colour. */
+/** Renders `public/banners/by-app/banner-<id>.png` (2560x1440, the link preview's picture): from the app's brand (its mark, tagline, font and the paper or night ground it picked) once it has one, else from its logo, name and primary colour. */
 
 const args = process.argv.slice(2);
 const appId = args[0];
@@ -15,7 +15,10 @@ if (!app) {
   process.exit(1);
 }
 
-const logoPath = app.brand ? `public/logos/by-app/${app.id}/mark.svg` : `public/logos/by-app/logo-${app.id}.svg`;
+const isNight = app.brand?.banner === 'night';
+const logoPath = app.brand
+  ? `public/logos/by-app/${app.id}/${isNight ? 'mark-dark' : 'mark'}.svg`
+  : `public/logos/by-app/logo-${app.id}.svg`;
 const bannerPath = `public/banners/by-app/banner-${app.id}.png`;
 if (!existsSync(logoPath)) {
   console.error(
@@ -42,14 +45,19 @@ const brandedHtml = (brand: NonNullable<typeof app.brand>) => {
   }
   const font = `data:font/woff2;base64,${readFileSync(fontPath).toString('base64')}`;
   const variation = brand.font.variation ? `font-variation-settings:${brand.font.variation};` : '';
+  if (isNight && !brand.night) {
+    console.error(`${app.id}'s brand picks a night banner but has no night colours (docs/conventions/brand.md).`);
+    process.exit(1);
+  }
+  const ground = isNight && brand.night ? brand.night : brand;
   return `<!doctype html><html><head><style>
 @font-face{font-family:'${brand.font.family}';src:url(${font}) format('woff2');font-weight:100 900}
 html,body{margin:0;width:2560px;height:1440px}
-body{background:${brand.paper};display:flex;align-items:center;justify-content:center;gap:140px;font-family:'${brand.font.family}',serif;${variation}}
+body{background:${ground.paper};display:flex;align-items:center;justify-content:center;gap:140px;font-family:'${brand.font.family}',serif;${variation}}
 img{width:720px;height:720px}
-h1{color:${brand.ink};font-size:${app.name.length > 12 ? 190 : 250}px;font-weight:${brand.font.weight};margin:0;line-height:1;max-width:1400px}
-p{color:${brand.ink};font-size:76px;font-weight:500;margin:44px 0 0 8px;line-height:1.1;max-width:1500px}
-small{position:absolute;right:88px;bottom:72px;color:${brand.muted};font-size:44px;font-weight:500}
+h1{color:${ground.ink};font-size:${app.name.length > 12 ? 190 : 250}px;font-weight:${brand.font.weight};margin:0;line-height:1;max-width:1400px}
+p{color:${ground.ink};font-size:76px;font-weight:500;margin:44px 0 0 8px;line-height:1.1;max-width:1500px}
+small{position:absolute;right:88px;bottom:72px;color:${ground.muted};font-size:44px;font-weight:500}
 </style></head><body><img src="${logo}" alt=""><div><h1>${escapeHtml(app.name)}</h1><p>${escapeHtml(brand.tagline)}</p></div><small>A Moondreams Dev app</small></body></html>`;
 };
 
