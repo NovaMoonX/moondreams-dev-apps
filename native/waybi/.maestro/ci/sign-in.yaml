@@ -1,7 +1,7 @@
-# The intro's Skip reaches sign-in, and the test person (the Auth emulator only) lands on Home. A broken sign-in fails here.
+# The welcome's "I already have an account" reaches sign-in, and the test person (the Auth emulator only) lands on Home. A broken sign-in fails here.
 appId: dev.moondreams.waybi
 ---
-- tapOn: Skip
+- tapOn: I already have an account
 - extendedWaitUntil:
     visible:
       id: emulator-sign-in
