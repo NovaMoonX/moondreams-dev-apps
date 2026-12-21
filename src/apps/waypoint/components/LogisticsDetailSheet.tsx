@@ -6,7 +6,6 @@ import { getDayDateLabel } from '@/utils/dateRangeUtils';
 import { formatClockTime } from '@/utils/formatUtils';
 import CarPhoto from '@apps/waypoint/components/CarPhoto';
 import LocationLink from '@apps/waypoint/components/LocationLink';
-import { openMapNavigation } from '@/utils/mapUrlUtils';
 import NoExpenseBadge from '@apps/waypoint/components/NoExpenseBadge';
 import {
   getRentalSubject,
@@ -24,6 +23,7 @@ import {
   getStayTime,
   getStayTimezoneLabel,
 } from '@apps/waypoint/utils/tripTime';
+import { useOpenInMaps } from '@apps/waypoint/hooks/useOpenInMaps';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getMarkParts, toMark } from '@apps/waypoint/marks';
 
@@ -113,6 +113,7 @@ function LogisticsDetailSheet({
   subject,
   onClose,
 }: LogisticsDetailSheetProps) {
+  const { navigate } = useOpenInMaps();
   const hasEmoji = useWaypointOwnEmoji();
   const stay = subject && 'stay' in subject ? subject.stay : null;
   const rental = subject && 'rental' in subject ? subject.rental : null;
@@ -190,7 +191,7 @@ function LogisticsDetailSheet({
                 size='lg'
                 className='w-full'
                 onClick={() =>
-                  openMapNavigation({
+                  navigate({
                     locationName: place.name,
                     address: place.address,
                     latitude: place.latitude,

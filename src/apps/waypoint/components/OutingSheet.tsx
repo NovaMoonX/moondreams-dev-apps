@@ -13,12 +13,13 @@ import DetailSheet from '@/components/DetailSheet';
 import MoveChoices from '@/components/MoveChoices';
 import ReorderList from '@/components/ReorderList';
 import { useUserInfo } from '@/hooks/useUserInfo';
+import { useOpenInMaps } from '@apps/waypoint/hooks/useOpenInMaps';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppDispatch, type RootState } from '@/store';
 import { formatClockTime } from '@/utils/formatUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { canCreateItem } from '@apps/waypoint/utils/roleGuards';
-import { getMapNavigationUrl, openMapNavigation } from '@/utils/mapUrlUtils';
+import { getMapNavigationUrl } from '@/utils/mapUrlUtils';
 import { waitUntil } from '@/utils/waitUntil';
 import { formatOutingSpan, formatStopCount } from '@apps/waypoint/utils/outingFormat';
 import OutingNameSheet from '@apps/waypoint/components/OutingNameSheet';
@@ -59,6 +60,7 @@ interface OutingSheetProps {
 }
 
 function OutingSheet({ trip, currentUserId, outing, canEdit: canEditTrip, onClose, onOpenStop, onConverted }: OutingSheetProps) {
+  const { navigate } = useOpenInMaps();
   // Editing a legacy outing first converts it into a parent, which only someone who may create items can do.
   const canEdit = canEditTrip && (outing.parent !== null || canCreateItem(trip, currentUserId));
   const dispatch = useAppDispatch();
@@ -205,7 +207,7 @@ function OutingSheet({ trip, currentUserId, outing, canEdit: canEditTrip, onClos
 
   const footer = navStop ? (
     <div className='px-6 pt-3 pb-3'>
-      <Button type='button' className='h-11 w-full min-w-0' onClick={() => openMapNavigation(stopLocation(navStop))}>
+      <Button type='button' className='h-11 w-full min-w-0' onClick={() => navigate(stopLocation(navStop))}>
         <span className='truncate'>Navigate to {navStop.locationName ?? navStop.title}</span>
       </Button>
     </div>

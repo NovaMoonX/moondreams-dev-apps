@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 
 import { useAppDispatch } from '@/store';
+import { clearFallback, reportFallback } from '@/lib/fallbacks/fallbacks';
 
 import {
   startMyPendingRequestsListener,
@@ -14,7 +15,10 @@ import { startTripListener } from '../store/listeners/tripListeners';
 import { startTripExpensesListener } from '../store/listeners/expenseListeners';
 import { startPersonalExpensesListener } from '../store/listeners/personalExpenseListeners';
 import { startPersonalChecklistListener } from '../store/listeners/personalChecklistListeners';
-import { startTripPrefsListener } from '../store/listeners/tripPrefsListeners';
+import {
+  startPersonPrefsListener,
+  startTripPrefsListener,
+} from '../store/listeners/tripPrefsListeners';
 import { startTripEventsListener } from '../store/listeners/eventListeners';
 import { startEventOptionsListener } from '../store/listeners/eventOptionListeners';
 import { startFlightStatusListener } from '../store/listeners/flightStatusListeners';
@@ -39,7 +43,12 @@ import { setTrips } from '../store/slices/tripSlice';
 import { clearExpenses, setExpenses } from '../store/slices/expensesSlice';
 import { clearPersonalExpenses, setPersonalExpenses } from '../store/slices/personalExpensesSlice';
 import { clearPersonalChecklist, setPersonalChecklist } from '../store/slices/personalChecklistSlice';
-import { clearTripPrefs, setTripPrefs } from '../store/slices/tripPrefsSlice';
+import {
+  clearTripPrefs,
+  setPersonPrefs,
+  clearPersonPrefs,
+  setTripPrefs,
+} from '../store/slices/tripPrefsSlice';
 import { clearEvents, setEvents } from '../store/slices/eventsSlice';
 import {
   clearEventSuggestions,
@@ -161,6 +170,32 @@ export function useWaypointSync(
       dispatch(setPersonalChecklist({ tripId, items }));
     });
   }, [dispatch, uid, tripId]);
+
+  useEffect(() => {
+    const stop = startPersonPrefsListener(
+      uid,
+      (prefs) => {
+        clearFallback('waypoint.mapsAppChoice');
+        dispatch(setPersonPrefs(prefs));
+      },
+      (error) => {
+        dispatch(clearPersonPrefs());
+        reportFallback({
+          key: 'waypoint.mapsAppChoice',
+          feature: 'Maps app choice',
+          wanted: 'The maps app this person chose for directions',
+          used: 'Google Maps links, as before the choice existed',
+          reason: 'Their saved choice could not be read',
+          cause: { stage: 'personPrefsListener', detail: error.message },
+          facts: [],
+        });
+      },
+    );
+    return () => {
+      stop();
+      dispatch(clearPersonPrefs());
+    };
+  }, [dispatch, uid]);
 
   useEffect(() => {
     if (!tripId || !uid) {

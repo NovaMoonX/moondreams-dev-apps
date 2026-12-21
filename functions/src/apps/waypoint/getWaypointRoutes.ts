@@ -1,5 +1,5 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
@@ -42,9 +42,16 @@ export interface WaypointRoutesLeg {
   departAt: number | null;
 }
 
+export interface WaypointRoutesFromHere {
+  mode: RouteMode;
+  from: Pick<RoutePoint, 'latitude' | 'longitude'>;
+  to: RoutePoint;
+}
+
 export interface WaypointRoutesInput {
   tripId: string;
   legs: WaypointRoutesLeg[];
+  fromHere: WaypointRoutesFromHere | null;
 }
 
 export type WaypointRoutesSkipped =
@@ -125,8 +132,24 @@ const toLeg = (value: unknown): WaypointRoutesLeg => {
   };
 };
 
+const toFromHere = (value: unknown): WaypointRoutesFromHere => {
+  const { mode, from, to } = (value ?? {}) as Record<string, unknown>;
+  if (!MODES.includes(mode as RouteMode)) {
+    throw invalid();
+  }
+  const { latitude, longitude } = toPoint({
+    ...(from as Record<string, unknown>),
+    placeId: null,
+  });
+  return {
+    mode: mode as RouteMode,
+    from: { latitude, longitude },
+    to: toPoint(to),
+  };
+};
+
 function parseInput(data: unknown): WaypointRoutesInput {
-  const { tripId, legs } = (data ?? {}) as Record<string, unknown>;
+  const { tripId, legs, fromHere } = (data ?? {}) as Record<string, unknown>;
   if (
     typeof tripId !== 'string' ||
     tripId.trim() === '' ||
@@ -139,7 +162,13 @@ function parseInput(data: unknown): WaypointRoutesInput {
   if (new Set(parsed.map((leg) => leg.key)).size !== parsed.length) {
     throw invalid();
   }
-  return { tripId: tripId.trim(), legs: parsed };
+  if (fromHere === undefined || fromHere === null) {
+    return { tripId: tripId.trim(), legs: parsed, fromHere: null };
+  }
+  if (parsed.length > 0) {
+    throw invalid();
+  }
+  return { tripId: tripId.trim(), legs: parsed, fromHere: toFromHere(fromHere) };
 }
 
 const isSamePlace = (a: RoutePoint, b: RoutePoint) =>
@@ -189,7 +218,75 @@ const skip = (skipped: WaypointRoutesSkipped): WaypointRoutesResult => ({
   skipped,
 });
 
-/** Minutes and metres for legs between a trip's stops, for a signed-in trip member. The points come from the client. Nothing is stored: only the usage counters are written. */
+const getRouteFromHere = async ({
+  firestore,
+  uid,
+  apiKey,
+  fromHere,
+  settings,
+}: {
+  firestore: Firestore;
+  uid: string;
+  apiKey: string;
+  fromHere: WaypointRoutesFromHere;
+  settings: Record<string, unknown>;
+}): Promise<WaypointRoutesResult> => {
+  const usage = {
+    service: 'googleMaps',
+    sku: 'routesPro',
+    uid,
+    now: Date.now(),
+  };
+  const reservation = await reserveUsage(firestore, {
+    ...usage,
+    units: 1,
+    monthlyCap: readCap(process.env.WAYPOINT_ROUTES_PRO_MONTHLY_CAP, 4500),
+    dailyPersonCap: readCap(
+      process.env.WAYPOINT_ROUTES_PRO_DAILY_PERSON_CAP,
+      30,
+    ),
+  }).catch((error: unknown) => {
+    logger.warn('waypoint.routes.reserveFailed', {
+      name: (error as Error)?.name ?? 'Error',
+    });
+    return null;
+  });
+  if (reservation === null) return skip('FAILED');
+  if (!reservation.allowed) {
+    return skip(reservation.reason === 'MONTH' ? 'MONTH_CAP' : 'PERSON_CAP');
+  }
+  try {
+    const [result] = await computeRouteLegs({
+      apiKey,
+      mode: fromHere.mode,
+      points: [{ placeId: null, ...fromHere.from }, fromHere.to],
+      departAt: null,
+      avoidTolls: settings.avoidTolls === true,
+      avoidHighways: settings.avoidHighways === true,
+      isTrafficAware: true,
+      fetch: fetchLike,
+      signal: AbortSignal.timeout(12_000),
+    });
+    return { legs: { here: result }, skipped: null };
+  } catch (error) {
+    if (
+      error instanceof RoutesFailure &&
+      (error.status === 401 || error.status === 403)
+    ) {
+      readSecret.forget(KEY_NAME);
+    }
+    logger.warn('waypoint.routes.failed', {
+      name: (error as Error)?.name ?? 'Error',
+      status: error instanceof RoutesFailure ? error.status : null,
+    });
+    await releaseUsage(firestore, { ...usage, units: 1 }).catch(() => {
+      logger.warn('waypoint.routes.releaseFailed');
+    });
+    return skip('FAILED');
+  }
+};
+
+/** Minutes and metres for legs between a trip's stops, or from where the person is now with today's traffic, for a signed-in trip member. The points come from the client. Nothing is stored: only the usage counters are written. */
 export const getWaypointRoutes = onCall(
   {
     region: 'us-central1',
@@ -206,7 +303,7 @@ export const getWaypointRoutes = onCall(
         'You must be signed in to measure travel times.',
       );
     }
-    const { tripId, legs } = parseInput(request.data);
+    const { tripId, legs, fromHere } = parseInput(request.data);
     await assertGateOpen(
       request,
       'waypoint',
@@ -228,9 +325,25 @@ export const getWaypointRoutes = onCall(
         "You can't measure travel times for this trip.",
       );
     }
-    if (legs.length === 0) return { legs: {}, skipped: null };
+    if (legs.length === 0 && fromHere === null) {
+      return { legs: {}, skipped: null };
+    }
 
     if (isRunningInEmulator()) {
+      if (fromHere !== null) {
+        return {
+          legs: {
+            here: toFixtureLeg({
+              key: 'here',
+              mode: fromHere.mode,
+              from: { placeId: null, ...fromHere.from },
+              to: fromHere.to,
+              departAt: null,
+            }),
+          },
+          skipped: null,
+        };
+      }
       return {
         legs: Object.fromEntries(
           legs.map((leg) => [leg.key, toFixtureLeg(leg)]),
@@ -246,6 +359,16 @@ export const getWaypointRoutes = onCall(
         logger.warn('waypoint.routes.noKey');
       }
       return skip('NO_KEY');
+    }
+
+    if (fromHere !== null) {
+      return getRouteFromHere({
+        firestore,
+        uid,
+        apiKey,
+        fromHere,
+        settings: (trip.routeSettings ?? {}) as Record<string, unknown>,
+      });
     }
 
     const settings = (trip.routeSettings ?? {}) as Record<string, unknown>;

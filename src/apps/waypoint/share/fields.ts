@@ -44,6 +44,7 @@ import type {
   TripIdea,
   ChecklistItem,
   TripMemberPrefs,
+  WaypointPersonPrefs,
   TripHistoryEntry,
   TripVersion,
   TravelEnd,
@@ -603,6 +604,11 @@ const TRIP_MEMBER_PREFS_FIELDS = {
   updatedAt: 'never',
 } satisfies Record<keyof TripMemberPrefs, ShareDecision>;
 
+const WAYPOINT_PERSON_PREFS_FIELDS = {
+  mapsApp: 'never',
+  updatedAt: 'never',
+} satisfies Record<keyof WaypointPersonPrefs, ShareDecision>;
+
 const TRIP_HISTORY_ENTRY_FIELDS = {
   id: 'never',
   tripId: 'never',
@@ -748,6 +754,7 @@ export const SHARE_FIELDS = {
   TripIdea: TRIP_IDEA_FIELDS,
   ChecklistItem: CHECKLIST_ITEM_FIELDS,
   TripMemberPrefs: TRIP_MEMBER_PREFS_FIELDS,
+  WaypointPersonPrefs: WAYPOINT_PERSON_PREFS_FIELDS,
   TripHistoryEntry: TRIP_HISTORY_ENTRY_FIELDS,
   TripVersion: TRIP_VERSION_FIELDS,
   TravelEnd: TRAVEL_END_FIELDS,

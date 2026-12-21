@@ -16,12 +16,13 @@ import {
 import Drawer from '@/components/Drawer';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import FallbackImage from '@/components/FallbackImage';
+import { getMapNavigationUrl } from '@/utils/mapUrlUtils';
 import { useSheetHistory } from '@/hooks/useBackHistory';
-import { getMapNavigationUrl, openMapNavigation } from '@/utils/mapUrlUtils';
 import {
   useHasExpense,
   useIsNoExpense,
 } from '@apps/waypoint/hooks/useHasExpense';
+import { useOpenInMaps } from '@apps/waypoint/hooks/useOpenInMaps';
 import type { NoteLeave } from '@apps/waypoint/components/NotesField';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import type { ExpenseLink, TimelineEvent } from '@apps/waypoint/types';
@@ -101,6 +102,7 @@ export function PlaceDetailsDrawer({
   children,
 }: PlaceDetailsDrawerProps) {
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const { navigate } = useOpenInMaps();
   const leaveThen = (then: () => void) => {
     const leave = noteLeaveRef?.current;
     if (leave) leave(then);
@@ -171,7 +173,7 @@ export function PlaceDetailsDrawer({
             type='button'
             size='lg'
             className='min-w-0 flex-1'
-            onClick={() => openMapNavigation(location)}
+            onClick={() => navigate(location)}
           >
             Navigate
           </Button>
