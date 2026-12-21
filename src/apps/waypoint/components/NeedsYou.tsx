@@ -17,19 +17,21 @@ import {
   Users,
   Ticket,
   Wallet,
+  WalletCards,
   type LucideIcon,
 } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import DetailSheet from '@/components/DetailSheet';
 import SectionHeader from '@/components/SectionHeader';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
 import { useNow } from '@/hooks/useNow';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppDispatch, useAppSelector } from '@/store';
-import { getLocalDayIndex } from '@/utils/dateRangeUtils';
+import { getDayCount, getLocalDayIndex } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
   ANNOUNCEMENT_SEVERITY_LABELS,
@@ -37,6 +39,7 @@ import {
 } from '@apps/waypoint/constants';
 import { formatCloseOutRange } from '@apps/waypoint/components/closeOutFormat';
 import { OtherOptionsSheet } from '@apps/waypoint/components/OtherOptions';
+import AddToWallet from '@apps/waypoint/components/AddToWallet';
 import AlbumSheet from '@apps/waypoint/components/AlbumSheet';
 import { PackingSuggestionsSheet } from '@apps/waypoint/components/PackingSuggestionsEntry';
 import SettleClosedSubview from '@apps/waypoint/components/SettleClosedSubview';
@@ -49,6 +52,7 @@ import { useTravelAsk } from '@apps/waypoint/hooks/useTravelAsk';
 import { useWelcome } from '@apps/waypoint/hooks/useWelcome';
 import { dismissAnnouncement } from '@apps/waypoint/store/actions/announcementActions';
 import { toggleChecklistItem } from '@apps/waypoint/store/actions/checklistActions';
+import { closeWalletOffer } from '@apps/waypoint/store/actions/tripPrefsActions';
 import {
   selectNeedsYou,
   selectPackingRow,
@@ -75,7 +79,10 @@ import {
   hasTripRole,
 } from '@apps/waypoint/utils/roleGuards';
 import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
+import { toTripDayTime } from '@apps/waypoint/utils/tripTime';
+import { getDeviceWallet } from '@apps/waypoint/utils/walletDevice';
 
+const WALLET_OFFER_LEAD_DAYS = 3;
 const FOR_YOU_SHOWN = 4;
 const PAY_SHOWN = 3;
 const NO_LEFT_IDS: string[] = [];
@@ -251,6 +258,42 @@ function NeedsYou({
   const [isWaitingOpen, setIsWaitingOpen] = useState(false);
   const [isAlbumOpen, setIsAlbumOpen] = useState(false);
   const albumAsk = getAlbumAsk(trip, currentUserId, now);
+  const [isWalletOpen, setIsWalletOpen] = useState(false);
+  const [isWalletOfferClosed, setIsWalletOfferClosed] = useState(false);
+  const isWalletGateOpen = useIsGateOpen('waypoint', 'wallet-card');
+  const isWalletOfferOpen = useAppSelector((state) => {
+    const { tripId, loaded, prefs } = state.waypoint.tripPrefs;
+    return (
+      loaded &&
+      tripId === trip.id &&
+      (prefs?.walletCardAddedAt ?? null) === null &&
+      (prefs?.walletOfferClosedAt ?? null) === null
+    );
+  });
+  const walletDayIndex = toTripDayTime(trip, now).dayIndex;
+  const hasWalletOffer =
+    isWalletGateOpen &&
+    getDeviceWallet() === 'APPLE' &&
+    isWalletOfferOpen &&
+    !isWalletOfferClosed &&
+    !trip.isArchived &&
+    walletDayIndex >= -WALLET_OFFER_LEAD_DAYS &&
+    walletDayIndex < getDayCount(trip.startDate, trip.endDate);
+
+  const closeWallet = () => {
+    setIsWalletOfferClosed(true);
+    setIsWalletOpen(false);
+    void dispatch(closeWalletOffer({ uid: currentUserId, tripId: trip.id }))
+      .unwrap()
+      .catch((error) => {
+        setIsWalletOfferClosed(false);
+        addToast({
+          title: 'Unable to put that away',
+          description: getErrorMessage(error, 'Please try again.'),
+          type: 'error',
+        });
+      });
+  };
 
   const nameOf = (uid: string) =>
     memberMap[uid]?.displayName?.trim() || 'Trip member';
@@ -468,6 +511,17 @@ function NeedsYou({
         onOpen={fromSheet(() => setOptionsEventId(event.id))}
       />
     )),
+    ...(hasWalletOffer
+      ? [
+          <NeedsYouRow
+            key='wallet'
+            icon={WalletCards}
+            title='Put this trip on your lock screen'
+            meta='Add to Wallet'
+            onOpen={fromSheet(() => setIsWalletOpen(true))}
+          />,
+        ]
+      : []),
   ];
 
   const left = new Set(leftIds);
@@ -742,6 +796,13 @@ function NeedsYou({
         isOpen={isAlbumOpen}
         onClose={() => setIsAlbumOpen(false)}
       />
+      {isWalletOpen && (
+        <AddToWallet
+          tripId={trip.id}
+          onNotNow={hasWalletOffer ? closeWallet : undefined}
+          onClose={() => setIsWalletOpen(false)}
+        />
+      )}
       {optionsEvent && (
         <OtherOptionsSheet
           trip={trip}

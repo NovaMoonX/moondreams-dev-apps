@@ -37,6 +37,7 @@ import {
   Utensils,
   Trash2,
   Settings2,
+  WalletCards,
 } from 'lucide-react';
 
 import AppToggle from '@/components/AppToggle';
@@ -85,6 +86,7 @@ import IdeasOverview from '@apps/waypoint/components/IdeasOverview';
 import IdeasSection from '@apps/waypoint/components/IdeasSection';
 import IdeasWaitingBlock from '@apps/waypoint/components/IdeasWaitingBlock';
 import HistoryScreen from '@apps/waypoint/components/HistoryScreen';
+import AddToWallet from '@apps/waypoint/components/AddToWallet';
 import PrintPlanScreen from '@apps/waypoint/components/PrintPlanScreen';
 import MembersScreen from '@apps/waypoint/components/MembersScreen';
 import MembersSection from '@apps/waypoint/components/MembersSection';
@@ -174,6 +176,7 @@ import {
   buildTripMarkdown,
 } from '@apps/waypoint/utils/itineraryMarkdown';
 import { isRelativeTrip, toTripDayTime } from '@apps/waypoint/utils/tripTime';
+import { getDeviceWallet } from '@apps/waypoint/utils/walletDevice';
 
 const { option, custom } = DropdownMenuFactories;
 
@@ -229,6 +232,7 @@ function TripDetailPage({
   const showHeaderExtras = !hasAppNav || sectionTab === '';
   const isNestedScreen = hasAppNav && sectionTab !== '';
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const isWalletCardOpen = useIsGateOpen('waypoint', 'wallet-card');
   const startPlanningKey = `waypoint-start-planning:${trip.id}`;
   const stopPlanningKey = `waypoint-stop-planning:${trip.id}`;
   const isStartDeferred = useIsDeferred(startPlanningKey);
@@ -390,6 +394,7 @@ function TripDetailPage({
     setTravelFlow({ forUid, direction });
 
   const [isPrintOpen, setIsPrintOpen] = useState(false);
+  const [isWalletSheetOpen, setIsWalletSheetOpen] = useState(false);
   const [isSubmittingTripEdit, setIsSubmittingTripEdit] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
@@ -873,6 +878,20 @@ function TripDetailPage({
         },
       })
     : null;
+  const walletActionItem =
+    isWalletCardOpen &&
+    getDeviceWallet() !== 'GOOGLE' &&
+    trip.members[currentUserId] !== undefined
+      ? option({
+          label: 'Add to Wallet',
+          value: 'wallet',
+          icon: <WalletCards className='h-4 w-4' />,
+          onClick: () => {
+            setIsWalletSheetOpen(true);
+            setIsMobileActionsOpen(false);
+          },
+        })
+      : null;
   const copyMarkdownActionItem = option({
     label: 'Copy trip as Markdown',
     value: 'copy-markdown',
@@ -926,6 +945,7 @@ function TripDetailPage({
     membersActionItem,
     historyActionItem,
     printActionItem,
+    walletActionItem,
     copyMarkdownActionItem,
     shortcutsActionItem,
     archiveActionItem,
@@ -949,6 +969,7 @@ function TripDetailPage({
     membersActionItem,
     historyActionItem,
     printActionItem,
+    walletActionItem,
     copyMarkdownActionItem,
     archiveActionItem,
   ].filter((item): item is NonNullable<typeof item> => item !== null);
@@ -1705,6 +1726,12 @@ function TripDetailPage({
           trip={trip}
           currentUserId={currentUserId}
           onClose={() => setIsHistoryOpen(false)}
+        />
+      )}
+      {isWalletSheetOpen && (
+        <AddToWallet
+          tripId={trip.id}
+          onClose={() => setIsWalletSheetOpen(false)}
         />
       )}
       {isPrintOpen && (

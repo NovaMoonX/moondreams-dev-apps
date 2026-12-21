@@ -163,6 +163,11 @@ const COPIES: Copy[] = [
     },
   },
   {
+    src: 'src/lib/wallet/walletCard.ts',
+    dest: 'functions/src/wallet/types.ts',
+    importRewrites: {},
+  },
+  {
     src: 'src/apps/waypoint/share/manifest.ts',
     dest: 'functions/src/apps/waypoint/share/manifest.ts',
     importRewrites: {
