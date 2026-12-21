@@ -57,7 +57,7 @@ const HAIKU_PRICE: TokenPrice = {
 };
 
 /** Prices follow Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing) as read on 2026-12-21. Haiku's dearer prices for a prompt over 100,000 tokens are not counted: usage here is often summed across a loop's requests, and that price is set per request. */
-const MODELS: Record<ModelRole, ModelSpec> = {
+export const MODELS: Record<ModelRole, ModelSpec> = {
   interpret: {
     id: 'claude-sonnet-5-5',
     effort: 'low',
