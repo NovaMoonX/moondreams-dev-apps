@@ -18,7 +18,7 @@ import {
 import type { SpeechPriority } from '@/lib/speech/voice/types';
 import { hasDialogOnTop } from '@/utils/dialogUtils';
 import type { MeasureUnit } from '@/utils/measureUtils';
-import { COOK_WINDOW_MS } from '@apps/pinch/constants';
+import { COOK_TALKING_HOLD_MS, COOK_WINDOW_MS } from '@apps/pinch/constants';
 import type { PepperLook } from '@apps/pinch/types';
 import { createPepperSpeechSource } from '@apps/pinch/utils/pepperSpeech';
 import {
@@ -76,7 +76,9 @@ const MAX_PEPPER_ALTERNATIVES = 4;
 const LINE_MS_PER_CHAR = 70;
 const WINDOW_HOLD_MS = 1000;
 const JUST_INTERRUPTED_MS = 5000;
-const NEW_UTTERANCE_MS = 5000;
+const NEW_UTTERANCE_MS = COOK_TALKING_HOLD_MS;
+// A recognizer still starting is given this long before another tap restarts it.
+const TAP_RESTART_MS = 3000;
 const END_POLL_MS = 250;
 
 export type CookVoiceResult =
@@ -585,7 +587,13 @@ export function useCookVoice({
   /** Cuts whatever is being said or queued and opens a window, as if the wake phrase had been heard. */
   const cutForListening = (why: string, isSilent: boolean) => {
     ending.current += 1;
-    interruptedAt.current = Date.now();
+    const queued = lines.current;
+    const wasTalking =
+      (pepperRoute.current?.isBusy() ?? false) ||
+      queued.active !== null ||
+      queued.items.length > 0;
+    // A halt word only means "stop" when there was something to stop; after a quiet tap "stop" keeps its timer meaning.
+    if (wasTalking) interruptedAt.current = Date.now();
     notesQueue.current = null;
     pepperRoute.current?.cancel();
     clearLines();
@@ -1041,13 +1049,14 @@ export function useCookVoice({
   useEffect(() => {
     if (phase !== 'WINDOW' || !isListening) return;
     const timer = { id: 0 };
+    const endsAt = Date.now() + COOK_WINDOW_MS;
     const settle = () => {
       if (pepperRoute.current?.isBusy()) {
         timer.id = window.setTimeout(settle, WINDOW_HOLD_MS);
         return;
       }
       const state = talking.current;
-      const holdMs = getTalkingHoldMs(state.lastAt, Date.now());
+      const holdMs = getTalkingHoldMs(state.lastAt, Date.now(), endsAt);
       if (holdMs > 0) {
         if (!state.isHeld) {
           state.isHeld = true;
@@ -1277,13 +1286,19 @@ export function useCookVoice({
     send({ type: 'TAP_MIC' });
   };
 
+  const lastRestartAt = useRef(0);
+
   /** A tap on Pepper while the mic is on: listens now, whatever it was doing, and takes the mic back from a stalled start or another tab. */
   const listenNow = () => {
     if (machine.phase === 'OFF') {
       toggle();
       return;
     }
-    if (speech.status !== 'listening' && speech.status !== 'speaking') {
+    const isStalled =
+      speech.status !== 'listening' && speech.status !== 'speaking';
+    const isDue = Date.now() - lastRestartAt.current > TAP_RESTART_MS;
+    if ((isStalled && isDue) || speech.isElsewhere) {
+      lastRestartAt.current = Date.now();
       routed('restarted listening from a tap');
       stop();
       start();

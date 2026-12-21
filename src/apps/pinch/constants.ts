@@ -986,6 +986,8 @@ export const COOK_WAKE_IDLE_MS = 20 * 60_000;
 export const COOK_WAKE_TIMER_GRACE_MS = 2 * 60_000;
 /** A window stays open at least this long after the last words heard while someone is still talking. */
 export const COOK_TALKING_HOLD_MS = 2_000;
+/** The most that hold adds past the window's own end, so endless room noise never keeps it open. */
+export const COOK_TALKING_HOLD_MAX_MS = 8_000;
 /** "Keep listening" runs to a fixed deadline; commands don't extend it. */
 export const COOK_LOCK_MS = 15 * 60_000;
 

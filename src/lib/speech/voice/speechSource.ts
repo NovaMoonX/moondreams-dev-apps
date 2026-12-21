@@ -170,7 +170,7 @@ export const withSpeechVoice = (
 
 interface CachedSpeech {
   chunks: Uint8Array[];
-  storedAt?: number;
+  storedAt: number;
   provider: string;
   contentType: string;
   voiceName?: string;
@@ -182,13 +182,13 @@ export const createSpeechCache = (limit = 10, maxAgeMs = Infinity) => {
   return {
     get: (key: string) => {
       const line = lines.get(key);
-      if (line && Date.now() - (line.storedAt ?? 0) > maxAgeMs) {
+      if (line && Date.now() - line.storedAt > maxAgeMs) {
         lines.delete(key);
         return undefined;
       }
       return line;
     },
-    set: (key: string, speech: CachedSpeech) => {
+    set: (key: string, speech: Omit<CachedSpeech, 'storedAt'>) => {
       lines.delete(key);
       lines.set(key, { ...speech, storedAt: Date.now() });
       [...lines.keys()]

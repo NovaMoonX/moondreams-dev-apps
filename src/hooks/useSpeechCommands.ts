@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { useOnTabReturn } from '@/hooks/useOnTabReturn';
+import { clearFallback, reportFallback } from '@/lib/fallbacks/fallbacks';
 import {
   getMicrophoneSettleMs,
   noteMicrophoneReleased,
@@ -88,6 +89,9 @@ const MAX_NO_STARTS = 2;
 const REPEATED_FINAL_MS = 700;
 const KEEP_TRYING_MS = 15_000;
 const BARGE_CONFIRM_MS = 2500;
+// A session that never starts still expires, this long after the confirm window would have.
+const BARGE_START_ALLOWANCE_MS = 1500;
+const LISTEN_FAILING_FALLBACK_KEY = 'speech-listening-keeps-failing';
 
 /** What a custom `speak` reports back about the line it says: it started sounding, it ended (also when cut or failed), or it never started. */
 export interface SpeakHandlers {
@@ -115,6 +119,7 @@ interface Session {
 interface Barge {
   text: string;
   timerId: number;
+  token: number;
 }
 
 interface ListenerOptions {
@@ -203,6 +208,7 @@ export const createSpeechListener = (
     lineText: null as string | null,
     barge: null as Barge | null,
     isYielded: false,
+    isReportingFailure: false,
   };
 
   const claim = createMicClaim(
@@ -258,8 +264,8 @@ export const createSpeechListener = (
     state.isSpeaking = false;
     state.lineText = null;
     closeGate();
-    clearBarge();
     stop?.();
+    clearBarge();
   };
 
   const abortSession = () => {
@@ -287,6 +293,11 @@ export const createSpeechListener = (
     state.options?.bargeIn?.onEvent?.('confirmed');
     state.options?.bargeIn?.onBargeIn?.();
     setStatus('listening');
+  };
+
+  const armBargeConfirm = (barge: Barge, ms: number) => {
+    window.clearTimeout(barge.timerId);
+    barge.timerId = window.setTimeout(() => expireBarge(barge.token), ms);
   };
 
   const expireBarge = (token: number) => {
@@ -320,10 +331,8 @@ export const createSpeechListener = (
     }
     duck(true);
     state.options.bargeIn.onEvent?.('gate');
-    state.barge = {
-      text: lineText,
-      timerId: window.setTimeout(() => expireBarge(token), BARGE_CONFIRM_MS),
-    };
+    state.barge = { text: lineText, timerId: 0, token };
+    armBargeConfirm(state.barge, BARGE_CONFIRM_MS + BARGE_START_ALLOWANCE_MS);
     beginSession();
   };
 
@@ -354,6 +363,9 @@ export const createSpeechListener = (
       onSpeech: (source) => handleGate(source, token, lineText),
       onUnavailable: () => {
         state.gate = null;
+        recordSpeechEvent(
+          'Talking over a line is off for this line: the speech gate could not open',
+        );
       },
     });
   }
@@ -489,6 +501,23 @@ export const createSpeechListener = (
         return;
       }
       setStatus('starting');
+      recordSpeechEvent(
+        `Listening failed ${state.failures} times; trying again in ${KEEP_TRYING_MS / 1000} s`,
+      );
+      if (!state.isReportingFailure) {
+        state.isReportingFailure = true;
+        reportFallback({
+          key: LISTEN_FAILING_FALLBACK_KEY,
+          feature: 'Listening',
+          wanted: 'speech recognition',
+          used: 'nothing, retrying',
+          reason: 'speech recognition keeps failing',
+          cause: {
+            stage: 'speech recognition start',
+            detail: `${state.failures} quick failures in a row`,
+          },
+        });
+      }
       state.restartId = window.setTimeout(beginSession, KEEP_TRYING_MS);
       return;
     }
@@ -540,6 +569,12 @@ export const createSpeechListener = (
         abortSession();
         return;
       }
+      if (state.isReportingFailure) {
+        state.isReportingFailure = false;
+        clearFallback(LISTEN_FAILING_FALLBACK_KEY);
+      }
+      const barge = state.barge;
+      if (barge !== null) armBargeConfirm(barge, BARGE_CONFIRM_MS);
       if (state.barge === null) setStatus('listening');
     };
     recognition.onresult = handleResult;
@@ -617,6 +652,7 @@ export const createSpeechListener = (
   function yieldMicrophone() {
     if (!state.isWanted) return;
     state.isYielded = true;
+    clearIdle();
     clearRestart();
     closeGate();
     clearBarge();
@@ -629,6 +665,7 @@ export const createSpeechListener = (
     if (!state.isWanted || state.isHidden) return;
     claim.claim();
     state.isYielded = false;
+    armIdle();
     deps.setElsewhere?.(false);
     setStatus(state.isSpeaking ? 'speaking' : 'starting');
     beginSession();

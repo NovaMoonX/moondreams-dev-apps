@@ -41,15 +41,24 @@ const isPepperLine = (value: unknown): value is PepperLine =>
   'text' in value &&
   typeof value.text === 'string';
 
-/** What Pepper and the person said so far in a cook that is being picked up; nothing when it is too old or not what was written. */
-export const readPepperHistory = (uid: string, now: number): PepperLine[] => {
+/** What Pepper and the person said so far in a cook that is being picked up; nothing when it is too old, from another plate, or not what was written. */
+export const readPepperHistory = (
+  uid: string,
+  plateKey: string,
+  now: number,
+): PepperLine[] => {
   try {
     const parsed: unknown = JSON.parse(
       window.localStorage.getItem(getPepperHistoryKey(uid)) ?? 'null',
     );
     if (typeof parsed !== 'object' || parsed === null) return [];
-    const { savedAt, lines } = parsed as { savedAt?: unknown; lines?: unknown };
+    const { savedAt, lines, plate } = parsed as {
+      savedAt?: unknown;
+      lines?: unknown;
+      plate?: unknown;
+    };
     if (
+      plate !== plateKey ||
       typeof savedAt !== 'number' ||
       now - savedAt > COOKING_SESSION_MAX_AGE_MS ||
       !Array.isArray(lines)
@@ -64,13 +73,14 @@ export const readPepperHistory = (uid: string, now: number): PepperLine[] => {
 
 export const writePepperHistory = (
   uid: string,
+  plateKey: string,
   lines: PepperLine[],
   now: number,
 ) => {
   try {
     window.localStorage.setItem(
       getPepperHistoryKey(uid),
-      JSON.stringify({ savedAt: now, lines }),
+      JSON.stringify({ savedAt: now, plate: plateKey, lines }),
     );
   } catch {
     // The conversation goes on without a saved copy.

@@ -11,10 +11,14 @@ type ClaimMessage =
 
 const CHANNEL_NAME = 'speech-microphone';
 
-export const openMicChannel = (): BroadcastChannelLike | null =>
-  typeof BroadcastChannel === 'undefined'
-    ? null
-    : (new BroadcastChannel(CHANNEL_NAME) as BroadcastChannelLike);
+export const openMicChannel = (): BroadcastChannelLike | null => {
+  if (typeof BroadcastChannel === 'undefined') return null;
+  try {
+    return new BroadcastChannel(CHANNEL_NAME) as BroadcastChannelLike;
+  } catch {
+    return null;
+  }
+};
 
 const readMessage = (data: unknown): ClaimMessage | null => {
   if (typeof data !== 'object' || data === null) return null;

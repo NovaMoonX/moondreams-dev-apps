@@ -78,6 +78,7 @@ const wakes: [string, string][] = [
   ['Héy Pepper', ''],
   ['hey peper', ''],
   ['hey paper', ''],
+  ['hey peppa', ''],
   ['Hey, Paper.', ''],
   ['hay paper', ''],
   ['heypaper', ''],
@@ -336,6 +337,10 @@ const planCases: PlanCase[] = [
   ['WAITING', ['hey pepper never mind'], 'DISMISS', null],
   ['LOCKED', ['be quiet'], 'CLEAR', null],
   ['LOCKED', ['hey pepper stop talking'], 'DISMISS', null],
+  ['LOCKED', ['stop listening'], 'DISMISS', null],
+  ['LOCKED', ['okay go to sleep please'], 'DISMISS', null],
+  ['LOCKED', ['go away pepper'], 'DISMISS', null],
+  ['LOCKED', ['stop listening to the radio'], 'CLEAR', null],
   ['WINDOW', ['cancel'], 'MISSED', null],
   ['WINDOW', ['quiet'], 'MISSED', null],
   ['WINDOW', ['nothing'], 'MISSED', null],
@@ -459,7 +464,6 @@ const haltWords = [
   'wait',
   'hold on',
   'hang on',
-  'pause',
   'one sec',
   'one second',
   'just a sec',
@@ -581,13 +585,33 @@ assert.equal(
   'ASK',
   'a question begun in the window still reaches Pepper',
 );
-assert.equal(getTalkingHoldMs(0, 5_000), 0, 'no words, no hold');
+assert.equal(getTalkingHoldMs(0, 5_000, 5_000), 0, 'no words, no hold');
 assert.equal(
-  getTalkingHoldMs(10_000, 10_500),
+  getTalkingHoldMs(10_000, 10_500, 10_500),
   1_500,
   'recent words hold the window',
 );
-assert.equal(getTalkingHoldMs(10_000, 12_500), 0, 'old words let it end');
+assert.equal(
+  getTalkingHoldMs(10_000, 12_500, 12_500),
+  0,
+  'old words let it end',
+);
+assert.equal(
+  getTalkingHoldMs(17_500, 18_000, 10_000),
+  0,
+  'the hold ends 8 s past the window, however long the words keep coming',
+);
+assert.equal(
+  getTalkingHoldMs(16_900, 17_000, 10_000),
+  1_000,
+  'near its cap the hold only runs to the cap',
+);
+assert.notEqual(
+  planHeard('WINDOW', ['pause'], context, true, { isJustInterrupted: true })
+    .kind,
+  'HUSH',
+  '"pause" keeps its timer meaning even right after a cut',
+);
 
 const at = 1_000_000;
 const stateOf = (

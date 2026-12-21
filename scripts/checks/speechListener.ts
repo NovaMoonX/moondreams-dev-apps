@@ -1,7 +1,12 @@
 import { MICROPHONE_SETTLE_MS } from '../../src/lib/speech/audioContext.ts';
 import assert from 'node:assert/strict';
 
+import {
+  readFallbacks,
+  resetFallbacks,
+} from '../../src/lib/fallbacks/fallbacks.ts';
 import { createMicClaim } from '../../src/lib/speech/micClaim.ts';
+import { readSpeechEvents } from '../../src/lib/speech/speechDiagnostics.ts';
 import {
   createSpeechListener,
   type SpeakHandlers,
@@ -782,8 +787,12 @@ const setUpBarge = () => {
     'an echo of the line’s own words is passed on to no one and does not cut it',
   );
   advance(2479);
-  assert.equal(env.current?.isRunning, true, 'the wait is 2.5 seconds');
-  advance(1);
+  assert.equal(
+    env.current?.isRunning,
+    true,
+    'the wait is 2.5 seconds from the recognizer starting',
+  );
+  advance(21);
   advance(20);
   assert.deepEqual(
     [env.current?.isRunning, gate.ducks, line.events, line.stops],
@@ -854,6 +863,7 @@ const setUpBarge = () => {
 }
 
 {
+  resetFallbacks();
   const { listener, seen } = setUp();
   listener.setOptions({
     lang: 'en-US',
@@ -873,6 +883,17 @@ const setUpBarge = () => {
     [starts.length, seen.halts, seen.status],
     [5, [], 'starting'],
     'with keepTrying the fifth quick failure does not stop it',
+  );
+  assert.ok(
+    readSpeechEvents().some((line) =>
+      line.includes('Listening failed 5 times'),
+    ),
+    'and each retry is recorded',
+  );
+  assert.equal(
+    readFallbacks().filter((entry) => entry.recoveredAt === null).length,
+    1,
+    'and reported once as a fallback',
   );
   advance(15_020);
   assert.equal(
@@ -894,6 +915,11 @@ const setUpBarge = () => {
     [seen.status, seen.halts],
     ['listening', []],
     'and a start that works listens again',
+  );
+  assert.equal(
+    readFallbacks().filter((entry) => entry.recoveredAt === null).length,
+    0,
+    'which clears the report',
   );
   listener.teardown();
 }
@@ -1008,6 +1034,12 @@ const setUpBarge = () => {
   );
   advance(60_000);
   assert.equal(entries('start').length, 2, 'and the first does not fight back');
+  advance(IDLE_MS);
+  assert.deepEqual(
+    [first.seen.halts, first.seen.status],
+    [[], 'starting'],
+    'a tab standing aside does not idle out',
+  );
   secondListener.stop();
   advance(30);
   assert.deepEqual(

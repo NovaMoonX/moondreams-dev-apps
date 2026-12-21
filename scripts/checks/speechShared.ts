@@ -3070,6 +3070,7 @@ console.log('speechShared: voice router and playback queue checks passed');
       },
       sampleRate: 100,
       destination: {},
+      resume: () => Promise.resolve(),
       createBuffer: () => ({ copyToChannel: () => undefined }),
       createBufferSource: () => ({
         loop: false,
@@ -3147,6 +3148,22 @@ console.log('speechShared: voice router and playback queue checks passed');
         2,
         'releasing the keep lets the hiss stop',
       );
+      page.visibilityState = 'hidden';
+      const hiddenKeep = keepAudioAwake(keptContext);
+      const startsBefore = keepStarts.length;
+      const hiddenLine = wakeAudioOutput(keptContext);
+      assert.equal(
+        keepStarts.length,
+        startsBefore + 1,
+        'a line held while hidden still wakes the speakers',
+      );
+      hiddenLine.release();
+      assert.equal(
+        keepStops.length,
+        3,
+        'and its release stops the hiss while the page is hidden',
+      );
+      hiddenKeep.release();
     } finally {
       host.setTimeout = realSetTimeout;
       host.clearTimeout = realClearTimeout;

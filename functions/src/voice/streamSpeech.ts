@@ -277,7 +277,13 @@ export const streamSpeech = onRequest(
             appId,
             limits.gate.id,
             limits.gate.defaultRollout,
-          ).catch(() => false),
+          ).catch((error: unknown) => {
+            logger.warn('voice.gateReadFailed', {
+              appId,
+              error: String(error),
+            });
+            return false;
+          }),
       reserveSpeech(firestore, {
         uid,
         limits,

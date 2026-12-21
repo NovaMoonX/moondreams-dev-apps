@@ -16,6 +16,7 @@ import { readWakePhrase } from '@/lib/speech/speechText';
 import { isBargeConfirmed } from '@/lib/speech/turnEnd';
 import {
   COOK_LOCK_MS,
+  COOK_TALKING_HOLD_MAX_MS,
   COOK_TALKING_HOLD_MS,
   COOK_WAKE_IDLE_MS,
   COOK_WAKE_SPELLINGS,
@@ -80,9 +81,17 @@ export const getHeardPhase = (
   beganIn: VoicePhase | null,
 ) => (current === 'WAITING' && beganIn !== null ? beganIn : current);
 
-/** How much longer a window stays open for words still coming in; 0 once the last of them is old enough. */
-export const getTalkingHoldMs = (lastWordsAt: number, now: number) =>
-  lastWordsAt > 0 ? Math.max(0, COOK_TALKING_HOLD_MS - (now - lastWordsAt)) : 0;
+/** How much longer a window stays open for words still coming in; 0 once the last of them is old enough, or once the hold has run its cap past the window's own end (music never keeps it open). */
+export const getTalkingHoldMs = (
+  lastWordsAt: number,
+  now: number,
+  windowEndsAt: number,
+) => {
+  const left = Math.max(0, COOK_TALKING_HOLD_MAX_MS - (now - windowEndsAt));
+  return lastWordsAt > 0
+    ? Math.min(left, Math.max(0, COOK_TALKING_HOLD_MS - (now - lastWordsAt)))
+    : 0;
+};
 
 export type HeardPlan =
   | { kind: 'IGNORE' }
@@ -153,7 +162,6 @@ const HALT_WORDS = new Set([
   'wait',
   'hold on',
   'hang on',
-  'pause',
   'one sec',
   'one second',
   'just a sec',
@@ -174,6 +182,14 @@ const toPlainPhrase = (text: string | null | undefined) =>
 
 const isDismissal = (text: string | null | undefined) =>
   COOK_DISMISSALS.has(
+    toPlainPhrase(text)
+      .replace(LEAD_FILLERS, '')
+      .replace(/(?:\s+(?:please|pepper|thanks|thank you))+$/, ''),
+  );
+
+const PLAIN_STOPS = new Set(['stop listening', 'go to sleep', 'go away']);
+const isPlainStop = (text: string | null | undefined) =>
+  PLAIN_STOPS.has(
     toPlainPhrase(text)
       .replace(LEAD_FILLERS, '')
       .replace(/(?:\s+(?:please|pepper|thanks|thank you))+$/, ''),
@@ -212,8 +228,11 @@ export const planHeard = (
       ? null
       : readCookCommand(guesses, context);
   if (isDismissal(woke === null ? alternatives[0] : woke.rests[0])) {
-    // Waiting and kept open both ignore room talk, so there it takes the wake phrase.
+    // Waiting and kept open both ignore room talk, so there it takes the wake phrase; kept open also takes a plain "stop listening".
     if (woke !== null || phase === 'WINDOW') return { kind: 'DISMISS' };
+    if (phase === 'LOCKED' && isPlainStop(alternatives[0])) {
+      return { kind: 'DISMISS' };
+    }
     return phase === 'WAITING' ? { kind: 'IGNORE' } : { kind: 'CLEAR' };
   }
   if (

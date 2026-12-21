@@ -3302,12 +3302,16 @@ function CookingSession({
     heard: string;
     hasAction: boolean;
   }>({ turnKey: 0, place: '', heard: '', hasAction: false });
+  const plateKey = entries
+    .map((entry) => entry.recipe.id)
+    .sort()
+    .join(',');
   const [pickedUpHistory] = useState(() =>
-    resume === null ? [] : readPepperHistory(uid, Date.now()),
+    resume === null ? [] : readPepperHistory(uid, plateKey, Date.now()),
   );
   const pepper = usePepper({
     initialHistory: pickedUpHistory,
-    onHistory: (lines) => writePepperHistory(uid, lines, Date.now()),
+    onHistory: (lines) => writePepperHistory(uid, plateKey, lines, Date.now()),
     speak: (text, { canAnswer }) => voice.speakInOrder(text, { canAnswer }),
     onStart: ({ turnKey, heard }) => {
       pepperAsked.current = {

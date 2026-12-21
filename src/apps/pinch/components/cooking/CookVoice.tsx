@@ -523,7 +523,13 @@ function CookVoiceSheet({
             ] as [string, string][],
           },
         ]),
-    { label: 'Voice control', rows: [['stop listening', 'Turns it off']] },
+    {
+      label: 'Voice control',
+      rows: [
+        ['stop listening', 'Stops listening for now'],
+        ['turn off voice', 'Turns it off'],
+      ],
+    },
   ];
 
   return (

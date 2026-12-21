@@ -132,6 +132,7 @@ const ensureHiss = (context: AudioContext) => {
   // A suspended or interrupted context (a call, a route change) lets the speakers sleep under a hiss that isn't playing.
   if (output.hiss !== null && context.state !== 'running') stopHiss();
   if (output.hiss !== null) return;
+  if (isPageHidden() && output.holds.size === 0) return;
   try {
     output.hiss = startHiss(context);
     output.wokenAt = context.currentTime;
@@ -150,13 +151,14 @@ const watchPageVisibility = () => {
       return;
     }
     if (output.keeps.size > 0 && output.context !== null) {
+      output.context.resume().catch(() => undefined);
       ensureHiss(output.context);
       stopHissLater();
     }
   });
 };
 
-/** Keeps the speakers awake, with no quiet limit, until `release` is called; the hiss pauses while the page is hidden and resumes when it is shown again. */
+/** Keeps the speakers awake, with no quiet limit, until `release` is called; the hiss pauses while the page is hidden and resumes when it is shown again. The context must have been unlocked by a tap for the hiss to sound. */
 export const keepAudioAwake = (context = getAudioContext()) => {
   watchPageVisibility();
   const keep = {};
@@ -178,17 +180,19 @@ export const wakeAudioOutput = (context: AudioContext) => {
   const now = Date.now();
   dropLapsedHolds(now);
   output.context = context;
-  ensureHiss(context);
-  stopHissLater();
   const hold = {};
   output.holds.set(hold, now + HOLD_MAX_MS);
+  ensureHiss(context);
+  stopHissLater();
   return {
     readyAt: Math.max(
       output.wokenAt + WAKE_SECONDS,
       context.currentTime + getMicrophoneSettleMs() / 1000,
     ),
     release: () => {
-      if (output.holds.delete(hold)) stopHissLater();
+      if (!output.holds.delete(hold)) return;
+      if (isPageHidden() && output.holds.size === 0) stopHiss();
+      stopHissLater();
     },
   };
 };

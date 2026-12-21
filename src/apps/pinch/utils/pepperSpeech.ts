@@ -24,7 +24,7 @@ const drain = async (body: ReadableStream<Uint8Array>) => {
   await pump().catch(() => undefined);
 };
 
-/** Pepper's voice: the server's default for the app (Zephyr), never a pick; `prefetch` fetches a line ahead of its turn so it starts at once, and one never played is dropped after five minutes. */
+/** The assistant's voice, always the server's default for the app; a line fetched ahead of its turn starts at once, and one never played is dropped after five minutes. */
 export const createPepperSpeechSource = (): SpeechSource & {
   prefetch: (text: string, priority?: SpeechPriority) => void;
 } => {
