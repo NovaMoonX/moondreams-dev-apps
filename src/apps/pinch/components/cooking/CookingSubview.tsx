@@ -1705,7 +1705,7 @@ function CookingSession({
     };
     try {
       const written = await writeCooks(targets);
-      setUndoState(null);
+      setUndoState((current) => (current === 'PENDING' ? current : null));
       setCookedIds((current) => ({
         ...current,
         ...Object.fromEntries(written),
