@@ -8,6 +8,7 @@ import {
   Images,
   ListChecks,
   Luggage,
+  ThumbsUp,
   Megaphone,
   PlaneTakeoff,
   UserPlus,
@@ -35,6 +36,7 @@ import {
   TIME_BLOCK_LABELS,
 } from '@apps/waypoint/constants';
 import { formatCloseOutRange } from '@apps/waypoint/components/closeOutFormat';
+import { OtherOptionsSheet } from '@apps/waypoint/components/OtherOptions';
 import AlbumSheet from '@apps/waypoint/components/AlbumSheet';
 import { PackingSuggestionsSheet } from '@apps/waypoint/components/PackingSuggestionsEntry';
 import SettleClosedSubview from '@apps/waypoint/components/SettleClosedSubview';
@@ -53,7 +55,7 @@ import {
   type PayRow,
   type ToDoRow,
 } from '@apps/waypoint/store/needsYouSelectors';
-import { selectExpenseCloseDays } from '@apps/waypoint/store/selectors';
+import { selectExpenseCloseDays, selectOptionVotesWaiting } from '@apps/waypoint/store/selectors';
 import { selectTripSoFar } from '@apps/waypoint/store/tripSoFarSelectors';
 import { selectWaitingOn } from '@apps/waypoint/store/waitingOnSelectors';
 import type { Announcement, TripSpace } from '@apps/waypoint/types';
@@ -205,6 +207,15 @@ function NeedsYou({
     ),
   );
   const closeDays = useAppSelector(selectExpenseCloseDays);
+  const optionVotes = useAppSelector((state) =>
+    selectOptionVotesWaiting(state, trip, currentUserId, toMinute(now)),
+  );
+  const [optionsEventId, setOptionsEventId] = useState<string | null>(null);
+  const optionsEvent = useAppSelector((state) =>
+    optionsEventId === null
+      ? null
+      : (state.waypoint.events.items.find((event) => event.id === optionsEventId) ?? null),
+  );
   // The trip so far counts the open days once it has something to show.
   const hasTripSoFar = useAppSelector(
     (state) => selectTripSoFar(state, trip.id) !== null,
@@ -432,6 +443,15 @@ function NeedsYou({
             onOpen={fromSheet(() => packing.setIsOpen(true))}
           />,
         ]),
+    ...optionVotes.map(({ event, count }) => (
+      <NeedsYouRow
+        key={`options-${event.id}`}
+        icon={ThumbsUp}
+        title={`Other options for ${event.title}`}
+        meta={`${count + (event.isPlaceholder === true ? 0 : 1)} choices to vote on`}
+        onOpen={fromSheet(() => setOptionsEventId(event.id))}
+      />
+    )),
   ];
 
   const left = new Set(leftIds);
@@ -761,6 +781,14 @@ function NeedsYou({
         isOpen={isAlbumOpen}
         onClose={() => setIsAlbumOpen(false)}
       />
+      {optionsEvent && (
+        <OtherOptionsSheet
+          trip={trip}
+          event={optionsEvent}
+          currentUserId={currentUserId}
+          onClose={() => setOptionsEventId(null)}
+        />
+      )}
       <WaitingOnSheet
         isOpen={isWaitingOpen}
         onClose={() => setIsWaitingOpen(false)}

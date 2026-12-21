@@ -725,6 +725,7 @@ export function TimelineSection({
           isEasierPlanning={isEasierPlanning}
           now={now}
           onSuggest={
+            !isEasierPlanning &&
             isTripMember(trip, currentUserId) &&
             !event.isArchived &&
             (canEdit || !canChangeEvent(trip, currentUserId, event))
@@ -792,15 +793,17 @@ export function TimelineSection({
             void handleToggleArchived(selectedEvent, onSuccess)
           }
         />
-        <EventSuggestionsList
-          trip={trip}
-          event={event}
-          currentUserId={currentUserId}
-          showSuggestAction={!isPhone && event.eventType !== 'TRAVEL'}
-          onSuggest={(selectedEvent, suggestion) =>
-            suggestionRef.current?.open(selectedEvent, suggestion)
-          }
-        />
+        {!isEasierPlanning && (
+          <EventSuggestionsList
+            trip={trip}
+            event={event}
+            currentUserId={currentUserId}
+            showSuggestAction={!isPhone && event.eventType !== 'TRAVEL'}
+            onSuggest={(selectedEvent, suggestion) =>
+              suggestionRef.current?.open(selectedEvent, suggestion)
+            }
+          />
+        )}
       </div>
     );
 

@@ -248,6 +248,7 @@ export const convertIdeaToEvent = createAsyncThunk<
       archivedAt: null,
       seenBy: { [uid]: now },
       lastJoin: null,
+      keepVotes: {},
       createdBy: uid,
       createdAt: now,
       lastEditedAt: now,

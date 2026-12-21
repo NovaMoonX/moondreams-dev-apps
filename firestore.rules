@@ -146,8 +146,10 @@ service cloud.firestore {
     }
 
     // A member marks their own key and nobody else's.
+    // A field written as null reads as empty.
     function changesOnlyOwnKey(field) {
-      return request.resource.data[field].diff(resource.data.get(field, {})).affectedKeys().hasOnly([request.auth.uid]);
+      let before = resource.data.get(field, null);
+      return request.resource.data[field].diff(before == null ? {} : before).affectedKeys().hasOnly([request.auth.uid]);
     }
 
     // --- Apps: the app document itself (catalog entry) ---
@@ -1133,6 +1135,7 @@ service cloud.firestore {
           && request.resource.data.eventType == resource.data.eventType
           && request.resource.data.assignedMemberIds == resource.data.assignedMemberIds
           && request.resource.data.get('lastJoin', null) == resource.data.get('lastJoin', null)
+          && request.resource.data.get('keepVotes', null) == resource.data.get('keepVotes', null)
           && isTripIdKept() && isCreatedByKept() && isArchiveKept() && hasSafeLinkUrl() && isMarkValid())
         || (isTripMemberOf(tripId)
           && resource.data.get('isArchived', false) == false
@@ -1151,7 +1154,12 @@ service cloud.firestore {
         // Every member marks an event seen for themselves.
         || (isTripMemberOf(tripId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenBy'])
-          && changesOnlyOwnKey('seenBy'));
+          && changesOnlyOwnKey('seenBy'))
+        // Every member votes to keep an event as it is, with their own key.
+        || (isTripMemberOf(tripId)
+          && resource.data.get('isArchived', false) == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['keepVotes'])
+          && changesOnlyOwnKey('keepVotes'));
       allow delete: if canEditTripPlan(tripId)
         || (canAddOwnThing() && isOwnThing(resource.data) && resource.data.get('isArchived', false) == false);
     }
@@ -1169,7 +1177,38 @@ service cloud.firestore {
           && isTripIdKept()
           && request.resource.data.get('eventId', null) == resource.data.get('eventId', null)
           && request.resource.data.upvotedBy == resource.data.upvotedBy);
-      allow delete: if isTripAdminOf(tripId);
+      allow delete: if canEditTripPlan(tripId) || (isTripMemberOf(tripId) && resource.data.createdBy == request.auth.uid);
+    }
+
+    match /apps/waypoint/trips/{tripId}/eventOptions/{optionId} {
+      function isOptionOnRealEvent() {
+        return request.resource.data.tripId == tripId
+          && exists(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.eventId));
+      }
+
+      // A swap writes the event as it was: its author and its keep votes. Undoing a swap gives the option back to the member who added it.
+      function isEventAsItWas(canRestoreAuthor) {
+        let event = get(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.eventId)).data;
+        return (request.resource.data.createdBy == event.createdBy
+            || (canRestoreAuthor && request.resource.data.createdBy in getTrip(tripId).members))
+          && request.resource.data.votes == (event.get('keepVotes', null) == null ? {} : event.keepVotes);
+      }
+
+      allow read: if isTripMemberOf(tripId);
+      allow create: if (isTripMemberOf(tripId)
+          && isCreatedByMe()
+          && isOptionOnRealEvent()
+          && request.resource.data.votes == {}
+          && request.resource.data.get('ideaId', null) == null)
+        || (canEditTripPlan(tripId) && isOptionOnRealEvent() && isEventAsItWas(false));
+      allow update: if (isTripMemberOf(tripId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
+          && changesOnlyOwnKey('votes'))
+        || (isTripMemberOf(tripId)
+          && resource.data.createdBy == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'locationName', 'address', 'latitude', 'longitude', 'place', 'dayIndex', 'startTime', 'endTime', 'startAt', 'endAt', 'note', 'lastEditedAt']))
+        || (canEditTripPlan(tripId) && isTripIdKept() && request.resource.data.eventId == resource.data.eventId && isEventAsItWas(true));
+      allow delete: if canEditTripPlan(tripId) || (isTripMemberOf(tripId) && resource.data.createdBy == request.auth.uid);
     }
 
     match /apps/waypoint/trips/{tripId}/announcements/{announcementId} {
@@ -1225,6 +1264,20 @@ service cloud.firestore {
           && request.resource.data.convertedToEntityId == null
           && get(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(resource.data.convertedToEntityId)).data.get('isPlaceholder', null) != true
           && getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(resource.data.convertedToEntityId)).data.get('isPlaceholder', null) == true)
+        // Swapping in an option that came from an idea marks the idea with the event, as the option's text moves onto it.
+        || (canEditTripPlan(tripId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['convertedToEntityId'])
+          && resource.data.get('convertedToEntityId', null) is string
+          && request.resource.data.convertedToEntityId is string
+          && get(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/eventOptions/$(resource.data.convertedToEntityId)).data.get('ideaId', null) == ideaId
+          && existsAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.convertedToEntityId)))
+        // Removing an option takes its idea back off the itinerary in the same commit, for whoever may remove it.
+        || (isTripMemberOf(tripId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['convertedToEntityId'])
+          && resource.data.get('convertedToEntityId', null) is string
+          && request.resource.data.convertedToEntityId == null
+          && exists(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/eventOptions/$(resource.data.convertedToEntityId))
+          && !existsAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/eventOptions/$(resource.data.convertedToEntityId)))
         // Whoever may delete events takes an idea back off the itinerary once its event no longer exists.
         || (canEditTripPlan(tripId)
           && resource.data.get('convertedToEntityId', null) is string
