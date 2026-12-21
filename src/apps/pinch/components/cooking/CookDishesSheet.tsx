@@ -29,6 +29,8 @@ export interface CookSheetDish {
 
 interface CookDishesSheetProps {
   dishes: CookSheetDish[];
+  /** The dish on screen, marked in its row. */
+  shownId: string;
   timers: CookTimer[];
   onClose: () => void;
   onShow: (id: string) => void;
@@ -52,6 +54,7 @@ const getTimerLine = (timers: CookTimer[], now: number) => {
 
 function CookDishesSheet({
   dishes,
+  shownId,
   timers,
   onClose,
   onShow,
@@ -80,6 +83,7 @@ function CookDishesSheet({
                   size='stripped'
                   rounded='none'
                   className='text-foreground! hover:bg-muted flex min-h-14 min-w-0 flex-1 items-center justify-start gap-3 px-4 py-2 text-left font-normal whitespace-normal'
+                  aria-current={dish.id === shownId ? 'true' : undefined}
                   onClick={() => onShow(dish.id)}
                 >
                   <span className='min-w-0 flex-1'>
@@ -94,6 +98,7 @@ function CookDishesSheet({
                           : dish.isGathering
                             ? 'Getting ingredients out'
                             : dish.status}
+                        {dish.id === shownId && ' · On screen'}
                       </span>
                     </span>
                   </span>

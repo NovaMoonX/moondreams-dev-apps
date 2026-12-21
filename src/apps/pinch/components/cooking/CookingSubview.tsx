@@ -1115,16 +1115,16 @@ function CookingSession({
         (gatherIds === null || gatherIds.includes(candidate.recipe.id)),
     };
   });
-  const getDishPlace = () => {
-    if (finishedIds.includes(recipe.id)) return ['Cooked', 'Cooked'];
-    if (isGatherView) return ['Getting ingredients out', 'Ingredients'];
-    return hasSteps
-      ? [
-          `Step ${index + 1} of ${recipe.steps.length}`,
-          `${index + 1} of ${recipe.steps.length}`,
-        ]
-      : ['No steps', 'No steps'];
-  };
+  const otherDishes = dishes.flatMap((dish) => {
+    if (dish.id === recipe.id) return [];
+    if (dish.isFinished) return [{ title: dish.title, place: 'Cooked' }];
+    return [
+      {
+        title: dish.title,
+        place: dish.isGathering ? 'Getting ingredients out' : dish.status,
+      },
+    ];
+  });
 
   const stepPlace = getStepSectionPlace(
     recipe.steps,
@@ -4216,10 +4216,7 @@ function CookingSession({
     !isEditing &&
     (isPlate || isStepsView || isGatherView) ? (
       <CookDishRow
-        dishCount={entries.length}
-        shownTitle={recipe.title}
-        place={getDishPlace()[0]}
-        shortPlace={getDishPlace()[1]}
+        others={otherDishes}
         onOpen={() => setIsDishesOpen(true)}
         onAdd={openAdd}
       />
@@ -5072,6 +5069,7 @@ function CookingSession({
         {isDishesOpen && (
           <CookDishesSheet
             dishes={dishes}
+            shownId={recipe.id}
             timers={timers.timers}
             onClose={() => setIsDishesOpen(false)}
             onShow={(id) => {
