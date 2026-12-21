@@ -1,4 +1,5 @@
 import { useId, useMemo, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -194,18 +195,12 @@ function DepthRow({
 }
 
 interface AheadFormProps extends Omit<AheadSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
-function AheadForm({
-  project,
-  offer,
-  ask,
-  onClose,
-  requestClose,
-  onDirtyChange,
-}: AheadFormProps) {
+function AheadForm({ project, offer, ask, onClose, closeRef }: AheadFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const assistant = useAssistantName();
@@ -269,15 +264,15 @@ function AheadForm({
 
   const change = (id: string, draft: Draft) => {
     setDrafts((current) => ({ ...current, [id]: draft }));
-    onDirtyChange(true);
+    setIsDirty(true);
   };
   const pickDepth = (next: ResearchDepth) => {
     setChosen(next);
-    onDirtyChange(true);
+    setIsDirty(true);
   };
   const changeNow = (next: boolean) => {
     setIsNow(next);
-    onDirtyChange(true);
+    setIsDirty(true);
   };
 
   const send = async () => {
@@ -485,12 +480,8 @@ function AheadForm({
 
 /** The questions asked before a look ahead of a project: the brief as it will be sent, one optional field a question already filled from what is known, how deep when it matters, and Start now. */
 function AheadSheet({ isOpen, onClose, project, offer, ask }: AheadSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -503,9 +494,8 @@ function AheadSheet({ isOpen, onClose, project, offer, ask }: AheadSheetProps) {
           project={project}
           offer={offer}
           ask={ask}
-          onClose={close}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

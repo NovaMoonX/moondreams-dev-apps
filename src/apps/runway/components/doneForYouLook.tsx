@@ -24,7 +24,7 @@ const KIND_LOOKS = {
   rule: { icon: <Wand2 />, label: DONE_FOR_YOU_WORDS.kindRule },
   merge: { icon: <Link2 />, label: DONE_FOR_YOU_WORDS.kindMerge },
   charge: { icon: <Link2 />, label: DONE_FOR_YOU_WORDS.kindCharge },
-  deposit: { icon: <ArrowLeftRight />, label: DONE_FOR_YOU_WORDS.kindDeposit },
+  deposit: { icon: <Link2 />, label: DONE_FOR_YOU_WORDS.kindDeposit },
   pair: { icon: <ArrowLeftRight />, label: DONE_FOR_YOU_WORDS.kindPair },
   autoMark: { icon: <CircleCheck />, label: DONE_FOR_YOU_WORDS.kindAutoMark },
   emailPaid: { icon: <CircleCheck />, label: DONE_FOR_YOU_WORDS.kindEmailPaid },

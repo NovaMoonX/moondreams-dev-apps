@@ -1473,6 +1473,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // A mobile app's version gate (the lowest version each platform may run). The app reads it before sign-in, so
+    // anyone may; only the release workflows write it, with the Admin SDK (docs/conventions/mobile-release.md).
+    match /appConfig/{appId} {
+      allow read: if true;
+    }
+
     // A member's private site settings (the apps they starred). Kept out of `users`, which every member can read.
     match /userPrefs/{uid} {
       allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());

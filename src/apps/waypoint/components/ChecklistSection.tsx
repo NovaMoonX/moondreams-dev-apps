@@ -9,6 +9,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import Drawer from '@/components/Drawer';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
 import { useUserInfo } from '@/hooks/useUserInfo';
@@ -302,6 +303,7 @@ export default function ChecklistSection({
   );
 
   const detailItem = items.find((item) => item.id === detailItemId) ?? null;
+  const { dialogId, onDialogClose } = useSheetHistory(detailItem !== null, () => setDetailItemId(null));
 
   return (
     <section className='space-y-4 pt-4'>
@@ -536,8 +538,9 @@ export default function ChecklistSection({
       )}
 
       <Drawer
+        id={dialogId}
         isOpen={detailItem !== null}
-        onClose={() => setDetailItemId(null)}
+        onClose={onDialogClose}
         title={detailItem?.title ?? 'Checklist item'}
         showCloseButton
         footer={

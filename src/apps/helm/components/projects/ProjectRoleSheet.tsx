@@ -6,6 +6,7 @@ import { ChevronRight, UserMinus } from 'lucide-react';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SegmentedControl from '@/components/SegmentedControl';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import type { ApplyRole } from '@apps/helm/components/projects/ProjectPeople';
 import { HELM_COPY, PROJECT_ROLE_NOTE_MAX } from '@apps/helm/constants';
@@ -44,9 +45,11 @@ function ProjectRoleSheet({
   const [role, setRole] = useState<ProjectRole>(current);
   const [note, setNote] = useState(project.roleNotes[who.id] ?? '');
   const [isSaving, setIsSaving] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
   const hasNote = role !== 'mentioned';
   const isDirty =
-    role !== current || note !== (project.roleNotes[who.id] ?? '');
+    !isLeaving &&
+    (role !== current || note !== (project.roleNotes[who.id] ?? ''));
   const requestClose = useDiscardGuard({
     isDirty,
     onClose,
@@ -95,8 +98,8 @@ function ProjectRoleSheet({
           className="bg-muted text-foreground relative h-auto min-h-7 max-w-full justify-between gap-2 rounded-full border-0 px-3 py-1 after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']"
           disabled={isSaving}
           onClick={() => {
-            onClose();
-            onOpenWho(who.id);
+            setIsLeaving(true);
+            afterBackLayersClose(() => onOpenWho(who.id));
           }}
         >
           <span className='min-w-0 text-left'>

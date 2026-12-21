@@ -10,9 +10,12 @@ import {
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { CalendarDays, Link2, StickyNote, Sun, Utensils } from 'lucide-react';
 
-import AddFieldChips, { RemovableField } from '@/components/forms/AddFieldChips';
+import AddFieldChips, {
+  RemovableField,
+} from '@/components/forms/AddFieldChips';
 import LinkAttachField from '@/components/forms/LinkAttachField';
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useAppSelector } from '@/store';
 import { selectIsIdeaOnItinerary } from '@apps/waypoint/store/selectors';
@@ -101,10 +104,15 @@ const parseCuisines = (value: string) =>
     .filter(Boolean)
     .filter(
       (cuisine, index, all) =>
-        all.findIndex((other) => other.toLowerCase() === cuisine.toLowerCase()) === index,
+        all.findIndex(
+          (other) => other.toLowerCase() === cuisine.toLowerCase(),
+        ) === index,
     );
 
-const getInitialData = (ideaType: IdeaType, idea: TripIdea | null): IdeaFormData => {
+const getInitialData = (
+  ideaType: IdeaType,
+  idea: TripIdea | null,
+): IdeaFormData => {
   if (!idea) {
     return { ideaType, title: '', extras: EMPTY_EXTRAS };
   }
@@ -112,18 +120,26 @@ const getInitialData = (ideaType: IdeaType, idea: TripIdea | null): IdeaFormData
   const details = idea.ideaDetails;
   const days = details?.suggestedDays ?? [];
   const blocks = details?.suggestedTimeBlocks ?? [];
-  const cuisines = details && 'cuisines' in details ? details.cuisines.join(', ') : '';
+  const cuisines =
+    details && 'cuisines' in details ? details.cuisines.join(', ') : '';
   const settings = details && 'settings' in details ? details.settings : [];
   return {
     ideaType: idea.ideaType,
     title: idea.title,
     extras: {
-      link: { enabled: idea.linkUrl !== null, value: idea.linkUrl ?? '', draft: idea.linkUrl ?? '' },
+      link: {
+        enabled: idea.linkUrl !== null,
+        value: idea.linkUrl ?? '',
+        draft: idea.linkUrl ?? '',
+      },
       details: {
         enabled: cuisines !== '' || settings.length > 0,
         value: { cuisines, settings },
       },
-      when: { enabled: days.length > 0 || blocks.length > 0, value: { days, blocks } },
+      when: {
+        enabled: days.length > 0 || blocks.length > 0,
+        value: { days, blocks },
+      },
       note: { enabled: idea.notes !== null, value: idea.notes ?? '' },
     },
   };
@@ -131,15 +147,23 @@ const getInitialData = (ideaType: IdeaType, idea: TripIdea | null): IdeaFormData
 
 const getIdeaDetails = ({ ideaType, extras }: IdeaFormData): IdeaDetails => {
   const when = extras.when.enabled
-    ? { suggestedDays: extras.when.value.days, suggestedTimeBlocks: extras.when.value.blocks }
+    ? {
+        suggestedDays: extras.when.value.days,
+        suggestedTimeBlocks: extras.when.value.blocks,
+      }
     : { suggestedDays: [], suggestedTimeBlocks: [] };
   if (ideaType === 'RESTAURANT') {
     return {
       ...when,
-      cuisines: extras.details.enabled ? parseCuisines(extras.details.value.cuisines) : [],
+      cuisines: extras.details.enabled
+        ? parseCuisines(extras.details.value.cuisines)
+        : [],
     };
   }
-  return { ...when, settings: extras.details.enabled ? extras.details.value.settings : [] };
+  return {
+    ...when,
+    settings: extras.details.enabled ? extras.details.value.settings : [],
+  };
 };
 
 interface IdeaExtrasFieldsProps {
@@ -149,39 +173,72 @@ interface IdeaExtrasFieldsProps {
   onChange: (extras: IdeaExtras) => void;
 }
 
-function IdeaExtrasFields({ extras, isRestaurant, trip, onChange }: IdeaExtrasFieldsProps) {
+function IdeaExtrasFields({
+  extras,
+  isRestaurant,
+  trip,
+  onChange,
+}: IdeaExtrasFieldsProps) {
   const hasEmoji = useWaypointOwnEmoji();
   const isPhone = useMediaQuery().isBelow('sm');
-  const detailsLabel = isRestaurant ? 'Cuisine' : isPhone ? 'Setting' : 'Indoor / outdoor';
+  const detailsLabel = isRestaurant
+    ? 'Cuisine'
+    : isPhone
+      ? 'Setting'
+      : 'Indoor / outdoor';
   const whenLabel = isPhone ? 'Window' : 'Best day or time';
   const chips = [
     { key: 'link', label: 'Link', icon: <Link2 className='h-4 w-4' /> },
     {
       key: 'details',
       label: detailsLabel,
-      icon: isRestaurant ? <Utensils className='h-4 w-4' /> : <Sun className='h-4 w-4' />,
+      icon: isRestaurant ? (
+        <Utensils className='h-4 w-4' />
+      ) : (
+        <Sun className='h-4 w-4' />
+      ),
     },
-    { key: 'when', label: whenLabel, icon: <CalendarDays className='h-4 w-4' /> },
+    {
+      key: 'when',
+      label: whenLabel,
+      icon: <CalendarDays className='h-4 w-4' />,
+    },
     { key: 'note', label: 'Note', icon: <StickyNote className='h-4 w-4' /> },
   ].filter((chip) => !extras[chip.key as keyof IdeaExtras].enabled);
 
   const reveal = (key: string) =>
-    onChange({ ...extras, [key]: { ...extras[key as keyof IdeaExtras], enabled: true } });
-  const remove = (key: keyof IdeaExtras) => onChange({ ...extras, [key]: EMPTY_EXTRAS[key] });
+    onChange({
+      ...extras,
+      [key]: { ...extras[key as keyof IdeaExtras], enabled: true },
+    });
+  const remove = (key: keyof IdeaExtras) =>
+    onChange({ ...extras, [key]: EMPTY_EXTRAS[key] });
 
   return (
     <div className='space-y-4'>
       {extras.link.enabled && (
-        <RemovableField label='Link' removeLabel='Remove link' onRemove={() => remove('link')}>
+        <RemovableField
+          label='Link'
+          removeLabel='Remove link'
+          onRemove={() => remove('link')}
+        >
           <LinkAttachField
             url={extras.link.value}
             preview={null}
             label=''
             startRevealed
             shouldFetchOnMount={false}
-            onChange={(url) => onChange({ ...extras, link: { enabled: true, value: url, draft: url } })}
+            onChange={(url) =>
+              onChange({
+                ...extras,
+                link: { enabled: true, value: url, draft: url },
+              })
+            }
             onDraftChange={(draft) =>
-              onChange({ ...extras, link: { ...extras.link, enabled: true, draft } })
+              onChange({
+                ...extras,
+                link: { ...extras.link, enabled: true, draft },
+              })
             }
           />
         </RemovableField>
@@ -202,7 +259,10 @@ function IdeaExtrasFields({ extras, isRestaurant, trip, onChange }: IdeaExtrasFi
                   ...extras,
                   details: {
                     ...extras.details,
-                    value: { ...extras.details.value, cuisines: changeEvent.target.value },
+                    value: {
+                      ...extras.details.value,
+                      cuisines: changeEvent.target.value,
+                    },
                   },
                 })
               }
@@ -210,16 +270,24 @@ function IdeaExtrasFields({ extras, isRestaurant, trip, onChange }: IdeaExtrasFi
           ) : (
             <MultiPillGroup
               label='Indoor or outdoor'
-              options={(Object.keys(ACTIVITY_SETTING_LABELS) as ActivitySetting[]).map((setting) => ({
+              options={(
+                Object.keys(ACTIVITY_SETTING_LABELS) as ActivitySetting[]
+              ).map((setting) => ({
                 value: setting,
                 label: ACTIVITY_SETTING_LABELS[setting],
-                ...getPillMark(toMark('misc', setting === 'INDOOR' ? 'INDOOR' : 'OUTDOOR'), hasEmoji),
+                ...getPillMark(
+                  toMark('misc', setting === 'INDOOR' ? 'INDOOR' : 'OUTDOOR'),
+                  hasEmoji,
+                ),
               }))}
               values={extras.details.value.settings}
               onChange={(settings) =>
                 onChange({
                   ...extras,
-                  details: { ...extras.details, value: { ...extras.details.value, settings } },
+                  details: {
+                    ...extras.details,
+                    value: { ...extras.details.value, settings },
+                  },
                 })
               }
             />
@@ -235,15 +303,20 @@ function IdeaExtrasFields({ extras, isRestaurant, trip, onChange }: IdeaExtrasFi
           <div className='space-y-3'>
             <MultiPillGroup
               label='Best days'
-              options={getDayOptions(trip.startDate, trip.endDate).map(({ value, label }) => ({
-                value,
-                label,
-              }))}
+              options={getDayOptions(trip.startDate, trip.endDate).map(
+                ({ value, label }) => ({
+                  value,
+                  label,
+                }),
+              )}
               values={extras.when.value.days.map(String)}
               onChange={(days) =>
                 onChange({
                   ...extras,
-                  when: { ...extras.when, value: { ...extras.when.value, days: days.map(Number) } },
+                  when: {
+                    ...extras.when,
+                    value: { ...extras.when.value, days: days.map(Number) },
+                  },
                 })
               }
             />
@@ -256,20 +329,33 @@ function IdeaExtrasFields({ extras, isRestaurant, trip, onChange }: IdeaExtrasFi
               }))}
               values={extras.when.value.blocks}
               onChange={(blocks) =>
-                onChange({ ...extras, when: { ...extras.when, value: { ...extras.when.value, blocks } } })
+                onChange({
+                  ...extras,
+                  when: {
+                    ...extras.when,
+                    value: { ...extras.when.value, blocks },
+                  },
+                })
               }
             />
           </div>
         </RemovableField>
       )}
       {extras.note.enabled && (
-        <RemovableField label='Note' removeLabel='Remove note' onRemove={() => remove('note')}>
+        <RemovableField
+          label='Note'
+          removeLabel='Remove note'
+          onRemove={() => remove('note')}
+        >
           <Textarea
             rows={2}
             variant='outline'
             value={extras.note.value}
             onChange={(changeEvent) =>
-              onChange({ ...extras, note: { enabled: true, value: changeEvent.target.value } })
+              onChange({
+                ...extras,
+                note: { enabled: true, value: changeEvent.target.value },
+              })
             }
           />
         </RemovableField>
@@ -292,14 +378,26 @@ function IdeaFormModal({
 }: IdeaFormModalProps) {
   const hasEmoji = useWaypointOwnEmoji();
   const { confirm } = useActionModal();
-  const isOnItinerary = useAppSelector((state) => idea !== null && selectIsIdeaOnItinerary(state, idea));
-  const initialData = useMemo(() => getInitialData(defaultType, idea), [defaultType, idea]);
+  const isOnItinerary = useAppSelector(
+    (state) => idea !== null && selectIsIdeaOnItinerary(state, idea),
+  );
+  const initialData = useMemo(
+    () => getInitialData(defaultType, idea),
+    [defaultType, idea],
+  );
+  const [openedData] = useState(initialData);
   const [formData, setFormData] = useState<IdeaFormData>(initialData);
   const [error, setError] = useState<string | null>(null);
+  const requestClose = useDiscardGuard({
+    isDirty: JSON.stringify(formData) !== JSON.stringify(openedData),
+    onClose,
+    isBusy: isSubmitting,
+  });
 
   const isRestaurant = formData.ideaType === 'RESTAURANT';
   const link = formData.extras.link;
-  const isLinkValid = !link.enabled || (link.draft.trim() === '' || isValidHttpUrl(link.draft));
+  const isLinkValid =
+    !link.enabled || link.draft.trim() === '' || isValidHttpUrl(link.draft);
   const isFormComplete = formData.title.trim() !== '' && isLinkValid;
 
   const fields = useMemo(
@@ -345,10 +443,9 @@ function IdeaFormModal({
 
     const confirmed = await confirm({
       title: 'Delete idea',
-      message:
-        isOnItinerary
-          ? `Delete "${idea.title}"? It's already on the itinerary, and that event stays exactly as it is.`
-          : `Delete "${idea.title}"? This action cannot be undone.`,
+      message: isOnItinerary
+        ? `Delete "${idea.title}"? It's already on the itinerary, and that event stays exactly as it is.`
+        : `Delete "${idea.title}"? This action cannot be undone.`,
       destructive: true,
     });
     if (!confirmed) {
@@ -374,12 +471,17 @@ function IdeaFormModal({
         ideaDetails: getIdeaDetails(data),
       });
     } catch (submitError) {
-      setError(getErrorMessage(submitError, idea ? 'Unable to save this idea.' : 'Unable to post this idea.'));
+      setError(
+        getErrorMessage(
+          submitError,
+          idea ? 'Unable to save this idea.' : 'Unable to post this idea.',
+        ),
+      );
     }
   };
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title='Idea'>
+    <FormSheet isOpen={isOpen} onClose={requestClose} title='Idea'>
       <Form
         id='waypoint-idea'
         form={fields}
@@ -393,21 +495,31 @@ function IdeaFormModal({
           <ModalFooterActions
             leftActions={
               idea &&
-              onDelete && <DeleteIconButton onClick={() => void handleDelete()} disabled={isSubmitting} />
+              onDelete && (
+                <DeleteIconButton
+                  onClick={() => void handleDelete()}
+                  disabled={isSubmitting}
+                />
+              )
             }
             cancelAction={
-                <Button type='button' variant='secondary' onClick={onClose} disabled={isSubmitting}>
-                  Cancel
-                </Button>
+              <Button
+                type='button'
+                variant='secondary'
+                onClick={requestClose}
+                disabled={isSubmitting}
+              >
+                Cancel
+              </Button>
             }
             rightActions={
               <Button
-                  type='submit'
-                  loading={isSubmitting}
-                  disabled={isSubmitting || !isFormComplete || !canPost}
-                >
-                  {idea ? 'Save' : 'Post'}
-                </Button>
+                type='submit'
+                loading={isSubmitting}
+                disabled={isSubmitting || !isFormComplete || !canPost}
+              >
+                {idea ? 'Save' : 'Post'}
+              </Button>
             }
           />
         }
