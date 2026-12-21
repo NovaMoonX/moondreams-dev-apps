@@ -1,0 +1,111 @@
+{
+  "name": "18-stop-and-restart",
+  "description": "Stopping turns tracking off, ends any demand window and uploads what is waiting; after a restart the first fix is a new anchor, even far away.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 10,
+        "until": 70
+      }
+    },
+    {
+      "event": {
+        "type": "stop",
+        "at": 20
+      },
+      "note": "tracking off",
+      "expect": {
+        "mode": "STOPPED",
+        "commands": [
+          {
+            "type": "profile",
+            "profile": "OFF",
+            "interval": 0
+          },
+          {
+            "type": "sync",
+            "urgency": "SOON"
+          },
+          {
+            "type": "demand",
+            "until": null
+          },
+          {
+            "type": "wake",
+            "at": null
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 30,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      },
+      "note": "sample while off",
+      "expect": {
+        "exactly": [
+          {
+            "type": "discard",
+            "reason": "NOT_TRACKING"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "start",
+        "at": 40
+      },
+      "note": "on again",
+      "expect": {
+        "mode": "STATIONARY",
+        "commands": [
+          {
+            "type": "profile",
+            "profile": "LOW_POWER"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 4000,
+        "north": 200000,
+        "east": 0,
+        "accuracy": 10
+      },
+      "note": "200 km away an hour later",
+      "expect": {
+        "mode": "STATIONARY",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "START",
+            "at": 4000
+          }
+        ]
+      }
+    }
+  ]
+}

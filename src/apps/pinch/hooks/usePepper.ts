@@ -61,6 +61,10 @@ type PepperOptions = {
   /** A turn that got no answer: `held` is the server's reason when a limit stopped it, null when it failed. */
   onProblem: (held: string | null) => void;
   onTrace?: (entry: PepperTrace) => void;
+  /** What Pepper remembers of this cook when it was picked up again; read once. */
+  initialHistory?: PepperLine[];
+  /** Called whenever the remembered conversation changes, so the caller can keep it. */
+  onHistory?: (history: PepperLine[]) => void;
 };
 
 const ENDPOINT = 'pepperTurn';
@@ -79,9 +83,11 @@ export function usePepper({
   onReply,
   onProblem,
   onTrace,
+  initialHistory,
+  onHistory,
 }: PepperOptions) {
   const [status, setStatus] = useState<PepperStatus>('idle');
-  const history = useRef<PepperLine[]>([]);
+  const history = useRef<PepperLine[]>(initialHistory ?? []);
   const turn = useRef<Turn | null>(null);
   const lastKey = useRef(0);
   const warmedAt = useRef(0);
@@ -94,6 +100,7 @@ export function usePepper({
     onReply,
     onProblem,
     onTrace,
+    onHistory,
   });
   useEffect(() => {
     latest.current = {
@@ -104,6 +111,7 @@ export function usePepper({
       onReply,
       onProblem,
       onTrace,
+      onHistory,
     };
   });
 
@@ -135,6 +143,7 @@ export function usePepper({
 
   const reset = useCallback(() => {
     history.current = [];
+    latest.current.onHistory?.([]);
   }, []);
 
   const warm = useCallback(async () => {
@@ -260,6 +269,7 @@ export function usePepper({
         // A turn a newer question cut off was never heard in full, so it stays out of what Pepper remembers saying.
         if (isCurrent()) {
           history.current = trimHistory(appendExchange(history.current, done));
+          latest.current.onHistory?.(history.current);
         }
         trace('reply', done.assistant);
         latest.current.onReply?.(done.assistant, {

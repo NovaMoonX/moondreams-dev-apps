@@ -31,6 +31,7 @@ import {
 } from '@apps/runway/store/actions/horizonGoalActions';
 import { newTransferMoveId } from '@apps/runway/store/actions/transferActions';
 import {
+  selectAccounts,
   selectOpenHorizonItems,
   type ResolvedHorizon,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -75,6 +76,7 @@ function HorizonPlanView({
   const { addToast } = useToast();
   const mask = useMaskedText();
   const showMoved = useEnvelopeIntoHorizonToast();
+  const openAccounts = useAppSelector(selectAccounts);
   const events = useAppSelector((state) =>
     selectOpenHorizonItems(state, today),
   );
@@ -127,6 +129,7 @@ function HorizonPlanView({
         goalId: source.goalId,
         goal: { name: source.name, targetCents: source.targetCents },
         today,
+        openAccounts,
       });
       if (written === null) {
         setError(HORIZON_PLAN_WORDS.failed);

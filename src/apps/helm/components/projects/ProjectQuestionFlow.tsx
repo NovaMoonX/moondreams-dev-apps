@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
+import { flushSync } from 'react-dom';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -9,6 +11,7 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import QuestionFlow from '@/components/QuestionFlow';
 import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { useAppSelector } from '@/store';
@@ -55,16 +58,16 @@ interface ProjectFlowFormProps extends Omit<
   ProjectQuestionFlowProps,
   'isOpen'
 > {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 function ProjectFlowForm({
-  onClose,
   onOpenProject,
-  requestClose,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: ProjectFlowFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const active = useAppSelector(selectOpenProjects);
@@ -72,7 +75,7 @@ function ProjectFlowForm({
   const [isSaving, setIsSaving] = useState(false);
   const set = (patch: Partial<Answers>) => {
     setAnswers((current) => ({ ...current, ...patch }));
-    onDirtyChange(true);
+    setIsDirty(true);
   };
   const [isNameTouched, setIsNameTouched] = useState(false);
   const isSkipped = (id: string) => answers.skipped.includes(id);
@@ -162,8 +165,8 @@ function ProjectFlowForm({
         title: HELM_COPY.projectFlowDuplicate(existing.name),
         type: 'info',
       });
-      onClose();
-      onOpenProject(existing.id);
+      flushSync(() => setIsDirty(false));
+      afterBackLayersClose(() => onOpenProject(existing.id));
       return;
     }
     setIsSaving(true);
@@ -195,8 +198,8 @@ function ProjectFlowForm({
             }),
         },
       });
-      onClose();
-      onOpenProject(made.id);
+      flushSync(() => setIsDirty(false));
+      afterBackLayersClose(() => onOpenProject(made.id));
     } catch (error) {
       console.error('Helm project was not started', error);
       addToast({ title: HELM_COPY.projectCreateFailed, type: 'error' });
@@ -260,12 +263,8 @@ function ProjectQuestionFlow({
   onClose,
   onOpenProject,
 }: ProjectQuestionFlowProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -275,10 +274,9 @@ function ProjectQuestionFlow({
     >
       {isOpen && (
         <ProjectFlowForm
-          onClose={close}
           onOpenProject={onOpenProject}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

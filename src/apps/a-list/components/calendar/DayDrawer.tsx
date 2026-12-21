@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import Drawer from '@/components/Drawer';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { fromLocalDateAndTimeInputValues } from '@/utils/dateInputUtils';
@@ -33,13 +34,18 @@ interface DayDrawerProps {
 /** One day's movies and the watchlist movies opening that day; picking one swaps the drawer in place, with a way back to the list. */
 function DayDrawer({ dayKey, onClose }: DayDrawerProps) {
   const { openOverlay } = useAListOverlay();
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const addCloseRef = useRef<(() => void) | null>(null);
+  const panelCloseRef = useRef<(() => void) | null>(null);
+  const { dialogId, onDialogClose } = useSheetHistory(true, () =>
+    (addCloseRef.current ?? panelCloseRef.current ?? onClose)(),
+  );
   const now = useNow();
   const viewings = useAppSelector(selectViewingsByDay)[dayKey] ?? [];
   const openings =
     useAppSelector((state) => selectOpeningsByDay(state, now))[dayKey] ?? [];
   const friendsByDay = useAppSelector(selectFriendShowingsByDay);
   const friendGroups = friendsByDay.get(dayKey) ?? [];
-  const [viewingId, setViewingId] = useState<string | null>(null);
   // Held, not looked up: saving the plan drops the movie from the day's openings while the form is still open.
   const [planRow, setPlanRow] = useState<WatchlistRowData | null>(null);
   const [isOpeningsShown, setIsOpeningsShown] = useState(false);
@@ -50,12 +56,14 @@ function DayDrawer({ dayKey, onClose }: DayDrawerProps) {
 
   if (viewingId !== null) {
     return (
-      <Drawer isOpen onClose={onClose} title='Movie'>
+      <Drawer id={dialogId} isOpen onClose={onDialogClose} title='Movie'>
         <ViewingPanel
           viewingId={viewingId}
           onClose={() => setViewingId(null)}
           onBack={() => setViewingId(null)}
           backLabel='Back to the day'
+          onCloseDrawer={onClose}
+          closeRef={panelCloseRef}
         />
       </Drawer>
     );
@@ -63,7 +71,7 @@ function DayDrawer({ dayKey, onClose }: DayDrawerProps) {
 
   if (planRow !== null) {
     return (
-      <Drawer isOpen onClose={onClose} title='Plan a movie'>
+      <Drawer id={dialogId} isOpen onClose={onDialogClose} title='Plan a movie'>
         <AddFlow
           overlay={{
             kind: 'add',
@@ -79,13 +87,19 @@ function DayDrawer({ dayKey, onClose }: DayDrawerProps) {
           }}
           onBack={() => setPlanRow(null)}
           onClose={onClose}
+          closeRef={addCloseRef}
         />
       </Drawer>
     );
   }
 
   return (
-    <Drawer isOpen onClose={onClose} title={formatDate(dayStart)}>
+    <Drawer
+      id={dialogId}
+      isOpen
+      onClose={onDialogClose}
+      title={formatDate(dayStart)}
+    >
       <div className='space-y-4'>
         {viewings.length === 0 &&
           openings.length === 0 &&
