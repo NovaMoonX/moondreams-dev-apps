@@ -17,6 +17,7 @@ import { useCSSVariable } from 'uniwind';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
 import { startAppCheck } from '@/lib/firebase/appCheck';
+import { markIntroSeen, useIntroSeen } from '@/onboarding/introSeen';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { useVersionGate } from '@/versionGate/versionGate';
 
@@ -50,18 +51,26 @@ export default function RootLayout() {
   );
 }
 
-// Signed out, only the sign-in screen is reachable; signed in, everything but it. An install older than the version
-// gate sees only the update screen.
+// Signed out, only the sign-in screens are reachable, with the welcome intro in front of them until this phone has
+// been through it once; signed in, everything but them. An install older than the version gate sees only the update
+// screen.
 function Routes() {
   const { user, checking } = useAuth();
+  const introSeen = useIntroSeen();
   const gate = useVersionGate();
   const background = String(useCSSVariable('--color-background') ?? '');
+  const ready = !checking && introSeen !== null;
 
   useEffect(() => {
-    if (!checking) SplashScreen.hideAsync();
-  }, [checking]);
+    if (ready) SplashScreen.hideAsync();
+  }, [ready]);
 
-  if (checking) return null;
+  // Someone with an account already knows what Waybi is: after signing out they land on sign-in.
+  useEffect(() => {
+    if (user !== null && introSeen === false) markIntroSeen();
+  }, [user, introSeen]);
+
+  if (!ready) return null;
   if (gate.updateRequired) return <UpdateRequired minimum={gate.minimum} storeUrl={gate.storeUrl} />;
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }}>
@@ -73,6 +82,11 @@ function Routes() {
         <Stack.Screen name='dev/keyboard' />
       </Stack.Protected>
       <Stack.Protected guard={user === null}>
+        {/* First of the group, so a phone that hasn't seen the intro opens on it. Once it's seen (Skip, the last
+            page or "I already have an account"), the welcome gives way to sign-in in the same render. */}
+        <Stack.Protected guard={!introSeen} redirectTo='sign-in'>
+          <Stack.Screen name='welcome' />
+        </Stack.Protected>
         <Stack.Screen name='sign-in' />
         <Stack.Screen name='sign-in-phone' />
       </Stack.Protected>
