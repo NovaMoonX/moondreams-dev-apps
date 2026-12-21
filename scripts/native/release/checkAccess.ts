@@ -36,9 +36,14 @@ type Credentials = {
     googleServiceAccountKeyForSubmissions: { clientEmail: string } | null;
     androidAppBuildCredentialsList: {
       isDefault: boolean;
-      androidKeystore: { id: string } | null;
+      androidKeystore: {
+        id: string;
+        sha1CertificateFingerprint: string | null;
+        sha256CertificateFingerprint: string | null;
+      } | null;
     }[];
   }[];
+  ownerAccount: { googleServiceAccountKeys: { clientEmail: string }[] };
 };
 
 const EXPO_QUERY = `query ReleaseCredentials($fullName: String!) {
@@ -46,20 +51,24 @@ const EXPO_QUERY = `query ReleaseCredentials($fullName: String!) {
     iosAppCredentials { appleAppIdentifier { bundleIdentifier } appStoreConnectApiKeyForSubmissions { keyIdentifier }
       iosAppBuildCredentialsList { iosDistributionType distributionCertificate { id } provisioningProfile { id } } }
     androidAppCredentials { applicationIdentifier googleServiceAccountKeyForSubmissions { clientEmail }
-      androidAppBuildCredentialsList { isDefault androidKeystore { id } } }
+      androidAppBuildCredentialsList { isDefault androidKeystore { id sha1CertificateFingerprint sha256CertificateFingerprint } } }
+    ownerAccount { googleServiceAccountKeys { clientEmail } }
   } }
 }`;
 
 async function checkExpo(): Promise<void> {
-  if (!process.env.EXPO_TOKEN)
+  const session = process.env.EXPO_SESSION;
+  if (!process.env.EXPO_TOKEN && !session)
     return fail(
-      'EXPO_TOKEN is not set, so the EAS credentials could not be checked.',
+      'Neither EXPO_TOKEN nor a signed-in eas session is available, so the EAS credentials could not be checked.',
     );
   const response = await fetch('https://api.expo.dev/graphql', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      authorization: `Bearer ${process.env.EXPO_TOKEN}`,
+      ...(process.env.EXPO_TOKEN
+        ? { authorization: `Bearer ${process.env.EXPO_TOKEN}` }
+        : { 'expo-session': session ?? '' }),
     },
     body: JSON.stringify({
       query: EXPO_QUERY,
@@ -80,7 +89,9 @@ async function checkExpo(): Promise<void> {
     return fail(
       `EXPO_TOKEN can't read ${app.expoFullName}: ${body.errors?.map((e) => e.message).join('; ') ?? response.status}`,
     );
-  ok(`EXPO_TOKEN can read ${app.expoFullName}`);
+  ok(
+    `${process.env.EXPO_TOKEN ? 'EXPO_TOKEN' : 'Your eas sign-in'} can read ${app.expoFullName}`,
+  );
 
   const ios = creds.iosAppCredentials.find(
     (c) => c.appleAppIdentifier?.bundleIdentifier === app.bundleId,
@@ -96,10 +107,11 @@ async function checkExpo(): Promise<void> {
   const android = creds.androidAppCredentials.find(
     (c) => c.applicationIdentifier === app.bundleId,
   );
-  const keystore =
-    android?.androidAppBuildCredentialsList.some(
+  const defaultKeystore =
+    android?.androidAppBuildCredentialsList.find(
       (b) => b.isDefault && b.androidKeystore,
-    ) ?? false;
+    )?.androidKeystore ?? null;
+  const keystore = defaultKeystore !== null;
   const playKey =
     android?.googleServiceAccountKeyForSubmissions?.clientEmail ?? '';
   const report = (held: boolean, yes: string, no: string) =>
@@ -126,7 +138,7 @@ async function checkExpo(): Promise<void> {
   );
   if (process.argv.includes('--keys')) {
     console.log(
-      `@token=ok\n@iosBuild=${iosBuild ? 'yes' : ''}\n@ascKey=${ascKey}\n@androidKeystore=${keystore ? 'yes' : ''}\n@playKey=${playKey}`,
+      `@token=ok\n@iosBuild=${iosBuild ? 'yes' : ''}\n@ascKey=${ascKey}\n@androidKeystore=${keystore ? 'yes' : ''}\n@androidSha1=${defaultKeystore?.sha1CertificateFingerprint ?? ''}\n@androidSha256=${defaultKeystore?.sha256CertificateFingerprint ?? ''}\n@playKey=${playKey}\n@accountPlayKeys=${creds.ownerAccount.googleServiceAccountKeys.map((k) => k.clientEmail).join(' ')}`,
     );
   }
 }
