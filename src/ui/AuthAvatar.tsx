@@ -1,4 +1,5 @@
-import { Button, Popover } from '@moondreamsdev/dreamer-ui/components';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import Popover from '@/components/Popover';
 import { ChevronDown, Google } from '@moondreamsdev/dreamer-ui/symbols';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { House } from 'lucide-react';
@@ -8,7 +9,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import Drawer from '@/components/Drawer';
 import { useAccountSwitch } from '@/hooks/useAccountSwitch';
 import type { RememberedAccount } from '@/lib/auth/rememberedAccounts';
-import { useSheetHistory } from '@/hooks/useBackHistory';
+import { afterBackLayersClose, useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import AccountPanel from '@/ui/AccountPanel';
 import UserAvatar from '@/ui/UserAvatar';
@@ -96,8 +97,10 @@ function AuthAvatar({ className }: AuthAvatarProps) {
   );
   const close = () => setIsOpen(false);
   const goTo = (path: string) => {
-    close();
-    navigate(path);
+    afterBackLayersClose(() => {
+      close();
+      navigate(path);
+    });
   };
 
   const panelProps = {

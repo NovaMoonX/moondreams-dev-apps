@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react';
 
-import { Button, Tabs, TabsList, TabsTrigger } from '@moondreamsdev/dreamer-ui/components';
+import {
+  Button,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from '@moondreamsdev/dreamer-ui/components';
 import { ChevronRight, Lightbulb } from 'lucide-react';
 
 import { useAppSelector } from '@/store';
@@ -8,7 +13,11 @@ import IdeaDetailsOverlay from '@apps/waypoint/components/IdeaDetailsOverlay';
 import IdeaVoteButton from '@apps/waypoint/components/IdeaVoteButton';
 import SectionEntryRow from '@apps/waypoint/components/SectionEntryRow';
 import { IDEA_TYPE_PLURAL_LABELS, IDEA_TYPES } from '@apps/waypoint/constants';
-import { isIdeaOnItinerary, selectLiveItineraryIds, selectSortedIdeas } from '@apps/waypoint/store/selectors';
+import {
+  isIdeaOnItinerary,
+  selectLiveItineraryIds,
+  selectSortedIdeas,
+} from '@apps/waypoint/store/selectors';
 import type { IdeaType, TripSpace } from '@apps/waypoint/types';
 import { getIdeaTimingSummary } from '@apps/waypoint/utils/ideaLabels';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
@@ -26,9 +35,18 @@ interface IdeasOverviewProps {
 
 const PREVIEW_COUNT = 3;
 
-function IdeasOverview({ trip, currentUserId, canAdd, isProminent, onOpen, onAdd }: IdeasOverviewProps) {
+function IdeasOverview({
+  trip,
+  currentUserId,
+  canAdd,
+  isProminent,
+  onOpen,
+  onAdd,
+}: IdeasOverviewProps) {
   const ideas = useAppSelector((state) => selectSortedIdeas(state, trip.id));
-  const liveIds = useAppSelector((state) => selectLiveItineraryIds(state, trip.id));
+  const liveIds = useAppSelector((state) =>
+    selectLiveItineraryIds(state, trip.id),
+  );
   const [ideaType, setIdeaType] = useState<IdeaType>('ACTIVITY');
   const undecided = useMemo(
     () => ideas.filter((idea) => !isIdeaOnItinerary(idea, liveIds)),
@@ -55,24 +73,32 @@ function IdeasOverview({ trip, currentUserId, canAdd, isProminent, onOpen, onAdd
     );
   }
 
-  const preview = undecided.filter((idea) => idea.ideaType === ideaType).slice(0, PREVIEW_COUNT);
-  const isAllScheduled = preview.length === 0 && ideas.some((idea) => idea.ideaType === ideaType);
+  const preview = undecided
+    .filter((idea) => idea.ideaType === ideaType)
+    .slice(0, PREVIEW_COUNT);
+  const isAllScheduled =
+    preview.length === 0 && ideas.some((idea) => idea.ideaType === ideaType);
   const pluralLabel = IDEA_TYPE_PLURAL_LABELS[ideaType].toLowerCase();
 
   return (
     <section className='border-accent-foreground/20 bg-accent/60 space-y-3 rounded-xl border p-4 [--color-primary-foreground:var(--color-background)] [--color-primary:var(--color-foreground)]'>
       <div className='flex items-start gap-3'>
-        <span className='flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground'>
+        <span className='bg-accent text-accent-foreground flex h-8 w-8 shrink-0 items-center justify-center rounded-full'>
           <Lightbulb className='h-4 w-4' />
         </span>
         <div className='min-w-0'>
           <h3 className='font-semibold'>Ideas for the trip</h3>
           <p className='text-muted-foreground text-sm'>
-            Drop a spot you&apos;re excited about and vote on the group&apos;s favorites.
+            Drop a spot you&apos;re excited about and vote on the group&apos;s
+            favorites.
           </p>
         </div>
       </div>
-      <Tabs value={ideaType} onValueChange={(value) => setIdeaType(value as IdeaType)} variant='pills'>
+      <Tabs
+        value={ideaType}
+        onValueChange={(value) => setIdeaType(value as IdeaType)}
+        variant='pills'
+      >
         <TabsList>
           {IDEA_TYPES.map((type) => (
             <TabsTrigger
@@ -91,12 +117,21 @@ function IdeasOverview({ trip, currentUserId, canAdd, isProminent, onOpen, onAdd
             <WaypointMark mark={toMark('idea', ideaType)} className='h-9 w-9' />
           </span>
           <p className='mt-1 font-semibold'>
-            {isAllScheduled ? `All your ${pluralLabel} are on the itinerary` : `No ${pluralLabel} yet`}
+            {isAllScheduled
+              ? `All your ${pluralLabel} are on the itinerary`
+              : `No ${pluralLabel} yet`}
           </p>
           <p className='text-muted-foreground text-sm'>
-            {isAllScheduled ? 'Got another one in mind? Add it for the group.' : 'Be the first to suggest one for the group.'}
+            {isAllScheduled
+              ? 'Got another one in mind? Add it for the group.'
+              : 'Be the first to suggest one for the group.'}
           </p>
-          <Button type='button' size='sm' className='mt-2' onClick={() => onAdd(ideaType)}>
+          <Button
+            type='button'
+            size='sm'
+            className='mt-2'
+            onClick={() => onAdd(ideaType)}
+          >
             + Add an idea
           </Button>
         </div>
@@ -119,15 +154,25 @@ function IdeasOverview({ trip, currentUserId, canAdd, isProminent, onOpen, onAdd
                       <WaypointMark mark={toMark('idea', idea.ideaType)} />
                       {anchor(
                         <span className='block min-w-0'>
-                          <span className='block truncate font-medium'>{idea.title}</span>
+                          <span className='block truncate font-medium'>
+                            {idea.title}
+                          </span>
                           {timing && (
-                            <span className='text-muted-foreground block truncate text-xs'>{timing}</span>
+                            <span className='text-muted-foreground block truncate text-xs'>
+                              {timing}
+                            </span>
                           )}
                         </span>,
                       )}
                     </span>
-                    <span onClick={(clickEvent) => clickEvent.stopPropagation()}>
-                      <IdeaVoteButton trip={trip} idea={idea} currentUserId={currentUserId} />
+                    <span
+                      onClick={(clickEvent) => clickEvent.stopPropagation()}
+                    >
+                      <IdeaVoteButton
+                        trip={trip}
+                        idea={idea}
+                        currentUserId={currentUserId}
+                      />
                     </span>
                   </div>
                 )}

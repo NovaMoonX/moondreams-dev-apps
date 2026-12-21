@@ -15,7 +15,11 @@ import {
   toggleSuggestionUpvote,
 } from '@apps/waypoint/store/actions/eventSuggestionActions';
 import { selectEventSuggestionsForEvent } from '@apps/waypoint/store/selectors';
-import type { EventSuggestion, TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import type {
+  EventSuggestion,
+  TimelineEvent,
+  TripSpace,
+} from '@apps/waypoint/types';
 import { isTripAdmin, isTripMember } from '@apps/waypoint/utils/roleGuards';
 import { formatSuggestedTime } from '@apps/waypoint/utils/tripTime';
 
@@ -49,12 +53,19 @@ function SuggestionRow({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isUpvoted = suggestion.upvotedBy.includes(currentUserId);
   const isOwnSuggestion = suggestion.createdBy === currentUserId;
-  const suggesterInfo = useUserInfo([suggestion.createdBy])?.map[suggestion.createdBy];
+  const suggesterInfo = useUserInfo([suggestion.createdBy])?.map[
+    suggestion.createdBy
+  ];
   const suggesterName = suggesterInfo?.displayName || 'Someone';
 
   const handleUpvote = async () => {
     await dispatch(
-      toggleSuggestionUpvote({ uid: currentUserId, trip, suggestionId: suggestion.id, isUpvoted }),
+      toggleSuggestionUpvote({
+        uid: currentUserId,
+        trip,
+        suggestionId: suggestion.id,
+        isUpvoted,
+      }),
     ).unwrap();
   };
 
@@ -69,7 +80,12 @@ function SuggestionRow({
     setIsSubmitting(true);
     try {
       await dispatch(
-        approveEventSuggestion({ uid: currentUserId, trip, sourceEvent: event, suggestion }),
+        approveEventSuggestion({
+          uid: currentUserId,
+          trip,
+          sourceEvent: event,
+          suggestion,
+        }),
       ).unwrap();
     } catch (approveError) {
       addToast({
@@ -94,7 +110,11 @@ function SuggestionRow({
     setIsSubmitting(true);
     try {
       await dispatch(
-        declineEventSuggestion({ uid: currentUserId, trip, suggestionId: suggestion.id }),
+        declineEventSuggestion({
+          uid: currentUserId,
+          trip,
+          suggestionId: suggestion.id,
+        }),
       ).unwrap();
     } catch (declineError) {
       addToast({
@@ -113,11 +133,15 @@ function SuggestionRow({
         <p className='text-sm font-medium'>{suggestion.suggestedTitle}</p>
         <p className='text-muted-foreground text-xs'>
           {formatSuggestedTime(trip, suggestion)}
-          {suggestion.suggestedLocationName ? ` · ${suggestion.suggestedLocationName}` : ''}
+          {suggestion.suggestedLocationName
+            ? ` · ${suggestion.suggestedLocationName}`
+            : ''}
           {' · '}Suggested by {suggesterName}
         </p>
         {suggestion.note && (
-          <p className='text-muted-foreground/70 mt-1 text-xs italic'>{suggestion.note}</p>
+          <p className='text-muted-foreground/70 mt-1 text-xs italic'>
+            {suggestion.note}
+          </p>
         )}
       </div>
       <div className='flex shrink-0 items-center gap-1.5'>
@@ -128,20 +152,41 @@ function SuggestionRow({
           aria-label={isUpvoted ? 'Remove upvote' : 'Upvote'}
           onClick={() => void handleUpvote()}
         >
-          <ThumbsUp className={join('h-3.5 w-3.5', isUpvoted && 'fill-current text-primary')} />{' '}
+          <ThumbsUp
+            className={join(
+              'h-3.5 w-3.5',
+              isUpvoted && 'text-primary fill-current',
+            )}
+          />{' '}
           {suggestion.upvotedBy.length}
         </Button>
         {isOwnSuggestion && (
-          <Button type='button' size='sm' variant='tertiary' onClick={() => onEdit(suggestion)}>
+          <Button
+            type='button'
+            size='sm'
+            variant='tertiary'
+            onClick={() => onEdit(suggestion)}
+          >
             Edit
           </Button>
         )}
         {isAdmin && (
           <>
-            <Button type='button' size='sm' variant='secondary' loading={isSubmitting} onClick={() => void handleDecline()}>
+            <Button
+              type='button'
+              size='sm'
+              variant='secondary'
+              loading={isSubmitting}
+              onClick={() => void handleDecline()}
+            >
               Decline
             </Button>
-            <Button type='button' size='sm' loading={isSubmitting} onClick={() => void handleApprove()}>
+            <Button
+              type='button'
+              size='sm'
+              loading={isSubmitting}
+              onClick={() => void handleApprove()}
+            >
               Approve
             </Button>
           </>
@@ -158,10 +203,17 @@ function EventSuggestionsList({
   showSuggestAction,
   onSuggest,
 }: EventSuggestionsListProps) {
-  const suggestions = useAppSelector(selectEventSuggestionsForEvent(event.id), shallowEqual);
+  const suggestions = useAppSelector(
+    selectEventSuggestionsForEvent(event.id),
+    shallowEqual,
+  );
   const isAdmin = isTripAdmin(trip, currentUserId);
 
-  if (!isTripMember(trip, currentUserId) || event.isArchived || (suggestions.length === 0 && !showSuggestAction)) {
+  if (
+    !isTripMember(trip, currentUserId) ||
+    event.isArchived ||
+    (suggestions.length === 0 && !showSuggestAction)
+  ) {
     return null;
   }
 

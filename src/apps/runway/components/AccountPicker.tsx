@@ -108,13 +108,13 @@ export function BankChoiceList({
 interface AccountPickerProps {
   label: string;
   accounts: readonly OpenAccount[];
-  /** The first row, choosing no account. */
-  none: { value: string; label: string };
+  /** The first row, choosing no account; null when an account must be chosen. */
+  none: { value: string; label: string } | null;
   value: string;
   onChange: (value: string) => void;
 }
 
-/** One row per account to choose from, after a first row that chooses none. */
+/** One row per account to choose from, after a first row that chooses none when one is given. */
 function AccountPicker({
   label,
   accounts,
@@ -126,7 +126,9 @@ function AccountPicker({
     <BankChoiceList
       label={label}
       choices={[
-        { id: none.value, name: none.label, line: null, bank: null },
+        ...(none === null
+          ? []
+          : [{ id: none.value, name: none.label, line: null, bank: null }]),
         ...accounts.map(toAccountChoice),
       ]}
       value={value}

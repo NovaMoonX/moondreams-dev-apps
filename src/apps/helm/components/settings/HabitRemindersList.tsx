@@ -7,6 +7,7 @@ import { ChevronRight } from 'lucide-react';
 import AppToggle from '@/components/AppToggle';
 import DetailSheet from '@/components/DetailSheet';
 import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useAppSelector } from '@/store';
 import { formatClockTime } from '@/utils/formatUtils';
 import PrivateTitle from '@apps/helm/components/privacy/PrivateTitle';
@@ -172,10 +173,9 @@ function HabitRemindersList({
                     type='button'
                     variant='tertiary'
                     className='flex h-auto w-full items-center justify-between gap-3 rounded-none border-0 px-4 py-3 text-left focus-visible:-outline-offset-2'
-                    onClick={() => {
-                      onClose();
-                      onOpenHabit(habit.id);
-                    }}
+                    onClick={() =>
+                      afterBackLayersClose(() => onOpenHabit(habit.id))
+                    }
                   >
                     <span className='min-w-0 flex-1'>
                       <PrivateTitle

@@ -5,6 +5,7 @@ import { Button, Input, Label } from '@moondreamsdev/dreamer-ui/components';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import MoneyInput from '@/components/MoneyInput';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { parseMoneyToCents } from '@/utils/moneyUtils';
@@ -68,6 +69,7 @@ function FillInSheet({ uid, gaps, onClose }: FillInSheetProps) {
   );
   const [rows] = useState(() => rankGaps(gaps, uses));
   const [lastStoreId, setLastStoreId] = useState<string | null>(null);
+  const [openedStoreId, setOpenedStoreId] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, RowState>>({});
   const [nutrition, setNutrition] = useState<
     Record<string, Record<string, string>>
@@ -76,19 +78,18 @@ function FillInSheet({ uid, gaps, onClose }: FillInSheetProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const getOpeningRow = (gap: Gap): RowState => ({
+    storeId:
+      lastStoreId !== null && storesById.has(lastStoreId) ? lastStoreId : null,
+    price: '',
+    sizeAmount: '',
+    sizeUnit: getPackageUnit(
+      uses.get(gap.ingredientId),
+      ingredientsById.get(gap.ingredientId),
+    ),
+  });
   const getRow = (gap: Gap): RowState =>
-    values[getGapKey(gap)] ?? {
-      storeId:
-        lastStoreId !== null && storesById.has(lastStoreId)
-          ? lastStoreId
-          : null,
-      price: '',
-      sizeAmount: '',
-      sizeUnit: getPackageUnit(
-        uses.get(gap.ingredientId),
-        ingredientsById.get(gap.ingredientId),
-      ),
-    };
+    values[getGapKey(gap)] ?? getOpeningRow(gap);
   const update = (id: string, gap: Gap, patch: Partial<RowState>) =>
     setValues((current) => ({
       ...current,
@@ -169,6 +170,16 @@ function FillInSheet({ uid, gaps, onClose }: FillInSheetProps) {
   const draft = isNutrition ? null : getDraft(gap, row);
   const canSave = isNutrition ? isNutritionValid : draft !== null;
   const isLast = index + 1 >= rows.length;
+  const isDirty = isNutrition
+    ? typedValues.some((entry) => entry.text !== '')
+    : !isBlank(row) ||
+      row.storeId !== openedStoreId ||
+      row.sizeUnit !== getOpeningRow(gap).sizeUnit;
+  const requestClose = useDiscardGuard({
+    isDirty,
+    isBusy: isSubmitting,
+    onClose,
+  });
 
   const advance = () => {
     setError(null);
@@ -176,6 +187,9 @@ function FillInSheet({ uid, gaps, onClose }: FillInSheetProps) {
       onClose();
       return;
     }
+    setOpenedStoreId(
+      lastStoreId !== null && storesById.has(lastStoreId) ? lastStoreId : null,
+    );
     setIndex(index + 1);
   };
 
@@ -224,7 +238,7 @@ function FillInSheet({ uid, gaps, onClose }: FillInSheetProps) {
   return (
     <FormSheet
       isOpen
-      onClose={onClose}
+      onClose={requestClose}
       title={isNutrition ? 'Nutrition values' : 'Prices and sizes'}
     >
       <div className='grid gap-4'>

@@ -4,6 +4,8 @@ import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 
 import Drawer from '@/components/Drawer';
 import MoneyInput from '@/components/MoneyInput';
+import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 
 import { formatDate } from '@/utils/formatUtils';
@@ -59,12 +61,22 @@ function PurchaseReturnPrompt({
   const { purchase } = viewing;
   const [isChangingPlan, setIsChangingPlan] = useState(false);
   const isPhone = useMediaQuery().isBelow('sm');
-  const [draft, setDraft] = useState<TicketDraft | null>(() =>
+  const [openedDraft] = useState<TicketDraft | null>(() =>
     purchase ? getPurchaseTicketDraft(purchase) : null,
   );
+  const [draft, setDraft] = useState<TicketDraft | null>(openedDraft);
   const suggestion = useTicketSuggestion(
     viewing.theatre?.theatreId ?? null,
     draft?.format ?? 'STANDARD',
+  );
+  const requestLater = useDiscardGuard({
+    isDirty: JSON.stringify(draft) !== JSON.stringify(openedDraft),
+    onClose: onLater,
+    isBusy: isSaving,
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(
+    Boolean(purchase) && draft !== null,
+    requestLater,
   );
 
   if (!purchase || !draft) {
@@ -221,7 +233,7 @@ function PurchaseReturnPrompt({
             variant='secondary'
             rounded='full'
             disabled={isSaving}
-            onClick={onLater}
+            onClick={requestLater}
           >
             Ask me later
           </Button>
@@ -244,11 +256,11 @@ function PurchaseReturnPrompt({
   );
 
   return isPhone ? (
-    <Drawer isOpen onClose={onLater} title='Welcome back'>
+    <Drawer id={dialogId} isOpen onClose={onDialogClose} title='Welcome back'>
       {content}
     </Drawer>
   ) : (
-    <Modal isOpen onClose={onLater} title='Welcome back'>
+    <Modal id={dialogId} isOpen onClose={onDialogClose} title='Welcome back'>
       {content}
     </Modal>
   );

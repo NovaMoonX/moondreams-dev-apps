@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
-import { APP_REGISTRY_ID_MAP } from '@lib/app';
+import { APP_REGISTRY_ID_MAP, isWebApp } from '@lib/app';
 import { TOAST_APP_LABELS } from '@components/toastTypeStyles';
 import { isUsingFirebaseEmulators } from '@/lib/firebase/config';
 import { hasDialogOnTop } from '@/utils/dialogUtils';
@@ -80,7 +80,7 @@ export function useReminderToasts() {
               return;
             }
             const target =
-              reminder.link ?? APP_REGISTRY_ID_MAP[reminder.appId]?.path;
+              reminder.link ?? (isWebApp(reminder.appId) ? APP_REGISTRY_ID_MAP[reminder.appId]?.path : undefined);
             if (target && target !== `${location.pathname}${location.search}`) {
               navigate(target);
             }

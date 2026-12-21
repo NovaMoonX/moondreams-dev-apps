@@ -22,6 +22,7 @@ import {
 import AppCheckbox from '@/components/AppCheckbox';
 import DetailSheet from '@/components/DetailSheet';
 import SectionHeader from '@/components/SectionHeader';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
 import { useNow } from '@/hooks/useNow';
 import { useUserInfo } from '@/hooks/useUserInfo';
@@ -29,7 +30,10 @@ import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getLocalDayIndex } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { ANNOUNCEMENT_SEVERITY_LABELS, TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
+import {
+  ANNOUNCEMENT_SEVERITY_LABELS,
+  TIME_BLOCK_LABELS,
+} from '@apps/waypoint/constants';
 import { formatCloseOutRange } from '@apps/waypoint/components/closeOutFormat';
 import AlbumSheet from '@apps/waypoint/components/AlbumSheet';
 import { PackingSuggestionsSheet } from '@apps/waypoint/components/PackingSuggestionsEntry';
@@ -196,7 +200,9 @@ function NeedsYou({
   );
   const headsUpBase = useHeadsUpBase(trip, currentUserId, now);
   const inHeadsUp = new Set(
-    buildHeadsUp({ ...headsUpBase, now, hours: [] }).flatMap((line) => line.todoId ?? []),
+    buildHeadsUp({ ...headsUpBase, now, hours: [] }).flatMap(
+      (line) => line.todoId ?? [],
+    ),
   );
   const closeDays = useAppSelector(selectExpenseCloseDays);
   // The trip so far counts the open days once it has something to show.
@@ -347,28 +353,30 @@ function NeedsYou({
         onOpen={fromSheet(() => setOpenAnnouncementId(announcement.id))}
       />
     )),
-    ...data.dueBeforeEvent.filter((row) => !inHeadsUp.has(row.item.id)).map((row) => (
-      <NeedsYouRow
-        key={`due-before-event-${row.item.id}`}
-        checkbox={
-          <AppCheckbox
-            checked={false}
-            disabled={!mayToggle(row)}
-            aria-label={`Mark ${row.item.title} done`}
-            onCheckedChange={(checked) => handleTick(row, checked)}
-          />
-        }
-        title={row.item.title}
-        meta={getToDoMeta({
-          item: row.item,
-          isPrivate: false,
-          eventTitle: row.eventDue.event.title,
-          eventLine: { label: row.eventDue.label, isUrgent: row.isUrgent },
-        })}
-        hasChevron={false}
-        onOpen={fromSheet(() => onOpenToDo(row.item.id))}
-      />
-    )),
+    ...data.dueBeforeEvent
+      .filter((row) => !inHeadsUp.has(row.item.id))
+      .map((row) => (
+        <NeedsYouRow
+          key={`due-before-event-${row.item.id}`}
+          checkbox={
+            <AppCheckbox
+              checked={false}
+              disabled={!mayToggle(row)}
+              aria-label={`Mark ${row.item.title} done`}
+              onCheckedChange={(checked) => handleTick(row, checked)}
+            />
+          }
+          title={row.item.title}
+          meta={getToDoMeta({
+            item: row.item,
+            isPrivate: false,
+            eventTitle: row.eventDue.event.title,
+            eventLine: { label: row.eventDue.label, isUrgent: row.isUrgent },
+          })}
+          hasChevron={false}
+          onOpen={fromSheet(() => onOpenToDo(row.item.id))}
+        />
+      )),
     ...(missingLeg === null || travelRow === null || welcome?.isTravelOpen
       ? []
       : [
@@ -507,7 +515,13 @@ function NeedsYou({
   const waitingPeople = waiting?.people ?? [];
   const toDecide = waiting?.toDecide ?? [];
   const toDecideNames = toDecide.map((event) =>
-    [event.title, weekdayOf(event.dayIndex ?? 0), event.partOfDay === null ? null : TIME_BLOCK_LABELS[event.partOfDay].toLowerCase()]
+    [
+      event.title,
+      weekdayOf(event.dayIndex ?? 0),
+      event.partOfDay === null
+        ? null
+        : TIME_BLOCK_LABELS[event.partOfDay].toLowerCase(),
+    ]
       .filter(Boolean)
       .join(' '),
   );
@@ -732,10 +746,12 @@ function NeedsYou({
             icon={ListChecks}
             title='See the checklist'
             meta='Every to-do, yours and the group’s'
-            onOpen={() => {
-              setIsSeeAllOpen(false);
-              onOpenTab('checklist');
-            }}
+            onOpen={() =>
+              afterBackLayersClose(() => {
+                setIsSeeAllOpen(false);
+                onOpenTab('checklist');
+              })
+            }
           />
         </ul>
       </DetailSheet>

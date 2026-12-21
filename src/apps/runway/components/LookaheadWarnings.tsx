@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useLayoutEffect } from 'react';
 import { ChevronRight, TriangleAlert } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import { clearReturn, readReturn } from '@/hooks/useBackHistory';
 import DetailSheet from '@/components/DetailSheet';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import SensitiveValue from '@/components/SensitiveValue';
@@ -118,6 +119,7 @@ const getRowKey = (row: WarningRow) => {
   return `single:${group.on}:${group.problem.kind}:${id}`;
 };
 
+const RETURN_KEY = 'runway-warnings-account';
 /** "Nothing is planned after" the last income day, as a door to the pay that ends (or a new one). */
 function IncomeEndRow({ text }: { text: string }) {
   const { open, hasEndingPay } = useOpenIncomeFix();
@@ -165,7 +167,10 @@ function LookaheadWarnings({
   const openNoticeEvent =
     emailEvents.find((event) => event.id === openNoticeId) ?? null;
   const notSharedFixes = useNotSharedFixes();
-  const [openAccount, setOpenAccount] = useState<OpenedAccount | null>(null);
+  const [openAccount, setOpenAccount] = useState<OpenedAccount | null>(() =>
+    readReturn<OpenedAccount>(RETURN_KEY),
+  );
+  useLayoutEffect(() => clearReturn(RETURN_KEY), []);
   // A bank that stopped sharing leads: every figure for that card or account is stale until it is shared again.
   const rows: WarningRow[] = [
     ...notSharedFixes.map(
@@ -430,6 +435,7 @@ function LookaheadWarnings({
         accounts={accounts}
         open={openAccount}
         onChange={setOpenAccount}
+        returnKey={RETURN_KEY}
       />
       {openNoticeEvent !== null && (
         <EmailEventSheet

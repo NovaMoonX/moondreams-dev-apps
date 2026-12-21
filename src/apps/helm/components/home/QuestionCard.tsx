@@ -446,6 +446,7 @@ function QuestionCard({
         ) : isNeitherOpen ? (
           <NeitherAnswer
             isBusy={isWorking}
+            isInSheet={isInSheet}
             text={neitherText}
             onTextChange={setNeitherText}
             onSave={(text) =>

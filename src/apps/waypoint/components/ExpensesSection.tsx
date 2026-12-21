@@ -1,16 +1,28 @@
-import { memo, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-
 import {
-  Button,
-  Clickable,
-  Input,
-} from '@moondreamsdev/dreamer-ui/components';
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+
+import { Button, Clickable } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { ChevronRight, HandCoins, ListFilter, Lock, Receipt, Users } from 'lucide-react';
+import {
+  ChevronRight,
+  HandCoins,
+  ListFilter,
+  Lock,
+  Receipt,
+  Users,
+} from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import AppToggle from '@/components/AppToggle';
 import HelpTip from '@/components/HelpTip';
 import LockedButton from '@/components/LockedButton';
@@ -26,8 +38,17 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { useAppDispatch, useAppSelector } from '@/store';
-import { canChangeExpense, isTripMember } from '@apps/waypoint/utils/roleGuards';
-import { getBucketLabel, getDayCount, getDayLabel, getIndexBucket, groupByIndexBucket } from '@/utils/dateRangeUtils';
+import {
+  canChangeExpense,
+  isTripMember,
+} from '@apps/waypoint/utils/roleGuards';
+import {
+  getBucketLabel,
+  getDayCount,
+  getDayLabel,
+  getIndexBucket,
+  groupByIndexBucket,
+} from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
   DAY_TOTAL_EMPTY_LINES,
@@ -51,10 +72,15 @@ import CloseOutCard from '@apps/waypoint/components/CloseOutCard';
 import SettleClosedSubview from '@apps/waypoint/components/SettleClosedSubview';
 import { usePayerMembers } from '@apps/waypoint/hooks/usePayerMembers';
 import { sortIntoBatches } from '@apps/waypoint/utils/closeOutBatches';
-import { describeReversal, getRepaidStatus } from '@apps/waypoint/utils/repaidStatus';
+import {
+  describeReversal,
+  getRepaidStatus,
+} from '@apps/waypoint/utils/repaidStatus';
 import ExpenseDetails from '@apps/waypoint/components/ExpenseDetails';
 import ExpenseFlow from '@apps/waypoint/components/ExpenseFlow';
-import ReceiptSplitScreen, { type ReceiptSplitPrefill } from '@apps/waypoint/components/ReceiptSplitScreen';
+import ReceiptSplitScreen, {
+  type ReceiptSplitPrefill,
+} from '@apps/waypoint/components/ReceiptSplitScreen';
 import ExpenseSplitModal, {
   type ExpenseSplitSubmitValues,
 } from '@apps/waypoint/components/ExpenseSplitModal';
@@ -126,7 +152,10 @@ import {
   scaleAmount,
   type MoneyRange,
 } from '@apps/waypoint/utils/splitCalculators';
-import { formatPersonalRange, readPersonalAmount } from '@apps/waypoint/utils/personalAmount';
+import {
+  formatPersonalRange,
+  readPersonalAmount,
+} from '@apps/waypoint/utils/personalAmount';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
 
@@ -137,15 +166,22 @@ interface ExpensesSectionProps {
 
 function isCustomSplit(expense: TripExpense, memberIds: string[]): boolean {
   return (
-    !['EVERYONE_CURRENT', 'EVERYONE_INCLUDING_FUTURE'].includes(expense.targetType) ||
-    getActiveSplitAmounts(expense, memberIds) !== null
+    !['EVERYONE_CURRENT', 'EVERYONE_INCLUDING_FUTURE'].includes(
+      expense.targetType,
+    ) || getActiveSplitAmounts(expense, memberIds) !== null
   );
 }
 
 function getSortAmount(expense: TripExpense, memberIds: string[]): number {
-  const multiplier = getPerPersonMultiplier(expense, getSplitMemberIds(expense, memberIds));
+  const multiplier = getPerPersonMultiplier(
+    expense,
+    getSplitMemberIds(expense, memberIds),
+  );
   const amount = scaleAmount(
-    getResolvedExpenseAmount(expense) ?? expense.amountMax ?? expense.amountMin ?? 0,
+    getResolvedExpenseAmount(expense) ??
+      expense.amountMax ??
+      expense.amountMin ??
+      0,
     multiplier,
   );
   return amount;
@@ -172,7 +208,9 @@ function getSplitTargetLabel(
     case 'EVERYONE_INCLUDING_FUTURE':
       return 'Everyone';
     case 'JUST_ME':
-      return expense.payerUid ? `Just ${memberLabel(expense.payerUid)}` : 'Just the payer';
+      return expense.payerUid
+        ? `Just ${memberLabel(expense.payerUid)}`
+        : 'Just the payer';
     case 'SPECIFIC_MEMBERS':
       return expense.targetMemberIds.map(memberLabel).join(', ');
   }
@@ -204,24 +242,29 @@ const MAX_TIMER_MS = 2_147_483_647;
 const NO_LEFT_IDS: string[] = [];
 
 const parseLeftIds = (stored: unknown): string[] | null =>
-  Array.isArray(stored) && stored.every((id) => typeof id === 'string') ? (stored as string[]) : null;
+  Array.isArray(stored) && stored.every((id) => typeof id === 'string')
+    ? (stored as string[])
+    : null;
 const EAGER_DAYS = 3;
 const ESTIMATED_ROW_HEIGHT = 72;
 
 const parseDayTotalKind = (stored: unknown): DayTotalKind | null =>
-  DAY_TOTAL_KIND_OPTIONS.find((option) => option.value === stored)?.value ?? null;
+  DAY_TOTAL_KIND_OPTIONS.find((option) => option.value === stored)?.value ??
+  null;
 
 const currencyFormatters = new Map<string, Intl.NumberFormat>();
 
 // A long range wraps before its en dash, never after it, so a second line reads as the upper end, not another figure.
 function formatTotal(min: number, max: number, currency: string) {
   const formatter =
-    currencyFormatters.get(currency) ?? new Intl.NumberFormat(undefined, { style: 'currency', currency });
+    currencyFormatters.get(currency) ??
+    new Intl.NumberFormat(undefined, { style: 'currency', currency });
   currencyFormatters.set(currency, formatter);
   const minimum = formatter.format(min);
-  return min === max ? minimum : `${minimum}\u200B\u2013\u2060${formatter.format(max)}`;
+  return min === max
+    ? minimum
+    : `${minimum}\u200B\u2013\u2060${formatter.format(max)}`;
 }
-
 
 interface SplitShare {
   uid: string;
@@ -240,10 +283,17 @@ interface SplitBreakdown {
   payerShare: SplitShare | null;
 }
 
-function getSplitBreakdown(expense: TripExpense, memberIds: string[]): SplitBreakdown | null {
+function getSplitBreakdown(
+  expense: TripExpense,
+  memberIds: string[],
+): SplitBreakdown | null {
   const splitMemberIds = getSplitMemberIds(expense, memberIds);
   const total = getExpenseTotalAmount(expense, memberIds);
-  if (expense.status !== 'PAID' || splitMemberIds.length <= 1 || total === null) {
+  if (
+    expense.status !== 'PAID' ||
+    splitMemberIds.length <= 1 ||
+    total === null
+  ) {
     return null;
   }
 
@@ -258,7 +308,11 @@ function getSplitBreakdown(expense: TripExpense, memberIds: string[]): SplitBrea
           .filter((uid) => uid !== expense.payerUid)
           .map((uid) => ({
             uid,
-            amountLabel: formatTotal(amounts[uid] ?? 0, amounts[uid] ?? 0, expense.currency),
+            amountLabel: formatTotal(
+              amounts[uid] ?? 0,
+              amounts[uid] ?? 0,
+              expense.currency,
+            ),
             isPaid: getRepaidStatus(expense, uid).isPaid,
             markedByUid: getRepaidStatus(expense, uid).markedByUid,
             paidAt: getRepaidStatus(expense, uid).paidAt,
@@ -269,10 +323,19 @@ function getSplitBreakdown(expense: TripExpense, memberIds: string[]): SplitBrea
       ? `${formatTotal(amounts[splitMemberIds[0]] ?? 0, amounts[splitMemberIds[0]] ?? 0, expense.currency)} per person`
       : null;
 
-  const payerAmount = expense.payerUid === null ? undefined : amounts[expense.payerUid];
+  const payerAmount =
+    expense.payerUid === null ? undefined : amounts[expense.payerUid];
   const payerShare =
-    customAmounts !== null && expense.payerUid !== null && payerAmount !== undefined
-      ? { uid: expense.payerUid, amountLabel: formatTotal(payerAmount, payerAmount, expense.currency), isPaid: true, markedByUid: null, paidAt: null }
+    customAmounts !== null &&
+    expense.payerUid !== null &&
+    payerAmount !== undefined
+      ? {
+          uid: expense.payerUid,
+          amountLabel: formatTotal(payerAmount, payerAmount, expense.currency),
+          isPaid: true,
+          markedByUid: null,
+          paidAt: null,
+        }
       : null;
 
   return { perPersonLabel, shares, payerShare };
@@ -314,6 +377,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   );
   const [totalsView, setTotalsView] = useState<ExpenseTotalsView>('per-person');
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
+  const { dialogId, onDialogClose } = useSheetHistory(isFilterDrawerOpen, () =>
+    setIsFilterDrawerOpen(false),
+  );
   const [dayFilter, setDayFilter] = useState<string[]>([]);
   const [payerFilter, setPayerFilter] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<ExpenseStatus[]>([]);
@@ -322,20 +388,33 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const [splitOnly, setSplitOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [receiptPrefill, setReceiptPrefill] = useState<ReceiptSplitPrefill | null>(null);
+  const [receiptPrefill, setReceiptPrefill] =
+    useState<ReceiptSplitPrefill | null>(null);
   const [isSplittingReceipt, setIsSplittingReceipt] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [markingPaidId, setMarkingPaidId] = useState<string | null>(null);
   const [paying, setPaying] = useState<{ id: string } | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
-  const payingExpense = paying ? (expenses.find((expense) => expense.id === paying.id) ?? null) : null;
-  const [editingExpense, setEditingExpense] = useState<TripExpense | null>(null);
-  const [splittingExpense, setSplittingExpense] = useState<TripExpense | null>(null);
+  const payingExpense = paying
+    ? (expenses.find((expense) => expense.id === paying.id) ?? null)
+    : null;
+  const [editingExpense, setEditingExpense] = useState<TripExpense | null>(
+    null,
+  );
+  const [splittingExpense, setSplittingExpense] = useState<TripExpense | null>(
+    null,
+  );
   const [earlyExpense, setEarlyExpense] = useState<TripExpense | null>(null);
-  const [personalDetailsId, setPersonalDetailsId] = useState<string | null>(null);
-  const [editingPersonalId, setEditingPersonalId] = useState<string | null>(null);
+  const [personalDetailsId, setPersonalDetailsId] = useState<string | null>(
+    null,
+  );
+  const [editingPersonalId, setEditingPersonalId] = useState<string | null>(
+    null,
+  );
   const [detailsReturnId, setDetailsReturnId] = useState<string | null>(null);
-  const [newExpenseAudience, setNewExpenseAudience] = useState<'EVERYONE' | 'ME'>('EVERYONE');
+  const [newExpenseAudience, setNewExpenseAudience] = useState<
+    'EVERYONE' | 'ME'
+  >('EVERYONE');
   const [isPersonalSubmitting, setIsPersonalSubmitting] = useState(false);
   const [showAllPersonal, setShowAllPersonal] = useState(false);
   const [isPersonalListOpen, setIsPersonalListOpen] = useState(false);
@@ -343,7 +422,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const [isDuesOpen, setIsDuesOpen] = useState(true);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const [detailExpenseId, setDetailExpenseId] = useState<string | null>(null);
-  const [paidBackExpenseId, setPaidBackExpenseId] = useState<string | null>(null);
+  const [paidBackExpenseId, setPaidBackExpenseId] = useState<string | null>(
+    null,
+  );
   const [paidBackReturnId, setPaidBackReturnId] = useState<string | null>(null);
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const [isSplitSubmitting, setIsSplitSubmitting] = useState(false);
@@ -360,7 +441,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const currency = 'USD';
   const memberIds = useMemo(() => Object.keys(trip.members), [trip.members]);
   const memberInfo = useUserInfo(memberIds);
-  const canAddExpenses = ['ADMIN', 'EDITOR'].includes(trip.members[currentUserId]?.role ?? '');
+  const canAddExpenses = ['ADMIN', 'EDITOR'].includes(
+    trip.members[currentUserId]?.role ?? '',
+  );
   const memberLabel = (uid: string) =>
     memberInfo?.map[uid]?.displayName || 'Trip member';
   const existingGroupLabels = useMemo(
@@ -374,7 +457,10 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       ).sort(),
     [expenses],
   );
-  const categoryKeys = useMemo(() => getExpenseCategoryKeys(expenses), [expenses]);
+  const categoryKeys = useMemo(
+    () => getExpenseCategoryKeys(expenses),
+    [expenses],
+  );
   const personalCategoryKeys = useMemo(
     () => getExpenseCategoryKeys([...expenses, ...personalExpenses]),
     [expenses, personalExpenses],
@@ -382,33 +468,55 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const sortedPersonalExpenses = useMemo(
     () =>
       [...personalExpenses].sort(
-        (a, b) => (a.dayIndex ?? Infinity) - (b.dayIndex ?? Infinity) || a.createdAt - b.createdAt,
+        (a, b) =>
+          (a.dayIndex ?? Infinity) - (b.dayIndex ?? Infinity) ||
+          a.createdAt - b.createdAt,
       ),
     [personalExpenses],
   );
   const showPersonalSearch = personalExpenses.length >= LIST_SEARCH_THRESHOLD;
-  const personalMatches = showPersonalSearch && personalQuery.trim() !== ''
-    ? sortedPersonalExpenses.filter((expense) =>
-        expense.title.toLowerCase().includes(personalQuery.trim().toLowerCase()),
-      )
-    : null;
+  const personalMatches =
+    showPersonalSearch && personalQuery.trim() !== ''
+      ? sortedPersonalExpenses.filter((expense) =>
+          expense.title
+            .toLowerCase()
+            .includes(personalQuery.trim().toLowerCase()),
+        )
+      : null;
   const isPersonalClosed = (expense: PersonalExpense) =>
-    !isExpenseCounted(getExpenseState(expense, { trip, linkedDayIndex: null }, now));
-  const personalDetailsExpense = personalExpenses.find((expense) => expense.id === personalDetailsId) ?? null;
-  const editingPersonal = personalExpenses.find((expense) => expense.id === editingPersonalId) ?? null;
+    !isExpenseCounted(
+      getExpenseState(expense, { trip, linkedDayIndex: null }, now),
+    );
+  const personalDetailsExpense =
+    personalExpenses.find((expense) => expense.id === personalDetailsId) ??
+    null;
+  const editingPersonal =
+    personalExpenses.find((expense) => expense.id === editingPersonalId) ??
+    null;
   const personalPool = personalMatches ?? sortedPersonalExpenses;
-  const personalOpenPool = personalPool.filter((expense) => !isPersonalClosed(expense));
+  const personalOpenPool = personalPool.filter(
+    (expense) => !isPersonalClosed(expense),
+  );
   const personalClosedPool = personalPool.filter(isPersonalClosed);
   const visiblePersonalExpenses =
-    personalMatches !== null || showAllPersonal ? personalOpenPool : personalOpenPool.slice(0, PERSONAL_PREVIEW_COUNT);
-  const getLinkedClose = (expense: TripExpense) => closeDays.get(expense.id) ?? null;
-  const getCloseInstantOf = (dayIndex: number | null, linkedDayIndex: number | null) => {
+    personalMatches !== null || showAllPersonal
+      ? personalOpenPool
+      : personalOpenPool.slice(0, PERSONAL_PREVIEW_COUNT);
+  const getLinkedClose = (expense: TripExpense) =>
+    closeDays.get(expense.id) ?? null;
+  const getCloseInstantOf = (
+    dayIndex: number | null,
+    linkedDayIndex: number | null,
+  ) => {
     const closeDay = getExpenseCloseDay({ dayIndex }, linkedDayIndex, trip);
     return closeDay === null ? null : getCloseInstant(closeDay, trip);
   };
   const nextCloseInstant = getNextCloseInstant(
     [
-      ...expenses.map((expense) => ({ expense, linkedDayIndex: getLinkedClose(expense) })),
+      ...expenses.map((expense) => ({
+        expense,
+        linkedDayIndex: getLinkedClose(expense),
+      })),
       ...personalExpenses.map((expense) => ({ expense, linkedDayIndex: null })),
     ],
     trip,
@@ -430,7 +538,13 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         expenses
           .filter(
             (expense) =>
-              !isExpenseCounted(getExpenseState(expense, { trip, linkedDayIndex: closeDays.get(expense.id) ?? null }, now)),
+              !isExpenseCounted(
+                getExpenseState(
+                  expense,
+                  { trip, linkedDayIndex: closeDays.get(expense.id) ?? null },
+                  now,
+                ),
+              ),
           )
           .map((expense) => expense.id),
       ),
@@ -440,11 +554,15 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     () => expenses.filter((expense) => !closedExpenseIds.has(expense.id)),
     [expenses, closedExpenseIds],
   );
-  const countedPersonal = personalExpenses.filter((expense) => !isPersonalClosed(expense));
+  const countedPersonal = personalExpenses.filter(
+    (expense) => !isPersonalClosed(expense),
+  );
   const personalTotals = computePersonalTotals(countedPersonal);
   const toggleFold = (key: string) =>
     setOpenFolds((current) =>
-      current.has(key) ? new Set([...current].filter((item) => item !== key)) : new Set([...current, key]),
+      current.has(key)
+        ? new Set([...current].filter((item) => item !== key))
+        : new Set([...current, key]),
     );
   const filteredExpenses = expenses.filter((expense) => {
     const matchesDay =
@@ -455,9 +573,11 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     const matchesPayer =
       payerFilter.length === 0 ||
       (expense.payerUid !== null && payerFilter.includes(expense.payerUid));
-    const matchesStatus = statusFilter.length === 0 || statusFilter.includes(expense.status);
+    const matchesStatus =
+      statusFilter.length === 0 || statusFilter.includes(expense.status);
     const matchesCategory =
-      categoryFilter.length === 0 || categoryFilter.includes(getExpenseCategoryKey(expense));
+      categoryFilter.length === 0 ||
+      categoryFilter.includes(getExpenseCategoryKey(expense));
     const matchesRanged = !rangedOnly || expense.amount === null;
     const matchesSplit = !splitOnly || isCustomSplit(expense, memberIds);
     const matchesSearch =
@@ -488,7 +608,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     setRangedOnly(false);
     setSplitOnly(false);
   };
-  const toTotalsView = (total: TripExpenseTotals['total']): TripExpenseTotals['total'] => {
+  const toTotalsView = (
+    total: TripExpenseTotals['total'],
+  ): TripExpenseTotals['total'] => {
     if (totalsView === 'group') {
       return total;
     }
@@ -500,40 +622,82 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     };
     return perPerson;
   };
-  const totals = useMemo(() => computeExpenseTotals(countedExpenses, memberIds), [countedExpenses, memberIds]);
+  const totals = useMemo(
+    () => computeExpenseTotals(countedExpenses, memberIds),
+    [countedExpenses, memberIds],
+  );
   const myTotals = useMemo(
     () => ({
       ...computeMemberTotals(countedExpenses, memberIds, currentUserId),
-      sentEarly: computeMemberTotals(expenses, memberIds, currentUserId).sentEarly,
+      sentEarly: computeMemberTotals(expenses, memberIds, currentUserId)
+        .sentEarly,
     }),
     [countedExpenses, expenses, memberIds, currentUserId],
   );
-  const countedFiltered = filteredExpenses.filter((expense) => !closedExpenseIds.has(expense.id));
+  const countedFiltered = filteredExpenses.filter(
+    (expense) => !closedExpenseIds.has(expense.id),
+  );
   const filteredTotal =
     totalsView === 'me'
       ? computeMemberTotals(countedFiltered, memberIds, currentUserId).myTotal
       : toTotalsView(computeExpenseTotals(countedFiltered, memberIds).total);
-  const totalCards: { label: string; total: TripExpenseTotals['total']; personal: MoneyRange }[] =
+  const totalCards: {
+    label: string;
+    total: TripExpenseTotals['total'];
+    personal: MoneyRange;
+  }[] =
     totalsView === 'me'
       ? [
-          { label: 'Paid by me', total: myTotals.paidByMe, personal: personalTotals.paid },
-          { label: 'Expected for me', total: myTotals.expectedForMe, personal: personalTotals.expected },
-          { label: 'My total', total: myTotals.myTotal, personal: personalTotals.total },
+          {
+            label: 'Paid by me',
+            total: myTotals.paidByMe,
+            personal: personalTotals.paid,
+          },
+          {
+            label: 'Expected for me',
+            total: myTotals.expectedForMe,
+            personal: personalTotals.expected,
+          },
+          {
+            label: 'My total',
+            total: myTotals.myTotal,
+            personal: personalTotals.total,
+          },
         ]
       : [
-          { label: 'Paid', total: toTotalsView(totals.paid), personal: personalTotals.paid },
-          { label: 'Expected', total: toTotalsView(totals.expected), personal: personalTotals.expected },
-          { label: 'Total', total: toTotalsView(totals.total), personal: personalTotals.total },
+          {
+            label: 'Paid',
+            total: toTotalsView(totals.paid),
+            personal: personalTotals.paid,
+          },
+          {
+            label: 'Expected',
+            total: toTotalsView(totals.expected),
+            personal: personalTotals.expected,
+          },
+          {
+            label: 'Total',
+            total: toTotalsView(totals.total),
+            personal: personalTotals.total,
+          },
         ];
-  const pairSettlements = useMemo(() => computePairSettlements(expenses, memberIds), [expenses, memberIds]);
+  const pairSettlements = useMemo(
+    () => computePairSettlements(expenses, memberIds),
+    [expenses, memberIds],
+  );
   const myOpenPairs = pairSettlements.filter(
-    (settlement) => [settlement.personA, settlement.personB].includes(currentUserId) && !isPairSettled(settlement),
+    (settlement) =>
+      [settlement.personA, settlement.personB].includes(currentUserId) &&
+      !isPairSettled(settlement),
   ).length;
 
   const isEndFolded = (expense: TripExpense) =>
-    closedExpenseIds.has(expense.id) && (sortBy !== 'day' || expense.dayIndex === null);
+    closedExpenseIds.has(expense.id) &&
+    (sortBy !== 'day' || expense.dayIndex === null);
   const endClosedExpenses = filteredExpenses.filter(isEndFolded);
-  const listedExpenses = filteredExpenses.filter((expense) => !isEndFolded(expense));
+  const listedExpenses = filteredExpenses.filter(
+    (expense) => !isEndFolded(expense),
+  );
   const sortedExpenses =
     sortBy === 'day'
       ? listedExpenses
@@ -544,25 +708,46 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         );
 
   const dayGroups =
-    sortBy === 'day' ? groupByIndexBucket(sortedExpenses, (expense) => expense.dayIndex, dayCount) : null;
+    sortBy === 'day'
+      ? groupByIndexBucket(
+          sortedExpenses,
+          (expense) => expense.dayIndex,
+          dayCount,
+        )
+      : null;
 
   const formatDayTotal = (allItems: TripExpense[]) => {
-    const items = allItems.filter((expense) => !closedExpenseIds.has(expense.id));
-    const mine = { paid: 'paidByMe', expected: 'expectedForMe', total: 'myTotal' } as const;
+    const items = allItems.filter(
+      (expense) => !closedExpenseIds.has(expense.id),
+    );
+    const mine = {
+      paid: 'paidByMe',
+      expected: 'expectedForMe',
+      total: 'myTotal',
+    } as const;
     const dayTotal =
       totalsView === 'me'
-        ? computeMemberTotals(items, memberIds, currentUserId)[mine[dayTotalKind]]
+        ? computeMemberTotals(items, memberIds, currentUserId)[
+            mine[dayTotalKind]
+          ]
         : toTotalsView(computeExpenseTotals(items, memberIds)[dayTotalKind]);
-    const basis = { me: ' yours', 'per-person': ' per person', group: '' }[totalsView];
+    const basis = { me: ' yours', 'per-person': ' per person', group: '' }[
+      totalsView
+    ];
     return `${formatTotal(dayTotal.min, dayTotal.max, currency)}${basis}`;
   };
 
   const isInDayTotal = (expense: TripExpense) => {
     if (closedExpenseIds.has(expense.id)) return false;
     if (dayTotalKind === 'total') return true;
-    if (totalsView !== 'me') return (expense.status === 'PAID') === (dayTotalKind === 'paid');
-    if (dayTotalKind === 'paid') return expense.status === 'PAID' && expense.payerUid === currentUserId;
-    return expense.status === 'EXPECTED' && getMemberShareRange(expense, memberIds, currentUserId) !== null;
+    if (totalsView !== 'me')
+      return (expense.status === 'PAID') === (dayTotalKind === 'paid');
+    if (dayTotalKind === 'paid')
+      return expense.status === 'PAID' && expense.payerUid === currentUserId;
+    return (
+      expense.status === 'EXPECTED' &&
+      getMemberShareRange(expense, memberIds, currentUserId) !== null
+    );
   };
 
   const getDayRows = (items: TripExpense[]) => items.filter(isInDayTotal);
@@ -594,7 +779,10 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
             tripId: trip.id,
             memberIds: Object.keys(trip.members),
             ...values,
-            split: values.split ?? { targetType: 'EVERYONE_CURRENT', targetMemberIds: [] },
+            split: values.split ?? {
+              targetType: 'EVERYONE_CURRENT',
+              targetMemberIds: [],
+            },
           }),
         ).unwrap();
       }
@@ -628,10 +816,23 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     }
   };
 
-  const handleMarkPersonalPaid = async (expense: PersonalExpense, amount?: number) => {
-    await dispatch(markPersonalExpensePaid({ uid: currentUserId, expenseId: expense.id, amount })).unwrap();
+  const handleMarkPersonalPaid = async (
+    expense: PersonalExpense,
+    amount?: number,
+  ) => {
+    await dispatch(
+      markPersonalExpensePaid({
+        uid: currentUserId,
+        expenseId: expense.id,
+        amount,
+      }),
+    ).unwrap();
     setPersonalDetailsId(null);
-    addToast({ title: 'Marked as paid', description: expense.title, type: 'success' });
+    addToast({
+      title: 'Marked as paid',
+      description: expense.title,
+      type: 'success',
+    });
   };
 
   const handleMarkPersonalUnpaid = async (expense: PersonalExpense) => {
@@ -650,15 +851,29 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       }),
     ).unwrap();
     setPersonalDetailsId(null);
-    addToast({ title: 'Marked as unpaid', description: expense.title, type: 'success' });
+    addToast({
+      title: 'Marked as unpaid',
+      description: expense.title,
+      type: 'success',
+    });
   };
 
   const handlePersonalCreate = async (values: PersonalExpenseSubmitValues) => {
     setIsSubmitting(true);
     try {
-      await dispatch(createPersonalExpense({ uid: currentUserId, tripId: trip.id, ...values })).unwrap();
+      await dispatch(
+        createPersonalExpense({
+          uid: currentUserId,
+          tripId: trip.id,
+          ...values,
+        }),
+      ).unwrap();
       setIsModalOpen(false);
-      addToast({ title: 'Added to just for me', description: values.title, type: 'success' });
+      addToast({
+        title: 'Added to just for me',
+        description: values.title,
+        type: 'success',
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -667,11 +882,17 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const handlePersonalDelete = async (expense: PersonalExpense) => {
     setIsPersonalSubmitting(true);
     try {
-      await dispatch(deletePersonalExpense({ uid: currentUserId, expenseId: expense.id })).unwrap();
+      await dispatch(
+        deletePersonalExpense({ uid: currentUserId, expenseId: expense.id }),
+      ).unwrap();
       setEditingPersonalId(null);
       setDetailsReturnId(null);
       setPersonalDetailsId(null);
-      addToast({ title: 'Expense deleted', description: expense.title, type: 'success' });
+      addToast({
+        title: 'Expense deleted',
+        description: expense.title,
+        type: 'success',
+      });
     } finally {
       setIsPersonalSubmitting(false);
     }
@@ -691,14 +912,19 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     }
   };
 
-  const handleMarkPaid = async (expense: TripExpense, values: MarkExpensePaidValues) => {
+  const handleMarkPaid = async (
+    expense: TripExpense,
+    values: MarkExpensePaidValues,
+  ) => {
     setMarkingPaidId(expense.id);
     setPayError(null);
     try {
       await dispatch(markExpensePaid({ expense, ...values })).unwrap();
       setPaying(null);
     } catch (markError) {
-      setPayError(getErrorMessage(markError, 'Unable to mark this expense as paid.'));
+      setPayError(
+        getErrorMessage(markError, 'Unable to mark this expense as paid.'),
+      );
     } finally {
       setMarkingPaidId(null);
     }
@@ -718,11 +944,16 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         markExpenseUnpaid({
           expense,
           actorUid: currentUserId,
-          closeInstant: getCloseInstantOf(expense.dayIndex, getLinkedClose(expense)),
+          closeInstant: getCloseInstantOf(
+            expense.dayIndex,
+            getLinkedClose(expense),
+          ),
         }),
       ).unwrap();
     } catch (markError) {
-      setError(getErrorMessage(markError, 'Unable to mark this expense as unpaid.'));
+      setError(
+        getErrorMessage(markError, 'Unable to mark this expense as unpaid.'),
+      );
     }
   };
 
@@ -748,9 +979,17 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const handlePutBack = async (expense: TripExpense) => {
     setError(null);
     try {
-      const { previous, written } = await dispatch(putExpenseBack({ expense })).unwrap();
+      const { previous, written } = await dispatch(
+        putExpenseBack({ expense }),
+      ).unwrap();
       showPutBackToast(expense.title, () =>
-        dispatch(putExpenseBack({ expense, reopenedAt: previous, expectedReopenedAt: written })).unwrap(),
+        dispatch(
+          putExpenseBack({
+            expense,
+            reopenedAt: previous,
+            expectedReopenedAt: written,
+          }),
+        ).unwrap(),
       );
     } catch (putBackError) {
       setError(getErrorMessage(putBackError, 'Unable to put this back.'));
@@ -783,29 +1022,56 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     }
   };
 
-  const renderPersonalList = (items: PersonalExpense[], onOpen: (expense: PersonalExpense) => void) => (
+  const renderPersonalList = (
+    items: PersonalExpense[],
+    onOpen: (expense: PersonalExpense) => void,
+  ) => (
     <ul className='divide-border divide-y'>
       {items.map((expense) => (
         <li key={expense.id}>
-          <Clickable className='w-full' onButtonClick={() => onOpen(expense)} buttonProps={{ 'aria-label': `Open ${expense.title}` }}>
+          <Clickable
+            className='w-full'
+            onButtonClick={() => onOpen(expense)}
+            buttonProps={{ 'aria-label': `Open ${expense.title}` }}
+          >
             <div className='flex w-full items-center gap-3 py-3 text-left'>
-              <span className='bg-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base' aria-hidden='true'>
-                <WaypointMark mark={getExpenseCategoryKeyMark(getExpenseCategoryKey(expense))} />
+              <span
+                className='bg-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base'
+                aria-hidden='true'
+              >
+                <WaypointMark
+                  mark={getExpenseCategoryKeyMark(
+                    getExpenseCategoryKey(expense),
+                  )}
+                />
               </span>
               <span className='min-w-0 flex-1'>
-                <span className={join('block truncate font-medium', isPersonalClosed(expense) && 'text-muted-foreground')}>
+                <span
+                  className={join(
+                    'block truncate font-medium',
+                    isPersonalClosed(expense) && 'text-muted-foreground',
+                  )}
+                >
                   {expense.title}
                 </span>
                 <span className='text-muted-foreground line-clamp-2 block text-sm'>
                   {getExpenseCategoryKeyLabel(getExpenseCategoryKey(expense))} ·{' '}
-                  {expense.status === 'PAID' ? 'Paid' : isPersonalClosed(expense) ? 'Closed' : 'Still to pay'}
-                  {expense.dayIndex !== null && ` · ${getDayLabel(trip.startDate, expense.dayIndex, dayCount)}`}
+                  {expense.status === 'PAID'
+                    ? 'Paid'
+                    : isPersonalClosed(expense)
+                      ? 'Closed'
+                      : 'Still to pay'}
+                  {expense.dayIndex !== null &&
+                    ` · ${getDayLabel(trip.startDate, expense.dayIndex, dayCount)}`}
                 </span>
               </span>
               <span className='shrink-0 font-semibold whitespace-nowrap'>
                 {formatPersonalRange(readPersonalAmount(expense), currency)}
               </span>
-              <ChevronRight className='text-muted-foreground h-4 w-4 shrink-0' aria-hidden='true' />
+              <ChevronRight
+                className='text-muted-foreground h-4 w-4 shrink-0'
+                aria-hidden='true'
+              />
             </div>
           </Clickable>
         </li>
@@ -837,7 +1103,10 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     }
   };
 
-  const handleRemoveEarlyFromDues = async (expenseId: string, fromUid: string) => {
+  const handleRemoveEarlyFromDues = async (
+    expenseId: string,
+    fromUid: string,
+  ) => {
     const confirmed = await confirm({
       title: 'Remove early payment',
       message: `Remove the early payment ${memberLabel(fromUid)} recorded? It stops counting in the Dues summary.`,
@@ -845,31 +1114,53 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     });
     if (confirmed) {
       await runAction(
-        dispatch(removeEarlyPayment({ uid: fromUid, tripId: trip.id, expenseId })).unwrap(),
+        dispatch(
+          removeEarlyPayment({ uid: fromUid, tripId: trip.id, expenseId }),
+        ).unwrap(),
         'Unable to remove this early payment.',
       );
     }
   };
 
-  const handleSaveEarlyPayment = async (expense: TripExpense, values: { toUid: string; amount: number }) => {
+  const handleSaveEarlyPayment = async (
+    expense: TripExpense,
+    values: { toUid: string; amount: number },
+  ) => {
     await dispatch(
-      setEarlyPayment({ uid: currentUserId, tripId: trip.id, expenseId: expense.id, ...values }),
+      setEarlyPayment({
+        uid: currentUserId,
+        tripId: trip.id,
+        expenseId: expense.id,
+        ...values,
+      }),
     ).unwrap();
     setEarlyExpense(null);
   };
 
   const handleRemoveEarlyPayment = async (expense: TripExpense) => {
-    await dispatch(removeEarlyPayment({ uid: currentUserId, tripId: trip.id, expenseId: expense.id })).unwrap();
+    await dispatch(
+      removeEarlyPayment({
+        uid: currentUserId,
+        tripId: trip.id,
+        expenseId: expense.id,
+      }),
+    ).unwrap();
     setEarlyExpense(null);
   };
 
   const getClosedEarlyLine = (expense: TripExpense) => {
-    const [first] = Object.entries(getEarlyPayments(expense)).filter(([, payment]) => !payment.isReturned);
+    const [first] = Object.entries(getEarlyPayments(expense)).filter(
+      ([, payment]) => !payment.isReturned,
+    );
     if (!first) {
       return null;
     }
     const [fromUid, payment] = first;
-    const amount = formatTotal(payment.amount, payment.amount, expense.currency);
+    const amount = formatTotal(
+      payment.amount,
+      payment.amount,
+      expense.currency,
+    );
     return fromUid === currentUserId
       ? `You paid ${memberLabel(payment.toUid)} ${amount} early`
       : `${memberLabel(fromUid)} paid ${payment.toUid === currentUserId ? 'you' : memberLabel(payment.toUid)} ${amount} early`;
@@ -889,7 +1180,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       ? [
           {
             key: 'mark-paid',
-            label: closedExpenseIds.has(expense.id) ? 'Enter what it really cost' : 'Mark paid',
+            label: closedExpenseIds.has(expense.id)
+              ? 'Enter what it really cost'
+              : 'Mark paid',
             description: 'Record who covered it and what it cost.',
             run: () => {
               setPayError(null);
@@ -898,12 +1191,14 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           },
         ]
       : []),
-    ...(closedExpenseIds.has(expense.id) && canChangeExpense(trip, currentUserId, expense)
+    ...(closedExpenseIds.has(expense.id) &&
+    canChangeExpense(trip, currentUserId, expense)
       ? [
           {
             key: 'put-back',
             label: 'Put it back',
-            description: 'Count it again as expected, for a cost that is still coming.',
+            description:
+              'Count it again as expected, for a cost that is still coming.',
             run: () => void handlePutBack(expense),
           },
         ]
@@ -914,7 +1209,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       ? [
           {
             key: 'early-payment',
-            label: getEarlyPayments(expense)[currentUserId] ? 'Edit my early payment' : 'Record an early payment',
+            label: getEarlyPayments(expense)[currentUserId]
+              ? 'Edit my early payment'
+              : 'Record an early payment',
             description: 'Money you already sent someone for this.',
             run: () => setEarlyExpense(expense),
           },
@@ -945,12 +1242,14 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           },
         ]
       : []),
-    ...(canChangeExpense(trip, currentUserId, expense) && expense.status === 'PAID'
+    ...(canChangeExpense(trip, currentUserId, expense) &&
+    expense.status === 'PAID'
       ? [
           {
             key: 'mark-unpaid',
             label: 'Mark as unpaid',
-            description: 'Put it back to expected if it was marked paid by mistake.',
+            description:
+              'Put it back to expected if it was marked paid by mistake.',
             run: () => void handleMarkUnpaid(expense),
           },
         ]
@@ -958,14 +1257,22 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   ];
 
   const getPayerLock = (expense: TripExpense) => {
-    if (closedExpenseIds.has(expense.id) && !canChangeExpense(trip, currentUserId, expense)) {
+    if (
+      closedExpenseIds.has(expense.id) &&
+      !canChangeExpense(trip, currentUserId, expense)
+    ) {
       return {
         title: 'Only an Admin or Editor can change this',
-        reason: 'This closed expense can be entered or put back by an Admin or an Editor.',
+        reason:
+          'This closed expense can be entered or put back by an Admin or an Editor.',
         extra: null,
       };
     }
-    if (!canAddExpenses || expense.payerUid === null || canChangeExpense(trip, currentUserId, expense)) {
+    if (
+      !canAddExpenses ||
+      expense.payerUid === null ||
+      canChangeExpense(trip, currentUserId, expense)
+    ) {
       return null;
     }
     return isTripMember(trip, expense.payerUid)
@@ -976,7 +1283,8 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         }
       : {
           title: 'Only an Admin can change this',
-          reason: 'Whoever paid for this has left the trip, so only an Admin can change it now.',
+          reason:
+            'Whoever paid for this has left the trip, so only an Admin can change it now.',
           extra: 'You can still mark your own share as repaid.',
         };
   };
@@ -996,12 +1304,18 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
 
     return (
       <div className='mt-1 space-y-0.5'>
-        <p className='text-muted-foreground text-xs font-medium tracking-wide uppercase'>Paid early</p>
+        <p className='text-muted-foreground text-xs font-medium tracking-wide uppercase'>
+          Paid early
+        </p>
         {entries.map(([fromUid, payment]) => (
           <p key={fromUid} className='text-muted-foreground text-xs'>
             {memberLabel(fromUid)} → {memberLabel(payment.toUid)} ·{' '}
             {formatTotal(payment.amount, payment.amount, expense.currency)}
-            {payment.isReturned ? ' · sent back' : expense.status === 'EXPECTED' ? ' · waiting for this to be paid' : ''}
+            {payment.isReturned
+              ? ' · sent back'
+              : expense.status === 'EXPECTED'
+                ? ' · waiting for this to be paid'
+                : ''}
           </p>
         ))}
       </div>
@@ -1011,7 +1325,10 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const renderExpenseDetail = (expense: TripExpense, isRow: boolean) => {
     const splitDescription = describeSplit(expense, memberIds, memberLabel);
     const displayRange = getDisplayRange(expense);
-    const multiplier = getPerPersonMultiplier(expense, getSplitMemberIds(expense, memberIds));
+    const multiplier = getPerPersonMultiplier(
+      expense,
+      getSplitMemberIds(expense, memberIds),
+    );
     const splitBreakdown = getSplitBreakdown(expense, memberIds);
     const isPayer = expense.payerUid === currentUserId;
     const isExpenseClosed = closedExpenseIds.has(expense.id);
@@ -1023,14 +1340,25 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       const toggle = () =>
         void runAction(
           dispatch(
-            toggleExpenseRepaid({ uid: share.uid, actorUid: currentUserId, tripId: trip.id, expenseId: expense.id }),
+            toggleExpenseRepaid({
+              uid: share.uid,
+              actorUid: currentUserId,
+              tripId: trip.id,
+              expenseId: expense.id,
+            }),
           ).unwrap(),
           'Unable to update this mark. Someone may have just changed the expense.',
         );
 
       if (!share.isPaid) {
         return (
-          <Button type='button' variant='secondary' size='sm' className='h-10 shrink-0' onClick={toggle}>
+          <Button
+            type='button'
+            variant='secondary'
+            size='sm'
+            className='h-10 shrink-0'
+            onClick={toggle}
+          >
             Mark as repaid
           </Button>
         );
@@ -1043,20 +1371,37 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
               ? `Marked by ${memberLabel(share.markedByUid)}`
               : 'Marked paid back'}
           </span>
-          <Button type='button' variant='secondary' size='sm' className='h-10' onClick={toggle}>
+          <Button
+            type='button'
+            variant='secondary'
+            size='sm'
+            className='h-10'
+            onClick={toggle}
+          >
             Undo
           </Button>
         </span>
       );
     };
-    const myShare = splitBreakdown?.shares.find((share) => share.uid === currentUserId);
+    const myShare = splitBreakdown?.shares.find(
+      (share) => share.uid === currentUserId,
+    );
     const renderMarkedBy = (share: SplitShare | undefined) => {
       if (!share) {
         return null;
       }
-      const reversal = describeReversal(expense, share.uid, currentUserId, memberLabel);
+      const reversal = describeReversal(
+        expense,
+        share.uid,
+        currentUserId,
+        memberLabel,
+      );
       if (reversal !== null) {
-        return <p className='text-muted-foreground text-pretty text-right text-xs'>{reversal}</p>;
+        return (
+          <p className='text-muted-foreground text-right text-xs text-pretty'>
+            {reversal}
+          </p>
+        );
       }
       return null;
     };
@@ -1072,9 +1417,13 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         }}
       >
         <span className='min-w-0 flex-1'>
-          Paid back by {shares.filter((share) => share.isPaid).length} of {shares.length}
+          Paid back by {shares.filter((share) => share.isPaid).length} of{' '}
+          {shares.length}
         </span>
-        <ChevronRight className='text-muted-foreground h-4 w-4 shrink-0' aria-hidden='true' />
+        <ChevronRight
+          className='text-muted-foreground h-4 w-4 shrink-0'
+          aria-hidden='true'
+        />
       </Button>
     );
 
@@ -1083,7 +1432,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         {isPayer ? (
           <>
             {splitBreakdown.perPersonLabel !== null && !expense.isPerPerson && (
-              <p className='text-muted-foreground text-xs'>{splitBreakdown.perPersonLabel}</p>
+              <p className='text-muted-foreground text-xs'>
+                {splitBreakdown.perPersonLabel}
+              </p>
             )}
             {renderPayerRow(splitBreakdown.shares)}
           </>
@@ -1091,7 +1442,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           <>
             <div className='flex flex-wrap items-baseline justify-end gap-x-2'>
               {!expense.isPerPerson && (
-                <p className='text-muted-foreground mr-auto whitespace-nowrap text-xs'>
+                <p className='text-muted-foreground mr-auto text-xs whitespace-nowrap'>
                   {splitBreakdown.perPersonLabel}
                 </p>
               )}
@@ -1103,7 +1454,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           splitBreakdown.shares.map((share) => (
             <div key={share.uid}>
               <div className='flex flex-wrap items-baseline justify-end gap-x-2'>
-                <p className='text-muted-foreground mr-auto whitespace-nowrap text-xs'>
+                <p className='text-muted-foreground mr-auto text-xs whitespace-nowrap'>
                   {memberLabel(share.uid)} {share.amountLabel}
                 </p>
                 {share.uid === currentUserId && renderRepaidControl(share)}
@@ -1114,7 +1465,8 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         )}
         {splitBreakdown.payerShare && (
           <p className='text-muted-foreground text-xs'>
-            {memberLabel(splitBreakdown.payerShare.uid)} {splitBreakdown.payerShare.amountLabel} (paid it, so their own part)
+            {memberLabel(splitBreakdown.payerShare.uid)}{' '}
+            {splitBreakdown.payerShare.amountLabel} (paid it, so their own part)
           </p>
         )}
       </div>
@@ -1123,38 +1475,63 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     return (
       <>
         <div className='flex min-w-0 gap-3'>
-          <span className='bg-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base' aria-hidden='true'>
-            <WaypointMark mark={getExpenseCategoryKeyMark(getExpenseCategoryKey(expense))} />
+          <span
+            className='bg-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base'
+            aria-hidden='true'
+          >
+            <WaypointMark
+              mark={getExpenseCategoryKeyMark(getExpenseCategoryKey(expense))}
+            />
           </span>
           <div className='min-w-0'>
-          <p className={join('font-medium', isExpenseClosed && 'text-muted-foreground')}>
-            {expense.title}
-          </p>
-          <p className='text-muted-foreground text-sm'>
-            {getExpenseCategoryKeyLabel(getExpenseCategoryKey(expense))} · {getPayerLine(expense)}
-          </p>
-          {isRow && isExpenseClosed && getClosedEarlyLine(expense) && (
-            <p className='text-muted-foreground truncate text-xs'>{getClosedEarlyLine(expense)}</p>
-          )}
-          {expense.status === 'PAID' && (
-            <p className='text-muted-foreground flex items-center gap-1 text-xs'>
-              <Users className='h-3 w-3 shrink-0' aria-hidden='true' />
-              {splitDescription}
+            <p
+              className={join(
+                'font-medium',
+                isExpenseClosed && 'text-muted-foreground',
+              )}
+            >
+              {expense.title}
             </p>
-          )}
-          {!(isRow && isExpenseClosed) && renderEarlyPayments(expense)}
-          {expense.note && <p className='text-muted-foreground mt-1 text-sm italic'>{expense.note}</p>}
+            <p className='text-muted-foreground text-sm'>
+              {getExpenseCategoryKeyLabel(getExpenseCategoryKey(expense))} ·{' '}
+              {getPayerLine(expense)}
+            </p>
+            {isRow && isExpenseClosed && getClosedEarlyLine(expense) && (
+              <p className='text-muted-foreground truncate text-xs'>
+                {getClosedEarlyLine(expense)}
+              </p>
+            )}
+            {expense.status === 'PAID' && (
+              <p className='text-muted-foreground flex items-center gap-1 text-xs'>
+                <Users className='h-3 w-3 shrink-0' aria-hidden='true' />
+                {splitDescription}
+              </p>
+            )}
+            {!(isRow && isExpenseClosed) && renderEarlyPayments(expense)}
+            {expense.note && (
+              <p className='text-muted-foreground mt-1 text-sm italic'>
+                {expense.note}
+              </p>
+            )}
           </div>
         </div>
         <div className={isRow ? 'text-right' : 'col-span-2'}>
-          <p className={join('whitespace-nowrap font-medium', isExpenseClosed && 'text-muted-foreground')}>
+          <p
+            className={join(
+              'font-medium whitespace-nowrap',
+              isExpenseClosed && 'text-muted-foreground',
+            )}
+          >
             {formatTotal(displayRange.min, displayRange.max, expense.currency)}
             {expense.isPerPerson && (
-              <span className='text-muted-foreground text-sm font-normal'> per person</span>
+              <span className='text-muted-foreground text-sm font-normal'>
+                {' '}
+                per person
+              </span>
             )}
           </p>
           {expense.isPerPerson && (
-            <p className='text-muted-foreground whitespace-nowrap text-xs'>
+            <p className='text-muted-foreground text-xs whitespace-nowrap'>
               {formatTotal(
                 scaleAmount(displayRange.min, multiplier),
                 scaleAmount(displayRange.max, multiplier),
@@ -1165,7 +1542,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           )}
           {!isRow && breakdown}
         </div>
-        {isRow && breakdown && <div className='col-span-2 pl-12'>{breakdown}</div>}
+        {isRow && breakdown && (
+          <div className='col-span-2 pl-12'>{breakdown}</div>
+        )}
       </>
     );
   };
@@ -1174,8 +1553,13 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     if (isSmallScreen) {
       const displayRange = getDisplayRange(expense);
       const isRowClosed = closedExpenseIds.has(expense.id);
-      const hasEarly = Object.values(getEarlyPayments(expense)).some((payment) => !payment.isReturned);
-      const myShare = totalsView === 'me' ? getMemberShareRange(expense, memberIds, currentUserId) : null;
+      const hasEarly = Object.values(getEarlyPayments(expense)).some(
+        (payment) => !payment.isReturned,
+      );
+      const myShare =
+        totalsView === 'me'
+          ? getMemberShareRange(expense, memberIds, currentUserId)
+          : null;
       return (
         <li key={expense.id}>
           <Button
@@ -1185,34 +1569,64 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
             onClick={() => setDetailExpenseId(expense.id)}
             className='h-auto w-full justify-between gap-3 rounded-none px-0! py-3 text-left font-normal'
           >
-            <span className='bg-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base' aria-hidden='true'>
-              <WaypointMark mark={getExpenseCategoryKeyMark(getExpenseCategoryKey(expense))} />
+            <span
+              className='bg-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base'
+              aria-hidden='true'
+            >
+              <WaypointMark
+                mark={getExpenseCategoryKeyMark(getExpenseCategoryKey(expense))}
+              />
             </span>
             <span className='min-w-0 flex-1'>
-              <span className={join('block truncate font-medium', isRowClosed && 'text-muted-foreground')}>
+              <span
+                className={join(
+                  'block truncate font-medium',
+                  isRowClosed && 'text-muted-foreground',
+                )}
+              >
                 {expense.title}
               </span>
               <span className='text-muted-foreground line-clamp-2 block text-sm'>
                 {getExpenseCategoryKeyLabel(getExpenseCategoryKey(expense))} ·{' '}
-                {expense.status === 'PAID' || isRowClosed ? getPayerLine(expense) : 'Expected'}
+                {expense.status === 'PAID' || isRowClosed
+                  ? getPayerLine(expense)
+                  : 'Expected'}
                 {hasEarly && !isRowClosed ? ' · Paid early' : ''}
               </span>
               {isRowClosed && getClosedEarlyLine(expense) && (
-                <span className='text-muted-foreground block truncate text-xs'>{getClosedEarlyLine(expense)}</span>
+                <span className='text-muted-foreground block truncate text-xs'>
+                  {getClosedEarlyLine(expense)}
+                </span>
               )}
             </span>
             <span className='max-w-32 min-w-0 shrink-0 text-right'>
-              <span className={join('block text-balance', isRowClosed ? 'text-muted-foreground' : 'font-medium')}>
-                {formatTotal(displayRange.min, displayRange.max, expense.currency)}
+              <span
+                className={join(
+                  'block text-balance',
+                  isRowClosed ? 'text-muted-foreground' : 'font-medium',
+                )}
+              >
+                {formatTotal(
+                  displayRange.min,
+                  displayRange.max,
+                  expense.currency,
+                )}
               </span>
               {myShare && (
                 <span className='text-muted-foreground block text-xs'>
                   Mine {formatTotal(myShare.min, myShare.max, expense.currency)}
                 </span>
               )}
-              {!myShare && expense.isPerPerson && <span className='text-muted-foreground block text-xs'>per person</span>}
+              {!myShare && expense.isPerPerson && (
+                <span className='text-muted-foreground block text-xs'>
+                  per person
+                </span>
+              )}
             </span>
-            <ChevronRight className='text-muted-foreground h-4 w-4 shrink-0' aria-hidden='true' />
+            <ChevronRight
+              className='text-muted-foreground h-4 w-4 shrink-0'
+              aria-hidden='true'
+            />
           </Button>
         </li>
       );
@@ -1221,7 +1635,10 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     const actions = getActions(expense);
     const payerLock = getPayerLock(expense);
     return (
-      <li key={expense.id} className='grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 py-3'>
+      <li
+        key={expense.id}
+        className='grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 py-3'
+      >
         {renderExpenseDetail(expense, true)}
         {(actions.length > 0 || payerLock !== null) && (
           <div className='col-span-2 flex flex-wrap items-start justify-end gap-2'>
@@ -1249,9 +1666,16 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     );
   };
 
-  const detailExpense = expenses.find((expense) => expense.id === detailExpenseId);
-  const paidBackExpense = expenses.find((expense) => expense.id === paidBackExpenseId && expense.payerUid === currentUserId);
-  const paidBackShares = paidBackExpense ? (getSplitBreakdown(paidBackExpense, memberIds)?.shares ?? []) : [];
+  const detailExpense = expenses.find(
+    (expense) => expense.id === detailExpenseId,
+  );
+  const paidBackExpense = expenses.find(
+    (expense) =>
+      expense.id === paidBackExpenseId && expense.payerUid === currentUserId,
+  );
+  const paidBackShares = paidBackExpense
+    ? (getSplitBreakdown(paidBackExpense, memberIds)?.shares ?? [])
+    : [];
   const detailPayerLock = detailExpense ? getPayerLock(detailExpense) : null;
 
   const renderClusters = (items: TripExpense[]) =>
@@ -1268,11 +1692,16 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
             <div className='min-w-0'>
               <p className='text-sm font-medium'>{cluster.groupLabel}</p>
               <p className='text-muted-foreground text-xs'>
-                {cluster.items.length} {cluster.items.length === 1 ? 'expense' : 'expenses'}
+                {cluster.items.length}{' '}
+                {cluster.items.length === 1 ? 'expense' : 'expenses'}
               </p>
             </div>
             <p className='text-muted-foreground max-w-32 pr-2 text-right text-sm sm:pr-0'>
-              {formatTotal(groupTotals.total.min, groupTotals.total.max, currency)}
+              {formatTotal(
+                groupTotals.total.min,
+                groupTotals.total.max,
+                currency,
+              )}
             </p>
           </div>
           <ul className='divide-border border-border mt-1 ml-1 divide-y border-l pl-3'>
@@ -1282,7 +1711,12 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       );
     });
 
-  const renderClosedFold = (key: string, label: string, count: number, renderItems: () => ReactNode) => {
+  const renderClosedFold = (
+    key: string,
+    label: string,
+    count: number,
+    renderItems: () => ReactNode,
+  ) => {
     const isOpen = openFolds.has(key);
     return (
       <div id={`waypoint-closed-${key}`} className='scroll-mt-16 space-y-1'>
@@ -1294,29 +1728,42 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           className='text-muted-foreground! h-11 w-full justify-between! rounded-none px-0! text-left text-sm font-normal'
         >
           <span className='min-w-0 flex-1 truncate text-left'>{label}</span>
-          <ChevronRight className={join('h-4 w-4 shrink-0', isOpen && 'rotate-90')} aria-hidden='true' />
+          <ChevronRight
+            className={join('h-4 w-4 shrink-0', isOpen && 'rotate-90')}
+            aria-hidden='true'
+          />
         </Button>
         {isOpen && (
           <>
             <p className='text-muted-foreground text-xs'>{CLOSED_FOLD_HELP}</p>
-            <LazyMount estimatedHeight={count * ESTIMATED_ROW_HEIGHT}>{renderItems()}</LazyMount>
+            <LazyMount estimatedHeight={count * ESTIMATED_ROW_HEIGHT}>
+              {renderItems()}
+            </LazyMount>
           </>
         )}
       </div>
     );
   };
 
-  const renderClosedExpenseFold = (key: string, label: string, items: TripExpense[]) =>
-    renderClosedFold(key, label, items.length, () => <ul className='divide-border divide-y'>{items.map(renderExpenseRow)}</ul>);
+  const renderClosedExpenseFold = (
+    key: string,
+    label: string,
+    items: TripExpense[],
+  ) =>
+    renderClosedFold(key, label, items.length, () => (
+      <ul className='divide-border divide-y'>{items.map(renderExpenseRow)}</ul>
+    ));
 
-  const askedShared = closedExpenseIds.size === 0
-    ? []
-    : expenses.filter(
-        (expense) =>
-          closedExpenseIds.has(expense.id) &&
-          canChangeExpense(trip, currentUserId, expense) &&
-          (trip.members[currentUserId]?.role === 'ADMIN' || expense.createdBy === currentUserId),
-      );
+  const askedShared =
+    closedExpenseIds.size === 0
+      ? []
+      : expenses.filter(
+          (expense) =>
+            closedExpenseIds.has(expense.id) &&
+            canChangeExpense(trip, currentUserId, expense) &&
+            (trip.members[currentUserId]?.role === 'ADMIN' ||
+              expense.createdBy === currentUserId),
+        );
   const askedPersonal = personalExpenses.filter(
     (expense) => expense.status === 'EXPECTED' && isPersonalClosed(expense),
   );
@@ -1327,17 +1774,25 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         const bucket = getIndexBucket(expense.dayIndex, dayCount, 0);
         return isEndFolded(expense)
           ? { key: END_FOLD_KEY, order: Infinity }
-          : { key: `day-${bucket}`, order: typeof bucket === 'number' ? bucket : dayCount };
+          : {
+              key: `day-${bucket}`,
+              order: typeof bucket === 'number' ? bucket : dayCount,
+            };
       })
       .sort((a, b) => a.order - b.order);
     const [first] = targets;
-    const keys = [...targets.map((item) => item.key), ...(askedPersonal.length > 0 ? [PERSONAL_FOLD_KEY] : [])];
+    const keys = [
+      ...targets.map((item) => item.key),
+      ...(askedPersonal.length > 0 ? [PERSONAL_FOLD_KEY] : []),
+    ];
     setOpenFolds((current) => new Set([...current, ...keys]));
     const targetId = `waypoint-closed-${first?.key ?? PERSONAL_FOLD_KEY}`;
     // Two frames: the opened fold has to be mounted before its header can be scrolled to.
     window.requestAnimationFrame(() =>
       window.requestAnimationFrame(() =>
-        document.getElementById(targetId)?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
+        document
+          .getElementById(targetId)
+          ?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
       ),
     );
   };
@@ -1421,16 +1876,18 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
               <HelpTip
                 title='Your share'
                 linkLabel='What do these mean?'
-                className="relative after:absolute after:-inset-y-3 after:inset-x-0 after:content-['']"
+                className="relative after:absolute after:inset-x-0 after:-inset-y-3 after:content-['']"
               >
                 <p>
                   <strong>Paid by me</strong> is what you covered up front.
                 </p>
                 <p>
-                  <strong>Expected for me</strong> is your share of what is still to pay.
+                  <strong>Expected for me</strong> is your share of what is
+                  still to pay.
                 </p>
                 <p>
-                  <strong>My total</strong> is your share of everything, including what others covered.
+                  <strong>My total</strong> is your share of everything,
+                  including what others covered.
                 </p>
               </HelpTip>
             </>
@@ -1439,7 +1896,10 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         {personalTotals.total.max > 0 && (
           <p className='text-muted-foreground flex items-start gap-1.5 text-xs'>
             <Lock className='mt-0.5 h-3 w-3 shrink-0' aria-hidden='true' />
-            <span>The orange amount is what you&apos;re covering yourself. Only you see it, and it isn&apos;t in anyone else&apos;s totals.</span>
+            <span>
+              The orange amount is what you&apos;re covering yourself. Only you
+              see it, and it isn&apos;t in anyone else&apos;s totals.
+            </span>
           </p>
         )}
         <div className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
@@ -1448,7 +1908,8 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
               key={label}
               className={join(
                 'border-border min-w-0 rounded-lg border p-3 text-center sm:text-left',
-                (label === 'Total' || label === 'My total') && 'col-span-2 sm:col-span-1',
+                (label === 'Total' || label === 'My total') &&
+                  'col-span-2 sm:col-span-1',
               )}
             >
               <p className='text-muted-foreground text-sm'>{label}</p>
@@ -1461,7 +1922,14 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
                     + {formatPersonalRange(personal, currency)} personal
                   </p>
                   <p className='mt-1 text-sm font-semibold text-balance'>
-                    = {formatPersonalRange({ min: total.min + personal.min, max: total.max + personal.max }, currency)}
+                    ={' '}
+                    {formatPersonalRange(
+                      {
+                        min: total.min + personal.min,
+                        max: total.max + personal.max,
+                      },
+                      currency,
+                    )}
                   </p>
                 </>
               )}
@@ -1471,7 +1939,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       </div>
       {totalsView === 'me' && myTotals.sentEarly > 0 && (
         <p className='text-muted-foreground -mt-2 text-sm'>
-          You&apos;ve sent {formatTotal(myTotals.sentEarly, myTotals.sentEarly, currency)} early toward expenses not paid yet.
+          You&apos;ve sent{' '}
+          {formatTotal(myTotals.sentEarly, myTotals.sentEarly, currency)} early
+          toward expenses not paid yet.
         </p>
       )}
       {renderClosedCard()}
@@ -1484,15 +1954,18 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
             </h3>
             <p className='text-muted-foreground -mt-1 text-sm'>
               Only you can see these
-              {personalTotals.total.max > 0 && ` · ${formatPersonalRange(personalTotals.total, currency)}`}
-              {personalClosedPool.length > 0 && personalMatches === null && ` · ${personalClosedPool.length} closed`}
+              {personalTotals.total.max > 0 &&
+                ` · ${formatPersonalRange(personalTotals.total, currency)}`}
+              {personalClosedPool.length > 0 &&
+                personalMatches === null &&
+                ` · ${personalClosedPool.length} closed`}
             </p>
           </div>
           <div className='flex h-10 shrink-0 items-center'>
             <Button
               size='sm'
               variant='secondary'
-              className="relative after:absolute after:-inset-y-2 after:inset-x-0 after:content-['']"
+              className="relative after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']"
               onClick={() => {
                 setEditingExpense(null);
                 setNewExpenseAudience('ME');
@@ -1505,36 +1978,53 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         </div>
         {personalExpenses.length === 0 ? (
           <p className='text-muted-foreground py-2 text-sm'>
-            Something you&apos;re covering yourself? Add it here and see your full total.
+            Something you&apos;re covering yourself? Add it here and see your
+            full total.
           </p>
         ) : (
           <>
             {showPersonalSearch && (
-              <SearchInput value={personalQuery} onChange={setPersonalQuery} placeholder='Search your personal expenses' />
+              <SearchInput
+                value={personalQuery}
+                onChange={setPersonalQuery}
+                placeholder='Search your personal expenses'
+              />
             )}
             {personalMatches?.length === 0 && (
-              <p className='text-muted-foreground py-2 text-sm'>Nothing matches that.</p>
+              <p className='text-muted-foreground py-2 text-sm'>
+                Nothing matches that.
+              </p>
             )}
-            {renderPersonalList(visiblePersonalExpenses, (expense) => setPersonalDetailsId(expense.id))}
-            {personalMatches === null && personalOpenPool.length > PERSONAL_PREVIEW_COUNT && (
-              <Button
-                type='button'
-                variant='link'
-                size='sm'
-                className='min-h-10 px-0!'
-                onClick={() =>
-                  isSmallScreen ? setIsPersonalListOpen(true) : setShowAllPersonal((current) => !current)
-                }
-              >
-                {!isSmallScreen && showAllPersonal ? 'Show fewer' : `View all ${personalOpenPool.length}`}
-              </Button>
+            {renderPersonalList(visiblePersonalExpenses, (expense) =>
+              setPersonalDetailsId(expense.id),
             )}
+            {personalMatches === null &&
+              personalOpenPool.length > PERSONAL_PREVIEW_COUNT && (
+                <Button
+                  type='button'
+                  variant='link'
+                  size='sm'
+                  className='min-h-10 px-0!'
+                  onClick={() =>
+                    isSmallScreen
+                      ? setIsPersonalListOpen(true)
+                      : setShowAllPersonal((current) => !current)
+                  }
+                >
+                  {!isSmallScreen && showAllPersonal
+                    ? 'Show fewer'
+                    : `View all ${personalOpenPool.length}`}
+                </Button>
+              )}
             {personalClosedPool.length > 0 &&
               renderClosedFold(
                 PERSONAL_FOLD_KEY,
                 `${personalClosedPool.length} closed · ${openFolds.has(PERSONAL_FOLD_KEY) ? 'Hide' : 'Show'}`,
                 personalClosedPool.length,
-                () => renderPersonalList(personalClosedPool, (expense) => setPersonalDetailsId(expense.id)),
+                () =>
+                  renderPersonalList(personalClosedPool, (expense) =>
+                    setPersonalDetailsId(expense.id),
+                  ),
               )}
           </>
         )}
@@ -1556,15 +2046,15 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           </div>
           <div className='flex h-10 shrink-0 items-center'>
             {pairSettlements.length > 0 && (
-            <Button
-              size='sm'
-              variant='secondary'
-              aria-expanded={isDuesOpen}
-              className="relative after:absolute after:-inset-y-2 after:inset-x-0 after:content-['']"
-              onClick={() => setIsDuesOpen((open) => !open)}
-            >
-              {isDuesOpen ? 'Hide' : 'Show'}
-            </Button>
+              <Button
+                size='sm'
+                variant='secondary'
+                aria-expanded={isDuesOpen}
+                className="relative after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']"
+                onClick={() => setIsDuesOpen((open) => !open)}
+              >
+                {isDuesOpen ? 'Hide' : 'Show'}
+              </Button>
             )}
           </div>
         </div>
@@ -1578,18 +2068,36 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
               closedExpenseIds={closedExpenseIds}
               onToggleRepaid={(expenseId, debtorUid) =>
                 void runAction(
-                  dispatch(toggleExpenseRepaid({ uid: debtorUid, actorUid: currentUserId, tripId: trip.id, expenseId })).unwrap(),
+                  dispatch(
+                    toggleExpenseRepaid({
+                      uid: debtorUid,
+                      actorUid: currentUserId,
+                      tripId: trip.id,
+                      expenseId,
+                    }),
+                  ).unwrap(),
                   'Unable to update this mark. Someone may have just changed the expense.',
                 )
               }
               onSetEarlyReturned={(expenseId, isReturned) =>
                 void runAction(
-                  dispatch(setEarlyPaymentReturned({ uid: currentUserId, tripId: trip.id, expenseId, isReturned })).unwrap(),
+                  dispatch(
+                    setEarlyPaymentReturned({
+                      uid: currentUserId,
+                      tripId: trip.id,
+                      expenseId,
+                      isReturned,
+                    }),
+                  ).unwrap(),
                   'Unable to update this early payment.',
                 )
               }
-              canRemoveEarly={(fromUid) => fromUid === currentUserId || canAddExpenses}
-              onRemoveEarly={(expenseId, fromUid) => void handleRemoveEarlyFromDues(expenseId, fromUid)}
+              canRemoveEarly={(fromUid) =>
+                fromUid === currentUserId || canAddExpenses
+              }
+              onRemoveEarly={(expenseId, fromUid) =>
+                void handleRemoveEarlyFromDues(expenseId, fromUid)
+              }
               renderRemind={
                 isEasierPlanning
                   ? (debtorUid) => (
@@ -1622,7 +2130,8 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
             <>
               {' · '}
               {formatTotal(filteredTotal.min, filteredTotal.max, currency)}
-              {totalsView !== 'group' && (totalsView === 'me' ? ' your share' : ' per person')}
+              {totalsView !== 'group' &&
+                (totalsView === 'me' ? ' your share' : ' per person')}
               {countedFiltered.length < filteredExpenses.length &&
                 ` · ${filteredExpenses.length - countedFiltered.length} closed`}
             </>
@@ -1631,13 +2140,11 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       </div>
       <div className='flex flex-wrap items-center gap-2'>
         <div className='w-full min-w-0 sm:w-auto sm:flex-1'>
-          <Input
-            type='search'
+          <SearchInput
             placeholder='Search expenses'
-            aria-label='Search expenses by title'
+            isCompact
             value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            className='h-10'
+            onChange={setSearchQuery}
           />
         </div>
         <AppSelect
@@ -1651,9 +2158,11 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           variant='tertiary'
           size='icon'
           aria-label={
-            activeFilterCount > 0 ? `Filters (${activeFilterCount} applied)` : 'Filters'
+            activeFilterCount > 0
+              ? `Filters (${activeFilterCount} applied)`
+              : 'Filters'
           }
-          className='relative shrink-0 mx-1 sm:mx-0'
+          className='relative mx-1 shrink-0 sm:mx-0'
           onClick={() => setIsFilterDrawerOpen(true)}
         >
           <ListFilter className='h-4 w-4' />
@@ -1666,7 +2175,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       </div>
       {sortBy === 'day' && (
         <div className='flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3'>
-          <span className='text-muted-foreground shrink-0 text-sm'>Each day&apos;s total</span>
+          <span className='text-muted-foreground shrink-0 text-sm'>
+            Each day&apos;s total
+          </span>
           <SegmentedControl
             label="Each day's total"
             options={DAY_TOTAL_KIND_OPTIONS}
@@ -1677,8 +2188,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         </div>
       )}
       <Drawer
+        id={dialogId}
         isOpen={isFilterDrawerOpen}
-        onClose={() => setIsFilterDrawerOpen(false)}
+        onClose={onDialogClose}
         title='Filters'
         footer={
           <div className='flex items-center justify-between gap-2'>
@@ -1692,7 +2204,8 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
               Clear all
             </Button>
             <Button type='button' onClick={() => setIsFilterDrawerOpen(false)}>
-              Show {filteredExpenses.length} {filteredExpenses.length === 1 ? 'expense' : 'expenses'}
+              Show {filteredExpenses.length}{' '}
+              {filteredExpenses.length === 1 ? 'expense' : 'expenses'}
             </Button>
           </div>
         }
@@ -1702,11 +2215,19 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
             <div className='divide-border divide-y'>
               <label className='flex items-center justify-between gap-4 py-2.5 text-sm'>
                 Custom split only
-                <AppToggle size='sm' checked={splitOnly} onCheckedChange={setSplitOnly} />
+                <AppToggle
+                  size='sm'
+                  checked={splitOnly}
+                  onCheckedChange={setSplitOnly}
+                />
               </label>
               <label className='flex items-center justify-between gap-4 py-2.5 text-sm'>
                 Estimated range only
-                <AppToggle size='sm' checked={rangedOnly} onCheckedChange={setRangedOnly} />
+                <AppToggle
+                  size='sm'
+                  checked={rangedOnly}
+                  onCheckedChange={setRangedOnly}
+                />
               </label>
             </div>
             {renderChipGroup(
@@ -1720,7 +2241,10 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
             )}
             {renderChipGroup(
               'Category',
-              categoryKeys.map((key) => ({ value: key, label: getExpenseCategoryKeyLabel(key) })),
+              categoryKeys.map((key) => ({
+                value: key,
+                label: getExpenseCategoryKeyLabel(key),
+              })),
               categoryFilter,
               setCategoryFilter,
             )}
@@ -1753,13 +2277,19 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         <div className='space-y-3'>
           {dayGroups ? (
             dayGroups.map(({ bucket, items }, dayPosition) => {
-              const closedHere = items.filter((expense) => closedExpenseIds.has(expense.id));
+              const closedHere = items.filter((expense) =>
+                closedExpenseIds.has(expense.id),
+              );
               const rows = getDayRows(items);
               return (
                 <div
                   key={bucket}
                   className='defer-offscreen space-y-3'
-                  style={{ '--defer-size': `${rows.length * ESTIMATED_ROW_HEIGHT}px` } as CSSProperties}
+                  style={
+                    {
+                      '--defer-size': `${rows.length * ESTIMATED_ROW_HEIGHT}px`,
+                    } as CSSProperties
+                  }
                 >
                   <div className='space-y-1'>
                     <SectionDivider
@@ -1775,10 +2305,17 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
                     </p>
                   </div>
                   {rows.length === 0 && dayTotalKind !== 'total' ? (
-                    <p className='text-muted-foreground text-sm'>{DAY_TOTAL_EMPTY_LINES[dayTotalKind]}</p>
+                    <p className='text-muted-foreground text-sm'>
+                      {DAY_TOTAL_EMPTY_LINES[dayTotalKind]}
+                    </p>
                   ) : (
-                    <LazyMount eager={dayPosition < EAGER_DAYS} estimatedHeight={rows.length * ESTIMATED_ROW_HEIGHT}>
-                      <ul className='divide-border divide-y'>{renderClusters(rows)}</ul>
+                    <LazyMount
+                      eager={dayPosition < EAGER_DAYS}
+                      estimatedHeight={rows.length * ESTIMATED_ROW_HEIGHT}
+                    >
+                      <ul className='divide-border divide-y'>
+                        {renderClusters(rows)}
+                      </ul>
                     </LazyMount>
                   )}
                   {closedHere.length > 0 &&
@@ -1791,10 +2328,16 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
               );
             })
           ) : (
-            <ul className='divide-border divide-y'>{renderClusters(sortedExpenses)}</ul>
+            <ul className='divide-border divide-y'>
+              {renderClusters(sortedExpenses)}
+            </ul>
           )}
           {endClosedExpenses.length > 0 &&
-            renderClosedExpenseFold(END_FOLD_KEY, `Closed · ${endClosedExpenses.length}`, endClosedExpenses)}
+            renderClosedExpenseFold(
+              END_FOLD_KEY,
+              `Closed · ${endClosedExpenses.length}`,
+              endClosedExpenses,
+            )}
         </div>
       )}
       {error && (
@@ -1819,9 +2362,15 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         initialPersonal={editingPersonal ?? undefined}
         currentUserId={currentUserId}
         initialAudience={newExpenseAudience}
-        canShare={canAddExpenses || editingExpense !== null || editingPersonal !== null}
+        canShare={
+          canAddExpenses || editingExpense !== null || editingPersonal !== null
+        }
         onSubmitPersonal={
-          editingExpense ? undefined : editingPersonal ? handlePersonalSubmit : handlePersonalCreate
+          editingExpense
+            ? undefined
+            : editingPersonal
+              ? handlePersonalSubmit
+              : handlePersonalCreate
         }
         onSplitReceipt={(prefill) => {
           setReceiptPrefill(prefill);
@@ -1849,19 +2398,32 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         }}
       />
       <ExpenseDetails
-        key={personalDetailsExpense ? `${personalDetailsExpense.id}-${personalDetailsExpense.status}` : 'personal-none'}
+        key={
+          personalDetailsExpense
+            ? `${personalDetailsExpense.id}-${personalDetailsExpense.status}`
+            : 'personal-none'
+        }
         isOpen={personalDetailsExpense !== null}
         trip={trip}
         expense={personalDetailsExpense}
-        isClosed={personalDetailsExpense !== null && isPersonalClosed(personalDetailsExpense)}
+        isClosed={
+          personalDetailsExpense !== null &&
+          isPersonalClosed(personalDetailsExpense)
+        }
         onMarkPaid={(amount) =>
-          personalDetailsExpense ? handleMarkPersonalPaid(personalDetailsExpense, amount) : Promise.resolve()
+          personalDetailsExpense
+            ? handleMarkPersonalPaid(personalDetailsExpense, amount)
+            : Promise.resolve()
         }
         onMarkUnpaid={() =>
-          personalDetailsExpense ? handleMarkPersonalUnpaid(personalDetailsExpense) : Promise.resolve()
+          personalDetailsExpense
+            ? handleMarkPersonalUnpaid(personalDetailsExpense)
+            : Promise.resolve()
         }
         onPutBack={() =>
-          personalDetailsExpense ? handlePutPersonalBack(personalDetailsExpense) : Promise.resolve()
+          personalDetailsExpense
+            ? handlePutPersonalBack(personalDetailsExpense)
+            : Promise.resolve()
         }
         onModify={() => {
           setEditingPersonalId(personalDetailsExpense?.id ?? null);
@@ -1869,16 +2431,30 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           setPersonalDetailsId(null);
         }}
         onDelete={() =>
-          personalDetailsExpense ? handlePersonalDelete(personalDetailsExpense) : Promise.resolve()
+          personalDetailsExpense
+            ? handlePersonalDelete(personalDetailsExpense)
+            : Promise.resolve()
         }
         onClose={() => setPersonalDetailsId(null)}
       />
-      <DetailSheet isOpen={isPersonalListOpen && isSmallScreen} onClose={() => setIsPersonalListOpen(false)} title='Just for me'>
+      <DetailSheet
+        isOpen={isPersonalListOpen && isSmallScreen}
+        onClose={() => setIsPersonalListOpen(false)}
+        title='Just for me'
+      >
         <div className='space-y-2'>
           {showPersonalSearch && (
-            <SearchInput value={personalQuery} onChange={setPersonalQuery} placeholder='Search your personal expenses' />
+            <SearchInput
+              value={personalQuery}
+              onChange={setPersonalQuery}
+              placeholder='Search your personal expenses'
+            />
           )}
-          {personalMatches?.length === 0 && <p className='text-muted-foreground py-2 text-sm'>Nothing matches that.</p>}
+          {personalMatches?.length === 0 && (
+            <p className='text-muted-foreground py-2 text-sm'>
+              Nothing matches that.
+            </p>
+          )}
           {renderPersonalList(personalOpenPool, (expense) => {
             setIsPersonalListOpen(false);
             setPersonalDetailsId(expense.id);
@@ -1901,10 +2477,14 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         isOpen={payingExpense !== null && payingExpense.status !== 'PAID'}
         trip={trip}
         expense={payingExpense}
-        isClosed={payingExpense !== null && closedExpenseIds.has(payingExpense.id)}
+        isClosed={
+          payingExpense !== null && closedExpenseIds.has(payingExpense.id)
+        }
         currentUserId={currentUserId}
         error={payError}
-        isSubmitting={payingExpense !== null && markingPaidId === payingExpense.id}
+        isSubmitting={
+          payingExpense !== null && markingPaidId === payingExpense.id
+        }
         onSubmit={(values) => {
           if (payingExpense) {
             void handleMarkPaid(payingExpense, values);
@@ -1913,14 +2493,25 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         onClose={() => setPaying(null)}
       />
       {isSmallScreen && (
-        <DetailSheet isOpen={detailExpense !== undefined} onClose={() => setDetailExpenseId(null)} title='Expense'>
+        <DetailSheet
+          isOpen={detailExpense !== undefined}
+          onClose={() => setDetailExpenseId(null)}
+          title='Expense'
+        >
           {detailExpense && (
             <div className='space-y-4'>
-              <div className='grid grid-cols-[1fr_auto] gap-x-3 gap-y-2'>{renderExpenseDetail(detailExpense, false)}</div>
+              <div className='grid grid-cols-[1fr_auto] gap-x-3 gap-y-2'>
+                {renderExpenseDetail(detailExpense, false)}
+              </div>
               {detailPayerLock !== null && (
                 <div className='text-muted-foreground flex gap-2 text-sm'>
-                  <Lock className='mt-0.5 h-4 w-4 shrink-0' aria-hidden='true' />
-                  <div className='space-y-1'>{renderPayerLock(detailPayerLock)}</div>
+                  <Lock
+                    className='mt-0.5 h-4 w-4 shrink-0'
+                    aria-hidden='true'
+                  />
+                  <div className='space-y-1'>
+                    {renderPayerLock(detailPayerLock)}
+                  </div>
                 </div>
               )}
               {getActions(detailExpense).length > 0 && (
@@ -1936,8 +2527,12 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
                         action.run();
                       }}
                     >
-                      <span className='text-sm font-medium'>{action.label}</span>
-                      <span className='text-muted-foreground text-xs'>{action.description}</span>
+                      <span className='text-sm font-medium'>
+                        {action.label}
+                      </span>
+                      <span className='text-muted-foreground text-xs'>
+                        {action.description}
+                      </span>
                     </Button>
                   ))}
                 </div>
@@ -1960,7 +2555,12 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         onToggle={(uid) =>
           runAction(
             dispatch(
-              toggleExpenseRepaid({ uid, actorUid: currentUserId, tripId: trip.id, expenseId: paidBackExpense?.id ?? '' }),
+              toggleExpenseRepaid({
+                uid,
+                actorUid: currentUserId,
+                tripId: trip.id,
+                expenseId: paidBackExpense?.id ?? '',
+              }),
             ).unwrap(),
             'Unable to update this mark. Someone may have just changed the expense.',
           )
@@ -1973,8 +2573,16 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         expense={earlyExpense}
         currentUserId={currentUserId}
         formatAmount={(amount) => formatTotal(amount, amount, currency)}
-        onSubmit={(values) => (earlyExpense ? handleSaveEarlyPayment(earlyExpense, values) : Promise.resolve())}
-        onRemove={() => (earlyExpense ? handleRemoveEarlyPayment(earlyExpense) : Promise.resolve())}
+        onSubmit={(values) =>
+          earlyExpense
+            ? handleSaveEarlyPayment(earlyExpense, values)
+            : Promise.resolve()
+        }
+        onRemove={() =>
+          earlyExpense
+            ? handleRemoveEarlyPayment(earlyExpense)
+            : Promise.resolve()
+        }
         onClose={() => setEarlyExpense(null)}
       />
       <ExpenseSplitModal
@@ -2000,7 +2608,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           getLinkedDay={(id) => closeDays.get(id) ?? null}
           onClose={closeSettle}
           onLeaveRest={(ids) => {
-            setCloseOutLeftIds((current) => Array.from(new Set([...current, ...ids])));
+            setCloseOutLeftIds((current) =>
+              Array.from(new Set([...current, ...ids])),
+            );
             closeSettle();
           }}
         />
