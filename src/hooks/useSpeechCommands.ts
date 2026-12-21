@@ -876,11 +876,7 @@ export function canUseSpeechCommands() {
  * page is hidden, and stops for good on a refused or missing microphone or after `idleStopMs` with nothing used (`onHalt`
  * says so). Phrase matching is the caller's. Secure pages only.
  *
- * Three opt-in or automatic abilities make it feel like talking to someone. `bargeIn`: while a line sounds, a speech gate
- * on the device hears the person's voice over it, turns the line down and listens, and cuts it once the first words are
- * not the line's own echo. `keepTrying`: repeated failed starts retry every 15 s (and at once on return to the tab)
- * instead of stopping with 'unavailable'. One tab at a time: starting or returning to a tab makes another tab that is
- * listening give way (`isElsewhere`) until this one stops or leaves.
+ * Opt-in `bargeIn` lets the person talk over a line, `keepTrying` retries failed starts, and one tab listens at a time.
  *
  * The shared pieces around it live in `@/lib/speech`: `listeningMode` (the closed / waiting for a phrase / command
  * window / kept open machine and its clocks), `speechText` (`readWakePhrase`: a wake phrase at the start of what was

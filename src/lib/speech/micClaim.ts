@@ -30,10 +30,7 @@ const readMessage = (data: unknown): ClaimMessage | null => {
     : null;
 };
 
-/**
- * Lets one browser tab at a time hold the microphone: a tab that claims it makes any tab holding an older claim yield,
- * and a yielding tab is told to reclaim when the holder lets go. Does nothing where `BroadcastChannel` is missing.
- */
+/** One browser tab at a time holds the microphone, the newest claim winning; a no-op without `BroadcastChannel`. */
 export const createMicClaim = (
   {
     onYield,
