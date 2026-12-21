@@ -54,16 +54,29 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   const handle = String(useCSSVariable('--color-handle') ?? '');
   const scrim = String(useCSSVariable('--color-backdrop') ?? '');
 
+  // dismiss() on a sheet that isn't showing leaves @gorhom/bottom-sheet stuck: on first mount (its INITIAL state)
+  // and after it already closed itself (Back, a tap outside, a drag), it marks the sheet DISMISSING, and every later
+  // present() then draws nothing, with no error. So dismiss only a sheet this component presented and the library
+  // hasn't closed yet (found on the Android emulator, Dec 21: every confirm in the app silently did nothing).
+  const showing = useRef(false);
   useEffect(() => {
-    if (isOpen) ref.current?.present();
-    else ref.current?.dismiss();
+    if (isOpen) {
+      showing.current = true;
+      ref.current?.present();
+    } else if (showing.current) {
+      ref.current?.dismiss();
+    }
   }, [isOpen]);
+  const onDismissed = useCallback(() => {
+    showing.current = false;
+    onClose();
+  }, [onClose]);
 
   // Android's back button closes the sheet, not the screen under it (the sheet library leaves it to the app).
   useEffect(() => {
     if (!isOpen) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      ref.current?.dismiss();
+      if (showing.current) ref.current?.dismiss();
       return true;
     });
     return () => subscription.remove();
@@ -104,7 +117,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   return (
     <BottomSheetModal
       ref={ref}
-      onDismiss={onClose}
+      onDismiss={onDismissed}
       enableDynamicSizing
       enablePanDownToClose
       keyboardBehavior='interactive'
