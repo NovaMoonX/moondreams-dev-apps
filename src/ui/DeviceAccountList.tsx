@@ -49,7 +49,7 @@ function DeviceAccountList({
     <SettingsGroup
       isCard
       title='Accounts on this device'
-      description='Switch between them from your avatar. Signing out takes an account off this device.'
+      description='Switch between them from your avatar. Signing out takes an account off this list.'
     >
       {accounts.map((account) =>
         account.uid === currentUid ? (
