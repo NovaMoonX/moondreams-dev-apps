@@ -21,20 +21,36 @@ function getBadgeContent(open: number, total: number) {
   }
   const done = total - open;
   if (open === 0) {
-    return { mark: toMark('misc', 'DONE'), phone: 'All done', desktop: 'All done', aria: total === 1 ? 'All done. The 1 to-do is done' : `All done. All ${total} to-dos are done` };
+    return {
+      mark: toMark('misc', 'DONE'),
+      phone: 'All done',
+      desktop: 'All done',
+      aria:
+        total === 1
+          ? 'All done. The 1 to-do is done'
+          : `All done. All ${total} to-dos are done`,
+    };
   }
   const toDo = `${open} to do`;
   return {
     mark: toMark('misc', 'TODO'),
     phone: toDo,
     desktop: done > 0 ? `${toDo} · ${done} of ${total} done` : toDo,
-    aria: done > 0 ? `${toDo}, ${done} of ${total} done. See or add to-dos` : `${toDo}. See or add to-dos`,
+    aria:
+      done > 0
+        ? `${toDo}, ${done} of ${total} done. See or add to-dos`
+        : `${toDo}. See or add to-dos`,
   };
 }
 
 /** What is left on the to-dos linked to an event, what is done. Hidden once the event has started. */
-function LinkedTodosBadge({ getSubject, isStatic = false, variant = 'inline' }: LinkedTodosBadgeProps) {
-  const tabClassName = 'bg-card border-border -mt-px rounded-t-none rounded-b-lg border border-t-0 px-3 py-1';
+function LinkedTodosBadge({
+  getSubject,
+  isStatic = false,
+  variant = 'inline',
+}: LinkedTodosBadgeProps) {
+  const tabClassName =
+    'bg-card border-border -mt-px rounded-t-none rounded-b-lg border border-t-0 px-3 py-1';
   const subject = getSubject();
   const { total, open } = useBookingStatus(subject.link.kind, subject.link.id);
   const { startLinkChecklist, canManageChecklist } = useRelatedFlow();
@@ -77,7 +93,11 @@ function LinkedTodosBadge({ getSubject, isStatic = false, variant = 'inline' }: 
         variant='muted'
         outline
         data-paid-tab={variant === 'tab' ? '' : undefined}
-        className={join('whitespace-nowrap', tintClassName, variant === 'tab' && tabClassName)}
+        className={join(
+          'whitespace-nowrap',
+          tintClassName,
+          variant === 'tab' && tabClassName,
+        )}
       >
         {label}
       </Badge>
@@ -94,7 +114,9 @@ function LinkedTodosBadge({ getSubject, isStatic = false, variant = 'inline' }: 
       className={join(
         "text-muted-foreground relative h-auto text-xs font-medium whitespace-nowrap after:absolute after:-inset-x-1 after:-inset-y-2 after:content-['']",
         tintClassName,
-        variant === 'tab' ? tabClassName : 'border-border rounded-full border px-2.5 py-0.5',
+        variant === 'tab'
+          ? tabClassName
+          : 'border-border rounded-full border px-2.5 py-0.5',
       )}
       onClick={(event) => {
         event.stopPropagation();

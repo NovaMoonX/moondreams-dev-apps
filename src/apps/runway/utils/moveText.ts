@@ -13,7 +13,8 @@ import { getAccountMoveName } from '@apps/runway/utils/accountText';
 /** A transfer as the checklist draws it, whether it is read from the live plan or from the note sealed when it was ticked. */
 export interface HopView {
   lineId: string;
-  code: string;
+  /** Null for a hop between two banks, which takes no memo. */
+  code: string | null;
   fromAccountId: string | null;
   toAccountId: string;
   fromName: string | null;
@@ -118,7 +119,7 @@ export const describeHopSummary = (view: HopView) =>
         formatDateOrdinalUTC(view.byOn),
       );
 
-/** "By Nov 12th · RW-K7P2". */
+/** "By Nov 12th · RW-K7P2"; without a code, "By Nov 12th" or nothing. */
 export const describeHopHomeNote = (view: HopView) =>
   ACCOUNT_MOVE_WORDS.homeNote(
     view.byOn === null ? null : formatDateOrdinalUTC(view.byOn),

@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -35,8 +36,7 @@ interface WhereSheetProps {
 
 interface WhereFormProps extends Omit<WhereSheetProps, 'target' | 'onClose'> {
   target: WhereTarget;
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
   onSaved: () => void;
 }
 
@@ -78,19 +78,15 @@ const useWrite = (who: OpenWho, todayKey: string, onSaved: () => void) => {
   return { write, isSaving };
 };
 
-function HomeForm({
-  who,
-  todayKey,
-  requestClose,
-  onDirtyChange,
-  onSaved,
-}: WhereFormProps) {
+function HomeForm({ who, todayKey, closeRef, onSaved }: WhereFormProps) {
   const [city, setCity] = useState<City | null>(who.home);
   const { write, isSaving } = useWrite(who, todayKey, onSaved);
-  const change = (next: City | null) => {
-    setCity(next);
-    onDirtyChange(next?.name !== who.home?.name);
-  };
+  const requestClose = useDiscardGuard({
+    isDirty: city?.name !== who.home?.name,
+    onClose: onSaved,
+    closeRef,
+    title: 'Discard your changes?',
+  });
   return (
     <div className='space-y-4'>
       <div className='space-y-1.5'>
@@ -98,7 +94,7 @@ function HomeForm({
         <CitySelect
           isRequired
           value={city}
-          onChange={change}
+          onChange={setCity}
           disabled={isSaving}
         />
       </div>
@@ -144,8 +140,7 @@ function AwayForm({
   who,
   todayKey,
   target,
-  requestClose,
-  onDirtyChange,
+  closeRef,
   onSaved,
 }: WhereFormProps) {
   const fieldId = useId();
@@ -173,15 +168,18 @@ function AwayForm({
     setCity(nextCity);
     setRange(nextRange);
     setLabel(nextLabel);
-    onDirtyChange(
-      nextCity?.name !== existing?.city.name ||
-        nextRange.startDate !==
-          toDateInputValue(existing?.from ?? Date.parse(todayKey)) ||
-        nextRange.endDate !==
-          toDateInputValue(existing?.to ?? Date.parse(todayKey)) ||
-        nextLabel !== (existing?.label ?? ''),
-    );
   };
+  const requestClose = useDiscardGuard({
+    isDirty:
+      city?.name !== existing?.city.name ||
+      range.startDate !==
+        toDateInputValue(existing?.from ?? Date.parse(todayKey)) ||
+      range.endDate !==
+        toDateInputValue(existing?.to ?? Date.parse(todayKey)) ||
+      label !== (existing?.label ?? ''),
+    onClose: onSaved,
+    closeRef,
+  });
 
   const save = () => {
     if (!city || from === undefined || to === undefined || !isValid) return;
@@ -267,7 +265,7 @@ function AwayActions({
   target,
   onEdit,
   onSaved,
-}: Omit<WhereFormProps, 'requestClose' | 'onDirtyChange'> & {
+}: Omit<WhereFormProps, 'closeRef'> & {
   onEdit: () => void;
 }) {
   const span =
@@ -316,25 +314,15 @@ function AwayActions({
   );
 }
 
-function WhereBody({ requestClose, onDirtyChange, ...rest }: WhereFormProps) {
+function WhereBody({ closeRef, ...rest }: WhereFormProps) {
   const [isEditing, setIsEditing] = useState(
     rest.target.kind === 'home' || rest.target.spanId === null,
   );
   if (rest.target.kind === 'home') {
-    return (
-      <HomeForm
-        {...rest}
-        requestClose={requestClose}
-        onDirtyChange={onDirtyChange}
-      />
-    );
+    return <HomeForm {...rest} closeRef={closeRef} />;
   }
   return isEditing ? (
-    <AwayForm
-      {...rest}
-      requestClose={requestClose}
-      onDirtyChange={onDirtyChange}
-    />
+    <AwayForm {...rest} closeRef={closeRef} />
   ) : (
     <AwayActions {...rest} onEdit={() => setIsEditing(true)} />
   );
@@ -357,16 +345,11 @@ const sheetTitle = (
 
 /** Home, a time away, or the choices on one away span: change it, end it early or remove it. */
 function WhereSheet({ who, target, todayKey, onClose }: WhereSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
   return (
     <FormSheet
       isOpen={target !== null}
-      onClose={requestClose}
+      onClose={() => (closeRef.current ?? onClose)()}
       title={sheetTitle(who, target, todayKey)}
     >
       {target && (
@@ -374,9 +357,8 @@ function WhereSheet({ who, target, todayKey, onClose }: WhereSheetProps) {
           who={who}
           target={target}
           todayKey={todayKey}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
-          onSaved={close}
+          closeRef={closeRef}
+          onSaved={onClose}
         />
       )}
     </FormSheet>

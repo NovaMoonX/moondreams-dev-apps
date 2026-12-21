@@ -7,7 +7,11 @@ import { getBucketLabel, getDayCount } from '@/utils/dateRangeUtils';
 import { formatClockTime } from '@/utils/formatUtils';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import type { LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
-import { formatEventStartTime, getEventSortTime, getEventTime } from '@apps/waypoint/utils/tripTime';
+import {
+  formatEventStartTime,
+  getEventSortTime,
+  getEventTime,
+} from '@apps/waypoint/utils/tripTime';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 
 export interface DayDetailHandle {
@@ -23,7 +27,13 @@ interface DayDetailHostProps {
 }
 
 // Its open state lives here, not in the timeline, so a tap doesn't re-render every day of a big trip.
-function DayDetailHost({ trip, events, logisticsByDay, handleRef, onAdd }: DayDetailHostProps) {
+function DayDetailHost({
+  trip,
+  events,
+  logisticsByDay,
+  handleRef,
+  onAdd,
+}: DayDetailHostProps) {
   const [dayIndex, setDayIndex] = useState<number | null>(null);
   useImperativeHandle(handleRef, () => ({ open: setDayIndex }), []);
 
@@ -33,7 +43,12 @@ function DayDetailHost({ trip, events, logisticsByDay, handleRef, onAdd }: DayDe
       : [
           ...events
             .filter((event) => !event.isArchived)
-            .map((event) => ({ key: event.id, event, time: getEventTime(trip, event), title: formatEventTitle(event) }))
+            .map((event) => ({
+              key: event.id,
+              event,
+              time: getEventTime(trip, event),
+              title: formatEventTitle(event),
+            }))
             .filter(({ time }) => time.dayIndex === dayIndex)
             .map(({ key, event, title }) => ({
               key,
@@ -59,17 +74,32 @@ function DayDetailHost({ trip, events, logisticsByDay, handleRef, onAdd }: DayDe
     <DetailSheet
       isOpen={dayIndex !== null}
       onClose={() => setDayIndex(null)}
-      title={dayIndex === null ? 'Day' : getBucketLabel(dayIndex, trip.startDate, getDayCount(trip.startDate, trip.endDate))}
+      title={
+        dayIndex === null
+          ? 'Day'
+          : getBucketLabel(
+              dayIndex,
+              trip.startDate,
+              getDayCount(trip.startDate, trip.endDate),
+            )
+      }
       footer={
         <div>
-          <Button type='button' size='lg' className='w-full' onClick={handleAdd}>
+          <Button
+            type='button'
+            size='lg'
+            className='w-full'
+            onClick={handleAdd}
+          >
             Add to this day
           </Button>
         </div>
       }
     >
       {rows.length === 0 ? (
-        <p className='text-muted-foreground text-sm'>Nothing is planned this day yet.</p>
+        <p className='text-muted-foreground text-sm'>
+          Nothing is planned this day yet.
+        </p>
       ) : (
         <ul className='divide-border divide-y'>
           {rows.map((row) => (

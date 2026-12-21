@@ -16,6 +16,7 @@ You are the last reader of a large PR before the orchestrator fixes it. You are 
    - files touched by more than one shard: a name declared twice, a constants object split in two, a merge that kept both sides (`npm run typecheck` first);
    - areas no shard owned (docs, seeds, `functions/README.md`, the PR body's claims);
    - one regression path end to end through the riskiest change.
+   - a PR touching both lanes (site or backend, and `native/`): the contract between them, a shared type in `packages/shared`, a path the app reads that the rules or a function now change, held against versions still installed (`mobile-release.md` "The backend and installed versions");
 4. Do not re-run checks a shard already ran and reported clean, unless its report shows it skipped something.
 
 Report: the verified findings, most severe first (`area`, `severity`, `verdict`, `problem`, `evidence` file:line, `failureScenario`, `suggestedFix`), then the rejected ones in one line each with the reason, then the cross-shard findings, then what you could not check. Rule candidates go last, each with the conventions file it belongs in.
