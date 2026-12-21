@@ -688,7 +688,7 @@ function CookingSession({
   const isAddOfferMade = useRef(false);
   const [isMarking, setIsMarking] = useState(false);
   const [finishingIds, setFinishingIds] = useState<string[]>([]);
-  const markQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const marksInFlight = useRef(0);
   const [markError, setMarkError] = useState<string | null>(null);
   /** The cooks this screen wrote, by recipe: only these can be taken back with Undo. */
   const [cookedIds, setCookedIds] = useState<Record<string, string>>(() =>
@@ -1698,6 +1698,11 @@ function CookingSession({
     if (!canMark || targets.length === 0) return [];
     setMarkError(null);
     setIsMarking(true);
+    marksInFlight.current += 1;
+    const settle = () => {
+      marksInFlight.current -= 1;
+      if (marksInFlight.current === 0) setIsMarking(false);
+    };
     try {
       const written = await writeCooks(targets);
       setUndoState(null);
@@ -1705,11 +1710,11 @@ function CookingSession({
         ...current,
         ...Object.fromEntries(written),
       }));
-      setIsMarking(false);
+      settle();
       return written;
     } catch (error) {
       setMarkError(getErrorMessage(error, 'Unable to mark this as cooked.'));
-      setIsMarking(false);
+      settle();
       return null;
     }
   };
@@ -1820,12 +1825,11 @@ function CookingSession({
       );
       if (record) void saveServings(id, record.servings);
     });
-    // Finished at the tap: a write's promise waits on the server, so offline it would never land.
     setFinishedIds((current) => Array.from(new Set([...current, ...scope])));
     setFinishingIds((current) => [...current, ...scope]);
-    const run = markQueue.current.then(() => markCooked(scope, true));
-    markQueue.current = run.catch(() => undefined);
-    void run.then((written) => {
+    // Finished at the tap, and each write starts at its tap: a write's promise waits on the server,
+    // so offline a dish chained behind another would never reach Firestore's queue.
+    void markCooked(scope, true).then((written) => {
       setFinishingIds((current) => current.filter((id) => !scope.includes(id)));
       if (written === null) {
         setFinishedIds((current) => current.filter((id) => !scope.includes(id)));
