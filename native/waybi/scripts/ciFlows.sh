@@ -19,6 +19,7 @@ find "$OUT" -maxdepth 3 -name "*.json" -path "*commands*" -exec sh -c 'echo "::g
 find .maestro -name '*.png' -exec mv {} "$OUT/" \; 2>/dev/null || true
 adb exec-out screencap -p > "$OUT/last-screen.png" || true
 if [ "$status" -ne 0 ]; then
+  set +e
   # What was on screen and what the app said, in the job output, since a failed step names only the line it stopped at.
   echo "::group::On screen when it stopped"
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
