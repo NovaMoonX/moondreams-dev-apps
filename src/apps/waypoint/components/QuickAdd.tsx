@@ -9,7 +9,6 @@ import {
 
 import {
   Button,
-  DropdownMenu,
   DropdownMenuFactories,
   Textarea,
 } from '@moondreamsdev/dreamer-ui/components';
@@ -26,6 +25,7 @@ import {
 } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
+import DropdownMenu from '@/components/DropdownMenu';
 import { useGrowingTextarea } from '@/hooks/useGrowingTextarea';
 import { reportFallback } from '@/lib/fallbacks/fallbacks';
 import { findTopPlace } from '@/lib/places/placesLookup';

@@ -134,6 +134,7 @@ function PickerForm({
     isDirty,
     onClose: onDismiss,
     isBusy: isSaving,
+    title: 'Discard your changes?',
   });
   useEffect(() => {
     registerClose(requestClose);

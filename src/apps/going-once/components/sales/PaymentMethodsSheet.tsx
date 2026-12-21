@@ -26,12 +26,13 @@ function PaymentMethodsSheet({
   onClose,
 }: PaymentMethodsSheetProps) {
   const { addToast } = useToast();
-  const [draft, setDraft] = useState(value);
+  const [opened] = useState(() => value);
+  const [draft, setDraft] = useState(opened);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isChanged = draft.join('\u0000') !== value.join('\u0000');
   const requestClose = useDiscardGuard({
-    isDirty: isChanged,
+    isDirty: draft.join('\u0000') !== opened.join('\u0000'),
     isBusy: isSaving,
     onClose,
     title: 'Discard these changes?',
