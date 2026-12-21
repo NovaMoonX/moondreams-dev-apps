@@ -9,6 +9,7 @@ import {
   DoorOpen,
   ListChecks,
   Plus,
+  Route,
   Shirt,
 } from 'lucide-react';
 
@@ -44,6 +45,7 @@ import {
   MEAL_TYPE_LABELS,
   TRANSIT_TYPE_LABELS,
 } from '@apps/waypoint/constants';
+import { useEventLeg } from '@apps/waypoint/hooks/useEventLeg';
 import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
 import { useTickTodo } from '@apps/waypoint/hooks/useTickTodo';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
@@ -56,6 +58,11 @@ import {
   getPrimaryEventLink,
   readEventLinks,
 } from '@apps/waypoint/utils/eventLinks';
+import {
+  formatLegLabel,
+  formatLegMinutes,
+  isTightLeg,
+} from '@apps/waypoint/utils/legs';
 import type {
   EventTodoBlock,
   EventTodoRow,
@@ -74,6 +81,7 @@ import {
 } from '@apps/waypoint/utils/transitDetails';
 import {
   formatEventArriveBy,
+  formatEventLeaveBy,
   formatEventStartTime,
   formatEventTimeRange,
   getEventTime,
@@ -170,6 +178,14 @@ export function EventDetailLines({
     event,
   );
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const { leg, minutes: legMinutes } = useEventLeg(
+    trip,
+    isEasierPlanning ? event.id : null,
+    dayIndex,
+  );
+  const leaveByLabel =
+    legMinutes === null ? null : formatEventLeaveBy(trip, event, legMinutes);
+  const isLegTight = leg !== null && isTightLeg(legMinutes, leg.gapMinutes);
   const links = readEventLinks(event);
   const firstLink = links[0] ?? null;
   const hasFooterLink =
@@ -336,6 +352,37 @@ export function EventDetailLines({
             </p>
           )}
         </div>
+      )}
+      {leg !== null && legMinutes !== null && leaveByLabel && (
+        <p
+          className={join(
+            'flex items-center gap-2 text-sm font-medium',
+            isLegTight && WARNING_INK,
+          )}
+        >
+          <Route
+            className={join(
+              'h-4 w-5 shrink-0',
+              !isLegTight && 'text-muted-foreground',
+            )}
+            aria-hidden='true'
+          />
+          <span>
+            Leave by {leaveByLabel}
+            <span
+              className={join(
+                'font-normal',
+                !isLegTight && 'text-muted-foreground',
+              )}
+            >
+              {' · '}
+              {formatLegLabel(leg.mode, legMinutes)}
+              {isLegTight && leg.gapMinutes !== null && leg.gapMinutes > 0
+                ? ` · ${formatLegMinutes(leg.gapMinutes)} between`
+                : ''}
+            </span>
+          </span>
+        </p>
       )}
       {locationLabel && (
         <LocationLink

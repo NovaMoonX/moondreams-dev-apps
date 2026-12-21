@@ -13,6 +13,7 @@ import {
   Backpack,
   CloudLightning,
   CloudRain,
+  House,
   Shirt,
   Sun,
   ThermometerSnowflake,
@@ -45,6 +46,7 @@ const KIND_ICONS: Record<
   Exclude<HeadsUpKind, 'TODO_BEFORE_EVENT'>,
   LucideIcon
 > = {
+  NOT_BACK_AT_STAY: House,
   STORM: CloudLightning,
   RAIN: Umbrella,
   SHOWER: CloudRain,
@@ -167,7 +169,12 @@ function BeforeYouHeadOut({
       onOpenToDo(line.todoId);
       return;
     }
-    if (line.kind === 'COLD' || line.kind === 'HOT' || line.kind === 'ATTIRE') {
+    if (
+      line.kind === 'COLD' ||
+      line.kind === 'HOT' ||
+      line.kind === 'ATTIRE' ||
+      line.kind === 'NOT_BACK_AT_STAY'
+    ) {
       if (line.eventId !== null) {
         onOpenEvent(line.eventId);
       }
