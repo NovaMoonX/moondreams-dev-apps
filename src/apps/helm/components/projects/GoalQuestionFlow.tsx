@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
+import { flushSync } from 'react-dom';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -10,6 +12,7 @@ import { PillGroup, type PillOption } from '@/components/PillGroup';
 import QuestionFlow from '@/components/QuestionFlow';
 import SkipQuestionButton from '@/components/SkipQuestionButton';
 import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { useAppSelector } from '@/store';
@@ -78,16 +81,12 @@ const toFirstEmoji = (text: string) =>
   Array.from(new Intl.Segmenter().segment(text.trim()))[0]?.segment ?? '';
 
 interface GoalFlowFormProps extends Omit<GoalQuestionFlowProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
-function GoalFlowForm({
-  onClose,
-  onOpenProject,
-  requestClose,
-  onDirtyChange,
-}: GoalFlowFormProps) {
+function GoalFlowForm({ onOpenProject, onClose, closeRef }: GoalFlowFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const clock = useHabitClock();
@@ -99,7 +98,7 @@ function GoalFlowForm({
   const [isNameTouched, setIsNameTouched] = useState(false);
   const set = (patch: Partial<Answers>) => {
     setAnswers((current) => ({ ...current, ...patch }));
-    onDirtyChange(true);
+    setIsDirty(true);
   };
   const name = answers.name.trim();
   const why = answers.why.trim();
@@ -262,8 +261,8 @@ function GoalFlowForm({
         title: HELM_COPY.goalFlowDuplicate(existing.name),
         type: 'info',
       });
-      onClose();
-      onOpenProject(existing.id);
+      flushSync(() => setIsDirty(false));
+      afterBackLayersClose(() => onOpenProject(existing.id));
       return;
     }
     setIsSaving(true);
@@ -323,8 +322,8 @@ function GoalFlowForm({
             ),
         },
       });
-      onClose();
-      onOpenProject(made.id);
+      flushSync(() => setIsDirty(false));
+      afterBackLayersClose(() => onOpenProject(made.id));
     } catch (error) {
       console.error('Helm goal was not started', error);
       addToast({ title: HELM_COPY.goalCreateFailed, type: 'error' });
@@ -381,12 +380,8 @@ function GoalQuestionFlow({
   onClose,
   onOpenProject,
 }: GoalQuestionFlowProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -396,10 +391,9 @@ function GoalQuestionFlow({
     >
       {isOpen && (
         <GoalFlowForm
-          onClose={close}
           onOpenProject={onOpenProject}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

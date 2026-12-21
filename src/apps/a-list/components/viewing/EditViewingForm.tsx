@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Form } from '@moondreamsdev/dreamer-ui/components';
 
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import {
   fromLocalDateAndTimeInputValues,
   toDateInputValue,
@@ -23,6 +25,11 @@ interface ShowtimeValues {
   time: string;
 }
 
+interface OpenedValues extends ShowtimeValues {
+  theatreId: string | undefined;
+  rating: number | null;
+}
+
 const SHOWTIME_FIELDS = [
   createDateInputField({ name: 'date', label: 'Date', variant: 'outline' }),
   createTimeInputField({ name: 'time', label: 'Showtime', variant: 'outline' }),
@@ -35,6 +42,9 @@ interface EditViewingFormProps {
   now: number;
   isSaving: boolean;
   onCancel: () => void;
+  onClose: () => void;
+  cancelRef: RefObject<(() => void) | null>;
+  closeRef: RefObject<(() => void) | null>;
   /** `rating` is only passed for a seen viewing. */
   onSave: (changes: {
     showtimeAt: number;
@@ -49,12 +59,21 @@ function EditViewingForm({
   now,
   isSaving,
   onCancel,
+  onClose,
+  cancelRef,
+  closeRef,
   onSave,
 }: EditViewingFormProps) {
-  const [values, setValues] = useState<ShowtimeValues>({
+  const [opened] = useState<OpenedValues>(() => ({
     date: toLocalDateInputValue(viewing.showtimeAt),
     time: toLocalTimeInputValue(viewing.showtimeAt),
-  });
+    theatreId: viewing.theatre?.theatreId,
+    rating: viewing.rating ?? null,
+  }));
+  const [values, setValues] = useState<ShowtimeValues>(() => ({
+    date: opened.date,
+    time: opened.time,
+  }));
   const [rating, setRating] = useState<number | null>(viewing.rating ?? null);
   const [theatre, setTheatre] = useState<TheatreSnapshot | null>(
     viewing.theatre ?? null,
@@ -74,6 +93,25 @@ function EditViewingForm({
       theatre?.theatreId !== viewing.theatre?.theatreId ||
       (isSeen && rating !== (viewing.rating ?? null)));
   const canSave = hasChanged && !isTooEarlyForSeen && !isBeforeStart;
+  const isDirty =
+    values.date !== opened.date ||
+    values.time !== opened.time ||
+    theatre?.theatreId !== opened.theatreId ||
+    (isSeen && rating !== opened.rating);
+  const requestCancel = useDiscardGuard({
+    isDirty,
+    onClose: onCancel,
+    isBusy: isSaving,
+    title: 'Discard your changes?',
+    closeRef: cancelRef,
+  });
+  useDiscardGuard({
+    isDirty,
+    onClose,
+    isBusy: isSaving,
+    title: 'Discard your changes?',
+    closeRef,
+  });
 
   return (
     <div className='space-y-3'>
@@ -114,7 +152,7 @@ function EditViewingForm({
               type='button'
               variant='secondary'
               disabled={isSaving}
-              onClick={onCancel}
+              onClick={requestCancel}
             >
               Cancel
             </Button>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { CalendarClock, DoorOpen, Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
@@ -56,6 +56,8 @@ function CostLineSheet({
   const stance = useAppSelector(selectStance);
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const [view, setView] = useState<'menu' | 'change' | 'item'>('menu');
+  const shareCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (shareCloseRef.current ?? onClose)();
   const found = horizons.find(({ item }) => item.id === line.itemId) ?? null;
   const { cost } = line;
   const cents = formatCents(line.cents);
@@ -95,7 +97,7 @@ function CostLineSheet({
     <FormSheet
       isOpen
       isDrawerWhenShort
-      onClose={onClose}
+      onClose={requestClose}
       title={name}
       actions={<ValuesEyeButton />}
     >
@@ -110,6 +112,7 @@ function CostLineSheet({
           maxCents={cost.needCents}
           onBack={() => setView('menu')}
           onClose={onClose}
+          closeRef={shareCloseRef}
         />
       ) : (
         <div className='space-y-4'>

@@ -1,5 +1,9 @@
 import FallbackImage from '@/components/FallbackImage';
-import { Badge, Button, CopyButton } from '@moondreamsdev/dreamer-ui/components';
+import {
+  Badge,
+  Button,
+  CopyButton,
+} from '@moondreamsdev/dreamer-ui/components';
 
 import { MapPin, Tag } from 'lucide-react';
 
@@ -17,12 +21,7 @@ interface TripCardProps {
   onInviteCopied: (kind: 'code' | 'link') => void;
 }
 
-function TripCard({
-  trip,
-  now,
-  onOpen,
-  onInviteCopied,
-}: TripCardProps) {
+function TripCard({ trip, now, onOpen, onInviteCopied }: TripCardProps) {
   const isActive = getTripStatus(trip, now) === 'ACTIVE';
   const tagsLine = useIsGateOpen('waypoint', 'easier-planning') ? formatTripTags(trip.tags) : null;
 
@@ -48,7 +47,9 @@ function TripCard({
         <div className='text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm'>
           <p>
             {formatDateUTC(trip.startDate)} - {formatDateUTC(trip.endDate)}
-            {trip.areDatesTentative === true && <span className='whitespace-nowrap'> · dates not final</span>}
+            {trip.areDatesTentative === true && (
+              <span className='whitespace-nowrap'> · dates not final</span>
+            )}
           </p>
           {trip.city && (
             <p className='flex min-w-0 items-center gap-1'>
