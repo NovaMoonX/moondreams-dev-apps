@@ -3,6 +3,7 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { z } from 'zod';
 
 import { canOpenApp } from '../../../appAccess.js';
+import type { ImageResult } from '../../../imageSearch/types.js';
 import type {
   AppActionResult,
   LiveQueryRequest,
@@ -14,6 +15,7 @@ import type {
   SyncPageRequest,
   SyncPageResult,
 } from '../../../connections/registry.js';
+import { searchRecipePhotos } from '../imageSearchDeps.js';
 import { dayRangeMs } from '../../../connections/liveDay.js';
 import {
   MAX_RECORDS_PER_CATEGORY,
@@ -36,6 +38,7 @@ import {
   FIND_INGREDIENTS_SHAPE,
   PLAN_MEAL_SHAPE,
   SAVE_IDEA_SHAPE,
+  TAKE_BACK_CHANGE_SHAPE,
   UPDATE_RECIPE_SHAPE,
   addRecipe,
   addTips,
@@ -44,12 +47,24 @@ import {
   findIngredients,
   planMeal,
   saveIdea,
+  takeBackChange,
   toRecipeLink,
   undoPinchOutsideChange,
   updateRecipe,
 } from './changes.js';
 import { groupIngredientLines } from './ingredientGroups.js';
 import { PINCH_SHARES } from './manifest.js';
+import { countRecipeNotes, readRecipeNotes } from './recipeHistory.js';
+import type { RecipeNote } from './pinchTypes.js';
+import { findRecipePhoto } from './recipePhoto.js';
+import { RECIPE_WRITING_GUIDE } from './recipeWriting.js';
+import { toComparable } from '../../../vendor/optionMatchUtils.js';
+
+/** The guide on one line, since Helm lists each action on its own line. */
+const WRITING_RULES = RECIPE_WRITING_GUIDE.replace(/^- /, '').replaceAll(
+  '\n- ',
+  ' ',
+);
 
 const readManifest = () => {
   const [declared] = PINCH_SHARES.shares;
@@ -724,7 +739,7 @@ async function syncIdeas(
 const COOK_LIMIT = MAX_RECORDS_PER_CATEGORY;
 
 interface LiveArgs {
-  text: string | null;
+  words: string[] | null;
   from: string | null;
   to: string | null;
   zone: string | null;
@@ -743,16 +758,35 @@ const readLiveArgs = (args: unknown): LiveArgs => {
       ? (args as Record<string, unknown>)
       : {};
   return {
-    text: readText(source.text)?.toLowerCase() ?? null,
+    words: toQueryWords(source.text),
     from: readDayText(source.from),
     to: readDayText(source.to),
     zone: typeof source.timeZone === 'string' ? source.timeZone : null,
   };
 };
 
-const matchesText = (text: string | null, ...names: (string | null)[]) =>
-  text === null ||
-  names.some((name) => name !== null && name.toLowerCase().includes(text));
+/** Accents, case, punctuation and the curly or straight apostrophe all fold away, so "Jimmy John’s" and "jimmy johns" are the same words. */
+const foldText = (text: string) => toComparable(text.replace(/['’‘ʼ`´]/g, ''));
+
+const toQueryWords = (value: unknown) => {
+  const words = foldText(readText(value) ?? '')
+    .split(' ')
+    .filter(Boolean);
+  return words.length === 0 ? null : words;
+};
+
+/** True when every word typed starts some word in the names, in any order. */
+const matchesText = (words: string[] | null, ...names: (string | null)[]) => {
+  if (words === null) return true;
+  const nameWords = foldText(names.filter((name) => name !== null).join(' '))
+    .split(' ')
+    .filter(Boolean);
+  return words.every((word) =>
+    /[a-z0-9]/.test(word)
+      ? nameWords.some((nameWord) => nameWord.startsWith(word))
+      : nameWords.some((nameWord) => nameWord.includes(word)),
+  );
+};
 
 /** As many items as fit in the room, the rest named as a count; the tail is counted from what is shown. */
 const listWithin = (items: string[], room: number) => {
@@ -840,7 +874,7 @@ async function queryRecipeIngredients(
           ? [collections.get(id) as string]
           : [],
     );
-    if (!matchesText(args.text, title, ...labels, ...lines)) return [];
+    if (!matchesText(args.words, title, ...labels, ...lines)) return [];
     const minutes =
       (readTime(doc.get('prepMinutes')) ?? 0) +
       (readTime(doc.get('cookMinutes')) ?? 0);
@@ -908,7 +942,7 @@ async function queryCooked(
   const records = snapshot.docs.flatMap((doc) => {
     const title = titles.get(readText(doc.get('recipeId')) ?? '') ?? null;
     const cookedAt = readTime(doc.get('cookedAt'));
-    if (title === null || cookedAt === null || !matchesText(args.text, title))
+    if (title === null || cookedAt === null || !matchesText(args.words, title))
       return [];
     return [
       toRecord({
@@ -952,7 +986,7 @@ async function queryFullRecipes(
     if (
       title === null ||
       doc.get('isArchived') === true ||
-      !matchesText(args.text, title, description)
+      !matchesText(args.words, title, description)
     ) {
       return [];
     }
@@ -984,6 +1018,86 @@ async function queryFullRecipes(
   };
 }
 
+const NOTE_READ_LIMIT = 3000;
+
+const countOf = (count: number, noun: string) =>
+  `${count} ${noun}${count === 1 ? '' : 's'}`;
+
+async function queryRecipeNotes(
+  firestore: Firestore,
+  uid: string,
+  args: LiveArgs,
+): Promise<LiveQueryResult> {
+  const [recipes, notes] = await Promise.all([
+    firestore
+      .collection(kitchenPath(uid, 'recipes'))
+      .select('title', 'isArchived')
+      .limit(RECIPE_LIMIT)
+      .get(),
+    firestore
+      .collection(kitchenPath(uid, 'notes'))
+      .select('recipeId', 'kind', 'text', 'createdAt', 'resolvedAt')
+      .limit(NOTE_READ_LIMIT)
+      .get(),
+  ]);
+  const byRecipe = notes.docs
+    .map((doc) => doc.data() as RecipeNote)
+    .reduce(
+      (groups, note) =>
+        groups.set(note.recipeId, [...(groups.get(note.recipeId) ?? []), note]),
+      new Map<string, RecipeNote[]>(),
+    );
+  const records = recipes.docs.flatMap((doc) => {
+    const title = readText(doc.get('title'));
+    const entries = byRecipe.get(doc.id) ?? [];
+    const counts = countRecipeNotes(entries);
+    const isMatch =
+      matchesText(args.words, title) ||
+      entries.some(
+        (note) =>
+          note.kind !== 'TWEAK' && matchesText(args.words, readText(note.text)),
+      );
+    if (
+      title === null ||
+      doc.get('isArchived') === true ||
+      entries.length === 0 ||
+      !isMatch
+    ) {
+      return [];
+    }
+    return [
+      toRecord({
+        sourceRef: `recipes/${doc.id}`,
+        kind: 'artifact',
+        title,
+        detail: clip(
+          joinLines([
+            counts.notes > 0 ? countOf(counts.notes, 'note') : null,
+            counts.tips > 0 ? countOf(counts.tips, 'tip') : null,
+            counts.planned > 0
+              ? countOf(counts.planned, 'planned change')
+              : null,
+            counts.edits > 0 ? countOf(counts.edits, 'edit') : null,
+          ]),
+        ),
+        sourceUpdatedAt: counts.latestAt === 0 ? null : counts.latestAt,
+      }),
+    ];
+  });
+  return {
+    records: records.slice(0, MAX_RECORDS_PER_CATEGORY),
+    matchedCount: records.length,
+    totalCents: null,
+    currency: null,
+    isPartial:
+      recipes.size >= RECIPE_LIMIT ||
+      notes.size >= NOTE_READ_LIMIT ||
+      records.length > MAX_RECORDS_PER_CATEGORY,
+    from: null,
+    to: null,
+  };
+}
+
 const ACTION_RESULT_LIMIT = 15;
 const MAX_PLAN_DAYS = 14;
 const DEFAULT_PLAN_DAYS = 7;
@@ -1001,14 +1115,18 @@ const categoryLabel = (id: string) =>
   manifest.categories.find((category) => category.id === id)?.label ?? id;
 
 const toActionResult = (
-  actionId: string,
+  actionId: string | string[],
   ctx: ServerAppActionCtx,
   data: unknown,
 ): AppActionResult => ({
   status: 'ok',
   data,
-  heldBack: (
-    manifest.actions.find((action) => action.id === actionId)?.categories ?? []
+  heldBack: Array.from(
+    new Set(
+      manifest.actions
+        .filter((action) => [actionId].flat().includes(action.id))
+        .flatMap((action) => action.categories),
+    ),
   )
     .filter((id) => !ctx.allowedCategories.has(id))
     .map((id) => ({ category: id, label: categoryLabel(id) })),
@@ -1169,7 +1287,7 @@ const SEARCH_RECIPES_SHAPE = {
     .max(100)
     .optional()
     .describe(
-      'Words from the name or the kind of dish, such as "chicken" or "desserts". Leave out to list the newest.',
+      'The person\'s own words from the name or the kind of dish, such as "jimmy johns", "chicken" or "desserts"; every word must be found, in any order. Leave out to list the newest.',
     ),
   kind: z
     .enum(['recipes', 'savedMeals', 'ideas', 'all'])
@@ -1189,7 +1307,28 @@ const KIND_CATEGORY: Record<string, string> = {
   ideas: 'ideas',
 };
 
-const searchRecipes = async (
+/** Whole-title matches first, then titles holding every word, then the rest, each group in its own order. */
+const rankByTitle = <T extends { name: string }>(
+  entries: T[],
+  words: string[] | null,
+) => {
+  if (words === null) return entries;
+  const query = words.join(' ');
+  const rankOf = (name: string) => {
+    const title = foldText(name);
+    return title === query
+      ? 0
+      : words.every((word) => title.includes(word))
+        ? 1
+        : 2;
+  };
+  return entries
+    .map((entry, index) => ({ entry, index, rank: rankOf(entry.name) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(({ entry }) => entry);
+};
+
+export const searchRecipes = async (
   firestore: Firestore,
   ctx: ServerAppActionCtx,
   input: Record<string, unknown>,
@@ -1205,7 +1344,7 @@ const searchRecipes = async (
   if (open.length === 0) {
     return switchedOff(wanted.map((name) => KIND_CATEGORY[name]));
   }
-  const text = readText(input.query)?.toLowerCase() ?? null;
+  const words = toQueryWords(input.query);
   const isFavoritesOnly = input.favoritesOnly === true;
   const found = await Promise.all(
     open.map(async (name) => {
@@ -1233,7 +1372,7 @@ const searchRecipes = async (
             title === null ||
             doc.get('isArchived') === true ||
             (isFavoritesOnly && !isFavorite) ||
-            !matchesText(text, title, ...dishes)
+            !matchesText(words, title, ...dishes)
           ) {
             return [];
           }
@@ -1264,7 +1403,7 @@ const searchRecipes = async (
           if (
             title === null ||
             (isFavoritesOnly && !isFavorite) ||
-            !matchesText(text, title)
+            !matchesText(words, title)
           ) {
             return [];
           }
@@ -1281,7 +1420,7 @@ const searchRecipes = async (
       if (isFavoritesOnly) return [];
       const { records } = await syncIdeas(firestore, ctx.uid);
       return records
-        .filter((record) => matchesText(text, record.title))
+        .filter((record) => matchesText(words, record.title))
         .map((record) => ({
           kind: 'idea',
           id: record.sourceRef.replace(/^ideas\//, ''),
@@ -1290,13 +1429,27 @@ const searchRecipes = async (
         }));
     }),
   );
-  const all = found.flat();
-  return toActionResult('search_recipes', ctx, {
-    results: all.slice(0, ACTION_RESULT_LIMIT),
-    ...(all.length > ACTION_RESULT_LIMIT && {
-      note: `${all.length} matched; the first ${ACTION_RESULT_LIMIT} are shown. Narrow the query to see others.`,
-    }),
-  });
+  const all = rankByTitle(found.flat(), words);
+  const recipes = all.filter((entry) => entry.kind === 'recipe');
+  const lone =
+    words === null
+      ? []
+      : recipes.length === 1
+        ? recipes
+        : recipes.filter((entry) => foldText(entry.name) === words.join(' '));
+  const opened =
+    lone.length === 1 ? await readRecipeData(firestore, ctx, lone[0].id) : null;
+  return toActionResult(
+    opened === null ? 'search_recipes' : ['search_recipes', 'get_recipe'],
+    ctx,
+    {
+      results: all.slice(0, ACTION_RESULT_LIMIT),
+      ...(opened !== null && { opened }),
+      ...(all.length > ACTION_RESULT_LIMIT && {
+        note: `${all.length} matched; the first ${ACTION_RESULT_LIMIT} are shown. Narrow the query to see others.`,
+      }),
+    },
+  );
 };
 
 const GET_RECIPE_SHAPE = {
@@ -1309,25 +1462,19 @@ const GET_RECIPE_SHAPE = {
     ),
 };
 
-const getRecipe = async (
+/** One recipe as get_recipe returns it, built the same for the search that finds a lone match; null when there is no such live recipe. */
+const readRecipeData = async (
   firestore: Firestore,
   ctx: ServerAppActionCtx,
-  input: Record<string, unknown>,
-): Promise<AppActionResult> => {
-  if (!ctx.allowedCategories.has('recipes')) return switchedOff(['recipes']);
-  const recipeId = typeof input.recipeId === 'string' ? input.recipeId : '';
-  const notFound: AppActionResult = {
-    status: 'notFound',
-    message:
-      'No recipe has that id. Use an id from search_recipes or get_meal_plan.',
-  };
-  if (recipeId === '' || recipeId.includes('/')) return notFound;
+  recipeId: string,
+) => {
+  if (recipeId === '' || recipeId.includes('/')) return null;
   const doc = await firestore
     .doc(`${kitchenPath(ctx.uid, 'recipes')}/${recipeId}`)
     .get();
   const title = readText(doc.get('title'));
   if (!doc.exists || title === null || doc.get('isArchived') === true) {
-    return notFound;
+    return null;
   }
   const rows = doc.get('ingredients') as unknown;
   const lines = Array.isArray(rows) ? rows : [];
@@ -1343,7 +1490,7 @@ const getRecipe = async (
   const sectionOf = (index: number) =>
     Array.isArray(sections) ? readText(sections[index]) : null;
   const hasSections = steps.some((_, index) => sectionOf(index) !== null);
-  return toActionResult('get_recipe', ctx, {
+  return {
     id: doc.id,
     name: title,
     link: toRecipeLink(doc.id),
@@ -1370,7 +1517,32 @@ const getRecipe = async (
           }))
         : steps,
     }),
-  });
+    ...(ctx.allowedCategories.has('recipeNotes') &&
+      (await readRecipeNotes(
+        firestore,
+        ctx.uid,
+        doc.id,
+        steps,
+        ctx.allowedCategories,
+      ))),
+  };
+};
+
+const getRecipe = async (
+  firestore: Firestore,
+  ctx: ServerAppActionCtx,
+  input: Record<string, unknown>,
+): Promise<AppActionResult> => {
+  if (!ctx.allowedCategories.has('recipes')) return switchedOff(['recipes']);
+  const recipeId = typeof input.recipeId === 'string' ? input.recipeId : '';
+  const data = await readRecipeData(firestore, ctx, recipeId);
+  return data === null
+    ? {
+        status: 'notFound',
+        message:
+          'No recipe has that id. Use an id from search_recipes or get_meal_plan.',
+      }
+    : toActionResult('get_recipe', ctx, data);
 };
 
 const getShoppingList = async (
@@ -1408,12 +1580,12 @@ const getKitchen = async (
   if (!hasStock && !ctx.allowedCategories.has('useSoon')) {
     return switchedOff(['pantryStock', 'useSoon']);
   }
-  const text = readText(input.query)?.toLowerCase() ?? null;
+  const words = toQueryWords(input.query);
   const { records } = hasStock
     ? await syncPantryStock(firestore, ctx.uid)
     : await syncUseSoon(firestore, ctx.uid, ctx.now);
   const items = records
-    .filter((record) => matchesText(text, record.title))
+    .filter((record) => matchesText(words, record.title))
     .map((record) => ({
       name: record.title,
       where: record.subtitle,
@@ -1464,6 +1636,8 @@ export interface PinchAdapterDeps {
   firestore: () => Firestore;
   canOpen: (uid: string) => Promise<boolean>;
   now: () => number;
+  /** Left out, a new recipe gets no looked-up photo. */
+  searchPhotos?: (uid: string, title: string) => Promise<ImageResult[]>;
 }
 
 const defaultDeps: PinchAdapterDeps = {
@@ -1480,6 +1654,7 @@ const defaultDeps: PinchAdapterDeps = {
     });
   },
   now: () => Date.now(),
+  searchPhotos: searchRecipePhotos,
 };
 
 export function createPinchAdapter(
@@ -1526,6 +1701,8 @@ export function createPinchAdapter(
           return queryRecipeIngredients(firestore, ctx.uid, args);
         case 'fullRecipes':
           return queryFullRecipes(firestore, ctx.uid, args);
+        case 'recipeNotes':
+          return queryRecipeNotes(firestore, ctx.uid, args);
         case 'cooked':
           return queryCooked(firestore, ctx.uid, args);
         default:
@@ -1539,12 +1716,12 @@ export function createPinchAdapter(
         (ctx, input) => getMealPlan(deps.firestore(), ctx, input),
       ),
       search_recipes: toAppAction(
-        "Finds the person's recipes, saved meals and recipe ideas by name or kind of dish, up to 15, newest first, archived ones left out. Each result has an id: pass a recipe's id to get_recipe. A recipe also has its link, the web address that opens it in Pinch, to give the person when they ask for it.",
+        'Finds the person\'s recipes, saved meals and recipe ideas by name or kind of dish, up to 15, exact names first, archived ones left out. Search once with the person\'s own words: case, accents, apostrophes and word order don\'t matter ("jimmy johns" finds "Jimmy John’s #4"), so never retry with other spellings. When exactly one recipe matches (or one is named exactly like the search), it comes back already opened in `opened`, the same as get_recipe, so no second call is needed. Otherwise each result has an id: pass a recipe\'s id to get_recipe. A recipe also has its link, the web address that opens it in Pinch, to give the person when they ask for it.',
         SEARCH_RECIPES_SHAPE,
         (ctx, input) => searchRecipes(deps.firestore(), ctx, input),
       ),
       get_recipe: toAppAction(
-        'Opens one recipe: its link (the web address that opens it in Pinch, to give the person), its version (pass it as basedOn to pinch_save (action update_recipe)), servings, times, kinds of dish, ingredients under their headings, and the description and steps when the person shares full recipes. heldBack names what a switched-off category kept out. recipeId comes from search_recipes or get_meal_plan.',
+        "Opens one recipe, only when search_recipes did not already return it in `opened`: its link (the web address that opens it in Pinch, to give the person), its version (pass it as basedOn to pinch_save (action update_recipe)), servings, times, kinds of dish, ingredients under their headings, the description and steps when the person shares full recipes, and, when they share notes, tips and changes, their notes, tips, planned changes and the recipe's history of edits, each list newest first with when it was written or made (each edit has an id and whether canTakeBack: pass it to pinch_save (action take_back_change)). heldBack names what a switched-off category kept out; when Notes, tips and changes is off it says so, and the person turns it on in Helm > Connected apps > Pinch. recipeId comes from search_recipes or get_meal_plan.",
         GET_RECIPE_SHAPE,
         (ctx, input) => getRecipe(deps.firestore(), ctx, input),
       ),
@@ -1564,32 +1741,44 @@ export function createPinchAdapter(
         (ctx, input) => findKitchenIngredients(deps.firestore(), ctx, input),
       ),
       update_recipe: toAppAction(
-        "Edits one of the person's recipes: send only what should change (title, servings, prepMinutes, cookMinutes, description, ingredients, steps, addLinks). addLinks puts links on the recipe, such as a how-to video or the article it came from; it only adds, never removes or changes a link, and needs no read first. ingredients and steps replace the whole list, so read the recipe with pinch_read (action get_recipe) first, send every line you want kept and pass its version as basedOn (required with ingredients or steps; if the recipe changed in Pinch since you read it, nothing is written and you are told to read it again). recipeId comes from pinch_read (action search_recipes) or pinch_read (action get_meal_plan). It applies at once; it shows in the recipe's Changes in Pinch with an Undo, and in Helm. It answers with the recipe's link, the web address that opens it in Pinch: give it to the person. Confirm with the person what you will change before you call it.",
+        `Edits one of the person's recipes: send only what should change (title, servings, prepMinutes, cookMinutes, description, ingredients, steps, addLinks). addLinks puts links on the recipe, such as a how-to video or the article it came from; it only adds, never removes or changes a link, and needs no read first. ingredients and steps replace the whole list, so read the recipe with pinch_read (action get_recipe) first, send every line you want kept and pass its version as basedOn (required with ingredients or steps; if the recipe changed in Pinch since you read it, nothing is written and you are told to read it again). recipeId comes from pinch_read (action search_recipes) or pinch_read (action get_meal_plan). It applies at once; it shows in the recipe's Changes in Pinch with an Undo, and in Helm. It answers with the recipe's link, the web address that opens it in Pinch: give it to the person. Confirm with the person what you will change before you call it. Write steps and times by the rules under add_recipe.`,
         UPDATE_RECIPE_SHAPE,
         (ctx, input) => updateRecipe(deps.firestore(), ctx, input),
       ),
+      take_back_change: toAppAction(
+        "Takes a recipe back to before one of its changes: recipeId, changeId (a change from pinch_read (action get_recipe) with canTakeBack true, any edit including the person's own; get_recipe lists them only while Notes, tips and changes is on; when it is off, tell the person to turn it on in Helm > Connected apps > Pinch, or to use Undo in Pinch's Changes) and basedOn (required: the version get_recipe returned). Ask first: say which change and what it did, and wait for their yes. Later edits go back too (the reply says so). Nothing is erased: the going back is a new change the person can undo in Pinch or Helm. It refuses, writing nothing, when the change was already taken back or the recipe changed since you read it. Report what you did from the reply.",
+        TAKE_BACK_CHANGE_SHAPE,
+        (ctx, input) => takeBackChange(deps.firestore(), ctx, input),
+      ),
       add_tips: toAppAction(
-        "Adds tips to one of the person's recipes, shown under its Tips in Pinch and, when a tip names a step, beside that step while cooking: advice for anyone cooking it, never a change to the recipe itself (send that through update_recipe). It only adds, never changes or removes a tip or note, and needs no read first unless a tip is about a step. recipeId comes from pinch_read (action search_recipes) or add_recipe. It applies at once, shows in Pinch's Done for you with an Undo and in Helm, and answers with the recipe's link to give the person. Confirm the tips with the person before you call it.",
+        "Adds tips to one of the person's recipes, shown under its Tips in Pinch and, when a tip names a step, beside that step while cooking: advice for anyone cooking it, never a change to the recipe itself (send that through update_recipe). It only adds, never changes or removes a tip or note, and needs no get_recipe unless a tip is about a step, only the recipeId from pinch_read (action search_recipes) or add_recipe. It applies at once, shows in Pinch's Done for you with an Undo and in Helm, and answers with the recipe's link to give the person. If the person worded the tip, that is their go-ahead; if you wrote it, confirm it first.",
         ADD_TIPS_SHAPE,
         (ctx, input) => addTips(deps.firestore(), ctx, input),
       ),
       add_recipe: toAppAction(
-        "Saves a new recipe in the person's Recipes: a title, and optionally servings, prepMinutes, cookMinutes, description, ingredients and steps, plus its categories (always send at least one) and any of the person's collections it fits (8 or more servings suits a Bulk-style collection). It applies at once and returns the new recipeId and its link, the web address that opens it in Pinch: give the link to the person. Pinch and Helm show it with an Undo (which archives it). To give it tips, call pinch_add (action add_tips) with that recipeId. Confirm with the person what you will add before you call it.",
+        `Saves a new recipe in the person's Recipes: a title, and optionally servings, prepMinutes, cookMinutes, description, ingredients and steps, plus its categories (always send at least one) and any of the person's collections it fits (8 or more servings suits a Bulk-style collection). It applies at once and returns the new recipeId and its link, the web address that opens it in Pinch: give the link to the person. Send imageUrl when you have the recipe's photo from the page you read; without one Pinch looks for a photo by the title. Pinch and Helm show it with an Undo (which archives it). To give it tips, call pinch_add (action add_tips) with that recipeId. When the person asked you to save it, that is their go-ahead; otherwise confirm first. Writing steps and times: ${WRITING_RULES}`,
         ADD_RECIPE_SHAPE,
-        (ctx, input) => addRecipe(deps.firestore(), ctx, input),
+        (ctx, input) =>
+          addRecipe(deps.firestore(), ctx, input, (title) =>
+            findRecipePhoto(
+              (query) =>
+                deps.searchPhotos?.(ctx.uid, query) ?? Promise.resolve([]),
+              title,
+            ),
+          ),
       ),
       plan_meal: toAppAction(
-        "Plans a meal on a day and slot of the person's calendar: a date (YYYY-MM-DD, today or later), a mealType (breakfast, lunch, dinner, snack, dessert or drink), and either a recipeId from pinch_read (action search_recipes) or the name of a saved meal or recipe, with optional servings. It applies at once and shows in Pinch's calendar with an Undo, and in Helm. It never takes a meal off. Confirm the day and slot with the person before you call it.",
+        "Plans a meal on a day and slot of the person's calendar: a date (YYYY-MM-DD, today or later), a mealType (breakfast, lunch, dinner, snack, dessert or drink), and either a recipeId from pinch_read (action search_recipes) or the name of a saved meal or recipe, with optional servings. It applies at once and shows in Pinch's calendar with an Undo, and in Helm. It never takes a meal off. Unless the person just named the day and slot, confirm them before you call it.",
         PLAN_MEAL_SHAPE,
         (ctx, input) => planMeal(deps.firestore(), ctx, input),
       ),
       add_to_shopping_list: toAppAction(
-        "Adds things to the person's shopping list: each with a name and optionally an amount, a unit and a short note about the ingredient (\"chopped\", a brand; never an amount). Something already on the list gains the amount and the note. It never ticks or removes anything. It applies at once and shows in Pinch's shopping list and Done for you with an Undo, and in Helm. Confirm what you will add before you call it.",
+        'Adds things to the person\'s shopping list: each with a name and optionally an amount, a unit and a short note about the ingredient ("chopped", a brand; never an amount). Something already on the list gains the amount and the note. It never ticks or removes anything. It applies at once and shows in Pinch\'s shopping list and Done for you with an Undo, and in Helm. Unless the person just named what to add, confirm it before you call it.',
         ADD_TO_SHOPPING_LIST_SHAPE,
         (ctx, input) => addToShoppingList(deps.firestore(), ctx, input),
       ),
       save_idea: toAppAction(
-        "Saves a recipe idea in the person's Ideas to try later: a title, and optionally a link (http:// or https:// only) and a note. It never changes or removes an idea, and it says so when the same link or title is already saved. It applies at once and shows in Pinch's Ideas and Done for you with an Undo, and in Helm. Confirm what you will save before you call it.",
+        "Saves a recipe idea in the person's Ideas to try later: a title, and optionally a link (http:// or https:// only) and a note. It never changes or removes an idea, and it says so when the same link or title is already saved. It applies at once and shows in Pinch's Ideas and Done for you with an Undo, and in Helm. Unless the person just asked to save it, confirm it before you call it.",
         SAVE_IDEA_SHAPE,
         (ctx, input) => saveIdea(deps.firestore(), ctx, input),
       ),

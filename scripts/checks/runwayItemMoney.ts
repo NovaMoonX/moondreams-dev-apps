@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { emptyClosing } from '../../src/apps/runway/engine/closings.ts';
 import { deriveBalances } from '../../src/apps/runway/engine/balances.ts';
 import {
   collectItemMoney,
@@ -274,6 +275,64 @@ const input = {
   assert.equal(start?.kind, 'start', 'the start stays the oldest row');
   assert.equal(start?.heldAfterCents, start?.cents, 'the start holds itself');
   assert.equal(earlier?.kind, 'earlier', 'the summed days sit above it');
+}
+
+// A bill's History settles its paid marks against the closing's set-aside money and paid marks too, so a cut window never loses a row.
+{
+  const closing = {
+    ...emptyClosing('2026-10', d(0)),
+    billFunded: {
+      phone: [{ dayKey: 'old', on: d(2), cents: 20_000 }],
+    },
+    billPaid: {
+      phone: [
+        {
+          moveId: 'closed_paid',
+          dueOn: d(5),
+          amountCents: 5_000,
+          paidOn: d(5),
+          fromFreeCents: 0,
+          cardId: null,
+        },
+      ],
+    },
+  };
+  const live = {
+    startDate: d(0),
+    moves: [
+      move({
+        id: 'paid_phone',
+        kind: 'billPaid',
+        refId: 'phone',
+        date: d(20),
+        payload: {
+          amountCents: 15_000,
+          paidOn: d(20),
+          fromFreeCents: 0,
+          cardId: null,
+        },
+      }),
+    ],
+    records: [],
+    arrivedOn: new Map<string, number>(),
+    purchases: [],
+  };
+  assert.deepEqual(
+    collectItemMoney('phone', { ...live, closing }).map((row) => [
+      row.id,
+      row.cents,
+    ]),
+    [
+      ['paid_phone_phone', -15_000],
+      ['closed_paid_phone', -5_000],
+    ],
+    'what the closing set aside covers a paid mark, and its own paid marks are listed',
+  );
+  assert.deepEqual(
+    collectItemMoney('phone', live).map((row) => row.cents),
+    [],
+    'without the closing nothing was set aside to take out',
+  );
 }
 
 // No starting point, no history.

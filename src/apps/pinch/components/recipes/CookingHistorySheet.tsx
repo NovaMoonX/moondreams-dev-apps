@@ -149,6 +149,9 @@ function CookingHistorySheet({
   const [undoError, setUndoError] = useState<string | null>(null);
   const [lastKind, setLastKind] = useState<WrittenNoteKind>('NOTE');
   const [view, setView] = useState<HistoryView>({ kind: 'list' });
+  const viewCloseRef = useRef<(() => void) | null>(null);
+  const noteCancelRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (viewCloseRef.current ?? onClose)();
   const [limit, setLimit] = useState(COOK_HISTORY_FIRST_PAGE);
   const lastToken = useRef(0);
 
@@ -301,7 +304,7 @@ function CookingHistorySheet({
       const closeNote = () => closeView(noteView.token);
       return (
         <div className='space-y-4'>
-          <BackLink onBack={closeNote} />
+          <BackLink onBack={() => (noteCancelRef.current ?? closeNote)()} />
           <div className='space-y-0.5'>
             <p className='font-medium wrap-break-word'>
               {recipe?.title ?? 'This recipe'}
@@ -329,6 +332,9 @@ function CookingHistorySheet({
             onKindChange={setLastKind}
             onCancel={closeNote}
             onDone={closeNote}
+            onClose={onClose}
+            closeRef={viewCloseRef}
+            cancelRef={noteCancelRef}
           />
         </div>
       );
@@ -344,6 +350,8 @@ function CookingHistorySheet({
           defaultServings={getCookServings(recipe?.servings ?? 1)}
           planNote={editedCook ? getPlanNote(editedCook) : null}
           onBack={() => closeView(editing.token)}
+          onClose={onClose}
+          closeRef={viewCloseRef}
           onAddNote={
             editedCook && isNotesReady ? () => openNote(editedCook.id) : null
           }
@@ -590,7 +598,7 @@ function CookingHistorySheet({
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title='Cooking history'>
+    <FormSheet isOpen onClose={requestClose} title='Cooking history'>
       {getBody()}
     </FormSheet>
   );

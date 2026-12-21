@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -25,16 +26,10 @@ interface NewTaskSheetProps {
 }
 
 interface NewTaskFormProps extends Omit<NewTaskSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
-function NewTaskForm({
-  onClose,
-  onCreated,
-  requestClose,
-  onDirtyChange,
-}: NewTaskFormProps) {
+function NewTaskForm({ onClose, onCreated, closeRef }: NewTaskFormProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const fieldId = useId();
@@ -45,11 +40,12 @@ function NewTaskForm({
   const [isTouched, setIsTouched] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const isMissing = title.trim() === '';
+  const isDirty = title !== '' || day !== '';
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
 
   const change = (nextTitle: string, nextDay: string) => {
     setTitle(nextTitle);
     setDay(nextDay);
-    onDirtyChange(nextTitle !== '' || nextDay !== '');
   };
 
   const sayWhen = (text: string) => {
@@ -144,30 +140,19 @@ function NewTaskForm({
 
 /** New task: the words and an optional day, made without the assistant. Add task opens the new task's own sheet. */
 function NewTaskSheet({ isOpen, onClose, onCreated }: NewTaskSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty,
-    onClose: () => {
-      setIsDirty(false);
-      onClose();
-    },
-  });
+  const closeRef = useRef<(() => void) | null>(null);
 
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={requestClose}
+      onClose={() => (closeRef.current ?? onClose)()}
       title={HELM_COPY.taskFormTitle}
     >
       {isOpen && (
         <NewTaskForm
-          onClose={() => {
-            setIsDirty(false);
-            onClose();
-          }}
+          onClose={onClose}
           onCreated={onCreated}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>
