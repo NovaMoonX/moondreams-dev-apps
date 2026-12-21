@@ -20,6 +20,7 @@ export function readTrip(id: string, data: Omit<TripSpace, 'id'>): TripSpace {
     isArchived: data.isArchived ?? false,
     city: data.city ?? null,
     noExpenseKeys: data.noExpenseKeys ?? [],
+    checklistLabels: data.checklistLabels ?? [],
     watchedMeals: data.watchedMeals ?? null,
     areDatesTentative: data.areDatesTentative ?? null,
   };
