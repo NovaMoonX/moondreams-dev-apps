@@ -21,6 +21,19 @@ Waybi is the location sharing app (working name; the display name can change). I
 - **It talks to the moondreams-dev-apps Firebase project**, and to the root's emulators locally (`npm run start:emulators` with the suite from the repo root's `firebase.json` ports).
 - **Tracking rules live in the shared core**, `modules/waybi-tracking/core/` (Kotlin Multiplatform, `docs/decisions/2026-12-18-waybi-tracking-core.md`). The Android and iOS adapters carry out its commands and never decide when to track themselves. A change to the rules comes with a fixture in `core/fixtures/` that shows it, and `gradle jvmTest` passes.
 
+## How Waybi is checked
+
+The owner's rule for every app, said on Waybi (Dec 21): standard review and testing, from the design, product and technical side, on all the work; and after every bug or piece of her feedback, a look at how the process could have caught it. The stuck question sheet (#1645) got through because seven PRs skipped the review agents and none opened a sheet on a phone.
+
+- **Every Waybi PR gets the whole of `pr-wrap-up`**, with no exception for foundational or small work: the review agents sized to the PR, screenshots, and the status comment. A pass from code alone is never "checked": say what a device still has to settle.
+- **A PR that changes a screen, a shared component in `packages/native-ui` or anything a person taps is run on an Android emulator before it merges.** The Maestro flows in CI do this once #1533 lands. Until then, and whenever a flow doesn't cover the change, a cloud session runs `scripts/native/setupAndroidSdk.sh`; where that can't run (no `/dev/kvm`, or Google's downloads blocked), it hands the check to the owner's Mac Remote Control session, which builds the branch, drives the change itself and sends back screenshots. The PR links that run.
+- **Sheets and questions are checked by the matrix that missed the bug**: open, close by dragging, close by Back, close by tapping outside, open again, two questions in a row, and Back pressed before the sheet has finished opening.
+- **A sign-in or account change is walked on each path Firebase can take**, not only the one the code expects: on Android the phone can verify a number or read the text by itself; a link, a reload or an email change updates the account without a new sign-in, so a screen that shows the account reads `onUserChanged`, never only `onAuthStateChanged`.
+- **A promise to the person is kept or followed by a `useShowError`.** No path that told someone "Waybi will add Google" ends in a `console.warn`.
+- **Every bug fix and every round of the owner's feedback answers "how would we have caught it"** in the PR's `## How we'll stop it coming back` (`pipeline.md` "A bug fix asks how it got through"), and adds that check in the same PR: a Maestro flow, a unit test, a lint rule or a reviewer's check, and a row in `docs/conventions/pipeline-log.md`.
+- **Each internal-testing release is tapped through first**, by `docs/waybi/release-checklist.md`, on the emulator (CI or the Mac) before the release merges, and on the owner's phone once it's in Play.
+- **The [Waybi status](https://claude.ai/artifact/AJ8muze6SxPuShQLP4x7yx) page is kept current** (owner, Dec 21: "it should be guaranteed that it's maintained"). Its source is `/mnt/project-files/waybi/status/index.html`; any session that merges a Waybi PR, sees a release ship or fail, records a test result or takes a decision updates the page in the same turn and republishes it to the same artifact (slug `4b46aee3-7215-4fe6-bbd4-0f65a0568787`), never a new one.
+
 ## The look
 
 The design board is the owner's [Waybi look and feel](https://claude.ai/artifact/Cbgxij72nzMy6iFwW8od38) canvas (source: `/mnt/project-files/waybi/look/project/`), the source of truth for colours, shapes, type and every screen it draws: each screen is checked against it before its PR is ready (owner, Dec 18).
