@@ -280,7 +280,7 @@ eas_env_run() {
   for pair in "${ENV_FILES[@]}"; do
     name="${pair%%:*}"; file="${pair#*:}"; force=()
     if grep -qx "$name" <<<"$names"; then (( FORCE )) || continue; force=(--force); fi
-    run_quiet eas_app env:create --environment production --name "$name" --type file --visibility sensitive --value "./$file" --non-interactive "${force[@]}" || return 1
+    run_quiet eas_app env:create --environment production --name "$name" --type file --visibility sensitive --value "./$file" --non-interactive ${force[@]+"${force[@]}"} || return 1
     ok "Uploaded native/$APP/$file as $name (production, sensitive)"
   done
 }
