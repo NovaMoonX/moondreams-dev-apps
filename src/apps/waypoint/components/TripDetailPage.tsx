@@ -176,7 +176,6 @@ import {
   buildTripMarkdown,
 } from '@apps/waypoint/utils/itineraryMarkdown';
 import { isRelativeTrip, toTripDayTime } from '@apps/waypoint/utils/tripTime';
-import { getDeviceWallet } from '@apps/waypoint/utils/walletDevice';
 
 const { option, custom } = DropdownMenuFactories;
 
@@ -879,9 +878,7 @@ function TripDetailPage({
       })
     : null;
   const walletActionItem =
-    isWalletCardOpen &&
-    getDeviceWallet() !== 'GOOGLE' &&
-    trip.members[currentUserId] !== undefined
+    isWalletCardOpen && trip.members[currentUserId] !== undefined
       ? option({
           label: 'Add to Wallet',
           value: 'wallet',

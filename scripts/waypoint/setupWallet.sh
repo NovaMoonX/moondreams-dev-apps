@@ -196,3 +196,4 @@ fi
 remember_step 4
 echo
 echo "Add to Wallet now works for Apple on the next request; nothing needs redeploying. The certificate lasts a year: run this again then (-- --from 3) and keep the saved key, so cards already on phones keep updating."
+echo "For Android, run: npm run waypoint:google-wallet-setup"
