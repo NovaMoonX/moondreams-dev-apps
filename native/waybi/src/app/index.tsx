@@ -72,6 +72,10 @@ export default function Home() {
               </Button>
             </>
           ) : null}
+          {/* Until the Sharing tab arrives. */}
+          <Button size='full' onPress={() => router.push('/circles')}>
+            Your circles
+          </Button>
           <Button size='full' variant='outline' onPress={() => router.push('/account')}>
             Your account
           </Button>
