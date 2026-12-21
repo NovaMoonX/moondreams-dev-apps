@@ -4578,6 +4578,7 @@ const version = (
     groupId: null,
     maxCents: null,
     spillTo: [],
+    refillBelow: null,
   });
   const base: OpenVersion[] = [
     {
@@ -4628,6 +4629,7 @@ const version = (
     stance: 'conservative' as const,
     today,
     heldByItem: {},
+    waitingIds: new Set<string>(),
     settledKey: '',
     billProgress: {},
   };
@@ -4696,6 +4698,7 @@ const version = (
           dayKey,
           today,
           {},
+          new Set(),
           '',
           {},
         )?.draft,
@@ -4953,6 +4956,7 @@ const version = (
     groupId: null,
     maxCents: null,
     spillTo: [],
+    refillBelow: null,
   });
   const goalPayload = (state?: 'active' | 'paused') =>
     ({
@@ -5035,6 +5039,7 @@ const version = (
       dayKey,
       today,
       {},
+      new Set(),
       settledKey,
       {},
     );
@@ -5205,6 +5210,7 @@ const version = (
       stance: 'conservative',
       today,
       heldByItem: {},
+      waitingIds: new Set<string>(),
       settledKey: '',
       billProgress: {},
     },
@@ -5290,6 +5296,7 @@ const version = (
       stance: 'conservative',
       today,
       heldByItem: {},
+      waitingIds: new Set<string>(),
       settledKey: '',
       billProgress: {},
     },
@@ -5339,6 +5346,7 @@ const version = (
       stance: 'conservative',
       today,
       heldByItem: {},
+      waitingIds: new Set<string>(),
       settledKey: dayKeys[0],
       billProgress: {},
     },
@@ -5377,6 +5385,7 @@ const version = (
       stance: 'conservative',
       today,
       heldByItem: {},
+      waitingIds: new Set<string>(),
       settledKey: '',
       billProgress: {},
     },
@@ -5471,6 +5480,7 @@ const version = (
       stance: 'conservative',
       today,
       heldByItem: {},
+      waitingIds: new Set<string>(),
       settledKey: '',
       billProgress: {},
     },
@@ -5521,6 +5531,7 @@ const version = (
       stance: 'conservative',
       today,
       heldByItem: {},
+      waitingIds: new Set<string>(),
       settledKey: '',
       billProgress: {},
     },
@@ -5752,6 +5763,7 @@ const version = (
     stance: 'conservative' as const,
     today,
     heldByItem: {},
+    waitingIds: new Set<string>(),
     settledKey: '',
     billProgress: {},
   };
@@ -6631,6 +6643,7 @@ const version = (
         stance: 'conservative',
         today,
         heldByItem: {},
+        waitingIds: new Set<string>(),
         settledKey: '',
         billProgress,
         startDate: null,
@@ -6693,6 +6706,7 @@ const version = (
       dayKey,
       today,
       {},
+      new Set(),
       '',
       {},
     )?.draft;
@@ -9253,6 +9267,7 @@ const version = (
     stance: 'conservative' as const,
     today,
     heldByItem: {},
+    waitingIds: new Set<string>(),
     settledKey: '',
     billProgress: {},
   };
@@ -9293,6 +9308,7 @@ const version = (
       dayKey,
       today,
       {},
+      new Set(),
       '',
       {},
     )?.draft.lines.find((line) => line.itemId === 'rent')?.cents ?? 0;
@@ -13100,6 +13116,7 @@ const version = (
     },
     maxCents: null,
     spillTo: [],
+    refillBelow: null,
     groupId: null,
   } as unknown as ItemPayload;
   const goal = {
@@ -14964,6 +14981,7 @@ const version = (
     stance: 'conservative' as const,
     today,
     heldByItem: {} as Record<string, number>,
+    waitingIds: new Set<string>(),
     settledKey: '',
     billProgress: {},
     ...over,

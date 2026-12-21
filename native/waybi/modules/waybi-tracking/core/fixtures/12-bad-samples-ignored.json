@@ -1,0 +1,96 @@
+{
+  "name": "12-bad-samples-ignored",
+  "description": "Out-of-order, old, inaccurate and impossible samples are ignored and counted, and never move the phone.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 11,
+        "north": 5000,
+        "east": 0,
+        "accuracy": 10
+      },
+      "note": "5 km in 10 seconds",
+      "expect": {
+        "commands": [
+          {
+            "type": "discard",
+            "reason": "IMPLAUSIBLE_JUMP"
+          }
+        ],
+        "mode": "STATIONARY"
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 20,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10,
+        "measuredAt": 0.5
+      },
+      "note": "measured before the last fix",
+      "expect": {
+        "exactly": [
+          {
+            "type": "discard",
+            "reason": "OUT_OF_ORDER"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 300,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10,
+        "measuredAt": 100
+      },
+      "note": "measured three minutes ago",
+      "expect": {
+        "exactly": [
+          {
+            "type": "discard",
+            "reason": "TOO_OLD"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 310,
+        "north": 0,
+        "east": 0,
+        "accuracy": 500
+      },
+      "note": "500 m accuracy",
+      "expect": {
+        "exactly": [
+          {
+            "type": "discard",
+            "reason": "INACCURATE"
+          }
+        ]
+      }
+    }
+  ]
+}

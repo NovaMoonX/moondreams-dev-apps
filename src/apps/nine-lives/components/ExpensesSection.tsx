@@ -37,9 +37,16 @@ function ExpensesSection({ householdId }: ExpensesSectionProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [formOpenCount, setFormOpenCount] = useState(0);
   const [isIngestionOpen, setIsIngestionOpen] = useState(false);
 
   const catOptions = useMemo(() => cats.map((cat) => ({ label: cat.name, value: cat.id })), [cats]);
+
+  const openForm = (expense: Expense | null) => {
+    setEditingExpense(expense);
+    setFormOpenCount((count) => count + 1);
+    setIsFormOpen(true);
+  };
 
   const closeModal = () => {
     setIsFormOpen(false);
@@ -110,10 +117,7 @@ function ExpensesSection({ householdId }: ExpensesSectionProps) {
                 type='button'
                 size='sm'
                 disabled={cats.length === 0}
-                onClick={() => {
-                  setEditingExpense(null);
-                  setIsFormOpen(true);
-                }}
+                onClick={() => openForm(null)}
               >
                 <span className='hidden sm:inline'>Log expense</span>
                 <span className='sm:hidden'>Log</span>
@@ -124,16 +128,13 @@ function ExpensesSection({ householdId }: ExpensesSectionProps) {
           <ExpenseTimeline
             expenses={expenses}
             cats={cats}
-            onEdit={(expense) => {
-              setEditingExpense(expense);
-              setIsFormOpen(true);
-            }}
+            onEdit={openForm}
           />
         </div>
       </DetailsDisclosure>
 
       <ExpenseFormModal
-        key={editingExpense?.id ?? 'new'}
+        key={`${editingExpense?.id ?? 'new'}-${formOpenCount}`}
         isOpen={isFormOpen}
         householdId={householdId}
         catOptions={catOptions}

@@ -1,0 +1,76 @@
+{
+  "name": "11-silent-phone-ends-trip",
+  "description": "Samples stop arriving mid-trip (a tunnel, a car park): a gap alone does not end the trip, but ten minutes of silence ends it at the last spot.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 10,
+        "activity": "driving",
+        "confidence": 90
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 20,
+        "north": 0,
+        "east": 300,
+        "accuracy": 10,
+        "speed": 15
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 30,
+        "north": 0,
+        "east": 450,
+        "accuracy": 10,
+        "speed": 15
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 400
+      },
+      "note": "six minutes without a sample is not a stop",
+      "expect": {
+        "mode": "MOVING"
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 630
+      },
+      "note": "ten minutes since the last sample",
+      "expect": {
+        "mode": "STATIONARY",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "STOP",
+            "at": 30
+          }
+        ]
+      }
+    }
+  ]
+}

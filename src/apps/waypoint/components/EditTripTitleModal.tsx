@@ -4,6 +4,7 @@ import { Button, Input, Label } from '@moondreamsdev/dreamer-ui/components';
 
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { getErrorMessage } from '@/utils/errorUtils';
 import type { EditTripValues } from '@apps/waypoint/store/actions/tripActions';
 import type { TripSpace } from '@apps/waypoint/types';
@@ -23,8 +24,14 @@ function EditTripTitleModal({
   onSubmit,
   onClose,
 }: EditTripTitleModalProps) {
-  const [title, setTitle] = useState(trip?.title ?? '');
+  const [openedTitle] = useState(() => trip?.title ?? '');
+  const [title, setTitle] = useState(openedTitle);
   const [error, setError] = useState<string | null>(null);
+  const requestClose = useDiscardGuard({
+    isDirty: title !== openedTitle,
+    onClose,
+    isBusy: isSubmitting,
+  });
 
   if (!trip) {
     return null;
@@ -56,7 +63,7 @@ function EditTripTitleModal({
   };
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title='Trip name'>
+    <FormSheet isOpen={isOpen} onClose={requestClose} title='Trip name'>
       <div className='space-y-4'>
         <div className='space-y-2'>
           <Label htmlFor={`trip-title-${trip.id}`}>Name</Label>
@@ -71,7 +78,7 @@ function EditTripTitleModal({
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           cancelAction={
-            <Button type='button' variant='secondary' onClick={onClose}>
+            <Button type='button' variant='secondary' onClick={requestClose}>
               Cancel
             </Button>
           }

@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 
@@ -22,8 +23,7 @@ interface PlaceEditSheetProps {
 }
 
 interface PlaceEditFormProps extends Omit<PlaceEditSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const toAliases = (text: string) =>
@@ -32,12 +32,9 @@ const toAliases = (text: string) =>
     .map((alias) => alias.trim())
     .filter(Boolean);
 
-function PlaceEditForm({
-  place,
-  onClose,
-  requestClose,
-  onDirtyChange,
-}: PlaceEditFormProps) {
+function PlaceEditForm({ place, onClose, closeRef }: PlaceEditFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const fieldId = useId();
@@ -100,7 +97,7 @@ function PlaceEditForm({
           autoFocus={canFocusFieldOnOpen()}
           onChange={(event) => {
             setName(event.target.value);
-            onDirtyChange(true);
+            setIsDirty(true);
           }}
         />
       </div>
@@ -113,7 +110,7 @@ function PlaceEditForm({
           value={aliases}
           onChange={(event) => {
             setAliases(event.target.value);
-            onDirtyChange(true);
+            setIsDirty(true);
           }}
         />
         <p className='text-muted-foreground text-[13px] text-pretty'>
@@ -129,7 +126,7 @@ function PlaceEditForm({
           value={address}
           onChange={(event) => {
             setAddress(event.target.value);
-            onDirtyChange(true);
+            setIsDirty(true);
           }}
         />
       </div>
@@ -139,7 +136,7 @@ function PlaceEditForm({
           className='mt-0.5'
           onCheckedChange={(checked) => {
             setIsHome(checked);
-            onDirtyChange(true);
+            setIsDirty(true);
           }}
         />
         <span className='min-w-0 flex-1'>
@@ -175,14 +172,8 @@ function PlaceEditForm({
 
 /** Change a place's name, other names, address and whether it is home. */
 function PlaceEditSheet({ isOpen, onClose, place }: PlaceEditSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty,
-    onClose: () => {
-      setIsDirty(false);
-      onClose();
-    },
-  });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -191,15 +182,7 @@ function PlaceEditSheet({ isOpen, onClose, place }: PlaceEditSheetProps) {
       title={HELM_COPY.placeEditTitle}
     >
       {isOpen && (
-        <PlaceEditForm
-          place={place}
-          onClose={() => {
-            setIsDirty(false);
-            onClose();
-          }}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
-        />
+        <PlaceEditForm place={place} onClose={onClose} closeRef={closeRef} />
       )}
     </FormSheet>
   );

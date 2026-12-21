@@ -10,6 +10,7 @@ import { ChevronRight } from '@moondreamsdev/dreamer-ui/symbols';
 import { Mail, X } from 'lucide-react';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import Drawer from '@/components/Drawer';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -68,6 +69,7 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
   const isAdmin = trip.members[currentUserId]?.role === 'ADMIN';
   const activeMemberUid =
     activeMemberId && trip.members[activeMemberId] ? activeMemberId : null;
+  const { dialogId, onDialogClose } = useSheetHistory(activeMemberUid !== null, () => setActiveMemberId(null));
   const getDisplayName = (memberId: string) =>
     members[memberId]?.displayName?.trim() ||
     'Trip member';
@@ -373,8 +375,9 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
       )}
 
       <Drawer
+        id={dialogId}
         isOpen={activeMemberUid !== null}
-        onClose={() => setActiveMemberId(null)}
+        onClose={onDialogClose}
         title={activeMemberUid ? getDisplayName(activeMemberUid) : 'Member'}
         showCloseButton
         footer={
