@@ -1,0 +1,16 @@
+{
+  "name": "23-text-with-symbols",
+  "description": "Fixture text may hold \\\"quotes\\\", backslashes \\\\ and $dollar ${signs}; the build embeds it safely.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      },
+      "note": "a $note with \"quotes\"",
+      "expect": {
+        "mode": "STATIONARY"
+      }
+    }
+  ]
+}

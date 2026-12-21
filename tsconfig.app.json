@@ -27,8 +27,9 @@
       "@store/*": ["./src/store/*"],
       "@styles/*": ["./src/styles/*"],
       "@ui/*": ["./src/ui/*"],
-      "@utils/*": ["./src/utils/*"]
+      "@utils/*": ["./src/utils/*"],
+      "@shared/*": ["./packages/shared/src/*"]
     }
   },
-  "include": ["src"]
+  "include": ["src", "packages/shared/src"]
 }

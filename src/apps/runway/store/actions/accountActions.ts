@@ -178,7 +178,7 @@ export interface WrittenHolds {
 const isSameSet = (a: string[], b: string[]) =>
   a.length === b.length && a.every((id) => b.includes(id));
 
-/** Sets what an account holds, taking those items from any other account; returns what it wrote, or nothing for no change. */
+/** Sets what an account holds (goals, envelopes, bills and Horizon events), taking those items from any other account; returns what it wrote, or nothing for no change. */
 export async function setAccountHolds(
   uid: string,
   encryption: RunwayEncryption,

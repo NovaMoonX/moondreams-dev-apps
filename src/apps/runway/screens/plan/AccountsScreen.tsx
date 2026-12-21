@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeftRight, Landmark, Plus } from 'lucide-react';
+import { Landmark, Plus, Signpost } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
@@ -103,7 +103,7 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
           <ActionRow
             isGrouped
             hasChevron
-            icon={<ArrowLeftRight />}
+            icon={<Signpost />}
             label={ROUTE_WORDS.doorRow}
             subtitle={
               routes.length === 0

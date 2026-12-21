@@ -9,6 +9,7 @@ import {
 } from '@moondreamsdev/dreamer-ui/components';
 import { useState, type ReactNode } from 'react';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { getErrorMessage } from '@/utils';
 
 function capitalize(value: string) {
@@ -31,6 +32,9 @@ interface CreateOrJoinModalProps {
   joinFieldName: string;
   onJoin: (inviteCode: string) => Promise<unknown> | void;
   searchJoinCode?: string | null;
+  /** The join tab's typed code, when the host needs to know what is typed (to ask before dropping it). */
+  joinInput?: string;
+  onJoinInputChange?: (value: string) => void;
 
   /** Worth the Wait-style post-submit state: replaces the tabs with a "request sent" message. */
   hasJoinBeenSubmitted?: boolean;
@@ -55,11 +59,20 @@ function CreateOrJoinModal({
   joinFieldName,
   onJoin,
   searchJoinCode,
+  joinInput: hostJoinInput,
+  onJoinInputChange,
   hasJoinBeenSubmitted = false,
   requestSentDescription,
 }: CreateOrJoinModalProps) {
-  const [joinInput, setJoinInput] = useState(searchJoinCode ?? '');
+  const [ownJoinInput, setOwnJoinInput] = useState(searchJoinCode ?? '');
+  const joinInput = hostJoinInput ?? ownJoinInput;
+  const setJoinInput = onJoinInputChange ?? setOwnJoinInput;
   const [joinError, setJoinError] = useState<string | null>(null);
+  // With no close, Back leaves the page as before rather than being held here.
+  const { dialogId, onDialogClose } = useSheetHistory(
+    isOpen && onClose !== undefined,
+    onClose ?? (() => undefined),
+  );
 
   const nounLabel = capitalize(noun);
 
@@ -82,8 +95,9 @@ function CreateOrJoinModal({
 
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onClose ?? (() => undefined)}
+      onClose={onDialogClose}
       title={hasJoinBeenSubmitted ? 'Request sent' : `Create or join a ${noun}`}
       hideCloseButton={false}
     >

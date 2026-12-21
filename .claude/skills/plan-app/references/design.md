@@ -21,6 +21,7 @@ No Mermaid: it does not render reliably for the reviewer. Use a text tree for th
 - **Boards are 390 x 844.** Keep a height budget: header 60, bottom action bar about 86, so about 700 for content. A board that overflows is clipped, not scrolled.
 - **Example data has to reconcile across boards.** Balances, totals, and any headline figure shown on one board must match the others. Check this before publishing.
 - **Draw the unusual states, not just the default.** Over, short, empty, partial, a repeating item, a one-time item.
+- **A mobile app's canvas draws the phone states too** (`docs/conventions/mobile-design.md` "Phone states"): the sentence before each permission prompt, the system prompt itself, each refusal (denied, only while using, approximate location) and what still works; what the person finds after the app was in the background or killed; each notification as it lands on the lock screen and the screen its tap opens; offline. Where iOS and Android differ (a sheet, a picker, the back button, a permission's options), draw both, side by side.
 
 ### Review loop
 

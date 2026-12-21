@@ -46,6 +46,7 @@ import {
   selectIsMovesLoaded,
   selectIsRecordsReady,
   selectDraftHeldByItem,
+  selectRefillWaitingIds,
   selectSettledKey,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -318,6 +319,7 @@ function EffectPreview({
   const openDays = useAppSelector((state) => state.runway.days);
   const stance = useAppSelector(selectStance);
   const heldByItem = useAppSelector(selectDraftHeldByItem);
+  const waitingIds = useAppSelector(selectRefillWaitingIds);
   const settledKey = useAppSelector(selectSettledKey);
   const billProgress = useAppSelector(selectBillProgress);
   const store = useStore<RootState>();
@@ -346,6 +348,7 @@ function EffectPreview({
         stance,
         today,
         heldByItem,
+        waitingIds,
         settledKey,
         billProgress,
       },
@@ -360,6 +363,7 @@ function EffectPreview({
     stance,
     today,
     heldByItem,
+    waitingIds,
     settledKey,
     billProgress,
   ]);
@@ -374,6 +378,7 @@ function EffectPreview({
         stance,
         today,
         heldByItem,
+        waitingIds,
         settledKey,
         billProgress,
       },
@@ -390,6 +395,7 @@ function EffectPreview({
     stance,
     today,
     heldByItem,
+    waitingIds,
     settledKey,
     billProgress,
   ]);

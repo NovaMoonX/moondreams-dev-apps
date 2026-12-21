@@ -77,6 +77,47 @@ export interface PlanSealedFields {
   timeZone: string | null;
   /** How the person moves money between their own accounts, one entry per route; used only to write a payday's transfer list, never to move money. Null until one is added; a plan sealed before it existed lacks the key. */
   moneyRoutes: MoneyRoute[] | null;
+  /** The card payment moves the person recorded, and the due days they said were enough for now; kept with the plan so every device agrees. Null until one is recorded; a plan sealed before it existed lacks the key. */
+  cardMoves: CardMovesSealed | null;
+  /** Envelope id to the last day it was seen at its limit and what it held then, for the envelopes with a start-again level; lets a wait that began before the loaded window survive. Null until one is seen full; a plan sealed before it existed lacks the key. */
+  refillMarks: Record<string, RefillMark> | null;
+}
+
+export interface RefillMark {
+  on: DateOnly;
+  heldCents: Cents;
+}
+
+/** A change to the plan's kept start-again marks: marks to set, the ones to set even over a newer day, and envelopes that no longer have a level. */
+export interface RefillMarkPatch {
+  set: Record<string, RefillMark>;
+  replace: string[];
+  drop: string[];
+}
+
+/** Money the person moved from one account to a card's pay-from account for one due day; recorded by them, never made by Runway. */
+export interface CardMoveRecord {
+  id: string;
+  cardId: string;
+  /** The card's due day the move was for. */
+  dueOn: DateOnly;
+  fromAccountId: string;
+  toAccountId: string;
+  cents: Cents;
+  /** The day it was moved, date-only. */
+  movedOn: DateOnly;
+  createdAt: number;
+}
+
+/** A card's due day the person said needs no more asking about on Home. */
+export interface CardMoveDone {
+  cardId: string;
+  dueOn: DateOnly;
+}
+
+export interface CardMovesSealed {
+  records: CardMoveRecord[];
+  done: CardMoveDone[];
 }
 
 /** Money moves from one of the person's accounts to another. */
@@ -308,7 +349,8 @@ export interface MoveNotesSealed {
 
 /** What a transfer on a pay's checklist was when it was ticked, so its code still explains itself after the plan changes. */
 export interface MoveNote {
-  code: string;
+  /** Null for a transfer between two banks, which takes no memo. */
+  code: string | null;
   fromAccountId: string | null;
   toAccountId: string;
   fromName: string | null;
@@ -470,6 +512,10 @@ export interface PriorityExtra {
   orderIndex: number;
 }
 
+/** The level an envelope at its limit must fall below before pays fill it again: an amount, or a whole-number share of the limit. */
+export type RefillBelow =
+  { kind: 'cents'; cents: Cents } | { kind: 'percent'; percent: number };
+
 export interface EnvelopeSealed {
   name: string;
   emoji: string | null;
@@ -479,6 +525,8 @@ export interface EnvelopeSealed {
   funding: FundingRule;
   /** The most it should hold; it gets nothing more once it does. A version written before the max reads as null. */
   maxCents: Cents | null;
+  /** Where filling starts again once it has reached `maxCents`; null starts again as soon as it holds less. A version written before it reads as null. */
+  refillBelow: RefillBelow | null;
   /** The group that lists this envelope; a version written before envelopes had groups reads as null. */
   groupId: string | null;
   /** The envelopes that pay, in order, when a purchase runs this one out; a version written before it reads as none. */
@@ -761,7 +809,7 @@ export interface AccountSealed {
   balanceCents: Cents | null;
   /** The day that balance was given (date-only). */
   balanceOn: DateOnly | null;
-  /** The goals, envelopes and bills whose set-aside money sits in it; an id is held by one account at most. */
+  /** The goals, envelopes, bills and Horizon events (not tied to a goal) whose set-aside money sits in it; an id is held by one account at most. */
   holds: string[];
   /** The yearly rate the account earns, in basis points; null for none, and always null off a checking, savings or cash management account. A version written before it reads as null. */
   apyBps: number | null;
@@ -1104,6 +1152,8 @@ export interface ChangeMove {
   note: string | null;
   /** The money came from, or went to, outside the plan: money on hand changed by the same amount. */
   isOutside: boolean;
+  /** Missing on an older entry, which reads as null. */
+  route: MoveRoute | null;
   /** The sentence that says what taking it back restores, for the confirm, the toast and the log. */
   undoText: string;
   isUndo: boolean;
@@ -1272,6 +1322,13 @@ export interface TransferSealed {
   note: string | null;
   /** Money from outside the plan into an item, or out of it: money on hand changes by `cents` too. Missing on a move written before it existed, which reads as false. */
   isOutside: boolean;
+  /** Missing on an older move, which reads as null. */
+  route: MoveRoute | null;
+}
+
+export interface MoveRoute {
+  fromAccountId: string;
+  toAccountId: string;
 }
 
 export type CardPaymentCovers = 'full' | 'minimum' | 'part';

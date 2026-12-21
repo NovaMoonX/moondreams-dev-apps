@@ -1,10 +1,12 @@
 import {
+  BILL_FILL_WORDS,
   BILL_WORDS,
   FORM_FLOW_WORDS,
   GROUP_WORDS,
   PRIORITY_DIAL_WORDS,
 } from '@apps/runway/constants';
 import type { BillPayment } from '@apps/runway/engine/demands';
+import type { BillFillSummary } from '@apps/runway/utils/billFill';
 import {
   monthlyTotal,
   toMonthlyEnvelopeCents,
@@ -252,22 +254,16 @@ export function describeBillFunding(
   return result;
 }
 
-/** What an unpaid payment has set aside and whether it reaches its due date: a short lead for its row (the figure set aside, or what it is short) and a line for its sheet that says where the rest comes from. Nothing for a paid payment. */
+/** What an unpaid payment has set aside, as a short lead for its row: the figure set aside (confirmed money only), or what it is short. Nothing for a paid payment. */
 export function describeBillReadiness(
   payment: BillPayment,
   cover: { coveredCents: Cents; shortCents: Cents } | null,
 ) {
-  if (payment.paid) return { lead: null, line: null };
+  if (payment.paid) return { lead: null };
   const { fundedCents, totalCents } = payment;
-  const date = formatDateOrdinalUTC(payment.dueOn);
   const shortCents = cover?.shortCents ?? 0;
   const coveredCents = cover?.coveredCents ?? 0;
   const payCount = payment.parts.filter((part) => part.cents > 0).length;
-  const sources = [
-    payCount > 0 ? BILL_WORDS.fromPays(payCount) : null,
-    coveredCents > 0 ? BILL_WORDS.freeToSpend : null,
-  ].filter((source) => source !== null);
-  const source = sources.join(' and ');
   const getLead = () => {
     if (shortCents > 0)
       return {
@@ -285,25 +281,48 @@ export function describeBillReadiness(
       return { text: BILL_WORDS.coveredLead, isOver: false };
     return null;
   };
-  const getLine = () => {
-    if (totalCents <= 0) return null;
-    if (fundedCents >= totalCents) return BILL_WORDS.setAsideFull(date);
-    const short =
-      shortCents > 0 ? BILL_WORDS.shortBy(formatCents(shortCents), date) : null;
-    if (fundedCents > 0)
-      return [
-        BILL_WORDS.setAsideSome(
-          formatCents(fundedCents),
-          formatCents(totalCents),
-        ),
-        short ?? (source ? BILL_WORDS.restFrom(source) : null),
-      ]
-        .filter(Boolean)
-        .join(' · ');
-    if (short) return short;
-    return source ? BILL_WORDS.setAsideFrom(source) : null;
+  return { lead: getLead() };
+}
+
+/** A bill's "How it fills up" door: whether it reaches its due date and the one short line under that. While `isHidden` the words never depend on an amount: one title, and a line that depends only on the pay count. */
+export function describeBillFillDoor(
+  summary: BillFillSummary,
+  isHidden: boolean,
+) {
+  const date = formatDateOrdinalUTC(summary.dueOn);
+  const isShort = summary.shortCents > 0 || summary.behindCents > 0;
+  const isCovered =
+    !isShort && summary.fullOn === null && summary.coveredCents > 0;
+  const getTitle = () => {
+    if (isHidden) return BILL_FILL_WORDS.rowLabel;
+    if (summary.behindCents > 0)
+      return BILL_FILL_WORDS.behindSoFar(formatCents(summary.behindCents));
+    if (summary.isPartial) return BILL_FILL_WORDS.onTrackSoFar;
+    if (summary.shortCents > 0)
+      return BILL_FILL_WORDS.shortBy(formatCents(summary.shortCents), date);
+    return isCovered ? BILL_FILL_WORDS.covered : BILL_FILL_WORDS.onTrack(date);
   };
-  return { lead: getLead(), line: getLine() };
+  const getSub = () => {
+    if (summary.waitingPays > 0)
+      return BILL_FILL_WORDS.waiting(summary.waitingPays);
+    if (summary.gapPays > 0) return BILL_FILL_WORDS.gapPays(summary.gapPays);
+    if (summary.isPartial && summary.remainingPays > 0)
+      return BILL_FILL_WORDS.paysSoFar(summary.remainingPays);
+    if (summary.remainingPays > 1)
+      return BILL_FILL_WORDS.morePays(
+        summary.remainingPays,
+        summary.eachCents === null || isHidden
+          ? null
+          : formatCents(summary.eachCents),
+      );
+    if (summary.remainingPays === 1 && summary.lastPayOn !== null)
+      return BILL_FILL_WORDS.onePay(formatDateOrdinalUTC(summary.lastPayOn));
+    if (isHidden) return null;
+    if (isCovered) return BILL_FILL_WORDS.freeFills;
+    if (isShort) return BILL_FILL_WORDS.noPay;
+    return BILL_FILL_WORDS.allIn;
+  };
+  return { title: getTitle(), sub: getSub(), isShort, isCovered };
 }
 
 /** The one total on a Plan view's header line: a usual month's figure, or what goals hold against what they aim for. `amount` and `whole` are the private parts. */

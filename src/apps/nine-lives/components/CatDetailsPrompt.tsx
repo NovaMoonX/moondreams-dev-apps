@@ -1,5 +1,7 @@
 import { Modal } from '@moondreamsdev/dreamer-ui/components';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
+
 interface CatDetailsPromptProps {
   isOpen: boolean;
   catName: string;
@@ -8,10 +10,12 @@ interface CatDetailsPromptProps {
 }
 
 function CatDetailsPrompt({ isOpen, catName, onAddDetails, onDismiss }: CatDetailsPromptProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, onDismiss);
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onDismiss}
+      onClose={onDialogClose}
       title={`${catName} added!`}
       actions={[
         { label: 'Not now', variant: 'secondary', onClick: onDismiss },
