@@ -51,15 +51,18 @@ const EXPO_QUERY = `query ReleaseCredentials($fullName: String!) {
 }`;
 
 async function checkExpo(): Promise<void> {
-  if (!process.env.EXPO_TOKEN)
+  const session = process.env.EXPO_SESSION;
+  if (!process.env.EXPO_TOKEN && !session)
     return fail(
-      'EXPO_TOKEN is not set, so the EAS credentials could not be checked.',
+      'Neither EXPO_TOKEN nor a signed-in eas session is available, so the EAS credentials could not be checked.',
     );
   const response = await fetch('https://api.expo.dev/graphql', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      authorization: `Bearer ${process.env.EXPO_TOKEN}`,
+      ...(process.env.EXPO_TOKEN
+        ? { authorization: `Bearer ${process.env.EXPO_TOKEN}` }
+        : { 'expo-session': session ?? '' }),
     },
     body: JSON.stringify({
       query: EXPO_QUERY,
@@ -80,7 +83,7 @@ async function checkExpo(): Promise<void> {
     return fail(
       `EXPO_TOKEN can't read ${app.expoFullName}: ${body.errors?.map((e) => e.message).join('; ') ?? response.status}`,
     );
-  ok(`EXPO_TOKEN can read ${app.expoFullName}`);
+  ok(`${process.env.EXPO_TOKEN ? "EXPO_TOKEN" : "Your eas sign-in"} can read ${app.expoFullName}`);
 
   const ios = creds.iosAppCredentials.find(
     (c) => c.appleAppIdentifier?.bundleIdentifier === app.bundleId,

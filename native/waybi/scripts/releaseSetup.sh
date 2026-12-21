@@ -254,15 +254,19 @@ expo_token_run() {
 # ---------------------------------------------------------------- EAS credentials, read through the Expo API with a token
 
 CREDS=""; CREDS_READ=0
+expo_session() { node -e 'try{process.stdout.write(require(process.argv[1]).auth.sessionSecret||"")}catch{}' "$HOME/.expo/state.json"; }
 read_creds() {
+  local session=""
   CREDS=""; CREDS_READ=0
-  [[ -n "$EXPO_TOKEN_VALUE" && -x "$TSX" ]] || return 0
-  CREDS="$(EXPO_TOKEN="$EXPO_TOKEN_VALUE" release_tool checkAccess.ts expo --keys 2>/dev/null || true)"
+  [[ -x "$TSX" ]] || return 0
+  [[ -n "$EXPO_TOKEN_VALUE" ]] || session="$(expo_session)"
+  [[ -n "$EXPO_TOKEN_VALUE$session" ]] || return 0
+  CREDS="$(EXPO_TOKEN="$EXPO_TOKEN_VALUE" EXPO_SESSION="$session" release_tool checkAccess.ts expo --keys 2>/dev/null || true)"
   grep -q '^@token=ok' <<<"$CREDS" && CREDS_READ=1
   return 0
 }
 cred() { grep "^@$1=" <<<"$CREDS" | head -n1 | cut -d= -f2-; }
-creds_note() { info "Can't read the EAS credentials without a token: EXPO_TOKEN=<token> npm run release:check (or use the CI dry run)."; }
+creds_note() { info "Can't read the EAS credentials: sign in with eas login, or EXPO_TOKEN=<token> npm run release:check."; }
 
 # ---------------------------------------------------------------- 4. and 5. Firebase config files on EAS and GitHub
 
@@ -477,6 +481,8 @@ eas_asc_run() {
 
 testflight_clicks() {
   echo "   Optional while your testers are on Android: the release hands each build to this group and waits for Beta App Review."
+  echo "   Apple shows External Testing only once a build is in TestFlight (EAS's first submit also makes the internal"
+  echo "   group Team (Expo); don't make your own). No build there yet? Answer s and come back after the first release."
   open_url "https://appstoreconnect.apple.com/apps"
   echo "   Waybi → TestFlight → Test Information: fill Beta App Description, Feedback Email and contact details → Save."
   echo "   Then the + next to External Testing → create a group named exactly:"
@@ -495,8 +501,8 @@ testflight_run() { console_step 11 testflight_clicks; }
 play_app_clicks() {
   echo "   Play Console → Create app, with (the store name can change later; the package can't):"
   open_url "https://play.google.com/console"
-  copy_each "App name" "Waybi" "Default language" "English (United States) – en-US" "App or game" "App" "Free or paid" "Free"
-  echo "   Contact email: yours. If it asks for a package name: $BUNDLE_ID"
+  copy_each "App name" "Waybi" "Package name (permanent)" "$BUNDLE_ID" "Default language" "English (United States) – en-US" "App or game" "App" "Free or paid" "Free"
+  echo "   Contact email: yours."
   echo "   Read and tick the Developer Program Policies, US export laws and Play App Signing declarations → Create app."
   wait_user "   Created?" || return 2
 }
@@ -508,7 +514,7 @@ play_app_run() { console_step 12 play_app_clicks; }
 first_upload_clicks() {
   echo "   Google takes an app's first build by hand; after that the workflows submit on their own."
   echo "   (Expo's docs say eas submit can create the first internal release too. If Play later answers 'package not found', redo this: -- --from 13.)"
-  if ask_yes "   Build the first Android app bundle on EAS now (about 20 minutes)?"; then
+  if ask_yes_default "   Build the first Android app bundle on EAS now (about 20 minutes)?"; then
     eas_app build --platform android --profile production || { echo "✗ The build failed; its log is linked above." >&2; return 1; }
   else
     echo "   Or later: cd native/$APP && eas build --platform android --profile production"
@@ -661,7 +667,7 @@ preflight() {
 step 1 "Firebase config files here" files_here_done files_here_run
 step 2 "The EAS project ($EXPO_FULL_NAME)" eas_project_done eas_project_run
 step 3 "EXPO_TOKEN GitHub secret" expo_token_done expo_token_run
-if (( ! CHECK )) && [[ -z "$EXPO_TOKEN_VALUE" ]] && (( HAVE_EAS )); then
+if (( ! CHECK )) && [[ -z "$EXPO_TOKEN_VALUE" ]] && (( HAVE_EAS )) && [[ -z "$(expo_session)" ]]; then
   echo
   echo "The next checks read EAS's credentials with an Expo token for a moment (it isn't saved)."
   prompt_secret EXPO_TOKEN_VALUE "Paste one with access to $EXPO_FULL_NAME, or Enter to skip those checks:"
