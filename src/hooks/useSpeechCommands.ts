@@ -37,6 +37,7 @@ import {
   openSpeechGate,
 } from '@/lib/speech/voice/bargeIn';
 import { setDucked } from '@/lib/speech/voice/duckBus';
+import type { CloudHandover, SttAdapter } from '@/lib/speech/voice/types';
 import { primeSpeech } from '@/utils/speechUtils';
 
 interface SpeechRecognitionLike {
@@ -92,6 +93,8 @@ const BARGE_CONFIRM_MS = 2500;
 // A session that never starts still expires, this long after the confirm window would have.
 const BARGE_START_ALLOWANCE_MS = 1500;
 const LISTEN_FAILING_FALLBACK_KEY = 'speech-listening-keeps-failing';
+// Words a cloud turn heard before it gave up wait this long for the device to hear the rest of the sentence.
+const CARRY_FLUSH_MS = 2500;
 
 /** What a custom `speak` reports back about the line it says: it started sounding, it ended (also when cut or failed), or it never started. */
 export interface SpeakHandlers {
@@ -121,6 +124,22 @@ interface Barge {
   text: string;
   timerId: number;
   token: number;
+}
+
+interface CloudTurn {
+  isCancelled: boolean;
+  session: Session;
+  adapter: SttAdapter;
+}
+
+/** Hears one turn in the cloud in place of the browser, when the caller asks with `listenForTurn`. */
+export interface CloudTurnSource {
+  /** The listener for this turn, or null to keep it on the device; `fellBack` is what the listener's own unavailable handler calls, so the device carries on with the words already heard. */
+  open: (fellBack: (handover: CloudHandover) => void) => SttAdapter | null;
+  /** A turn's words came back from the cloud. */
+  onHeard?: () => void;
+  /** The cloud listener threw before it started; the device listens instead. */
+  onStartFailed?: (error: unknown) => void;
 }
 
 interface ListenerOptions {
@@ -154,6 +173,8 @@ interface ListenerOptions {
   } | null;
   /** After repeated failed starts, keep trying every 15 s (and at once when the tab comes back) instead of stopping with 'unavailable'. */
   keepTrying?: boolean;
+  /** Where `listenForTurn` hears a turn; null or left out, every turn stays with the browser. */
+  cloud?: CloudTurnSource | null;
 }
 
 interface ListenerDeps {
@@ -161,7 +182,18 @@ interface ListenerDeps {
   setDucked?: typeof setDucked;
   channel?: () => BroadcastChannelLike | null;
   setElsewhere?: (isElsewhere: boolean) => void;
+  setCloudTurn?: (isCloudTurn: boolean) => void;
 }
+
+const newSession = (): Session => ({
+  startedAt: Date.now(),
+  hadResult: false,
+  isFailed: false,
+  isAborted: false,
+  handled: new Set(),
+  lastFinal: null,
+  pendingInterim: '',
+});
 
 const getRecognitionConstructor = (): RecognitionConstructor | null => {
   if (typeof window === 'undefined' || !window.isSecureContext) {
@@ -210,6 +242,9 @@ export const createSpeechListener = (
     barge: null as Barge | null,
     isYielded: false,
     isReportingFailure: false,
+    cloudTurn: null as CloudTurn | null,
+    carried: '',
+    carryId: 0,
   };
 
   const claim = createMicClaim(
@@ -269,6 +304,38 @@ export const createSpeechListener = (
     clearBarge();
   };
 
+  const clearCarry = () => {
+    window.clearTimeout(state.carryId);
+    state.carryId = 0;
+    state.carried = '';
+  };
+
+  const armCarry = () => {
+    window.clearTimeout(state.carryId);
+    state.carryId = window.setTimeout(() => {
+      const text = state.carried;
+      clearCarry();
+      if (text !== '' && state.isWanted) {
+        deliverFinal(newSession(), [{ text, confidence: null }]);
+      }
+    }, CARRY_FLUSH_MS);
+  };
+
+  const finishCloudTurn = (turn: CloudTurn) => {
+    if (state.cloudTurn !== turn) return false;
+    state.cloudTurn = null;
+    deps.setCloudTurn?.(false);
+    return true;
+  };
+
+  const cancelCloudTurn = () => {
+    const turn = state.cloudTurn;
+    if (turn === null) return;
+    finishCloudTurn(turn);
+    turn.isCancelled = true;
+    (turn.adapter.cancel ?? turn.adapter.stop)();
+  };
+
   const abortSession = () => {
     clearRestart();
     state.startAfterEnd = false;
@@ -280,6 +347,8 @@ export const createSpeechListener = (
 
   function halt(error: SpeechCommandsError) {
     state.isWanted = false;
+    cancelCloudTurn();
+    clearCarry();
     clearIdle();
     abortSession();
     stopReading();
@@ -421,7 +490,12 @@ export const createSpeechListener = (
       }
       confirmBarge();
     }
-    if (interim !== '') state.options?.onInterimTranscript?.(interim);
+    if (interim !== '') {
+      if (state.carried !== '') armCarry();
+      state.options?.onInterimTranscript?.(
+        state.carried === '' ? interim : `${state.carried} ${interim}`,
+      );
+    }
     session.pendingInterim = interim;
     Array.from({ length: event.results.length }, (_, index) => index)
       .filter(
@@ -446,8 +520,17 @@ export const createSpeechListener = (
 
   const deliverFinal = (
     session: Session,
-    guesses: { text: string; confidence: number | null }[],
+    heard: { text: string; confidence: number | null }[],
   ) => {
+    const carried = state.carried;
+    if (carried !== '' && heard.length > 0) clearCarry();
+    const guesses =
+      carried === ''
+        ? heard
+        : heard.map((guess) => ({
+            ...guess,
+            text: `${carried} ${guess.text}`,
+          }));
     const alternatives = guesses.map((guess) => guess.text);
     if (alternatives.length === 0) return;
     const now = Date.now();
@@ -640,6 +723,7 @@ export const createSpeechListener = (
   function beginSession() {
     state.restartId = 0;
     if (
+      state.cloudTurn !== null ||
       !state.isWanted ||
       (state.isSpeaking && state.barge === null) ||
       state.isHidden ||
@@ -655,15 +739,7 @@ export const createSpeechListener = (
     if (recognition === null) return;
     recognition.lang = state.options?.lang ?? '';
     applyPhrases(recognition);
-    state.session = {
-      startedAt: Date.now(),
-      hadResult: false,
-      isFailed: false,
-      isAborted: false,
-      handled: new Set(),
-      lastFinal: null,
-      pendingInterim: '',
-    };
+    state.session = newSession();
     state.isRunning = true;
     try {
       recognition.start();
@@ -681,6 +757,8 @@ export const createSpeechListener = (
   function yieldMicrophone() {
     if (!state.isWanted) return;
     state.isYielded = true;
+    cancelCloudTurn();
+    clearCarry();
     clearIdle();
     clearRestart();
     closeGate();
@@ -702,6 +780,100 @@ export const createSpeechListener = (
 
   const mute = (ms: number) => {
     state.deafUntil = Math.max(state.deafUntil, Date.now() + ms);
+  };
+
+  const endCloudTurnWith = (turn: CloudTurn, text: string) => {
+    if (turn.isCancelled || !finishCloudTurn(turn)) return;
+    const words = text.trim();
+    if (words !== '') state.options?.cloud?.onHeard?.();
+    // A page that went to the background (the screen locked) ends the stream: what it heard then is not acted on.
+    if (
+      words !== '' &&
+      state.isWanted &&
+      document.visibilityState !== 'hidden'
+    ) {
+      deliverFinal(turn.session, [{ text: words, confidence: null }]);
+    }
+    beginSession();
+  };
+
+  const fellBack = (turn: CloudTurn, handover: CloudHandover) => {
+    handover.source?.stop();
+    if (turn.isCancelled || !finishCloudTurn(turn)) return;
+    const text = handover.fullText.trim();
+    recordSpeechEvent(
+      `Cloud listening gave up${text === '' ? '' : ` after ${text.split(/\s+/).length} words`}; the browser carries on`,
+    );
+    if (handover.isClosing) {
+      if (text !== '' && state.isWanted) {
+        deliverFinal(turn.session, [{ text, confidence: null }]);
+      }
+    } else if (text !== '') {
+      state.carried = text;
+      armCarry();
+    }
+    beginSession();
+  };
+
+  const listenForTurn = () => {
+    const cloud = state.options?.cloud;
+    if (
+      cloud == null ||
+      state.cloudTurn !== null ||
+      !state.isWanted ||
+      state.isHidden ||
+      state.isYielded ||
+      state.isSpeaking ||
+      state.barge !== null ||
+      state.isTornDown
+    ) {
+      return false;
+    }
+    const holder = { turn: null as CloudTurn | null };
+    const adapter = cloud.open((handover) => {
+      if (holder.turn === null) handover.source?.stop();
+      else fellBack(holder.turn, handover);
+    });
+    if (adapter === null) return false;
+    const turn: CloudTurn = {
+      isCancelled: false,
+      session: newSession(),
+      adapter,
+    };
+    holder.turn = turn;
+    clearCarry();
+    clearRestart();
+    abortSession();
+    state.cloudTurn = turn;
+    deps.setCloudTurn?.(true);
+    setStatus('listening');
+    recordSpeechEvent(`Listening for this turn with ${adapter.id}`);
+    adapter
+      .start({
+        preRoll: null,
+        onSpeechStart: () => undefined,
+        onPartial: (text) => {
+          if (state.cloudTurn !== turn || Date.now() < state.deafUntil) return;
+          if (text.trim() !== '') state.options?.onInterimTranscript?.(text);
+        },
+        onEndOfTurn: () => {
+          if (state.cloudTurn === turn) adapter.stop();
+        },
+        onFinal: (text) => endCloudTurnWith(turn, text),
+        onError: (code) => {
+          if (finishCloudTurn(turn)) halt(code);
+        },
+      })
+      .catch((error: unknown) => {
+        console.error('Cloud listening did not start', error);
+        recordSpeechEvent(
+          `Cloud listening did not start: ${describeThrown(error)}`,
+        );
+        if (!finishCloudTurn(turn)) return;
+        cloud.onStartFailed?.(error);
+        beginSession();
+      });
+    return true;
   };
 
   return {
@@ -734,6 +906,8 @@ export const createSpeechListener = (
     },
     stop: () => {
       state.isWanted = false;
+      cancelCloudTurn();
+      clearCarry();
       clearIdle();
       abortSession();
       stopReading();
@@ -743,6 +917,8 @@ export const createSpeechListener = (
     say: (text: string) => {
       if (text.trim() === '' || !state.canSpeak || state.isTornDown) return;
       stopReading();
+      cancelCloudTurn();
+      clearCarry();
       const token = state.speechToken;
       state.isSpeaking = true;
       abortSession();
@@ -815,6 +991,8 @@ export const createSpeechListener = (
     suspend: () => {
       if (!state.isWanted || state.isHidden) return;
       state.isHidden = true;
+      cancelCloudTurn();
+      clearCarry();
       abortSession();
       stopReading();
       leaveMicrophone();
@@ -836,12 +1014,18 @@ export const createSpeechListener = (
       clearRestart();
       beginSession();
     },
+    /** Hears the next turn with `cloud` in place of the browser, which goes back to listening once the turn is heard; false when it stays with the browser. */
+    listenForTurn,
+    /** Ends a turn being heard in the cloud now, handing on what it heard. */
+    endTurn: () => state.cloudTurn?.adapter.stop(),
     mount: () => {
       state.isTornDown = false;
     },
     teardown: () => {
       state.isTornDown = true;
       state.isWanted = false;
+      cancelCloudTurn();
+      clearCarry();
       clearRestart();
       clearIdle();
       stopReading();
@@ -876,7 +1060,8 @@ export function canUseSpeechCommands() {
  * page is hidden, and stops for good on a refused or missing microphone or after `idleStopMs` with nothing used (`onHalt`
  * says so). Phrase matching is the caller's. Secure pages only.
  *
- * Opt-in `bargeIn` lets the person talk over a line, `keepTrying` retries failed starts, and one tab listens at a time.
+ * Opt-in `bargeIn` lets the person talk over a line, `keepTrying` retries failed starts, `cloud` with `listenForTurn`
+ * hears one turn in the cloud (the device carrying on mid-sentence if it gives up), and one tab listens at a time.
  *
  * The shared pieces around it live in `@/lib/speech`: `listeningMode` (the closed / waiting for a phrase / command
  * window / kept open machine and its clocks), `speechText` (`readWakePhrase`: a wake phrase at the start of what was
@@ -895,15 +1080,18 @@ export function useSpeechCommands({
   speak,
   bargeIn,
   keepTrying,
+  cloud,
 }: ListenerOptions) {
   const [isSupported] = useState(canUseSpeechCommands);
   const [status, setStatus] = useState<SpeechCommandsStatus>('off');
   const [error, setError] = useState<SpeechCommandsError | null>(null);
   const [isElsewhere, setElsewhere] = useState(false);
+  const [isCloudTurn, setCloudTurn] = useState(false);
   const [listener] = useState(() =>
     createSpeechListener(setStatus, setError, {
       channel: openMicChannel,
       setElsewhere,
+      setCloudTurn,
     }),
   );
 
@@ -920,6 +1108,7 @@ export function useSpeechCommands({
       speak,
       bargeIn,
       keepTrying,
+      cloud,
     });
   });
 
@@ -947,6 +1136,10 @@ export function useSpeechCommands({
     isOn: status !== 'off',
     error,
     isElsewhere,
+    /** A turn is being heard in the cloud right now. */
+    isCloudTurn,
+    listenForTurn: listener.listenForTurn,
+    endTurn: listener.endTurn,
     start: () => listener.start(),
     stop: listener.stop,
     say: listener.say,

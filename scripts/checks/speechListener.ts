@@ -6,6 +6,10 @@ import {
   resetFallbacks,
 } from '../../src/lib/fallbacks/fallbacks.ts';
 import { createMicClaim } from '../../src/lib/speech/micClaim.ts';
+import type {
+  CloudHandover,
+  SttAdapter,
+} from '../../src/lib/speech/voice/types.ts';
 import { readSpeechEvents } from '../../src/lib/speech/speechDiagnostics.ts';
 import {
   createSpeechListener,
@@ -1096,6 +1100,240 @@ const setUpBarge = () => {
     'a stop the app asked for drops the unfinished words',
   );
   listener.teardown();
+}
+
+const makeCloud = (
+  options: { isOpen?: boolean; hasCancel?: boolean } = {},
+) => {
+  const cloud = {
+    opened: 0,
+    heard: 0,
+    stops: 0,
+    cancels: 0,
+    starts: null as Parameters<SttAdapter['start']>[0] | null,
+    fellBack: null as ((handover: CloudHandover) => void) | null,
+    source: {
+      open: (fellBack: (handover: CloudHandover) => void) => {
+        cloud.opened += 1;
+        if (options.isOpen === false) return null;
+        cloud.fellBack = fellBack;
+        const adapter: SttAdapter = {
+          id: 'fake-cloud',
+          route: 'cloud',
+          canStream: true,
+          start: async (start) => {
+            cloud.starts = start;
+          },
+          stop: () => {
+            cloud.stops += 1;
+            cloud.starts?.onFinal(cloud.said);
+          },
+          ...(options.hasCancel === false
+            ? {}
+            : {
+                cancel: () => {
+                  cloud.cancels += 1;
+                  cloud.starts?.onFinal('');
+                },
+              }),
+        };
+        return adapter;
+      },
+      onHeard: () => {
+        cloud.heard += 1;
+      },
+    },
+    said: '',
+  };
+  return cloud;
+};
+
+const setUpCloud = (cloud: ReturnType<typeof makeCloud>) => {
+  const turns = { live: [] as boolean[] };
+  const made = setUp(() => true, {
+    setCloudTurn: (isLive) => {
+      turns.live = [...turns.live, isLive];
+    },
+  });
+  const interim: string[] = [];
+  made.listener.setOptions({
+    lang: 'en-US',
+    speechLang: 'en-US',
+    idleStopMs: IDLE_MS,
+    onHalt: (error) => {
+      made.seen.halts = [...made.seen.halts, error];
+    },
+    onFinalTranscript: (alternatives) => {
+      made.seen.heard = [...made.seen.heard, alternatives];
+      return true;
+    },
+    onInterimTranscript: (text) => {
+      interim.push(text);
+    },
+    cloud: cloud.source,
+  });
+  made.listener.start();
+  advance(20);
+  return { ...made, turns, interim };
+};
+
+{
+  const { listener } = setUp();
+  listener.start();
+  advance(20);
+  assert.equal(
+    listener.listenForTurn(),
+    false,
+    'with no cloud source a turn stays with the browser',
+  );
+}
+
+{
+  const cloud = makeCloud({ isOpen: false });
+  const { listener } = setUpCloud(cloud);
+  const startsBefore = entries('abort').length;
+  assert.equal(
+    listener.listenForTurn(),
+    false,
+    'a cloud that declines the turn leaves it with the browser',
+  );
+  assert.equal(
+    entries('abort').length,
+    startsBefore,
+    'a declined turn never stops the browser listening',
+  );
+}
+
+{
+  const cloud = makeCloud();
+  const { listener, seen, turns, interim } = setUpCloud(cloud);
+  assert.equal(listener.listenForTurn(), true, 'the cloud takes the turn');
+  assert.deepEqual(turns.live, [true], 'the turn is reported live');
+  assert.ok(entries('abort').length > 0, 'the browser lets go of the microphone');
+  assert.equal(
+    listener.listenForTurn(),
+    false,
+    'a second turn is refused while one is live',
+  );
+  advance(500);
+  assert.deepEqual(
+    entries('start').filter((at) => at > 20),
+    [],
+    'the browser does not start again during the cloud turn',
+  );
+  cloud.starts?.onPartial('how much');
+  assert.deepEqual(interim, ['how much'], 'words as they are heard are shown');
+  cloud.said = 'how much salt';
+  cloud.starts?.onEndOfTurn?.();
+  assert.equal(cloud.stops, 1, 'the end of the turn stops the stream');
+  assert.deepEqual(
+    seen.heard,
+    [['how much salt']],
+    'what the cloud heard is handed over once',
+  );
+  assert.equal(cloud.heard, 1, 'a heard turn is reported');
+  assert.deepEqual(turns.live, [true, false], 'the turn ends');
+  advance(300);
+  assert.ok(
+    entries('start').some((at) => at > 20),
+    'the browser listens again after the turn',
+  );
+}
+
+{
+  const cloud = makeCloud();
+  const { listener, seen } = setUpCloud(cloud);
+  listener.listenForTurn();
+  cloud.said = '';
+  listener.endTurn();
+  assert.deepEqual(seen.heard, [], 'a turn that heard nothing hands over nothing');
+  assert.equal(cloud.heard, 0, 'a quiet turn is not reported as heard');
+}
+
+{
+  const cloud = makeCloud();
+  const { listener, seen } = setUpCloud(cloud);
+  listener.listenForTurn();
+  cloud.fellBack?.({
+    source: null,
+    isClosing: false,
+    heardText: 'how much',
+    fullText: 'how much',
+  });
+  advance(300);
+  assert.ok(hear('salt'), 'the browser takes over the turn');
+  assert.deepEqual(
+    seen.heard,
+    [['how much salt']],
+    'the words the cloud heard lead what the browser hears next',
+  );
+}
+
+{
+  const cloud = makeCloud();
+  const { listener, seen } = setUpCloud(cloud);
+  listener.listenForTurn();
+  cloud.fellBack?.({
+    source: null,
+    isClosing: false,
+    heardText: 'next step',
+    fullText: 'next step',
+  });
+  advance(2499);
+  assert.deepEqual(seen.heard, [], 'carried words wait for more');
+  advance(1);
+  assert.deepEqual(
+    seen.heard,
+    [['next step']],
+    'carried words are handed over alone when nothing follows',
+  );
+}
+
+{
+  const cloud = makeCloud();
+  const { listener, seen } = setUpCloud(cloud);
+  listener.listenForTurn();
+  cloud.fellBack?.({
+    source: null,
+    isClosing: true,
+    heardText: 'next step',
+    fullText: 'next step',
+  });
+  assert.deepEqual(
+    seen.heard,
+    [['next step']],
+    'a turn that was ending when the cloud gave up is handed over at once',
+  );
+  advance(3000);
+  assert.equal(seen.heard.length, 1, 'and never twice');
+}
+
+for (const [name, act] of [
+  ['stop', (listener: ReturnType<typeof setUp>['listener']) => listener.stop()],
+  ['say', (listener: ReturnType<typeof setUp>['listener']) => listener.say('Next step')],
+  ['suspend', (listener: ReturnType<typeof setUp>['listener']) => listener.suspend()],
+] as const) {
+  for (const hasCancel of [true, false]) {
+    const cloud = makeCloud({ hasCancel });
+    const { listener, seen, turns } = setUpCloud(cloud);
+    listener.listenForTurn();
+    cloud.said = 'how much salt';
+    act(listener);
+    assert.deepEqual(
+      seen.heard,
+      [],
+      `${name} drops the cloud turn's words (${hasCancel ? 'cancel' : 'stop'})`,
+    );
+    assert.equal(turns.live.at(-1), false, `${name} ends the cloud turn`);
+  }
+}
+
+{
+  const cloud = makeCloud();
+  const { listener, seen } = setUpCloud(cloud);
+  listener.listenForTurn();
+  cloud.starts?.onError('denied');
+  assert.deepEqual(seen.halts, ['denied'], 'a refused microphone stops listening');
 }
 
 console.log('speechListener: all checks passed');

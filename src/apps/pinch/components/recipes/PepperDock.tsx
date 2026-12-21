@@ -66,6 +66,8 @@ interface PepperDockProps {
   look: PepperLook;
   /** What Pepper last did and the change finder, shown above the box. */
   above?: ReactNode;
+  /** The cloud may listen: its token comes with the cooking switch, and the person hasn't kept listening on the device. */
+  isCloudListeningAllowed: boolean;
   /** Names in the recipe (its title, its ingredients) the speech listener is told to expect. */
   nameHints?: string[];
   /** Resolves once Pepper's answer is in the form; rejects when it could not be made. */
@@ -78,6 +80,7 @@ function PepperDock({
   isStartFocused,
   look,
   above,
+  isCloudListeningAllowed,
   nameHints,
   onSend,
 }: PepperDockProps) {
@@ -150,7 +153,7 @@ function PepperDock({
   const dictation = useDictation({
     lang,
     identity: VOICE_IDENTITY,
-    cloudListening: { tokenSource, isAllowed: true },
+    cloudListening: { tokenSource, isAllowed: isCloudListeningAllowed },
     getNameHints:
       nameHints === undefined
         ? undefined

@@ -462,6 +462,7 @@ function RecipeForm({
   const [formKey, setFormKey] = useState(0);
   const isPepperOn =
     useIsGateOpen('pinch', 'pepper-edits') && recipeId !== null;
+  const isCookPepperOn = useIsGateOpen('pinch', 'pepper');
   const [pepper, setPepper] = useState<{
     rounds: {
       previousData: RecipeFormData;
@@ -1589,6 +1590,9 @@ function RecipeForm({
       rounds={pepper.sent}
       isStartFocused={autoFocusPepper && pepper.sent === 0}
       look={voiceSettings.look}
+      isCloudListeningAllowed={
+        isCookPepperOn && voiceSettings.isDeviceListening !== true
+      }
       onSend={sendToPepper}
       above={
         <>
