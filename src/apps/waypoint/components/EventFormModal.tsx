@@ -1584,6 +1584,8 @@ function EventFormModal({
           placeholderArea: event?.placeholderArea ?? null,
           markEmoji: event?.markEmoji ?? null,
           showPhotoOnRoute: event?.showPhotoOnRoute ?? null,
+          travelFromPrevious: event?.travelFromPrevious ?? null,
+          viaStayMinutes: event?.viaStayMinutes ?? null,
           historyBatchId: null,
           historyBatchKind: null,
           historyRelatedId: null,

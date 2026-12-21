@@ -49,6 +49,8 @@ export function buildPlaceholderEvent(
     placeholderArea: draft.area ? { label: draft.area, latitude: null, longitude: null } : null,
     markEmoji: null,
     showPhotoOnRoute: null,
+    travelFromPrevious: null,
+    viaStayMinutes: null,
     eventType: draft.eventType,
     customTypeLabel: null,
     dayIndex: draft.dayIndex,

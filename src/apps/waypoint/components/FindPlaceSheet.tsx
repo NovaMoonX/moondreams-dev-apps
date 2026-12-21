@@ -464,6 +464,8 @@ const buildNearbyEvent = (
     placeholderArea: null,
     markEmoji: null,
     showPhotoOnRoute: null,
+    travelFromPrevious: null,
+    viaStayMinutes: null,
     eventType,
     customTypeLabel: null,
     title: name,
