@@ -36,10 +36,11 @@ jobs:
         with:
           gradle-version: '8.14.3'
       - run: npm ci
-      # A stand-in Firebase file so prebuild configures; it names no real project and is never committed.
+      # A stand-in Firebase file at the path app.config.js reads, so prebuild configures; it names no real project, and
+      # the app's .gitignore keeps it out of git.
       - name: Stand-in GoogleService-Info.plist
         run: |
-          cat > "$RUNNER_TEMP/GoogleService-Info.plist" <<'PLIST'
+          cat > GoogleService-Info.plist <<'PLIST'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
@@ -53,7 +54,6 @@ jobs:
             <key>DATABASE_URL</key><string>https://waybi-ci-stand-in-default-rtdb.firebaseio.com</string>
           </dict></plist>
           PLIST
-          echo "GOOGLE_SERVICE_INFO_PLIST=$RUNNER_TEMP/GoogleService-Info.plist" >> "$GITHUB_ENV"
       # Prebuild runs pod install, whose podspec builds the Kotlin core into WaybiTrackingCore.xcframework.
       - run: npx expo prebuild --platform ios
         env:
@@ -67,5 +67,10 @@ jobs:
           xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/xcodebuild.log" 2>&1
           status=$?
-          grep -E 'error:|BUILD (SUCCEEDED|FAILED)|(TrackingController|TrackingStore|WaybiTrackingModule)\.swift' "$RUNNER_TEMP/xcodebuild.log" | tail -80
+          grep -E 'error:|BUILD (SUCCEEDED|FAILED)|(TrackingController|TrackingStore|Uploader|WaybiTrackingModule)\.swift' "$RUNNER_TEMP/xcodebuild.log" | tail -80
+          if [ "$status" -ne 0 ]; then
+            # The linker explains itself on lines without "error:" (undefined or duplicate symbols, the files it read).
+            echo "--- linker output ---"
+            grep -E -B2 -A25 'Undefined symbols|duplicate symbol|^ld: ' "$RUNNER_TEMP/xcodebuild.log" | head -200
+          fi
           exit $status

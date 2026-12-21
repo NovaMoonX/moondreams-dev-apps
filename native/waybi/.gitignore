@@ -8,7 +8,7 @@ dist/
 expo-env.d.ts
 .metro-health-check*
 
-# Firebase config files come from EAS file variables (app.config.js).
+# Firebase config files: local copies, CI's stand-ins and EAS's copies from its file variables (scripts/easPreInstall.sh).
 google-services*.json
 GoogleService-Info*.plist
 
@@ -19,3 +19,6 @@ GoogleService-Info*.plist
 *.p12
 *.key
 *.mobileprovision
+
+# Release tools the EAS pre-install hook downloads (scripts/easPreInstall.sh).
+/.tools/

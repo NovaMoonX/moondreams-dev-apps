@@ -26,6 +26,27 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   private var motionOn = false
   private var permissionWaiters: [(String) -> Void] = []
 
+  /// The account signed in now, whose points these are. On the queue.
+  private var uid: String?
+  private var watchingAccount = false
+  private static let lastUidKey = "waybi.tracking.lastUid"
+
+  private lazy var uploader = Uploader(
+    queue: queue,
+    store: store,
+    live: { [unowned self] in
+      let profile = self.reply["profile"] as? String
+      return Uploader.Live(
+        mode: (self.reply["mode"] as? String) ?? "STOPPED",
+        freshness: (self.reply["freshness"] as? String) ?? "NO_FIX",
+        keepsRunning: profile == "BALANCED" || profile == "HIGH_ACCURACY"
+      )
+    },
+    uploaded: { [unowned self] count in
+      self.commit(self.call { try self.engine.process(savedState: self.store.state, eventJson: "{\"type\":\"synced\",\"nowMs\":\(Self.now()),\"count\":\(count)}") })
+    }
+  )
+
   private override init() {
     super.init()
     // Before any event can be queued, so no queue is needed here.
@@ -60,6 +81,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   /// At launch (also when iOS relaunched the app for a significant change or a visit): carry on if tracking was on.
   func resumeIfTracking() {
     queue.async {
+      self.watchAccountIfReady()
       guard (self.reply["mode"] as? String) != "STOPPED" else { return }
       self.store.count("resumes.launch")
       self.commit(self.call { try self.engine.restore(savedState: self.store.state, nowMs: Self.now()) })
@@ -71,6 +93,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     e["nowMs"] = Self.now()
     guard let data = try? JSONSerialization.data(withJSONObject: e), let json = String(data: data, encoding: .utf8) else { return }
     queue.async {
+      self.watchAccountIfReady()
       self.commit(self.call { try self.engine.process(savedState: self.store.state, eventJson: json) })
     }
   }
@@ -100,6 +123,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   func clearData() {
     queue.async {
       self.store.clear()
+      self.uploader.reset()
       self.commit(self.call { try self.engine.process(savedState: self.store.state, eventJson: "{\"type\":\"synced\",\"nowMs\":\(Self.now())}") })
     }
   }
@@ -141,6 +165,36 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     }
   }
 
+  /// Points belong to the account signed in when they were kept. Signing out stops tracking and drops the phone's
+  /// points; signing in as someone else drops the last account's; signing in asks for an upload of what waited.
+  /// Starts once Firebase is set up, which the app does at launch before tracking resumes. On the queue.
+  private func watchAccountIfReady() {
+    guard !watchingAccount, FirebaseBridge.isConfigured else { return }
+    watchingAccount = true
+    uid = FirebaseBridge.currentUid
+    // Points kept before Firebase was set up at this launch carry no account; they are this account's.
+    if let uid, uid == UserDefaults.standard.string(forKey: Self.lastUidKey) { store.adopt(uid: uid) }
+    FirebaseBridge.observeAccount { [weak self] signedIn in
+      self?.queue.async { self?.accountChanged(to: signedIn) }
+    }
+  }
+
+  private func accountChanged(to signedIn: String?) {
+    let defaults = UserDefaults.standard
+    let before = defaults.string(forKey: Self.lastUidKey)
+    uid = signedIn
+    if signedIn == before { return }
+    defaults.set(signedIn, forKey: Self.lastUidKey)
+    if signedIn == nil && (reply["mode"] as? String) != "STOPPED" {
+      commit(call { try engine.process(savedState: store.state, eventJson: "{\"type\":\"stop\",\"nowMs\":\(Self.now())}") })
+    }
+    store.keepOnly(uid: signedIn)
+    store.count(signedIn == nil ? "account.signedOut" : "account.signedIn")
+    // A backoff for the last account says nothing about this one.
+    uploader.reset()
+    if signedIn != nil { uploader.request(.now) }
+  }
+
   private func commit(_ next: [String: Any]) {
     guard next["state"] is String else { return }
     let before = reply
@@ -158,11 +212,12 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
       DispatchQueue.main.async { self.apply(profile: profile) }
     case "persist":
       if let point = c["point"] as? [String: Any], let reason = c["reason"] as? String {
-        store.keep(point: point, reason: reason, uid: nil)
+        store.keep(point: point, reason: reason, uid: uid)
         store.count("kept.\(reason.lowercased())")
       }
-    // Uploads on iOS follow Android's SyncWorker in a later change; until then the asks are counted.
-    case "sync": store.count("syncAsks.\(((c["urgency"] as? String) ?? "").lowercased())")
+    case "sync":
+      store.count("syncAsks.\(((c["urgency"] as? String) ?? "").lowercased())")
+      if let urgency = Uploader.Urgency(name: c["urgency"] as? String) { uploader.request(urgency) }
     case "freshness": store.count("freshness.\(((c["status"] as? String) ?? "").lowercased())")
     case "wake": scheduleWake(atMs: (c["atMs"] as? NSNumber)?.doubleValue)
     case "demand": store.count(c["untilMs"] is NSNull ? "demand.ended" : "demand.applied")
@@ -249,6 +304,12 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
 
   func locationManager(_ manager: CLLocationManager, didVisit visit: CLVisit) {
     queue.async { self.store.count("samples.visit") }
+    // A visit can come with no spot (an invalid coordinate and a negative accuracy): only its fresh fix counts then.
+    guard visit.horizontalAccuracy >= 0, CLLocationCoordinate2DIsValid(visit.coordinate) else {
+      queue.async { self.store.count("discarded.invalidVisit") }
+      manager.requestLocation()
+      return
+    }
     // A visit arrives minutes late and is often coarse, so the core may set it aside; a fresh fix follows it.
     manager.requestLocation()
     let at = visit.departureDate == .distantFuture ? visit.arrivalDate : visit.departureDate
