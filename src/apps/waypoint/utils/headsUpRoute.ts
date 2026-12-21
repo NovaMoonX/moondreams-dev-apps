@@ -66,7 +66,9 @@ export function buildHeadsUpRoute({
           eventId: id,
           arriveAt,
           legMinutes:
-            leg === undefined ? null : getLegMinutes(leg, answers).minutes,
+            leg === undefined || leg.booking !== null
+              ? null
+              : getLegMinutes(leg, answers).minutes,
           isFromStay: leg?.from.kind === 'STAY' && leg.from.id === tonight.id,
           passesStay:
             leg?.viaStay != null ||

@@ -104,9 +104,11 @@ import LogisticsDetailHost, {
 } from '@apps/waypoint/components/LogisticsDetailHost';
 import LegModeSheet from '@apps/waypoint/components/LegModeSheet';
 import LegRow from '@apps/waypoint/components/LegRow';
+import OrphanedBookingRow from '@apps/waypoint/components/OrphanedBookingRow';
 import LogisticsRow from '@apps/waypoint/components/LogisticsRow';
 import { useLegRoutes } from '@apps/waypoint/queries/legRouteQueries';
 import {
+  findBookingStops,
   getDayLegs,
   getLegLookups,
   getLegMinutes,
@@ -118,7 +120,13 @@ import {
   groupDayMarkers,
   type TravelRowGroup,
 } from '@apps/waypoint/utils/travelRows';
-import { canWriteTravel } from '@apps/waypoint/store/actions/travelInfoActions';
+import {
+  canWriteTravel,
+  reattachBetweenBooking,
+  undoReattachBetweenBooking,
+} from '@apps/waypoint/store/actions/travelInfoActions';
+import { formatBookedName } from '@apps/waypoint/utils/bookedLegs';
+import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
 import {
   getMarkerLabel,
@@ -173,6 +181,7 @@ import type {
   EventType,
   MealType,
   TimelineEvent,
+  TravelInfo,
   TripIdea,
   TripSpace,
 } from '@apps/waypoint/types';
@@ -322,12 +331,12 @@ export function TimelineSection({
               (_, dayIndex) =>
                 [
                   dayIndex,
-                  getDayLegs({ trip, events, stays, dayIndex }),
+                  getDayLegs({ trip, events, stays, dayIndex, travelInfos }),
                 ] as const,
             ),
           )
         : new Map<number, DayLeg[]>(),
-    [isEasierPlanning, trip, events, stays, dayCount],
+    [isEasierPlanning, trip, events, stays, travelInfos, dayCount],
   );
   const legLookups = useMemo(() => {
     const options = {
@@ -413,8 +422,131 @@ export function TimelineSection({
               ]),
             new Map<number, TravelMarker[]>(),
           );
+  const orphansByDay = useMemo(() => {
+    if (!isEasierPlanning || noExpenseOnly || hideCompact)
+      return new Map<number, TravelInfo[]>();
+    const attachedIds = new Set(
+      [...legsByDay.values()]
+        .flat()
+        .flatMap((leg) => (leg.booking === null ? [] : [leg.booking.info.id])),
+    );
+    return travelInfos
+      .filter(
+        (info) =>
+          info.direction === 'BETWEEN' &&
+          !attachedIds.has(info.id) &&
+          info.legs[0]?.departDayIndex != null,
+      )
+      .filter(
+        (info) =>
+          needle === '' ||
+          formatBookedName(info).toLowerCase().includes(needle),
+      )
+      .reduce((byDay, info) => {
+        const day = Math.min(
+          Math.max(info.legs[0].departDayIndex ?? 0, 0),
+          dayCount - 1,
+        );
+        return byDay.set(day, [...(byDay.get(day) ?? []), info]);
+      }, new Map<number, TravelInfo[]>());
+  }, [
+    isEasierPlanning,
+    noExpenseOnly,
+    hideCompact,
+    legsByDay,
+    travelInfos,
+    needle,
+    dayCount,
+  ]);
+  const keptBookingIds = useMemo(() => {
+    const pairs = new Set(
+      [...legsByDay.values()]
+        .flat()
+        .map((leg) => `${leg.fromEventId}>${leg.toEvent.id}`),
+    );
+    return new Set(
+      [...orphansByDay.values()]
+        .flat()
+        .filter(
+          (info) =>
+            info.betweenStops !== null &&
+            pairs.has(
+              `${info.betweenStops.fromEventId}>${info.betweenStops.toEventId}`,
+            ),
+        )
+        .map((info) => info.id),
+    );
+  }, [legsByDay, orphansByDay]);
+  const fixingRef = useRef(new Set<string>());
+  const nameOfEvent = (id: string) => {
+    const found = events.find((event) => event.id === id && !event.isArchived);
+    return found === undefined ? null : formatEventTitle(found);
+  };
+  const fixBooking = async (info: TravelInfo) => {
+    const pair = findBookingStops(trip, events, info);
+    if (pair === null) {
+      onOpenTravel?.(info.id);
+      return;
+    }
+    if (fixingRef.current.has(info.id)) return;
+    fixingRef.current.add(info.id);
+    const target = events.find((event) => event.id === pair.toEventId);
+    const previousLeg = target?.travelFromPrevious ?? null;
+    const previousViaStayMinutes = target?.viaStayMinutes ?? null;
+    try {
+      await dispatch(
+        reattachBetweenBooking({
+          uid: currentUserId,
+          trip,
+          travelInfo: info,
+          ...pair,
+        }),
+      ).unwrap();
+      addToast({
+        title: `Put ${formatBookedName(info)} back between ${nameOfEvent(pair.fromEventId)} and ${nameOfEvent(pair.toEventId)}`,
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            void dispatch(
+              undoReattachBetweenBooking({
+                uid: currentUserId,
+                trip,
+                travelInfo: info,
+                toEventId: pair.toEventId,
+                previousLeg,
+                previousViaStayMinutes,
+              }),
+            )
+              .unwrap()
+              .catch((error: unknown) => {
+                console.error('Taking a fixed booking back failed', error);
+                addToast({
+                  title: 'Unable to undo that',
+                  description: getErrorMessage(
+                    error,
+                    'Someone may have changed it already.',
+                  ),
+                  type: 'error',
+                });
+              });
+          },
+        },
+      });
+    } catch (error) {
+      console.error('Putting a booking back between its stops failed', error);
+      addToast({
+        title: 'Couldn’t fix it',
+        description: getErrorMessage(error, 'Please try again.'),
+        type: 'error',
+      });
+    } finally {
+      fixingRef.current.delete(info.id);
+    }
+  };
   const hasDayRows = (day: number) =>
-    logisticsByDay.has(day) || travelByDay.has(day);
+    logisticsByDay.has(day) || travelByDay.has(day) || orphansByDay.has(day);
   const hasOutsideEvents = events.some(
     (event) =>
       getIndexBucket(
@@ -1077,7 +1209,8 @@ export function TimelineSection({
   const getLogisticsHeight = (bucket: IndexBucket) =>
     typeof bucket === 'number'
       ? ((logisticsByDay.get(bucket)?.length ?? 0) +
-          (travelByDay.get(bucket)?.length ?? 0)) *
+          (travelByDay.get(bucket)?.length ?? 0) +
+          (orphansByDay.get(bucket)?.length ?? 0)) *
         ESTIMATED_LOGISTICS_HEIGHT
       : 0;
 
@@ -1149,6 +1282,7 @@ export function TimelineSection({
           : [
               <LegRow
                 key={`leg-${leg.key}`}
+                trip={trip}
                 leg={leg}
                 minutes={getLegMinutes(leg, legAnswers).minutes}
                 onOpen={(opened) => setOpenLegKey(opened.key)}
@@ -1186,7 +1320,32 @@ export function TimelineSection({
         />
       ),
     }));
-    const logisticsRows = [...stayRows, ...travelRows].sort(
+    const orphanRows = (
+      dayIndex === undefined ? [] : (orphansByDay.get(dayIndex) ?? [])
+    ).map((info) => ({
+      minutes: toMinutes(info.legs[0].departTime ?? '') ?? -1,
+      node: (
+        <OrphanedBookingRow
+          key={`orphan-${info.id}`}
+          trip={trip}
+          info={info}
+          isKept={keptBookingIds.has(info.id)}
+          stopNames={{
+            from: nameOfEvent(info.betweenStops?.fromEventId ?? ''),
+            to: nameOfEvent(info.betweenStops?.toEventId ?? ''),
+          }}
+          canFix={canWriteTravel(
+            trip,
+            currentUserId,
+            info.travellerIds,
+            info.direction,
+          )}
+          onOpen={(opened) => onOpenTravel?.(opened.id)}
+          onFix={(opened) => void fixBooking(opened)}
+        />
+      ),
+    }));
+    const logisticsRows = [...stayRows, ...travelRows, ...orphanRows].sort(
       (first, second) => first.minutes - second.minutes,
     );
     const merged = timelineNodes.reduce<{
@@ -1395,7 +1554,9 @@ export function TimelineSection({
 
     const hasLogistics =
       scope === 'all'
-        ? logisticsByDay.size > 0 || travelByDay.size > 0
+        ? logisticsByDay.size > 0 ||
+          travelByDay.size > 0 ||
+          orphansByDay.size > 0
         : typeof scope === 'number' && hasDayRows(scope);
     if (
       typeof scope === 'number' &&

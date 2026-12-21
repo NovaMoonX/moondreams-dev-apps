@@ -51,7 +51,17 @@ import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
 import { store, useAppSelector } from '@/store';
-import { getDayCount, getDayOptions } from '@/utils/dateRangeUtils';
+import { canWriteTravel } from '@apps/waypoint/store/actions/travelInfoActions';
+import { selectTravelInfos } from '@apps/waypoint/store/selectors';
+import {
+  formatBookedName,
+  getBookedMode,
+} from '@apps/waypoint/utils/bookedLegs';
+import {
+  getDayCount,
+  getDayDateLabel,
+  getDayOptions,
+} from '@/utils/dateRangeUtils';
 import { formatTimezoneAbbreviation } from '@/utils/timezoneUtils';
 import {
   fromDayMinutes,
@@ -120,6 +130,7 @@ import type {
   TimelineEvent,
   TransitDetails,
   TransitType,
+  TravelInfo,
   TripSpace,
 } from '@apps/waypoint/types';
 import {
@@ -176,6 +187,7 @@ export interface NextLegSeed {
 export interface DeleteLinked {
   checklistItemIds: string[];
   expenseIds: string[];
+  bookings: TravelInfo[];
 }
 
 export interface SubmitOptions {
@@ -1002,7 +1014,11 @@ function EventFormModal({
   onClose,
 }: EventFormModalProps) {
   const { confirm } = useActionModal();
-  const deleteChoiceRef = useRef({ todos: false, expenses: false });
+  const deleteChoiceRef = useRef({
+    todos: false,
+    expenses: false,
+    booking: false,
+  });
   const queryClient = useQueryClient();
   const isPhone = useMediaQuery().isBelow('sm');
   const [error, setError] = useState<string | null>(null);
@@ -1620,9 +1636,10 @@ function EventFormModal({
     todos: LinkedItem[];
     expenses: LinkedItem[];
     blockedExpenseCount: number;
+    bookings: { info: TravelInfo; noun: string }[];
   } => {
     if (!event) {
-      return { todos: [], expenses: [], blockedExpenseCount: 0 };
+      return { todos: [], expenses: [], blockedExpenseCount: 0, bookings: [] };
     }
     const { checklist, expenses } = store.getState().waypoint;
     const link = { kind: 'EVENT' as const, id: event.id };
@@ -1644,7 +1661,19 @@ function EventFormModal({
             canChangeExpense(trip, currentUserId, expense),
         )
       : [];
+    const bookedInfos = selectTravelInfos(store.getState()).filter(
+      (info) =>
+        info.tripId === trip.id &&
+        info.direction === 'BETWEEN' &&
+        (info.betweenStops?.fromEventId === event.id ||
+          info.betweenStops?.toEventId === event.id) &&
+        canWriteTravel(trip, currentUserId, info.travellerIds, info.direction),
+    );
     return {
+      bookings: bookedInfos.map((info) => ({
+        info,
+        noun: getBookedMode(info) === 'BOAT' ? 'boat' : 'flight',
+      })),
       todos: canDeleteTodos
         ? checklist.items
             .filter(
@@ -1669,16 +1698,27 @@ function EventFormModal({
       return;
     }
 
-    const { todos, expenses, blockedExpenseCount } = getLinkedToDelete();
-    deleteChoiceRef.current = { todos: false, expenses: false };
+    const { todos, expenses, blockedExpenseCount, bookings } =
+      getLinkedToDelete();
+    deleteChoiceRef.current = { todos: false, expenses: false, booking: false };
     const confirmed = await confirm({
       title: 'Delete timeline event',
       message:
-        todos.length + expenses.length + blockedExpenseCount > 0 ? (
+        todos.length + expenses.length + blockedExpenseCount + bookings.length >
+        0 ? (
           <DeleteEventChoices
             eventTitle={event?.title ?? ''}
             todos={todos}
             expenses={expenses}
+            bookings={bookings.map(({ info, noun }) => ({
+              id: info.id,
+              title: formatBookedName(info),
+              noun,
+              dayLabel: getDayDateLabel(
+                trip.startDate,
+                info.legs[0]?.departDayIndex ?? 0,
+              ),
+            }))}
             blockedExpenseCount={blockedExpenseCount}
             onChange={(choice) => (deleteChoiceRef.current = choice)}
           />
@@ -1692,11 +1732,15 @@ function EventFormModal({
       return;
     }
 
-    const { todos: deleteTodos, expenses: deleteExpenses } =
-      deleteChoiceRef.current;
+    const {
+      todos: deleteTodos,
+      expenses: deleteExpenses,
+      booking: deleteBooking,
+    } = deleteChoiceRef.current;
     await onDelete({
       checklistItemIds: deleteTodos ? todos.map((item) => item.id) : [],
       expenseIds: deleteExpenses ? expenses.map((item) => item.id) : [],
+      bookings: deleteBooking ? bookings.map(({ info }) => info) : [],
     });
   };
 

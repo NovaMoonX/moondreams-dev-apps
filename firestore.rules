@@ -1240,11 +1240,12 @@ service cloud.firestore {
         let via = request.resource.data.get('viaStayMinutes', null);
         return (leg == null
             || (leg is map
-              && leg.keys().hasOnly(['mode', 'fromEventId', 'typedMinutes'])
+              && leg.keys().hasOnly(['mode', 'fromEventId', 'typedMinutes', 'travelInfoId'])
               && leg.keys().hasAll(['mode', 'fromEventId', 'typedMinutes'])
               && leg.mode in ['DRIVE', 'WALK', 'BIKE', 'TRANSIT', 'SCOOTER', 'BOAT', 'FLIGHT']
               && leg.fromEventId is string && leg.fromEventId.size() >= 1 && leg.fromEventId.size() <= 200
-              && (leg.typedMinutes == null || (leg.typedMinutes is int && leg.typedMinutes >= 1 && leg.typedMinutes <= 1440))))
+              && (leg.typedMinutes == null || (leg.typedMinutes is int && leg.typedMinutes >= 1 && leg.typedMinutes <= 1440))
+              && (leg.get('travelInfoId', null) == null || (leg.travelInfoId is string && leg.travelInfoId.size() >= 1 && leg.travelInfoId.size() <= 200))))
           && (via == null || (via is int && via >= 0 && via <= 600));
       }
 
@@ -1568,9 +1569,26 @@ service cloud.firestore {
     }
 
     // A journey is written by the people on it, or by an Admin; anyone on a shared one may step off it alone.
+    // A booking between two stops is part of the itinerary, so anyone who may edit the plan writes it.
     match /apps/waypoint/trips/{tripId}/travelInfo/{travelId} {
       function isTravelKeyed() {
         return request.resource.data.id == travelId && request.resource.data.tripId == tripId;
+      }
+
+      function isTravelShapeValid() {
+        let data = request.resource.data;
+        let between = data.get('betweenStops', null);
+        return data.direction in ['THERE', 'HOME', 'BETWEEN']
+          && data.way in ['FLYING', 'DRIVING', 'TRAIN_OR_BUS', 'BOAT', 'LIVES_THERE', 'NOT_SURE']
+          && data.legs is list && data.legs.size() <= 6
+          && data.travellerIds is list && data.travellerIds.size() >= 1 && data.travellerIds.size() <= 200
+          && (data.direction == 'BETWEEN'
+            ? (between is map
+              && between.keys().hasOnly(['fromEventId', 'toEventId'])
+              && between.keys().hasAll(['fromEventId', 'toEventId'])
+              && between.fromEventId is string && between.fromEventId.size() >= 1 && between.fromEventId.size() <= 200
+              && between.toEventId is string && between.toEventId.size() >= 1 && between.toEventId.size() <= 200)
+            : between == null);
       }
 
       function isSteppingOff() {
@@ -1589,20 +1607,25 @@ service cloud.firestore {
 
       allow read: if isTripMemberOf(tripId);
       allow create: if isTripMemberOf(tripId)
-        && (request.auth.uid in request.resource.data.travellerIds || isTripAdminOf(tripId))
+        && isTravelShapeValid()
+        && ((request.auth.uid in request.resource.data.travellerIds || isTripAdminOf(tripId))
+          || (request.resource.data.direction == 'BETWEEN' && canEditTripPlan(tripId)))
         && isCreatedByMe()
         && isTravelKeyed();
       allow update: if isTripMemberOf(tripId)
+        && isTravelShapeValid()
         && ((request.auth.uid in resource.data.travellerIds && request.auth.uid in request.resource.data.travellerIds)
           || isSteppingOff()
           || isSteppingOn()
-          || isTripAdminOf(tripId))
+          || isTripAdminOf(tripId)
+          || (resource.data.direction == 'BETWEEN' && request.resource.data.direction == 'BETWEEN' && canEditTripPlan(tripId)))
         && isTripIdKept()
         && isCreatedByKept()
         && request.resource.data.createdAt == resource.data.createdAt
         && isTravelKeyed();
       allow delete: if isTripMemberOf(tripId)
-        && ((request.auth.uid in resource.data.travellerIds && resource.data.travellerIds.size() == 1) || isTripAdminOf(tripId));
+        && ((request.auth.uid in resource.data.travellerIds && resource.data.travellerIds.size() == 1) || isTripAdminOf(tripId)
+          || (resource.data.direction == 'BETWEEN' && canEditTripPlan(tripId)));
     }
 
     match /apps/waypoint/trips/{tripId}/expenses/{expenseId} {

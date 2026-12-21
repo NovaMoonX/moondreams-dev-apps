@@ -112,6 +112,7 @@ const STORED_LEG_FIELDS = {
   mode: 'notUseful',
   fromEventId: 'notUseful',
   typedMinutes: 'notUseful',
+  travelInfoId: 'notUseful',
 } satisfies Record<keyof StoredLeg, ShareDecision>;
 
 const TRIP_JOIN_REQUEST_FIELDS = {
@@ -637,46 +638,46 @@ const TRIP_VERSION_FIELDS = {
 } satisfies Record<keyof TripVersion, ShareDecision>;
 
 const TRAVEL_END_FIELDS = {
-  label: 'notUseful',
-  code: 'notUseful',
+  label: 'shared',
+  code: 'shared',
   placeId: 'notUseful',
   latitude: 'notUseful',
   longitude: 'notUseful',
 } satisfies Record<keyof TravelEnd, ShareDecision>;
 
 const TRAVEL_FLIGHT_FIELDS = {
-  airlineIata: 'notUseful',
-  flightNumber: 'notUseful',
+  airlineIata: 'shared',
+  flightNumber: 'shared',
   flightKey: 'notUseful',
 } satisfies Record<keyof TravelFlight, ShareDecision>;
 
 const TRAVEL_LEG_FIELDS = {
   id: 'notUseful',
   kind: 'notUseful',
-  from: 'notUseful',
-  to: 'notUseful',
-  departDayIndex: 'notUseful',
-  departTime: 'notUseful',
-  departZone: 'notUseful',
-  arriveDayIndex: 'notUseful',
-  arriveTime: 'notUseful',
-  arriveZone: 'notUseful',
-  flight: 'notUseful',
-  operator: 'notUseful',
+  from: 'shared',
+  to: 'shared',
+  departDayIndex: 'shared',
+  departTime: 'shared',
+  departZone: 'shared',
+  arriveDayIndex: 'shared',
+  arriveTime: 'shared',
+  arriveZone: 'shared',
+  flight: 'shared',
+  operator: 'shared',
   confirmationCode: 'never',
 } satisfies Record<keyof TravelLeg, ShareDecision>;
 
 const TRAVEL_INFO_FIELDS = {
   id: 'notUseful',
   tripId: 'notUseful',
-  direction: 'notUseful',
-  way: 'notUseful',
-  travellerIds: 'notUseful',
-  legs: 'notUseful',
+  direction: 'filter',
+  way: 'shared',
+  travellerIds: 'filter',
+  legs: 'shared',
   betweenStops: 'notUseful',
   createdBy: 'notUseful',
   createdAt: 'notUseful',
-  lastEditedAt: 'notUseful',
+  lastEditedAt: 'shared',
 } satisfies Record<keyof TravelInfo, ShareDecision>;
 
 const TRIP_FLIGHT_STATUS_FIELDS = {

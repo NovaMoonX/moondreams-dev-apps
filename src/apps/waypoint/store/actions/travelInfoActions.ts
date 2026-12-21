@@ -11,17 +11,24 @@ import {
 import { db } from '@/lib/firebase/config';
 import { getErrorMessage } from '@/utils/errorUtils';
 import type {
+  StoredLeg,
+  TravelDirection,
   TravelEnd,
   TravelInfo,
   TravelLeg,
   TripSpace,
 } from '@apps/waypoint/types';
-import { isTripAdmin, isTripMember } from '@apps/waypoint/utils/roleGuards';
+import { getBookedMode } from '@apps/waypoint/utils/bookedLegs';
+import {
+  canEditExistingItem,
+  isTripAdmin,
+  isTripMember,
+} from '@apps/waypoint/utils/roleGuards';
 
 /** What the flow hands over: everything but the bookkeeping, `id` null for a new journey. */
 export type TravelDraft = Pick<
   TravelInfo,
-  'direction' | 'way' | 'travellerIds' | 'legs'
+  'direction' | 'way' | 'travellerIds' | 'legs' | 'betweenStops'
 > & { id: string | null };
 
 export const TRAVEL_LEG_LIMIT = 6;
@@ -50,18 +57,31 @@ const cleanLeg = (leg: TravelLeg): TravelLeg => ({
   confirmationCode: cleanText(leg.confirmationCode, 40),
 });
 
-/** May this person write this journey: one they are on, or any as an Admin. */
+/** May this person write this journey: one they are on, or any as an Admin; a booking between stops also by anyone who may edit the plan. */
 export const canWriteTravel = (
   trip: TripSpace,
   uid: string,
   travellerIds: readonly string[],
+  direction: TravelDirection | null = null,
 ) =>
   isTripMember(trip, uid) &&
-  (travellerIds.includes(uid) || isTripAdmin(trip, uid));
+  (travellerIds.includes(uid) ||
+    isTripAdmin(trip, uid) ||
+    (direction === 'BETWEEN' && canEditExistingItem(trip, uid)));
 
 function checkDraft(trip: TripSpace, draft: TravelDraft) {
-  if (draft.direction === 'BETWEEN' || draft.way === 'BOAT') {
-    return 'That kind of travel is not available yet.';
+  if (draft.direction !== 'BETWEEN' && draft.way === 'BOAT') {
+    return 'A boat is only booked between two stops.';
+  }
+  if (
+    draft.direction === 'BETWEEN' &&
+    (draft.betweenStops === null ||
+      (draft.way !== 'FLYING' && draft.way !== 'BOAT'))
+  ) {
+    return 'A booking between stops is a flight or a boat between two stops.';
+  }
+  if (draft.direction !== 'BETWEEN' && draft.betweenStops !== null) {
+    return 'Only a booking between stops names two stops.';
   }
   if (draft.travellerIds.length === 0) return 'Pick who is travelling.';
   if (draft.travellerIds.length > TRAVEL_TRAVELLER_LIMIT) {
@@ -93,7 +113,7 @@ const toStored = (
   way: draft.way,
   travellerIds: Array.from(new Set(draft.travellerIds)),
   legs: draft.legs.map(cleanLeg),
-  betweenStops: null,
+  betweenStops: draft.direction === 'BETWEEN' ? draft.betweenStops : null,
   createdBy: existing?.createdBy ?? uid,
   createdAt: existing?.createdAt ?? now,
   lastEditedAt: now,
@@ -116,8 +136,9 @@ export const saveTravelInfo = createAsyncThunk<
   'waypoint/travelInfo/save',
   async ({ uid, trip, draft, existing }, { rejectWithValue }) => {
     const isAllowed =
-      canWriteTravel(trip, uid, draft.travellerIds) &&
-      (existing === null || canWriteTravel(trip, uid, existing.travellerIds));
+      canWriteTravel(trip, uid, draft.travellerIds, draft.direction) &&
+      (existing === null ||
+        canWriteTravel(trip, uid, existing.travellerIds, existing.direction));
     if (!isAllowed) {
       return rejectWithValue(
         'You can change your own travel, or anyone’s as an Admin.',
@@ -156,7 +177,9 @@ export const deleteTravelInfo = createAsyncThunk<
 >(
   'waypoint/travelInfo/delete',
   async ({ uid, trip, travelInfo }, { rejectWithValue }) => {
-    if (!canWriteTravel(trip, uid, travelInfo.travellerIds)) {
+    if (
+      !canWriteTravel(trip, uid, travelInfo.travellerIds, travelInfo.direction)
+    ) {
       return rejectWithValue(
         'You can remove your own travel, or anyone’s as an Admin.',
       );
@@ -289,6 +312,215 @@ export const joinTravelInfo = createAsyncThunk<
     } catch (writeError) {
       return rejectWithValue(
         getErrorMessage(writeError, 'Unable to join this travel.'),
+      );
+    }
+    return undefined;
+  },
+);
+
+const eventRefOf = (tripId: string, eventId: string) =>
+  doc(db, 'apps', 'waypoint', 'trips', tripId, 'events', eventId);
+
+const toBookedLeg = (
+  travelInfo: Pick<TravelInfo, 'way' | 'id'>,
+  fromEventId: string,
+): StoredLeg => ({
+  mode: getBookedMode(travelInfo),
+  fromEventId,
+  typedMinutes: null,
+  travelInfoId: travelInfo.id,
+});
+
+interface SaveBetweenInput {
+  uid: string;
+  trip: TripSpace;
+  draft: TravelDraft;
+  existing: TravelInfo | null;
+  /** Ignored: a new booking points the later stop's leg (the draft's `toEventId`) at itself in the same batch. */
+  linksLegOf?: string | null;
+}
+
+/** Adds or edits a flight or boat between two stops; a new one is written with the later stop's leg in one batch. */
+export const saveBetweenBooking = createAsyncThunk<
+  TravelInfo,
+  SaveBetweenInput,
+  { rejectValue: string }
+>(
+  'waypoint/travelInfo/saveBetween',
+  async ({ uid, trip, draft, existing }, { rejectWithValue }) => {
+    const isAllowed =
+      draft.direction === 'BETWEEN' &&
+      canWriteTravel(trip, uid, draft.travellerIds, 'BETWEEN') &&
+      (existing === null ||
+        canWriteTravel(trip, uid, existing.travellerIds, existing.direction));
+    if (!isAllowed) {
+      return rejectWithValue(
+        'You can change a booking between stops if you can edit the plan.',
+      );
+    }
+    const error = checkDraft(trip, draft);
+    if (error) return rejectWithValue(error);
+
+    const ref =
+      existing === null
+        ? newTravelRefOf(trip.id)
+        : travelRefOf(trip.id, existing.id);
+    const travelInfo = toStored(
+      trip.id,
+      ref.id,
+      uid,
+      draft,
+      existing,
+      Date.now(),
+    );
+    const batch = writeBatch(db);
+    batch.set(ref, travelInfo);
+    if (existing === null && travelInfo.betweenStops !== null) {
+      batch.update(eventRefOf(trip.id, travelInfo.betweenStops.toEventId), {
+        travelFromPrevious: toBookedLeg(
+          travelInfo,
+          travelInfo.betweenStops.fromEventId,
+        ),
+        viaStayMinutes: null,
+      });
+    }
+    try {
+      await batch.commit();
+    } catch (writeError) {
+      return rejectWithValue(
+        getErrorMessage(writeError, 'Unable to save this booking.'),
+      );
+    }
+    return travelInfo;
+  },
+);
+
+interface ReattachInput {
+  uid: string;
+  trip: TripSpace;
+  travelInfo: TravelInfo;
+  fromEventId: string;
+  toEventId: string;
+}
+
+/** Puts a booking back between two stops: its journey and the later stop's leg change together. */
+export const reattachBetweenBooking = createAsyncThunk<
+  void,
+  ReattachInput,
+  { rejectValue: string }
+>(
+  'waypoint/travelInfo/reattachBetween',
+  async (
+    { uid, trip, travelInfo, fromEventId, toEventId },
+    { rejectWithValue },
+  ) => {
+    if (
+      travelInfo.direction !== 'BETWEEN' ||
+      !canWriteTravel(trip, uid, travelInfo.travellerIds, 'BETWEEN')
+    ) {
+      return rejectWithValue(
+        'You can fix a booking between stops if you can edit the plan.',
+      );
+    }
+    const batch = writeBatch(db);
+    batch.update(travelRefOf(trip.id, travelInfo.id), {
+      betweenStops: { fromEventId, toEventId },
+      lastEditedAt: Date.now(),
+    });
+    batch.update(eventRefOf(trip.id, toEventId), {
+      travelFromPrevious: toBookedLeg(travelInfo, fromEventId),
+      viaStayMinutes: null,
+    });
+    try {
+      await batch.commit();
+    } catch (writeError) {
+      return rejectWithValue(
+        getErrorMessage(writeError, 'Unable to fix this booking.'),
+      );
+    }
+    return undefined;
+  },
+);
+
+interface UndoReattachInput {
+  uid: string;
+  trip: TripSpace;
+  travelInfo: TravelInfo;
+  toEventId: string;
+  previousLeg: StoredLeg | null;
+  previousViaStayMinutes: number | null;
+}
+
+/** Takes a booking back to where it was before a fix: its stops and the later stop's leg change together. */
+export const undoReattachBetweenBooking = createAsyncThunk<
+  void,
+  UndoReattachInput,
+  { rejectValue: string }
+>(
+  'waypoint/travelInfo/undoReattachBetween',
+  async (
+    { uid, trip, travelInfo, toEventId, previousLeg, previousViaStayMinutes },
+    { rejectWithValue },
+  ) => {
+    if (!canWriteTravel(trip, uid, travelInfo.travellerIds, 'BETWEEN')) {
+      return rejectWithValue('You can undo this if you can edit the plan.');
+    }
+    const batch = writeBatch(db);
+    batch.update(travelRefOf(trip.id, travelInfo.id), {
+      betweenStops: travelInfo.betweenStops,
+      lastEditedAt: Date.now(),
+    });
+    batch.update(eventRefOf(trip.id, toEventId), {
+      travelFromPrevious: previousLeg,
+      viaStayMinutes: previousViaStayMinutes,
+    });
+    try {
+      await batch.commit();
+    } catch (writeError) {
+      return rejectWithValue(
+        getErrorMessage(writeError, 'Unable to undo that.'),
+      );
+    }
+    return undefined;
+  },
+);
+
+interface DeleteBetweenInput {
+  uid: string;
+  trip: TripSpace;
+  travelInfo: TravelInfo;
+  /** A stop whose leg still rides this booking: its leg goes back to the usual way in the same batch. */
+  clearsLegOf: string | null;
+}
+
+/** Removes a booking between stops, and the leg that rode it. */
+export const deleteBetweenBooking = createAsyncThunk<
+  void,
+  DeleteBetweenInput,
+  { rejectValue: string }
+>(
+  'waypoint/travelInfo/deleteBetween',
+  async ({ uid, trip, travelInfo, clearsLegOf }, { rejectWithValue }) => {
+    if (
+      !canWriteTravel(trip, uid, travelInfo.travellerIds, travelInfo.direction)
+    ) {
+      return rejectWithValue(
+        'You can remove a booking between stops if you can edit the plan.',
+      );
+    }
+    const batch = writeBatch(db);
+    batch.delete(travelRefOf(trip.id, travelInfo.id));
+    if (clearsLegOf !== null) {
+      batch.update(eventRefOf(trip.id, clearsLegOf), {
+        travelFromPrevious: null,
+        viaStayMinutes: null,
+      });
+    }
+    try {
+      await batch.commit();
+    } catch (writeError) {
+      return rejectWithValue(
+        getErrorMessage(writeError, 'Unable to remove this booking.'),
       );
     }
     return undefined;

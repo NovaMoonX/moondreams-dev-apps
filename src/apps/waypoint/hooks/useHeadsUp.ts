@@ -8,7 +8,7 @@ import { zonedDateTimeToEpoch } from '@/utils/timezoneUtils';
 
 import { ATTIRE_EVENT_TYPES } from '@apps/waypoint/constants';
 import { selectOpenDueBeforeEvent } from '@apps/waypoint/store/dueBeforeEventSelectors';
-import { selectSortedTimelineEvents, selectStays, selectTimelineEvents } from '@apps/waypoint/store/selectors';
+import { selectSortedTimelineEvents, selectStays, selectTimelineEvents, selectTravelInfos } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
 import {
@@ -126,10 +126,11 @@ export function useHeadsUp(trip: TripSpace, uid: string, now: number, weather: T
   ].sort((first, second) => first.startsAt - second.startsAt);
   const timeline = useAppSelector(selectTimelineEvents);
   const stays = useAppSelector(selectStays);
+  const travelInfos = useAppSelector(selectTravelInfos);
   const routeDay = window?.dayIndex ?? null;
   const legs = useMemo(
-    () => (routeDay === null ? [] : getDayLegs({ trip, events: timeline, stays, dayIndex: routeDay })),
-    [trip, timeline, stays, routeDay],
+    () => (routeDay === null ? [] : getDayLegs({ trip, events: timeline, stays, dayIndex: routeDay, travelInfos })),
+    [trip, timeline, stays, travelInfos, routeDay],
   );
   const lookups = useMemo(() => legs.flatMap((leg) => getLegLookups(leg)), [legs]);
   const { answers } = useLegRoutes({ tripId: trip.id, lookups, isEnabled: lookups.length > 0 });

@@ -18,6 +18,7 @@ import EventFormModal, {
 } from '@apps/waypoint/components/EventFormModal';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import { useSyncBookings } from '@apps/waypoint/hooks/useSyncBookings';
+import { travelDeleteKey } from '@apps/waypoint/hooks/useShownTravelInfos';
 import { deleteChecklistItem } from '@apps/waypoint/store/actions/checklistActions';
 import {
   createEvent,
@@ -26,6 +27,7 @@ import {
   setEventsArchived,
   updateEvent,
 } from '@apps/waypoint/store/actions/eventActions';
+import { deleteBetweenBooking } from '@apps/waypoint/store/actions/travelInfoActions';
 import { deleteExpense } from '@apps/waypoint/store/actions/expenseActions';
 import { applyUndo, deferTripRemoval } from '@apps/waypoint/store/actions/undoActions';
 import { selectStays } from '@apps/waypoint/store/selectors';
@@ -33,15 +35,18 @@ import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { getEventSubject, isWorthFollowUp } from '@apps/waypoint/utils/relatedSubjects';
 import { canArchiveEvent, canChangeEvent } from '@apps/waypoint/utils/roleGuards';
 import { getStartMinutes } from '@apps/waypoint/utils/shift';
+import { getBookedMode } from '@apps/waypoint/utils/bookedLegs';
 import { getEventTime } from '@apps/waypoint/utils/tripTime';
 import { toEventsUndoPlan } from '@apps/waypoint/utils/undo';
 
-function describeRemoved({ checklistItemIds, expenseIds }: DeleteLinked) {
+function describeRemoved({ checklistItemIds, expenseIds, bookings }: DeleteLinked) {
   const parts = [
     checklistItemIds.length > 0 ? `${checklistItemIds.length} ${checklistItemIds.length === 1 ? 'to-do' : 'to-dos'}` : null,
     expenseIds.length > 0 ? `${expenseIds.length} ${expenseIds.length === 1 ? 'expense' : 'expenses'}` : null,
   ].filter((part): part is string => part !== null);
-  return parts.length > 0 ? ` and its ${parts.join(' and ')}` : '';
+  const booked =
+    bookings.length === 0 ? '' : ` and the ${bookings.length === 1 ? (getBookedMode(bookings[0]) === 'BOAT' ? 'boat' : 'flight') : `${bookings.length} bookings`}`;
+  return `${booked}${parts.length > 0 ? ` and its ${parts.join(' and ')}` : ''}`;
 }
 
 /** The event form with its save and delete, for any screen that opens it (Timeline, Overview). */
@@ -126,6 +131,7 @@ export function useEventEditor(trip: TripSpace, currentUserId: string, events: T
     resolveEditSuccess();
     deferTripRemoval({
       tripId: trip.id,
+      key: linked.bookings.length > 0 ? travelDeleteKey(...linked.bookings.map((info) => info.id)) : undefined,
       message: `Deleted ${event.title}${describeRemoved(linked)}`,
       removals: [
         { kind: 'events', id: event.id },
@@ -135,6 +141,17 @@ export function useEventEditor(trip: TripSpace, currentUserId: string, events: T
       commit: async () => {
         await dispatch(deleteEvent({ uid: currentUserId, trip, eventId: event.id, event })).unwrap();
         const results = await Promise.allSettled([
+          ...linked.bookings.map((info) =>
+            dispatch(
+              deleteBetweenBooking({
+                uid: currentUserId,
+                trip,
+                travelInfo: info,
+                clearsLegOf:
+                  events.find((other) => other.id === info.betweenStops?.toEventId && other.id !== event.id && other.travelFromPrevious?.travelInfoId === info.id)?.id ?? null,
+              }),
+            ).unwrap(),
+          ),
           ...linked.checklistItemIds.map((itemId) =>
             dispatch(deleteChecklistItem({ trip, uid: currentUserId, itemId, isPrivate: false })).unwrap(),
           ),
