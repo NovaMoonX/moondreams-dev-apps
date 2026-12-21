@@ -1,5 +1,6 @@
-import { Screen } from '@moondreams/native-ui';
+import { Button, Screen, useToast } from '@moondreams/native-ui';
 import * as AppleAuthentication from 'expo-apple-authentication';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, Platform, Text, useColorScheme, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -21,6 +22,7 @@ type Busy = 'apple' | 'google' | null;
 
 export default function SignIn() {
   const showError = useShowError();
+  const { addToast } = useToast();
   const scheme = useColorScheme();
   const [busy, setBusy] = useState<Busy>(null);
   const foreground = String(useCSSVariable('--color-foreground') ?? '');
@@ -33,6 +35,7 @@ export default function SignIn() {
     const result = await signIn();
     setBusy(null);
     if (!result.ok && !result.cancelled) showError(result.message, result.error);
+    if (result.ok && result.added) addToast({ title: `Added ${result.added} to your account`, type: 'success' });
   };
 
   return (
@@ -69,6 +72,9 @@ export default function SignIn() {
               onPress={() => run('apple', signInWithApple)}
             />
           )}
+          <Button size='sm' variant='tertiary' disabled={busy !== null} onPress={() => router.push('/sign-in-phone')}>
+            Use my phone number
+          </Button>
           <Text className='text-muted-foreground px-4 text-center font-sans text-sm'>
             Only the people you add to a circle can see where you are.
           </Text>
