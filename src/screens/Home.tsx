@@ -226,6 +226,7 @@ function Home() {
                 )}
               </div>
             ))}
+            <StoreApps />
             {requestablePerson !== null && requestableApps.length > 0 ? (
               <RequestableApps
                 apps={requestableApps}

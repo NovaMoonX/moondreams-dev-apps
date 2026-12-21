@@ -29,11 +29,6 @@ export const HOW_IT_WORKS: { art: WaybiArtId; title: string; body: Rich }[] = [
     body: 'Add spots like **Home**, **Work** or **School**. When you get there or leave, the circles you allow get a quick note, so nobody has to text "made it".',
   },
   {
-    art: 'levels',
-    title: 'Each circle sees only what you choose',
-    body: 'Your partner in **Us two** can watch your dot move on the map, while **Family** just gets a note when you get home. You can change it any time.',
-  },
-  {
     art: 'break',
     title: 'Take a break when you need one',
     body: "Need some space? Pause one circle for a while. They'll see **Taking a break** instead of where you are, and your other circles carry on as usual.",
@@ -41,7 +36,10 @@ export const HOW_IT_WORKS: { art: WaybiArtId; title: string; body: Rich }[] = [
 ];
 
 /** What a circle can see, worded as the circle's settings in the app say it. Live joins once it ships. */
-export const LEVELS: { art: WaybiArtId; title: Rich; body: string }[] = [
+export const LEVELS_INTRO: Rich =
+  'You pick one of these for each circle, and you can change it any time. Your partner in **Us two** could watch your dot move, while **Family** just hears when you get home.';
+
+export const LEVELS: { art: WaybiArtId; title: string; body: string }[] = [
   {
     art: 'levelOnMap',
     title: 'They see you on the map',

@@ -7,7 +7,12 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import Rich from './Rich';
 import { WaybiArt, WaybiPip } from './WaybiArt';
 import WaybiLayout from './WaybiLayout';
-import { HOW_IT_WORKS, LEVELS, WAYBI_TAGLINE } from './waybiContent';
+import {
+  HOW_IT_WORKS,
+  LEVELS,
+  LEVELS_INTRO,
+  WAYBI_TAGLINE,
+} from './waybiContent';
 
 // Waybi's product page at /waybi: what it does, the way to get it, and the privacy promise, with the same
 // drawings as the app's intro. Waybi is in a private beta, so both stores read Coming soon until it's public;
@@ -15,7 +20,7 @@ import { HOW_IT_WORKS, LEVELS, WAYBI_TAGLINE } from './waybiContent';
 
 function StoreSoon({ store, Icon }: { store: string; Icon: typeof Play }) {
   return (
-    <div className='waybi-outline flex min-h-[52px] items-center gap-3 rounded-full px-5 py-2.5'>
+    <div className='waybi-chip flex min-h-[52px] items-center gap-3 rounded-2xl px-5 py-2.5'>
       <Icon className='size-5 shrink-0' aria-hidden='true' />
       <span className='flex flex-col leading-tight'>
         <span className='text-xs font-bold'>Coming soon to</span>
@@ -92,8 +97,7 @@ export default function WaybiHome() {
         <div className='flex flex-col gap-3 text-center'>
           <h2 className='text-[34px] sm:text-[40px]'>What a circle can see</h2>
           <p className='waybi-muted mx-auto max-w-[36rem] text-lg'>
-            You pick one of these for each circle, and you can change it any
-            time.
+            <Rich text={LEVELS_INTRO} />
           </p>
         </div>
         <div className='grid grid-cols-1 gap-5 md:grid-cols-3'>
