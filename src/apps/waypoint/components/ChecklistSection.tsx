@@ -34,6 +34,7 @@ import {
 import type {
   ChecklistCategory,
   ChecklistItem,
+  ChecklistPick,
   TripSpace,
 } from '@apps/waypoint/types';
 import {
@@ -68,8 +69,8 @@ interface ChecklistSectionProps {
   trip: TripSpace;
   currentUserId: string;
   /** Held by the page, so the overview can open the list already filtered. */
-  categoryPick: ChecklistCategory | 'ALL';
-  onCategoryPickChange: (category: ChecklistCategory | 'ALL') => void;
+  categoryPick: ChecklistPick;
+  onCategoryPickChange: (category: ChecklistPick) => void;
   /** A to-do to open on arrival, when another screen sent the person to it. */
   initialItemId?: string | null;
 }
@@ -170,9 +171,7 @@ export default function ChecklistSection({
   const usedCategories = new Set(items.map((item) => item.category));
   const showCategoryFilter = usedCategories.size > 1;
   const categoryFilter =
-    categoryPick !== 'ALL' && presentCategories.includes(categoryPick)
-      ? categoryPick
-      : 'ALL';
+    presentCategories.find((category) => category === categoryPick) ?? 'ALL';
   const categoryOptions: PillOption<ChecklistCategory | 'ALL'>[] = [
     {
       value: 'ALL',

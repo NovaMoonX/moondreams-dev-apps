@@ -62,6 +62,7 @@ import { getErrorMessage } from '@/utils/errorUtils';
 
 import AnnouncementFormModal from '@apps/waypoint/components/AnnouncementFormModal';
 import ChecklistOverview from '@apps/waypoint/components/ChecklistOverview';
+import ChecklistScreen from '@apps/waypoint/components/ChecklistScreen';
 import ChecklistSection from '@apps/waypoint/components/ChecklistSection';
 import EditTripCoverModal from '@apps/waypoint/components/EditTripCoverModal';
 import EditTripDatesModal from '@apps/waypoint/components/EditTripDatesModal';
@@ -120,7 +121,7 @@ import {
   selectSortedStays,
 } from '@apps/waypoint/store/selectors';
 import type {
-  ChecklistCategory,
+  ChecklistPick,
   IdeaType,
   MealType,
   TimelineEvent,
@@ -193,9 +194,13 @@ function TripDetailPage({
 
   const showHeaderExtras = !hasAppNav || sectionTab === '';
   const isNestedScreen = hasAppNav && sectionTab !== '';
-  const subviewTitle = hasAppNav
-    ? TRIP_SUBVIEW_LABELS[sectionTab as TripSectionTab]
-    : undefined;
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const getSubviewTitle = () => {
+    if (!hasAppNav) return undefined;
+    if (sectionTab === 'checklist' && isEasierPlanning) return 'Checklist';
+    return TRIP_SUBVIEW_LABELS[sectionTab as TripSectionTab];
+  };
+  const subviewTitle = getSubviewTitle();
   const showOverviewHud = hasAppNav ? sectionTab === '' && isActive : true;
 
   // The new tab renders in a transition so the tap answers at once (the nav moves, the old tab
@@ -204,9 +209,8 @@ function TripDetailPage({
   const [pendingTab, setPendingTab] = useState<string | null>(null);
   const navTab = isTabPending && pendingTab !== null ? pendingTab : sectionTab;
 
-  const [checklistCategory, setChecklistCategory] = useState<
-    ChecklistCategory | 'ALL'
-  >('ALL');
+  const [checklistCategory, setChecklistCategory] =
+    useState<ChecklistPick>('MINE');
   const [sentToDo, setSentToDo] = useState<{
     itemId: string;
     at: number;
@@ -215,7 +219,7 @@ function TripDetailPage({
   const setSectionTab = (value: string) => {
     setSentToDo(null);
     if (value === 'checklist') {
-      setChecklistCategory('ALL');
+      setChecklistCategory('MINE');
     }
     setPendingTab(value);
     startTabTransition(() => setSelectedTab(value));
@@ -302,7 +306,6 @@ function TripDetailPage({
   const canEdit = hasTripRole(trip, currentUserId, ['ADMIN', 'EDITOR']);
   const canEditDates = canEdit && isRelativeTrip(trip);
   const isAdmin = isTripAdmin(trip, currentUserId);
-  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const canAddIdeas = canAddIdea(trip, currentUserId);
   const isIdeaBoardProminent = canAddIdeas && !hasTripStarted(trip, now);
 
@@ -809,23 +812,34 @@ function TripDetailPage({
       <MembersSection trip={trip} currentUserId={currentUserId} />
     );
 
+  const renderChecklist = () =>
+    isEasierPlanning ? (
+      <ChecklistScreen
+        key={sentToDo?.at ?? 0}
+        trip={trip}
+        currentUserId={currentUserId}
+        pick={checklistCategory}
+        onPickChange={setChecklistCategory}
+        initialItemId={sentToDo?.itemId ?? null}
+      />
+    ) : (
+      <ChecklistSection
+        key={sentToDo?.at ?? 0}
+        trip={trip}
+        currentUserId={currentUserId}
+        categoryPick={checklistCategory}
+        onCategoryPickChange={setChecklistCategory}
+        initialItemId={sentToDo?.itemId ?? null}
+      />
+    );
+
   const renderSubviewSection = () => {
     if (sectionTab === 'members') return renderMembers();
     if (sectionTab === 'stays')
       return <StaysSection trip={trip} currentUserId={currentUserId} />;
     if (sectionTab === 'rentals')
       return <RentalsSection trip={trip} currentUserId={currentUserId} />;
-    if (sectionTab === 'checklist')
-      return (
-        <ChecklistSection
-          key={sentToDo?.at ?? 0}
-          trip={trip}
-          currentUserId={currentUserId}
-          categoryPick={checklistCategory}
-          onCategoryPickChange={setChecklistCategory}
-          initialItemId={sentToDo?.itemId ?? null}
-        />
-      );
+    if (sectionTab === 'checklist') return renderChecklist();
     return (
       <IdeasSection
         trip={trip}
@@ -1243,16 +1257,7 @@ function TripDetailPage({
               <TabsContent value='rentals'>
                 <RentalsSection trip={trip} currentUserId={currentUserId} />
               </TabsContent>
-              <TabsContent value='checklist'>
-                <ChecklistSection
-                  key={sentToDo?.at ?? 0}
-                  trip={trip}
-                  currentUserId={currentUserId}
-                  categoryPick={checklistCategory}
-                  onCategoryPickChange={setChecklistCategory}
-                  initialItemId={sentToDo?.itemId ?? null}
-                />
-              </TabsContent>
+              <TabsContent value='checklist'>{renderChecklist()}</TabsContent>
               <TabsContent value='ideas'>
                 <IdeasSection
                   trip={trip}

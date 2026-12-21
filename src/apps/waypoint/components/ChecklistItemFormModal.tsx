@@ -1,13 +1,21 @@
-import { useMemo, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
 import {
   Button,
   Form,
   FormFactories,
+  Input,
   Label,
   Textarea,
 } from '@moondreamsdev/dreamer-ui/components';
-import { CalendarDays, StickyNote } from 'lucide-react';
+import { CalendarDays, Keyboard, StickyNote, Undo2 } from 'lucide-react';
 import type { FormField } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
@@ -18,6 +26,8 @@ import AddFieldChips, {
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
 import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getDayCount, getDayInputValue } from '@/utils/dateRangeUtils';
+import { getErrorMessage } from '@/utils/errorUtils';
+import { canFocusFieldOnOpen, focusFieldQuietly } from '@/utils/focusUtils';
 import {
   CHECKLIST_CATEGORIES,
   CHECKLIST_CATEGORY_LABELS,
@@ -33,6 +43,11 @@ import type {
 import DateInput from '@/components/DateInput';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark } from '@apps/waypoint/marks';
+import {
+  PASTE_LINE_LIMIT,
+  readPastedList,
+  type PastedList,
+} from '@apps/waypoint/utils/pasteList';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 interface ChecklistFormData {
@@ -60,6 +75,23 @@ export interface ChecklistSubmitValues {
   isPrivate: boolean;
 }
 
+/** Adding one after another: the sheet stays open after Add, and a pasted list adds each line. */
+export interface AddSeveral {
+  existingTitles: string[];
+  /** Whether this person may take back a shared to-do they just added; a private one always can be. */
+  canUndoShared: boolean;
+  onAdd: (values: ChecklistSubmitValues[]) => Promise<string[]>;
+  onUndo: (ids: string[], isPrivate: boolean) => Promise<void>;
+}
+
+const formatAdded = (titles: string[], where: string) => {
+  const what =
+    titles.length <= 3
+      ? titles.join(', ')
+      : `${titles.slice(0, 2).join(', ')} and ${titles.length - 2} more`;
+  return `Added ${what} to ${where}`;
+};
+
 interface ChecklistItemFormModalProps {
   isOpen: boolean;
   trip: TripSpace;
@@ -79,6 +111,8 @@ interface ChecklistItemFormModalProps {
   onSubmit: (values: ChecklistSubmitValues) => Promise<void> | void;
   onDelete?: () => Promise<void> | void;
   onClose: () => void;
+  addSeveral?: AddSeveral;
+  footerExtra?: ReactNode;
 }
 
 const { custom, input } = FormFactories;
@@ -157,6 +191,8 @@ export default function ChecklistItemFormModal({
   onSubmit,
   onDelete,
   onClose,
+  addSeveral,
+  footerExtra,
 }: ChecklistItemFormModalProps) {
   const hasEmoji = useWaypointOwnEmoji();
   const { confirm } = useActionModal();
@@ -175,12 +211,41 @@ export default function ChecklistItemFormModal({
     return assigned.length > 0 ? 'pick' : 'everyone';
   });
   const [keepPrivate, setKeepPrivate] = useState(false);
+  const [pastedList, setPasted] = useState<PastedList | null>(null);
+  const pasted = pastedList?.lines ?? null;
+  const leftOutCount = pastedList?.leftOutCount ?? 0;
+  const [added, setAdded] = useState<
+    { titles: string[]; ids: string[]; isPrivate: boolean; where: string }[]
+  >([]);
+  const [isAdding, setIsAdding] = useState(false);
+  const newPasted = pasted?.filter((line) => !line.isDuplicate) ?? [];
+  const titleRef = useRef<HTMLInputElement>(null);
+  const isAddingSeveral = addSeveral !== undefined;
+  useEffect(() => {
+    if (!isOpen || !isAddingSeveral) {
+      return undefined;
+    }
+    if (!canFocusFieldOnOpen()) {
+      return undefined;
+    }
+    // The sheet takes focus as it opens, so the title asks for it once the sheet has settled.
+    const timer = window.setTimeout(
+      () => focusFieldQuietly(titleRef.current),
+      300,
+    );
+    return () => window.clearTimeout(timer);
+  }, [isOpen, isAddingSeveral]);
+  // The field remounts after an add, an undo or leaving a pasted list, so focus returns once it is back.
+  const shouldFocusTitle = useRef(false);
   const [openedAudience] = useState(audience);
   const requestClose = useDiscardGuard({
-    isDirty:
-      !isSameFormData(formData, openedData) ||
-      audience !== openedAudience ||
-      keepPrivate,
+    // Adding several keeps its pickers between adds, so only a typed title or an unadded list is unsaved.
+    isDirty: isAddingSeveral
+      ? formData.title.trim() !== '' || pasted !== null
+      : !isSameFormData(formData, openedData) ||
+        audience !== openedAudience ||
+        keepPrivate ||
+        pasted !== null,
     onClose,
     isBusy: isSubmitting,
   });
@@ -195,20 +260,136 @@ export default function ChecklistItemFormModal({
   };
 
   const isFormComplete =
-    formData.title.trim() !== '' &&
+    (pasted === null ? formData.title.trim() !== '' : newPasted.length > 0) &&
     (formData.category !== 'OTHER' ||
       formData.customCategoryLabel.trim() !== '') &&
     (!formData.dueDate.enabled ||
       getDayIndexFromDate(trip, formData.dueDate.date) !== null);
 
+  const handleUndo = useCallback(async () => {
+    const last = added.at(-1);
+    if (!addSeveral || last === undefined) {
+      return;
+    }
+    setIsAdding(true);
+    try {
+      await addSeveral.onUndo(last.ids, last.isPrivate);
+      setAdded((current) => current.slice(0, -1));
+      setError(null);
+      shouldFocusTitle.current = true;
+    } catch (undoError) {
+      setError(getErrorMessage(undoError, 'Unable to take that back.'));
+    } finally {
+      setIsAdding(false);
+    }
+  }, [addSeveral, added]);
+
   const fields = useMemo(() => {
+    const lastAdded = added.at(-1);
     const nextFields: FormField[] = [
-      input({
-        name: 'title',
-        label: 'Task',
-        placeholder: 'Confirm passport expiration dates',
-        variant: 'outline',
-      }),
+      addSeveral
+        ? custom({
+            name: 'title',
+            label: pasted === null ? 'To-do' : '',
+            renderComponent: (props) =>
+              pasted === null ? (
+                <div className='space-y-2'>
+                  <Input
+                    variant='outline'
+                    ref={titleRef}
+                    aria-label='To-do'
+                    placeholder='What needs doing?'
+                    value={props.value as string}
+                    onChange={(event) =>
+                      props.onValueChange(event.target.value)
+                    }
+                    onPaste={(event) => {
+                      const list = readPastedList(
+                        event.clipboardData.getData('text'),
+                        addSeveral.existingTitles,
+                      );
+                      if (list !== null) {
+                        event.preventDefault();
+                        setPasted(list);
+                      }
+                    }}
+                  />
+                  <p className='text-muted-foreground flex h-8 items-center gap-2 text-sm'>
+                    <span className='min-w-0 flex-1 truncate'>
+                      {lastAdded === undefined
+                        ? 'Paste a list to add several at once'
+                        : formatAdded(lastAdded.titles, lastAdded.where)}
+                    </span>
+                    {lastAdded !== undefined &&
+                      (lastAdded.isPrivate || addSeveral.canUndoShared) && (
+                        <Button
+                          type='button'
+                          variant='tertiary'
+                          size='sm'
+                          className='relative h-8 shrink-0 gap-1.5 px-2 before:absolute before:inset-x-0 before:-inset-y-1'
+                          disabled={isAdding}
+                          onClick={() => void handleUndo()}
+                        >
+                          <Undo2 className='size-4' aria-hidden='true' />
+                          Undo
+                        </Button>
+                      )}
+                  </p>
+                </div>
+              ) : (
+                <div className='space-y-2'>
+                  <Label>From what you pasted</Label>
+                  <ul className='divide-border border-border divide-y rounded-xl border'>
+                    {pasted.map((line, index) => (
+                      <li
+                        key={`${index}-${line.title}`}
+                        className='flex items-baseline justify-between gap-3 px-3 py-2 text-sm'
+                      >
+                        <span
+                          className={
+                            line.isDuplicate
+                              ? 'text-muted-foreground min-w-0'
+                              : 'min-w-0'
+                          }
+                        >
+                          {line.title}
+                        </span>
+                        {line.isDuplicate && (
+                          <span className='text-muted-foreground shrink-0 text-xs'>
+                            Already on your list
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {leftOutCount > 0 && (
+                    <p className='text-muted-foreground text-sm'>
+                      The first {PASTE_LINE_LIMIT} lines are here; paste the
+                      other {leftOutCount} after adding these.
+                    </p>
+                  )}
+                  <Button
+                    type='button'
+                    variant='tertiary'
+                    size='sm'
+                    className='relative -ml-2 h-8 gap-1.5 px-2 before:absolute before:inset-x-0 before:-inset-y-1'
+                    onClick={() => {
+                      shouldFocusTitle.current = true;
+                      setPasted(null);
+                    }}
+                  >
+                    <Keyboard className='size-4' aria-hidden='true' />
+                    Type one instead
+                  </Button>
+                </div>
+              ),
+          })
+        : input({
+            name: 'title',
+            label: 'To-do',
+            placeholder: 'Confirm passport expiration dates',
+            variant: 'outline',
+          }),
       custom({
         name: 'category',
         label: 'Category',
@@ -299,7 +480,7 @@ export default function ChecklistItemFormModal({
             {!isAudienceAsked && (
               <p className='text-muted-foreground text-sm'>
                 <span className='text-foreground font-medium'>
-                  Only you see this task,
+                  Only you see this to-do,
                 </span>{' '}
                 in your own checklist. It doesn&apos;t show on Overview.
                 {canShare && item
@@ -377,7 +558,7 @@ export default function ChecklistItemFormModal({
                 value={props.value as string}
                 onChange={(event) => props.onValueChange(event.target.value)}
                 variant='outline'
-                placeholder='Anything worth remembering about this task'
+                placeholder='Anything worth remembering about this to-do'
               />
             </RemovableField>
           ),
@@ -399,6 +580,12 @@ export default function ChecklistItemFormModal({
     memberOptions,
     showNoteField,
     hasEmoji,
+    addSeveral,
+    pasted,
+    leftOutCount,
+    added,
+    isAdding,
+    handleUndo,
   ]);
 
   const getAssignedUids = (data: ChecklistFormData) => {
@@ -412,7 +599,10 @@ export default function ChecklistItemFormModal({
     const customCategoryLabel =
       data.category === 'OTHER' ? data.customCategoryLabel.trim() : null;
 
-    if (!title || (data.category === 'OTHER' && !customCategoryLabel)) {
+    if (
+      (!title && pasted === null) ||
+      (data.category === 'OTHER' && !customCategoryLabel)
+    ) {
       setError('Enter a task and a custom category label when using Other.');
       return;
     }
@@ -426,24 +616,66 @@ export default function ChecklistItemFormModal({
     }
 
     setError(null);
+    const values: ChecklistSubmitValues = {
+      title,
+      category: data.category,
+      customCategoryLabel,
+      completeByDayIndex,
+      note: data.note.trim() || null,
+      assignedToUids: getAssignedUids(data),
+      isPrivate,
+    };
     try {
-      await onSubmit({
-        title,
-        category: data.category,
-        customCategoryLabel,
-        completeByDayIndex,
-        note: data.note.trim() || null,
-        assignedToUids: getAssignedUids(data),
-        isPrivate,
-      });
+      if (addSeveral) {
+        const titles =
+          pasted === null ? [title] : newPasted.map((line) => line.title);
+        setIsAdding(true);
+        const ids = await addSeveral.onAdd(
+          titles.map((each) => ({ ...values, title: each })),
+        );
+        setAdded((current) => [
+          ...current,
+          {
+            titles,
+            ids,
+            isPrivate,
+            where:
+              customCategoryLabel ?? CHECKLIST_CATEGORY_LABELS[data.category],
+          },
+        ]);
+        setPasted(null);
+        shouldFocusTitle.current = true;
+        resetField({ title: '' });
+        return;
+      }
+      await onSubmit(values);
     } catch (submitError) {
       setError(
         submitError instanceof Error
           ? submitError.message
           : 'Unable to save checklist item.',
       );
+    } finally {
+      setIsAdding(false);
     }
   };
+
+  useEffect(() => {
+    if (shouldFocusTitle.current) {
+      shouldFocusTitle.current = false;
+      focusFieldQuietly(titleRef.current);
+    }
+  }, [formKey, added.length, pasted]);
+
+  const isBusy = isSubmitting || isAdding;
+  const getSubmitLabel = () => {
+    if (isSubmitting) return 'Saving…';
+    if (pasted !== null)
+      return `Add ${newPasted.length} ${newPasted.length === 1 ? 'to-do' : 'to-dos'}`;
+    return item ? 'Save' : 'Add';
+  };
+  const isDoneStep =
+    addSeveral !== undefined && pasted === null && formData.title.trim() === '';
 
   const handleDelete = async () => {
     if (!onDelete) {
@@ -463,7 +695,11 @@ export default function ChecklistItemFormModal({
   };
 
   return (
-    <FormSheet isOpen={isOpen} onClose={requestClose} title='Checklist item'>
+    <FormSheet
+      isOpen={isOpen}
+      onClose={requestClose}
+      title={addSeveral ? 'Add to-dos' : 'To-do'}
+    >
       {forTitle && (
         <p className='text-muted-foreground mb-3 text-sm'>
           For <span className='text-foreground font-medium'>{forTitle}</span>
@@ -489,7 +725,7 @@ export default function ChecklistItemFormModal({
             {(!formData.dueDate.enabled || !showNoteField) && (
               <div className='col-span-full mb-4'>
                 <AddFieldChips
-                  heading='Add to this task'
+                  heading='Add to this to-do'
                   chips={[
                     ...(formData.dueDate.enabled
                       ? []
@@ -521,6 +757,7 @@ export default function ChecklistItemFormModal({
               </div>
             )}
             <ModalFooterActions
+              top={footerExtra}
               leftActions={
                 item &&
                 onDelete && (
@@ -531,22 +768,30 @@ export default function ChecklistItemFormModal({
                 )
               }
               cancelAction={
-                <Button
-                  type='button'
-                  variant='secondary'
-                  onClick={requestClose}
-                >
-                  Cancel
-                </Button>
+                addSeveral ? undefined : (
+                  <Button
+                    type='button'
+                    variant='secondary'
+                    onClick={requestClose}
+                  >
+                    Cancel
+                  </Button>
+                )
               }
               rightActions={
-                <Button
-                  type='submit'
-                  loading={isSubmitting}
-                  disabled={isSubmitting || !isFormComplete}
-                >
-                  {isSubmitting ? 'Saving…' : item ? 'Save' : 'Add'}
-                </Button>
+                isDoneStep ? (
+                  <Button type='button' onClick={onClose}>
+                    Done
+                  </Button>
+                ) : (
+                  <Button
+                    type='submit'
+                    loading={isBusy}
+                    disabled={isBusy || !isFormComplete}
+                  >
+                    {getSubmitLabel()}
+                  </Button>
+                )
               }
             />
           </div>

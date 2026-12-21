@@ -19,6 +19,8 @@ export type ExpenseCategory =
   | 'ACTIVITIES'
   | 'SHOPPING'
   | 'OTHER';
+export type ChecklistPick = ChecklistCategory | 'ALL' | 'MINE';
+
 export type ChecklistCategory =
   | 'DOCUMENTS'
   | 'PACKING'

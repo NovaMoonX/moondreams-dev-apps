@@ -17,6 +17,7 @@ import {
   isExpenseCounted,
 } from '@apps/waypoint/utils/expenseCloseOut';
 import { canChangeExpense, isTripAdmin } from '@apps/waypoint/utils/roleGuards';
+import { compareByDue } from '@apps/waypoint/utils/checklistDue';
 import {
   computePairSettlements,
   isPairSettled,
@@ -190,10 +191,7 @@ const selectCloseOutFor = createSelector(
   },
 );
 
-const compareDue = (a: ToDoRow, b: ToDoRow) =>
-  (a.item.completeByDayIndex ?? Infinity) -
-    (b.item.completeByDayIndex ?? Infinity) ||
-  a.item.createdAt - b.item.createdAt;
+const compareDue = (a: ToDoRow, b: ToDoRow) => compareByDue(a.item, b.item);
 
 /** The viewer's open to-dos: private ones, ones picked for them, and Anyone's. */
 const selectOpenToDosFor = createSelector(
