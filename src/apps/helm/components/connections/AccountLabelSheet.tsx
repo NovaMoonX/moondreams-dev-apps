@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 
@@ -10,6 +11,7 @@ import { MAX_ACCOUNT_LABEL_LENGTH } from '@/lib/connections/contract';
 import { useConnectionAccounts } from '@/lib/connections/useConnectionAccounts';
 import { useConnections } from '@/lib/connections/useConnections';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useWaitUntilShown } from '@/hooks/useWaitUntilShown';
 import { HELM_COPY } from '@apps/helm/constants';
@@ -21,11 +23,11 @@ interface AccountLabelSheetProps {
   label: string | null;
 }
 
-function LabelForm({
-  onClose,
-  grantId,
-  label,
-}: Omit<AccountLabelSheetProps, 'isOpen'>) {
+interface LabelFormProps extends Omit<AccountLabelSheetProps, 'isOpen'> {
+  closeRef: RefObject<(() => void) | null>;
+}
+
+function LabelForm({ onClose, closeRef, grantId, label }: LabelFormProps) {
   const fieldId = useId();
   const isOffline = useNetworkStatus() === 'offline';
   const [value, setValue] = useState(label ?? '');
@@ -37,6 +39,8 @@ function LabelForm({
   const accountId =
     grants.find((grant) => grant.id === grantId)?.accountId ?? null;
   const waitFor = useWaitUntilShown({ accounts, isLoading });
+  const isDirty = !isSaving && value.trim() !== (label ?? '').trim();
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
 
   const save = async () => {
     if (isSaving) return;
@@ -88,7 +92,7 @@ function LabelForm({
           <Button
             type='button'
             variant='tertiary'
-            onClick={onClose}
+            onClick={requestClose}
             disabled={isSaving}
           >
             {HELM_COPY.disconnectCancel}
@@ -119,13 +123,15 @@ function LabelForm({
 
 /** A short name for an account ("work"), shown beside its email wherever the account is named. */
 function AccountLabelSheet({ isOpen, ...form }: AccountLabelSheetProps) {
+  const closeRef = useRef<(() => void) | null>(null);
+
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={form.onClose}
+      onClose={() => (closeRef.current ?? form.onClose)()}
       title={HELM_COPY.googleLabelTitle}
     >
-      {isOpen && <LabelForm {...form} />}
+      {isOpen && <LabelForm {...form} closeRef={closeRef} />}
     </FormSheet>
   );
 }
