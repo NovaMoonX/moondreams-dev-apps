@@ -598,7 +598,7 @@ eas_play_run() {
       open_url "https://play.google.com/console/users-and-permissions"
       wait_user "   Done?" || return 2
       echo "   In the menu: production → Google Service Account → Manage your Google Service Account Key for Play Store"
-      echo "   Submissions → Set up a Google Service Account Key → pick that existing key."
+      echo "   Submissions → Select an existing Google Service Account Key for Play Store Submissions → that key."
       eas_app credentials --platform android || true
       read_creds
       (( CREDS_READ )) || return 2
