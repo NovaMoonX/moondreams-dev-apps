@@ -73,8 +73,10 @@ export default function WaybiDeleteAccount() {
 
       <DocSection title='What may be kept'>
         <p>
-          Emails you send us are kept in our inbox for as long as we need them
-          to answer you.
+          Some of your account details are also in our daily backups, which are
+          kept for 14 days, so they&apos;re gone from those within 14 days after
+          your account is removed. Emails you send us are kept in our inbox for
+          as long as we need them to answer you.
         </p>
       </DocSection>
     </WaybiDoc>

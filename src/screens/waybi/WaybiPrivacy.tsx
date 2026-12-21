@@ -9,6 +9,7 @@ import { WAYBI_POLICY_DATE, WAYBI_SUPPORT_EMAIL } from './waybiContent';
 // (#1604), the map from OpenFreeMap (#1653: it gets the IP address and the map area on screen, never the location),
 // notifications through Firebase and Apple, day history kept 30 days (#1607, with the cleanup that deletes older
 // points), and Delete account (#1660, which this page and the deletion page already describe).
+// Backups: Firestore daily, kept 14 days (owner, Dec 21); Realtime Database backups aren't on yet, and get a line when they are.
 
 const mail = (
   <a href={`mailto:${WAYBI_SUPPORT_EMAIL}`}>{WAYBI_SUPPORT_EMAIL}</a>
@@ -123,8 +124,9 @@ export default function WaybiPrivacy() {
           your path included, is kept while your account is open. When you
           delete your account in the app, your circles stop seeing you right
           away, and within 14 days your Waybi data and phone number are removed
-          for good. Until then you can cancel. See{' '}
-          <Link to='/waybi/delete-account'>Delete your account</Link>.
+          for good. Until then you can cancel. Daily backups of some account
+          details are kept for 14 days, so those copies go within 14 days after
+          that. See <Link to='/waybi/delete-account'>Delete your account</Link>.
         </p>
       </DocSection>
 
