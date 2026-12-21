@@ -48,6 +48,7 @@ function VisitsSection({ householdId }: VisitsSectionProps) {
   const expenses = useAppSelector(selectExpensesByHousehold(householdId), shallowEqual);
   const [modalMode, setModalMode] = useState<VisitModalMode>(null);
   const [selectedVisit, setSelectedVisit] = useState<Visit | null>(null);
+  const [modalOpenCount, setModalOpenCount] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [viewingExpense, setViewingExpense] = useState<Expense | null>(null);
   const [isSubmittingExpense, setIsSubmittingExpense] = useState(false);
@@ -238,6 +239,7 @@ function VisitsSection({ householdId }: VisitsSectionProps) {
           disabled={cats.length === 0}
           onClick={() => {
             setSelectedVisit(null);
+            setModalOpenCount((count) => count + 1);
             setModalMode('create');
           }}
         >
@@ -253,10 +255,12 @@ function VisitsSection({ householdId }: VisitsSectionProps) {
         activeVisitId={modalMode ? (selectedVisit?.id ?? null) : null}
         onEdit={(visit) => {
           setSelectedVisit(visit);
+          setModalOpenCount((count) => count + 1);
           setModalMode('edit');
         }}
         onComplete={(visit) => {
           setSelectedVisit(visit);
+          setModalOpenCount((count) => count + 1);
           setModalMode('complete');
         }}
         onReopen={(visit) => {
@@ -266,6 +270,7 @@ function VisitsSection({ householdId }: VisitsSectionProps) {
       />
 
       <VisitFormModal
+        key={`${selectedVisit?.id ?? 'new'}-${modalOpenCount}`}
         isOpen={modalMode !== null}
         cats={cats}
         clinics={clinics}

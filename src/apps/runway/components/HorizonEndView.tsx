@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowRightLeft, Check } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -16,6 +16,7 @@ import RevealChip from '@/components/RevealChip';
 import SuggestionChips from '@/components/SuggestionChips';
 import SummaryRow from '@/components/SummaryRow';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -141,6 +142,8 @@ interface HorizonEndViewProps {
   stance: Stance;
   onBack: () => void;
   onClose: () => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** The view an event's sheet swaps in to finish it or call it off: what stops (calling off), where the money it holds goes, and, for calling off, why. */
@@ -152,6 +155,7 @@ function HorizonEndView({
   stance,
   onBack,
   onClose,
+  closeRef,
 }: HorizonEndViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -183,6 +187,20 @@ function HorizonEndView({
   const isSavingRef = useRef(false);
   const reasonRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const isDirty =
+    pick !== null ||
+    changesPick !== null ||
+    billsPick !== null ||
+    billsHeld !== null ||
+    placeId !== null ||
+    reason.trim() !== '';
+  const requestBack = useDiscardGuard({
+    isDirty,
+    isBusy: isSaving,
+    onClose: onBack,
+  });
+
+  useDiscardGuard({ isDirty, isBusy: isSaving, onClose, closeRef });
 
   const isCallOff = mode === 'callOff';
   const leftCents = Math.max(0, balances.assignedByItem[itemId] ?? 0);
@@ -614,13 +632,13 @@ function HorizonEndView({
   };
   const step: Step = editing ?? firstOpen() ?? 'review';
   const goBack = () => {
-    if (step === 'review') return onBack();
+    if (step === 'review') return requestBack();
     if (step === 'details' || (editing !== null && firstOpen() === null))
       return setEditing(null);
     if (step === 'money' && bills.length > 0) return setEditing('bills');
     if ((step === 'money' || step === 'bills') && changeRows.length > 0)
       return setEditing('changes');
-    return onBack();
+    return requestBack();
   };
 
   const footer = (
@@ -630,7 +648,7 @@ function HorizonEndView({
         <Button
           type='button'
           variant='secondary'
-          onClick={onBack}
+          onClick={requestBack}
           disabled={isSaving}
         >
           Cancel

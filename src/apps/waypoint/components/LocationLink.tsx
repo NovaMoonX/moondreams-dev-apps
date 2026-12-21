@@ -6,8 +6,10 @@ import CopyTextButton from '@/components/CopyTextButton';
 import { getMapNavigationUrl } from '@/utils/mapUrlUtils';
 import type { TimelineEvent } from '@apps/waypoint/types';
 
-interface LocationLinkProps
-  extends Pick<TimelineEvent, 'locationName' | 'address' | 'latitude' | 'longitude'> {
+interface LocationLinkProps extends Pick<
+  TimelineEvent,
+  'locationName' | 'address' | 'latitude' | 'longitude'
+> {
   label: string;
   className?: string;
   /** Adds a quiet copy button for the address; for detail surfaces, not dense rows. */
@@ -23,10 +25,19 @@ export function LocationLink({
   latitude,
   longitude,
 }: LocationLinkProps) {
-  const url = getMapNavigationUrl({ locationName, address, latitude, longitude });
+  const url = getMapNavigationUrl({
+    locationName,
+    address,
+    latitude,
+    longitude,
+  });
 
   if (!url) {
-    return <p className={join('text-muted-foreground text-sm', className)}>{label}</p>;
+    return (
+      <p className={join('text-muted-foreground text-sm', className)}>
+        {label}
+      </p>
+    );
   }
 
   const copyText = address || locationName;
@@ -54,7 +65,13 @@ export function LocationLink({
   return (
     <span className='flex min-w-0 items-start gap-1'>
       {link}
-      <CopyTextButton text={copyText} label='Copy address' variant='tertiary' isIconOnly className='text-muted-foreground' />
+      <CopyTextButton
+        text={copyText}
+        label='Copy address'
+        variant='tertiary'
+        isIconOnly
+        className='text-muted-foreground'
+      />
     </span>
   );
 }

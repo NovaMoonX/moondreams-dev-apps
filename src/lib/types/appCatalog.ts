@@ -9,6 +9,9 @@ export type AppId =
   | 'helm'
   | (string & {});
 
+/** Where an app runs: the site (`src/apps/<id>/`) or a phone app (`native/<id>/`). */
+export type AppPlatform = 'web' | 'mobile';
+
 export type AppStatus = 'draft' | 'public' | 'removed';
 
 export const APP_STATUS_OPTIONS: AppStatus[] = ['draft', 'public', 'removed'];

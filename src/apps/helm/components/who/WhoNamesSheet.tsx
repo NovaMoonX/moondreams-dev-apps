@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 
 import FormSheet from '@/components/FormSheet';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { toComparable } from '@/utils/optionMatchUtils';
 import { HELM_COPY, MAX_ALIASES } from '@apps/helm/constants';
@@ -32,6 +33,13 @@ function WhoNamesSheet({ isOpen, onClose, who }: WhoNamesSheetProps) {
   const [text, setText] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [isWriting, setIsWriting] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty: isOpen && text.trim() !== '',
+    onClose: () => {
+      setText('');
+      onClose();
+    },
+  });
   const people = useAppSelector((state) => state.helm.who.items);
   const selfWhoId = useAppSelector((state) => state.helm.profile?.selfWhoId);
   const others = people.filter(
@@ -174,7 +182,7 @@ function WhoNamesSheet({ isOpen, onClose, who }: WhoNamesSheetProps) {
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={requestClose}
       title={HELM_COPY.aliasesTitle(who.name)}
     >
       <div className='space-y-4'>

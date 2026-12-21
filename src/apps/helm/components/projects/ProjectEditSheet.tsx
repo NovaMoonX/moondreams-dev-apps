@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -32,8 +33,7 @@ interface ProjectEditSheetProps {
 }
 
 interface ProjectEditFormProps extends Omit<ProjectEditSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const toFirstEmoji = (text: string) =>
@@ -43,9 +43,10 @@ function ProjectEditForm({
   project,
   isWhyFirst = false,
   onClose,
-  requestClose,
-  onDirtyChange,
+  closeRef,
 }: ProjectEditFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const fieldId = useId();
@@ -65,7 +66,7 @@ function ProjectEditForm({
     <T,>(set: (value: T) => void) =>
     (value: T) => {
       set(value);
-      onDirtyChange(true);
+      setIsDirty(true);
     };
 
   const save = async () => {
@@ -205,12 +206,8 @@ function ProjectEditSheet({
   project,
   isWhyFirst = false,
 }: ProjectEditSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -226,9 +223,8 @@ function ProjectEditSheet({
         <ProjectEditForm
           project={project}
           isWhyFirst={isWhyFirst}
-          onClose={close}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

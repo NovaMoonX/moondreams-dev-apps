@@ -9,7 +9,6 @@ import {
 
 import {
   Button,
-  DropdownMenu,
   DropdownMenuFactories,
 } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -34,6 +33,7 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import MicrophoneAccess from '@/components/MicrophoneAccess';
 import { appendDictated, useDictation } from '@/hooks/useDictation';
+import DropdownMenu from '@/components/DropdownMenu';
 import { useGrowingTextarea } from '@/hooks/useGrowingTextarea';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
@@ -47,6 +47,7 @@ import type {
   PlaceSelectionResult,
 } from '@/lib/places/types';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useAppDispatch } from '@/store';
 import { getDayCount, getDayDateLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -90,7 +91,12 @@ import { createEventLink } from '@apps/waypoint/utils/eventLinks';
 import { canUseOutings } from '@apps/waypoint/utils/eventGroups';
 import { getIdeaTiming } from '@apps/waypoint/utils/ideaLabels';
 import { formatPencilledIn } from '@apps/waypoint/utils/placeholders';
-import { checkTimeFit, getDayFitStops, getPastCheckNow, toFitStop } from '@apps/waypoint/utils/timeFit';
+import {
+  checkTimeFit,
+  getDayFitStops,
+  getPastCheckNow,
+  toFitStop,
+} from '@apps/waypoint/utils/timeFit';
 import { canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
 import { getEventTime } from '@apps/waypoint/utils/tripTime';
 import {
@@ -197,7 +203,11 @@ const getEventDetails = (line: QuickAddLine): EventDetails => {
   return {};
 };
 
-const buildIdeaLine = (trip: TripSpace, idea: TripIdea, dayIndex: number | null): QuickAddLine => {
+const buildIdeaLine = (
+  trip: TripSpace,
+  idea: TripIdea,
+  dayIndex: number | null,
+): QuickAddLine => {
   const day = dayIndex ?? getIdeaTiming(trip, idea).days[0] ?? null;
   const block = idea.ideaDetails?.suggestedTimeBlocks[0] ?? null;
   const isFood = idea.ideaType === 'RESTAURANT';
@@ -223,19 +233,43 @@ const buildIdeaLine = (trip: TripSpace, idea: TripIdea, dayIndex: number | null)
 };
 
 const getHeldTitle = (line: QuickAddLine) => {
-  if (line.eventType === 'DINING') return MEAL_TYPE_LABELS[line.mealType ?? getMealForTime(line.startTime, line.partOfDay)];
-  return line.eventType === 'ACTIVITY' ? 'Something to do' : EVENT_TYPE_LABELS[line.eventType];
+  if (line.eventType === 'DINING')
+    return MEAL_TYPE_LABELS[
+      line.mealType ?? getMealForTime(line.startTime, line.partOfDay)
+    ];
+  return line.eventType === 'ACTIVITY'
+    ? 'Something to do'
+    : EVENT_TYPE_LABELS[line.eventType];
 };
 
-const withIdeaDetails = (fields: ReturnType<typeof buildEvent>, idea: TripIdea): ReturnType<typeof buildEvent> => {
+const withIdeaDetails = (
+  fields: ReturnType<typeof buildEvent>,
+  idea: TripIdea,
+): ReturnType<typeof buildEvent> => {
   const details = idea.ideaDetails;
   const notes = idea.notes?.trim() || null;
   if (fields.eventType === 'DINING') {
-    const mealType = 'mealType' in fields.eventDetails ? fields.eventDetails.mealType : 'SNACK';
-    return { ...fields, notes, eventDetails: { mealType, cuisines: details && 'cuisines' in details ? details.cuisines : [] } };
+    const mealType =
+      'mealType' in fields.eventDetails
+        ? fields.eventDetails.mealType
+        : 'SNACK';
+    return {
+      ...fields,
+      notes,
+      eventDetails: {
+        mealType,
+        cuisines: details && 'cuisines' in details ? details.cuisines : [],
+      },
+    };
   }
   if (fields.eventType === 'ACTIVITY') {
-    return { ...fields, notes, eventDetails: { settings: details && 'settings' in details ? details.settings : [] } };
+    return {
+      ...fields,
+      notes,
+      eventDetails: {
+        settings: details && 'settings' in details ? details.settings : [],
+      },
+    };
   }
   return { ...fields, notes };
 };
@@ -398,7 +432,13 @@ function Chip({
 }
 
 /** The amber lines for one previewed line at its read time, against what is already on that day. */
-function getLineFit(trip: TripSpace, events: TimelineEvent[], event: ReturnType<typeof buildEvent>, id: string, now: number) {
+function getLineFit(
+  trip: TripSpace,
+  events: TimelineEvent[],
+  event: ReturnType<typeof buildEvent>,
+  id: string,
+  now: number,
+) {
   const stop = toFitStop(trip, { ...event, id }, Object.keys(trip.members));
   if (stop === null) return [];
   const zone = getEventTime(trip, event).timezone;
@@ -514,6 +554,10 @@ export default function QuickAdd({
       return next.isCut;
     },
   });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, () => {
+    dictation.cancel();
+    setIsOpen(false);
+  });
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSettledText(text), SETTLE_MS);
@@ -532,7 +576,8 @@ export default function QuickAdd({
   const presetIdea = preset?.idea ?? null;
   const presetDay = preset?.dayIndex ?? null;
   const presetLine = useMemo(
-    () => (presetIdea === null ? null : buildIdeaLine(trip, presetIdea, presetDay)),
+    () =>
+      presetIdea === null ? null : buildIdeaLine(trip, presetIdea, presetDay),
     [trip, presetIdea, presetDay],
   );
   const [askCount, setAskCount] = useState(0);
@@ -544,9 +589,10 @@ export default function QuickAdd({
     () =>
       Array.from(
         new Set(
-          (presetLine === null ? readQuickAdd(settledText, context) : [presetLine]).flatMap((line) =>
-            line.placeQuery ? [line.placeQuery] : [],
-          ),
+          (presetLine === null
+            ? readQuickAdd(settledText, context)
+            : [presetLine]
+          ).flatMap((line) => (line.placeQuery ? [line.placeQuery] : [])),
         ),
       ),
     [presetLine, settledText, context],
@@ -588,7 +634,8 @@ export default function QuickAdd({
     ]),
   );
 
-  const canMakeOutings = preset === undefined && canAddForEveryone && canUseOutings(trip);
+  const canMakeOutings =
+    preset === undefined && canAddForEveryone && canUseOutings(trip);
   const views: LineView[] = lines.map((raw, index) => {
     const key = `${index}:${raw.source}`;
     const override = overrides[key];
@@ -632,7 +679,9 @@ export default function QuickAdd({
       isPencilled,
       isOuting,
       isLocked: line.isFlight,
-      isChecked: preset !== undefined || (!line.isFlight && (override?.isChecked ?? !isDuplicate)),
+      isChecked:
+        preset !== undefined ||
+        (!line.isFlight && (override?.isChecked ?? !isDuplicate)),
       note,
     };
   });
@@ -644,9 +693,7 @@ export default function QuickAdd({
       [key]: { ...current[key], ...patch },
     }));
 
-  const saveOne = async (
-    view: LineView,
-  ): Promise<Saved> => {
+  const saveOne = async (view: LineView): Promise<Saved> => {
     if (preset) {
       const fields = buildEvent(view, currentUserId);
       const event = view.isPencilled
@@ -655,7 +702,14 @@ export default function QuickAdd({
               uid: currentUserId,
               trip,
               idea: preset.idea,
-              event: { ...fields, title: getHeldTitle(view.line), links: [], linkUrl: null, linkKind: null, notes: null },
+              event: {
+                ...fields,
+                title: getHeldTitle(view.line),
+                links: [],
+                linkUrl: null,
+                linkKind: null,
+                notes: null,
+              },
             }),
           ).unwrap()
         : await dispatch(
@@ -716,14 +770,18 @@ export default function QuickAdd({
     const results = await Promise.allSettled(
       saved.map(({ event, idea, outing }) =>
         outing
-          ? dispatch(splitOuting({ tripId: trip.id, outingId: outing.id })).unwrap()
-          : event
           ? dispatch(
-              deleteEvent({ uid: currentUserId, trip, eventId: event.id }),
+              splitOuting({ tripId: trip.id, outingId: outing.id }),
             ).unwrap()
-          : idea
-            ? dispatch(deleteIdea({ uid: currentUserId, trip, idea })).unwrap()
-            : Promise.resolve(),
+          : event
+            ? dispatch(
+                deleteEvent({ uid: currentUserId, trip, eventId: event.id }),
+              ).unwrap()
+            : idea
+              ? dispatch(
+                  deleteIdea({ uid: currentUserId, trip, idea }),
+                ).unwrap()
+              : Promise.resolve(),
       ),
     );
     const failed = results.filter((result) => result.status === 'rejected');
@@ -749,14 +807,17 @@ export default function QuickAdd({
     if (idea) return `Added ${idea.title} to Ideas`;
     if (event?.isPlaceholder) {
       const pencilled = formatPencilledIn(trip, event);
-      return preset ? `${pencilled}, with ${preset.idea.title} as the first option` : pencilled;
+      return preset
+        ? `${pencilled}, with ${preset.idea.title} as the first option`
+        : pencilled;
     }
     return event
       ? `Added ${event.title} to ${getWeekday(trip, event.dayIndex ?? 0)}`
       : 'Added';
   };
 
-  const isDayAsked = preset !== undefined && views.some((view) => !view.line.isDaySaid);
+  const isDayAsked =
+    preset !== undefined && views.some((view) => !view.line.isDaySaid);
   const handleAdd = async () => {
     if (isDayAsked) {
       setAskCount((count) => count + 1);
@@ -813,43 +874,44 @@ export default function QuickAdd({
 
   const example = `try “dinner ${getWeekday(trip, 0)} 7” or “lunch ${getWeekday(trip, Math.min(1, dayCount - 1))}”`;
 
-  const canPencilIdea = preset !== undefined && canEditExistingItem(trip, currentUserId);
+  const canPencilIdea =
+    preset !== undefined && canEditExistingItem(trip, currentUserId);
   const body = (
     <div className='space-y-2'>
       {!preset && (
-      <>
-      <DictationField
-        dictation={dictation}
-        value={text}
-        onChange={setText}
-        onSend={() => void handleAdd()}
-        onKeyDown={onKeyDown}
-        fieldRef={fieldRef}
-        placeholder='Add to the plan'
-        ariaLabel='Quick add'
-        maxLength={MAX_TEXT_LENGTH}
-        isBusy={isSaving}
-        canSend={picked.length > 0}
-        copy={{
-          ...DICTATION_COPY,
-          sendLabel:
-            picked.length > 1
-              ? `Add ${picked.length} to the plan`
-              : 'Add to the plan',
-        }}
-      />
-      {dictation.needsMicrophone && (
-        <MicrophoneAccess onAllowed={dictation.clearNeedsMicrophone} />
-      )}
-      <p className='text-muted-foreground text-xs'>
-        Read on your device, no AI: {example}
-      </p>
-      {!canAddForEveryone && views.length > 0 && (
-        <p className='text-muted-foreground text-xs'>
-          What you add is yours: only you are listed as going.
-        </p>
-      )}
-      </>
+        <>
+          <DictationField
+            dictation={dictation}
+            value={text}
+            onChange={setText}
+            onSend={() => void handleAdd()}
+            onKeyDown={onKeyDown}
+            fieldRef={fieldRef}
+            placeholder='Add to the plan'
+            ariaLabel='Quick add'
+            maxLength={MAX_TEXT_LENGTH}
+            isBusy={isSaving}
+            canSend={picked.length > 0}
+            copy={{
+              ...DICTATION_COPY,
+              sendLabel:
+                picked.length > 1
+                  ? `Add ${picked.length} to the plan`
+                  : 'Add to the plan',
+            }}
+          />
+          {dictation.needsMicrophone && (
+            <MicrophoneAccess onAllowed={dictation.clearNeedsMicrophone} />
+          )}
+          <p className='text-muted-foreground text-xs'>
+            Read on your device, no AI: {example}
+          </p>
+          {!canAddForEveryone && views.length > 0 && (
+            <p className='text-muted-foreground text-xs'>
+              What you add is yours: only you are listed as going.
+            </p>
+          )}
+        </>
       )}
       {views.length > 0 && (
         <ul className='space-y-2' aria-label='What will be added'>
@@ -902,7 +964,8 @@ export default function QuickAdd({
                     {view.isPencilled && preset && (
                       <span className='text-muted-foreground font-normal'>
                         {' '}
-                        · pencilled in as {getHeldTitle(line)}, with this as the first option
+                        · pencilled in as {getHeldTitle(line)}, with this as the
+                        first option
                       </span>
                     )}
                     {view.isPencilled && !preset && (
@@ -917,51 +980,65 @@ export default function QuickAdd({
                   </p>
                   {!line.isFlight && (
                     <div className='flex flex-wrap gap-x-1.5 gap-y-3'>
-                      {canMakeOutings && view.raw.isOuting && !view.isIdea && !view.isPencilled && (
-                        <Button
-                          type='button'
-                          variant='outline'
-                          size='sm'
-                          aria-pressed={view.isOuting}
-                          className={CHIP_CLASS}
-                          onClick={() => setOverride(view.key, { isOuting: !view.isOuting })}
-                        >
-                          <Route
-                            className={join('h-3 w-3', view.isOuting && 'text-primary fill-current')}
-                            aria-hidden='true'
-                          />
-                          {view.isOuting ? 'An outing' : 'Make it an outing'}
-                        </Button>
-                      )}
+                      {canMakeOutings &&
+                        view.raw.isOuting &&
+                        !view.isIdea &&
+                        !view.isPencilled && (
+                          <Button
+                            type='button'
+                            variant='outline'
+                            size='sm'
+                            aria-pressed={view.isOuting}
+                            className={CHIP_CLASS}
+                            onClick={() =>
+                              setOverride(view.key, {
+                                isOuting: !view.isOuting,
+                              })
+                            }
+                          >
+                            <Route
+                              className={join(
+                                'h-3 w-3',
+                                view.isOuting && 'text-primary fill-current',
+                              )}
+                              aria-hidden='true'
+                            />
+                            {view.isOuting ? 'An outing' : 'Make it an outing'}
+                          </Button>
+                        )}
                       {!view.isOuting && (
-                      <Chip
-                        label={EVENT_TYPE_LABELS[line.eventType]}
-                        icon={
-                          <KindIcon className='h-3 w-3' aria-hidden='true' />
-                        }
-                        className={join(
-                          'border-transparent',
-                          EVENT_TYPE_BADGE_CLASSES[line.eventType],
-                        )}
-                        items={KIND_CHOICES.map((kind) =>
-                          option({
-                            label: EVENT_TYPE_LABELS[kind],
-                            value: kind,
-                            onClick: () =>
-                              setOverride(view.key, { eventType: kind }),
-                          }),
-                        )}
-                      />
+                        <Chip
+                          label={EVENT_TYPE_LABELS[line.eventType]}
+                          icon={
+                            <KindIcon className='h-3 w-3' aria-hidden='true' />
+                          }
+                          className={join(
+                            'border-transparent',
+                            EVENT_TYPE_BADGE_CLASSES[line.eventType],
+                          )}
+                          items={KIND_CHOICES.map((kind) =>
+                            option({
+                              label: EVENT_TYPE_LABELS[kind],
+                              value: kind,
+                              onClick: () =>
+                                setOverride(view.key, { eventType: kind }),
+                            }),
+                          )}
+                        />
                       )}
                       <Chip
                         key={`day-${askCount}`}
-                        className={preset && !line.isDaySaid ? 'waypoint-ask-ring border-primary' : undefined}
+                        className={
+                          preset && !line.isDaySaid
+                            ? 'waypoint-ask-ring border-primary'
+                            : undefined
+                        }
                         label={
                           preset && !line.isDaySaid
                             ? 'Pick a day'
                             : view.isDayCarried
-                            ? `${getDayDateLabel(trip.startDate, line.dayIndex)}, as above`
-                            : getDayDateLabel(trip.startDate, line.dayIndex)
+                              ? `${getDayDateLabel(trip.startDate, line.dayIndex)}, as above`
+                              : getDayDateLabel(trip.startDate, line.dayIndex)
                         }
                         items={Array.from({ length: dayCount }, (_, day) =>
                           option({
@@ -1098,33 +1175,33 @@ export default function QuickAdd({
                           </Button>
                         )}
                       {!view.isOuting && !preset && (
-                      <Button
-                        type='button'
-                        variant='tertiary'
-                        size='sm'
-                        aria-pressed={view.isIdea}
-                        className={join(
-                          CHIP_HIT,
-                          'h-7 gap-1 rounded-full px-2.5 text-xs',
-                        )}
-                        onClick={() =>
-                          setOverride(view.key, {
-                            isIdea: !view.isIdea,
-                            isChecked: true,
-                          })
-                        }
-                      >
-                        <Lightbulb
+                        <Button
+                          type='button'
+                          variant='tertiary'
+                          size='sm'
+                          aria-pressed={view.isIdea}
                           className={join(
-                            'h-3 w-3',
-                            view.isIdea && 'text-primary fill-current',
+                            CHIP_HIT,
+                            'h-7 gap-1 rounded-full px-2.5 text-xs',
                           )}
-                          aria-hidden='true'
-                        />
-                        {view.isIdea
-                          ? 'Saving as an idea'
-                          : 'Save as an idea instead'}
-                      </Button>
+                          onClick={() =>
+                            setOverride(view.key, {
+                              isIdea: !view.isIdea,
+                              isChecked: true,
+                            })
+                          }
+                        >
+                          <Lightbulb
+                            className={join(
+                              'h-3 w-3',
+                              view.isIdea && 'text-primary fill-current',
+                            )}
+                            aria-hidden='true'
+                          />
+                          {view.isIdea
+                            ? 'Saving as an idea'
+                            : 'Save as an idea instead'}
+                        </Button>
                       )}
                     </div>
                   )}
@@ -1133,7 +1210,13 @@ export default function QuickAdd({
                   )}
                   {!view.isIdea && !line.isFlight && (
                     <FitWarnings
-                      lines={getLineFit(trip, events, buildEvent(view, currentUserId), view.key, now)}
+                      lines={getLineFit(
+                        trip,
+                        events,
+                        buildEvent(view, currentUserId),
+                        view.key,
+                        now,
+                      )}
                       isCompact
                     />
                   )}
@@ -1164,12 +1247,21 @@ export default function QuickAdd({
         <ModalFooterActions
           note={isDayAsked ? 'Pick a day to add it.' : undefined}
           cancelAction={
-            <Button type='button' variant='tertiary' disabled={isSaving} onClick={closeSheet}>
+            <Button
+              type='button'
+              variant='tertiary'
+              disabled={isSaving}
+              onClick={closeSheet}
+            >
               Cancel
             </Button>
           }
           rightActions={
-            <Button type='button' loading={isSaving} onClick={() => void handleAdd()}>
+            <Button
+              type='button'
+              loading={isSaving}
+              onClick={() => void handleAdd()}
+            >
               {isPencilling ? 'Pencil it in' : 'Add'}
             </Button>
           }
@@ -1217,11 +1309,9 @@ export default function QuickAdd({
         )}
       </div>
       <Drawer
+        id={dialogId}
         isOpen={isOpen}
-        onClose={() => {
-          dictation.cancel();
-          setIsOpen(false);
-        }}
+        onClose={onDialogClose}
         title='Add to the plan'
         showCloseButton
       >

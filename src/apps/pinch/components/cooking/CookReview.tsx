@@ -30,6 +30,7 @@ interface CookReviewProps {
   /** How many of the changes written in this cook are still planned. */
   plannedChangeCount: number;
   onAdd: () => void;
+  /** Opens one entry to read in full, with Edit there. */
   onEdit: (id: string) => void;
   /** Opens the recipe's form with nothing planned. */
   onChangeRecipe: () => void;
@@ -116,14 +117,14 @@ function CookReview({
                 type='button'
                 variant='tertiary'
                 className='text-foreground! h-auto min-h-12 w-full justify-start gap-2 px-3! py-2 text-left font-normal whitespace-normal'
-                aria-label={`Change your ${note.kind === 'CHANGE' ? 'change' : note.kind === 'TIP' ? 'tip' : 'note'}: ${note.text ?? ''}`}
+                aria-label={`Open your ${note.kind === 'CHANGE' ? 'change' : note.kind === 'TIP' ? 'tip' : 'note'}: ${note.text ?? ''}`}
                 onClick={() => onEdit(note.id)}
               >
                 <span aria-hidden='true' className='w-5 shrink-0 text-center'>
                   {NOTE_KIND_EMOJIS[note.kind]}
                 </span>
                 <span className='min-w-0 flex-1'>
-                  <span className='line-clamp-2 text-sm wrap-break-word'>
+                  <span className='line-clamp-2 text-sm wrap-break-word whitespace-pre-line'>
                     {note.text}
                   </span>
                   <span className='text-muted-foreground block text-xs'>

@@ -6,7 +6,8 @@ import {
   useSyncExternalStore,
 } from 'react';
 
-import { Button, Popover } from '@moondreamsdev/dreamer-ui/components';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import Popover from '@/components/Popover';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import type { Core } from 'cytoscape';
@@ -14,6 +15,7 @@ import { Info, Lock, Maximize, ZoomIn, ZoomOut } from 'lucide-react';
 
 import { PillGroup } from '@/components/PillGroup';
 import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useAppSelector } from '@/store';
 import CircleMapCard from '@apps/helm/components/who/CircleMapCard';
 import CircleMapLegend from '@apps/helm/components/who/CircleMapLegend';
@@ -578,7 +580,11 @@ function CircleMap({ onOpenWho }: CircleMapProps) {
         card={card}
         summary={summary}
         onClose={handleCloseCard}
-        onOpen={selected ? () => onOpenWho(selected.id) : null}
+        onOpen={
+          selected
+            ? () => afterBackLayersClose(() => onOpenWho(selected.id))
+            : null
+        }
         onAddConnection={
           selected?.kind === 'person'
             ? () => {

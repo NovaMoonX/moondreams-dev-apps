@@ -1,0 +1,58 @@
+package dev.moondreams.waybi.tracking
+
+import kotlinx.serialization.Serializable
+
+/**
+ * Every threshold in one place. These are starting values to be tuned by the battery runs
+ * (#1595), not settled numbers (doc v0.4 §16).
+ */
+@Serializable
+data class TrackingConfig(
+    /** A sample measured longer ago than this is ignored. */
+    val maxSampleAgeMs: Long = 120_000,
+    /** A sample less accurate than this is ignored. */
+    val maxAccuracyM: Double = 100.0,
+    /** A jump implying a faster speed than this, beyond both samples' accuracy, is ignored. */
+    val maxPlausibleSpeedMps: Double = 70.0,
+    /** The jump check only compares against a fix this recent. */
+    val jumpCheckWindowMs: Long = 600_000,
+    /** How far from the anchor a sample must be to count as leaving it (grows with poor accuracy). */
+    val leaveRadiusM: Double = 100.0,
+    val maxLeaveRadiusM: Double = 300.0,
+    /** Samples outside the radius needed to confirm a departure. */
+    val confirmSamples: Int = 2,
+    /** How long a departure may take to confirm before the phone settles back. */
+    val confirmWindowMs: Long = 180_000,
+    /** Below this, a reported speed does not count as moving. */
+    val minMovingSpeedMps: Double = 0.8,
+    val movingActivityConfidence: Int = 70,
+    val stillActivityConfidence: Int = 80,
+    /** Staying inside this circle for [stopDwellMs] ends a trip. */
+    val stopRadiusM: Double = 60.0,
+    val stopDwellMs: Long = 180_000,
+    /** Dwell needed when the activity sensor also says the phone is still. */
+    val stillActivityDwellMs: Long = 60_000,
+    /** No sample at all while moving for this long also ends a trip, at the last spot. */
+    val movingSilenceMs: Long = 600_000,
+    val minPersistDistanceM: Double = 25.0,
+    val maxPersistGapMs: Long = 60_000,
+    /** While stationary, one point is kept this often so the last spot never looks abandoned. */
+    val heartbeatMs: Long = 900_000,
+    val staleAfterMs: Long = 1_200_000,
+    /** Points waiting before an upload is asked for sooner than the batch window. */
+    val batchSize: Int = 20,
+    val stationaryIntervalMs: Long = 300_000,
+    val confirmingIntervalMs: Long = 15_000,
+    val walkingIntervalMs: Long = 20_000,
+    val drivingIntervalMs: Long = 10_000,
+    val drivingSpeedMps: Double = 7.0,
+    val demandIntervalMs: Long = 5_000,
+    /** Extra time after a viewer's wish ends before effort drops back. */
+    val demandGraceMs: Long = 30_000,
+    /** The most high-accuracy time one demand window can buy. */
+    val demandMaxMs: Long = 300_000,
+    /** After a window used its whole allowance, new wishes wait this long. */
+    val demandCooldownMs: Long = 600_000,
+    val demandPersistGapMs: Long = 15_000,
+    val demandPersistDistanceM: Double = 5.0,
+)

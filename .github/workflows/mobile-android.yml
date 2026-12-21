@@ -1,0 +1,62 @@
+name: Mobile Android build
+# Builds Waybi's own Android code (its local Expo modules) with the Android SDK, which the cloud sessions can't reach.
+on:
+  pull_request:
+    paths:
+      - 'native/waybi/modules/**'
+      - 'native/waybi/app.config.js'
+      - 'native/waybi/package.json'
+      - 'native/waybi/package-lock.json'
+      - '.github/workflows/mobile-android.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mobile-android-${{ github.head_ref }}
+  cancel-in-progress: true
+jobs:
+  waybi-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: native/waybi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: native/waybi/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      # A stand-in Firebase file at the path app.config.js reads, so the build configures; it names no real project, and
+      # the app's .gitignore keeps it out of git.
+      - name: Stand-in google-services.json
+        run: |
+          cat > google-services.json <<'JSON'
+          {
+            "project_info": { "project_number": "000000000000", "project_id": "waybi-ci-stand-in", "storage_bucket": "waybi-ci-stand-in.appspot.com" },
+            "client": [{
+              "client_info": { "mobilesdk_app_id": "1:000000000000:android:0000000000000000", "android_client_info": { "package_name": "dev.moondreams.waybi" } },
+              "oauth_client": [],
+              "api_key": [{ "current_key": "stand-in" }],
+              "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+            }],
+            "configuration_version": "1"
+          }
+          JSON
+      - run: npx expo prebuild --platform android --no-install
+        env:
+          EXPO_NO_TELEMETRY: '1'
+      - name: Compile the local modules and merge the manifest
+        working-directory: native/waybi/android
+        run: |
+          project=$(./gradlew -q projects | grep -o "':[^']*waybi-tracking[^']*'" | head -1 | tr -d "'")
+          echo "Module project: $project"
+          test -n "$project"
+          ./gradlew --console=plain "$project:compileDebugKotlin" :app:processDebugMainManifest
+          grep -rqs 'foregroundServiceType="location"' app/build/intermediates/ --include=AndroidManifest.xml

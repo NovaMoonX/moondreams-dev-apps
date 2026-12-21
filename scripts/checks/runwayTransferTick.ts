@@ -161,7 +161,7 @@ assert.equal(
   'a move outside every payday window ticks nothing',
 );
 
-const coded = firstHops[1].code;
+const coded = firstHops[1].code as string;
 const byCode = getTransferTick(input, plan, openDays, {
   codes: [coded],
   toAccountId: 'zzz',
@@ -172,6 +172,17 @@ assert.deepEqual(
   byCode && [byCode.dayKey, byCode.lineId],
   ['d1', 'move:c>b'],
   'a code in the bank text wins over the date and the accounts',
+);
+
+assert.equal(
+  getTransferTick(input, plan, openDays, {
+    codes: ['RW-ZZZZ'],
+    toAccountId: 'b',
+    fromAccountId: 'c',
+    on: payOn + 1 * DAY,
+  }),
+  null,
+  'a transfer coded for something else (a card payment) never ticks a hop by its route',
 );
 
 const record = (
