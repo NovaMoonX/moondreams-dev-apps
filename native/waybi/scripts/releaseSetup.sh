@@ -547,8 +547,8 @@ signing_keys_in_firebase() {
     for hash in "$(cred androidSha1)" "$(cred androidSha256)"; do [[ -z "$hash" ]] || add_sha "$app" "$hash" || return 1; done
     ok "EAS's upload key is on the Firebase app (builds installed from EAS can sign in with Google)"
   fi
-  echo "   Play's own signing key, for installs from Play: Play Console → Waybi → Test and release → Setup → App integrity"
-  echo "   → App signing → App signing key certificate."
+  echo "   Play's own signing key, for installs from Play: Play Console → Waybi → Protected with Play → Play Store protection ⌄"
+  echo "   → Manage Play app signing → App signing key, the Classical key column → the copy icon on each fingerprint."
   ask_until sha1 "   Its SHA-1:" '([0-9A-Fa-f]{2}:){19}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{40}' "20 pairs like 4F:1A:…, or 40 hex characters"
   ask_until sha256 "   Its SHA-256:" '([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{64}' "32 pairs like 4F:1A:…, or 64 hex characters"
   for hash in "$sha1" "$sha256"; do
