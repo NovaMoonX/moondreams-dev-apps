@@ -37,6 +37,7 @@ jobs:
       - run: npm run check:serving
       - run: npm run check:gates
       - run: npm run check:pipeline-map
+      - run: npm run check:ai-prices
       - run: npm run check:pipeline-answers
       - run: npm run check:owner-inbox
       - run: npm run check:z-layers
