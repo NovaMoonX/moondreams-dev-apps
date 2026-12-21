@@ -529,7 +529,6 @@ first_upload_clicks() {
   echo "   Internal testing skips Google's review, so Play doesn't ask about background location or the foreground service yet;"
   echo "   it asks under App content before the first closed or production release."
   wait_user "   Is the release out to internal testing?" || return 2
-  signing_keys_in_firebase
 }
 # Google sign-in on Android only accepts an app whose signing key's fingerprint is on the Firebase app: Play re-signs
 # every install with its own key, and builds straight from EAS carry the upload keystore, so both go on.
@@ -590,6 +589,22 @@ eas_play_run() {
     ok "EAS already submits to Google Play as $(cred playKey)"
     ask_yes "   Replace that key with another one?" || return 0
   fi
+  if [[ -n "$(cred accountPlayKeys)" ]]; then
+    echo "   EAS already holds a Play key on $EXPO_ACCOUNT (another app's): $(cred accountPlayKeys)"
+    if ask_yes_default "   Use it for $APP too?"; then
+      echo "   Play Console → Users and permissions → that account → App permissions → Add app → Waybi → tick: Releases"
+      echo "   (Release apps to testing tracks; Manage testing tracks and edit tester lists), Draft apps, App access (view) → Apply → Save."
+      echo "   (Nothing to do there if it already has account-wide permissions.)"
+      open_url "https://play.google.com/console/users-and-permissions"
+      wait_user "   Done?" || return 2
+      echo "   In the menu: production → Google Service Account → Manage your Google Service Account Key for Play Store"
+      echo "   Submissions → Set up a Google Service Account Key → pick that existing key."
+      eas_app credentials --platform android || true
+      read_creds
+      (( CREDS_READ )) || return 2
+      eas_play_done; return
+    fi
+  fi
   printf '   Already have a JSON key for a service account with Play access? Its path (Enter to make one): '; read -r key || true
   key="${key/#\~/$HOME}"
   if [[ -z "$key" ]]; then
@@ -642,17 +657,17 @@ eas_play_run() {
 
 signing_clicks() {
   echo "   Google signs the Play build with its own key, so Firebase must know that key, or Google sign-in and App Check"
-  echo "   fail on the Play install. Play Console → Waybi → Test and release → App integrity → App signing:"
+  echo "   fail on the Play install."
   open_url "https://play.google.com/console"
-  echo "   copy the SHA-1 and the SHA-256 under \"App signing key certificate\"."
-  echo "   Firebase → Project settings → Your apps → Android $BUNDLE_ID → Add fingerprint: the SHA-1, Save; again with the SHA-256."
-  open_url "https://console.firebase.google.com/project/$PROJECT/settings/general"
-  echo "   Firebase → App Check → Apps → Android $BUNDLE_ID → Play Integrity → the SHA-256 → Save;"
+  signing_keys_in_firebase || return 1
+  echo "   Firebase → App Check → Apps → Android $BUNDLE_ID → Play Integrity → Save (it uses the SHA-256 just added);"
   echo "   iOS $BUNDLE_ID → App Attest → Save."
   open_url "https://console.firebase.google.com/project/$PROJECT/appcheck/apps"
-  echo "   Then download google-services.json again (it now carries the sign-in client for that key) to ~/Downloads."
   wait_user "   Done?" || return 2
-  (cd "$APP_DIR" && bash scripts/addFirebaseConfig.sh) || return 1
+  echo "   Updating google-services.json here, on EAS and on GitHub (it now carries the sign-in client for each key)…"
+  firebase apps:sdkconfig ANDROID "$(firebase_android_app)" --project "$PROJECT" 2>/dev/null >"$WORK/google-services.json" \
+    && node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' "$WORK/google-services.json" \
+    && cp "$WORK/google-services.json" "$APP_DIR/google-services.json" || { echo "✗ Couldn't download google-services.json from Firebase." >&2; return 1; }
   FORCE=1
   eas_env_run || return 1
   ci_files_run || return 1

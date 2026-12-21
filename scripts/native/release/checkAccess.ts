@@ -43,6 +43,7 @@ type Credentials = {
       } | null;
     }[];
   }[];
+  ownerAccount: { googleServiceAccountKeys: { clientEmail: string }[] };
 };
 
 const EXPO_QUERY = `query ReleaseCredentials($fullName: String!) {
@@ -51,6 +52,7 @@ const EXPO_QUERY = `query ReleaseCredentials($fullName: String!) {
       iosAppBuildCredentialsList { iosDistributionType distributionCertificate { id } provisioningProfile { id } } }
     androidAppCredentials { applicationIdentifier googleServiceAccountKeyForSubmissions { clientEmail }
       androidAppBuildCredentialsList { isDefault androidKeystore { id sha1CertificateFingerprint sha256CertificateFingerprint } } }
+    ownerAccount { googleServiceAccountKeys { clientEmail } }
   } }
 }`;
 
@@ -87,7 +89,9 @@ async function checkExpo(): Promise<void> {
     return fail(
       `EXPO_TOKEN can't read ${app.expoFullName}: ${body.errors?.map((e) => e.message).join('; ') ?? response.status}`,
     );
-  ok(`${process.env.EXPO_TOKEN ? "EXPO_TOKEN" : "Your eas sign-in"} can read ${app.expoFullName}`);
+  ok(
+    `${process.env.EXPO_TOKEN ? 'EXPO_TOKEN' : 'Your eas sign-in'} can read ${app.expoFullName}`,
+  );
 
   const ios = creds.iosAppCredentials.find(
     (c) => c.appleAppIdentifier?.bundleIdentifier === app.bundleId,
@@ -134,7 +138,7 @@ async function checkExpo(): Promise<void> {
   );
   if (process.argv.includes('--keys')) {
     console.log(
-      `@token=ok\n@iosBuild=${iosBuild ? 'yes' : ''}\n@ascKey=${ascKey}\n@androidKeystore=${keystore ? 'yes' : ''}\n@androidSha1=${defaultKeystore?.sha1CertificateFingerprint ?? ''}\n@androidSha256=${defaultKeystore?.sha256CertificateFingerprint ?? ''}\n@playKey=${playKey}`,
+      `@token=ok\n@iosBuild=${iosBuild ? 'yes' : ''}\n@ascKey=${ascKey}\n@androidKeystore=${keystore ? 'yes' : ''}\n@androidSha1=${defaultKeystore?.sha1CertificateFingerprint ?? ''}\n@androidSha256=${defaultKeystore?.sha256CertificateFingerprint ?? ''}\n@playKey=${playKey}\n@accountPlayKeys=${creds.ownerAccount.googleServiceAccountKeys.map((k) => k.clientEmail).join(' ')}`,
     );
   }
 }
