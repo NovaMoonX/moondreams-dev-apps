@@ -27,6 +27,10 @@ export type AppBrand = {
   muted: string;
   /** The display font: its family, its file under `public/fonts/`, the weight the name is set in and any variation settings. */
   font: { family: string; file: string; weight: number; variation: string | null };
+  /** Which ground the banner is drawn on: the paper with the light mark, or the night with the dark mark. */
+  banner: 'paper' | 'night';
+  /** The dark background, text and credit colours, which a night banner uses. */
+  night: { paper: string; ink: string; muted: string } | null;
 };
 
 /* IMPORTANT: A new app is more than an entry here: follow the New app checklist in
@@ -87,6 +91,8 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       ink: '#332219',
       muted: '#7A6A5E',
       font: { family: 'Fraunces', file: 'fraunces/fraunces-latin-soft-normal.woff2', weight: 600, variation: "'SOFT' 100" },
+      banner: 'paper',
+      night: null,
     },
   },
   {
@@ -97,6 +103,15 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       'An income-first budget planner for money that does not arrive or leave on a tidy schedule: draft where each income day should go, look ahead to see how far the plan holds, and change it when life changes.',
     createdAt: '2026-10-23',
     resumeParams: ['tab', 'section', 'day', 'more'],
+    brand: {
+      tagline: 'See how far your money goes.',
+      paper: '#FAFCFE',
+      ink: '#1D4371',
+      muted: '#4A5A73',
+      font: { family: 'Manrope', file: 'manrope/manrope-latin-wght-normal.woff2', weight: 700, variation: null },
+      banner: 'night',
+      night: { paper: '#0E1726', ink: '#E6EEF8', muted: '#9AA3B2' },
+    },
     shareTarget: {
       accepts: ['image/'],
       does: 'Add it to a purchase as its receipt',

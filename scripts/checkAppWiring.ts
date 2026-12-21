@@ -131,6 +131,7 @@ const brandProblems = WEB_APP_REGISTRY.flatMap((app) =>
             ? [`${app.id}: its tagline is ${app.brand.tagline.length} characters; brand.md allows 36`]
             : [],
         )
+        .concat(app.brand.banner === 'night' && !app.brand.night ? [`${app.id}: its banner is on night but its brand has no night colours`] : [])
     : [],
 );
 problems.push(...brandProblems);
