@@ -112,3 +112,42 @@ export async function findSpills(page) {
     });
   });
 }
+// Words that run sideways past the card, tile, pill or button drawn around them (or past the screen), anywhere on the page:
+// each line of text against its nearest ancestor with a border or a fill, unless something between them scrolls or clips it on purpose.
+// `findSpills` is the vertical check for dialogs. Run at 320, 360 and 390px; an empty list means every line fits.
+// `textScale` draws the words larger while it measures: a real phone's text runs wider than this browser's, so 1.15 is the default.
+export async function findTextOverflow(page, { textScale = 1.15 } = {}) {
+  return page.evaluate((textScale) => {
+    const isPainted = (style) => (parseFloat(style.borderLeftWidth) > 0 && parseFloat(style.borderRightWidth) > 0 && style.borderLeftStyle !== 'none') || (style.backgroundColor !== 'transparent' && !/(, |\/ )0\)$/.test(style.backgroundColor));
+    const findHolder = (el) => {
+      if (!el || el === document.documentElement) return { left: 0, right: document.documentElement.clientWidth, name: 'screen' };
+      const style = getComputedStyle(el);
+      if (style.visibility === 'hidden' || style.opacity === '0') return null;
+      if (style.overflowX !== 'visible' && el !== document.body) return null;
+      const isInline = style.display === 'inline';
+      if (!isInline && isPainted(style)) { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, name: `${el.tagName.toLowerCase()}.${String(el.getAttribute('class') ?? '').split(/\s+/).slice(0, 4).join('.')}` }; }
+      if (style.position === 'absolute' || style.position === 'fixed') return null;
+      return findHolder(el.parentElement);
+    };
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node.textContent.trim() && !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(node.parentElement.tagName)) texts.push(node);
+    }
+    const holders = [...new Set(texts.map((node) => node.parentElement))].filter((el) => el instanceof HTMLElement);
+    const sizes = holders.map((el) => [el, el.style.getPropertyValue('font-size'), el.style.getPropertyPriority('font-size'), parseFloat(getComputedStyle(el).fontSize)]);
+    sizes.forEach(([el, , , size]) => el.style.setProperty('font-size', `${size * textScale}px`, 'important'));
+    const found = texts.flatMap((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+      const holder = rects.length > 0 ? findHolder(node.parentElement) : null;
+      if (!holder) return [];
+      const past = Math.max(...rects.map((r) => Math.max(r.right - holder.right, holder.left - r.left)));
+      return past > 1 ? [`"${node.textContent.trim().slice(0, 50)}" runs ${Math.round(past)}px past ${holder.name}`] : [];
+    });
+    sizes.forEach(([el, size, priority]) => (size ? el.style.setProperty('font-size', size, priority) : el.style.removeProperty('font-size')));
+    return found;
+  }, textScale);
+}

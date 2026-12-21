@@ -181,7 +181,6 @@ function StatsTiles({
                     onClick: onOpen.cost,
                   }
                 }
-                isLabelWrapped
                 className={join(
                   'items-start! max-sm:px-2',
                   isFullRow && 'max-[360px]:col-span-2',
