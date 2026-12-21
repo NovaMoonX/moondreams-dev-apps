@@ -525,9 +525,9 @@ first_upload_clicks() {
   echo "   Download the .aab from the build's page:"
   open_url "https://expo.dev/accounts/$EXPO_ACCOUNT/projects/$APP/builds"
   echo "   Play Console → Waybi → Test and release → Testing → Internal testing → Create new release"
-  echo "   → if asked, let Google manage the app signing key → Upload the .aab → Next → Save and publish (or Start rollout)."
-  echo "   Play may first ask for App content declarations (for Waybi: location permissions in the background and the location"
-  echo "   foreground service); answer them under App content: Waybi shares your location with people you pick, even when closed."
+  echo "   → Upload the .aab → Next → Save and publish (or Start rollout). Google manages the signing key on its own."
+  echo "   Internal testing skips Google's review, so Play doesn't ask about background location or the foreground service yet;"
+  echo "   it asks under App content before the first closed or production release."
   wait_user "   Is the release out to internal testing?" || return 2
 }
 first_upload_done() { console_done 13 "The first build on Play's internal track"; }
