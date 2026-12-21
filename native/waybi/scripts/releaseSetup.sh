@@ -3,7 +3,7 @@
 # (.github/workflows/mobile-*.yml, docs/conventions/mobile-release.md). Each step checks the real state first and skips what
 # is done; a console step no command can read asks "already done?" once and remembers a yes. No secret is ever printed.
 #   npm run release:setup                  picks up what is still missing
-#   npm run release:setup -- --from 12     redoes step 12 onwards (a checked step is redone even when it looks done)
+#   npm run release:setup -- --from 12     redoes step 12 onwards (redone even when it looks done; earlier steps are only checked)
 #   npm run release:setup -- --restart     forgets every console step you confirmed and starts over
 #   npm run release:check                  read-only: what is missing, whether a release would get past its checks, and whether releases are on
 # Its last step turns the app's releases on (the WAYBI_RELEASES repository variable), only once everything else is in place;
@@ -115,6 +115,9 @@ step() {
   echo "$n. $title"
   if (( ! FORCE || CHECK )) && "$detect"; then add DONE_LIST "$n. $title"; return 0; fi
   (( CHECK )) && return 0
+  if (( FROM > 0 && n < FROM )); then
+    info "Left for later: --from $FROM starts at step $FROM (npm run release:setup walks this one)."; add SKIPPED_LIST "$n. $title"; return 0
+  fi
   "$run" || status=$?
   case $status in
     0) PROBLEMS="$before"; add DONE_LIST "$n. $title (set up now)" ;;
