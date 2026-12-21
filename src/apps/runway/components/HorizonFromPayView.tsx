@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -14,6 +14,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import DebugDetails from '@/components/DebugDetails';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppSelector } from '@/store';
@@ -47,6 +48,7 @@ import {
 import {
   selectBillProgress,
   selectDraftHeldByItem,
+  selectRefillWaitingIds,
   selectSettledKey,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -65,6 +67,9 @@ interface HorizonFromPayViewProps {
   initialCents?: number | null;
   onBack: () => void;
   onDone: () => void;
+  onClose?: () => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef?: RefObject<(() => void) | null>;
 }
 
 /** What one coming pay puts toward a Horizon item on top of its costs: both doors (the item's "Put more toward it" and a pay's "Add to this pay") end here, with one write. */
@@ -76,15 +81,18 @@ function HorizonFromPayView({
   initialCents = null,
   onBack,
   onDone,
+  onClose,
+  closeRef,
 }: HorizonFromPayViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const mask = useMaskedText();
   const { isHidden } = useValuesHidden();
   const shown = useMemo(() => days.slice(0, MAX_PAYS_SHOWN), [days]);
-  const [dayKey, setDayKey] = useState<string | null>(
+  const [openingDayKey] = useState<string | null>(
     initialDayKey ?? (shown.length === 1 ? shown[0].dayKey : null),
   );
+  const [dayKey, setDayKey] = useState<string | null>(openingDayKey);
   const day = shown.find((entry) => entry.dayKey === dayKey) ?? null;
   const previous = useAppSelector((state) =>
     dayKey === null
@@ -92,10 +100,25 @@ function HorizonFromPayView({
       : state.runway.days.find((entry) => entry.id === dayKey)?.override
           .horizonCents?.[itemId],
   );
-  const [amount, setAmount] = useState(() =>
+  const [openingAmount] = useState(() =>
     initialCents === null || isHidden ? '' : centsToInputValue(initialCents),
   );
+  const [amount, setAmount] = useState(openingAmount);
   const [isSaving, setIsSaving] = useState(false);
+  const isDirty = amount !== openingAmount || dayKey !== openingDayKey;
+  const requestBack = useDiscardGuard({
+    isDirty,
+    isBusy: isSaving,
+    onClose: onBack,
+  });
+
+  useDiscardGuard({
+    isDirty,
+    isBusy: isSaving,
+    onClose: onClose ?? onBack,
+    closeRef,
+  });
+
   const [isAllShown, setIsAllShown] = useState(false);
   const [error, setError] = useState<{ line: string; raw: string } | null>(
     null,
@@ -105,6 +128,7 @@ function HorizonFromPayView({
   const openDays = useAppSelector((state) => state.runway.days);
   const stance = useAppSelector(selectStance);
   const heldByItem = useAppSelector(selectDraftHeldByItem);
+  const waitingIds = useAppSelector(selectRefillWaitingIds);
   const settledKey = useAppSelector(selectSettledKey);
   const billProgress = useAppSelector(selectBillProgress);
 
@@ -125,6 +149,7 @@ function HorizonFromPayView({
       stance,
       today: todayAsUtcDate(),
       heldByItem,
+      waitingIds,
       settledKey,
       billProgress,
     };
@@ -150,6 +175,7 @@ function HorizonFromPayView({
     openDays,
     stance,
     heldByItem,
+    waitingIds,
     settledKey,
     billProgress,
     shown,
@@ -265,7 +291,7 @@ function HorizonFromPayView({
 
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <ActionTitle>{HORIZON_WORDS.putPayTitle(name)}</ActionTitle>
       {shown.length === 0 ? (
         <p className='text-muted-foreground text-sm'>
@@ -371,7 +397,7 @@ function HorizonFromPayView({
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel

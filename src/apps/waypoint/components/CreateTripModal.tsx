@@ -10,6 +10,8 @@ import {
 import DateRangeField, {
   type DateRangeValue,
 } from '@/components/forms/DateRangeField';
+import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import CitySelect from '@/components/forms/CitySelect';
 import TimezoneSelect from '@/components/forms/TimezoneSelect';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -55,6 +57,17 @@ function CreateTripModal({
 }: CreateTripModalProps) {
   const [error, setError] = useState<string | null>(null);
   const [formData, setFormData] = useState<CreateTripFormData>(INITIAL_DATA);
+  const requestClose = useDiscardGuard({
+    isDirty:
+      formData.title.trim() !== '' ||
+      formData.dates.startDate !== '' ||
+      formData.dates.endDate !== '' ||
+      formData.timezone !== INITIAL_DATA.timezone ||
+      formData.city !== null,
+    onClose,
+    isBusy: isSubmitting,
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const [formKey, setFormKey] = useState(0);
 
   const isFormComplete =
@@ -152,7 +165,12 @@ function CreateTripModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='New trip'>
+    <Modal
+      id={dialogId}
+      isOpen={isOpen}
+      onClose={onDialogClose}
+      title='New trip'
+    >
       <Form
         key={formKey}
         id='waypoint-create-trip'
@@ -167,12 +185,16 @@ function CreateTripModal({
         submitButton={
           <ModalFooterActions
             cancelAction={
-              <Button type='button' variant='secondary' onClick={onClose}>
+              <Button type='button' variant='secondary' onClick={requestClose}>
                 Cancel
               </Button>
             }
             rightActions={
-              <Button type='submit' loading={isSubmitting} disabled={isSubmitting || !isFormComplete}>
+              <Button
+                type='submit'
+                loading={isSubmitting}
+                disabled={isSubmitting || !isFormComplete}
+              >
                 {isSubmitting ? 'Creating…' : 'Create trip'}
               </Button>
             }

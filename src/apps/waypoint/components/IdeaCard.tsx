@@ -3,14 +3,20 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { CalendarDays } from 'lucide-react';
 
 import { useUserInfo } from '@/hooks/useUserInfo';
-import IdeaDetailsOverlay, { type IdeaAnchor, type IdeaOpenProps } from '@apps/waypoint/components/IdeaDetailsOverlay';
+import IdeaDetailsOverlay, {
+  type IdeaAnchor,
+  type IdeaOpenProps,
+} from '@apps/waypoint/components/IdeaDetailsOverlay';
 import IdeaVoteButton from '@apps/waypoint/components/IdeaVoteButton';
 import {
   IDEA_TYPE_CHIP_CLASSES,
   IDEA_TYPE_LABELS,
 } from '@apps/waypoint/constants';
 import type { TripIdea, TripSpace } from '@apps/waypoint/types';
-import { getIdeaTags, getIdeaTimingSummary } from '@apps/waypoint/utils/ideaLabels';
+import {
+  getIdeaTags,
+  getIdeaTimingSummary,
+} from '@apps/waypoint/utils/ideaLabels';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { toMark } from '@apps/waypoint/marks';
 
@@ -40,23 +46,32 @@ function IdeaCard({ trip, idea, currentUserId }: IdeaCardProps) {
             )}
             title={IDEA_TYPE_LABELS[idea.ideaType]}
           >
-            <WaypointMark mark={toMark('idea', idea.ideaType)} className='h-3.5 w-3.5' />
+            <WaypointMark
+              mark={toMark('idea', idea.ideaType)}
+              className='h-3.5 w-3.5'
+            />
           </span>
           {anchor(
-          <div className='min-w-0'>
-            <p className='font-medium'>{idea.title}</p>
-            {timing && (
-              <p className='mt-0.5 flex items-center gap-1.5 text-sm font-medium'>
-                <CalendarDays className='text-primary h-3.5 w-3.5 shrink-0' />
-                {timing}
+            <div className='min-w-0'>
+              <p className='font-medium'>{idea.title}</p>
+              {timing && (
+                <p className='mt-0.5 flex items-center gap-1.5 text-sm font-medium'>
+                  <CalendarDays className='text-primary h-3.5 w-3.5 shrink-0' />
+                  {timing}
+                </p>
+              )}
+              <p className='text-muted-foreground text-xs'>
+                Suggested by {adderName}
               </p>
-            )}
-            <p className='text-muted-foreground text-xs'>Suggested by {adderName}</p>
-          </div>,
+            </div>,
           )}
         </div>
         <span onClick={(clickEvent) => clickEvent.stopPropagation()}>
-          <IdeaVoteButton trip={trip} idea={idea} currentUserId={currentUserId} />
+          <IdeaVoteButton
+            trip={trip}
+            idea={idea}
+            currentUserId={currentUserId}
+          />
         </span>
       </div>
       {tags.length > 0 && (

@@ -2,7 +2,13 @@ import { formatClockTime } from '@/utils/formatUtils';
 import SlimTimelineRow from '@apps/waypoint/components/SlimTimelineRow';
 import type { LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
 
-function LogisticsRow({ entry, onOpen }: { entry: LogisticsEntry; onOpen: (entry: LogisticsEntry) => void }) {
+function LogisticsRow({
+  entry,
+  onOpen,
+}: {
+  entry: LogisticsEntry;
+  onOpen: (entry: LogisticsEntry) => void;
+}) {
   return (
     <SlimTimelineRow
       mark={entry.mark}

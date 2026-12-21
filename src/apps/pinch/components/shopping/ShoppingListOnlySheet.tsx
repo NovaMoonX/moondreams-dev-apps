@@ -11,6 +11,7 @@ import DeleteIconButton from '@/components/DeleteIconButton';
 import { COMPACT_INPUT_CLASS } from '@/components/forms/Field';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useGrowingTextarea } from '@/hooks/useGrowingTextarea';
 import { useAppDispatch } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -65,8 +66,13 @@ function ShoppingListOnlySheet({
   const isNameChanged = name !== savedName;
   const isNoteChanged = note !== savedNote.trim();
   const isSectionChanged = section !== savedSection;
-  const canSave =
-    name !== '' && (isNameChanged || isNoteChanged || isSectionChanged);
+  const isDirty = isNameChanged || isNoteChanged || isSectionChanged;
+  const canSave = name !== '' && isDirty;
+  const requestClose = useDiscardGuard({
+    isDirty,
+    isBusy: isSubmitting,
+    onClose,
+  });
   const getNote = () => {
     if (name === '') return 'Give it a name to save.';
     return null;
@@ -110,7 +116,7 @@ function ShoppingListOnlySheet({
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title={savedName}>
+    <FormSheet isOpen onClose={requestClose} title={savedName}>
       <form
         className='space-y-4'
         onSubmit={(event) => {
@@ -182,7 +188,7 @@ function ShoppingListOnlySheet({
             <Button
               type='button'
               variant='secondary'
-              onClick={onClose}
+              onClick={requestClose}
               disabled={isSubmitting}
             >
               Cancel
