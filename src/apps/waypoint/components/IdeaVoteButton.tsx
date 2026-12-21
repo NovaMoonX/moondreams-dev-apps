@@ -16,16 +16,25 @@ interface IdeaVoteButtonProps {
   isProminent?: boolean;
 }
 
-function IdeaVoteButton({ trip, idea, currentUserId, isProminent = false }: IdeaVoteButtonProps) {
+function IdeaVoteButton({
+  trip,
+  idea,
+  currentUserId,
+  isProminent = false,
+}: IdeaVoteButtonProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const hasVoted = idea.voterUids.includes(currentUserId);
   const voteCount = idea.voterUids.length;
-  const ariaLabel = hasVoted ? `Remove your vote for ${idea.title}` : `Vote for ${idea.title}`;
+  const ariaLabel = hasVoted
+    ? `Remove your vote for ${idea.title}`
+    : `Vote for ${idea.title}`;
 
   const handleVote = async () => {
     try {
-      await dispatch(toggleIdeaVote({ uid: currentUserId, trip, ideaId: idea.id, hasVoted })).unwrap();
+      await dispatch(
+        toggleIdeaVote({ uid: currentUserId, trip, ideaId: idea.id, hasVoted }),
+      ).unwrap();
     } catch (voteError) {
       addToast({
         title: 'Unable to save your vote',
@@ -46,7 +55,9 @@ function IdeaVoteButton({ trip, idea, currentUserId, isProminent = false }: Idea
           className='border-border h-16 w-16 rounded-full! border'
           onClick={() => void handleVote()}
         >
-          <ThumbsUp className={join('h-7 w-7', hasVoted && 'fill-current text-primary')} />
+          <ThumbsUp
+            className={join('h-7 w-7', hasVoted && 'text-primary fill-current')}
+          />
         </Button>
         <span className='text-muted-foreground text-sm'>
           {voteCount} {voteCount === 1 ? 'vote' : 'votes'}
@@ -63,7 +74,10 @@ function IdeaVoteButton({ trip, idea, currentUserId, isProminent = false }: Idea
       aria-label={ariaLabel}
       onClick={() => void handleVote()}
     >
-      <ThumbsUp className={join('h-3.5 w-3.5', hasVoted && 'fill-current text-primary')} /> {voteCount}
+      <ThumbsUp
+        className={join('h-3.5 w-3.5', hasVoted && 'text-primary fill-current')}
+      />{' '}
+      {voteCount}
     </Button>
   );
 }

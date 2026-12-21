@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { MAX_THEATRES, THEATRE_NAME_MAX_CHARS } from '@apps/a-list/constants';
 import type { TheatreDraft } from '@apps/a-list/types';
 import { createTypedTheatre } from '@apps/a-list/utils/theatres';
@@ -15,6 +16,14 @@ interface TheaterNameFormProps {
   isDisabled?: boolean;
   /** Replaces the default line under the field; null shows none. */
   hint?: string | null;
+  leave?: TheaterNameLeave;
+}
+
+export interface TheaterNameLeave {
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
+  onBack?: () => void;
+  backRef?: RefObject<(() => void) | null>;
 }
 
 function TheaterNameForm({
@@ -22,9 +31,23 @@ function TheaterNameForm({
   onAdd,
   isDisabled = false,
   hint,
+  leave,
 }: TheaterNameFormProps) {
   const [name, setName] = useState('');
   const trimmedName = name.trim().replace(/\s+/g, ' ');
+  const isDirty = trimmedName !== '';
+  useDiscardGuard({
+    isDirty: isDirty && leave !== undefined,
+    onClose: leave?.onClose ?? (() => {}),
+    isBusy: isDisabled,
+    closeRef: leave?.closeRef,
+  });
+  useDiscardGuard({
+    isDirty: isDirty && leave?.backRef !== undefined,
+    onClose: leave?.onBack ?? (() => {}),
+    isBusy: isDisabled,
+    closeRef: leave?.backRef,
+  });
   const isFull = savedNames.length >= MAX_THEATRES;
   const isDuplicate = savedNames.some(
     (saved) => saved.toLowerCase() === trimmedName.toLowerCase(),

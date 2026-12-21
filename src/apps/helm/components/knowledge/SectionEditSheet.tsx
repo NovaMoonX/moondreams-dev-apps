@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -33,8 +34,7 @@ interface SectionEditSheetProps {
 }
 
 interface SectionFormProps extends Omit<SectionEditSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const refusalLine = (kind: Exclude<DocumentChange, 'saved'>) =>
@@ -57,9 +57,10 @@ function SectionForm({
   version,
   section,
   onClose,
-  requestClose,
-  onDirtyChange,
+  closeRef,
 }: SectionFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const { confirm } = useActionModal();
@@ -76,7 +77,7 @@ function SectionForm({
     <T,>(set: (value: T) => void) =>
     (value: T) => {
       set(value);
-      onDirtyChange(true);
+      setIsDirty(true);
     };
 
   const save = async () => {
@@ -222,12 +223,8 @@ function SectionEditSheet({
   version,
   section,
 }: SectionEditSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -240,9 +237,8 @@ function SectionEditSheet({
           topicId={topicId}
           version={version}
           section={section}
-          onClose={close}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

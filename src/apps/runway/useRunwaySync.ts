@@ -10,7 +10,10 @@ import {
   startEmailIntakeListener,
 } from '@apps/runway/store/listeners/emailListeners';
 
-import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import {
+  useRunwayActiveTab,
+  useRunwayUrlState,
+} from '@apps/runway/useRunwayUrlState';
 import {
   getChangeWindow,
   toChangeWindowKey,
@@ -19,7 +22,11 @@ import { startChangesListener } from '@apps/runway/store/listeners/changeListene
 import { useAppDispatch, useAppSelector } from '@/store';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { unlockSealedFormDrafts } from '@lib/app/formDrafts';
-import { FORM_DRAFT_PREFIX, SORT_WAIT_MS } from '@apps/runway/constants';
+import {
+  DEFAULT_SPEND_PERIOD,
+  FORM_DRAFT_PREFIX,
+  SORT_WAIT_MS,
+} from '@apps/runway/constants';
 import {
   getRunwayEncryption,
   openRunwayEncryption,
@@ -669,11 +676,11 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     logSpan,
     logPage,
     logItem,
-    activeTab,
     spendPeriod,
     daysMonth,
     openDayKey,
   } = useRunwayUrlState();
+  const activeTab = useRunwayActiveTab();
   const isSpendOpen = activeTab === 'spend';
   const {
     from: periodFrom,
@@ -778,8 +785,16 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     };
   }, [uid, keyStatus, historyDayIds, historyKey, dispatch]);
 
+  // This month stays listened to after Spend closes, so returning to Spend (a kept tab) changes no figure.
+  // An older period is let go, so what Home reads never depends on a Spend visit.
+  const isPeriodRead = useAppSelector(
+    (state) => state.runway.periodFor === periodKey,
+  );
+  const isPeriodHeld = isPeriodRead && spendPeriod === DEFAULT_SPEND_PERIOD;
+  const isPeriodWanted = isSpendOpen || isPeriodHeld;
+
   useEffect(() => {
-    if (!uid || keyStatus !== 'ready' || !isSpendOpen) return;
+    if (!uid || keyStatus !== 'ready' || !isPeriodWanted) return;
 
     const stop: { current: (() => void) | null } = { current: null };
     const run = { isCurrent: true };
@@ -809,7 +824,15 @@ export function useRunwaySync(uid: string | null, attempt: number) {
       stop.current?.();
       dispatch(clearPeriodPurchases());
     };
-  }, [uid, keyStatus, isSpendOpen, periodFrom, periodTo, periodKey, dispatch]);
+  }, [
+    uid,
+    keyStatus,
+    isPeriodWanted,
+    periodFrom,
+    periodTo,
+    periodKey,
+    dispatch,
+  ]);
 
   useEffect(() => {
     if (!uid || keyStatus !== 'ready' || !isChangeLogOpen) return;
