@@ -175,7 +175,12 @@ export default function TrackingTest() {
       destructive: true,
     });
     if (!yes) return;
-    await clearTrackingData();
+    try {
+      await clearTrackingData();
+      addToast({ title: 'Cleared the test data', type: 'success' });
+    } catch (error) {
+      showError("Couldn't clear the test data. Try again.", error);
+    }
     refresh();
   };
 
