@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, memo } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  memo,
+} from 'react';
 
 import {
   Button,
@@ -8,10 +16,22 @@ import {
   TabsTrigger,
 } from '@moondreamsdev/dreamer-ui/components';
 import ActionChips from '@/components/ActionChips';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import AppSelect from '@/components/AppSelect';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { useQueryClient } from '@tanstack/react-query';
-import { Archive, CalendarDays, ChevronsDown, ChevronsUp, CircleDashed, ClipboardCopy, ListChecks, Route, Trash2, UtensilsCrossed } from 'lucide-react';
+import {
+  Archive,
+  CalendarDays,
+  ChevronsDown,
+  ChevronsUp,
+  CircleDashed,
+  ClipboardCopy,
+  ListChecks,
+  Route,
+  Trash2,
+  UtensilsCrossed,
+} from 'lucide-react';
 import ActionRow from '@/components/ActionRow';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { shallowEqual, useStore } from 'react-redux';
@@ -27,7 +47,11 @@ import EventGroupModal from '@apps/waypoint/components/EventGroupModal';
 import EventStackCard from '@apps/waypoint/components/EventStackCard';
 import EventStackModal from '@apps/waypoint/components/EventStackModal';
 import { useEventEditor } from '@apps/waypoint/hooks/useEventEditor';
-import { canShiftWithinDay, getStartMinutes, toClock } from '@apps/waypoint/utils/shift';
+import {
+  canShiftWithinDay,
+  getStartMinutes,
+  toClock,
+} from '@apps/waypoint/utils/shift';
 import { useShiftWithUndo } from '@apps/waypoint/hooks/useShiftWithUndo';
 import ReplanToday from '@apps/waypoint/components/ReplanToday';
 import { getRemainingToday } from '@apps/waypoint/utils/remainingToday';
@@ -35,12 +59,19 @@ import SelectionBar from '@/components/SelectionBar';
 import { useSelection } from '@/hooks/useSelection';
 import { formatClockTime } from '@/utils/formatUtils';
 import { getExpenseLinkKey } from '@apps/waypoint/utils/relatedSubjects';
-import EventSuggestionHost, { type EventSuggestionHandle } from '@apps/waypoint/components/EventSuggestionHost';
+import EventSuggestionHost, {
+  type EventSuggestionHandle,
+} from '@apps/waypoint/components/EventSuggestionHost';
 import EventSuggestionsList from '@apps/waypoint/components/EventSuggestionsList';
 import LazyMount from '@/components/LazyMount';
 import SearchInput from '@/components/SearchInput';
 import DayHeader from '@apps/waypoint/components/DayHeader';
-import { formatMissingMealsNote, getMealPrefill, getMissingMeals, getWatchedMeals } from '@apps/waypoint/utils/missingMeals';
+import {
+  formatMissingMealsNote,
+  getMealPrefill,
+  getMissingMeals,
+  getWatchedMeals,
+} from '@apps/waypoint/utils/missingMeals';
 import SectionDivider from '@/components/SectionDivider';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import QuickAdd from '@apps/waypoint/components/QuickAdd';
@@ -50,14 +81,26 @@ import FindPlaceSheet from '@apps/waypoint/components/FindPlaceSheet';
 import IdeaToEventModal from '@apps/waypoint/components/IdeaToEventModal';
 import PencilInFlow from '@apps/waypoint/components/PencilInFlow';
 import PencilledStop from '@apps/waypoint/components/PencilledStop';
-import { buildPlaceholderEvent, formatPencilledIn, isStillPencilledIn } from '@apps/waypoint/utils/placeholders';
+import {
+  buildPlaceholderEvent,
+  formatPencilledIn,
+  isStillPencilledIn,
+} from '@apps/waypoint/utils/placeholders';
 import SectionHeader from '@/components/SectionHeader';
 import TimelineViewOptions from '@apps/waypoint/components/TimelineViewOptions';
 import WeatherAttribution from '@apps/waypoint/components/WeatherAttribution';
-import DayDetailHost, { type DayDetailHandle } from '@apps/waypoint/components/DayDetailHost';
-import LogisticsDetailHost, { type LogisticsDetailHandle } from '@apps/waypoint/components/LogisticsDetailHost';
+import DayDetailHost, {
+  type DayDetailHandle,
+} from '@apps/waypoint/components/DayDetailHost';
+import LogisticsDetailHost, {
+  type LogisticsDetailHandle,
+} from '@apps/waypoint/components/LogisticsDetailHost';
 import LogisticsRow from '@apps/waypoint/components/LogisticsRow';
-import { getLogisticsEntries, toMinutes, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
+import {
+  getLogisticsEntries,
+  toMinutes,
+  type LogisticsEntry,
+} from '@apps/waypoint/utils/timelineLogistics';
 import { getWeatherDayIndexes } from '@apps/waypoint/utils/weather';
 import WeatherDayStrip from '@apps/waypoint/components/WeatherDayStrip';
 import WeatherDetailSheet from '@apps/waypoint/components/WeatherDetailSheet';
@@ -76,9 +119,23 @@ import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useNow } from '@/hooks/useNow';
 import { useTripWeather } from '@apps/waypoint/hooks/useTripWeather';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { getEventSortTime, isEventUntimed, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
-import { EXPENSE_TRACKED_EVENT_TYPES, MAX_DAYS_OUTSIDE_TRIP, MEAL_TYPE_LABELS } from '@apps/waypoint/constants';
-import type { EventType, MealType, TimelineEvent, TripIdea, TripSpace } from '@apps/waypoint/types';
+import {
+  getEventSortTime,
+  isEventUntimed,
+  isRelativeTrip,
+} from '@apps/waypoint/utils/tripTime';
+import {
+  EXPENSE_TRACKED_EVENT_TYPES,
+  MAX_DAYS_OUTSIDE_TRIP,
+  MEAL_TYPE_LABELS,
+} from '@apps/waypoint/constants';
+import type {
+  EventType,
+  MealType,
+  TimelineEvent,
+  TripIdea,
+  TripSpace,
+} from '@apps/waypoint/types';
 import {
   getBucketLabel,
   getDayCount,
@@ -99,7 +156,12 @@ import {
   isTripAdmin,
   isTripMember,
 } from '@apps/waypoint/utils/roleGuards';
-import { buildTimelineItems, getGroupMembers, getStackMembers, type TimelineItem } from '@apps/waypoint/utils/eventGroups';
+import {
+  buildTimelineItems,
+  getGroupMembers,
+  getStackMembers,
+  type TimelineItem,
+} from '@apps/waypoint/utils/eventGroups';
 import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
 import { getDisplayImage } from '@/utils/enrichmentUtils';
 import {
@@ -114,13 +176,23 @@ import type { Stay } from '@apps/waypoint/types';
 const OUTSIDE_TAB = 'outside';
 const EAGER_DAYS = 2;
 const NOT_PLANNING_TYPES: EventType[] = ['TRAVEL', 'ERRAND'];
-const EMPTY_DAY_WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' });
+const EMPTY_DAY_WEEKDAY = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  timeZone: 'UTC',
+});
 const ESTIMATED_CARD_HEIGHT = 210;
 const ESTIMATED_LOGISTICS_HEIGHT = 44;
 const getLiveDayIndex = (todayIndex: number, dayCount: number) =>
   todayIndex >= 0 && todayIndex < dayCount ? todayIndex : null;
 const getItemHeight = (items: TimelineEvent[]) =>
-  items.reduce((total, item) => total + (item.eventType === 'TRAVEL' ? ESTIMATED_LOGISTICS_HEIGHT : ESTIMATED_CARD_HEIGHT), 0);
+  items.reduce(
+    (total, item) =>
+      total +
+      (item.eventType === 'TRAVEL'
+        ? ESTIMATED_LOGISTICS_HEIGHT
+        : ESTIMATED_CARD_HEIGHT),
+    0,
+  );
 
 interface TimelineSectionProps {
   trip: TripSpace;
@@ -164,36 +236,74 @@ export function TimelineSection({
       noExpenseOnly || hideCompact
         ? new Map<number, LogisticsEntry[]>()
         : getLogisticsEntries(trip, stays, rentals)
-            .filter((entry) => entry.dayIndex >= -MAX_DAYS_OUTSIDE_TRIP && entry.dayIndex < dayCount + MAX_DAYS_OUTSIDE_TRIP)
-            .filter((entry) => needle === '' || `${entry.verb} ${entry.name}`.toLowerCase().includes(needle))
+            .filter(
+              (entry) =>
+                entry.dayIndex >= -MAX_DAYS_OUTSIDE_TRIP &&
+                entry.dayIndex < dayCount + MAX_DAYS_OUTSIDE_TRIP,
+            )
+            .filter(
+              (entry) =>
+                needle === '' ||
+                `${entry.verb} ${entry.name}`.toLowerCase().includes(needle),
+            )
             .reduce(
-            (byDay, entry) => byDay.set(entry.dayIndex, [...(byDay.get(entry.dayIndex) ?? []), entry]),
-            new Map<number, LogisticsEntry[]>(),
-          ),
+              (byDay, entry) =>
+                byDay.set(entry.dayIndex, [
+                  ...(byDay.get(entry.dayIndex) ?? []),
+                  entry,
+                ]),
+              new Map<number, LogisticsEntry[]>(),
+            ),
     [trip, stays, rentals, noExpenseOnly, hideCompact, needle, dayCount],
   );
   const hasOutsideEvents = events.some(
     (event) =>
-      getIndexBucket(event.dayIndex ?? null, dayCount, MAX_DAYS_OUTSIDE_TRIP) === 'outside' &&
+      getIndexBucket(
+        event.dayIndex ?? null,
+        dayCount,
+        MAX_DAYS_OUTSIDE_TRIP,
+      ) === 'outside' &&
       (showArchived || !event.isArchived),
   );
   // The tab disappears once nothing is outside the range anymore, so don't stay parked on it.
   const isMissingTab = (tab: string) =>
-    tab === OUTSIDE_TAB ? !hasOutsideEvents : tab !== 'all' && !dayIndexes.includes(Number(tab));
+    tab === OUTSIDE_TAB
+      ? !hasOutsideEvents
+      : tab !== 'all' && !dayIndexes.includes(Number(tab));
   // The few days either side of the trip only get a tab when something is planned on them.
-  const dayIndexes = Array.from({ length: dayCount + MAX_DAYS_OUTSIDE_TRIP * 2 }, (_, offset) => offset - MAX_DAYS_OUTSIDE_TRIP).filter(
+  const dayIndexes = Array.from(
+    { length: dayCount + MAX_DAYS_OUTSIDE_TRIP * 2 },
+    (_, offset) => offset - MAX_DAYS_OUTSIDE_TRIP,
+  ).filter(
     (day) =>
       (day >= 0 && day < dayCount) ||
       logisticsByDay.has(day) ||
-      events.some((event) => event.dayIndex === day && (showArchived || !event.isArchived)),
+      events.some(
+        (event) =>
+          event.dayIndex === day && (showArchived || !event.isArchived),
+      ),
   );
   const selectedTab = isMissingTab(activeDayTab) ? 'all' : activeDayTab;
-  const activeDayIndex = selectedTab === 'all' || selectedTab === OUTSIDE_TAB ? 0 : Number(selectedTab);
-  const activeStays = useAppSelector(selectActiveStaysForDay(activeDayIndex), shallowEqual);
+  const activeDayIndex =
+    selectedTab === 'all' || selectedTab === OUTSIDE_TAB
+      ? 0
+      : Number(selectedTab);
+  const activeStays = useAppSelector(
+    selectActiveStaysForDay(activeDayIndex),
+    shallowEqual,
+  );
   const canEdit = canEditExistingItem(trip, currentUserId);
   const canAddEvents = canCreateItem(trip, currentUserId);
   const canAddOwnEvents = canAddEvents || canAddOwnEvent(trip, currentUserId);
-  const { openEditor, openNew, openChangeTime, openMoveToDay, archiveEvents, deleteEvents, editor } = useEventEditor(trip, currentUserId, events);
+  const {
+    openEditor,
+    openNew,
+    openChangeTime,
+    openMoveToDay,
+    archiveEvents,
+    deleteEvents,
+    editor,
+  } = useEventEditor(trip, currentUserId, events);
   const queryClient = useQueryClient();
 
   // The flight form's airline and airport pickers read these, so have them cached before it opens.
@@ -203,28 +313,44 @@ export function TimelineSection({
       void queryClient.prefetchQuery(airportsQueryOptions());
     }
   }, [canAddEvents, canEdit, queryClient]);
-  const [showCovers, setShowCovers] = useLocalStoragePreference('waypoint:showCovers', true);
-  const [showAttendees, setShowAttendees] = useLocalStoragePreference('waypoint:showAttendees', true);
+  const [showCovers, setShowCovers] = useLocalStoragePreference(
+    'waypoint:showCovers',
+    true,
+  );
+  const [showAttendees, setShowAttendees] = useLocalStoragePreference(
+    'waypoint:showAttendees',
+    true,
+  );
   const [attendingOnly, setAttendingOnly] = useState(false);
   const [weatherDay, setWeatherDay] = useState<number | null>(null);
   const [isWeatherOpen, setIsWeatherOpen] = useState(false);
   const expenseLinkKeys = useAppSelector(selectExpenseLinkKeys);
   const noExpenseKeys = useAppSelector(selectNoExpenseKeys);
-  const [compactAllDaysWeather, setCompactAllDaysWeather] = useLocalStoragePreference('waypoint:compactAllDaysWeather', true);
-  const [compactSingleDayWeather, setCompactSingleDayWeather] = useLocalStoragePreference('waypoint:compactSingleDayWeather', false);
+  const [compactAllDaysWeather, setCompactAllDaysWeather] =
+    useLocalStoragePreference('waypoint:compactAllDaysWeather', true);
+  const [compactSingleDayWeather, setCompactSingleDayWeather] =
+    useLocalStoragePreference('waypoint:compactSingleDayWeather', false);
   const now = useNow(60_000);
   const weather = useTripWeather(trip, events, now);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
-  const canPencilIn = isEasierPlanning && canAddOwnEvents && isRelativeTrip(trip);
+  const canPencilIn =
+    isEasierPlanning && canAddOwnEvents && isRelativeTrip(trip);
   const selection = useSelection();
   const shiftWithUndo = useShiftWithUndo();
   const [isReplanOpen, setIsReplanOpen] = useState(false);
   const isSelectable = (event: TimelineEvent) =>
-    isEasierPlanning && event.isPlaceholder !== true && !event.isArchived && canChangeEvent(trip, currentUserId, event);
+    isEasierPlanning &&
+    event.isPlaceholder !== true &&
+    !event.isArchived &&
+    canChangeEvent(trip, currentUserId, event);
   const canSelect = events.some(isSelectable);
   const isSelecting = selection.isActive && canSelect;
-  const selectedEvents = events.filter((event) => selection.ids.has(event.id) && isSelectable(event));
-  const hasTimedSelection = selectedEvents.some((event) => getStartMinutes(event) !== null);
+  const selectedEvents = events.filter(
+    (event) => selection.ids.has(event.id) && isSelectable(event),
+  );
+  const hasTimedSelection = selectedEvents.some(
+    (event) => getStartMinutes(event) !== null,
+  );
   const todayDayIndex = getLocalDayIndex(trip.startDate, now);
   const canReplan =
     isEasierPlanning &&
@@ -236,13 +362,26 @@ export function TimelineSection({
     const start = getStartMinutes(event);
     if (start === null) return;
     if (!canShiftWithinDay(event, minutes)) {
-      addToast({ title: 'Can’t move past midnight', description: 'Use Move to day to put it on another day.', type: 'error' });
+      addToast({
+        title: 'Can’t move past midnight',
+        description: 'Use Move to day to put it on another day.',
+        type: 'error',
+      });
       return;
     }
     const clock = formatClockTime(toClock(start + minutes));
-    shiftWithUndo({ trip, uid: currentUserId, events: [event], minutes, getTitle: () => `Moved ${event.title} to ${clock}` }).catch(
-      (error: unknown) =>
-        addToast({ title: 'Unable to move that', description: getErrorMessage(error, 'Please try again.'), type: 'error' }),
+    shiftWithUndo({
+      trip,
+      uid: currentUserId,
+      events: [event],
+      minutes,
+      getTitle: () => `Moved ${event.title} to ${clock}`,
+    }).catch((error: unknown) =>
+      addToast({
+        title: 'Unable to move that',
+        description: getErrorMessage(error, 'Please try again.'),
+        type: 'error',
+      }),
     );
   };
   const finishSelection = (run: () => void | Promise<void>) => {
@@ -252,38 +391,64 @@ export function TimelineSection({
   const [isPencilOpen, setIsPencilOpen] = useState(false);
   const [pencilDay, setPencilDay] = useState<number | null>(null);
   const [fillDay, setFillDay] = useState<number | null>(null);
-  const [addingIdea, setAddingIdea] = useState<{ idea: TripIdea; dayIndex: number } | null>(null);
+  const [addingIdea, setAddingIdea] = useState<{
+    idea: TripIdea;
+    dayIndex: number;
+  } | null>(null);
   const [findingId, setFindingId] = useState<string | null>(null);
-  const findingEvent = findingId === null ? null : (events.find((event) => event.id === findingId) ?? null);
+  const findingEvent =
+    findingId === null
+      ? null
+      : (events.find((event) => event.id === findingId) ?? null);
 
   const attendanceFilteredEvents = events
     .filter((event) => showArchived || !event.isArchived)
-    .filter((event) => !attendingOnly || getEventAttendeeIds(event, memberIds).includes(currentUserId))
+    .filter(
+      (event) =>
+        !attendingOnly ||
+        getEventAttendeeIds(event, memberIds).includes(currentUserId),
+    )
     .filter((event) => !hideCompact || event.eventType !== 'TRAVEL')
     .filter(
       (event) =>
         needle === '' ||
-        [event.title, event.locationName, event.address, event.notes].some((text) => text?.toLowerCase().includes(needle)),
+        [event.title, event.locationName, event.address, event.notes].some(
+          (text) => text?.toLowerCase().includes(needle),
+        ),
     )
     .filter(
       (event) =>
         !noExpenseOnly ||
         (EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) &&
-          !expenseLinkKeys.has(getExpenseLinkKey({ kind: 'EVENT', id: event.id })) &&
-          !noExpenseKeys.has(getExpenseLinkKey({ kind: 'EVENT', id: event.id }))),
+          !expenseLinkKeys.has(
+            getExpenseLinkKey({ kind: 'EVENT', id: event.id }),
+          ) &&
+          !noExpenseKeys.has(
+            getExpenseLinkKey({ kind: 'EVENT', id: event.id }),
+          )),
     );
 
-  const [stackingEvent, setStackingEvent] = useState<TimelineEvent | undefined>();
+  const [stackingEvent, setStackingEvent] = useState<
+    TimelineEvent | undefined
+  >();
   const [isStackHeaderOrigin, setIsStackHeaderOrigin] = useState(false);
   const stackSuccessRef = useRef<(() => void) | undefined>(undefined);
   const pencillingRef = useRef(new Set<string>());
   const [isStackSubmitting, setIsStackSubmitting] = useState(false);
 
-  const saveStack = async (targets: TimelineEvent[], stackName: string | null) => {
+  const saveStack = async (
+    targets: TimelineEvent[],
+    stackName: string | null,
+  ) => {
     setIsStackSubmitting(true);
     try {
       await dispatch(
-        setEventsStack({ uid: currentUserId, trip, events: targets, stackName }),
+        setEventsStack({
+          uid: currentUserId,
+          trip,
+          events: targets,
+          stackName,
+        }),
       ).unwrap();
       setStackingEvent(undefined);
       stackSuccessRef.current?.();
@@ -302,13 +467,25 @@ export function TimelineSection({
   // Stacking moves a whole trip: the event's group of legs travels together.
   const getItinerary = (event: TimelineEvent) => getGroupMembers(events, event);
 
-  const [groupingEvent, setGroupingEvent] = useState<TimelineEvent | undefined>();
+  const [groupingEvent, setGroupingEvent] = useState<
+    TimelineEvent | undefined
+  >();
   const [isGroupSubmitting, setIsGroupSubmitting] = useState(false);
 
-  const saveGroup = async (targets: TimelineEvent[], groupName: string | null) => {
+  const saveGroup = async (
+    targets: TimelineEvent[],
+    groupName: string | null,
+  ) => {
     setIsGroupSubmitting(true);
     try {
-      await dispatch(setEventsGroup({ uid: currentUserId, trip, events: targets, groupName })).unwrap();
+      await dispatch(
+        setEventsGroup({
+          uid: currentUserId,
+          trip,
+          events: targets,
+          groupName,
+        }),
+      ).unwrap();
       setGroupingEvent(undefined);
     } catch (groupError) {
       addToast({
@@ -332,11 +509,15 @@ export function TimelineSection({
     }
   };
 
-  const handleToggleArchived = async (event: TimelineEvent, onSuccess?: () => void) => {
+  const handleToggleArchived = async (
+    event: TimelineEvent,
+    onSuccess?: () => void,
+  ) => {
     if (!event.isArchived) {
       const confirmed = await confirm({
         title: 'Archive event',
-        message: 'Archive this event? It will stay available under Show archived and can be restored later.',
+        message:
+          'Archive this event? It will stay available under Show archived and can be restored later.',
       });
       if (!confirmed) {
         return;
@@ -362,7 +543,12 @@ export function TimelineSection({
     }
   };
   const renderStayBanners = (dayIndex: number) => {
-    if (dayIndex !== activeDayIndex || selectedTab === 'all' || selectedTab === OUTSIDE_TAB || activeStays.length === 0) {
+    if (
+      dayIndex !== activeDayIndex ||
+      selectedTab === 'all' ||
+      selectedTab === OUTSIDE_TAB ||
+      activeStays.length === 0
+    ) {
       return null;
     }
 
@@ -371,11 +557,7 @@ export function TimelineSection({
         {renderDivider('Stays')}
         <div className='space-y-2'>
           {activeStays.map((stay) => (
-            <StayBanner
-              key={stay.id}
-              stay={stay}
-              showCover={showCovers}
-            />
+            <StayBanner key={stay.id} stay={stay} showCover={showCovers} />
           ))}
         </div>
         {renderDivider('Activities')}
@@ -388,81 +570,105 @@ export function TimelineSection({
       value: String(index),
       label: getDayLabel(trip.startDate, index, dayCount),
     })),
-    ...(hasOutsideEvents ? [{ value: OUTSIDE_TAB, label: 'Outside trip dates' }] : []),
+    ...(hasOutsideEvents
+      ? [{ value: OUTSIDE_TAB, label: 'Outside trip dates' }]
+      : []),
   ];
 
   const renderEventCard = (event: TimelineEvent) =>
     isEasierPlanning && event.isPlaceholder === true && !event.isArchived ? (
-      <PencilledStop key={event.id} event={event} onOpen={(stop) => setFindingId(stop.id)} />
+      <PencilledStop
+        key={event.id}
+        event={event}
+        onOpen={(stop) => setFindingId(stop.id)}
+      />
     ) : (
-    <div key={event.id} className='space-y-2'>
-      <EventCard
-        trip={trip}
-        event={event}
-        currentUserId={currentUserId}
-        canEdit={canEdit}
-        canChange={canChangeEvent(trip, currentUserId, event)}
-        canArchive={canArchiveEvent(trip, currentUserId)}
-        showCover={showCovers}
-        showAttendees={showAttendees}
-        weather={weather.getEvent(event.id)}
-        weatherPlace={weather.getEventPlace(event.id)}
-        onSuggest={
-          isTripMember(trip, currentUserId) && !event.isArchived && (canEdit || !canChangeEvent(trip, currentUserId, event))
-            ? (selectedEvent) => suggestionRef.current?.open(selectedEvent)
-            : undefined
-        }
-        selection={
-          isSelectable(event)
-            ? {
-                isActive: isSelecting,
-                isSelected: selection.ids.has(event.id),
-                onToggle: () => selection.toggle([event.id]),
-                onHold: () => {
-                  if (selection.isActive) return;
-                  selection.start();
-                  selection.toggle([event.id]);
-                },
-              }
-            : undefined
-        }
-        onShift={isSelectable(event) && getStartMinutes(event) !== null ? shiftEvent : undefined}
-        onChangeTime={
-          isEasierPlanning && !event.isArchived && getStartMinutes(event) !== null && canChangeEvent(trip, currentUserId, event)
-            ? openChangeTime
-            : undefined
-        }
-        onMoveToDay={
-          isEasierPlanning && !event.isArchived && canChangeEvent(trip, currentUserId, event)
-            ? (selectedEvent) => openMoveToDay([selectedEvent])
-            : undefined
-        }
-        isStacked={Boolean(event.stackLabel)}
-        isGrouped={Boolean(event.groupLabel)}
-        onStack={(selectedEvent, onSuccess) => {
-          setIsStackHeaderOrigin(false);
-          setStackingEvent(selectedEvent);
-          stackSuccessRef.current = onSuccess;
-        }}
-        showArchiveToggle={hasTripStarted(trip)}
-        onEdit={openEditor}
-        onSaveNotes={async (selectedEvent, notes) => {
-          await dispatch(
-            updateEventNotes({ uid: currentUserId, trip, event: selectedEvent, notes }),
-          ).unwrap();
-        }}
-        onToggleArchived={(selectedEvent, onSuccess) =>
-          void handleToggleArchived(selectedEvent, onSuccess)
-        }
-      />
-      <EventSuggestionsList
-        trip={trip}
-        event={event}
-        currentUserId={currentUserId}
-        showSuggestAction={!isPhone && event.eventType !== 'TRAVEL'}
-        onSuggest={(selectedEvent, suggestion) => suggestionRef.current?.open(selectedEvent, suggestion)}
-      />
-    </div>
+      <div key={event.id} className='space-y-2'>
+        <EventCard
+          trip={trip}
+          event={event}
+          currentUserId={currentUserId}
+          canEdit={canEdit}
+          canChange={canChangeEvent(trip, currentUserId, event)}
+          canArchive={canArchiveEvent(trip, currentUserId)}
+          showCover={showCovers}
+          showAttendees={showAttendees}
+          weather={weather.getEvent(event.id)}
+          weatherPlace={weather.getEventPlace(event.id)}
+          onSuggest={
+            isTripMember(trip, currentUserId) &&
+            !event.isArchived &&
+            (canEdit || !canChangeEvent(trip, currentUserId, event))
+              ? (selectedEvent) => suggestionRef.current?.open(selectedEvent)
+              : undefined
+          }
+          selection={
+            isSelectable(event)
+              ? {
+                  isActive: isSelecting,
+                  isSelected: selection.ids.has(event.id),
+                  onToggle: () => selection.toggle([event.id]),
+                  onHold: () => {
+                    if (selection.isActive) return;
+                    selection.start();
+                    selection.toggle([event.id]);
+                  },
+                }
+              : undefined
+          }
+          onShift={
+            isSelectable(event) && getStartMinutes(event) !== null
+              ? shiftEvent
+              : undefined
+          }
+          onChangeTime={
+            isEasierPlanning &&
+            !event.isArchived &&
+            getStartMinutes(event) !== null &&
+            canChangeEvent(trip, currentUserId, event)
+              ? openChangeTime
+              : undefined
+          }
+          onMoveToDay={
+            isEasierPlanning &&
+            !event.isArchived &&
+            canChangeEvent(trip, currentUserId, event)
+              ? (selectedEvent) => openMoveToDay([selectedEvent])
+              : undefined
+          }
+          isStacked={Boolean(event.stackLabel)}
+          isGrouped={Boolean(event.groupLabel)}
+          onStack={(selectedEvent, onSuccess) => {
+            setIsStackHeaderOrigin(false);
+            setStackingEvent(selectedEvent);
+            stackSuccessRef.current = onSuccess;
+          }}
+          showArchiveToggle={hasTripStarted(trip)}
+          onEdit={openEditor}
+          onSaveNotes={async (selectedEvent, notes) => {
+            await dispatch(
+              updateEventNotes({
+                uid: currentUserId,
+                trip,
+                event: selectedEvent,
+                notes,
+              }),
+            ).unwrap();
+          }}
+          onToggleArchived={(selectedEvent, onSuccess) =>
+            void handleToggleArchived(selectedEvent, onSuccess)
+          }
+        />
+        <EventSuggestionsList
+          trip={trip}
+          event={event}
+          currentUserId={currentUserId}
+          showSuggestAction={!isPhone && event.eventType !== 'TRAVEL'}
+          onSuggest={(selectedEvent, suggestion) =>
+            suggestionRef.current?.open(selectedEvent, suggestion)
+          }
+        />
+      </div>
     );
 
   const pencilInMeal = async (day: number, meal: MealType) => {
@@ -497,19 +703,35 @@ export function TimelineSection({
           label: 'Undo',
           onClick: () => {
             if (!isStillPencilledIn(store.getState(), trip.id, event.id)) {
-              addToast({ title: 'Already decided, so it stays', description: 'Someone picked the place in the meantime.' });
+              addToast({
+                title: 'Already decided, so it stays',
+                description: 'Someone picked the place in the meantime.',
+              });
               return;
             }
-            void dispatch(deleteEvent({ uid: currentUserId, trip, eventId: event.id }))
+            void dispatch(
+              deleteEvent({ uid: currentUserId, trip, eventId: event.id }),
+            )
               .unwrap()
               .catch((error: unknown) =>
-                addToast({ title: 'Unable to undo that', description: getErrorMessage(error, 'Someone may have changed it already.'), type: 'error' }),
+                addToast({
+                  title: 'Unable to undo that',
+                  description: getErrorMessage(
+                    error,
+                    'Someone may have changed it already.',
+                  ),
+                  type: 'error',
+                }),
               );
           },
         },
       });
     } catch (error) {
-      addToast({ title: 'Unable to pencil that in', description: getErrorMessage(error, 'Please try again.'), type: 'error' });
+      addToast({
+        title: 'Unable to pencil that in',
+        description: getErrorMessage(error, 'Please try again.'),
+        type: 'error',
+      });
     } finally {
       pencillingRef.current.delete(key);
     }
@@ -555,37 +777,79 @@ export function TimelineSection({
   };
 
   const getLogisticsHeight = (bucket: IndexBucket) =>
-    typeof bucket === 'number' ? (logisticsByDay.get(bucket)?.length ?? 0) * ESTIMATED_LOGISTICS_HEIGHT : 0;
+    typeof bucket === 'number'
+      ? (logisticsByDay.get(bucket)?.length ?? 0) * ESTIMATED_LOGISTICS_HEIGHT
+      : 0;
 
   const renderEventItems = (items: TimelineEvent[], dayIndex?: number) => {
-    const untimedItems = dayIndex === undefined ? [] : items.filter((event) => isEventUntimed(trip, event));
-    const untimedNodes = untimedItems.length === 0
-      ? []
-      : [
-          <SectionDivider key='not-timed-yet' label='Not timed yet' className='pt-1' />,
-          ...buildTimelineItems(untimedItems).map(renderTimelineItem),
-        ];
-    const timelineNodes = buildTimelineItems(items.filter((event) => !untimedItems.includes(event))).map((item) => {
+    const untimedItems =
+      dayIndex === undefined
+        ? []
+        : items.filter((event) => isEventUntimed(trip, event));
+    const untimedNodes =
+      untimedItems.length === 0
+        ? []
+        : [
+            <SectionDivider
+              key='not-timed-yet'
+              label='Not timed yet'
+              className='pt-1'
+            />,
+            ...buildTimelineItems(untimedItems).map(renderTimelineItem),
+          ];
+    const timelineNodes = buildTimelineItems(
+      items.filter((event) => !untimedItems.includes(event)),
+    ).map((item) => {
       const first = item.kind === 'event' ? item.event : item.events[0];
-      return { minutes: toMinutes(getEventSortTime(trip, first)) ?? 0, node: renderTimelineItem(item) };
+      return {
+        minutes: toMinutes(getEventSortTime(trip, first)) ?? 0,
+        node: renderTimelineItem(item),
+      };
     });
-    const logisticsRows = (dayIndex === undefined ? [] : (logisticsByDay.get(dayIndex) ?? []))
-      .map((entry) => ({ minutes: toMinutes(entry.time) ?? -1, node: <LogisticsRow key={entry.key} entry={entry} onOpen={(opened) => logisticsDetailRef.current?.open(opened)} /> }))
+    const logisticsRows = (
+      dayIndex === undefined ? [] : (logisticsByDay.get(dayIndex) ?? [])
+    )
+      .map((entry) => ({
+        minutes: toMinutes(entry.time) ?? -1,
+        node: (
+          <LogisticsRow
+            key={entry.key}
+            entry={entry}
+            onOpen={(opened) => logisticsDetailRef.current?.open(opened)}
+          />
+        ),
+      }))
       .sort((first, second) => first.minutes - second.minutes);
-    const merged = timelineNodes.reduce<{ nodes: ReactNode[]; rest: typeof logisticsRows }>(
+    const merged = timelineNodes.reduce<{
+      nodes: ReactNode[];
+      rest: typeof logisticsRows;
+    }>(
       (acc, timelineNode) => {
-        const before = acc.rest.filter((row) => row.minutes <= timelineNode.minutes);
+        const before = acc.rest.filter(
+          (row) => row.minutes <= timelineNode.minutes,
+        );
         return {
-          nodes: [...acc.nodes, ...before.map((row) => row.node), timelineNode.node],
+          nodes: [
+            ...acc.nodes,
+            ...before.map((row) => row.node),
+            timelineNode.node,
+          ],
           rest: acc.rest.slice(before.length),
         };
       },
       { nodes: [], rest: logisticsRows },
     );
     const timedNodes = [...merged.nodes, ...merged.rest.map((row) => row.node)];
-    const timedDivider = untimedNodes.length > 0 && timedNodes.length > 0
-      ? [<SectionDivider key='through-the-day' label='By time of day' className='pt-1' />]
-      : [];
+    const timedDivider =
+      untimedNodes.length > 0 && timedNodes.length > 0
+        ? [
+            <SectionDivider
+              key='through-the-day'
+              label='By time of day'
+              className='pt-1'
+            />,
+          ]
+        : [];
     return [...untimedNodes, ...timedDivider, ...timedNodes];
   };
 
@@ -600,7 +864,9 @@ export function TimelineSection({
   );
 
   const isOnDay = (event: TimelineEvent, day: number) =>
-    event.dayIndex !== null && event.dayIndex <= day && day <= (event.endDayIndex ?? event.dayIndex);
+    event.dayIndex !== null &&
+    event.dayIndex <= day &&
+    day <= (event.endDayIndex ?? event.dayIndex);
 
   const isKeptFree = (day: number) =>
     isEasierPlanning &&
@@ -612,11 +878,16 @@ export function TimelineSection({
         (event.endDayIndex !== event.dayIndex ||
           (event.startTime !== null && event.endTime !== null
             ? event.startTime <= '12:00' && event.endTime >= '18:00'
-            : event.startAt !== null && event.endAt !== null && event.endAt - event.startAt >= 6 * 3_600_000)),
+            : event.startAt !== null &&
+              event.endAt !== null &&
+              event.endAt - event.startAt >= 6 * 3_600_000)),
     );
 
   const getDayMissingMeals = (day: number) =>
-    !canAddEvents || day < weather.todayIndex || day >= dayCount || isKeptFree(day)
+    !canAddEvents ||
+    day < weather.todayIndex ||
+    day >= dayCount ||
+    isKeptFree(day)
       ? []
       : getMissingMeals(events, day, getWatchedMeals(trip));
 
@@ -628,11 +899,15 @@ export function TimelineSection({
     day >= Math.max(0, weather.todayIndex) &&
     day < dayCount &&
     !events.some(
-      (event) => isOnDay(event, day) && (showArchived || !event.isArchived) && !NOT_PLANNING_TYPES.includes(event.eventType),
+      (event) =>
+        isOnDay(event, day) &&
+        (showArchived || !event.isArchived) &&
+        !NOT_PLANNING_TYPES.includes(event.eventType),
     );
 
   const renderEmptyDay = (day: number, lastDay = day) => {
-    const weekday = (index: number) => EMPTY_DAY_WEEKDAY.format(new Date(trip.startDate + index * 86_400_000));
+    const weekday = (index: number) =>
+      EMPTY_DAY_WEEKDAY.format(new Date(trip.startDate + index * 86_400_000));
     const title =
       lastDay === day
         ? `Nothing on ${weekday(day)} yet`
@@ -652,13 +927,17 @@ export function TimelineSection({
     if (missing.length === 0) return null;
     return (
       <div className='bg-muted/50 flex flex-col items-start gap-2 rounded-lg px-3 py-2'>
-        <p className='text-muted-foreground text-sm'>{formatMissingMealsNote(missing, trip.startDate, day)}</p>
+        <p className='text-muted-foreground text-sm'>
+          {formatMissingMealsNote(missing, trip.startDate, day)}
+        </p>
         <ActionChips
           label='Meals to add'
           actions={missing.flatMap((meal) => [
             {
               key: meal,
-              icon: <UtensilsCrossed className='h-3.5 w-3.5' aria-hidden='true' />,
+              icon: (
+                <UtensilsCrossed className='h-3.5 w-3.5' aria-hidden='true' />
+              ),
               label: `Add ${MEAL_TYPE_LABELS[meal].toLowerCase()}`,
               onClick: () => openNew(day, getMealPrefill(day, meal)),
             },
@@ -666,7 +945,12 @@ export function TimelineSection({
               ? [
                   {
                     key: `${meal}-pencil`,
-                    icon: <CircleDashed className='h-3.5 w-3.5' aria-hidden='true' />,
+                    icon: (
+                      <CircleDashed
+                        className='h-3.5 w-3.5'
+                        aria-hidden='true'
+                      />
+                    ),
                     label: `Pencil in ${MEAL_TYPE_LABELS[meal].toLowerCase()}`,
                     onClick: () => void pencilInMeal(day, meal),
                   },
@@ -700,7 +984,11 @@ export function TimelineSection({
       <DayWeather
         forecast={forecast}
         also={also}
-        placeName={also.length > 0 || placeName !== (trip.city?.name ?? null) ? placeName : null}
+        placeName={
+          also.length > 0 || placeName !== (trip.city?.name ?? null)
+            ? placeName
+            : null
+        }
         isMinimized={isMinimized}
         onOpen={() => {
           setWeatherDay(dayIndex);
@@ -714,22 +1002,45 @@ export function TimelineSection({
     const visibleEvents = attendanceFilteredEvents.filter((event) => {
       if (scope === 'all') return true;
       if (scope === 'outside') {
-        return getIndexBucket(event.dayIndex ?? null, dayCount, MAX_DAYS_OUTSIDE_TRIP) === 'outside';
+        return (
+          getIndexBucket(
+            event.dayIndex ?? null,
+            dayCount,
+            MAX_DAYS_OUTSIDE_TRIP,
+          ) === 'outside'
+        );
       }
       return event.dayIndex === scope;
     });
 
-    const hasLogistics = scope === 'all' ? logisticsByDay.size > 0 : typeof scope === 'number' && logisticsByDay.has(scope);
-    if (typeof scope === 'number' && visibleEvents.length === 0 && !hasLogistics && isEmptyDay(scope)) {
+    const hasLogistics =
+      scope === 'all'
+        ? logisticsByDay.size > 0
+        : typeof scope === 'number' && logisticsByDay.has(scope);
+    if (
+      typeof scope === 'number' &&
+      visibleEvents.length === 0 &&
+      !hasLogistics &&
+      isEmptyDay(scope)
+    ) {
       return <div className='py-2'>{renderEmptyDay(scope)}</div>;
     }
-    if (visibleEvents.length === 0 && !hasLogistics && (scope !== 'all' || !weather.hasWeather || needle !== '') && !(scope === 'all' && dayIndexes.some(isEmptyDay))) {
+    if (
+      visibleEvents.length === 0 &&
+      !hasLogistics &&
+      (scope !== 'all' || !weather.hasWeather || needle !== '') &&
+      !(scope === 'all' && dayIndexes.some(isEmptyDay))
+    ) {
       return (
         <div className='space-y-2 py-6'>
           <p className='text-muted-foreground text-sm'>
-            {needle !== '' ? 'Nothing in the itinerary matches that.' : 'No events planned yet.'}
+            {needle !== ''
+              ? 'Nothing in the itinerary matches that.'
+              : 'No events planned yet.'}
           </p>
-          {typeof scope === 'number' && needle === '' && renderMissingMeals(scope)}
+          {typeof scope === 'number' &&
+            needle === '' &&
+            renderMissingMeals(scope)}
         </div>
       );
     }
@@ -737,13 +1048,17 @@ export function TimelineSection({
     if (scope === 'outside') {
       return (
         <div className='space-y-3'>
-          {Array.from(new Set(visibleEvents.map((event) => event.dayIndex as number)))
+          {Array.from(
+            new Set(visibleEvents.map((event) => event.dayIndex as number)),
+          )
             .sort((first, second) => first - second)
             .map((day) => (
               <div key={day} className='space-y-3'>
                 {renderDivider(
                   getDayDateLabel(trip.startDate, day),
-                  compactAllDaysWeather ? renderDayWeather(day, true) : undefined,
+                  compactAllDaysWeather
+                    ? renderDayWeather(day, true)
+                    : undefined,
                   day,
                 )}
                 {!compactAllDaysWeather && renderDayWeather(day, false)}
@@ -774,15 +1089,43 @@ export function TimelineSection({
       MAX_DAYS_OUTSIDE_TRIP,
     );
     const weatherOnlyDays = dayIndexes
-      .filter((day) => ((needle === '' && (weather.getDay(day) || getDayMissingMeals(day).length > 0 || isEmptyDay(day))) || logisticsByDay.has(day)) && !eventDays.some(({ bucket }) => bucket === day))
-      .map((day) => ({ bucket: day as IndexBucket, items: [] as TimelineEvent[] }));
+      .filter(
+        (day) =>
+          ((needle === '' &&
+            (weather.getDay(day) ||
+              getDayMissingMeals(day).length > 0 ||
+              isEmptyDay(day))) ||
+            logisticsByDay.has(day)) &&
+          !eventDays.some(({ bucket }) => bucket === day),
+      )
+      .map((day) => ({
+        bucket: day as IndexBucket,
+        items: [] as TimelineEvent[],
+      }));
     const getBucketOrder = (bucket: IndexBucket) =>
-      typeof bucket === 'number' ? bucket : bucket === 'outside' ? dayCount + MAX_DAYS_OUTSIDE_TRIP : dayCount + MAX_DAYS_OUTSIDE_TRIP + 1;
+      typeof bucket === 'number'
+        ? bucket
+        : bucket === 'outside'
+          ? dayCount + MAX_DAYS_OUTSIDE_TRIP
+          : dayCount + MAX_DAYS_OUTSIDE_TRIP + 1;
     const isFoldable = (bucket: IndexBucket, items: TimelineEvent[]) =>
-      typeof bucket === 'number' && items.length === 0 && isEmptyDay(bucket) && !logisticsByDay.has(bucket) && !weather.getDay(bucket);
+      typeof bucket === 'number' &&
+      items.length === 0 &&
+      isEmptyDay(bucket) &&
+      !logisticsByDay.has(bucket) &&
+      !weather.getDay(bucket);
     const days = [...eventDays, ...weatherOnlyDays]
-      .sort((first, second) => getBucketOrder(first.bucket) - getBucketOrder(second.bucket))
-      .reduce<{ bucket: IndexBucket; items: TimelineEvent[]; lastDay: number | null }[]>((runs, day) => {
+      .sort(
+        (first, second) =>
+          getBucketOrder(first.bucket) - getBucketOrder(second.bucket),
+      )
+      .reduce<
+        {
+          bucket: IndexBucket;
+          items: TimelineEvent[];
+          lastDay: number | null;
+        }[]
+      >((runs, day) => {
         const previous = runs[runs.length - 1];
         const canJoin =
           previous !== undefined &&
@@ -791,52 +1134,83 @@ export function TimelineSection({
           day.bucket === previous.lastDay + 1 &&
           isFoldable(day.bucket, day.items);
         if (canJoin) {
-          return [...runs.slice(0, -1), { ...previous, lastDay: day.bucket as number }];
+          return [
+            ...runs.slice(0, -1),
+            { ...previous, lastDay: day.bucket as number },
+          ];
         }
-        return [...runs, { ...day, lastDay: isFoldable(day.bucket, day.items) ? (day.bucket as number) : null }];
+        return [
+          ...runs,
+          {
+            ...day,
+            lastDay: isFoldable(day.bucket, day.items)
+              ? (day.bucket as number)
+              : null,
+          },
+        ];
       }, []);
 
     return (
       <div>
-        {days.map(
-          ({ bucket, items, lastDay }, dayPosition) => (
-            <div
-              key={bucket}
-              data-day-section=''
-              className='defer-offscreen space-y-3'
-              style={{ '--defer-size': `${getItemHeight(items) + getLogisticsHeight(bucket)}px` } as CSSProperties}
-            >
-              <DayHeader
-                isSticky={isPhone}
-                label={
-                  lastDay !== null && lastDay !== bucket
-                    ? `${getDayDateLabel(trip.startDate, bucket as number)} to ${getDayDateLabel(trip.startDate, lastDay)}`
-                    : getBucketLabel(bucket, trip.startDate, dayCount)
+        {days.map(({ bucket, items, lastDay }, dayPosition) => (
+          <div
+            key={bucket}
+            data-day-section=''
+            className='defer-offscreen space-y-3'
+            style={
+              {
+                '--defer-size': `${getItemHeight(items) + getLogisticsHeight(bucket)}px`,
+              } as CSSProperties
+            }
+          >
+            <DayHeader
+              isSticky={isPhone}
+              label={
+                lastDay !== null && lastDay !== bucket
+                  ? `${getDayDateLabel(trip.startDate, bucket as number)} to ${getDayDateLabel(trip.startDate, lastDay)}`
+                  : getBucketLabel(bucket, trip.startDate, dayCount)
+              }
+              trailing={
+                bucket === todayDayIndex && canReplan ? (
+                  <div className='flex min-w-0 items-center gap-2'>
+                    {replanDoor}
+                    {compactAllDaysWeather && (
+                      <span className='max-sm:hidden'>
+                        {renderDayWeather(bucket, true)}
+                      </span>
+                    )}
+                  </div>
+                ) : typeof bucket === 'number' && compactAllDaysWeather ? (
+                  renderDayWeather(bucket, true)
+                ) : undefined
+              }
+              canOpen={typeof bucket === 'number' && canAddEvents}
+              onOpen={() =>
+                typeof bucket === 'number' && dayDetailRef.current?.open(bucket)
+              }
+            />
+            {typeof bucket === 'number' && renderMissingMeals(bucket)}
+            {typeof bucket === 'number' &&
+              !compactAllDaysWeather &&
+              renderDayWeather(bucket, false)}
+            <div className='space-y-3 pb-3'>
+              <LazyMount
+                eager={dayPosition < EAGER_DAYS}
+                estimatedHeight={
+                  getItemHeight(items) + getLogisticsHeight(bucket)
                 }
-                trailing={
-                  bucket === todayDayIndex && canReplan ? (
-                    <div className='flex min-w-0 items-center gap-2'>
-                      {replanDoor}
-                      {compactAllDaysWeather && <span className='max-sm:hidden'>{renderDayWeather(bucket, true)}</span>}
-                    </div>
-                  ) : typeof bucket === 'number' && compactAllDaysWeather ? (
-                    renderDayWeather(bucket, true)
-                  ) : undefined
-                }
-                canOpen={typeof bucket === 'number' && canAddEvents}
-                onOpen={() => typeof bucket === 'number' && dayDetailRef.current?.open(bucket)}
-              />
-              {typeof bucket === 'number' && renderMissingMeals(bucket)}
-              {typeof bucket === 'number' && !compactAllDaysWeather && renderDayWeather(bucket, false)}
-              <div className='space-y-3 pb-3'>
-                <LazyMount eager={dayPosition < EAGER_DAYS} estimatedHeight={getItemHeight(items) + getLogisticsHeight(bucket)}>
-                  {renderEventItems(items, typeof bucket === 'number' ? bucket : undefined)}
-                </LazyMount>
-                {typeof bucket === 'number' && isEmptyDay(bucket) && renderEmptyDay(bucket, lastDay ?? bucket)}
-              </div>
+              >
+                {renderEventItems(
+                  items,
+                  typeof bucket === 'number' ? bucket : undefined,
+                )}
+              </LazyMount>
+              {typeof bucket === 'number' &&
+                isEmptyDay(bucket) &&
+                renderEmptyDay(bucket, lastDay ?? bucket)}
             </div>
-          ),
-        )}
+          </div>
+        ))}
       </div>
     );
   };
@@ -848,14 +1222,25 @@ export function TimelineSection({
       extra: weather.getAlso(dayIndex).length,
       placeName: weather.getPlaceName(dayIndex),
     }))
-    .flatMap(({ dayIndex, forecast, extra, placeName }) => (forecast ? [{ dayIndex, forecast, extra, placeName }] : []));
-  const selectedDayIndex = selectedTab === 'all' || selectedTab === OUTSIDE_TAB ? null : Number(selectedTab);
+    .flatMap(({ dayIndex, forecast, extra, placeName }) =>
+      forecast ? [{ dayIndex, forecast, extra, placeName }] : [],
+    );
+  const selectedDayIndex =
+    selectedTab === 'all' || selectedTab === OUTSIDE_TAB
+      ? null
+      : Number(selectedTab);
 
   const viewOptionGroups = [
     {
       heading: 'On each card',
       options: [
-        { label: 'Show covers', checked: showCovers, onChange: setShowCovers, defaultChecked: true, isCustomized: !showCovers },
+        {
+          label: 'Show covers',
+          checked: showCovers,
+          onChange: setShowCovers,
+          defaultChecked: true,
+          isCustomized: !showCovers,
+        },
         {
           label: "Show who's attending",
           checked: showAttendees,
@@ -939,12 +1324,17 @@ export function TimelineSection({
                     className="relative whitespace-nowrap before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
                     onClick={isSelecting ? selection.exit : selection.start}
                   >
-                    {!isSelecting && <ListChecks className='h-3.5 w-3.5' aria-hidden='true' />}
+                    {!isSelecting && (
+                      <ListChecks className='h-3.5 w-3.5' aria-hidden='true' />
+                    )}
                     {isSelecting ? 'Done' : 'Select'}
                   </Button>
                 )}
                 {canAddOwnEvents && (
-                  <Button type='button' onClick={() => openNew(selectedDayIndex ?? undefined)}>
+                  <Button
+                    type='button'
+                    onClick={() => openNew(selectedDayIndex ?? undefined)}
+                  >
                     Add
                   </Button>
                 )}
@@ -957,7 +1347,11 @@ export function TimelineSection({
             trip={trip}
             events={events}
             currentUserId={currentUserId}
-            defaultDayIndex={selectedDayIndex ?? getLiveDayIndex(weather.todayIndex, dayCount) ?? 0}
+            defaultDayIndex={
+              selectedDayIndex ??
+              getLiveDayIndex(weather.todayIndex, dayCount) ??
+              0
+            }
             todayIndex={getLiveDayIndex(weather.todayIndex, dayCount)}
             canAddForEveryone={canAddEvents}
           />
@@ -973,11 +1367,16 @@ export function TimelineSection({
             }}
           />
         )}
-        {canEdit && !trip.city && getWeatherDayIndexes(trip, weather.todayIndex, events).some((day) => day >= 0 && day < dayCount && !weather.getDay(day)) && (
-          <p className='text-muted-foreground text-sm'>
-            Some days have no weather. Set a city from the trip menu (⋯, then Set city) to see it every day.
-          </p>
-        )}
+        {canEdit &&
+          !trip.city &&
+          getWeatherDayIndexes(trip, weather.todayIndex, events).some(
+            (day) => day >= 0 && day < dayCount && !weather.getDay(day),
+          ) && (
+            <p className='text-muted-foreground text-sm'>
+              Some days have no weather. Set a city from the trip menu (⋯, then
+              Set city) to see it every day.
+            </p>
+          )}
         {weatherDays.length > 0 && (
           <WeatherDayStrip
             days={weatherDays}
@@ -996,23 +1395,27 @@ export function TimelineSection({
           </p>
           <div className='flex items-center gap-1'>
             {!isPhone && (
-            <Button
-              type='button'
-              variant='tertiary'
-              size='sm'
-              className="relative gap-2 whitespace-nowrap before:absolute before:-inset-y-1.5 before:-inset-x-1 before:content-['']"
-              aria-label='Copy timeline as Markdown'
-              title='Copy as Markdown'
-              onClick={onCopyTimeline}
-            >
-              <ClipboardCopy className='h-4 w-4' />
-              Copy as Markdown
-            </Button>
+              <Button
+                type='button'
+                variant='tertiary'
+                size='sm'
+                className="relative gap-2 whitespace-nowrap before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
+                aria-label='Copy timeline as Markdown'
+                title='Copy as Markdown'
+                onClick={onCopyTimeline}
+              >
+                <ClipboardCopy className='h-4 w-4' />
+                Copy as Markdown
+              </Button>
             )}
             <TimelineViewOptions groups={viewOptionGroups} />
           </div>
         </div>
-        <SearchInput value={query} onChange={setQuery} placeholder='Search the itinerary' />
+        <SearchInput
+          value={query}
+          onChange={setQuery}
+          placeholder='Search the itinerary'
+        />
         <AppSelect
           className='sm:hidden'
           options={tabs.map((tab) => ({ value: tab.value, text: tab.label }))}
@@ -1036,10 +1439,16 @@ export function TimelineSection({
             {renderEvents()}
           </TabsContent>
           {dayIndexes.map((index) => (
-            <TabsContent key={index} value={String(index)} className='pt-4 space-y-2'>
+            <TabsContent
+              key={index}
+              value={String(index)}
+              className='space-y-2 pt-4'
+            >
               {renderDayWeather(index, compactSingleDayWeather)}
               {renderStayBanners(index)}
-              {index === todayDayIndex && canReplan && <div className='flex justify-end'>{replanDoor}</div>}
+              {index === todayDayIndex && canReplan && (
+                <div className='flex justify-end'>{replanDoor}</div>
+              )}
               {renderEvents(index)}
             </TabsContent>
           ))}
@@ -1060,7 +1469,13 @@ export function TimelineSection({
           currentUserId={currentUserId}
           dayCount={dayCount}
           firstDayIndex={getLiveDayIndex(weather.todayIndex, dayCount) ?? 0}
-          defaultDayIndex={pencilDay ?? Math.max(selectedDayIndex ?? 0, getLiveDayIndex(weather.todayIndex, dayCount) ?? 0)}
+          defaultDayIndex={
+            pencilDay ??
+            Math.max(
+              selectedDayIndex ?? 0,
+              getLiveDayIndex(weather.todayIndex, dayCount) ?? 0,
+            )
+          }
           canAddForEveryone={canAddEvents}
         />
       )}
@@ -1081,10 +1496,12 @@ export function TimelineSection({
             setFillDay(null);
             setAddingIdea({ idea, dayIndex: day });
           }}
-          onSeeIdeas={() => {
-            setFillDay(null);
-            onOpenIdeas();
-          }}
+          onSeeIdeas={() =>
+            afterBackLayersClose(() => {
+              setFillDay(null);
+              onOpenIdeas();
+            })
+          }
         />
       )}
       {addingIdea !== null && (
@@ -1104,16 +1521,33 @@ export function TimelineSection({
           trip={trip}
           events={events}
           currentUserId={currentUserId}
-          canChange={findingEvent !== null && canChangeEvent(trip, currentUserId, findingEvent)}
+          canChange={
+            findingEvent !== null &&
+            canChangeEvent(trip, currentUserId, findingEvent)
+          }
           onEdit={(event) => openEditor(event)}
         />
       )}
-      <DayDetailHost trip={trip} events={events} logisticsByDay={logisticsByDay} handleRef={dayDetailRef} onAdd={openNew} />
-      <EventSuggestionHost trip={trip} currentUserId={currentUserId} handleRef={suggestionRef} />
+      <DayDetailHost
+        trip={trip}
+        events={events}
+        logisticsByDay={logisticsByDay}
+        handleRef={dayDetailRef}
+        onAdd={openNew}
+      />
+      <EventSuggestionHost
+        trip={trip}
+        currentUserId={currentUserId}
+        handleRef={suggestionRef}
+      />
       <WeatherDetailSheet
         isOpen={isWeatherOpen}
         onClose={() => setIsWeatherOpen(false)}
-        title={weatherDay === null ? 'Weather' : getDayLabel(trip.startDate, weatherDay, dayCount)}
+        title={
+          weatherDay === null
+            ? 'Weather'
+            : getDayLabel(trip.startDate, weatherDay, dayCount)
+        }
         details={weatherDay === null ? null : weather.getDayDetails(weatherDay)}
       />
       {stackingEvent && (
@@ -1126,11 +1560,16 @@ export function TimelineSection({
           canRemoveTrip={!isStackHeaderOrigin}
           group={
             stackingEvent.groupLabel
-              ? { label: stackingEvent.groupLabel, size: getGroupMembers(events, stackingEvent).length }
+              ? {
+                  label: stackingEvent.groupLabel,
+                  size: getGroupMembers(events, stackingEvent).length,
+                }
               : null
           }
           onStack={(name) => void saveStack(getItinerary(stackingEvent), name)}
-          onRename={(name) => void saveStack(getStackMembers(events, stackingEvent), name)}
+          onRename={(name) =>
+            void saveStack(getStackMembers(events, stackingEvent), name)
+          }
           onRemove={() => void saveStack(getItinerary(stackingEvent), null)}
           onUnstackAll={() => void handleUnstackAll(stackingEvent)}
           onClose={() => {
@@ -1146,8 +1585,12 @@ export function TimelineSection({
           event={groupingEvent}
           legCount={getGroupMembers(events, groupingEvent).length}
           isSubmitting={isGroupSubmitting}
-          onRename={(name) => void saveGroup(getGroupMembers(events, groupingEvent), name)}
-          onUngroup={() => void saveGroup(getGroupMembers(events, groupingEvent), null)}
+          onRename={(name) =>
+            void saveGroup(getGroupMembers(events, groupingEvent), name)
+          }
+          onUngroup={() =>
+            void saveGroup(getGroupMembers(events, groupingEvent), null)
+          }
           onClose={() => setGroupingEvent(undefined)}
         />
       )}
@@ -1174,14 +1617,20 @@ export function TimelineSection({
               label: 'Earlier',
               icon: <ChevronsUp className='h-4 w-4' />,
               isDisabled: !hasTimedSelection,
-              onClick: () => finishSelection(() => openChangeTime(selectedEvents[0], selectedEvents)),
+              onClick: () =>
+                finishSelection(() =>
+                  openChangeTime(selectedEvents[0], selectedEvents),
+                ),
             },
             {
               key: 'later',
               label: 'Later',
               icon: <ChevronsDown className='h-4 w-4' />,
               isDisabled: !hasTimedSelection,
-              onClick: () => finishSelection(() => openChangeTime(selectedEvents[0], selectedEvents)),
+              onClick: () =>
+                finishSelection(() =>
+                  openChangeTime(selectedEvents[0], selectedEvents),
+                ),
             },
             ...(hasTripStarted(trip) && canArchiveEvent(trip, currentUserId)
               ? [
@@ -1190,7 +1639,8 @@ export function TimelineSection({
                     label: 'Archive',
                     icon: <Archive className='h-4 w-4' />,
                     isDisabled: selectedEvents.length === 0,
-                    onClick: () => finishSelection(() => archiveEvents(selectedEvents)),
+                    onClick: () =>
+                      finishSelection(() => archiveEvents(selectedEvents)),
                   },
                 ]
               : []),
@@ -1204,7 +1654,8 @@ export function TimelineSection({
                     isIconOnPhone: true,
                     isDestructive: true,
                     isDisabled: selectedEvents.length === 0,
-                    onClick: () => finishSelection(() => deleteEvents(selectedEvents)),
+                    onClick: () =>
+                      finishSelection(() => deleteEvents(selectedEvents)),
                   },
                 ]),
           ]}
@@ -1235,7 +1686,7 @@ function StayBanner({ stay, showCover }: { stay: Stay; showCover: boolean }) {
         />
       )}
       <div className='min-w-0 flex-1 px-4 py-3'>
-        <p className='text-muted-foreground text-xs font-medium uppercase tracking-wide'>
+        <p className='text-muted-foreground text-xs font-medium tracking-wide uppercase'>
           Staying at
         </p>
         <p className='mt-1 font-semibold'>{stay.name}</p>

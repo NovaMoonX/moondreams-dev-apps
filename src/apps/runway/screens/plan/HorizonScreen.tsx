@@ -30,6 +30,7 @@ import {
   selectIsPlanItemsLoaded,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 function HorizonScreen() {
   const today = todayAsUtcDate(useNow(60_000));
@@ -40,6 +41,7 @@ function HorizonScreen() {
   const { dial } = usePriorityDial();
   const [isDoneOpen, setIsDoneOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const { openItem, closeOpenItem } = useRunwayUrlState();
   const everything = useAppSelector((state) =>
     selectAllHorizonItems(state, today),
   );
@@ -56,7 +58,8 @@ function HorizonScreen() {
   const visible = items.filter(matches);
   const doneVisible = done.filter(matches);
   const isDoneShown = isDoneOpen || needle !== '';
-  const opened = everything.find(({ item }) => item.id === openId) ?? null;
+  const shownId = openId ?? openItem?.itemId ?? null;
+  const opened = everything.find(({ item }) => item.id === shownId) ?? null;
 
   const getBody = () => {
     if (!isLoaded) {
@@ -155,7 +158,10 @@ function HorizonScreen() {
           horizon={opened.version.payload}
           today={today}
           stance={stance}
-          onClose={() => setOpenId(null)}
+          onClose={() => {
+            if (openId === null) closeOpenItem();
+            setOpenId(null);
+          }}
         />
       )}
       {formKey !== null && (

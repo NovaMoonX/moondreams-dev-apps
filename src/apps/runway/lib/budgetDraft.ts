@@ -169,6 +169,7 @@ export function toEnvelopeValue(
     orderIndex: 0,
     groupId: null,
     maxCents: null,
+    refillBelow: null,
     spillTo: [],
     funding: {
       amount: { kind: 'exact', cents: item.amountCents ?? 0 },
@@ -417,6 +418,7 @@ export function moveBudgetValue(
       orderIndex,
       groupId,
       maxCents: null,
+      refillBelow: null,
       spillTo: [],
       ...(keepsFunding && extras !== null ? { extras } : {}),
       funding:

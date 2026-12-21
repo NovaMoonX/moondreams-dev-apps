@@ -829,7 +829,7 @@ const buildServer = async (ctx: McpRequestContext): Promise<McpServer> => {
     'tell_helm',
     {
       title: 'Tell Helm',
-      description: `Tells ${name}, the person's assistant in Helm, something in their own words, as if they had typed it to ${name}: Helm files it for them, making tasks, key dates, notes and records, and says what it did. Call it when the person says "tell ${name}" or wants ${name} or Helm to remember or do something (add a task, note a date). To save what they learned or researched, use save_to_helm instead. Do not use it for a question: use ask_helm. Text only: it can't carry a photo, file or other media, so when the person wants one in Helm, tell them to add it in Helm itself. The person can undo everything it does in Helm.`,
+      description: `Tells ${name}, the person's assistant in Helm, something in their own words, as if they had typed it to ${name}: Helm files it for them, making tasks, key dates, notes and records, and says what it did. Call it when the person says "tell ${name}" or wants ${name} or Helm to remember or do something (add a task, note a date). To save what they learned or researched, use save_to_helm instead. Do not use it for a question: use ask_helm. Do not use it for something a connected app's own tools cover. Text only: it can't carry a photo, file or other media, so when the person wants one in Helm, tell them to add it in Helm itself. The person can undo everything it does in Helm.`,
       inputSchema: tellShape,
       annotations: {
         title: 'Tell Helm',
@@ -844,7 +844,7 @@ const buildServer = async (ctx: McpRequestContext): Promise<McpServer> => {
     'save_to_helm',
     {
       title: 'Save to Helm',
-      description: `Saves what the person learned or researched in this chat into ${name}'s Helm, at once and with no waiting, filed under the topic that fits. Call it when the person says save this, remember this or tell ${name} about what they learned. Write the learning out in full in "learned" (the facts, numbers and conclusions themselves, never "remember this" or a pointer to this chat). Call list_topics first and pass the topic that fits, or newTopic when none does. Pass at most 5 sources worth keeping, never every page read. Text only: it can't carry a photo, file or other media. The person can see it, and undo it, in Helm.`,
+      description: `Saves what the person learned or researched in this chat into ${name}'s Helm, at once and with no waiting, filed under the topic that fits. Call it when the person says save this, remember this or tell ${name} about what they learned. Write the learning out in full in "learned" (the facts, numbers and conclusions themselves, never "remember this" or a pointer to this chat). Call list_topics first and pass the topic that fits, or newTopic when none does. Pass at most 5 sources worth keeping, never every page read. Not for something a connected app holds: that goes through its own tool. Text only: it can't carry a photo, file or other media. The person can see it, and undo it, in Helm.`,
       inputSchema: saveShape,
       annotations: {
         title: 'Save to Helm',
@@ -868,7 +868,7 @@ const buildServer = async (ctx: McpRequestContext): Promise<McpServer> => {
     'ask_helm',
     {
       title: 'Ask Helm',
-      description: `Asks ${name}, the person's assistant in Helm, a question about their own life, in their words, and returns its answer with the records it rests on and, apart, anything it added from general knowledge (labelled "Not from your records"). Call it when the person says "ask ${name}", or for a question that needs more than a quick lookup: dates, people, plans, what they decided or noted. For a plain lookup of tasks, topics, procedures or calendar days, the search tools are quicker. The question shows in Helm's Activity like a typed one.`,
+      description: `Asks ${name}, the person's assistant in Helm, a question about their own life, in their words, and returns its answer with the records it rests on and, apart, anything it added from general knowledge (labelled "Not from your records"). Call it when the person says "ask ${name}", or for a question that needs more than a quick lookup: dates, people, plans, what they decided or noted. For a plain lookup of tasks, topics, procedures or calendar days, the search tools are quicker. Never use it for something a connected app's own tools cover: call those instead. The question shows in Helm's Activity like a typed one.`,
       inputSchema: askShape,
       annotations: {
         title: 'Ask Helm',

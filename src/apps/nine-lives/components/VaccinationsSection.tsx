@@ -5,6 +5,7 @@ import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { shallowEqual } from 'react-redux';
 
 import { useAuth } from '@/hooks/useAuth';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { formatDateTime } from '@/utils/formatUtils';
 
@@ -151,6 +152,10 @@ function VaccinationsSection({ householdId, catId, catName }: VaccinationsSectio
   const historyRecord = historyRecordId
     ? (vaccinations.find((vaccination) => vaccination.id === historyRecordId) ?? null)
     : null;
+  const { dialogId: historyDialogId, onDialogClose: closeHistory } = useSheetHistory(
+    Boolean(historyRecord),
+    () => setHistoryRecordId(null),
+  );
 
   const formInitialValues: VaccinationFormInitialValues | undefined = loggingDoseFor
     ? buildInitialValues(loggingDoseFor, 'log-dose')
@@ -209,8 +214,9 @@ function VaccinationsSection({ householdId, catId, catName }: VaccinationsSectio
       />
 
       <Modal
+        id={historyDialogId}
         isOpen={Boolean(historyRecord)}
-        onClose={() => setHistoryRecordId(null)}
+        onClose={closeHistory}
         title={historyRecord ? `${historyRecord.name} history` : 'History'}
       >
         {historyRecord && (
