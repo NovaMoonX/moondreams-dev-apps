@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Drawer from '@/components/Drawer';
 import AppLogo from '@/components/AppLogo';
 import { useMyAccessRequests } from '@/hooks/useMyAccessRequests';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { formatDate } from '@/utils/formatUtils';
 import {
   cancelAccessRequest,
@@ -27,6 +28,9 @@ function RequestableApps({ apps, person }: RequestableAppsProps) {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const openApp = apps.find((app) => app.id === openAppId) ?? null;
+  const { dialogId, onDialogClose } = useSheetHistory(openApp !== null, () =>
+    setOpenAppId(null),
+  );
   const openRequest = openApp ? requests[openApp.id] : null;
 
   const run = async (action: () => Promise<void>) => {
@@ -80,8 +84,9 @@ function RequestableApps({ apps, person }: RequestableAppsProps) {
       </ul>
 
       <Drawer
+        id={dialogId}
         isOpen={openApp !== null}
-        onClose={() => setOpenAppId(null)}
+        onClose={onDialogClose}
         title={openApp?.name ?? ''}
         showCloseButton
       >

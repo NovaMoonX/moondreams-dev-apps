@@ -5,9 +5,15 @@ let pendingId: string | null = null;
 /** Whether a row is waiting to be scrolled into view, so a tab's own scroll restore stands aside for it. */
 export const isRevealPending = () => pendingId !== null;
 
+// Kept tabs stay in the page while hidden, so only a row that is drawn counts.
+const findShown = (selector: string) =>
+  Array.from(document.querySelectorAll(selector)).find(
+    (row) => row.getClientRects().length > 0,
+  ) ?? null;
+
 const findRow = (itemId: string) =>
-  document.querySelector(`[data-item-id="${CSS.escape(itemId)}"]`) ??
-  document.querySelector(`[data-item-ids~="${CSS.escape(itemId)}"]`);
+  findShown(`[data-item-id="${CSS.escape(itemId)}"]`) ??
+  findShown(`[data-item-ids~="${CSS.escape(itemId)}"]`);
 
 /** Scrolls an item's row to the middle of the screen once it is drawn (a tab that is still mounting, a chunk not yet mounted), giving up after a short wait. */
 export function revealItem(itemId: string) {

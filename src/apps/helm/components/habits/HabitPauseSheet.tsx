@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -6,6 +7,7 @@ import { PillGroup, type PillOption } from '@/components/PillGroup';
 import DateInput from '@/components/DateInput';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { HELM_COPY } from '@apps/helm/constants';
 
@@ -24,6 +26,7 @@ interface HabitPauseFormProps extends Omit<
   'isOpen' | 'name'
 > {
   onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 type QuickPick = 'week' | 'twoWeeks' | 'open';
@@ -36,10 +39,22 @@ const QUICK_PICKS: readonly PillOption<QuickPick>[] = [
 
 const QUICK_DAYS = { week: 7, twoWeeks: 14 } as const;
 
-function HabitPauseForm({ todayKey, onClose, onPause }: HabitPauseFormProps) {
+function HabitPauseForm({
+  todayKey,
+  onClose,
+  onPause,
+  closeRef,
+}: HabitPauseFormProps) {
   const [value, setValue] = useState('');
   const [quick, setQuick] = useState<QuickPick>('week');
   const [isCustom, setIsCustom] = useState(false);
+  const isDirty = isCustom || quick !== 'week';
+  const requestClose = useDiscardGuard({
+    isDirty,
+    onClose,
+    closeRef,
+    title: 'Discard your changes?',
+  });
   const today = Date.parse(`${todayKey}T00:00:00Z`);
   const picked = fromDateInputValue(value) ?? null;
   const isAfterToday = picked !== null && picked > today;
@@ -84,7 +99,7 @@ function HabitPauseForm({ todayKey, onClose, onPause }: HabitPauseFormProps) {
       <ModalFooterActions
         note={isCustom && !isAfterToday ? HELM_COPY.habitPauseNeedsDay : null}
         cancelAction={
-          <Button type='button' variant='tertiary' onClick={onClose}>
+          <Button type='button' variant='tertiary' onClick={requestClose}>
             {HELM_COPY.editCancel}
           </Button>
         }
@@ -112,10 +127,12 @@ function HabitPauseSheet({
   onClose,
   onPause,
 }: HabitPauseSheetProps) {
+  const closeRef = useRef<(() => void) | null>(null);
+
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={() => (closeRef.current ?? onClose)()}
       title={HELM_COPY.habitPauseTitle(name)}
     >
       {isOpen && (
@@ -123,6 +140,7 @@ function HabitPauseSheet({
           todayKey={todayKey}
           onClose={onClose}
           onPause={onPause}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

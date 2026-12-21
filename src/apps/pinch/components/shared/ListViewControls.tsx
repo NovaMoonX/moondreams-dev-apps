@@ -93,41 +93,27 @@ export function CalendarViewOptions({
   );
 }
 
-interface ListViewControlsProps {
+interface ListViewSwitchesProps {
   options: ListViewOptions;
-  customizedCount: number;
   onChange: (patch: Partial<ListViewOptions>) => void;
-  onReset: () => void;
   /** An ingredient list also chooses what its numbers are per. */
   hasBasis?: boolean;
   /** A recipe or meal list can hide its fridge and freezer lines. */
   hasStockLines?: boolean;
-  /** Draws it as the shared header icon, for a header's action cluster. */
-  isQuiet?: boolean;
-  className?: string;
 }
 
-/** The "View options" button of a Pinch list: which lines this list's rows show. Which numbers exist at all is chosen in Settings, so a door to them closes the sheet, and until one is on it stands in the calories switch's place (when the numbers couldn't load, neither is drawn). */
-function ListViewControls({
+/** What a Pinch list's rows show, as sections of a sheet: the "View options" sheet's body, or the end of a list's one options sheet. */
+export function ListViewSwitches({
   options,
-  customizedCount,
   onChange,
-  onReset,
   hasBasis = false,
   hasStockLines = false,
-  isQuiet = false,
-  className,
-}: ListViewControlsProps) {
+}: ListViewSwitchesProps) {
   const isAnyMetricOn = hasAnyMetricOn(useAppSelector(selectShowNutrition));
   const hasNumbersLoadError = useAppSelector(selectNutritionLoadError) !== null;
 
   return (
-    <ViewOptions
-      customizedCount={customizedCount}
-      onReset={onReset}
-      isQuiet={isQuiet}
-      className={className}
-    >
+    <>
       <FilterSection title='On this list'>
         <div className='divide-border divide-y'>
           <ViewOptionSwitch
@@ -163,6 +149,48 @@ function ListViewControls({
         </FilterSection>
       )}
       {!hasNumbersLoadError && <NumbersDoor isAnyMetricOn={isAnyMetricOn} />}
+    </>
+  );
+}
+
+interface ListViewControlsProps {
+  options: ListViewOptions;
+  customizedCount: number;
+  onChange: (patch: Partial<ListViewOptions>) => void;
+  onReset: () => void;
+  /** An ingredient list also chooses what its numbers are per. */
+  hasBasis?: boolean;
+  /** A recipe or meal list can hide its fridge and freezer lines. */
+  hasStockLines?: boolean;
+  /** Draws it as the shared header icon, for a header's action cluster. */
+  isQuiet?: boolean;
+  className?: string;
+}
+
+/** The "View options" button of a Pinch list: which lines this list's rows show. Which numbers exist at all is chosen in Settings, so a door to them closes the sheet, and until one is on it stands in the calories switch's place (when the numbers couldn't load, neither is drawn). */
+function ListViewControls({
+  options,
+  customizedCount,
+  onChange,
+  onReset,
+  hasBasis = false,
+  hasStockLines = false,
+  isQuiet = false,
+  className,
+}: ListViewControlsProps) {
+  return (
+    <ViewOptions
+      customizedCount={customizedCount}
+      onReset={onReset}
+      isQuiet={isQuiet}
+      className={className}
+    >
+      <ListViewSwitches
+        options={options}
+        onChange={onChange}
+        hasBasis={hasBasis}
+        hasStockLines={hasStockLines}
+      />
     </ViewOptions>
   );
 }

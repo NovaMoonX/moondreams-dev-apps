@@ -56,6 +56,7 @@ export function toEnvelopePayload(
     orderIndex: goal.orderIndex,
     funding: isPaused ? IDLE_FUNDING : goal.funding,
     maxCents: ask.maxCents,
+    refillBelow: null,
     groupId: goal.groupId,
     spillTo: [],
     startingCents: null,
@@ -141,6 +142,7 @@ export function toEnvelopePayloadFromBill(
       cadence: { kind: 'calendar', period: 'monthly', startsOn: null },
     },
     maxCents: null,
+    refillBelow: null,
     groupId: bill.groupId,
     spillTo: [],
     startingCents: null,
@@ -237,11 +239,13 @@ export const findBillEvent = (
       event.costs.some((cost) => cost.becameBillId === billId),
   )?.name ?? null;
 
-/** An envelope holding its stop limit or more: nothing goes in, so it reads as full. */
+/** An envelope that takes nothing in: it holds its stop limit or more, or it is waiting to fall below its start-again level (`isWaiting`). */
 export const isEnvelopeFull = (
   maxCents: Cents | null,
   heldCents: Cents,
-): boolean => maxCents !== null && maxCents > 0 && heldCents >= maxCents;
+  isWaiting = false,
+): boolean =>
+  isWaiting || (maxCents !== null && maxCents > 0 && heldCents >= maxCents);
 
 /** A target the goal already holds: it is reached at once, as a goal that holds all of it reads "Completed". */
 export const isReachedAtOnce = (targetCents: Cents, heldCents: Cents) =>

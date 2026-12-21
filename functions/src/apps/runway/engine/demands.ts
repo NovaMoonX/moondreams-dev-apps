@@ -114,6 +114,8 @@ export interface DraftEnvelopeInput {
   maxCents?: Cents | null;
   /** What it holds before any planned day, which a max counts against. */
   heldCents?: Cents;
+  /** It reached its max and still holds at least its start-again level, so it asks for nothing (`getRefillWaitingIds`). */
+  isWaiting?: boolean;
   /** Lower-priority extras on the same days; each is its own demand at its own tier. */
   extras?: readonly PriorityExtra[] | null;
   /** The funding as each of its versions set it: a walk over earlier days reads each one's own, and the drafted day's own funding stands for itself. */
@@ -373,7 +375,9 @@ export function buildDemands(
         room:
           max === null
             ? Number.MAX_SAFE_INTEGER
-            : Math.max(0, max - (envelope.heldCents ?? 0)),
+            : envelope.isWaiting === true
+              ? 0
+              : Math.max(0, max - (envelope.heldCents ?? 0)),
         parts: [],
       },
     ).parts;
@@ -650,6 +654,12 @@ export interface BillPayment {
   fundedCents: Cents;
   /** Confirmed days that set money aside for it. */
   fundedDays: number;
+  /** The confirmed entries in this payment's window, which `fundedCents` adds up with `carriedInCents`. */
+  funded?: FundedDay[];
+  /** What the payment before it left over of money moved in or held on the start day. */
+  carriedInCents?: Cents;
+  /** The payment is due past the days the plan has worked out, so its pays are only the share of it those days carry; later pays are not known yet. */
+  isBeyondHorizon?: boolean;
   /** What marking it paid today would use from what the bill holds, money set aside after its due date included; `fundedCents` when no day is given. */
   heldNowCents: Cents;
   /** The most marking it paid today could use from what the bill holds, for an amount other than the planned one (a bill that varies). */
@@ -868,6 +878,8 @@ export function planBillPayments(
             })),
         fundedCents,
         fundedDays: countFundedDays(progress.funded),
+        funded: progress.funded,
+        carriedInCents: 0,
         ...getHeld(dueOn, fundedCents, paid, figures),
         paid,
       };
@@ -960,6 +972,9 @@ export function planBillPayments(
               })),
         fundedCents,
         fundedDays: countFundedDays(confirmed),
+        funded: confirmed,
+        carriedInCents: carriedIn[index],
+        isBeyondHorizon: payOn > horizon,
         ...getHeld(dueOn, fundedCents, paid, figures),
         paid,
       };
