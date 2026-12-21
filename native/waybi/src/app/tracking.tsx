@@ -20,6 +20,7 @@ import {
   type TrackedPoint,
   type TrackingStatus,
 } from '../../modules/waybi-tracking';
+import { useShowError } from '@/debug/DebugDetails';
 
 // The tracking prototype's test screen (#1595, doc v0.4 §15): start and stop, where tracking stands, the counters
 // the battery runs compare with Life360, and the latest kept points. It reads the native side every two seconds
@@ -76,6 +77,7 @@ function Row({ label, value }: { label: string; value: string }) {
 
 export default function TrackingTest() {
   const { addToast } = useToast();
+  const showError = useShowError();
   const { confirm } = useActionModal();
   // One read of the native side: the status, the latest points and when they were read.
   const [snapshot, setSnapshot] = useState<{
@@ -142,6 +144,8 @@ export default function TrackingTest() {
       }
       await startTracking();
       addToast({ title: 'Tracking started', type: 'success' });
+    } catch (error) {
+      showError("Couldn't start tracking. Try again.", error);
     } finally {
       setBusy(false);
       refresh();
