@@ -81,7 +81,7 @@
         "$cid": {
           "meta": {
             ".read": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists()",
-            ".write": "auth != null && !data.exists() && $cid.matches(/^[A-Za-z0-9_-]{8,64}$/) && !root.child('waybi/circles/' + $cid + '/members').exists() && newData.parent().child('members/' + auth.uid).exists()",
+            ".write": "auth != null && !data.exists() && $cid.matches(/^[A-Za-z0-9_-]{8,64}$/) && !root.child('waybi/circleTombstones/' + $cid).exists() && !root.child('waybi/circles/' + $cid + '/members').exists() && newData.parent().child('members/' + auth.uid).exists()",
             ".validate": "newData.hasChildren(['name', 'createdBy', 'createdAt'])",
             "name": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
@@ -99,7 +99,7 @@
           "members": {
             ".read": "auth != null && data.child(auth.uid).exists()",
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid && $cid.matches(/^[A-Za-z0-9_-]{8,64}$/) && (data.exists() || (!root.child('waybi/circles/' + $cid + '/meta').exists() && !root.child('waybi/circles/' + $cid + '/members').exists() && newData.parent().parent().child('meta/createdBy').val() === auth.uid))",
+              ".write": "auth != null && auth.uid === $uid && $cid.matches(/^[A-Za-z0-9_-]{8,64}$/) && (data.exists() || (!root.child('waybi/circleTombstones/' + $cid).exists() && !root.child('waybi/circles/' + $cid + '/meta').exists() && !root.child('waybi/circles/' + $cid + '/members').exists() && newData.parent().parent().child('meta/createdBy').val() === auth.uid))",
               ".validate": "newData.hasChildren(['joinedAt', 'level'])",
               "joinedAt": {
                 ".validate": "(data.exists() && newData.val() === data.val()) || (!data.exists() && newData.val() === now)"
@@ -116,6 +116,10 @@
             }
           }
         }
+      },
+      "circleTombstones": {
+        ".read": false,
+        ".write": false
       },
       "userCircles": {
         "$uid": {

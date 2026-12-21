@@ -15,6 +15,10 @@ export const SHARING_LEVELS: readonly SharingLevel[] = [
 /** The longest a direct share can run from when it is written (the rules refuse more). */
 export const MAX_DIRECT_SHARE_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** The most circles one person can be in, and people one circle can hold; the server undoes a join past either. */
+export const MAX_CIRCLES_PER_PERSON = 20;
+export const MAX_MEMBERS_PER_CIRCLE = 50;
+
 /** `waybi/circles/{cid}/meta`. */
 export type CircleMeta = { name: string; createdBy: string; createdAt: number };
 
@@ -71,6 +75,11 @@ function readShares(value: unknown): DirectShare[] {
     const { until } = asRecord(share);
     return typeof until === 'number' ? [{ otherUid, until }] : [];
   });
+}
+
+/** The shares in a `waybi/directTo/{viewer}` value that are still running at `nowMs`; an ended one grants nothing. */
+export function readActiveShares(value: unknown, nowMs: number): DirectShare[] {
+  return readShares(value).filter(({ until }) => until > nowMs);
 }
 
 function watch<T>(
@@ -143,12 +152,23 @@ export const watchMyDirectShares = (
   onError: (error: Error) => void,
 ) => watch(`waybi/direct/${uid}`, readShares, onChange, onError);
 
-/** The direct shares made to the signed-in person, each with its owner and end time (kept by the server). */
+/**
+ * The direct shares made to the signed-in person that are still running, each with its owner and end time (kept by
+ * the server, which also clears ended ones). A share that ends while nothing changes sends no new value, so a screen
+ * that shows one also times its end.
+ */
 export const watchSharesWithMe = (
   uid: string,
   onChange: (shares: DirectShare[]) => void,
   onError: (error: Error) => void,
-) => watch(`waybi/directTo/${uid}`, readShares, onChange, onError);
+  now: () => number = Date.now,
+) =>
+  watch(
+    `waybi/directTo/${uid}`,
+    (value) => readActiveShares(value, now()),
+    onChange,
+    onError,
+  );
 
 /** Everyone a circle lets see the signed-in person, and what: "who can see me". Direct shares are listed apart. */
 export const watchWhoSeesMe = (

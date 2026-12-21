@@ -5,7 +5,8 @@ Reads are denied at the root (database.rules.json), so every path is private unt
 Today only `appVersion` (the site's version check, read before sign-in), `status/$uid` (presence) and Waybi's paths
 are open: `waybi/live/$uid` (a person's latest spot: the owner, a viewer of an unexpired direct share, or a circle
 member the owner shares Live with and isn't on a break from), `waybi/points/$uid` (the owner only), circles and their
-members, each person's circle list, direct shares, and the function-written `waybi/access` and `waybi/directTo`.
+members, each person's circle list, direct shares, and the function-written `waybi/access` and `waybi/directTo`
+(`waybi/circleTombstones` has no client read or write: it retires a removed circle's id).
 Run by `npm run check:rtdb-rules`, which starts the database emulator with this repo's rules. The emulator accepts
 unsigned tokens, so each caller is a token made here rather than an Auth emulator account.
 """
@@ -70,6 +71,9 @@ def seed_sharing(me, live, point):
     call('PUT', f'waybi/direct/{s["direct"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
     call('PUT', f'waybi/direct/{s["expired"]}/{me}', {'until': NOW - 1000, 'createdAt': NOW - hour}, 'owner')
     call('PUT', f'waybi/directTo/{me}/{s["direct"]}', {'until': NOW + hour}, 'owner')
+    # A circle the sharing trigger removed once nobody was left in it: only its tombstone remains.
+    c['removed'] = f'c-removed-{NOW}'
+    call('PUT', f'waybi/circleTombstones/{c["removed"]}', True, 'owner')
     for uid in s.values():
         call('PUT', f'waybi/live/{uid}', live, 'owner')
         call('PUT', f'waybi/points/{uid}/{NOW}', point, 'owner')
@@ -145,6 +149,14 @@ def sharing_cases(me, me_tok, sharing):
          {'circles/x/meta': meta, f'circles/x/members/{me}': mine}, me_tok, 'deny'),
         ('circles: someone "makes" a circle that already exists to join it', 'PATCH', 'waybi',
          {f'circles/{c["removedMe"]}/meta': meta, f'circles/{c["removedMe"]}/members/{me}': mine}, me_tok, 'deny'),
+        # A removed circle's id stays retired: its tombstone is Admin-only and the create rule refuses the id.
+        ('circles: someone makes a circle again under the id of one that was removed', 'PATCH', 'waybi',
+         {f'circles/{c["removed"]}/meta': meta, f'circles/{c["removed"]}/members/{me}': mine, f'userCircles/{me}/{c["removed"]}': True}, me_tok, 'deny'),
+        ('circles: someone writes only their own record into a removed circle', 'PUT', f'waybi/circles/{c["removed"]}/members/{me}', mine, me_tok, 'deny'),
+        ('circles: someone reads which circles were removed', 'GET', 'waybi/circleTombstones', None, me_tok, 'deny'),
+        ('circles: someone reads one removed circle\'s tombstone', 'GET', f'waybi/circleTombstones/{c["removed"]}', None, me_tok, 'deny'),
+        ('circles: someone clears a tombstone to reuse the id', 'DELETE', f'waybi/circleTombstones/{c["removed"]}', None, me_tok, 'deny'),
+        ('circles: someone writes a tombstone over another person\'s circle', 'PUT', f'waybi/circleTombstones/{c["live"]}', True, me_tok, 'deny'),
         # Direct shares: the owner's own, for a set time.
         ('direct: an owner shares with one person for two hours', 'PUT', f'waybi/direct/{me}/{s["stranger"]}', {'until': NOW + 2 * hour, 'createdAt': sv}, me_tok, 'allow'),
         ('direct: the viewer reads the share', 'GET', f'waybi/direct/{me}/{s["stranger"]}', None, tok['stranger'], 'allow'),
