@@ -55,7 +55,8 @@ module.exports = {
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
         // Background tracking (modules/waybi-tracking): location all the time, and motion to tell still from moving.
-        UIBackgroundModes: ['location'],
+        // Remote notifications: Firebase checks an iPhone with a silent push before texting a sign-in code.
+        UIBackgroundModes: ['location', 'remote-notification'],
         NSLocationWhenInUseUsageDescription: 'Waybi shares where you are with the people you pick.',
         NSLocationAlwaysAndWhenInUseUsageDescription:
           'Waybi keeps sharing where you are with the people you pick when the app is closed, checking only as often as it needs to.',
@@ -63,8 +64,11 @@ module.exports = {
       },
       usesAppleSignIn: true,
       // App Check's App Attest needs this entitlement (and App Attest on the app id in Apple's developer portal),
-      // or release iPhones get no token once enforcement is on.
-      entitlements: { 'com.apple.developer.devicecheck.appattest-environment': 'production' },
+      // or release iPhones get no token once enforcement is on. Push lets phone sign-in skip its reCAPTCHA page.
+      entitlements: {
+        'com.apple.developer.devicecheck.appattest-environment': 'production',
+        'aps-environment': 'production',
+      },
     },
     android: {
       package: APP_ID,
