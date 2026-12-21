@@ -34,7 +34,8 @@ interface EventStackCardProps {
   showAttendees: boolean;
   canEdit: boolean;
   onManage: (event: TimelineEvent) => void;
-  onManageGroup: (event: TimelineEvent) => void;
+  /** Leave out where a group of this stack can no longer be edited. */
+  onManageGroup?: (event: TimelineEvent) => void;
   /** Renders one event as its full card. */
   renderEvent: (event: TimelineEvent) => ReactNode;
 }
@@ -310,7 +311,7 @@ function EventStackCard({
             trip={trip}
             member={currentMember}
             renderEvent={renderEvent}
-            onManageGroup={canEdit ? onManageGroup : null}
+            onManageGroup={canEdit && onManageGroup ? onManageGroup : null}
           />
           {stack.members.length > 1 && (
             <div className='flex items-center justify-center'>

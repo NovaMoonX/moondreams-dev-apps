@@ -1,6 +1,7 @@
 import type {
   DocumentData,
   DocumentReference,
+  DocumentSnapshot,
   Firestore,
   QueryDocumentSnapshot,
 } from 'firebase-admin/firestore';
@@ -57,6 +58,19 @@ function getReminderInstant(
   }
 }
 
+/** A parent with no clock time of its own reminds at its earliest live stop's start. */
+async function withStopTime(tripRef: DocumentReference, event: DocumentData, eventId: string): Promise<DocumentData> {
+  if (event.eventType !== 'OUTING' || (typeof event.startTime === 'string' && TIME_PATTERN.test(event.startTime))) {
+    return event;
+  }
+  const stops = (await tripRef.collection('events').where('outingId', '==', eventId).get()).docs
+    .filter((stop) => stop.get('isArchived') !== true && TIME_PATTERN.test(String(stop.get('startTime'))))
+    .sort((first, second) => String(first.get('startTime')).localeCompare(String(second.get('startTime'))));
+  return stops.length === 0
+    ? event
+    : { ...event, startTime: stops[0].get('startTime'), dayIndex: event.dayIndex ?? stops[0].get('dayIndex') };
+}
+
 /** Brings each event's reminder in line with its stored day, time, zone and archived state. */
 export async function syncEventReminders(
   firestore: Firestore,
@@ -65,19 +79,42 @@ export async function syncEventReminders(
   eventDocs: QueryDocumentSnapshot[],
 ) {
   const now = Date.now();
+  // A subset of the trip's events still has to know whether a stop's parent is live.
+  const knownIds = new Set(eventDocs.map((eventDoc) => eventDoc.id));
+  const otherParentIds = Array.from(
+    new Set(
+      eventDocs.flatMap((eventDoc) => {
+        const outingId = eventDoc.get('outingId');
+        return typeof outingId === 'string' && !knownIds.has(outingId) ? [outingId] : [];
+      }),
+    ),
+  );
+  const otherParents: DocumentSnapshot[] =
+    otherParentIds.length > 0
+      ? await firestore.getAll(...otherParentIds.map((id) => tripRef.collection('events').doc(id)))
+      : [];
+  const liveParentIds = new Set(
+    [...eventDocs, ...otherParents]
+      .filter(
+        (eventDoc) => eventDoc.exists && eventDoc.get('eventType') === 'OUTING' && eventDoc.get('isArchived') !== true,
+      )
+      .map((eventDoc) => eventDoc.id),
+  );
 
   const writes = (
     await Promise.all(
       eventDocs.map(async (eventDoc) => {
-        const event = eventDoc.data();
-        if (event.reminderEnabled !== true) {
+        const stored = eventDoc.data();
+        if (stored.reminderEnabled !== true) {
           return [];
         }
 
-        const scheduledFor =
-          event.isArchived === true || event.isPlaceholder === true
-            ? null
-            : getReminderInstant(trip, event);
+        const isSilenced =
+          stored.isArchived === true ||
+          stored.isPlaceholder === true ||
+          (typeof stored.outingId === 'string' && liveParentIds.has(stored.outingId));
+        const event = isSilenced ? stored : await withStopTime(tripRef, stored, eventDoc.id);
+        const scheduledFor = isSilenced ? null : getReminderInstant(trip, event);
         const reminderRef =
           typeof event.reminderId === 'string'
             ? firestore.doc(`reminders/${event.reminderId}`)

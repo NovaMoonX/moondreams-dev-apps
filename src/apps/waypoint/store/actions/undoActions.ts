@@ -9,7 +9,10 @@ import {
   buildChangeSnapshot,
   deleteEvent,
   getMissingEventFields,
+  getParentAttendeeUpdates,
   resolveEventReminderId,
+  withStopTime,
+  writeParentAttendees,
 } from '@apps/waypoint/store/actions/eventActions';
 import { runHeldTransaction } from '@apps/waypoint/store/actions/heldTransaction';
 import { deleteRental } from '@apps/waypoint/store/actions/rentalActions';
@@ -22,6 +25,7 @@ import type {
   TrackedValue,
   TripSpace,
 } from '@apps/waypoint/types';
+import { getLiveOutingId } from '@apps/waypoint/utils/eventGroups';
 import { pickTracked } from '@apps/waypoint/utils/planAt';
 import {
   canChangeEvent,
@@ -98,6 +102,11 @@ const isSame = (a: TrackedValue | undefined, b: TrackedValue | undefined) =>
 const canChangeItem = (trip: TripSpace, uid: string, kind: HistoryItemKind, data: Record<string, unknown>) =>
   kind === 'EVENT' ? canChangeEvent(trip, uid, data as unknown as TimelineEvent) : canEditExistingItem(trip, uid);
 
+const readTripEvents = (tripId: string) => {
+  const { events } = store.getState().waypoint;
+  return events.tripId === tripId ? events.items : [];
+};
+
 const START_FIELDS = ['startAt', 'dayIndex', 'startTime', 'timezone', 'arriveByTime'];
 
 export type UndoOutcome =
@@ -145,13 +154,20 @@ export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyU
         })
         .find((message) => message !== null);
       if (problem) return problem;
+      const changedEvents: Record<string, TimelineEvent | null> = {};
       plan.items.forEach((item: UndoItemPlan, index) => {
         const data = snapshots[index].data() ?? {};
         if (deletes.includes(item)) {
-          if (item.itemKind === 'EVENT') removedEvents.set(item.itemId, { ...data, id: item.itemId } as TimelineEvent);
+          if (item.itemKind === 'EVENT') {
+            removedEvents.set(item.itemId, { ...data, id: item.itemId } as TimelineEvent);
+            changedEvents[item.itemId] = null;
+          }
           return;
         }
         const fields = item.write === 'REMOVE' ? { isArchived: true } : item.write;
+        if (item.itemKind === 'EVENT') {
+          changedEvents[item.itemId] = { ...data, id: item.itemId, ...fields } as TimelineEvent;
+        }
         const archive =
           'isArchived' in fields
             ? fields.isArchived === true
@@ -183,14 +199,23 @@ export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyU
           reminders.push({ event: data as TimelineEvent, written: fields });
         }
       });
+      if (canEditExistingItem(trip, uid)) {
+        writeParentAttendees(
+          { update: (ref, data) => transaction.update(ref, data) },
+          trip.id,
+          getParentAttendeeUpdates(trip, readTripEvents(trip.id), changedEvents),
+        );
+      }
       return null;
     });
     if (failure !== null) return failure;
     await Promise.allSettled(
       reminders.map(async ({ event, written }) => {
         const next = { ...event, ...written } as TimelineEvent;
+        const tripEvents = readTripEvents(trip.id);
         const reminderId = await resolveEventReminderId(trip, uid, event, {
-          ...next,
+          ...withStopTime(next, tripEvents),
+          outingId: getLiveOutingId(next, tripEvents),
           reminderEnabled: next.reminderEnabled && !next.isPlaceholder && !next.isArchived,
         });
         if (reminderId !== event.reminderId) {

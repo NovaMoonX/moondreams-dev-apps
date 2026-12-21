@@ -37,6 +37,7 @@ import {
   PlaneLanding,
   Popcorn,
   Receipt,
+  Route,
   Scooter,
   Shirt,
   Ship,
@@ -100,6 +101,7 @@ export const EVENT_TYPE_ICONS: Record<EventType, LucideIcon> = {
   FREE_TIME: Sun,
   ERRAND: ShoppingBag,
   OTHER: Pin,
+  OUTING: Route,
 };
 
 export const TRANSIT_TYPE_ICONS: Record<TransitType, LucideIcon> = {
