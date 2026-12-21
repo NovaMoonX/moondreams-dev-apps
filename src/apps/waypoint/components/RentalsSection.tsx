@@ -7,7 +7,10 @@ import { updateRentalNotes } from '@apps/waypoint/store/actions/rentalActions';
 import { selectSortedRentals } from '@apps/waypoint/store/selectors';
 import { useAppDispatch, useAppSelector } from '@/store';
 import type { TripSpace } from '@apps/waypoint/types';
-import { canCreateItem, canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
+import {
+  canCreateItem,
+  canEditExistingItem,
+} from '@apps/waypoint/utils/roleGuards';
 
 interface RentalsSectionProps {
   trip: TripSpace;
@@ -30,7 +33,8 @@ export function RentalsSection({ trip, currentUserId }: RentalsSectionProps) {
       />
       {rentals.length === 0 ? (
         <p className='text-muted-foreground text-sm'>
-          No rentals yet — add the car so everyone knows where and when to pick it up.
+          No rentals yet — add the car so everyone knows where and when to pick
+          it up.
         </p>
       ) : (
         <div className='space-y-3'>
@@ -43,7 +47,12 @@ export function RentalsSection({ trip, currentUserId }: RentalsSectionProps) {
               onEdit={openEditor}
               onSaveNotes={async (selectedRental, notes) => {
                 await dispatch(
-                  updateRentalNotes({ uid: currentUserId, trip, rental: selectedRental, notes }),
+                  updateRentalNotes({
+                    uid: currentUserId,
+                    trip,
+                    rental: selectedRental,
+                    notes,
+                  }),
                 ).unwrap();
               }}
             />

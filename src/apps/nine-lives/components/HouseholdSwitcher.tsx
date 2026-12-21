@@ -32,6 +32,7 @@ function HouseholdSwitcher({
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const [showHouseholdModal, setShowHouseholdModal] = useState(false);
+  const [householdModalOpenCount, setHouseholdModalOpenCount] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const householdOptions = useMemo(
@@ -161,7 +162,10 @@ function HouseholdSwitcher({
                 type='button'
                 variant='link'
                 className='text-sm text-muted-foreground hover:text-foreground'
-                onClick={() => setShowHouseholdModal(true)}
+                onClick={() => {
+                  setHouseholdModalOpenCount((count) => count + 1);
+                  setShowHouseholdModal(true);
+                }}
               >
                 Add household
               </Button>
@@ -175,7 +179,7 @@ function HouseholdSwitcher({
       )}
 
       <HouseholdSetupModal
-        key={`add-household-${user?.uid ?? 'anon'}`}
+        key={`add-household-${user?.uid ?? 'anon'}-${householdModalOpenCount}`}
         isOpen={showHouseholdModal}
         defaultName={defaultHouseholdName}
         isSubmitting={isSubmitting}

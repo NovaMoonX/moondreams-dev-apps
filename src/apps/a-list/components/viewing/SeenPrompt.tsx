@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import Drawer from '@/components/Drawer';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { formatDate, formatTime } from '@/utils/formatUtils';
 import PosterCover from '@apps/a-list/components/shared/PosterCover';
 import StarRating from '@/components/StarRating';
@@ -24,9 +25,15 @@ function SeenPrompt({
   onSeen,
 }: SeenPromptProps) {
   const [rating, setRating] = useState<number | null>(null);
+  const { dialogId, onDialogClose } = useSheetHistory(true, onLater);
 
   return (
-    <Drawer isOpen onClose={onLater} title='Did you catch it?'>
+    <Drawer
+      id={dialogId}
+      isOpen
+      onClose={onDialogClose}
+      title='Did you catch it?'
+    >
       <div className='space-y-5 text-center'>
         <div className='space-y-3'>
           <span className='mx-auto block h-40 w-28 overflow-hidden rounded-2xl shadow-lg'>

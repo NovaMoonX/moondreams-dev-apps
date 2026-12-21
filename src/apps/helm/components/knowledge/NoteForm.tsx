@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -43,8 +44,7 @@ interface NoteFormSheetProps {
 }
 
 interface NoteFormProps extends Omit<NoteFormSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const refusalLine = (kind: NoteRefusal | Exclude<NoteEdit['kind'], 'saved'>) =>
@@ -65,9 +65,10 @@ function NoteFormFields({
   initialTopicIds = [],
   onClose,
   onSaved,
-  requestClose,
-  onDirtyChange,
+  closeRef,
 }: NoteFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const fieldId = useId();
@@ -93,7 +94,7 @@ function NoteFormFields({
     <T,>(set: (value: T) => void) =>
     (value: T) => {
       set(value);
-      onDirtyChange(true);
+      setIsDirty(true);
     };
 
   const reportFailure = (error: unknown) => {
@@ -267,12 +268,8 @@ function NoteForm({
   initialTopicIds,
   onSaved,
 }: NoteFormSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -284,10 +281,9 @@ function NoteForm({
         <NoteFormFields
           note={note}
           initialTopicIds={initialTopicIds}
-          onClose={close}
+          onClose={onClose}
           onSaved={onSaved}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

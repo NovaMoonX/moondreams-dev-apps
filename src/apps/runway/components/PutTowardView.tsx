@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -8,6 +8,7 @@ import BackLink from '@/components/BackLink';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup, type PillOption } from '@/components/PillGroup';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -16,8 +17,8 @@ import {
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
+import AvailableChip from '@apps/runway/components/AvailableChip';
 import HorizonFromPayView from '@apps/runway/components/HorizonFromPayView';
-import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   ActionSection,
   ActionTitle,
@@ -25,6 +26,7 @@ import {
 import {
   HORIZON_WORDS,
   MAX_PURCHASE_CENTS,
+  MOVE_TODO_WORDS,
   MOVE_WORDS,
 } from '@apps/runway/constants';
 import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
@@ -35,11 +37,18 @@ import {
   moveLeftover,
   newTransferMoveId,
 } from '@apps/runway/store/actions/transferActions';
+import {
+  getHolderMoveCode,
+  getHolderMoveRoute,
+} from '@apps/runway/engine/holderMoves';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
+  selectAccounts,
   selectComingDays,
   selectEnvelopes,
   selectGoals,
+  selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
@@ -55,6 +64,9 @@ interface PutTowardViewProps {
   /** An amount to start the field on; the person can change it. */
   initialCents?: number | null;
   onBack: () => void;
+  onClose: () => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** The view a Horizon item's sheet swaps in to put more money toward it from Free to Spend, an envelope or goal, or from outside the plan. */
@@ -64,25 +76,45 @@ function PutTowardView({
   today,
   initialCents = null,
   onBack,
+  onClose,
+  closeRef,
 }: PutTowardViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const mask = useMaskedText();
   const { isHidden } = useValuesHidden();
   const undoMove = useUndoTransfer();
+  const level = useAppSelector(selectLevel);
+  const isLink = level === 'link';
+  const accounts = useAppSelector(selectAccounts);
+  const mainAccountId = useAppSelector(selectMainAccountId);
   const balances = useAppSelector(selectBalances);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const emojiOf = useLiveEmojiResolver();
   const [moveId] = useState(newTransferMoveId);
-  const [amount, setAmount] = useState(() =>
+  const [openingAmount] = useState(() =>
     initialCents === null || isHidden ? '' : centsToInputValue(initialCents),
   );
+  const [amount, setAmount] = useState(openingAmount);
   const [pick, setPick] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const isOwnDirty = amount !== openingAmount || pick !== null;
+  const requestBack = useDiscardGuard({
+    isDirty: isOwnDirty,
+    isBusy: isSaving,
+    onClose: onBack,
+  });
+
+  useDiscardGuard({
+    isDirty: isOwnDirty,
+    isBusy: isSaving,
+    onClose,
+    closeRef: pick === PAY ? undefined : closeRef,
+  });
 
   const places = [
     ...envelopes.map(({ item, version }) => ({
@@ -100,7 +132,9 @@ function PutTowardView({
   ];
   const options: PillOption<string>[] = [
     { value: FREE, label: MOVE_WORDS.freeToSpend },
-    { value: OUTSIDE, label: HORIZON_WORDS.putMoreOutside },
+    ...(isLink
+      ? []
+      : [{ value: OUTSIDE, label: HORIZON_WORDS.putMoreOutside }]),
     ...(comingDays.length > 0
       ? [{ value: PAY, label: HORIZON_WORDS.putMoreFromPay }]
       : []),
@@ -153,6 +187,8 @@ function PutTowardView({
         initialCents={cents}
         onBack={() => setPick(null)}
         onDone={onBack}
+        onClose={onClose}
+        closeRef={closeRef}
       />
     );
   }
@@ -174,6 +210,14 @@ function PutTowardView({
     const money = formatCents(cents);
     const fromId = pick === FREE || pick === OUTSIDE ? null : pick;
     const isOutside = pick === OUTSIDE;
+    const route = getHolderMoveRoute({
+      level,
+      fromId,
+      toId: itemId,
+      isOutside,
+      accounts,
+      mainAccountId,
+    });
     const undoText = HORIZON_WORDS.putUndone(money, name, fromName);
     isSavingRef.current = true;
     setError(null);
@@ -186,13 +230,20 @@ function PutTowardView({
         toId: itemId,
         cents,
         isOutside,
+        route,
         leftCents: leftCents === Infinity ? 0 : leftCents,
         note: null,
         summary: HORIZON_WORDS.putAdded(money, fromName, name),
         undoText,
       });
+      const code =
+        route === null ? null : getHolderMoveCode(moveId, route, accounts);
       addToast({
-        title: mask(HORIZON_WORDS.putMoreDone(money, name)),
+        title: mask(
+          code === null
+            ? HORIZON_WORDS.putMoreDone(money, name)
+            : MOVE_TODO_WORDS.putMoreDoneWithCode(money, name, code),
+        ),
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {
@@ -208,6 +259,7 @@ function PutTowardView({
               cents,
               note: null,
               isOutside,
+              route,
               undoText,
             }),
         },
@@ -227,7 +279,7 @@ function PutTowardView({
 
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <ActionTitle>{HORIZON_WORDS.putMoreTitle}</ActionTitle>
       <AmountHero
         label={HORIZON_WORDS.putMoreAmount}
@@ -245,13 +297,16 @@ function PutTowardView({
             onChange={setPick}
           />
         </div>
-        <p className='text-muted-foreground mt-2 min-h-5 text-sm'>
+        <div className='mt-2 flex min-h-10 justify-center'>
           {fromName !== null && leftCents !== Infinity && (
-            <MaskedText>
-              {HORIZON_WORDS.putHolds(fromName, formatCents(leftCents))}
-            </MaskedText>
+            <AvailableChip
+              cents={leftCents}
+              words={(left) => HORIZON_WORDS.putHolds(fromName, left)}
+              onUse={setAmount}
+              current={amount}
+            />
           )}
-        </p>
+        </div>
       </ActionSection>
       <ModalFooterActions
         note={error ?? blocker ?? '\u00A0'}
@@ -259,7 +314,7 @@ function PutTowardView({
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel

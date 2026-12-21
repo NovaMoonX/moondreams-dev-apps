@@ -64,9 +64,14 @@ function StartTripFlow({
   const [titleText, setTitleText] = useState<string | null>(null);
   const invites = useInviteEmails(email);
   const { emails, text: emailText } = invites;
-  const { entries: pickerEntries, failure: pickerFailure } = usePickerEntries(uid, null, isOpen);
+  const { entries: pickerEntries, failure: pickerFailure } = usePickerEntries(
+    uid,
+    null,
+    isOpen,
+  );
   const picks = usePeoplePicks(pickerEntries);
-  const invitedCount = new Set([...emails, ...picks.emails]).size + picks.uids.length;
+  const invitedCount =
+    new Set([...emails, ...picks.emails]).size + picks.uids.length;
   const invitedLine =
     invitedCount === 0
       ? null
@@ -74,7 +79,9 @@ function StartTripFlow({
   const [albumText, setAlbumText] = useState('');
   const tentativeRowRef = useRef<HTMLLabelElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<{ message: string; raw: string } | null>(null);
+  const [error, setError] = useState<{ message: string; raw: string } | null>(
+    null,
+  );
 
   const defaultTitle = getDefaultTitle(city);
   const title = titleText ?? defaultTitle;
@@ -95,7 +102,11 @@ function StartTripFlow({
     onClose,
   });
 
-  const sendInvites = async (trip: TripSpace, list: string[], uids: string[]) => {
+  const sendInvites = async (
+    trip: TripSpace,
+    list: string[],
+    uids: string[],
+  ) => {
     const results = await Promise.allSettled([
       ...list.map((address) =>
         dispatch(
@@ -160,12 +171,14 @@ function StartTripFlow({
       onClose();
       addToast({ title: `${trip.title} is ready`, type: 'success' });
       const allEmails = [...new Set([...list, ...picks.emails])];
-      if (allEmails.length + picks.uids.length > 0) await sendInvites(trip, allEmails, picks.uids);
+      if (allEmails.length + picks.uids.length > 0)
+        await sendInvites(trip, allEmails, picks.uids);
     } catch (startError) {
       setIsSubmitting(false);
       setError({
         message: getErrorMessage(startError, "We couldn't start this trip."),
-        raw: startError instanceof Error ? startError.message : String(startError),
+        raw:
+          startError instanceof Error ? startError.message : String(startError),
       });
     }
   };
@@ -200,7 +213,9 @@ function StartTripFlow({
       id: 'when',
       title: 'When are you thinking?',
       summaryLabel: 'When',
-      summaryValue: hasRange ? `${getRangeLine(range)}${isTentative ? ' · might change' : ''}` : '',
+      summaryValue: hasRange
+        ? `${getRangeLine(range)}${isTentative ? ' · might change' : ''}`
+        : '',
       isAnswered: hasRange,
       render: () => (
         <div className='space-y-4'>
@@ -209,7 +224,10 @@ function StartTripFlow({
             onChange={setRange}
             onComplete={() =>
               requestAnimationFrame(() =>
-                tentativeRowRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
+                tentativeRowRef.current?.scrollIntoView({
+                  block: 'nearest',
+                  behavior: 'smooth',
+                }),
               )
             }
           />
@@ -270,7 +288,11 @@ function StartTripFlow({
       render: ({ moveOn }) => (
         <div className='space-y-4'>
           <InviteEmailsField invites={invites} />
-          <PeoplePicker entries={pickerEntries} failure={pickerFailure} picks={picks} />
+          <PeoplePicker
+            entries={pickerEntries}
+            failure={pickerFailure}
+            picks={picks}
+          />
           <SkipQuestionButton
             label='Just me for now'
             note='Share the invite code or add people any time from Members.'

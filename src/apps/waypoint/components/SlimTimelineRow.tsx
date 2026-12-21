@@ -18,10 +18,22 @@ interface SlimTimelineRowProps {
   onOpen: () => void;
   /** Set while the timeline is picking several: the row shows a tick and a tap toggles it. */
   isSelected?: boolean;
-  pressProps?: Omit<ReturnType<typeof useLongPress>, 'onClick'> & { onClick: (event: MouseEvent<HTMLElement>) => void };
+  pressProps?: Omit<ReturnType<typeof useLongPress>, 'onClick'> & {
+    onClick: (event: MouseEvent<HTMLElement>) => void;
+  };
 }
 
-function SlimTimelineRow({ mark, label, name, time, ariaLabel, className, onOpen, isSelected, pressProps }: SlimTimelineRowProps) {
+function SlimTimelineRow({
+  mark,
+  label,
+  name,
+  time,
+  ariaLabel,
+  className,
+  onOpen,
+  isSelected,
+  pressProps,
+}: SlimTimelineRowProps) {
   return (
     <Button
       type='button'
@@ -40,12 +52,19 @@ function SlimTimelineRow({ mark, label, name, time, ariaLabel, className, onOpen
       <span className='w-5 shrink-0 text-center' aria-hidden='true'>
         <WaypointMark mark={mark} />
       </span>
-      <span className='min-w-0 flex-1 line-clamp-2'>
+      <span className='line-clamp-2 min-w-0 flex-1'>
         <span className='font-medium'>{label}</span>
         {name && <span className='text-muted-foreground'> · {name}</span>}
       </span>
-      {time && <span className='text-muted-foreground shrink-0 text-xs whitespace-nowrap'>{time}</span>}
-      <ChevronRight className='text-muted-foreground h-4 w-4 shrink-0' aria-hidden='true' />
+      {time && (
+        <span className='text-muted-foreground shrink-0 text-xs whitespace-nowrap'>
+          {time}
+        </span>
+      )}
+      <ChevronRight
+        className='text-muted-foreground h-4 w-4 shrink-0'
+        aria-hidden='true'
+      />
     </Button>
   );
 }

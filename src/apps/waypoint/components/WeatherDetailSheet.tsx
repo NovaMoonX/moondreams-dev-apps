@@ -25,9 +25,16 @@ interface WeatherDetailSheetProps {
   focusHour?: string | null;
 }
 
-const formatTemp = (value: number | null) => (value === null ? '–' : `${Math.round(value)}°`);
+const formatTemp = (value: number | null) =>
+  value === null ? '–' : `${Math.round(value)}°`;
 
-function WeatherDetailSheet({ isOpen, onClose, title, details, focusHour = null }: WeatherDetailSheetProps) {
+function WeatherDetailSheet({
+  isOpen,
+  onClose,
+  title,
+  details,
+  focusHour = null,
+}: WeatherDetailSheetProps) {
   if (!details) {
     return null;
   }
@@ -63,18 +70,32 @@ function WeatherDetailSheet({ isOpen, onClose, title, details, focusHour = null 
           )}
           <div className='flex min-h-40 flex-col justify-end gap-2 bg-linear-to-t from-black/75 via-black/40 to-black/10 p-4 text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.45)]'>
             <div className='flex items-center gap-3'>
-              <WeatherEmoji condition={condition} className='text-4xl leading-none' iconClassName='h-9 w-9' />
+              <WeatherEmoji
+                condition={condition}
+                className='text-4xl leading-none'
+                iconClassName='h-9 w-9'
+              />
               <div className='min-w-0'>
-                <p className='text-lg leading-tight font-semibold'>{condition.label}</p>
+                <p className='text-lg leading-tight font-semibold'>
+                  {condition.label}
+                </p>
                 <p className='text-sm text-white/85'>
-                  High {formatTemp(forecast.tempMax)} · Low {formatTemp(forecast.tempMin)}
+                  High {formatTemp(forecast.tempMax)} · Low{' '}
+                  {formatTemp(forecast.tempMin)}
                 </p>
               </div>
             </div>
-            {hasPrecip && <p className='text-sm text-white/85'>{forecast.precipChance}% chance of precipitation</p>}
+            {hasPrecip && (
+              <p className='text-sm text-white/85'>
+                {forecast.precipChance}% chance of precipitation
+              </p>
+            )}
             {placeName && (
               <p className='flex items-start gap-1.5 text-sm text-white/85'>
-                <MapPin className='mt-0.5 h-4 w-4 shrink-0' aria-hidden='true' />
+                <MapPin
+                  className='mt-0.5 h-4 w-4 shrink-0'
+                  aria-hidden='true'
+                />
                 <span className='min-w-0'>
                   Based on{' '}
                   <span className='font-medium text-white'>{placeName}</span>
@@ -85,29 +106,50 @@ function WeatherDetailSheet({ isOpen, onClose, title, details, focusHour = null 
         </div>
         {hours.length > 0 && (
           <div className='space-y-1.5'>
-            <p className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>Hour by hour</p>
-            <HourlyWeatherStrip hours={hours} showNow={false} focusHour={focusHour} />
+            <p className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>
+              Hour by hour
+            </p>
+            <HourlyWeatherStrip
+              hours={hours}
+              showNow={false}
+              focusHour={focusHour}
+            />
           </div>
         )}
         {also.length > 0 && (
           <div className='space-y-1.5'>
-            <p className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>Also on this day</p>
+            <p className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>
+              Also on this day
+            </p>
             <ul className='divide-border divide-y'>
-              {also.map(({ key, placeName: alsoPlace, forecast: alsoForecast }) => {
-                const alsoCondition = getWeatherCondition(alsoForecast.weatherCode);
-                return (
-                  <li key={key} className='flex items-center gap-3 py-2'>
-                    <WeatherEmoji condition={alsoCondition} className='text-2xl leading-none' iconClassName='h-6 w-6' />
-                    <span className='min-w-0 flex-1'>
-                      <span className='block truncate text-sm font-medium'>{alsoPlace ?? 'Another place'}</span>
-                      <span className='text-muted-foreground block text-xs'>{alsoCondition.label}</span>
-                    </span>
-                    <span className='shrink-0 text-sm tabular-nums'>
-                      {formatTemp(alsoForecast.tempMax)} / {formatTemp(alsoForecast.tempMin)}
-                    </span>
-                  </li>
-                );
-              })}
+              {also.map(
+                ({ key, placeName: alsoPlace, forecast: alsoForecast }) => {
+                  const alsoCondition = getWeatherCondition(
+                    alsoForecast.weatherCode,
+                  );
+                  return (
+                    <li key={key} className='flex items-center gap-3 py-2'>
+                      <WeatherEmoji
+                        condition={alsoCondition}
+                        className='text-2xl leading-none'
+                        iconClassName='h-6 w-6'
+                      />
+                      <span className='min-w-0 flex-1'>
+                        <span className='block truncate text-sm font-medium'>
+                          {alsoPlace ?? 'Another place'}
+                        </span>
+                        <span className='text-muted-foreground block text-xs'>
+                          {alsoCondition.label}
+                        </span>
+                      </span>
+                      <span className='shrink-0 text-sm tabular-nums'>
+                        {formatTemp(alsoForecast.tempMax)} /{' '}
+                        {formatTemp(alsoForecast.tempMin)}
+                      </span>
+                    </li>
+                  );
+                },
+              )}
             </ul>
           </div>
         )}

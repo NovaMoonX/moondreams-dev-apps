@@ -1,14 +1,24 @@
 import { useMemo, useState, type ReactNode } from 'react';
 
-import { Button, Input, Label, Textarea } from '@moondreamsdev/dreamer-ui/components';
+import {
+  Button,
+  Input,
+  Label,
+  Textarea,
+} from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
 import { useQuery } from '@tanstack/react-query';
 import { ListPlus, MapPin, StickyNote, Timer, Truck } from 'lucide-react';
 
-import AddFieldChips, { RemovableField } from '@/components/forms/AddFieldChips';
+import AddFieldChips, {
+  RemovableField,
+} from '@/components/forms/AddFieldChips';
 import SectionDivider from '@/components/SectionDivider';
 import { airlinesQueryOptions } from '@/lib/airlines/airlinesQueries';
-import { airportsQueryOptions, type AirportOption } from '@/lib/airports/airportsQueries';
+import {
+  airportsQueryOptions,
+  type AirportOption,
+} from '@/lib/airports/airportsQueries';
 import {
   TRANSIT_FIELD_SPECS,
   TRANSIT_TYPE_LABELS,
@@ -55,7 +65,9 @@ function useLimitedOptions(options: SearchOption[], current: string) {
     const query = term.trim().toLowerCase();
     const matches = query
       ? options.filter((option) =>
-          `${option.text} ${option.description ?? ''} ${option.value}`.toLowerCase().includes(query),
+          `${option.text} ${option.description ?? ''} ${option.value}`
+            .toLowerCase()
+            .includes(query),
         )
       : options;
     const top = matches.slice(0, MAX_VISIBLE_OPTIONS);
@@ -124,7 +136,12 @@ interface AirportFieldProps {
   onPicked?: (airport: AirportOption) => void;
 }
 
-function AirportField({ fieldKey, value, onChange, onPicked }: AirportFieldProps) {
+function AirportField({
+  fieldKey,
+  value,
+  onChange,
+  onPicked,
+}: AirportFieldProps) {
   const { data: airports = [] } = useQuery(airportsQueryOptions());
   const current = value.values[fieldKey] ?? '';
   const allOptions = useMemo(
@@ -176,28 +193,37 @@ function TransitDetailsFields({
   routeLocation,
 }: TransitDetailsFieldsProps) {
   const specs = TRANSIT_FIELD_SPECS[transitType].filter((spec) => !spec.hidden);
-  const carrierSpecs = specs.filter((spec) => spec.essential && spec.section !== 'route');
-  const routeSpecs = specs.filter((spec) => spec.essential && spec.section === 'route');
+  const carrierSpecs = specs.filter(
+    (spec) => spec.essential && spec.section !== 'route',
+  );
+  const routeSpecs = specs.filter(
+    (spec) => spec.essential && spec.section === 'route',
+  );
   const extraFields = specs
     .filter((spec) => !spec.essential)
-    .map<ExtraField>((spec) => ({ key: spec.key, label: spec.label, specs: [spec] }));
+    .map<ExtraField>((spec) => ({
+      key: spec.key,
+      label: spec.label,
+      specs: [spec],
+    }));
 
   const hasTravelTime = Boolean(value.hours || value.minutes);
-  const [revealed, setRevealed] = useState<string[]>(() =>
-    [
-      ...extraFields
-        .filter((field) => field.specs.some((spec) => value.values[spec.key]))
-        .map((field) => field.key),
-      ...(hasTravelTime ? [TRAVEL_TIME_KEY] : []),
-      ...(value.notes ? [NOTES_KEY] : []),
-      ...(value.customFields.length > 0 ? [DETAILS_KEY] : []),
-    ],
-  );
+  const [revealed, setRevealed] = useState<string[]>(() => [
+    ...extraFields
+      .filter((field) => field.specs.some((spec) => value.values[spec.key]))
+      .map((field) => field.key),
+    ...(hasTravelTime ? [TRAVEL_TIME_KEY] : []),
+    ...(value.notes ? [NOTES_KEY] : []),
+    ...(value.customFields.length > 0 ? [DETAILS_KEY] : []),
+  ]);
 
   const setValue = (key: string, next: string) =>
     onChange({ ...value, values: { ...value.values, [key]: next } });
 
-  const setCustomField = (index: number, changes: Partial<{ key: string; value: string }>) =>
+  const setCustomField = (
+    index: number,
+    changes: Partial<{ key: string; value: string }>,
+  ) =>
     onChange({
       ...value,
       customFields: value.customFields.map((field, fieldIndex) =>
@@ -209,15 +235,36 @@ function TransitDetailsFields({
     ...extraFields.map((field) => ({
       key: field.key,
       label: field.label,
-      icon: field.key === 'startLocation' ? <MapPin className='h-4 w-4' /> : <Truck className='h-4 w-4' />,
+      icon:
+        field.key === 'startLocation' ? (
+          <MapPin className='h-4 w-4' />
+        ) : (
+          <Truck className='h-4 w-4' />
+        ),
     })),
     ...(transitType === 'OTHER'
-      ? [{ key: DETAILS_KEY, label: 'Details', icon: <ListPlus className='h-4 w-4' /> }]
+      ? [
+          {
+            key: DETAILS_KEY,
+            label: 'Details',
+            icon: <ListPlus className='h-4 w-4' />,
+          },
+        ]
       : []),
     ...(hasEndTime
       ? []
-      : [{ key: TRAVEL_TIME_KEY, label: 'Travel time', icon: <Timer className='h-4 w-4' /> }]),
-    { key: NOTES_KEY, label: 'Notes', icon: <StickyNote className='h-4 w-4' /> },
+      : [
+          {
+            key: TRAVEL_TIME_KEY,
+            label: 'Travel time',
+            icon: <Timer className='h-4 w-4' />,
+          },
+        ]),
+    {
+      key: NOTES_KEY,
+      label: 'Notes',
+      icon: <StickyNote className='h-4 w-4' />,
+    },
   ].filter((chip) => !revealed.includes(chip.key));
 
   const renderSpec = (spec: TransitFieldSpec) => (
@@ -231,7 +278,9 @@ function TransitDetailsFields({
           value={value}
           onChange={onChange}
           onPicked={
-            spec.key === 'departureAirportCode' ? onDepartureAirportPicked : onArrivalAirportPicked
+            spec.key === 'departureAirportCode'
+              ? onDepartureAirportPicked
+              : onArrivalAirportPicked
           }
         />
       ) : (
@@ -253,8 +302,13 @@ function TransitDetailsFields({
     <div className='space-y-4'>
       {carrierSpecs.length > 0 && (
         <>
-          <SectionDivider label={TRANSIT_TYPE_LABELS[transitType]} className='pt-2' />
-          <div className='grid grid-cols-2 gap-3'>{carrierSpecs.map(renderSpec)}</div>
+          <SectionDivider
+            label={TRANSIT_TYPE_LABELS[transitType]}
+            className='pt-2'
+          />
+          <div className='grid grid-cols-2 gap-3'>
+            {carrierSpecs.map(renderSpec)}
+          </div>
         </>
       )}
       {(routeSpecs.length > 0 || routeLocation) && (
@@ -262,7 +316,9 @@ function TransitDetailsFields({
           <SectionDivider label='Route' className='pt-2' />
           {transitType !== 'FLIGHT' && routeLocation}
           {routeSpecs.length > 0 && (
-            <div className='grid grid-cols-2 gap-3'>{routeSpecs.map(renderSpec)}</div>
+            <div className='grid grid-cols-2 gap-3'>
+              {routeSpecs.map(renderSpec)}
+            </div>
           )}
           {transitType === 'FLIGHT' && routeLocation}
         </>
@@ -278,7 +334,9 @@ function TransitDetailsFields({
               hide(field.key, {
                 values: {
                   ...value.values,
-                  ...Object.fromEntries(field.specs.map((spec) => [spec.key, ''])),
+                  ...Object.fromEntries(
+                    field.specs.map((spec) => [spec.key, '']),
+                  ),
                 },
               })
             }
@@ -308,12 +366,16 @@ function TransitDetailsFields({
                 <Input
                   placeholder='Label'
                   value={field.key}
-                  onChange={(event) => setCustomField(index, { key: event.target.value })}
+                  onChange={(event) =>
+                    setCustomField(index, { key: event.target.value })
+                  }
                 />
                 <Input
                   placeholder='Value'
                   value={field.value}
-                  onChange={(event) => setCustomField(index, { value: event.target.value })}
+                  onChange={(event) =>
+                    setCustomField(index, { value: event.target.value })
+                  }
                 />
                 <Button
                   type='button'
@@ -363,7 +425,9 @@ function TransitDetailsFields({
               placeholder='0'
               className='w-20'
               value={value.hours}
-              onChange={(event) => onChange({ ...value, hours: event.target.value })}
+              onChange={(event) =>
+                onChange({ ...value, hours: event.target.value })
+              }
             />
             <span className='text-muted-foreground text-sm'>h</span>
             <Input
@@ -373,7 +437,9 @@ function TransitDetailsFields({
               placeholder='0'
               className='w-20'
               value={value.minutes}
-              onChange={(event) => onChange({ ...value, minutes: event.target.value })}
+              onChange={(event) =>
+                onChange({ ...value, minutes: event.target.value })
+              }
             />
             <span className='text-muted-foreground text-sm'>min</span>
           </div>
@@ -388,11 +454,17 @@ function TransitDetailsFields({
           <Textarea
             placeholder='Seat, terminal, baggage…'
             value={value.notes}
-            onChange={(event) => onChange({ ...value, notes: event.target.value })}
+            onChange={(event) =>
+              onChange({ ...value, notes: event.target.value })
+            }
           />
         </RemovableField>
       )}
-      <AddFieldChips heading='Add travel details' chips={chips} onAdd={(key) => setRevealed((current) => [...current, key])} />
+      <AddFieldChips
+        heading='Add travel details'
+        chips={chips}
+        onAdd={(key) => setRevealed((current) => [...current, key])}
+      />
     </div>
   );
 }

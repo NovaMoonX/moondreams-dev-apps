@@ -4,6 +4,7 @@ import type {
   DateOnly,
   GoalSealed,
   HorizonCost,
+  HorizonRest,
   HorizonSealed,
 } from '../runwayTypes.js';
 
@@ -11,6 +12,11 @@ import { DAY_MS } from './dates.js';
 import type { GoalStretch } from './goalTimeline.js';
 import { planGoalTimeline, type PaceDay } from './pace.js';
 import { toPaceStretches } from './goalTimeline.js';
+
+/** Where an event's uncovered money comes from: an event tied to a goal takes all of its money from the goal, so its stored rest never applies and nothing it leaves is asked of the pays (a gap is the goal being behind). */
+export const getEffectiveRest = (
+  horizon: Pick<HorizonSealed, 'rest'> & { goalId?: string | null },
+): HorizonRest => (horizon.goalId == null ? horizon.rest : { kind: 'outside' });
 
 /** What a goal holds now and what its plan puts in on each coming income day; the event it feeds reads the balance on a cost's due date from it. */
 export interface GoalCover {
