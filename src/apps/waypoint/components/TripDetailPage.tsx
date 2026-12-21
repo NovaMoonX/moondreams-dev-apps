@@ -31,6 +31,7 @@ import {
   MapPin,
   MoreHorizontal,
   Pencil,
+  Users,
   Utensils,
   Trash2,
 } from 'lucide-react';
@@ -71,6 +72,7 @@ import IdeaFormModal, {
 } from '@apps/waypoint/components/IdeaFormModal';
 import IdeasOverview from '@apps/waypoint/components/IdeasOverview';
 import IdeasSection from '@apps/waypoint/components/IdeasSection';
+import MembersScreen from '@apps/waypoint/components/MembersScreen';
 import MembersSection from '@apps/waypoint/components/MembersSection';
 import NotificationsIndicator from '@apps/waypoint/components/NotificationsIndicator';
 import NowPill from '@apps/waypoint/components/NowPill';
@@ -676,6 +678,19 @@ function TripDetailPage({
         },
       })
     : null;
+  const handleOpenMembers = () => {
+    setIsMobileActionsOpen(false);
+    setSectionTab('members');
+  };
+  const membersActionItem = isEasierPlanning
+    ? // eslint-disable-next-line react-hooks/refs -- the anchor ref is only read in a frame callback after the tap
+      option({
+        label: 'Members',
+        value: 'members',
+        icon: <Users className='h-4 w-4' />,
+        onClick: handleOpenMembers,
+      })
+    : null;
   const copyMarkdownActionItem = option({
     label: 'Copy trip as Markdown',
     value: 'copy-markdown',
@@ -725,6 +740,7 @@ function TripDetailPage({
     mealsActionItem,
     coverActionItem,
     announcementActionItem,
+    membersActionItem,
     copyMarkdownActionItem,
     shortcutsActionItem,
     archiveActionItem,
@@ -740,6 +756,7 @@ function TripDetailPage({
   ].filter((item): item is NonNullable<typeof item> => item !== null);
   const standaloneActionItems = [
     announcementActionItem,
+    membersActionItem,
     copyMarkdownActionItem,
     archiveActionItem,
   ].filter((item): item is NonNullable<typeof item> => item !== null);
@@ -777,9 +794,15 @@ function TripDetailPage({
     </div>
   );
 
+  const renderMembers = () =>
+    isEasierPlanning ? (
+      <MembersScreen trip={trip} currentUserId={currentUserId} />
+    ) : (
+      <MembersSection trip={trip} currentUserId={currentUserId} />
+    );
+
   const renderSubviewSection = () => {
-    if (sectionTab === 'members')
-      return <MembersSection trip={trip} currentUserId={currentUserId} />;
+    if (sectionTab === 'members') return renderMembers();
     if (sectionTab === 'stays')
       return <StaysSection trip={trip} currentUserId={currentUserId} />;
     if (sectionTab === 'rentals')
@@ -1167,9 +1190,7 @@ function TripDetailPage({
                   onCopyTimeline={() => void handleCopyTimelineMarkdown()}
                 />
               </TabsContent>
-              <TabsContent value='members'>
-                <MembersSection trip={trip} currentUserId={currentUserId} />
-              </TabsContent>
+              <TabsContent value='members'>{renderMembers()}</TabsContent>
               <TabsContent value='expenses'>
                 <ExpensesSection trip={trip} currentUserId={currentUserId} />
               </TabsContent>
