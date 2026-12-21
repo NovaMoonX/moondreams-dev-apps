@@ -36,6 +36,7 @@ function HealthRecordsSection({ householdId }: HealthRecordsSectionProps) {
   const pendingDraftCount = useAppSelector(selectIngestionDraftCountByHousehold(householdId));
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<HealthRecord | null>(null);
+  const [modalOpenCount, setModalOpenCount] = useState(0);
   const [isIngestionOpen, setIsIngestionOpen] = useState(false);
 
   const catOptions = useMemo(
@@ -45,11 +46,13 @@ function HealthRecordsSection({ householdId }: HealthRecordsSectionProps) {
 
   const openCreate = () => {
     setEditingRecord(null);
+    setModalOpenCount((count) => count + 1);
     setIsModalOpen(true);
   };
 
   const openEdit = (record: HealthRecord) => {
     setEditingRecord(record);
+    setModalOpenCount((count) => count + 1);
     setIsModalOpen(true);
   };
 
@@ -107,7 +110,7 @@ function HealthRecordsSection({ householdId }: HealthRecordsSectionProps) {
 
       {user?.uid && (
         <HealthRecordUploadModal
-          key={editingRecord?.id ?? 'new'}
+          key={`${editingRecord?.id ?? 'new'}-${modalOpenCount}`}
           isOpen={isModalOpen}
           householdId={householdId}
           catOptions={catOptions}

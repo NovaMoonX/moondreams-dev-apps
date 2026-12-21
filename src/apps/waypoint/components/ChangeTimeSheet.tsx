@@ -28,7 +28,13 @@ import {
   toClock,
   toMinutes,
 } from '@apps/waypoint/utils/shift';
-import { checkTimeFit, getDayFitStops, getPastCheckNow, toFitStop, type FitStop } from '@apps/waypoint/utils/timeFit';
+import {
+  checkTimeFit,
+  getDayFitStops,
+  getPastCheckNow,
+  toFitStop,
+  type FitStop,
+} from '@apps/waypoint/utils/timeFit';
 import { getEventTime } from '@apps/waypoint/utils/tripTime';
 
 const DAY_MS = 86_400_000;
@@ -131,26 +137,35 @@ function ChangeTimeSheet({
   const moving = isSelection
     ? movable
     : isAlso
-    ? movable.filter((candidate) => !leftOut.includes(candidate.id))
-    : [];
+      ? movable.filter((candidate) => !leftOut.includes(candidate.id))
+      : [];
   const amount =
     minutes === null || minutes === 0 ? null : formatShift(minutes);
 
   const getFitLines = () => {
     if (minutes === null || minutes === 0 || !fits) return [];
     const shifted = (candidate: TimelineEvent) =>
-      toFitStop(trip, { ...candidate, ...shiftEventFields(candidate, minutes) }, memberIds);
+      toFitStop(
+        trip,
+        { ...candidate, ...shiftEventFields(candidate, minutes) },
+        memberIds,
+      );
     const stop = shifted(event);
     if (stop === null) return [];
     const movingIds = [event.id, ...moving.map((candidate) => candidate.id)];
     const others = [
       ...getDayFitStops(trip, events, stop.startMs, timezone, movingIds),
-      ...moving.map(shifted).filter((candidate): candidate is FitStop => candidate !== null),
+      ...moving
+        .map(shifted)
+        .filter((candidate): candidate is FitStop => candidate !== null),
     ];
     return checkTimeFit({
       stop,
       others,
-      now: choice?.kind === 'now' ? null : getPastCheckNow(trip, stop.startMs, timezone, now),
+      now:
+        choice?.kind === 'now'
+          ? null
+          : getPastCheckNow(trip, stop.startMs, timezone, now),
     });
   };
   const fitLines = getFitLines();
@@ -194,7 +209,13 @@ function ChangeTimeSheet({
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title={isSelection ? `Change time for ${selection.length}` : 'Change time'}>
+    <FormSheet
+      isOpen
+      onClose={onClose}
+      title={
+        isSelection ? `Change time for ${selection.length}` : 'Change time'
+      }
+    >
       <div className='space-y-5'>
         <p className='text-muted-foreground text-sm text-pretty'>{meta}</p>
         <PillGroup
@@ -353,7 +374,8 @@ function ChangeTimeSheet({
             </p>
             {stays.length > 0 && (
               <p className='text-muted-foreground text-xs'>
-                {stays.map((item) => formatEventTitle(item)).join(', ')} stays where it is: it would run past midnight.
+                {stays.map((item) => formatEventTitle(item)).join(', ')} stays
+                where it is: it would run past midnight.
               </p>
             )}
           </div>

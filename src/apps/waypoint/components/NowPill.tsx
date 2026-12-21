@@ -5,18 +5,19 @@ import { CircleDot, SkipForward } from 'lucide-react';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch, useAppSelector } from '@/store';
-import {
-  formatCountdown,
-  formatDuration,
-} from '@/utils/formatUtils';
+import { formatCountdown, formatDuration } from '@/utils/formatUtils';
 import FallbackImage from '@/components/FallbackImage';
 import { EVENT_LINK_KIND_LABELS } from '@apps/waypoint/constants';
 import { EventDetailLines } from '@apps/waypoint/components/EventDetails';
 import MapNavigationButton from '@apps/waypoint/components/MapNavigationButton';
-import { getPrimaryEventLink, readEventLinks } from '@apps/waypoint/utils/eventLinks';
+import {
+  getPrimaryEventLink,
+  readEventLinks,
+} from '@apps/waypoint/utils/eventLinks';
 import { getEventPhoto } from '@apps/waypoint/utils/eventMark';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
 import { getLiveOutingId } from '@apps/waypoint/utils/eventGroups';
@@ -28,7 +29,12 @@ import {
   selectUpNextEvent,
 } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
-import { formatEventArriveBy, formatEventStartTime, getEventArriveByMs, getEventTime } from '@apps/waypoint/utils/tripTime';
+import {
+  formatEventArriveBy,
+  formatEventStartTime,
+  getEventArriveByMs,
+  getEventTime,
+} from '@apps/waypoint/utils/tripTime';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 
 interface NowPillProps {
@@ -85,6 +91,14 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
   };
   const view = getView();
   const event = view === 'now' ? activeEvent : upNextEvent;
+  const openEvent =
+    [activeEvent, upNextEvent].find(
+      (candidate) => candidate?.id === openEventId,
+    ) ?? null;
+  const { dialogId, onDialogClose } = useSheetHistory(
+    Boolean(view && event) && openEvent !== null && !isPhone,
+    () => setOpenEventId(null),
+  );
 
   if (!view || !event) {
     return null;
@@ -92,15 +106,19 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
 
   const getTitle = (target: TimelineEvent) => {
     const liveOutingId = getLiveOutingId(target, allEvents);
-    const outing = liveOutingId ? allEvents.find((candidate) => candidate.id === liveOutingId) : undefined;
-    return outing ? `${outing.title} · at ${target.title}` : formatEventTitle(target);
+    const outing = liveOutingId
+      ? allEvents.find((candidate) => candidate.id === liveOutingId)
+      : undefined;
+    return outing
+      ? `${outing.title} · at ${target.title}`
+      : formatEventTitle(target);
   };
   const canSwap = Boolean(activeEvent && upNextEvent);
-  const openEvent =
-    [activeEvent, upNextEvent].find(
-      (candidate) => candidate?.id === openEventId,
-    ) ?? null;
-  const primary = openEvent ? getPrimaryEventLink(readEventLinks(openEvent), { isAnyKind: !isEasierPlanning }) : null;
+  const primary = openEvent
+    ? getPrimaryEventLink(readEventLinks(openEvent), {
+        isAnyKind: !isEasierPlanning,
+      })
+    : null;
   const open = (target: TimelineEvent) => {
     setOpenEventId(target.id);
     void dispatch(
@@ -279,8 +297,9 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
           </PlaceDetailsDrawer>
         ) : (
           <Modal
+            id={dialogId}
             isOpen
-            onClose={() => setOpenEventId(null)}
+            onClose={onDialogClose}
             title={openEvent.title}
           >
             <div className='space-y-4'>
@@ -293,7 +312,10 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
               )}
               {details}
               <div className='flex items-center gap-2'>
-                <MapNavigationButton {...getEventNavigationLocation(openEvent)} variant='primary' />
+                <MapNavigationButton
+                  {...getEventNavigationLocation(openEvent)}
+                  variant='primary'
+                />
                 {primary && (
                   <Button
                     href={primary.url}

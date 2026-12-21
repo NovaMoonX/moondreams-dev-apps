@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 
-import { Check, Lock } from 'lucide-react';
+import { Check, ChevronDown, LogIn, Lock, Wallet } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -8,9 +8,12 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import AmountHero from '@/components/AmountHero';
 import BackLink from '@/components/BackLink';
+import DebugDetails from '@/components/DebugDetails';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import RevealChip from '@/components/RevealChip';
+import SearchInput from '@/components/SearchInput';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -19,23 +22,42 @@ import {
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
-import { ActionTitle } from '@apps/runway/components/ActionSection';
+import AvailableChip from '@apps/runway/components/AvailableChip';
+import BankBadge from '@apps/runway/components/BankBadge';
 import { MaskedText } from '@apps/runway/components/MaskedText';
+import MoveSavedView from '@apps/runway/components/MoveSavedView';
 import {
+  AVAILABLE_WORDS,
   BILL_SET_ASIDE_WORDS,
   MAX_PURCHASE_CENTS,
   MOVE_WORDS,
+  RUNWAY_SEARCH_THRESHOLD,
   SET_HELD_WORDS,
 } from '@apps/runway/constants';
+import { getKeptInAccountId } from '@apps/runway/engine/accounts';
 import { deriveBalances } from '@apps/runway/engine/balances';
+import {
+  getAccountMoveRoute,
+  getHolderMoveCode,
+} from '@apps/runway/engine/holderMoves';
 import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
   moveLeftover,
   newTransferMoveId,
 } from '@apps/runway/store/actions/transferActions';
+import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
-import type { Cents, OpenMove } from '@apps/runway/types';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import {
+  selectAccounts,
+  selectEnvelopes,
+  selectGoals,
+  selectItemLooks,
+  selectMainAccountId,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import type { Cents, MoveRoute, OpenMove } from '@apps/runway/types';
+import { toAccountChoice } from '@apps/runway/utils/accountText';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
@@ -48,151 +70,207 @@ interface SetHeldViewProps {
   heldCents: Cents;
   /** A bill's next payment that Free to Spend covers, said above the field. */
   coverNote?: string | null;
+  /** What a bill's payment has set aside and what is left, said above the field. */
+  progressNote?: string | null;
+  /** A bill's next payment, so a figure above it is said. */
+  paymentCents?: Cents | null;
   /** The account that holds it, with what in it is not set aside (null when its balance is not known). */
   account: {
     name: string;
     isCounted: boolean;
     spareCents: Cents | null;
   } | null;
+  accountId: string | null;
   today: number;
+  onSeeToMove?: () => void;
   onBack: () => void;
 }
 
-type Source = 'account' | 'outside' | 'free';
+interface Option {
+  key: string;
+  title: string;
+  body: string;
+  figure: string | null;
+  lock: string | null;
+  spareCents: Cents | null;
+  name: string;
+  /** The account whose logo leads the row, and the line under its title. */
+  accountId?: string | null;
+  line?: string | null;
+  itemId?: string | null;
+}
 
-const describeAccountIn = (
+interface OtherPlace {
+  accountId: string;
+  itemId: string | null;
+  spareCents: Cents | null;
+  name: string;
+}
+
+interface OtherGroup {
+  accountId: string;
+  options: (Option & { place: OtherPlace })[];
+}
+
+/** Why a source can't give `cents`; while amounts are hidden only an unknown balance says so, since a lock would give a balance away. */
+const getLock = (
   spareCents: Cents | null,
   cents: Cents,
-  isCounted: boolean,
   isHidden: boolean,
+  words: { unknown: string; none: string; short: (spare: string) => string },
 ) => {
-  if (isHidden)
-    return { body: SET_HELD_WORDS.accountIn.hidden, isLocked: true };
-  if (spareCents === null)
-    return { body: SET_HELD_WORDS.accountIn.unknown, isLocked: true };
-  if (spareCents <= 0)
-    return { body: SET_HELD_WORDS.accountIn.none, isLocked: true };
-  if (spareCents < cents)
-    return {
-      body: SET_HELD_WORDS.accountIn.short(formatCents(spareCents)),
-      isLocked: true,
-    };
-  return {
-    body: SET_HELD_WORDS.accountIn.body(
-      formatCents(cents),
-      formatCents(spareCents),
-      isCounted,
-    ),
-    isLocked: false,
-  };
+  if (spareCents === null) return words.unknown;
+  if (isHidden) return null;
+  if (spareCents <= 0) return words.none;
+  if (spareCents < cents) return words.short(formatCents(spareCents));
+  return null;
 };
 
-/** What an envelope or goal holds now, or money put aside for a bill (only ever added: a bill's set-aside is never taken back out here). */
+/** What an envelope or goal holds now, or what is set aside for a bill's next payment: the person sets the total, raising or lowering it. */
 function SetHeldView({
   itemId,
   kind,
   name,
   heldCents: liveHeldCents,
   coverNote = null,
-  account: liveAccount,
+  progressNote = null,
+  paymentCents = null,
+  account: passedAccount,
+  accountId,
   today,
+  onSeeToMove,
   onBack,
 }: SetHeldViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
-  const { isHidden, toggle: showAmounts } = useValuesHidden();
+  const { isHidden } = useValuesHidden();
   const undoMove = useUndoTransfer();
   const liveInputs = useAppSelector(selectBalanceInputs);
+  const level = useAppSelector(selectLevel);
+  const isLink = level === 'link';
+  const accounts = useAppSelector(selectAccounts);
+  const itemLooks = useAppSelector(selectItemLooks);
+  const mainAccountId = useAppSelector(selectMainAccountId);
+  const shares = useAppSelector((state) =>
+    selectAccountSharesWaiting(state, today),
+  );
+  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const goals = useAppSelector((state) => selectGoals(state, today));
+  // The account's own share of Free to Spend is what in it can still be moved, the same figure Move money reads.
+  const ownShare =
+    accountId === null
+      ? undefined
+      : shares.accounts.find((entry) => entry.accountId === accountId);
+  const liveAccount =
+    passedAccount === null || ownShare === undefined
+      ? passedAccount
+      : { ...passedAccount, spareCents: ownShare.freeCents };
   // The save shows its result in the store at once; the form keeps the figures it asked about until the save ends.
   const [frozen, setFrozen] = useState<{
     heldCents: Cents;
     account: typeof liveAccount;
     inputs: typeof liveInputs;
+    ownFreeCents: Cents | null;
   } | null>(null);
   const heldCents = frozen?.heldCents ?? liveHeldCents;
   const account = frozen === null ? liveAccount : frozen.account;
   const inputs = frozen?.inputs ?? liveInputs;
+  const ownFreeCents =
+    frozen === null ? (ownShare?.freeCents ?? null) : frozen.ownFreeCents;
   const [moveId] = useState(newTransferMoveId);
   const isBill = kind === 'bill';
-  const [amount, setAmount] = useState(() =>
-    isHidden || isBill || heldCents < 0 ? '' : centsToInputValue(heldCents),
+  const [openingAmount] = useState(() =>
+    isHidden || heldCents < 0 ? '' : centsToInputValue(heldCents),
   );
+  const [amount, setAmount] = useState(openingAmount);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [rawError, setRawError] = useState<string | null>(null);
+  const [isFoldOpen, setIsFoldOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [saved, setSaved] = useState<{
+    code: string | null;
+    route: MoveRoute;
+    money: string;
+  } | null>(null);
   const [picked, setPicked] = useState<{
-    choice: Source;
+    choice: string;
     isRaising: boolean;
   } | null>(null);
+  const requestBack = useDiscardGuard({
+    isDirty: saved === null && (amount !== openingAmount || picked !== null),
+    isBusy: isSaving,
+    onClose: onBack,
+  });
 
   const parsed = parseMoneyToCents(amount);
   const target =
     parsed !== null && parsed >= 0 && parsed <= MAX_PURCHASE_CENTS
       ? parsed
       : null;
-  const difference = target === null ? 0 : isBill ? target : target - heldCents;
+  const difference = target === null ? 0 : target - heldCents;
   const cents = Math.abs(difference);
   const isRaising = difference > 0;
-  const accountIn =
+  const accountLock =
     account === null
       ? null
-      : describeAccountIn(
-          account.spareCents,
-          cents,
-          account.isCounted,
-          isHidden,
-        );
+      : getLock(account.spareCents, cents, isHidden, SET_HELD_WORDS.accountIn);
   // A counted account's own spare cash is the same money as Free to Spend, so Free to Spend is offered only once the account can't cover it.
   const isFreeShown =
-    !account?.isCounted || (isRaising && accountIn?.isLocked === true);
-  const source =
-    picked?.isRaising === isRaising &&
-    (picked.choice !== 'account' || account !== null) &&
-    (picked.choice !== 'free' || isFreeShown)
-      ? picked.choice
-      : null;
-  const fromId = isRaising ? null : itemId;
-  const toId = isRaising ? itemId : null;
-  const isOutside =
-    source === 'outside' || (source === 'account' && !account?.isCounted);
+    !account?.isCounted || (isRaising && !isHidden && accountLock !== null);
   const money = formatCents(cents);
-  const options: {
-    choice: Source;
-    title: string;
-    body: string;
-    isLocked: boolean;
-  }[] = [
+  const before = deriveBalances(inputs);
+  const getFigure = (
+    spareCents: Cents | null,
+    word: (amount: string) => string,
+  ) => (spareCents === null ? null : word(formatCents(spareCents)));
+  const ownOptions: Option[] = [
     ...(account === null
       ? []
       : [
-          isRaising
-            ? {
-                choice: 'account' as const,
-                title: SET_HELD_WORDS.accountIn.title(account.name),
-                body: accountIn?.body ?? '',
-                isLocked: accountIn?.isLocked ?? true,
-              }
-            : {
-                choice: 'account' as const,
-                title: SET_HELD_WORDS.accountOut.title(account.name),
-                body: SET_HELD_WORDS.accountOut.body(money, account.isCounted),
-                isLocked: false,
-              },
+          {
+            key: 'account',
+            title: isRaising
+              ? SET_HELD_WORDS.accountIn.title(account.name)
+              : SET_HELD_WORDS.accountOut.title(account.name),
+            body: isRaising
+              ? SET_HELD_WORDS.accountIn.body(
+                  money,
+                  account.spareCents === null
+                    ? ''
+                    : formatCents(account.spareCents),
+                  account.isCounted,
+                )
+              : SET_HELD_WORDS.accountOut.body(money, account.isCounted),
+            figure: getFigure(account.spareCents, SET_HELD_WORDS.figureFree),
+            lock: isRaising ? accountLock : null,
+            spareCents: account.spareCents,
+            name: account.name,
+            accountId,
+          },
         ]),
-    {
-      choice: 'outside' as const,
-      ...(isBill
-        ? BILL_SET_ASIDE_WORDS.outsideIn
-        : isRaising
-          ? SET_HELD_WORDS.outsideIn
-          : SET_HELD_WORDS.outsideOut),
-      isLocked: false,
-    },
+    ...(isLink
+      ? []
+      : [
+          {
+            key: 'outside',
+            ...(isBill && isRaising
+              ? BILL_SET_ASIDE_WORDS.outsideIn
+              : isRaising
+                ? SET_HELD_WORDS.outsideIn
+                : SET_HELD_WORDS.outsideOut),
+            figure: null,
+            lock: null,
+            spareCents: null,
+            name: '',
+          },
+        ]),
     ...(!isFreeShown
       ? []
       : [
           {
-            choice: 'free' as const,
+            key: 'free',
             title: isRaising
               ? SET_HELD_WORDS.freeOut.title
               : SET_HELD_WORDS.freeIn.title,
@@ -200,31 +278,168 @@ function SetHeldView({
               ? SET_HELD_WORDS.freeOut
               : SET_HELD_WORDS.freeIn
             ).body(money),
-            isLocked: false,
+            figure: null,
+            lock: null,
+            spareCents: null,
+            name: '',
           },
         ]),
   ];
+  const describeOther = (
+    spareCents: Cents | null,
+    words: typeof SET_HELD_WORDS.otherFree | typeof SET_HELD_WORDS.otherItem,
+    amount: (spare: string) => string,
+    figureWord: (amount: string) => string,
+  ) => ({
+    body:
+      !isRaising || spareCents === null
+        ? words.to(money)
+        : amount(formatCents(spareCents)),
+    figure: getFigure(spareCents, figureWord),
+    lock: isRaising ? getLock(spareCents, cents, isHidden, words) : null,
+    spareCents,
+  });
+  const places = [
+    ...envelopes.map(({ item, version }) => ({
+      id: item.id,
+      name: version.payload.name,
+    })),
+    ...goals
+      .filter(({ version }) => version.payload.state !== 'paused')
+      .map(({ item, version }) => ({
+        id: item.id,
+        name: version.payload.name,
+      })),
+  ].filter((place) => place.id !== itemId);
+  const groups: OtherGroup[] =
+    accountId === null
+      ? []
+      : accounts
+          .filter((other) => other.id !== accountId)
+          .map((other) => {
+            const share = shares.accounts.find(
+              (entry) => entry.accountId === other.id,
+            );
+            const freeOptions =
+              share === undefined
+                ? []
+                : [
+                    {
+                      key: `free:${other.id}`,
+                      title: other.name,
+                      accountId: other.id,
+                      ...describeOther(
+                        share.freeCents,
+                        SET_HELD_WORDS.otherFree,
+                        (free) => SET_HELD_WORDS.otherFree.from(money, free),
+                        SET_HELD_WORDS.figureFree,
+                      ),
+                      name: SET_HELD_WORDS.freeInAccount(other.name),
+                      place: {
+                        accountId: other.id,
+                        itemId: null,
+                        name: SET_HELD_WORDS.freeInAccount(other.name),
+                        spareCents: share.freeCents,
+                      },
+                    },
+                  ];
+            const itemOptions = places
+              .filter(
+                (place) =>
+                  getKeptInAccountId(place.id, accounts, mainAccountId) ===
+                  other.id,
+              )
+              .map((place) => {
+                const spareCents = Math.max(
+                  0,
+                  before.assignedByItem[place.id] ?? 0,
+                );
+                return {
+                  key: `item:${place.id}`,
+                  title: place.name,
+                  accountId: other.id,
+                  itemId: place.id,
+                  line: SET_HELD_WORDS.keptIn(other.name),
+                  ...describeOther(
+                    spareCents,
+                    SET_HELD_WORDS.otherItem,
+                    (held) => SET_HELD_WORDS.otherItem.from(money, held),
+                    SET_HELD_WORDS.figureHeld,
+                  ),
+                  name: place.name,
+                  place: {
+                    accountId: other.id,
+                    itemId: place.id,
+                    name: place.name,
+                    spareCents,
+                  },
+                };
+              });
+            return {
+              accountId: other.id,
+              options: [...freeOptions, ...itemOptions],
+            };
+          })
+          .filter((group) => group.options.length > 0);
+  const options: Option[] = [
+    ...ownOptions,
+    ...groups.flatMap((group) => group.options),
+  ];
+  const source =
+    picked?.isRaising === isRaising &&
+    options.some((option) => option.key === picked.choice)
+      ? picked.choice
+      : null;
+  const place =
+    groups
+      .flatMap((group) => group.options)
+      .find((option) => option.key === source)?.place ?? null;
+  const fromId = isRaising ? (place?.itemId ?? null) : itemId;
+  const toId = isRaising ? itemId : (place?.itemId ?? null);
+  const placeAccountId = place?.accountId ?? null;
+  const route = getAccountMoveRoute(
+    level,
+    isRaising ? placeAccountId : accountId,
+    isRaising ? accountId : placeAccountId,
+  );
+  const isOutside =
+    place === null &&
+    (source === 'outside' || (source === 'account' && !account?.isCounted));
   const getSourceQuestion = () => {
-    if (isBill) return BILL_SET_ASIDE_WORDS.sourceQuestion;
+    if (isBill)
+      return isRaising
+        ? BILL_SET_ASIDE_WORDS.sourceQuestion
+        : BILL_SET_ASIDE_WORDS.sourceBack;
     return isRaising ? SET_HELD_WORDS.sourceIn : SET_HELD_WORDS.sourceOut;
   };
-  const isSourceLocked =
-    options.find((option) => option.choice === source)?.isLocked ?? false;
+  const chosen = options.find((option) => option.key === source) ?? null;
+  const isSourceLocked = chosen?.lock != null;
+  const isSourceUnchecked =
+    isRaising &&
+    isHidden &&
+    chosen !== null &&
+    chosen.spareCents !== null &&
+    chosen.spareCents < cents;
   const getAmountBlocker = () => {
-    if (isBill) return difference > 0 ? null : BILL_SET_ASIDE_WORDS.needsAmount;
-    if (target === null) return SET_HELD_WORDS.needsAmount;
-    return difference === 0 ? SET_HELD_WORDS.unchanged : null;
+    if (target === null)
+      return isBill
+        ? BILL_SET_ASIDE_WORDS.needsAmount
+        : SET_HELD_WORDS.needsAmount;
+    if (difference !== 0) return null;
+    return isBill ? BILL_SET_ASIDE_WORDS.unchanged : SET_HELD_WORDS.unchanged;
   };
   const amountBlocker = getAmountBlocker();
-  const blocker =
-    amountBlocker ??
-    (source === null || isSourceLocked
-      ? isRaising
+  const getSourceBlocker = () => {
+    if (source === null || isSourceLocked)
+      return isRaising
         ? SET_HELD_WORDS.needsSourceRaise
-        : SET_HELD_WORDS.needsSourceLower
-      : null);
+        : SET_HELD_WORDS.needsSourceLower;
+    return isSourceUnchecked
+      ? SET_HELD_WORDS.showToCheck(chosen?.name ?? '')
+      : null;
+  };
+  const blocker = amountBlocker ?? getSourceBlocker();
 
-  const before = deriveBalances(inputs);
   const after =
     blocker === null
       ? deriveBalances({
@@ -238,7 +453,7 @@ function SetHeldView({
               refId: itemId,
               reversesMoveId: null,
               createdAt: today,
-              payload: { fromId, toId, cents, note: null, isOutside },
+              payload: { fromId, toId, cents, note: null, isOutside, route },
             } satisfies OpenMove,
           ],
         })
@@ -248,6 +463,36 @@ function SetHeldView({
       ? formatCents(value)
       : describeEnvelopeFigure('track', value).value;
   const change = (from: Cents, to: Cents) => `${figure(from)} → ${figure(to)}`;
+  const getFreeChange = () => {
+    if (place !== null && place.itemId === null) {
+      return place.spareCents === null
+        ? null
+        : { name: place.name, spare: place.spareCents };
+    }
+    const ownAccount = accounts.find((entry) => entry.id === accountId);
+    return (source === 'account' || source === 'free') &&
+      place === null &&
+      ownAccount !== undefined &&
+      ownFreeCents !== null
+      ? {
+          name: SET_HELD_WORDS.freeInAccount(ownAccount.name),
+          spare: ownFreeCents,
+        }
+      : null;
+  };
+  const freeChange = getFreeChange();
+  const freeIn = (spare: Cents) =>
+    `${formatCents(spare)} → ${formatCents(spare + (isRaising ? -cents : cents))}`;
+  const getMaxHeld = () => {
+    if (place !== null && isRaising)
+      return place.spareCents === null ? null : heldCents + place.spareCents;
+    if (account !== null)
+      return account.isCounted && account.spareCents !== null
+        ? heldCents + account.spareCents
+        : null;
+    return before.hasMoney ? heldCents + before.freeToSpendCents : null;
+  };
+  const maxHeldCents = getMaxHeld();
   const rows =
     blocker !== null || target === null
       ? []
@@ -255,7 +500,7 @@ function SetHeldView({
           isBill
             ? {
                 name: BILL_SET_ASIDE_WORDS.setAside(name),
-                text: change(heldCents, heldCents + cents),
+                text: change(heldCents, target),
               }
             : { name, text: change(heldCents, target) },
           ...(before.hasMoney &&
@@ -276,7 +521,17 @@ function SetHeldView({
                 },
               ]
             : []),
+          ...(freeChange === null
+            ? []
+            : [{ name: freeChange.name, text: freeIn(freeChange.spare) }]),
         ];
+
+  const getFreeName = () => {
+    if (place !== null) return place.name;
+    return source === 'account' && account !== null
+      ? account.name
+      : MOVE_WORDS.freeToSpend;
+  };
 
   const save = async () => {
     if (isSavingRef.current || !user || blocker !== null) return;
@@ -284,10 +539,7 @@ function SetHeldView({
       setError(MOVE_WORDS.offline);
       return;
     }
-    const free =
-      source === 'account' && account !== null
-        ? account.name
-        : MOVE_WORDS.freeToSpend;
+    const free = getFreeName();
     const isNamed = source !== 'outside';
     const fromName = isRaising ? free : name;
     const toName = isRaising ? name : free;
@@ -303,8 +555,9 @@ function SetHeldView({
         : SET_HELD_WORDS.summaryOutsideOut(money, name);
     isSavingRef.current = true;
     setError(null);
+    setRawError(null);
     setIsSaving(true);
-    setFrozen({ heldCents, account, inputs });
+    setFrozen({ heldCents, account, inputs, ownFreeCents });
     try {
       const encryption = await getRunwayEncryption(user.uid);
       const date = await moveLeftover(user.uid, encryption, {
@@ -313,15 +566,19 @@ function SetHeldView({
         toId,
         cents,
         isOutside,
-        leftCents: heldCents,
+        route,
+        leftCents: isRaising ? (place?.spareCents ?? heldCents) : heldCents,
         note: null,
         summary,
         undoText,
       });
       addToast({
-        title: isBill
-          ? BILL_SET_ASIDE_WORDS.moved(money, name)
-          : SET_HELD_WORDS.moved(name),
+        title:
+          isBill && !isHidden
+            ? (isRaising
+                ? BILL_SET_ASIDE_WORDS.moved
+                : BILL_SET_ASIDE_WORDS.movedBack)(money, name)
+            : SET_HELD_WORDS.moved(name),
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {
@@ -337,12 +594,22 @@ function SetHeldView({
               cents,
               note: null,
               isOutside,
+              route,
               undoText,
             }),
         },
       });
-      onBack();
+      if (route === null) onBack();
+      else
+        setSaved({
+          code: getHolderMoveCode(moveId, route, accounts),
+          route,
+          money,
+        });
     } catch (saveError) {
+      setRawError(
+        saveError instanceof Error ? saveError.message : String(saveError),
+      );
       setError(
         isOfflineFailure(saveError)
           ? MOVE_WORDS.offline
@@ -355,12 +622,136 @@ function SetHeldView({
     }
   };
 
+  const needle = query.trim().toLowerCase();
+  const matches = (option: Option) =>
+    needle === '' ||
+    option.title.toLowerCase().includes(needle) ||
+    option.name.toLowerCase().includes(needle) ||
+    (option.line ?? '').toLowerCase().includes(needle);
+  const ownOrdered = isBill
+    ? [
+        ...ownOptions.filter((option) => option.key === 'free'),
+        ...ownOptions.filter((option) => option.key !== 'free'),
+      ]
+    : ownOptions;
+  const usableOwn = ownOrdered.filter(
+    (option) => option.lock === null && matches(option),
+  );
+  const usableGroups = groups
+    .map((group) => ({
+      ...group,
+      options: group.options.filter(
+        (option) => option.lock === null && matches(option),
+      ),
+    }))
+    .filter((group) => group.options.length > 0);
+  const lockedOptions = options.filter(
+    (option) => option.lock !== null && matches(option),
+  );
+  const isSearchShown =
+    options.filter((option) => option.lock === null).length >=
+    RUNWAY_SEARCH_THRESHOLD;
+  const getLine = (option: Option) => {
+    if (option.line != null) return option.line;
+    const bank = accounts.find((entry) => entry.id === option.accountId);
+    return bank === undefined ? null : toAccountChoice(bank).line;
+  };
+  const renderMark = (option: Option) => {
+    if (option.itemId != null) {
+      const emoji = itemLooks.get(option.itemId)?.emoji ?? null;
+      return (
+        <span className='bg-muted flex size-8 shrink-0 items-center justify-center rounded-lg text-base leading-none font-semibold'>
+          {emoji ?? Array.from(option.title.trim())[0]?.toUpperCase() ?? ''}
+        </span>
+      );
+    }
+    const bank =
+      option.accountId == null
+        ? null
+        : (accounts.find((entry) => entry.id === option.accountId) ?? null);
+    if (bank !== null) {
+      return (
+        <span className='flex size-8 shrink-0 items-center justify-center [&>*]:size-8!'>
+          <BankBadge name={bank.institution} linkId={bank.linkId} />
+        </span>
+      );
+    }
+    const Icon = option.key === 'outside' ? LogIn : Wallet;
+    return (
+      <span className='bg-accent text-accent-foreground flex size-8 shrink-0 items-center justify-center rounded-lg'>
+        <Icon className='size-4' aria-hidden='true' />
+      </span>
+    );
+  };
+
+  const renderOption = (option: Option) => {
+    const isChosen = source === option.key;
+    const line = getLine(option);
+    return (
+      <Button
+        key={option.key}
+        type='button'
+        variant='tertiary'
+        aria-pressed={isChosen}
+        disabled={isSaving}
+        className={join(
+          'text-foreground! border-border h-auto min-h-11 w-full flex-wrap items-center justify-start gap-x-3 gap-y-1 rounded-2xl border px-3! py-1.5! text-left font-normal whitespace-normal transition-none',
+          isChosen &&
+            'bg-accent! shadow-[inset_0_0_0_1.5px_var(--color-primary)]',
+        )}
+        onClick={() => setPicked({ choice: option.key, isRaising })}
+      >
+        {renderMark(option)}
+        <span className='min-w-0 flex-1'>
+          <span className='block text-[15px] leading-[1.125rem] font-medium break-words'>
+            {option.title}
+          </span>
+          {line !== null && (
+            <span className='text-muted-foreground block text-[13px] leading-[1.125rem] break-words'>
+              {line}
+            </span>
+          )}
+        </span>
+        {option.figure !== null && (
+          <span className='shrink-0 text-sm font-medium whitespace-nowrap tabular-nums'>
+            <MaskedText>{option.figure}</MaskedText>
+          </span>
+        )}
+        {isChosen && (
+          <Check className='text-primary size-4 shrink-0' aria-hidden='true' />
+        )}
+        {isChosen && (
+          <span className='text-muted-foreground order-last block w-full basis-full pb-0.5 pl-11 text-[13px] leading-[1.125rem]'>
+            <MaskedText>{option.body}</MaskedText>
+          </span>
+        )}
+      </Button>
+    );
+  };
+
+  if (saved !== null) {
+    return (
+      <MoveSavedView
+        route={saved.route}
+        code={saved.code}
+        money={saved.money}
+        onSeeToMove={onSeeToMove}
+        onDone={onBack}
+      />
+    );
+  }
+
   return (
-    <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={onBack} />
-      <ActionTitle>
+    <div className='flex flex-1 flex-col gap-2 [&_.form-footer]:mt-auto'>
+      <BackLink onBack={requestBack} />
+      <h3 className='sr-only'>
         {isBill ? BILL_SET_ASIDE_WORDS.title(name) : SET_HELD_WORDS.title(name)}
-      </ActionTitle>
+      </h3>
+      {progressNote !== null && (
+        <p className='text-muted-foreground text-sm'>
+          <MaskedText>{progressNote}</MaskedText>
+        </p>
+      )}
       {coverNote !== null && (
         <p className='text-muted-foreground text-sm'>
           <MaskedText>{coverNote}</MaskedText>
@@ -372,6 +763,27 @@ function SetHeldView({
         onChange={setAmount}
         disabled={isSaving}
       />
+      {!isSaving && (
+        <div className='flex justify-center'>
+          <AvailableChip
+            cents={maxHeldCents}
+            words={AVAILABLE_WORDS.upTo}
+            onUse={setAmount}
+            current={amount}
+          />
+        </div>
+      )}
+      {isBill &&
+        !isHidden &&
+        paymentCents !== null &&
+        target !== null &&
+        target > paymentCents && (
+          <p className='text-muted-foreground text-center text-sm'>
+            {BILL_SET_ASIDE_WORDS.overPayment(
+              formatCents(target - paymentCents),
+            )}
+          </p>
+        )}
       {!isBill && heldCents < 0 && target !== 0 && (
         <div className='flex justify-center'>
           <RevealChip
@@ -385,83 +797,85 @@ function SetHeldView({
         </div>
       )}
       {amountBlocker === null && (
-        <p className='text-foreground text-[15px] font-medium'>
-          {getSourceQuestion()}
-        </p>
-      )}
-      {amountBlocker === null && (
-        <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-          {(isBill
-            ? [
-                ...options.filter((option) => option.choice === 'free'),
-                ...options.filter((option) => option.choice !== 'free'),
-              ]
-            : options
-          ).map((option) => {
-            const isChosen = source === option.choice && !option.isLocked;
-            return (
+        <>
+          <p className='text-foreground text-[15px] font-medium'>
+            {getSourceQuestion()}
+          </p>
+          {isSearchShown && (
+            <SearchInput
+              className='[@media(max-height:600px)]:hidden'
+              value={query}
+              onChange={setQuery}
+              placeholder={SET_HELD_WORDS.searchSources}
+            />
+          )}
+          <div className='flex flex-col gap-2'>
+            {usableOwn.map(renderOption)}
+          </div>
+          {usableGroups.length > 0 && (
+            <div className='flex flex-col gap-2'>
+              {[
+                ...usableGroups.flatMap((group) =>
+                  group.options.filter(
+                    (option) => option.place.itemId === null,
+                  ),
+                ),
+                ...usableGroups.flatMap((group) =>
+                  group.options.filter(
+                    (option) => option.place.itemId !== null,
+                  ),
+                ),
+              ].map(renderOption)}
+            </div>
+          )}
+          {needle !== '' &&
+            usableOwn.length + usableGroups.length + lockedOptions.length ===
+              0 && (
+              <p className='text-muted-foreground text-sm'>
+                {SET_HELD_WORDS.noMatch}
+              </p>
+            )}
+          {lockedOptions.length > 0 && (
+            <div className='flex flex-col gap-2'>
               <Button
-                key={option.choice}
                 type='button'
                 variant='tertiary'
-                aria-pressed={option.isLocked ? undefined : isChosen}
-                aria-label={
-                  option.isLocked
-                    ? `${option.title}${isHidden ? '' : ', not available'}. ${option.body}`
-                    : undefined
-                }
-                disabled={isSaving}
-                className={join(
-                  'text-foreground! border-border h-auto w-full flex-col items-start justify-start gap-0 rounded-2xl border px-4! py-3! text-left font-normal whitespace-normal',
-                  isChosen &&
-                    'bg-accent! shadow-[inset_0_0_0_1.5px_var(--color-primary)]',
-                  option.isLocked && 'border-dashed',
-                )}
-                onClick={() => {
-                  if (!option.isLocked) {
-                    setPicked({ choice: option.choice, isRaising });
-                  } else if (isHidden) {
-                    showAmounts();
-                  }
-                }}
+                size='sm'
+                aria-expanded={isFoldOpen}
+                className='text-muted-foreground! h-auto min-h-10 w-fit gap-1 px-1 text-sm font-medium'
+                onClick={() => setIsFoldOpen(!isFoldOpen)}
               >
-                <span className='flex w-full items-start justify-between gap-2'>
-                  <span
-                    className={join(
-                      'text-[15px] leading-[1.125rem] font-medium',
-                      option.isLocked && 'text-muted-foreground',
-                    )}
-                  >
-                    {option.title}
-                  </span>
-                  {option.isLocked ? (
-                    <span
-                      aria-hidden='true'
-                      className='text-muted-foreground grid size-5 shrink-0 place-items-center'
-                    >
-                      <Lock className='size-4' />
-                    </span>
-                  ) : (
-                    <span
-                      aria-hidden='true'
-                      className={join(
-                        'grid size-5 shrink-0 place-items-center rounded-full border',
-                        isChosen
-                          ? 'border-primary bg-primary text-primary-foreground'
-                          : 'border-border',
-                      )}
-                    >
-                      {isChosen && <Check className='size-3.5' />}
-                    </span>
-                  )}
-                </span>
-                <span className='text-muted-foreground mt-1 block text-[13px] leading-[1.125rem]'>
-                  <MaskedText>{option.body}</MaskedText>
-                </span>
+                {SET_HELD_WORDS.cantCover(lockedOptions.length)}
+                <ChevronDown
+                  className={join('size-4', isFoldOpen && 'rotate-180')}
+                  aria-hidden='true'
+                />
               </Button>
-            );
-          })}
-        </div>
+              {isFoldOpen &&
+                lockedOptions.map((option) => (
+                  <div
+                    key={option.key}
+                    className='border-border text-muted-foreground flex min-h-12 items-center gap-3 rounded-2xl border border-dashed px-3 py-2'
+                  >
+                    <span className='opacity-60'>{renderMark(option)}</span>
+                    <span className='min-w-0 flex-1'>
+                      <span className='block text-[15px] leading-[1.125rem] font-medium break-words'>
+                        {option.title}
+                      </span>
+                      <span className='block text-[13px] leading-[1.125rem]'>
+                        <MaskedText>
+                          {[getLine(option), option.lock]
+                            .filter((part) => part !== null)
+                            .join(' · ')}
+                        </MaskedText>
+                      </span>
+                    </span>
+                    <Lock className='size-4 shrink-0' aria-hidden='true' />
+                  </div>
+                ))}
+            </div>
+          )}
+        </>
       )}
       {rows.length > 0 && (
         <ul
@@ -472,7 +886,7 @@ function SetHeldView({
             <li key={row.name} className='px-3 py-2 text-sm'>
               <p className='flex items-baseline justify-between gap-3'>
                 <span className='min-w-0 break-words'>{row.name}</span>
-                <span className='font-medium whitespace-nowrap tabular-nums'>
+                <span className='shrink-0 font-medium whitespace-nowrap tabular-nums'>
                   <MaskedText>{row.text}</MaskedText>
                 </span>
               </p>
@@ -480,13 +894,14 @@ function SetHeldView({
           ))}
         </ul>
       )}
+      {rawError !== null && <DebugDetails message={rawError} />}
       <ModalFooterActions
         note={error ?? blocker}
         cancelAction={
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel

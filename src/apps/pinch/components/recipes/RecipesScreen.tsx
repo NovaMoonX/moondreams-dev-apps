@@ -3,8 +3,10 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -13,12 +15,14 @@ import { BookOpen, Check, ListChecks, Pencil, Plus, Star } from 'lucide-react';
 
 import EmptyCard from '@/components/EmptyCard';
 import FilterBar, { FilterSection } from '@/components/FilterBar';
+import { ViewOptionSwitch } from '@/components/ViewOptions';
 import HeaderIconButton from '@/components/HeaderIconButton';
 import LazyMount from '@/components/LazyMount';
 import Pill from '@/components/Pill';
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
-import SearchInput from '@/components/SearchInput';
+import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
+import SwipeViews, { type SwipeViewsHandle } from '@/components/SwipeViews';
 import SelectionBar from '@/components/SelectionBar';
 import { useBackStep } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -30,8 +34,8 @@ import ContainerFormSheet, {
 import IdeasView from '@apps/pinch/components/ideas/IdeasView';
 import AddToShoppingSheet from '@apps/pinch/components/shared/AddToShoppingSheet';
 import FillInSheet from '@apps/pinch/components/shared/FillInSheet';
-import ListSortControl from '@apps/pinch/components/shared/ListSortControl';
-import ListViewControls from '@apps/pinch/components/shared/ListViewControls';
+import { ListSortSection } from '@apps/pinch/components/shared/ListSortSection';
+import { ListViewSwitches } from '@apps/pinch/components/shared/ListViewControls';
 import AddToCollectionSheet from '@apps/pinch/components/recipes/AddToCollectionSheet';
 import CollectionsSheet from '@apps/pinch/components/recipes/CollectionsSheet';
 import CookingHistorySheet from '@apps/pinch/components/recipes/CookingHistorySheet';
@@ -90,6 +94,8 @@ import {
 import type {
   ContainerPlace,
   Gap,
+  Meal,
+  Recipe,
   RecipesView,
   ShoppingRequest,
 } from '@apps/pinch/types';
@@ -106,8 +112,11 @@ import {
 } from '@apps/pinch/utils/containers';
 import {
   filterByCategory,
+  getCategories,
   getCategoryCounts,
   getCategoryFilterOptions,
+  groupByCategory,
+  type CategorySection,
 } from '@apps/pinch/utils/categories';
 import {
   filterByCollection,
@@ -136,6 +145,95 @@ const SHORT_WIDE_SHOWN =
 const SHORT_WIDE_HIDDEN =
   '[@media(max-height:500px)_and_(min-width:420px)]:hidden';
 const RECIPE_CHUNK = 20;
+const PEEK_ROWS = 12;
+const SECTION_SORT_LABEL = 'By section';
+
+/** Whether a Recipes or Saved meals list draws its search row; the live list and its swipe peek both ask this, so the row never pops in after a swipe. */
+const getHasListSearch = (
+  view: RecipesView,
+  count: number,
+  hasCategories: boolean,
+  hasRecipeFilters: boolean,
+) =>
+  count >= LIST_SEARCH_THRESHOLD ||
+  hasCategories ||
+  (view === 'recipes' && hasRecipeFilters);
+
+/** The filters that stay on when the person changes view: a source, a collection and Favorites. */
+interface KeptFilters {
+  source: string;
+  collection: string;
+  isFavorites: boolean;
+}
+
+/** Applies the kept filters to recipes; the live list and its swipe peek both call it, so a swipe lands on the list it showed. */
+const filterRecipesByKept = (
+  list: Recipe[],
+  kept: KeptFilters,
+  sourcesById: Parameters<typeof getRecipeSource>[1],
+  collections: Parameters<typeof filterByCollection>[2],
+) => {
+  const inSource =
+    kept.source === SOURCE_FILTER_ANY
+      ? list
+      : list.filter(
+          (recipe) =>
+            (getRecipeSource(recipe, sourcesById)?.id ?? SOURCE_FILTER_NONE) ===
+            kept.source,
+        );
+  const inCollection = filterByCollection(
+    inSource,
+    kept.collection,
+    collections,
+  );
+  return kept.isFavorites ? inCollection.filter(isStarred) : inCollection;
+};
+
+/** Running row offsets of each section, so lazy rows mount by their place in the whole list. */
+const getSectionOffsets = (sections: { items: readonly unknown[] }[]) =>
+  sections.map((_, index) =>
+    sections
+      .slice(0, index)
+      .reduce((sum, section) => sum + section.items.length, 0),
+  );
+const NO_CATEGORY_LABEL = 'No category';
+
+const getEverySectionHint = (isOn: boolean, isSectionSort: boolean) => {
+  if (isOn) return 'Puts a dish under each category.';
+  if (!isSectionSort) return `Works with the ${SECTION_SORT_LABEL} sort.`;
+  return 'Works with Any category picked.';
+};
+
+const getSectionLabel = (section: CategorySection<unknown>) => {
+  const category = DISH_CATEGORIES.find(
+    (candidate) => candidate.value === section.category,
+  );
+  return category ? `${category.emoji} ${category.label}` : NO_CATEGORY_LABEL;
+};
+
+/** The first rows of a list in sections, for a view drawn only while a swipe pulls it in. */
+const takeRows = <T,>(
+  sections: CategorySection<T>[],
+  limit: number,
+): CategorySection<T>[] =>
+  sections.reduce<{ left: number; kept: CategorySection<T>[] }>(
+    (result, section) =>
+      result.left <= 0
+        ? result
+        : {
+            left: result.left - section.items.length,
+            kept: [
+              ...result.kept,
+              { ...section, items: section.items.slice(0, result.left) },
+            ],
+          },
+    { left: limit, kept: [] },
+  ).kept;
+
+const orderRecipes = (list: Recipe[], sort: ListSort) =>
+  sort.key === 'default'
+    ? sortFavoritesFirst(list)
+    : sortList(list, sort, (recipe) => recipe.title);
 const EAGER_RECIPE_CHUNKS = 1;
 const COVER_SIZE = 56;
 const ROW_PADDING_AND_RULE = 17;
@@ -431,20 +529,23 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
     !isIdeas &&
     stockOptions.length > 0 &&
     (shownView === 'recipes' || meals.length >= LIST_SEARCH_THRESHOLD);
-  const hasFilterBar =
-    !isIdeas &&
-    (hasCategoryFilter ||
-      hasSourceSection ||
-      hasCollectionSection ||
-      hasFavoritesFilter ||
-      hasStockFilter);
   const hasPillRow = visibleViews.length > 1;
-  const hasViewOptions = total > 0 && !hasFilterBar;
-  const hasSearch = hasFilterBar || total >= LIST_SEARCH_THRESHOLD;
+  const hasOptions = !isIdeas && total > 0;
+  const hasSearch =
+    !isIdeas &&
+    getHasListSearch(
+      shownView,
+      total,
+      hasCategoryFilter,
+      hasSourceSection || hasCollectionSection || hasStockFilter,
+    );
   const trimmed = hasSearch ? query.trim() : '';
   const hasSort = !isIdeas && total >= 2;
   const activeRecipeSort = hasSort ? recipeSort : DEFAULT_LIST_SORT;
   const activeMealSort = hasSort ? mealSort : DEFAULT_LIST_SORT;
+  const activeSort = shownView === 'meals' ? activeMealSort : activeRecipeSort;
+  const isEverySection = viewOptions.options.showEverySection;
+  const swipeRef = useRef<SwipeViewsHandle<RecipesView>>(null);
 
   const getCategoryFilter = () => {
     if (pickedCategory === CATEGORY_FILTER_NONE) {
@@ -466,36 +567,54 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
     DISH_CATEGORIES.find((category) => category.value === categoryFilter)
       ?.label ?? '';
 
-  const getSourceFilter = () => {
-    if (!hasSourceFilter) return SOURCE_FILTER_ANY;
-    if (pickedSource === SOURCE_FILTER_NONE || sourcesById.has(pickedSource)) {
-      return pickedSource;
-    }
-    return SOURCE_FILTER_ANY;
+  const getKeptFilters = (view: RecipesView): KeptFilters => {
+    const list = view === 'meals' ? meals : recipes;
+    const isRecipes = view === 'recipes';
+    const isSourceKept =
+      isRecipes &&
+      sourceCounts.bySource.size > 0 &&
+      (pickedSource === SOURCE_FILTER_NONE || sourcesById.has(pickedSource));
+    const isCollectionKept =
+      isRecipes &&
+      collections.length > 0 &&
+      collectionCounts.byCollection.size > 0 &&
+      (pickedCollection === COLLECTION_FILTER_NONE ||
+        collectionsById.has(pickedCollection));
+    return {
+      source: isSourceKept ? pickedSource : SOURCE_FILTER_ANY,
+      collection: isCollectionKept ? pickedCollection : COLLECTION_FILTER_ANY,
+      isFavorites:
+        view !== 'ideas' &&
+        pickedFavorites &&
+        list.length >= LIST_SEARCH_THRESHOLD &&
+        list.some(isStarred),
+    };
   };
-  const sourceFilter = getSourceFilter();
+  const { source: sourceFilter, collection: collectionFilter } =
+    getKeptFilters(shownView);
   const sourceLabel =
     sourceFilter === SOURCE_FILTER_NONE
       ? 'No source'
       : (sourcesById.get(sourceFilter)?.label ?? '');
 
-  const getCollectionFilter = () => {
-    if (!hasCollectionFilter) return COLLECTION_FILTER_ANY;
-    if (
-      pickedCollection === COLLECTION_FILTER_NONE ||
-      collectionsById.has(pickedCollection)
-    ) {
-      return pickedCollection;
-    }
-    return COLLECTION_FILTER_ANY;
-  };
-  const collectionFilter = getCollectionFilter();
   const collectionLabel =
     collectionFilter === COLLECTION_FILTER_NONE
       ? `No ${COLLECTION_NOUN}`
       : (collectionsById.get(collectionFilter)?.label ?? '');
 
   const isSearching = trimmed !== '';
+  const hasEverySectionRow =
+    !isSearching &&
+    categorySource.some((item) => getCategories(item).length > 1);
+  const isSectionSort = activeSort.key === DEFAULT_LIST_SORT.key;
+  const hasEverySectionSwitch =
+    hasEverySectionRow &&
+    isSectionSort &&
+    categoryFilter === CATEGORY_FILTER_ANY;
+  const isEverySectionShown = isEverySection && hasEverySectionSwitch;
+  const customizedViewCount =
+    viewOptions.customizedCount -
+    (isEverySection && !hasEverySectionRow ? 1 : 0);
   const searchIndex = useMemo(
     () =>
       isSearching
@@ -513,20 +632,17 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
     [searchIndex, trimmed, recipes],
   );
   const shown = useMemo(() => {
-    const inSource =
-      sourceFilter === SOURCE_FILTER_ANY
-        ? searched
-        : searched.filter(
-            (recipe) =>
-              (getRecipeSource(recipe, sourcesById)?.id ??
-                SOURCE_FILTER_NONE) === sourceFilter,
-          );
-    const inCollection = filterByCollection(
-      inSource,
-      collectionFilter,
+    const inKept = filterRecipesByKept(
+      searched,
+      {
+        source: sourceFilter,
+        collection: collectionFilter,
+        isFavorites: isFavoritesOn,
+      },
+      sourcesById,
       collections,
     );
-    const inCategory = filterByCategory(inCollection, categoryFilter);
+    const inCategory = filterByCategory(inKept, categoryFilter);
     const inStock =
       stockPlaces.length === 0
         ? inCategory
@@ -535,10 +651,7 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
               hasStockIn(stockByRecipe.get(recipe.id), place),
             ),
           );
-    const starred = isFavoritesOn ? inStock.filter(isStarred) : inStock;
-    return activeRecipeSort.key === 'default'
-      ? sortFavoritesFirst(starred)
-      : sortList(starred, activeRecipeSort, (recipe) => recipe.title);
+    return orderRecipes(inStock, activeRecipeSort);
   }, [
     searched,
     sourcesById,
@@ -589,6 +702,41 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
       ),
     [collections, collectionCounts, collectionFilter],
   );
+  const getKeptChips = (filters: KeptFilters) => {
+    const keptSourceLabel =
+      filters.source === SOURCE_FILTER_NONE
+        ? 'No source'
+        : (sourcesById.get(filters.source)?.label ?? '');
+    const keptCollectionLabel =
+      collectionsById.get(filters.collection)?.label ?? '';
+    return [
+      ...(filters.source === SOURCE_FILTER_ANY
+        ? []
+        : [
+            {
+              key: 'source',
+              label:
+                filters.source === SOURCE_FILTER_NONE
+                  ? keptSourceLabel
+                  : `From ${keptSourceLabel}`,
+            },
+          ]),
+      ...(filters.collection === COLLECTION_FILTER_ANY
+        ? []
+        : [
+            {
+              key: 'collection',
+              label:
+                filters.collection === COLLECTION_FILTER_NONE
+                  ? `In no ${COLLECTION_NOUN}`
+                  : `In ${keptCollectionLabel}`,
+            },
+          ]),
+      ...(filters.isFavorites
+        ? [{ key: 'favorites', label: 'Favorites' }]
+        : []),
+    ];
+  };
   const activeFilters = [
     ...(categoryFilter === CATEGORY_FILTER_ANY
       ? []
@@ -601,29 +749,11 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
                 : categoryLabel,
           },
         ]),
-    ...(sourceFilter === SOURCE_FILTER_ANY
-      ? []
-      : [
-          {
-            key: 'source',
-            label:
-              sourceFilter === SOURCE_FILTER_NONE
-                ? sourceLabel
-                : `From ${sourceLabel}`,
-          },
-        ]),
-    ...(collectionFilter === COLLECTION_FILTER_ANY
-      ? []
-      : [
-          {
-            key: 'collection',
-            label:
-              collectionFilter === COLLECTION_FILTER_NONE
-                ? `In no ${COLLECTION_NOUN}`
-                : `In ${collectionLabel}`,
-          },
-        ]),
-    ...(isFavoritesOn ? [{ key: 'favorites', label: 'Favorites' }] : []),
+    ...getKeptChips({
+      source: sourceFilter,
+      collection: collectionFilter,
+      isFavorites: isFavoritesOn,
+    }),
     ...stockPlaces.map((place) => ({
       key: `stock-${place}`,
       label: `In the ${CONTAINER_PLACE_LABELS[place].toLowerCase()}`,
@@ -635,6 +765,11 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
     setPickedCollection(COLLECTION_FILTER_ANY);
     setPickedFavorites(false);
     setStockPlaces([]);
+  };
+  const resetOptions = () => {
+    clearFilters();
+    (shownView === 'meals' ? setMealSort : setRecipeSort)(DEFAULT_LIST_SORT);
+    viewOptions.reset();
   };
   const removeFilter = (key: string) => {
     if (key === 'category') return setPickedCategory(CATEGORY_FILTER_ANY);
@@ -685,6 +820,133 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
     [toggleSelection],
   );
   useBackStep(isSelecting, selection.exit);
+
+  const isSectioned = activeSort.key === 'default' && !isSearching;
+  const toSections = <T extends Recipe | Meal>(
+    list: T[],
+    filter: string,
+  ): CategorySection<T>[] =>
+    isSectioned
+      ? groupByCategory(list, filter, isEverySectionShown)
+      : [{ category: null, items: list }];
+
+  const renderSectioned = <T extends Recipe | Meal>(
+    sections: CategorySection<T>[],
+    renderItems: (items: T[], key: string, offset: number) => ReactNode,
+  ) => {
+    if (sections.length <= 1) {
+      return renderItems(sections[0]?.items ?? [], 'all', 0);
+    }
+    const offsets = getSectionOffsets(sections);
+    return (
+      <div className='space-y-2'>
+        {sections.map((section, index) => {
+          const key = section.category ?? 'none';
+          return (
+            <section key={key} aria-label={getSectionLabel(section)}>
+              <SectionDivider
+                label={getSectionLabel(section)}
+                className='pt-3 pb-1'
+              />
+              {renderItems(section.items, key, offsets[index])}
+            </section>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderRecipeRow = (recipe: Recipe, sectionKey: string) => (
+    <li
+      key={`${sectionKey}-${recipe.id}`}
+      data-recipe-id={recipe.id}
+      className='lg:border-border lg:border-b'
+    >
+      <RecipeRow
+        recipe={recipe}
+        cost={costs.get(recipe.id)}
+        showPrices={viewOptions.options.showPrices}
+        showMacros={viewOptions.options.showMacros}
+        showStock={viewOptions.options.showStock}
+        onOpen={setOpenId}
+        onToggleFavorite={toggleRecipeFavorite}
+        isSelecting={isSelecting}
+        isSelected={selection.ids.has(recipe.id)}
+        onToggle={toggleOne}
+      />
+    </li>
+  );
+
+  const renderMealRows = (list: Meal[], sectionKey: string) => (
+    <ul className='divide-border divide-y'>
+      {list.map((meal) => (
+        <li key={`${sectionKey}-${meal.id}`}>
+          <MealRow
+            meal={meal}
+            showPrices={viewOptions.options.showPrices}
+            showMacros={viewOptions.options.showMacros}
+            showStock={viewOptions.options.showStock}
+            onOpen={setOpenMealId}
+            onToggleFavorite={toggleFavorite}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+
+  const RECIPE_LIST_CLASS =
+    'divide-border divide-y lg:grid lg:grid-cols-2 lg:gap-x-8 lg:divide-y-0';
+
+  const renderRecipeChunks = (
+    list: Recipe[],
+    sectionKey: string,
+    offset: number,
+  ) =>
+    Array.from(
+      { length: Math.ceil(list.length / RECIPE_CHUNK) },
+      (_, chunk) => {
+        const rows = list.slice(
+          chunk * RECIPE_CHUNK,
+          (chunk + 1) * RECIPE_CHUNK,
+        );
+        const estimatedHeight = rows.reduce(
+          (sum, recipe) =>
+            sum +
+            getRecipeRowHeight(
+              getTitleLines(recipe.title, isPhone),
+              viewOptions.options.showPrices,
+              viewOptions.options.showMacros && isAnyMetricOn,
+              viewOptions.options.showStock
+                ? getStockHeight(stockByRecipe.get(recipe.id), isPhone)
+                : 0,
+            ),
+          0,
+        );
+        return (
+          <div
+            key={`${sectionKey}-${sourceFilter}-${collectionFilter}-${categoryFilter}-${activeRecipeSort.key}-${activeRecipeSort.order}-${isEverySectionShown}-${stockPlaces.join(',')}-${chunk}`}
+            className={join(
+              'defer-offscreen',
+              chunk > 0 && 'border-border border-t',
+            )}
+            style={{ '--defer-size': `${estimatedHeight}px` } as CSSProperties}
+          >
+            <LazyMount
+              estimatedHeight={estimatedHeight}
+              eager={
+                offset + chunk * RECIPE_CHUNK <
+                  RECIPE_CHUNK * EAGER_RECIPE_CHUNKS ||
+                rows.some((recipe) => recipe.id === revealId)
+              }
+            >
+              <ul className={RECIPE_LIST_CLASS}>
+                {rows.map((recipe) => renderRecipeRow(recipe, sectionKey))}
+              </ul>
+            </LazyMount>
+          </div>
+        );
+      },
+    );
 
   const getBody = () => {
     if (isIdeas) {
@@ -763,21 +1025,9 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
           />
         );
       }
-      return (
-        <ul className='divide-border divide-y'>
-          {shownMeals.map((meal) => (
-            <li key={meal.id}>
-              <MealRow
-                meal={meal}
-                showPrices={viewOptions.options.showPrices}
-                showMacros={viewOptions.options.showMacros}
-                showStock={viewOptions.options.showStock}
-                onOpen={setOpenMealId}
-                onToggleFavorite={toggleFavorite}
-              />
-            </li>
-          ))}
-        </ul>
+      return renderSectioned(
+        toSections(shownMeals, categoryFilter),
+        renderMealRows,
       );
     }
     if (recipes.length === 0) {
@@ -868,74 +1118,126 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
       };
       return <NoMatch {...getWider()} />;
     }
+    return renderSectioned(
+      toSections(shown, categoryFilter),
+      (items, key, offset) => (
+        <div>{renderRecipeChunks(items, key, offset)}</div>
+      ),
+    );
+  };
+
+  const getSearchPlaceholder = (forView: RecipesView) => {
+    if (isPhone) return 'Search';
+    return forView === 'meals'
+      ? 'Search saved meals'
+      : 'Search by name or ingredient';
+  };
+  const getOptionsLabel = (forView: RecipesView) =>
+    forView === 'meals'
+      ? 'Sort and filter saved meals'
+      : 'Sort and filter recipes';
+
+  const showView = (next: RecipesView) => {
+    setQuery('');
+    setStockPlaces([]);
+    setPickedCategory(CATEGORY_FILTER_ANY);
+    setView(next);
+  };
+
+  const renderPeek = (peekView: RecipesView) => {
+    if (peekView === 'ideas') {
+      return (
+        <IdeasView
+          uid={uid}
+          initialQuery=''
+          initialOpenId={null}
+          isAddOpen={false}
+          onAddClose={() => undefined}
+          onOpenRecipe={() => undefined}
+        />
+      );
+    }
+    const list = peekView === 'meals' ? meals : recipes;
+    if (list.length === 0) return null;
+    const peekSort =
+      list.length >= 2
+        ? peekView === 'meals'
+          ? mealSort
+          : recipeSort
+        : DEFAULT_LIST_SORT;
+    const isPeekSectioned = peekSort.key === 'default';
+    const peekKept = getKeptFilters(peekView);
+    const isPeekEverySection =
+      isEverySection &&
+      isPeekSectioned &&
+      list.some((item) => getCategories(item).length > 1);
+    const peekCustomizedCount =
+      viewOptions.customizedCount -
+      (isEverySection && !isPeekEverySection ? 1 : 0);
+    const peekStock = getStockPlaceCounts(
+      list.map((item) => item.id),
+      peekView === 'meals' ? stockByMeal : stockByRecipe,
+    );
+    const hasPeekSearch = getHasListSearch(
+      peekView,
+      list.length,
+      getCategoryCounts(list).byCategory.size > 0,
+      sources.length > 0 ||
+        collections.length > 0 ||
+        CONTAINER_PLACES.some((place) => peekStock[place] > 0),
+    );
+    const options = (
+      <FilterBar
+        className='pb-4'
+        query=''
+        onQueryChange={() => undefined}
+        searchPlaceholder={getSearchPlaceholder(peekView)}
+        filterLabel={getOptionsLabel(peekView)}
+        activeFilters={getKeptChips(peekKept)}
+        onRemoveFilter={() => undefined}
+        onClearFilters={() => undefined}
+        hasSearch={hasPeekSearch}
+        isCustomized={
+          peekCustomizedCount > 0 ||
+          peekSort.key !== DEFAULT_LIST_SORT.key ||
+          peekSort.order !== DEFAULT_LIST_SORT.order
+        }
+      >
+        {null}
+      </FilterBar>
+    );
+    if (peekView === 'meals') {
+      const ordered = sortList(
+        peekKept.isFavorites ? meals.filter(isStarred) : meals,
+        peekSort,
+        (meal) => meal.name,
+      );
+      const sections = isPeekSectioned
+        ? groupByCategory(ordered, CATEGORY_FILTER_ANY, isPeekEverySection)
+        : [{ category: null, items: ordered }];
+      return (
+        <>
+          {options}
+          {renderSectioned(takeRows(sections, PEEK_ROWS), renderMealRows)}
+        </>
+      );
+    }
+    const ordered = orderRecipes(
+      filterRecipesByKept(recipes, peekKept, sourcesById, collections),
+      peekSort,
+    );
+    const sections = isPeekSectioned
+      ? groupByCategory(ordered, CATEGORY_FILTER_ANY, isPeekEverySection)
+      : [{ category: null, items: ordered }];
     return (
-      <div>
-        {Array.from(
-          { length: Math.ceil(shown.length / RECIPE_CHUNK) },
-          (_, chunk) => {
-            const rows = shown.slice(
-              chunk * RECIPE_CHUNK,
-              (chunk + 1) * RECIPE_CHUNK,
-            );
-            const estimatedHeight = rows.reduce(
-              (sum, recipe) =>
-                sum +
-                getRecipeRowHeight(
-                  getTitleLines(recipe.title, isPhone),
-                  viewOptions.options.showPrices,
-                  viewOptions.options.showMacros && isAnyMetricOn,
-                  viewOptions.options.showStock
-                    ? getStockHeight(stockByRecipe.get(recipe.id), isPhone)
-                    : 0,
-                ),
-              0,
-            );
-            return (
-              <div
-                key={`${sourceFilter}-${collectionFilter}-${categoryFilter}-${activeRecipeSort.key}-${activeRecipeSort.order}-${stockPlaces.join(',')}-${chunk}`}
-                className={join(
-                  'defer-offscreen',
-                  chunk > 0 && 'border-border border-t',
-                )}
-                style={
-                  { '--defer-size': `${estimatedHeight}px` } as CSSProperties
-                }
-              >
-                <LazyMount
-                  estimatedHeight={estimatedHeight}
-                  eager={
-                    chunk < EAGER_RECIPE_CHUNKS ||
-                    rows.some((recipe) => recipe.id === revealId)
-                  }
-                >
-                  <ul className='divide-border divide-y lg:grid lg:grid-cols-2 lg:gap-x-8 lg:divide-y-0'>
-                    {rows.map((recipe) => (
-                      <li
-                        key={recipe.id}
-                        data-recipe-id={recipe.id}
-                        className='lg:border-border lg:border-b'
-                      >
-                        <RecipeRow
-                          recipe={recipe}
-                          cost={costs.get(recipe.id)}
-                          showPrices={viewOptions.options.showPrices}
-                          showMacros={viewOptions.options.showMacros}
-                          showStock={viewOptions.options.showStock}
-                          onOpen={setOpenId}
-                          onToggleFavorite={toggleRecipeFavorite}
-                          isSelecting={isSelecting}
-                          isSelected={selection.ids.has(recipe.id)}
-                          onToggle={toggleOne}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                </LazyMount>
-              </div>
-            );
-          },
-        )}
-      </div>
+      <>
+        {options}
+        {renderSectioned(takeRows(sections, PEEK_ROWS), (items, key) => (
+          <ul className={RECIPE_LIST_CLASS}>
+            {items.map((recipe) => renderRecipeRow(recipe, key))}
+          </ul>
+        ))}
+      </>
     );
   };
 
@@ -969,13 +1271,103 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
       {isPhone ? 'All shown' : 'Select all shown'}
     </Pill>
   );
-  const sortControl = hasSort && (
-    <ListSortControl
-      label={shownView === 'meals' ? 'Sort saved meals' : 'Sort recipes'}
-      sort={shownView === 'meals' ? mealSort : recipeSort}
-      onChange={shownView === 'meals' ? setMealSort : setRecipeSort}
-    />
+  const renderFilterSections = (closeFilters: () => void) => (
+    <>
+      {hasCategoryFilter && (
+        <FilterSection title={CATEGORY_TITLE}>
+          <PillGroup
+            label='Categories'
+            options={categoryOptions}
+            value={categoryFilter}
+            onChange={setPickedCategory}
+          />
+        </FilterSection>
+      )}
+      {hasSourceSection && (
+        <FilterSection title='Source'>
+          {hasSourceFilter ? (
+            <PillGroup
+              label='Sources'
+              options={sourceOptions}
+              value={sourceFilter}
+              onChange={setPickedSource}
+            />
+          ) : (
+            <p className='text-muted-foreground text-sm'>
+              None of your recipes has a source right now.
+            </p>
+          )}
+        </FilterSection>
+      )}
+      {hasCollectionSection && (
+        <FilterSection
+          title={COLLECTIONS_TITLE}
+          action={
+            <Button
+              type='button'
+              variant='tertiary'
+              size='icon'
+              rounded='full'
+              aria-label={`Edit ${COLLECTION_NOUN_PLURAL}`}
+              title={`Edit ${COLLECTION_NOUN_PLURAL}`}
+              className='-my-2 size-10 shrink-0 p-0'
+              onClick={() => {
+                closeFilters();
+                setIsCollectionsOpen(true);
+              }}
+            >
+              <Pencil className='h-4 w-4' aria-hidden='true' />
+            </Button>
+          }
+        >
+          {hasCollectionFilter ? (
+            <PillGroup
+              label={COLLECTIONS_TITLE}
+              options={collectionOptions}
+              value={collectionFilter}
+              onChange={setPickedCollection}
+            />
+          ) : (
+            <p className='text-muted-foreground text-sm'>
+              {`None of your recipes is in a ${COLLECTION_NOUN} right now.`}
+            </p>
+          )}
+        </FilterSection>
+      )}
+      {hasFavoritesFilter && (
+        <FilterSection title='Favorites'>
+          <MultiPillGroup
+            label='Favorites'
+            options={[
+              {
+                value: 'favorites',
+                label: `Favorites · ${favoriteCount}`,
+                icon: (
+                  <Star
+                    className='h-4 w-4 fill-current text-[var(--pinch-drizzle)]'
+                    aria-hidden='true'
+                  />
+                ),
+              },
+            ]}
+            values={isFavoritesOn ? ['favorites'] : []}
+            onChange={(values) => setPickedFavorites(values.length > 0)}
+          />
+        </FilterSection>
+      )}
+      {hasStockFilter && (
+        <FilterSection title='In stock'>
+          <MultiPillGroup
+            label='In stock'
+            options={stockOptions}
+            values={stockPlaces}
+            onChange={setStockPlaces}
+          />
+        </FilterSection>
+      )}
+    </>
   );
+
   const searchClassName = join(
     isSelecting &&
       trimmed === '' &&
@@ -1027,16 +1419,6 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
             onClick={selection.start}
           />
         )}
-        {hasViewOptions && (
-          <ListViewControls
-            isQuiet
-            options={viewOptions.options}
-            customizedCount={viewOptions.customizedCount}
-            onChange={viewOptions.update}
-            onReset={viewOptions.reset}
-            hasStockLines
-          />
-        )}
         <Button
           type='button'
           size='sm'
@@ -1076,182 +1458,102 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
           {allShownPill}
         </div>
       )}
-      {!isSelecting && hasPillRow && (
-        <PillGroup
-          label='Recipes, saved meals or ideas'
-          options={VIEW_OPTIONS.filter((option) =>
-            visibleViews.includes(option.value),
-          )}
-          value={shownView}
-          onChange={(next) => {
-            setQuery('');
-            setStockPlaces([]);
-            setPickedCategory(CATEGORY_FILTER_ANY);
-            setView(next);
-          }}
-          isThin
-        />
-      )}
-      {hasFilterBar ? (
-        <FilterBar
-          className={searchClassName}
-          query={query}
-          onQueryChange={setQuery}
-          searchPlaceholder={
-            isPhone
-              ? 'Search'
-              : shownView === 'meals'
-                ? 'Search saved meals'
-                : 'Search by name or ingredient'
-          }
-          filterLabel={
-            shownView === 'meals' ? 'Filter saved meals' : 'Filter recipes'
-          }
-          activeFilters={activeFilters}
-          onRemoveFilter={removeFilter}
-          onClearFilters={clearFilters}
-          doneLabel={
-            shownView === 'meals'
-              ? `Show ${shownMeals.length} ${shownMeals.length === 1 ? 'saved meal' : 'saved meals'}`
-              : `Show ${shown.length} ${shown.length === 1 ? 'recipe' : 'recipes'}`
-          }
-          compactDoneLabel={`Show ${shownView === 'meals' ? shownMeals.length : shown.length}`}
-          trailing={
-            <>
-              {sortControl}
-              <ListViewControls
-                options={viewOptions.options}
-                customizedCount={viewOptions.customizedCount}
-                onChange={viewOptions.update}
-                onReset={viewOptions.reset}
-                hasStockLines
-              />
-            </>
-          }
-        >
-          {(closeFilters) => (
-            <>
-              {hasCategoryFilter && (
-                <FilterSection title={CATEGORY_TITLE}>
-                  <PillGroup
-                    label='Categories'
-                    options={categoryOptions}
-                    value={categoryFilter}
-                    onChange={setPickedCategory}
-                  />
-                </FilterSection>
-              )}
-              {hasSourceSection && (
-                <FilterSection title='Source'>
-                  {hasSourceFilter ? (
-                    <PillGroup
-                      label='Sources'
-                      options={sourceOptions}
-                      value={sourceFilter}
-                      onChange={setPickedSource}
-                    />
-                  ) : (
-                    <p className='text-muted-foreground text-sm'>
-                      None of your recipes has a source right now.
-                    </p>
-                  )}
-                </FilterSection>
-              )}
-              {hasCollectionSection && (
-                <FilterSection
-                  title={COLLECTIONS_TITLE}
-                  action={
-                    <Button
-                      type='button'
-                      variant='tertiary'
-                      size='icon'
-                      rounded='full'
-                      aria-label={`Edit ${COLLECTION_NOUN_PLURAL}`}
-                      title={`Edit ${COLLECTION_NOUN_PLURAL}`}
-                      className='-my-2 size-10 shrink-0 p-0'
-                      onClick={() => {
-                        closeFilters();
-                        setIsCollectionsOpen(true);
-                      }}
-                    >
-                      <Pencil className='h-4 w-4' aria-hidden='true' />
-                    </Button>
-                  }
-                >
-                  {hasCollectionFilter ? (
-                    <PillGroup
-                      label={COLLECTIONS_TITLE}
-                      options={collectionOptions}
-                      value={collectionFilter}
-                      onChange={setPickedCollection}
-                    />
-                  ) : (
-                    <p className='text-muted-foreground text-sm'>
-                      {`None of your recipes is in a ${COLLECTION_NOUN} right now.`}
-                    </p>
-                  )}
-                </FilterSection>
-              )}
-              {hasFavoritesFilter && (
-                <FilterSection title='Favorites'>
-                  <MultiPillGroup
-                    label='Favorites'
-                    options={[
-                      {
-                        value: 'favorites',
-                        label: `Favorites · ${favoriteCount}`,
-                        icon: (
-                          <Star
-                            className='h-4 w-4 fill-current text-[var(--pinch-drizzle)]'
-                            aria-hidden='true'
-                          />
-                        ),
-                      },
-                    ]}
-                    values={isFavoritesOn ? ['favorites'] : []}
-                    onChange={(values) => setPickedFavorites(values.length > 0)}
-                  />
-                </FilterSection>
-              )}
-              {hasStockFilter && (
-                <FilterSection title='In stock'>
-                  <MultiPillGroup
-                    label='In stock'
-                    options={stockOptions}
-                    values={stockPlaces}
-                    onChange={setStockPlaces}
-                  />
-                </FilterSection>
-              )}
-            </>
-          )}
-        </FilterBar>
-      ) : (
-        (hasSearch || hasSort) && (
-          <div
-            className={join(
-              'flex items-center gap-2',
-              !hasSearch && 'justify-end',
-              searchClassName,
-            )}
-          >
-            {hasSearch && (
-              <SearchInput
-                className='min-w-0 flex-1'
-                value={query}
-                onChange={setQuery}
-                placeholder={
-                  shownView === 'meals'
-                    ? 'Search saved meals'
-                    : 'Search by name or ingredient'
+      <SwipeViews
+        ref={swipeRef}
+        views={visibleViews}
+        current={shownView}
+        onShow={showView}
+        renderPeek={renderPeek}
+        isPaused={() => isSelecting}
+        header={
+          !isSelecting &&
+          hasPillRow && (
+            <div className='pb-4'>
+              <PillGroup
+                label='Recipes, saved meals or ideas'
+                options={VIEW_OPTIONS.filter((option) =>
+                  visibleViews.includes(option.value),
+                )}
+                value={shownView}
+                onChange={(next) =>
+                  swipeRef.current
+                    ? swipeRef.current.show(next)
+                    : showView(next)
                 }
+                isThin
               />
+            </div>
+          )
+        }
+      >
+        {hasOptions && (
+          <FilterBar
+            className={join('pb-4', searchClassName)}
+            query={query}
+            onQueryChange={setQuery}
+            searchPlaceholder={getSearchPlaceholder(shownView)}
+            filterLabel={getOptionsLabel(shownView)}
+            activeFilters={activeFilters}
+            onRemoveFilter={removeFilter}
+            onClearFilters={clearFilters}
+            onReset={resetOptions}
+            hasSearch={hasSearch}
+            isCustomized={
+              customizedViewCount > 0 ||
+              activeSort.key !== DEFAULT_LIST_SORT.key ||
+              activeSort.order !== DEFAULT_LIST_SORT.order
+            }
+            doneLabel={
+              shownView === 'meals'
+                ? `Show ${shownMeals.length} ${shownMeals.length === 1 ? 'saved meal' : 'saved meals'}`
+                : `Show ${shown.length} ${shown.length === 1 ? 'recipe' : 'recipes'}`
+            }
+            compactDoneLabel={`Show ${shownView === 'meals' ? shownMeals.length : shown.length}`}
+          >
+            {(closeFilters) => (
+              <>
+                {hasSort && (
+                  <ListSortSection
+                    label={
+                      shownView === 'meals'
+                        ? 'Sort saved meals'
+                        : 'Sort recipes'
+                    }
+                    sort={shownView === 'meals' ? mealSort : recipeSort}
+                    onChange={
+                      shownView === 'meals' ? setMealSort : setRecipeSort
+                    }
+                    defaultLabel={SECTION_SORT_LABEL}
+                  />
+                )}
+                {hasEverySectionRow && (
+                  <ViewOptionSwitch
+                    label='Show in every section'
+                    description={
+                      getEverySectionHint(
+                        hasEverySectionSwitch,
+                        isSectionSort,
+                      )
+                    }
+                    isDisabled={!hasEverySectionSwitch}
+                    checked={isEverySection}
+                    onCheckedChange={(showEverySection) =>
+                      viewOptions.update({ showEverySection })
+                    }
+                  />
+                )}
+                {renderFilterSections(closeFilters)}
+                <ListViewSwitches
+                  options={viewOptions.options}
+                  onChange={viewOptions.update}
+                  hasStockLines
+                />
+              </>
             )}
-            {sortControl}
-          </div>
-        )
-      )}
-      {getBody()}
+          </FilterBar>
+        )}
+        {getBody()}
+      </SwipeViews>
       {openId && (
         <RecipeDrawer
           key={openId}

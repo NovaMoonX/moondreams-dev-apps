@@ -1,7 +1,10 @@
 import { Badge, Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
-import { useHasExpense, useIsNoExpense } from '@apps/waypoint/hooks/useHasExpense';
+import {
+  useHasExpense,
+  useIsNoExpense,
+} from '@apps/waypoint/hooks/useHasExpense';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import type { RelatedSubject } from '@apps/waypoint/utils/relatedSubjects';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
@@ -16,8 +19,13 @@ interface NoExpenseBadgeProps {
 }
 
 /** For an editor the badge is also the way in: pick an expense already on the list, or add one. */
-function NoExpenseBadge({ getSubject, isStatic = false, variant = 'inline' }: NoExpenseBadgeProps) {
-  const tabClassName = 'bg-card border-border -mt-px rounded-t-none rounded-b-lg border border-t-0 px-3 py-1';
+function NoExpenseBadge({
+  getSubject,
+  isStatic = false,
+  variant = 'inline',
+}: NoExpenseBadgeProps) {
+  const tabClassName =
+    'bg-card border-border -mt-px rounded-t-none rounded-b-lg border border-t-0 px-3 py-1';
   const { link } = getSubject();
   const noExpenseLabel = (
     <span>
@@ -41,7 +49,9 @@ function NoExpenseBadge({ getSubject, isStatic = false, variant = 'inline' }: No
         variant='tertiary'
         size='sm'
         className="text-muted-foreground relative h-auto px-0! text-xs font-medium whitespace-nowrap after:absolute after:-inset-x-2 after:-inset-y-2 after:content-['']"
-        aria-label={isStatic ? 'No expense needed: undo' : 'Expense needed after all'}
+        aria-label={
+          isStatic ? 'No expense needed: undo' : 'Expense needed after all'
+        }
         onClick={(event) => {
           event.stopPropagation();
           undoNoExpense(getSubject());
@@ -54,7 +64,12 @@ function NoExpenseBadge({ getSubject, isStatic = false, variant = 'inline' }: No
 
   if (!canAddExpenses || isStatic) {
     return (
-      <Badge variant='muted' outline data-paid-tab={variant === 'tab' ? '' : undefined} className={join('whitespace-nowrap', variant === 'tab' && tabClassName)}>
+      <Badge
+        variant='muted'
+        outline
+        data-paid-tab={variant === 'tab' ? '' : undefined}
+        className={join('whitespace-nowrap', variant === 'tab' && tabClassName)}
+      >
         {noExpenseLabel}
       </Badge>
     );
@@ -69,7 +84,9 @@ function NoExpenseBadge({ getSubject, isStatic = false, variant = 'inline' }: No
       aria-label='No expense yet: link or add an expense'
       className={join(
         "text-muted-foreground relative h-auto text-xs font-medium whitespace-nowrap after:absolute after:-inset-x-2 after:-inset-y-2 after:content-['']",
-        variant === 'tab' ? tabClassName : 'border-border rounded-full border px-2.5 py-0.5',
+        variant === 'tab'
+          ? tabClassName
+          : 'border-border rounded-full border px-2.5 py-0.5',
       )}
       onClick={(event) => {
         event.stopPropagation();

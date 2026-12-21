@@ -15,7 +15,7 @@ import { dayInZone, DAY_MS } from './dates.js';
 import type { ListedDay, ListedDays } from './depositDays.js';
 import { isTrackingLevel } from './level.js';
 import { getAccountMoves, getMoveWindow } from './moves.js';
-import type { MoveBillInput, MoveCardInput } from './moves.js';
+import type { CardMoveInput, MoveBillInput, MoveCardInput } from './moves.js';
 import { resolveCurrentOrNext, resolveVersion } from './resolve.js';
 import type { BillPayment } from './demands.js';
 import { MAX_DONE_LINE_IDS } from './engineConstants.js';
@@ -177,6 +177,8 @@ export interface DayMovesInput {
   };
   today: DateOnly;
   zone?: string | null;
+  /** At Link, the transfers each card's money still needs. */
+  cardMoves?: readonly CardMoveInput[];
 }
 
 export interface DayMoveContext {
@@ -189,6 +191,7 @@ export interface DayMoveContext {
   cards: MoveCardInput[];
   /** Each bill due inside the day's window and not paid by a card, with the account it says it is paid from. */
   windowBillPayFrom: ReadonlyMap<string, string | null>;
+  cardMoves?: readonly CardMoveInput[];
 }
 
 /** What one confirmed day's moves are worked out from; null when the day is not confirmed. */
@@ -270,6 +273,7 @@ export function getDayMoveContext(
     today,
     bills,
     cards,
+    cardMoves: input.cardMoves,
     windowBillPayFrom: new Map(
       bills
         .filter(
@@ -381,6 +385,7 @@ export function getDayTransfers(
       today: context.today,
       bills: context.bills,
       cards: context.cards,
+      cardMoves: context.cardMoves,
     }),
     windowBillPayFrom: context.windowBillPayFrom,
     lines: (split?.lines ?? [])
@@ -395,7 +400,7 @@ export function getDayTransfers(
   }).transfers;
 }
 
-/** The hop a transfer between two accounts ticks, picked as the payday list's own pairing picks it: a code in the bank text first, newest day first, else the confirmed day whose window holds the date and that has a hop into the account, from `fromAccountId` when one fits. */
+/** The hop a transfer between two accounts ticks, picked as the payday list's own pairing picks it: a code in the bank text first, newest day first (a code that names a move between two accounts ticks nothing), else the confirmed day whose window holds the date and that has a hop into the account, from `fromAccountId` when one fits. */
 export const getTransferTick = (
   input: DayMovesInput,
   plan: TransferPlan,
@@ -424,11 +429,14 @@ export const getTransferTick = (
       : listed.confirmed
           .flatMap((entry) =>
             getDayTransfers(input, plan, entry.dayKey)
-              .filter((hop) => transfer.codes.includes(hop.code))
+              .filter(
+                (hop) => hop.code !== null && transfer.codes.includes(hop.code),
+              )
               .map((hop) => toTick(entry.dayKey, hop)),
           )
           .at(0);
   if (coded) return coded;
+  if (transfer.codes.length > 0) return null;
   const found = listed.confirmed.flatMap((entry) => {
     const { start, end } = getMoveWindow(
       entry.arrivedOn ?? entry.on,

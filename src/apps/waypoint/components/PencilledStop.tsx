@@ -15,14 +15,19 @@ const getWhenWord = (event: TimelineEvent) => {
   if (event.startTime) return formatClockTime(event.startTime);
   if (event.partOfDay) return TIME_BLOCK_LABELS[event.partOfDay];
   const details = event.eventDetails;
-  return details && 'mealType' in details ? MEAL_TYPE_LABELS[details.mealType] : null;
+  return details && 'mealType' in details
+    ? MEAL_TYPE_LABELS[details.mealType]
+    : null;
 };
 
 /** A held time with no place yet: a dashed tile that opens the place picker. */
 function PencilledStop({ event, onOpen }: PencilledStopProps) {
   const Icon = EVENT_TYPE_ICONS[event.eventType];
   const word = getWhenWord(event);
-  const when = word && word.toLowerCase() !== event.title.trim().toLowerCase() ? word : null;
+  const when =
+    word && word.toLowerCase() !== event.title.trim().toLowerCase()
+      ? word
+      : null;
   const detail = [when, 'To decide'].filter(Boolean).join(' · ');
   return (
     <Button
@@ -38,9 +43,14 @@ function PencilledStop({ event, onOpen }: PencilledStopProps) {
       </span>
       <span className='min-w-0 flex-1'>
         <span className='line-clamp-1 font-medium'>{event.title}</span>
-        <span className='text-muted-foreground line-clamp-1 text-sm'>{detail}</span>
+        <span className='text-muted-foreground line-clamp-1 text-sm'>
+          {detail}
+        </span>
       </span>
-      <ChevronRight className='text-muted-foreground size-4 shrink-0' aria-hidden='true' />
+      <ChevronRight
+        className='text-muted-foreground size-4 shrink-0'
+        aria-hidden='true'
+      />
     </Button>
   );
 }
