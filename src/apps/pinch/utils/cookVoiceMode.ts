@@ -187,7 +187,13 @@ const isDismissal = (text: string | null | undefined) =>
       .replace(/(?:\s+(?:please|pepper|thanks|thank you))+$/, ''),
   );
 
-const PLAIN_STOPS = new Set(['stop listening', 'go to sleep', 'go away']);
+const PLAIN_STOPS = new Set([
+  'stop listening',
+  'go to sleep',
+  'go away',
+  'ignore it',
+  'ignore that',
+]);
 const isPlainStop = (text: string | null | undefined) =>
   PLAIN_STOPS.has(
     toPlainPhrase(text)

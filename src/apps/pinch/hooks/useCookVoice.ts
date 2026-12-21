@@ -18,7 +18,11 @@ import {
 import type { SpeechPriority } from '@/lib/speech/voice/types';
 import { hasDialogOnTop } from '@/utils/dialogUtils';
 import type { MeasureUnit } from '@/utils/measureUtils';
-import { COOK_TALKING_HOLD_MS, COOK_WINDOW_MS } from '@apps/pinch/constants';
+import {
+  COOK_TALKING_HOLD_MS,
+  COOK_WAKE_PHRASE,
+  COOK_WINDOW_MS,
+} from '@apps/pinch/constants';
 import type { PepperLook } from '@apps/pinch/types';
 import { createPepperSpeechSource } from '@apps/pinch/utils/pepperSpeech';
 import {
@@ -796,6 +800,12 @@ export function useCookVoice({
       setMessage(null);
       controls.current.quiet();
       send({ type: 'CLOSE_HEARD' });
+      if (machineRef.current.phase === 'WAITING') {
+        show(
+          `Stopped listening. Say “${COOK_WAKE_PHRASE}” when you need me.`,
+          'HEARD',
+        );
+      }
       return true;
     }
     if (plan.kind === 'COMMAND') return carryOut(plan.heard, run);

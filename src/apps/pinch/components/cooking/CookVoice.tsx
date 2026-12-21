@@ -886,7 +886,11 @@ export function CookVoiceLine({
     message !== null && (message.tone === 'HEARD' || message.tone === 'MISSED');
   const getText = () => {
     if (message !== null) return message.text;
-    if (voice.isElsewhere) return 'Listening in your other tab';
+    if (voice.isElsewhere) {
+      return isPepperOn
+        ? 'Listening in your other tab · Tap Pepper to listen here'
+        : 'Listening in your other tab · Tap to listen here';
+    }
     if (status === 'starting') return 'Allow the microphone if asked.';
     if (status === 'speaking') {
       const lead = isPepperOn ? 'Pepper is talking' : 'Reading aloud';
