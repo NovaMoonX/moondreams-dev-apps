@@ -366,6 +366,7 @@ function TripDetailPage({
     direction?: 'THERE' | 'HOME';
     travelInfoId?: string;
     isAsked?: boolean;
+    forUid?: string;
   } | null>(null);
   const openTravelFlow = (options?: {
     direction?: 'THERE' | 'HOME';
@@ -377,6 +378,8 @@ function TripDetailPage({
   };
   const openTravelById = (travelInfoId: string | null) =>
     openTravelFlow(travelInfoId === null ? undefined : { travelInfoId });
+  const openTravelFor = (forUid: string, direction: 'THERE' | 'HOME') =>
+    setTravelFlow({ forUid, direction });
 
   const [isPrintOpen, setIsPrintOpen] = useState(false);
   const [isSubmittingTripEdit, setIsSubmittingTripEdit] = useState(false);
@@ -1090,7 +1093,11 @@ function TripDetailPage({
 
   const renderMembers = () =>
     isEasierPlanning ? (
-      <MembersScreen trip={trip} currentUserId={currentUserId} />
+      <MembersScreen
+        trip={trip}
+        currentUserId={currentUserId}
+        onAddTravelFor={openTravelFor}
+      />
     ) : (
       <MembersSection trip={trip} currentUserId={currentUserId} />
     );
@@ -1423,6 +1430,7 @@ function TripDetailPage({
                   onOpenToDo={openToDo}
                   scrubberSlot={hasScrubber ? scrubberSlot : null}
                   onOpenTravel={openTravelById}
+                  onAddTravelFor={openTravelFor}
                 />
               </div>
             )}
@@ -1571,6 +1579,7 @@ function TripDetailPage({
                 <TimelineSection
                   trip={trip}
                   onOpenTravel={openTravelById}
+                  onAddTravelFor={openTravelFor}
                   events={events}
                   currentUserId={currentUserId}
                   activeDayTab={dayTab}
@@ -1671,6 +1680,7 @@ function TripDetailPage({
           direction={travelFlow.direction}
           travelInfoId={travelFlow.travelInfoId ?? null}
           isAsked={travelFlow.isAsked ?? false}
+          forUid={travelFlow.forUid ?? null}
           onClose={() => setTravelFlow(null)}
         />
       )}

@@ -74,9 +74,8 @@ export function useQuestionFlow({
     setPassed(done);
     setMovedOn((list) => [...list.filter((other) => other !== id), id]);
     setIsReopenedWhileAsking(false);
+    // Review is not latched here: a pick can add questions that reach the steps only on the next render.
     setOpenId(null);
-    if (steps.every((step) => step.id === id || isFoldedIn(step, done)))
-      setHasReviewed(true);
   };
 
   const asked = steps.filter(

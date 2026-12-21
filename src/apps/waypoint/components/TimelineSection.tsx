@@ -250,6 +250,8 @@ interface TimelineSectionProps {
   onOpenIdeas: () => void;
   /** Opens one journey in the travel flow; `null` opens it to add one. */
   onOpenTravel?: (travelInfoId: string | null) => void;
+  /** An Admin adding travel for a member who hasn't added theirs. */
+  onAddTravelFor?: (uid: string, direction: TravelMarker['direction']) => void;
 }
 
 export function TimelineSection({
@@ -261,6 +263,7 @@ export function TimelineSection({
   onCopyTimeline,
   onOpenIdeas,
   onOpenTravel,
+  onAddTravelFor,
 }: TimelineSectionProps) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
@@ -1860,6 +1863,7 @@ export function TimelineSection({
           isOpen
           onClose={() => setArrivals(null)}
           onOpenTravel={onOpenTravel}
+          onAddTravelFor={onAddTravelFor}
           currentUserId={currentUserId}
         />
       )}

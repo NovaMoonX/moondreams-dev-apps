@@ -39,6 +39,7 @@ import MemberSheet from './MemberSheet';
 interface MembersScreenProps {
   trip: TripSpace;
   currentUserId: string;
+  onAddTravelFor?: (uid: string, direction: 'THERE' | 'HOME') => void;
 }
 
 const ROW_CLASS = 'h-auto w-full justify-between gap-3 px-0! py-3! text-left';
@@ -132,7 +133,11 @@ const toChunks = <T,>(items: T[]) =>
     return [...chunks.slice(0, -1), [...chunks[chunks.length - 1], item]];
   }, []);
 
-function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
+function MembersScreen({
+  trip,
+  currentUserId,
+  onAddTravelFor,
+}: MembersScreenProps) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
   const { addToast } = useToast();
@@ -614,6 +619,7 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
         user={activeMemberUid ? (people[activeMemberUid] ?? null) : null}
         name={activeMemberUid ? getName(activeMemberUid) : FALLBACK_NAME}
         onClose={() => setActiveMember(null)}
+        onAddTravel={onAddTravelFor}
       />
 
       <FormSheet
