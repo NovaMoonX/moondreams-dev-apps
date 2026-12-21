@@ -9,7 +9,7 @@ interface MoveWarningRowProps {
   /** "Move $1,240 to Capital One B". */
   sentence: string;
   /** "By Nov 12th · RW-K7P2". */
-  note: string;
+  note: string | null;
   /** The confirmed day whose checklist holds the move. */
   dayKey: string;
 }
@@ -22,7 +22,7 @@ function MoveWarningRow({ sentence, note, dayKey }: MoveWarningRowProps) {
       type='button'
       variant='tertiary'
       className='text-foreground! h-auto min-h-14 w-full items-start justify-start gap-3 rounded-none p-3! text-left font-normal whitespace-normal'
-      aria-label={`${sentence}. ${note}`}
+      aria-label={note === null ? sentence : `${sentence}. ${note}`}
       onClick={() => {
         keepEntryFor('fixes');
         openDay(dayKey);
@@ -36,7 +36,9 @@ function MoveWarningRow({ sentence, note, dayKey }: MoveWarningRowProps) {
       </span>
       <span className='min-w-0 flex-1'>
         <span className='block font-medium break-words'>{sentence}</span>
-        <span className='text-muted-foreground block text-sm'>{note}</span>
+        {note !== null && (
+          <span className='text-muted-foreground block text-sm'>{note}</span>
+        )}
       </span>
       <ChevronRight
         className='text-muted-foreground mt-2.5 h-4 w-4 shrink-0'

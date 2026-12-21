@@ -14,6 +14,7 @@ import { ChevronLeft } from 'lucide-react';
 import { SubviewTitleContext } from '@/contexts/SubviewTitleContext';
 import { useSubviewHistory } from '@/hooks/useSubviewHistory';
 import { getDialogsAbove, hasDialogOnTop } from '@/utils/dialogUtils';
+import { useIsViewShown } from '@/hooks/useIsViewShown';
 
 const OPEN_POPUP_SELECTOR =
   '[aria-haspopup][aria-expanded="true"], [role="listbox"], [role="menu"]';
@@ -131,6 +132,7 @@ function Subview({
   isTitleWrapped = false,
 }: SubviewProps) {
   const goBack = onBack ?? onClose;
+  const isViewShown = useIsViewShown();
   useSubviewHistory(onClose, onBack);
   useSubviewOpenMarker();
 
@@ -187,6 +189,7 @@ function Subview({
     };
   }, [overlay, goBack, escapeToken]);
 
+  if (overlay && !isViewShown) return null;
   if (overlay) {
     return createPortal(
       <div className='subview-backdrop' data-subview-scroller=''>
