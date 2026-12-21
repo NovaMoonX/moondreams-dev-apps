@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -34,17 +35,17 @@ interface HabitWhenSheetProps {
 }
 
 interface HabitWhenFormProps extends Omit<HabitWhenSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 function HabitWhenForm({
   habit,
   onClose,
   onSaved,
-  requestClose,
-  onDirtyChange,
+  closeRef,
 }: HabitWhenFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const profile = useAppSelector((state) => state.helm.profile);
@@ -64,13 +65,13 @@ function HabitWhenForm({
     });
     if (!read) return null;
     setDraft(read.draft);
-    onDirtyChange(true);
+    setIsDirty(true);
     return { words: read.words, key: JSON.stringify(read.draft) };
   };
 
   const change = (next: WhenDraft) => {
     setDraft(next);
-    onDirtyChange(true);
+    setIsDirty(true);
   };
 
   const save = async () => {
@@ -158,12 +159,8 @@ function HabitWhenSheet({
   onSaved,
   habit,
 }: HabitWhenSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -174,10 +171,9 @@ function HabitWhenSheet({
       {isOpen && (
         <HabitWhenForm
           habit={habit}
-          onClose={close}
+          onClose={onClose}
           onSaved={onSaved}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

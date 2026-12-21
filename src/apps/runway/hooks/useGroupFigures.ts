@@ -23,6 +23,7 @@ import {
   type ResolvedBill,
   type ResolvedEnvelope,
   type ResolvedGoal,
+  selectRefillWaitingIds,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
 import { fundingAtLevel } from '@apps/runway/engine/parts';
@@ -79,11 +80,16 @@ const toCountedMembers = (
       : [];
   });
 
-/** An envelope at its limit takes nothing in, so no monthly total counts it. */
+/** An envelope at its limit, or waiting to fall below its start-again level, takes nothing in, so no monthly total counts it. */
 const useIsTakingIn = () => {
   const { assignedByItem } = useAppSelector(selectBalances);
+  const waitingIds = useAppSelector(selectRefillWaitingIds);
   return ({ item, version }: ResolvedEnvelope) =>
-    !isEnvelopeFull(version.payload.maxCents, assignedByItem[item.id] ?? 0);
+    !isEnvelopeFull(
+      version.payload.maxCents,
+      assignedByItem[item.id] ?? 0,
+      waitingIds.has(item.id),
+    );
 };
 
 const useResolvedPayLines = (today: number) =>

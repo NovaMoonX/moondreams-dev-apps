@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { APP_REGISTRY } from '../src/lib/app/app.registry';
 
-/** Renders `public/banners/by-app/banner-<id>.png` (2560x1440, the link preview's picture) from the app's logo, name and primary colour. */
+/** Renders `public/banners/by-app/banner-<id>.png` (2560x1440, the link preview's picture): from the app's brand (its mark, tagline, font and the paper or night ground it picked) once it has one, else from its logo, name and primary colour. */
 
 const args = process.argv.slice(2);
 const appId = args[0];
@@ -15,10 +15,17 @@ if (!app) {
   process.exit(1);
 }
 
-const logoPath = `public/logos/by-app/logo-${app.id}.svg`;
+const isNight = app.brand?.banner === 'night';
+const logoPath = app.brand
+  ? `public/logos/by-app/${app.id}/${isNight ? 'mark-dark' : 'mark'}.svg`
+  : `public/logos/by-app/logo-${app.id}.svg`;
 const bannerPath = `public/banners/by-app/banner-${app.id}.png`;
 if (!existsSync(logoPath)) {
-  console.error(`${logoPath} is missing: commit the app's logo (a light glyph on black, 1024x1024) first.`);
+  console.error(
+    app.brand
+      ? `${logoPath} is missing: commit the app's see-through mark first (docs/conventions/brand.md).`
+      : `${logoPath} is missing: commit the app's logo (a light glyph on black, 1024x1024) first.`,
+  );
   process.exit(1);
 }
 if (existsSync(bannerPath) && !isForced) {
@@ -26,35 +33,63 @@ if (existsSync(bannerPath) && !isForced) {
   process.exit(1);
 }
 
-const themePath = `src/apps/${app.id}/${app.id}.css`;
-const themePrimary = (existsSync(themePath) ? readFileSync(themePath, 'utf8') : '').match(
-  /--color-primary:\s*(#[0-9a-f]{6})\b/i,
-)?.[1];
-const primary = args.includes('--color') ? colorArg : themePrimary;
-if (args.includes('--color') && !/^#[0-9a-f]{6}$/i.test(colorArg ?? '')) {
-  console.error(`--color needs a six-digit hex value, like: npm run make:banner -- ${app.id} --color #1a2b3c`);
-  process.exit(1);
-}
-if (!primary || !/^#[0-9a-f]{6}$/i.test(primary)) {
-  console.error(
-    `No #rrggbb --color-primary in ${themePath} (light theme); pass the app's main colour: npm run make:banner -- ${app.id} --color #rrggbb`,
-  );
-  process.exit(1);
-}
-const darker = `#${[1, 3, 5]
-  .map((at) => Math.round(parseInt(primary.slice(at, at + 2), 16) * 0.55).toString(16).padStart(2, '0'))
-  .join('')}`;
-
 const escapeHtml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const logo = `data:image/svg+xml;base64,${readFileSync(logoPath).toString('base64')}`;
-// `screen` drops the logo's black square onto the gradient and keeps its light glyph.
-const html = `<!doctype html><html><head><style>
+
+const brandedHtml = (brand: NonNullable<typeof app.brand>) => {
+  const fontPath = `public/fonts/${brand.font.file}`;
+  if (!existsSync(fontPath)) {
+    console.error(`${fontPath} is missing: commit the app's display font first (docs/conventions/brand.md).`);
+    process.exit(1);
+  }
+  const font = `data:font/woff2;base64,${readFileSync(fontPath).toString('base64')}`;
+  const variation = brand.font.variation ? `font-variation-settings:${brand.font.variation};` : '';
+  if (isNight && !brand.night) {
+    console.error(`${app.id}'s brand picks a night banner but has no night colours (docs/conventions/brand.md).`);
+    process.exit(1);
+  }
+  const ground = isNight && brand.night ? brand.night : brand;
+  return `<!doctype html><html><head><style>
+@font-face{font-family:'${brand.font.family}';src:url(${font}) format('woff2');font-weight:100 900}
+html,body{margin:0;width:2560px;height:1440px}
+body{background:${ground.paper};display:flex;align-items:center;justify-content:center;gap:140px;font-family:'${brand.font.family}',serif;${variation}}
+img{width:720px;height:720px}
+h1{color:${ground.ink};font-size:${app.name.length > 12 ? 190 : 250}px;font-weight:${brand.font.weight};margin:0;line-height:1;max-width:1400px}
+p{color:${ground.ink};font-size:76px;font-weight:500;margin:44px 0 0 8px;line-height:1.1;max-width:1500px}
+small{position:absolute;right:88px;bottom:72px;color:${ground.muted};font-size:44px;font-weight:500}
+</style></head><body><img src="${logo}" alt=""><div><h1>${escapeHtml(app.name)}</h1><p>${escapeHtml(brand.tagline)}</p></div><small>A Moondreams Dev app</small></body></html>`;
+};
+
+const plainHtml = () => {
+  const themePath = `src/apps/${app.id}/${app.id}.css`;
+  const themePrimary = (existsSync(themePath) ? readFileSync(themePath, 'utf8') : '').match(
+    /--color-primary:\s*(#[0-9a-f]{6})\b/i,
+  )?.[1];
+  const primary = args.includes('--color') ? colorArg : themePrimary;
+  if (args.includes('--color') && !/^#[0-9a-f]{6}$/i.test(colorArg ?? '')) {
+    console.error(`--color needs a six-digit hex value, like: npm run make:banner -- ${app.id} --color #1a2b3c`);
+    process.exit(1);
+  }
+  if (!primary || !/^#[0-9a-f]{6}$/i.test(primary)) {
+    console.error(
+      `No #rrggbb --color-primary in ${themePath} (light theme); pass the app's main colour: npm run make:banner -- ${app.id} --color #rrggbb`,
+    );
+    process.exit(1);
+  }
+  const darker = `#${[1, 3, 5]
+    .map((at) => Math.round(parseInt(primary.slice(at, at + 2), 16) * 0.55).toString(16).padStart(2, '0'))
+    .join('')}`;
+  // `screen` drops the logo's black square onto the gradient and keeps its light glyph.
+  return `<!doctype html><html><head><style>
 html,body{margin:0;width:2560px;height:1440px}
 body{background:linear-gradient(160deg,${darker} 0%,${primary} 100%);display:flex;align-items:center;justify-content:center;gap:160px;font-family:Inter,'Helvetica Neue',Arial,sans-serif}
 img{width:820px;height:820px;mix-blend-mode:screen}
 h1{color:#fff;font-size:${app.name.length > 12 ? 190 : 250}px;font-weight:600;margin:0;letter-spacing:-4px;max-width:1400px}
 </style></head><body><img src="${logo}" alt=""><h1>${escapeHtml(app.name)}</h1></body></html>`;
+};
+
+const html = app.brand ? brandedHtml(app.brand) : plainHtml();
 
 type Chromium = {
   launch: () => Promise<{
@@ -105,4 +140,4 @@ await page.setContent(html);
 await page.waitForLoadState('networkidle');
 writeFileSync(bannerPath, await page.screenshot());
 await browser.close();
-console.log(`Wrote ${bannerPath} (${app.name}, ${darker} to ${primary}).`);
+console.log(`Wrote ${bannerPath} (${app.name}${app.brand ? ', its brand' : ''}).`);

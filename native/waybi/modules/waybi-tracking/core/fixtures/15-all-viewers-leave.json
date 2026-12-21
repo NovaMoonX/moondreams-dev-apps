@@ -1,0 +1,90 @@
+{
+  "name": "15-all-viewers-leave",
+  "description": "The backend sends the latest end across all viewers; when the last viewer leaves, effort stays up only for the grace period.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 100,
+        "until": 360
+      },
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": 390
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 150,
+        "until": 140
+      },
+      "note": "everyone left",
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": 180
+          },
+          {
+            "type": "wake",
+            "at": 180
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 180
+      },
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": null
+          },
+          {
+            "type": "profile",
+            "profile": "LOW_POWER"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 200,
+        "until": 260
+      },
+      "note": "no cooldown after a short look",
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": 290
+          }
+        ]
+      }
+    }
+  ]
+}
