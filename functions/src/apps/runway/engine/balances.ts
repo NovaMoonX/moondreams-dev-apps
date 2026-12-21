@@ -147,7 +147,6 @@ export function deriveBalances(input: BalancesInput): Balances {
     ...(base?.transfers ?? []),
     ...collectTransferEntries(input.moves, startDate),
   ];
-  const movedIn = collectMovedIn(transferEntries);
   const paidByBill = Object.entries(
     joinPaid(base, collectPaid(input.moves)),
   ).map(([billId, payments]) => {
@@ -155,20 +154,21 @@ export function deriveBalances(input: BalancesInput): Balances {
       startDate === null
         ? []
         : settlePaid(
-            [
-              ...(started.byItem[billId] === undefined
-                ? []
-                : [
-                    {
-                      dayKey: START_DAY_KEY,
-                      on: startDate,
-                      cents: started.byItem[billId],
-                    },
-                  ]),
-              ...(base?.billFunded[billId] ?? []),
-              ...(funded[billId] ?? []),
-              ...(movedIn[billId] ?? []),
-            ],
+            collectMovedIn(transferEntries, {
+              [billId]: [
+                ...(started.byItem[billId] === undefined
+                  ? []
+                  : [
+                      {
+                        dayKey: START_DAY_KEY,
+                        on: startDate,
+                        cents: started.byItem[billId],
+                      },
+                    ]),
+                ...(base?.billFunded[billId] ?? []),
+                ...(funded[billId] ?? []),
+              ],
+            })[billId] ?? [],
             payments.filter((payment) => payment.paidOn >= startDate),
           );
     return {

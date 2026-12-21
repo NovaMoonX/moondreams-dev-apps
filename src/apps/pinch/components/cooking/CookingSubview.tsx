@@ -115,7 +115,9 @@ import { attachNotesToCook } from '@apps/pinch/store/actions/noteActions';
 import { announceCookingSession } from '@apps/pinch/lib/cookingSessionPresence';
 import {
   clearCookingSession,
+  readPepperHistory,
   writeCookingSession,
+  writePepperHistory,
 } from '@apps/pinch/lib/cookingSessionStorage';
 import type {
   CookingResume,
@@ -968,7 +970,8 @@ function CookingSession({
     recipe.id,
     index + 1,
   );
-  const isDraftOpen = capture.isOpen || (isFinishShown && putAway.isOpen);
+  const isCaptureWriting = capture.isOpen && capture.draft?.isReading !== true;
+  const isDraftOpen = isCaptureWriting || (isFinishShown && putAway.isOpen);
   const focused = isDraftOpen || isEditing ? null : timers.focused;
   const focusedEntry =
     focused === null
@@ -2319,7 +2322,11 @@ function CookingSession({
     if (focused !== null || !isStepsView || !hasSteps || isFinishShown) {
       return 'Go to a step to add that.';
     }
-    if (capture.isOpen) return 'Finish writing this one first.';
+    if (capture.isOpen) {
+      return isCaptureWriting
+        ? 'Finish writing this one first.'
+        : 'Close this one first.';
+    }
     if (!capture.isAvailable(recipe.id) || isRemoved) {
       return "Your notes aren't ready, or this recipe's are full.";
     }
@@ -3183,7 +3190,11 @@ function CookingSession({
   const { connect: connectVoice } = voice;
   const runCookAction = (command: CookActionCommand) =>
     capture.isOpen && !VOICE_WHILE_WRITING.has(command.kind)
-      ? refuse('Finish writing this one first.')
+      ? refuse(
+          isCaptureWriting
+            ? 'Finish writing this one first.'
+            : 'Close this one first.',
+        )
       : runCookCommand(command, makeVoiceActions());
   const runVoiceCommand = useEffectEvent(runCookAction);
   useEffect(() => connectVoice(runVoiceCommand, voiceContext));
@@ -3193,9 +3204,6 @@ function CookingSession({
         "Time's up: dismiss it first.",
         'The timer is ringing. Dismiss it first.',
       );
-    }
-    if (isGatherView) {
-      return refuse("You haven't started yet. Say “next” to start cooking.");
     }
     if (isFinishShown) {
       return refuse('Cooking is finished. Tap Back to return to a step.');
@@ -3294,7 +3302,17 @@ function CookingSession({
     heard: string;
     hasAction: boolean;
   }>({ turnKey: 0, place: '', heard: '', hasAction: false });
+  // The cook's start time is part of the key, so a cook left behind never lends its talk to a new one.
+  const plateKey = `${entries
+    .map((entry) => entry.recipe.id)
+    .sort()
+    .join(',')}@${startedAt}`;
+  const [pickedUpHistory] = useState(() =>
+    resume === null ? [] : readPepperHistory(uid, plateKey, Date.now()),
+  );
   const pepper = usePepper({
+    initialHistory: pickedUpHistory,
+    onHistory: (lines) => writePepperHistory(uid, plateKey, lines, Date.now()),
     speak: (text, { canAnswer }) => voice.speakInOrder(text, { canAnswer }),
     onStart: ({ turnKey, heard }) => {
       pepperAsked.current = {
@@ -3741,7 +3759,7 @@ function CookingSession({
       }
       lastTime={lastTime}
       entries={stepEntries}
-      onEditEntry={capture.edit}
+      onEditEntry={capture.view}
       onApplyChange={isWide ? null : (id) => void startEdit(recipe.id, [id])}
       onReadEntries={voice.isSupported ? readEntries : null}
       shownView={shownView}
@@ -4143,7 +4161,7 @@ function CookingSession({
                           kind: 'NOTE',
                         })
                       }
-                      onEdit={capture.edit}
+                      onEdit={capture.view}
                       onChangeRecipe={() => void startEdit(record.recipeId, [])}
                       onNothing={() => chooseNothing(record.recipeId)}
                     />
@@ -4315,6 +4333,31 @@ function CookingSession({
                       onClick={() => void putAway.save()}
                     >
                       Save
+                    </Button>
+                  </>
+                ) : capture.draft?.isReading &&
+                  (isRecorded || !isFinishShown) ? (
+                  <>
+                    <Button
+                      type='button'
+                      variant='secondary'
+                      className={join(
+                        'h-14 shrink-0 px-6 text-base',
+                        '[@media(max-height:500px)]:h-11',
+                      )}
+                      onClick={() => void cancelCapture()}
+                    >
+                      Close
+                    </Button>
+                    <Button
+                      type='button'
+                      className={join(
+                        'h-14 min-w-0 flex-1 text-lg',
+                        '[@media(max-height:500px)]:h-11',
+                      )}
+                      onClick={capture.startEditing}
+                    >
+                      Edit
                     </Button>
                   </>
                 ) : capture.isOpen && (isRecorded || !isFinishShown) ? (

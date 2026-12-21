@@ -10,7 +10,10 @@ import { extractReceiptFromFile } from '@/lib/receipts/extractReceiptFromFile';
 import type { ReceiptReading } from '@/lib/receipts/receiptTypes';
 import { openFileChooser } from '@/utils/fileUtils';
 import { fitsReadLimit } from '@/utils/imageCompression';
-import { isReadableReceiptFile, MAX_RECEIPT_FILE_BYTES } from '@apps/waypoint/utils/receiptReading';
+import {
+  isReadableReceiptFile,
+  MAX_RECEIPT_FILE_BYTES,
+} from '@apps/waypoint/utils/receiptReading';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { MISC_MARK_EMOJIS } from '@apps/waypoint/constants';
 
@@ -28,7 +31,11 @@ interface ReceiptPhotoStepProps {
 }
 
 /** Where a receipt photo, screenshot or PDF is chosen and read. It says what the AI does before the picker opens, and a failed or skipped reading still has the by-hand way forward. */
-function ReceiptPhotoStep({ noun = 'receipt', onRead, onManual }: ReceiptPhotoStepProps) {
+function ReceiptPhotoStep({
+  noun = 'receipt',
+  onRead,
+  onManual,
+}: ReceiptPhotoStepProps) {
   const hasEmoji = useWaypointOwnEmoji();
   const [state, setState] = useState<State>({ status: 'idle' });
   const [pickerKey, setPickerKey] = useState(0);
@@ -53,14 +60,21 @@ function ReceiptPhotoStep({ noun = 'receipt', onRead, onManual }: ReceiptPhotoSt
     try {
       const reading = await extractReceiptFromFile(file);
       if (reading.lines.length === 0) {
-        fail(`We couldn't find any items on that ${noun}. Try a clearer photo, or add the items yourself.`);
+        fail(
+          `We couldn't find any items on that ${noun}. Try a clearer photo, or add the items yourself.`,
+        );
         return;
       }
       setPickerKey((current) => current + 1);
       onRead(reading);
     } catch (error) {
       console.error('Reading the receipt failed', error);
-      fail(getAiReadFailureMessage(error, { subject: noun, fallback: 'add the items yourself' }));
+      fail(
+        getAiReadFailureMessage(error, {
+          subject: noun,
+          fallback: 'add the items yourself',
+        }),
+      );
     }
   };
 
@@ -81,7 +95,8 @@ function ReceiptPhotoStep({ noun = 'receipt', onRead, onManual }: ReceiptPhotoSt
     }
     return (
       <p className='text-muted-foreground text-xs'>
-        An AI reads the {noun} and fills in the items. You check them before anything is saved, and the photo isn&apos;t kept.
+        An AI reads the {noun} and fills in the items. You check them before
+        anything is saved, and the photo isn&apos;t kept.
       </p>
     );
   };
@@ -93,11 +108,25 @@ function ReceiptPhotoStep({ noun = 'receipt', onRead, onManual }: ReceiptPhotoSt
         title={`Choose a photo of the ${noun}`}
         accepts='Photo, screenshot or PDF'
         limit='PDF up to 10 MB'
-        picked={state.status === 'reading' ? { name: state.name, size: state.size, mark: hasEmoji ? MISC_MARK_EMOJIS.RECEIPT : <Receipt className='h-5 w-5' aria-hidden='true' /> } : null}
+        picked={
+          state.status === 'reading'
+            ? {
+                name: state.name,
+                size: state.size,
+                mark: hasEmoji ? (
+                  MISC_MARK_EMOJIS.RECEIPT
+                ) : (
+                  <Receipt className='h-5 w-5' aria-hidden='true' />
+                ),
+              }
+            : null
+        }
         status={status}
         isDisabled={isReading}
         onPick={() => openFileChooser(inputRef.current)}
-        onTakePhoto={() => openFileChooser(inputRef.current, { isCamera: true })}
+        onTakePhoto={() =>
+          openFileChooser(inputRef.current, { isCamera: true })
+        }
         onDropFile={(file) => void handleFile(file)}
       />
       <Input

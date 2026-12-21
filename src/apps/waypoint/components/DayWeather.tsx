@@ -18,9 +18,17 @@ interface DayWeatherProps {
   onOpen?: () => void;
 }
 
-const formatTemp = (value: number | null) => (value === null ? '–' : `${Math.round(value)}°`);
+const formatTemp = (value: number | null) =>
+  value === null ? '–' : `${Math.round(value)}°`;
 
-function DayWeather({ forecast, hours = [], placeName = null, also = [], isMinimized, onOpen }: DayWeatherProps) {
+function DayWeather({
+  forecast,
+  hours = [],
+  placeName = null,
+  also = [],
+  isMinimized,
+  onOpen,
+}: DayWeatherProps) {
   const condition = getWeatherCondition(forecast.weatherCode);
   const { label } = condition;
   const bannerImage = WEATHER_BANNER_IMAGES[condition.id];
@@ -28,10 +36,17 @@ function DayWeather({ forecast, hours = [], placeName = null, also = [], isMinim
   if (isMinimized) {
     const chip = (
       <>
-        <WeatherEmoji condition={condition} className='shrink-0 text-sm leading-none' iconClassName='h-3.5 w-3.5' />
+        <WeatherEmoji
+          condition={condition}
+          className='shrink-0 text-sm leading-none'
+          iconClassName='h-3.5 w-3.5'
+        />
         {formatTemp(forecast.tempMax)} / {formatTemp(forecast.tempMin)}
         {also.length > 0 && (
-          <span className='font-medium' title={`${also.length} more ${also.length === 1 ? 'place' : 'places'} on this day`}>
+          <span
+            className='font-medium'
+            title={`${also.length} more ${also.length === 1 ? 'place' : 'places'} on this day`}
+          >
             {' '}
             · +{also.length}
           </span>
@@ -45,13 +60,16 @@ function DayWeather({ forecast, hours = [], placeName = null, also = [], isMinim
         size='sm'
         title={label}
         aria-label={`Open the day's weather: ${label}${placeName ? ` in ${placeName}` : ''}${also.length > 0 ? `, plus ${also.length} more ${also.length === 1 ? 'place' : 'places'}` : ''}`}
-        className="text-muted-foreground relative h-auto gap-1.5 p-0! text-xs font-normal after:absolute after:-inset-y-3 after:inset-x-0 after:content-['']"
+        className="text-muted-foreground relative h-auto gap-1.5 p-0! text-xs font-normal after:absolute after:inset-x-0 after:-inset-y-3 after:content-['']"
         onClick={onOpen}
       >
         {chip}
       </Button>
     ) : (
-      <span className='text-muted-foreground inline-flex items-center gap-1.5 text-xs' title={label}>
+      <span
+        className='text-muted-foreground inline-flex items-center gap-1.5 text-xs'
+        title={label}
+      >
         {chip}
       </span>
     );
@@ -66,18 +84,25 @@ function DayWeather({ forecast, hours = [], placeName = null, also = [], isMinim
           aria-hidden='true'
           loading='lazy'
           decoding='async'
-          className='absolute inset-y-0 right-0 h-full w-1/2 object-cover opacity-50 [mask-image:linear-gradient(to_right,transparent,black_60%)] sm:w-3/4'
+          className='absolute inset-y-0 right-0 h-full w-1/2 [mask-image:linear-gradient(to_right,transparent,black_60%)] object-cover opacity-50 sm:w-3/4'
         />
       )}
       <div className='relative flex items-center gap-3'>
         <span className='bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-full'>
-          <WeatherEmoji condition={condition} className='text-xl leading-none' iconClassName='h-5 w-5' />
+          <WeatherEmoji
+            condition={condition}
+            className='text-xl leading-none'
+            iconClassName='h-5 w-5'
+          />
         </span>
         <div className='min-w-0 flex-1'>
           <p className='text-sm font-medium'>{label}</p>
           <p className='text-muted-foreground text-xs'>
-            High {formatTemp(forecast.tempMax)} · Low {formatTemp(forecast.tempMin)}
-            {forecast.precipChance !== null && forecast.precipChance > 0 && ` · ${forecast.precipChance}% chance of precipitation`}
+            High {formatTemp(forecast.tempMax)} · Low{' '}
+            {formatTemp(forecast.tempMin)}
+            {forecast.precipChance !== null &&
+              forecast.precipChance > 0 &&
+              ` · ${forecast.precipChance}% chance of precipitation`}
           </p>
           {placeName && (
             <p className='text-muted-foreground mt-0.5 flex items-center gap-1 text-xs'>
@@ -86,7 +111,12 @@ function DayWeather({ forecast, hours = [], placeName = null, also = [], isMinim
             </p>
           )}
         </div>
-        {onOpen && <ChevronRight className='text-muted-foreground h-4 w-4 shrink-0' aria-hidden='true' />}
+        {onOpen && (
+          <ChevronRight
+            className='text-muted-foreground h-4 w-4 shrink-0'
+            aria-hidden='true'
+          />
+        )}
       </div>
     </div>
   );
@@ -116,10 +146,17 @@ function DayWeather({ forecast, hours = [], placeName = null, also = [], isMinim
                 className='bg-background/70 text-muted-foreground inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-1 text-xs'
               >
                 <span className='shrink-0'>Also</span>
-                <span className='text-foreground truncate font-medium'>{alsoPlace ?? 'another place'}</span>
-                <WeatherEmoji condition={alsoCondition} className='shrink-0 text-sm leading-none' iconClassName='h-3.5 w-3.5' />
+                <span className='text-foreground truncate font-medium'>
+                  {alsoPlace ?? 'another place'}
+                </span>
+                <WeatherEmoji
+                  condition={alsoCondition}
+                  className='shrink-0 text-sm leading-none'
+                  iconClassName='h-3.5 w-3.5'
+                />
                 <span className='shrink-0'>
-                  {formatTemp(alsoForecast.tempMax)} / {formatTemp(alsoForecast.tempMin)}
+                  {formatTemp(alsoForecast.tempMax)} /{' '}
+                  {formatTemp(alsoForecast.tempMin)}
                 </span>
               </span>
             );

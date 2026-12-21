@@ -5,7 +5,10 @@ import AppCheckbox from '@/components/AppCheckbox';
 import DetailSheet from '@/components/DetailSheet';
 import SectionDivider from '@/components/SectionDivider';
 import SectionEntryRow from '@apps/waypoint/components/SectionEntryRow';
-import { usePackingSuggestions, type PackingState } from '@apps/waypoint/hooks/usePackingSuggestions';
+import {
+  usePackingSuggestions,
+  type PackingState,
+} from '@apps/waypoint/hooks/usePackingSuggestions';
 import type { TripSpace } from '@apps/waypoint/types';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { toMark } from '@apps/waypoint/marks';
@@ -62,11 +65,22 @@ export function PackingSuggestionsSheet({
       footer={
         <div className='flex items-center gap-2'>
           {missing.length > 0 ? (
-            <Button type='button' size='lg' className='flex-1' onClick={() => void add(missing)}>
-              Add {missing.length === activeTotal ? 'all' : missing.length} to my list
+            <Button
+              type='button'
+              size='lg'
+              className='flex-1'
+              onClick={() => void add(missing)}
+            >
+              Add {missing.length === activeTotal ? 'all' : missing.length} to
+              my list
             </Button>
           ) : (
-            <Button type='button' size='lg' className='flex-1' onClick={() => setIsOpen(false)}>
+            <Button
+              type='button'
+              size='lg'
+              className='flex-1'
+              onClick={() => setIsOpen(false)}
+            >
               Done
             </Button>
           )}
@@ -84,11 +98,17 @@ export function PackingSuggestionsSheet({
                     checked={false}
                     disabled={item.isDisabled}
                     aria-label={`Mark ${item.title} done`}
-                    onCheckedChange={(checked) => onToggleListed?.(item.id, checked)}
+                    onCheckedChange={(checked) =>
+                      onToggleListed?.(item.id, checked)
+                    }
                   />
                   <span className='min-w-0 flex-1'>
-                    <span className='block truncate text-sm font-medium'>{item.title}</span>
-                    <span className='text-muted-foreground block truncate text-xs'>{item.who}</span>
+                    <span className='block truncate text-sm font-medium'>
+                      {item.title}
+                    </span>
+                    <span className='text-muted-foreground block truncate text-xs'>
+                      {item.who}
+                    </span>
                   </span>
                 </li>
               ))}
@@ -96,22 +116,32 @@ export function PackingSuggestionsSheet({
           </div>
         )}
         <p className='text-muted-foreground text-sm'>
-          Based on the forecast for the days ahead. Added items go on your own packing list; only you see them. Tap the
-          ✕ on anything you don&apos;t need.
+          Based on the forecast for the days ahead. Added items go on your own
+          packing list; only you see them. Tap the ✕ on anything you don&apos;t
+          need.
         </p>
         {groups
           .filter(({ active }) => active.length > 0)
           .map(({ id, title, reason, active }) => (
             <div key={id} className='space-y-1'>
-              <SectionDivider label={<WaypointMark mark={toMark('packing', id)}>{title}</WaypointMark>} />
+              <SectionDivider
+                label={
+                  <WaypointMark mark={toMark('packing', id)}>
+                    {title}
+                  </WaypointMark>
+                }
+              />
               <p className='text-muted-foreground text-xs'>{reason}</p>
               <ul className='divide-border divide-y'>
                 {active.map((item) => (
                   <li key={item} className='flex min-h-11 items-center gap-2'>
-                    <span className='min-w-0 flex-1 text-sm font-medium'>{item}</span>
+                    <span className='min-w-0 flex-1 text-sm font-medium'>
+                      {item}
+                    </span>
                     {isListed(item) ? (
                       <span className='text-muted-foreground flex shrink-0 items-center gap-1 text-xs whitespace-nowrap'>
-                        <Check className='h-3.5 w-3.5' aria-hidden='true' /> On your list
+                        <Check className='h-3.5 w-3.5' aria-hidden='true' /> On
+                        your list
                       </span>
                     ) : (
                       <>
@@ -119,9 +149,11 @@ export function PackingSuggestionsSheet({
                           type='button'
                           variant='secondary'
                           size='sm'
-                          className='relative shrink-0 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[""]'
+                          className='relative shrink-0 before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[""]'
                           disabled={isPending(item)}
-                          onClick={() => void add([{ title: item, kind: title }])}
+                          onClick={() =>
+                            void add([{ title: item, kind: title }])
+                          }
                         >
                           {isPending(item) ? 'Adding…' : 'Add'}
                         </Button>
@@ -150,7 +182,7 @@ export function PackingSuggestionsSheet({
               type='button'
               variant='tertiary'
               size='sm'
-              className='relative h-auto px-0! before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[""]'
+              className='relative h-auto px-0! before:absolute before:inset-x-0 before:-inset-y-2.5 before:content-[""]'
               onClick={() => setShowSkipped((current) => !current)}
             >
               {skippedAll.length} you skipped · {showSkipped ? 'Hide' : 'Show'}
@@ -159,12 +191,14 @@ export function PackingSuggestionsSheet({
               <ul className='divide-border divide-y'>
                 {skippedAll.map((item) => (
                   <li key={item} className='flex min-h-11 items-center gap-2'>
-                    <span className='text-muted-foreground min-w-0 flex-1 text-sm'>{item}</span>
+                    <span className='text-muted-foreground min-w-0 flex-1 text-sm'>
+                      {item}
+                    </span>
                     <Button
                       type='button'
                       variant='secondary'
                       size='sm'
-                      className='relative shrink-0 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[""]'
+                      className='relative shrink-0 before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[""]'
                       onClick={() => bringBack(item)}
                     >
                       Bring back
@@ -180,8 +214,10 @@ export function PackingSuggestionsSheet({
             type='button'
             variant='tertiary'
             size='sm'
-            className='relative h-auto px-0! before:absolute before:-inset-y-2 before:inset-x-0 before:content-[""]'
-            onClick={() => updateChoices((current) => ({ ...current, isDismissed: false }))}
+            className='relative h-auto px-0! before:absolute before:inset-x-0 before:-inset-y-2 before:content-[""]'
+            onClick={() =>
+              updateChoices((current) => ({ ...current, isDismissed: false }))
+            }
           >
             Show this as a card on Overview again
           </Button>
@@ -191,10 +227,22 @@ export function PackingSuggestionsSheet({
   );
 }
 
-function PackingSuggestionsEntry({ trip, currentUserId }: PackingSuggestionsEntryProps) {
+function PackingSuggestionsEntry({
+  trip,
+  currentUserId,
+}: PackingSuggestionsEntryProps) {
   const packing = usePackingSuggestions(trip, currentUserId);
-  const { missing, skippedAll, choices, updateChoices, setIsOpen, setShowSkipped, firstReason, kinds, isHidden } =
-    packing;
+  const {
+    missing,
+    skippedAll,
+    choices,
+    updateChoices,
+    setIsOpen,
+    setShowSkipped,
+    firstReason,
+    kinds,
+    isHidden,
+  } = packing;
 
   if (isHidden) {
     return null;
@@ -233,19 +281,26 @@ function PackingSuggestionsEntry({ trip, currentUserId }: PackingSuggestionsEntr
               <h3 className='font-semibold'>Pack for the weather</h3>
               <p className='text-sm'>{firstReason}</p>
               <p className='text-muted-foreground mt-0.5 text-xs'>
-                {missing.length} {missing.length === 1 ? 'thing' : 'things'} to wear or bring · {kinds}
+                {missing.length} {missing.length === 1 ? 'thing' : 'things'} to
+                wear or bring · {kinds}
               </p>
             </div>
           </div>
           <div className='flex items-center gap-2'>
-            <Button type='button' className='flex-1 whitespace-nowrap' onClick={() => setIsOpen(true)}>
+            <Button
+              type='button'
+              className='flex-1 whitespace-nowrap'
+              onClick={() => setIsOpen(true)}
+            >
               Choose items
             </Button>
             <Button
               type='button'
               variant='tertiary'
               className='whitespace-nowrap'
-              onClick={() => updateChoices((current) => ({ ...current, isDismissed: true }))}
+              onClick={() =>
+                updateChoices((current) => ({ ...current, isDismissed: true }))
+              }
             >
               Not for me
             </Button>

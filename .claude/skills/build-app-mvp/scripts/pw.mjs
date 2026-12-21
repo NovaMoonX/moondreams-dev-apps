@@ -38,6 +38,40 @@ export async function open({ mobile = true, showToasts = false, colorScheme = 'l
   page.on('console', (m) => { if (m.type() === 'error' || m.text().startsWith('DEBUG')) console.log('CONSOLE', m.text().slice(0, 300)); });
   return { browser, page };
 }
+// A browser whose sign-in outlives it: sign in on the dev server, then serve the production build (`npx vite build --outDir <dir>`,
+// `npx vite preview --outDir <dir> --port 5173`) on the same origin and open again; the service worker is blocked so the new build is the one served.
+export async function openPersistent(dir, { viewport = { width: 390, height: 844 } } = {}) {
+  const ctx = await chromium.launchPersistentContext(dir, { viewport, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' });
+  await fillOutsideData(ctx);
+  const page = ctx.pages()[0] ?? (await ctx.newPage());
+  page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
+  return { ctx, page };
+}
+// The responsive check: clicks `selector` at a `rate`× CPU throttle and returns the ms until the next frame (paint) and until
+// the page has been quiet for 300 ms (settled). Time each tap a few times after a first visit, on the production build.
+export async function timeTap(page, selector, { rate = 4 } = {}) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+  const result = await page.evaluate(async (selector) => {
+    const target = document.querySelector(selector);
+    if (!target) return null;
+    const start = performance.now();
+    target.click();
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    const paint = performance.now() - start;
+    const settled = await new Promise((resolve) => {
+      let last = performance.now();
+      const observer = new MutationObserver(() => { last = performance.now(); });
+      observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+      const check = () => { if (performance.now() - last > 300) { observer.disconnect(); resolve(last - start); } else setTimeout(check, 50); };
+      setTimeout(check, 50);
+    });
+    return { paint: Math.round(paint), settled: Math.round(settled) };
+  }, selector);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await cdp.detach();
+  return result;
+}
 export async function signIn(page, label = 'Alex') {
   await page.goto(BASE + '/');
   await page.getByRole('button', { name: /Dev/ }).first().click();

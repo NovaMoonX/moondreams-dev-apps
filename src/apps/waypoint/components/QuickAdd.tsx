@@ -9,7 +9,6 @@ import {
 
 import {
   Button,
-  DropdownMenu,
   DropdownMenuFactories,
 } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -31,6 +30,7 @@ import DictationField from '@/components/DictationField';
 import Drawer from '@/components/Drawer';
 import MicrophoneAccess from '@/components/MicrophoneAccess';
 import { appendDictated, useDictation } from '@/hooks/useDictation';
+import DropdownMenu from '@/components/DropdownMenu';
 import { useGrowingTextarea } from '@/hooks/useGrowingTextarea';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
@@ -44,6 +44,7 @@ import type {
   PlaceSelectionResult,
 } from '@/lib/places/types';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useAppDispatch } from '@/store';
 import { getDayCount, getDayDateLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -78,7 +79,12 @@ import type {
   TripSpace,
 } from '@apps/waypoint/types';
 import { formatPencilledIn } from '@apps/waypoint/utils/placeholders';
-import { checkTimeFit, getDayFitStops, getPastCheckNow, toFitStop } from '@apps/waypoint/utils/timeFit';
+import {
+  checkTimeFit,
+  getDayFitStops,
+  getPastCheckNow,
+  toFitStop,
+} from '@apps/waypoint/utils/timeFit';
 import { getEventTime } from '@apps/waypoint/utils/tripTime';
 import {
   readQuickAdd,
@@ -313,7 +319,13 @@ function Chip({
 }
 
 /** The amber lines for one previewed line at its read time, against what is already on that day. */
-function getLineFit(trip: TripSpace, events: TimelineEvent[], event: ReturnType<typeof buildEvent>, id: string, now: number) {
+function getLineFit(
+  trip: TripSpace,
+  events: TimelineEvent[],
+  event: ReturnType<typeof buildEvent>,
+  id: string,
+  now: number,
+) {
   const stop = toFitStop(trip, { ...event, id }, Object.keys(trip.members));
   if (stop === null) return [];
   const zone = getEventTime(trip, event).timezone;
@@ -418,6 +430,10 @@ export default function QuickAdd({
       setText(next.text);
       return next.isCut;
     },
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, () => {
+    dictation.cancel();
+    setIsOpen(false);
   });
 
   useEffect(() => {
@@ -919,7 +935,13 @@ export default function QuickAdd({
                   )}
                   {!view.isIdea && !line.isFlight && (
                     <FitWarnings
-                      lines={getLineFit(trip, events, buildEvent(view, currentUserId), view.key, now)}
+                      lines={getLineFit(
+                        trip,
+                        events,
+                        buildEvent(view, currentUserId),
+                        view.key,
+                        now,
+                      )}
                       isCompact
                     />
                   )}
@@ -978,11 +1000,9 @@ export default function QuickAdd({
         )}
       </div>
       <Drawer
+        id={dialogId}
         isOpen={isOpen}
-        onClose={() => {
-          dictation.cancel();
-          setIsOpen(false);
-        }}
+        onClose={onDialogClose}
         title='Add to the plan'
         showCloseButton
       >

@@ -71,7 +71,10 @@ const ITEM_ICONS: Record<TripHistoryEntry['itemKind'], LucideIcon> = {
   RENTAL: Car,
 };
 
-const MARKER_LOOKS: Record<HistoryMarkerKind, { icon: LucideIcon; word: string }> = {
+const MARKER_LOOKS: Record<
+  HistoryMarkerKind,
+  { icon: LucideIcon; word: string }
+> = {
   NAMED: { icon: Bookmark, word: 'Saved version' },
   BEFORE_RESTORE: { icon: RotateCcw, word: 'Before a restore' },
   BEFORE_TRIP: { icon: Clock, word: 'Checkpoint' },
@@ -287,7 +290,9 @@ function HistoryScreen({ trip, currentUserId, onClose }: HistoryScreenProps) {
           aria-hidden='true'
           className={join(
             'flex size-8 shrink-0 items-center justify-center rounded-full',
-            isMarker ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground',
+            isMarker
+              ? 'bg-primary/15 text-primary'
+              : 'bg-muted text-muted-foreground',
           )}
         >
           <Icon className='size-4' />
@@ -308,7 +313,9 @@ function HistoryScreen({ trip, currentUserId, onClose }: HistoryScreenProps) {
           </span>
           <span className='text-muted-foreground mt-0.5 block text-xs font-normal'>
             {isMarker ? formatDateTime(item.at) : formatTime(item.at)}
-            {!isMarker && item.putBack !== null && ` · Put back by ${nameOf(item.putBack.by)}`}
+            {!isMarker &&
+              item.putBack !== null &&
+              ` · Put back by ${nameOf(item.putBack.by)}`}
           </span>
         </span>
         <ChevronRight className='text-muted-foreground size-4 shrink-0' />
@@ -321,7 +328,10 @@ function HistoryScreen({ trip, currentUserId, onClose }: HistoryScreenProps) {
       ? null
       : (days
           .flatMap((day) => day.items)
-          .find((item): item is HistoryRow => item.kind === 'row' && item.id === openRowId) ?? null);
+          .find(
+            (item): item is HistoryRow =>
+              item.kind === 'row' && item.id === openRowId,
+          ) ?? null);
 
   const isEmpty = isLoaded && entries.length === 0 && versions.length === 0;
 

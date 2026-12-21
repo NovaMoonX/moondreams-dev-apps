@@ -23,12 +23,27 @@ const formatHourLabel = (time: string) => {
   return result;
 };
 
-function HourlyWeatherStrip({ hours, showNow = true, focusHour = null }: HourlyWeatherStripProps) {
-  const showPrecip = hours.some((hour) => hour.precipChance !== null && hour.precipChance >= 20);
+function HourlyWeatherStrip({
+  hours,
+  showNow = true,
+  focusHour = null,
+}: HourlyWeatherStripProps) {
+  const showPrecip = hours.some(
+    (hour) => hour.precipChance !== null && hour.precipChance >= 20,
+  );
   const listRef = useRef<HTMLUListElement>(null);
-  const firstDaytimeIndex = Math.max(0, hours.findIndex((hour) => Number(hour.time.slice(11, 13)) >= FIRST_VISIBLE_HOUR));
-  const focusIndex = focusHour === null ? -1 : hours.findIndex((hour) => hour.time.slice(11, 13) === focusHour);
-  const startIndex = focusIndex >= 0 ? Math.max(0, focusIndex - 1) : firstDaytimeIndex;
+  const firstDaytimeIndex = Math.max(
+    0,
+    hours.findIndex(
+      (hour) => Number(hour.time.slice(11, 13)) >= FIRST_VISIBLE_HOUR,
+    ),
+  );
+  const focusIndex =
+    focusHour === null
+      ? -1
+      : hours.findIndex((hour) => hour.time.slice(11, 13) === focusHour);
+  const startIndex =
+    focusIndex >= 0 ? Math.max(0, focusIndex - 1) : firstDaytimeIndex;
 
   useLayoutEffect(() => {
     if (showNow || !listRef.current) {
@@ -49,7 +64,10 @@ function HourlyWeatherStrip({ hours, showNow = true, focusHour = null }: HourlyW
         const isNow = showNow && index === 0;
         const isFocus = index === focusIndex;
         const timeLabel = isNow ? 'Now' : formatHourLabel(hour.time);
-        const tempLabel = hour.temp === null ? 'temperature unavailable' : `${Math.round(hour.temp)} degrees`;
+        const tempLabel =
+          hour.temp === null
+            ? 'temperature unavailable'
+            : `${Math.round(hour.temp)} degrees`;
         return (
           <li
             key={hour.time}
@@ -68,11 +86,19 @@ function HourlyWeatherStrip({ hours, showNow = true, focusHour = null }: HourlyW
             >
               {timeLabel}
             </span>
-            <WeatherEmoji condition={condition} className='h-5 shrink-0 text-base leading-5' iconClassName='h-5 w-5' />
-            <span className='leading-4 font-medium'>{hour.temp === null ? '–' : `${Math.round(hour.temp)}°`}</span>
+            <WeatherEmoji
+              condition={condition}
+              className='h-5 shrink-0 text-base leading-5'
+              iconClassName='h-5 w-5'
+            />
+            <span className='leading-4 font-medium'>
+              {hour.temp === null ? '–' : `${Math.round(hour.temp)}°`}
+            </span>
             {showPrecip && (
               <span className='text-muted-foreground h-3.5 text-[10px] leading-3.5'>
-                {hour.precipChance !== null && hour.precipChance >= 20 ? `${hour.precipChance}%` : ''}
+                {hour.precipChance !== null && hour.precipChance >= 20
+                  ? `${hour.precipChance}%`
+                  : ''}
               </span>
             )}
           </li>

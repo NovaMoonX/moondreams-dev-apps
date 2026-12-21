@@ -40,7 +40,10 @@ type MemberPayload = BillSealed | EnvelopeSealed | GoalSealed;
 type MemberKind = 'bill' | 'envelope' | 'goal';
 type MemberVersion = Extract<OpenVersion, { kind: MemberKind }>;
 
-const KIND_OF: Record<SelectView, MemberKind> = {
+type BulkView = SelectView | 'mixed';
+
+const KIND_OF: Record<BulkView, MemberKind> = {
+  mixed: 'bill',
   bills: 'bill',
   envelopes: 'envelope',
   goals: 'goal',
@@ -49,6 +52,7 @@ const KIND_OF: Record<SelectView, MemberKind> = {
 /** One ticked item's stretches from today on, as they are and as the change writes them. */
 export interface BulkPlan {
   itemId: string;
+  kind?: MemberKind;
   name: string;
   original: VersionStretch<MemberPayload>[];
   written: VersionStretch<MemberPayload>[];
@@ -76,7 +80,7 @@ export const readStretches = (
   );
 
 /** Saving one change to every ticked item of a Plan view: one history line per item, one toast with one Undo, and the ids that did not save so they stay ticked. */
-export function usePlanBulk(view: SelectView) {
+export function usePlanBulk(view: BulkView) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const [isWriting, setIsWriting] = useState(false);
@@ -87,19 +91,19 @@ export function usePlanBulk(view: SelectView) {
 
   /** What applying `change` to each item's stretches writes, leaving out an item it would not change. */
   const plan = (
-    items: readonly { itemId: string; name: string }[],
+    items: readonly { itemId: string; name: string; kind?: MemberKind }[],
     change: (payload: MemberPayload) => MemberPayload,
     from = todayAsUtcDate(),
   ): BulkPlan[] =>
-    items.flatMap(({ itemId, name }) => {
-      const original = readStretches(kind, itemId, from);
+    items.flatMap(({ itemId, name, kind: itemKind = kind }) => {
+      const original = readStretches(itemKind, itemId, from);
       const written = original.map((stretch) => ({
         ...stretch,
         payload: change(stretch.payload),
       }));
       return original.length === 0 || isSameValue(original, written)
         ? []
-        : [{ itemId, name, original, written }];
+        : [{ itemId, name, kind: itemKind, original, written }];
     });
 
   const summarize = (
@@ -148,7 +152,7 @@ export function usePlanBulk(view: SelectView) {
     const told = summarize(before, stretches[0].payload, today);
     await changeItem(uid, encryption, {
       itemId: entry.itemId,
-      kind,
+      kind: entry.kind ?? kind,
       payload: stretches[0].payload,
       summary: told.isMoneyless
         ? PLAN_SELECT_WORDS.summaryMoneyless(entry.name, told.change)
@@ -160,7 +164,11 @@ export function usePlanBulk(view: SelectView) {
     });
   };
 
-  const undo = async (uid: string, written: readonly Written[]) => {
+  const undo = async (
+    uid: string,
+    written: readonly Written[],
+    onUndone: (() => Promise<void>) | undefined,
+  ) => {
     if (handledUndos.current.has(written)) return;
     handledUndos.current.add(written);
     try {
@@ -169,7 +177,7 @@ export function usePlanBulk(view: SelectView) {
         const starts = new Set(entry.written.map((s) => s.effectiveFrom));
         return isSameValue(
           readStretches(
-            kind,
+            entry.kind ?? kind,
             entry.itemId,
             entry.written[0].effectiveFrom,
           ).filter((stretch) => starts.has(stretch.effectiveFrom)),
@@ -203,6 +211,7 @@ export function usePlanBulk(view: SelectView) {
       const skipped = written
         .filter((entry) => !done.includes(entry))
         .map((entry) => entry.name);
+      if (skipped.length === 0) await onUndone?.();
       addToast({
         title:
           skipped.length === 0
@@ -226,7 +235,11 @@ export function usePlanBulk(view: SelectView) {
   /** Saves every plan; a bill whose Paid from changes also loses its per-pay figures from today, put back by the Undo. Returns the ids that did not save, or null when nothing ran (a save already running). */
   const run = async (
     plans: readonly BulkPlan[],
-    options: { clearsPins?: boolean; title?: string } = {},
+    options: {
+      clearsPins?: boolean;
+      title?: string | ((count: number) => string);
+      onUndone?: () => Promise<void>;
+    } = {},
   ): Promise<string[] | null> => {
     if (!user || writingRef.current || plans.length === 0) return null;
     writingRef.current = true;
@@ -242,7 +255,7 @@ export function usePlanBulk(view: SelectView) {
           entry.original[0].payload,
           Math.max(entry.written[0].effectiveFrom, today),
         );
-        if (!options.clearsPins || kind !== 'bill')
+        if (!options.clearsPins || (entry.kind ?? kind) !== 'bill')
           return { ...entry, pins: [], isPinKept: false };
         const pins = getBillPins(
           store.getState().runway.days,
@@ -288,7 +301,10 @@ export function usePlanBulk(view: SelectView) {
     addToast({
       title:
         failed.length === 0
-          ? (options.title ?? PLAN_SELECT_WORDS.updated(written.length, noun))
+          ? ((typeof options.title === 'function'
+              ? options.title(written.length)
+              : options.title) ??
+            PLAN_SELECT_WORDS.updated(written.length, noun))
           : PLAN_SELECT_WORDS.updatedPartly(
               written.length,
               plans.length,
@@ -300,7 +316,7 @@ export function usePlanBulk(view: SelectView) {
       duration: UNDO_WINDOW_MS,
       action: {
         label: PLAN_SELECT_WORDS.undo,
-        onClick: () => void undo(uid, written),
+        onClick: () => void undo(uid, written, options.onUndone),
       },
     });
     return failed.map(({ itemId }) => itemId);

@@ -7,6 +7,7 @@ import { CalendarClock, MoveRight, Pin } from 'lucide-react';
 
 import AppToggle from '@/components/AppToggle';
 import FormSheet from '@/components/FormSheet';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import TimezoneSelect from '@/components/forms/TimezoneSelect';
 import InlineNotice from '@/components/InlineNotice';
 import HelpTip from '@/components/HelpTip';
@@ -191,7 +192,18 @@ function EditTripDatesModal({
   });
   const [timezone, setTimezone] = useState(trip?.timezone ?? '');
   const [keepOriginalDates, setKeepOriginalDates] = useState(false);
+  const [openedRange] = useState(range);
+  const [openedTimezone] = useState(timezone);
   const [error, setError] = useState<string | null>(null);
+  const requestClose = useDiscardGuard({
+    isDirty:
+      range.startKey !== openedRange.startKey ||
+      range.endKey !== openedRange.endKey ||
+      timezone !== openedTimezone ||
+      keepOriginalDates,
+    onClose,
+    isBusy: isSubmitting,
+  });
   const events = useAppSelector(selectTimelineEvents);
   const stays = useAppSelector(selectStays);
   const rentals = useAppSelector(selectRentals);
@@ -297,7 +309,7 @@ function EditTripDatesModal({
   };
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title='Trip dates'>
+    <FormSheet isOpen={isOpen} onClose={requestClose} title='Trip dates'>
       <div className='space-y-5'>
         <TripRangeCalendar range={range} onChange={setRange} />
         <div className='flex flex-wrap items-center gap-2'>
@@ -349,7 +361,7 @@ function EditTripDatesModal({
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           cancelAction={
-            <Button type='button' variant='secondary' onClick={onClose}>
+            <Button type='button' variant='secondary' onClick={requestClose}>
               Cancel
             </Button>
           }

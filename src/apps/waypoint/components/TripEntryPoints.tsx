@@ -31,32 +31,73 @@ function TripEntryPoints({
   const [isAlbumOpen, setIsAlbumOpen] = useState(false);
   const incompleteCount = useAppSelector(
     (state) =>
-      state.waypoint.checklist.items.filter((item) => !item.isCompleted).length +
-      selectPersonalChecklistItems(state).filter((item) => item.tripId === trip.id && !item.isCompleted).length,
+      state.waypoint.checklist.items.filter((item) => !item.isCompleted)
+        .length +
+      selectPersonalChecklistItems(state).filter(
+        (item) => item.tripId === trip.id && !item.isCompleted,
+      ).length,
   );
   const pendingCount = useAppSelector((state) =>
     isTripAdmin(trip, currentUserId)
-      ? state.waypoint.pendingRequests.tripRequests.filter((request) => request.tripId === trip.id).length
+      ? state.waypoint.pendingRequests.tripRequests.filter(
+          (request) => request.tripId === trip.id,
+        ).length
       : 0,
   );
 
-  const pills: { tab: TripEntryTab | 'album'; label: string; icon: ReactNode; count: number }[] = [
-    { tab: 'members', label: 'Members', icon: <Users className='h-4 w-4' />, count: pendingCount },
-    { tab: 'checklist', label: 'Checklist', icon: <ListChecks className='h-4 w-4' />, count: incompleteCount },
+  const pills: {
+    tab: TripEntryTab | 'album';
+    label: string;
+    icon: ReactNode;
+    count: number;
+  }[] = [
+    {
+      tab: 'members',
+      label: 'Members',
+      icon: <Users className='h-4 w-4' />,
+      count: pendingCount,
+    },
+    {
+      tab: 'checklist',
+      label: 'Checklist',
+      icon: <ListChecks className='h-4 w-4' />,
+      count: incompleteCount,
+    },
     ...(includeLogistics
       ? [
-          { tab: 'stays' as const, label: 'Stays', icon: <BedDouble className='h-4 w-4' />, count: 0 },
-          { tab: 'rentals' as const, label: 'Rentals', icon: <Car className='h-4 w-4' />, count: 0 },
+          {
+            tab: 'stays' as const,
+            label: 'Stays',
+            icon: <BedDouble className='h-4 w-4' />,
+            count: 0,
+          },
+          {
+            tab: 'rentals' as const,
+            label: 'Rentals',
+            icon: <Car className='h-4 w-4' />,
+            count: 0,
+          },
         ]
       : []),
-    ...(hasAlbumDoor ? [{ tab: 'album' as const, label: 'Album', icon: <Images className='h-4 w-4' />, count: 0 }] : []),
+    ...(hasAlbumDoor
+      ? [
+          {
+            tab: 'album' as const,
+            label: 'Album',
+            icon: <Images className='h-4 w-4' />,
+            count: 0,
+          },
+        ]
+      : []),
   ];
 
   return (
     <div
       className={join(
         'flex gap-2',
-        hasAlbumDoor ? '-mx-4 snap-x scroll-pl-4 overflow-x-auto px-4 [&>button]:shrink-0 [&>button]:snap-start' : 'flex-wrap',
+        hasAlbumDoor
+          ? '-mx-4 snap-x scroll-pl-4 overflow-x-auto px-4 [&>button]:shrink-0 [&>button]:snap-start'
+          : 'flex-wrap',
       )}
     >
       {pills.map((pill) => (
@@ -65,7 +106,9 @@ function TripEntryPoints({
           type='button'
           variant='tertiary'
           size='sm'
-          onClick={() => (pill.tab === 'album' ? setIsAlbumOpen(true) : onOpen(pill.tab))}
+          onClick={() =>
+            pill.tab === 'album' ? setIsAlbumOpen(true) : onOpen(pill.tab)
+          }
           className='border-primary/30 bg-background! hover:bg-secondary! text-primary h-10 gap-1.5 rounded-full border px-3.5 text-sm font-medium'
         >
           {pill.icon}

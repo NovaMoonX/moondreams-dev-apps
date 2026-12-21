@@ -6,6 +6,7 @@ import { Fragment, useState } from 'react';
 import Drawer from '@/components/Drawer';
 import Pill from '@/components/Pill';
 import ShowMoreButton from '@/components/ShowMoreButton';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { formatDuration } from '@/utils/formatUtils';
 import PosterCover from '@apps/a-list/components/shared/PosterCover';
 import {
@@ -53,6 +54,7 @@ function TrailerPickSheet({
   onRemove,
   onClose,
 }: TrailerPickSheetProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
   const isLookupEnabled = /^(imdb|tmdb)-/.test(movie.movieKey);
   const details = useQuery({
     ...movieDetailsQueryOptions(movie.movieKey),
@@ -76,7 +78,12 @@ function TrailerPickSheet({
     : [];
 
   return (
-    <Drawer isOpen onClose={onClose} title={movie.title}>
+    <Drawer
+      id={dialogId}
+      isOpen
+      onClose={onDialogClose}
+      title={movie.title}
+    >
       <div className='space-y-5'>
         <div className='flex gap-3'>
           <span className='h-30 w-20 shrink-0 overflow-hidden rounded-xl shadow-sm'>
