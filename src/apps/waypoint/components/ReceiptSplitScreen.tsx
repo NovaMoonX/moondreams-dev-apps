@@ -14,13 +14,11 @@ import ReceiptSplitEditor from '@apps/waypoint/components/ReceiptSplitEditor';
 import Subview from '@/components/Subview';
 import { useReceiptSplit } from '@apps/waypoint/hooks/useReceiptSplit';
 import { useUserInfo } from '@/hooks/useUserInfo';
-import type { ReceiptKind, ReceiptReading } from '@/lib/receipts/receiptTypes';
+import type { ReceiptReading } from '@/lib/receipts/receiptTypes';
 import { useAppDispatch } from '@/store';
-import { fromDateInputValue } from '@/utils/dateInputUtils';
-import { getDayCount } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
-import { MAX_DAYS_OUTSIDE_TRIP } from '@apps/waypoint/constants';
+import { getReceiptCategory, getReceiptDay } from '@apps/waypoint/utils/receiptReading';
 import { EACH_OWN, type PayerChoice } from '@apps/waypoint/utils/closeOutBatches';
 import { createExpense } from '@apps/waypoint/store/actions/expenseActions';
 import type {
@@ -48,36 +46,6 @@ interface ReceiptSplitScreenProps {
 interface SplitStepProps extends ReceiptSplitScreenProps {
   reading: ReceiptReading | null;
   isDirtyRef: { current: boolean };
-}
-
-const RECEIPT_KIND_CATEGORIES: Record<ReceiptKind, ExpenseCategory> = {
-  RESTAURANT: 'FOOD',
-  GROCERY: 'FOOD',
-  TRANSPORT: 'TRANSPORT',
-  LODGING: 'LODGING',
-  ENTERTAINMENT: 'ACTIVITIES',
-  SHOPPING: 'SHOPPING',
-  OTHER: 'OTHER',
-};
-
-const getReceiptCategory = (kind: ReceiptKind | null): ExpenseCategory =>
-  kind ? RECEIPT_KIND_CATEGORIES[kind] : 'FOOD';
-
-/** A receipt's date as a trip day, when it falls on the trip or just around it. */
-function getReceiptDay(trip: TripSpace, date: string | null) {
-  if (date === null) {
-    return null;
-  }
-  const day = fromDateInputValue(date);
-  if (day === undefined) {
-    return null;
-  }
-  const dayCount = getDayCount(trip.startDate, trip.endDate);
-  const offset = Math.round((day - trip.startDate) / 86_400_000);
-  const isNearTrip =
-    offset >= -MAX_DAYS_OUTSIDE_TRIP &&
-    offset < dayCount + MAX_DAYS_OUTSIDE_TRIP;
-  return isNearTrip ? offset : null;
 }
 
 function SplitStep({
