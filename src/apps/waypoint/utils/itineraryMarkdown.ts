@@ -1,14 +1,12 @@
 import {
   ACTIVITY_SETTING_LABELS,
-  CHECKLIST_CATEGORY_EMOJIS,
   CHECKLIST_CATEGORY_LABELS,
-  EVENT_TYPE_EMOJIS,
+  COPY_FACT_EMOJIS,
   EVENT_TYPE_LABELS,
-  IDEA_TYPE_EMOJIS,
   MEAL_TYPE_LABELS,
-  STAY_TYPE_EMOJIS,
   TRANSIT_TYPE_EMOJIS,
 } from '@apps/waypoint/constants';
+import { getMarkParts, toMark, type MarkRef } from '@apps/waypoint/marks';
 import type { ChecklistItem, Rental, Stay, TimelineEvent, TripIdea, TripSpace } from '@apps/waypoint/types';
 import { isIdeaOnItinerary } from '@apps/waypoint/store/selectors';
 import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
@@ -32,6 +30,8 @@ export interface TimelineMarkdownSource {
   rentals: Rental[];
   /** Display names by uid; a member with no name reads as "Trip member". */
   memberNames: Record<string, string>;
+  /** Today's emoji in the copy; false writes words instead (people inside `easier-planning`). */
+  withEmoji: boolean;
 }
 
 export interface TripMarkdownSource extends TimelineMarkdownSource {
@@ -62,18 +62,22 @@ const nameList = (names: Record<string, string>, uids: string[]) =>
     ? `${uids.slice(0, MAX_LISTED_NAMES).map((uid) => nameOf(names, uid)).join(', ')} and ${uids.length - MAX_LISTED_NAMES} more`
     : uids.map((uid) => nameOf(names, uid)).join(', ');
 const withTime = (time: string | null) => (time ? `**${time}** ` : '');
+// An emoji with the switch closed, otherwise the words (or nothing) that carry the same meaning.
+const lead = (withEmoji: boolean, mark: MarkRef, words = '') => (withEmoji ? `${getMarkParts(mark).emoji} ` : words);
+const fact = (withEmoji: boolean, key: keyof typeof COPY_FACT_EMOJIS, words: string) =>
+  withEmoji ? `${COPY_FACT_EMOJIS[key]} ` : `${words}: `;
 const compact = (lines: (string | null | undefined | false)[]) => lines.filter((line): line is string => Boolean(line));
 
-function getTripFacts({ trip }: Pick<TimelineMarkdownSource, 'trip'>) {
+function getTripFacts({ trip, withEmoji }: Pick<TimelineMarkdownSource, 'trip' | 'withEmoji'>) {
   const dayCount = getDayCount(trip.startDate, trip.endDate);
   return compact([
-    `📅 ${formatDateUTC(trip.startDate)} – ${formatDateUTC(trip.endDate)} (${dayCount} ${dayCount === 1 ? 'day' : 'days'})`,
-    trip.city && `📍 ${getCityLabel(trip.city)}`,
-    trip.timezone && `🕒 ${formatTimezoneLabel(trip.timezone)}`,
+    `${fact(withEmoji, 'dates', 'Dates')}${formatDateUTC(trip.startDate)} – ${formatDateUTC(trip.endDate)} (${dayCount} ${dayCount === 1 ? 'day' : 'days'})`,
+    trip.city && `${fact(withEmoji, 'city', 'City')}${getCityLabel(trip.city)}`,
+    trip.timezone && `${fact(withEmoji, 'zone', 'Time zone')}${formatTimezoneLabel(trip.timezone)}`,
   ]);
 }
 
-function getEventRow({ trip, memberNames }: TimelineMarkdownSource, event: TimelineEvent): DayRow {
+function getEventRow({ trip, memberNames, withEmoji }: TimelineMarkdownSource, event: TimelineEvent): DayRow {
   const details = event.eventDetails;
   const transitType = details && 'transitType' in details ? details.transitType : null;
   const { startMs, endMs, startTime } = getEventTime(trip, event);
@@ -91,7 +95,7 @@ function getEventRow({ trip, memberNames }: TimelineMarkdownSource, event: Timel
           .map(({ label, value }) => `${label}: ${esc(value)}`)
       : [];
   const title = esc(event.title.trim() || event.locationName || (event.eventType === 'OTHER' && event.customTypeLabel?.trim()) || EVENT_TYPE_LABELS[event.eventType]);
-  const emoji = (transitType && TRANSIT_TYPE_EMOJIS[transitType]) || EVENT_TYPE_EMOJIS[event.eventType];
+  const mark = transitType && transitType in TRANSIT_TYPE_EMOJIS ? toMark('transit', transitType) : toMark('eventType', event.eventType);
   const detailLines = compact([
     kind,
     esc([event.locationName, event.address].filter(Boolean).join(' · ')),
@@ -106,14 +110,14 @@ function getEventRow({ trip, memberNames }: TimelineMarkdownSource, event: Timel
     event.linkUrl,
   ]);
   const lines = [
-    bullet(`${withTime(formatEventTimeRange(trip, event))}${emoji} ${title}`),
+    bullet(`${withTime(formatEventTimeRange(trip, event))}${lead(withEmoji, mark)}${title}`),
     ...detailLines.map((line) => bullet(line, 1)),
     ...(event.notes?.trim() ? quote(event.notes.trim(), 1) : []),
   ];
   return { minutes: toMinutes(startTime) ?? 0, lines };
 }
 
-function getLogisticsRows({ trip, stays, rentals }: TimelineMarkdownSource) {
+function getLogisticsRows({ trip, stays, rentals, withEmoji }: TimelineMarkdownSource) {
   const staysById = new Map(stays.map((stay) => [stay.id, stay]));
   const rentalsById = new Map(rentals.map((rental) => [rental.id, rental]));
   return getLogisticsEntries(trip, stays, rentals).map((entry): { dayIndex: number; row: DayRow } => {
@@ -124,7 +128,7 @@ function getLogisticsRows({ trip, stays, rentals }: TimelineMarkdownSource) {
     const code = (stay ?? rental)?.confirmationCode;
     const detailLines = compact([address && esc(address), code && `Confirmation: ${code}`]);
     const lines = [
-      bullet(`${withTime(entry.time ? formatClockTime(entry.time) : null)}${entry.emoji} ${entry.verb} · ${esc(entry.name)}`),
+      bullet(`${withTime(entry.time ? formatClockTime(entry.time) : null)}${lead(withEmoji, entry.mark)}${entry.verb} · ${esc(entry.name)}`),
       ...detailLines.map((line) => bullet(line, 1)),
     ];
     return { dayIndex: entry.dayIndex, row: { minutes: toMinutes(entry.time) ?? -1, lines } };
@@ -154,11 +158,11 @@ function buildTimelineSections(source: TimelineMarkdownSource, level: number): s
   return sections.length > 0 ? sections : ['_Nothing planned yet._'];
 }
 
-function buildStaySections({ trip, stays }: TimelineMarkdownSource) {
+function buildStaySections({ trip, stays, withEmoji }: TimelineMarkdownSource) {
   const lines = stays.flatMap((stay) => {
     const range = formatStayTimeRange(trip, stay).trim();
     return [
-      bullet(`${STAY_TYPE_EMOJIS[stay.stayType]} **${esc(stay.name)}**${range.length > 1 ? ` — ${range}` : ''}`),
+      bullet(`${lead(withEmoji, toMark('stay', stay.stayType))}**${esc(stay.name)}**${range.length > 1 ? ` — ${range}` : ''}`),
       ...compact([esc(stay.address), stay.confirmationCode && `Confirmation: ${stay.confirmationCode}`, stay.linkUrl]).map(
         (line) => bullet(line, 1),
       ),
@@ -168,11 +172,11 @@ function buildStaySections({ trip, stays }: TimelineMarkdownSource) {
   return lines;
 }
 
-function buildRentalSections({ trip, rentals }: TimelineMarkdownSource) {
+function buildRentalSections({ trip, rentals, withEmoji }: TimelineMarkdownSource) {
   const lines = rentals.flatMap((rental) => {
     const range = formatRentalTimeRange(trip, rental).trim();
     return [
-      bullet(`🚘 **${esc(rental.name)}**${rental.vehicle ? ` (${esc(rental.vehicle)})` : ''}${range.length > 1 ? ` — ${range}` : ''}`),
+      bullet(`${lead(withEmoji, toMark('misc', 'RENTAL'), 'Rental: ')}**${esc(rental.name)}**${rental.vehicle ? ` (${esc(rental.vehicle)})` : ''}${range.length > 1 ? ` — ${range}` : ''}`),
       ...compact([
         rental.pickupAddress && `Pick up: ${esc(rental.pickupAddress)}`,
         rental.returnAddress && `Return: ${esc(rental.returnAddress)}`,
@@ -185,12 +189,12 @@ function buildRentalSections({ trip, rentals }: TimelineMarkdownSource) {
   return lines;
 }
 
-function buildChecklistSections({ trip, memberNames, checklist }: TripMarkdownSource, level: number) {
+function buildChecklistSections({ trip, memberNames, checklist, withEmoji }: TripMarkdownSource, level: number) {
   const dayCount = getDayCount(trip.startDate, trip.endDate);
   const byCategory = checklist.reduce(
     (groups, item) => {
       const label = item.category === 'OTHER' && item.customCategoryLabel ? item.customCategoryLabel : CHECKLIST_CATEGORY_LABELS[item.category];
-      const key = `${CHECKLIST_CATEGORY_EMOJIS[item.category]} ${label}`;
+      const key = `${lead(withEmoji, toMark('checklist', item.category))}${label}`;
       return groups.set(key, [...(groups.get(key) ?? []), item]);
     },
     new Map<string, ChecklistItem[]>(),
@@ -213,13 +217,13 @@ function buildChecklistSections({ trip, memberNames, checklist }: TripMarkdownSo
   );
 }
 
-function buildIdeaLines({ ideas, events, stays }: TripMarkdownSource) {
+function buildIdeaLines({ ideas, events, stays, withEmoji }: TripMarkdownSource) {
   const liveIds = new Set([...events, ...stays].map((item) => item.id));
   const lines = ideas
     .filter((idea) => !isIdeaOnItinerary(idea, liveIds))
     .flatMap((idea) => [
       bullet(
-        `${IDEA_TYPE_EMOJIS[idea.ideaType]} **${esc(idea.title)}**${idea.voterUids.length > 0 ? ` — ${idea.voterUids.length} ${idea.voterUids.length === 1 ? 'vote' : 'votes'}` : ''}`,
+        `${lead(withEmoji, toMark('idea', idea.ideaType))}**${esc(idea.title)}**${idea.voterUids.length > 0 ? ` — ${idea.voterUids.length} ${idea.voterUids.length === 1 ? 'vote' : 'votes'}` : ''}`,
       ),
       ...compact([idea.linkUrl]).map((line) => bullet(line, 1)),
       ...(idea.notes?.trim() ? quote(idea.notes.trim(), 1) : []),
@@ -247,13 +251,13 @@ export function buildTimelineMarkdown(source: TimelineMarkdownSource): string {
 
 /** The whole trip as Markdown. Expenses and dues are left out on purpose: they are money, and some are private. */
 export function buildTripMarkdown(source: TripMarkdownSource): string {
-  const { trip, memberNames } = source;
+  const { trip, memberNames, withEmoji } = source;
   const memberIds = Object.keys(trip.members);
   const lines = [
     heading(1, esc(trip.title)),
     '',
     ...getTripFacts(source).map((fact) => bullet(fact)),
-    ...(memberIds.length > 0 ? [bullet(`👥 ${nameList(memberNames, memberIds)}`)] : []),
+    ...(memberIds.length > 0 ? [bullet(`${fact(withEmoji, 'people', 'People')}${nameList(memberNames, memberIds)}`)] : []),
     '',
     heading(2, 'Timeline'),
     '',

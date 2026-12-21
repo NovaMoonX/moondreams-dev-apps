@@ -1486,6 +1486,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [ ] The other forms restyled as audited (no behaviour change except the dates switch, split's running line and Mark paid asking an estimate's amount first) (none on its own)
 
 **Step 2: Starting a trip, Needs you, a real checklist, the live Overview (Easier planning)**
+- [x] Waypoint's own emoji become icons (kinds, meals, transit, categories, roles, tones, weather, packing, badges), Copy as Markdown in words; today's emoji with the gate closed (Issue 102) (none on its own)
 - [ ] Trip start flow: where, dates being considered ("These dates might change"), name, people from earlier trips and by email as invitations, album, tags (a)
 - [ ] A member's first landing: the welcome card with two numbered asks and a count, "Not now" twice to end it, voting counts as taking part (c)
 - [ ] Needs you with For you, Money and Waiting on sections, replacing the seven pre-trip surfaces; due-before-event to-dos first; packing as one row; the close-out row in Money; Overview's phase block; doors row with the Album door; weather below the day (b, c)

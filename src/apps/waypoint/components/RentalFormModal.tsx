@@ -32,6 +32,8 @@ import type {
 } from '@/lib/places/types';
 import type { RentalFormFields } from '@apps/waypoint/store/actions/rentalActions';
 import type { Rental, TripSpace } from '@apps/waypoint/types';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark } from '@apps/waypoint/marks';
 
 interface RentalFormModalProps {
   isOpen: boolean;
@@ -417,7 +419,11 @@ export function RentalFormModal({
         <SectionDivider label='Pickup and return' />
         <div className='space-y-3'>
           <div className='space-y-2'>
-            <Label>🚗 Returning it somewhere else?</Label>
+            <Label>
+              <WaypointMark mark={toMark('misc', 'CAR')} className='h-3.5 w-3.5'>
+                Returning it somewhere else?
+              </WaypointMark>
+            </Label>
             <PillGroup
               label='Return spot'
               options={[
@@ -456,7 +462,11 @@ export function RentalFormModal({
         <SectionDivider label='Booking' />
         <div className='space-y-3'>
           <div className='space-y-2'>
-            <Label>🔖 Already booked?</Label>
+            <Label>
+              <WaypointMark mark={toMark('misc', 'BOOKED')} className='h-3.5 w-3.5'>
+                Already booked?
+              </WaypointMark>
+            </Label>
             <PillGroup
               label='Already booked'
               options={[

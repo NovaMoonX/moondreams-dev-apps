@@ -63,7 +63,7 @@ function HourlyWeatherStrip({ hours, showNow = true }: HourlyWeatherStripProps) 
             >
               {timeLabel}
             </span>
-            <WeatherEmoji condition={condition} className='h-5 shrink-0 text-base leading-5' />
+            <WeatherEmoji condition={condition} className='h-5 shrink-0 text-base leading-5' iconClassName='h-5 w-5' />
             <span className='leading-4 font-medium'>{hour.temp === null ? '–' : `${Math.round(hour.temp)}°`}</span>
             {showPrecip && (
               <span className='text-muted-foreground h-3.5 text-[10px] leading-3.5'>

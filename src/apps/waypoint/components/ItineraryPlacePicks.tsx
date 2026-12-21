@@ -3,13 +3,14 @@ import { useMemo } from 'react';
 import { PillGroup } from '@/components/PillGroup';
 import { useAppSelector } from '@/store';
 import type { PlaceRef } from '@/lib/places/types';
-import { EVENT_TYPE_EMOJIS, STAY_TYPE_EMOJIS } from '@apps/waypoint/constants';
 import {
   selectRentals,
   selectSortedTimelineEvents,
   selectStays,
 } from '@apps/waypoint/store/selectors';
 import type { Rental, Stay, TimelineEvent } from '@apps/waypoint/types';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getPillMark, toMark, type MarkRef } from '@apps/waypoint/marks';
 
 export interface ItineraryPlace {
   name: string;
@@ -22,7 +23,7 @@ export interface ItineraryPlace {
 interface ItineraryPick extends ItineraryPlace {
   key: string;
   label: string;
-  emoji: string;
+  mark: MarkRef;
 }
 
 interface ItineraryPlacePicksProps {
@@ -43,7 +44,7 @@ const getEventPicks = (events: TimelineEvent[], excludeEventId?: string): Itiner
       return {
         key: getPlaceKey({ address }),
         label: event.locationName?.trim() || address,
-        emoji: EVENT_TYPE_EMOJIS[event.eventType],
+        mark: toMark('eventType', event.eventType),
         name: event.locationName?.trim() || address,
         address,
         latitude: event.latitude,
@@ -58,7 +59,7 @@ const getStayPicks = (stays: Stay[]): ItineraryPick[] =>
     .map((stay) => ({
       key: getPlaceKey(stay),
       label: stay.name,
-      emoji: STAY_TYPE_EMOJIS[stay.stayType],
+      mark: toMark('stay', stay.stayType),
       name: stay.name,
       address: stay.address.trim(),
       latitude: stay.latitude,
@@ -73,7 +74,7 @@ const getRentalPicks = (rentals: Rental[]): ItineraryPick[] =>
           {
             key: getPlaceKey({ address: rental.pickupAddress }),
             label: `${rental.name} pickup`,
-            emoji: '🚗',
+            mark: toMark('misc', 'CAR'),
             name: `${rental.name} pickup`,
             address: rental.pickupAddress.trim(),
             latitude: rental.pickupLatitude,
@@ -87,7 +88,7 @@ const getRentalPicks = (rentals: Rental[]): ItineraryPick[] =>
           {
             key: getPlaceKey({ address: rental.returnAddress }),
             label: `${rental.name} return`,
-            emoji: '🚗',
+            mark: toMark('misc', 'CAR'),
             name: `${rental.name} return`,
             address: rental.returnAddress.trim(),
             latitude: rental.returnLatitude,
@@ -112,6 +113,7 @@ function getItineraryPicks(
 }
 
 function ItineraryPlacePicks({ current, excludeEventId, onPick }: ItineraryPlacePicksProps) {
+  const hasEmoji = useWaypointOwnEmoji();
   const stays = useAppSelector(selectStays);
   const rentals = useAppSelector(selectRentals);
   const events = useAppSelector(selectSortedTimelineEvents);
@@ -132,7 +134,7 @@ function ItineraryPlacePicks({ current, excludeEventId, onPick }: ItineraryPlace
       <p className='text-muted-foreground text-xs'>Or pick a place on your itinerary</p>
       <PillGroup
         label='Places on your itinerary'
-        options={picks.map((pick) => ({ value: pick.key, label: pick.label, emoji: pick.emoji }))}
+        options={picks.map((pick) => ({ value: pick.key, label: pick.label, ...getPillMark(pick.mark, hasEmoji) }))}
         value={selected?.key ?? null}
         onChange={(key) => {
           const pick = picks.find((candidate) => candidate.key === key);

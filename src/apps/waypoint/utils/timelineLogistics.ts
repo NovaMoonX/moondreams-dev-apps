@@ -1,4 +1,4 @@
-import { STAY_TYPE_EMOJIS } from '@apps/waypoint/constants';
+import { toMark, type MarkRef } from '@apps/waypoint/marks';
 import type { Rental, Stay, TripSpace } from '@apps/waypoint/types';
 import { getStayTime } from '@apps/waypoint/utils/tripTime';
 
@@ -8,7 +8,7 @@ export interface LogisticsEntry {
   dayIndex: number;
   /** `HH:mm`; `null` when the day is known but not the time, which sits at the top of the day. */
   time: string | null;
-  emoji: string;
+  mark: MarkRef;
   verb: string;
   name: string;
 }
@@ -41,7 +41,7 @@ export function getLogisticsEntries(trip: TripSpace, stays: Stay[], rentals: Ren
     ].flatMap(({ id, point, verb }) =>
       point.dayIndex === null
         ? []
-        : [{ key: `stay-${stay.id}-${id}`, subject: { kind: 'STAY' as const, id: stay.id }, dayIndex: point.dayIndex, time: point.time, emoji: STAY_TYPE_EMOJIS[stay.stayType] ?? STAY_TYPE_EMOJIS.OTHER, verb, name: stay.name }],
+        : [{ key: `stay-${stay.id}-${id}`, subject: { kind: 'STAY' as const, id: stay.id }, dayIndex: point.dayIndex, time: point.time, mark: toMark('stay', stay.stayType), verb, name: stay.name }],
     );
   });
 
@@ -51,7 +51,7 @@ export function getLogisticsEntries(trip: TripSpace, stays: Stay[], rentals: Ren
       subject: { kind: 'RENTAL' as const, id: rental.id },
       dayIndex: rental.pickupDayIndex,
       time: rental.pickupTime || null,
-      emoji: '🚘',
+      mark: toMark('misc', 'RENTAL'),
       verb: 'Pick up',
       name: rental.name,
     },
@@ -60,7 +60,7 @@ export function getLogisticsEntries(trip: TripSpace, stays: Stay[], rentals: Ren
       subject: { kind: 'RENTAL' as const, id: rental.id },
       dayIndex: rental.returnDayIndex,
       time: rental.returnTime || null,
-      emoji: '🚗',
+      mark: toMark('misc', 'CAR'),
       verb: 'Return',
       name: rental.name,
     },

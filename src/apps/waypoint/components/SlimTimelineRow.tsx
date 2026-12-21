@@ -1,9 +1,11 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronRight } from 'lucide-react';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import type { MarkRef } from '@apps/waypoint/marks';
 
 interface SlimTimelineRowProps {
-  emoji: string;
+  mark: MarkRef;
   label: string;
   name?: string;
   /** Already formatted, e.g. "3:00 PM". */
@@ -13,7 +15,7 @@ interface SlimTimelineRowProps {
   onOpen: () => void;
 }
 
-function SlimTimelineRow({ emoji, label, name, time, ariaLabel, className, onOpen }: SlimTimelineRowProps) {
+function SlimTimelineRow({ mark, label, name, time, ariaLabel, className, onOpen }: SlimTimelineRowProps) {
   return (
     <Button
       type='button'
@@ -27,7 +29,7 @@ function SlimTimelineRow({ emoji, label, name, time, ariaLabel, className, onOpe
       )}
     >
       <span className='w-5 shrink-0 text-center' aria-hidden='true'>
-        {emoji}
+        <WaypointMark mark={mark} />
       </span>
       <span className='min-w-0 flex-1 line-clamp-2'>
         <span className='font-medium'>{label}</span>

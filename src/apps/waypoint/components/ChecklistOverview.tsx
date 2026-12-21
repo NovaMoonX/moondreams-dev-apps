@@ -7,7 +7,6 @@ import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import {
   CHECKLIST_CATEGORIES,
-  CHECKLIST_CATEGORY_EMOJIS,
   CHECKLIST_CATEGORY_VERBS,
 } from '@apps/waypoint/constants';
 import { selectPersonalChecklistItems } from '@apps/waypoint/store/selectors';
@@ -16,6 +15,8 @@ import {
   getChecklistSummary,
   getDueInfo,
 } from '@apps/waypoint/utils/checklistDue';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark } from '@apps/waypoint/marks';
 
 interface ChecklistOverviewProps {
   trip: TripSpace;
@@ -101,7 +102,7 @@ function ChecklistOverview({
                 onClick={() => onOpen(category)}
               >
                 <span className='w-5 shrink-0 text-center' aria-hidden='true'>
-                  {CHECKLIST_CATEGORY_EMOJIS[category]}
+                  <WaypointMark mark={toMark('checklist', category)} />
                 </span>
                 <span className='min-w-0 flex-1'>
                   <span className='block text-sm font-medium'>

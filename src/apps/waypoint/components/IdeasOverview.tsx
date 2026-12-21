@@ -7,10 +7,12 @@ import { useAppSelector } from '@/store';
 import IdeaDetailsOverlay from '@apps/waypoint/components/IdeaDetailsOverlay';
 import IdeaVoteButton from '@apps/waypoint/components/IdeaVoteButton';
 import SectionEntryRow from '@apps/waypoint/components/SectionEntryRow';
-import { IDEA_TYPE_EMOJIS, IDEA_TYPE_PLURAL_LABELS, IDEA_TYPES } from '@apps/waypoint/constants';
+import { IDEA_TYPE_PLURAL_LABELS, IDEA_TYPES } from '@apps/waypoint/constants';
 import { isIdeaOnItinerary, selectLiveItineraryIds, selectSortedIdeas } from '@apps/waypoint/store/selectors';
 import type { IdeaType, TripSpace } from '@apps/waypoint/types';
 import { getIdeaTimingSummary } from '@apps/waypoint/utils/ideaLabels';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark } from '@apps/waypoint/marks';
 
 interface IdeasOverviewProps {
   trip: TripSpace;
@@ -86,7 +88,7 @@ function IdeasOverview({ trip, currentUserId, canAdd, isProminent, onOpen, onAdd
       {preview.length === 0 ? (
         <div className='flex flex-col items-center gap-1 pt-2 pb-2 text-center'>
           <span className='text-4xl leading-none' aria-hidden='true'>
-            {IDEA_TYPE_EMOJIS[ideaType]}
+            <WaypointMark mark={toMark('idea', ideaType)} className='h-9 w-9' />
           </span>
           <p className='mt-1 font-semibold'>
             {isAllScheduled ? `All your ${pluralLabel} are on the itinerary` : `No ${pluralLabel} yet`}
@@ -114,7 +116,7 @@ function IdeasOverview({ trip, currentUserId, canAdd, isProminent, onOpen, onAdd
                     className='flex cursor-pointer items-center justify-between gap-3 px-3 py-2'
                   >
                     <span className='flex min-w-0 items-center gap-2 text-sm'>
-                      <span aria-hidden='true'>{IDEA_TYPE_EMOJIS[idea.ideaType]}</span>
+                      <WaypointMark mark={toMark('idea', idea.ideaType)} />
                       {anchor(
                         <span className='block min-w-0'>
                           <span className='block truncate font-medium'>{idea.title}</span>

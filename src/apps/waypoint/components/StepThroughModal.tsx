@@ -39,7 +39,13 @@ function StepThroughModal<T>({
   };
 
   return (
-    <Modal id={dialogId} isOpen={isShown} onClose={onDialogClose} title={title} hideCloseButton>
+    <Modal
+      id={dialogId}
+      isOpen={isShown}
+      onClose={onDialogClose}
+      title={title}
+      hideCloseButton
+    >
       {current && (
         <div className='space-y-4'>
           {items.length > 1 && (

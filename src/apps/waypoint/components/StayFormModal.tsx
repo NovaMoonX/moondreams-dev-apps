@@ -32,7 +32,6 @@ import { compareDayTime, shiftRangeEnd } from '@/utils/dayTimeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
   MAX_DAYS_OUTSIDE_TRIP,
-  STAY_TYPE_EMOJIS,
   STAY_TYPES,
   STAY_TYPE_OPTION_LABELS,
 } from '@apps/waypoint/constants';
@@ -48,6 +47,9 @@ import {
   getStayTime,
   isRelativeTrip,
 } from '@apps/waypoint/utils/tripTime';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getPillMark, toMark } from '@apps/waypoint/marks';
 
 type StayValues = Omit<
   Stay,
@@ -194,6 +196,7 @@ export function StayFormModal({
   onDelete,
   onClose,
 }: StayFormModalProps) {
+  const hasEmoji = useWaypointOwnEmoji();
   const [openedDraft] = useState(() => getInitialDraft(trip, stay));
   const [draft, setDraft] = useState(openedDraft);
   const [error, setError] = useState<string | null>(null);
@@ -516,7 +519,7 @@ export function StayFormModal({
           options={STAY_TYPES.map((stayType) => ({
             value: stayType,
             label: STAY_TYPE_OPTION_LABELS[stayType],
-            emoji: STAY_TYPE_EMOJIS[stayType],
+            ...getPillMark(toMark('stay', stayType), hasEmoji),
           }))}
           value={draft.stayType}
           onChange={(stayType) => updateDraft({ stayType })}
@@ -617,7 +620,14 @@ export function StayFormModal({
         <SectionDivider label='Booking' />
         <div className='space-y-3'>
           <div className='space-y-2'>
-            <Label>🔖 Already booked?</Label>
+            <Label>
+              <WaypointMark
+                mark={toMark('misc', 'BOOKED')}
+                className='h-3.5 w-3.5'
+              >
+                Already booked?
+              </WaypointMark>
+            </Label>
             <PillGroup
               label='Already booked'
               options={[

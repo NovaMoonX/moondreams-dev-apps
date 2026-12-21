@@ -60,6 +60,16 @@ export const FEATURE_GATES: FeatureGateEntry[] = [
     warning: null,
   },
   {
+    id: 'easier-planning',
+    appId: 'waypoint',
+    label: 'Easier planning',
+    description:
+      "Someone kept out sees Waypoint as it is today. Everyone else sees the new planning screens as they arrive, starting with icons in place of Waypoint's own emoji.",
+    defaultRollout: 'testing',
+    isServerEnforced: false,
+    warning: null,
+  },
+  {
     id: 'create-sales',
     appId: 'going-once',
     label: 'Start sales',

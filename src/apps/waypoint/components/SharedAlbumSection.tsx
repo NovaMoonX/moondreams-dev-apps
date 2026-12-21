@@ -13,6 +13,8 @@ import SharedAlbumLinkModal from '@apps/waypoint/components/SharedAlbumLinkModal
 import { setSharedAlbumLink } from '@apps/waypoint/store/actions/tripActions';
 import { selectShouldShowAlbumReminder } from '@apps/waypoint/store/selectors';
 import type { TripSpace } from '@apps/waypoint/types';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark } from '@apps/waypoint/marks';
 
 const ALBUM_BANNER_IMAGE = '/by-app/waypoint/photos-on-table.webp';
 
@@ -152,7 +154,7 @@ function SharedAlbumSection({ trip, currentUserId, variant = 'full' }: SharedAlb
   return (
     <>
       <div className='bg-muted/40 flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm'>
-        <span aria-hidden>📷</span>
+        <WaypointMark mark={toMark('misc', 'ALBUM')} className='mt-0.5' />
         <div className='flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2'>
           <div className='min-w-0'>
             <p className='font-medium'>Shared album</p>

@@ -33,6 +33,8 @@ import {
 import { MAX_DAYS_OUTSIDE_TRIP } from '@apps/waypoint/constants';
 import type { TripSpace } from '@apps/waypoint/types';
 import { getStayTime } from '@apps/waypoint/utils/tripTime';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getPillMark, toMark } from '@apps/waypoint/marks';
 
 interface TripDatesFormData {
   dates: DateRangeValue;
@@ -83,6 +85,7 @@ function EditTripDatesModal({
   onSubmit,
   onClose,
 }: EditTripDatesModalProps) {
+  const hasEmoji = useWaypointOwnEmoji();
   const initialData = useMemo<TripDatesFormData>(
     () => ({
       dates: {
@@ -214,12 +217,12 @@ function EditTripDatesModal({
                           {
                             value: 'move',
                             label: 'They move with the trip',
-                            emoji: '➡️',
+                            ...getPillMark(toMark('misc', 'MOVE'), hasEmoji),
                           },
                           {
                             value: 'keep',
                             label: 'They stay on their dates',
-                            emoji: '📌',
+                            ...getPillMark(toMark('misc', 'PIN'), hasEmoji),
                           },
                         ]}
                         value={props.value ? 'keep' : 'move'}
@@ -276,6 +279,7 @@ function EditTripDatesModal({
       deltaDays,
       isSubmitting,
       oldStartLabel,
+      hasEmoji,
     ],
   );
 

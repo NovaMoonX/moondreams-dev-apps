@@ -30,7 +30,6 @@ import { PillGroup, type PillOption } from '@/components/PillGroup';
 import { Link2, Lock, Users } from 'lucide-react';
 import {
   CHECKLIST_CATEGORIES,
-  CHECKLIST_CATEGORY_EMOJIS,
   CHECKLIST_CATEGORY_LABELS,
   LIST_SEARCH_THRESHOLD,
 } from '@apps/waypoint/constants';
@@ -59,6 +58,9 @@ import {
   canEditExistingItem,
   hasTripRole,
 } from '@apps/waypoint/utils/roleGuards';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getPillMark, toMark } from '@apps/waypoint/marks';
 
 interface ChecklistSectionProps {
   trip: TripSpace;
@@ -81,6 +83,7 @@ export default function ChecklistSection({
   categoryPick,
   onCategoryPickChange,
 }: ChecklistSectionProps) {
+  const hasEmoji = useWaypointOwnEmoji();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -172,7 +175,7 @@ export default function ChecklistSection({
     ...presentCategories.map((category) => ({
       value: category,
       label: CHECKLIST_CATEGORY_LABELS[category],
-      emoji: CHECKLIST_CATEGORY_EMOJIS[category],
+      ...getPillMark(toMark('checklist', category), hasEmoji),
       detail: String(categoryCounts[category] ?? 0),
     })),
   ];
@@ -460,11 +463,9 @@ export default function ChecklistSection({
                             )}
                           </div>
                           <p className='text-muted-foreground mt-0.5 text-sm'>
-                            <span aria-hidden='true'>
-                              {CHECKLIST_CATEGORY_EMOJIS[item.category] ??
-                                CHECKLIST_CATEGORY_EMOJIS.OTHER}
-                            </span>{' '}
-                            {getChecklistCategoryLabel(item)}
+                            <WaypointMark mark={toMark('checklist', item.category)} className='h-3.5 w-3.5'>
+                              {getChecklistCategoryLabel(item)}
+                            </WaypointMark>
                           </p>
                           <p
                             className={join(
@@ -557,11 +558,9 @@ export default function ChecklistSection({
         {detailItem && (
           <div className='space-y-2 pb-2'>
             <p className='text-muted-foreground text-sm'>
-              <span aria-hidden='true'>
-                {CHECKLIST_CATEGORY_EMOJIS[detailItem.category] ??
-                  CHECKLIST_CATEGORY_EMOJIS.OTHER}
-              </span>{' '}
-              {getChecklistCategoryLabel(detailItem)}
+              <WaypointMark mark={toMark('checklist', detailItem.category)} className='h-3.5 w-3.5'>
+                {getChecklistCategoryLabel(detailItem)}
+              </WaypointMark>
             </p>
             {getLinkedTitle(detailItem) && (
               <p className='text-muted-foreground text-sm'>

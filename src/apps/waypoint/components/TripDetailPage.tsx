@@ -124,6 +124,7 @@ import {
   hasTripStarted,
   isTripAdmin,
 } from '@apps/waypoint/utils/roleGuards';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import {
   buildTimelineMarkdown,
   buildTripMarkdown,
@@ -159,6 +160,7 @@ function TripDetailPage({
   const now = useNow();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
+  const hasOwnEmoji = useWaypointOwnEmoji();
   const { confirm } = useActionModal();
   const store = useStore<RootState>();
   const memberIds = useMemo(() => Object.keys(trip.members), [trip.members]);
@@ -381,6 +383,7 @@ function TripDetailPage({
           : [],
       ideas: selectSortedIdeas(state, trip.id),
       memberNames: latestMemberNames,
+      withEmoji: hasOwnEmoji,
     });
     const copied = await copyToClipboard(markdown);
     addToast(
@@ -414,6 +417,7 @@ function TripDetailPage({
       stays: selectSortedStays(state),
       rentals: selectSortedRentals(state),
       memberNames: latestMemberNames,
+      withEmoji: hasOwnEmoji,
     });
     const copied = await copyToClipboard(markdown);
     addToast(

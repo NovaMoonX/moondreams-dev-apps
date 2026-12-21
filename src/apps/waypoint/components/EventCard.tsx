@@ -39,7 +39,6 @@ import {
   EVENT_LINK_KIND_LABELS,
   EXPENSE_TRACKED_EVENT_TYPES,
   MEAL_TYPE_LABELS,
-  TRANSIT_TYPE_EMOJIS,
   TRANSIT_TYPE_LABELS,
 } from '@apps/waypoint/constants';
 import { formatTimezoneAbbreviation } from '@/utils/timezoneUtils';
@@ -48,6 +47,8 @@ import {
   getFlightTrackingUrl,
   getTransitSummary,
 } from '@apps/waypoint/utils/transitDetails';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark } from '@apps/waypoint/marks';
 
 const EVENT_NOTES_PLACEHOLDER =
   'Reservation name, what to bring, where to meet…';
@@ -183,7 +184,9 @@ export function EventDetailLines({
     <>
       <div className='flex min-w-0 items-center gap-2'>
         <Badge variant='base' className={join(badge.className, 'shrink-0')}>
-          {badge.emoji} {badge.label}
+          <WaypointMark mark={badge.mark} className='h-3.5 w-3.5'>
+            {badge.label}
+          </WaypointMark>
         </Badge>
         <span
           className='text-muted-foreground shrink-0 text-sm whitespace-nowrap'
@@ -374,10 +377,12 @@ export function EventCard({
   const { dialogId, onDialogClose } = useSheetHistory(isDetailsModal, () =>
     leaveThen(closeDrawer),
   );
-  const transitEmoji =
+  const transitMark = toMark(
+    'transit',
     event.eventDetails && 'transitType' in event.eventDetails
-      ? TRANSIT_TYPE_EMOJIS[event.eventDetails.transitType]
-      : '🧭';
+      ? event.eventDetails.transitType
+      : 'OTHER',
+  );
   const drawerTriggerProps = isSmallScreen
     ? {
         role: 'button',
@@ -475,7 +480,7 @@ export function EventCard({
     <>
       {isTravel && (
         <SlimTimelineRow
-          emoji={transitEmoji}
+          mark={transitMark}
           label={event.title}
           time={getTravelRowTime(trip, event)}
           ariaLabel={`Open details for ${event.title}`}

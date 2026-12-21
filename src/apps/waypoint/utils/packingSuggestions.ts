@@ -1,9 +1,9 @@
 import type { DayForecast } from '@/lib/weather/types';
+import type { PackingReasonId } from '@apps/waypoint/marks';
 import { getWeatherCondition, type WeatherConditionId } from '@/lib/weather/weatherCodes';
 
 export interface PackingSuggestion {
-  id: string;
-  emoji: string;
+  id: PackingReasonId;
   title: string;
   /** What the forecast says. */
   reason: string;
@@ -61,7 +61,6 @@ export function getPackingSuggestions(days: PackingDay[], getDayLabel: (dayIndex
     {
       suggestion: {
         id: 'rain',
-        emoji: '🌧️',
         title: 'Rain',
         items: [
           'Umbrella',
@@ -74,39 +73,38 @@ export function getPackingSuggestions(days: PackingDay[], getDayLabel: (dayIndex
       reason: (list) => `Rain is in the forecast for ${list}.`,
     },
     {
-      suggestion: { id: 'storm', emoji: '⛈️', title: 'Storms', items: ['Dry bag or rain cover for your bag'] },
+      suggestion: { id: 'storm', title: 'Storms', items: ['Dry bag or rain cover for your bag'] },
       labels: labelsFor(isStormy),
       reason: (list) => `Thunderstorms are possible on ${list}.`,
     },
     {
-      suggestion: { id: 'shower', emoji: '🌦️', title: 'Maybe a shower', items: ['Compact umbrella'] },
+      suggestion: { id: 'shower', title: 'Maybe a shower', items: ['Compact umbrella'] },
       labels: days.some(isWet) ? [] : labelsFor(isShowerPossible),
       reason: (list) => `A shower is possible on ${list}.`,
     },
     {
-      suggestion: { id: 'snow', emoji: '🌨️', title: 'Snow', items: ['Warm coat', 'Waterproof boots', 'Gloves', 'Warm hat'] },
+      suggestion: { id: 'snow', title: 'Snow', items: ['Warm coat', 'Waterproof boots', 'Gloves', 'Warm hat'] },
       labels: labelsFor(isSnowy),
       reason: (list) => `Snow is possible on ${list}.`,
     },
     {
-      suggestion: { id: 'cold', emoji: '🧥', title: 'Cold', items: ['Warm coat', 'Gloves', 'Warm hat', 'Warm socks'] },
+      suggestion: { id: 'cold', title: 'Cold', items: ['Warm coat', 'Gloves', 'Warm hat', 'Warm socks'] },
       labels: labelsFor(isCold),
       reason: (list) => `Cold nights on ${list}, down to ${Math.round(lowest)}°F.`,
     },
     {
-      suggestion: { id: 'chilly', emoji: '🧣', title: 'Chilly', items: ['Light jacket', 'Sweater or hoodie'] },
+      suggestion: { id: 'chilly', title: 'Chilly', items: ['Light jacket', 'Sweater or hoodie'] },
       labels: labelsFor(isChilly),
       reason: (list) => `Mornings and evenings cool down on ${list}.`,
     },
     {
-      suggestion: { id: 'sun', emoji: '😎', title: 'Sunny', items: ['Sunglasses', 'Sun hat', 'Sunscreen'] },
+      suggestion: { id: 'sun', title: 'Sunny', items: ['Sunglasses', 'Sun hat', 'Sunscreen'] },
       labels: labelsFor(isSunny),
       reason: (list) => `Mostly sunny on ${list}.`,
     },
     {
       suggestion: {
         id: 'hot',
-        emoji: '🥵',
         title: 'Hot',
         items: ['Reusable water bottle', 'Light, breathable clothes', 'Sunscreen', 'Sun hat'],
       },
@@ -114,7 +112,7 @@ export function getPackingSuggestions(days: PackingDay[], getDayLabel: (dayIndex
       reason: (list) => `Hot days on ${list}, up to ${Math.round(highest)}°F.`,
     },
     {
-      suggestion: { id: 'swing', emoji: '🌡️', title: 'Big swings', items: ['Layers you can add or shed'] },
+      suggestion: { id: 'swing', title: 'Big swings', items: ['Layers you can add or shed'] },
       labels: labelsFor(isSwingy),
       reason: (list) => `The temperature swings 25° or more in a day, on ${list}.`,
     },

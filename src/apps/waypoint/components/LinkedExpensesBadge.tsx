@@ -16,6 +16,8 @@ import {
   getExpenseLinkKey,
   type RelatedSubject,
 } from '@apps/waypoint/utils/relatedSubjects';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark } from '@apps/waypoint/marks';
 
 interface LinkedExpensesBadgeProps {
   getSubject: () => RelatedSubject;
@@ -46,7 +48,14 @@ function LinkedExpensesBadge({
     return null;
   }
 
-  const label = `💸 ${expenses.length} ${expenses.length === 1 ? 'expense' : 'expenses'}`;
+  const text = `${expenses.length} ${expenses.length === 1 ? 'expense' : 'expenses'}`;
+  const label = (
+    <span>
+      <WaypointMark mark={toMark('misc', 'EXPENSE')} className='h-3.5 w-3.5'>
+        {text}
+      </WaypointMark>
+    </span>
+  );
 
   if (isStatic) {
     return (
@@ -63,7 +72,7 @@ function LinkedExpensesBadge({
         variant='tertiary'
         size='sm'
         data-paid-tab={variant === 'tab' ? '' : undefined}
-        aria-label={`${label}. See them`}
+        aria-label={`${text}. See them`}
         className={join(
           "text-muted-foreground relative h-auto text-xs font-medium whitespace-nowrap after:absolute after:-inset-x-1 after:-inset-y-2 after:content-['']",
           variant === 'tab'
