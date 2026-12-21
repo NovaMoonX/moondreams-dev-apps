@@ -81,6 +81,8 @@ export async function signInWithApple(): Promise<SignInResult> {
     if (code === 'ERR_REQUEST_CANCELED' || code === 'auth/web-context-canceled' || code === 'auth/web-context-cancelled' || code === 'auth/canceled') {
       return CANCELLED;
     }
+    // Until Apple is turned on in the Firebase console (docs/waybi/apple-sign-in-setup.md), Firebase refuses it.
+    if (code === 'auth/operation-not-allowed') return failed("Apple sign-in isn't ready yet. Use Google for now.");
     console.error('Apple sign-in failed', error);
     return failed("Couldn't sign in with Apple. Try again.");
   }
