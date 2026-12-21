@@ -22,9 +22,11 @@ export const MAX_MEMBERS_PER_CIRCLE = 50;
 /** `waybi/circles/{cid}/meta`. */
 export type CircleMeta = { name: string; createdBy: string; createdAt: number };
 
-/** `waybi/circles/{cid}/members/{uid}`: a member edits only their own `level` and `breakUntil`. */
+/** `waybi/circles/{cid}/members/{uid}`: a member edits only their own `level`, `breakUntil` and `name`. */
 export type CircleMember = {
   uid: string;
+  /** The name the circle sees, from the person's sign-in; null when their account has none. */
+  name: string | null;
   joinedAt: number;
   level: SharingLevel;
   /** A timed break from this circle: nothing reaches it until then. */
@@ -60,7 +62,14 @@ function readMember(uid: string, value: unknown): CircleMember | null {
     return null;
   const breakUntil =
     typeof record.breakUntil === 'number' ? record.breakUntil : null;
-  return { uid, joinedAt: record.joinedAt, level: record.level, breakUntil };
+  const name = typeof record.name === 'string' ? record.name : null;
+  return {
+    uid,
+    name,
+    joinedAt: record.joinedAt,
+    level: record.level,
+    breakUntil,
+  };
 }
 
 function readGrant(value: unknown): Grant | null {
