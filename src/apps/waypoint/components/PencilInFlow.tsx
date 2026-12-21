@@ -17,12 +17,29 @@ import { useAppDispatch, type RootState } from '@/store';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatClockTime } from '@/utils/formatUtils';
-import { PENCIL_IN_EMOJIS, TIME_BLOCK_LABELS, TIME_BLOCKS } from '@apps/waypoint/constants';
-import { createEvent, deleteEvent } from '@apps/waypoint/store/actions/eventActions';
-import type { EventType, MealType, TimeBlock, TripSpace } from '@apps/waypoint/types';
-import { buildPlaceholderEvent, formatPencilledIn, isStillPencilledIn } from '@apps/waypoint/utils/placeholders';
+import {
+  PENCIL_IN_EMOJIS,
+  TIME_BLOCK_LABELS,
+  TIME_BLOCKS,
+} from '@apps/waypoint/constants';
+import {
+  createEvent,
+  deleteEvent,
+} from '@apps/waypoint/store/actions/eventActions';
+import type {
+  EventType,
+  MealType,
+  TimeBlock,
+  TripSpace,
+} from '@apps/waypoint/types';
+import {
+  buildPlaceholderEvent,
+  formatPencilledIn,
+  isStillPencilledIn,
+} from '@apps/waypoint/utils/placeholders';
 
-type KindKey = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'DRINKS' | 'SOMETHING' | 'GROCERIES';
+type KindKey =
+  'BREAKFAST' | 'LUNCH' | 'DINNER' | 'DRINKS' | 'SOMETHING' | 'GROCERIES';
 
 interface Kind {
   label: string;
@@ -32,12 +49,42 @@ interface Kind {
 }
 
 const KINDS: Record<KindKey, Kind> = {
-  BREAKFAST: { label: 'Breakfast', emoji: PENCIL_IN_EMOJIS.BREAKFAST, eventType: 'DINING', mealType: 'BREAKFAST' },
-  LUNCH: { label: 'Lunch', emoji: PENCIL_IN_EMOJIS.LUNCH, eventType: 'DINING', mealType: 'LUNCH' },
-  DINNER: { label: 'Dinner', emoji: PENCIL_IN_EMOJIS.DINNER, eventType: 'DINING', mealType: 'DINNER' },
-  DRINKS: { label: 'Drinks', emoji: PENCIL_IN_EMOJIS.DRINKS, eventType: 'DINING', mealType: 'SNACK' },
-  SOMETHING: { label: 'Something to do', emoji: PENCIL_IN_EMOJIS.SOMETHING, eventType: 'ACTIVITY', mealType: null },
-  GROCERIES: { label: 'Groceries', emoji: PENCIL_IN_EMOJIS.GROCERIES, eventType: 'ERRAND', mealType: null },
+  BREAKFAST: {
+    label: 'Breakfast',
+    emoji: PENCIL_IN_EMOJIS.BREAKFAST,
+    eventType: 'DINING',
+    mealType: 'BREAKFAST',
+  },
+  LUNCH: {
+    label: 'Lunch',
+    emoji: PENCIL_IN_EMOJIS.LUNCH,
+    eventType: 'DINING',
+    mealType: 'LUNCH',
+  },
+  DINNER: {
+    label: 'Dinner',
+    emoji: PENCIL_IN_EMOJIS.DINNER,
+    eventType: 'DINING',
+    mealType: 'DINNER',
+  },
+  DRINKS: {
+    label: 'Drinks',
+    emoji: PENCIL_IN_EMOJIS.DRINKS,
+    eventType: 'DINING',
+    mealType: 'SNACK',
+  },
+  SOMETHING: {
+    label: 'Something to do',
+    emoji: PENCIL_IN_EMOJIS.SOMETHING,
+    eventType: 'ACTIVITY',
+    mealType: null,
+  },
+  GROCERIES: {
+    label: 'Groceries',
+    emoji: PENCIL_IN_EMOJIS.GROCERIES,
+    eventType: 'ERRAND',
+    mealType: null,
+  },
 };
 const KIND_KEYS = Object.keys(KINDS) as KindKey[];
 const MEAL_KEYS: KindKey[] = ['BREAKFAST', 'LUNCH', 'DINNER'];
@@ -55,12 +102,13 @@ interface PencilInFlowProps {
   canAddForEveryone: boolean;
 }
 
-const WEEKDAY_FORMAT = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' });
+const WEEKDAY_FORMAT = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  timeZone: 'UTC',
+});
 
 const getWeekday = (trip: TripSpace, dayIndex: number) =>
-  WEEKDAY_FORMAT.format(
-    new Date(trip.startDate + dayIndex * 86_400_000),
-  );
+  WEEKDAY_FORMAT.format(new Date(trip.startDate + dayIndex * 86_400_000));
 
 /** Holds a day and a time for something not chosen yet: what kind, then when; the last tap adds it. */
 function PencilInFlow({
@@ -88,12 +136,24 @@ function PencilInFlow({
   const chosen = kind === null ? null : KINDS[kind];
   const title = titleText.trim() || chosen?.label || '';
   const isMeal = kind !== null && MEAL_KEYS.includes(kind);
-  const days = Array.from({ length: Math.max(dayCount - firstDayIndex, 0) }, (_, index) => firstDayIndex + index);
+  const days = Array.from(
+    { length: Math.max(dayCount - firstDayIndex, 0) },
+    (_, index) => firstDayIndex + index,
+  );
   const hasOtherDay = days.length > MAX_DAY_PILLS + 1;
   const pillDays = hasOtherDay ? days.slice(0, MAX_DAY_PILLS) : days;
-  const dayValue = isOtherDay || !pillDays.includes(dayIndex) ? (hasOtherDay ? OTHER_DAY : null) : String(dayIndex);
+  const dayValue =
+    isOtherDay || !pillDays.includes(dayIndex)
+      ? hasOtherDay
+        ? OTHER_DAY
+        : null
+      : String(dayIndex);
 
-  const add = async (day: number, partOfDay: TimeBlock | null, startTime: string | null) => {
+  const add = async (
+    day: number,
+    partOfDay: TimeBlock | null,
+    startTime: string | null,
+  ) => {
     if (isSaving || title === '') return;
     setIsSaving(true);
     try {
@@ -125,15 +185,23 @@ function PencilInFlow({
           label: 'Undo',
           onClick: () => {
             if (!isStillPencilledIn(store.getState(), trip.id, event.id)) {
-              addToast({ title: 'Already decided, so it stays', description: 'Someone picked the place in the meantime.' });
+              addToast({
+                title: 'Already decided, so it stays',
+                description: 'Someone picked the place in the meantime.',
+              });
               return;
             }
-            void dispatch(deleteEvent({ uid: currentUserId, trip, eventId: event.id }))
+            void dispatch(
+              deleteEvent({ uid: currentUserId, trip, eventId: event.id }),
+            )
               .unwrap()
               .catch((error: unknown) =>
                 addToast({
                   title: 'Unable to undo that',
-                  description: getErrorMessage(error, 'Someone may have changed it already.'),
+                  description: getErrorMessage(
+                    error,
+                    'Someone may have changed it already.',
+                  ),
                   type: 'error',
                 }),
               );
@@ -142,7 +210,11 @@ function PencilInFlow({
       });
     } catch (error) {
       setIsSaving(false);
-      addToast({ title: 'Unable to pencil that in', description: getErrorMessage(error, 'Please try again.'), type: 'error' });
+      addToast({
+        title: 'Unable to pencil that in',
+        description: getErrorMessage(error, 'Please try again.'),
+        type: 'error',
+      });
     }
   };
 
@@ -156,11 +228,17 @@ function PencilInFlow({
       blocker: 'Pick one, or type what it is.',
       render: ({ moveOn }) => (
         <div className='space-y-4'>
-          <p className='text-muted-foreground -mt-2 text-sm'>A time now, the place later.</p>
+          <p className='text-muted-foreground -mt-2 text-sm'>
+            A time now, the place later.
+          </p>
           <PillGroup
             label='Kinds'
             wrapsNarrow
-            options={KIND_KEYS.map((key) => ({ value: key, label: KINDS[key].label, emoji: KINDS[key].emoji }))}
+            options={KIND_KEYS.map((key) => ({
+              value: key,
+              label: KINDS[key].label,
+              emoji: KINDS[key].emoji,
+            }))}
             value={kind}
             onChange={(key) => {
               setKind(key);
@@ -198,7 +276,9 @@ function PencilInFlow({
                   label: getWeekday(trip, day),
                   ariaLabel: getDayDateLabel(trip.startDate, day),
                 })),
-                ...(hasOtherDay ? [{ value: OTHER_DAY, label: 'Another day…' }] : []),
+                ...(hasOtherDay
+                  ? [{ value: OTHER_DAY, label: 'Another day…' }]
+                  : []),
               ]}
               value={dayValue}
               onChange={(value) => {
@@ -213,7 +293,10 @@ function PencilInFlow({
             {(isOtherDay || dayValue === OTHER_DAY) && (
               <AppSelect
                 aria-label='Day'
-                options={days.map((day) => ({ value: String(day), text: getDayDateLabel(trip.startDate, day) }))}
+                options={days.map((day) => ({
+                  value: String(day),
+                  text: getDayDateLabel(trip.startDate, day),
+                }))}
                 value={String(dayIndex)}
                 onChange={(value) => setDayIndex(Number(value))}
               />
@@ -221,10 +304,15 @@ function PencilInFlow({
           </div>
           {!isTimeOpen && (
             <div className='space-y-2'>
-              <p className='text-muted-foreground text-xs font-medium'>{isMeal ? 'Part of day (optional)' : 'Part of day'}</p>
+              <p className='text-muted-foreground text-xs font-medium'>
+                {isMeal ? 'Part of day (optional)' : 'Part of day'}
+              </p>
               <PillGroup
                 label='Part of day'
-                options={TIME_BLOCKS.map((block) => ({ value: block, label: TIME_BLOCK_LABELS[block] }))}
+                options={TIME_BLOCKS.map((block) => ({
+                  value: block,
+                  label: TIME_BLOCK_LABELS[block],
+                }))}
                 value={part}
                 onChange={(block) => setPart(block === part ? null : block)}
               />
@@ -253,13 +341,20 @@ function PencilInFlow({
               </Button>
             </div>
           ) : (
-            <Button type='button' variant='secondary' className='min-h-10 gap-1.5' onClick={() => setIsTimeOpen(true)}>
+            <Button
+              type='button'
+              variant='secondary'
+              className='min-h-10 gap-1.5'
+              onClick={() => setIsTimeOpen(true)}
+            >
               <Clock className='size-4' aria-hidden='true' />
               Pick a time
             </Button>
           )}
           {isMeal && !isTimeOpen && part === null && (
-            <p className='text-muted-foreground text-xs'>Left as it is, {title.toLowerCase()} is held at its usual time.</p>
+            <p className='text-muted-foreground text-xs'>
+              Left as it is, {title.toLowerCase()} is held at its usual time.
+            </p>
           )}
         </div>
       ),
@@ -273,7 +368,11 @@ function PencilInFlow({
   const isWhen = questions.open?.id === 'when';
   const canAddNow = isWhen && questions.open?.isAnswered === true;
   const holdLabel = `Hold ${getWeekday(trip, dayIndex)}${
-    isTimeOpen && time !== '' ? ` at ${formatClockTime(time)}` : part !== null ? ` ${TIME_BLOCK_LABELS[part].toLowerCase()}` : ''
+    isTimeOpen && time !== ''
+      ? ` at ${formatClockTime(time)}`
+      : part !== null
+        ? ` ${TIME_BLOCK_LABELS[part].toLowerCase()}`
+        : ''
   }`;
 
   const primary = isWhen ? (
@@ -281,12 +380,18 @@ function PencilInFlow({
       type='button'
       loading={isSaving}
       disabled={isSaving || !canAddNow}
-      onClick={() => void add(dayIndex, isTimeOpen ? null : part, isTimeOpen ? time : null)}
+      onClick={() =>
+        void add(dayIndex, isTimeOpen ? null : part, isTimeOpen ? time : null)
+      }
     >
       {holdLabel}
     </Button>
   ) : (
-    <Button type='button' disabled={!questions.open?.isAnswered} onClick={questions.advance}>
+    <Button
+      type='button'
+      disabled={!questions.open?.isAnswered}
+      onClick={questions.advance}
+    >
       Next
     </Button>
   );
@@ -296,10 +401,21 @@ function PencilInFlow({
       <div className='flex flex-col gap-5'>
         <QuestionFlow flow={questions} />
         <ModalFooterActions
-          note={questions.blocker ?? (canAddForEveryone ? null : 'What you pencil in is yours: only you are listed as going.')}
+          note={
+            questions.blocker ??
+            (canAddForEveryone
+              ? null
+              : 'What you pencil in is yours: only you are listed as going.')
+          }
           cancelAction={
             goBack !== null ? (
-              <Button type='button' variant='secondary' className='gap-1' disabled={isSaving} onClick={goBack}>
+              <Button
+                type='button'
+                variant='secondary'
+                className='gap-1'
+                disabled={isSaving}
+                onClick={goBack}
+              >
                 <ChevronLeft className='size-4' aria-hidden='true' />
                 Back
               </Button>

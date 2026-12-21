@@ -8,8 +8,9 @@ import { useHoldsPrompt } from '@apps/runway/hooks/useHoldsPrompt';
 import HeldInPromptScreen from '@apps/runway/screens/link/HeldInPromptScreen';
 
 /** Home's quiet question once there are two or more accounts to choose between: which account each goal, envelope and bill is kept in. Gone once every one has an account, after "Ask me later" for a few days (or until something new is unplaced) and after "Don't ask again" for good. */
-function HoldsPromptRow() {
-  const { isOnHome, unheld, mainName } = useHoldsPrompt();
+function HoldsPromptRow({ isHeldBack }: { isHeldBack: boolean }) {
+  const { isOnHome: isWorthShowing, unheld, mainName } = useHoldsPrompt();
+  const isOnHome = isWorthShowing && !isHeldBack;
   const [isOpen, setIsOpen] = useState(false);
 
   if (!isOnHome && !isOpen) return null;

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
@@ -10,6 +11,7 @@ import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAuth } from '@/hooks/useAuth';
+import { useBackStep } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { HELM_COPY } from '@apps/helm/constants';
@@ -55,7 +57,7 @@ interface BodyProps {
   who: OpenWho;
   otherId: string;
   onClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const toGenders = (link: InferredLink): ConnectionGenders => ({
@@ -70,7 +72,7 @@ const toNote = (result: Exclude<ConnectionResult, 'saved' | 'unreadable'>) =>
       ? HELM_COPY.connectionLinkGone
       : HELM_COPY.figuredDuplicate;
 
-function Body({ who, otherId, onClose, onDirtyChange }: BodyProps) {
+function Body({ who, otherId, onClose, closeRef }: BodyProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const people = useAppSelector((state) => state.helm.who.items);
@@ -84,8 +86,14 @@ function Body({ who, otherId, onClose, onDirtyChange }: BodyProps) {
     setIsFixing(false);
     setChoice(null);
     setNote(null);
-    onDirtyChange(false);
   };
+  useBackStep(isFixing, backToFirstView);
+  useDiscardGuard({
+    isDirty: choice !== null,
+    onClose,
+    closeRef,
+    title: 'Discard your changes?',
+  });
   const other = people.find((entry) => entry.id === otherId) ?? null;
   const findLink = () =>
     figuredOut
@@ -128,7 +136,6 @@ function Body({ who, otherId, onClose, onDirtyChange }: BodyProps) {
         },
       );
       if (result === 'saved') {
-        onDirtyChange(false);
         onClose();
         addToast({
           duration: UNDO_WINDOW_MS,
@@ -215,10 +222,7 @@ function Body({ who, otherId, onClose, onDirtyChange }: BodyProps) {
             options={WRONG_OPTIONS}
             value={choice ?? ''}
             placeholder={HELM_COPY.figuredFixLead}
-            onChange={(value) => {
-              setChoice(value);
-              onDirtyChange(true);
-            }}
+            onChange={setChoice}
           />
         </div>
         <ModalFooterActions
@@ -291,25 +295,24 @@ function FiguredOutSheet({
   who,
   otherId,
 }: FiguredOutSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
+  const closeRef = useRef<(() => void) | null>(null);
   const people = useAppSelector((state) => state.helm.who.items);
   const title =
     people.find((entry) => entry.id === otherId)?.name ??
     HELM_COPY.connectionTitle;
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
 
   return (
-    <FormSheet isOpen={isOpen} onClose={requestClose} title={title}>
+    <FormSheet
+      isOpen={isOpen}
+      onClose={() => (closeRef.current ?? onClose)()}
+      title={title}
+    >
       {isOpen && otherId && (
         <Body
           who={who}
           otherId={otherId}
-          onClose={close}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

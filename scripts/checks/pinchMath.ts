@@ -4635,12 +4635,29 @@ assert.deepEqual(
       showMacros: true,
       basis: 'PER_100G',
       showStock: true,
+      showEverySection: false,
     },
     false,
     true,
     null,
   ],
   'stock lines start shown, and a choice stored before the option existed reads as shown',
+);
+assert.deepEqual(
+  [
+    DEFAULT_LIST_VIEW_OPTIONS.showEverySection,
+    parseListViewOptions({ showEverySection: true })?.showEverySection,
+    countCustomizedViewOptions(
+      { ...DEFAULT_LIST_VIEW_OPTIONS, showEverySection: true },
+      'recipes',
+    ),
+    countCustomizedViewOptions(
+      { ...DEFAULT_LIST_VIEW_OPTIONS, showEverySection: true },
+      'ingredients',
+    ),
+  ],
+  [false, true, 1, 0],
+  'a dish sits under one section until the person asks for every section, and only the recipe lists count the choice',
 );
 assert.deepEqual(
   [

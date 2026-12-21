@@ -315,12 +315,12 @@ function CookStepDock({
                 className='text-foreground! h-auto min-w-0 flex-1 flex-col items-start justify-start gap-0.5 rounded-xl px-3 py-2 text-left font-normal whitespace-normal sm:[@media(min-height:701px)]:px-4 sm:[@media(min-height:701px)]:py-3'
                 onClick={() => onEdit(entry.id)}
               >
-                <span className='line-clamp-3 w-full text-sm wrap-break-word sm:[@media(min-height:701px)]:text-base'>
+                <span className='line-clamp-3 w-full text-sm wrap-break-word whitespace-pre-line sm:[@media(min-height:701px)]:text-base'>
                   <span aria-hidden='true'>{NOTE_KIND_EMOJIS[entry.kind]} </span>
                   {entry.text}
                 </span>
                 {isChange && (entry.reason ?? '') !== '' && (
-                  <span className='text-muted-foreground line-clamp-1 w-full text-xs sm:[@media(min-height:701px)]:text-sm'>
+                  <span className='text-muted-foreground line-clamp-1 w-full text-xs whitespace-pre-line sm:[@media(min-height:701px)]:text-sm'>
                     Why: {entry.reason}
                   </span>
                 )}

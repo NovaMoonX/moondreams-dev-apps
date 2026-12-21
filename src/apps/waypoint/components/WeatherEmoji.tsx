@@ -12,7 +12,11 @@ interface WeatherEmojiProps {
   iconClassName?: string;
 }
 
-function WeatherEmoji({ condition, className, iconClassName }: WeatherEmojiProps) {
+function WeatherEmoji({
+  condition,
+  className,
+  iconClassName,
+}: WeatherEmojiProps) {
   const hasEmoji = useWaypointOwnEmoji();
 
   if (!hasEmoji) {
@@ -28,8 +32,13 @@ function WeatherEmoji({ condition, className, iconClassName }: WeatherEmojiProps
   }
 
   return (
-    <span className={join('relative inline-block', className)} aria-hidden='true'>
-      <span className='inline-block -translate-y-[0.12em] scale-90'>{condition.emoji}</span>
+    <span
+      className={join('relative inline-block', className)}
+      aria-hidden='true'
+    >
+      <span className='inline-block -translate-y-[0.12em] scale-90'>
+        {condition.emoji}
+      </span>
       <span className='absolute inset-x-[0.1em] bottom-[0.08em] flex flex-col gap-[0.09em]'>
         <span className='h-[0.07em] rounded-full bg-current opacity-60' />
         <span className='mx-[0.12em] h-[0.07em] rounded-full bg-current opacity-60' />
