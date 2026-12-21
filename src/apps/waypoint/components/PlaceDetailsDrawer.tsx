@@ -1,12 +1,26 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { Archive, CalendarDays, Clock, Layers, ListChecks, MessageSquarePlus, Pencil, Receipt } from 'lucide-react';
+import {
+  Archive,
+  CalendarDays,
+  Clock,
+  Layers,
+  ListChecks,
+  MessageSquarePlus,
+  Pencil,
+  Receipt,
+} from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
 import FallbackImage from '@/components/FallbackImage';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { getMapNavigationUrl, openMapNavigation } from '@/utils/mapUrlUtils';
-import { useHasExpense, useIsNoExpense } from '@apps/waypoint/hooks/useHasExpense';
+import {
+  useHasExpense,
+  useIsNoExpense,
+} from '@apps/waypoint/hooks/useHasExpense';
+import type { NoteLeave } from '@apps/waypoint/components/NotesField';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import type { ExpenseLink, TimelineEvent } from '@apps/waypoint/types';
 import type { RelatedSubject } from '@apps/waypoint/utils/relatedSubjects';
@@ -16,7 +30,10 @@ interface PlaceDetailsDrawerProps {
   onClose: () => void;
   title: string;
   imageUrl: string | null;
-  location: Pick<TimelineEvent, 'locationName' | 'address' | 'latitude' | 'longitude'>;
+  location: Pick<
+    TimelineEvent,
+    'locationName' | 'address' | 'latitude' | 'longitude'
+  >;
   linkUrl: string | null;
   onEdit: (() => void) | null;
   /** "I'm in" or "I'm out", beside the main action. */
@@ -29,7 +46,12 @@ interface PlaceDetailsDrawerProps {
   onChangeTime?: (() => void) | null;
   onMoveToDay?: (() => void) | null;
   /** Offers to link or add an expense while this item has none and nobody marked it as needing none. */
-  expenseTarget?: { link: ExpenseLink; getSubject: () => RelatedSubject } | null;
+  expenseTarget?: {
+    link: ExpenseLink;
+    getSubject: () => RelatedSubject;
+  } | null;
+  /** The note in the details: every way out of the drawer asks through it first. */
+  noteLeaveRef?: RefObject<NoteLeave | null>;
   children: ReactNode;
 }
 
@@ -50,16 +72,54 @@ export function PlaceDetailsDrawer({
   onChangeTime,
   onMoveToDay,
   expenseTarget = null,
+  noteLeaveRef,
   children,
 }: PlaceDetailsDrawerProps) {
-  const { startLinkExpense, startLinkChecklist, canAddExpenses, canManageChecklist } = useRelatedFlow();
-  const hasExpense = useHasExpense(expenseTarget?.link.kind ?? 'EVENT', expenseTarget?.link.id ?? '');
-  const isNoExpense = useIsNoExpense(expenseTarget?.link.kind ?? 'EVENT', expenseTarget?.link.id ?? '');
-  const canLinkExpense = expenseTarget !== null && canAddExpenses && !hasExpense && !isNoExpense;
-  const canLinkTodo = expenseTarget !== null && canManageChecklist && expenseTarget.getSubject().tracksTodos;
+  const leaveThen = (then: () => void) => {
+    const leave = noteLeaveRef?.current;
+    if (leave) leave(then);
+    else then();
+  };
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, () =>
+    leaveThen(onClose),
+  );
+  const {
+    startLinkExpense,
+    startLinkChecklist,
+    canAddExpenses,
+    canManageChecklist,
+  } = useRelatedFlow();
+  const hasExpense = useHasExpense(
+    expenseTarget?.link.kind ?? 'EVENT',
+    expenseTarget?.link.id ?? '',
+  );
+  const isNoExpense = useIsNoExpense(
+    expenseTarget?.link.kind ?? 'EVENT',
+    expenseTarget?.link.id ?? '',
+  );
+  const canLinkExpense =
+    expenseTarget !== null && canAddExpenses && !hasExpense && !isNoExpense;
+  const canLinkTodo =
+    expenseTarget !== null &&
+    canManageChecklist &&
+    expenseTarget.getSubject().tracksTodos;
   const canNavigate = getMapNavigationUrl(location) !== null;
-  const hasMoreActions = Boolean(onStack || onArchive || onSuggest || onChangeTime || onMoveToDay || canLinkExpense || canLinkTodo);
-  const primaryLabel = canNavigate ? 'Navigate' : linkUrl ? 'Visit site' : onEdit ? 'Modify' : null;
+  const hasMoreActions = Boolean(
+    onStack ||
+    onArchive ||
+    onSuggest ||
+    onChangeTime ||
+    onMoveToDay ||
+    canLinkExpense ||
+    canLinkTodo,
+  );
+  const primaryLabel = canNavigate
+    ? 'Navigate'
+    : linkUrl
+      ? 'Visit site'
+      : onEdit
+        ? 'Modify'
+        : null;
 
   const getFooter = () => {
     if (primaryLabel === null && join === null) {
@@ -68,27 +128,55 @@ export function PlaceDetailsDrawer({
     return (
       <div className='flex items-center gap-2'>
         {primaryLabel === null && join && (
-          <Button type='button' size='lg' variant='secondary' className='flex-1' onClick={join.onClick}>
+          <Button
+            type='button'
+            size='lg'
+            variant='secondary'
+            className='flex-1'
+            onClick={join.onClick}
+          >
             {join.label}
           </Button>
         )}
         {primaryLabel === 'Navigate' && (
-          <Button type='button' size='lg' className='min-w-0 flex-1' onClick={() => openMapNavigation(location)}>
+          <Button
+            type='button'
+            size='lg'
+            className='min-w-0 flex-1'
+            onClick={() => openMapNavigation(location)}
+          >
             Navigate
           </Button>
         )}
         {primaryLabel === 'Visit site' && linkUrl && (
-          <Button href={linkUrl} target='_blank' rel='noreferrer' size='lg' className='flex-1'>
+          <Button
+            href={linkUrl}
+            target='_blank'
+            rel='noreferrer'
+            size='lg'
+            className='flex-1'
+          >
             Visit site
           </Button>
         )}
         {primaryLabel === 'Modify' && onEdit && (
-          <Button type='button' size='lg' className='flex-1' onClick={() => onEdit()}>
+          <Button
+            type='button'
+            size='lg'
+            className='flex-1'
+            onClick={() => leaveThen(onEdit)}
+          >
             Modify
           </Button>
         )}
         {primaryLabel !== null && join && (
-          <Button type='button' size='lg' variant='secondary' className='shrink-0 !px-4 whitespace-nowrap' onClick={join.onClick}>
+          <Button
+            type='button'
+            size='lg'
+            variant='secondary'
+            className='shrink-0 !px-4 whitespace-nowrap'
+            onClick={join.onClick}
+          >
             {join.label}
           </Button>
         )}
@@ -97,10 +185,14 @@ export function PlaceDetailsDrawer({
             type='button'
             size='lg'
             variant='secondary'
-            className={join === null ? 'shrink-0 whitespace-nowrap' : 'shrink-0 self-stretch !px-3.5'}
+            className={
+              join === null
+                ? 'shrink-0 whitespace-nowrap'
+                : 'shrink-0 self-stretch !px-3.5'
+            }
             aria-label={join === null ? undefined : 'Modify'}
             title={join === null ? undefined : 'Modify'}
-            onClick={() => onEdit()}
+            onClick={() => leaveThen(onEdit)}
           >
             {join === null ? 'Modify' : <Pencil className='h-5 w-5' />}
           </Button>
@@ -110,10 +202,21 @@ export function PlaceDetailsDrawer({
   };
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} title={title} showCloseButton={true} footer={getFooter()}>
+    <Drawer
+      id={dialogId}
+      isOpen={isOpen}
+      onClose={onDialogClose}
+      title={title}
+      showCloseButton={true}
+      footer={getFooter()}
+    >
       <div className='space-y-4'>
         {imageUrl && (
-          <FallbackImage src={imageUrl} alt='' className='aspect-video max-h-36 w-full rounded-lg object-cover' />
+          <FallbackImage
+            src={imageUrl}
+            alt=''
+            className='aspect-video max-h-36 w-full rounded-lg object-cover'
+          />
         )}
         <div className='space-y-2'>{children}</div>
         {hasMoreActions && (
@@ -123,10 +226,12 @@ export function PlaceDetailsDrawer({
                 type='button'
                 variant='tertiary'
                 className='h-10 w-full justify-start gap-3 px-3 text-sm font-normal'
-                onClick={() => {
-                  onClose();
-                  startLinkExpense(expenseTarget.getSubject());
-                }}
+                onClick={() =>
+                  leaveThen(() => {
+                    onClose();
+                    startLinkExpense(expenseTarget.getSubject());
+                  })
+                }
               >
                 <Receipt className='text-muted-foreground h-4 w-4' />
                 Link or add an expense
@@ -137,10 +242,12 @@ export function PlaceDetailsDrawer({
                 type='button'
                 variant='tertiary'
                 className='h-10 w-full justify-start gap-3 px-3 text-sm font-normal'
-                onClick={() => {
-                  onClose();
-                  startLinkChecklist(expenseTarget.getSubject());
-                }}
+                onClick={() =>
+                  leaveThen(() => {
+                    onClose();
+                    startLinkChecklist(expenseTarget.getSubject());
+                  })
+                }
               >
                 <ListChecks className='text-muted-foreground h-4 w-4' />
                 Link or add a to-do
@@ -173,7 +280,7 @@ export function PlaceDetailsDrawer({
                 type='button'
                 variant='tertiary'
                 className='h-10 w-full justify-start gap-3 px-3 text-sm font-normal'
-                onClick={() => onSuggest()}
+                onClick={() => leaveThen(onSuggest)}
               >
                 <MessageSquarePlus className='text-muted-foreground h-4 w-4' />
                 Suggest a change
@@ -184,7 +291,7 @@ export function PlaceDetailsDrawer({
                 type='button'
                 variant='tertiary'
                 className='h-10 w-full justify-start gap-3 px-3 text-sm font-normal'
-                onClick={() => onStack()}
+                onClick={() => leaveThen(onStack)}
               >
                 <Layers className='text-muted-foreground h-4 w-4' />
                 {stackLabel}
@@ -195,7 +302,7 @@ export function PlaceDetailsDrawer({
                 type='button'
                 variant='tertiary'
                 className='h-10 w-full justify-start gap-3 px-3 text-sm font-normal'
-                onClick={() => onArchive()}
+                onClick={() => leaveThen(onArchive)}
               >
                 <Archive className='text-muted-foreground h-4 w-4' />
                 {archiveLabel}

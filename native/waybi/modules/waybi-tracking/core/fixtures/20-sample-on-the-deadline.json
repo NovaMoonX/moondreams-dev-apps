@@ -1,0 +1,83 @@
+{
+  "name": "20-sample-on-the-deadline",
+  "description": "A sample that arrives on or after a time limit, before its wake, still ends the limit first.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 60,
+        "north": 150,
+        "east": 0,
+        "accuracy": 10
+      },
+      "expect": {
+        "mode": "CONFIRMING"
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 245,
+        "north": 10,
+        "east": 0,
+        "accuracy": 10
+      },
+      "note": "after the confirm window, back home",
+      "expect": {
+        "mode": "STATIONARY"
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 300,
+        "until": 360
+      },
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": 390
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 391,
+        "north": 2,
+        "east": 0,
+        "accuracy": 10
+      },
+      "note": "a sample just after the window, before its wake",
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": null
+          },
+          {
+            "type": "profile",
+            "profile": "LOW_POWER"
+          }
+        ]
+      }
+    }
+  ]
+}
