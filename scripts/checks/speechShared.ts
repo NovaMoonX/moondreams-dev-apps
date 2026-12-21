@@ -18,7 +18,10 @@ import {
   type ListeningPhase,
   type ListeningState,
 } from '../../src/lib/speech/listeningMode.ts';
-import { wakeAudioOutput } from '../../src/lib/speech/audioContext.ts';
+import {
+  keepAudioAwake,
+  wakeAudioOutput,
+} from '../../src/lib/speech/audioContext.ts';
 import {
   getNaturalVoiceHost,
   isNaturalVoiceLang,
@@ -3048,6 +3051,109 @@ console.log('speechShared: voice router and playback queue checks passed');
     [2, 22.5],
     'after the page was paused the speakers are woken again',
   );
+
+  {
+    const timers = new Map<number, () => void>();
+    const realSetTimeout = globalThis.setTimeout;
+    const realClearTimeout = globalThis.clearTimeout;
+    const realNow = Date.now;
+    const page = { visibilityState: 'visible' };
+    const pageListeners: (() => void)[] = [];
+    const clock = { now: realNow(), nextTimer: 1 };
+    const keepStarts: number[] = [];
+    const keepStops: number[] = [];
+    const audioTime = { value: 30 };
+    const keptContext = {
+      state: 'running',
+      get currentTime() {
+        return audioTime.value;
+      },
+      sampleRate: 100,
+      destination: {},
+      createBuffer: () => ({ copyToChannel: () => undefined }),
+      createBufferSource: () => ({
+        loop: false,
+        connect: () => undefined,
+        start: () => keepStarts.push(1),
+        stop: () => keepStops.push(1),
+      }),
+    } as unknown as AudioContext;
+    const fireTimers = () =>
+      [...timers.entries()].forEach(([id, run]) => {
+        timers.delete(id);
+        run();
+      });
+    const host = globalThis as Record<string, unknown>;
+    host.setTimeout = (run: () => void) => {
+      const id = clock.nextTimer++;
+      timers.set(id, run);
+      return { id, unref: () => undefined };
+    };
+    host.clearTimeout = (handle: { id?: number } | undefined) => {
+      if (handle?.id !== undefined) timers.delete(handle.id);
+      else realClearTimeout(handle as never);
+    };
+    Date.now = () => clock.now;
+    host.document = {
+      get visibilityState() {
+        return page.visibilityState;
+      },
+      addEventListener: (_name: string, listener: () => void) =>
+        pageListeners.push(listener),
+    };
+    try {
+      wakeAudioOutput(
+        Object.create(keptContext, { state: { value: 'suspended' } }),
+      ).release();
+      const before = keepStarts.length;
+      const keep = keepAudioAwake(keptContext);
+      assert.equal(
+        keepStarts.length,
+        before,
+        'a keep shares the hiss that plays',
+      );
+      clock.now += 400_000;
+      fireTimers();
+      fireTimers();
+      assert.equal(
+        keepStops.length,
+        0,
+        'a kept hiss does not stop after a minute or the hold limit',
+      );
+      audioTime.value = 40;
+      const kept = wakeAudioOutput(keptContext);
+      assert.equal(
+        kept.readyAt,
+        40,
+        'once the hiss has played 2.5 s a line is ready at once',
+      );
+      kept.release();
+      page.visibilityState = 'hidden';
+      pageListeners.forEach((listener) => listener());
+      assert.equal(keepStops.length, 1, 'a hidden page stops the kept hiss');
+      page.visibilityState = 'visible';
+      pageListeners.forEach((listener) => listener());
+      assert.equal(
+        keepStarts.length,
+        before + 1,
+        'a shown page starts the held hiss again',
+      );
+      keep.release();
+      keep.release();
+      clock.now += 61_000;
+      fireTimers();
+      assert.equal(
+        keepStops.length,
+        2,
+        'releasing the keep lets the hiss stop',
+      );
+    } finally {
+      host.setTimeout = realSetTimeout;
+      host.clearTimeout = realClearTimeout;
+      Date.now = realNow;
+      delete host.document;
+    }
+  }
   fake.clock.now = 5;
   sink.push(new Uint8Array([1, 0]));
   assert.ok(

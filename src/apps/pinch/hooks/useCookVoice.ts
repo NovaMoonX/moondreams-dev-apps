@@ -6,6 +6,7 @@ import { usePinchSettings } from '@apps/pinch/hooks/usePinchSettings';
 import { useNaturalVoice } from '@/hooks/useNaturalVoice';
 import { useOnTabReturn } from '@/hooks/useOnTabReturn';
 import { useSpeechCommands } from '@/hooks/useSpeechCommands';
+import { keepAudioAwake } from '@/lib/speech/audioContext';
 import type { ListeningCue } from '@/lib/speech/listeningSound';
 import { readMicrophonePermission } from '@/lib/speech/microphonePermission';
 import { getNaturalVoiceState } from '@/lib/speech/naturalVoice/naturalVoiceEngine';
@@ -39,6 +40,9 @@ import {
   createVoiceState,
   getVoiceCue,
   getVoiceEffect,
+  getHeardPhase,
+  getTalkingHoldMs,
+  isCookBargeConfirmed,
   getWakeWaitEnd,
   planHeard,
   readAddressedGuesses,
@@ -48,6 +52,7 @@ import {
   type VoiceEvent,
   type WakeBusySpan,
   type VoiceMode,
+  type VoicePhase,
   type VoiceStop,
 } from '@apps/pinch/utils/cookVoiceMode';
 
@@ -70,6 +75,8 @@ const MAX_QUOTE_CHARS = 22;
 const MAX_PEPPER_ALTERNATIVES = 4;
 const LINE_MS_PER_CHAR = 70;
 const WINDOW_HOLD_MS = 1000;
+const JUST_INTERRUPTED_MS = 5000;
+const NEW_UTTERANCE_MS = 5000;
 const END_POLL_MS = 250;
 
 export type CookVoiceResult =
@@ -472,6 +479,12 @@ export function useCookVoice({
   const machineRef = useRef(machine);
   const lastHeard = useRef({ key: '', at: 0 });
   const messageCount = useRef(0);
+  const interruptedAt = useRef(0);
+  const talking = useRef<{
+    phase: VoicePhase | null;
+    lastAt: number;
+    isHeld: boolean;
+  }>({ phase: null, lastAt: 0, isHeld: false });
   const readStepKey = useRef<string | null>(null);
   const stepSpokenKey = useRef<string | null>(null);
   const notesQueue = useRef<CookReadingQueue | null>(null);
@@ -481,9 +494,12 @@ export function useCookVoice({
   const offeredKey = useRef<string | null>(null);
   const openViewRef = useRef(openView);
   const isReadingRef = useRef({ isAloud: false, isNotes: false });
-  const waitRef = useRef<{ enteredAt: number; spans: WakeBusySpan[] } | null>(
-    null,
-  );
+  const waitRef = useRef<{
+    enteredAt: number;
+    spans: WakeBusySpan[];
+    stepKey: string | null;
+  } | null>(null);
+  const waitStepKey = step?.key ?? null;
   const controls = useRef<{
     begin: () => void;
     stop: () => void;
@@ -524,8 +540,10 @@ export function useCookVoice({
           resolve,
         });
         if (lines.current.active === null) playLine.current();
+        // A line waiting behind another is fetched while that one plays, so it starts the moment its turn comes.
+        else speechSource.prefetch(text);
       }),
-    [],
+    [speechSource],
   );
 
   const connect = useCallback(
@@ -563,6 +581,19 @@ export function useCookVoice({
     },
     [clearLines],
   );
+
+  /** Cuts whatever is being said or queued and opens a window, as if the wake phrase had been heard. */
+  const cutForListening = (why: string, isSilent: boolean) => {
+    ending.current += 1;
+    interruptedAt.current = Date.now();
+    notesQueue.current = null;
+    pepperRoute.current?.cancel();
+    clearLines();
+    controls.current.quiet();
+    setMessage(null);
+    routed(`${why}: cut what was being said, now listening`);
+    send({ type: 'WAKE_HEARD' }, { isSilent });
+  };
 
   const carryOut = (
     heard: { command: CookCommand; transcript: string },
@@ -694,7 +725,18 @@ export function useCookVoice({
     setHeard(null);
     setLiveWords(null);
     const route = pepperRoute.current;
-    const { phase: heardPhase } = machineRef.current;
+    const { phase: currentPhase } = machineRef.current;
+    const began = talking.current;
+    talking.current = { phase: null, lastAt: 0, isHeld: false };
+    const heardPhase = getHeardPhase(currentPhase, began.phase);
+    if (heardPhase !== currentPhase) {
+      routed(
+        `handled as ${heardPhase}: the sentence began while the window was open, and it closed before the words ended`,
+      );
+    }
+    const isJustInterrupted =
+      interruptedAt.current > 0 &&
+      Date.now() - interruptedAt.current <= JUST_INTERRUPTED_MS;
     recordTurn('heard', `“${alternatives[0]}”`, {
       listener: 'browser speech recognition',
       phase: heardPhase,
@@ -717,7 +759,16 @@ export function useCookVoice({
       const answered = top === undefined ? null : route.answerPending(top);
       if (answered !== null) return carryPepperRun(answered, route);
     }
-    const plan = planHeard(heardPhase, alternatives, shown, route !== null);
+    const plan = planHeard(heardPhase, alternatives, shown, route !== null, {
+      isJustInterrupted,
+      isAlarmRinging,
+    });
+    if (plan.kind === 'HUSH') {
+      routed('hushed: talked over the line, now listening');
+      setMessage(null);
+      send({ type: 'COMMAND_HEARD' }, { isSilent: true });
+      return true;
+    }
     if (plan.kind === 'IGNORE') {
       routed(
         heardPhase === 'OFF'
@@ -782,6 +833,19 @@ export function useCookVoice({
     speechLang: langs.speak,
     onFinalTranscript: handleTranscript,
     onInterimTranscript: (text) => {
+      if (text.trim() !== '') {
+        const { phase: now } = machineRef.current;
+        const state =
+          Date.now() - talking.current.lastAt > NEW_UTTERANCE_MS
+            ? { phase: null, lastAt: 0, isHeld: false }
+            : talking.current;
+        talking.current = {
+          phase:
+            state.phase ?? (now === 'WINDOW' || now === 'LOCKED' ? now : null),
+          lastAt: Date.now(),
+          isHeld: state.isHeld,
+        };
+      }
       const key = dictationKeyRef.current;
       if (key !== null) {
         setHeard({ key, text });
@@ -807,6 +871,20 @@ export function useCookVoice({
     onHalt: (error) => {
       if (error !== 'idle') send({ type: 'ENGINE_STOPPED', reason: error });
     },
+    bargeIn: {
+      isConfirmed: (heard, playing) =>
+        isCookBargeConfirmed(machineRef.current.phase, heard, playing),
+      onBargeIn: () => cutForListening('talked over the line', true),
+      onEvent: (event) => {
+        if (event === 'gate') {
+          routed('heard a voice over the line: turned it down');
+        }
+        if (event === 'unconfirmed') {
+          routed('turned the line back up: what was heard was not for Pepper');
+        }
+      },
+    },
+    keepTrying: machine.mode === 'WAKE',
   });
   const { quiet, stop, start, cue, say: sayNow } = speech;
   // The recognizer closes for a line, so words it never finished hearing are dropped with it.
@@ -881,8 +959,6 @@ export function useCookVoice({
   }, [dictationKey, speech.status, isAlarmRinging, cue]);
 
   const begin = () => {
-    readStepKey.current = null;
-    stepSpokenKey.current = null;
     notesQueue.current = null;
     setExpiredStop(null);
     setMessage(null);
@@ -970,6 +1046,16 @@ export function useCookVoice({
         timer.id = window.setTimeout(settle, WINDOW_HOLD_MS);
         return;
       }
+      const state = talking.current;
+      const holdMs = getTalkingHoldMs(state.lastAt, Date.now());
+      if (holdMs > 0) {
+        if (!state.isHeld) {
+          state.isHeld = true;
+          routed('held the window open: words are still coming in');
+        }
+        timer.id = window.setTimeout(settle, holdMs);
+        return;
+      }
       send({ type: 'WINDOW_ENDED' });
     };
     timer.id = window.setTimeout(settle, COOK_WINDOW_MS);
@@ -982,20 +1068,24 @@ export function useCookVoice({
       return;
     }
     const now = Date.now();
-    const enteredAt = waitRef.current?.enteredAt ?? now;
-    const spans = recordWakeBusy(waitRef.current?.spans ?? [], {
-      enteredAt,
-      now,
-      runningTimers,
-      lastRingAt,
-    });
-    waitRef.current = { enteredAt, spans };
+    const isSameStep = waitRef.current?.stepKey === waitStepKey;
+    const enteredAt = isSameStep ? (waitRef.current?.enteredAt ?? now) : now;
+    const spans = recordWakeBusy(
+      isSameStep ? (waitRef.current?.spans ?? []) : [],
+      {
+        enteredAt,
+        now,
+        runningTimers,
+        lastRingAt,
+      },
+    );
+    waitRef.current = { enteredAt, spans, stepKey: waitStepKey };
     const timeoutId = window.setTimeout(
       () => send({ type: 'WAIT_ENDED' }),
       Math.max(0, getWakeWaitEnd(enteredAt, spans) - now),
     );
     return () => window.clearTimeout(timeoutId);
-  }, [phase, runningTimers, lastRingAt, send]);
+  }, [phase, runningTimers, lastRingAt, waitStepKey, send]);
 
   useEffect(() => {
     if (lockEndsAt === null) return;
@@ -1187,6 +1277,20 @@ export function useCookVoice({
     send({ type: 'TAP_MIC' });
   };
 
+  /** A tap on Pepper while the mic is on: listens now, whatever it was doing, and takes the mic back from a stalled start or another tab. */
+  const listenNow = () => {
+    if (machine.phase === 'OFF') {
+      toggle();
+      return;
+    }
+    if (speech.status !== 'listening' && speech.status !== 'speaking') {
+      routed('restarted listening from a tap');
+      stop();
+      start();
+    }
+    cutForListening('tapped Pepper', false);
+  };
+
   const chooseMode = (mode: VoiceMode) => {
     setIsWaitingPreferred(mode === 'WAKE');
     send({ type: 'MODE', mode });
@@ -1228,10 +1332,13 @@ export function useCookVoice({
     window.setTimeout(settle, END_POLL_MS);
   }, [send]);
 
-  const setReadingAloud = (isOn: boolean) => {
-    readStepKey.current = null;
-    setIsReadingAloud(isOn);
-  };
+  // The speakers stay awake while Pepper can speak, so no line waits for them to wake.
+  const isVoiceLive = phase !== 'OFF';
+  useEffect(() => {
+    if (!isPepperOn || !isVoiceLive) return;
+    const kept = keepAudioAwake();
+    return kept.release;
+  }, [isPepperOn, isVoiceLive]);
 
   return {
     isSupported: speech.isSupported,
@@ -1271,11 +1378,14 @@ export function useCookVoice({
     },
     turnOn,
     toggle,
+    listenNow,
+    /** Another tab took the microphone; this one waits until it lets go or a tap takes it back. */
+    isElsewhere: speech.isElsewhere,
     stop: stopVoice,
     chooseMode,
     choose,
     isReadingAloud,
-    setIsReadingAloud: setReadingAloud,
+    setIsReadingAloud,
     /** Reads a step's tips and notes right after the step. */
     isReadingNotes,
     setIsReadingNotes,

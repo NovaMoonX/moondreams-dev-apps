@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import {
   COOK_LOCK_MS,
   COOK_WAKE_IDLE_MS,
-  COOK_WAKE_MAX_MS,
   COOK_WAKE_PHRASE,
   COOK_WAKE_SPELLINGS,
   COOK_WAKE_TIMER_GRACE_MS,
@@ -18,7 +17,10 @@ import {
 import {
   createVoiceState,
   getVoiceEffect,
+  getHeardPhase,
+  getTalkingHoldMs,
   getWakeWaitEnd,
+  isCookBargeConfirmed,
   planHeard,
   readWakeWord,
   recordWakeBusy,
@@ -255,9 +257,9 @@ assert.deepEqual(
   'a command with a question in it runs too',
 );
 assert.deepEqual(
-  afterWake(['hey pepper stop listening']),
+  afterWake(['hey pepper turn off voice']),
   { kind: 'STOP_LISTENING' },
-  'stop listening after the wake phrase turns voice off',
+  'turn off voice after the wake phrase turns voice off',
 );
 assert.equal(
   afterWake(['hey pepper']),
@@ -308,13 +310,16 @@ const planCases: PlanCase[] = [
   ['WAITING', ['hey pepper'], 'WAKE', null],
   ['WAITING', ['Hey, Pepper.'], 'WAKE', null],
   ['WAITING', ['hey pepper next step'], 'WAKE', 'NEXT'],
-  ['WAITING', ['hey pepper stop listening'], 'WAKE', 'STOP_LISTENING'],
+  ['WAITING', ['hey pepper stop listening'], 'DISMISS', null],
+  ['WAITING', ['hey pepper turn off voice'], 'WAKE', 'STOP_LISTENING'],
   ['WAITING', ['hey pepper how much garlic'], 'WAKE', 'AMOUNT'],
   ['WAITING', ['hey pepper the weather today'], 'WAKE', null],
   ['WAITING', ['hey jeff back', 'hey pepper back'], 'WAKE', null],
   ['WINDOW', ['next'], 'COMMAND', 'NEXT'],
   ['WINDOW', ['hey pepper next'], 'COMMAND', 'NEXT'],
-  ['WINDOW', ['stop listening'], 'COMMAND', 'STOP_LISTENING'],
+  ['WINDOW', ['stop listening'], 'DISMISS', null],
+  ['WINDOW', ['turn off voice'], 'COMMAND', 'STOP_LISTENING'],
+  ['WINDOW', ['mic off'], 'COMMAND', 'STOP_LISTENING'],
   ['WINDOW', ['hey pepper'], 'WAKE', null],
   ['WINDOW', ['can you pass the salt'], 'MISSED', null],
   ['WINDOW', ['a pinch of salt'], 'MISSED', null],
@@ -398,6 +403,191 @@ askCases.forEach(([phase, heard, kind, guesses]) => {
 askCases.forEach(([phase, heard]) =>
   assert.notEqual(planHeard(phase, heard, context).kind, 'ASK'),
 );
+
+const dismissals = [
+  'stop listening',
+  'ignore that',
+  'ignore me',
+  'ignore it',
+  'ignore this',
+  'not you',
+  'not talking to you',
+  "i'm not talking to you",
+  "i wasn't talking to you",
+  "wasn't talking to you",
+  'i was talking to someone else',
+  'go to sleep',
+  'go away',
+];
+dismissals.forEach((phrase) =>
+  [
+    phrase,
+    `${phrase} pepper`,
+    `${phrase} thanks`,
+    `${phrase} thank you`,
+    `${phrase} pepper thanks`,
+    `okay ${phrase} please`,
+  ].forEach((said) => {
+    [true, false].forEach((isPepperOn) => {
+      assert.equal(
+        planHeard('WINDOW', [said], context, isPepperOn).kind,
+        'DISMISS',
+        `"${said}" in a window dismisses (Pepper ${isPepperOn})`,
+      );
+      assert.equal(
+        planHeard('WAITING', [`hey pepper ${said}`], context, isPepperOn).kind,
+        'DISMISS',
+        `"hey pepper ${said}" while waiting dismisses`,
+      );
+      assert.equal(
+        planHeard('WAITING', [said], context, isPepperOn).kind,
+        'IGNORE',
+        `"${said}" without the phrase while waiting is room talk`,
+      );
+    });
+  }),
+);
+assert.notEqual(
+  planHeard('WINDOW', ['ignore the garlic'], context, true).kind,
+  'DISMISS',
+  'a sentence that merely starts with a dismissal word is not one',
+);
+
+// Right after talking over a line, halt words only hush; an alarm keeps "stop" as the timer's.
+const haltWords = [
+  'stop',
+  'wait',
+  'hold on',
+  'hang on',
+  'pause',
+  'one sec',
+  'one second',
+  'just a sec',
+  'pepper',
+  'hey pepper',
+];
+haltWords.forEach((word) => {
+  (['WINDOW', 'LOCKED'] as const).forEach((phase) => {
+    assert.equal(
+      planHeard(phase, [word], context, true, { isJustInterrupted: true }).kind,
+      'HUSH',
+      `"${word}" right after an interruption hushes in ${phase}`,
+    );
+    assert.notEqual(
+      planHeard(phase, [word], context, true).kind,
+      'HUSH',
+      `"${word}" without the interruption is not a hush`,
+    );
+  });
+  assert.equal(
+    planHeard('WAITING', [word], context, true, { isJustInterrupted: true })
+      .kind,
+    word === 'hey pepper' ? 'WAKE' : 'IGNORE',
+    `"${word}" while waiting never hushes`,
+  );
+});
+assert.deepEqual(
+  planHeard('WINDOW', ['stop'], context, true, {
+    isJustInterrupted: true,
+    isAlarmRinging: true,
+  }),
+  planHeard('WINDOW', ['stop'], context, true),
+  'a ringing alarm keeps "stop" its timer meaning',
+);
+assert.equal(
+  planHeard('WINDOW', ['stop'], context, true).kind,
+  'COMMAND',
+  '"stop" without an interruption is the timer command as before',
+);
+assert.notEqual(
+  planHeard('WINDOW', ['wait what temperature is it'], context, true, {
+    isJustInterrupted: true,
+  }).kind,
+  'HUSH',
+  'a whole sentence is never a hush',
+);
+
+// With Pepper on, a phrase that points back at what was said goes to Pepper; with it off it is the dictation as before.
+const pointers = [
+  'note this',
+  'note that',
+  'make a note of that',
+  'save that',
+  'remember that',
+  'change that next time',
+  'note a change',
+];
+pointers.forEach((phrase) => {
+  const on = planHeard('WINDOW', [phrase], context, true);
+  assert.deepEqual(
+    [on.kind, on.kind === 'ASK' ? on.guesses : null],
+    ['ASK', [phrase]],
+    `"${phrase}" with Pepper on is Pepper's to write`,
+  );
+  assert.equal(
+    planHeard('WAITING', [`hey pepper ${phrase}`], context, true).kind,
+    'ASK',
+    `"hey pepper ${phrase}" with Pepper on asks Pepper`,
+  );
+  const off = planHeard('WINDOW', [phrase], context, false);
+  assert.deepEqual(
+    [off.kind, off.kind === 'COMMAND' ? off.heard.command.kind : null],
+    ['COMMAND', 'ADD_ENTRY'],
+    `"${phrase}" with Pepper off starts the dictation`,
+  );
+});
+['add a tip', 'add a note', 'add a change'].forEach((phrase) =>
+  assert.equal(
+    planHeard('WINDOW', [phrase], context, true).kind,
+    'COMMAND',
+    `"${phrase}" keeps the dictation flow with Pepper on`,
+  ),
+);
+
+// A sentence begun in the window is planned in it, and the window holds while words come in.
+assert.equal(
+  getHeardPhase('WAITING', 'WINDOW'),
+  'WINDOW',
+  'a late final keeps the window it began in',
+);
+assert.equal(
+  getHeardPhase('WAITING', 'LOCKED'),
+  'LOCKED',
+  'and the kept-open mic',
+);
+assert.equal(
+  getHeardPhase('WAITING', null),
+  'WAITING',
+  'room talk stays room talk',
+);
+assert.equal(
+  getHeardPhase('WINDOW', null),
+  'WINDOW',
+  'a window stays a window',
+);
+assert.equal(
+  planHeard(getHeardPhase('WAITING', 'WINDOW'), ['how much garlic'], context)
+    .kind,
+  'COMMAND',
+  'a command begun in the window runs after it closed',
+);
+assert.equal(
+  planHeard(
+    getHeardPhase('WAITING', 'WINDOW'),
+    ['what temperature'],
+    context,
+    true,
+  ).kind,
+  'ASK',
+  'a question begun in the window still reaches Pepper',
+);
+assert.equal(getTalkingHoldMs(0, 5_000), 0, 'no words, no hold');
+assert.equal(
+  getTalkingHoldMs(10_000, 10_500),
+  1_500,
+  'recent words hold the window',
+);
+assert.equal(getTalkingHoldMs(10_000, 12_500), 0, 'old words let it end');
 
 const at = 1_000_000;
 const stateOf = (
@@ -1088,43 +1278,42 @@ assert.equal(new Set(stops).size, stops.length, 'each stop reason is its own');
 // How long a wait for the phrase lasts when timers run
 const WAIT_MIN = 60_000;
 const WAIT_T0 = Date.UTC(2026, 9, 16, 19, 0);
-assert.equal(COOK_WAKE_IDLE_MS, 10 * WAIT_MIN, 'ten quiet minutes');
+assert.equal(COOK_WAKE_IDLE_MS, 20 * WAIT_MIN, 'twenty quiet minutes');
 assert.equal(
   COOK_WAKE_TIMER_GRACE_MS,
   2 * WAIT_MIN,
   'two minutes after a ring',
 );
-assert.equal(COOK_WAKE_MAX_MS, 60 * WAIT_MIN, 'an hour at most');
 
 const waitCases: [string, WakeBusySpan[], number][] = [
-  ['no timer: ten minutes after it began', [], 10],
+  ['no timer: twenty minutes after it began', [], 20],
   [
-    'a timer running from the start: the clock stands still to the cap',
+    'a timer running from the start: the clock stands still while it runs, with no cap',
     [{ from: 0, to: null }],
-    60,
+    Infinity,
   ],
   [
-    'a timer started after the ten minutes had passed: the wait was over before it',
-    [{ from: 15 * WAIT_MIN, to: null }],
-    10,
+    'a timer started after the twenty minutes had passed: the wait was over before it',
+    [{ from: 25 * WAIT_MIN, to: null }],
+    20,
   ],
   [
-    'a timer that ran from minute 1 to 26 and was stopped: one minute used, nine left after it',
+    'a timer that ran from minute 1 to 26 and was stopped: one minute used, nineteen left after it',
     [{ from: 1 * WAIT_MIN, to: 26 * WAIT_MIN }],
-    35,
+    45,
   ],
   [
-    'the same timer ringing: nine more quiet minutes after its two minutes of grace',
+    'the same timer ringing: nineteen more quiet minutes after its two minutes of grace',
     [
       { from: 1 * WAIT_MIN, to: 26 * WAIT_MIN },
       { from: 26 * WAIT_MIN, to: 28 * WAIT_MIN },
     ],
-    37,
+    47,
   ],
   [
-    'a timer longer than the cap: the cap',
+    'a timer longer than an hour: still no cap',
     [{ from: 1 * WAIT_MIN, to: 80 * WAIT_MIN }],
-    60,
+    99,
   ],
   [
     'two overlapping timers count once',
@@ -1132,7 +1321,7 @@ const waitCases: [string, WakeBusySpan[], number][] = [
       { from: 1 * WAIT_MIN, to: 20 * WAIT_MIN },
       { from: 10 * WAIT_MIN, to: 30 * WAIT_MIN },
     ],
-    39,
+    49,
   ],
   [
     'two timers with quiet between them: each stretch of quiet counts',
@@ -1140,7 +1329,7 @@ const waitCases: [string, WakeBusySpan[], number][] = [
       { from: 3 * WAIT_MIN, to: 10 * WAIT_MIN },
       { from: 15 * WAIT_MIN, to: 30 * WAIT_MIN },
     ],
-    32,
+    42,
   ],
   [
     'stretches given out of order give the same end',
@@ -1148,12 +1337,12 @@ const waitCases: [string, WakeBusySpan[], number][] = [
       { from: 15 * WAIT_MIN, to: 30 * WAIT_MIN },
       { from: 3 * WAIT_MIN, to: 10 * WAIT_MIN },
     ],
-    32,
+    42,
   ],
   [
     'a stretch that began before the wait counts from the wait',
     [{ from: -5 * WAIT_MIN, to: 4 * WAIT_MIN }],
-    14,
+    24,
   ],
 ];
 waitCases.forEach(([name, spans, minutes]) =>
@@ -1223,10 +1412,50 @@ assert.deepEqual(
 );
 assert.equal(
   getWakeWaitEnd(WAIT_T0, rang),
-  waitAt(29 + 8),
-  'timer from minute 2 to the ring at 27, then grace to 29: two quiet minutes used, eight left after the grace',
+  waitAt(29 + 18),
+  'timer from minute 2 to the ring at 27, then grace to 29: two quiet minutes used, eighteen left after the grace',
+);
+
+assert.equal(
+  getWakeWaitEnd(waitAt(75), []),
+  waitAt(95),
+  'activity at minute 75 restarts the quiet clock: still waiting at 90',
+);
+assert.ok(
+  [15, 30, 45, 60, 75, 90].every(
+    (at) => getWakeWaitEnd(waitAt(at), []) > waitAt(at + 15),
+  ),
+  'activity every 15 minutes never lets the wait end, past an hour',
 );
 
 console.log('pinchWake: timer-aware wait checks passed');
+
+const LINE = 'Step 2 of 6. Whisk the eggs and sugar until pale.';
+[
+  ['WINDOW', 'how much flour', true, 'two new words cut the line in a window'],
+  ['WINDOW', 'whisk the eggs', false, 'the line’s own words are its echo'],
+  ['WINDOW', 'stop', true, 'a halt word cuts it'],
+  [
+    'WAITING',
+    'how much flour',
+    false,
+    'while waiting, room talk never cuts a line',
+  ],
+  ['WAITING', 'hey pepper', true, 'while waiting, the wake phrase cuts it'],
+  ['WAITING', 'wait', true, 'while waiting, a halt word cuts it'],
+  ['WAITING', 'stop listening', true, 'while waiting, a dismissal cuts it'],
+].forEach(([phase, heard, expected, why]) =>
+  assert.equal(
+    isCookBargeConfirmed(phase as VoicePhase, heard as string, LINE),
+    expected,
+    why as string,
+  ),
+);
+assert.equal(
+  isCookBargeConfirmed('WAITING', 'wait', 'Wait 5 minutes, then stir.'),
+  false,
+  'a halt word the line itself says is its echo',
+);
+console.log('pinchWake: talking over a line checks passed');
 
 console.log('pinchWake: all checks passed');

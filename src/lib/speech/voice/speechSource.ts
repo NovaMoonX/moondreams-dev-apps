@@ -170,19 +170,27 @@ export const withSpeechVoice = (
 
 interface CachedSpeech {
   chunks: Uint8Array[];
+  storedAt?: number;
   provider: string;
   contentType: string;
   voiceName?: string;
 }
 
-/** The last few lines' audio, kept for the session so a replay costs no request. */
-export const createSpeechCache = (limit = 10) => {
+/** The last few lines' audio, kept for the session (or `maxAgeMs`, when given) so a replay costs no request. */
+export const createSpeechCache = (limit = 10, maxAgeMs = Infinity) => {
   const lines = new Map<string, CachedSpeech>();
   return {
-    get: (key: string) => lines.get(key),
+    get: (key: string) => {
+      const line = lines.get(key);
+      if (line && Date.now() - (line.storedAt ?? 0) > maxAgeMs) {
+        lines.delete(key);
+        return undefined;
+      }
+      return line;
+    },
     set: (key: string, speech: CachedSpeech) => {
       lines.delete(key);
-      lines.set(key, speech);
+      lines.set(key, { ...speech, storedAt: Date.now() });
       [...lines.keys()]
         .slice(0, Math.max(0, lines.size - limit))
         .forEach((oldest) => lines.delete(oldest));

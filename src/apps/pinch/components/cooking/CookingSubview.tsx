@@ -115,7 +115,9 @@ import { attachNotesToCook } from '@apps/pinch/store/actions/noteActions';
 import { announceCookingSession } from '@apps/pinch/lib/cookingSessionPresence';
 import {
   clearCookingSession,
+  readPepperHistory,
   writeCookingSession,
+  writePepperHistory,
 } from '@apps/pinch/lib/cookingSessionStorage';
 import type {
   CookingResume,
@@ -3203,9 +3205,6 @@ function CookingSession({
         'The timer is ringing. Dismiss it first.',
       );
     }
-    if (isGatherView) {
-      return refuse("You haven't started yet. Say “next” to start cooking.");
-    }
     if (isFinishShown) {
       return refuse('Cooking is finished. Tap Back to return to a step.');
     }
@@ -3303,7 +3302,12 @@ function CookingSession({
     heard: string;
     hasAction: boolean;
   }>({ turnKey: 0, place: '', heard: '', hasAction: false });
+  const [pickedUpHistory] = useState(() =>
+    resume === null ? [] : readPepperHistory(uid, Date.now()),
+  );
   const pepper = usePepper({
+    initialHistory: pickedUpHistory,
+    onHistory: (lines) => writePepperHistory(uid, lines, Date.now()),
     speak: (text, { canAnswer }) => voice.speakInOrder(text, { canAnswer }),
     onStart: ({ turnKey, heard }) => {
       pepperAsked.current = {
