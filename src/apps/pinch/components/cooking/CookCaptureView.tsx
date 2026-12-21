@@ -8,6 +8,7 @@ import NoteReasonField from '@apps/pinch/components/notes/NoteReasonField';
 import NoteStepPicker from '@apps/pinch/components/notes/NoteStepPicker';
 import {
   MAX_RECIPE_NOTE_LENGTH,
+  NOTE_KIND_EMOJIS,
   NOTE_KIND_LABELS,
   NOTE_TEXT_COPY,
 } from '@apps/pinch/constants';
@@ -24,7 +25,7 @@ interface CookCaptureViewProps {
   onDelete: () => void;
 }
 
-/** Writing a tip, a note or a change for a step, in place of the step: the kind, the words, why (for a change) and which step it belongs to. It saves as it is written, and the review on the last panel lists what was added. */
+/** A saved tip, note or change read in full, or the composer that writes or edits one, in place of the step: the kind, the words, why (for a change) and which step it belongs to. It saves as it is written, and the review on the last panel lists what was added. */
 function CookCaptureView({
   capture,
   steps,
@@ -38,17 +39,43 @@ function CookCaptureView({
 
   const isEditing = draft.noteId !== null;
   const copy = NOTE_TEXT_COPY[draft.kind];
+  const header = (
+    <div className='space-y-1'>
+      <BackLink label={backLabel} onBack={onBack} />
+      {caption && (
+        <p className='text-muted-foreground text-xs wrap-break-word'>
+          {caption}
+        </p>
+      )}
+    </div>
+  );
 
-  return (
-    <div className='mx-auto w-full max-w-md space-y-4'>
-      <div className='space-y-1'>
-        <BackLink label={backLabel} onBack={onBack} />
-        {caption && (
-          <p className='text-muted-foreground text-xs wrap-break-word'>
-            {caption}
+  if (draft.isReading) {
+    return (
+      <div className='mx-auto w-full max-w-md space-y-3'>
+        {header}
+        <p className='text-muted-foreground text-sm'>
+          <span aria-hidden='true'>{NOTE_KIND_EMOJIS[draft.kind]} </span>
+          Your {NOTE_KIND_LABELS[draft.kind].toLowerCase()} ·{' '}
+          {draft.stepIndex === null
+            ? 'Whole recipe'
+            : `Step ${draft.stepIndex + 1}`}
+        </p>
+        <p className='text-lg wrap-break-word whitespace-pre-wrap'>
+          {draft.text}
+        </p>
+        {draft.kind === 'CHANGE' && draft.reason !== '' && (
+          <p className='text-muted-foreground text-base wrap-break-word whitespace-pre-wrap'>
+            Why: {draft.reason}
           </p>
         )}
       </div>
+    );
+  }
+
+  return (
+    <div className='mx-auto w-full max-w-md space-y-4'>
+      {header}
       {isEditing ? (
         <p className='text-muted-foreground text-xs'>
           Your {NOTE_KIND_LABELS[draft.kind].toLowerCase()}

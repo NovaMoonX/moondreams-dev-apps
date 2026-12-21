@@ -7,6 +7,7 @@ import FormSheet from '@/components/FormSheet';
 import InlineNotice from '@/components/InlineNotice';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SuggestionChips from '@/components/SuggestionChips';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch } from '@/store';
 import { MAX_PERSON_NAME_LENGTH } from '@apps/a-list/constants';
 import {
@@ -93,6 +94,15 @@ function ShowOnMyCalendar({
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [name, setName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const closeSheet = () => {
+    setIsSheetOpen(false);
+    setName('');
+  };
+  const requestCloseSheet = useDiscardGuard({
+    isDirty: isSheetOpen && name.trim() !== '',
+    onClose: closeSheet,
+    isBusy: isSaving,
+  });
 
   const { hasMembership, added, ownShareIds } = viewer;
   if (viewer.hasFailed) {
@@ -175,11 +185,6 @@ function ShowOnMyCalendar({
   const match = findPersonByName(people, name);
   const trimmedName = name.trim();
 
-  const closeSheet = () => {
-    setIsSheetOpen(false);
-    setName('');
-  };
-
   const handleSave = async () => {
     setIsSaving(true);
     const result = await dispatch(
@@ -231,7 +236,7 @@ function ShowOnMyCalendar({
       </div>
       <FormSheet
         isOpen={isSheetOpen}
-        onClose={closeSheet}
+        onClose={requestCloseSheet}
         title='Who is this from?'
       >
         <form
@@ -278,7 +283,7 @@ function ShowOnMyCalendar({
                 variant='secondary'
                 rounded='full'
                 disabled={isSaving}
-                onClick={closeSheet}
+                onClick={requestCloseSheet}
               >
                 Cancel
               </Button>

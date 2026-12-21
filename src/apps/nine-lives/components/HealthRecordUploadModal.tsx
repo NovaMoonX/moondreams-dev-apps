@@ -11,6 +11,8 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Camera, FileUp } from 'lucide-react';
 import { shallowEqual } from 'react-redux';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useCanTakePhoto } from '@/hooks/useCanTakePhoto';
 import { useAppDispatch, useAppSelector } from '@/store';
 import {
@@ -173,12 +175,19 @@ function HealthRecordUploadModal({
 }: HealthRecordUploadModalProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty: isOpen && isDirty,
+    isBusy: isSubmitting,
+    onClose,
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
 
   const visits = useAppSelector(
     selectVisitsByHousehold(householdId),
     shallowEqual,
   );
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [labelOpen, setLabelOpen] = useState(Boolean(initialRecord?.label));
   const isEditing = Boolean(initialRecord?.id);
@@ -189,6 +198,14 @@ function HealthRecordUploadModal({
     ),
   );
   const formId = initialRecord?.id ?? 'new-nine-lives-health-record';
+  const openingValues = {
+    catIds: initialRecord?.catIds ?? [],
+    file: null,
+    label: initialRecord?.label ?? '',
+    recordType: getInitialRecordTypeChoice(initialRecord),
+    recordDate: toDateInputValue(initialRecord?.recordDate ?? undefined),
+    linkedVisitId: initialRecord?.linkedVisitId ?? '',
+  };
 
   const visitOptions = useMemo(
     () => [{ label: 'None', value: '' }, ...getVisitOptions(visits)],
@@ -394,23 +411,17 @@ function HealthRecordUploadModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Health record'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Health record'>
       <Form
         key={formId}
         id={formId}
         form={fields}
-        initialData={{
-          catIds: initialRecord?.catIds ?? [],
-          file: null,
-          label: initialRecord?.label ?? '',
-          recordType: getInitialRecordTypeChoice(initialRecord),
-          recordDate: toDateInputValue(initialRecord?.recordDate ?? undefined),
-          linkedVisitId: initialRecord?.linkedVisitId ?? '',
-        }}
+        initialData={openingValues}
         columns={1}
         spacing='normal'
         onDataChange={(data) => {
           const values = data as HealthRecordFormValues;
+          setIsDirty(JSON.stringify(values) !== JSON.stringify(openingValues));
           const catIds =
             values.catIds.length > 0
               ? values.catIds

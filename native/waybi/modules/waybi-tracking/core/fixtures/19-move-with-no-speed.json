@@ -1,0 +1,87 @@
+{
+  "name": "19-move-with-no-speed",
+  "description": "The phone moved 150 m between low-power samples, with no speed and no activity to show it: when the confirm window ends with samples agreeing on the new spot, the anchor moves there and the move is kept.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 300,
+        "north": 150,
+        "east": 0,
+        "accuracy": 10
+      },
+      "note": "150 m away, no speed",
+      "expect": {
+        "mode": "CONFIRMING"
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 315,
+        "north": 152,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 330,
+        "north": 149,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 480
+      },
+      "note": "window over, three samples agree",
+      "expect": {
+        "mode": "STATIONARY",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "STOP",
+            "at": 300
+          },
+          {
+            "type": "sync",
+            "urgency": "SOON"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 780,
+        "north": 151,
+        "east": 0,
+        "accuracy": 10
+      },
+      "note": "next low-power sample at the new spot",
+      "expect": {
+        "mode": "STATIONARY",
+        "absent": ["profile"]
+      }
+    }
+  ]
+}

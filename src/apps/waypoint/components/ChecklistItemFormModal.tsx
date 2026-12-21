@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
 import {
   Button,
@@ -13,7 +20,9 @@ import type { FormField } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
 import AppToggle from '@/components/AppToggle';
-import AddFieldChips, { RemovableField } from '@/components/forms/AddFieldChips';
+import AddFieldChips, {
+  RemovableField,
+} from '@/components/forms/AddFieldChips';
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
 import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getDayCount, getDayInputValue } from '@/utils/dateRangeUtils';
@@ -40,15 +49,29 @@ import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark } from '@apps/waypoint/marks';
 import { toDisplayCase } from '@/utils/optionMatchUtils';
 import { describeEventDue } from '@apps/waypoint/utils/checklistDue';
-import { CHECKLIST_LABEL_LIMIT, findSavedLabel, LABEL_PICK_PREFIX as LABEL_PREFIX } from '@apps/waypoint/utils/checklistLabels';
-import { PASTE_LINE_LIMIT, readPastedList, type PastedList } from '@apps/waypoint/utils/pasteList';
+import {
+  CHECKLIST_LABEL_LIMIT,
+  findSavedLabel,
+  LABEL_PICK_PREFIX as LABEL_PREFIX,
+} from '@apps/waypoint/utils/checklistLabels';
+import {
+  PASTE_LINE_LIMIT,
+  readPastedList,
+  type PastedList,
+} from '@apps/waypoint/utils/pasteList';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 interface ChecklistFormData {
   title: string;
   category: ChecklistCategory;
   customCategoryLabel: string;
   /** A calendar day, turned into a day number from the trip's start on save, so it stays relative. */
-  dueDate: { enabled: boolean; date: string; kind: 'DAY' | 'EVENT'; eventId: string };
+  dueDate: {
+    enabled: boolean;
+    date: string;
+    kind: 'DAY' | 'EVENT';
+    eventId: string;
+  };
   note: string;
   assignedToUids: string[];
 }
@@ -120,7 +143,8 @@ const { custom, input } = FormFactories;
 const getLabelHint = (typed: string, savedLabels: string[] | undefined) => {
   if (savedLabels === undefined) return undefined;
   const match = findSavedLabel(typed, savedLabels);
-  if (match !== null) return `Goes under ${match}, a label this trip already has.`;
+  if (match !== null)
+    return `Goes under ${match}, a label this trip already has.`;
   return savedLabels.length >= CHECKLIST_LABEL_LIMIT
     ? `This trip already has ${CHECKLIST_LABEL_LIMIT} labels, so this one stays on this to-do and won't get its own pill.`
     : undefined;
@@ -130,7 +154,9 @@ const DAY_MS = 86_400_000;
 
 function getDayIndexFromDate(trip: TripSpace, date: string) {
   const parsed = fromDateInputValue(date);
-  return parsed === undefined ? null : Math.round((parsed - trip.startDate) / DAY_MS);
+  return parsed === undefined
+    ? null
+    : Math.round((parsed - trip.startDate) / DAY_MS);
 }
 
 /** How far a due day sits from the trip, in words — it is stored as that distance, so it moves with the trip. */
@@ -157,7 +183,26 @@ function getDueNote(
       ? `Its event was removed. Pick another, or pick a date to keep ${formatDateShortUTC(trip.startDate + dayIndex * DAY_MS)}.`
       : 'Due when you need to be there, or when it starts. It moves if the event does.';
   }
-  return dayIndex === null ? null : `${describeDueDay(trip, dayIndex)}. It stays that far from the trip if the trip's dates move.`;
+  return dayIndex === null
+    ? null
+    : `${describeDueDay(trip, dayIndex)}. It stays that far from the trip if the trip's dates move.`;
+}
+
+function isSameFormData(a: ChecklistFormData, b: ChecklistFormData) {
+  return (
+    a.title.trim() === b.title.trim() &&
+    a.category === b.category &&
+    a.customCategoryLabel.trim() === b.customCategoryLabel.trim() &&
+    a.dueDate.enabled === b.dueDate.enabled &&
+    (!a.dueDate.enabled ||
+      (a.dueDate.kind === b.dueDate.kind &&
+        (a.dueDate.kind === 'EVENT'
+          ? a.dueDate.eventId === b.dueDate.eventId
+          : a.dueDate.date === b.dueDate.date))) &&
+    a.note.trim() === b.note.trim() &&
+    a.assignedToUids.length === b.assignedToUids.length &&
+    a.assignedToUids.every((uid) => b.assignedToUids.includes(uid))
+  );
 }
 
 function getInitialFormData(
@@ -166,21 +211,41 @@ function getInitialFormData(
   prefill?: ChecklistPrefill,
   events?: TimelineEvent[],
 ): ChecklistFormData {
-  const dueDayIndex = item ? item.completeByDayIndex : (prefill?.completeByDayIndex ?? null);
+  const dueDayIndex = item
+    ? item.completeByDayIndex
+    : (prefill?.completeByDayIndex ?? null);
   const dueEventId =
-    item?.dueRule === 'BEFORE_EVENT' && (item.eventRemovedAt ?? null) === null && item.linkedTo?.kind === 'EVENT'
+    item?.dueRule === 'BEFORE_EVENT' &&
+    (item.eventRemovedAt ?? null) === null &&
+    item.linkedTo?.kind === 'EVENT'
       ? item.linkedTo.id
       : null;
-  const eventId = dueEventId !== null && events?.some((event) => event.id === dueEventId) ? dueEventId : '';
-  const kind = eventId !== '' || (events !== undefined && item?.dueRule === 'BEFORE_EVENT') ? 'EVENT' : 'DAY';
+  const eventId =
+    dueEventId !== null && events?.some((event) => event.id === dueEventId)
+      ? dueEventId
+      : '';
+  const kind =
+    eventId !== '' || (events !== undefined && item?.dueRule === 'BEFORE_EVENT')
+      ? 'EVENT'
+      : 'DAY';
   return {
     title: item?.title ?? '',
     category: item?.category ?? prefill?.category ?? 'DOCUMENTS',
     customCategoryLabel: item?.customCategoryLabel ?? '',
     dueDate:
       dueDayIndex === null
-        ? { enabled: false, date: getDayInputValue(trip.startDate, 0), kind, eventId }
-        : { enabled: true, date: getDayInputValue(trip.startDate, dueDayIndex), kind, eventId },
+        ? {
+            enabled: false,
+            date: getDayInputValue(trip.startDate, 0),
+            kind,
+            eventId,
+          }
+        : {
+            enabled: true,
+            date: getDayInputValue(trip.startDate, dueDayIndex),
+            kind,
+            eventId,
+          },
     note: item?.note ?? '',
     assignedToUids: item?.assignedToUids ?? [],
   };
@@ -208,7 +273,11 @@ export default function ChecklistItemFormModal({
 }: ChecklistItemFormModalProps) {
   const hasEmoji = useWaypointOwnEmoji();
   const { confirm } = useActionModal();
-  const initialData = useMemo(() => getInitialFormData(trip, item, prefill, events), [trip, item, prefill, events]);
+  const initialData = useMemo(
+    () => getInitialFormData(trip, item, prefill, events),
+    [trip, item, prefill, events],
+  );
+  const [openedData] = useState(initialData);
   const [formData, setFormData] = useState<ChecklistFormData>(initialData);
   const [error, setError] = useState<string | null>(null);
   const [showNoteField, setShowNoteField] = useState(Boolean(item?.note));
@@ -220,12 +289,21 @@ export default function ChecklistItemFormModal({
   });
   const [keepPrivate, setKeepPrivate] = useState(false);
   const [labelPick, setLabelPick] = useState<string | null>(() =>
-    findSavedLabel(item ? (item.category === 'OTHER' ? item.customCategoryLabel : null) : (prefill?.savedLabel ?? null), savedLabels ?? []),
+    findSavedLabel(
+      item
+        ? item.category === 'OTHER'
+          ? item.customCategoryLabel
+          : null
+        : (prefill?.savedLabel ?? null),
+      savedLabels ?? [],
+    ),
   );
   const [pastedList, setPasted] = useState<PastedList | null>(null);
   const pasted = pastedList?.lines ?? null;
   const leftOutCount = pastedList?.leftOutCount ?? 0;
-  const [added, setAdded] = useState<{ titles: string[]; ids: string[]; isPrivate: boolean; where: string }[]>([]);
+  const [added, setAdded] = useState<
+    { titles: string[]; ids: string[]; isPrivate: boolean; where: string }[]
+  >([]);
   const [isAdding, setIsAdding] = useState(false);
   const newPasted = pasted?.filter((line) => !line.isDuplicate) ?? [];
   const titleRef = useRef<HTMLInputElement>(null);
@@ -238,13 +316,29 @@ export default function ChecklistItemFormModal({
       return undefined;
     }
     // The sheet takes focus as it opens, so the title asks for it once the sheet has settled.
-    const timer = window.setTimeout(() => focusFieldQuietly(titleRef.current), 300);
+    const timer = window.setTimeout(
+      () => focusFieldQuietly(titleRef.current),
+      300,
+    );
     return () => window.clearTimeout(timer);
   }, [isOpen, isAddingSeveral]);
   // The field remounts after an add, an undo or leaving a pasted list, so focus returns once it is back.
   const shouldFocusTitle = useRef(false);
+  const [openedAudience] = useState(audience);
+  const requestClose = useDiscardGuard({
+    // Adding several keeps its pickers between adds, so only a typed title or an unadded list is unsaved.
+    isDirty: isAddingSeveral
+      ? formData.title.trim() !== '' || pasted !== null
+      : !isSameFormData(formData, openedData) ||
+        audience !== openedAudience ||
+        keepPrivate ||
+        pasted !== null,
+    onClose,
+    isBusy: isSubmitting,
+  });
   const isAudienceAsked = canShare && !isItemPrivate;
-  const isPrivate = isItemPrivate || !canShare || (!item && audience === 'me' && keepPrivate);
+  const isPrivate =
+    isItemPrivate || !canShare || (!item && audience === 'me' && keepPrivate);
   // The form reads its data once, so a change made from outside it remounts it.
   const [formKey, setFormKey] = useState(0);
   const resetField = (patch: Partial<ChecklistFormData>) => {
@@ -256,18 +350,33 @@ export default function ChecklistItemFormModal({
     () =>
       (events ?? []).flatMap((event) => {
         const described = describeEventDue(trip, event);
-        return described === null ? [] : [{ event, dayIndex: described.dayIndex, text: `${event.title} · ${described.when}` }];
+        return described === null
+          ? []
+          : [
+              {
+                event,
+                dayIndex: described.dayIndex,
+                text: `${event.title} · ${described.when}`,
+              },
+            ];
       }),
     [events, trip],
   );
   const canPickEvent = eventChoices.length > 0 && !isPrivate;
-  const isDueBeforeEvent = canPickEvent && formData.dueDate.enabled && formData.dueDate.kind === 'EVENT';
+  const isDueBeforeEvent =
+    canPickEvent &&
+    formData.dueDate.enabled &&
+    formData.dueDate.kind === 'EVENT';
 
   const isFormComplete =
     (pasted === null ? formData.title.trim() !== '' : newPasted.length > 0) &&
-    (formData.category !== 'OTHER' || labelPick !== null || formData.customCategoryLabel.trim() !== '') &&
+    (formData.category !== 'OTHER' ||
+      labelPick !== null ||
+      formData.customCategoryLabel.trim() !== '') &&
     (!formData.dueDate.enabled ||
-      (isDueBeforeEvent ? formData.dueDate.eventId !== '' : getDayIndexFromDate(trip, formData.dueDate.date) !== null));
+      (isDueBeforeEvent
+        ? formData.dueDate.eventId !== ''
+        : getDayIndexFromDate(trip, formData.dueDate.date) !== null));
 
   const handleUndo = useCallback(async () => {
     const last = added.at(-1);
@@ -303,9 +412,14 @@ export default function ChecklistItemFormModal({
                     aria-label='To-do'
                     placeholder='What needs doing?'
                     value={props.value as string}
-                    onChange={(event) => props.onValueChange(event.target.value)}
+                    onChange={(event) =>
+                      props.onValueChange(event.target.value)
+                    }
                     onPaste={(event) => {
-                      const list = readPastedList(event.clipboardData.getData('text'), addSeveral.existingTitles);
+                      const list = readPastedList(
+                        event.clipboardData.getData('text'),
+                        addSeveral.existingTitles,
+                      );
                       if (list !== null) {
                         event.preventDefault();
                         setPasted(list);
@@ -318,19 +432,20 @@ export default function ChecklistItemFormModal({
                         ? 'Paste a list to add several at once'
                         : formatAdded(lastAdded.titles, lastAdded.where)}
                     </span>
-                    {lastAdded !== undefined && (lastAdded.isPrivate || addSeveral.canUndoShared) && (
-                      <Button
-                        type='button'
-                        variant='tertiary'
-                        size='sm'
-                        className='relative h-8 shrink-0 gap-1.5 px-2 before:absolute before:inset-x-0 before:-inset-y-1'
-                        disabled={isAdding}
-                        onClick={() => void handleUndo()}
-                      >
-                        <Undo2 className='size-4' aria-hidden='true' />
-                        Undo
-                      </Button>
-                    )}
+                    {lastAdded !== undefined &&
+                      (lastAdded.isPrivate || addSeveral.canUndoShared) && (
+                        <Button
+                          type='button'
+                          variant='tertiary'
+                          size='sm'
+                          className='relative h-8 shrink-0 gap-1.5 px-2 before:absolute before:inset-x-0 before:-inset-y-1'
+                          disabled={isAdding}
+                          onClick={() => void handleUndo()}
+                        >
+                          <Undo2 className='size-4' aria-hidden='true' />
+                          Undo
+                        </Button>
+                      )}
                   </p>
                 </div>
               ) : (
@@ -338,17 +453,31 @@ export default function ChecklistItemFormModal({
                   <Label>From what you pasted</Label>
                   <ul className='divide-border border-border divide-y rounded-xl border'>
                     {pasted.map((line, index) => (
-                      <li key={`${index}-${line.title}`} className='flex items-baseline justify-between gap-3 px-3 py-2 text-sm'>
-                        <span className={line.isDuplicate ? 'text-muted-foreground min-w-0' : 'min-w-0'}>{line.title}</span>
+                      <li
+                        key={`${index}-${line.title}`}
+                        className='flex items-baseline justify-between gap-3 px-3 py-2 text-sm'
+                      >
+                        <span
+                          className={
+                            line.isDuplicate
+                              ? 'text-muted-foreground min-w-0'
+                              : 'min-w-0'
+                          }
+                        >
+                          {line.title}
+                        </span>
                         {line.isDuplicate && (
-                          <span className='text-muted-foreground shrink-0 text-xs'>Already on your list</span>
+                          <span className='text-muted-foreground shrink-0 text-xs'>
+                            Already on your list
+                          </span>
                         )}
                       </li>
                     ))}
                   </ul>
                   {leftOutCount > 0 && (
                     <p className='text-muted-foreground text-sm'>
-                      The first {PASTE_LINE_LIMIT} lines are here; paste the other {leftOutCount} after adding these.
+                      The first {PASTE_LINE_LIMIT} lines are here; paste the
+                      other {leftOutCount} after adding these.
                     </p>
                   )}
                   <Button
@@ -387,7 +516,9 @@ export default function ChecklistItemFormModal({
                     ...getPillMark(toMark('checklist', category), hasEmoji),
                   }))
                 : [
-                    ...CHECKLIST_CATEGORIES.filter((category) => category !== 'OTHER').map((category) => ({
+                    ...CHECKLIST_CATEGORIES.filter(
+                      (category) => category !== 'OTHER',
+                    ).map((category) => ({
                       value: category,
                       label: CHECKLIST_CATEGORY_LABELS[category],
                       ...getPillMark(toMark('checklist', category), hasEmoji),
@@ -400,13 +531,21 @@ export default function ChecklistItemFormModal({
                     {
                       value: 'OTHER',
                       label: 'New label',
-                      icon: <Plus className='h-4 w-4 shrink-0' aria-hidden='true' />,
+                      icon: (
+                        <Plus className='h-4 w-4 shrink-0' aria-hidden='true' />
+                      ),
                     },
                   ]
             }
-            value={labelPick === null ? (props.value as string) : `${LABEL_PREFIX}${labelPick}`}
+            value={
+              labelPick === null
+                ? (props.value as string)
+                : `${LABEL_PREFIX}${labelPick}`
+            }
             onChange={(value) => {
-              const picked = value.startsWith(LABEL_PREFIX) ? value.slice(LABEL_PREFIX.length) : null;
+              const picked = value.startsWith(LABEL_PREFIX)
+                ? value.slice(LABEL_PREFIX.length)
+                : null;
               setLabelPick(picked);
               props.onValueChange(picked === null ? value : 'OTHER');
             }}
@@ -419,7 +558,10 @@ export default function ChecklistItemFormModal({
       nextFields.push(
         input({
           name: 'customCategoryLabel',
-          label: savedLabels === undefined ? 'Custom category label' : 'Name the label',
+          label:
+            savedLabels === undefined
+              ? 'Custom category label'
+              : 'Name the label',
           placeholder: 'Health & safety',
           variant: 'outline',
           description: getLabelHint(formData.customCategoryLabel, savedLabels),
@@ -439,9 +581,24 @@ export default function ChecklistItemFormModal({
                 <PillGroup
                   label="Who's on it"
                   options={[
-                    { value: 'everyone', label: 'Everyone', ...getPillMark(toMark('misc', 'AUDIENCE_EVERYONE'), hasEmoji) },
-                    { value: 'pick', label: 'Pick people', ...getPillMark(toMark('misc', 'AUDIENCE_PICK'), hasEmoji) },
-                    { value: 'me', label: 'Just me', ...getPillMark(toMark('misc', 'AUDIENCE_ME'), hasEmoji) },
+                    {
+                      value: 'everyone',
+                      label: 'Everyone',
+                      ...getPillMark(
+                        toMark('misc', 'AUDIENCE_EVERYONE'),
+                        hasEmoji,
+                      ),
+                    },
+                    {
+                      value: 'pick',
+                      label: 'Pick people',
+                      ...getPillMark(toMark('misc', 'AUDIENCE_PICK'), hasEmoji),
+                    },
+                    {
+                      value: 'me',
+                      label: 'Just me',
+                      ...getPillMark(toMark('misc', 'AUDIENCE_ME'), hasEmoji),
+                    },
                   ]}
                   value={audience}
                   onChange={(value) => {
@@ -463,7 +620,11 @@ export default function ChecklistItemFormModal({
                     if (checked) {
                       setFormData((current) => ({
                         ...current,
-                        dueDate: { ...current.dueDate, kind: 'DAY', eventId: '' },
+                        dueDate: {
+                          ...current.dueDate,
+                          kind: 'DAY',
+                          eventId: '',
+                        },
                       }));
                       setFormKey((key) => key + 1);
                     }
@@ -474,15 +635,20 @@ export default function ChecklistItemFormModal({
                   <span className='text-muted-foreground block'>
                     {keepPrivate
                       ? "Only you see it, and it stays off Overview. It can't be shared later."
-                      : "Everyone can follow along, with you as the person on it."}
+                      : 'Everyone can follow along, with you as the person on it.'}
                   </span>
                 </span>
               </label>
             )}
             {!isAudienceAsked && (
               <p className='text-muted-foreground text-sm'>
-                <span className='text-foreground font-medium'>Only you see this to-do,</span> in your own checklist. It
-                doesn&apos;t show on Overview.{canShare && item ? ' To share it, add it again for everyone.' : ''}
+                <span className='text-foreground font-medium'>
+                  Only you see this to-do,
+                </span>{' '}
+                in your own checklist. It doesn&apos;t show on Overview.
+                {canShare && item
+                  ? ' To share it, add it again for everyone.'
+                  : ''}
               </p>
             )}
             {audience === 'pick' && (
@@ -511,10 +677,29 @@ export default function ChecklistItemFormModal({
                 value={canPickEvent ? due : { ...due, kind: 'DAY' }}
                 tripStartDate={trip.startDate}
                 dayIndex={dayIndex}
-                eventChoices={canPickEvent ? eventChoices.map(({ event, dayIndex: eventDay, text }) => ({ id: event.id, dayIndex: eventDay, text })) : []}
-                note={getDueNote(trip, canPickEvent ? due : { ...due, kind: 'DAY' }, dayIndex, item?.dueRule === 'BEFORE_EVENT')}
-                onChange={(next) => props.onValueChange({ ...next, enabled: true })}
-                onClear={() => resetField({ dueDate: { ...due, enabled: false } })}
+                eventChoices={
+                  canPickEvent
+                    ? eventChoices.map(
+                        ({ event, dayIndex: eventDay, text }) => ({
+                          id: event.id,
+                          dayIndex: eventDay,
+                          text,
+                        }),
+                      )
+                    : []
+                }
+                note={getDueNote(
+                  trip,
+                  canPickEvent ? due : { ...due, kind: 'DAY' },
+                  dayIndex,
+                  item?.dueRule === 'BEFORE_EVENT',
+                )}
+                onChange={(next) =>
+                  props.onValueChange({ ...next, enabled: true })
+                }
+                onClear={() =>
+                  resetField({ dueDate: { ...due, enabled: false } })
+                }
               />
             );
           },
@@ -528,7 +713,11 @@ export default function ChecklistItemFormModal({
           name: 'note',
           label: '',
           renderComponent: (props) => (
-            <RemovableField label='Note' removeLabel='Remove note' onRemove={() => setShowNoteField(false)}>
+            <RemovableField
+              label='Note'
+              removeLabel='Remove note'
+              onRemove={() => setShowNoteField(false)}
+            >
               <Textarea
                 rows={2}
                 value={props.value as string}
@@ -543,7 +732,31 @@ export default function ChecklistItemFormModal({
     }
 
     return nextFields;
-  }, [trip, formData.category, formData.dueDate.enabled, canPickEvent, eventChoices, audience, keepPrivate, isAudienceAsked, allowPrivate, canShare, item, memberOptions, showNoteField, hasEmoji, addSeveral, pasted, leftOutCount, added, isAdding, handleUndo, labelPick, savedLabels, formData.customCategoryLabel]);
+  }, [
+    trip,
+    formData.category,
+    formData.dueDate.enabled,
+    canPickEvent,
+    eventChoices,
+    audience,
+    keepPrivate,
+    isAudienceAsked,
+    allowPrivate,
+    canShare,
+    item,
+    memberOptions,
+    showNoteField,
+    hasEmoji,
+    addSeveral,
+    pasted,
+    leftOutCount,
+    added,
+    isAdding,
+    handleUndo,
+    labelPick,
+    savedLabels,
+    formData.customCategoryLabel,
+  ]);
 
   const getAssignedUids = (data: ChecklistFormData) => {
     if (isPrivate) return [];
@@ -555,14 +768,25 @@ export default function ChecklistItemFormModal({
     const title = data.title.trim();
     const typedLabel = data.customCategoryLabel.trim();
     const customCategoryLabel =
-      data.category === 'OTHER' ? (labelPick ?? findSavedLabel(typedLabel, savedLabels ?? []) ?? (savedLabels === undefined || /\p{Lu}/u.test(typedLabel) ? typedLabel : toDisplayCase(typedLabel))) : null;
+      data.category === 'OTHER'
+        ? (labelPick ??
+          findSavedLabel(typedLabel, savedLabels ?? []) ??
+          (savedLabels === undefined || /\p{Lu}/u.test(typedLabel)
+            ? typedLabel
+            : toDisplayCase(typedLabel)))
+        : null;
 
-    if ((!title && pasted === null) || (data.category === 'OTHER' && !customCategoryLabel)) {
+    if (
+      (!title && pasted === null) ||
+      (data.category === 'OTHER' && !customCategoryLabel)
+    ) {
       setError('Name the to-do, and the label when it has a new one.');
       return;
     }
 
-    const dueEvent = isDueBeforeEvent ? eventChoices.find(({ event }) => event.id === data.dueDate.eventId) : undefined;
+    const dueEvent = isDueBeforeEvent
+      ? eventChoices.find(({ event }) => event.id === data.dueDate.eventId)
+      : undefined;
     const completeByDayIndex = !data.dueDate.enabled
       ? null
       : dueEvent
@@ -585,7 +809,10 @@ export default function ChecklistItemFormModal({
       dueRule:
         completeByDayIndex === null
           ? null
-          : dueEvent || (events === undefined && item?.dueRule === 'BEFORE_EVENT' && completeByDayIndex === item.completeByDayIndex)
+          : dueEvent ||
+              (events === undefined &&
+                item?.dueRule === 'BEFORE_EVENT' &&
+                completeByDayIndex === item.completeByDayIndex)
             ? 'BEFORE_EVENT'
             : 'DAY',
       linkedTo: dueEvent
@@ -596,15 +823,30 @@ export default function ChecklistItemFormModal({
     };
     try {
       if (addSeveral) {
-        const titles = pasted === null ? [title] : newPasted.map((line) => line.title);
+        const titles =
+          pasted === null ? [title] : newPasted.map((line) => line.title);
         setIsAdding(true);
-        const ids = await addSeveral.onAdd(titles.map((each) => ({ ...values, title: each })));
+        const ids = await addSeveral.onAdd(
+          titles.map((each) => ({ ...values, title: each })),
+        );
         setAdded((current) => [
           ...current,
-          { titles, ids, isPrivate, where: customCategoryLabel ?? CHECKLIST_CATEGORY_LABELS[data.category] },
+          {
+            titles,
+            ids,
+            isPrivate,
+            where:
+              customCategoryLabel ?? CHECKLIST_CATEGORY_LABELS[data.category],
+          },
         ]);
         setPasted(null);
-        if (customCategoryLabel !== null && !isPrivate && savedLabels !== undefined && (savedLabels.includes(customCategoryLabel) || savedLabels.length < CHECKLIST_LABEL_LIMIT)) {
+        if (
+          customCategoryLabel !== null &&
+          !isPrivate &&
+          savedLabels !== undefined &&
+          (savedLabels.includes(customCategoryLabel) ||
+            savedLabels.length < CHECKLIST_LABEL_LIMIT)
+        ) {
           setLabelPick(customCategoryLabel);
         }
         shouldFocusTitle.current = true;
@@ -633,10 +875,12 @@ export default function ChecklistItemFormModal({
   const isBusy = isSubmitting || isAdding;
   const getSubmitLabel = () => {
     if (isSubmitting) return 'Saving…';
-    if (pasted !== null) return `Add ${newPasted.length} ${newPasted.length === 1 ? 'to-do' : 'to-dos'}`;
+    if (pasted !== null)
+      return `Add ${newPasted.length} ${newPasted.length === 1 ? 'to-do' : 'to-dos'}`;
     return item ? 'Save' : 'Add';
   };
-  const isDoneStep = addSeveral !== undefined && pasted === null && formData.title.trim() === '';
+  const isDoneStep =
+    addSeveral !== undefined && pasted === null && formData.title.trim() === '';
 
   const handleDelete = async () => {
     if (!onDelete) {
@@ -656,7 +900,11 @@ export default function ChecklistItemFormModal({
   };
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title={addSeveral ? 'Add to-dos' : 'To-do'}>
+    <FormSheet
+      isOpen={isOpen}
+      onClose={requestClose}
+      title={addSeveral ? 'Add to-dos' : 'To-do'}
+    >
       {forTitle && (
         <p className='text-muted-foreground mb-3 text-sm'>
           For <span className='text-foreground font-medium'>{forTitle}</span>
@@ -668,7 +916,12 @@ export default function ChecklistItemFormModal({
         form={fields}
         initialData={formData}
         columns={1}
-        onDataChange={(data) => setFormData((current) => ({ ...current, ...(data as ChecklistFormData) }))}
+        onDataChange={(data) =>
+          setFormData((current) => ({
+            ...current,
+            ...(data as ChecklistFormData),
+          }))
+        }
         onSubmit={(data) => {
           void handleSubmit(data as ChecklistFormData);
         }}
@@ -681,43 +934,76 @@ export default function ChecklistItemFormModal({
                   chips={[
                     ...(formData.dueDate.enabled
                       ? []
-                      : [{ key: 'due', label: 'Complete by', icon: <CalendarDays className='h-4 w-4' /> }]),
-                    ...(showNoteField ? [] : [{ key: 'note', label: 'Note', icon: <StickyNote className='h-4 w-4' /> }]),
+                      : [
+                          {
+                            key: 'due',
+                            label: 'Complete by',
+                            icon: <CalendarDays className='h-4 w-4' />,
+                          },
+                        ]),
+                    ...(showNoteField
+                      ? []
+                      : [
+                          {
+                            key: 'note',
+                            label: 'Note',
+                            icon: <StickyNote className='h-4 w-4' />,
+                          },
+                        ]),
                   ]}
                   onAdd={(key) =>
                     key === 'due'
-                      ? resetField({ dueDate: { ...formData.dueDate, enabled: true } })
+                      ? resetField({
+                          dueDate: { ...formData.dueDate, enabled: true },
+                        })
                       : setShowNoteField(true)
                   }
                 />
               </div>
             )}
-          <ModalFooterActions
-            top={footerExtra}
-            note={isDueBeforeEvent && formData.dueDate.eventId === '' ? 'Pick an event to save' : undefined}
-            leftActions={
-              item &&
-              onDelete && <DeleteIconButton onClick={() => void handleDelete()} disabled={isSubmitting} />
-            }
-            cancelAction={
-              addSeveral ? undefined : (
-                <Button type='button' variant='secondary' onClick={onClose}>
-                  Cancel
-                </Button>
-              )
-            }
-            rightActions={
-              isDoneStep ? (
-                <Button type='button' onClick={onClose}>
-                  Done
-                </Button>
-              ) : (
-                <Button type='submit' loading={isBusy} disabled={isBusy || !isFormComplete}>
-                  {getSubmitLabel()}
-                </Button>
-              )
-            }
-          />
+            <ModalFooterActions
+              top={footerExtra}
+              note={
+                isDueBeforeEvent && formData.dueDate.eventId === ''
+                  ? 'Pick an event to save'
+                  : undefined
+              }
+              leftActions={
+                item &&
+                onDelete && (
+                  <DeleteIconButton
+                    onClick={() => void handleDelete()}
+                    disabled={isSubmitting}
+                  />
+                )
+              }
+              cancelAction={
+                addSeveral ? undefined : (
+                  <Button
+                    type='button'
+                    variant='secondary'
+                    onClick={requestClose}
+                  >
+                    Cancel
+                  </Button>
+                )
+              }
+              rightActions={
+                isDoneStep ? (
+                  <Button type='button' onClick={onClose}>
+                    Done
+                  </Button>
+                ) : (
+                  <Button
+                    type='submit'
+                    loading={isBusy}
+                    disabled={isBusy || !isFormComplete}
+                  >
+                    {getSubmitLabel()}
+                  </Button>
+                )
+              }
+            />
           </div>
         }
       />
