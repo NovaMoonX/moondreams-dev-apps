@@ -183,7 +183,7 @@ interface HeldInPromptScreenProps {
 function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
   const { user } = useAuth();
   const toastHoldsSaved = useHoldsUndo();
-  const { unheld, accounts, mainName } = useHoldsPrompt();
+  const { unheld, accounts, mainName, mainId } = useHoldsPrompt();
   const resolveEmoji = useLiveEmojiResolver();
   const [picks, setPicks] = useState<Readonly<Record<string, string>>>({});
   const [picking, setPicking] = useState<{
@@ -191,7 +191,6 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
     isBulk: boolean;
   } | null>(null);
   const [onlyIds, setOnlyIds] = useState<ReadonlySet<string> | null>(null);
-  const isOnlyUnchosen = onlyIds !== null;
   const selection = useSelection();
   const findPicked = (itemId: string) =>
     accounts.find((entry) => entry.id === picks[itemId]) ?? null;
@@ -201,8 +200,13 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
   const unchosenCount = unheld.filter(
     (item) => findPicked(item.id) === null,
   ).length;
+  const isOnlyUnchosen = onlyIds !== null && unchosenCount > 0;
+  const canFilterUnchosen =
+    unchosenCount > 0 && (isOnlyUnchosen || unchosenCount < unheld.length);
   const shown =
-    onlyIds === null ? unheld : unheld.filter((item) => onlyIds.has(item.id));
+    onlyIds !== null && unchosenCount > 0
+      ? unheld.filter((item) => onlyIds.has(item.id))
+      : unheld;
   const shownIds = shown.map((item) => item.id);
   const ticked = shown.filter((item) => selection.ids.has(item.id));
   const isAllShownTicked =
@@ -220,26 +224,40 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
     const isShared = ids.every((id) => (picks[id] ?? '') === firstId);
     return isShared ? firstId : '';
   };
-  const applyPick = (accountId: string) => {
-    if (picking === null) return;
+  const stagePick = (
+    ids: readonly string[],
+    accountId: string,
+    isBulk: boolean,
+  ) => {
     const value = accountId === NO_ACCOUNT ? '' : accountId;
+    const isNowAllChosen =
+      value !== '' &&
+      unheld.every((item) => ids.includes(item.id) || findPicked(item.id));
+    if (isNowAllChosen) setOnlyIds(null);
     setPicks((current) => ({
       ...current,
-      ...Object.fromEntries(picking.ids.map((id) => [id, value])),
+      ...Object.fromEntries(ids.map((id) => [id, value])),
     }));
-    if (picking.isBulk) {
-      setLastBulk({
-        before: Object.fromEntries(
-          picking.ids.map((id) => [id, picks[id] ?? '']),
-        ),
-        accountName: accounts.find((entry) => entry.id === value)?.name ?? null,
-      });
-      selection.exit();
-    } else {
-      setLastBulk(null);
-    }
+    setLastBulk(
+      isBulk
+        ? {
+            before: Object.fromEntries(ids.map((id) => [id, picks[id] ?? ''])),
+            accountName:
+              accounts.find((entry) => entry.id === value)?.name ?? null,
+          }
+        : null,
+    );
+  };
+  const applyPick = (accountId: string) => {
+    if (picking === null) return;
+    stagePick(picking.ids, accountId, picking.isBulk);
+    if (picking.isBulk) selection.exit();
     setPicking(null);
   };
+  const mainAccount = accounts.find((entry) => entry.id === mainId) ?? null;
+  const unchosenIds = unheld
+    .filter((item) => findPicked(item.id) === null)
+    .map((item) => item.id);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -419,30 +437,56 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
             }
           />
         )}
-        <div className={selection.isActive ? 'hidden' : 'space-y-1'}>
-          <div className='text-foreground text-sm'>
-            {HOLDS_PROMPT_WORDS.intro}{' '}
-            <HelpTip
-              title={HOLDS_PROMPT_WORDS.whyTitle}
-              linkLabel={HOLDS_PROMPT_WORDS.whyLabel}
-              className='text-sm'
-            >
-              {HOLDS_PROMPT_WORDS.why}
-            </HelpTip>
-          </div>
-          <p className='text-muted-foreground text-xs'>
-            {HOLDS_PROMPT_WORDS.subtitle(mainName)}
-          </p>
+        <div
+          className={selection.isActive ? 'hidden' : 'text-foreground text-sm'}
+        >
+          {HOLDS_PROMPT_WORDS.intro}{' '}
+          <HelpTip
+            title={HOLDS_PROMPT_WORDS.whyTitle}
+            linkLabel={HOLDS_PROMPT_WORDS.whyLabel}
+            className='text-sm'
+          >
+            <span className='block space-y-2'>
+              <span className='block'>{HOLDS_PROMPT_WORDS.why}</span>
+              <span className='block'>
+                {HOLDS_PROMPT_WORDS.subtitle(mainName)}
+              </span>
+            </span>
+          </HelpTip>
         </div>
+        {mainAccount !== null &&
+          unheld.length > 1 &&
+          unchosenIds.length > 0 &&
+          !selection.isActive && (
+            <Button
+              type='button'
+              variant='secondary'
+              className='h-auto min-h-12 w-full justify-start gap-2.5 rounded-xl px-2! py-1.5! text-left font-normal whitespace-normal'
+              disabled={isSaving}
+              onClick={() => stagePick(unchosenIds, mainAccount.id, true)}
+            >
+              <BankBadge
+                name={mainAccount.institution}
+                linkId={mainAccount.linkId}
+              />
+              <span className='min-w-0 flex-1 text-sm font-medium'>
+                {HOLDS_PROMPT_WORDS.allInMain(
+                  mainAccount.name,
+                  unchosenIds.length,
+                  unchosenIds.length < unheld.length,
+                )}
+              </span>
+            </Button>
+          )}
         {unheld.length > 1 && (
           <div className='flex flex-wrap items-center gap-2'>
-            {(isOnlyUnchosen || unchosenCount > 0) && (
+            {canFilterUnchosen && (
               <Pill
                 isThin
                 isSelected={isOnlyUnchosen}
                 onClick={() =>
-                  setOnlyIds((current) =>
-                    current !== null
+                  setOnlyIds(() =>
+                    isOnlyUnchosen
                       ? null
                       : new Set(
                           unheld

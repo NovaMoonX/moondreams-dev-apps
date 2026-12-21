@@ -66,6 +66,8 @@ export interface PreviewInputs {
   stance: Stance;
   today: number;
   heldByItem: Record<string, number>;
+  /** The envelopes waiting to fall below their start-again level. */
+  waitingIds: ReadonlySet<string>;
   settledKey: string;
   billProgress: Record<string, BillProgressInput>;
 }
@@ -405,6 +407,7 @@ export function previewChange(
       dayKey,
       today,
       source === layered ? heldWith : inputs.heldByItem,
+      inputs.waitingIds,
       inputs.settledKey,
       source === layered ? brought.billProgress : inputs.billProgress,
     );
@@ -499,6 +502,7 @@ export function previewHorizonPut(
     change.day.dayKey,
     inputs.today,
     inputs.heldByItem,
+    inputs.waitingIds,
     inputs.settledKey,
     inputs.billProgress,
   );
@@ -547,6 +551,7 @@ export function previewItemShorts(
       day.dayKey,
       today,
       heldWith,
+      inputs.waitingIds,
       inputs.settledKey,
       brought.billProgress,
     );
@@ -634,6 +639,7 @@ export function previewLookahead(
                 cents: previewMove.cents,
                 note: null,
                 isOutside: false,
+                route: null,
               },
             },
           ]
@@ -737,6 +743,7 @@ const getBeforeDrafts = (
     inputs.stance,
     inputs.today,
     inputs.heldByItem,
+    inputs.waitingIds,
     inputs.settledKey,
     inputs.billProgress,
   ];
@@ -817,6 +824,7 @@ export function previewBillShareView(
       dayKey,
       today,
       inputs.heldByItem,
+      inputs.waitingIds,
       inputs.settledKey,
       inputs.billProgress,
       { isCached: false, coming },
@@ -950,6 +958,7 @@ export function previewBillShareView(
           payment.parts[0].day.dayKey,
           today,
           inputs.heldByItem,
+          inputs.waitingIds,
           inputs.settledKey,
           inputs.billProgress,
           { isCached: false, coming },

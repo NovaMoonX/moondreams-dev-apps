@@ -1,16 +1,14 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 
-import { join } from '@moondreamsdev/dreamer-ui/utils';
-
+import FilterBar from '@/components/FilterBar';
 import LazyMount from '@/components/LazyMount';
-import SearchInput from '@/components/SearchInput';
 import SectionDivider from '@/components/SectionDivider';
 import { useAppSelector } from '@/store';
 import IdeaAddSheet from '@apps/pinch/components/ideas/IdeaAddSheet';
 import IdeaDrawer from '@apps/pinch/components/ideas/IdeaDrawer';
 import IdeaFormSheet from '@apps/pinch/components/ideas/IdeaFormSheet';
 import IdeaRow from '@apps/pinch/components/ideas/IdeaRow';
-import ListSortControl from '@apps/pinch/components/shared/ListSortControl';
+import { ListSortSection } from '@apps/pinch/components/shared/ListSortSection';
 import { LIST_SEARCH_THRESHOLD, SOFT_MAX_IDEAS } from '@apps/pinch/constants';
 import { usePinchOverlay } from '@apps/pinch/hooks/usePinchOverlay';
 import { usePinchSessionState } from '@apps/pinch/hooks/usePinchSession';
@@ -155,6 +153,12 @@ function IdeasView({
     [made, trimmed, sort],
   );
 
+  const shownCount = shownToTry.length + shownMade.length;
+  const isSortChanged =
+    hasSort &&
+    (chosenSort.key !== DEFAULT_LIST_SORT.key ||
+      chosenSort.order !== DEFAULT_LIST_SORT.order);
+
   const openIdea = overlay ? (ideasById.get(overlay.id) ?? null) : null;
 
   const getBody = () => {
@@ -221,26 +225,28 @@ function IdeasView({
         </p>
       )}
       {(hasSearch || hasSort) && loadError === null && (
-        <div
-          className={join(
-            'flex items-center gap-2',
-            !hasSearch && 'justify-end',
-          )}
+        <FilterBar
+          query={query}
+          onQueryChange={setQuery}
+          searchPlaceholder='Search ideas'
+          filterLabel='Sort ideas'
+          activeFilters={[]}
+          onRemoveFilter={() => undefined}
+          onClearFilters={() => undefined}
+          hasSearch={hasSearch}
+          isCustomized={isSortChanged}
+          onReset={() => setSort(DEFAULT_LIST_SORT)}
+          doneLabel={`Show ${shownCount} ${shownCount === 1 ? 'idea' : 'ideas'}`}
+          compactDoneLabel={`Show ${shownCount}`}
         >
-          {hasSearch && (
-            <SearchInput
-              className='min-w-0 flex-1'
-              value={query}
-              onChange={setQuery}
-              placeholder='Search ideas'
+          {hasSort && (
+            <ListSortSection
+              label='Sort ideas'
+              sort={chosenSort}
+              onChange={setSort}
             />
           )}
-          <ListSortControl
-            label='Sort ideas'
-            sort={chosenSort}
-            onChange={setSort}
-          />
-        </div>
+        </FilterBar>
       )}
       {getBody()}
       {isAddOpen && (

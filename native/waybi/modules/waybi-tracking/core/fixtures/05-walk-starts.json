@@ -1,0 +1,103 @@
+{
+  "name": "05-walk-starts",
+  "description": "Walking away from home: two samples outside the circle, the second further out, confirm Moving and both become the trip's first points.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 8
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 60,
+        "north": 150,
+        "east": 0,
+        "accuracy": 10,
+        "speed": 1.4
+      },
+      "note": "150 m out",
+      "expect": {
+        "mode": "CONFIRMING",
+        "absent": ["persist"]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 75,
+        "north": 175,
+        "east": 0,
+        "accuracy": 10,
+        "speed": 1.4
+      },
+      "note": "175 m out and getting further",
+      "expect": {
+        "mode": "MOVING",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "MOVING",
+            "at": 60
+          },
+          {
+            "type": "persist",
+            "reason": "MOVING",
+            "at": 75
+          },
+          {
+            "type": "profile",
+            "profile": "BALANCED",
+            "interval": 20
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 95,
+        "north": 205,
+        "east": 0,
+        "accuracy": 10,
+        "speed": 1.4
+      },
+      "note": "30 m on",
+      "expect": {
+        "mode": "MOVING",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "MOVING",
+            "at": 95
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 105,
+        "north": 215,
+        "east": 0,
+        "accuracy": 10,
+        "speed": 1.4
+      },
+      "note": "10 m on, 10 s later",
+      "expect": {
+        "mode": "MOVING",
+        "absent": ["persist"]
+      }
+    }
+  ]
+}

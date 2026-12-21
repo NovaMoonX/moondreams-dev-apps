@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 
 import PhotoPicker from '@/components/forms/PhotoPicker';
 import { useImageUpload } from '@/hooks/useImageUpload';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useProfilePhoto } from '@/hooks/useProfilePhoto';
 import { getInitials } from '@/utils/accountUtils';
 
@@ -13,6 +14,7 @@ interface ChangePhotoModalProps {
 
 /** Rendered only while open so the staged photo resets each time. */
 function ChangePhotoModal({ user, onClose }: ChangePhotoModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
   const profilePhoto = useProfilePhoto();
   const photoUpload = useImageUpload(profilePhoto.customPhotoURL, 'avatar');
   const displayName = user.displayName ?? user.email ?? 'User';
@@ -35,8 +37,9 @@ function ChangePhotoModal({ user, onClose }: ChangePhotoModalProps) {
 
   return (
     <Modal
+      id={dialogId}
       isOpen
-      onClose={onClose}
+      onClose={onDialogClose}
       title='Profile photo'
       actions={[
         {
