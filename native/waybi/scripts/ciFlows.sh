@@ -12,7 +12,9 @@ cd .maestro/ci
 status=0
 maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
 cd ../..
-tail -n 60 "$OUT/maestro.log"
+# The whole log goes in the job output too, since the run's artifact can be slow to reach.
+echo "::group::Maestro log"; cat "$OUT/maestro.log"; echo "::endgroup::"
+find "$OUT" -maxdepth 3 -name "*.json" -path "*commands*" -exec sh -c 'echo "::group::$1"; head -c 6000 "$1"; echo; echo "::endgroup::"' _ {} \; 2>/dev/null || true
 # Each takeScreenshot lands beside the flow; gather them for the artifact.
 find .maestro -name '*.png' -exec mv {} "$OUT/" \; 2>/dev/null || true
 adb exec-out screencap -p > "$OUT/last-screen.png" || true
