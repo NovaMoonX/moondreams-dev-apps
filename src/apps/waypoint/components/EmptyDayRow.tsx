@@ -1,5 +1,10 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { Calendar, CalendarPlus, ChevronRight, type LucideIcon } from 'lucide-react';
+import {
+  Calendar,
+  CalendarPlus,
+  ChevronRight,
+  type LucideIcon,
+} from 'lucide-react';
 
 interface EmptyDayRowProps {
   /** "Nothing on Sat yet", or "Sat and Sun: nothing yet" for a run. */
@@ -18,9 +23,14 @@ const renderTile = (Icon: LucideIcon) => (
 function EmptyDayRow({ title, onOpen }: EmptyDayRowProps) {
   if (!onOpen) {
     return (
-      <div data-empty-day='' className='flex min-h-16 items-center gap-3 px-4 py-2'>
+      <div
+        data-empty-day=''
+        className='flex min-h-16 items-center gap-3 px-4 py-2'
+      >
         {renderTile(Calendar)}
-        <p className='text-muted-foreground min-w-0 flex-1 font-medium'>{title}</p>
+        <p className='text-muted-foreground min-w-0 flex-1 font-medium'>
+          {title}
+        </p>
       </div>
     );
   }
@@ -35,9 +45,14 @@ function EmptyDayRow({ title, onOpen }: EmptyDayRowProps) {
       {renderTile(CalendarPlus)}
       <span className='min-w-0 flex-1'>
         <span className='line-clamp-1 font-medium'>{title}</span>
-        <span className='text-muted-foreground line-clamp-1 text-sm'>See ways to fill it</span>
+        <span className='text-muted-foreground line-clamp-1 text-sm'>
+          See ways to fill it
+        </span>
       </span>
-      <ChevronRight className='text-muted-foreground size-4 shrink-0' aria-hidden='true' />
+      <ChevronRight
+        className='text-muted-foreground size-4 shrink-0'
+        aria-hidden='true'
+      />
     </Button>
   );
 }

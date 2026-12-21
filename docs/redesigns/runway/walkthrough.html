@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Runway walkthrough</title>
+<meta name="claude:search" content="A phone-first, tappable walkthrough of the redesigned Runway budgeting app. The app fills the screen as if you were using it; a slim guide bar at the top says what to tap next, and opens a drawer to pick Plan, Track or Link, choose one of eight journeys, jump to any screen, or read an audit of where the Back button lands on the wrong screen. Like a clickable prototype with a guided tour.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#FFFFFF,#0D121C);--ink:light-dark(#121A2B,#E9EDF4);--mu:light-dark(#566176,#A0AABB);--ln:light-dark(#E2E7EF,#263042);--sf:light-dark(#F4F6FA,#151C29);--nv:#1F3561;--hot:#EA580C;--btn:light-dark(#1F3561,#3E5E9C);--out:light-dark(#DCE2EC,#070A10)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--out);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit}
+button:focus-visible,summary:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.shell{height:100dvh;display:flex;flex-direction:column;margin:0 auto;width:100%;max-width:440px}
+@media(min-width:600px){.shell{height:min(100dvh,900px);padding:16px 0}.shell>*{box-shadow:0 0 0 1px rgba(0,0,0,.06)}#pill{border-radius:24px 24px 0 0}.ph{border-radius:0 0 24px 24px}}
+#pill{flex:none;display:flex;align-items:center;gap:12px;width:100%;border:0;background:var(--nv);color:#fff;text-align:left;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;cursor:pointer;min-height:58px}
+#pill .gr{flex:1;min-width:0}
+#pill small{display:block;font-size:12px;color:#C9D3E4;font-weight:600}
+#pill span.say{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.3}
+#pill .n{flex:none;font-size:12px;font-weight:700;background:rgba(255,255,255,.16);border-radius:999px;padding:4px 9px;font-variant-numeric:tabular-nums}
+#pill .ring{flex:none;width:12px;height:12px;border-radius:50%;border:2.5px solid var(--hot)}
+.gd{position:fixed;inset:0;z-index:50;display:none}
+.gd.open{display:block}
+.gd .dm{position:absolute;inset:0;background:rgba(5,8,14,.5)}
+.pn{position:absolute;left:0;right:0;bottom:0;margin:0 auto;max-width:480px;max-height:90dvh;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);border-radius:22px 22px 0 0;padding:8px 18px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px}
+.pn .grab{width:40px;height:5px;border-radius:3px;background:var(--ln);margin:0 auto}
+.pn .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pn h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.01em}
+.x{width:44px;height:44px;border-radius:12px;border:1px solid var(--ln);background:var(--sf);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.lab{font-size:13px;font-weight:600;color:var(--mu);margin:0 0 8px}
+.lvs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--sf);border-radius:14px;padding:4px}
+.lvs button{min-height:44px;border:0;border-radius:11px;background:transparent;font-weight:600;cursor:pointer}
+.lvs button[aria-pressed=true]{background:var(--btn);color:#fff}
+.lvd{font-size:14px;color:var(--mu);margin:8px 2px 0}
+.jl{display:flex;flex-direction:column;border:1px solid var(--ln);border-radius:16px;overflow:hidden}
+.jl button{display:flex;align-items:center;gap:12px;border:0;background:var(--bg);text-align:left;padding:10px 14px;min-height:56px;cursor:pointer}
+.jl button+button{border-top:1px solid var(--ln)}
+.jl button b{display:block;font-size:15px}.jl button span{font-size:13px;color:var(--mu)}
+.jl button[aria-pressed=true]{background:var(--sf)}
+.jl .ck{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--ln);display:flex;align-items:center;justify-content:center}
+.jl button[aria-pressed=true] .ck{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.sl{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
+.sl button{width:100%;text-align:left;border:0;background:transparent;padding:8px 10px;border-radius:10px;display:flex;gap:10px;cursor:pointer;font-size:14px;color:var(--mu);min-height:44px;align-items:flex-start}
+.sl i{flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--ln);display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;font-weight:700}
+.sl li.done button{color:var(--ink)}.sl li.done i{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sl li.now button{color:var(--ink);box-shadow:0 0 0 2px var(--hot) inset}.sl li.now i{background:var(--hot);border-color:var(--hot);color:#fff}
+.nojour{font-size:14px;color:var(--mu);margin:0}
+details.dx{border:1px solid var(--ln);border-radius:16px}
+details.dx>summary{list-style:none;cursor:pointer;padding:14px;display:flex;align-items:center;gap:10px;font-weight:600;min-height:52px}
+details.dx>summary::-webkit-details-marker{display:none}
+details.dx>summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--mu);border-bottom:2px solid var(--mu);transform:rotate(45deg);transition:transform .15s}
+details.dx[open]>summary::after{transform:rotate(-135deg)}
+details.dx>summary small{font-weight:400;color:var(--mu);font-size:13px}
+.dxb{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.lvn div{padding:8px 10px;border-radius:10px;color:var(--mu)}.lvn div b{color:var(--ink)}.lvn div.on{background:var(--sf);color:var(--ink)}
+.mp h3{margin:6px 0 2px;font-size:13px;color:var(--mu);font-weight:600}
+.mp .bs{display:flex;flex-wrap:wrap;gap:6px}
+.mp button{border:1px solid var(--ln);background:var(--bg);border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer;font-size:14px}
+.mp button.here{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.mp button:disabled{color:var(--mu);text-decoration:line-through;cursor:default;opacity:.7}
+.au p{margin:0}
+.au .ap{display:grid;grid-template-columns:100px minmax(0,1fr) 54px;gap:10px;align-items:center;font-size:14px}
+.au .bx{height:10px;border-radius:5px;background:var(--ln);overflow:hidden}.au .bx span{display:block;height:100%;background:var(--hot)}
+.au .ap em{font-style:normal;font-weight:700;text-align:right;font-size:13px}
+.au details{border-top:1px solid var(--ln);padding-top:8px}
+.au summary{cursor:pointer;list-style:none;min-height:36px}.au summary::-webkit-details-marker{display:none}
+.au ul{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;color:var(--mu)}
+.au ul b{color:var(--ink);font-weight:600}
+.au h4{margin:8px 0 0;font-size:15px}
+.au ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;color:var(--mu)}.au ol b{color:var(--ink)}
+.note{font-size:12px;color:var(--mu);margin:0}
+.flash{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);background:var(--tx);color:var(--pg);font-size:13px;padding:8px 14px;border-radius:999px;z-index:8;pointer-events:none;opacity:0;transition:opacity .2s;white-space:nowrap}
+.flash.on{opacity:1}
+/* ---------- the phone ---------- */
+.ph{--pg:#F5F7FB;--cd:#FFFFFF;--pl:#E3E8EF;--tx:#162033;--pm:#5B6578;--pb:#1F3561;--pa:#E9EEF6;
+  --must:#1F3561;--should:#0F766E;--want:#9333EA;--free:#D97706;
+  width:100%;flex:1;min-height:0;background:var(--pg);color:var(--tx);position:relative;overflow:hidden;display:flex;flex-direction:column;font-size:15px;line-height:1.35}
+:root[data-theme=dark] .ph{--pg:#10151F;--cd:#19212E;--pl:#2A3444;--tx:#E8ECF2;--pm:#9AA5B6;--pb:#3E5E9C;--pa:#222C3C;--must:#8FAAE0;--should:#5EC4B6;--want:#C084FC;--free:#FBBF24}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .ph{--pg:#10151F;--cd:#19212E;--pl:#2A3444;--tx:#E8ECF2;--pm:#9AA5B6;--pb:#3E5E9C;--pa:#222C3C;--must:#8FAAE0;--should:#5EC4B6;--want:#C084FC;--free:#FBBF24}}
+:where(.ph) button{cursor:pointer;background:none;border:0;padding:0;text-align:left;color:inherit;font:inherit}
+.scr{flex:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0 14px calc(86px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+.scr.ob{padding-bottom:20px}
+.hd{display:flex;align-items:center;gap:10px;padding:16px 2px 4px;min-height:60px}
+.hd h4{margin:0;font-size:22px;font-weight:700;flex:1;letter-spacing:-.01em}
+.hd .bk{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--cd);border:1px solid var(--pl)}
+.av{width:38px;height:38px;border-radius:50%;background:var(--pb);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:14px}
+.av.hint,.hint{box-shadow:0 0 0 3px var(--pg),0 0 0 6px #EA580C !important;animation:pu 1.4s ease-in-out infinite;border-radius:14px;position:relative;z-index:2}
+@keyframes pu{50%{box-shadow:0 0 0 3px var(--pg),0 0 0 9px rgba(234,88,12,.35)}}
+@media(prefers-reduced-motion:reduce){.hint{animation:none}}
+.cd{background:var(--cd);border:1px solid var(--pl);border-radius:16px}
+.rw{display:flex;align-items:center;gap:12px;padding:11px 12px;min-height:52px;width:100%}
+.rw+.rw{border-top:1px solid var(--pl)}
+.bg{width:36px;height:36px;flex:none;border-radius:10px;background:var(--pa);display:flex;align-items:center;justify-content:center;font-size:18px}
+.gr{flex:1;min-width:0}.t{font-weight:600;font-size:15px}.s{font-size:13px;color:var(--pm)}
+.am{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hero{font-size:44px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.05}
+.k{font-size:13px;font-weight:600;color:var(--pm)}
+.bt{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border-radius:14px;background:var(--pb) !important;color:#fff !important;font-weight:600 !important;width:100%;text-align:center !important}
+.bt2{display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:12px;border:1px solid var(--pl) !important;background:var(--cd) !important;font-weight:600 !important;width:100%;text-align:center !important}
+.tabs{position:absolute;left:0;right:0;bottom:0;min-height:66px;padding-bottom:env(safe-area-inset-bottom);background:var(--cd);border-top:1px solid var(--pl);display:flex;justify-content:space-around;align-items:center;z-index:3}
+.tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--pm);min-width:60px;min-height:52px;justify-content:center;text-align:center}
+.tabs button.on{color:var(--tx);font-weight:700}
+.dim{position:absolute;inset:0;background:rgba(10,15,25,.42);z-index:4}
+.sh{position:absolute;left:0;right:0;bottom:0;max-height:88%;overflow-y:auto;background:var(--cd);border-radius:22px 22px 0 0;padding:10px 16px 22px;z-index:5;display:flex;flex-direction:column;gap:12px}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--pl);margin:0 auto 4px}
+.sh h5{margin:0;font-size:19px;font-weight:700}
+.pills{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.pills span{flex:none;padding:6px 12px;border-radius:999px;border:1px solid var(--pl);font-size:13px;background:var(--cd)}
+.pills span.on{background:var(--tx);color:var(--pg);border-color:var(--tx)}
+.lane{border-radius:16px;background:var(--cd);border:1px solid var(--pl);overflow:hidden}
+.lane>header{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--pl)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.stk{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:2px}
+.stk span{display:block;height:100%}
+.bnd summary{list-style:none;display:flex;align-items:center;gap:10px;padding:12px;min-height:52px;cursor:pointer}
+.bnd summary::-webkit-details-marker{display:none}
+.bnd+.bnd{border-top:1px solid var(--pl)}
+.bnd ul{margin:0;padding:0 12px 12px 32px;font-size:14px;color:var(--pm);display:flex;flex-direction:column;gap:4px}
+.bnd ul li{display:flex;justify-content:space-between;gap:8px}
+.inf{font-size:13px;color:var(--pm);display:flex;gap:6px;align-items:flex-start}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{background:var(--cd);border:1px solid var(--pl);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.tile .mt{height:5px;border-radius:3px;background:var(--pa);overflow:hidden}.tile .mt span{display:block;height:100%;background:var(--tx);opacity:.7}
+.seg{display:flex;background:var(--pa);border-radius:12px;padding:3px;gap:3px}
+.seg span{flex:1;text-align:center;padding:8px 0;border-radius:9px;font-size:14px;font-weight:600;color:var(--pm)}
+.seg span.on{background:var(--cd);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.fld{border:1px solid var(--pl);border-radius:12px;padding:10px 12px;background:var(--cd)}
+.fld .s{font-size:12px}.fld .v{font-size:20px;font-weight:700}
+.chipr{display:flex;flex-wrap:wrap;gap:6px}
+.chipr span{padding:7px 12px;border-radius:999px;border:1px solid var(--pl);font-size:13px;background:var(--cd)}
+.chipr span.on{background:var(--tx);color:var(--pg);border-color:var(--tx)}
+.ok{display:flex;gap:8px;align-items:center;font-size:14px}
+.ok svg{flex:none}
+.prog{display:flex;gap:5px;padding-top:14px}.prog span{flex:1;height:4px;border-radius:2px;background:var(--pl)}.prog span.on{background:var(--tx)}
+.big{font-size:26px;font-weight:800;letter-spacing:-.01em;line-height:1.15;margin:6px 0 0}
+.opt{display:flex;flex-direction:column;gap:8px}
+.opt button{background:var(--cd);border:1px solid var(--pl);border-radius:14px;padding:14px;display:flex;gap:12px;align-items:center;min-height:60px}
+.opt button.on{border:2px solid var(--tx)}
+.emo{font-size:56px;text-align:center;line-height:1;padding-top:4px}
+.strip{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;align-items:end;height:64px}
+.strip span{background:var(--want);border-radius:3px 3px 0 0;opacity:.85}
+.gone{padding:40px 16px;text-align:center;color:var(--pm)}
+.fab{position:absolute;right:14px;bottom:80px;z-index:3;min-height:48px;padding:0 18px;border-radius:999px;background:var(--pb) !important;color:#fff !important;font-weight:600 !important;display:flex !important;align-items:center;gap:8px;box-shadow:0 6px 18px rgba(20,30,50,.25)}
+
+.pri{width:34px;height:34px;flex:none;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--k);background:color-mix(in srgb,var(--k) 16%,transparent)}
+.pri svg{width:56%;height:56%}
+.bar{display:flex;align-items:center;gap:8px;padding:8px 14px;font-size:12px;color:var(--pm);border-bottom:1px solid var(--pl);background:var(--cd);flex:none}
+.bar .ap{display:flex;align-items:center;gap:6px;font-weight:600;flex:1}
+.bar .av{width:28px;height:28px;font-size:11px}
+.hd .ib{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--pm)}
+.pd{display:flex;align-items:center;gap:12px;padding:14px;border-radius:18px;background:var(--cd);border:1px solid var(--pl);width:100%}
+.pd.soon{border-color:color-mix(in srgb,var(--free) 45%,var(--pl))}
+.pdi{width:42px;height:42px;flex:none;border-radius:14px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--free) 18%,transparent);color:var(--free)}
+.pd.today{flex-direction:column;align-items:flex-start;gap:6px;padding:18px;background:linear-gradient(135deg,color-mix(in srgb,var(--free) 22%,var(--cd)),var(--cd));border:2px solid var(--free)}
+.pdh{font-size:40px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.05}
+.cta{margin-top:6px;align-self:stretch;text-align:center;padding:12px;border-radius:12px;background:var(--pb);color:#fff;font-weight:600}
+.pd.late .pdi{background:var(--pa);color:var(--pm)}
+.pd.calm{background:color-mix(in srgb,var(--should) 10%,var(--cd))}.pd.calm>svg{color:var(--should);flex:none}
+.hc{background:var(--cd);border:1px solid var(--pl);border-radius:20px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.hv{display:flex;flex-direction:column;gap:4px;width:100%;padding:4px 2px}
+.lg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--pm)}.lg span{display:flex;align-items:center;gap:5px}
+.seg button{flex:1;text-align:center;padding:8px 0;border-radius:9px;font-size:14px;font-weight:600;color:var(--pm);min-height:36px}
+.seg button.on{background:var(--cd);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.pills button{flex:none;padding:6px 12px;border-radius:999px;border:1px solid var(--pl);font-size:13px;background:var(--cd);min-height:34px}
+.pills button.on{background:var(--tx);color:var(--pg);border-color:var(--tx)}
+.chipr button{padding:9px 14px;border-radius:999px;border:1px solid var(--pl);font-size:14px;background:var(--cd);min-height:40px}
+.chipr button.on{background:var(--tx);color:var(--pg);border-color:var(--tx)}
+.sh2{margin:4px 2px -4px}
+.lnk{display:flex;align-items:center;gap:4px;font-weight:600;color:var(--pb);min-height:40px}
+:root[data-theme=dark] .lnk{color:var(--tx)}
+.cust{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:12px;border:1px dashed var(--pl) !important;font-weight:600;width:100%;color:var(--pm)}
+.ndot{width:9px;height:9px;border-radius:50%;background:#EA580C}
+.newb{font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;background:color-mix(in srgb,#EA580C 16%,transparent);color:#C2410C;margin-left:4px}
+.sw{width:44px;height:26px;border-radius:13px;background:var(--pl);position:relative;flex:none;transition:background .2s}
+.sw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:left .2s}
+.sw.on{background:var(--should)}.sw.on i{left:21px}
+.pk{display:flex;align-items:center;gap:12px;padding:11px 12px;min-height:56px;width:100%}
+.pk+.pk{border-top:1px solid var(--pl)}
+.box{width:24px;height:24px;flex:none;border-radius:7px;border:2px solid var(--pl);display:flex;align-items:center;justify-content:center;color:#fff}
+.box svg{width:16px;height:16px}
+.pk.on .box{background:var(--should);border-color:var(--should)}
+.fld.in{display:block;width:100%;border-width:2px}.fld.in.typed{border-color:var(--pb)}
+.fld .phd{color:var(--pm);font-weight:500;font-size:17px}
+.caret{display:inline-block;width:2px;height:22px;background:var(--pb);margin-left:2px;vertical-align:-3px;animation:bl 1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+.meter{height:7px;border-radius:4px;background:var(--pa);overflow:hidden;width:100%}.meter span{display:block;height:100%;background:var(--should);border-radius:4px}
+.sum{display:flex;gap:8px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--pa);font-size:14px;font-weight:600}
+.sum.good{background:color-mix(in srgb,var(--should) 14%,var(--cd));color:var(--should)}
+.ok svg{color:var(--should)}.ok.wn svg{color:var(--want)}
+.phero{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:4px 2px}
+.stt{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--free) 18%,transparent);color:color-mix(in srgb,var(--free) 70%,var(--tx))}
+.lead{font-size:16px;margin:0;line-height:1.4}
+.step{display:flex;gap:12px;padding:12px;align-items:flex-start}
+.chipb{padding:8px 14px;border-radius:999px;border:1px solid var(--pl) !important;font-weight:600;font-size:14px;min-height:38px}
+.chipb.on{background:var(--should) !important;color:#fff !important;border-color:var(--should) !important}
+.rad{display:flex;gap:12px;align-items:center;padding:10px;border-radius:12px;border:1px solid var(--pl) !important;width:100%;min-height:56px}
+.rad.on{border:2px solid var(--pb) !important}
+.rb{width:20px;height:20px;border-radius:50%;border:2px solid var(--pl);flex:none}.rad.on .rb{border:6px solid var(--pb)}
+.ptab{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;padding:0 12px;font-size:13px}.ptab span:nth-child(3n+1){font-weight:600}
+.sumlist{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:14px}.sumlist li{display:flex;justify-content:space-between;gap:10px}
+.ill{display:flex;justify-content:center;gap:10px}
+.lab2{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mu);margin:10px 0 6px}
+
+.scr>*,.sh>*{flex-shrink:0}
+.pd.today{flex-direction:row;align-items:center;gap:12px;padding:14px;border:1.5px solid color-mix(in srgb,var(--free) 60%,var(--pl));background:color-mix(in srgb,var(--free) 6%,var(--cd))}
+.shx{position:absolute;top:10px;right:12px;width:36px;height:36px;border-radius:50%;background:var(--pa) !important;display:flex !important;align-items:center;justify-content:center;z-index:2}
+.she{position:absolute;top:10px;left:12px;min-height:36px;padding:0 14px;border-radius:999px;background:var(--pa) !important;font-weight:600 !important;display:flex !important;align-items:center;gap:6px;z-index:2}
+.sh{position:absolute}
+.sh .grab+*{margin-top:4px}
+.bnd .nb{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:color-mix(in srgb,var(--free) 22%,var(--cd));color:var(--tx);white-space:nowrap}
+.bnd li.note{display:flex;justify-content:flex-start;gap:6px;color:var(--tx);background:color-mix(in srgb,var(--free) 14%,var(--cd));border-radius:10px;padding:7px 9px;font-size:13px;margin:-2px 0 2px}
+.rnote{display:flex;gap:6px;align-items:flex-start;font-size:13px;color:var(--tx);background:color-mix(in srgb,var(--free) 14%,var(--cd));border-radius:10px;padding:7px 9px;margin:0 12px 10px 52px}
+.stp{display:flex;gap:6px;padding-top:6px}
+.stp span{flex:1;font-size:12px;color:var(--pm);border-top:4px solid var(--pl);padding-top:6px;border-radius:2px}
+.stp span.on{color:var(--tx);border-color:var(--tx);font-weight:700}
+.stp span.dn{border-color:var(--should)}
+.ack{display:flex;gap:10px;align-items:center;padding:12px}
+.ack+.ack{border-top:1px solid var(--pl)}
+.ack .gr{flex:1;min-width:0}
+.gi{flex:none;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--pl) !important;background:var(--cd) !important;font-weight:600 !important;display:inline-flex !important;align-items:center;gap:6px}
+.gi.on{background:color-mix(in srgb,var(--should) 16%,var(--cd)) !important;border-color:var(--should) !important}
+.gi.on svg{color:var(--should)}
+.bt.off{opacity:.45;pointer-events:none}
+.fv{display:flex !important;align-items:center;gap:8px;width:100%;text-align:left !important}
+.fv .gr{flex:1;min-width:0}
+.fv .v{font-size:17px;font-weight:600}
+.eb{width:88px;height:88px;border-radius:26px;background:var(--pa) !important;font-size:48px;display:flex !important;align-items:center;justify-content:center;margin:4px auto 10px;position:relative}
+.eb small{position:absolute;bottom:-10px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;background:var(--cd);border:1px solid var(--pl);border-radius:999px;padding:2px 9px;white-space:nowrap}
+.eg{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.eg button{font-size:26px;height:48px;border-radius:12px;background:var(--pa) !important}
+.eg button.on{outline:2px solid var(--tx)}
+.btd{background:#B42318 !important}
+.dl{color:#D92D20 !important;justify-content:center}
+.chipr button{display:inline-flex !important;align-items:center;gap:6px}
+.chipr button .pri{width:24px;height:24px;padding:0;border:0;background:color-mix(in srgb,var(--k) 18%,transparent)}
+.chipr button.on .pri{background:var(--cd)}
+.fld.dash{border-style:dashed}
+.ptick{display:flex;flex-direction:column;gap:8px;padding:12px}
+
+.ph{--wn:#C2410C}
+:root[data-theme=dark] .ph{--wn:#FB923C}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .ph{--wn:#FB923C}}
+.deckw{display:flex;flex-direction:column;gap:4px}
+.deck{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.deck::-webkit-scrollbar{display:none}
+.dc{position:relative;flex:0 0 100%;scroll-snap-align:start;min-height:104px;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:18px;background:var(--cd);border:1px solid var(--pl)}
+.dcm{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left;align-self:stretch}
+.dc .pdi{font-size:20px}
+.dc .k{display:block;font-size:12px}
+.dc.k-pay{border:1.5px solid color-mix(in srgb,var(--free) 55%,var(--pl));background:color-mix(in srgb,var(--free) 6%,var(--cd))}
+.dc.k-todo .pdi{background:color-mix(in srgb,var(--should) 14%,transparent);color:var(--should)}
+.dc.k-warn{border:1.5px solid color-mix(in srgb,var(--wn) 45%,var(--pl))}
+.dc.k-warn .pdi{background:color-mix(in srgb,var(--wn) 13%,transparent);color:var(--wn)}
+.dc.k-note .pdi{background:var(--pa);color:var(--pm)}
+.dca{flex:none;min-height:40px;padding:0 14px;border-radius:12px;background:var(--pb) !important;color:#fff !important;font-weight:600;font-size:14px}
+.dcx{position:absolute;top:4px;right:4px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:var(--pm)}
+.dcx svg{width:16px;height:16px}
+.dc.has-x .dcm{padding-right:26px}
+.dc.in{animation:slin .34s ease-out}
+@keyframes slin{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.dc.in{animation:none}}
+.dots{display:flex;justify-content:center;align-items:center;gap:0}
+.dots button{width:22px;height:24px;display:flex;align-items:center;justify-content:center}
+.dots button i{display:block;width:7px;height:7px;border-radius:4px;background:var(--pl);transition:width .2s}
+.dots button.on i{background:var(--tx);width:18px}
+.dots .s{margin-left:6px;font-size:12px}
+.tabs button{position:relative}
+.tdot{position:absolute;top:8px;left:calc(50% + 7px);width:8px;height:8px;border-radius:50%;background:var(--wn)}
+.pdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--wn);margin-left:5px;vertical-align:middle}
+.pills .pdot{padding:0;border:0;border-radius:50%;width:7px;height:7px;background:var(--wn);display:inline-block}
+.shb{display:inline-flex;align-items:center;gap:4px;color:var(--wn);font-size:13px;font-weight:600}
+.shb svg{width:15px;height:15px}
+.sl{display:flex;flex-direction:column;gap:4px;padding:10px 12px}
+.sl+.sl{border-top:1px solid var(--pl)}
+.slh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.slh .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slv{flex:none;width:auto !important;min-width:64px;min-height:36px;padding:0 10px;border-radius:10px;border:1px solid var(--pl) !important;font-weight:700;font-variant-numeric:tabular-nums}
+.slv.on{border-color:var(--want) !important;color:var(--want)}
+.sl input[type=range]{width:100%;accent-color:var(--want);height:28px;margin:0}
+.drop{display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px;border:2px dashed var(--pl) !important;border-radius:16px;width:100%;text-align:center}
+.drop .t{display:block}
+.fl{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.fl+.fl{border-top:1px solid var(--pl)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.two .fld .v{font-size:18px}
+.ctx{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--pm);flex-wrap:wrap}
+.offb{margin-left:auto;font-size:12px;padding:3px 9px;border-radius:999px;background:var(--pa);color:var(--pm)}
+.qa{display:flex;flex-direction:column;gap:8px}
+.qa .q{align-self:flex-end;background:var(--pb);color:#fff;padding:9px 12px;border-radius:14px 14px 4px 14px;margin:0;max-width:85%;font-size:15px}
+.qa .a{background:var(--pa);padding:10px 12px;border-radius:14px 14px 14px 4px;margin:0;font-size:15px;max-width:92%}
+.askin{color:var(--pm);font-size:15px}
+.askbig{display:flex;justify-content:center;color:var(--pb)}
+.askbig svg{width:44px;height:44px}
+.chipr.qs button{text-align:left;border-radius:14px;font-size:14px}
+
+.av2{border-radius:50%;background:linear-gradient(135deg,var(--pb),var(--should));display:inline-flex;align-items:center;justify-content:center;color:#fff;flex:none}
+.av2 svg{width:64%;height:64%}
+.askp{position:relative;display:flex;align-items:center;gap:6px;height:36px;padding:0 11px 0 5px;border-radius:999px;background:color-mix(in srgb,var(--pb) 10%,var(--cd));border:1px solid color-mix(in srgb,var(--pb) 32%,var(--pl)) !important;font-weight:600;font-size:14px;flex:none}
+.askp:not(:has(span>span)){}
+.hd .bk~.askp{padding:0 5px}
+.askp .ndot{position:absolute;top:-3px;right:-3px;display:block;border:2px solid var(--pg);width:11px;height:11px}
+.askbig{display:flex;justify-content:center}
+.ar{display:flex;gap:8px;align-items:flex-end}
+.ar .a{max-width:none !important;flex:1}
+</style>
+</head>
+<body>
+<div class="shell">
+  <button id="pill" aria-haspopup="dialog" aria-controls="gd"></button>
+  <div class="ph" id="ph" aria-label="Runway"></div>
+</div>
+<div class="gd" id="gd"><div class="dm" data-close="1"></div>
+  <div class="pn" role="dialog" aria-modal="true" aria-labelledby="gdh">
+    <div class="grab"></div>
+    <div class="top"><h2 id="gdh">Guide</h2><button class="x" id="gdx" data-close="1" aria-label="Close the guide"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div><p class="lab">Level</p><div class="lvs" id="lv" role="group" aria-label="Level"></div><p class="lvd" id="lvd"></p></div>
+    <div><p class="lab">Journey</p><div class="jl" id="jl" role="group" aria-label="Journeys"></div></div>
+    <div id="steps"></div>
+    <details class="dx"><summary>This screen at each level</summary><div class="dxb lvn" id="lvn"></div></details>
+    <details class="dx"><summary>Every screen <small id="mpc"></small></summary><div class="dxb mp" id="map"></div></details>
+    <details class="dx"><summary>Where Back goes wrong <small>all apps</small></summary><div class="dxb au" id="au"></div></details>
+    <p class="note">Amounts are sample figures. Struck-out screens don't exist at the level you picked.</p>
+  </div>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const IC={ask:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.9A8.5 8.5 0 1 1 21 12z"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3 2.2c-.5.2-.8.6-.8 1.1v.3"/><circle cx="12" cy="16.2" r=".7" fill="currentColor" stroke="none"/></svg>',file:'<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17v-6M9.5 13.5 12 11l2.5 2.5"/></svg>',bell:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>',
+  back:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
+  chev:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;opacity:.5"><path d="M9 18l6-6-6-6"/></svg>',
+  info:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
+  ok:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>',
+  plus:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  home:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
+  days:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  plan:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/></svg>',
+  spend:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg>',
+  grip:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="opacity:.45;flex:none"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
+  eye:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeoff:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
+  gear:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  apps:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>',
+  cal:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M9 15h2"/></svg>',
+  cash:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><circle cx="12" cy="12" r="2.6"/><path d="M6 10v4M18 10v4"/></svg>',
+  clock:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  pen:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+  x:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  warn:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex:none"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17h.01"/></svg>'
+};
+// priority marks: each tier has its own face
+const PI={
+  must:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9H3z"/><path d="M12 17s-3-1.8-3-3.6A1.7 1.7 0 0 1 12 13a1.7 1.7 0 0 1 3 .4C15 15.2 12 17 12 17z" fill="currentColor" stroke="none"/></svg>',
+  should:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg>',
+  want:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.3 14.2c.9 1.4 2.2 2.1 3.7 2.1s2.8-.7 3.7-2.1"/><circle cx="9" cy="10" r="1.25" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1.25" fill="currentColor" stroke="none"/></svg>',
+  free:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+};
+const PR={must:'Must',should:'Should',want:'Want',free:'Free to Spend'};
+const PS={must:'The essentials',should:'For future you',want:'The fun stuff',free:'All yours'};
+const pri=(k,sz)=>`<span class="pri" style="--k:var(--${k})${sz?';width:'+sz+'px;height:'+sz+'px':''}" aria-hidden="true">${PI[k]}</span>`;
+
+const LV={
+  plan:{n:'Plan',d:'Plan each paycheck. Nothing is tracked.',w:'given'},
+  track:{n:'Track',d:'Plan, and add what you buy by hand.',w:'left'},
+  link:{n:'Link',d:'Your bank fills in pay and purchases.',w:'safe to spend'}
+};
+let lv='track',stack=['home'],F={},jid='payday',jstep=0,off=false;
+const fresh=()=>({day:'before',view:'fts',s_fun:1,h_fun:1,h_dining:1,h_clothing:1,h_gym:1,h_stream:1,sec_env:1,seen:0,ekept:'chk',epri:'want',bpri:'must',boft:'mo',bpaid:'chk',gpri:'should',gkept:'sav',pdAt:0,dk:0,sorted:0,ne0:'fun',ity:'same',ifrom:'pay'});
+F=fresh();
+
+// the sample plan, per pay of $2,140 every other Friday
+const WANTS=[['fun','Fun money','🎉',42],['dining','Dining','🍜',60],['clothing','Clothing','👕',40],['gym','Gym','🏋️',40],['stream','Streaming','📺',18]];
+const split=(pre,keys,total)=>{const on=keys.filter(k=>F[pre+k]);const r={};on.forEach((k,i)=>r[k]=Math.floor(total/on.length)+(i<total%on.length?1:0));return r};
+const SK=['fun','dining','clothing','gym','stream','fts'];
+const shortGive=()=>F.cut?(F.adj?Object.fromEntries(SK.map(k=>[k,F['a_'+k]||0]).filter(x=>x[1])):split('s_',SK,40)):{};
+const W=()=>{const w={fun:42,dining:60,clothing:40,gym:40,stream:18};if(F.rentUp)w.fun-=25;if(F.envUp){w.dining+=20;w.fun-=20}const g=shortGive();for(const k in g)if(w[k]!=null)w[k]-=g[k];return w};
+const pay=()=>F.cut?2100:2140;
+const BANDS=()=>{const w=W(),g=shortGive();const wt=Object.values(w).reduce((a,b)=>a+b,0);
+  return [
+    {k:'must',a:F.rentUp?1085:1060,items:[['Rent',F.rentUp?650:625],['Groceries',250],['Gas',80],['Car insurance',71,'Due Jan 5. With this pay, all '+m(142)+' is set aside.'],['Phone',34]]},
+    {k:'should',a:380,items:[['Emergency fund',250],['Vacation',130]]},
+    {k:'want',a:wt,items:WANTS.map(x=>[x[1],w[x[0]]])},
+    {k:'free',a:500-(g.fts||0),items:[]}
+  ]};
+const m=n=>F.hide?'$•••':'$'+Number(n).toLocaleString('en-US',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
+const fts=()=>(lv==='plan'?500:312)-(shortGive().fts||0)+(F.envdel?(lv==='plan'?60:40):0);
+
+// helpers
+const C=(c,cls='')=>`data-c="${c}"${cls?` class="${cls}"`:''}`;
+const hdr=(t,o={})=>`<div class="hd">${o.back?`<button ${C('back','bk')} aria-label="Back">${IC.back}</button>`:''}<h4>${t}</h4><button ${C('go:ask','askp')} aria-label="Ask Runway${F.askSeen?'':', new'}">${AV(26)}${o.back?'':'<span>Ask</span>'}${F.askSeen?'':'<i class="ndot"></i>'}</button><button ${C('eye','ib')} aria-label="${F.hide?'Show amounts':'Hide amounts'}">${F.hide?IC.eyeoff:IC.eye}</button>${o.tools?`<button ${C('go:settings','ib')} aria-label="Runway settings">${IC.gear}</button>`:''}</div>`;
+const rw=(b,t,s,a,c)=>{const inner=`<span class="bg" aria-hidden="true">${b}</span><span class="gr"><span class="t" style="display:block">${t}</span>${s?`<span class="s" style="display:block">${s}</span>`:''}</span>${a?`<span class="am">${a}</span>`:''}${c?IC.chev:''}`;return c?`<button ${C(c,'rw')}>${inner}</button>`:`<div class="rw">${inner}</div>`};
+const prw=(k,t,s,a,c)=>rw(pri(k),t,s,a,c);
+const dot=k=>`<span class="dot" style="background:var(--${k})"></span>`;
+const okl=t=>`<div class="ok">${IC.ok}<span>${t}</span></div>`;
+const wl=t=>`<div class="ok wn">${IC.warn}<span>${t}</span></div>`;
+const prog=(n,of)=>`<div class="prog" aria-label="Step ${n} of ${of}">${Array.from({length:of},(_,i)=>`<span class="${i<n?'on':''}"></span>`).join('')}</div>`;
+const stk=b=>`<div class="stk" aria-hidden="true">${b.map(x=>`<span style="flex:${x.a};background:var(--${x.k})"></span>`).join('')}</div>`;
+const bands=(open,notes)=>{const b=BANDS();return `${stk(b)}<div class="cd">${b.map(x=>{const nn=notes?x.items.filter(i=>i[2]).length:0;return `<details class="bnd"${open===x.k||nn?' open':''}><summary>${pri(x.k,30)}<span class="gr"><span class="t" style="display:block">${PR[x.k]}</span><span class="s">${PS[x.k]}</span></span>${nn?`<span class="nb">${nn} note</span>`:''}<span class="am">${m(x.a)}</span>${x.items.length?IC.chev:''}</summary>${x.items.length?`<ul>${x.items.map(i=>`<li><span>${i[0]}</span><span>${m(i[1])}</span></li>${notes&&i[2]?`<li class="note">${IC.info}<span>${i[2]}</span></li>`:''}`).join('')}</ul>`:''}</details>`}).join('')}</div>`};
+const pk=(key,t,s,a)=>`<button ${C('pick:'+key,'pk'+(F[key]?' on':''))} role="checkbox" aria-checked="${!!F[key]}"><span class="box" aria-hidden="true">${F[key]?IC.ok:''}</span><span class="gr"><span class="t" style="display:block">${t}</span>${s?`<span class="s">${s}</span>`:''}</span>${a?`<span class="am">${a}</span>`:''}</button>`;
+const inp=(key,label,val,ph)=>`<button ${C('type:'+key,'fld in'+(F['t_'+key]?' typed':''))} aria-label="${label}"><span class="s" style="display:block">${label}</span><span class="v" style="display:block">${F['t_'+key]?val+'<i class="caret"></i>':`<span class="ph">${ph}</span>`}</span></button>`;
+const chips=(key,list)=>`<div class="chipr">${list.map(([v,l])=>`<button ${C(`opt:${key}=${v}`,F[key]===v?'on':'')} aria-pressed="${F[key]===v}">${l}</button>`).join('')}</div>`;
+const sw=(key,t,s,extra='')=>`<button ${C('pick:'+key,'rw swr')} role="switch" aria-checked="${!!F[key]}">${IC.grip}<span class="gr"><span class="t" style="display:block">${t}${extra}</span><span class="s">${s}</span></span><span class="sw${F[key]?' on':''}" aria-hidden="true"><i></i></span></button>`;
+const meter=(n,of)=>`<div class="meter" aria-hidden="true"><span style="width:${Math.min(100,Math.round(n/of*100))}%"></span></div>`;
+const status=(got,need)=>got>=need?`<div class="sum good">${IC.ok}<span>Covered: ${m(need)} of ${m(need)}</span></div>`:`<div class="sum">${IC.info}<span>${m(got)} of ${m(need)} found · ${m(need-got)} to go</span></div>`;
+const envs=()=>{const w=W();return [['🛒','Groceries',250,F.bought1?120:132,null],['⛽','Gas',80,42,null],F.envdel?null:[emo(),'Dining',w.dining,(F.bought?25.15:40)+(F.envUp?20:0),'go:env'],['🎉','Fun money',w.fun,Math.max(0,w.fun-10),null]].filter(Boolean)};
+const ENAME='Dining';const emo=()=>F.emo||'🍜';
+const stp=n=>`<div class="stp" role="group" aria-label="Step ${n} of 3">${['Your pay','Today','Coming up'].map((t,i)=>`<span class="${i+1===n?'on':i+1<n?'dn':''}">${i+1}. ${t}</span>`).join('')}</div>`;
+const fv=(label,val,c,cls='')=>{const inner=`<span class="gr"><span class="s" style="display:block">${label}</span><span class="v" style="display:block">${val}</span></span>${c?IC.chev:''}`;return c?`<button ${C(c,'fld fv '+cls)}>${inner}</button>`:`<div class="fld fv ${cls}">${inner}</div>`};
+const tg=(key,t,s)=>`<button ${C('pick:'+key,'rw swr')} role="switch" aria-checked="${!!F[key]}"><span class="gr"><span class="t" style="display:block">${t}</span><span class="s">${s}</span></span><span class="sw${F[key]?' on':''}" aria-hidden="true"><i></i></span></button>`;
+const prich=key=>`<div class="chipr">${['must','should','want'].map(k=>`<button ${C(`opt:${key}=${k}`,F[key]===k?'on':'')} aria-pressed="${F[key]===k}">${pri(k)}${PR[k]}</button>`).join('')}</div>`;
+const inf=t=>`<p class="inf" style="margin:0">${IC.info}<span>${t}</span></p>`;
+const TODO=()=>[['c1','Pay car insurance','Due Jan 5'+(lv==='link'?' · ticks itself once Capital One shows it':''),142],['c2','Move your savings','Emergency fund and Vacation, to Savings',380]];
+const SOON=()=>[['a_phone','📱','Phone, Jan 10',`${m(34)} is set aside. It pays itself, so nothing to do.`],lv==='plan'?null:['a_card','💳','Venture X, due Jan 14',`${m(412)} is set aside. Pay it by then.`],['a_move','📦','Moving, around Jan 15',`${m(230)} short so far. It comes before your Jan 16 pay.`]].filter(Boolean);
+
+const AV=sz=>`<span class="av2" style="width:${sz}px;height:${sz}px" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="8.6" cy="12" rx="1.9" ry="2.9" fill="currentColor"/><ellipse cx="15.4" cy="12" rx="1.9" ry="2.9" fill="currentColor"/></svg></span>`;
+const baseId=()=>{let i=stack.length-1;while(i>0&&S[stack[i]].sheet)i--;return stack[i]};
+// Home cards: one at a time, in priority order
+const DECK=()=>{const a=[],i=[];
+ if(F.missed){if(!F.x_p)i.push({id:'p',kind:'todo',icon:IC.ok,k:'Payday',t:"Jan 2 pay skipped. You're covered.",s:'Essentials are paid until your next pay on Jan 16.',x:'act:dx_p'})}
+ else if(!F.confirmed){
+  if(F.pdAt)a.push({id:'p',kind:'pay',icon:IC.cash,k:`Payday · step ${F.pdAt} of 3`,t:'Pick up where you left off',s:F.pdAt===2?'Next: what to do today':'Next: what\'s coming up',open:'act:resume'});
+  else if(F.day==='before'){if(!F.x_p)i.push({id:'p',kind:'pay',icon:IC.cal,k:'Payday in 2 days',t:`Friday, Jan 2 · ${m(2140)}`,s:'See what it\'ll do',open:'go:payday',x:'act:dx_p'})}
+  else if(F.day==='payday')a.push({id:'p',kind:'pay',icon:IC.cash,k:'Payday',t:lv==='link'?`${m(F.linkShort?2100:2140)} from Acme is in Capital One`:`Today · ${m(2140)} from Acme`,s:'Three short steps: your pay, today, coming up',open:'go:payday'});
+  else if(F.day==='late')a.push({id:'p',kind:'pay',icon:IC.clock,k:'Payday',t:lv==='link'?'Your bank hasn\'t shown your Jan 2 pay yet':'No sign of your Jan 2 pay yet',s:'Pay runs late sometimes. Tell us what happened.',open:'go:late'});
+ }
+ if(F.confirmed){
+  TODO().filter(t=>!F[t[0]]).forEach(t=>a.push({id:t[0],kind:'todo',icon:t[0]==='c1'?'🚗':'💰',k:'To do from your Jan 2 pay',t:`${t[1]} · ${m(t[3])}`,s:t[0]==='c1'?(lv==='link'?'Due Jan 5. Ticks itself once Capital One shows it.':'Due Jan 5'):t[2],act:['Done','pick:'+t[0]]}));
+  SOON().filter(x=>x[0]==='a_card'&&!F.a_cardp).forEach(x=>a.push({id:x[0],kind:'todo',icon:x[1],k:'To do by Jan 14',t:x[2],s:x[3],act:['Paid','pick:a_cardp']}));
+  SOON().filter(x=>x[0]==='a_phone'&&!F.x_a_phone).forEach(x=>i.push({id:x[0],kind:'note',icon:x[1],k:'Coming up',t:x[2],s:x[3],x:'act:dx_a_phone'}));
+ }
+ if(lv==='link'&&(F.sorted||0)<2){const n=2-(F.sorted||0);a.push({id:'n',kind:'todo',icon:'📥',k:'From your bank',t:`${n} purchase${n>1?'s':''} to place`,s:n>1?'Amazon and Venmo':'Venmo',open:'go:needs'})}
+ if(F.over&&!F.overDone)a.push({id:'o',kind:'warn',icon:IC.warn,k:'Needs a look',t:`Your plan asks for ${m(460)} more than each pay`,s:'That happens to a lot of people. Let\'s find some room.',open:'go:over'});
+ if(!F.movefix)a.push({id:'mv',kind:'warn',icon:IC.warn,k:'Coming up short',t:`Moving is ${m(230)} short`,s:'Around Jan 15, before your next pay',open:'go:moving'});
+ if(F.overDone&&!F.x_od)i.push({id:'od',kind:'todo',icon:IC.ok,k:'Done',t:'Your plan fits your pay now',s:'Paused Wants come back whenever you\'re ready.',x:'act:dx_od'});
+ if(lv==='track'&&!F.x_tp)i.push({id:'tp',kind:'note',icon:'🧾',k:'Spend',t:'3 purchases since yesterday',s:`${m(54)} groceries, ${m(38)} gas`,open:'tab:spend',x:'act:dx_tp'});
+ if(!F.x_new&&!F.askSeen)i.push({id:'new',kind:'note',icon:AV(42),k:'New',t:'Ask Runway about your money',s:'Private, on your phone. Tap Ask at the top.',open:'go:ask',x:'act:dx_new'});
+ if(!F.rem&&!F.x_rem)i.push({id:'rem',kind:'note',icon:IC.bell,k:'Finish setting up',t:'Get a reminder on payday',s:'A quiet note the morning your pay is due.',act:['Turn on','act:remon'],x:'act:dx_rem'});
+ return [...a,...i]};
+const dcard=c=>`<div class="dc k-${c.kind}${c.x?' has-x':''}" role="group" aria-roledescription="card" aria-label="${(c.k?c.k+': ':'')+c.t}">${c.open?`<button ${C(c.open,'dcm')}>`:'<div class="dcm">'}${c.icon.startsWith('<span class="av2')?c.icon:`<span class="pdi">${c.icon}</span>`}<span class="gr">${c.k?`<span class="k">${c.k}</span>`:''}<span class="t" style="display:block">${c.t}</span>${c.s?`<span class="s">${c.s}</span>`:''}</span>${c.open&&!c.act?IC.chev:''}${c.open?'</button>':'</div>'}${c.act?`<button ${C(c.act[1],'dca')}>${c.act[0]}</button>`:''}${c.x?`<button ${C(c.x,'dcx')} aria-label="Dismiss">${IC.x}</button>`:''}</div>`;
+const DECKH=()=>{const c=DECK();if(!c.length)return '';const n=c.length;const dk=Math.max(0,Math.min(F.dk||0,n-1));F.dk=dk;
+ return `<div class="deckw"><div class="deck" data-dk="${dk}" aria-label="Things for you, ${n} cards">${c.map(dcard).join('')}</div>${n>1?`<div class="dots">${c.map((x,i)=>`<button ${C('dk:'+i,i===dk?'on':'')} aria-label="Card ${i+1} of ${n}"${i===dk?' aria-current="true"':''}><i></i></button>`).join('')}<span class="s">${dk+1} of ${n}</span></div>`:''}</div>`};
+// pay from hours
+const HRS=()=>{const ok=F.t_hr&&F.t_hlo&&F.t_hhi;const tk={all:1,'85':.85,'80':.8}[F.htk];const lo=64*25,hi=92*25;
+ return `${inp('hr','Hourly rate',m(25),'Type your rate')}<div class="two">${inp('hlo','Fewest hours a paycheck','64','Hours')}${inp('hhi','Most hours a paycheck','92','Hours')}</div>
+ <div><p class="k" style="margin:0 0 6px">How much reaches your bank?</p>${chips('htk',[['all','All of it'],['85','About 85%'],['80','About 80%']])}</div>
+ ${ok?`<div class="sum good">${IC.ok}<span>About ${m(Math.round(lo*(tk||1)))} to ${m(Math.round(hi*(tk||1)))} a paycheck${tk?'':' before taxes'}</span></div>`:inf('Fill in your rate and hours, and the range works itself out.')}
+ ${inf('Your pay stub shows what comes out for taxes and benefits.')}`};
+const hrsRange=()=>{const tk={all:1,'85':.85,'80':.8}[F.htk]||1;return [Math.round(1600*tk),Math.round(2300*tk)]};
+// what Ask knows on each screen
+const ASKC=()=>{const b=BANDS();const pd={q:['Why is car insurance only '+m(71)+' this pay?','What if this pay comes in light?'],a:['Car insurance is '+m(142)+' a month, due Jan 5. Runway sets aside half from each pay, and this pay finishes it.','The fun stuff gives first, starting with Fun money. Essentials and savings stay whole.']};
+ const mv={q:['How short is Moving?','What if the movers cost less?'],a:[F.movefix?'Moving is covered. Your Jan 2 pay puts in the last '+m(230)+'.':'Moving has '+m(570)+' of '+m(800)+' set aside, so it\'s '+m(230)+' short. It\'s around Jan 15, before your Jan 16 pay.','Movers are planned at '+m(800)+', the top of their '+m(600)+' to '+m(800)+' range. At '+m(600)+', Moving would be only '+m(30)+' short.']};
+ return {
+ home:{q:['How much can I spend this weekend?','What does my Jan 2 pay cover?'],a:['Free to Spend has '+m(fts())+' until Jan 2. Bills, savings and envelopes already have their money, so all of it is yours.','Your Jan 2 pay is '+m(pay())+'. '+m(b[0].a)+' goes to essentials, '+m(b[1].a)+' to future you, '+m(b[2].a)+' to the fun stuff, and '+m(b[3].a)+' is Free to Spend.']},
+ payday:pd,pd1:pd,pd2:pd,pd3:pd,moving:mv,horizon:mv,
+ plan:{q:['What gives first if a pay is light?','When will Vacation be ready?'],a:['Wants give first, starting with Fun money, the last on your list. Musts are never touched.','Vacation has '+m(640)+' of '+m(1500)+'. At '+m(130)+' a pay, it gets there in May.']},
+ days:{q:['How did my last few pays go?','Is anything different on Jan 16?'],a:['Dec 19 and Nov 21 were all set. Dec 5 came in '+m(80)+' light, and Fun money covered it.',F.paydown?'Jan 16 is '+m(1300)+', lower from now on. Essentials are covered.':'Jan 16 looks the same as usual: '+m(2140)+' from Acme.']},
+ _:{q:['How much is free to spend?','What comes first in my plan?'],a:['Free to Spend has '+m(fts())+' until Jan 2.','Musts first, then Shoulds, then Wants. When a pay is light, Wants give first.']}}};
+
+const slRow=(key,label,have,v,max)=>`<div class="sl"><div class="slh"><span class="t">${label}</span><button ${C('set:'+key,'slv'+(v?' on':''))} aria-label="Type an amount for ${label}">${v?'−'+m(v):m(0)}</button></div><input type="range" min="0" max="${max}" step="1" value="${v}" data-r="${key}" data-have="${have}" aria-label="${label}, amount to take"><span class="s" data-rs>${m(have)} → ${m(have-v)}</span></div>`;
+const COVF=()=>({
+ missed:{need:364,src:[['fts','☀️','Free to Spend',312],['ef','🛟','Emergency fund',1800],['vac','🏝️','Vacation',640]],pk:{fts:'m_fts',ef:'m_ef',vac:'m_vac'}},
+ billshort:{need:60,src:[['fts','☀️','Free to Spend',312],['ef','🛟','Emergency fund',1800]],pk:{fts:'b_fts',ef:'b_ef'}},
+ movefix:{need:230,src:[...WANTS.map(x=>[x[0],x[2],x[1],x[3]]),['fts','☀️','Free to Spend',500],['vac','🏝️','Vacation',130]],pk:Object.fromEntries([...WANTS.map(x=>[x[0],'h_'+x[0]]),['fts','h_fts'],['vac','h_vac']])}});
+const covInit=c=>{const o=COVF()[c];let r=o.need;o.src.forEach(([k,,,h])=>{const v=F[o.pk[k]]?Math.min(h,r):0;r-=v;F['c_'+c+'_'+k]=v})};
+const covSum=c=>COVF()[c].src.reduce((a,[k])=>a+(F['c_'+c+'_'+k]||0),0);
+const covLine=c=>{const o=COVF()[c];return F['cv_'+c]?`<div class="cd" style="padding:12px;display:flex;flex-direction:column;gap:6px"><p class="k" style="margin:0">Your amounts</p><ul class="sumlist" style="margin:0">${o.src.filter(([k])=>F['c_'+c+'_'+k]).map(([k,e,n])=>`<li><span>${e} ${n}</span><span>${m(F['c_'+c+'_'+k])}</span></li>`).join('')}</ul><button ${C('act:cov_'+c,'lnk')}>Change the amounts ${IC.chev}</button></div>`:`<button ${C('act:cov_'+c,'lnk')}>Set the amounts yourself ${IC.chev}</button>`};
+const daySay={before:'In 2 days',payday:'Today',late:'Not here yet'};
+
+// screens. tab: which tab it belongs to. sheet: drawn over the screen below. only: levels where it exists.
+const S={
+home:{name:'Home',tab:'home',root:1,html:()=>{
+  const all=lv==='plan';
+  const hero=F.view==='all'?(all?`<div class="hv"><span class="k">This pay</span><span class="hero">${m(2140)}</span><span class="s">Here's where every dollar goes.</span></div>${stk(BANDS())}<div class="lg">${BANDS().map(b=>`<span>${dot(b.k)}${PR[b.k]} ${m(b.a)}</span>`).join('')}</div>`
+    :`<div class="hv"><span class="k">All your money</span><span class="hero">${m(3520)}</span><span class="s">Across 3 accounts. ${m(fts())} of it is free to spend.</span></div><button ${C('go:accounts','lnk')}>See your accounts ${IC.chev}</button>`)
+    :`<button ${C('go:fts','hv')}><span class="k" style="display:flex;align-items:center;gap:8px">${pri('free',26)}Free to Spend</span><span class="hero">${m(fts())}</span><span class="s">Yours to enjoy until Jan 2. Bills, savings and the fun stuff are already taken care of.</span></button>`;
+  const w=W();
+  const secs={
+    env:`<section><p class="k sh2">Envelopes${lv==='plan'?' · each pay':' · '+LV[lv].w}</p>${lv==='plan'?`<div class="cd">${envs().map(e=>e[4]?rw(e[0],e[1],'Every pay',m(e[2]),e[4]):rw(e[0],e[1],'Every pay',m(e[2]),null)).join('')}</div>`:`<div class="tiles">${envs().map(e=>{const inner=`<span class="s">${e[0]} ${e[1]}</span><span class="am" style="font-size:18px">${m(e[3])}</span>${meter(e[3],e[2])}`;return e[4]?`<button ${C(e[4],'tile')}>${inner}</button>`:`<div class="tile">${inner}</div>`}).join('')}</div>`}</section>`,
+    next:`<section><p class="k sh2">Next payday</p><div class="cd">${rw('💵','Fri, Jan 2',daySay[F.day]||'All set',m(2140),'go:payday')}</div></section>`,
+    acct:`<section><p class="k sh2">Accounts</p><div class="cd">${rw('🏦','Main checking','Your pay goes here',m(2940),'go:accounts')}${rw('💰','Savings','Emergency fund and Vacation',m(540),null)}</div></section>`,
+    cards:lv==='plan'?'':`<section><p class="k sh2">Cards</p><div class="cd">${rw('💳','Venture X','Due Jan 14 · money is set aside',m(412),null)}${rw('💳','Discover it','Due Jan 20',m(96),null)}</div></section>`
+  };
+  const order=['env','next','acct','cards'].filter(k=>F['sec_'+k]);
+  return hdr('Home',{tools:1})+DECKH()+`<div class="hc"><div class="seg" role="group" aria-label="What the top shows"><button ${C('opt:view=fts',F.view!=='all'?'on':'')}>Free to Spend</button><button ${C('opt:view=all',F.view==='all'?'on':'')}>${all?'This pay':'All your money'}</button></div>${hero}</div>
+  ${order.map(k=>secs[k]).join('')}
+  <button ${C('go:custom','cust')}>Customize Home${F.seen?'':'<span class="ndot" aria-label="Something new"></span>'}</button>`},
+  note:{plan:'Things for you sit in one row of cards at the top, one at a time, all the same size. Cards that need you come first: payday, to-dos, then warnings, and acting on one is what clears it. Then cards you only need to know about, like a heads-up or a notice, each with a close button. Swipe between them, and when one goes the next slides in. Below, Free to Spend or this pay, and your envelopes.',track:'Same, plus a card for new purchases. The top can switch to All your money, which opens Accounts. Envelopes show what is left.',link:'Same as Track. The payday card reads the pay from your bank, and a to-do card counts charges to place.'}},
+ask:{name:'Ask Runway',tab:null,sheet:1,html:()=>{const b=baseId();const all=ASKC();const ctx=all[b]||all._;const q=+F.askq||0;
+  if(!F.askOn)return `<div class="grab"></div><div class="askbig">${AV(56)}</div><h5 style="text-align:center">Ask Runway about your money</h5><p class="s" style="margin:0;text-align:center">Questions about your own plan, answered right here on your phone.</p>
+  <div class="cd" style="padding:12px;display:flex;flex-direction:column;gap:10px">${okl('It runs on your phone. Nothing you ask ever leaves it.')}${okl('It only answers. It can\'t change your plan or move money.')}${okl('It has no internet, so it can\'t answer anything about news, prices or what\'s happening now.')}${okl('It takes about 2 GB of space. You can remove it in Settings.')}</div>
+  <button ${C('act:askon','bt')}>Download, about 2 GB</button><button ${C('back','bt2')}>Not now</button>`;
+  return `<div class="grab"></div><h5 style="display:flex;align-items:center;gap:8px">${AV(30)}Ask Runway</h5><div class="ctx">${IC.info}<span>Looking at: ${S[b].name}</span><span class="offb">On this phone · offline</span></div>
+  ${q?`<div class="qa"><p class="q">${ctx.q[q-1]}</p><div class="ar">${AV(26)}<p class="a">${ctx.a[q-1]}</p></div></div><p class="k" style="margin:0">Ask something else</p>`:`<p class="k" style="margin:0">Try asking</p>`}
+  <div class="chipr qs">${ctx.q.map((x,i)=>`<button ${C('opt:askq='+(i+1),q===i+1?'on':'')} aria-pressed="${q===i+1}">${x}</button>`).join('')}</div>
+  <div class="fld askin">Ask about your money</div>
+  ${inf('Answers come from your plan on this phone. It can explain, but it can\'t change anything.')}`},
+  note:{plan:'Ask sits in the top bar of every main screen as its own small pill with a face, so it reads as someone to ask, not a help button. A dot marks it until you first open it, and Home has a card about it. The first time, it says what it is: on your phone only, no internet, answers only, and how much space it takes. After that it opens knowing which screen you are on. The 2 GB is a placeholder until a model is picked.',track:'Same as Plan, and it can answer about purchases too.',link:'Same as Track. It reads what Runway already has from your bank, on the phone, and never goes online itself.'}},
+custom:{name:'Customize Home',tab:'home',sheet:1,html:()=>`<div class="grab"></div><h5>Customize Home</h5><p class="s" style="margin:0">Pick what Home shows. Drag to change the order.</p>
+  <div class="cd">${sw('sec_env','Envelopes','Shown first by default')}${sw('sec_next','Next payday','When it comes and what it brings')}${sw('sec_acct','Accounts','What each account holds')}${lv==='plan'?'':sw('sec_cards','Cards','What you owe and when it is due',' <span class="newb">New</span>')}</div>
+  <p class="inf" style="margin:0">${IC.info}<span>A dot on Customize Home means something new can show here, like Cards once you add one.</span></p>
+  <button ${C('back','bt')}>Done</button>`,
+  note:{plan:'Envelopes, Next payday and Accounts. Cards appear once you track.',track:'Adds Cards, marked New, with a dot on the door until you look.',link:'Same as Track.'}},
+fts:{name:'Free to Spend',tab:'home',html:()=>hdr('Free to Spend',{back:1})+`
+  <div class="hc" style="align-items:flex-start">${pri('free',44)}<span class="hero">${m(fts())}</span><p class="s" style="margin:0;font-size:15px">This is yours to enjoy until Jan 2. Rent, savings and the fun stuff already have their money, so spending this won't take from anything.</p></div>
+  <details class="cd" style="padding:12px"><summary class="inf" style="cursor:pointer;list-style:none">${IC.info}<span>How we got here</span></summary>
+  <ul class="sumlist"><li><span>Your Dec 19 pay</span><span>${m(2140)}</span></li><li><span>Essentials, future you and the fun stuff</span><span>−${m(1640)}</span></li>
+  ${lv==='plan'?'':`<li><span>Spent outside envelopes</span><span>−${m(188)}</span></li>`}</ul></details>
+  ${lv==='plan'?'':`<div class="cd" style="padding:12px"><p class="k" style="margin:0 0 6px">All your money over time</p><svg viewBox="0 0 300 90" width="100%" height="90" aria-label="Total money rising from $3,100 to $3,520 over three months"><path d="M0 70 L40 62 L80 66 L120 50 L160 54 L200 40 L240 44 L300 26" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M0 70 L40 62 L80 66 L120 50 L160 54 L200 40 L240 44 L300 26 V90 H0Z" fill="currentColor" opacity=".08"/></svg><p class="s" style="margin:4px 0 0">Up ${m(420)} since October.</p></div>`}`,
+  note:{plan:'The amount, a friendly sentence, and the sum behind a fold.',track:'Same, plus what was spent outside envelopes and a chart of all your money over time.',link:'Same as Track, read from your bank.'}},
+env:{name:'An envelope',tab:'home',sheet:1,edit:'envedit',html:()=>{const w=W();return `<div class="grab"></div><div class="emo" aria-hidden="true">${emo()}</div>
+  <div style="text-align:center"><h5>Dining</h5>${lv==='plan'?`<span class="hero" style="font-size:34px">${m(w.dining)}</span><p class="s" style="margin:2px 0 0">each pay</p>`:`<span class="hero" style="font-size:34px">${m((F.bought?25.15:40)+(F.envUp?20:0))}</span><p class="s" style="margin:2px 0 0">${LV[lv].w} of ${m(w.dining)} this pay</p>`}
+  <p class="s" style="margin:6px 0 0;display:flex;gap:6px;justify-content:center;align-items:center">${pri(F.epri,20)}${PR[F.epri]} · ${F.lim&&F.t_lim?'stops at '+m(150):'no limit'}${lv==='plan'?'':' · '+(F.ekept==='sav'?'Savings':'Main checking')}</p></div>
+  <p class="k" style="margin:0">Quick changes</p>
+  <div class="cd">${rw('💵','How much it gets',m(w.dining)+' each pay',null,'go:envamt')}${rw('↪️','Move what\'s left','To another envelope, a goal or Free to Spend',null,'noop')}${lv==='plan'?'':rw('🧾','Purchases','4 this pay',null,'noop')}${rw('🕘','History',F.envUp||F.envEd?'Changed today':'No changes yet',null,'noop')}</div>
+  <button ${C('go:envedit','bt2')}>${IC.pen}&nbsp;Edit name, emoji, limit and more</button>`},
+  note:{plan:'Quick changes only, with Close at the top right. Edit, top left or at the bottom, opens a full page for everything else. Same for bills and goals.',track:'Same, plus purchases.',link:'Same as Track.'}},
+envedit:{name:'Edit an envelope',tab:'home',html:()=>{const w=W();return hdr('Edit Dining',{back:1})+`<button ${C('go:emoji','eb')} aria-label="Change the emoji">${emo()}<small>Change</small></button>
+  ${fv('Name','Dining',null)}
+  ${fv('Each pay',m(w.dining),'go:envamt')}
+  <div class="cd">${tg('lim','Stop at a limit','Once it holds enough, nothing more goes in')}${F.lim?`<div style="padding:0 12px 12px;display:flex;flex-direction:column;gap:8px">${inp('lim','Stop at',m(150),'Type an amount')}${inf('Once Dining holds '+m(150)+', its share stays in Free to Spend until you spend some.')}</div>`:''}</div>
+  <div><p class="k" style="margin:0 0 6px">Priority</p>${prich('epri')}</div>
+  ${lv==='plan'?'':`<div><p class="k" style="margin:0 0 6px">Kept in</p>${chips('ekept',[['chk','Main checking'],['sav','Savings']])}</div>`}
+  ${fv('What it\'s for','Food out',null)}
+  <button ${C('act:envedit','bt')}>Save changes</button>
+  <button ${C('go:envdel','lnk dl')}>Delete Dining</button>`},
+  note:{plan:'A full page, since it has several fields. The emoji sits on top with Change, then name, amount, a stop limit, priority and what it is for. Delete is last, in red.',track:'Same, plus where the money is kept.',link:'Same as Track.'}},
+emoji:{name:'Pick an emoji',tab:'home',sheet:1,html:()=>`<div class="grab"></div><h5>Pick an emoji</h5>
+  <div class="eg">${['🍜','🍕','🍔','🌮','🍣','☕','🥗','🍩','🛒','🎉','🎬','🎮','👕','🏋️','📺','✈️','🏝️','🐱'].map(e=>`<button ${C('opt:emo='+e,emo()===e?'on':'')} aria-pressed="${emo()===e}">${e}</button>`).join('')}</div>
+  ${inf('Or type any emoji from your keyboard.')}<button ${C('back','bt')}>Done</button>`,
+  note:{plan:'A grid of emoji over the edit page, with the keyboard as a way to find any other.',track:'Same as Plan.',link:'Same as Plan.'}},
+envdel:{name:'Delete an envelope',tab:'home',html:()=>hdr('Delete Dining',{back:1})+(lv==='plan'?`<p class="lead">Runway stops giving Dining money. Its ${m(60)} each pay goes to Free to Spend.</p>`
+  :`<p class="lead">Dining holds ${m(40)}. Deleting it moves that money to Free to Spend, and its ${m(60)} each pay goes there too.</p>
+  <div class="cd" style="padding:4px 12px"><ul class="sumlist"><li><span>Moves</span><span>${m(40)}</span></li><li><span>From</span><span>Dining</span></li><li><span>To</span><span>Free to Spend</span></li></ul></div>
+  ${inf('Its 4 purchases stay in Spend, still marked Dining.')}<button ${C('noop','lnk')}>Move it somewhere else ${IC.chev}</button>`)+`
+  <button ${C('act:envdel','bt btd')}>Delete Dining</button><button ${C('back','bt2')}>Keep it</button>`,
+  note:{plan:'Its own page that says what happens to the money each pay before anything goes.',track:'Same, plus what it holds now, where that goes, and that its purchases stay.',link:'Same as Track.'}},
+envamt:{name:'Change an envelope',tab:'home',html:()=>hdr('Change Dining',{back:1})+`<p class="big">How much should Dining get each pay?</p>
+  ${inp('dining','Each pay',m(80),'Type an amount')}<p class="inf" style="margin:0">${IC.info}<span>Right now it's ${m(60)}.</span></p>
+  <button ${C('go:enveff','bt')}>Continue</button>`,
+  note:{plan:'One question, one field.',track:'Same as Plan.',link:'Same as Plan.'}},
+enveff:{name:'What the change does',tab:'home',html:()=>hdr('Dining gets more',{back:1})+`<p class="lead">Dining gets ${m(20)} more each pay. We'd take it from Fun money, the last thing on your Wants list.</p>
+  <div class="cd">${rw('🍜','Dining',null,`${m(60)} → ${m(80)}`,null)}${rw('🎉','Fun money',null,`${m(42)} → ${m(22)}`,null)}</div>
+  <button ${C('noop','lnk')}>Take it from something else ${IC.chev}</button>
+  <div class="cd" style="padding:12px;display:flex;flex-direction:column;gap:8px">${okl('Essentials and savings don\'t change')}${okl(`Free to Spend stays ${m(500)} each pay`)}</div>
+  <button ${C('act:envsave','bt')}>Save</button><button ${C('back','bt2')}>Cancel</button>`,
+  note:{plan:'Names the exact envelope that gives, with before and after, and a way to pick another.',track:'Same as Plan.',link:'Same as Plan.'}},
+over:{name:'Find some room',tab:'home',html:()=>{const gap=460-(F.o_w?320:0)-(F.o_v?130:0);return hdr('Find some room',{back:1})+`<p class="lead">Your plan asks for ${m(2600)} each pay, and your pay is ${m(2140)}. A gap like this is common, and small changes add up fast.</p>
+  <div class="cd" style="padding:12px"><p class="k" style="margin:0 0 6px">${gap>10?`${m(gap)} still to find`:`Only ${m(gap)} to go`}</p>${meter(460-gap,460)}</div>
+  <div class="cd step">${pri('want',30)}<div class="gr"><p class="t" style="margin:0">The fun stuff could take a break</p><p class="s" style="margin:2px 0 8px">Dining, Clothing, Gym and Streaming: ${m(320)} each pay. They come back when you say.</p><button ${C('pick:o_w',F.o_w?'chipb on':'chipb')}>${F.o_w?'Paused':'Pause for now'}</button></div></div>
+  <div class="cd step">${pri('should',30)}<div class="gr"><p class="t" style="margin:0">A goal could start a little later</p><p class="s" style="margin:2px 0 8px">Vacation: ${m(130)} each pay. Its date moves, nothing is lost.</p><button ${C('pick:o_v',F.o_v?'chipb on':'chipb')}>${F.o_v?'Starts later':'Start it later'}</button></div></div>
+  <div class="cd step">${pri('must',30)}<div class="gr"><p class="t" style="margin:0">Your biggest bills</p><p class="s" style="margin:2px 0 0">Rent ${m(1250)} and car insurance ${m(142)} a month. Worth a look when they renew.</p></div></div>
+  ${gap<=10?`<p class="inf" style="margin:0">${IC.info}<span>Free to Spend can cover the last ${m(gap)} for now.</span></p>`:''}
+  <button ${C('act:over','bt')}>Save this plan</button>`},
+  note:{plan:'A warm opening, one bar for the gap, and three places to look in priority order. You choose each one.',track:'Same as Plan.',link:'Same as Plan.'}},
+days:{name:'Days',tab:'days',root:1,html:()=>hdr('Days',{tools:1})+`<div class="seg"><button class="on">List</button><button>Calendar</button></div>
+  <p class="k sh2">Coming up</p><div class="cd">${rw('💵','Fri, Jan 2',F.missed?'Skipped':F.confirmed?'All set':daySay[F.day],m(F.cut?2100:2140),'go:payday')}${rw('💵','Fri, Jan 16',F.paydown?'Lower from now on':F.billshort?'A smaller pay, covered':'Same as usual',m(F.paydown?1300:F.billshort?1000:2140),'go:pay16')}${rw('💵','Fri, Jan 30',F.paydown?'Lower from now on':'Same as usual',m(F.paydown?1300:2140),null)}</div>
+  <p class="k sh2">Earlier</p><div class="cd">${rw('✅','Fri, Dec 19','All set · every bill paid',m(2140),'noop')}${rw('✅','Fri, Dec 5',`${m(80)} light · Fun money covered it`,m(2060),'noop')}${rw('✅','Fri, Nov 21','All set',m(2140),'noop')}</div>
+  <button class="bt2">Add money you're expecting</button>`,
+  note:{plan:'What is coming, then your earlier pays and how each one went.',track:'Same as Plan.',link:'Same, and a pay turns all set by itself once the bank shows it.'}},
+payday:{name:'A payday',tab:'days',html:()=>{const st=F.missed?'Skipped':F.confirmed?'All set':daySay[F.day];const g=shortGive();const gv=Object.keys(g).map(k=>k==='fts'?'Free to Spend':WANTS.find(x=>x[0]===k)[1]).join(' and ');
+  const top=`<div class="phero"><span class="pill">${st}</span><span class="s">Fri, Jan 2 · from Acme</span><span class="hero" style="font-size:36px">${m(pay())}</span>`;
+  if(F.confirmed){const left=TODO().filter(t=>!F[t[0]]);
+   return hdr('Payday',{back:1})+top+`<p class="lead" style="margin:0">${F.cut?`It came in ${m(40)} light, and ${gv} covered the difference. Everything else is whole.`:'Every part of this pay has its job.'}</p></div>
+  <div class="cd ptick"><p class="k" style="margin:0">${left.length?'Still to do today':'Today'}</p>${TODO().map(t=>pk(t[0],t[1],t[2],m(t[3]))).join('')}${left.length?inf('These stay on Home until they\'re ticked.'):''}</div>
+  <div class="cd"><p class="k" style="margin:12px 12px 0">Coming up from this pay</p>${SOON().map(x=>rw(x[1],x[2],x[3],null,null)).join('')}</div>
+  <details class="cd" style="padding:12px"><summary class="inf" style="cursor:pointer;list-style:none">${IC.info}<span>Where this pay went</span></summary><div style="margin-top:10px">${bands()}</div></details>`}
+  return hdr('Payday',{back:1})+top+`<p class="lead" style="margin:0">${F.day==='before'?'Here\'s what it\'ll do when it comes in.':'Your essentials come first, then future you, then the fun stuff.'}</p></div>
+  ${bands('must',1)}
+  ${lv==='plan'?'':`<div class="cd">${rw('🧾','Since your last pay','6 purchases',m(188),'tab:spend')}</div>`}
+  ${F.day==='before'?`<button ${C('go:pd1','bt2')}>Here early? Go through it</button>`:`<button ${C('go:pd1','bt')}>Go through it · 3 short steps</button>`}`},
+  note:{plan:'A status, the amount, one sentence, then four parts with their own marks. A part with a note opens by itself, and the note sits on the item. One button starts three short steps.',track:'Same, plus a row for purchases since the last pay.',link:'Same as Track. The amount is what the bank shows.'}},
+pd1:{name:'Step 1: your pay',tab:'days',html:()=>hdr('Payday',{back:1})+stp(1)+(lv==='link'?`<p class="big">${F.linkShort?`Your pay came in ${m(40)} light`:'Your pay is in'}</p><p class="lead" style="margin:0">Capital One shows ${m(F.linkShort?2100:2140)} from Acme on Jan 2.</p>
+  ${F.linkShort?`<button ${C('go:short','bt')}>Plan around ${m(2100)}</button>`:`<button ${C('act:pd1','bt')}>Looks right</button>`}`
+  :`<p class="big">Your pay: ${m(2140)} from Acme</p><p class="lead" style="margin:0">Check your bank. If that's what came in, you're set.</p>
+  <button ${C('act:pd1','bt')}>All ${m(2140)} is here</button><button ${C('go:amt','bt2')}>A different amount came in</button>`)+`<p class="s" style="margin:0;text-align:center">Next: what to do today</p>`,
+  note:{plan:'The three steps are named at the top. One tap if it is all there, or type what came in.',track:'Same as Plan.',link:'The amount comes from your bank. A lighter pay goes straight to the choices.'}},
+pd2:{name:'Step 2: today',tab:'days',html:()=>{const left=TODO().filter(t=>!F[t[0]]);return hdr('Payday',{back:1})+stp(2)+`<p class="big">Two things to do today</p><p class="lead" style="margin:0">This pay has the money for both. Tick each one once you've done it in your bank.</p>
+  <div class="cd ptick">${TODO().map(t=>pk(t[0],t[1],t[2],m(t[3]))).join('')}</div>
+  ${left.length?inf('Anything you don\'t tick stays on Home until it\'s done.'):okl('Both done')}
+  <button ${C('go:pd3','bt')}>Next: coming up</button><button ${C('act:later','lnk')}>Finish later</button>`},
+  note:{plan:'Only what needs doing today, each with a tick. Nothing is lost if you skip one: it waits on Home.',track:'Same as Plan.',link:'Same, and a bill ticks itself once the bank shows the payment.'}},
+pd3:{name:'Step 3: coming up',tab:'days',html:()=>hdr('Payday',{back:1})+stp(3)+`<p class="big">Coming up from this pay</p><p class="lead" style="margin:0">What this money is set aside for before Jan 16.</p>
+  <div class="cd">${SOON().map(x=>rw(x[1],x[2],x[3],null,null)).join('')}</div>
+  ${inf('Nothing to tick here. Each one stays on Home until it\'s paid or its day passes.')}
+  <button ${C('act:pddone','bt')}>Done</button><button ${C('act:later','lnk')}>Finish later</button>`,
+  note:{plan:'A short list of what this money is set aside for, with one Done and nothing to tick. Each item stays as a card on Home until it is paid or its day passes.',track:'Same, plus the card payment this pay set aside.',link:'Same as Track, and a card payment clears itself once the bank shows it.'}},
+amt:{name:'How much came in?',tab:'days',sheet:1,only:['plan','track'],html:()=>`<div class="grab"></div><h5>How much came in?</h5>${inp('got','Amount that arrived',m(2100),'Type the amount')}<p class="inf" style="margin:0">${IC.info}<span>We planned for ${m(2140)}.</span></p><button ${C('go:short','bt')}>Continue</button>`,
+  note:{plan:'The input is its own step, so you see what you type.',track:'Same as Plan.',link:'Not at Link. The bank says what arrived.'}},
+short:{name:'A lighter pay',tab:'days',sheet:1,html:()=>{const g=split('s_',SK,40);const got=Object.values(g).reduce((a,b)=>a+b,0);const w={fun:42,dining:60,clothing:40,gym:40,stream:18};
+  const row=k=>{const x=WANTS.find(y=>y[0]===k);return pk('s_'+k,x[2]+' '+x[1],g[k]?`${m(w[k])} → ${m(w[k]-g[k])}`:`Has ${m(w[k])} this pay`,g[k]?'−'+m(g[k]):'')};
+  return `<div class="grab"></div><h5>This pay came in ${m(40)} light</h5><p class="s" style="margin:0">No stress. Here's one way to make it fit. Your essentials and savings stay whole.</p>
+  <p class="k" style="margin:0">We'd take it from</p><div class="cd">${row('fun')}</div>
+  <p class="k" style="margin:0">Or pick others</p><div class="cd">${['dining','clothing','gym','stream'].map(row).join('')}${pk('s_fts','☀️ Free to Spend',g.fts?`${m(500)} → ${m(500-g.fts)}`:`Has ${m(500)}`,g.fts?'−'+m(g.fts):'')}</div>
+  ${got?status(got,40):status(0,40)}<p class="inf" style="margin:0">${IC.info}<span>It's your money, so change any pick. Picks share the ${m(40)}.</span></p>
+  <button ${C('go:shortadj','lnk')}>Set the amounts yourself ${IC.chev}</button>
+  <button ${C('act:fixS','bt')}>Use these</button>`},
+  note:{plan:'Only the last Want is picked for you, with its before and after. Everything else waits for your tap, and Set the amounts yourself splits it any way you like.',track:'Same as Plan.',link:'Same choices. The lighter amount came from your bank.'}},
+shortadj:{name:'Set the amounts',tab:'days',html:()=>{const w={fun:42,dining:60,clothing:40,gym:40,stream:18,fts:500};const keys=['fun','dining','clothing','gym','stream','fts'];
+  if(!F.adjI){const g=split('s_',SK,40);keys.forEach(k=>F['a_'+k]=g[k]||0);F.adjI=1}
+  const got=keys.reduce((a,k)=>a+(F['a_'+k]||0),0);
+  return hdr('Set the amounts',{back:1})+`<p class="lead">Take the ${m(40)} from wherever you like. Drag a slider or tap an amount to type it. Essentials and savings stay whole.</p>
+  <div class="cd">${keys.map(k=>{const x=k==='fts'?['fts','Free to Spend','☀️']:WANTS.find(y=>y[0]===k);return slRow('a_'+k,x[2]+' '+x[1],w[k],F['a_'+k]||0,Math.min(w[k],40))}).join('')}</div>
+  <div data-rt>${status(Math.min(got,40),40)}</div>
+  <button ${C('act:adjreset','lnk')}>Back to the suggested amounts</button>
+  ${got===40?`<button ${C('act:fixA','bt')}>Use these amounts</button>`:`<div class="bt off" aria-disabled="true">${got>40?`That's ${m(got-40)} more than needed`:`Find ${m(40-got)} more`}</div>`}`},
+  note:{plan:'Your own split, one slider per Want and Free to Spend, with a way to type each amount. The total shows as you go, and one tap goes back to the suggestion.',track:'Same as Plan.',link:'Same as Plan.'}},
+cover:{name:'Set the amounts from each place',tab:null,html:()=>{const c=F.cov||'missed';const o=COVF()[c];const got=covSum(c);
+  return hdr('Set the amounts',{back:1})+`<p class="lead">Cover the ${m(o.need)} from wherever you like. Drag a slider or tap an amount to type it.</p>
+  <div class="cd">${o.src.map(([k,e,n,h])=>slRow('c_'+c+'_'+k,e+' '+n,h,F['c_'+c+'_'+k]||0,Math.min(h,o.need))).join('')}</div>
+  ${status(Math.min(got,o.need),o.need)}
+  <button ${C('act:covreset','lnk')}>Back to the suggested amounts</button>
+  ${got===o.need?`<button ${C('act:covuse','bt')}>Use these amounts</button>`:`<div class="bt off" aria-disabled="true">${got>o.need?`That's ${m(got-o.need)} more than needed`:`Find ${m(o.need-got)} more`}</div>`}`},
+  note:{plan:'The same page wherever money is pulled from other places: a missed pay, a short bill, a Horizon cost, or a light pay. One slider per place, a way to type each amount, the total as you go, and a way back to the suggestion.',track:'Same as Plan.',link:'Same as Plan.'}},
+late:{name:'Pay not here yet',tab:'home',sheet:1,html:()=>`<div class="grab"></div><h5>Haven't seen your Jan 2 pay</h5><p class="s" style="margin:0">Pay runs late sometimes. What happened?</p>
+  <div class="opt"><button ${C('act:latepd')}><span class="gr"><span class="t" style="display:block">${lv==='link'?'It went to another account':'It came, I just didn\'t say'}</span><span class="s">${lv==='link'?'In an account Runway doesn\'t see':'Go through it now'}</span></span></button>
+  <button ${C('act:late')}><span class="gr"><span class="t" style="display:block">It's running late</span><span class="s">We'll check again tomorrow</span></span></button>
+  <button ${C('go:missed')}><span class="gr"><span class="t" style="display:block">It's not coming this time</span><span class="s">We'll show you what's covered</span></span></button></div>`,
+  note:{plan:'Three plain answers. No blame and no red.',track:'Same as Plan.',link:'Same, and the first answer covers pay that went to an account Runway does not see.'}},
+missed:{name:'Without this pay',tab:'home',html:()=>{const need=364;let got=0;if(F.m_fts)got+=312;if(F.m_ef)got+=1800;if(F.m_vac)got+=640;if(F.cv_missed)got=covSum('missed');
+  return hdr('Without the Jan 2 pay',{back:1})+`<p class="lead">Okay. Let's make sure the important things are still covered until your next pay on Jan 16.</p>
+  <div class="cd" style="padding:12px;display:flex;flex-direction:column;gap:8px"><p class="k" style="margin:0">Already covered</p>${okl(`Rent, Jan 1: earlier pays set it aside`)}${okl(`Car insurance, Jan 5: set aside`)}</div>
+  <div class="cd"><p class="k" style="margin:12px 12px 0">Needs ${m(need)} before Jan 16</p>${prw('must','Phone','Due Jan 10',m(34),null)}${prw('must','Groceries','Two weeks',m(250),null)}${prw('must','Gas','Two weeks',m(80),null)}</div>
+  <p class="k" style="margin:0">Cover it from · you pick</p><div class="cd">${pk('m_fts','☀️ Free to Spend','You have '+m(312),'')}${pk('m_ef','🛟 Emergency fund','Holds '+m(1800)+'. This is what it\'s for','')}${pk('m_vac','🏝️ Vacation','Holds '+m(640),'')}</div>
+  ${covLine('missed')}${status(Math.min(got,need),need)}
+  <p class="inf" style="margin:0">${IC.info}<span>Wants take a break until Jan 16. February's rent catches up from your next two pays, and we'll show you how before anything changes.</span></p>
+  <button ${C('act:missed','bt')}>Plan around it</button>`},
+  note:{plan:'What is already covered, what needs money before the next pay, and where it could come from. Nothing is picked for you.',track:'Same as Plan.',link:'Same as Plan.'}},
+plan:{name:'Plan',tab:'plan',root:1,html:()=>{const b=BANDS();const L=k=>b.find(x=>x.k===k);const w=W();
+  const lane=(k,rows)=>`<div class="lane"><header>${pri(k,30)}<span class="gr"><span class="t" style="display:block">${PR[k]}</span><span class="s">${PS[k]}</span></span><span class="s">${m(L(k).a)} a pay</span></header>${rows}</div>`;
+  return hdr('Plan',{tools:1})+`<div class="pills"><button class="on">By priority</button><button ${C('go:horizon')}>Horizon${F.movefix?'':'<span class="pdot" aria-label="Needs a look"></span>'}</button><button ${C('go:income')}>Income</button><button>Bills</button><button>Envelopes</button><button>Goals</button>${lv==='plan'?'':'<button>Cards</button>'}</div>
+  <p class="inf" style="margin:0">${IC.info}<span>When a pay is light, the fun stuff gives first. Essentials always stay whole.</span></p>
+  ${lane('must',(F.billdel?'':rw('🏠','Rent','Due the 1st',F.rentUp?m(1300):m(1250),'go:bill'))+rw('🛒','Groceries','Envelope',m(250),null)+rw('🚗','Car insurance','Due the 5th',m(142),null))}
+  ${lane('should',rw('🛟','Emergency fund',`${m(1800)} of ${m(5000)}`,m(250),null)+(F.goaldel?'':rw('🏝️','Vacation',`Gets there in ${F.paydown&&F.vac==='push'?'Sept':'May'}`,m(130),'go:goal')))}
+  ${lane('want',(F.envdel?'':rw(emo(),'Dining','Envelope',m(w.dining),'go:env'))+rw('🎉','Fun money','Envelope',m(w.fun),null))}
+  <button ${C('go:prios','bt2')}>Change what comes first</button>`},
+  note:{plan:'Plan opens by priority, each tier with its own mark and a plain name. Every row opens its details.',track:'Same, plus a Cards pill.',link:'Same as Track.'}},
+income:{name:'Income',tab:'plan',html:()=>{const [lo,hi]=hrsRange();const hr=F.incSaved&&F.ity==='hr';return hdr('Income',{back:1})+`<p class="lead">Who pays you, and how.</p>
+  <div class="cd">${rw('🏢','Acme',hr?'Every other Friday · by the hour':'Every other Friday',hr?`${m(lo)} to ${m(hi)}`:m(2140),'go:incedit')}</div>
+  <button class="bt2">${IC.plus}&nbsp;Add income</button>`},
+  note:{plan:'Each source of pay, with how often and how much.',track:'Same as Plan.',link:'Same, and amounts are checked against what the bank shows.'}},
+incedit:{name:'Edit pay',tab:'plan',html:()=>hdr('Edit Acme pay',{back:1})+`${fv('Name','Paycheck',null)}
+  <div><p class="k" style="margin:0 0 6px">How often</p>${chips('ioft',[['2wk','Every other week'],['wk','Every week'],['mo','Once a month']])}</div>
+  <div><p class="k" style="margin:0 0 6px">The amount</p>${chips('ity',[['same','Same each time'],['range','A range'],['hr','By the hour']])}</div>
+  ${F.ity==='hr'?HRS():F.ity==='range'?`<div class="two">${inp('ilo','Low',m(1600),'Amount')}${inp('ihi','High',m(2300),'Amount')}</div>`:fv('Each paycheck',m(2140),'noop')}
+  <div><p class="k" style="margin:0 0 6px">Starting</p>${chips('ifrom',[['today','From today'],['pay','From a paycheck'],['date','From a date']])}</div>
+  ${F.ifrom==='pay'?fv('Paycheck','Fri, Jan 2 and every one after','noop'):F.ifrom==='date'?fv('Date','Pick a date','noop'):''}
+  <button ${C('act:incsave','bt')}>Save changes</button>`,
+  note:{plan:'How often, the kind of amount, and when it starts. By the hour works out the range from your rate and hours.',track:'Same as Plan.',link:'Same as Plan.'}},
+bill:{name:'A bill',tab:'plan',sheet:1,edit:'billedit',html:()=>`<div class="grab"></div><div class="emo" aria-hidden="true">🏠</div>
+  <div style="text-align:center"><h5>Rent</h5><span class="hero" style="font-size:34px">${F.rentUp?m(1300):m(1250)}</span><p class="s" style="margin:2px 0 0">a month · ${m(F.rentUp?650:625)} from each pay</p>
+  <p class="s" style="margin:6px 0 0;display:flex;gap:6px;justify-content:center;align-items:center">${pri(F.bpri,20)}${PR[F.bpri]} · due the 1st${lv==='plan'?'':' · from Main checking'}</p></div>
+  <p class="k" style="margin:0">Quick changes</p>
+  <div class="cd">${rw('💵','The amount',`${F.rentUp?m(1300):m(1250)} a month`,null,'go:billamt')}${lv==='plan'?'':rw('✅','Mark it paid','For Jan 1',null,'noop')}${rw('⏸️','Pause it','For a month or more',null,'noop')}${rw('🕘','History',F.rentUp?'Changed today':'No changes yet',null,'noop')}</div>
+  <button ${C('go:billedit','bt2')}>${IC.pen}&nbsp;Edit name, due date and more</button>`,
+  note:{plan:'The same layout as envelopes and goals: quick changes in the sheet, everything else behind Edit.',track:'Same, plus Mark it paid.',link:'Same, plus the account it is paid from.'}},
+billedit:{name:'Edit a bill',tab:'plan',html:()=>hdr('Edit Rent',{back:1})+`<button ${C('noop','eb')} aria-label="Change the emoji">🏠<small>Change</small></button>
+  ${fv('Name','Rent',null)}
+  ${fv('Amount',`${F.rentUp?m(1300):m(1250)} a month`,'go:billamt')}
+  ${fv('Due','The 1st of each month','noop')}
+  <div><p class="k" style="margin:0 0 6px">How often</p>${chips('boft',[['mo','Every month'],['yr','Every year'],['once','Just once']])}</div>
+  <div><p class="k" style="margin:0 0 6px">Priority</p>${prich('bpri')}</div>
+  ${lv==='plan'?'':`<div><p class="k" style="margin:0 0 6px">Paid from</p>${chips('bpaid',[['chk','Main checking'],['card','Venture X']])}</div>`}
+  <button ${C('act:billedit','bt')}>Save changes</button>
+  <button ${C('go:billdel','lnk dl')}>Delete Rent</button>`,
+  note:{plan:'Everything about the bill on one page, in the same order as an envelope.',track:'Same, plus what it is paid from.',link:'Same as Track.'}},
+billdel:{name:'Delete a bill',tab:'plan',html:()=>hdr('Delete Rent',{back:1})+`<p class="lead">Runway stops setting money aside for Rent. The ${m(625)} set aside from your last pay goes to Free to Spend.</p>
+  ${inf('If rent is only paused for a while, Pause it keeps everything as it is.')}
+  <button ${C('act:billdel','bt btd')}>Delete Rent</button><button ${C('back','bt2')}>Keep it</button>`,
+  note:{plan:'Says where the set-aside money goes, and points to Pause for a short break.',track:'Same as Plan.',link:'Same as Plan.'}},
+billamt:{name:'Change a bill',tab:'plan',html:()=>hdr('Change Rent',{back:1})+`<p class="big">What's the new rent?</p>
+  ${inp('rent','New amount, a month',m(1300),'Type an amount')}
+  <div><p class="k" style="margin:0 0 6px">Starting</p>${chips('rstart',[['jan','Jan 1'],['feb','Feb 1'],['pick','Pick a date']])}</div>
+  <button ${C('go:change','bt')}>Continue</button>`,
+  note:{plan:'You type the amount and pick when it starts. Nothing is assumed.',track:'Same as Plan.',link:'Same as Plan.'}},
+change:{name:'What a change does',tab:'plan',html:()=>hdr('Rent goes up',{back:1})+`<p class="lead">Rent goes up ${m(50)} a month from Jan 1. That's ${m(25)} more from each pay.</p>
+  <div class="cd"><p class="k" style="margin:12px 12px 0">Where the ${m(25)} comes from</p>${prw('want','Fun money','Last on your Wants list',`${m(42)} → ${m(17)}`,null)}</div>
+  <button ${C('noop','lnk')}>Take it from something else ${IC.chev}</button>
+  <div class="cd"><p class="k" style="margin:12px 12px 4px">Every pay from Jan 2</p><div class="ptab">${['Jan 2','Jan 16','Jan 30','Feb 13'].map(d=>`<span>${d}</span><span>Rent ${m(650)}</span><span>Fun money ${m(17)}</span>`).join('')}</div><p class="s" style="margin:4px 12px 12px">And every pay after, until something else changes.</p></div>
+  <div class="cd" style="padding:12px;display:flex;flex-direction:column;gap:8px">${okl('Every essential stays covered')}${okl('Emergency fund and Vacation keep their dates')}${okl(`Free to Spend stays ${m(500)} each pay`)}
+  ${lv==='plan'?'':`<p class="inf" style="margin:0">${IC.info}<span>Fun money has ${m(10)} spent this pay, so ${m(7)} is left until Jan 2.</span></p>`}</div>
+  <button ${C('act:apply','bt')}>Make the change</button><button ${C('back','bt2')}>Cancel</button>`,
+  note:{plan:'Names exactly what gives and by how much, shows the next pays, and says what stays safe.',track:'Same, plus what the change leaves in an envelope you are spending from.',link:'Same as Track.'}},
+goal:{name:'A goal',tab:'plan',sheet:1,edit:'goaledit',html:()=>`<div class="grab"></div><div class="emo" aria-hidden="true">🏝️</div>
+  <div style="text-align:center"><h5>Vacation</h5><span class="hero" style="font-size:34px">${m(640)}</span><p class="s" style="margin:2px 0 6px">of ${m(1500)} · ${F.gdate==='none'?'no date':'gets there in '+(F.paydown&&F.vac==='push'?'Sept':'May')}</p>${meter(640,1500)}</div>
+  <p class="k" style="margin:0">Quick changes</p>
+  <div class="cd">${rw('💵','Each pay',m(130),null,'noop')}${rw('➕','Put money in now','From Free to Spend',null,'noop')}${rw('🗓️','Plan it on your Horizon','When you know what it will cost',null,'noop')}${rw('⏸️','Pause it',null,null,'noop')}</div>
+  <button ${C('go:goaledit','bt2')}>${IC.pen}&nbsp;Edit target, date and more</button>`,
+  note:{plan:'Progress first, in words and a bar, then quick changes and Edit.',track:'Same as Plan.',link:'Same, and what it holds can be checked against the bank.'}},
+goaledit:{name:'Edit a goal',tab:'plan',html:()=>hdr('Edit Vacation',{back:1})+`<button ${C('noop','eb')} aria-label="Change the emoji">🏝️<small>Change</small></button>
+  ${fv('Name','Vacation',null)}
+  ${fv('Target',m(1500),'noop')}
+  <div><p class="k" style="margin:0 0 6px">By when?</p>${F.gdate==='none'?fv('Date','No date','opt:gdate=may','dash'):fv('Date','May 2027','noop')}
+  <div class="chipr" style="margin-top:8px"><button ${C('opt:gdate='+(F.gdate==='none'?'may':'none'),F.gdate==='none'?'on':'')} aria-pressed="${F.gdate==='none'}">No date</button></div></div>
+  ${inf(F.gdate==='none'?'It gets '+m(130)+' each pay until it reaches '+m(1500)+'.':'Pick a date within the next 12 months, or choose No date.')}
+  <div><p class="k" style="margin:0 0 6px">Priority</p>${prich('gpri')}</div>
+  ${lv==='plan'?'':`<div><p class="k" style="margin:0 0 6px">Kept in</p>${chips('gkept',[['chk','Main checking'],['sav','Savings']])}</div>`}
+  <button ${C('act:goaledit','bt')}>Save changes</button>
+  <button ${C('go:goaldel','lnk dl')}>Delete Vacation</button>`,
+  note:{plan:'Target, date (or No date), priority. The note under the date says what each choice means.',track:'Same, plus where the money is kept.',link:'Same as Track.'}},
+goaldel:{name:'Delete a goal',tab:'plan',html:()=>hdr('Delete Vacation',{back:1})+`<p class="lead">Vacation holds ${m(640)}. Where should it go?</p>
+  <div class="cd ptick">${[['fts','Free to Spend','Yours to use right away'],['ef','Emergency fund','Holds '+m(1800)]].map(([v,t,s])=>`<button ${C('opt:gto='+v,'rad'+(F.gto===v?' on':''))} role="radio" aria-checked="${F.gto===v}"><span class="rb" aria-hidden="true"></span><span class="gr"><span class="t" style="display:block">${t}</span><span class="s">${s}</span></span></button>`).join('')}</div>
+  ${F.gto?`<button ${C('act:goaldel','bt btd')}>Delete Vacation</button>`:`<div class="bt off" aria-disabled="true">Pick where the ${m(640)} goes</div>`}<button ${C('back','bt2')}>Keep it</button>`,
+  note:{plan:'The money is yours to place, so nothing is picked, and Delete waits until you choose.',track:'Same as Plan.',link:'Same as Plan.'}},
+pay16:{name:'A coming payday',tab:'days',html:()=>{const a=F.paydown?1300:F.billshort?1000:2140;return hdr('Payday',{back:1})+`<div class="phero"><span class="pill">In 16 days</span><span class="s">Fri, Jan 16 · from Acme</span><span class="hero">${m(a)}</span>
+  <p class="lead" style="margin:0">${F.paydown?'Smaller from now on. Essentials are covered, Wants take a break.':F.billshort?'A smaller pay this time. Every bill is covered.':'Same as usual.'}</p></div>${a===2140?bands():''}
+  <button ${C('go:paychg','bt2')}>My pay is changing</button>`},
+  note:{plan:'Any coming pay can be changed from its own page.',track:'Same as Plan.',link:'Same, though the bank will show the real amount on the day.'}},
+paychg:{name:'Pay is changing',tab:'days',html:()=>{const v=F.want||1300;return hdr('Pay is changing',{back:1})+`<p class="big">What will it be?</p>
+  ${inp('pay'+v,'New amount',m(v),'Type an amount')}
+  <div><p class="k" style="margin:0 0 6px">For how long?</p>${chips('once',[['1','Just this paycheck'],['0','From this paycheck on']])}</div>
+  <button ${C(F.once==='1'?'go:billshort':'go:paydown','bt')}>See what changes</button>`},
+  note:{plan:'Type the amount, say for how long. Both answers are shown before anything changes.',track:'Same as Plan.',link:'Same as Plan.'}},
+paydown:{name:'A smaller pay',tab:'days',html:()=>hdr('A smaller pay',{back:1})+`<p class="lead">From Jan 16, each pay is ${m(1300)}, ${m(840)} less. Here's how it plays out, top priority first.</p>
+  <div class="cd">${prw('must','Essentials',`All covered, ${m(1060)}`,IC.ok,null)}${prw('should','Emergency fund',`${m(240)} of ${m(250)}`,'−'+m(10),null)}${prw('should','Vacation','Gets nothing for now, so it falls behind',m(0),null)}${prw('want','The fun stuff','Dining, Clothing, Gym, Streaming, Fun money take a break',m(0),null)}${prw('free','Free to Spend',lv==='plan'?'Back once your pay goes up':'The '+m(312)+' you have now stays yours',m(0),null)}</div>
+  <div class="cd" style="padding:12px;display:flex;flex-direction:column;gap:8px"><p class="t" style="margin:0">Vacation falls behind. What would you like?</p>
+  ${[['push','Let it wait','Gets there in Sept instead of May'],['share','Share with Emergency fund',`${m(120)} each, Vacation gets there in Aug`],['pause','Pause it','Until your pay goes back up']].map(([v,t,s])=>`<button ${C('opt:vac='+v,'rad'+(F.vac===v?' on':''))} role="radio" aria-checked="${F.vac===v}"><span class="rb" aria-hidden="true"></span><span class="gr"><span class="t" style="display:block">${t}</span><span class="s">${s}</span></span></button>`).join('')}
+  <p class="inf" style="margin:0">${IC.info}<span>Goals are yours to decide, so none is picked.</span></p></div>
+  <button ${C('act:paydown','bt')}>Make the change</button>`,
+  note:{plan:'Each tier says what happens to it, by name. A goal that falls behind gets its own choice, with no default.',track:'Same as Plan.',link:'Same as Plan.'}},
+billshort:{name:'Not enough for a bill',tab:'days',html:()=>{let got=0;if(F.b_fts)got+=312;if(F.b_ef)got+=1800;if(F.b_self)got=60;if(F.cv_billshort)got=covSum('billshort');
+  return hdr('A '+m(1000)+' pay',{back:1})+`<p class="lead">This pay is ${m(1140)} less than usual. Even with savings and the fun stuff paused, two bills come up short.</p>
+  <div class="cd">${prw('must','Rent, Groceries, Gas','Covered',IC.ok,null)}${prw('must','Car insurance',`${m(45)} of ${m(71)}`,'−'+m(26),null)}${prw('must','Phone',`${m(0)} of ${m(34)}`,'−'+m(34),null)}</div>
+  <p class="s" style="margin:0">Paused for this pay: Emergency fund, Vacation and the fun stuff.</p>
+  <p class="k" style="margin:0">Cover the ${m(60)} from · you pick</p><div class="cd">${pk('b_fts','☀️ Free to Spend','You have '+m(312),'')}${pk('b_ef','🛟 Emergency fund','Holds '+m(1800),'')}${pk('b_self','🤝 I\'ll handle it another way','We\'ll remind you before Jan 20','')}</div>
+  ${covLine('billshort')}${status(Math.min(got,60),60)}
+  <button ${C('act:billshort','bt')}>Make the change</button>`},
+  note:{plan:'Says which bills are short and by how much, what pauses, and offers places to cover it. Nothing is picked for you.',track:'Same as Plan.',link:'Same as Plan.'}},
+horizon:{name:'Horizon',tab:'plan',html:()=>hdr('Horizon',{back:1})+`<p class="lead">Big things coming up, and how they'll be paid.</p>
+  <div class="cd">${rw('📦','Moving',F.movefix?'Around Jan 15 · covered':'Around Jan 15',F.movefix?null:`<span class="shb">${IC.warn}${m(230)} short</span>`,'go:moving')}${rw('🐱',"Miso's checkup",'Mar 3 · on track',null,null)}</div><button class="bt2">${IC.plus}&nbsp;Add to your horizon</button>`,
+  note:{plan:'Each event says in a few words whether it is on track. One that is short says so on its own row, in orange, and Plan and the Horizon pill carry a dot until it is covered.',track:'Same as Plan.',link:'Same as Plan.'}},
+moving:{name:'An event',tab:'plan',html:()=>hdr('Moving',{back:1})+`<div class="phero"><span class="pill">${F.movefix?'Covered':m(230)+' short'}</span><span class="s">Around Jan 15</span><span class="hero">${m(F.movefix?800:570)}</span><span class="s">of ${m(800)} set aside</span>${meter(F.movefix?800:570,800)}</div>
+  <div class="cd"><p class="k" style="margin:12px 12px 0">What it will cost</p>${rw('🚚','Truck rental','Work is covering it',m(120),null)}${rw('📦','Movers',`${m(600)} to ${m(800)} · planned at ${m(800)}`,m(800),null)}${rw('🏬','Storage unit','From Feb 1, out of each pay',m(100)+'/mo',null)}</div>
+  ${F.movefix?`<div class="cd" style="padding:12px">${okl('Your Jan 2 pay puts in the last '+m(230)+'. You\'re all set.')}</div>`:`<p class="t" style="margin:0">How would you like to close the gap?</p><button ${C('go:movefix','bt')}>Take it from my Jan 2 pay</button><button ${C('noop','bt2')}>Put money in now</button>`}`,
+  note:{plan:'The gap in words and a bar, each cost with what it really is, and two ways to close the gap.',track:'Same, plus a way to log what a cost really came to.',link:'Same as Track.'}},
+movefix:{name:'Cover an event',tab:'plan',sheet:1,html:()=>{const w={fun:42,dining:60,clothing:40,gym:40,stream:18};let got=0;WANTS.forEach(x=>{if(F['h_'+x[0]])got+=w[x[0]]});if(F.h_fts)got+=30;if(F.h_vac)got+=30;if(F.cv_movefix)got=covSum('movefix');
+  return `<div class="grab"></div><h5>Cover ${m(230)} from your Jan 2 pay</h5><p class="s" style="margin:0">We'd start with the fun stuff, just this once. Essentials and savings stay whole.</p>
+  <p class="k" style="margin:0">From Wants · picked for you</p><div class="cd">${WANTS.map(x=>pk('h_'+x[0],x[2]+' '+x[1],'Skips this pay',m(w[x[0]]))).join('')}</div>
+  <p class="k" style="margin:0">For the rest · you pick</p><div class="cd">${pk('h_fts','☀️ Free to Spend',`${m(500)} → ${m(470)}`,m(30))}${pk('h_vac','🏝️ Vacation',`${m(130)} → ${m(100)}`,m(30))}</div>
+  ${covLine('movefix')}${status(Math.min(got,230),230)}<button ${C('act:movefix','bt')}>Do it</button>`},
+  note:{plan:'Wants are picked first, as for a light pay. Anything beyond them waits for your tap.',track:'Same as Plan.',link:'Same as Plan.'}},
+prios:{name:'What comes first',tab:'plan',html:()=>hdr('What comes first',{back:1})+`<p class="s" style="margin:0">Drag to change what gets paid first. When a pay is light, the bottom gives first.</p>
+  ${['must','should','want'].map(k=>`<div class="lane"><header>${pri(k,30)}<span class="gr"><span class="t" style="display:block">${PR[k]}</span><span class="s">${PS[k]}</span></span></header>${({must:['Rent','Groceries','Gas','Car insurance','Phone'],should:['Emergency fund','Vacation'],want:['Dining','Clothing','Gym','Streaming','Fun money']})[k].map(n=>`<div class="rw">${IC.grip}<span class="gr">${n}</span></div>`).join('')}</div>`).join('')}`,
+  note:{plan:'The same three tiers with their marks, at every level.',track:'Same as Plan.',link:'Same as Plan.'}},
+spend:{name:'Spend',tab:'spend',root:1,only:['track','link'],html:()=>hdr('Spend',{tools:1})+`
+  ${lv==='link'&&(F.sorted||0)<2?`<div class="cd">${rw('📥',F.sorted?'1 purchase to place':'2 purchases to place',F.sorted?'Venmo':'Amazon and Venmo',null,'go:needs')}</div>`:''}
+  <p class="k sh2">Today</p><div class="cd">${F.bought?rw('🍜','Taco stand','Dining',m(14.85),null):''}${F.bought2?rw('⛽','Shell','Gas',m(22),null):''}${rw('🛒',"Trader Joe's",'Groceries',m(54.2),null)}${rw('⛽','Shell','Gas',m(38),null)}</div>
+  <p class="k sh2">Yesterday</p><div class="cd">${rw('🍜','Chipotle','Dining',m(14.85),null)}${rw('🛒','Safeway','Groceries',m(63.4),null)}</div>
+  <button ${C('go:addp','fab')}>${IC.plus}${lv==='link'?'Add cash':'Add a purchase'}</button>`,
+  note:{plan:'Not at Plan. Nobody logs a purchase here.',track:'Purchases you add by hand, grouped by day.',link:'Purchases arrive from your bank. You only place the ones Runway can\'t.'}},
+addp:{name:'Add a purchase',tab:'spend',sheet:1,only:['track','link'],html:()=>F.bought&&!F.again?`<div class="grab"></div><div class="emo" aria-hidden="true">🌮</div><h5 style="text-align:center">Saved</h5><p class="s" style="margin:0;text-align:center">Dining has ${m(25.15)} left until Jan 2.</p>
+  <button ${C('act:another','bt2')}>${IC.plus}&nbsp;Add another</button><button ${C('back','bt')}>Done</button>`
+  :`<div class="grab"></div><h5>What did you buy?</h5>${inp('buy','Amount',m(F.again?22:14.85),'$0.00')}
+  <div><p class="k" style="margin:0 0 6px">From which envelope?</p>${chips('benv',[['groc','Groceries'],['gas','Gas'],['dining','Dining'],['fun','Fun money']])}</div>
+  ${F.benv?`<p class="inf" style="margin:0">${IC.info}<span>${F.benv==='dining'?`Dining goes from ${m(40)} to ${m(25.15)} left.`:'Shows what is left before you save.'}</span></p>`:''}
+  <button ${C('act:bought','bt')}>Save</button>`,
+  note:{plan:'Not at Plan.',track:'How much, which envelope, and what is left, then Saved with Add another.',link:'Only for cash. Card purchases arrive on their own.'}},
+needs:{name:'Purchases to place',tab:'home',sheet:1,only:['link'],html:()=>{const n=F.sorted||0;const P=[['Amazon',32.99,'Dec 30'],['Venmo',18,'Dec 31']];const E=[['groc','Groceries'],['fun','Fun money'],['clothing','Clothing'],['dining','Dining']];
+  if(n>=2)return `<div class="grab"></div><div class="emo" aria-hidden="true">✅</div><h5 style="text-align:center">All placed</h5><p class="s" style="margin:0;text-align:center">Both purchases have an envelope now.</p><button ${C('back','bt')}>Done</button>`;
+  const p=P[n],pick=F['ne'+n],pn=pick&&E.find(e=>e[0]===pick)[1];
+  return `<div class="grab"></div><p class="k" style="margin:0">${n+1} of 2 to place</p><h5>${p[0]} · ${m(p[1])}</h5><p class="s" style="margin:0">Capital One · ${p[2]}. We weren't sure where this goes.</p>
+  <div><p class="k" style="margin:0 0 6px">Which envelope?</p>${chips('ne'+n,E)}</div>
+  <div class="cd">${tg('nal'+n,'Always put '+p[0]+' here','You can change it later')}</div>
+  ${pick?`<button ${C('act:sorted','bt')}>Put it in ${pn}</button>`:`<div class="bt off" aria-disabled="true">Pick an envelope</div>`}`},
+  note:{plan:'Not at Plan.',track:'Not at Track. You place each purchase as you add it.',link:'Charges Runway could not place, one after another in the same sheet. It stays open until the last one is placed.'}},
+settings:{name:'Settings',tab:null,html:()=>hdr('Settings',{back:1})+`<p class="s" style="margin:0">Runway's own settings. Your Moondreams account stays in the top bar.</p>
+  <div class="cd">${rw('🏦','Accounts',lv==='link'?'3 accounts · 1 linked':'3 accounts',null,'go:accounts')}${rw('↕️','What comes first','Must, Should, Want',null,'go:prios')}${rw('🕘','History',F.rentUp?'Rent changed today':'Last change Dec 1',null,'go:log')}</div>
+  <div class="cd">${rw('🎚️','How you use Runway',LV[lv].n,null,'noop')}${rw(AV(28),'Ask Runway',F.askOn?'On this phone · about 2 GB':'Not downloaded',null,'go:ask')}${rw('🔔','Reminders','Paydays and bills',null,'noop')}${rw('🙈','Hide amounts when Runway opens','Off',null,'noop')}</div>
+  <div class="cd">${rw('🗑️','Delete your plan','Asks first',null,'noop')}</div>`,
+  note:{plan:'The gear in every tab\'s header opens this. The Moondreams avatar above stays the account menu.',track:'Same as Plan.',link:'Same, and Accounts shows linked banks.'}},
+accounts:{name:'Accounts',tab:null,html:()=>hdr('Accounts',{back:1})+`<div class="hc"><span class="k">All your money</span><span class="hero">${m(3520)}</span></div><button class="bt2">${IC.plus}&nbsp;Add an account</button>
+  <div class="cd">${rw('🏦','Main checking',lv==='link'?'Linked · your pay goes here':'Your pay goes here',m(2940),null)}${rw('💰','Savings',lv==='link'?'Linked · Emergency fund and Vacation':'Emergency fund and Vacation',m(540),null)}${rw('💵','Cash','Typed by you',m(40),null)}</div>`,
+  note:{plan:'Optional at Plan. Balances are typed.',track:'Same as Plan.',link:'Linked accounts say so, and their balances come from the bank.'}},
+log:{name:'History',tab:null,html:()=>hdr('History',{back:1})+`<div class="cd">${F.rentUp?rw('🏠','Rent went up',`${m(1250)} → ${m(1300)} from Jan 1 · today`,null,null):''}${rw('🏋️','Gym got cheaper',`${m(45)} → ${m(40)} · Dec 10`,null,null)}${rw('🎚️','Started using '+LV[lv].n,'Dec 1',null,null)}</div>`,
+  note:{plan:'Every change, newest first, in plain words.',track:'Same as Plan.',link:'Same as Plan.'}},
+// getting started
+st1:{name:'Welcome',ob:1,root:1,html:()=>prog(1,6)+`<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:16px">
+  <div class="ill" aria-hidden="true">${pri('must',56)}${pri('should',56)}${pri('want',56)}${pri('free',56)}</div>
+  <p class="big">Let's make payday feel a little lighter</p><p class="s" style="margin:0;font-size:15px">Runway gives each pay a job: the essentials first, then future you, then the fun stuff. Here are two ways to start.</p></div>
+  <div class="opt"><button ${C('go:st2')}><span class="gr"><span class="t" style="display:block">Answer a few questions</span><span class="s">One at a time, about two minutes</span></span>${IC.chev}</button><button ${C('go:stf')}><span class="gr"><span class="t" style="display:block">Start from your budget</span><span class="s">A spreadsheet, a PDF or pasted notes</span></span>${IC.chev}</button></div>`,note:{plan:'The same welcome at every level, with the four marks. Two ways in, side by side: answer a few questions, or bring your budget.',track:'Same as Plan.',link:'Same as Plan.'}},
+stf:{name:'Bring your budget',ob:1,html:()=>prog(2,6)+`<p class="big">Start from your budget</p><p class="s" style="margin:0;font-size:15px">Bring a spreadsheet, a PDF or pasted notes. Runway suggests your income, bills, envelopes and goals, and nothing is added until you say so.</p>
+  ${F.files?`<div class="cd">${[['📊','Budget 2026.csv','4 KB'],['📄','Bills.pdf','120 KB']].map(f=>`<div class="fl"><span class="bg" aria-hidden="true">${f[0]}</span><span class="gr"><span class="t" style="display:block">${f[1]}</span><span class="s">${f[2]}</span></span></div>`).join('')}</div><button ${C('noop','bt2')}>Choose more files</button>`
+  :`<button ${C('act:files','drop')}>${IC.file}<span class="t">Choose files</span><span class="s">Up to 5 · CSV, TSV, text, Markdown or PDF</span></button>`}
+  ${inf('From Google Sheets or Excel, export each tab as a CSV and pick them together.')}
+  <div class="fld"><span class="s" style="display:block">Or paste text</span><span class="ph">Paste rows from a spreadsheet, or notes about your budget</span></div>
+  ${inf('Your files are sent to an AI to read and aren\'t kept.')}
+  ${F.files?`<button ${C('go:stf2','bt')}>Read my budget</button>`:`<div class="bt off" aria-disabled="true">Choose a file or paste some text first</div>`}`,
+  note:{plan:'Offered on the welcome screen, not tucked away. The same files as today: up to 5, CSV, TSV, text, Markdown or PDF, or pasted text.',track:'Same as Plan.',link:'Same as Plan, and the bank fills in anything the files leave out.'}},
+stf2:{name:'What we found',ob:1,html:()=>prog(3,6)+`<p class="big">Here's what we found</p><p class="s" style="margin:0;font-size:15px">From Budget 2026.csv and Bills.pdf. Nothing is added until you say so.</p>
+  <div class="cd">${rw('💵','Pay from Acme','Every other Friday',m(2140),null)}${rw('🧾','4 bills','Phone, Car insurance, Internet, Gym',null,null)}${rw('✉️','3 envelopes','Groceries, Gas, Dining',null,null)}${rw('🎯','2 goals','Emergency fund, Vacation',null,null)}</div>
+  <div class="cd" style="padding:12px;display:flex;flex-direction:column;gap:8px"><p class="t" style="margin:0">Rent: your files disagree</p><p class="s" style="margin:0">Budget 2026.csv says ${m(1250)}. Bills.pdf says ${m(1300)}.</p>${chips('urent',[['1250',m(1250)],['1300',m(1300)]])}</div>
+  ${F.urent?`<button ${C('act:ffadd','bt')}>Add these</button>`:`<div class="bt off" aria-disabled="true">Pick the rent first</div>`}`,
+  note:{plan:'What the files gave, grouped, with any disagreement asked once. Then the usual next steps.',track:'Same as Plan.',link:'Same as Plan.'}},
+st2:{name:'How you\'ll use it',ob:1,html:()=>prog(2,6)+`<p class="big">How would you like to use Runway?</p>
+  <div class="opt">${['plan','track','link'].map(k=>`<button ${k===lv?C(k==='link'?'go:stl':F.ff?'go:st6':'go:st3','on'):''}><span class="gr"><span class="t" style="display:block">${LV[k].n}</span><span class="s">${LV[k].d}</span></span></button>`).join('')}</div>
+  <p class="s" style="margin:0">You can change this any time in Settings.</p>`,note:{plan:'Picking Plan skips anything about purchases or banks.',track:'Picking Track adds a short intro to tracking at the end.',link:'Picking Link asks for your bank next, so pay fills itself in.'}},
+stl:{name:'Link your bank',ob:1,only:['link'],html:()=>prog(3,6)+`<p class="big">Link the account your pay goes into</p>
+  <div class="cd">${rw('🏦','Capital One','Linked',null,null)}</div>
+  <div class="cd" style="padding:12px;display:flex;flex-direction:column;gap:8px">${okl(`Found your pay: ${m(2140)} every other Friday`)}${okl('Found 3 bills: Rent, Phone, Car insurance')}</div>
+  <button ${C('go:st6','bt')}>That's right</button>`,note:{plan:'Not at Plan.',track:'Not at Track.',link:'Pay and bills are found for you, so you only confirm them.'}},
+st3:{name:'How you get paid',ob:1,html:()=>prog(3,6)+`<p class="big">How does your pay usually arrive?</p>
+  <div class="opt"><button ${C('go:st4s')}><span class="gr"><span class="t" style="display:block">About the same each time</span><span class="s">A salary or steady hours</span></span></button>
+  <button ${C('go:st4r')}><span class="gr"><span class="t" style="display:block">It changes</span><span class="s">Hours go up and down</span></span></button>
+  <button ${C('go:st4m')}><span class="gr"><span class="t" style="display:block">Once a month</span><span class="s">Like a school or city job</span></span></button></div>`,note:{plan:'Three plain choices instead of a pay form.',track:'Same as Plan.',link:'Skipped. Your bank already showed it.'}},
+st4s:{name:'Steady pay',ob:1,html:()=>prog(4,6)+`<p class="big">What's one paycheck?</p>${inp('steady','Amount',m(2140),'Type an amount')}<div><p class="k" style="margin:0 0 6px">How often?</p>${chips('often',[['wk','Every week'],['2wk','Every other week'],['2mo','Twice a month']])}</div><button ${C('go:st6','bt')}>Next</button>`,note:{plan:'Amount, then how often.',track:'Same as Plan.',link:'Skipped.'}},
+st4r:{name:'Pay that changes',ob:1,html:()=>prog(4,6)+`<p class="big">What do a low paycheck and a high paycheck look like?</p>
+  ${inp('low','A low paycheck',m(F.rlo||1600),'Type an amount')}${inp('high','A high paycheck',m(F.rhi||2300),'Type an amount')}
+  <div class="cd">${rw('🕒','Not sure of your range?','Work it out from your rate and hours',null,'go:hrs')}</div>
+  <p class="inf" style="margin:0">${IC.info}<span>We plan on the low one, so a slow week never breaks your plan. Anything extra goes to Free to Spend.</span></p>
+  <button ${C('go:st6','bt')}>Next</button>`,note:{plan:'A range, planned at the low end. Right under the two fields, a clock row opens a calculator for hourly pay, so it reads top to bottom.',track:'Same as Plan.',link:'Skipped. Runway reads the range from past pay.'}},
+st4m:{name:'Paid once a month',ob:1,html:()=>prog(4,6)+`<p class="big">Paid once a month? We'll still help every week.</p>
+  ${inp('month','Monthly pay',m(3900),'Type an amount')}
+  <div><p class="k" style="margin:0 0 6px">Which day is payday?</p>${chips('mday',[['last','Last weekday'],['1st','The 1st'],['15th','The 15th'],['other','Other']])}</div>
+  ${F.mday?`<div class="tiles">${[1,2,3,4].map(i=>`<div class="tile"><span class="s">Week ${i}</span><span class="am">${m(180)} to spend</span></div>`).join('')}</div>`:''}
+  <button ${C('go:st6','bt')}>Next</button>`,note:{plan:'Amount and day, then the month shown as four weeks.',track:'Same, and each week shows what is left.',link:'Not offered at Link. The bank finds monthly pay.'}},
+hrs:{name:'Work it out from your hours',ob:0,sheet:1,html:()=>{const ok=F.t_hr&&F.t_hlo&&F.t_hhi;return `<div class="grab"></div><div class="emo" aria-hidden="true">🕒</div><h5 style="text-align:center">Work it out from your hours</h5><p class="s" style="margin:0">Your rate times the hours you might work in one paycheck.</p>
+  ${HRS()}
+  ${ok?`<button ${C('act:hrsuse','bt')}>Use this range</button>`:`<div class="bt off" aria-disabled="true">Fill in your rate and hours</div>`}`},
+  note:{plan:'A calculator for hourly pay: rate, fewest and most hours, and how much reaches the bank. It fills in the low and high paycheck for you.',track:'Same as Plan.',link:'Not needed. The bank shows what each pay was.'}},
+st6:{name:'What comes first',ob:1,html:()=>prog(5,6)+`<p class="big">What has to be paid first?</p>
+  ${['must','should','want'].map(k=>`<div class="lane"><header>${pri(k,30)}<span class="gr"><span class="t" style="display:block">${PR[k]}</span><span class="s">${{must:'The essentials. Always paid.',should:'For future you. Next in line.',want:'The fun stuff. Gives a little when pay is light.'}[k]}</span></span></header><div class="chipr" style="padding:10px">${({must:['Rent','Phone','Groceries'],should:['Savings'],want:['Eating out','Gym']})[k].map(n=>`<span>${n}</span>`).join('')}</div></div>`).join('')}
+  <button ${C('go:st7','bt')}>Next</button>`,note:{plan:'Priorities are taught here, before any numbers, with their marks.',track:'Same as Plan.',link:'Same, filled from the bills your bank showed.'}},
+st7:{name:'Your first paycheck',ob:1,html:()=>prog(6,6)+`<p class="big">Here's your Jan 2 paycheck, planned</p><span class="hero">${m(2140)}</span>${bands('must')}
+  <button ${C('act:obdone','bt')}>Looks good</button>`,note:{plan:'One paycheck in four parts. This is the whole idea of Runway, shown once.',track:'Same, then a short intro to tracking.',link:'Same as Plan, with your bank\'s amounts.'}},
+st8:{name:'Tracking, introduced',ob:1,only:['track'],html:()=>`<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px"><div class="emo" aria-hidden="true">🧾</div><p class="big" style="text-align:center">One more thing: tracking</p>
+  <p class="s" style="margin:0;font-size:15px;text-align:center">When you buy something, add it here. Each envelope then shows what's left, so you always know where you stand. Want to try one from today?</p></div>
+  <button ${C('go:st9','bt')}>Add something from today</button><button ${C('act:home','bt2')}>Maybe later</button>`,note:{plan:'Not at Plan.',track:'A short lead-in, so tracking is introduced before it is asked for.',link:'Not needed. Purchases arrive from the bank.'}},
+st9:{name:'Your first purchase',ob:1,only:['track'],html:()=>F.first?`<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px"><div class="emo" aria-hidden="true">☕</div><p class="big" style="text-align:center">That's your first purchase</p><p class="s" style="margin:0;text-align:center;font-size:15px">Dining has ${m(53.5)} left until Jan 2.</p></div>
+  <button ${C('act:another1','bt2')}>${IC.plus}&nbsp;Add another</button><button ${C('act:home','bt')}>That's all for today</button>`
+  :`<p class="big" style="margin-top:20px">What did you buy?</p>${inp('first','Amount',m(6.5),'$0.00')}
+  <div><p class="k" style="margin:0 0 6px">From which envelope?</p>${chips('fenv',[['groc','Groceries'],['dining','Dining'],['gas','Gas']])}</div>
+  <button ${C('act:first','bt')}>Save</button>`,note:{plan:'Not at Plan.',track:'Amount and envelope, then what is left, with Add another.',link:'Not needed.'}}
+};
+const has=id=>!S[id].only||S[id].only.includes(lv);
+// default path to reach a screen from the map
+const PATH={home:['home'],custom:['home','custom'],ask:['home','ask'],fts:['home','fts'],env:['home','env'],envedit:['home','env','envedit'],emoji:['home','env','envedit','emoji'],envdel:['home','env','envedit','envdel'],envamt:['home','env','envamt'],enveff:['home','env','envamt','enveff'],over:['home','over'],late:['home','late'],missed:['home','late','missed'],cover:['home','late','missed','cover'],needs:['home','needs'],
+ days:['days'],payday:['days','payday'],pd1:['days','payday','pd1'],pd2:['days','payday','pd1','pd2'],pd3:['days','payday','pd1','pd2','pd3'],amt:['days','payday','pd1','amt'],short:['days','payday','pd1','amt','short'],shortadj:['days','payday','pd1','amt','short','shortadj'],pay16:['days','pay16'],paychg:['days','pay16','paychg'],paydown:['days','pay16','paychg','paydown'],billshort:['days','pay16','paychg','billshort'],
+ plan:['plan'],income:['plan','income'],incedit:['plan','income','incedit'],bill:['plan','bill'],billedit:['plan','bill','billedit'],billdel:['plan','bill','billedit','billdel'],billamt:['plan','bill','billamt'],change:['plan','bill','billamt','change'],goal:['plan','goal'],goaledit:['plan','goal','goaledit'],goaldel:['plan','goal','goaledit','goaldel'],horizon:['plan','horizon'],moving:['plan','horizon','moving'],movefix:['plan','horizon','moving','movefix'],prios:['plan','prios'],
+ spend:['spend'],addp:['spend','addp'],settings:['home','settings'],accounts:['home','settings','accounts'],log:['home','settings','log'],
+ st1:['st1'],stf:['st1','stf'],stf2:['st1','stf','stf2'],hrs:['st1','st2','st3','st4r','hrs'],st2:['st1','st2'],stl:['st1','st2','stl'],st3:['st1','st2','st3'],st4s:['st1','st2','st3','st4s'],st4r:['st1','st2','st3','st4r'],st4m:['st1','st2','st3','st4m'],st6:['st1','st2','st3','st4r','st6'],st7:['st1','st2','st3','st4r','st6','st7'],st8:['st1','st2','st3','st4r','st6','st7','st8'],st9:['st1','st2','st3','st4r','st6','st7','st8','st9']};
+const MAP=[['Home','',['home','ask','custom','fts','env','envedit','emoji','envdel','envamt','enveff','over','late','missed','cover','needs']],['Days','',['days','payday','pd1','pd2','pd3','amt','short','shortadj','pay16','paychg','paydown','billshort']],['Plan','',['plan','income','incedit','bill','billedit','billdel','billamt','change','goal','goaledit','goaldel','horizon','moving','movefix','prios']],['Spend','Track and Link',['spend','addp']],['Settings','the gear in each tab',['settings','accounts','log']],['Getting started','',['st1','stf','stf2','st2','stl','st3','st4s','st4r','hrs','st4m','st6','st7','st8','st9']]];
+
+const popTo=id=>{while(stack.length>1&&stack.at(-1)!==id)stack.pop()};
+const ACT={
+ cov_missed:()=>{F.cov='missed';if(!F.cv_missed)covInit('missed');stack.push('cover')},
+ cov_billshort:()=>{F.cov='billshort';if(!F.cv_billshort)covInit('billshort');stack.push('cover')},
+ cov_movefix:()=>{F.cov='movefix';if(!F.cv_movefix)covInit('movefix');stack.push('cover')},
+ covreset:()=>{covInit(F.cov);F.toast='Back to the suggested amounts'},
+ covuse:()=>{F['cv_'+F.cov]=1;stack.pop();F.toast='Your amounts are set'},
+ fixA:()=>{F.cut=1;F.adj=1;F.got=1;F.pdAt=2;popTo('pd1');stack.push('pd2');F.toast='The difference is covered, your way'},
+ adjreset:()=>{const g=split('s_',SK,40);['fun','dining','clothing','gym','stream','fts'].forEach(k=>F['a_'+k]=g[k]||0);F.toast='Back to the suggested amounts'},
+ hrsuse:()=>{const [lo,hi]=hrsRange();F.rlo=lo;F.rhi=hi;F.t_low=1;F.t_high=1;stack.pop();F.toast='Your range is filled in'},
+ incsave:()=>{F.incSaved=1;F.toast='Acme pay is saved';popTo('income')},
+ files:()=>{F.files=1},
+ ffadd:()=>{F.ff=1;stack.push('st2')},
+ askon:()=>{F.askOn=1;F.toast='Ask Runway is ready'},
+ remon:()=>{F.rem=1;F.toast='Payday reminders are on'},
+ dx_new:()=>{F.x_new=1},dx_rem:()=>{F.x_rem=1},dx_od:()=>{F.x_od=1},
+ pd1:()=>{F.got=1;F.pdAt=2;stack.push('pd2')},
+ fixS:()=>{F.cut=1;F.got=1;F.pdAt=2;popTo('pd1');stack.push('pd2');F.toast='The difference is covered'},
+ pddone:()=>{F.confirmed=1;F.pdAt=0;popTo('payday');F.toast='Your Jan 2 pay is all set'},
+ later:()=>{F.pdAt=stack.at(-1)==='pd3'?3:2;stack=['home'];F.toast='Saved. Pick it up from Home'},
+ resume:()=>{stack=['home','payday','pd1','pd2'];if(F.pdAt===3)stack.push('pd3')},
+ latepd:()=>{stack=['home','payday','pd1']},
+ envedit:()=>{F.envEd=1;F.toast='Dining is saved';popTo('env')},
+ envdel:()=>{F.envdel=1;stack=['home'];F.toast=lv==='plan'?'Dining is deleted':'Dining is deleted. '+m(40)+' went to Free to Spend'},
+ billedit:()=>{F.toast='Rent is saved';popTo('bill')},
+ billdel:()=>{F.billdel=1;stack=['plan'];F.toast='Rent is deleted'},
+ goaledit:()=>{F.toast='Vacation is saved';popTo('goal')},
+ goaldel:()=>{F.goaldel=1;stack=['plan'];F.toast='Vacation is deleted. '+m(640)+' went to '+(F.gto==='ef'?'Emergency fund':'Free to Spend')},
+ late:()=>{stack.pop();F.toast="Got it. We'll check again tomorrow"},
+ missed:()=>{F.missed=1;stack=['home'];F.toast='Planned around it'},
+ apply:()=>{F.rentUp=1;F.toast='Rent is '+m(1300)+' from Jan 1';popTo('bill')},
+ envsave:()=>{F.envUp=1;F.toast='Dining gets '+m(80)+' each pay';popTo(stack.includes('envedit')?'envedit':'env')},
+ paydown:()=>{F.paydown=1;F.toast='Your plan fits the new pay';popTo('pay16')},
+ billshort:()=>{F.billshort=1;F.toast='Jan 16 is covered';popTo('pay16')},
+ movefix:()=>{F.movefix=1;F.toast='Moving is covered';popTo('moving')},
+ over:()=>{F.overDone=1;stack=['home'];F.toast='Your plan fits your pay'},
+ bought:()=>{if(F.again)F.bought2=1,F.again=0;else F.bought=1},
+ another:()=>{F.again=1;F.t_buy=0;F.benv=0},
+ sorted:()=>{const i=F.sorted||0;F.sorted=i+1;F.toast=F.sorted>=2?'Both placed':'Placed in '+({groc:'Groceries',fun:'Fun money',clothing:'Clothing',dining:'Dining'})[F['ne'+i]]},
+ first:()=>{F.first=1},
+ another1:()=>{F.first=0;F.t_first=0;F.fenv=0},
+ obdone:()=>{if(lv==='track')stack.push('st8');else stack=['home']},
+ home:()=>{stack=['home']}
+};
+
+// journeys: st = the screens stacked at that step, tap = what to press next, fl = what is true on arrival
+const J=[
+ {id:'coming',lv:'all',n:"Payday's coming",who:'Two days before, and pay that comes early.',steps:L=>[
+  {st:['home'],fl:{day:'before'},say:'Two days before payday, a card on Home mentions it, after anything that needs you. It has a close button, since there is nothing to do yet.',tap:'go:payday'},
+  {st:['home','payday'],say:'A look at what this pay will do. Car insurance has its note right on its row. If the pay comes early, you can go through it now.',tap:'go:pd1'},
+  {st:['home','payday','pd1'],say:L==='link'?'Your bank already shows it, so this is one tap.':'Check your bank. One tap if it is all there.',tap:'act:pd1'},
+  {st:['home','payday','pd1','pd2'],fl:{got:1,pdAt:2},say:'From here it is the same as payday: today\'s to-dos, then what\'s coming up.'}]},
+ {id:'payday',lv:'all',n:'Payday',who:'Everyone, every pay.',steps:L=>{const S3=['home','payday','pd1','pd2','pd3'];return [
+  {st:['home'],fl:{day:'payday'},say:L==='link'?'On payday, the first card on Home says your bank shows the pay. Every card is the same size.':'On payday, the first card on Home says so. Every card is the same size.',tap:'go:payday'},
+  {st:['home','payday'],say:'The plan for this pay. Essentials open by themselves because car insurance has a note: it is due Jan 5, and this pay finishes setting it aside.',tap:'go:pd1'},
+  {st:['home','payday','pd1'],say:'Three short steps, named at the top. First, the pay itself.',tap:'act:pd1'},
+  {st:['home','payday','pd1','pd2'],fl:{got:1,pdAt:2},say:'Step 2 is only what to do today. Tick what you have done. Anything left stays on Home.',tap:'pick:c1'},
+  {st:['home','payday','pd1','pd2'],fl:{c1:1},say:'Car insurance is ticked. Moving savings can wait, and Home will keep a card for it.',tap:'go:pd3'},
+  {st:S3,say:'Step 3 is a short list of what this money is set aside for. Nothing to tick: each one stays on Home until it is paid or its day passes.',tap:'act:pddone'},
+  {st:['home','payday'],fl:{confirmed:1,pdAt:0},say:'Back on the pay, which now leads with what is still to do and what is coming up. Where it went is folded below.',tap:'back'},
+  {st:['home'],say:'Home now opens on what is still to do: moving your savings. Done takes the card away, and the next one slides in.',tap:'pick:c2'},
+  {st:['home'],fl:{c2:1},say:L==='plan'?'Next is Moving, which is coming up short. Cards that need you come first. Heads-ups like the phone bill come after, each with a close button.':'Next is the card payment from this pay. Cards that need you come first. Heads-ups like the phone bill come after, each with a close button.',tap:'tab:days'},
+  {st:['days'],say:'Days shows what is coming, then your earlier pays and how each went.'}]}},
+ {id:'missed',lv:'all',n:"Pay didn't show up",who:'When a pay is late or skipped.',steps:L=>[
+  {st:['home'],fl:{day:'late'},say:'The pay is a day late. Home says so kindly, with no red.',tap:'go:late'},
+  {st:['home','late'],say:'Three plain answers.',tap:'go:missed'},
+  {st:['home','late','missed'],say:'What is already covered, what needs money before the next pay, and where it could come from. Nothing is picked for you.',tap:'pick:m_fts'},
+  {st:['home','late','missed'],fl:{m_fts:1},say:'Free to Spend covers most of it. Pick where the rest comes from.',tap:'pick:m_ef'},
+  {st:['home','late','missed'],fl:{m_ef:1},say:'Covered. The note under it says how February\'s rent catches up.',tap:'act:missed'},
+  {st:['home'],fl:{missed:1},say:'Home says you are covered until Jan 16.'}]},
+ {id:'rent',lv:'all',n:'Rent goes up',who:'Anyone whose bill changes.',steps:L=>[
+  {st:['plan'],say:'Plan opens by priority. Rent is a Must.',tap:'go:bill'},
+  {st:['plan','bill'],say:'Quick changes for Rent. The amount is the first one. Edit, top left, has everything else.',tap:'go:billamt'},
+  {st:['plan','bill','billamt'],say:'Type the new amount.',tap:'type:rent'},
+  {st:['plan','bill','billamt'],fl:{t_rent:1},say:'Pick when it starts.',tap:'opt:rstart=jan'},
+  {st:['plan','bill','billamt'],fl:{rstart:'jan'},say:'Then see what it changes.',tap:'go:change'},
+  {st:['plan','bill','billamt','change'],say:'Exactly what gives: Fun money, from $42 to $17 each pay, on every coming pay. You can pick something else.',tap:'act:apply'},
+  {st:['plan','bill'],fl:{rentUp:1},say:'Rent reads $1,300 and History says when it changed.'}]},
+ {id:'paydown',lv:'all',n:'Pay goes down',who:'Hours cut, a new job, or a goal falling behind.',steps:L=>[
+  {st:['days'],say:'Your Jan 16 pay is going to be smaller.',tap:'go:pay16'},
+  {st:['days','pay16'],say:'Any coming pay can change from its own page.',tap:'go:paychg'},
+  {st:['days','pay16','paychg'],fl:{want:1300},say:'Type the new amount.',tap:'type:pay1300'},
+  {st:['days','pay16','paychg'],fl:{t_pay1300:1},say:'Just this paycheck, or from this paycheck on.',tap:'opt:once=0'},
+  {st:['days','pay16','paychg'],fl:{once:'0'},say:'Then see what changes.',tap:'go:paydown'},
+  {st:['days','pay16','paychg','paydown'],say:'Each tier says what happens, by name. Vacation falls behind, so it asks you, with nothing picked.',tap:'opt:vac=push'},
+  {st:['days','pay16','paychg','paydown'],fl:{vac:'push'},say:'Vacation will wait until September.',tap:'act:paydown'},
+  {st:['days','pay16'],fl:{paydown:1},say:'The pay page says what the new amount means.'}]},
+ {id:'billshort',lv:'all',n:'Not enough for a bill',who:'A pay smaller than your essentials.',steps:L=>[
+  {st:['days'],say:'This time the Jan 16 pay is only $1,000.',tap:'go:pay16'},
+  {st:['days','pay16'],say:'Change it from its page.',tap:'go:paychg'},
+  {st:['days','pay16','paychg'],fl:{want:1000},say:'Type what it will be.',tap:'type:pay1000'},
+  {st:['days','pay16','paychg'],fl:{t_pay1000:1},say:'Just this paycheck.',tap:'opt:once=1'},
+  {st:['days','pay16','paychg'],fl:{once:'1'},say:'See what changes.',tap:'go:billshort'},
+  {st:['days','pay16','paychg','billshort'],say:'Two bills are short, named with amounts. Savings and the fun stuff pause. You pick how to cover the rest.',tap:'pick:b_fts'},
+  {st:['days','pay16','paychg','billshort'],fl:{b_fts:1},say:'Free to Spend covers it.',tap:'act:billshort'},
+  {st:['days','pay16'],fl:{billshort:1},say:'Every bill is covered this pay.'}]},
+ {id:'horizon',lv:'all',n:'A big cost comes up short',who:'Moving, a surgery, anything on your Horizon.',steps:L=>{const i=L==='link'?1:0;return [
+  ...(i?[{st:['home'],say:'Cards that need you come first. Swipe, or tap a dot, to see the next.',tap:'dk:'+i}]:[]),
+  {st:['home'],fl:i?{dk:i}:{},say:'A warning: Moving is $230 short. It needs you, so it sits ahead of anything you only need to know. The card opens it, and the Plan tab has a dot too.',tap:'tab:plan'},
+  {st:['plan'],say:'In Plan, the Horizon pill carries the same dot.',tap:'go:horizon'},
+  {st:['plan','horizon'],say:'Moving says $230 short on its own row, before you open it.',tap:'go:moving'},
+  {st:['plan','horizon','moving'],say:'Each cost, what is set aside, and two ways to close the gap.',tap:'go:movefix'},
+  {st:['plan','horizon','moving','movefix'],say:'Wants are picked first, just this once. The last $30 is yours to pick, or set the amounts yourself.',tap:'pick:h_fts'},
+  {st:['plan','horizon','moving','movefix'],fl:{h_fts:1},say:'Covered.',tap:'act:movefix'},
+  {st:['plan','horizon','moving'],fl:{movefix:1},say:'Moving reads covered, and the dots and the Home card are gone.'}]}},
+ {id:'over',lv:'all',n:'Plan asks more than pay',who:'Someone new to budgeting, spending more than they earn.',steps:L=>[
+  {st:['home'],fl:{over:1},say:'This one uses a bigger sample plan, where Wants are $320 a pay. A card on Home names the gap gently and offers to help.',tap:'go:over'},
+  {st:['home','over'],say:'One bar for the gap and three places to look, in priority order.',tap:'pick:o_w'},
+  {st:['home','over'],fl:{o_w:1},say:'Wants take a break. Most of the gap is gone.',tap:'pick:o_v'},
+  {st:['home','over'],fl:{o_v:1},say:'Vacation starts later. Only $10 left, and Free to Spend covers it.',tap:'act:over'},
+  {st:['home'],fl:{overDone:1},say:'The plan fits. The card says paused Wants can come back any time, and it can be closed.'}]},
+ {id:'env',lv:'all',n:'Change what an envelope gets',who:'A quick change from the envelope itself.',steps:L=>[
+  {st:['home'],say:'Tap an envelope on Home.',tap:'go:env'},
+  {st:['home','env'],say:'The sheet holds quick changes. Close is top right, Edit is top left.',tap:'go:envamt'},
+  {st:['home','env','envamt'],say:'Type the new amount.',tap:'type:dining'},
+  {st:['home','env','envamt'],fl:{t_dining:1},say:'See what it changes.',tap:'go:enveff'},
+  {st:['home','env','envamt','enveff'],say:'The extra $20 comes from Fun money, named with before and after.',tap:'act:envsave'},
+  {st:['home','env'],fl:{envUp:1},say:'Saved. Back returns to Home.'}]},
+ {id:'cover',lv:'all',n:'Cover a bill your way',who:'How much comes from each place.',steps:L=>{const P=['days','pay16','paychg'];return [
+  {st:['days'],say:'This time the Jan 16 pay is only $1,000.',tap:'go:pay16'},
+  {st:['days','pay16'],say:'Change it from its page.',tap:'go:paychg'},
+  {st:P,fl:{want:1000},say:'Type what it will be.',tap:'type:pay1000'},
+  {st:P,fl:{t_pay1000:1},say:'Just this paycheck.',tap:'opt:once=1'},
+  {st:P,fl:{once:'1'},say:'See what changes.',tap:'go:billshort'},
+  {st:[...P,'billshort'],say:'$60 to cover. Pick whole places, or set the amounts yourself.',tap:'act:cov_billshort'},
+  {st:[...P,'billshort','cover'],say:'One slider for each place. Tap an amount to type it. Free to Spend: $40.',tap:'set:c_billshort_fts'},
+  {st:[...P,'billshort','cover'],fl:{c_billshort_fts:40},say:'Emergency fund: $20.',tap:'set:c_billshort_ef'},
+  {st:[...P,'billshort','cover'],fl:{c_billshort_ef:20},say:'All $60 is found.',tap:'act:covuse'},
+  {st:[...P,'billshort'],fl:{cv_billshort:1},say:'Your amounts show on the page, with a way to change them.',tap:'act:billshort'},
+  {st:['days','pay16'],fl:{billshort:1},say:'Every bill is covered this pay.'}]}},
+ {id:'adjust',lv:'all',n:'Split a light pay your way',who:'Taking $20 here and $13 there.',steps:L=>{const S0=L==='link'?['home','payday','pd1','short']:['days','payday','pd1','amt','short'];const S1=[...S0,'shortadj'];return [
+  ...(L==='link'?[{st:['home'],fl:{day:'payday',linkShort:1},say:'Your bank shows the pay, $40 lighter.',tap:'go:payday'},{st:['home','payday'],say:'Go through it.',tap:'go:pd1'},{st:['home','payday','pd1'],say:'The bank says $2,100.',tap:'go:short'}]
+   :[{st:['days'],fl:{day:'payday'},say:'Open today\'s pay.',tap:'go:payday'},{st:['days','payday'],say:'Go through it.',tap:'go:pd1'},{st:['days','payday','pd1'],say:'Less came in than planned.',tap:'go:amt'},{st:['days','payday','pd1','amt'],say:'Type what came in.',tap:'type:got'},{st:['days','payday','pd1','amt'],fl:{t_got:1},say:'Continue.',tap:'go:short'}]),
+  {st:S0,say:'Fun money is picked for you. To split it yourself, open Set the amounts yourself.',tap:'go:shortadj'},
+  {st:S1,say:'One slider for each Want and Free to Spend, starting from the suggestion. Tap an amount to type it. Fun money: $20.',tap:'set:a_fun'},
+  {st:S1,fl:{a_fun:20},say:'Dining: $13.',tap:'set:a_dining'},
+  {st:S1,fl:{a_dining:13},say:'$7 to go. Streaming covers it.',tap:'set:a_stream'},
+  {st:S1,fl:{a_stream:7},say:'All $40 is found. Back to the suggested amounts is one tap if you change your mind.',tap:'act:fixA'},
+  {st:L==='link'?['home','payday','pd1','pd2']:['days','payday','pd1','pd2'],fl:{cut:1,adj:1,got:1,pdAt:2},say:'Then today\'s to-dos and what\'s coming up, the same as any payday.'}]}},
+ {id:'edit',lv:'all',n:'Edit an envelope',who:'Changing the emoji, a limit, anything.',steps:L=>[
+  {st:['home'],say:'Tap an envelope on Home.',tap:'go:env'},
+  {st:['home','env'],say:'Edit sits top left, and again at the bottom of the sheet.',tap:'go:envedit'},
+  {st:['home','env','envedit'],say:'A full page, because there is more than one thing to change. The emoji is on top.',tap:'go:emoji'},
+  {st:['home','env','envedit','emoji'],say:'Pick one.',tap:'opt:emo=🍕'},
+  {st:['home','env','envedit','emoji'],fl:{emo:'🍕'},say:'Done goes back to the edit page.',tap:'back'},
+  {st:['home','env','envedit'],say:'Now a stop limit, so Dining stops filling once it holds enough.',tap:'pick:lim'},
+  {st:['home','env','envedit'],fl:{lim:1},say:'Type the limit.',tap:'type:lim'},
+  {st:['home','env','envedit'],fl:{t_lim:1},say:'The note says what happens at the limit. Save.',tap:'act:envedit'},
+  {st:['home','env'],fl:{envEd:1},say:'The sheet shows the new emoji and its limit under the amount.'}]},
+ {id:'envdel',lv:'all',n:'Delete an envelope',who:'Something you no longer need.',steps:L=>[
+  {st:['home'],say:'Tap an envelope on Home.',tap:'go:env'},
+  {st:['home','env'],say:'Delete lives on the edit page, not in the sheet.',tap:'go:envedit'},
+  {st:['home','env','envedit'],say:'It is last, in red.',tap:'go:envdel'},
+  {st:['home','env','envedit','envdel'],say:L==='plan'?'Its own page says where its money goes each pay.':'Its own page says what it holds, where that goes, and that its purchases stay.',tap:'act:envdel'},
+  {st:['home'],fl:{envdel:1},say:'Gone from Home, and Free to Spend is higher.'}]},
+ {id:'goaledit',lv:'all',n:'Change a goal\'s date',who:'A goal with no deadline.',steps:L=>[
+  {st:['plan'],say:'Goals sit in Plan.',tap:'go:goal'},
+  {st:['plan','goal'],say:'Progress first. Edit for the rest.',tap:'go:goaledit'},
+  {st:['plan','goal','goaledit'],say:'The date has a No date choice right under it.',tap:'opt:gdate=none'},
+  {st:['plan','goal','goaledit'],fl:{gdate:'none'},say:'The note says what No date means. Save.',tap:'act:goaledit'},
+  {st:['plan','goal'],say:'It reads no date.'}]},
+ {id:'cards',lv:'all',n:'Home cards and notices',who:'Swiping, closing a notice, a setup step.',steps:L=>{const i={plan:2,track:3,link:3}[L];return [
+  {st:['home'],say:'Cards that need you come first, like Moving here. Then ones you only need to know about, each with a close button. Tap a dot or swipe.',tap:'dk:'+i},
+  {st:['home'],fl:{dk:i},say:'A one-time notice: Ask Runway is new. Open it, or close the card.',tap:'act:dx_new'},
+  {st:['home'],fl:{x_new:1},say:'It is gone, and the next card slides into its place: a setup step.',tap:'act:remon'},
+  {st:['home'],fl:{rem:1},say:'Reminders are on, and that card is gone too.'}]}},
+ {id:'ask',lv:'all',n:'Ask Runway a question',who:'On your phone only, no internet.',steps:L=>[
+  {st:['home'],say:'Ask sits in the top bar of every main screen, with its own small face so it reads as someone to ask. A dot marks it until you open it.',tap:'go:ask'},
+  {st:['home','ask'],say:'The first time, it says plainly what it is: on your phone only, no internet, answers only, and how much space it takes.',tap:'act:askon'},
+  {st:['home','ask'],fl:{askOn:1},say:'It knows you are on Home. Try a question.',tap:'opt:askq=1'},
+  {st:['home','ask'],fl:{askq:'1'},say:'The answer comes from your plan on the phone. It can explain, but it can\'t change anything.',tap:'back'},
+  {st:['home'],say:'Now open a payday.',tap:'go:payday'},
+  {st:['home','payday'],say:'Ask is in this top bar too.',tap:'go:ask'},
+  {st:['home','payday','ask'],fl:{askq:0},say:'Here it offers questions about this pay.'}]},
+ {id:'hours',lv:'all',n:'Pay by the hour',who:'Changing pay in the app, from your hours.',steps:L=>[
+  {st:['plan'],say:'Pay lives in Plan, under Income.',tap:'go:income'},
+  {st:['plan','income'],say:'Each source of pay.',tap:'go:incedit'},
+  {st:['plan','income','incedit'],say:'Pick By the hour.',tap:'opt:ity=hr'},
+  {st:['plan','income','incedit'],fl:{ity:'hr'},say:'Your rate.',tap:'type:hr'},
+  {st:['plan','income','incedit'],fl:{t_hr:1},say:'Fewest hours in a paycheck.',tap:'type:hlo'},
+  {st:['plan','income','incedit'],fl:{t_hlo:1},say:'And the most.',tap:'type:hhi'},
+  {st:['plan','income','incedit'],fl:{t_hhi:1},say:'How much reaches your bank. The range works itself out.',tap:'opt:htk=80'},
+  {st:['plan','income','incedit'],fl:{htk:'80'},say:'It starts from a paycheck, a date or today. Save.',tap:'act:incsave'},
+  {st:['plan','income'],fl:{incSaved:1},say:'Acme now reads as hourly, with its range.'}]},
+ {id:'start-f',lv:'all',n:'Start from your budget',who:'A spreadsheet, a PDF or notes.',steps:L=>[
+  {st:['st1'],say:'Bringing your budget is offered right on the welcome screen.',tap:'go:stf'},
+  {st:['st1','stf'],say:'The same files as today: up to 5, CSV, TSV, text, Markdown or PDF. Or paste text.',tap:'act:files'},
+  {st:['st1','stf'],fl:{files:1},say:'Two files picked.',tap:'go:stf2'},
+  {st:['st1','stf','stf2'],say:'What the files gave, grouped. The files disagree on rent, so it asks once.',tap:'opt:urent=1300'},
+  {st:['st1','stf','stf2'],fl:{urent:'1300'},say:'Add these.',tap:'act:ffadd'},
+  {st:['st1','stf','stf2','st2'],fl:{ff:1},say:'Then how you will use Runway.',tap:L==='link'?'go:stl':'go:st6'},
+  L==='link'?{st:['st1','stf','stf2','st2','stl'],say:'Link the bank, then the usual next steps.'}:{st:['st1','stf','stf2','st2','st6'],say:'Pay is known, so it skips to what comes first.'}]},
+ {id:'custom',lv:'all',n:'Customize Home',who:'Choosing what Home shows.',steps:L=>[
+  {st:['home'],say:'The dot on Customize Home means something new can show here.',tap:'go:custom'},
+  {st:['home','custom'],fl:{seen:1},say:'Envelopes are on by default. Turn on Accounts.',tap:'pick:sec_acct'},
+  {st:['home','custom'],fl:{sec_acct:1},say:'Done.',tap:'back'},
+  {st:['home'],say:'Accounts now shows on Home, and the dot is gone.'}]},
+ {id:'settings',lv:'all',n:'Find Accounts and Settings',who:'From any tab.',steps:L=>[
+  {st:['plan'],say:'The gear sits in every tab\'s header, below the Moondreams bar with its avatar.',tap:'go:settings'},
+  {st:['plan','settings'],say:'Accounts, what comes first and History lead.',tap:'go:accounts'},
+  {st:['plan','settings','accounts'],say:'Accounts. Home\'s All your money also opens this.'}]},
+ {id:'buy',lv:'all',n:'Check before buying',who:'At a store, deciding.',steps:L=>[
+  {st:['home'],say:'Free to Spend sits at the top of Home.',tap:'go:fts'},
+  {st:['home','fts'],say:L==='plan'?'The amount and a friendly sentence. The sum is folded away.':'The amount, a sentence, and all your money over time.'}]},
+ {id:'light',lv:['plan','track'],n:'Pay came in light',who:'Hourly pay, on a slow week.',steps:L=>[
+  {st:['days'],fl:{day:'payday'},say:'Open today\'s pay.',tap:'go:payday'},
+  {st:['days','payday'],say:'Go through it.',tap:'go:pd1'},
+  {st:['days','payday','pd1'],say:'Less came in than planned.',tap:'go:amt'},
+  {st:['days','payday','pd1','amt'],say:'Type what came in.',tap:'type:got'},
+  {st:['days','payday','pd1','amt'],fl:{t_got:1},say:'Continue.',tap:'go:short'},
+  {st:['days','payday','pd1','amt','short'],say:'Fun money is picked for you, with its before and after. Everything else is your call.',tap:'pick:s_dining'},
+  {st:['days','payday','pd1','amt','short'],fl:{s_dining:1},say:'Now Fun money and Dining share the $40.',tap:'act:fixS'},
+  {st:['days','payday','pd1','pd2'],fl:{cut:1,got:1,pdAt:2},say:'Then today\'s to-dos and what\'s coming up, the same as any payday.'}]},
+ {id:'start-r',lv:['plan','track'],n:'Start: pay that changes',who:'Pay that changes with your hours.',steps:L=>{const R=['st1','st2','st3','st4r'];return [
+  {st:['st1'],say:'A warm welcome, and two ways in, side by side.',tap:'go:st2'},
+  {st:['st1','st2'],say:'Pick how to use it.',tap:'go:st3'},
+  {st:['st1','st2','st3'],say:'Plain choices instead of a pay form.',tap:'go:st4r'},
+  {st:R,say:'A low and a high paycheck. Just below, a clock row helps if you are not sure.',tap:'go:hrs'},
+  {st:[...R,'hrs'],say:'Your hourly rate.',tap:'type:hr'},
+  {st:[...R,'hrs'],fl:{t_hr:1},say:'The fewest hours you might work in one paycheck.',tap:'type:hlo'},
+  {st:[...R,'hrs'],fl:{t_hlo:1},say:'And the most.',tap:'type:hhi'},
+  {st:[...R,'hrs'],fl:{t_hhi:1},say:'How much reaches your bank after taxes and benefits.',tap:'opt:htk=85'},
+  {st:[...R,'hrs'],fl:{htk:'85'},say:'About $1,360 to $1,955 a paycheck.',tap:'act:hrsuse'},
+  {st:R,fl:{rlo:1360,rhi:1955,t_low:1,t_high:1},say:'Both filled in. Runway plans on the low one.',tap:'go:st6'},
+  {st:[...R,'st6'],say:'What comes first, before any numbers.',tap:'go:st7'},
+  {st:[...R,'st6','st7'],say:'The first paycheck in four parts.',tap:'act:obdone'},
+  L==='track'?{st:[...R,'st6','st7','st8'],say:'At Track, a short intro to tracking comes next. See "Your first purchase".'}:{st:['home'],say:'Home, with a real plan from the first session.'}]}},
+ {id:'start-m',lv:['plan','track'],n:'Start: paid monthly',who:'Paid once a month, like a school or city job.',steps:L=>[
+  {st:['st1','st2','st3'],say:'Once a month is its own choice.',tap:'go:st4m'},
+  {st:['st1','st2','st3','st4m'],say:'Type the monthly pay.',tap:'type:month'},
+  {st:['st1','st2','st3','st4m'],fl:{t_month:1},say:'Pick the day it lands.',tap:'opt:mday=last'},
+  {st:['st1','st2','st3','st4m'],fl:{mday:'last'},say:'The month shows as four weeks, so Runway helps between paydays.',tap:'go:st6'},
+  {st:['st1','st2','st3','st4m','st6'],say:'Priorities next.',tap:'go:st7'},
+  {st:['st1','st2','st3','st4m','st6','st7'],say:'The month, planned.'}]},
+ {id:'first',lv:['track'],n:'Your first purchase',who:'The end of starting at Track.',steps:L=>[
+  {st:['st1','st2','st3','st4r','st6','st7'],say:'The first plan is done.',tap:'act:obdone'},
+  {st:['st1','st2','st3','st4r','st6','st7','st8'],say:'Tracking is introduced before it is asked for.',tap:'go:st9'},
+  {st:['st1','st2','st3','st4r','st6','st7','st8','st9'],say:'Type the amount.',tap:'type:first'},
+  {st:['st1','st2','st3','st4r','st6','st7','st8','st9'],fl:{t_first:1},say:'Pick the envelope.',tap:'opt:fenv=dining'},
+  {st:['st1','st2','st3','st4r','st6','st7','st8','st9'],fl:{fenv:'dining'},say:'Save it.',tap:'act:first'},
+  {st:['st1','st2','st3','st4r','st6','st7','st8','st9'],fl:{first:1},say:'What is left, and a way to add another.',tap:'act:home'},
+  {st:['home'],say:'Home, with the purchase counted.'}]},
+ {id:'purchase',lv:['track'],n:'Add a purchase',who:'Logging what you spent.',steps:L=>[
+  {st:['spend'],say:'Purchases by day.',tap:'go:addp'},
+  {st:['spend','addp'],say:'Type the amount.',tap:'type:buy'},
+  {st:['spend','addp'],fl:{t_buy:1},say:'Pick the envelope. What is left shows before you save.',tap:'opt:benv=dining'},
+  {st:['spend','addp'],fl:{benv:'dining'},say:'Save.',tap:'act:bought'},
+  {st:['spend','addp'],fl:{bought:1},say:'Saved, with Add another right there.',tap:'back'},
+  {st:['spend'],say:'Back on Spend, with the purchase listed.'}]},
+ {id:'start-l',lv:['link'],n:'Start with your bank',who:'Anyone who links.',steps:L=>[
+  {st:['st1'],say:'A warm welcome with the four marks.',tap:'go:st2'},
+  {st:['st1','st2'],say:'Link is picked, so the bank comes next.',tap:'go:stl'},
+  {st:['st1','st2','stl'],say:'Pay and bills are found for you.',tap:'go:st6'},
+  {st:['st1','st2','stl','st6'],say:'What comes first.',tap:'go:st7'},
+  {st:['st1','st2','stl','st6','st7'],say:'The first paycheck in four parts.',tap:'act:obdone'},
+  {st:['home'],say:'Home, with a real plan.'}]},
+ {id:'light-l',lv:['link'],n:'Pay came in light',who:'Read from your bank.',steps:L=>[
+  {st:['home'],fl:{day:'payday',linkShort:1},say:'Your bank shows the pay, a little lighter.',tap:'go:payday'},
+  {st:['home','payday'],say:'Go through it.',tap:'go:pd1'},
+  {st:['home','payday','pd1'],say:'The bank says $2,100. No typing.',tap:'go:short'},
+  {st:['home','payday','pd1','short'],say:'Fun money is picked for you. Everything else is your call.',tap:'pick:s_dining'},
+  {st:['home','payday','pd1','short'],fl:{s_dining:1},say:'Fun money and Dining share it.',tap:'act:fixS'},
+  {st:['home','payday','pd1','pd2'],fl:{cut:1,got:1,pdAt:2},say:'Then today\'s to-dos and what\'s coming up.'}]},
+ {id:'sort',lv:['link'],n:'Place purchases',who:'Charges Runway couldn\'t place.',steps:L=>[
+  {st:['home'],say:'A to-do card on Home says two purchases need a place.',tap:'go:needs'},
+  {st:['home','needs'],say:'Amazon, with Fun money suggested. Pick once, and always if you like.',tap:'act:sorted'},
+  {st:['home','needs'],fl:{sorted:1},say:'The sheet stays open and moves on to Venmo. Pick its envelope.',tap:'opt:ne1=dining'},
+  {st:['home','needs'],fl:{ne1:'dining'},say:'Place it.',tap:'act:sorted'},
+  {st:['home','needs'],fl:{sorted:2},say:'All placed. Done closes the sheet.',tap:'back'},
+  {st:['home'],say:'The card is gone from Home.'}]}
+];
+const avail=j=>j.lv==='all'||j.lv.includes(lv);
+const jn=j=>j.n;
+const steps=()=>{const j=J.find(x=>x.id===jid);return avail(j)?j.steps(lv):null};
+
+const flashT=t=>{let f=$('ph').querySelector('.flash');if(!f)return;f.textContent=t;f.classList.add('on');clearTimeout(flashT.t);flashT.t=setTimeout(()=>f.classList.remove('on'),2200)};
+
+const run=c=>{
+  const [k,v]=c.split(':');
+  if(k==='tab')stack=[v];
+  else if(k==='go')stack=S[v].root?[v]:[...stack,v];
+  else if(k==='back'){if(stack.length>1)stack.pop();else{flashT('Back here would leave Runway');return}}
+  else if(k==='act'){if(ACT[v])ACT[v]();else if(v.startsWith('dx_'))F['x_'+v.slice(3)]=1}
+  else if(k==='type')F['t_'+v]=1;
+  else if(k==='pick')F[v]=F[v]?0:1;
+  else if(k==='opt'){const [a,b]=v.split('=');F[a]=b}
+  else if(k==='eye')F.hide=!F.hide;
+  else if(k==='noop'){flashT('In the app this opens its own small screen');return}
+  else if(k==='dk'){F.dk=+v;F.noSnap=1}
+  else if(k==='set'){const st0=steps();if(!(st0&&st0[jstep]&&st0[jstep].tap===c)){flashT('Drag the slider, or type an amount here in the app');return}}
+  if(k==='go'&&v==='custom')F.seen=1;
+  if(k==='go'&&v==='ask'){F.askq=0;F.askSeen=1}
+  if(k==='pick'){const pf={m_:'missed',b_:'billshort',h_:'movefix'}[v.slice(0,2)];if(pf)F['cv_'+pf]=0}
+  const st=steps();
+  if(st){
+    if(st[jstep]&&st[jstep].tap===c){jstep=Math.min(jstep+1,st.length-1);Object.assign(F,st[jstep].fl||{})}
+    const same=st.map((s,i)=>JSON.stringify(s.st)===JSON.stringify(stack)?i:-1).filter(i=>i>=0);
+    if(same.length)jstep=same.includes(jstep)?jstep:same.reduce((a,b)=>Math.abs(b-jstep)<Math.abs(a-jstep)?b:a);
+    off=!same.length;
+  }
+  draw();
+  if(F.toast){flashT(F.toast);F.toast=0}
+};
+const goStep=i=>{const st=steps();if(!st){draw();return}F=fresh();st.slice(0,i+1).forEach(s=>Object.assign(F,s.fl||{}));stack=[...st[i].st];jstep=i;off=false;draw()};
+
+const drawPhone=()=>{
+  const top=stack.at(-1),sc=S[top];
+  let bi=stack.length-1;while(bi>0&&S[stack[bi]].sheet)bi--;
+  const base=stack[bi],B=S[base];
+  let h=`<div class="bar"><span class="ap">${IC.apps}Moondreams · Runway</span><span class="av" aria-label="Your Moondreams account"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0z"/></svg></span></div><div class="scr${B.ob?' ob':''}">${B.html()}</div>`;
+  if(sc.sheet)h+=`<div class="dim" ${C('back')} aria-label="Close"></div><div class="sh" role="dialog" aria-label="${sc.name}"><button ${C('back','shx')} aria-label="Close">${IC.x}</button>${sc.edit?`<button ${C('go:'+sc.edit,'she')}>${IC.pen}Edit</button>`:''}${sc.html()}</div>`;
+  if(!B.ob){const t=B.tab||S[stack[0]].tab||'home';h+=`<nav class="tabs">${['home','days','plan','spend'].filter(x=>x!=='spend'||lv!=='plan').map(x=>`<button ${C('tab:'+x,x===t?'on':'')}>${IC[x]}${S[x].name}${x==='plan'&&!F.movefix?'<span class="tdot" aria-label="Needs a look"></span>':''}</button>`).join('')}</nav>`}
+  h+='<div class="flash" role="status"></div>';
+  $('ph').innerHTML=h;
+  const st=steps(),tap=st&&!off&&st[jstep]&&st[jstep].tap;
+  const dkEl=$('ph').querySelector('.deck');
+  if(dkEl){
+    if(tap&&!F.noSnap){const he=dkEl.querySelector(`[data-c="${tap}"]`);if(he){const i=[...dkEl.children].indexOf(he.closest('.dc'));if(i>=0&&i!==F.dk){F.dk=i;return drawPhone()}}}
+    F.noSnap=0;
+    const ch=dkEl.children[F.dk||0];const x0=dkEl.children[0].offsetLeft;dkEl.scrollLeft=ch?ch.offsetLeft-x0:0;
+    if(F.slide&&ch)ch.classList.add('in');
+    dkEl.addEventListener('scroll',()=>{clearTimeout(dkEl.t);dkEl.t=setTimeout(()=>{if(!dkEl.isConnected)return;const ks=[...dkEl.children].map(e=>Math.abs(e.offsetLeft-x0-dkEl.scrollLeft));const j=ks.indexOf(Math.min(...ks));if(j!==F.dk)run('dk:'+j)},140)},{passive:true});
+  }
+  F.slide=0;
+  if(tap){const el=(sc.sheet&&$('ph').querySelector(`.sh [data-c="${tap}"]`))||$('ph').querySelector(`[data-c="${tap}"]:not(.dim)`);if(el){el.classList.add('hint');const pr=el.closest('.pills');if(pr){pr.scrollLeft=Math.max(0,el.offsetLeft-pr.offsetLeft-pr.clientWidth/3)}const sc=el.closest('.scr,.sh');if(sc){const r=el.getBoundingClientRect(),q=sc.getBoundingClientRect();if(r.bottom>q.bottom-80||r.top<q.top)sc.scrollTop+=r.top-q.top-q.height/3}}}
+};
+let seen=false;try{seen=localStorage.getItem('rw-guide-seen')==='1'}catch(e){}
+const drawPill=()=>{
+  const j=J.find(x=>x.id===jid),st=steps();
+  let say,n='';
+  if(!st)say='This journey is not at '+LV[lv].n+'. Open the guide to pick another.';
+  else if(off)say='You stepped off the journey. Tap here to go back to it.';
+  else{say=st[jstep].say;n=`${jstep+1}/${st.length}`}
+  const ring=st&&!off&&st[jstep]&&st[jstep].tap;
+  $('pill').innerHTML=`${ring?'<span class="ring" aria-hidden="true"></span>':''}<span class="gr"><small>${LV[lv].n} · ${jn(j)}${seen?'':' · tap to change'}</small><span class="say">${say}</span></span>${n?`<span class="n">${n}</span>`:''}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6 15l6-6 6 6"/></svg>`;
+  $('pill').setAttribute('aria-label',`Guide: ${LV[lv].n}, ${jn(j)}. ${say}`);
+};
+const drawGuide=()=>{
+  $('lv').innerHTML=Object.keys(LV).map(k=>`<button aria-pressed="${k===lv}" data-lv="${k}">${LV[k].n}</button>`).join('');
+  $('lvd').textContent=LV[lv].d;
+  const jb=j=>`<button aria-pressed="${j.id===jid}" data-j="${j.id}"><span class="ck" aria-hidden="true">${j.id===jid?IC.ok.replace('width="18" height="18"','width="13" height="13"'):''}</span><span class="gr"><b>${jn(j)}</b><span>${j.who}</span></span></button>`;
+  const lvJ=J.filter(j=>j.lv!=='all'&&j.lv.includes(lv));
+  $('jl').innerHTML=`<p class="lab2">Only at ${LV[lv].n}, or different there</p>${lvJ.map(jb).join('')}<p class="lab2">The same at every level</p>${J.filter(j=>j.lv==='all').map(jb).join('')}`;
+  const st=steps();
+  $('steps').innerHTML=st?`<p class="lab">Steps · tap one to jump there</p><ol class="sl">${st.map((s,i)=>`<li class="${i<jstep?'done':i===jstep&&!off?'now':''}"><button data-step="${i}"><i>${i+1}</i><span>${s.say}</span></button></li>`).join('')}</ol>`:`<p class="nojour">This journey is not at ${LV[lv].n}.</p>`;
+  const sc=S[stack.at(-1)];
+  $('lvn').innerHTML=`<p class="note">${sc.name}</p>`+Object.keys(LV).map(k=>`<div class="${k===lv?'on':''}"><b>${LV[k].n}.</b> ${sc.note[k]}</div>`).join('');
+  const top=stack.at(-1);let cnt=0;
+  $('map').innerHTML=MAP.map(([n,sub,ids])=>`<h3>${n}${sub?' · '+sub:''}</h3><div class="bs">${ids.map(id=>{if(has(id))cnt++;return has(id)?`<button data-map="${id}" class="${id===top?'here':''}">${S[id].name}</button>`:`<button disabled>${S[id].name}</button>`}).join('')}</div>`).join('');
+  $('mpc').textContent=cnt+' at '+LV[lv].n;
+};
+const draw=()=>{drawPill();drawPhone();if($('gd').classList.contains('open'))drawGuide()};
+const openG=()=>{drawGuide();$('gd').classList.add('open');seen=true;try{localStorage.setItem('rw-guide-seen','1')}catch(e){};drawPill();$('gdx').focus()};
+const closeG=()=>{$('gd').classList.remove('open');$('pill').focus()};
+
+$('pill').addEventListener('click',openG);
+$('ph').addEventListener('click',e=>{const el=e.target.closest('[data-c]');if(!el)return;if(el.closest('.dc .dca,.dc .dcx'))F.slide=1;run(el.dataset.c)});
+$('ph').addEventListener('input',e=>{const r=e.target.closest('input[data-r]');if(!r)return;const v=+r.value,have=+r.dataset.have;F[r.dataset.r]=v;const row=r.closest('.sl');const b=row.querySelector('.slv');b.textContent=v?'−'+m(v):m(0);b.classList.toggle('on',!!v);row.querySelector('[data-rs]').textContent=m(have)+' → '+m(have-v)});
+$('ph').addEventListener('change',e=>{const r=e.target.closest('input[data-r]');if(!r)return;const s=$('ph').querySelector('.scr'),y=s?s.scrollTop:0;draw();const s2=$('ph').querySelector('.scr');if(s2)s2.scrollTop=y});
+$('gd').addEventListener('click',e=>{
+  if(e.target.closest('[data-close]'))return closeG();
+  const l=e.target.closest('[data-lv]'),j=e.target.closest('[data-j]'),s=e.target.closest('[data-step]'),m=e.target.closest('[data-map]');
+  if(l){lv=l.dataset.lv;if(!avail(J.find(x=>x.id===jid)))jid=J.find(avail).id;if(!stack.every(has))stack=['home'];goStep(0);drawGuide()}
+  if(j){jid=j.dataset.j;goStep(0);closeG()}
+  if(s){goStep(+s.dataset.step);closeG()}
+  if(m){F=fresh();stack=[...PATH[m.dataset.map]].filter(has);if(!stack.length)stack=['home'];off=true;const st=steps();if(st){const i=st.findIndex(x=>JSON.stringify(x.st)===JSON.stringify(stack));if(i>=0){jstep=i;off=false}}draw();closeG()}
+});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('gd').classList.contains('open'))closeG();else run('back')});
+
+const APPS=[
+ ['Helm',4,[['Links out of a sheet land two steps back','Projects › New goal › Create, then Back skips Projects. Also new project, new habit, Scheduled › What it did, a person\'s page from a project, and 3 more.'],['Back closes the whole sheet instead of leaving Edit','A person › Key dates › a date › Edit. Same in facts, relationships, contact details, Fix, writing notes.'],['Drawers with no Back step','What matters most › a row, and a run\'s extra step.'],['Forms on wider screens','Procedures › Edit: Back leaves the procedure and drops the form without asking.']]],
+ ['Waypoint',4,[['Most drawers and pop-ups on tablet and desktop','Trip actions, edit title or dates, event details, members, checklist, expense filters: Back leaves the trip.'],['Back to My Trips adds a step','Open a trip, tap ‹, then the phone\'s Back reopens the trip.'],['Closing a tab view needs two Backs','Phone: Overview › Expenses › close, then Back looks like it did nothing.'],['Join with a code','Closing it leaves a duplicate My Trips step.']]],
+ ['A-List',4,[['Drawers stay open while the tab changes','Calendar › tap a day › Back switches the tab underneath and the drawer stays up.'],['Views inside a drawer have no Back step','A day › a showing › Tickets: Back closes everything.'],['Edit inside a movie closes the whole drawer','Watchlist › a movie › Edit › Back.'],['Sub-steps skipped','Share › Create link, Theaters › Add, Add a movie › results › a movie.']]],
+ ['Runway',4,[['A sheet\'s inner view goes back to the menu','A bill › History › Which charge › Back skips History. Also Set aside, and More › Convert › Set held.'],['Horizon: Call off returns to the item, not the cost','A cost › Call off › Back.'],['Account opened straight into Balance','A move › Set balance › Back shows a menu you never saw.'],['A sheet replaced by what it leads to','Cost line › Open item; the add-your-own chooser; start fresh › first step leaves setup.']]],
+ ['Nine Lives',2,[['No screen registers Back','Every form, from Add cat to vaccinations, weight and expenses: Back leaves the app and unsaved input is lost.'],['Steps inside forms','Visit › Complete › expense step, and document upload › review.']]],
+ ['Pinch',2,[['Doors from a drawer to a full screen','Recipe › Edit, Plan, Start cooking: Back lands on the tab and the recipe is gone.'],['Two small desktop pop-ups','Recipe steps and ingredients menus close the whole form.']]],
+ ['Worth the Wait',2,[['No screen registers Back','Tap a box: Back leaves the app with the drawer open.'],['Every other pop-up','Create box, Edit box, the guide.']]],
+ ['Going Once',0,[]]
+];
+
+const WHY=[['A drawer or pop-up that never tells Back it opened','Back skips it and changes the page underneath. All of Nine Lives and Worth the Wait, most of Waypoint, A-List\'s drawers, and the shared form screen on wider screens.'],['A view swapped inside a sheet with no Back step','Back closes the whole sheet instead of returning to the view before. Helm\'s Edit views, A-List\'s drawers, Runway\'s bill sheet.'],['A link out of a sheet that skips the shared helper','The new screen takes the old page\'s place, so Back lands two steps back. Helm\'s create flows, Pinch\'s recipe doors.'],['An address change that adds or replaces a step wrongly','Back needs two presses, or goes forward. Waypoint\'s My Trips and tab views, A-List\'s tabs under drawers.']];
+const CK=[['Lint rule','In any app, a drawer, modal or pop-up must be a shared sheet or register Back. Catches cause 1 as you type.'],['Code check','Links out of a sheet go through the shared helper, and a view swapped inside a sheet has a Back step. Catches causes 2 and 3.'],['Back walk in a browser','Walks every journey in each app\'s journeys file at phone and desktop sizes. After every tap it presses Back and Escape and fails if the screen isn\'t the one before. Catches cause 4 and anything left.'],['Warning while building','In development, a console warning when a dialog is open that Back doesn\'t know about.']];
+$('au').innerHTML=`<p>Seven of the eight apps have spots where Back skips the screen you just saw, closes a whole drawer or leaves the app. Going Once is clean, and its pattern is the one to copy.</p>
+${APPS.map(([n,c,f])=>`<details><summary class="ap"><b>${n}</b><span class="bx" aria-hidden="true"><span style="width:${c/4*100}%"></span></span><em>${c?c+' kinds':'Clean'}</em></summary>${f.length?`<ul>${f.map(([a,b])=>`<li><b>${a}.</b> ${b}</li>`).join('')}</ul>`:''}</details>`).join('')}
+<h4>Four causes</h4><ol>${WHY.map(([a,b])=>`<li><b>${a}.</b> ${b}</li>`).join('')}</ol>
+<h4>Four checks on every PR, in every app</h4><ol>${CK.map(([a,b])=>`<li><b>${a}.</b> ${b}</li>`).join('')}</ol>
+<p class="note">Found by reading the code, not by running the apps. The browser walk in check 3 settles anything marked medium.</p>`;
+
+goStep(0);
+}
+</script>
+</body>
+</html>

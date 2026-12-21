@@ -1,0 +1,110 @@
+{
+  "name": "09-arrive-and-stop",
+  "description": "Three minutes inside a 60 m circle ends the trip: the stop is kept with the time the phone got there and uploaded soon.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 10,
+        "activity": "driving",
+        "confidence": 90
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 20,
+        "north": 0,
+        "east": 300,
+        "accuracy": 10,
+        "speed": 15
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 30,
+        "north": 0,
+        "east": 450,
+        "accuracy": 10,
+        "speed": 15
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 40,
+        "north": 0,
+        "east": 600,
+        "accuracy": 10,
+        "speed": 0
+      },
+      "note": "pulls in"
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 100,
+        "north": 0,
+        "east": 605,
+        "accuracy": 10,
+        "speed": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 160,
+        "north": 0,
+        "east": 603,
+        "accuracy": 10,
+        "speed": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 220,
+        "north": 0,
+        "east": 604,
+        "accuracy": 10,
+        "speed": 0
+      },
+      "note": "three minutes still",
+      "expect": {
+        "mode": "STATIONARY",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "STOP",
+            "at": 40
+          },
+          {
+            "type": "sync",
+            "urgency": "SOON"
+          },
+          {
+            "type": "profile",
+            "profile": "LOW_POWER",
+            "interval": 300
+          }
+        ]
+      }
+    }
+  ]
+}
