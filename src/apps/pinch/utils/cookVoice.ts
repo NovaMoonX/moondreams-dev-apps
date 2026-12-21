@@ -584,7 +584,6 @@ const PHRASES: Record<PlainKind, string[]> = {
     'mark it as cooked',
   ],
   STOP_LISTENING: [
-    'stop listening',
     'turn off voice',
     'turn voice off',
     'turn off voice control',
@@ -737,7 +736,35 @@ const ADD_PHRASES: Record<string, CookEntryKind> = {
   'new change': 'CHANGE',
   'suggest a change': 'CHANGE',
   'note a change': 'CHANGE',
+  'note that': 'NOTE',
+  'make a note of that': 'NOTE',
+  'make a note of this': 'NOTE',
+  'save that': 'NOTE',
+  'save this': 'NOTE',
+  'remember that': 'NOTE',
+  'remember this': 'NOTE',
+  'change that next time': 'CHANGE',
+  'change this next time': 'CHANGE',
 };
+
+// Said with Pepper on, these point back at what was just talked about, so Pepper writes the entry.
+const POINTER_PHRASES = new Set([
+  'note this',
+  'note that',
+  'make a note of that',
+  'make a note of this',
+  'save that',
+  'save this',
+  'remember that',
+  'remember this',
+  'change that next time',
+  'change this next time',
+  'note a change',
+]);
+
+/** A phrase that points back at what was just said ("note that"); with Pepper on it is Pepper's to write, never the dictation. */
+export const isPointerPhrase = (guess: string | null | undefined) =>
+  POINTER_PHRASES.has(normalizeTranscript(guess ?? ''));
 
 const SHOW_PHRASES: Record<string, CookEntryKind> = Object.fromEntries(
   ENTRY_NOUNS.flatMap((noun) =>

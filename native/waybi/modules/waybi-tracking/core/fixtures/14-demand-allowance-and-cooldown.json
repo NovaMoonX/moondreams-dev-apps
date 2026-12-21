@@ -1,0 +1,109 @@
+{
+  "name": "14-demand-allowance-and-cooldown",
+  "description": "Someone keeps looking: one window buys at most five minutes of high accuracy, then new wishes wait ten minutes.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 100,
+        "until": 160
+      },
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": 190
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 150,
+        "until": 600
+      },
+      "note": "still looking",
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": 400
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 390,
+        "until": 700
+      },
+      "note": "already at the allowance",
+      "expect": {
+        "absent": ["demand"]
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 400
+      },
+      "note": "allowance used",
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": null
+          },
+          {
+            "type": "profile",
+            "profile": "LOW_POWER"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 500,
+        "until": 560
+      },
+      "note": "cooling down",
+      "expect": {
+        "absent": ["demand", "profile"]
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 1001,
+        "until": 1060
+      },
+      "note": "cooldown over",
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": 1090
+          }
+        ]
+      }
+    }
+  ]
+}

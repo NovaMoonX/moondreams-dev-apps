@@ -4,6 +4,22 @@
  * an active icon. The warmth is quiet, never a block of orange. The class sits on <html> (see usePinchTheme) so
  * modals and drawers, which render outside the app's container, pick it up too.
  */
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/fraunces/fraunces-latin-soft-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url('/fonts/figtree/figtree-latin-wght-normal.woff2') format('woff2');
+}
+
 html.pinch-theme {
   --color-background: oklch(0.992 0.007 85);
   --color-primary: oklch(0.27 0.03 50);
@@ -204,11 +220,6 @@ html.pinch-theme {
 
 html.pinch-theme .app-checkbox[data-variant='mark'] {
   --checkbox-accent: var(--pinch-drizzle);
-}
-
-/* The search field's native clear icon is drawn in the browser's blue; it is a control, not a link. */
-html.pinch-theme input[type='search']::-webkit-search-cancel-button {
-  filter: grayscale(1);
 }
 
 /* A meal's soft tint: its colour thinned into the page, for an emoji chip or a calendar pill. */
@@ -499,4 +510,16 @@ html.pinch-theme.dark {
   [data-state='speaking'] .pepper-face .face-open {
     transform: scaleY(0.7);
   }
+}
+
+/* The brand's display font (docs/conventions/brand.md): screen, section and sheet titles; small labels and body text keep the site's font. */
+html.pinch-theme :is(h1, h2, h3):not(.uppercase, .text-xs, .text-sm) {
+  font-family: 'Fraunces', ui-serif, Georgia, serif;
+  font-variation-settings: 'SOFT' 100;
+}
+
+/* The brand's body font, paired with its display font (docs/conventions/brand.md): text, rows, labels and figures. */
+html.pinch-theme {
+  --default-font-family: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
 }
