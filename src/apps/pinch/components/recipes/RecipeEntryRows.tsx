@@ -163,7 +163,7 @@ function RecipeEntryRows({ recipeId, onOpen }: RecipeEntryRowsProps) {
                       {when !== '' && <span>{when}</span>}
                     </span>
                   )}
-                  <span className='line-clamp-4 w-full text-sm wrap-break-word'>
+                  <span className='line-clamp-4 w-full text-sm wrap-break-word whitespace-pre-line'>
                     {note.text}
                   </span>
                   {madeBy !== null && (
@@ -172,7 +172,7 @@ function RecipeEntryRows({ recipeId, onOpen }: RecipeEntryRowsProps) {
                     </span>
                   )}
                   {isChange && (note.reason ?? '') !== '' && (
-                    <span className='text-muted-foreground line-clamp-2 w-full text-xs wrap-break-word'>
+                    <span className='text-muted-foreground line-clamp-2 w-full text-xs wrap-break-word whitespace-pre-line'>
                       Why: {note.reason}
                     </span>
                   )}

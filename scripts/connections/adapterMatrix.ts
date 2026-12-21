@@ -32,6 +32,7 @@ import {
   readContacts,
   toContactOption,
 } from '../../functions/src/connections/google/contacts.ts';
+import type { AppActionResult } from '../../functions/src/connections/registry.ts';
 import { querySiteLive } from '../../functions/src/connections/liveRouter.ts';
 import {
   applyCategoryChanges,
@@ -139,6 +140,37 @@ const seedOwner = () =>
       prepMinutes: null,
       cookMinutes: null,
       updatedAt: NOW - 30,
+    }),
+    kitchen(OWNER, 'notes/n-note').set({
+      recipeId: 'r1',
+      kind: 'NOTE',
+      text: 'Needed more salt.\nTry resting it longer.',
+      createdAt: NOW - 10,
+    }),
+    kitchen(OWNER, 'notes/n-tip').set({
+      recipeId: 'r1',
+      kind: 'TIP',
+      text: 'Do not crowd the pan.',
+      stepIndex: 0,
+      stepText: 'secret recipe text',
+      createdAt: NOW - 20,
+    }),
+    kitchen(OWNER, 'notes/n-plan').set({
+      recipeId: 'r1',
+      kind: 'CHANGE',
+      text: 'Use less oil',
+      reason: 'Too greasy',
+      resolvedAt: null,
+      createdAt: NOW - 30,
+    }),
+    kitchen(OWNER, 'notes/n-edit').set({
+      recipeId: 'r1',
+      kind: 'TWEAK',
+      text: null,
+      changes: ['Serves 4 → 6'],
+      previous: null,
+      by: { kind: 'assistant', name: 'Gemini' },
+      createdAt: NOW - 40,
     }),
     kitchen(OWNER, 'recipes/r-archived').set({
       title: 'Archived Stew',
@@ -423,6 +455,12 @@ const seedOther = () =>
     kitchen(OTHER, 'recipes/o-recipe').set({
       title: 'OTHER recipe',
       updatedAt: NOW,
+    }),
+    kitchen(OTHER, 'notes/o-note').set({
+      recipeId: 'o-recipe',
+      kind: 'NOTE',
+      text: 'OTHER note',
+      createdAt: NOW,
     }),
     kitchen(OTHER, 'cooks/o-cook').set({
       recipeId: 'o-recipe',
@@ -876,6 +914,122 @@ await assert.rejects(
 );
 assert.equal(adapter.deepLink('cooks/c1', ctxFor(OWNER)), '/pinch?tab=recipes');
 
+const notesOf = await queryPinch(OWNER, 'recipeNotes', {});
+assertShape(notesOf.records);
+assert.deepEqual(refs(notesOf.records), ['recipes/r1']);
+assert.equal(
+  notesOf.records[0].detail,
+  '1 note · 1 tip · 1 planned change · 1 edit',
+);
+assert.equal(notesOf.records[0].sourceUpdatedAt, NOW - 10);
+assert.deepEqual(
+  refs((await queryPinch(OWNER, 'recipeNotes', { text: 'resting' })).records),
+  ['recipes/r1'],
+  'by what a note says',
+);
+assert.deepEqual(
+  (await queryPinch(OWNER, 'recipeNotes', { text: 'salmon' })).records,
+  [],
+);
+assert.deepEqual(
+  (await queryPinch(OTHER, 'recipeNotes', {})).records.map(
+    (entry) => entry.title,
+  ),
+  ['OTHER recipe'],
+);
+assert.deepEqual(
+  (await queryPinch('empty-uid', 'recipeNotes', {})).records,
+  [],
+);
+
+const getRecipeAs = (uid: string, categories: string[], recipeId: string) =>
+  adapter.actions!.get_recipe.run(
+    {
+      uid,
+      grant: ctxFor(uid).grant,
+      allowedCategories: new Set(categories),
+      actor: { kind: 'outside' as const, name: 'Gemini' },
+      now: NOW,
+      timeZone: 'UTC',
+    },
+    { recipeId },
+  );
+const openedNotes = (await getRecipeAs(
+  OWNER,
+  ['recipes', 'recipeNotes'],
+  'r1',
+)) as Extract<AppActionResult, { status: 'ok' }>;
+assert.equal(openedNotes.status, 'ok');
+const notesData = openedNotes.data as {
+  notes: { text: string; by: string }[];
+  tips: { text: string; step: number | null }[];
+  plannedChanges: { text: string; reason: string | null }[];
+  changes: { id: string; by: string; summary: string; canTakeBack: boolean }[];
+};
+assert.deepEqual(
+  notesData.notes.map((note) => note.text),
+  ['Needed more salt.\nTry resting it longer.'],
+  'a note keeps its line breaks',
+);
+assert.equal(notesData.notes[0].by, 'you');
+assert.deepEqual(
+  notesData.tips.map((tip) => tip.step),
+  [1],
+);
+assert.deepEqual(notesData.plannedChanges, [
+  {
+    when: new Date(NOW - 30).toISOString(),
+    text: 'Use less oil',
+    reason: 'Too greasy',
+    step: null,
+  },
+]);
+assert.deepEqual(notesData.changes, [
+  {
+    id: 'n-edit',
+    when: new Date(NOW - 40).toISOString(),
+    by: 'Gemini',
+    summary: 'Serves 4 → 6',
+    reason: null,
+    canTakeBack: false,
+  },
+]);
+assert.deepEqual(
+  openedNotes.heldBack.map((held) => held.category),
+  ['recipeIngredients', 'fullRecipes'],
+);
+const closedNotes = (await getRecipeAs(OWNER, ['recipes'], 'r1')) as Extract<
+  AppActionResult,
+  { status: 'ok' }
+>;
+assert.ok(
+  !['notes', 'tips', 'plannedChanges', 'changes'].some(
+    (key) => key in (closedNotes.data as object),
+  ),
+  'notes, tips and changes stay out while their category is off',
+);
+assert.deepEqual(
+  closedNotes.heldBack.map((held) => held.category),
+  ['recipeIngredients', 'fullRecipes', 'recipeNotes'],
+);
+assert.equal(
+  (await getRecipeAs(OTHER, ['recipes', 'recipeNotes'], 'r1')).status,
+  'notFound',
+  "another kitchen's recipe is not found",
+);
+assert.equal(
+  (await getRecipeAs('empty-uid', ['recipes', 'recipeNotes'], 'r1')).status,
+  'notFound',
+);
+assert.equal(
+  (await getRecipeAs(OWNER, ['recipeNotes'], 'r1')).status,
+  'switchedOff',
+);
+assert.ok(
+  notesOf.records.every((record) => !flatten(record).includes('OTHER note')),
+  "the owner's read holds none of the other kitchen's notes",
+);
+
 const grant = ctxFor(OWNER).grant;
 assert.deepEqual(
   Object.fromEntries(
@@ -892,6 +1046,7 @@ assert.deepEqual(
     recipeIngredients: false,
     fullRecipes: false,
     cooked: false,
+    recipeNotes: false,
   },
 );
 const staged = buildNewGrant(
@@ -912,6 +1067,7 @@ assert.deepEqual(Object.keys(staged.categories).sort(), [
   'pantryStock',
   'plannedMeals',
   'recipeIngredients',
+  'recipeNotes',
   'recipes',
   'savedMeals',
   'shoppingList',

@@ -100,7 +100,7 @@ function ChangeEntryView({
             {formatChangeWhen(note.createdAt)}
           </p>
           {note.text && (
-            <p className='text-muted-foreground text-sm wrap-break-word'>
+            <p className='text-muted-foreground text-sm wrap-break-word whitespace-pre-line'>
               Why: {note.text}
             </p>
           )}
@@ -118,9 +118,11 @@ function ChangeEntryView({
                   <p className='text-muted-foreground text-xs'>
                     {step === null ? 'Whole recipe' : `Step ${step + 1}`}
                   </p>
-                  <p className='text-sm wrap-break-word'>{change.text}</p>
+                  <p className='text-sm wrap-break-word whitespace-pre-line'>
+                    {change.text}
+                  </p>
                   {(change.reason ?? '') !== '' && (
-                    <p className='text-muted-foreground text-sm wrap-break-word'>
+                    <p className='text-muted-foreground text-sm wrap-break-word whitespace-pre-line'>
                       Why: {change.reason}
                     </p>
                   )}

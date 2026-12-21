@@ -1,0 +1,8 @@
+{
+  "name": "demo-phone",
+  "private": true,
+  "scripts": {
+    "release:setup": "true",
+    "release:check": "true"
+  }
+}

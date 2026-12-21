@@ -10,8 +10,16 @@ import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { formatDateTime, formatTime } from '@/utils/formatUtils';
 import { restoreTripVersion } from '@apps/waypoint/store/actions/restoreActions';
-import { applyUndo, getRemovalWay } from '@apps/waypoint/store/actions/undoActions';
-import type { TrackedValue, TripHistoryEntry, TripSpace, TripVersion } from '@apps/waypoint/types';
+import {
+  applyUndo,
+  getRemovalWay,
+} from '@apps/waypoint/store/actions/undoActions';
+import type {
+  TrackedValue,
+  TripHistoryEntry,
+  TripSpace,
+  TripVersion,
+} from '@apps/waypoint/types';
 import {
   describeChange,
   describeFieldChanges,
@@ -21,7 +29,11 @@ import {
   type HistoryRow,
 } from '@apps/waypoint/utils/historyRows';
 import { pickTracked } from '@apps/waypoint/utils/planAt';
-import { canChangeEvent, canEditExistingItem, isTripAdmin } from '@apps/waypoint/utils/roleGuards';
+import {
+  canChangeEvent,
+  canEditExistingItem,
+  isTripAdmin,
+} from '@apps/waypoint/utils/roleGuards';
 import {
   canPutBack,
   canUndo,
@@ -71,9 +83,11 @@ const asRow = (entry: TripHistoryEntry): HistoryRow => ({
   restoredName: null,
 });
 
-const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
+const plural = (count: number, one: string, many: string) =>
+  count === 1 ? one : many;
 
-const hasRemoval = (plan: UndoPlan) => plan.items.some((item) => item.write === 'REMOVE');
+const hasRemoval = (plan: UndoPlan) =>
+  plan.items.some((item) => item.write === 'REMOVE');
 
 const getUndoView = (
   row: HistoryRow,
@@ -92,16 +106,31 @@ const getUndoView = (
   });
   if (row.batchKind === 'UNDO') {
     if (row.putBack !== null) {
-      return none(`Put back by ${nameOf(row.putBack.by)} at ${formatTime(row.putBack.at)}.`, false);
+      return none(
+        `Put back by ${nameOf(row.putBack.by)} at ${formatTime(row.putBack.at)}.`,
+        false,
+      );
     }
     const status = canPutBack(row, entries, current);
-    if (status.kind === 'gone') return none(`${status.title} was deleted since, so this can't be put back.`);
+    if (status.kind === 'gone')
+      return none(
+        `${status.title} was deleted since, so this can't be put back.`,
+      );
     if (status.kind === 'changed') {
-      return none(`Changed since by ${nameOf(status.by)} at ${formatTime(status.at)}, so this can't be put back.`);
+      return none(
+        `Changed since by ${nameOf(status.by)} at ${formatTime(status.at)}, so this can't be put back.`,
+      );
     }
     return status.plan.items.length === 0
       ? none('Everything here already reads as it did before the undo.', false)
-      : { line: null, label: 'Put it back', plan: status.plan, batchKind: 'REDO', isRefusal: false, showsEffects: true };
+      : {
+          line: null,
+          label: 'Put it back',
+          plan: status.plan,
+          batchKind: 'REDO',
+          isRefusal: false,
+          showsEffects: true,
+        };
   }
   const status = canUndo(row, entries, current);
   if (status.kind === 'notHere') {
@@ -118,12 +147,18 @@ const getUndoView = (
         : `${status.count} items were deleted, so they can't be brought back from here. Add them again from the timeline.`,
     );
   }
-  if (status.kind === 'blockedByDelete') return none(`${status.title} was deleted since, so this can't be undone.`);
-  if (status.kind === 'already') return none('Everything here already reads as it did before this change.', false);
+  if (status.kind === 'blockedByDelete')
+    return none(`${status.title} was deleted since, so this can't be undone.`);
+  if (status.kind === 'already')
+    return none(
+      'Everything here already reads as it did before this change.',
+      false,
+    );
   if (status.kind === 'partial') {
     const [first, ...rest] = status.changedTitles;
     const changedCount = status.changedTitles.length;
-    const changed = rest.length === 0 ? first : `${first} and ${rest.length} more`;
+    const changed =
+      rest.length === 0 ? first : `${first} and ${rest.length} more`;
     const count = status.plan.items.length;
     return {
       line: `${changed} changed since, so ${plural(changedCount, 'it stays', 'they stay')} as ${plural(changedCount, 'it is', 'they are')}.`,
@@ -167,10 +202,12 @@ const getUndoView = (
 };
 
 const describeEffect = (item: UndoItemPlan, trip: TripSpace) => {
-  if (item.write !== 'REMOVE') return describeUndoItem({ ...item, write: item.write }, trip);
+  if (item.write !== 'REMOVE')
+    return describeUndoItem({ ...item, write: item.write }, trip);
   const removal = getRemovalWay(trip, item.itemKind, item.itemId);
   if (removal.way === 'DELETE') return `${item.title} is taken out of the plan`;
-  if (removal.reason === 'started') return `${item.title} is archived, since the trip has started`;
+  if (removal.reason === 'started')
+    return `${item.title} is archived, since the trip has started`;
   return `${item.title} is archived, since ${removal.linkedCount === 1 ? 'a to-do or expense is' : `${removal.linkedCount} to-dos or expenses are`} linked to it`;
 };
 
@@ -180,7 +217,13 @@ const toPutBackPlan = (plan: UndoPlan, relatedId: string): UndoPlan => ({
   items: plan.items.flatMap((item): UndoItemPlan[] => {
     if (item.write === 'REMOVE') {
       return item.itemKind === 'EVENT'
-        ? [{ ...item, expected: { ...item.expected, isArchived: true }, write: { isArchived: false } }]
+        ? [
+            {
+              ...item,
+              expected: { ...item.expected, isArchived: true },
+              write: { isArchived: false },
+            },
+          ]
         : [];
     }
     const written = item.write;
@@ -189,7 +232,10 @@ const toPutBackPlan = (plan: UndoPlan, relatedId: string): UndoPlan => ({
         ...item,
         expected: { ...item.expected, ...written },
         write: Object.fromEntries(
-          Object.keys(written).map((field): [string, TrackedValue] => [field, item.expected[field] ?? null]),
+          Object.keys(written).map((field): [string, TrackedValue] => [
+            field,
+            item.expected[field] ?? null,
+          ]),
         ),
       },
     ];
@@ -209,12 +255,28 @@ const getRestoreUndo = (
   versions: TripVersion[],
   isAdmin: boolean,
 ): RestoreUndo => {
-  const saved = versions.find((version) => version.id === row.entries[0]?.relatedId) ?? null;
-  if (!isAdmin) return { line: 'Ask a trip Admin to undo this restore.', at: null, saved: null };
+  const saved =
+    versions.find((version) => version.id === row.entries[0]?.relatedId) ??
+    null;
+  if (!isAdmin)
+    return {
+      line: 'Ask a trip Admin to undo this restore.',
+      at: null,
+      saved: null,
+    };
   if (entries.some((entry) => entry.at > row.at)) {
-    return { line: 'The plan changed since, so this can’t be undone here.', at: null, saved };
+    return {
+      line: 'The plan changed since, so this can’t be undone here.',
+      at: null,
+      saved,
+    };
   }
-  if (saved === null) return { line: 'Open “Before restoring” in History and restore it to undo this.', at: null, saved };
+  if (saved === null)
+    return {
+      line: 'Open “Before restoring” in History and restore it to undo this.',
+      at: null,
+      saved,
+    };
   return { line: null, at: saved.at, saved };
 };
 
@@ -237,7 +299,9 @@ function HistoryRowSheet({
   const [isShowingAll, setIsShowingAll] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const shown = isShowingAll ? row.entries : row.entries.slice(0, SHOWN_AT_FIRST);
+  const shown = isShowingAll
+    ? row.entries
+    : row.entries.slice(0, SHOWN_AT_FIRST);
   const hiddenCount = row.entries.length - shown.length;
 
   const current = useMemo<CurrentItems>(
@@ -245,39 +309,68 @@ function HistoryRowSheet({
       new Map([
         ...events
           .filter((event) => event.tripId === trip.id)
-          .map((event) => [itemKey({ itemKind: 'EVENT', itemId: event.id }), pickTracked('EVENT', { ...event })] as const),
+          .map(
+            (event) =>
+              [
+                itemKey({ itemKind: 'EVENT', itemId: event.id }),
+                pickTracked('EVENT', { ...event }),
+              ] as const,
+          ),
         ...stays
           .filter((stay) => stay.tripId === trip.id)
-          .map((stay) => [itemKey({ itemKind: 'STAY', itemId: stay.id }), pickTracked('STAY', { ...stay })] as const),
+          .map(
+            (stay) =>
+              [
+                itemKey({ itemKind: 'STAY', itemId: stay.id }),
+                pickTracked('STAY', { ...stay }),
+              ] as const,
+          ),
         ...rentals
           .filter((rental) => rental.tripId === trip.id)
-          .map((rental) => [itemKey({ itemKind: 'RENTAL', itemId: rental.id }), pickTracked('RENTAL', { ...rental })] as const),
+          .map(
+            (rental) =>
+              [
+                itemKey({ itemKind: 'RENTAL', itemId: rental.id }),
+                pickTracked('RENTAL', { ...rental }),
+              ] as const,
+          ),
       ]),
     [events, stays, rentals, trip.id],
   );
 
   const view = getUndoView(row, entries, current, trip, nameOf);
   const restoreUndo =
-    row.batchKind === 'RESTORE' ? getRestoreUndo(row, entries, versions, isTripAdmin(trip, currentUserId)) : null;
+    row.batchKind === 'RESTORE'
+      ? getRestoreUndo(row, entries, versions, isTripAdmin(trip, currentUserId))
+      : null;
   const { plan } = view;
   const isPutBack = view.batchKind === 'REDO';
   const canWrite =
     plan !== null &&
     plan.items.every((item) => {
-      if (item.itemKind !== 'EVENT') return canEditExistingItem(trip, currentUserId);
+      if (item.itemKind !== 'EVENT')
+        return canEditExistingItem(trip, currentUserId);
       const event = events.find((candidate) => candidate.id === item.itemId);
       return event !== undefined && canChangeEvent(trip, currentUserId, event);
     });
   const effects = plan?.items.map((item) => describeEffect(item, trip)) ?? [];
   const effectsLine = [
     ...effects.slice(0, EFFECTS_SHOWN),
-    ...(effects.length > EFFECTS_SHOWN ? [`and ${effects.length - EFFECTS_SHOWN} more`] : []),
+    ...(effects.length > EFFECTS_SHOWN
+      ? [`and ${effects.length - EFFECTS_SHOWN} more`]
+      : []),
   ].join('; ');
 
   const handleUndo = async (chosen: UndoPlan) => {
     setIsWorking(true);
     setFailure(null);
-    const outcome = await applyUndo({ trip, uid: currentUserId, plan: chosen, batchKind: view.batchKind, dispatch });
+    const outcome = await applyUndo({
+      trip,
+      uid: currentUserId,
+      plan: chosen,
+      batchKind: view.batchKind,
+      dispatch,
+    });
     setIsWorking(false);
     if (outcome.kind === 'failed') {
       setFailure(outcome.message);
@@ -291,16 +384,29 @@ function HistoryRowSheet({
     }
     const putBack = toPutBackPlan(chosen, outcome.batchId);
     addToast({
-      title: chosen.items.length === 1 ? `Undone: ${chosen.items[0].title}` : `Undone: ${chosen.items.length} items`,
+      title:
+        chosen.items.length === 1
+          ? `Undone: ${chosen.items[0].title}`
+          : `Undone: ${chosen.items.length} items`,
       type: 'success',
       duration: UNDO_WINDOW_MS,
       ...(putBack.items.length > 0 && {
         action: {
           label: 'Put it back',
           onClick: () => {
-            void applyUndo({ trip, uid: currentUserId, plan: putBack, batchKind: 'REDO', dispatch }).then((result) => {
+            void applyUndo({
+              trip,
+              uid: currentUserId,
+              plan: putBack,
+              batchKind: 'REDO',
+              dispatch,
+            }).then((result) => {
               if (result.kind === 'failed') {
-                addToast({ title: "Couldn't put it back", description: result.message, type: 'error' });
+                addToast({
+                  title: "Couldn't put it back",
+                  description: result.message,
+                  type: 'error',
+                });
               }
             });
           },
@@ -312,7 +418,13 @@ function HistoryRowSheet({
   const handleUndoRestore = async (at: number) => {
     setIsWorking(true);
     setFailure(null);
-    const outcome = await restoreTripVersion({ tripId: trip.id, at, dryRun: false, name: null, latestAt: row.at });
+    const outcome = await restoreTripVersion({
+      tripId: trip.id,
+      at,
+      dryRun: false,
+      name: null,
+      latestAt: row.at,
+    });
     setIsWorking(false);
     if (outcome.kind === 'failed') {
       setFailure(outcome.message);
@@ -325,7 +437,9 @@ function HistoryRowSheet({
   const restoreFooter =
     restoreUndo === null ? null : (
       <div className='space-y-2'>
-        {restoreUndo.line !== null && <InlineNotice tone='info'>{restoreUndo.line}</InlineNotice>}
+        {restoreUndo.line !== null && (
+          <InlineNotice tone='info'>{restoreUndo.line}</InlineNotice>
+        )}
         {restoreUndo.at !== null && (
           <Button
             type='button'
@@ -333,7 +447,9 @@ function HistoryRowSheet({
             variant='secondary'
             className='w-full'
             disabled={isWorking}
-            onClick={() => restoreUndo.at !== null && void handleUndoRestore(restoreUndo.at)}
+            onClick={() =>
+              restoreUndo.at !== null && void handleUndoRestore(restoreUndo.at)
+            }
           >
             {isWorking ? 'Working…' : 'Undo this restore'}
           </Button>
@@ -387,7 +503,9 @@ function HistoryRowSheet({
               (isNotice ? (
                 <InlineNotice tone='info'>{footerLine}</InlineNotice>
               ) : (
-                <p className='text-muted-foreground text-sm [overflow-wrap:anywhere]'>{footerLine}</p>
+                <p className='text-muted-foreground text-sm [overflow-wrap:anywhere]'>
+                  {footerLine}
+                </p>
               ))}
             {hasAction && (
               <Button
@@ -403,7 +521,9 @@ function HistoryRowSheet({
                 ) : view.shortLabel ? (
                   <span>
                     <span className='max-[359px]:hidden'>{view.label}</span>
-                    <span className='min-[360px]:hidden'>{view.shortLabel}</span>
+                    <span className='min-[360px]:hidden'>
+                      {view.shortLabel}
+                    </span>
                   </span>
                 ) : (
                   view.label
@@ -411,7 +531,9 @@ function HistoryRowSheet({
               </Button>
             )}
             {hasAction && view.showsEffects && effectsLine !== '' && (
-              <p className='text-muted-foreground text-sm [overflow-wrap:anywhere]'>{effectsLine}.</p>
+              <p className='text-muted-foreground text-sm [overflow-wrap:anywhere]'>
+                {effectsLine}.
+              </p>
             )}
             {failure !== null && (
               <div className='space-y-1'>
@@ -432,7 +554,9 @@ function HistoryRowSheet({
           <ul className='space-y-2'>
             {shown.map((entry) => (
               <li key={entry.id} className='text-sm [overflow-wrap:anywhere]'>
-                {isBatch && <span className='font-medium'>{entry.itemTitle}: </span>}
+                {isBatch && (
+                  <span className='font-medium'>{entry.itemTitle}: </span>
+                )}
                 {describeFieldChanges(entry, trip).join('. ')}
               </li>
             ))}

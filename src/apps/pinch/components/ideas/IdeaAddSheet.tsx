@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
@@ -32,6 +32,11 @@ function IdeaAddSheet({
 }: IdeaAddSheetProps) {
   const { addToast } = useToast();
   const [stage, setStage] = useState<Stage>('pick');
+  const wayCloseRef = useRef<(() => void) | null>(null);
+  const wayBackRef = useRef<(() => void) | null>(null);
+  const backToPick = () => setStage('pick');
+  const requestClose = () => (wayCloseRef.current ?? onClose)();
+  const requestBack = () => (wayBackRef.current ?? backToPick)();
   const handleSaved = (title: string) => {
     if (confirmsWithToast) {
       addToast({
@@ -48,7 +53,7 @@ function IdeaAddSheet({
   return (
     <FormSheet
       isOpen
-      onClose={onClose}
+      onClose={requestClose}
       title={stage === 'pick' ? 'New idea' : 'Idea'}
     >
       {stage === 'pick' ? (
@@ -66,20 +71,37 @@ function IdeaAddSheet({
         </div>
       ) : (
         <div className='space-y-3'>
-          <BackLink onBack={() => setStage('pick')} />
+          <BackLink onBack={requestBack} />
           {stage === 'link' && (
             <IdeaLinkWay
               uid={uid}
               onClose={onClose}
               onSaved={handleSaved}
+              closeRef={wayCloseRef}
+              onBack={backToPick}
+              backRef={wayBackRef}
               onOpenExisting={onOpenExisting}
             />
           )}
           {stage === 'photo' && (
-            <IdeaPhotoWay uid={uid} onClose={onClose} onSaved={handleSaved} />
+            <IdeaPhotoWay
+              uid={uid}
+              onClose={onClose}
+              onSaved={handleSaved}
+              closeRef={wayCloseRef}
+              onBack={backToPick}
+              backRef={wayBackRef}
+            />
           )}
           {stage === 'text' && (
-            <IdeaTextWay uid={uid} onClose={onClose} onSaved={handleSaved} />
+            <IdeaTextWay
+              uid={uid}
+              onClose={onClose}
+              onSaved={handleSaved}
+              closeRef={wayCloseRef}
+              onBack={backToPick}
+              backRef={wayBackRef}
+            />
           )}
         </div>
       )}

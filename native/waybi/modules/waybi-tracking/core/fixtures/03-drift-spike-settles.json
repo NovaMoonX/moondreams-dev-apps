@@ -1,0 +1,62 @@
+{
+  "name": "03-drift-spike-settles",
+  "description": "One poor-accuracy sample just outside the circle starts Confirming; the next good sample back inside settles it, and nothing is kept from the spike.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 20
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 300,
+        "north": 140,
+        "east": 0,
+        "accuracy": 90
+      },
+      "note": "spike 140 m away, 90 m accuracy",
+      "expect": {
+        "mode": "CONFIRMING",
+        "commands": [
+          {
+            "type": "profile",
+            "profile": "BALANCED",
+            "interval": 15
+          }
+        ],
+        "absent": ["persist"]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 315,
+        "north": 10,
+        "east": 0,
+        "accuracy": 15
+      },
+      "note": "back inside",
+      "expect": {
+        "mode": "STATIONARY",
+        "commands": [
+          {
+            "type": "profile",
+            "profile": "LOW_POWER"
+          }
+        ],
+        "absent": ["persist"]
+      }
+    }
+  ]
+}

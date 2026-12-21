@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Form, FormFactories } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { shallowEqual } from 'react-redux';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { createDateInputField, fromDateInputValue, toDateInputValue } from '@/utils';
 import { selectVisitsByHousehold } from '@apps/nine-lives/store/selectors';
@@ -34,6 +36,8 @@ interface WeightEntryFormFieldsProps {
   onDelete?: (weightEntryId: string) => Promise<void> | void;
   /** When provided, renders a Cancel button (for inline/non-modal usage). */
   onCancel?: () => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const { input, select } = FormFactories;
@@ -47,8 +51,21 @@ function WeightEntryFormFields({
   onSubmit,
   onDelete,
   onCancel,
+  onClose,
+  closeRef,
 }: WeightEntryFormFieldsProps) {
   const { confirm } = useActionModal();
+  const [openingValues] = useState(() =>
+    JSON.stringify({
+      catId: initialWeightEntry?.catId ?? '',
+      weight: initialWeightEntry?.weight?.toString() ?? '',
+      unit: initialWeightEntry?.unit ?? 'lb',
+      measuredAt: toDateInputValue(initialWeightEntry?.measuredAt ?? undefined),
+      linkedVisitId: initialWeightEntry?.linkedVisitId ?? '',
+    }),
+  );
+  const [isDirty, setIsDirty] = useState(false);
+  useDiscardGuard({ isDirty, isBusy: isSubmitting, onClose, closeRef });
   const visits = useAppSelector(selectVisitsByHousehold(householdId), shallowEqual);
   const isEditing = Boolean(initialWeightEntry?.id);
   const formId = initialWeightEntry?.id ?? 'new-nine-lives-weight-entry';
@@ -157,6 +174,7 @@ function WeightEntryFormFields({
       spacing='normal'
       onDataChange={(data) => {
         const values = data as WeightEntryFormValues;
+        setIsDirty(JSON.stringify(values) !== openingValues);
         const weight = Number(values.weight);
         setIsValid(
           Boolean(Number.isFinite(weight) && weight > 0 && values.measuredAt && (!showCatField || values.catId)),

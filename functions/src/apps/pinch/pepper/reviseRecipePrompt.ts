@@ -14,6 +14,7 @@ import {
   MAX_STEP_SECTION_LENGTH,
   UNITS,
 } from '../share/pinchConstants.js';
+import { RECIPE_WRITING_GUIDE } from '../share/recipeWriting.js';
 
 const text = (description: string) => ({ type: 'string', description });
 const orNull = (type: 'string' | 'number', description: string) => ({
@@ -34,7 +35,10 @@ Rules:
 - Never claim anything about health, allergies or food safety, in the recipe or in the reply.
 - Never ask a question. When the ask is not a change to this recipe, or cannot be done, set isChanged to false, return the recipe unchanged and say plainly in the reply what you could not do.
 - Earlier asks in this sitting are already applied to the recipe you are given; they are context only, never to be done again.
-- The reply is one sentence in the past tense. Say what changed in plain words, and when it matters what else you adjusted so the dish still works (a time, an amount). Never list removed ingredients one by one: the app shows them.`;
+- The reply is one sentence in the past tense. Say what changed in plain words, and when it matters what else you adjusted so the dish still works (a time, an amount). Never list removed ingredients one by one: the app shows them.
+
+Writing rules for any step or time you write or change (leave the rest as given):
+${RECIPE_WRITING_GUIDE}`;
 
 /** The revised recipe as Claude hands it back: the shape the device's merge reads. */
 export const REVISE_TOOL: TerminalTool = {
