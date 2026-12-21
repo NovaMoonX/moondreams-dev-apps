@@ -139,6 +139,16 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       'Sell a lot of your things without answering every buyer yourself: add each thing once with photos and a price, bring in a co-seller you trust, and share one link that shows only what is still for sale.',
     createdAt: '2026-11-02',
     resumeParams: ['sale', 'tab'],
+    brand: {
+      tagline: 'Everything you sell, in one place.',
+      paper: '#FBF8F2',
+      ink: '#1F4D3A',
+      muted: '#6A5F4E',
+      font: { family: 'Lilita One', file: 'lilita-one/lilita-one-latin-400-normal.woff2', weight: 400, variation: null },
+      body: { family: 'Rubik', file: 'rubik/rubik-latin-wght-normal.woff2' },
+      banner: 'paper',
+      night: { paper: '#14181A', ink: '#EAD6AE', muted: '#A99F8E' },
+    },
   },
   {
     id: 'helm',
