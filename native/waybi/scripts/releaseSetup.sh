@@ -77,13 +77,13 @@ open_url() {
   elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$1" >/dev/null 2>&1 || true; fi
 }
 # Waits for a console step; returns 1 when the owner types s to skip it for now.
-wait_user() { local answer=""; printf '%s (Enter when done, s to skip for now) ' "$1"; read -r answer || true; [[ ! "$answer" =~ ^[Ss] ]]; }
+wait_user() { local answer=""; printf '%s (Enter when done, s to skip for now) ' "$1"; read_reply answer; [[ ! "$answer" =~ ^[Ss] ]]; }
 prompt_secret() { local answer=""; printf '%s (hidden) ' "$2"; read -rs answer || true; echo; printf -v "$1" '%s' "$answer"; }
 # ask_until var "question" regex "what it wants, with an example": takes the first match in what was pasted, says it back.
 ask_until() {
   local answer="" found=""
   while :; do
-    printf '%s ' "$2"; read -r answer || true
+    printf '%s ' "$2"; read_reply answer
     [[ -z "$answer" ]] && { printf -v "$1" ''; return 0; }
     found="$(grep -oE "$3" <<<"$answer" | head -n1 || true)"
     if [[ -n "$found" ]]; then
@@ -239,7 +239,7 @@ expo_token_run() {
   echo "   Make an access token for GitHub Actions. A robot keeps working if your password changes:"
   open_url "https://expo.dev/accounts/$EXPO_ACCOUNT/settings/access-tokens"
   local reuse=""
-  printf '   Is there already a github-actions robot on %s (Angelia made one)? [y/N] ' "$EXPO_ACCOUNT"; read -r reuse || true
+  ask_yes "   Is there already a github-actions robot on $EXPO_ACCOUNT (Angelia made one)?" && reuse=y || reuse=n
   if [[ "$reuse" =~ ^[Yy] ]]; then
     echo "   Robot users → github-actions → Create token, named for this repo (Expo shows a token once, so each repo gets its own):"
     copy_each "Token name" "moondreams-dev-apps"
@@ -434,7 +434,7 @@ asc_key_run() {
   echo "   An App Store Connect API key. The Apple team is Angelia's, which already made one."
   open_url "https://appstoreconnect.apple.com/access/integrations/api"
   [[ -n "$newest" ]] && echo "   Found ${newest/#$HOME/~} (Key ID $(basename "$newest" .p8 | sed 's/^AuthKey_//'))."
-  printf '   Reuse Angelia'\''s key (you have its .p8)? [y/N] '; read -r reuse || true
+  ask_yes "   Reuse Angelia's key (you have its .p8)?" && reuse=y || reuse=n
   if [[ "$reuse" =~ ^[Yy] ]]; then
     echo "   The Issuer ID is above the keys table on that page; the Key ID is in the file name."
   else
@@ -449,7 +449,7 @@ asc_key_run() {
   [[ -n "$issuer" ]] || return 2
   for candidate in "$HOME/Downloads/AuthKey_$key_id.p8" "$APP_DIR/AuthKey_$key_id.p8"; do [[ -f "$candidate" ]] && { p8="$candidate"; break; }; done
   while [[ -z "$p8" || ! -f "$p8" ]]; do
-    printf '   Path to AuthKey_%s.p8: ' "$key_id"; read -r p8 || true; p8="${p8/#\~/$HOME}"
+    printf '   Path to AuthKey_%s.p8: ' "$key_id"; read_reply p8; p8="${p8/#\~/$HOME}"
     [[ -z "$p8" ]] && return 2
     [[ -f "$p8" ]] || echo "   No file at $p8. Drag the .p8 into this window to paste its path."
   done
@@ -624,7 +624,7 @@ eas_play_run() {
       eas_play_done; return
     fi
   fi
-  printf '   Already have a JSON key for a service account with Play access? Its path (Enter to make one): '; read -r key || true
+  printf '   Already have a JSON key for a service account with Play access? Its path (Enter to make one): '; read_reply key
   key="${key/#\~/$HOME}"
   if [[ -z "$key" ]]; then
     if (( HAVE_GCLOUD )); then
@@ -647,7 +647,7 @@ eas_play_run() {
       copy_each "Service account name" "$PLAY_SA_NAME"
       echo "   → Create and continue → Done (no project role) → open it → Keys → Add key → Create new key → JSON → Create."
       wait_user "   Downloaded the JSON key?" || return 2
-      printf '   Its path: '; read -r key || true; key="${key/#\~/$HOME}"
+      printf '   Its path: '; read_reply key; key="${key/#\~/$HOME}"
     fi
   fi
   [[ -f "$key" ]] || { echo "✗ No file at $key." >&2; return 1; }
@@ -659,7 +659,7 @@ eas_play_run() {
   echo "     tester lists), Draft apps, App access (view) → Apply → Invite user."
   wait_user "   Invited?" || return 2
   until PLAY_KEY_PATH="$key" release_tool checkAccess.ts play; do
-    printf '   A new invite can take a few minutes. Enter to try again, s to go on anyway, q to stop: '; read -r answer || true
+    printf '   A new invite can take a few minutes. Enter to try again, s to go on anyway, q to stop: '; read_reply answer
     [[ "$answer" =~ ^[Ss] ]] && break
     [[ "$answer" =~ ^[Qq] ]] && return 1
   done
