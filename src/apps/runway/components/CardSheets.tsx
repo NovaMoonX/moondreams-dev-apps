@@ -8,7 +8,7 @@ import type { OpenCard } from '@apps/runway/types';
 
 export type OpenedCard = {
   cardId: string;
-  view: 'menu' | 'pay' | 'change';
+  view: 'menu' | 'pay' | 'change' | 'moves';
 };
 
 interface CardSheetsProps {
@@ -59,6 +59,7 @@ function CardSheets({ cards, open, onChange }: CardSheetsProps) {
       onClose={() => onChange(null)}
       onPay={() => goTo('pay')}
       onChange={() => goTo('change')}
+      startView={open.view === 'moves' ? 'moves' : 'menu'}
     />
   );
 }

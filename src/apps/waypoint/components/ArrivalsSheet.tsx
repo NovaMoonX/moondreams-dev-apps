@@ -5,6 +5,7 @@ import { ChevronRight, House } from 'lucide-react';
 
 import DetailSheet from '@/components/DetailSheet';
 import SegmentedControl from '@/components/SegmentedControl';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
 import { formatClockTime } from '@/utils/formatUtils';
 
@@ -170,10 +171,12 @@ function ArrivalsSheet({
                   <Button
                     type='button'
                     variant='tertiary'
-                    onClick={() => {
-                      onClose();
-                      onOpenTravel?.(marker.travelInfoId);
-                    }}
+                    onClick={() =>
+                      afterBackLayersClose(() => {
+                        onClose();
+                        onOpenTravel?.(marker.travelInfoId);
+                      })
+                    }
                     className='h-auto min-h-16 w-full justify-start gap-3 rounded-none px-3 py-2 text-left'
                   >
                     {icon}

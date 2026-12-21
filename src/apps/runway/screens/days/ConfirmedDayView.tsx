@@ -11,6 +11,7 @@ import {
 import EmptyCard from '@/components/EmptyCard';
 import InlineNotice from '@/components/InlineNotice';
 import { NOTICE_ACTION_CLASSES } from '@/components/noticeActionClasses';
+import FoldedSection from '@/components/FoldedSection';
 import SectionDivider from '@/components/SectionDivider';
 import Subview from '@/components/Subview';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -98,6 +99,13 @@ function ConfirmedDayView({ day, onClose }: ConfirmedDayViewProps) {
     const funded = otherLines.filter((line) => line.shortBy === 0);
     const unfunded = otherLines.filter((line) => line.shortBy > 0);
     const dayLeft = <CoverageHeadline freeCents={freeToSpendCents} />;
+    const fundedList = (
+      <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+        {funded.map((line) => (
+          <RecordLineRow key={line.lineId} line={line} />
+        ))}
+      </ul>
+    );
     return (
       <div className='space-y-4'>
         {isCorrectable && <ChecklistScreen day={day} lines={lines} />}
@@ -107,17 +115,23 @@ function ConfirmedDayView({ day, onClose }: ConfirmedDayViewProps) {
           </EmptyCard>
         ) : (
           <div className='space-y-4'>
-            <div className='space-y-2'>
-              <SectionDivider label={ITEM_SHEET_R2_WORDS.setAsideHeading} />
-              {funded.length > 0 && (
-                <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-                  {funded.map((line) => (
-                    <RecordLineRow key={line.lineId} line={line} />
-                  ))}
-                </ul>
-              )}
-              {dayLeft}
-            </div>
+            {isCorrectable && funded.length > 0 ? (
+              <div className='space-y-2'>
+                <FoldedSection
+                  label={ITEM_SHEET_R2_WORDS.setAsideHeading}
+                  count={funded.length}
+                >
+                  {fundedList}
+                </FoldedSection>
+                {dayLeft}
+              </div>
+            ) : (
+              <div className='space-y-2'>
+                <SectionDivider label={ITEM_SHEET_R2_WORDS.setAsideHeading} />
+                {funded.length > 0 && fundedList}
+                {dayLeft}
+              </div>
+            )}
             {unfunded.length > 0 && (
               <div className='space-y-2'>
                 <SectionDivider label={RECORD_WORDS.shortHeading} />

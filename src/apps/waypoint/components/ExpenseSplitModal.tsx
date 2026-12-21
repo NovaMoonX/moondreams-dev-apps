@@ -11,6 +11,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import MoneyInput from '@/components/MoneyInput';
 import { PillGroup } from '@/components/PillGroup';
 import SuggestionChips from '@/components/SuggestionChips';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import UserAvatar from '@/ui/UserAvatar';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -117,6 +118,23 @@ function ExpenseSplitModal({
         )
       : null,
   );
+  const [opened] = useState(() => ({
+    targetType,
+    specificMemberIds,
+    customSplitAmounts,
+  }));
+  const requestClose = useDiscardGuard({
+    isDirty:
+      targetType !== opened.targetType ||
+      specificMemberIds.length !== opened.specificMemberIds.length ||
+      specificMemberIds.some(
+        (uid) => !opened.specificMemberIds.includes(uid),
+      ) ||
+      JSON.stringify(customSplitAmounts) !==
+        JSON.stringify(opened.customSplitAmounts),
+    onClose,
+    isBusy: isSubmitting,
+  });
 
   const splitMemberIds =
     targetType === 'EVERYONE_CURRENT' ? memberIds : specificMemberIds;
@@ -234,7 +252,7 @@ function ExpenseSplitModal({
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={requestClose}
       title={`Who’s sharing ${expense.title}?`}
     >
       <div className='space-y-5'>
@@ -360,7 +378,7 @@ function ExpenseSplitModal({
           }
           note={getFooterNote()}
           cancelAction={
-            <Button type='button' variant='secondary' onClick={onClose}>
+            <Button type='button' variant='secondary' onClick={requestClose}>
               Cancel
             </Button>
           }

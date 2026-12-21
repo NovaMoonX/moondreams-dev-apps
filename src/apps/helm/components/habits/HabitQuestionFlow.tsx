@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
+import { flushSync } from 'react-dom';
 
 import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -10,6 +12,7 @@ import { PillGroup, type PillOption } from '@/components/PillGroup';
 import QuestionFlow from '@/components/QuestionFlow';
 import SayWhenField from '@/components/SayWhenField';
 import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { useAppSelector } from '@/store';
@@ -80,17 +83,17 @@ const toFirstEmoji = (text: string) =>
 const SKIPPABLE = ['notes'];
 
 interface HabitFlowFormProps extends Omit<HabitQuestionFlowProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 function HabitFlowForm({
-  onClose,
   onOpenHabit,
   projectId = null,
-  requestClose,
-  onDirtyChange,
+  onClose,
+  closeRef,
 }: HabitFlowFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const clock = useHabitClock();
@@ -102,7 +105,7 @@ function HabitFlowForm({
   const [isNameTouched, setIsNameTouched] = useState(false);
   const set = (patch: Partial<Answers>) => {
     setAnswers((current) => ({ ...current, ...patch }));
-    onDirtyChange(true);
+    setIsDirty(true);
   };
   const name = answers.name.trim();
   const whenBlocker = readWhenBlocker(answers.when);
@@ -291,8 +294,8 @@ function HabitFlowForm({
         title: HELM_COPY.habitFlowDuplicate(existing.name),
         type: 'info',
       });
-      onClose();
-      onOpenHabit(existing.id);
+      flushSync(() => setIsDirty(false));
+      afterBackLayersClose(() => onOpenHabit(existing.id));
       return;
     }
     setIsSaving(true);
@@ -328,8 +331,8 @@ function HabitFlowForm({
             }),
         },
       });
-      onClose();
-      onOpenHabit(made.id);
+      flushSync(() => setIsDirty(false));
+      afterBackLayersClose(() => onOpenHabit(made.id));
     } catch (error) {
       console.error('Helm habit was not added', error);
       addToast({ title: HELM_COPY.habitCreateFailed, type: 'error' });
@@ -391,12 +394,8 @@ function HabitQuestionFlow({
   onOpenHabit,
   projectId = null,
 }: HabitQuestionFlowProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -406,11 +405,10 @@ function HabitQuestionFlow({
     >
       {isOpen && (
         <HabitFlowForm
-          onClose={close}
           onOpenHabit={onOpenHabit}
           projectId={projectId}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

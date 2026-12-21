@@ -74,6 +74,7 @@ import {
   selectWaitingBankMoves,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
+import { selectHolderMoveTodos } from '@apps/runway/store/selectors/holderMoveSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import {
@@ -232,7 +233,10 @@ function SpendScreen() {
   } = useRunwayUrlState();
   const pairCount =
     useAppSelector(selectAccountPairs).length +
-    useAppSelector(selectWaitingBankMoves).length;
+    useAppSelector(selectWaitingBankMoves).length +
+    useAppSelector(selectHolderMoveTodos).filter(
+      (todo) => todo.reached === null,
+    ).length;
   const cards = useAppSelector(selectAllCards);
   const accounts = useAppSelector((state) => state.runway.accounts);
   const expenseCount = useAppSelector(selectExpenses).length;

@@ -5,6 +5,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -73,12 +74,13 @@ function PantryFromShoppingSheet({
   const ingredient = ingredientsById.get(row.ingredientId);
   const product = defaultProducts.get(row.ingredientId);
   const isLast = index + 1 >= rows.length;
-  const current: PackageFieldValues = values[row.id] ?? {
+  const opening: PackageFieldValues = {
     amountText: String(product?.sizeAmount ?? ''),
     unit: product?.sizeUnit ?? row.unit,
     place: getDefaultPlace(getShopSection(ingredient)),
     date: NO_DATE_ANSWER,
   };
+  const current: PackageFieldValues = values[row.id] ?? opening;
   const amount = parseAmountText(current.amountText);
   const answer = getAnswerDate(current.date);
   const stock = byIngredient.get(row.ingredientId) ?? [];
@@ -120,6 +122,11 @@ function PantryFromShoppingSheet({
     setIndex(index + 1);
   };
 
+  const requestClose = useDiscardGuard({
+    isDirty: JSON.stringify(current) !== JSON.stringify(opening),
+    onClose: () => finish(addedCount),
+  });
+
   const handleSave = () => {
     if (note !== null || !ingredient) return;
 
@@ -147,7 +154,7 @@ function PantryFromShoppingSheet({
   };
 
   return (
-    <FormSheet isOpen onClose={() => finish(addedCount)} title='Pantry'>
+    <FormSheet isOpen onClose={requestClose} title='Pantry'>
       <div className='grid gap-4'>
         <div>
           <div className='flex items-center gap-3'>

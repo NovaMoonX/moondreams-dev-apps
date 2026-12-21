@@ -16,6 +16,7 @@ import { CircleHelp, Info, TriangleAlert } from 'lucide-react';
 import LabelChip from '@/components/LabelChip';
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useIsViewShown } from '@/hooks/useIsViewShown';
 
 const TIP_GAP_PX = 10;
 const TIP_MARGIN_PX = 8;
@@ -106,7 +107,9 @@ function HelpTip({
   dismissLabel = 'Got it',
   className,
 }: HelpTipProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isAsked, setIsOpen] = useState(false);
+  const isViewShown = useIsViewShown();
+  const isOpen = isAsked && isViewShown;
   const isPhone = useMediaQuery().isBelow('sm');
   const canHover = useSyncExternalStore(
     subscribeToHover,
@@ -291,7 +294,7 @@ function HelpTip({
   return (
     <>
       {trigger}
-      {usesModal && modal}
+      {usesModal && isViewShown && modal}
       {isTipShown &&
         createPortal(
           <div
