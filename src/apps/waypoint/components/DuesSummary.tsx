@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -37,6 +37,8 @@ interface DuesSummaryProps {
   /** Takes an early payment off its expense: its author always can, and so can an editor. */
   canRemoveEarly: (fromUid: string) => boolean;
   onRemoveEarly: (expenseId: string, fromUid: string) => void;
+  /** Drawn in a pair's sheet when that person owes the viewer; left out where reminders are off. */
+  renderRemind?: (debtorUid: string) => ReactNode;
 }
 
 const getPairKey = (settlement: PairSettlement) => `${settlement.personA}-${settlement.personB}`;
@@ -51,6 +53,7 @@ function DuesSummary({
   onSetEarlyReturned,
   canRemoveEarly,
   onRemoveEarly,
+  renderRemind,
 }: DuesSummaryProps) {
   const isPhone = useMediaQuery().isBelow('sm');
   const [isNoticesOpen, setIsNoticesOpen] = useState(false);
@@ -298,6 +301,14 @@ function DuesSummary({
       isClosed: item.state === 'PENDING' && closedExpenseIds.has(item.expense.id),
     }));
   const visibleNotices = showAllNotices ? notices : notices.slice(0, MAX_VISIBLE_NOTICES);
+  const remindDirection = selectedSettlement && getDirection(selectedSettlement);
+  const remindUid =
+    selectedSettlement &&
+    remindDirection &&
+    !isPairSettled(selectedSettlement) &&
+    remindDirection.creditorUid === currentUserId
+      ? remindDirection.debtorUid
+      : null;
   const involvesMe = (settlement: PairSettlement) => [settlement.personA, settlement.personB].includes(currentUserId);
   const myPairs = settlements.filter(involvesMe);
   const isSending = (settlement: PairSettlement) => getDirection(settlement).debtorUid === currentUserId;
@@ -551,6 +562,12 @@ function DuesSummary({
         isOpen={selectedSettlement !== undefined}
         onClose={() => setSelectedPairKey(null)}
         title='Dues'
+        footer={
+          remindUid !== null &&
+          renderRemind && (
+            <div className='flex flex-col gap-2'>{renderRemind(remindUid)}</div>
+          )
+        }
       >
         {selectedSettlement && renderBreakdown(selectedSettlement)}
       </DetailSheet>

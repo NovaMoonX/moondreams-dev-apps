@@ -1,14 +1,12 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 
-import {
-  Button,
-  Tooltip,
-} from '@moondreamsdev/dreamer-ui/components';
+import { Button, Tooltip } from '@moondreamsdev/dreamer-ui/components';
 import AppCheckbox from '@/components/AppCheckbox';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import Drawer from '@/components/Drawer';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
@@ -58,9 +56,13 @@ import {
   canEditExistingItem,
   hasTripRole,
 } from '@apps/waypoint/utils/roleGuards';
+import RemindButton from '@apps/waypoint/components/RemindButton';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { WAITING_WINDOW_DAYS } from '@apps/waypoint/store/waitingOnSelectors';
+import { toTripDayTime } from '@apps/waypoint/utils/tripTime';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark } from '@apps/waypoint/marks';
+import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
 
 interface ChecklistSectionProps {
   trip: TripSpace;
@@ -303,7 +305,27 @@ export default function ChecklistSection({
   );
 
   const detailItem = items.find((item) => item.id === detailItemId) ?? null;
-  const { dialogId, onDialogClose } = useSheetHistory(detailItem !== null, () => setDetailItemId(null));
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const remindUid =
+    isEasierPlanning &&
+    detailItem !== null &&
+    !isPrivateItem(detailItem) &&
+    detailItem.createdBy === currentUserId &&
+    !detailItem.isCompleted &&
+    detailItem.assignedToUids.length === 1 &&
+    detailItem.assignedToUids[0] !== currentUserId &&
+    trip.members[detailItem.assignedToUids[0]] !== undefined &&
+    detailItem.completeByDayIndex !== null &&
+    detailItem.completeByDayIndex - toTripDayTime(trip, now).dayIndex <=
+      WAITING_WINDOW_DAYS
+      ? detailItem.assignedToUids[0]
+      : null;
+  const remindName = getMemberFirstName(
+    remindUid === null ? null : members[remindUid]?.displayName,
+  );
+  const { dialogId, onDialogClose } = useSheetHistory(detailItem !== null, () =>
+    setDetailItemId(null),
+  );
 
   return (
     <section className='space-y-4 pt-4'>
@@ -468,7 +490,10 @@ export default function ChecklistSection({
                             )}
                           </div>
                           <p className='text-muted-foreground mt-0.5 text-sm'>
-                            <WaypointMark mark={toMark('checklist', item.category)} className='h-3.5 w-3.5'>
+                            <WaypointMark
+                              mark={toMark('checklist', item.category)}
+                              className='h-3.5 w-3.5'
+                            >
                               {getChecklistCategoryLabel(item)}
                             </WaypointMark>
                           </p>
@@ -545,6 +570,16 @@ export default function ChecklistSection({
         showCloseButton
         footer={
           <div className='flex flex-col gap-2'>
+            {remindUid !== null && detailItem && (
+              <RemindButton
+                trip={trip}
+                currentUserId={currentUserId}
+                targetUid={remindUid}
+                firstName={remindName}
+                from='TODO'
+                itemId={detailItem.id}
+              />
+            )}
             <Button
               type='button'
               size='lg'
@@ -563,7 +598,10 @@ export default function ChecklistSection({
         {detailItem && (
           <div className='space-y-2 pb-2'>
             <p className='text-muted-foreground text-sm'>
-              <WaypointMark mark={toMark('checklist', detailItem.category)} className='h-3.5 w-3.5'>
+              <WaypointMark
+                mark={toMark('checklist', detailItem.category)}
+                className='h-3.5 w-3.5'
+              >
                 {getChecklistCategoryLabel(detailItem)}
               </WaypointMark>
             </p>
@@ -600,9 +638,7 @@ export default function ChecklistSection({
         isItemPrivate={editingItem !== null && isPrivateItem(editingItem)}
         canShare={canEdit}
         memberOptions={memberIds.map((uid) => ({
-          label:
-            members[uid]?.displayName?.trim() ||
-            'Trip member',
+          label: members[uid]?.displayName?.trim() || 'Trip member',
           value: uid,
         }))}
         isSubmitting={isSubmitting}
