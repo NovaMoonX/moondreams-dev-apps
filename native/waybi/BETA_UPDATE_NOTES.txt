@@ -7,6 +7,6 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.0):
-- The first Waybi build for testers: sign in with Apple or Google.
+- The first Waybi build for testers: sign in with Google, or with Apple if you signed up on an iPhone. Each button shows its own logo.
 
 Shipped over the air:
