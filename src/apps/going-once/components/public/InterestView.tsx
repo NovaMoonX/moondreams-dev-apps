@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 
 import BackLink from '@/components/BackLink';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import {
   INTEREST_FAILURE,
@@ -46,6 +48,8 @@ interface InterestViewProps {
   onDaysAnswered: (answer: DaysAnswer) => void;
   footerNode: HTMLElement | null;
   onBack: () => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
   onDone: () => void;
   onRefused: (status: 'not_found' | 'not_available') => void;
 }
@@ -83,18 +87,22 @@ function InterestView({
   onDaysAnswered,
   footerNode,
   onBack,
+  onClose,
+  closeRef,
   onDone,
   onRefused,
 }: InterestViewProps) {
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
   const isPending = (bundle ?? thing).status === 'PENDING';
-  const [message, setMessage] = useState(
+  const [openedMessage] = useState(() =>
     toPrefilledMessage(
       bundle === null ? thing.title : `${bundle.name} bundle`,
       isPending,
     ),
   );
+  const [message, setMessage] = useState(openedMessage);
+  const [openedDays] = useState<DaysAnswer>(daysAnswer);
   const [pickedDays, setDays] = useState<DaysAnswer>(daysAnswer);
   const days = {
     ...pickedDays,
@@ -107,6 +115,25 @@ function InterestView({
   const { isWorking, run } = useSingleFlight();
   const read = readContact(contact);
   const [touched, setTouched] = useState({ name: false, contact: false });
+  const isDirty =
+    sent === null &&
+    (name.trim() !== '' ||
+      contact.trim() !== '' ||
+      message.trim() !== openedMessage.trim() ||
+      JSON.stringify(pickedDays) !== JSON.stringify(openedDays));
+  const requestBack = useDiscardGuard({
+    isDirty,
+    onClose: onBack,
+    isBusy: isWorking,
+    title: 'Discard your message?',
+  });
+  useDiscardGuard({
+    isDirty,
+    onClose,
+    isBusy: isWorking,
+    title: 'Discard your message?',
+    closeRef,
+  });
   const isAsked = openDays.length > 0;
   const hasDays = !isAsked || isDaysAnswered(days);
   const isReady = name.trim() !== '' && read !== null && hasDays;
@@ -230,7 +257,7 @@ function InterestView({
 
   return (
     <div className='space-y-5 pb-28'>
-      <BackLink onBack={onBack} label={bundle?.name ?? thing.title} />
+      <BackLink onBack={requestBack} label={bundle?.name ?? thing.title} />
       {bundle !== null && (
         <p className='text-sm font-medium text-pretty'>
           About the {bundle.name} bundle ({bundle.thingIds.length} things)

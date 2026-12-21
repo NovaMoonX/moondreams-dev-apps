@@ -1,3 +1,5 @@
+import './globalOptions.js';
+
 export { getCalendarShare } from './apps/a-list/getCalendarShare.js';
 export { retireAListShareFeed } from './apps/a-list/shareFeed/syncShareFeeds.js';
 export { syncAListLiveFeeds } from './apps/a-list/shareFeed/syncShareFeeds.js';
@@ -9,6 +11,8 @@ export { searchMovies } from './apps/a-list/searchMovies.js';
 export { ingestAListEmail } from './apps/a-list/email/ingestAListEmail.js';
 export { rotateAListEmailAddress } from './apps/a-list/email/rotateAListEmailAddress.js';
 export { triggerBoxAction } from './apps/worth-the-wait/triggerBoxAction.js';
+export { syncWaybiCircleMember } from './apps/waybi/syncSharing.js';
+export { syncWaybiDirectShare } from './apps/waybi/syncSharing.js';
 export { sendEatSoonDigest } from './apps/pinch/sendEatSoonDigest.js';
 export { searchRecipeImages } from './apps/pinch/searchRecipeImages.js';
 export { getPinchShare } from './apps/pinch/getPinchShare.js';

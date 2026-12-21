@@ -1,0 +1,83 @@
+{
+  "name": "02-stationary-drift-and-heartbeat",
+  "description": "A phone sitting at home with GPS wandering 30 to 60 m stays Stationary, keeps nothing new, and keeps one heartbeat point every 15 minutes.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 20
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 300,
+        "north": 40,
+        "east": 0,
+        "accuracy": 35
+      },
+      "note": "drift north",
+      "expect": {
+        "mode": "STATIONARY",
+        "absent": ["persist", "profile"]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 600,
+        "north": 0,
+        "east": -50,
+        "accuracy": 40
+      },
+      "note": "drift west",
+      "expect": {
+        "mode": "STATIONARY",
+        "absent": ["persist"]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 900,
+        "north": -30,
+        "east": 30,
+        "accuracy": 25
+      },
+      "note": "drift, 899 s after the last kept point",
+      "expect": {
+        "mode": "STATIONARY",
+        "absent": ["persist"]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1000,
+        "north": 5,
+        "east": 0,
+        "accuracy": 15
+      },
+      "note": "15 minutes passed",
+      "expect": {
+        "mode": "STATIONARY",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "HEARTBEAT",
+            "at": 1000
+          }
+        ]
+      }
+    }
+  ]
+}

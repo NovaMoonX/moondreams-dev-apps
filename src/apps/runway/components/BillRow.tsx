@@ -90,6 +90,10 @@ interface BillSheetProps {
   presetEventId?: string;
   /** An action that opens first for a change that belongs to an income day. */
   dayAction?: ItemSheetProps['dayAction'];
+  /** Draws a Back chip when the sheet was opened over another one. */
+  onBack?: () => void;
+  /** The income day the sheet was opened over. */
+  fromDayKey?: string;
   onClose: () => void;
 }
 
@@ -128,7 +132,7 @@ const useReadiness = (billId: string, payment: BillPayment | null) => {
         ) ?? null),
   );
   return payment === null
-    ? { lead: null, line: null }
+    ? { lead: null }
     : describeBillReadiness(payment, cover);
 };
 
@@ -248,6 +252,8 @@ export function BillSheet({
   startsAtStep,
   presetEventId,
   dayAction,
+  onBack,
+  fromDayKey,
   onClose,
 }: BillSheetProps) {
   const [pickedStep, setPickedStep] = useState<string | null>(null);
@@ -271,7 +277,6 @@ export function BillSheet({
       .map((cost) => ({ item: version.payload.name, cost: cost.name })),
   )[0];
   const isSelfPaying = useIsSelfPaying(billId, payment?.dueOn ?? null, today);
-  const readiness = useReadiness(billId, payment);
   const stance = effectiveStance(planStance, bill.stanceOverride);
   const amount = formatCents(
     payment && !payment.paid
@@ -351,14 +356,9 @@ export function BillSheet({
       figure={amount}
       fact={fact}
       secondFact={
-        [
-          readiness.line,
-          isSelfPaying && !hasChargedToRow
-            ? AUTO_PAY_WORDS.paysItselfLine
-            : null,
-        ]
-          .filter(Boolean)
-          .join(' · ') || null
+        isSelfPaying && !hasChargedToRow
+          ? AUTO_PAY_WORDS.paysItselfLine
+          : null
       }
       help={rangeText}
       quickChange={
@@ -391,6 +391,8 @@ export function BillSheet({
           : undefined
       }
       dayAction={dayAction}
+      onBack={onBack}
+      fromDayKey={fromDayKey}
       key={pickedStep ?? 'sheet'}
       startsAtStep={pickedStep ?? startsAtStep}
       presetEventId={presetEventId}

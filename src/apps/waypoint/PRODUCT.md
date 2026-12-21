@@ -19,7 +19,7 @@ Planning trips in Google Docs starts out well but quickly turns into a chaotic w
 
 ## How it Feels
 
-- **A look of its own** — business casual: utility with a little style. A quiet steel blue, soft sky neutrals and a warm orange, with corners between formal and playful (themed in `waypoint.css`).
+- **A look of its own** — business casual: utility with a little style. A quiet road-sign charcoal, warm stone neutrals and a marigold, with corners between formal and playful (themed in `waypoint.css`).
 - **Itinerary-First** — No endless scrolling; every item is time-bound, location-aware, and actionable.
 - **Adaptive Context** — Seamless transition from high-level pre-trip planning to high-stakes active execution on the go.
 - **Zero-Friction Navigation** — One tap launches native Apple Maps or Google Maps directions for any destination on the itinerary.
