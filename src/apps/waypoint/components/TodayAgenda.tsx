@@ -9,18 +9,43 @@ import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useAppSelector } from '@/store';
 import { formatClockTime } from '@/utils/formatUtils';
 
-import { getLiveEventStatus, selectEventsByDay, selectSortedTimelineEvents } from '@apps/waypoint/store/selectors';
+import {
+  getLiveEventStatus,
+  selectEventsByDay,
+  selectSortedTimelineEvents,
+} from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
-import { buildTimelineItems, canUseOutings, type EventGroup } from '@apps/waypoint/utils/eventGroups';
-import { formatEventArriveBy, formatEventStartTime, getEventArriveByMs, getEventSortTime, toTripMoment } from '@apps/waypoint/utils/tripTime';
-import { toMinutes, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
+import {
+  buildTimelineItems,
+  canUseOutings,
+  type EventGroup,
+} from '@apps/waypoint/utils/eventGroups';
+import {
+  formatEventArriveBy,
+  formatEventStartTime,
+  getEventArriveByMs,
+  getEventSortTime,
+  toTripMoment,
+} from '@apps/waypoint/utils/tripTime';
+import {
+  toMinutes,
+  type LogisticsEntry,
+} from '@apps/waypoint/utils/timelineLogistics';
 import { getEventBadge, getGroupBadge } from '@apps/waypoint/utils/eventBadge';
 import { formatStopCount } from '@apps/waypoint/utils/outingFormat';
 import FlightStatusText from '@apps/waypoint/components/FlightStatusText';
 import TravelMarkerIcon from '@apps/waypoint/components/TravelMarkerIcon';
-import { getGroupLine, groupDayMarkers, isFoldedGroup, type TravelRowGroup } from '@apps/waypoint/utils/travelRows';
+import {
+  getGroupLine,
+  groupDayMarkers,
+  isFoldedGroup,
+  type TravelRowGroup,
+} from '@apps/waypoint/utils/travelRows';
 import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
-import { formatMarkerTime, type TravelMarker } from '@apps/waypoint/utils/travelInfo';
+import {
+  formatMarkerTime,
+  type TravelMarker,
+} from '@apps/waypoint/utils/travelInfo';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 
@@ -73,15 +98,38 @@ export function TravelAgendaRow({
       >
         <span
           aria-hidden
-          className={join('bg-muted flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs', isDone && 'text-muted-foreground')}
+          className={join(
+            'bg-muted flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs',
+            isDone && 'text-muted-foreground',
+          )}
         >
-          <TravelMarkerIcon marker={isFold ? null : first} className='h-3.5 w-3.5' />
+          <TravelMarkerIcon
+            marker={isFold ? null : first}
+            className='h-3.5 w-3.5'
+          />
         </span>
         <span className='min-w-0 flex-1 sm:flex sm:items-center sm:gap-3'>
-          <span className={join('block truncate text-sm font-medium sm:min-w-0 sm:flex-1', isDone && 'text-muted-foreground')}>{line}</span>
-          {!isFold && <FlightStatusText trip={trip} marker={first} className='block text-sm! sm:shrink-0 sm:whitespace-nowrap' />}
+          <span
+            className={join(
+              'block truncate text-sm font-medium sm:min-w-0 sm:flex-1',
+              isDone && 'text-muted-foreground',
+            )}
+          >
+            {line}
+          </span>
+          {!isFold && (
+            <FlightStatusText
+              trip={trip}
+              marker={first}
+              className='block text-sm! sm:shrink-0 sm:whitespace-nowrap'
+            />
+          )}
         </span>
-        {time && <span className='text-muted-foreground shrink-0 text-xs whitespace-nowrap'>{time}</span>}
+        {time && (
+          <span className='text-muted-foreground shrink-0 text-xs whitespace-nowrap'>
+            {time}
+          </span>
+        )}
       </Button>
     </li>
   );
@@ -102,18 +150,40 @@ function TodayAgenda({
   travel = [],
   onOpenTravel,
 }: TodayAgendaProps) {
-  const dayEvents = useAppSelector(selectEventsByDay(dayIndex, trip, currentUserId), shallowEqual);
+  const dayEvents = useAppSelector(
+    selectEventsByDay(dayIndex, trip, currentUserId),
+    shallowEqual,
+  );
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const tripEvents = useAppSelector(selectSortedTimelineEvents);
   const liveDayEvents = dayEvents.filter((event) => !event.isArchived);
   const eventItems = buildTimelineItems(
-    liveDayEvents
-      .sort((a, b) => (toMinutes(getEventSortTime(trip, a)) ?? -1) - (toMinutes(getEventSortTime(trip, b)) ?? -1)),
-    { readsLegacyOutings: canUseOutings(trip), allEvents: tripEvents, splitsStacks: isEasierPlanning && canUseOutings(trip) },
+    liveDayEvents.sort(
+      (a, b) =>
+        (toMinutes(getEventSortTime(trip, a)) ?? -1) -
+        (toMinutes(getEventSortTime(trip, b)) ?? -1),
+    ),
+    {
+      readsLegacyOutings: canUseOutings(trip),
+      allEvents: tripEvents,
+      splitsStacks: isEasierPlanning && canUseOutings(trip),
+    },
   ).map((item) => {
-    const first = item.kind === 'event' ? item.event : item.kind === 'outing' ? (item.outing.parent ?? item.outing.stops[0]) : item.events[0];
-    const outingMinutes = item.kind === 'outing' ? toMinutes(item.outing.startTime) : null;
-    return { item, minutes: outingMinutes ?? (first && toMinutes(getEventSortTime(trip, first))) ?? -1 };
+    const first =
+      item.kind === 'event'
+        ? item.event
+        : item.kind === 'outing'
+          ? (item.outing.parent ?? item.outing.stops[0])
+          : item.events[0];
+    const outingMinutes =
+      item.kind === 'outing' ? toMinutes(item.outing.startTime) : null;
+    return {
+      item,
+      minutes:
+        outingMinutes ??
+        (first && toMinutes(getEventSortTime(trip, first))) ??
+        -1,
+    };
   });
   const logisticsItems = logistics.map((entry) => ({
     item: { kind: 'logistics' as const, key: entry.key, entry },
@@ -136,7 +206,10 @@ function TodayAgenda({
     const status = getLiveEventStatus(trip, event, liveDayEvents, now);
     const isDone = status === 'COMPLETED';
     const arriveByMs = getEventArriveByMs(trip, event);
-    const arriveBy = arriveByMs !== null && arriveByMs > now ? formatEventArriveBy(trip, event) : null;
+    const arriveBy =
+      arriveByMs !== null && arriveByMs > now
+        ? formatEventArriveBy(trip, event)
+        : null;
 
     return (
       <li key={event.id}>
@@ -158,7 +231,14 @@ function TodayAgenda({
               status === 'UPCOMING' && 'bg-muted',
             )}
           >
-            {isDone ? <Check className='h-3.5 w-3.5' /> : <WaypointMark mark={getEventBadge(event).mark} className='h-3.5 w-3.5' />}
+            {isDone ? (
+              <Check className='h-3.5 w-3.5' />
+            ) : (
+              <WaypointMark
+                mark={getEventBadge(event).mark}
+                className='h-3.5 w-3.5'
+              />
+            )}
           </span>
           <span className='min-w-0 flex-1'>
             <span
@@ -178,7 +258,9 @@ function TodayAgenda({
           <span
             className={join(
               'shrink-0 text-right text-xs',
-              status === 'ACTIVE' ? 'font-medium text-emerald-600' : 'text-muted-foreground',
+              status === 'ACTIVE'
+                ? 'font-medium text-emerald-600'
+                : 'text-muted-foreground',
             )}
           >
             {status === 'ACTIVE' ? (
@@ -186,7 +268,9 @@ function TodayAgenda({
             ) : (
               <>
                 {arriveBy && (
-                  <span className='text-foreground block font-medium whitespace-nowrap'>Arrive {arriveBy}</span>
+                  <span className='text-foreground block font-medium whitespace-nowrap'>
+                    Arrive {arriveBy}
+                  </span>
                 )}
                 <span className='block whitespace-nowrap'>
                   {arriveBy && 'Starts '}
@@ -201,7 +285,9 @@ function TodayAgenda({
   };
 
   const renderLogisticsRow = (entry: LogisticsEntry) => {
-    const at = entry.time ? toTripMoment(trip, entry.dayIndex, entry.time) : null;
+    const at = entry.time
+      ? toTripMoment(trip, entry.dayIndex, entry.time)
+      : null;
     const isDone = at !== null && at < now;
     return (
       <li key={entry.key}>
@@ -218,9 +304,18 @@ function TodayAgenda({
               isDone && 'text-muted-foreground',
             )}
           >
-            {isDone ? <Check className='h-3.5 w-3.5' /> : <WaypointMark mark={entry.mark} className='h-3.5 w-3.5' />}
+            {isDone ? (
+              <Check className='h-3.5 w-3.5' />
+            ) : (
+              <WaypointMark mark={entry.mark} className='h-3.5 w-3.5' />
+            )}
           </span>
-          <span className={join('min-w-0 flex-1 truncate text-sm font-medium', isDone && 'text-muted-foreground')}>
+          <span
+            className={join(
+              'min-w-0 flex-1 truncate text-sm font-medium',
+              isDone && 'text-muted-foreground',
+            )}
+          >
             {entry.verb} · {entry.name}
           </span>
           {entry.time && (
@@ -257,18 +352,36 @@ function TodayAgenda({
           item.kind === 'logistics' ? (
             renderLogisticsRow(item.entry)
           ) : item.kind === 'travel' ? (
-            <TravelAgendaRow key={item.key} trip={trip} group={item.group} now={now} onOpen={(group) => onOpenTravel?.(group)} />
+            <TravelAgendaRow
+              key={item.key}
+              trip={trip}
+              group={item.group}
+              now={now}
+              onOpen={(group) => onOpenTravel?.(group)}
+            />
           ) : item.kind === 'stack' ? (
             <AgendaGroup
               key={item.key}
-              group={{ kind: 'group', key: item.key, label: item.label, eventType: item.eventType, events: item.events }}
+              group={{
+                kind: 'group',
+                key: item.key,
+                label: item.label,
+                eventType: item.eventType,
+                events: item.events,
+              }}
               summary={`${item.members.length} ${item.members.length === 1 ? 'trip' : 'trips'}`}
               renderRow={renderRow}
             />
           ) : item.kind === 'outing' ? (
             <AgendaGroup
               key={item.outing.key}
-              group={{ kind: 'group', key: item.outing.key, label: item.outing.name, eventType: 'OUTING', events: item.outing.stops }}
+              group={{
+                kind: 'group',
+                key: item.outing.key,
+                label: item.outing.name,
+                eventType: 'OUTING',
+                events: item.outing.stops,
+              }}
               summary={formatStopCount(item.outing.stops.length)}
               renderRow={renderRow}
             />
@@ -305,14 +418,24 @@ function AgendaGroup({ group, summary, renderRow }: AgendaGroupProps) {
           aria-hidden
           className='bg-muted flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs'
         >
-          <WaypointMark mark={getGroupBadge(group.events).mark} className='h-3.5 w-3.5' />
+          <WaypointMark
+            mark={getGroupBadge(group.events).mark}
+            className='h-3.5 w-3.5'
+          />
         </span>
         <span className='min-w-0 flex-1'>
-          <span className='block truncate text-sm font-medium'>{group.label}</span>
-          <span className='text-muted-foreground block text-xs'>{summary ?? `${group.events.length} events`}</span>
+          <span className='block truncate text-sm font-medium'>
+            {group.label}
+          </span>
+          <span className='text-muted-foreground block text-xs'>
+            {summary ?? `${group.events.length} events`}
+          </span>
         </span>
         <ChevronDown
-          className={join('h-4 w-4 shrink-0 transition-transform', isExpanded && 'rotate-180')}
+          className={join(
+            'h-4 w-4 shrink-0 transition-transform',
+            isExpanded && 'rotate-180',
+          )}
         />
       </Button>
       {isExpanded && (

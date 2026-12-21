@@ -8,7 +8,10 @@ import { useHeadsUp } from '@apps/waypoint/hooks/useHeadsUp';
 import { useTripWeather } from '@apps/waypoint/hooks/useTripWeather';
 import { selectSortedTimelineEvents } from '@apps/waypoint/store/selectors';
 import type { TripSpace } from '@apps/waypoint/types';
-import { getHeadsUpWeight, type HeadsUpLine } from '@apps/waypoint/utils/headsUp';
+import {
+  getHeadsUpWeight,
+  type HeadsUpLine,
+} from '@apps/waypoint/utils/headsUp';
 import { toLocalHour } from '@apps/waypoint/utils/weather';
 
 interface EveHeadsUpProps {
@@ -19,13 +22,28 @@ interface EveHeadsUpProps {
   onOpenDay: (dayIndex: number) => void;
 }
 
-function EveHeadsUp({ trip, currentUserId, now, onOpenToDo, onOpenDay }: EveHeadsUpProps) {
+function EveHeadsUp({
+  trip,
+  currentUserId,
+  now,
+  onOpenToDo,
+  onOpenDay,
+}: EveHeadsUpProps) {
   const events = useAppSelector(selectSortedTimelineEvents);
   const weather = useTripWeather(trip, events, now);
   const headsUp = useHeadsUp(trip, currentUserId, now, weather, true);
   const [held, setHeld] = useState<HeadsUpLine[]>([]);
-  const [weatherFocus, setWeatherFocus] = useState<{ at: number | null } | null>(null);
-  const weight = headsUp.weight ?? getHeadsUpWeight(held, headsUp.window, headsUp.firstEventStart, headsUp.now);
+  const [weatherFocus, setWeatherFocus] = useState<{
+    at: number | null;
+  } | null>(null);
+  const weight =
+    headsUp.weight ??
+    getHeadsUpWeight(
+      held,
+      headsUp.window,
+      headsUp.firstEventStart,
+      headsUp.now,
+    );
 
   if (weight === null) {
     return null;
@@ -56,7 +74,10 @@ function EveHeadsUp({ trip, currentUserId, now, onOpenToDo, onOpenDay }: EveHead
         onClose={() => setWeatherFocus(null)}
         title="Tomorrow's weather"
         details={weather.getDayDetails(0)}
-        focusHour={toLocalHour(weatherFocus?.at ?? null, weather.getTimezone(0))}
+        focusHour={toLocalHour(
+          weatherFocus?.at ?? null,
+          weather.getTimezone(0),
+        )}
       />
     </div>
   );

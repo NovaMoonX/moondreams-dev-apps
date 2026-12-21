@@ -79,7 +79,10 @@ export interface AddHorizonInput {
   /** The first day this item is in the plan. */
   startDate: number;
   /** Money put toward the item as it is added; its target is the new item. Null puts none. */
-  toward: Omit<MoveLeftoverInput, 'toId' | 'note' | 'isOutside'> | null;
+  toward: Omit<
+    MoveLeftoverInput,
+    'toId' | 'note' | 'isOutside' | 'route'
+  > | null;
   /** The change-log sentence; defaults to "Added <name>.". */
   summary?: string;
   /** Other items the change entry is listed on, such as the goal the event draws from. */
@@ -167,6 +170,7 @@ export async function addHorizon(
     toId: horizonId,
     note: null,
     isOutside: false,
+    route: null,
   });
   await runHeldTransaction(uid, async (transaction) => {
     const [plan, from, existing] = await Promise.all([
@@ -313,6 +317,7 @@ export async function getCostPaidChange(
           cents: paid.amountCents,
           note: null,
           isOutside: false,
+          route: null,
           undoText,
           isUndo,
           bill: null,
@@ -706,6 +711,7 @@ export async function makeCostABill(
               cents: movedCents,
               note: null,
               isOutside: false,
+              route: null,
             } satisfies TransferSealed,
             encryption,
           )
@@ -881,6 +887,7 @@ export async function setHorizonStateWith(
               cents: move.cents,
               note: null,
               isOutside: false,
+              route: null,
             } satisfies TransferSealed,
             encryption,
           )

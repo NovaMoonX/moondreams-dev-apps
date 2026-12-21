@@ -475,7 +475,12 @@ function ThingSteps({
   const goPrevious = () => {
     if (previousId === null) return;
     saveAnswers();
-    flow.reopen(previousId);
+    const isLastMovedOn =
+      !isReview &&
+      !flow.isReopenedWhileAsking &&
+      flow.movedOn.at(-1) === previousId;
+    if (isLastMovedOn) flow.stepBackTo(previousId);
+    else flow.reopen(previousId);
   };
 
   // Held in place on the first question, so the footer never shifts.

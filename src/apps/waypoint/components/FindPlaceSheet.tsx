@@ -12,7 +12,10 @@ import BackLink from '@/components/BackLink';
 import DetailSheet from '@/components/DetailSheet';
 import PlaceAutocompleteInput from '@/components/forms/PlaceAutocompleteInput';
 import { findTopPlace } from '@/lib/places/placesLookup';
-import type { PlaceSelectionBias, PlaceSelectionResult } from '@/lib/places/types';
+import type {
+  PlaceSelectionBias,
+  PlaceSelectionResult,
+} from '@/lib/places/types';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useStore } from 'react-redux';
@@ -20,15 +23,39 @@ import { useAppDispatch, type RootState } from '@/store';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatClockTime } from '@/utils/formatUtils';
-import { DEFAULT_REMINDER_MINUTES_BEFORE, EVENT_LINK_KINDS_BY_TYPE, TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
-import { createEvent, deleteEvent, updateEvent, type EventFields } from '@apps/waypoint/store/actions/eventActions';
+import {
+  DEFAULT_REMINDER_MINUTES_BEFORE,
+  EVENT_LINK_KINDS_BY_TYPE,
+  TIME_BLOCK_LABELS,
+} from '@apps/waypoint/constants';
+import {
+  createEvent,
+  deleteEvent,
+  updateEvent,
+  type EventFields,
+} from '@apps/waypoint/store/actions/eventActions';
 import { convertIdeaToEvent } from '@apps/waypoint/store/actions/ideaActions';
-import { selectLiveItineraryIds, selectSortedIdeas } from '@apps/waypoint/store/selectors';
-import type { MealType, TimeBlock, TimelineEvent, TripIdea, TripSpace } from '@apps/waypoint/types';
-import { createEventLink, readEventLinks } from '@apps/waypoint/utils/eventLinks';
+import {
+  selectLiveItineraryIds,
+  selectSortedIdeas,
+} from '@apps/waypoint/store/selectors';
+import type {
+  MealType,
+  TimeBlock,
+  TimelineEvent,
+  TripIdea,
+  TripSpace,
+} from '@apps/waypoint/types';
+import {
+  createEventLink,
+  readEventLinks,
+} from '@apps/waypoint/utils/eventLinks';
 import { offerIdeasForDay } from '@apps/waypoint/utils/ideaOffers';
 import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
-import { buildEventTimeFields, getEventSortTime } from '@apps/waypoint/utils/tripTime';
+import {
+  buildEventTimeFields,
+  getEventSortTime,
+} from '@apps/waypoint/utils/tripTime';
 
 type View = 'main' | 'search' | 'ideas';
 
@@ -64,20 +91,34 @@ const getWhen = (event: TimelineEvent) => {
   return null;
 };
 
-const MEAL_PARTS: Partial<Record<MealType, TimeBlock>> = { BREAKFAST: 'MORNING', LUNCH: 'AFTERNOON', DINNER: 'EVENING' };
+const MEAL_PARTS: Partial<Record<MealType, TimeBlock>> = {
+  BREAKFAST: 'MORNING',
+  LUNCH: 'AFTERNOON',
+  DINNER: 'EVENING',
+};
 
 const getDecidedLinks = (event: TimelineEvent, ideaUrl: string | null) => {
   const existing = readEventLinks(event);
   if (existing.length > 0 || !ideaUrl) return existing;
-  return [createEventLink(ideaUrl, [], { kind: EVENT_LINK_KINDS_BY_TYPE[event.eventType][0] ?? null })];
+  return [
+    createEventLink(ideaUrl, [], {
+      kind: EVENT_LINK_KINDS_BY_TYPE[event.eventType][0] ?? null,
+    }),
+  ];
 };
 
 /** A meal held with no time keeps its place in the day once decided, as the part of day the meal falls in. */
 const getMealPart = (event: TimelineEvent) =>
-  event.eventDetails && 'mealType' in event.eventDetails ? (MEAL_PARTS[event.eventDetails.mealType] ?? null) : null;
+  event.eventDetails && 'mealType' in event.eventDetails
+    ? (MEAL_PARTS[event.eventDetails.mealType] ?? null)
+    : null;
 
 /** The stop before this one on its day that has a place: where "near" means when no area was said. */
-const getStopBefore = (trip: TripSpace, events: TimelineEvent[], event: TimelineEvent) => {
+const getStopBefore = (
+  trip: TripSpace,
+  events: TimelineEvent[],
+  event: TimelineEvent,
+) => {
   const time = getEventSortTime(trip, event) ?? '23:59';
   const before = events
     .filter(
@@ -89,12 +130,24 @@ const getStopBefore = (trip: TripSpace, events: TimelineEvent[], event: Timeline
         other.longitude !== null &&
         (getEventSortTime(trip, other) ?? '') <= time,
     )
-    .sort((a, b) => (getEventSortTime(trip, a) ?? '').localeCompare(getEventSortTime(trip, b) ?? ''));
+    .sort((a, b) =>
+      (getEventSortTime(trip, a) ?? '').localeCompare(
+        getEventSortTime(trip, b) ?? '',
+      ),
+    );
   return before[before.length - 1] ?? null;
 };
 
 /** Decides a pencilled-in spot in place: a searched place or one of the trip's ideas, keeping the stop's id, day and time. */
-function PlaceholderSheet({ event, onClose, trip, events, currentUserId, canChange, onEdit }: FindPlaceSheetProps) {
+function PlaceholderSheet({
+  event,
+  onClose,
+  trip,
+  events,
+  currentUserId,
+  canChange,
+  onEdit,
+}: FindPlaceSheetProps) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
   const queryClient = useQueryClient();
@@ -102,9 +155,14 @@ function PlaceholderSheet({ event, onClose, trip, events, currentUserId, canChan
   const [view, setView] = useState<View>('main');
   const [query, setQuery] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
-  const ideas = useSelector((state: RootState) => selectSortedIdeas(state, trip.id));
-  const liveIds = useSelector((state: RootState) => selectLiveItineraryIds(state, trip.id));
-  const authorInfo = useUserInfo(event === null ? [] : [event.createdBy])?.map ?? {};
+  const ideas = useSelector((state: RootState) =>
+    selectSortedIdeas(state, trip.id),
+  );
+  const liveIds = useSelector((state: RootState) =>
+    selectLiveItineraryIds(state, trip.id),
+  );
+  const authorInfo =
+    useUserInfo(event === null ? [] : [event.createdBy])?.map ?? {};
 
   const close = () => {
     setView('main');
@@ -132,26 +190,44 @@ function PlaceholderSheet({ event, onClose, trip, events, currentUserId, canChan
 
   const stopBefore = getStopBefore(trip, events, event);
   const bias: PlaceSelectionBias | undefined = stopBefore
-    ? { latitude: stopBefore.latitude as number, longitude: stopBefore.longitude as number }
+    ? {
+        latitude: stopBefore.latitude as number,
+        longitude: stopBefore.longitude as number,
+      }
     : trip.city
       ? { latitude: trip.city.latitude, longitude: trip.city.longitude }
       : undefined;
-  const nearLabel = event.placeholderArea?.label ?? stopBefore?.locationName ?? stopBefore?.title ?? null;
+  const nearLabel =
+    event.placeholderArea?.label ??
+    stopBefore?.locationName ??
+    stopBefore?.title ??
+    null;
   const offered = offerIdeasForDay(ideas, liveIds, {
     dayIndex: event.dayIndex,
     partOfDay: event.partOfDay,
     ideaType: event.eventType === 'DINING' ? 'RESTAURANT' : 'ACTIVITY',
   });
-  const canOfferIdeas = event.eventType === 'DINING' || event.eventType === 'ACTIVITY';
+  const canOfferIdeas =
+    event.eventType === 'DINING' || event.eventType === 'ACTIVITY';
   const when = getWhen(event);
-  const meta = [event.dayIndex === null ? null : getDayDateLabel(trip.startDate, event.dayIndex), when, 'To decide']
+  const meta = [
+    event.dayIndex === null
+      ? null
+      : getDayDateLabel(trip.startDate, event.dayIndex),
+    when,
+    'To decide',
+  ]
     .filter(Boolean)
     .join(' · ');
 
   const decide = async (choice: Choice) => {
     const { events: liveEvents } = store.getState().waypoint;
-    const live = liveEvents.tripId === trip.id ? liveEvents.items.find((item) => item.id === event.id) : undefined;
-    if (live?.isPlaceholder !== true) throw new Error('Someone already picked the place.');
+    const live =
+      liveEvents.tripId === trip.id
+        ? liveEvents.items.find((item) => item.id === event.id)
+        : undefined;
+    if (live?.isPlaceholder !== true)
+      throw new Error('Someone already picked the place.');
     const placed = choice.place;
     const next: TimelineEvent = {
       ...event,
@@ -165,7 +241,10 @@ function PlaceholderSheet({ event, onClose, trip, events, currentUserId, canChan
       linkUrl: null,
       linkPreview: null,
       linkKind: null,
-      partOfDay: event.startTime === null ? (event.partOfDay ?? getMealPart(event)) : event.partOfDay,
+      partOfDay:
+        event.startTime === null
+          ? (event.partOfDay ?? getMealPart(event))
+          : event.partOfDay,
       isPlaceholder: false,
       placeholderArea: null,
     };
@@ -201,7 +280,10 @@ function PlaceholderSheet({ event, onClose, trip, events, currentUserId, canChan
             .catch((error: unknown) =>
               addToast({
                 title: 'Unable to undo that',
-                description: getErrorMessage(error, 'Someone may have changed it already.'),
+                description: getErrorMessage(
+                  error,
+                  'Someone may have changed it already.',
+                ),
                 type: 'error',
               }),
             ),
@@ -215,7 +297,11 @@ function PlaceholderSheet({ event, onClose, trip, events, currentUserId, canChan
     try {
       await decide(await getChoice());
     } catch (error) {
-      addToast({ title: "Couldn't decide that", description: getErrorMessage(error, 'Please try again.'), type: 'error' });
+      addToast({
+        title: "Couldn't decide that",
+        description: getErrorMessage(error, 'Please try again.'),
+        type: 'error',
+      });
     } finally {
       setBusyId(null);
     }
@@ -223,7 +309,9 @@ function PlaceholderSheet({ event, onClose, trip, events, currentUserId, canChan
 
   const pickIdea = (idea: TripIdea) =>
     void run(idea.id, async () => {
-      const place = await findTopPlace(queryClient, idea.title, bias).catch(() => null);
+      const place = await findTopPlace(queryClient, idea.title, bias).catch(
+        () => null,
+      );
       return { name: idea.title, place, idea };
     });
 
@@ -241,7 +329,9 @@ function PlaceholderSheet({ event, onClose, trip, events, currentUserId, canChan
           <ActionRow
             isGrouped
             icon={<Search className='size-4' aria-hidden='true' />}
-            label={nearLabel ? `Search near ${nearLabel}` : 'Search for a place'}
+            label={
+              nearLabel ? `Search near ${nearLabel}` : 'Search for a place'
+            }
             onClick={() => setView('search')}
           />
           {canOfferIdeas && ideaLine && (
@@ -280,7 +370,13 @@ function PlaceholderSheet({ event, onClose, trip, events, currentUserId, canChan
         value={query}
         onChange={setQuery}
         bias={bias}
-        onSelect={(place) => void run('search', async () => ({ name: place.name, place, idea: null }))}
+        onSelect={(place) =>
+          void run('search', async () => ({
+            name: place.name,
+            place,
+            idea: null,
+          }))
+        }
       />
       {query.trim() !== '' && (
         <Button
@@ -288,7 +384,13 @@ function PlaceholderSheet({ event, onClose, trip, events, currentUserId, canChan
           variant='secondary'
           loading={busyId === 'search'}
           disabled={busyId !== null}
-          onClick={() => void run('search', async () => ({ name: query.trim(), place: null, idea: null }))}
+          onClick={() =>
+            void run('search', async () => ({
+              name: query.trim(),
+              place: null,
+              idea: null,
+            }))
+          }
         >
           Use “{query.trim()}”
         </Button>
@@ -323,7 +425,11 @@ function PlaceholderSheet({ event, onClose, trip, events, currentUserId, canChan
     <DetailSheet isOpen onClose={close} title={event.title} viewKey={view}>
       <div className='space-y-4'>
         <p className='text-muted-foreground -mt-2 text-sm'>{meta}</p>
-        {view === 'search' ? renderSearch() : view === 'ideas' ? renderIdeas() : renderMain()}
+        {view === 'search'
+          ? renderSearch()
+          : view === 'ideas'
+            ? renderIdeas()
+            : renderMain()}
       </div>
     </DetailSheet>
   );
@@ -368,7 +474,9 @@ const buildNearbyEvent = (
     address: place?.address ?? null,
     latitude: place?.latitude ?? null,
     longitude: place?.longitude ?? null,
-    eventDetails: isFood ? { mealType: getNearbyMeal(startTime), cuisines: [] } : { settings: [] },
+    eventDetails: isFood
+      ? { mealType: getNearbyMeal(startTime), cuisines: [] }
+      : { settings: [] },
     notes: null,
     attendeeTargetType: 'EVERYONE_INCLUDING_FUTURE',
     assignedMemberIds: [],
@@ -380,7 +488,13 @@ const buildNearbyEvent = (
     arriveByNote: null,
     changeHistory: [],
     place: place?.place ?? null,
-    links: linkUrl ? [createEventLink(linkUrl, [], { kind: EVENT_LINK_KINDS_BY_TYPE[eventType][0] ?? null })] : [],
+    links: linkUrl
+      ? [
+          createEventLink(linkUrl, [], {
+            kind: EVENT_LINK_KINDS_BY_TYPE[eventType][0] ?? null,
+          }),
+        ]
+      : [],
     linkUrl: null,
     linkPreview: null,
     linkKind: null,
@@ -419,8 +533,12 @@ function NearbySheet({
   const [view, setView] = useState<'main' | 'search'>('main');
   const [query, setQuery] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
-  const ideas = useSelector((state: RootState) => selectSortedIdeas(state, trip.id));
-  const liveIds = useSelector((state: RootState) => selectLiveItineraryIds(state, trip.id));
+  const ideas = useSelector((state: RootState) =>
+    selectSortedIdeas(state, trip.id),
+  );
+  const liveIds = useSelector((state: RootState) =>
+    selectLiveItineraryIds(state, trip.id),
+  );
   const bias: PlaceSelectionBias | undefined = nearby.bias
     ? { latitude: nearby.bias.lat, longitude: nearby.bias.lng }
     : trip.city
@@ -431,7 +549,9 @@ function NearbySheet({
     ...offerIdeasForDay(ideas, liveIds, { ...slot, ideaType: 'RESTAURANT' }),
     ...offerIdeasForDay(ideas, liveIds, { ...slot, ideaType: 'ACTIVITY' }),
   ];
-  const label = nearby.biasLabel ? `Search near ${nearby.biasLabel}` : 'Search for a place';
+  const label = nearby.biasLabel
+    ? `Search near ${nearby.biasLabel}`
+    : 'Search for a place';
 
   const undo = (eventId: string) =>
     void dispatch(deleteEvent({ uid: currentUserId, trip, eventId }))
@@ -439,7 +559,10 @@ function NearbySheet({
       .catch((error: unknown) =>
         addToast({
           title: 'Unable to undo that',
-          description: getErrorMessage(error, 'Someone may have changed it already.'),
+          description: getErrorMessage(
+            error,
+            'Someone may have changed it already.',
+          ),
           type: 'error',
         }),
       );
@@ -451,8 +574,17 @@ function NearbySheet({
       const choice = await getChoice();
       const event = buildNearbyEvent(trip, nearby, choice);
       const saved = choice.idea
-        ? await dispatch(convertIdeaToEvent({ uid: currentUserId, trip, idea: choice.idea, event })).unwrap()
-        : await dispatch(createEvent({ uid: currentUserId, trip, event })).unwrap();
+        ? await dispatch(
+            convertIdeaToEvent({
+              uid: currentUserId,
+              trip,
+              idea: choice.idea,
+              event,
+            }),
+          ).unwrap()
+        : await dispatch(
+            createEvent({ uid: currentUserId, trip, event }),
+          ).unwrap();
       onClose();
       addToast({
         title: `Added ${saved.title} at ${formatClockTime(nearby.startTime)}`,
@@ -461,7 +593,11 @@ function NearbySheet({
         action: { label: 'Undo', onClick: () => undo(saved.id) },
       });
     } catch (error) {
-      addToast({ title: "Couldn't add that", description: getErrorMessage(error, 'Please try again.'), type: 'error' });
+      addToast({
+        title: "Couldn't add that",
+        description: getErrorMessage(error, 'Please try again.'),
+        type: 'error',
+      });
     } finally {
       setBusyId(null);
     }
@@ -469,12 +605,19 @@ function NearbySheet({
 
   const pickIdea = (idea: TripIdea) =>
     void run(idea.id, async () => {
-      const place = await findTopPlace(queryClient, idea.title, bias).catch(() => null);
+      const place = await findTopPlace(queryClient, idea.title, bias).catch(
+        () => null,
+      );
       return { name: idea.title, place, idea };
     });
 
   return (
-    <DetailSheet isOpen onClose={onClose} title='Find something nearby' viewKey={view}>
+    <DetailSheet
+      isOpen
+      onClose={onClose}
+      title='Find something nearby'
+      viewKey={view}
+    >
       <div className='space-y-4'>
         <p className='text-muted-foreground -mt-2 text-sm'>{`Today · ${formatClockTime(nearby.startTime)}`}</p>
         {view === 'search' ? (
@@ -486,7 +629,13 @@ function NearbySheet({
               value={query}
               onChange={setQuery}
               bias={bias}
-              onSelect={(place) => void run('search', async () => ({ name: place.name, place, idea: null }))}
+              onSelect={(place) =>
+                void run('search', async () => ({
+                  name: place.name,
+                  place,
+                  idea: null,
+                }))
+              }
             />
           </div>
         ) : (
@@ -499,7 +648,9 @@ function NearbySheet({
                     isGrouped
                     isDisabled={busyId !== null}
                     icon={<Lightbulb className='size-4' aria-hidden='true' />}
-                    label={busyId === idea.id ? `Adding ${idea.title}…` : idea.title}
+                    label={
+                      busyId === idea.id ? `Adding ${idea.title}…` : idea.title
+                    }
                     subtitle={[
                       `Add at ${formatClockTime(nearby.startTime)}`,
                       idea.voterUids.length > 0
