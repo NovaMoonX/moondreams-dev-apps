@@ -100,7 +100,8 @@ module.exports = {
           // React Native Firebase 22+ pulls the Firebase iOS SDK through Swift Package Manager, which needs dynamic
           // frameworks: with static ones each Firebase pod embeds its own copy and the link fails (rnfirebase.io/ios-spm).
           ios: { useFrameworks: 'dynamic' },
-          android: { minSdkVersion: 24 },
+          // Firebase's Android SDK (auth 25, BoM 35) is compiled with Kotlin 2.4, which Expo's default 2.2 can't read.
+          android: { minSdkVersion: 24, kotlinVersion: '2.3.21' },
         },
       ],
     ],
