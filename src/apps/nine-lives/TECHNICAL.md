@@ -1011,6 +1011,8 @@ Rules need to be secure and comprehensive without becoming so field-specific tha
 5. **Give security-critical transitions their own narrow, explicit rule; let a general membership rule cover everything else.** Approving a household join request is a distinct, tightly-scoped rule. Editing a cat's notes field is just covered by "any household member can write to this household's data."
 6. **Every issue that adds or changes a Firestore-backed collection or field must treat `firestore.rules` (and `storage.rules`, if files are involved) as an explicit success criterion — not an implied one.** Seed data must be checked and updated the same way: if a schema change affects what a seeded document looks like, that's part of the same issue, not a follow-up someone remembers later.
 
+**Back:** Every modal, drawer and prompt registers a history layer (`useSheetHistory`), so Back closes the top one alone; a sheet that swaps its body steps back first, and a close that opens something else waits for the old layer (`afterBackLayersClose`). `check:back-layers` fails CI on a repeat; see design-ux.md, "Back closes the top layer". A form modal opened with no close registers no layer, so Back is never held by it; while a document is being read, Back waits as the close does.
+
 ## Security & Privacy Requirements
 
 * **Household-scoped ownership**: only a UID present in `Household.members` can read or write that household's cats, vet clinics, doctors, custom health record types, visits, emergency info, care instructions, and any of those cats' health records, vaccinations, preventives, weight entries, conditions, symptoms, and expenses.

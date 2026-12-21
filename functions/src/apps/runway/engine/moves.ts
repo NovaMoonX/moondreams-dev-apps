@@ -45,6 +45,18 @@ export interface AccountMove {
   balanceCents: Cents | null;
   moveCents: Cents;
   items: MoveItem[];
+  /** For a card's money waiting in an account other than the pay's, the account it waits in; it moves from there, not from the pay's account. */
+  heldInAccountId?: string | null;
+}
+
+/** One card's money waiting in an account; when the account is the card's pay-from account it moves nothing but still counts against that account's balance. */
+export interface CardMoveInput {
+  cardId: string;
+  /** What the transfer is for, as its line reads. */
+  label: string;
+  fromAccountId: string;
+  toAccountId: string;
+  cents: Cents;
 }
 
 export interface AccountMovesInput {
@@ -59,6 +71,8 @@ export interface AccountMovesInput {
   today: DateOnly;
   bills: readonly MoveBillInput[];
   cards: readonly MoveCardInput[];
+  /** At Link, what each card's money still needs moved (`getAccountShares`' `cardNeeds`); given, a card's money is moved from where it waits and never from the pay's account as a whole. */
+  cardMoves?: readonly CardMoveInput[];
 }
 
 /** The window a confirmed day's moves cover: its date up to, not including, the next income day. */
@@ -94,22 +108,65 @@ export function getAccountMoves(input: AccountMovesInput): AccountMove[] {
       cents: bill.cents,
       pullAccountId: resolvePayFromAccountId(bill.accountId, accounts),
     }));
-  const cardItems = input.cards.flatMap((card) =>
-    card.dueOn !== null && card.cents > 0 && isInWindow(card.dueOn)
-      ? [
-          {
-            kind: 'card' as const,
-            id: card.id,
-            name: card.name,
-            dueOn: card.dueOn,
-            cents: card.cents,
-            pullAccountId: resolvePayFromAccountId(
-              card.payFromAccountId,
-              accounts,
-            ),
-          },
-        ]
-      : [],
+  const cardItems = input.cards.flatMap((card) => {
+    if (card.dueOn === null || card.cents <= 0 || !isInWindow(card.dueOn))
+      return [];
+    const dueOn = card.dueOn;
+    const toItem = (cents: Cents, pullAccountId: string | null) => ({
+      kind: 'card' as const,
+      id: card.id,
+      name: card.name,
+      dueOn,
+      cents,
+      pullAccountId,
+    });
+    if (input.cardMoves === undefined)
+      return [
+        toItem(
+          card.cents,
+          resolvePayFromAccountId(card.payFromAccountId, accounts),
+        ),
+      ];
+    return input.cardMoves
+      .filter(
+        (move) =>
+          move.cardId === card.id &&
+          move.fromAccountId === move.toAccountId &&
+          move.cents > 0,
+      )
+      .map((move) => toItem(move.cents, move.toAccountId));
+  });
+  const cardMoveResults = (input.cardMoves ?? []).flatMap(
+    (move): AccountMove[] => {
+      const card = input.cards.find((entry) => entry.id === move.cardId);
+      return card === undefined ||
+        card.dueOn === null ||
+        card.cents <= 0 ||
+        move.cents <= 0 ||
+        move.fromAccountId === move.toAccountId ||
+        !isInWindow(card.dueOn)
+        ? []
+        : [
+            {
+              accountId: move.toAccountId,
+              fromAccountId: move.fromAccountId,
+              heldInAccountId: move.fromAccountId,
+              byOn: card.dueOn,
+              pullsCents: move.cents,
+              balanceCents: null,
+              moveCents: move.cents,
+              items: [
+                {
+                  kind: 'card',
+                  id: card.id,
+                  name: move.label,
+                  dueOn: card.dueOn,
+                  cents: move.cents,
+                },
+              ],
+            },
+          ];
+    },
   );
   const result = accounts
     .filter(
@@ -152,7 +209,12 @@ export function getAccountMoves(input: AccountMovesInput): AccountMove[] {
               items,
             },
           ];
-    })
-    .sort((a, b) => a.byOn - b.byOn || a.accountId.localeCompare(b.accountId));
-  return result;
+    });
+  const sorted = [...result, ...cardMoveResults].sort(
+    (a, b) =>
+      a.byOn - b.byOn ||
+      a.accountId.localeCompare(b.accountId) ||
+      (a.heldInAccountId ?? '').localeCompare(b.heldInAccountId ?? ''),
+  );
+  return sorted;
 }

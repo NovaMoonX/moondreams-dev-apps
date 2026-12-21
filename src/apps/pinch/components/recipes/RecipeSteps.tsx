@@ -6,12 +6,8 @@ import {
   type ReactNode,
 } from 'react';
 
-import {
-  Button,
-  Input,
-  Popover,
-  Textarea,
-} from '@moondreamsdev/dreamer-ui/components';
+import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
+import Popover from '@/components/Popover';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ArrowUpDown, Pencil, Plus, Trash2, Ungroup, X } from 'lucide-react';
 

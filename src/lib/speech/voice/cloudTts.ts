@@ -178,6 +178,9 @@ const toPieces = (spoken: string) =>
           : [...pieces, sentence];
       }, []);
 
+/** The pieces the cloud voice asks the server for, in order, so a line fetched ahead is keyed by exactly what will be asked. */
+export const getCloudPieces = (text: string) => toPieces(toSpokenText(text));
+
 // `cut`: it sounded, then stalled or broke, so some of its tail was never said.
 type PieceOutcome = 'played' | 'cut' | 'failed' | 'aborted';
 

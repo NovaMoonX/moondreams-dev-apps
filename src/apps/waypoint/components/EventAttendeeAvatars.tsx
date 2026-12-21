@@ -11,12 +11,20 @@ interface EventAttendeeAvatarsProps {
   includeEveryone?: boolean;
 }
 
-function EventAttendeeAvatars({ trip, events, includeEveryone = false }: EventAttendeeAvatarsProps) {
+function EventAttendeeAvatars({
+  trip,
+  events,
+  includeEveryone = false,
+}: EventAttendeeAvatarsProps) {
   const memberIds = Object.keys(trip.members);
   const attendeeIds = Array.from(
     new Set(
       events
-        .filter((event) => includeEveryone || event.attendeeTargetType !== 'EVERYONE_INCLUDING_FUTURE')
+        .filter(
+          (event) =>
+            includeEveryone ||
+            event.attendeeTargetType !== 'EVERYONE_INCLUDING_FUTURE',
+        )
         .flatMap((event) => getEventAttendeeIds(event, memberIds)),
     ),
   );
@@ -33,7 +41,12 @@ function EventAttendeeAvatars({ trip, events, includeEveryone = false }: EventAt
 
   return (
     <div>
-      <AvatarStack people={people} size='xs' direction='horizontal' max={MAX_VISIBLE_AVATARS} />
+      <AvatarStack
+        people={people}
+        size='xs'
+        direction='horizontal'
+        max={MAX_VISIBLE_AVATARS}
+      />
     </div>
   );
 }

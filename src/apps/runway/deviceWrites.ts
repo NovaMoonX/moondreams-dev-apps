@@ -29,6 +29,13 @@ export const DEVICE_WRITES: {
     reason: 'server twin: syncRunwayAccounts (the device only asks sooner)',
   },
   {
+    file: 'hooks/useKeepRefillMarks.ts',
+    hook: 'useKeepRefillMarks',
+    write: 'keepRefillMarks',
+    reason:
+      'device fact: the last day an envelope was seen at its limit, which only a device that loaded those days can see',
+  },
+  {
     file: 'hooks/useSpendSeen.ts',
     hook: 'useSpendSeen',
     write: 'setSpendSeen',

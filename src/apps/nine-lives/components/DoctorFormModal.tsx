@@ -3,6 +3,9 @@ import { useMemo, useState } from 'react';
 import { Button, Form, FormFactories, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
+
 import type { Doctor } from '@apps/nine-lives/types';
 
 import DeleteIconButton from './DeleteIconButton';
@@ -34,10 +37,14 @@ function DoctorFormModal({
   onDelete,
   onClose,
 }: DoctorFormModalProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty: isOpen && isDirty, isBusy: isSubmitting, onClose });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const { confirm } = useActionModal();
   const isEditing = Boolean(initialDoctor?.id);
   const formId = initialDoctor?.id ?? 'new-nine-lives-doctor';
   const [isValid, setIsValid] = useState(Boolean(initialDoctor?.name?.trim()));
+  const openingValues = { name: initialDoctor?.name ?? '', notes: initialDoctor?.notes ?? '' };
 
   const fields = useMemo(
     () => [
@@ -90,19 +97,21 @@ function DoctorFormModal({
 
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={onDialogClose}
       title={`Doctor at ${clinicName}`}
     >
       <Form
         key={formId}
         id={formId}
         form={fields}
-        initialData={{ name: initialDoctor?.name ?? '', notes: initialDoctor?.notes ?? '' }}
+        initialData={openingValues}
         columns={1}
         spacing='normal'
         onDataChange={(data) => {
           setIsValid(Boolean((data as DoctorFormValues).name.trim()));
+          setIsDirty(JSON.stringify(data) !== JSON.stringify(openingValues));
         }}
         onSubmit={(data) => {
           void handleSubmit(data as DoctorFormValues);
