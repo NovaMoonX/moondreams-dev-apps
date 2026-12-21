@@ -9,6 +9,15 @@ export const PIP = {
   eye: '#F2B544',
   pupil: '#241D30',
   beak: '#E59A3C',
+  chest: '#C89A6E',
+  glint: '#FFFFFF',
+} as const;
+
+// The skin tones of the people in the onboarding scenes, as the canvas draws them: the same on light and dark.
+export const SKIN = {
+  light: '#F3C9A8',
+  medium: '#E2AE88',
+  deep: '#B07A55',
 } as const;
 
 // The theme's colours (light and dark) are Uniwind tokens in global.css: screens use classes such as bg-background
