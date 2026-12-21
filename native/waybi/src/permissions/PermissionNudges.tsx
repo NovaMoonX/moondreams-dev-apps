@@ -1,26 +1,78 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Button } from '@moondreams/native-ui';
-import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { X } from 'lucide-react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { useCSSVariable } from 'uniwind';
 
+import { useAuth } from '@/auth/AuthProvider';
 import { useShowError } from '@/debug/DebugDetails';
 import { turnOnEncouraged, usePermissions } from '@/lib/permissions';
 
 // The encouraged permissions: Waybi works without them, so each gets one warm line on what it adds and a way to turn
-// it on, never a block or a repeated question. Shown only once someone has said no (or turned it off later).
+// it on, never a block or a repeated question. Shown only once someone has said no (or turned it off later), and
+// put away for a week, for this account on this phone, when they close it.
 
 const LINES = {
   notifications: 'Turn on notifications to hear when your people get home or leave.',
   motion: 'Let Waybi tell when you are sitting still, so it checks in less and your battery lasts.',
 } as const;
+type Name = keyof typeof LINES;
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const dismissedKey = (uid: string, name: Name) => `waybi:nudge-dismissed:${uid}:${name}`;
+
+/** The lines closed in the last week, by this account on this phone (null while reading). */
+function useDismissed(uid: string | undefined, onError: (error: unknown) => void) {
+  const [dismissed, setDismissed] = useState<Partial<Record<Name, true>> | null>(null);
+  useEffect(() => {
+    if (!uid) return;
+    let live = true;
+    const names = Object.keys(LINES) as Name[];
+    void Promise.all(names.map((name) => AsyncStorage.getItem(dismissedKey(uid, name))))
+      .then((values) => {
+        const now = Date.now();
+        const closed = names.filter((_, index) => now - Number(values[index] ?? 0) < WEEK_MS);
+        if (live) setDismissed(Object.fromEntries(closed.map((name) => [name, true])));
+      })
+      .catch((error: unknown) => {
+        // An unreadable note only means the line shows again.
+        if (live) setDismissed({});
+        onError(error);
+      });
+    return () => {
+      live = false;
+    };
+  }, [uid, onError]);
+  return [dismissed, setDismissed] as const;
+}
 
 export function PermissionNudges() {
   const state = usePermissions();
+  const { user } = useAuth();
+  const uid = user?.uid;
   const showError = useShowError();
-  const [busy, setBusy] = useState<keyof typeof LINES | null>(null);
-  const off = (Object.keys(LINES) as (keyof typeof LINES)[]).filter((name) => state?.[name] === 'off');
+  const [busy, setBusy] = useState<Name | null>(null);
+  const onReadError = useCallback(
+    (error: unknown) => showError("Couldn't check which tips you closed, so they show again.", error),
+    [showError],
+  );
+  const [dismissed, setDismissed] = useDismissed(uid, onReadError);
+  const close = useCallback(
+    (name: Name) => {
+      setDismissed((before) => ({ ...before, [name]: true }));
+      if (!uid) return;
+      AsyncStorage.setItem(dismissedKey(uid, name), String(Date.now())).catch((error: unknown) =>
+        showError("Couldn't remember that you closed this. It may show again next time.", error),
+      );
+    },
+    [uid, setDismissed, showError],
+  );
+  if (!dismissed) return null;
+  const off = (Object.keys(LINES) as Name[]).filter((name) => state?.[name] === 'off' && !dismissed[name]);
   if (off.length === 0) return null;
 
-  const turnOn = async (name: keyof typeof LINES) => {
+  const turnOn = async (name: Name) => {
     setBusy(name);
     try {
       await turnOnEncouraged(name);
@@ -34,13 +86,29 @@ export function PermissionNudges() {
   return (
     <View className='gap-2'>
       {off.map((name) => (
-        <View key={name} className='bg-muted flex-row items-center gap-3 rounded-[18px] py-1 pr-1 pl-4'>
+        <View key={name} className='bg-muted flex-row items-center gap-1 rounded-[18px] py-1 pr-1 pl-4'>
           <Text className='text-foreground flex-1 font-sans text-sm leading-5'>{LINES[name]}</Text>
           <Button size='sm' variant='link' loading={busy === name} onPress={() => turnOn(name)}>
             Turn on
           </Button>
+          <CloseButton onPress={() => close(name)} />
         </View>
       ))}
     </View>
+  );
+}
+
+function CloseButton({ onPress }: { onPress: () => void }) {
+  const color = String(useCSSVariable('--color-muted-foreground') ?? '');
+  return (
+    <Pressable
+      accessibilityRole='button'
+      accessibilityLabel='Hide for a week'
+      hitSlop={4}
+      onPress={onPress}
+      className='size-11 items-center justify-center rounded-full'
+    >
+      <X size={18} color={color} strokeWidth={2} />
+    </Pressable>
   );
 }

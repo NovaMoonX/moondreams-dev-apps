@@ -46,7 +46,7 @@
             ".validate": "newData.isString() && newData.val().length <= 16"
           },
           "stopped": {
-            ".validate": "newData.isString() && (newData.val() === 'location-off' || newData.val() === 'precise-off')"
+            ".validate": "newData.isString() && (newData.val() === 'location-off' || newData.val() === 'precise-off' || newData.val() === 'background-off')"
           }
         }
       },

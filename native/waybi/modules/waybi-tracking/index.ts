@@ -33,9 +33,16 @@ export interface TrackingStatus {
   counters: Record<string, number>;
 }
 
+/**
+ * Why the app stopped tracking, kept on the native side while tracking stays stopped and sent with every upload of the
+ * latest spot (`waybi/live/{uid}/stopped`), so an upload never wipes it. Only these values: database.rules.json
+ * refuses any other, and a refused upload holds back every point after it (`npm run stopped:check`).
+ */
+export type StoppedReason = 'location-off' | 'precise-off' | 'background-off';
+
 interface NativeTracking {
   start(): Promise<void>;
-  stop(): Promise<void>;
+  stop(reason: StoppedReason | null): Promise<void>;
   getStatus(): TrackingStatus;
   getRecentPoints(limit: number): TrackedPoint[];
   setDemand(untilMs: number): Promise<void>;
@@ -51,6 +58,8 @@ interface NativeTracking {
   getPermissions?(): Promise<IosPermissions>;
   getNotificationPermission?(): Promise<IosAnswer>;
   requestNotificationPermission?(): Promise<IosAnswer>;
+  /** Android only: the phone-wide Location switch, which turns location off whatever the app's permission says. */
+  isLocationEnabled?(): boolean;
 }
 
 type IosAnswer = 'notDetermined' | 'denied' | 'authorized';
@@ -89,9 +98,15 @@ export const readIosNotificationPermission = async () =>
 export const requestIosNotificationPermission = async () =>
   native?.requestNotificationPermission ? native.requestNotificationPermission() : null;
 
+/** Android: whether the phone's own Location switch is on. True where it can't be read (iOS reports it as denied). */
+export const isPhoneLocationOn = () =>
+  native?.isLocationEnabled ? native.isLocationEnabled() : true;
+
 /** Starts tracking. Location permission, background location included, must already be granted. */
 export const startTracking = () => need().start();
-export const stopTracking = () => need().stop();
+/** Stops tracking; `reason` is why, when the app stopped it for a permission, and is cleared by the next start. */
+export const stopTracking = (reason: StoppedReason | null = null) =>
+  need().stop(reason);
 export const getTrackingStatus = () => need().getStatus();
 export const getRecentPoints = (limit = 50) => need().getRecentPoints(limit);
 /** Asks for fresher spots until `untilMs`, as a viewer would; a time in the past ends it. */

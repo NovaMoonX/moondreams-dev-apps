@@ -1,0 +1,22 @@
+# The phone's own Location switch (#1600), from a signed-in Home with every location permission granted. Maestro can't
+# flip that switch, so this runs on a device or emulator by hand, not in CI:
+#   adb shell cmd location set-location-enabled false
+# then this flow, which turns it back on through the screen, as a person would.
+appId: dev.moondreams.waybi
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Location is off for your whole phone.*
+    timeout: 15000
+- assertVisible: Your account
+- takeScreenshot: 20-phone-location-off
+- tapOn: Turn on location
+- extendedWaitUntil:
+    visible: Use location
+    timeout: 10000
+- tapOn: Use location
+- back
+- extendedWaitUntil:
+    notVisible: Location is off for your whole phone.*
+    timeout: 15000
+- takeScreenshot: 21-phone-location-back

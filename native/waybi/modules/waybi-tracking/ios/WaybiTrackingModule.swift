@@ -8,7 +8,7 @@ public final class WaybiTrackingModule: Module {
 
     AsyncFunction("start") { TrackingController.shared.start() }
 
-    AsyncFunction("stop") { TrackingController.shared.stop() }
+    AsyncFunction("stop") { (reason: String?) in TrackingController.shared.stop(reason: reason) }
 
     Function("getStatus") { () -> [String: Any] in TrackingController.shared.status() }
 

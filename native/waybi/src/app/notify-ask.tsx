@@ -14,7 +14,11 @@ export default function NotifyAsk() {
   const { next } = useLocalSearchParams<{ next?: string }>();
   const showError = useShowError();
   const [asking, setAsking] = useState(false);
-  const goOn = () => (next ? router.replace(next as Href) : router.back());
+  const goOn = () => {
+    if (next) router.replace(next as Href);
+    else if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
 
   const ask = async () => {
     setAsking(true);
@@ -29,7 +33,11 @@ export default function NotifyAsk() {
   };
 
   const notNow = async () => {
-    await skipAsk('notifications');
+    try {
+      await skipAsk('notifications');
+    } catch (error) {
+      showError("Couldn't save that. Waybi may ask again next time.", error);
+    }
     goOn();
   };
 

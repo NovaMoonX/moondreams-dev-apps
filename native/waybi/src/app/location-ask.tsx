@@ -13,14 +13,18 @@ export default function LocationAsk() {
   const { next } = useLocalSearchParams<{ next?: string }>();
   const showError = useShowError();
   const [asking, setAsking] = useState(false);
-  const goOn = () => (next ? router.replace(next as Href) : router.back());
+  const goOn = () => {
+    if (next) router.replace(next as Href);
+    else if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
 
   const ask = async () => {
     setAsking(true);
     try {
       const state = await askForLocation();
       if (requiredMissing(state) === null) {
-        await onLocationReady();
+        await onLocationReady({ setup: true });
         goOn();
       } else {
         router.replace({ pathname: '/location-needed', params: { ...(next ? { next } : {}), from: 'ask' } });
@@ -33,7 +37,11 @@ export default function LocationAsk() {
   };
 
   const notNow = async () => {
-    await skipAsk('location');
+    try {
+      await skipAsk('location');
+    } catch (error) {
+      showError("Couldn't save that. Waybi may ask again next time.", error);
+    }
     goOn();
   };
 

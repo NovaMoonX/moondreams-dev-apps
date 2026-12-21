@@ -1,48 +1,67 @@
-import { type Href, router, Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button } from '@moondreams/native-ui';
+import { type Href, router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { BackHandler, Platform } from 'react-native';
 
 import { useShowError } from '@/debug/DebugDetails';
 import { fixRequired, type Missing, onLocationReady, requiredMissing, usePermissions } from '@/lib/permissions';
 import { AskScreen } from '@/permissions/AskScreen';
 
-// The screen for when Waybi can't share: location is off, only while the app is open, or only approximate. It says
-// what people lose, how to fix it, and opens the system's question or settings. It reads again whenever the app comes
-// back to the front, and once everything is granted, tracking starts and the person goes on by themselves.
-// Reached from the location ask (with "Not now", going on to `next`), or brought back when a setting is turned down
-// later, when nothing goes past it.
+// The screen for when Waybi can't share: location is off (for Waybi or the whole phone), only while the app is open,
+// or only approximate. It says what people lose, how to fix it, and opens the system's question or settings. It reads
+// again whenever the app comes back to the front, and once everything is granted the person goes on by themselves,
+// with tracking started while setting up or where Waybi stopped it. Reached from the location ask (with "Not now",
+// going on to `next`), or brought back when a setting is turned down later, when only **Your account** goes past it.
 
 const android = Platform.OS === 'android';
 const settingsPage = android && Number(Platform.Version) >= 30;
 
-const COPY: Record<Missing, { title: string; body: string; step: string; button: string }> = {
-  location: {
-    title: "Waybi can't see where you are",
-    body: "Your circles won't see you on the map or hear when you get home or leave until Waybi can use your location.",
-    step: android
-      ? 'Tap **Turn on location**, pick **While using the app** and keep **Precise** on.'
-      : 'Tap **Turn on location**, then pick **Always** and keep **Precise Location** on.',
-    button: 'Turn on location',
-  },
-  precise: {
-    title: 'Waybi needs your exact spot',
-    body: "With only a rough area, your people see you somewhere across town, and they won't hear when you get home.",
-    step: android
-      ? 'Tap **Turn on precise location** and pick **Precise**.'
-      : 'In settings, tap **Location** and turn on **Precise Location**.',
-    button: android ? 'Turn on precise location' : 'Open settings',
-  },
-  always: {
-    title: 'One more step',
-    body: 'Right now Waybi sees where you are only while it is open, so your people lose you as soon as you put your phone away.',
+type Copy = { title: string; body: string; step: string; button: string };
+
+// iOS asks for location once; after that only its settings can change it, so the button says it opens them.
+function copyFor(missing: Missing, canAsk: boolean, returning: boolean): Copy {
+  const off = "Waybi can't see where you are";
+  if (missing === 'location')
+    return {
+      title: off,
+      body: "Your circles won't see you on the map or hear when you get home or leave until Waybi can use your location.",
+      step: android
+        ? 'Tap **Turn on location**, pick **While using the app** and keep **Precise** on.'
+        : canAsk
+          ? 'Tap **Turn on location** and pick **Allow While Using App**. When Waybi asks again, pick **Change to Always Allow**.'
+          : 'Tap **Open settings**, then **Location**, pick **Always** and keep **Precise Location** on.',
+      button: android || canAsk ? 'Turn on location' : 'Open settings',
+    };
+  if (missing === 'phone-location')
+    return {
+      title: off,
+      body: "Location is off for your whole phone, so your circles won't see you on the map or hear when you get home or leave.",
+      step: 'Tap **Turn on location** and switch on **Use location**.',
+      button: 'Turn on location',
+    };
+  if (missing === 'precise')
+    return {
+      title: 'Waybi needs your exact spot',
+      body: "With only a rough area, your people see you somewhere across town, and they won't hear when you get home.",
+      step: android
+        ? 'Tap **Turn on precise location** and pick **Precise**.'
+        : 'Tap **Open settings**, then **Location**, and turn on **Precise Location**.',
+      button: android ? 'Turn on precise location' : 'Open settings',
+    };
+  return {
+    // Setting up, this is the last of the asks; coming back to it, it says what changed.
+    title: returning ? off : 'One more step',
+    body: returning
+      ? 'Waybi sees where you are only while it is open now, so your people lose you as soon as you put your phone away.'
+      : 'Right now Waybi sees where you are only while it is open, so your people lose you as soon as you put your phone away.',
     step: android
       ? settingsPage
         ? 'Tap **Open settings** and pick **Allow all the time**.'
         : 'Tap **Turn on location** and pick **Allow all the time**.'
-      : 'In settings, tap **Location** and pick **Always**.',
+      : 'Tap **Open settings**, then **Location**, and pick **Always**.',
     button: settingsPage || !android ? 'Open settings' : 'Turn on location',
-  },
-};
+  };
+}
 
 export default function LocationNeeded() {
   const { next, from } = useLocalSearchParams<{ next?: string; from?: string }>();
@@ -53,32 +72,40 @@ export default function LocationNeeded() {
   const done = useRef(false);
   // Only the location ask's refusal lets people go on; a setting turned down later keeps them here.
   const canSkip = from === 'ask' && next !== undefined;
+  // Sent here while setting up (by the location ask or by routing), rather than brought back after a setting changed.
+  const settingUp = next !== undefined;
   const goOn = useCallback(() => {
     if (next) router.replace(next as Href);
     else if (router.canGoBack()) router.back();
     else router.replace('/');
   }, [next]);
 
-  // Everything granted, here or in Settings: tracking starts and the person goes on.
-  useEffect(() => {
-    if (!state || missing !== null || done.current) return;
-    done.current = true;
-    onLocationReady()
-      .catch((error: unknown) => showError("Couldn't start sharing your location. Try again.", error))
-      .finally(goOn);
-  }, [state, missing, goOn, showError]);
+  // Everything granted, here or in Settings: the person goes on, only while this screen is in front (granted with
+  // **Your account** open over it, it goes on once that closes).
+  useFocusEffect(
+    useCallback(() => {
+      if (!state || missing !== null || done.current) return;
+      done.current = true;
+      onLocationReady({ setup: settingUp })
+        .catch((error: unknown) => showError("Couldn't start sharing your location. Try again.", error))
+        .finally(goOn);
+    }, [state, missing, settingUp, goOn, showError]),
+  );
 
-  // Nothing goes past this screen when it was brought back: Back leaves Waybi.
-  useEffect(() => {
-    if (canSkip) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      BackHandler.exitApp();
-      return true;
-    });
-    return () => subscription.remove();
-  }, [canSkip]);
+  // Nothing goes past this screen when it was brought back: Back leaves Waybi. Only while it is in front, so Back on
+  // **Your account** opened from here comes back here.
+  useFocusEffect(
+    useCallback(() => {
+      if (canSkip) return;
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        BackHandler.exitApp();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [canSkip]),
+  );
 
-  const copy = COPY[missing ?? 'location'];
+  const copy = copyFor(missing ?? 'location', state?.canAskLocation ?? false, !settingUp);
   const fix = async () => {
     setFixing(true);
     try {
@@ -102,6 +129,13 @@ export default function LocationNeeded() {
         ]}
         primary={{ label: copy.button, onPress: fix, loading: fixing }}
         onNotNow={canSkip ? goOn : undefined}
+        below={
+          // Nothing else is reachable from here while it blocks, so the account stays one tap away: signing out, and
+          // the account's other choices, never wait on a permission.
+          <Button variant='link' size='sm' className='self-center' onPress={() => router.push('/account')}>
+            Your account
+          </Button>
+        }
       />
     </>
   );

@@ -1,7 +1,7 @@
 import { Button, Screen } from '@moondreams/native-ui';
+import { BatteryMedium, Bell, CirclePause, Eye, MapPin, ToggleRight, UserCheck, type LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
 import { getTrackingStatus, isTrackingAvailable } from '../../modules/waybi-tracking';
@@ -12,67 +12,22 @@ import { Pip } from '@/onboarding/Pip';
 // The permission screens' shared layout, as the canvas's ScreenPermission and OnbNotify boards draw it: Pip on the
 // lavender disc, the title and why, a card of short lines, and the main button with a quiet "Not now" under it.
 
-export type IconName = 'people' | 'pause' | 'battery' | 'bell' | 'alerts' | 'toggle' | 'pin';
+const ICONS = {
+  people: UserCheck,
+  pause: CirclePause,
+  battery: BatteryMedium,
+  bell: Bell,
+  alerts: Eye,
+  toggle: ToggleRight,
+  pin: MapPin,
+} satisfies Record<string, LucideIcon>;
+export type IconName = keyof typeof ICONS;
 
+// The boards' 22pt line icons, 2pt strokes, in the ink on the lavender tint.
 function Icon({ name }: { name: IconName }) {
-  const stroke = String(useCSSVariable('--color-secondary-foreground') ?? '');
-  const line = { fill: 'none', stroke, strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
-  const person = (
-    <>
-      <Circle cx={9} cy={8} r={3.5} {...line} />
-      <Path d='M2.5 19c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5' {...line} />
-    </>
-  );
-  const shapes: Record<IconName, ReactNode> = {
-    people: (
-      <>
-        {person}
-        <Path d='M16 11l2 2 4-4' {...line} />
-      </>
-    ),
-    pause: (
-      <>
-        <Circle cx={12} cy={12} r={9} {...line} />
-        <Path d='M10 9v6M14 9v6' {...line} />
-      </>
-    ),
-    battery: (
-      <>
-        <Rect x={3} y={7} width={16} height={10} rx={2} {...line} />
-        <Path d='M21 10v4' {...line} />
-        <Path d='M6 10h5v4H6z' {...line} />
-      </>
-    ),
-    bell: (
-      <>
-        <Path d='M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z' {...line} />
-        <Path d='M10 20.5a2 2 0 0 0 4 0' {...line} />
-      </>
-    ),
-    alerts: (
-      <>
-        {person}
-        <Path d='M17 8h5M17 12h5' {...line} />
-      </>
-    ),
-    toggle: (
-      <>
-        <Rect x={2.5} y={7} width={19} height={10} rx={5} {...line} />
-        <Circle cx={16.5} cy={12} r={2.5} {...line} />
-      </>
-    ),
-    pin: (
-      <>
-        <Path d='M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z' {...line} />
-        <Circle cx={12} cy={10} r={2.5} {...line} />
-      </>
-    ),
-  };
-  return (
-    <Svg width={22} height={22} viewBox='0 0 24 24' accessibilityElementsHidden importantForAccessibility='no'>
-      {shapes[name]}
-    </Svg>
-  );
+  const color = String(useCSSVariable('--color-secondary-foreground') ?? '');
+  const Shape = ICONS[name];
+  return <Shape size={22} color={color} strokeWidth={2} accessibilityElementsHidden importantForAccessibility='no' />;
 }
 
 /** Copy with **names** of other parts of the app, or of the phone's settings, in bold. */
@@ -99,9 +54,11 @@ type Props = {
   extra?: ReactNode;
   /** The canvas sets the location ask lower on the screen than the notifications ask. */
   top?: 'location' | 'notify';
+  /** A quiet way elsewhere, under the card of lines (the blocking screen's **Your account**). */
+  below?: ReactNode;
 };
 
-export function AskScreen({ title, body, lines, primary, onNotNow, extra, top = 'location' }: Props) {
+export function AskScreen({ title, body, lines, primary, onNotNow, extra, top = 'location', below }: Props) {
   return (
     <Screen
       className={top === 'location' ? 'gap-[22px] px-6 pt-12' : 'gap-5 px-6 pt-7'}
@@ -140,6 +97,7 @@ export function AskScreen({ title, body, lines, primary, onNotNow, extra, top = 
           </View>
         ))}
       </View>
+      {below}
       <PermissionDebug />
     </Screen>
   );
@@ -158,6 +116,7 @@ function PermissionDebugRows() {
   const told = getLastTold();
   const rows: [string, string][] = [
     ['Location', state?.location ?? 'reading'],
+    ['Phone location', state ? (state.phoneLocationOn ? 'on' : 'off') : 'reading'],
     ['Precise', state ? (state.precise ? 'yes' : 'no') : 'reading'],
     ['Notifications', state?.notifications ?? 'reading'],
     ['Motion', state?.motion ?? 'reading'],
