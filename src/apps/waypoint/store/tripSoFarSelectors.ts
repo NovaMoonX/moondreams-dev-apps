@@ -14,7 +14,6 @@ export interface TripSoFarDay {
   /** Always 0 until events can be held as something still to decide. */
   toDecide: number;
   isEmpty: boolean;
-  isErrandsOnly: boolean;
 }
 
 export interface TripSoFar {
@@ -60,10 +59,7 @@ export const selectTripSoFar = createSelector(
         dayIndex,
         names: things.map(({ event }) => event.title),
         toDecide: 0,
-        isEmpty: things.length === 0,
-        isErrandsOnly:
-          things.length > 0 &&
-          things.every(({ event }) => event.eventType === 'OTHER'),
+        isEmpty: things.every(({ event }) => event.eventType === 'ERRAND'),
       };
     });
     const withThings = days.filter((day) => !day.isEmpty).length;

@@ -107,7 +107,7 @@ export function canChangeExpense(
 }
 
 /** The kinds of event a member may add just for themselves. */
-export const OWN_EVENT_TYPES: EventType[] = ['ACTIVITY', 'DINING', 'FREE_TIME', 'OTHER'];
+export const OWN_EVENT_TYPES: EventType[] = ['ACTIVITY', 'DINING', 'FREE_TIME', 'ERRAND', 'OTHER'];
 
 type OwnEventFields = Pick<TimelineEvent, 'createdBy' | 'attendeeTargetType' | 'eventType'>;
 
