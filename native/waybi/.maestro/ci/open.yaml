@@ -1,15 +1,24 @@
-# Opens the development build on Metro (adb reverse tcp:8081 tcp:8081) from a clean install.
+# Opens the development build on Metro from a clean install. The emulator reaches the runner, where Metro runs, at
+# 10.0.2.2. The launch link loads it straight away; if the launcher's server list shows instead, the flow types the
+# address into it.
 appId: dev.moondreams.waybi
 ---
 - launchApp:
     clearState: true
     stopApp: true
-- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081&disableOnboarding=1
-# The development menu skips its first-run note (disableOnboarding=1); in case it still shows, Continue closes it.
-- tapOn:
-    text: Continue
-    optional: true
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+# The development menu's first-run note can sit over the app once it loads.
 - extendedWaitUntil:
     visible: Get started
     timeout: 180000
+- tapOn:
+    text: Continue
+    optional: true
 - takeScreenshot: 01-welcome
