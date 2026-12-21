@@ -79,6 +79,25 @@ export function useQuestionFlow({
       setHasReviewed(true);
   };
 
+  const asked = steps.filter(
+    (step) => !(step.isPreAnswered === true && step.isAnswered),
+  );
+  const previousId =
+    open === null || hasReviewed
+      ? null
+      : (asked[asked.findIndex((step) => step.id === open.id) - 1]?.id ?? null);
+
+  const lastAskedId = asked[asked.length - 1]?.id ?? null;
+  const unpass = (id: string) =>
+    setPassed(new Set([...passed].filter((passedId) => passedId !== id)));
+  const backFromReview = () => {
+    if (lastAskedId === null) return;
+    unpass(lastAskedId);
+    setMovedOn((list) => list.filter((other) => other !== lastAskedId));
+    setHasReviewed(false);
+    setOpenId(null);
+  };
+
   const advance = () => {
     if (open === null || !open.isAnswered) return;
     moveOnFrom(open.id);
@@ -108,6 +127,21 @@ export function useQuestionFlow({
     isReopenedWhileAsking:
       isReopenedWhileAsking && !hasReviewed && open !== null,
     advance,
+    /** Steps back to the question before the open one and asks it again, so moving on walks through the ones after it once more; from the review it asks the last question again; `null` on the first question or while a reopened question's sheet is open. */
+    back:
+      open === null
+        ? lastAskedId === null
+          ? null
+          : backFromReview
+        : previousId === null
+          ? null
+          : () => {
+              unpass(previousId);
+              setMovedOn((list) =>
+                list.filter((other) => other !== previousId),
+              );
+              setOpenId(null);
+            },
     /** The questions moved on from since the form opened, oldest first: while asking, each is one step of the back gesture. */
     movedOn: hasReviewed || open === null ? [] : movedOn,
     /** Reopens a question moved on from, as the back gesture does. */
