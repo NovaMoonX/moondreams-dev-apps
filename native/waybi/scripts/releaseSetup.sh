@@ -529,6 +529,34 @@ first_upload_clicks() {
   echo "   Internal testing skips Google's review, so Play doesn't ask about background location or the foreground service yet;"
   echo "   it asks under App content before the first closed or production release."
   wait_user "   Is the release out to internal testing?" || return 2
+  signing_keys_in_firebase
+}
+# Google sign-in on Android only accepts an app whose signing key's fingerprint is on the Firebase app: Play re-signs
+# every install with its own key, and builds straight from EAS carry the upload keystore, so both go on.
+firebase_android_app() { firebase apps:list ANDROID --project "$PROJECT" --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{try{process.stdout.write((JSON.parse(s).result.find((a)=>a.packageName===process.argv[1])||{}).appId||"")}catch{}})' "$BUNDLE_ID"; }
+add_sha() { # app-id hash
+  local have; have="$(firebase apps:android:sha:list "$1" --project "$PROJECT" 2>/dev/null | tr 'A-F' 'a-f')"
+  grep -q "$2" <<<"$have" && return 0
+  run_quiet firebase apps:android:sha:create "$1" "$2" --project "$PROJECT" || return 1
+}
+signing_keys_in_firebase() {
+  local app sha1="" sha256="" hash
+  app="$(firebase_android_app)"
+  [[ -n "$app" ]] || { echo "✗ Firebase has no Android app for $BUNDLE_ID." >&2; return 1; }
+  if (( CREDS_READ )); then
+    for hash in "$(cred androidSha1)" "$(cred androidSha256)"; do [[ -z "$hash" ]] || add_sha "$app" "$hash" || return 1; done
+    ok "EAS's upload key is on the Firebase app (builds installed from EAS can sign in with Google)"
+  fi
+  echo "   Play's own signing key, for installs from Play: Play Console → Waybi → Test and release → Setup → App integrity"
+  echo "   → App signing → App signing key certificate."
+  ask_until sha1 "   Its SHA-1:" '([0-9A-Fa-f]{2}:){19}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{40}' "20 pairs like 4F:1A:…, or 40 hex characters"
+  ask_until sha256 "   Its SHA-256:" '([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{64}' "32 pairs like 4F:1A:…, or 64 hex characters"
+  for hash in "$sha1" "$sha256"; do
+    [[ -z "$hash" ]] && continue
+    add_sha "$app" "$(tr -d ':' <<<"$hash" | tr 'A-F' 'a-f')" || return 1
+  done
+  [[ -n "$sha1$sha256" ]] && ok "Play's signing key is on the Firebase app (installs from Play can sign in with Google)"
+  return 0
 }
 first_upload_done() { console_done 13 "The first build on Play's internal track"; }
 first_upload_run() { console_step 13 first_upload_clicks; }
