@@ -816,6 +816,8 @@ No cached document is ever written back whole. A transaction is used only where 
 
 ---
 
+**Back:** Every modal, drawer and prompt registers a history layer (`useSheetHistory`), so Back closes the top one alone; a sheet that swaps its body steps back first, and a close that opens something else waits for the old layer (`afterBackLayersClose`). `check:back-layers` fails CI on a repeat; see design-ux.md, "Back closes the top layer". A shared link's showing is taken off the address before its drawer opens, so Back closes the drawer and the next Back leaves A-List (a reload after the link no longer reopens the showing).
+
 ## Security & Privacy Requirements
 
 - **Private by construction.** One member's membership, watchlist and viewings are readable and writable only by them. There is no admin read; the rules in Security Rules Design Criteria #1–2 are the whole access model. The one thing that leaves is a calendar share the member makes on purpose (Data Schema #5): a frozen, allowlisted copy behind an unguessable link, optionally PIN-locked, served by a function and deletable at any time.

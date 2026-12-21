@@ -128,10 +128,14 @@ interface ChangeRowProps {
   itemName?: string | null;
   /** Draws a move as a money row (its amount and what the item held after) that opens the same Take back sheet. */
   moneyRow?: Omit<ComponentProps<typeof ItemRow>, 'onOpen'> | null;
-  /** Opens the charge that paid a bill's payment, from the paid mark's sheet. */
-  onOpenPurchase?: (purchaseId: string) => void;
+  /** Opens the charge that paid a bill's payment, from the paid mark's sheet, naming this change so its sheet can reopen on the way back. */
+  onOpenPurchase?: (purchaseId: string, fromChangeId: string) => void;
   /** Opens the picker for the charge that paid a bill's payment on a day, from the paid mark's sheet. */
   onPickCharge?: (dueOn: DateOnly) => void;
+  /** Opens its sheet at once: the person is coming back to it from the purchase it opened. */
+  isReopened?: boolean;
+  /** The person closed the sheet themselves, so it isn't reopened again. */
+  onSheetClosed?: () => void;
 }
 
 /** One entry of the change log: when it was made, what it was, the day it starts from and the person's reason. */
@@ -144,6 +148,8 @@ function ChangeRow({
   moneyRow = null,
   onOpenPurchase,
   onPickCharge,
+  isReopened = false,
+  onSheetClosed,
 }: ChangeRowProps) {
   const { confirm } = useActionModal();
   const mask = useMaskedText();
@@ -154,7 +160,11 @@ function ChangeRow({
   const isUndone = move !== null && (undoneMoveIds?.has(move.moveId) ?? false);
   const canUndo = move !== null && !isUndone;
   const words = move?.bill || move?.cost ? PAID_HISTORY_WORDS : MOVE_WORDS;
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(isReopened);
+  const closeSheet = () => {
+    setIsOpen(false);
+    onSheetClosed?.();
+  };
   const chargeName = useAppSelector((state) => {
     const bill = move?.bill;
     if (!bill) return null;
@@ -225,7 +235,7 @@ function ChangeRow({
     <FormSheet
       isOpen
       isDrawerWhenShort
-      onClose={() => setIsOpen(false)}
+      onClose={closeSheet}
       title={
         move?.bill || move?.cost
           ? PAID_HISTORY_WORDS.title
@@ -241,9 +251,13 @@ function ChangeRow({
           <PaymentChargeRows
             billId={move.bill.billId}
             dueOn={move.bill.dueOn}
-            onOpenPurchase={onOpenPurchase}
+            onOpenPurchase={
+              onOpenPurchase
+                ? (purchaseId) => onOpenPurchase(purchaseId, change.id)
+                : undefined
+            }
             onPickCharge={onPickCharge}
-            onClose={() => setIsOpen(false)}
+            onClose={closeSheet}
           />
         )}
         {takeBackBlock === null ? (
@@ -254,7 +268,7 @@ function ChangeRow({
               icon={<Undo2 />}
               label={words.undoThis}
               onClick={() => {
-                setIsOpen(false);
+                closeSheet();
                 void takeBack();
               }}
             />

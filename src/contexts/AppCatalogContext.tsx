@@ -22,7 +22,7 @@ import {
   type AppCatalogContextValue,
 } from '@hooks/useAppCatalog';
 import { useAuth } from '@hooks/useAuth';
-import { APP_REGISTRY_ID_MAP, orderApps } from '@lib/app';
+import { APP_REGISTRY_ID_MAP, isWebApp, orderApps } from '@lib/app';
 import { db, isUsingFirebaseEmulators } from '@lib/firebase/config';
 import {
   normalizeAppStatus,
@@ -215,16 +215,18 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
     [uid],
   );
 
+  // Home and the site's lists hold only apps with pages here; a phone-only app is listed in the admin dashboard alone.
   const visibleApps = useMemo(() => {
+    const siteApps = allApps.filter((app) => isWebApp(app.id));
     if (canSeeAllApps(isAdmin)) {
-      return allApps;
+      return siteApps;
     }
 
     if (!user) {
-      return allApps.filter((app) => app.status === 'public' && !app.isRestricted);
+      return siteApps.filter((app) => app.status === 'public' && !app.isRestricted);
     }
 
-    return allApps.filter((app) => {
+    return siteApps.filter((app) => {
       if (app.status !== 'public') {
         return false;
       }
@@ -263,7 +265,9 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
     () =>
       isListingReader && listings !== null && listings.uid === uid
         ? orderApps(
-            listings.items.filter((listing) => !visibleApps.some((visible) => visible.id === listing.id)),
+            listings.items.filter(
+              (listing) => isWebApp(listing.id) && !visibleApps.some((visible) => visible.id === listing.id),
+            ),
             [],
           )
         : [],
