@@ -55,7 +55,10 @@ import {
   type PayRow,
   type ToDoRow,
 } from '@apps/waypoint/store/needsYouSelectors';
-import { selectExpenseCloseDays, selectOptionVotesWaiting } from '@apps/waypoint/store/selectors';
+import {
+  selectExpenseCloseDays,
+  selectOptionVotesWaiting,
+} from '@apps/waypoint/store/selectors';
 import { selectTripSoFar } from '@apps/waypoint/store/tripSoFarSelectors';
 import { selectWaitingOn } from '@apps/waypoint/store/waitingOnSelectors';
 import type { Announcement, TripSpace } from '@apps/waypoint/types';
@@ -115,6 +118,10 @@ interface NeedsYouProps {
   onOpenToDo: (itemId: string) => void;
   onAddIdea: () => void;
   onOpenDay: (dayIndex: number) => void;
+  onOpenTravel: (options?: {
+    direction?: 'THERE' | 'HOME';
+    isAsked?: boolean;
+  }) => void;
 }
 
 type TickableRow = Pick<ToDoRow, 'item' | 'isPrivate'>;
@@ -190,6 +197,7 @@ function NeedsYou({
   onOpenToDo,
   onAddIdea,
   onOpenDay,
+  onOpenTravel,
 }: NeedsYouProps) {
   const now = useNow();
   const dispatch = useAppDispatch();
@@ -214,11 +222,14 @@ function NeedsYou({
   const optionsEvent = useAppSelector((state) =>
     optionsEventId === null
       ? null
-      : (state.waypoint.events.items.find((event) => event.id === optionsEventId) ?? null),
+      : (state.waypoint.events.items.find(
+          (event) => event.id === optionsEventId,
+        ) ?? null),
   );
   const hasTripSoFar = useAppSelector(
     (state) =>
-      trip.planningStartedAt !== null || selectTripSoFar(state, trip.id) !== null,
+      trip.planningStartedAt !== null ||
+      selectTripSoFar(state, trip.id) !== null,
   );
   const memberIds = Object.keys(trip.members);
   const memberMap =
@@ -235,7 +246,6 @@ function NeedsYou({
   const [openAnnouncementId, setOpenAnnouncementId] = useState<string | null>(
     null,
   );
-  const [isTravelAskOpen, setIsTravelAskOpen] = useState(false);
   const [isSeeAllOpen, setIsSeeAllOpen] = useState(false);
   const [isSettleOpen, setIsSettleOpen] = useState(false);
   const [isWaitingOpen, setIsWaitingOpen] = useState(false);
@@ -335,18 +345,26 @@ function NeedsYou({
     packing.openIdeaCount,
   );
   const missingLeg = travel.isNeverAsk ? null : (travel.missing[0] ?? null);
+  const notSureLeg = travel.isNeverAsk ? null : (travel.notSure[0] ?? null);
+  const travelLeg = missingLeg ?? notSureLeg;
   const travelRow =
-    missingLeg === null
+    travelLeg === null
       ? null
       : {
+          direction:
+            travelLeg === 'arrival' ? ('THERE' as const) : ('HOME' as const),
           title:
-            missingLeg === 'arrival'
-              ? 'How are you getting there?'
-              : 'How are you getting home?',
+            missingLeg === null
+              ? `Not sure yet how you’re getting ${travelLeg === 'arrival' ? 'there' : 'home'}`
+              : travelLeg === 'arrival'
+                ? 'How are you getting there?'
+                : 'How are you getting home?',
           meta:
-            missingLeg === 'arrival'
-              ? 'Add it so the group knows when you land'
-              : 'Add your trip home',
+            missingLeg === null
+              ? 'Tell the group when you know'
+              : travelLeg === 'arrival'
+                ? 'Add it so the group knows when you land'
+                : 'Add your trip home',
         };
 
   const fromSheet = (open: () => void) => () => {
@@ -388,7 +406,7 @@ function NeedsYou({
           onOpen={fromSheet(() => onOpenToDo(row.item.id))}
         />
       )),
-    ...(missingLeg === null || travelRow === null || welcome?.isTravelOpen
+    ...(travelRow === null || welcome?.isTravelOpen
       ? []
       : [
           <NeedsYouRow
@@ -396,11 +414,9 @@ function NeedsYou({
             icon={PlaneTakeoff}
             title={travelRow.title}
             meta={travelRow.meta}
-            isMuted={travel.isDismissed}
+            isMuted={missingLeg === null || travel.isDismissed}
             onOpen={fromSheet(() =>
-              travel.isDismissed
-                ? travel.openLeg(missingLeg)
-                : setIsTravelAskOpen(true),
+              onOpenTravel({ direction: travelRow.direction, isAsked: true }),
             )}
           />,
         ]),
@@ -653,67 +669,12 @@ function NeedsYou({
       doneCount={welcome.doneCount}
       isAllDone={welcome.isAllDone}
       onClose={welcome.close}
-      onStart={(key) =>
-        key === 'travel' ? setIsTravelAskOpen(true) : onAddIdea()
-      }
+      onStart={(key) => (key === 'travel' ? onOpenTravel() : onAddIdea())}
     />
   );
 
   const overlays = (
     <>
-      {travel.modals}
-      <DetailSheet
-        isOpen={isTravelAskOpen}
-        onClose={() => setIsTravelAskOpen(false)}
-        title={travelRow?.title ?? 'Your travel'}
-        footer={
-          <div className='flex flex-col gap-2'>
-            <Button
-              type='button'
-              size='lg'
-              onClick={() => {
-                setIsTravelAskOpen(false);
-                if (missingLeg !== null) {
-                  travel.openLeg(missingLeg);
-                }
-              }}
-            >
-              {missingLeg === 'departure'
-                ? 'Add my trip home'
-                : 'Add my arrival'}
-            </Button>
-            <div className='flex gap-2'>
-              <Button
-                type='button'
-                variant='tertiary'
-                className='flex-1'
-                onClick={() => {
-                  travel.setIsDismissed(true);
-                  setIsTravelAskOpen(false);
-                }}
-              >
-                Not sure yet
-              </Button>
-              <Button
-                type='button'
-                variant='tertiary'
-                className='text-muted-foreground! flex-1'
-                onClick={() => {
-                  travel.setIsNeverAsk(true);
-                  setIsTravelAskOpen(false);
-                }}
-              >
-                Don&apos;t ask again
-              </Button>
-            </div>
-          </div>
-        }
-      >
-        <p className='text-muted-foreground text-sm'>
-          Add your own way {missingLeg === 'departure' ? 'home' : 'in'}, so the
-          group can see who lands when and your Overview shows your trip.
-        </p>
-      </DetailSheet>
       <AnnouncementSheet
         announcement={openAnnouncement}
         authorName={openAnnouncement ? nameOf(openAnnouncement.createdBy) : ''}

@@ -32,6 +32,7 @@ import {
   MapPin,
   MoreHorizontal,
   Pencil,
+  Plane,
   Users,
   Utensils,
   Trash2,
@@ -98,6 +99,7 @@ import Subview from '@/components/Subview';
 import StaysSection from '@apps/waypoint/components/StaysSection';
 import TimelineSection from '@apps/waypoint/components/TimelineSection';
 import NeedsYou from '@apps/waypoint/components/NeedsYou';
+import TravelInfoFlow from '@apps/waypoint/components/TravelInfoFlow';
 import TravelPrompts from '@apps/waypoint/components/TravelPrompts';
 import TripBottomNav from '@apps/waypoint/components/TripBottomNav';
 import StaysEntry from '@apps/waypoint/components/StaysEntry';
@@ -360,6 +362,22 @@ function TripDetailPage({
   const [editingField, setEditingField] = useState<EditingField>(null);
   const [isTripSettingsOpen, setIsTripSettingsOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [travelFlow, setTravelFlow] = useState<{
+    direction?: 'THERE' | 'HOME';
+    travelInfoId?: string;
+    isAsked?: boolean;
+  } | null>(null);
+  const openTravelFlow = (options?: {
+    direction?: 'THERE' | 'HOME';
+    travelInfoId?: string;
+    isAsked?: boolean;
+  }) => {
+    setIsMobileActionsOpen(false);
+    setTravelFlow(options ?? {});
+  };
+  const openTravelById = (travelInfoId: string | null) =>
+    openTravelFlow(travelInfoId === null ? undefined : { travelInfoId });
+
   const [isPrintOpen, setIsPrintOpen] = useState(false);
   const [isSubmittingTripEdit, setIsSubmittingTripEdit] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -807,6 +825,12 @@ function TripDetailPage({
     setIsMobileActionsOpen(false);
     setSectionTab('members');
   };
+  const travelActionItem = option({
+    label: 'Your travel',
+    value: 'travel',
+    icon: <Plane className='h-4 w-4' />,
+    onClick: () => openTravelFlow(),
+  });
   const membersActionItem = isEasierPlanning
     ? // eslint-disable-next-line react-hooks/refs -- the anchor ref is only read in a frame callback after the tap
       option({
@@ -887,6 +911,7 @@ function TripDetailPage({
   const actionItems = [
     ...fieldActionItems,
     announcementActionItem,
+    travelActionItem,
     membersActionItem,
     historyActionItem,
     printActionItem,
@@ -909,6 +934,7 @@ function TripDetailPage({
   ).filter((item): item is NonNullable<typeof item> => item !== null);
   const standaloneActionItems = [
     announcementActionItem,
+    travelActionItem,
     membersActionItem,
     historyActionItem,
     printActionItem,
@@ -1396,6 +1422,7 @@ function TripDetailPage({
                   onViewDay={handleViewDay}
                   onOpenToDo={openToDo}
                   scrubberSlot={hasScrubber ? scrubberSlot : null}
+                  onOpenTravel={openTravelById}
                 />
               </div>
             )}
@@ -1421,6 +1448,7 @@ function TripDetailPage({
                   onAddIdea={() => setIdeaFormType('ACTIVITY')}
                   onOpenToDo={openToDo}
                   onOpenDay={handleOpenToDecide}
+                  onOpenTravel={openTravelFlow}
                 />
               </div>
             )}
@@ -1456,7 +1484,11 @@ function TripDetailPage({
               )}
             {(hasAppNav ? sectionTab === '' : true) && !isEasierPlanning && (
               <div className='mt-5'>
-                <TravelPrompts trip={trip} currentUserId={currentUserId} />
+                <TravelPrompts
+                  trip={trip}
+                  currentUserId={currentUserId}
+                  onOpenTravel={openTravelFlow}
+                />
               </div>
             )}
             {isIdeaBoardProminent && ideasOverview}
@@ -1538,6 +1570,7 @@ function TripDetailPage({
               <TabsContent value='overview'>
                 <TimelineSection
                   trip={trip}
+                  onOpenTravel={openTravelById}
                   events={events}
                   currentUserId={currentUserId}
                   activeDayTab={dayTab}
@@ -1628,6 +1661,17 @@ function TripDetailPage({
           events={events}
           onClose={() => setIsStartPlanningOpen(false)}
           onStart={handleStartPlanning}
+        />
+      )}
+      {travelFlow !== null && (
+        <TravelInfoFlow
+          isOpen
+          trip={trip}
+          currentUserId={currentUserId}
+          direction={travelFlow.direction}
+          travelInfoId={travelFlow.travelInfoId ?? null}
+          isAsked={travelFlow.isAsked ?? false}
+          onClose={() => setTravelFlow(null)}
         />
       )}
       {isHistoryOpen && (
