@@ -72,6 +72,7 @@ class TrackingService : Service() {
             // Android refuses a location service without location permission, or one started from the background.
             Log.w(TAG, "could not start in the foreground", e)
             TrackingController.counters.add("errors.foregroundStart")
+            TrackingController.startFailed()
             stopSelf()
             return START_NOT_STICKY
         }
