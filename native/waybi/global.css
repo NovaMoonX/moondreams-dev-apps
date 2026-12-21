@@ -51,6 +51,12 @@
       --color-live-ring: #D5EDE1;
       --color-stale: #9A6212;
       --color-paused: #E4E1EA;
+      /* The onboarding scenes' figures and maps (the canvas's fig, figSoft, dot, road and park). */
+      --color-fig: #3F3A4D;
+      --color-fig-soft: #D6D1DF;
+      --color-dot: #D6D1DF;
+      --color-road: #FFFFFF;
+      --color-park: #E1EAE2;
     }
     @variant dark {
       --color-background: #16131D;
@@ -78,6 +84,11 @@
       --color-live-ring: #1E3A2D;
       --color-stale: #E8B65A;
       --color-paused: #3A3347;
+      --color-fig: #5A5070;
+      --color-fig-soft: #4A4258;
+      --color-dot: #4A4258;
+      --color-road: #2E2739;
+      --color-park: #1F2B24;
     }
   }
 }
