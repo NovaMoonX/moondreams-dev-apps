@@ -1,30 +1,48 @@
-import { useId, useState, useSyncExternalStore, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import {
+  useId,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 
-import { Badge, Button, Popover } from '@moondreamsdev/dreamer-ui/components';
+import { Badge, Button } from '@moondreamsdev/dreamer-ui/components';
+import Popover from '@/components/Popover';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { CalendarDays } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getDayLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import IdeaToEventModal from '@apps/waypoint/components/IdeaToEventModal';
-import IdeaFormModal, { type IdeaFormFields } from '@apps/waypoint/components/IdeaFormModal';
+import IdeaFormModal, {
+  type IdeaFormFields,
+} from '@apps/waypoint/components/IdeaFormModal';
 import StayIdeaForm from '@apps/waypoint/components/StayIdeaForm';
 import IdeaVoteButton from '@apps/waypoint/components/IdeaVoteButton';
 import {
   IDEA_TYPE_CHIP_CLASSES,
   IDEA_TYPE_LABELS,
 } from '@apps/waypoint/constants';
-import { deleteIdea, updateIdea } from '@apps/waypoint/store/actions/ideaActions';
+import {
+  deleteIdea,
+  updateIdea,
+} from '@apps/waypoint/store/actions/ideaActions';
 import { selectIsIdeaOnItinerary } from '@apps/waypoint/store/selectors';
 import type { TripIdea, TripSpace } from '@apps/waypoint/types';
 import { getIdeaTags, getIdeaTiming } from '@apps/waypoint/utils/ideaLabels';
-import { canCreateItem, canDeleteIdea, canEditIdea } from '@apps/waypoint/utils/roleGuards';
+import {
+  canCreateItem,
+  canDeleteIdea,
+  canEditIdea,
+} from '@apps/waypoint/utils/roleGuards';
 import {
   getFactsTypedBy,
   getStayFactsLine,
@@ -74,7 +92,10 @@ interface IdeaDetailsOverlayProps {
   renderTrigger: (openProps: IdeaOpenProps, anchor: IdeaAnchor) => ReactElement;
 }
 
-type IdeaDetailsBodyProps = Pick<IdeaDetailsOverlayProps, 'trip' | 'idea' | 'currentUserId'> & {
+type IdeaDetailsBodyProps = Pick<
+  IdeaDetailsOverlayProps,
+  'trip' | 'idea' | 'currentUserId'
+> & {
   isDrawer: boolean;
   onEdit: (() => void) | null;
   onDelete: (() => void) | null;
@@ -99,15 +120,22 @@ function IdeaDetailsBody({
 }: IdeaDetailsBodyProps) {
   const adderInfo = useUserInfo(idea.addedByUid);
   const adderName = adderInfo?.displayName || 'Someone';
-  const isOnItinerary = useAppSelector((state) => selectIsIdeaOnItinerary(state, idea));
+  const isOnItinerary = useAppSelector((state) =>
+    selectIsIdeaOnItinerary(state, idea),
+  );
   const tags = getIdeaTags(idea);
   const { stay } = idea;
-  const factsTyper = useUserInfo(stay === null ? null : getFactsTypedBy(stay.candidate));
+  const factsTyper = useUserInfo(
+    stay === null ? null : getFactsTypedBy(stay.candidate),
+  );
   const factsLine = stay === null ? null : getStayFactsLine(stay.candidate);
   const stayPrice = stay === null ? null : getStaySheetPrice(trip, stay);
   const visitLabel = getVisitLabel(idea);
   const { days, blocks } = getIdeaTiming(trip, idea);
-  const timingText = [days.map((day) => getDayLabel(trip.startDate, day)).join(', '), blocks.join(' / ')]
+  const timingText = [
+    days.map((day) => getDayLabel(trip.startDate, day)).join(', '),
+    blocks.join(' / '),
+  ]
     .filter(Boolean)
     .join(' · ');
 
@@ -119,7 +147,10 @@ function IdeaDetailsBody({
         IDEA_TYPE_CHIP_CLASSES[idea.ideaType],
       )}
     >
-      <WaypointMark mark={toMark('idea', idea.ideaType)} className='h-3.5 w-3.5' />
+      <WaypointMark
+        mark={toMark('idea', idea.ideaType)}
+        className='h-3.5 w-3.5'
+      />
     </span>
   );
   const itineraryBadge = isOnItinerary && (
@@ -136,7 +167,8 @@ function IdeaDetailsBody({
               'No price yet'
             ) : (
               <>
-                {stayPrice.total} · <span className='font-semibold'>{stayPrice.each}</span>
+                {stayPrice.total} ·{' '}
+                <span className='font-semibold'>{stayPrice.each}</span>
               </>
             )}
           </p>
@@ -180,13 +212,22 @@ function IdeaDetailsBody({
       <div className='space-y-4'>
         <div className='flex flex-wrap items-center gap-2'>
           {typeChip}
-          <span className='text-sm font-medium'>{IDEA_TYPE_LABELS[idea.ideaType]}</span>
+          <span className='text-sm font-medium'>
+            {IDEA_TYPE_LABELS[idea.ideaType]}
+          </span>
           {itineraryBadge}
         </div>
-        <p className='text-muted-foreground text-sm'>Suggested by {adderName}</p>
+        <p className='text-muted-foreground text-sm'>
+          Suggested by {adderName}
+        </p>
         {details}
         <div className='flex justify-center pt-2'>
-          <IdeaVoteButton trip={trip} idea={idea} currentUserId={currentUserId} isProminent />
+          <IdeaVoteButton
+            trip={trip}
+            idea={idea}
+            currentUserId={currentUserId}
+            isProminent
+          />
         </div>
       </div>
     );
@@ -214,7 +255,12 @@ function IdeaDetailsBody({
             </Button>
           )}
           {onEdit && (
-            <Button type='button' size='sm' variant='secondary' onClick={onEdit}>
+            <Button
+              type='button'
+              size='sm'
+              variant='secondary'
+              onClick={onEdit}
+            >
               Modify
             </Button>
           )}
@@ -230,7 +276,13 @@ function IdeaDetailsBody({
             </Button>
           )}
           {idea.linkUrl && (
-            <Button href={idea.linkUrl} target='_blank' rel='noreferrer' size='sm' variant='secondary'>
+            <Button
+              href={idea.linkUrl}
+              target='_blank'
+              rel='noreferrer'
+              size='sm'
+              variant='secondary'
+            >
               {visitLabel}
             </Button>
           )}
@@ -242,19 +294,35 @@ function IdeaDetailsBody({
 
 /** Phones get a bottom drawer with a big centered vote; wider screens a popover that opens on
  * hover, beside the idea's text. */
-function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDetailsOverlayProps) {
+function IdeaDetailsOverlay({
+  trip,
+  idea,
+  currentUserId,
+  renderTrigger,
+}: IdeaDetailsOverlayProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const { confirm } = useActionModal();
   const adderInfo = useUserInfo(idea.addedByUid);
   const adderName = adderInfo?.displayName || 'Someone';
   const isSmallScreen = useMediaQuery().isBelow('sm');
-  const addLabel = useIsGateOpen('waypoint', 'easier-planning') ? 'Add to the plan' : 'Add to itinerary';
-  const isOnItinerary = useAppSelector((state) => selectIsIdeaOnItinerary(state, idea));
+  const addLabel = useIsGateOpen('waypoint', 'easier-planning')
+    ? 'Add to the plan'
+    : 'Add to itinerary';
+  const isOnItinerary = useAppSelector((state) =>
+    selectIsIdeaOnItinerary(state, idea),
+  );
   // Keyed per rendered card, not per idea: the same idea can sit on Overview and in the Ideas list.
   const overlayId = useId();
-  const isOpen = useSyncExternalStore(subscribeToOpenIdea, () => openOverlayId === overlayId);
+  const isOpen = useSyncExternalStore(
+    subscribeToOpenIdea,
+    () => openOverlayId === overlayId,
+  );
   const setIsOpen = (open: boolean) => setOpenIdea(overlayId, open);
+  const { dialogId, onDialogClose } = useSheetHistory(
+    isOpen && isSmallScreen,
+    () => setIsOpen(false),
+  );
   const [isEditing, setIsEditing] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -267,14 +335,19 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
     'aria-label': `Open details for ${idea.title}`,
     onClick: () => setIsOpen(true),
     onKeyDown: (keyEvent) => {
-      if (keyEvent.target === keyEvent.currentTarget && (keyEvent.key === 'Enter' || keyEvent.key === ' ')) {
+      if (
+        keyEvent.target === keyEvent.currentTarget &&
+        (keyEvent.key === 'Enter' || keyEvent.key === ' ')
+      ) {
         keyEvent.preventDefault();
         setIsOpen(true);
       }
     },
   };
   const startConverting =
-    idea.ideaType !== 'STAY' && !isOnItinerary && canCreateItem(trip, currentUserId)
+    idea.ideaType !== 'STAY' &&
+    !isOnItinerary &&
+    canCreateItem(trip, currentUserId)
       ? () => {
           setIsOpen(false);
           setIsConverting(true);
@@ -290,7 +363,9 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
   const handleSave = async (fields: IdeaFormFields) => {
     setIsSubmitting(true);
     try {
-      await dispatch(updateIdea({ uid: currentUserId, trip, idea, ...fields })).unwrap();
+      await dispatch(
+        updateIdea({ uid: currentUserId, trip, idea, ...fields }),
+      ).unwrap();
       setIsEditing(false);
     } catch (saveError) {
       addToast({
@@ -317,7 +392,9 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
     const confirmed = await confirm({
       title: 'Delete idea',
       message: `This is ${adderName}'s idea, not yours. Delete "${idea.title}" for everyone?${
-        isOnItinerary ? " It's already on the itinerary, and that event stays exactly as it is." : ''
+        isOnItinerary
+          ? " It's already on the itinerary, and that event stays exactly as it is."
+          : ''
       }`,
       destructive: true,
     });
@@ -335,35 +412,38 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
       });
     }
   };
-  const startAdminDelete = canDelete && !canEdit ? () => void deleteAsAdmin() : null;
+  const startAdminDelete =
+    canDelete && !canEdit ? () => void deleteAsAdmin() : null;
 
-  const editModal = isEditing && (idea.ideaType === 'STAY' ? (
-    <StayIdeaForm
-      key={idea.id}
-      isOpen
-      trip={trip}
-      currentUserId={currentUserId}
-      canPost
-      idea={idea}
-      isSubmitting={isSubmitting}
-      onSubmit={handleSave}
-      onDelete={handleDelete}
-      onClose={() => setIsEditing(false)}
-    />
-  ) : (
-    <IdeaFormModal
-      key={idea.id}
-      isOpen
-      trip={trip}
-      defaultType={idea.ideaType}
-      idea={idea}
-      canPost
-      isSubmitting={isSubmitting}
-      onSubmit={handleSave}
-      onDelete={handleDelete}
-      onClose={() => setIsEditing(false)}
-    />
-  ));
+  const editModal =
+    isEditing &&
+    (idea.ideaType === 'STAY' ? (
+      <StayIdeaForm
+        key={idea.id}
+        isOpen
+        trip={trip}
+        currentUserId={currentUserId}
+        canPost
+        idea={idea}
+        isSubmitting={isSubmitting}
+        onSubmit={handleSave}
+        onDelete={handleDelete}
+        onClose={() => setIsEditing(false)}
+      />
+    ) : (
+      <IdeaFormModal
+        key={idea.id}
+        isOpen
+        trip={trip}
+        defaultType={idea.ideaType}
+        idea={idea}
+        canPost
+        isSubmitting={isSubmitting}
+        onSubmit={handleSave}
+        onDelete={handleDelete}
+        onClose={() => setIsEditing(false)}
+      />
+    ));
 
   const convertModal = isConverting && (
     <IdeaToEventModal
@@ -378,14 +458,20 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
   if (isSmallScreen) {
     return (
       <>
-        {renderTrigger(openProps, (content) => <>{content}</>)}
+        {renderTrigger(openProps, (content) => (
+          <>{content}</>
+        ))}
         <Drawer
+          id={dialogId}
           isOpen={isOpen}
-          onClose={() => setIsOpen(false)}
+          onClose={onDialogClose}
           title={idea.title}
           showCloseButton
           footer={
-            idea.linkUrl || startConverting || startEditing || startAdminDelete ? (
+            idea.linkUrl ||
+            startConverting ||
+            startEditing ||
+            startAdminDelete ? (
               <div className='flex flex-col gap-2'>
                 {startConverting && (
                   <Button type='button' size='lg' onClick={startConverting}>
@@ -393,12 +479,23 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
                   </Button>
                 )}
                 {idea.linkUrl && (
-                  <Button href={idea.linkUrl} target='_blank' rel='noreferrer' size='lg' variant='secondary'>
+                  <Button
+                    href={idea.linkUrl}
+                    target='_blank'
+                    rel='noreferrer'
+                    size='lg'
+                    variant='secondary'
+                  >
                     {visitLabel}
                   </Button>
                 )}
                 {startEditing && (
-                  <Button type='button' size='lg' variant='secondary' onClick={startEditing}>
+                  <Button
+                    type='button'
+                    size='lg'
+                    variant='secondary'
+                    onClick={startEditing}
+                  >
                     Modify
                   </Button>
                 )}

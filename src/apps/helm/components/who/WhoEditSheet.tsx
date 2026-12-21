@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -31,8 +32,7 @@ interface WhoEditSheetProps {
 }
 
 interface WhoEditFormProps extends Omit<WhoEditSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const KIND_OPTIONS = [
@@ -62,12 +62,9 @@ const hasRepeat = (kind: ContactKind, points: ContactPoint[]) =>
 
 const toNullable = (text: string) => (text.trim() === '' ? null : text.trim());
 
-function WhoEditForm({
-  who,
-  onClose,
-  requestClose,
-  onDirtyChange,
-}: WhoEditFormProps) {
+function WhoEditForm({ who, onClose, closeRef }: WhoEditFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const fieldId = useId();
@@ -88,7 +85,7 @@ function WhoEditForm({
   const edit = <T,>(set: (value: T) => void) => {
     return (value: T) => {
       set(value);
-      onDirtyChange(true);
+      setIsDirty(true);
     };
   };
 
@@ -268,14 +265,8 @@ function WhoEditForm({
 
 /** Change a person, pet or organization's name, kind, how they relate and contact details. */
 function WhoEditSheet({ isOpen, onClose, who }: WhoEditSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty,
-    onClose: () => {
-      setIsDirty(false);
-      onClose();
-    },
-  });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -284,15 +275,7 @@ function WhoEditSheet({ isOpen, onClose, who }: WhoEditSheetProps) {
       title={HELM_COPY.whoEditTitle}
     >
       {isOpen && (
-        <WhoEditForm
-          who={who}
-          onClose={() => {
-            setIsDirty(false);
-            onClose();
-          }}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
-        />
+        <WhoEditForm who={who} onClose={onClose} closeRef={closeRef} />
       )}
     </FormSheet>
   );

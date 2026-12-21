@@ -365,6 +365,7 @@ export async function buildRunwayScaleDocs(
         groupId: null,
         maxCents: null,
         spillTo: [],
+        refillBelow: null,
         funding: {
           amount: { kind: 'exact', cents },
           cadence:

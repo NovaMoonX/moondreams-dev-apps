@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import {
   Avatar,
@@ -24,6 +25,8 @@ import {
 } from '@/utils';
 import { getInitials } from '@/utils/accountUtils';
 
+import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 
 import {
@@ -956,11 +959,15 @@ function VisitOutcomeForm({
   cats,
   isSubmitting,
   onComplete,
+  onClose,
+  closeRef,
 }: {
   visit: Visit;
   cats: Cat[];
   isSubmitting: boolean;
   onComplete: (outcome: VisitOutcome, expenseDraft?: VisitExpenseDraft) => Promise<void> | void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }) {
   const [summary, setSummary] = useState('');
   const [catValues, setCatValues] = useState<
@@ -975,6 +982,23 @@ function VisitOutcomeForm({
     null,
   );
   const [showExpenseStep, setShowExpenseStep] = useState(false);
+  const [isExpenseFromReview, setIsExpenseFromReview] = useState(true);
+  const isExpenseShown = showExpenseStep && pendingOutcome !== null;
+  const isReviewShown = !isExpenseShown && pendingOutcome !== null;
+  const isCatDetailShown =
+    pendingOutcome === null && cats.some((cat) => cat.id === activeCatId);
+  const isDirty =
+    summary.trim() !== '' ||
+    pendingOutcome !== null ||
+    Object.values(catValues).some(hasOutcomeCatValueEntries);
+  useDiscardGuard({ isDirty, isBusy: isSubmitting, onClose, closeRef });
+
+  useBackStep(isExpenseShown, () => {
+    setShowExpenseStep(false);
+    if (!isExpenseFromReview) setPendingOutcome(null);
+  });
+  useBackStep(isReviewShown, () => setPendingOutcome(null));
+  useBackStep(isCatDetailShown, () => setActiveCatId(null));
 
   const updateCatValue = (catId: string, value: VisitOutcomeCatValue) =>
     setCatValues((current) => ({ ...current, [catId]: value }));
@@ -1002,7 +1026,10 @@ function VisitOutcomeForm({
             current ? removeReviewItem(current, item) : current,
           )
         }
-        onConfirm={() => setShowExpenseStep(true)}
+        onConfirm={() => {
+          setIsExpenseFromReview(true);
+          setShowExpenseStep(true);
+        }}
       />
     );
   }
@@ -1062,6 +1089,7 @@ function VisitOutcomeForm({
           variant='secondary'
           onClick={() => {
             setPendingOutcome({});
+            setIsExpenseFromReview(false);
             setShowExpenseStep(true);
           }}
           disabled={isSubmitting}
@@ -1100,6 +1128,15 @@ function VisitFormModal({
   const { confirm } = useActionModal();
   const isEditing = Boolean(initialVisit?.id);
   const showOutcome = Boolean(isCompleting && initialVisit && onComplete);
+  const [isFormDirty, setIsFormDirty] = useState(false);
+  const outcomeCloseRef = useRef<(() => void) | null>(null);
+  const requestFormClose = useDiscardGuard({
+    isDirty: isOpen && !showOutcome && isFormDirty,
+    isBusy: isSubmitting,
+    onClose,
+  });
+  const requestClose = () => (outcomeCloseRef.current ?? requestFormClose)();
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const formId = initialVisit?.id ?? 'new-nine-lives-visit';
   const [isValid, setIsValid] = useState(
     Boolean((initialVisit?.catIds?.length ?? 0) > 0),
@@ -1122,6 +1159,25 @@ function VisitFormModal({
       doctorId: mostRecentWithClinic?.doctorId ?? '',
     };
   }, [initialVisit, visits]);
+  const openingValues = {
+    catIds: initialVisit?.catIds ?? [],
+    scheduledAt: {
+      date: toLocalDateInputValue(initialVisit?.scheduledAt),
+      time: toLocalTimeInputValue(initialVisit?.scheduledAt),
+    },
+    reasonDetails: {
+      reason: initialVisit?.reason ?? 'checkup',
+      customReasonLabel: initialVisit?.customReasonLabel ?? '',
+      followUpOfVisitId: initialVisit?.followUpOfVisitId ?? '',
+      followUpNote: initialVisit?.followUpNote ?? '',
+    },
+    moreDetails: {
+      title: initialVisit?.title ?? '',
+      clinicId: initialVisit?.clinicId ?? defaultClinicAndDoctor.clinicId,
+      doctorId: initialVisit?.doctorId ?? defaultClinicAndDoctor.doctorId,
+    },
+  };
+
   const clinicSummaries = useMemo(
     () => clinics.map(({ id, name }) => ({ id, name })),
     [clinics],
@@ -1228,8 +1284,9 @@ function VisitFormModal({
 
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={onDialogClose}
       title={showOutcome ? 'Complete visit' : 'Visit'}
     >
       {showOutcome ? (
@@ -1238,36 +1295,22 @@ function VisitFormModal({
           cats={cats.filter((cat) => initialVisit?.catIds.includes(cat.id))}
           isSubmitting={isSubmitting}
           onComplete={onComplete!}
+          onClose={onClose}
+          closeRef={outcomeCloseRef}
         />
       ) : (
         <Form
           key={formId}
           id={formId}
           form={fields}
-          initialData={{
-            catIds: initialVisit?.catIds ?? [],
-            scheduledAt: {
-              date: toLocalDateInputValue(initialVisit?.scheduledAt),
-              time: toLocalTimeInputValue(initialVisit?.scheduledAt),
-            },
-            reasonDetails: {
-              reason: initialVisit?.reason ?? 'checkup',
-              customReasonLabel: initialVisit?.customReasonLabel ?? '',
-              followUpOfVisitId: initialVisit?.followUpOfVisitId ?? '',
-              followUpNote: initialVisit?.followUpNote ?? '',
-            },
-            moreDetails: {
-              title: initialVisit?.title ?? '',
-              clinicId:
-                initialVisit?.clinicId ?? defaultClinicAndDoctor.clinicId,
-              doctorId:
-                initialVisit?.doctorId ?? defaultClinicAndDoctor.doctorId,
-            },
-          }}
+          initialData={openingValues}
           columns={1}
           spacing='normal'
           onDataChange={(data) => {
             setIsValid(Boolean((data as VisitFormValues).catIds.length > 0));
+            setIsFormDirty(
+              JSON.stringify(data) !== JSON.stringify(openingValues),
+            );
           }}
           onSubmit={(data) => {
             void handleSubmit(data as VisitFormValues);

@@ -480,7 +480,9 @@ export function buildDraft(input: DraftInput): Draft {
         : [
             [
               envelope.itemId,
-              Math.max(0, envelope.maxCents - (envelope.heldCents ?? 0)),
+              envelope.isWaiting === true
+                ? 0
+                : Math.max(0, envelope.maxCents - (envelope.heldCents ?? 0)),
             ],
           ],
     ),

@@ -39,6 +39,7 @@ const envelope: EnvelopeSealed = {
   maxCents: 50_000,
   groupId: 'g1',
   spillTo: ['e2'],
+  refillBelow: null,
   startingCents: 1_000,
   extras: [{ tier: 'want', cents: 2_000, orderIndex: 1 }],
 };
@@ -161,6 +162,7 @@ assert.ok(
           cents: 100,
           note: null,
           isOutside: false,
+          route: null,
         },
       },
     ],
@@ -184,6 +186,7 @@ assert.ok(
           cents: 100,
           note: null,
           isOutside: false,
+          route: null,
         },
       },
     ],

@@ -11,6 +11,7 @@ import { BellRing, CalendarX2 } from 'lucide-react';
 import AppToggle from '@/components/AppToggle';
 import DateInput from '@/components/DateInput';
 import FormSheet from '@/components/FormSheet';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
 import AddFieldChips, {
@@ -83,6 +84,16 @@ function AnnouncementFormModal({
   const [expiry, setExpiry] = useState<AnnouncementExpiry | null>(null);
   const [sendPush, setSendPush] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestClose = useDiscardGuard({
+    isDirty:
+      severity !== 'INFO' ||
+      title.trim() !== '' ||
+      body.trim() !== '' ||
+      expiry !== null ||
+      !sendPush,
+    onClose,
+    isBusy: isSubmitting,
+  });
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   useGrowingTextarea(bodyRef, body, BODY_MAX_LINES);
 
@@ -106,7 +117,7 @@ function AnnouncementFormModal({
   };
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title='Tell everyone'>
+    <FormSheet isOpen={isOpen} onClose={requestClose} title='Tell everyone'>
       <div className='space-y-5'>
         <div className='space-y-2'>
           <Label>How loud?</Label>
@@ -211,7 +222,7 @@ function AnnouncementFormModal({
             <Button
               type='button'
               variant='secondary'
-              onClick={onClose}
+              onClick={requestClose}
               disabled={isSubmitting}
             >
               Cancel

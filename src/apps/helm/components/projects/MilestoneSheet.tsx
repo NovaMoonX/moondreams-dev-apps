@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -36,8 +37,7 @@ interface MilestoneSheetProps {
 }
 
 interface MilestoneFormProps extends Omit<MilestoneSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const failureLine = (result: Exclude<MilestoneResult, { kind: 'saved' }>) =>
@@ -53,9 +53,10 @@ function MilestoneForm({
   projectId,
   milestone,
   onClose,
-  requestClose,
-  onDirtyChange,
+  closeRef,
 }: MilestoneFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const { confirm } = useActionModal();
@@ -72,7 +73,7 @@ function MilestoneForm({
     <T,>(set: (value: T) => void) =>
     (value: T) => {
       set(value);
-      onDirtyChange(true);
+      setIsDirty(true);
     };
 
   const undoable = (
@@ -231,12 +232,8 @@ function MilestoneSheet({
   projectId,
   milestone,
 }: MilestoneSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -250,9 +247,8 @@ function MilestoneSheet({
         <MilestoneForm
           projectId={projectId}
           milestone={milestone}
-          onClose={close}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

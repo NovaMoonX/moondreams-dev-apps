@@ -10,11 +10,17 @@ import {
   getTransferCode,
 } from '../../src/apps/runway/engine/transferCodes.ts';
 
-const account = (id: string, holds: string[] = [], isPullAccount = false) => ({
+const account = (
+  id: string,
+  holds: string[] = [],
+  isPullAccount = false,
+  institution = 'Capital One',
+) => ({
   id,
   holds,
   updatedAt: 1,
   isPullAccount,
+  institution,
 });
 const route = (fromAccountId: string, toAccountId: string) => ({
   fromAccountId,
@@ -217,5 +223,26 @@ assert.deepEqual(findCodesIn(code.toLowerCase().replace('-', ' ')), [code], 'a s
 assert.deepEqual(findCodesIn(`${code} ${code}`), [code], 'each once');
 assert.deepEqual(findCodesIn('RW-0O1I'), [], 'look-alikes are never in a code');
 assert.deepEqual(findCodesIn('NEWARK K7P2'), []);
+
+const crossBank = getPayTransfers({
+  ...base,
+  accounts: [
+    account('a'),
+    account('b', [], true),
+    account('x', [], true, 'Wealthfront'),
+  ],
+  routes: [route('a', 'b'), route('b', 'x')],
+  moves: [move('x', [{ id: 'phone', name: 'Phone', cents: 6000 }])],
+});
+assert.deepEqual(
+  crossBank.transfers.map((hop) => [hop.fromAccountId, hop.toAccountId]),
+  [
+    ['a', 'b'],
+    ['b', 'x'],
+  ],
+);
+assert.equal(crossBank.transfers[0].code, getTransferCode('pay_1', 'a', 'b'));
+assert.equal(crossBank.transfers[1].code, null, 'between banks takes no memo');
+assert.equal(crossBank.transfers[1].cents, 6000, 'the hop is still listed');
 
 console.log('runway pay transfers: ok');

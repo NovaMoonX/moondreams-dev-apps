@@ -9,6 +9,7 @@ import Drawer from '@/components/Drawer';
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useIsViewShown } from '@/hooks/useIsViewShown';
 
 const SHORT_SCREEN_MAX_HEIGHT = 599;
 
@@ -55,7 +56,7 @@ const STICKY_FOOTER =
  * sequence is a `Subview` instead, and a handful of simple fields is a plain `Modal`.
  */
 function FormSheet({
-  isOpen,
+  isOpen: isAsked,
   onClose,
   title,
   children,
@@ -64,6 +65,8 @@ function FormSheet({
   actions,
   viewKey,
 }: FormSheetProps) {
+  const isViewShown = useIsViewShown();
+  const isOpen = isAsked && isViewShown;
   const { isBelow } = useMediaQuery();
   const isShort = useIsShortScreen(SHORT_SCREEN_MAX_HEIGHT);
   const isPhone =
@@ -135,6 +138,7 @@ function FormSheet({
     </div>
   ) : null;
 
+  if (!isViewShown) return null;
   if (isPhone) {
     return (
       <Drawer

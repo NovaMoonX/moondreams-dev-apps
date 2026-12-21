@@ -1,6 +1,9 @@
 import { useAppSelector } from '@/store';
 import { getDayCount } from '@/utils/dateRangeUtils';
-import { getWeatherCondition, type WeatherConditionId } from '@/lib/weather/weatherCodes';
+import {
+  getWeatherCondition,
+  type WeatherConditionId,
+} from '@/lib/weather/weatherCodes';
 
 import { useTripWeather } from '@apps/waypoint/hooks/useTripWeather';
 import { selectSortedTimelineEvents } from '@apps/waypoint/store/selectors';
@@ -32,7 +35,9 @@ function LiveDayMeta({ trip, now }: LiveDayMetaProps) {
   const { dayIndex } = toTripDayTime(trip, now);
   const day = Math.min(dayCount, Math.max(1, dayIndex + 1));
   const forecast = weather.getDay(dayIndex);
-  const sky = forecast ? SKY_WORDS[getWeatherCondition(forecast.weatherCode).id] : null;
+  const sky = forecast
+    ? SKY_WORDS[getWeatherCondition(forecast.weatherCode).id]
+    : null;
   const high = forecast?.tempMax ?? null;
   const getWeatherText = () => {
     if (high === null) {
@@ -45,7 +50,9 @@ function LiveDayMeta({ trip, now }: LiveDayMetaProps) {
   return (
     <p className='text-muted-foreground'>
       Day {day} of {dayCount}
-      {weatherText && <span className='whitespace-nowrap'> · {weatherText}</span>}
+      {weatherText && (
+        <span className='whitespace-nowrap'> · {weatherText}</span>
+      )}
     </p>
   );
 }
