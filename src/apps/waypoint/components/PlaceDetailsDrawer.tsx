@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import FallbackImage from '@/components/FallbackImage';
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { getMapNavigationUrl, openMapNavigation } from '@/utils/mapUrlUtils';
@@ -96,6 +97,7 @@ export function PlaceDetailsDrawer({
   onChooseMark = null,
   children,
 }: PlaceDetailsDrawerProps) {
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const leaveThen = (then: () => void) => {
     const leave = noteLeaveRef?.current;
     if (leave) leave(then);
@@ -229,6 +231,9 @@ export function PlaceDetailsDrawer({
       id={dialogId}
       isOpen={isOpen}
       onClose={onDialogClose}
+      className={
+        isEasierPlanning ? 'md:mx-auto md:max-w-xl md:rounded-t-2xl' : undefined
+      }
       title={
         titleMark ? (
           <div className='flex items-center gap-3'>

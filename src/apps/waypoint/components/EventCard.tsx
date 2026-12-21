@@ -41,7 +41,7 @@ import EventMark from '@apps/waypoint/components/EventMark';
 import NotesField, {
   type NoteLeave,
 } from '@apps/waypoint/components/NotesField';
-import { useSheetHistory } from '@/hooks/useBackHistory';
+import { afterBackLayersClose, useSheetHistory } from '@/hooks/useBackHistory';
 import FallbackImage from '@/components/FallbackImage';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -76,7 +76,6 @@ import { EXPENSE_TRACKED_EVENT_TYPES } from '@apps/waypoint/constants';
 import { formatTimezoneAbbreviation } from '@/utils/timezoneUtils';
 import { toMark } from '@apps/waypoint/marks';
 import { getEventMarkView } from '@apps/waypoint/utils/eventMark';
-import { afterBackLayersClose } from '@/hooks/useBackHistory';
 
 const NO_ITEMS: ChecklistItem[] = [];
 const NO_ROWS: DueBeforeEventRow[] = [];
@@ -268,7 +267,6 @@ export function EventCard({
   const optionCount = useAppSelector(selectOptionCountByEvent)[event.id] ?? 0;
   const hasOtherOptions =
     isEasierPlanning && event.eventType !== 'TRAVEL' && !event.isArchived;
-  const hasTodoRows = todoBlock.open.length + todoBlock.done.length > 0;
   const canAddTodo =
     canManageChecklist &&
     !event.isArchived &&
@@ -280,14 +278,13 @@ export function EventCard({
           startLinkChecklist(getEventSubject(trip, event));
         }
       : null;
-  const getTodoBlock = (isCompact: boolean) => (
+  const todoBlockView = (
     <EventToDoBlock
       trip={trip}
       event={event}
       currentUserId={currentUserId}
       block={todoBlock}
       onAddTodo={addTodo}
-      isCompact={isCompact}
     />
   );
   const isStopUrgent = stopRows.some((row) => row.isUrgent);
@@ -317,6 +314,8 @@ export function EventCard({
       </Button>
     ) : null;
   const isSmallScreen = useMediaQuery().isBelow('sm');
+  // Inside the gate a card is the same at every width: a tap opens its details, which hold every action.
+  const opensDetails = isSmallScreen || isEasierPlanning;
   // Inside the gate the photo lives in the mark's tile, so the cover is not drawn as well.
   const imageUrl =
     showCover && !isEasierPlanning ? getDisplayImage(event) : null;
@@ -358,7 +357,7 @@ export function EventCard({
   const isDesktop = useMediaQuery().isAtLeast('md');
   const handleRowClick = (clickEvent: MouseEvent<HTMLElement>) => {
     if (selection === undefined) {
-      if (isSmallScreen) setIsDrawerOpen(true);
+      if (opensDetails) setIsDrawerOpen(true);
       return;
     }
     press.onClick(clickEvent);
@@ -372,7 +371,7 @@ export function EventCard({
         selection.onToggle();
       return;
     }
-    if (isSmallScreen) setIsDrawerOpen(true);
+    if (opensDetails) setIsDrawerOpen(true);
   };
   const activateFromKey = (keyEvent: KeyboardEvent<HTMLElement>) => {
     if (
@@ -384,6 +383,8 @@ export function EventCard({
       else setIsDrawerOpen(true);
     }
   };
+  const rowPress =
+    selection === undefined ? undefined : { ...press, onClick: handleRowClick };
   // Sheets opened from inside the card are portalled, but their events still bubble to the card's press handlers.
   const keepPressInside = {
     onPointerDown: stopRowEvent,
@@ -393,10 +394,8 @@ export function EventCard({
     onClick: stopRowEvent,
     onContextMenu: stopRowEvent,
   };
-  const rowPress =
-    selection === undefined ? undefined : { ...press, onClick: handleRowClick };
   const drawerTriggerProps =
-    isSmallScreen || isSelecting
+    opensDetails || isSelecting
       ? {
           role: 'button',
           tabIndex: 0,
@@ -548,14 +547,16 @@ export function EventCard({
             {...rowPress}
             {...drawerTriggerProps}
             onClick={
-              rowPress !== undefined || isSmallScreen
+              rowPress !== undefined || opensDetails
                 ? handleRowClick
                 : undefined
             }
             className={join(
               'border-border bg-card relative overflow-hidden rounded-lg border',
               imageUrl && 'md:flex',
-              (isSmallScreen || isSelecting) && 'cursor-pointer',
+              (opensDetails || isSelecting) && 'cursor-pointer',
+              isEasierPlanning &&
+                'focus-visible:outline-primary [@media(hover:hover)]:hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2',
               isPicked && isSelecting && 'border-primary',
               event.isArchived && 'opacity-60',
             )}
@@ -589,7 +590,7 @@ export function EventCard({
                     <EventMark
                       event={event}
                       onClick={
-                        canChooseMark && !isSmallScreen && !isSelecting
+                        canChooseMark && !opensDetails && !isSelecting
                           ? () => setIsMarkOpen(true)
                           : undefined
                       }
@@ -608,14 +609,14 @@ export function EventCard({
                     event={event}
                     showTitle
                     showNotes={false}
-                    showNotesIndicator={isSmallScreen}
+                    showNotesIndicator={opensDetails}
                     showAttendees={showAttendees}
                     peopleLine={getPeopleLine(!isSmallScreen)}
                     weather={weather}
                     weatherPlace={weatherPlace}
                     canEdit={canChangeThis}
                     onSaveNotes={onSaveNotes}
-                    trailing={isSmallScreen ? null : stopPill}
+                    trailing={opensDetails ? null : stopPill}
                     hasTodoBadge={!isEasierPlanning}
                   />
                   {hasOtherOptions && optionCount > 0 && (
@@ -627,81 +628,89 @@ export function EventCard({
                 </div>
                 {!isSmallScreen && (
                   <div className='flex shrink-0 gap-2'>
-                    {!event.isArchived && (
-                      <MapNavigationButton
-                        {...getEventNavigationLocation(event)}
-                      />
-                    )}
-                    {canToggleArchive && showArchiveToggle && (
-                      <Button
-                        type='button'
-                        size='sm'
-                        variant='secondary'
-                        aria-label={
-                          event.isArchived ? 'Unarchive event' : 'Archive event'
-                        }
-                        onClick={() => onToggleArchived(event)}
-                      >
-                        {event.isArchived ? (
-                          <ArchiveRestore className='h-4 w-4' />
-                        ) : (
-                          <Archive className='h-4 w-4' />
+                    {!isEasierPlanning && (
+                      <>
+                        {!event.isArchived && (
+                          <MapNavigationButton
+                            {...getEventNavigationLocation(event)}
+                          />
                         )}
-                      </Button>
-                    )}
-                    {canModify && onStack && (
-                      <Button
-                        type='button'
-                        size='sm'
-                        variant='secondary'
-                        aria-label={stackActionLabel}
-                        title={stackActionLabel}
-                        onClick={() => onStack(event)}
-                      >
-                        <Layers
-                          className={join(
-                            'h-4 w-4',
-                            isStacked && 'text-primary fill-current',
-                          )}
-                        />
-                      </Button>
-                    )}
-                    {joinAction && (
-                      <Button
-                        type='button'
-                        size='sm'
-                        variant='secondary'
-                        className='ml-2'
-                        onClick={joinAction.onClick}
-                      >
-                        {joinAction.isIn ? (
-                          <UserMinus className='h-4 w-4' />
-                        ) : (
-                          <UserPlus className='h-4 w-4' />
+                        {canToggleArchive && showArchiveToggle && (
+                          <Button
+                            type='button'
+                            size='sm'
+                            variant='secondary'
+                            aria-label={
+                              event.isArchived
+                                ? 'Unarchive event'
+                                : 'Archive event'
+                            }
+                            onClick={() => onToggleArchived(event)}
+                          >
+                            {event.isArchived ? (
+                              <ArchiveRestore className='h-4 w-4' />
+                            ) : (
+                              <Archive className='h-4 w-4' />
+                            )}
+                          </Button>
                         )}
-                        {joinAction.label}
-                      </Button>
-                    )}
-                    {canChangeThis && (
-                      <Button
-                        type='button'
-                        size='sm'
-                        variant='secondary'
-                        onClick={() => onEdit(event)}
-                      >
-                        Modify
-                      </Button>
+                        {canModify && onStack && (
+                          <Button
+                            type='button'
+                            size='sm'
+                            variant='secondary'
+                            aria-label={stackActionLabel}
+                            title={stackActionLabel}
+                            onClick={() => onStack(event)}
+                          >
+                            <Layers
+                              className={join(
+                                'h-4 w-4',
+                                isStacked && 'text-primary fill-current',
+                              )}
+                            />
+                          </Button>
+                        )}
+                        {joinAction && (
+                          <Button
+                            type='button'
+                            size='sm'
+                            variant='secondary'
+                            className='ml-2'
+                            onClick={joinAction.onClick}
+                          >
+                            {joinAction.isIn ? (
+                              <UserMinus className='h-4 w-4' />
+                            ) : (
+                              <UserPlus className='h-4 w-4' />
+                            )}
+                            {joinAction.label}
+                          </Button>
+                        )}
+                        {canChangeThis && (
+                          <Button
+                            type='button'
+                            size='sm'
+                            variant='secondary'
+                            onClick={() => onEdit(event)}
+                          >
+                            Modify
+                          </Button>
+                        )}
+                      </>
                     )}
                     {onShift && isDesktop && !isSelecting && (
-                      <DragTimeHandle
-                        event={event}
-                        onShift={(minutes) => onShift(event, minutes)}
-                      />
+                      <span {...(isEasierPlanning ? keepPressInside : {})}>
+                        <DragTimeHandle
+                          event={event}
+                          onShift={(minutes) => onShift(event, minutes)}
+                        />
+                      </span>
                     )}
                   </div>
                 )}
               </div>
-              {!isSmallScreen && (hasDesktopNotes || hasDesktopBadges) && (
+              {!opensDetails && (hasDesktopNotes || hasDesktopBadges) && (
                 <div className='-mt-2 flex items-end gap-3 px-4 pb-3'>
                   <div className='min-w-0 flex-1'>
                     {hasDesktopNotes && (
@@ -738,29 +747,9 @@ export function EventCard({
                   )}
                 </div>
               )}
-              {!isSmallScreen &&
-                isEasierPlanning &&
-                hasTodoRows &&
-                stopRows.length === 0 &&
-                !event.isArchived && (
-                  <div className='px-4 pb-3'>{getTodoBlock(true)}</div>
-                )}
-              {!isSmallScreen && hasOtherOptions && (
-                <div
-                  className={join('px-4 pb-3', optionCount === 0 && '-mt-2')}
-                  {...keepPressInside}
-                >
-                  <OtherOptions
-                    trip={trip}
-                    event={event}
-                    currentUserId={currentUserId}
-                    isQuietWhenEmpty
-                  />
-                </div>
-              )}
             </div>
           </article>
-          {isSmallScreen &&
+          {opensDetails &&
             EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) &&
             !event.isArchived && (
               <div className='flex items-center justify-end gap-2 pr-4'>
@@ -783,7 +772,7 @@ export function EventCard({
             )}
         </div>
       )}
-      {isTravel && !isSmallScreen && (
+      {isTravel && !opensDetails && (
         <Modal
           id={dialogId}
           isOpen={isDrawerOpen}
@@ -808,7 +797,7 @@ export function EventCard({
           </div>
         </Modal>
       )}
-      {isSmallScreen && (
+      {opensDetails && (
         <PlaceDetailsDrawer
           isOpen={isDrawerOpen}
           onClose={closeDrawer}
@@ -874,11 +863,7 @@ export function EventCard({
                 }
               : null
           }
-          lead={
-            isEasierPlanning && todoBlock.leads
-              ? getTodoBlock(false)
-              : undefined
-          }
+          lead={isEasierPlanning && todoBlock.leads ? todoBlockView : undefined}
           isTodoRowHidden={isEasierPlanning}
           archiveLabel={event.isArchived ? 'Unarchive event' : 'Archive event'}
           onArchive={
@@ -904,7 +889,7 @@ export function EventCard({
           {isEasierPlanning &&
             !todoBlock.leads &&
             !event.isArchived &&
-            getTodoBlock(false)}
+            todoBlockView}
           {hasOtherOptions && (
             <OtherOptions
               trip={trip}
@@ -932,7 +917,7 @@ export function EventCard({
           rows={stopRows}
           currentUserId={currentUserId}
           onOpenEvent={
-            isSmallScreen
+            opensDetails
               ? () => {
                   setIsStopOpen(false);
                   setIsDrawerOpen(true);

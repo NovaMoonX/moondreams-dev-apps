@@ -93,6 +93,7 @@ import {
   isStillPencilledIn,
 } from '@apps/waypoint/utils/placeholders';
 import SectionHeader from '@/components/SectionHeader';
+import TimelineDateStrip from '@apps/waypoint/components/TimelineDateStrip';
 import TimelineViewOptions from '@apps/waypoint/components/TimelineViewOptions';
 import WeatherAttribution from '@apps/waypoint/components/WeatherAttribution';
 import DayDetailHost, {
@@ -203,6 +204,15 @@ const EMPTY_DAY_WEEKDAY = new Intl.DateTimeFormat(undefined, {
 });
 const ESTIMATED_CARD_HEIGHT = 210;
 const ESTIMATED_LOGISTICS_HEIGHT = 44;
+const SEARCH_FROM_EVENTS = 25;
+const STRIP_DAY = new Intl.DateTimeFormat(undefined, {
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+const getStripDayLabel = (startDate: number, dayIndex: number) => {
+  const date = new Date(startDate + dayIndex * 86_400_000);
+  return `${EMPTY_DAY_WEEKDAY.format(date)} ${STRIP_DAY.format(date)}`;
+};
 const getLiveDayIndex = (todayIndex: number, dayCount: number) =>
   todayIndex >= 0 && todayIndex < dayCount ? todayIndex : null;
 const getItemHeight = (items: TimelineEvent[]) =>
@@ -240,9 +250,12 @@ export function TimelineSection({
   const { addToast } = useToast();
   const { confirm } = useActionModal();
   const dayCount = getDayCount(trip.startDate, trip.endDate);
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const [showArchived, setShowArchived] = useState(false);
   const memberIds = Object.keys(trip.members);
-  const [noExpenseOnly, setNoExpenseOnly] = useState(false);
+  const [noExpenseChoice, setNoExpenseOnly] = useState(false);
+  // Inside the gate the Timeline has three switches; the others' saved choices are left alone and not read.
+  const noExpenseOnly = !isEasierPlanning && noExpenseChoice;
   const [hideCompact, setHideCompact] = useState(false);
   const [query, setQuery] = useState('');
   const needle = query.trim().toLowerCase();
@@ -338,22 +351,24 @@ export function TimelineSection({
     'waypoint:showCovers',
     true,
   );
-  const [showAttendees, setShowAttendees] = useLocalStoragePreference(
+  const [showAttendeesChoice, setShowAttendees] = useLocalStoragePreference(
     'waypoint:showAttendees',
     true,
   );
+  const showAttendees = isEasierPlanning || showAttendeesChoice;
   const [attendingOnly, setAttendingOnly] = useState(false);
   const [weatherDay, setWeatherDay] = useState<number | null>(null);
   const [isWeatherOpen, setIsWeatherOpen] = useState(false);
   const expenseLinkKeys = useAppSelector(selectExpenseLinkKeys);
   const noExpenseKeys = useAppSelector(selectNoExpenseKeys);
-  const [compactAllDaysWeather, setCompactAllDaysWeather] =
+  const [compactAllDaysChoice, setCompactAllDaysWeather] =
     useLocalStoragePreference('waypoint:compactAllDaysWeather', true);
-  const [compactSingleDayWeather, setCompactSingleDayWeather] =
+  const [compactSingleDayChoice, setCompactSingleDayWeather] =
     useLocalStoragePreference('waypoint:compactSingleDayWeather', false);
+  const compactAllDaysWeather = isEasierPlanning || compactAllDaysChoice;
+  const compactSingleDayWeather = !isEasierPlanning && compactSingleDayChoice;
   const now = useNow(60_000);
   const weather = useTripWeather(trip, events, now);
-  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const dueRows = useAppSelector((state) =>
     isEasierPlanning
       ? selectOpenDueBeforeEvent(state, currentUserId, trip.id, now)
@@ -692,13 +707,20 @@ export function TimelineSection({
     );
   };
   const tabs = [
-    { value: 'all', label: 'All' },
+    { value: 'all', label: 'All', shortLabel: 'All' },
     ...dayIndexes.map((index) => ({
       value: String(index),
       label: getDayLabel(trip.startDate, index, dayCount),
+      shortLabel: getStripDayLabel(trip.startDate, index),
     })),
     ...(hasOutsideEvents
-      ? [{ value: OUTSIDE_TAB, label: 'Outside trip dates' }]
+      ? [
+          {
+            value: OUTSIDE_TAB,
+            label: 'Outside trip dates',
+            shortLabel: 'Outside the dates',
+          },
+        ]
       : []),
   ];
 
@@ -1508,6 +1530,21 @@ export function TimelineSection({
     },
   ];
 
+  const copyMarkdownButton = (
+    <Button
+      type='button'
+      variant='tertiary'
+      size='sm'
+      className="relative gap-2 whitespace-nowrap before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
+      aria-label='Copy timeline as Markdown'
+      title='Copy as Markdown'
+      onClick={onCopyTimeline}
+    >
+      <ClipboardCopy className='h-4 w-4' />
+      Copy as Markdown
+    </Button>
+  );
+
   return (
     <>
       <section className='space-y-4 pt-4'>
@@ -1603,46 +1640,89 @@ export function TimelineSection({
             }}
           />
         )}
-        <div className='flex items-center justify-between gap-3'>
-          <p className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>
-            View by day
-          </p>
-          <div className='flex items-center gap-1'>
-            {!isPhone && (
-              <Button
-                type='button'
-                variant='tertiary'
-                size='sm'
-                className="relative gap-2 whitespace-nowrap before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
-                aria-label='Copy timeline as Markdown'
-                title='Copy as Markdown'
-                onClick={onCopyTimeline}
-              >
-                <ClipboardCopy className='h-4 w-4' />
-                Copy as Markdown
-              </Button>
+        {isEasierPlanning ? (
+          <>
+            <TimelineDateStrip
+              tabs={tabs.map((tab) => ({
+                value: tab.value,
+                label: tab.shortLabel,
+                fullLabel: tab.label,
+                todoTone:
+                  tab.value === 'all' || tab.value === OUTSIDE_TAB
+                    ? undefined
+                    : todoTones[Number(tab.value)],
+              }))}
+              selectedTab={selectedTab}
+              onSelectTab={onActiveDayTabChange}
+              switches={[
+                {
+                  key: 'mine',
+                  label: "Only what I'm in",
+                  subtitle: "Hides what you're not part of",
+                  checked: attendingOnly,
+                  onChange: setAttendingOnly,
+                },
+                {
+                  key: 'travel',
+                  label: 'Hide travel, stays and rentals',
+                  subtitle: 'Keeps meals, activities and outings',
+                  checked: hideCompact,
+                  onChange: setHideCompact,
+                },
+                {
+                  key: 'archived',
+                  label: 'Show archived',
+                  subtitle: null,
+                  checked: showArchived,
+                  onChange: setShowArchived,
+                },
+              ]}
+              trailing={!isPhone && copyMarkdownButton}
+            />
+            {(query !== '' ||
+              events.filter((event) => !event.isArchived).length >=
+                SEARCH_FROM_EVENTS) && (
+              <SearchInput
+                value={query}
+                onChange={setQuery}
+                placeholder='Search the itinerary'
+              />
             )}
-            <TimelineViewOptions groups={viewOptionGroups} />
-          </div>
-        </div>
-        <SearchInput
-          value={query}
-          onChange={setQuery}
-          placeholder='Search the itinerary'
-        />
-        <AppSelect
-          className='sm:hidden'
-          options={tabs.map((tab) => ({ value: tab.value, text: tab.label }))}
-          value={selectedTab}
-          onChange={onActiveDayTabChange}
-        />
+          </>
+        ) : (
+          <>
+            <div className='flex items-center justify-between gap-3'>
+              <p className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>
+                View by day
+              </p>
+              <div className='flex items-center gap-1'>
+                {!isPhone && copyMarkdownButton}
+                <TimelineViewOptions groups={viewOptionGroups} />
+              </div>
+            </div>
+            <SearchInput
+              value={query}
+              onChange={setQuery}
+              placeholder='Search the itinerary'
+            />
+            <AppSelect
+              className='sm:hidden'
+              options={tabs.map((tab) => ({
+                value: tab.value,
+                text: tab.label,
+              }))}
+              value={selectedTab}
+              onChange={onActiveDayTabChange}
+            />
+          </>
+        )}
         <Tabs
           value={selectedTab}
           onValueChange={onActiveDayTabChange}
           tabsWidth='full'
           variant='pills'
         >
-          <TabsList className='hidden sm:flex'>
+          <TabsList className={isEasierPlanning ? 'hidden' : 'hidden sm:flex'}>
             {tabs.map((tab) => (
               <TabsTrigger key={tab.value} value={tab.value}>
                 {tab.label}

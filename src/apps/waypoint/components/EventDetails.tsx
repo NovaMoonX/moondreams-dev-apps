@@ -358,8 +358,6 @@ interface EventToDoBlockProps {
   block: EventTodoBlock;
   /** `null` for anyone who may not add a shared to-do. */
   onAddTodo: (() => void) | null;
-  /** On a card: nothing is drawn when the event has no to-dos. */
-  isCompact?: boolean;
 }
 
 /** An event's shared to-dos in one muted block: leading its details when the viewer has one open due before it, else the quiet state for what is left. */
@@ -369,7 +367,6 @@ export function EventToDoBlock({
   currentUserId,
   block,
   onAddTodo,
-  isCompact = false,
 }: EventToDoBlockProps) {
   const [isDoneShown, setIsDoneShown] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -524,7 +521,5 @@ export function EventToDoBlock({
     );
   }
 
-  return onAddTodo && !isCompact ? (
-    <AddToDoRow event={event} onClick={onAddTodo} />
-  ) : null;
+  return onAddTodo ? <AddToDoRow event={event} onClick={onAddTodo} /> : null;
 }
