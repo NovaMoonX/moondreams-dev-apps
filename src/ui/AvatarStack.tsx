@@ -52,7 +52,7 @@ function AvatarStack({
         initials={person.photoURL ? undefined : getInitials(person.name)}
         size={size}
         shape='circle'
-        className={className}
+        className={join('shrink-0', className)}
       />
     );
   }
