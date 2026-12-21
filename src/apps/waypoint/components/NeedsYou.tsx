@@ -216,9 +216,9 @@ function NeedsYou({
       ? null
       : (state.waypoint.events.items.find((event) => event.id === optionsEventId) ?? null),
   );
-  // The trip so far counts the open days once it has something to show.
   const hasTripSoFar = useAppSelector(
-    (state) => selectTripSoFar(state, trip.id) !== null,
+    (state) =>
+      trip.planningStartedAt !== null || selectTripSoFar(state, trip.id) !== null,
   );
   const memberIds = Object.keys(trip.members);
   const memberMap =

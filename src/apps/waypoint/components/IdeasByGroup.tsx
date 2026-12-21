@@ -27,7 +27,11 @@ import StayCompareScreen from '@apps/waypoint/components/StayCompareScreen';
 import IdeaDropField from '@apps/waypoint/components/IdeaDropField';
 import StayCriteriaRow from '@apps/waypoint/components/StayCriteriaRow';
 import IdeasToPlanSheet from '@apps/waypoint/components/IdeasToPlanSheet';
-import { IDEA_GROUP_LABELS, IDEA_TYPES } from '@apps/waypoint/constants';
+import {
+  IDEA_GROUP_LABELS,
+  IDEA_TYPES,
+  TIME_BLOCK_LABELS,
+} from '@apps/waypoint/constants';
 import {
   filterIdeasByType,
   isIdeaOnItinerary,
@@ -80,6 +84,7 @@ function IdeasByGroup({
     selectLiveItineraryIds(state, trip.id),
   );
   const eventsState = useAppSelector((state) => state.waypoint.events);
+  const optionsState = useAppSelector((state) => state.waypoint.eventOptions);
   const staysState = useAppSelector((state) => state.waypoint.stays);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const [lastType, setLastType] = useLocalStorageState<IdeaType | null>(
@@ -203,22 +208,30 @@ function IdeasByGroup({
   ).filter((idea) => selection.ids.has(idea.id));
 
   const getPlanLine = (idea: TripIdea) => {
-    const event =
-      eventsState.tripId === trip.id
-        ? eventsState.items.find(
+    const option =
+      optionsState.tripId === trip.id
+        ? optionsState.items.find(
             (candidate) => candidate.id === idea.convertedToEntityId,
           )
         : undefined;
+    const eventId = option?.eventId ?? idea.convertedToEntityId;
+    const event =
+      eventsState.tripId === trip.id
+        ? eventsState.items.find((candidate) => candidate.id === eventId)
+        : undefined;
     if (event === undefined) return null;
-    const { dayIndex, startTime } = getEventTime(trip, event);
+    const { dayIndex, startTime, partOfDay } = getEventTime(trip, event);
     const day =
       dayIndex === null
         ? null
         : WEEKDAY_FORMAT.format(new Date(trip.startDate + dayIndex * DAY_MS));
-    const when = [day, startTime === null ? null : formatClockTime(startTime)]
-      .filter(Boolean)
-      .join(' ');
-    return when === '' ? 'On the plan' : `On the plan · ${when}`;
+    const when =
+      startTime !== null
+        ? formatClockTime(startTime)
+        : partOfDay !== null
+          ? TIME_BLOCK_LABELS[partOfDay].toLowerCase()
+          : 'Not timed yet';
+    return `On the plan · ${[day, when].filter(Boolean).join(startTime !== null || partOfDay !== null ? ' ' : ' · ')}`;
   };
 
   const getBookedLine = (idea: TripIdea) =>

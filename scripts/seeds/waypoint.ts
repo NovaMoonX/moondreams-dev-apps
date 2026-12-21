@@ -223,6 +223,8 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     stayCriteria: [],
     watchedMeals: null,
     areDatesTentative: true,
+    planningStartedAt: null,
+    planningStartedBy: null,
     dateShiftStatus: null,
     createdBy: alex.uid,
     createdAt: joinedAt,
@@ -256,6 +258,8 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     stayCriteria: [],
     watchedMeals: null,
     areDatesTentative: false,
+    planningStartedAt: null,
+    planningStartedBy: null,
     dateShiftStatus: null,
     createdBy: alex.uid,
     createdAt: joinedAt,
@@ -314,6 +318,8 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     stayCriteria: [],
     watchedMeals: null,
     areDatesTentative: false,
+    planningStartedAt: null,
+    planningStartedBy: null,
     dateShiftStatus: null,
     createdBy: alex.uid,
     createdAt: joinedAt,
@@ -2473,6 +2479,8 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     stayCriteria: [],
     watchedMeals: null,
     areDatesTentative: false,
+    planningStartedAt: null,
+    planningStartedBy: null,
     dateShiftStatus: 'IDLE',
     createdBy: alex.uid,
     createdAt: joinedAt,
@@ -2521,6 +2529,8 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       stayCriteria: [],
       watchedMeals: null,
       areDatesTentative: false,
+      planningStartedAt: null,
+      planningStartedBy: null,
       dateShiftStatus: null,
       createdBy: alex.uid,
       createdAt: joinedAt,
@@ -2534,14 +2544,12 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     .doc(EMPTY_INVITE_CODE)
     .set({ tripId: EMPTY_TRIP_ID, title: emptyTripTitle });
 
-  // A trip still in its ideas phase: no events, and ideas from the group that Alex has mostly not voted on yet.
+  // A trip still in its ideas phase: no events, and ideas from the group that Alex has mostly not voted on yet. It starts on a Thursday.
   const ideasTripTitle = 'Phoenix weekend';
   const ideasAnchor = new Date(context.now + 40 * DAY_MS);
-  const ideasTripStart = Date.UTC(
-    ideasAnchor.getUTCFullYear(),
-    ideasAnchor.getUTCMonth(),
-    ideasAnchor.getUTCDate(),
-  );
+  const ideasTripStart =
+    Date.UTC(ideasAnchor.getUTCFullYear(), ideasAnchor.getUTCMonth(), ideasAnchor.getUTCDate()) +
+    ((4 - ideasAnchor.getUTCDay() + 7) % 7) * DAY_MS;
 
   await context.firestore
     .collection('apps')
@@ -2580,6 +2588,8 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       ],
       watchedMeals: null,
       areDatesTentative: false,
+      planningStartedAt: null,
+      planningStartedBy: null,
       dateShiftStatus: null,
       createdBy: alex.uid,
       createdAt: joinedAt,

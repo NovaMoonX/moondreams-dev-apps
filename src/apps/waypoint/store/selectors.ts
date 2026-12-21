@@ -423,13 +423,20 @@ const selectStaysState = (state: RootState) => state.waypoint.stays;
 
 /** Ids of the events and stays that exist, or `null` until both have loaded for the trip. */
 export const selectLiveItineraryIds = createSelector(
-  [selectEventsState, selectStaysState, (_state: RootState, tripId: string) => tripId],
-  (eventsState, staysState, tripId): ReadonlySet<string> | null =>
+  [
+    selectEventsState,
+    selectStaysState,
+    (state: RootState) => state.waypoint.eventOptions,
+    (_state: RootState, tripId: string) => tripId,
+  ],
+  (eventsState, staysState, optionsState, tripId): ReadonlySet<string> | null =>
     eventsState.loaded &&
     staysState.loaded &&
+    optionsState.loaded &&
     eventsState.tripId === tripId &&
-    staysState.tripId === tripId
-      ? new Set([...eventsState.items, ...staysState.items].map((item) => item.id))
+    staysState.tripId === tripId &&
+    optionsState.tripId === tripId
+      ? new Set([...eventsState.items, ...staysState.items, ...optionsState.items].map((item) => item.id))
       : null,
 );
 

@@ -7,6 +7,7 @@ import {
   getAnnouncementPush,
   getIdeaPush,
   getLocalClock,
+  getPlanningStartedPush,
   getSafeName,
   getWrapUpDay,
   getWrapUpPush,
@@ -91,6 +92,49 @@ assert.equal(getWrapUpPush(['Dinner'], 'Trip').title, 'Any expenses paid today?'
 assert.match(getWrapUpPush(['A', 'B'], 'Trip').body, /^A and B are still/);
 assert.match(getWrapUpPush(['A', 'B', 'C', 'D'], 'Trip').body, /^A, B and 2 more are still/);
 assert.ok(getAnnouncementPush({ severity: 'INFO', title: 'T', body: 'x'.repeat(500) }, 't').body.length <= 140, 'long bodies are clipped');
+
+// Start planning's push counts ideas, not events, and names the weekday from the trip's first day (a Saturday here, so day 5 is a Thursday).
+const planningTrip = { title: 'Phoenix Weekend', startDate: Date.UTC(2026, 1, 21) };
+assert.equal(
+  getPlanningStartedPush([{ title: 'Pizzeria Bianco', dayIndex: 5, optionTitles: [] }], 'Alex', planningTrip).body,
+  'Alex started planning Phoenix Weekend: Pizzeria Bianco is on Thu',
+);
+assert.equal(
+  getPlanningStartedPush(
+    [
+      { title: 'Pizzeria Bianco', dayIndex: 5, optionTitles: [] },
+      { title: 'Camelback hike', dayIndex: 6, optionTitles: [] },
+    ],
+    'Alex',
+    planningTrip,
+  ).body,
+  'Alex started planning Phoenix Weekend: Pizzeria Bianco on Thu and Camelback hike on Fri',
+);
+assert.equal(
+  getPlanningStartedPush(
+    [{ title: 'Dinner', dayIndex: 5, optionTitles: ['Pizzeria Bianco', 'Tacos Chiwas'] }],
+    'Alex',
+    planningTrip,
+  ).body,
+  'Alex started planning Phoenix Weekend: Dinner on Thu: Pizzeria Bianco or Tacos Chiwas',
+);
+assert.equal(
+  getPlanningStartedPush(
+    [
+      { title: 'Dinner', dayIndex: 5, optionTitles: ['Pizzeria Bianco', 'Tacos Chiwas'] },
+      { title: 'Camelback hike', dayIndex: 6, optionTitles: [] },
+    ],
+    'Alex',
+    planningTrip,
+  ).body,
+  "Alex started planning Phoenix Weekend: 3 of the group's ideas are on the plan",
+);
+assert.equal(getPlanningStartedPush([{ title: 'Hike', dayIndex: 5, optionTitles: [] }], 'Alex', planningTrip).title, 'Phoenix Weekend');
+assert.equal(
+  getPlanningStartedPush([{ title: 'Hike', dayIndex: null, optionTitles: [] }], 'Alex', planningTrip).body,
+  'Alex started planning Phoenix Weekend: Hike is on the plan',
+  'an idea with no day names none',
+);
 
 // Quiet hours: nothing unrequested from 22:00 to 08:00 local; the 9 PM wrap-up is inside the window.
 assert.deepEqual([21, 22, 23, 0, 7, 8, 12].map(isQuietHour), [false, true, true, true, true, false, false]);
