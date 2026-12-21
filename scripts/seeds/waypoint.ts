@@ -533,6 +533,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       groupLabel: seedExpense.groupLabel ?? null,
       isPerPerson: seedExpense.isPerPerson ?? false,
       linkedTo: seedExpense.linkedTo ?? null,
+      reopenedAt: null,
       createdBy: alex.uid,
       createdAt: context.now,
       lastEditedAt: context.now,
@@ -1958,6 +1959,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
         ...personalExpense,
         tripId: TRIP_ID,
         currency: 'USD',
+        reopenedAt: null,
         customCategoryLabel: null,
         note: null,
         createdAt: context.now,
@@ -1982,6 +1984,39 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     lastEditedAt: context.now,
   });
 
+  // The active trip began yesterday, so day 0 closed at midnight: two expected expenses closed (one with
+  // Taylor's early payment, one an estimate priced each) and one put back, which reads Expected again.
+  const activeExpenseMemberIds = [alex.uid, taylor.uid];
+  const activeExpenses = [
+    { id: 'active-expense-atv', title: 'ATV tour', amount: 120 as number | null, amountMin: null as number | null, amountMax: null as number | null, category: 'ACTIVITIES', isPerPerson: false, reopenedAt: null as number | null, earlyPayments: { [taylor.uid]: { toUid: alex.uid, amount: 40, paidAt: context.now - 2 * DAY_MS, isReturned: false, returnedAt: null } } },
+    { id: 'active-expense-ferry', title: 'Ferry to the trailhead', amount: null, amountMin: 20, amountMax: 30, category: 'TRANSPORT', isPerPerson: true, reopenedAt: null, earlyPayments: {} },
+    { id: 'active-expense-picnic', title: 'Picnic supplies', amount: 45, amountMin: null, amountMax: null, category: 'FOOD', isPerPerson: false, reopenedAt: context.now - HOUR_MS, earlyPayments: {} },
+  ];
+  for (const activeExpense of activeExpenses) {
+    await activeTripRef.collection('expenses').doc(activeExpense.id).set({
+      ...activeExpense,
+      tripId: ACTIVE_TRIP_ID,
+      dayIndex: 0,
+      paidAmount: null,
+      currency: 'USD',
+      payerUid: null,
+      status: 'EXPECTED',
+      customCategoryLabel: null,
+      targetType: 'EVERYONE_CURRENT',
+      targetMemberIds: activeExpenseMemberIds,
+      splitAmounts: null,
+      paidMemberStatus: Object.fromEntries(
+        activeExpenseMemberIds.map((uid) => [uid, { isPaid: false, paidAt: null, markedByUid: null, log: [] }]),
+      ),
+      note: null,
+      groupLabel: null,
+      linkedTo: null,
+      createdBy: alex.uid,
+      createdAt: joinedAt,
+      lastEditedAt: context.now,
+    });
+  }
+
   const scaleDocuments = await seedWaypointScaleTrip({
     context,
     tripStart: activeTripStart,
@@ -1993,6 +2028,6 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
 
   return {
     ...EMPTY_SEED_RESULT,
-    firestoreDocuments: 83 + personalExpenses.length + scaleDocuments,
+    firestoreDocuments: 83 + activeExpenses.length + personalExpenses.length + scaleDocuments,
   };
 }

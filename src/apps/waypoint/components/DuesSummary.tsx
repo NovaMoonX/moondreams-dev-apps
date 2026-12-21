@@ -29,6 +29,8 @@ interface DuesSummaryProps {
   currentUserId: string;
   memberLabel: (uid: string) => string;
   formatAmount: (amount: number) => string;
+  /** Expected expenses whose day passed without a final amount; their early payments are still held and named. */
+  closedExpenseIds: ReadonlySet<string>;
   /** Flips whether `debtorUid` has paid this expense back: the debtor or the person owed can. */
   onToggleRepaid: (expenseId: string, debtorUid: string) => void;
   onSetEarlyReturned: (expenseId: string, isReturned: boolean) => void;
@@ -44,6 +46,7 @@ function DuesSummary({
   currentUserId,
   memberLabel,
   formatAmount,
+  closedExpenseIds,
   onToggleRepaid,
   onSetEarlyReturned,
   canRemoveEarly,
@@ -210,7 +213,9 @@ function DuesSummary({
   const getEarlyStateLabel = (item: EarlyItem, toUid: string) => {
     switch (item.state) {
       case 'PENDING':
-        return `${memberLabel(toUid)} is holding it until this is paid`;
+        return closedExpenseIds.has(item.expense.id)
+          ? `${memberLabel(toUid)} is holding it until this is entered or sent back`
+          : `${memberLabel(toUid)} is holding it until this is paid`;
       case 'APPLIED': {
         const extra = item.payment.amount - item.applied;
         return extra > EPSILON
@@ -290,6 +295,7 @@ function DuesSummary({
       amount: formatAmount(item.payment.amount),
       title: item.expense.title,
       isHeld: item.state === 'HELD',
+      isClosed: item.state === 'PENDING' && closedExpenseIds.has(item.expense.id),
     }));
   const visibleNotices = showAllNotices ? notices : notices.slice(0, MAX_VISIBLE_NOTICES);
   const involvesMe = (settlement: PairSettlement) => [settlement.personA, settlement.personB].includes(currentUserId);
@@ -408,6 +414,10 @@ function DuesSummary({
   };
 
   type Notice = (typeof notices)[number];
+  const getClosedNoticeText = (notice: Notice) =>
+    notice.toUid === currentUserId
+      ? `${memberLabel(notice.fromUid)} paid you ${notice.amount} early toward ${notice.title}, which closed. Enter what it cost, or return the ${notice.amount}.`
+      : `You paid ${memberLabel(notice.toUid)} ${notice.amount} early toward ${notice.title}, which closed. ${memberLabel(notice.toUid)} can enter what it cost or return it.`;
   const renderNoticeList = (items: Notice[], isInSheet: boolean) => (
     <>
       {isInSheet && (
@@ -423,12 +433,18 @@ function DuesSummary({
         {items.map((notice) => (
           <li key={notice.key} className='flex items-center justify-between gap-3 py-2 text-sm first:pt-0 last:pb-0'>
             <span className='min-w-0'>
-              {memberLabel(notice.fromUid)} sent {memberLabel(notice.toUid)}{' '}
-              <span className='font-medium whitespace-nowrap'>{notice.amount}</span>
-              <span className='text-muted-foreground block text-xs'>
-                {notice.title}
-                {notice.isHeld ? ' · being held until it is sent back' : ''}
-              </span>
+              {notice.isClosed ? (
+                <span>{getClosedNoticeText(notice)}</span>
+              ) : (
+                <>
+                  {memberLabel(notice.fromUid)} sent {memberLabel(notice.toUid)}{' '}
+                  <span className='font-medium whitespace-nowrap'>{notice.amount}</span>
+                  <span className='text-muted-foreground block text-xs'>
+                    {notice.title}
+                    {notice.isHeld ? ' · being held until it is sent back' : ''}
+                  </span>
+                </>
+              )}
             </span>
             <span className='flex shrink-0 items-center'>
               {notice.fromUid === currentUserId && canRemoveEarly(notice.fromUid) && (

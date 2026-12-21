@@ -18,6 +18,7 @@ export function normalizeExpense(
     groupLabel: data.groupLabel ?? null,
     isPerPerson: data.isPerPerson ?? false,
     linkedTo: data.linkedTo ?? null,
+    reopenedAt: data.reopenedAt ?? null,
   } as TripExpense;
   return expense;
 }

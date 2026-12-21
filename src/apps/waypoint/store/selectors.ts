@@ -9,6 +9,7 @@ import {
   scaleAmount,
 } from '@apps/waypoint/utils/splitCalculators';
 import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
+import { getExpenseCloseDay, getLinkedDayIndex } from '@apps/waypoint/utils/expenseCloseOut';
 import { getExpenseLinkKey } from '@apps/waypoint/utils/relatedSubjects';
 import { getEventTime, getStayTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import type {
@@ -94,6 +95,27 @@ export const selectExpensesByLinkKey = createSelector(
       const key = getExpenseLinkKey(expense.linkedTo);
       return byKey.set(key, [...(byKey.get(key) ?? []), expense]);
     }, new Map<string, TripExpense[]>()),
+);
+
+/** Per expense: the day it closes at the end of (its own, its linked item's, else the trip's last); `null` when the trip has no dates. */
+export const selectExpenseCloseDays = createSelector(
+  [
+    selectTripExpenses,
+    (state: RootState) => state.waypoint.events.items,
+    (state: RootState) => state.waypoint.stays.items,
+    (state: RootState) => state.waypoint.rentals.items,
+    selectTrips,
+  ],
+  (expenses, events, stays, rentals, trips): ReadonlyMap<string, number | null> =>
+    new Map(
+      expenses.map((expense) => {
+        const trip = trips.find((item) => item.id === expense.tripId);
+        const linkedDayIndex = trip
+          ? getLinkedDayIndex(expense.linkedTo, { events, stays, rentals }, trip)
+          : null;
+        return [expense.id, trip ? getExpenseCloseDay(expense, linkedDayIndex, trip) : null];
+      }),
+    ),
 );
 
 /** Keys of plans marked "no expense needed", across the trips in the store. */

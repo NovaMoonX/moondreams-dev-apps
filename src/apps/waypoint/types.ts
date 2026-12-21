@@ -260,6 +260,8 @@ export interface TripExpense {
   groupLabel: string | null;
   /** Older documents lack it. */
   linkedTo: ExpenseLink | null;
+  /** When someone put it back after it closed; see expenseCloseOut. Older documents lack it. */
+  reopenedAt: number | null;
   createdBy: string;
   createdAt: number;
   lastEditedAt: number;
@@ -277,6 +279,8 @@ export interface PersonalExpense {
   category: ExpenseCategory;
   customCategoryLabel: string | null;
   note: string | null;
+  /** When someone put it back after it closed; see expenseCloseOut. Older documents lack it. */
+  reopenedAt: number | null;
   createdAt: number;
   lastEditedAt: number;
 }
