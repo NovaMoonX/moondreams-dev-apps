@@ -120,8 +120,9 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     queue.sync { store.recent(limit: limit) }
   }
 
+  /// Waits until the points and counters are gone, so the test screen's next read shows the fresh start.
   func clearData() {
-    queue.async {
+    queue.sync {
       self.store.clear()
       self.uploader.reset()
       self.commit(self.call { try self.engine.process(savedState: self.store.state, eventJson: "{\"type\":\"synced\",\"nowMs\":\(Self.now())}") })
