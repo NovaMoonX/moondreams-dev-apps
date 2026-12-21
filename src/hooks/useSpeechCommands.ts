@@ -826,6 +826,7 @@ export const createSpeechListener = (
       // Heard while the app's own line could still be echoing: dropped, as the browser drops it.
     } else if (handover.isClosing) {
       if (text !== '' && state.isWanted) {
+        state.options?.cloud?.onHeard?.();
         deliverFinal(turn.session, [{ text, confidence: null }]);
       }
     } else if (text !== '') {
@@ -1061,6 +1062,8 @@ export const createSpeechListener = (
     endTurn: () => {
       if (state.cloudTurn !== null) askTurnToEnd(state.cloudTurn);
     },
+    /** Words a cloud turn heard before it dropped are waiting for the browser's next words or their own deadline. */
+    isCarrying: () => state.carried !== '',
     mount: () => {
       state.isTornDown = false;
     },
@@ -1183,6 +1186,7 @@ export function useSpeechCommands({
     isCloudTurn,
     listenForTurn: listener.listenForTurn,
     endTurn: listener.endTurn,
+    isCarrying: listener.isCarrying,
     start: () => listener.start(),
     stop: listener.stop,
     say: listener.say,

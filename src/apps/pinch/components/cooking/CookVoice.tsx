@@ -132,7 +132,7 @@ const LISTEN_NOTES: Record<ListenChoice, string> = {
 
 const DEVICE_LISTENING_TEXT = {
   label: 'Keep listening on this device',
-  off: 'Your questions go to Deepgram, our speech service, which hears kitchen noise better. Waiting for “Hey Pepper” stays with your browser.',
+  off: 'When Pepper waits for you to ask something (after “Hey Pepper” on its own, a tap, or a question of its own), what you say goes to Deepgram, our speech service, which hears kitchen noise better. The rest stays with your browser.',
   on: 'Only your browser listens: Chrome sends the audio to Google, Safari to Apple, Edge to Microsoft. Pepper may mishear more over kitchen noise.',
 };
 
@@ -1001,7 +1001,7 @@ interface CookVoiceExplainerProps {
 const CLOUD_NOTICE_TEXT = {
   title: 'Pepper hears you more clearly now',
   intro:
-    'Your questions to Pepper now go to Deepgram, our speech service, which copes better with music and kitchen noise.',
+    'When Pepper waits for you to ask something (after “Hey Pepper” on its own, a tap, or a question of its own), what you say now goes to Deepgram, our speech service, which copes better with music and kitchen noise.',
   introOnDevice: 'Pepper keeps listening with your browser, as before.',
   privacy:
     'Deepgram is asked not to use the sound to train its models, and Pinch keeps no audio.',
@@ -1099,7 +1099,7 @@ export function CookVoiceExplainer({
         {isBlocked && <MicrophoneAccess />}
         <p>
           {voice.isCloudListening
-            ? 'Your browser asks first. Once Pepper is listening, what you say goes to our speech service, not your browser’s, and Pinch keeps no audio.'
+            ? 'Your browser asks first. When Pepper waits for you to ask something, what you say goes to our speech service; the rest stays with your browser. Pinch keeps no audio.'
             : 'Your browser asks first, its speech service hears you, and Pinch keeps no audio.'}
           {isPepperOn &&
             ' Your conversation with Pepper stays in this browser until the cook ends (12 hours at most).'}
@@ -1126,11 +1126,13 @@ export function CookVoiceExplainer({
             {voice.isCloudListening ? (
               <>
                 <li>
-                  Your questions go to Deepgram, our speech service, to be
-                  turned into words. Deepgram is asked not to use the sound to
-                  train its models. Waiting for “{COOK_WAKE_PHRASE}” stays with
-                  your browser: Chrome sends that audio to Google, Safari to
-                  Apple, Edge to Microsoft.
+                  When Pepper waits for you to ask something (after “Hey Pepper”
+                  on its own, a tap, or a question of its own), what you say
+                  goes to Deepgram, our speech service, to be turned into words.
+                  Deepgram is asked not to use the sound to train its models.
+                  The rest, “{COOK_WAKE_PHRASE}” included, stays with your
+                  browser: Chrome sends that audio to Google, Safari to Apple,
+                  Edge to Microsoft.
                 </li>
                 <li>
                   To keep every word with your browser, turn on “

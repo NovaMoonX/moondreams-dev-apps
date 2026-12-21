@@ -50,6 +50,7 @@ import { getCloudPieces } from '@/lib/speech/voice/cloudTts';
 import { hasDialogOnTop } from '@/utils/dialogUtils';
 import type { MeasureUnit } from '@/utils/measureUtils';
 import {
+  COOK_TALKING_HOLD_MAX_MS,
   COOK_TALKING_HOLD_MS,
   COOK_WAKE_PHRASE,
   COOK_WINDOW_MS,
@@ -533,7 +534,9 @@ export function useCookVoice({
     settings.voice.cloudListenSeenAt === null &&
     settings.voice.isDeviceListening === null;
   // Someone who agreed before the cloud listened hears in the browser until they have read the notice.
-  const isCloudTurnAllowed = isCloudListening && !isCloudListenNoticeDue;
+  // An unread settings document may hold "Keep listening on this device", so nothing goes to the cloud until it is read.
+  const isCloudTurnAllowed =
+    isCloudListening && areSettingsRead && !isCloudListenNoticeDue;
   const cloudListen = useRef({
     isAllowed: isCloudTurnAllowed,
     heldDay: null as string | null,
@@ -1116,6 +1119,7 @@ export function useCookVoice({
     say: sayNow,
     listenForTurn,
     endTurn,
+    isCarrying,
     isCloudTurn,
   } = speech;
   useEffect(() => {
@@ -1279,7 +1283,9 @@ export function useCookVoice({
   useEffect(() => {
     // A tap that only started the wait for the wake phrase leaves no turn for a later window to take.
     if (phase !== 'WINDOW') cloudListen.current.isTurnWanted = false;
-  }, [phase]);
+    // A window left any other way than its own settle (a new mode, a tap) still ends the cloud's turn, or the browser stays deaf.
+    if (phase !== 'WINDOW' && cloudListen.current.isTurnLive) endTurn();
+  }, [phase, endTurn]);
 
   useEffect(() => {
     if (phase !== 'WINDOW' || !isListening) return;
@@ -1322,11 +1328,16 @@ export function useCookVoice({
         timer.id = window.setTimeout(settle, holdMs);
         return;
       }
+      // Words a dropped cloud turn heard reach the browser a moment later, and closing first would lose them.
+      if (isCarrying() && Date.now() - endsAt < COOK_TALKING_HOLD_MAX_MS) {
+        timer.id = window.setTimeout(settle, WINDOW_HOLD_MS);
+        return;
+      }
       send({ type: 'WINDOW_ENDED' });
     };
     timer.id = window.setTimeout(settle, COOK_WINDOW_MS);
     return () => window.clearTimeout(timer.id);
-  }, [phase, epoch, isListening, send, listenForTurn, endTurn]);
+  }, [phase, epoch, isListening, send, listenForTurn, endTurn, isCarrying]);
 
   useEffect(() => {
     if (phase !== 'WAITING') {

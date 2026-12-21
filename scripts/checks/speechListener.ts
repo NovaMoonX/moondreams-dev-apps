@@ -1292,6 +1292,7 @@ const setUpCloud = (cloud: ReturnType<typeof makeCloud>) => {
     fullText: 'next step',
   });
   const fellAt = clock.now;
+  assert.ok(listener.isCarrying(), 'the listener says words are waiting');
   advance(2499);
   assert.deepEqual(seen.heard, [], 'carried words wait for more');
   const startedAt = entries('onstart')
@@ -1312,6 +1313,10 @@ const setUpCloud = (cloud: ReturnType<typeof makeCloud>) => {
     seen.heard,
     [['next step']],
     'carried words are handed over alone when nothing follows',
+  );
+  assert.ok(
+    !listener.isCarrying(),
+    'and nothing waits once they are handed over',
   );
 }
 

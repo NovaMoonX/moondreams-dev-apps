@@ -121,6 +121,7 @@ import {
   selectCollectionsById,
   selectIsCollectionsReady,
   selectNotesByRecipe,
+  selectArePinchSettingsRead,
   selectPinchSettings,
   selectRecipesById,
   selectShareBySource,
@@ -463,6 +464,7 @@ function RecipeForm({
   const isPepperOn =
     useIsGateOpen('pinch', 'pepper-edits') && recipeId !== null;
   const isCookPepperOn = useIsGateOpen('pinch', 'pepper');
+  const areSettingsRead = useAppSelector(selectArePinchSettingsRead);
   const [pepper, setPepper] = useState<{
     rounds: {
       previousData: RecipeFormData;
@@ -620,10 +622,7 @@ function RecipeForm({
     storageUrl: existingCoverUrl,
   });
   const canSuggestPhotos =
-    recipe === null ||
-    !hasCover(recipe) ||
-    isCoverRemoved ||
-    webCover !== null;
+    recipe === null || !hasCover(recipe) || isCoverRemoved || webCover !== null;
   const prep = parseMinutes(formData.basics.prep);
   const cook = parseMinutes(formData.basics.cook);
   const isFormComplete =
@@ -1591,7 +1590,12 @@ function RecipeForm({
       isStartFocused={autoFocusPepper && pepper.sent === 0}
       look={voiceSettings.look}
       isCloudListeningAllowed={
-        isCookPepperOn && voiceSettings.isDeviceListening !== true
+        isCookPepperOn &&
+        areSettingsRead &&
+        voiceSettings.isDeviceListening !== true
+      }
+      isOnDeviceByChoice={
+        isCookPepperOn && voiceSettings.isDeviceListening === true
       }
       onSend={sendToPepper}
       above={
