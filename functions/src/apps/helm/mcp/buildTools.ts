@@ -132,7 +132,8 @@ interface AppChangeAnswer extends Pick<
   'summary' | 'lines' | 'changes'
 > {
   reply: { summary: string; lines: string[] };
-  recipeId: string | null;
+  /** Any other `...Id` the app returns (the record it changed) is passed to the assistant as it is. */
+  [key: `${string}Id`]: string | null;
   /** A web address that opens what changed; an app that has none leaves it out. */
   link?: string | null;
 }
@@ -228,6 +229,15 @@ const MAX_TOPIC_ALIAS_CHARS = 400;
 const MAX_PROCEDURE_RESULTS = 5;
 const MAX_PROCEDURE_READ_CHARS = 30_000;
 
+const FREE_TEXT_FIELDS = [
+  'description',
+  'note',
+  'notes',
+  'steps',
+  'tips',
+  'text',
+];
+
 /** An action's fields in one line, required ones marked, so a grouped tool says what each of its options takes. */
 const describeFields = (shape: z.ZodRawShape) => {
   const keys = Object.keys(shape);
@@ -235,7 +245,9 @@ const describeFields = (shape: z.ZodRawShape) => {
     ? 'none'
     : keys
         .map((key) =>
-          (shape[key] as z.ZodType).safeParse(undefined).success ? key : `${key} (required)`,
+          (shape[key] as z.ZodType).safeParse(undefined).success
+            ? key
+            : `${key} (required)`,
         )
         .join(', ');
 };
@@ -1319,7 +1331,10 @@ export function buildHelmTools(scope: HelmToolScope) {
       connectorId: app.connectorId,
       actionId: option.id,
       input,
-      actor: { kind: 'outside', name: scope.assistantName ?? SITE_ASSISTANT_NAME },
+      actor: {
+        kind: 'outside',
+        name: scope.assistantName ?? SITE_ASSISTANT_NAME,
+      },
       timeZone,
       canRead: scope.outsideReadScopes?.includes('apps') ?? false,
     }).catch((): AppActionResult => ({
@@ -1361,7 +1376,11 @@ export function buildHelmTools(scope: HelmToolScope) {
       status: 'ok',
       summary: done.reply.summary,
       lines: done.reply.lines,
-      ...(done.recipeId !== null && { recipeId: done.recipeId }),
+      ...Object.fromEntries(
+        Object.entries(done).filter(
+          ([key, value]) => key.endsWith('Id') && typeof value === 'string',
+        ),
+      ),
       ...(typeof done.link === 'string' && { link: done.link }),
       ...(!isFiled && {
         note: `The change is made and can be undone in ${appLabel}, but it could not be added to the person's list in Helm yet, so it can't be undone from there.`,
@@ -1372,7 +1391,20 @@ export function buildHelmTools(scope: HelmToolScope) {
   const appTools = (scope.appActions?.apps ?? []).flatMap((app) => {
     const appLabel = connectorLabel(app.connectorId);
     const where = `Helm > Connected apps > ${appLabel}`;
-    const lead = `${app.about} The person asks about it as ${app.askedAbout.join(', ')}.`;
+    const alias =
+      app.alsoCalled.length > 0
+        ? ` (the person may also call it ${app.alsoCalled.join(' or ')})`
+        : '';
+    const lead = `${alias === '' ? '' : `${appLabel}${alias}. `}${app.about} The person asks about it as ${app.askedAbout.join(', ')}.`;
+    const routeNote = ` Use ${appLabel}'s tools first for any of this, even unnamed, before another connector or saying you can't reach it.`;
+    const searchNote =
+      " Search once with the person's words, as they said them; call a get only when the search returned several.";
+    const lineNote =
+      ' In any text field, separate points with real line breaks, never the characters backslash and n.';
+    const saveNote = " Don't ask where to put it.";
+    const hasQuery = (option: AppEntry) => 'query' in option.action.shape;
+    const hasFreeText = (option: AppEntry) =>
+      FREE_TEXT_FIELDS.some((key) => key in option.action.shape);
     const offNote = (option: AppEntry) =>
       option.isOn
         ? ''
@@ -1382,12 +1414,12 @@ export function buildHelmTools(scope: HelmToolScope) {
               : option.categories.map((category) => category.label).join(' or ')
           } in ${where}.)`;
     return app.tools.flatMap((declared): HelmTool<z.ZodRawShape>[] => {
-      const options = app.actions.filter(
-        (entry) => entry.tool === declared.id,
-      );
+      const options = app.actions.filter((entry) => entry.tool === declared.id);
       if (options.length === 0) return [];
       const kind = options[0].kind;
       const isChange = kind === 'change';
+      const addNote = (option: AppEntry) =>
+        isChange && !option.changesExisting ? saveNote : '';
       const blockedNote =
         isChange && scope.canChangeApps !== true
           ? ` Off right now for this assistant: the person turns on "Change things in your apps" for it in Helm > Settings > Connected assistants. Until then a call changes nothing and answers assistantCannotChange; when the person asks for one of these changes, tell them to turn on that switch, never that it can't be done.`
@@ -1396,17 +1428,18 @@ export function buildHelmTools(scope: HelmToolScope) {
             : '';
       const isGrouped = options.length > 1;
       const promise = isChange
-        ? `Changes ${appLabel} through Helm, only what the person allowed; it never deletes. It applies at once and the person can undo it in ${appLabel} and in Helm, so confirm with the person before calling it. It always answers with a status: ok, switchedOff (a named switch is off), assistantCannotChange, refused (nothing was changed; the message says why) or notFound (nothing was changed; the id was not found); say exactly what a status says.`
+        ? `Changes ${appLabel} through Helm, only what the person allowed; it never deletes. It applies at once and the person can undo it in ${appLabel} and in Helm, so confirm with the person before calling it, unless they just asked for exactly this. It always answers with a status: ok, switchedOff (a named switch is off), assistantCannotChange, refused (nothing was changed; the message says why) or notFound (nothing was changed; the id was not found); say exactly what a status says.`
         : `Reads ${appLabel} through Helm, only what the person shares; nothing is changed. It always answers with a status: ok, switchedOff (a named switch is off), assistantCannotRead or notFound; say exactly what a status says.`;
       const optionLine = (option: AppEntry) =>
-        `- ${option.id}: ${option.action.description}${offNote(option)} Fields: ${describeFields(option.action.shape)}.`;
+        `- ${option.id}: ${option.action.description}${offNote(option)}${addNote(option)} Fields: ${describeFields(option.action.shape)}.`;
+      const note = `${routeNote}${options.some(hasQuery) ? searchNote : ''}${isChange && options.some(hasFreeText) ? lineNote : ''}`;
       const description = isGrouped
         ? [
-            `${lead}${blockedNote} Set action to one of these, with the fields it lists:`,
+            `${lead}${blockedNote}${note} Set action to one of these, with the fields it lists:`,
             ...options.map(optionLine),
             promise,
           ].join('\n')
-        : `${lead}${blockedNote} ${options[0].action.description}${offNote(options[0])} ${promise}`;
+        : `${lead}${blockedNote}${note} ${options[0].action.description}${offNote(options[0])}${addNote(options[0])} ${promise}`;
       const runOption = isChange ? runAppChange : runAppRead;
       return [
         {
@@ -1419,7 +1452,10 @@ export function buildHelmTools(scope: HelmToolScope) {
           isAdditive: options.every((entry) => !entry.changesExisting),
           description,
           shape: isGrouped
-            ? groupedShape(options.map((entry) => entry.id), options)
+            ? groupedShape(
+                options.map((entry) => entry.id),
+                options,
+              )
             : options[0].action.shape,
           run: async (input) => {
             const record = input as Record<string, unknown>;

@@ -4,6 +4,7 @@ import { Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { useQuery } from '@tanstack/react-query';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { getPlaceBiasFromItems } from '@/lib/places/placesApi';
 import type { PlaceSelectionResult } from '@/lib/places/types';
 import { useUserInfo } from '@/hooks/useUserInfo';
@@ -64,6 +65,7 @@ function IdeaToEventModal({ trip, idea, currentUserId, onClose }: IdeaToEventMod
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [placeBias] = useState(() => getPlaceBiasFromItems([...stays, ...events]));
   const placeLookup = useQuery(ideaPlaceQueryOptions(idea.title, placeBias));
+  const { dialogId, onDialogClose } = useSheetHistory(placeLookup.isPending, onClose);
 
   const handleSubmit = async (event: EventFormValues, options?: SubmitOptions) => {
     setIsSubmitting(true);
@@ -82,7 +84,7 @@ function IdeaToEventModal({ trip, idea, currentUserId, onClose }: IdeaToEventMod
 
   if (placeLookup.isPending) {
     return (
-      <Modal isOpen onClose={onClose} title='Itinerary'>
+      <Modal id={dialogId} isOpen onClose={onDialogClose} title='Itinerary'>
         <p className='text-muted-foreground text-sm'>Finding {idea.title}…</p>
       </Modal>
     );

@@ -146,11 +146,10 @@ expectKind(
 );
 expectKind(
   [
-    'stop listening',
     'turn off voice',
     'voice off',
     'turn off the mic',
-    'okay stop listening',
+    'okay turn off the mic',
   ],
   { kind: 'STOP_LISTENING' },
   'every way to turn voice off turns it off',
@@ -1725,7 +1724,7 @@ assert.deepEqual(
   'a way out is still a way out',
 );
 assert.deepEqual(
-  parse('stop listening', dictating),
+  parse('turn off voice', dictating),
   { kind: 'STOP_LISTENING' },
   'and so is turning the mic off',
 );

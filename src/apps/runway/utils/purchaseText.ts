@@ -48,9 +48,9 @@ export function describeEnvelopeFigure(level: Level, cents: number) {
   };
 }
 
-/** What an envelope, goal or Horizon item held after one row of its history, in the words its own figure uses ("$412.50 left", "−$18.00 over", "$1,240.00 saved"). */
+/** What an envelope, goal, bill or Horizon item held after one row of its history, in the words its own figure uses ("$412.50 left", "−$18.00 over", "$1,240.00 saved"). */
 export function describeHeldAfter(
-  kind: 'envelope' | 'goal' | 'horizon',
+  kind: 'envelope' | 'goal' | 'horizon' | 'bill',
   level: Level,
   cents: number,
 ): { text: string; value: string; word: string; isOver: boolean } {
@@ -62,6 +62,9 @@ export function describeHeldAfter(
   });
   if (kind === 'goal') {
     return parts(formatSigned(cents), ITEM_VIEW_WORDS.goalFigure, false);
+  }
+  if (kind === 'bill') {
+    return parts(formatSigned(cents), ITEM_VIEW_WORDS.billFigure, false);
   }
   if (kind === 'horizon') {
     return cents < 0

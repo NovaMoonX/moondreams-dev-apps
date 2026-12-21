@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -83,8 +84,9 @@ interface WordsEditorProps {
   toValue: (text: string) => string | null;
   onSave: (value: string) => Promise<WordsOutcome>;
   onSaved: (value: string) => void;
-  onDirtyChange: (isDirty: boolean) => void;
   onBack: () => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const getFailure = (outcome: WordsOutcome) =>
@@ -105,22 +107,22 @@ export function WordsEditor({
   toValue,
   onSave,
   onSaved,
-  onDirtyChange,
   onBack,
+  onClose,
+  closeRef,
 }: WordsEditorProps) {
   const [text, setText] = useState(initial);
   const [isSaving, setIsSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const value = toValue(text);
+  const isDirty = text !== initial;
   const requestBack = useDiscardGuard({
-    isDirty: text !== initial,
+    isDirty,
     onClose: onBack,
     isBusy: isSaving,
   });
-  const change = (next: string) => {
-    setText(next);
-    onDirtyChange(next !== initial);
-  };
+  useDiscardGuard({ isDirty, onClose, closeRef });
+  const change = (next: string) => setText(next);
   const canSave =
     !isSaving && (!isRequired || (value !== null && value !== ''));
 

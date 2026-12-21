@@ -12,6 +12,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
 import SettingsRow from '@/components/SettingsRow';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { deferAction } from '@/lib/undo/deferredUndo';
 import { centsToInputValue, parseMoneyToCents } from '@/utils/moneyUtils';
 import { ALERT_WORDS } from '@apps/runway/constants';
@@ -91,6 +92,14 @@ function AlertSheet({
   const [isNamed, setIsNamed] = useState(alert?.isNamed ?? false);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [opening] = useState(() =>
+    JSON.stringify({ choice, amountText, isNamed }),
+  );
+  const requestClose = useDiscardGuard({
+    isDirty: JSON.stringify({ choice, amountText, isNamed }) !== opening,
+    isBusy,
+    onClose,
+  });
 
   const options = [
     ...(isEnvelope && eachTimeCents !== null
@@ -147,7 +156,7 @@ function AlertSheet({
     <FormSheet
       isOpen
       isDrawerWhenShort
-      onClose={onClose}
+      onClose={requestClose}
       title={alert ? ALERT_WORDS.editTitle : ALERT_WORDS.addTitle}
     >
       <div className='space-y-4 pb-4'>
@@ -212,7 +221,7 @@ function AlertSheet({
           <Button
             type='button'
             variant='secondary'
-            onClick={onClose}
+            onClick={requestClose}
             disabled={isBusy}
           >
             {ALERT_WORDS.cancel}

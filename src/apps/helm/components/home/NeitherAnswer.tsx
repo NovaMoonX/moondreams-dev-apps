@@ -2,12 +2,14 @@ import { useId } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 
+import { useBackStep } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { QUIET_CLASS } from '@apps/helm/components/home/ChoiceButton';
 import { FACT_STATEMENT_MAX, HELM_COPY } from '@apps/helm/constants';
 
 interface NeitherAnswerProps {
   isBusy: boolean;
+  isInSheet: boolean;
   text: string;
   onTextChange: (text: string) => void;
   onSave: (text: string) => void;
@@ -17,6 +19,7 @@ interface NeitherAnswerProps {
 /** "Neither" to which fact is true: one field for what is true now, which becomes the fact that replaces both. */
 function NeitherAnswer({
   isBusy,
+  isInSheet,
   text,
   onTextChange,
   onSave,
@@ -29,6 +32,7 @@ function NeitherAnswer({
     onClose: onBack,
     isBusy,
   });
+  useBackStep(isInSheet, requestBack);
 
   return (
     <div className='flex flex-col gap-2'>

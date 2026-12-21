@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import type { RefObject } from 'react';
 
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
@@ -18,6 +19,8 @@ interface UseDiscardGuardOptions {
   cancelText?: string;
   /** Leaving loses something; false when it only steps away from work that is kept. */
   isDestructive?: boolean;
+  /** A host sheet's way to ask through this guard: filled with the guarded close while mounted, so the host's own close (its X, swipe, Back) calls `closeRef.current ?? hostClose`. */
+  closeRef?: RefObject<(() => void) | null>;
 }
 
 /** The one way out of a form holding typed work: asks Keep editing / Discard once, and leaves at once when nothing was typed. Pass it to every route out (the close button, Escape, the back gesture, Cancel). */
@@ -30,6 +33,7 @@ export function useDiscardGuard({
   confirmText = 'Discard',
   cancelText = 'Keep editing',
   isDestructive = true,
+  closeRef,
 }: UseDiscardGuardOptions) {
   const { confirm } = useActionModal();
   const isAskingRef = useRef(false);
@@ -60,5 +64,16 @@ export function useDiscardGuard({
   const result = () => {
     void requestClose();
   };
+  const resultRef = useRef(result);
+  useLayoutEffect(() => {
+    resultRef.current = result;
+  });
+  useLayoutEffect(() => {
+    if (!closeRef) return;
+    closeRef.current = () => resultRef.current();
+    return () => {
+      closeRef.current = null;
+    };
+  }, [closeRef]);
   return result;
 }
