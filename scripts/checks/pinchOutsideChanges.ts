@@ -9,6 +9,7 @@ import {
   planAddedLinks,
   planMeal,
   saveIdea,
+  takeBackChange,
   toRecipeLink,
   undoPinchOutsideChange,
   updateRecipe,
@@ -16,6 +17,13 @@ import {
   type ChangeData,
   type OutsideChange,
 } from '../../functions/src/apps/pinch/share/changes.ts';
+import { searchRecipes } from '../../functions/src/apps/pinch/share/adapter.ts';
+import { readRecipeNotes } from '../../functions/src/apps/pinch/share/recipeHistory.ts';
+import { withRealLineBreaks } from '../../functions/src/apps/pinch/share/assistantText.ts';
+import {
+  findRecipePhoto,
+  pickRecipePhoto,
+} from '../../functions/src/apps/pinch/share/recipePhoto.ts';
 import { CATALOG_NUTRITION_IDS } from '../../functions/src/apps/pinch/share/catalogNutrition.ts';
 import { runSiteAction } from '../../functions/src/connections/liveRouter.ts';
 import {
@@ -32,6 +40,11 @@ import {
 import { getMergedFields } from '../../src/apps/pinch/utils/shopping.ts';
 
 type Fields = Record<string, unknown>;
+type RecipeNoteLike = {
+  changes: string[];
+  by: unknown;
+  createdAt: number;
+};
 
 /** Just enough Firestore for the change actions: documents by path, queries that read a collection, counts, and transactions that read first and write at the end. */
 const createStore = (seed: Record<string, Fields> = {}) => {
@@ -71,6 +84,7 @@ const createStore = (seed: Record<string, Fields> = {}) => {
       path,
       rows,
       select: () => self,
+      orderBy: () => self,
       limit: () => self,
       where: (field: string, operator: string, value: unknown) =>
         query(path, [
@@ -1823,6 +1837,163 @@ const line = (name: string, extra: Fields = {}) => ({
   );
 }
 
+// Taking a recipe back to before a change: one transaction, recorded as its own change, filed for Undo, and refused with a sentence when it can't be done.
+{
+  const store = createStore({ [`${K}/recipes/r1`]: recipe() });
+  const first = dataOf(
+    await updateRecipe(store.firestore, ctx(NOW + 1000), {
+      recipeId: 'r1',
+      servings: 6,
+    }),
+  );
+  const firstNoteId = recordOf(store, first.changes[0].id).noteId!;
+  dataOf(
+    await updateRecipe(store.firestore, ctx(NOW + 2000), {
+      recipeId: 'r1',
+      title: 'Renamed soup',
+    }),
+  );
+  const ask = (open: string[], input: Record<string, unknown>, at = 3000) =>
+    takeBackChange(store.firestore, ctx(NOW + at, open), {
+      recipeId: 'r1',
+      ...input,
+    });
+  const message = (result: AppActionResult) =>
+    (result as { message: string }).message;
+  const before = JSON.stringify([...store.docs.entries()]);
+
+  const unknown = await ask(['recipes'], { changeId: 'nope' });
+  assert.equal(unknown.status, 'refused');
+  assert.match(message(unknown), /isn't in the recipe's history/);
+  const aTip = createStore({
+    [`${K}/recipes/r1`]: recipe(),
+    [`${K}/notes/t1`]: {
+      id: 't1',
+      recipeId: 'r1',
+      kind: 'TIP',
+      text: 'Salt it.',
+      previous: null,
+    },
+  });
+  assert.equal(
+    (
+      await takeBackChange(aTip.firestore, ctx(NOW), {
+        recipeId: 'r1',
+        changeId: 't1',
+      })
+    ).status,
+    'refused',
+    'only an edit in the history can be taken back',
+  );
+  assert.equal(
+    (
+      await takeBackChange(aTip.firestore, ctx(NOW), {
+        recipeId: 'other',
+        changeId: 't1',
+      })
+    ).status,
+    'notFound',
+  );
+  const otherRecipe = createStore({
+    [`${K}/recipes/r1`]: recipe(),
+    [`${K}/recipes/r2`]: recipe({ id: 'r2' }),
+    [`${K}/notes/${firstNoteId}`]: {
+      ...(store.docs.get(`${K}/notes/${firstNoteId}`) as Fields),
+      recipeId: 'r2',
+    },
+  });
+  assert.equal(
+    (
+      await takeBackChange(otherRecipe.firestore, ctx(NOW), {
+        recipeId: 'r1',
+        changeId: firstNoteId,
+      })
+    ).status,
+    'refused',
+    "another recipe's change is not on this recipe's history",
+  );
+  const unversioned = await ask(['recipes'], { changeId: firstNoteId });
+  assert.equal(unversioned.status, 'refused');
+  assert.match(message(unversioned), /basedOn/);
+  const stale = await ask(['recipes'], {
+    changeId: firstNoteId,
+    basedOn: NOW + 1000,
+  });
+  assert.equal(stale.status, 'refused');
+  assert.match(message(stale), /changed in Pinch since you read it/);
+  assert.equal(
+    JSON.stringify([...store.docs.entries()]),
+    before,
+    'a refusal writes nothing',
+  );
+
+  const quiet = dataOf(
+    await ask([], { changeId: firstNoteId, basedOn: NOW + 2000 }),
+  );
+  assert.equal(
+    quiet.reply.summary,
+    'Took the recipe back to before the Nov 25 change.',
+  );
+  assert.ok(
+    !JSON.stringify(quiet.reply).includes('Chicken soup') &&
+      !JSON.stringify(quiet.reply).includes('Edits made after'),
+    'the reply names nothing the assistant cannot read',
+  );
+  const recipeNow = store.docs.get(`${K}/recipes/r1`)!;
+  assert.equal(recipeNow.servings, 4);
+  assert.equal(recipeNow.title, 'Chicken soup');
+  assert.equal(recipeNow.updatedAt, NOW + 3000);
+  const record = recordOf(store, quiet.changes[0].id);
+  assert.equal(record.kind, 'recipeUpdated');
+  assert.equal(record.by.name, 'Gemini');
+  const entry = store.docs.get(
+    `${K}/notes/${record.noteId}`,
+  ) as unknown as RecipeNoteLike;
+  assert.deepEqual(entry.changes, ['Went back to before the Nov 25 change']);
+  assert.deepEqual(entry.by, { kind: 'assistant', name: 'Gemini' });
+  assert.equal(entry.createdAt, NOW + 3000);
+  assert.ok(
+    store.docs.has(`${K}/notes/${firstNoteId}`),
+    'the change taken back stays in the history',
+  );
+
+  const again = await ask(
+    ['recipes'],
+    { changeId: firstNoteId, basedOn: NOW + 3000 },
+    4000,
+  );
+  assert.equal(again.status, 'refused');
+  assert.match(message(again), /already reads the way it did/);
+
+  const undone = await undoPinchOutsideChange(
+    store.firestore,
+    UID,
+    record.id,
+    'pinch',
+    NOW + 5000,
+  );
+  assert.equal(undone.ok, true, JSON.stringify(undone));
+  assert.equal(store.docs.get(`${K}/recipes/r1`)?.servings, 6);
+  assert.equal(store.docs.get(`${K}/recipes/r1`)?.title, 'Renamed soup');
+  assert.ok(!store.docs.has(`${K}/notes/${record.noteId}`));
+
+  const withHistory = dataOf(
+    await ask(
+      ['recipes', 'recipeNotes'],
+      {
+        changeId: firstNoteId,
+        basedOn: Number(store.docs.get(`${K}/recipes/r1`)?.updatedAt),
+      },
+      6000,
+    ),
+  );
+  assert.match(
+    withHistory.reply.lines.join('\n'),
+    /Edits made after that change went back as well/,
+  );
+  assert.match(withHistory.reply.summary, /Chicken soup/);
+}
+
 // A recipe edit and a new recipe answer with the recipe's link.
 {
   const store = createStore({ [`${K}/recipes/r1`]: recipe() });
@@ -1833,6 +2004,321 @@ const line = (name: string, extra: Fields = {}) => ({
     }),
   );
   assert.equal(data.link, toRecipeLink('r1'));
+}
+
+// Typed backslash sequences become real line breaks, in tips, a new recipe's text and its steps.
+{
+  assert.equal(withRealLineBreaks('a\\nb\\r\\nc\\td'), 'a\nb\nc d');
+  assert.equal(withRealLineBreaks('already\nreal'), 'already\nreal');
+  const store = createStore({ [`${K}/recipes/r1`]: recipe() });
+  await addTips(store.firestore, ctx(NOW), {
+    recipeId: 'r1',
+    tips: [{ text: 'Choosing bread:\\n- Shortcut: rolls\\n- Other: baguette' }],
+  });
+  const tip = [...store.docs.entries()].find(([path]) =>
+    path.startsWith(`${K}/notes/`),
+  )?.[1];
+  assert.equal(
+    tip?.text,
+    'Choosing bread:\n- Shortcut: rolls\n- Other: baguette',
+  );
+  const added = dataOf(
+    await addRecipe(store.firestore, ctx(NOW + 1), {
+      title: 'Fish pie',
+      description: 'Creamy.\\nComforting.',
+      steps: [{ text: 'Poach.\\nFlake.' }],
+    }),
+  );
+  const stored = store.docs.get(`${K}/recipes/${added.recipeId}`);
+  assert.equal(stored?.description, 'Creamy.\nComforting.');
+  assert.deepEqual(stored?.steps, ['Poach.\nFlake.']);
+  const idea = dataOf(
+    await saveIdea(store.firestore, ctx(NOW + 2), {
+      title: 'Soup',
+      note: 'One\\nTwo',
+    }),
+  );
+  assert.equal(
+    store.docs.get(`${K}/ideas/${recordOf(store, idea.changes[0].id).ideaId}`)
+      ?.note,
+    'One\nTwo',
+  );
+}
+
+// A new recipe gets the assistant's photo, else a random one of the top five https results; a failed or empty search leaves it bare and still adds.
+{
+  const picture = (index: number, scheme = 'https') => ({
+    thumbUrl: `https://t/${index}`,
+    imageUrl: `${scheme}://img/${index}.jpg`,
+    title: 'x',
+    host: 'img',
+  });
+  const results = [
+    picture(0),
+    picture(1, 'http'),
+    ...[2, 3, 4, 5, 6].map((n) => picture(n)),
+  ];
+  assert.equal(
+    pickRecipePhoto(results, () => 0),
+    'https://img/0.jpg',
+  );
+  assert.equal(
+    pickRecipePhoto(results, () => 0.999),
+    'https://img/5.jpg',
+  );
+  assert.equal(
+    pickRecipePhoto([], () => 0.5),
+    null,
+  );
+  assert.equal(
+    pickRecipePhoto([picture(1, 'http')], () => 0.5),
+    null,
+  );
+  assert.equal(await findRecipePhoto(async () => [], 'Fish pie'), null);
+  assert.equal(
+    await findRecipePhoto(async () => {
+      throw new Error('rate_limited');
+    }, 'Fish pie'),
+    null,
+  );
+  assert.equal(
+    await findRecipePhoto(
+      async () => results,
+      'Fish pie',
+      () => 0,
+    ),
+    'https://img/0.jpg',
+  );
+  const store = createStore();
+  const withPhoto = dataOf(
+    await addRecipe(
+      store.firestore,
+      ctx(NOW),
+      { title: 'Fish pie' },
+      async () => 'https://img/9.jpg',
+    ),
+  );
+  const first = store.docs.get(`${K}/recipes/${withPhoto.recipeId}`);
+  assert.equal(first?.coverUrl, 'https://img/9.jpg');
+  assert.equal(first?.coverPath, null);
+  const given = dataOf(
+    await addRecipe(
+      store.firestore,
+      ctx(NOW + 1),
+      { title: 'Soup', imageUrl: 'https://example.com/soup.jpg' },
+      async () => 'https://img/9.jpg',
+    ),
+  );
+  assert.equal(
+    store.docs.get(`${K}/recipes/${given.recipeId}`)?.coverUrl,
+    'https://example.com/soup.jpg',
+  );
+  const insecure = dataOf(
+    await addRecipe(store.firestore, ctx(NOW + 2), {
+      title: 'Stew',
+      imageUrl: 'http://example.com/stew.jpg',
+    }),
+  );
+  assert.equal(
+    store.docs.get(`${K}/recipes/${insecure.recipeId}`)?.coverUrl,
+    null,
+  );
+  for (const [index, imageUrl] of [
+    'https://user:pw@example.com/a.jpg',
+    'https://127.0.0.1/a.jpg',
+    'https://[::1]/a.jpg',
+    'https://localhost/a.jpg',
+    'https://printer.local/a.jpg',
+    'https://db.internal/a.jpg',
+    'https://example.com:8443/a.jpg',
+    'https://localhost./a.jpg',
+    'https://localhost../a.jpg',
+    'https://metadata.google.internal./a.jpg',
+  ].entries()) {
+    const unsafe = dataOf(
+      await addRecipe(
+        store.firestore,
+        ctx(NOW + 10 + index),
+        { title: 'Pie', imageUrl },
+        async () => 'https://img/found.jpg',
+      ),
+    );
+    assert.equal(
+      store.docs.get(`${K}/recipes/${unsafe.recipeId}`)?.coverUrl,
+      'https://img/found.jpg',
+      imageUrl,
+    );
+  }
+  assert.ok(
+    withPhoto.reply.lines.some((line) => /image search/.test(line)),
+    'a photo found by search is said so',
+  );
+  assert.ok(
+    !given.reply.lines.some((line) => /image search/.test(line)),
+    'a photo the assistant sent is not',
+  );
+  const undone = await undoPinchOutsideChange(
+    store.firestore,
+    UID,
+    withPhoto.changes[0].id,
+    'pinch',
+    NOW + 5,
+  );
+  assert.equal(undone.ok, true);
+  assert.equal(
+    store.docs.get(`${K}/recipes/${withPhoto.recipeId}`)?.isArchived,
+    true,
+  );
+}
+
+// A recipe's history says what an edit changed in general words when the category covering that content is off.
+{
+  const store = createStore({
+    [`${K}/notes/e1`]: {
+      id: 'e1',
+      recipeId: 'r1',
+      kind: 'TWEAK',
+      createdAt: NOW,
+      by: null,
+      text: null,
+      previous: {},
+      changes: [
+        'Step 2 now reads: “Fold in the secret saffron.”',
+        'Added Saffron, 1 tsp',
+        'Serves 4 → 6',
+        'Some new line about “a hidden quote”',
+        'Calories 300 → 412',
+        'Removed the group “Sections”',
+        'Photo changed',
+        'Keeping it: fridge time set to 4 days',
+        'Source cream 1 → 2 cup',
+        'Source set to another source',
+        'Went back to before the Friday change',
+      ],
+    },
+    [`${K}/notes/t1`]: {
+      id: 't1',
+      recipeId: 'r1',
+      kind: 'TIP',
+      createdAt: NOW,
+      text: 'Go slow.',
+      stepIndex: 0,
+      stepText: 'Secret step words',
+    },
+  });
+  const read = async (open: string[]) =>
+    JSON.stringify(
+      await readRecipeNotes(
+        store.firestore,
+        UID,
+        'r1',
+        ['Secret step words'],
+        new Set(open),
+      ),
+    );
+  const all = await read(['recipeNotes', 'fullRecipes', 'recipeIngredients']);
+  assert.ok(
+    all.includes('secret saffron') && all.includes('Secret step words'),
+  );
+  const off = await read(['recipeNotes']);
+  assert.ok(!off.includes('saffron') && !off.includes('Saffron'), off);
+  assert.ok(!off.includes('Secret step words'), off);
+  assert.ok(
+    off.includes('Changed the steps') &&
+      off.includes('Changed the ingredients'),
+  );
+  assert.ok(
+    off.includes('Serves 4 → 6') &&
+      off.includes('Photo changed') &&
+      off.includes('Keeping it: fridge time') &&
+      off.includes('Source set to another source') &&
+      off.includes('Went back to before the Friday change'),
+  );
+  assert.ok(
+    !off.includes('Source cream'),
+    'an ingredient named like another line stays an ingredient line',
+  );
+  assert.ok(
+    !all.includes('412') && all.includes('Changed the nutrition'),
+    'nutrition values never show',
+  );
+  const onlyIngredients = await read(['recipeNotes', 'recipeIngredients']);
+  assert.ok(
+    !onlyIngredients.includes('hidden quote') &&
+      onlyIngredients.includes('Changed the recipe'),
+    'a quoted line of an unknown shape needs both recipe switches',
+  );
+  assert.ok(all.includes('hidden quote'));
+  const onlySteps = await read(['recipeNotes', 'fullRecipes']);
+  assert.ok(
+    onlySteps.includes('secret saffron') &&
+      !onlySteps.includes('Added Saffron') &&
+      !onlySteps.includes('“Sections”'),
+    'an ingredient group named like a step heading stays an ingredient line',
+  );
+}
+
+// Search folds accents, case, punctuation and curly apostrophes, finds words in any order, ranks the exact title first and opens a lone recipe.
+{
+  const title = 'Homemade Jimmy John’s #4 "The Pepe"';
+  const store = createStore({
+    [`${K}/recipes/pepe`]: recipe({ id: 'pepe', title, steps: ['Slice.'] }),
+    [`${K}/recipes/soup`]: recipe({ id: 'soup', title: 'Crème de Pepe soup' }),
+    [`${K}/meals/m1`]: { name: 'Jimmy John’s lunch', isFavorite: false },
+    [`${K}/recipes/curry`]: recipe({ id: 'curry', title: 'カレーライス' }),
+  });
+  const search = async (query: string, open = ALL_CATEGORIES) => {
+    const result = await searchRecipes(
+      store.firestore,
+      { uid: UID, allowedCategories: new Set(open), now: NOW } as never,
+      { query },
+    );
+    assert.equal(result.status, 'ok');
+    return (
+      result as {
+        data: {
+          results: { name: string }[];
+          opened?: { id: string; steps?: unknown };
+        };
+      }
+    ).data;
+  };
+  for (const query of [
+    "Jimmy John's",
+    'jimmy johns',
+    'JIMMY JOHN’S',
+    'pepe jimmy',
+    '"the pepe" 4',
+    'john',
+    'home jim',
+  ]) {
+    const found = await search(query);
+    assert.ok(
+      found.results.some((entry) => entry.name === title),
+      query,
+    );
+  }
+  for (const query of ['ohn', 'epe', 'jimmy ohn']) {
+    const missed = await search(query);
+    assert.ok(!missed.results.some((entry) => entry.name === title), query);
+  }
+  assert.equal(
+    (await search('creme pepe')).results[0].name,
+    'Crème de Pepe soup',
+  );
+  const lone = await search('jimmy johns pepe');
+  assert.equal(lone.results.filter((entry) => entry.name === title).length, 1);
+  assert.equal(lone.opened?.id, 'pepe');
+  assert.deepEqual(lone.opened?.steps, ['Slice.']);
+  assert.equal(
+    (await search('jimmy johns pepe', ['recipes'])).opened?.steps,
+    undefined,
+  );
+  const two = await search('pepe');
+  assert.equal(two.opened, undefined);
+  assert.equal((await search('nothing like it')).results.length, 0);
+  assert.equal((await search('ライス')).opened?.id, 'curry');
+  assert.equal((await search('Crème de Pepe soup')).opened?.id, 'soup');
 }
 
 console.log('check:pinch-outside passed');

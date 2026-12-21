@@ -318,7 +318,7 @@ const SEED_STEP_NOTES = [
     id: 'seed-pinch-tip-adobo-lid',
     recipeId: 'seed-pinch-recipe-adobo',
     kind: 'TIP',
-    text: 'Leave the lid a little open so it simmers without boiling over.',
+    text: 'Leave the lid a little open so it simmers without boiling over.\nIf it still bubbles up, turn the heat down a notch.',
     changes: [],
     cookId: null,
     stepIndex: 1,

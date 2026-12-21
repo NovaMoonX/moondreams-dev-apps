@@ -1,8 +1,9 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import BackLink from '@/components/BackLink';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { useAppSelector } from '@/store';
@@ -45,6 +46,11 @@ interface HorizonChangeViewProps {
   onBeforeSave?: () => Promise<boolean>;
   onBack: () => void;
   onDone: () => void;
+  onClose: () => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
+  /** The fields hold something typed or picked; absent, any change to the event counts. */
+  isFieldsDirty?: boolean;
   children?: ReactNode;
 }
 
@@ -61,6 +67,9 @@ function HorizonChangeView({
   onBeforeSave,
   onBack,
   onDone,
+  onClose,
+  closeRef,
+  isFieldsDirty,
   children,
 }: HorizonChangeViewProps) {
   const isAskingRef = useRef(false);
@@ -81,6 +90,17 @@ function HorizonChangeView({
     useAppSelector((state) => selectGoalCovers(state, flow.today))[itemId] ??
     null;
   const shownBlocker = flow.getBlocker(blocker);
+  const isDirty =
+    (isFieldsDirty ?? (candidate === null || !flow.isUnchanged)) ||
+    flow.note.trim() !== '' ||
+    JSON.stringify(flow.from) !== JSON.stringify(flow.initialFrom);
+  const requestBack = useDiscardGuard({
+    isDirty,
+    isBusy: flow.isSaving,
+    onClose: onBack,
+  });
+
+  useDiscardGuard({ isDirty, isBusy: flow.isSaving, onClose, closeRef });
   const readSide = (payload: HorizonSealed) => {
     const { plan, figures } = getHorizonStatus(
       payload,
@@ -161,14 +181,14 @@ function HorizonChangeView({
       reason={
         <ChangeReason
           flow={flow}
-          onClose={onBack}
+          onClose={requestBack}
           chips={reasonChips}
           saveLabel={saveLabel}
         />
       }
     >
       <div className='flex flex-col gap-4 max-sm:min-h-[calc(92dvh-7rem)] [&_.form-footer]:mt-auto'>
-        <BackLink label={backLabel} onBack={onBack} />
+        <BackLink label={backLabel} onBack={requestBack} />
         <ActionTitle>{title}</ActionTitle>
         {children}
         {flow.isMoneyless && summaryLine}
@@ -194,7 +214,7 @@ function HorizonChangeView({
             <Button
               type='button'
               variant='secondary'
-              onClick={onBack}
+              onClick={requestBack}
               disabled={flow.isSaving}
             >
               Cancel

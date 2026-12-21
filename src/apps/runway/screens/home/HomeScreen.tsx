@@ -14,11 +14,19 @@ import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { HoldsThroughLine } from '@apps/runway/components/CoverageHeadline';
 import { useAutoChecks } from '@apps/runway/hooks/useAutoPay';
+import CardMoveHomeRows from '@apps/runway/components/CardMoveHomeRows';
+import type { OpenedCard } from '@apps/runway/components/CardSheets';
 import DueBillsCard from '@apps/runway/components/DueBillsCard';
 import ReconnectLinkRows from '@apps/runway/components/ReconnectLinkRows';
 import HomeCards from '@apps/runway/screens/home/HomeCards';
 import { useHomeSections } from '@apps/runway/hooks/useHomeSections';
 import HomeAccountsCard from '@apps/runway/components/HomeAccountsCard';
+import { getWaitingCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
+import {
+  selectCardMoveRows,
+  selectCardMovesSaved,
+  selectLandedMoveIds,
+} from '@apps/runway/store/selectors/cardMoveSelectors';
 import HoldsPromptRow from '@apps/runway/components/HoldsPromptRow';
 import BankBackedRow from '@apps/runway/components/BankBackedRow';
 import EmailOverdueRow from '@apps/runway/components/EmailOverdueRow';
@@ -50,6 +58,8 @@ import { getDueCards } from '@apps/runway/engine/cards';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import DraftPickUpRow from '@apps/runway/components/DraftPickUpRow';
 import HorizonNudge from '@apps/runway/components/HorizonNudge';
+import MainAccountNudge from '@apps/runway/components/MainAccountNudge';
+import { useMainAccountAsk } from '@apps/runway/hooks/useMainAccountAsk';
 import PrioritiesNudge from '@apps/runway/components/PrioritiesNudge';
 import RulesNeedHomeRow from '@apps/runway/components/RulesNeedHomeRow';
 import TrackInviteCard from '@apps/runway/components/TrackInviteCard';
@@ -89,6 +99,7 @@ import { getListedCards } from '@apps/runway/engine/moveTick';
 function HomeScreen() {
   const today = todayAsUtcDate(useNow(60_000));
   const uid = useAuth().user?.uid ?? null;
+  const mainAsk = useMainAccountAsk();
   const isItemsLoaded = useAppSelector(selectIsPlanItemsLoaded);
   const isDaysLoaded = useAppSelector(selectIsDaysLoaded);
   const isLedgerReady = useAppSelector(selectIsLedgerReady);
@@ -138,6 +149,10 @@ function HomeScreen() {
   );
   const [isAddingPurchase, setIsAddingPurchase] = useState(false);
   const [isArranging, setIsArranging] = useState(false);
+  const [movedCard, setMovedCard] = useState<OpenedCard | null>(null);
+  const moveRows = useAppSelector(selectCardMoveRows);
+  const savedMoves = useAppSelector(selectCardMovesSaved);
+  const landedMoves = useAppSelector(selectLandedMoveIds);
   const { openView, openDay, showTab, showPlanSection } = useRunwayUrlState();
 
   if (!isLoaded) {
@@ -179,6 +194,12 @@ function HomeScreen() {
           bankDue,
         )
       : [];
+  const waitingMoves = getWaitingCardMoves(
+    moveRows,
+    savedMoves,
+    landedMoves,
+    dueCards,
+  );
   const hasRanges = rangeSides.income || rangeSides.expense;
   const isSettled = isLedgerReady && lookahead !== null;
   const hasWarnings =
@@ -200,6 +221,7 @@ function HomeScreen() {
     checks.length > 0 ||
     subscriptionTasks.length > 0;
   const hasRulesRow = isLink && rulesNeedingHome.length > 0 && !isQuietSlotHeld;
+  const isMainAskShown = mainAsk.isAsked && !isQuietSlotHeld && !hasRulesRow;
 
   const sectionNodes: Record<HomeSectionId, ReactNode> = {
     accounts: isLedgerReady ? <HomeAccountsCard today={today} /> : null,
@@ -291,7 +313,14 @@ function HomeScreen() {
       {isLedgerReady && (
         <>
           <ReconnectLinkRows />
-          <HoldsPromptRow />
+          <CardMoveHomeRows
+            waiting={waitingMoves}
+            openedCard={movedCard}
+            onOpenedChange={setMovedCard}
+          />
+          <HoldsPromptRow
+            isHeldBack={isMainAskShown || waitingMoves.length > 0}
+          />
           {!hasWarnings && <EmailOverdueRow />}
           <LevelGate level='track'>
             <NeedsHomeDoor />
@@ -304,9 +333,16 @@ function HomeScreen() {
             />
           )}
           {hasRulesRow && <RulesNeedHomeRow rules={rulesNeedingHome} />}
-          <PrioritiesNudge
+          <MainAccountNudge
+            isAsked={mainAsk.isAsked}
+            onDismiss={mainAsk.dismiss}
             isHeldBack={isQuietSlotHeld || hasRulesRow}
-            otherwise={<HorizonNudge otherwise={<TrackInviteCard />} />}
+            otherwise={
+              <PrioritiesNudge
+                isHeldBack={isQuietSlotHeld || hasRulesRow}
+                otherwise={<HorizonNudge otherwise={<TrackInviteCard />} />}
+              />
+            }
           />
         </>
       )}
