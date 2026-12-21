@@ -12,6 +12,14 @@
   src: url('/fonts/fraunces/fraunces-latin-soft-normal.woff2') format('woff2');
 }
 
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url('/fonts/figtree/figtree-latin-wght-normal.woff2') format('woff2');
+}
+
 html.pinch-theme {
   --color-background: oklch(0.992 0.007 85);
   --color-primary: oklch(0.27 0.03 50);
@@ -508,4 +516,10 @@ html.pinch-theme.dark {
 html.pinch-theme :is(h1, h2, h3):not(.uppercase, .text-xs, .text-sm) {
   font-family: 'Fraunces', ui-serif, Georgia, serif;
   font-variation-settings: 'SOFT' 100;
+}
+
+/* The brand's body font, paired with its display font (docs/conventions/brand.md): text, rows, labels and figures. */
+html.pinch-theme {
+  --default-font-family: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
 }
