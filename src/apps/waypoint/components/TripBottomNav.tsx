@@ -12,6 +12,8 @@ interface TripBottomNavProps {
   /** '' is the Overview screen; anything else is a section tab value. */
   value: string;
   showProgress: boolean;
+  /** Takes the progress bar's place: the live Overview docks its trip strip here. */
+  strip?: ReactNode;
   /** The viewer's open to-dos past their due time before an event; 0 draws no badge. */
   overdueCount: number;
   onChange: (value: string) => void;
@@ -49,6 +51,7 @@ function TripBottomNav({
   now,
   value,
   showProgress,
+  strip,
   overdueCount,
   onChange,
 }: TripBottomNavProps) {
@@ -57,7 +60,7 @@ function TripBottomNav({
       aria-label='Trip sections'
       className='border-border bg-background/95 fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur'
     >
-      {showProgress && <TripProgressBar trip={trip} now={now} />}
+      {showProgress && (strip ?? <TripProgressBar trip={trip} now={now} />)}
       <ul className='mx-auto grid max-w-4xl grid-cols-3'>
         {NAV_ITEMS.map((item) => {
           const isSelected = item.matches.includes(value);

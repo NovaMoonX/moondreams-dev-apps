@@ -1,4 +1,5 @@
 import { Fragment, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -20,6 +21,7 @@ import {
 } from '@/utils/timezoneUtils';
 
 import DayWeather from '@apps/waypoint/components/DayWeather';
+import TripScrubber from '@apps/waypoint/components/TripScrubber';
 import WeatherDetailSheet from '@apps/waypoint/components/WeatherDetailSheet';
 import { EventDetailLines } from '@apps/waypoint/components/EventDetails';
 import { RentalDetailLines } from '@apps/waypoint/components/RentalCard';
@@ -93,6 +95,8 @@ interface OverviewSectionProps {
   currentUserId: string;
   onViewDay: (dayIndex: number) => void;
   onOpenToDo: (itemId: string) => void;
+  /** Where the trip strip docks, on the nav; `null` when the page shows the plain progress bar. */
+  scrubberSlot: HTMLElement | null;
 }
 
 function getRentalLocation(rental: Rental, leg: RentalLeg) {
@@ -135,6 +139,7 @@ function OverviewSection({
   currentUserId,
   onViewDay,
   onOpenToDo,
+  scrubberSlot,
 }: OverviewSectionProps) {
   const now = useNow();
   const dispatch = useAppDispatch();
@@ -312,6 +317,21 @@ function OverviewSection({
           weather.getTimezone(weatherDay ?? todayIndex),
         )}
       />
+      {isEasierPlanning &&
+        scrubberSlot !== null &&
+        createPortal(
+          <TripScrubber
+            trip={trip}
+            currentUserId={currentUserId}
+            events={events}
+            stays={stays}
+            now={now}
+            getHigh={(dayIndex) => weather.getDay(dayIndex)?.tempMax ?? null}
+            onOpenEvent={openEventDrawer}
+            onViewDay={onViewDay}
+          />,
+          scrubberSlot,
+        )}
       {isEasierPlanning && (
         <LiveOverview
           trip={trip}

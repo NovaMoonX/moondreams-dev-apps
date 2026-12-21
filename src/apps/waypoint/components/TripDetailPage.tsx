@@ -223,6 +223,8 @@ function TripDetailPage({
   };
   const subviewTitle = getSubviewTitle();
   const showOverviewHud = hasAppNav ? sectionTab === '' && isActive : true;
+  const hasScrubber = isEasierPlanning && isActive && showOverviewHud;
+  const [scrubberSlot, setScrubberSlot] = useState<HTMLDivElement | null>(null);
 
   // The new tab renders in a transition so the tap answers at once (the nav moves, the old tab
   // stays up) instead of the page freezing while a big tab builds.
@@ -1223,6 +1225,7 @@ function TripDetailPage({
                   currentUserId={currentUserId}
                   onViewDay={handleViewDay}
                   onOpenToDo={openToDo}
+                  scrubberSlot={hasScrubber ? scrubberSlot : null}
                 />
               </div>
             )}
@@ -1387,13 +1390,23 @@ function TripDetailPage({
               now={now}
               value={navTab}
               showProgress={showProgress}
+              strip={hasScrubber ? <div ref={setScrubberSlot} /> : undefined}
               overdueCount={overdueCount}
               onChange={setSectionTab}
             />
           ) : (
             showProgress && (
-              <div className='border-border bg-background/95 fixed inset-x-0 bottom-0 z-10 flex h-10 items-center border-t backdrop-blur'>
-                <TripProgressBar trip={trip} now={now} />
+              <div
+                className={join(
+                  'border-border bg-background/95 fixed inset-x-0 bottom-0 z-10 border-t backdrop-blur',
+                  !hasScrubber && 'flex h-10 items-center',
+                )}
+              >
+                {hasScrubber ? (
+                  <div ref={setScrubberSlot} />
+                ) : (
+                  <TripProgressBar trip={trip} now={now} />
+                )}
               </div>
             )
           )}
