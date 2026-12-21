@@ -41,17 +41,18 @@ export async function callFunction<T>(name: string, data: unknown): Promise<T> {
   const user = getAuth().currentUser;
   if (!user)
     throw new CallableError('functions/unauthenticated', 'Not signed in', null);
-  const [idToken, appCheck] = await Promise.all([
-    getIdToken(user),
-    // The Functions emulator doesn't check App Check, and a debug token that isn't registered can't be exchanged.
-    appCheckToken().catch((error: unknown) => {
-      if (USE_FIREBASE_EMULATORS) return null;
-      throw error;
-    }),
-  ]);
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   try {
+    // Inside the try: offline, a token that needs refreshing fails here, and that is the same "couldn't reach".
+    const [idToken, appCheck] = await Promise.all([
+      getIdToken(user),
+      // The Functions emulator doesn't check App Check, and a debug token that isn't registered can't be exchanged.
+      appCheckToken().catch((error: unknown) => {
+        if (USE_FIREBASE_EMULATORS) return null;
+        throw error;
+      }),
+    ]);
     const response = await fetch(endpoint(name), {
       method: 'POST',
       headers: {

@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 
 import { getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import {
@@ -15,11 +16,11 @@ import {
   CODE_LENGTH,
   type InviteContext,
   InviteRefusal,
+  type InviteStore,
   issueInvite,
   lookUpInvite,
   redeemInvite,
 } from './invites.js';
-import type { SharingStore } from './sharingSync.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -31,7 +32,7 @@ const CALLABLE_OPTIONS = {
   enforceAppCheck: true,
 } as const;
 
-function adminStore(): SharingStore {
+function adminStore(): InviteStore {
   const root = getDatabase().ref();
   return {
     read: async (path) => (await root.child(path).get()).val(),
@@ -42,6 +43,9 @@ function adminStore(): SharingStore {
     },
     transaction: async (path, update) =>
       (await root.child(path).transaction(update, undefined, false)).committed,
+    update: async (values) => {
+      await root.update(values);
+    },
   };
 }
 
@@ -51,14 +55,19 @@ const randomCode = () =>
     () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)],
   ).join('');
 
-function contextFor(auth: CallableRequest['auth']): InviteContext {
+/**
+ * The caller's context. Their name is read from their account, not the ID token, whose name is the one they had when
+ * it was made: a name added or changed since (linking another way in, say) is missing from it until it refreshes.
+ */
+async function contextFor(
+  auth: CallableRequest['auth'],
+  { withName }: { withName: boolean },
+): Promise<InviteContext> {
   if (!auth) throw new HttpsError('unauthenticated', 'Sign in first.');
-  return {
-    store: adminStore(),
-    uid: auth.uid,
-    now: Date.now(),
-    name: cleanName(auth.token.name),
-  };
+  const name = withName
+    ? cleanName((await getAuth().getUser(auth.uid)).displayName)
+    : null;
+  return { store: adminStore(), uid: auth.uid, now: Date.now(), name };
 }
 
 async function answer<T>(event: string, run: () => Promise<T>): Promise<T> {
@@ -79,9 +88,9 @@ async function answer<T>(event: string, run: () => Promise<T>): Promise<T> {
 
 /** Gives a member their circle's invite code (the current one, or a new one once it is used up or nearly expired). */
 export const createWaybiInvite = onCall(CALLABLE_OPTIONS, (request) =>
-  answer('waybi.invites.create', () =>
+  answer('waybi.invites.create', async () =>
     issueInvite(
-      contextFor(request.auth),
+      await contextFor(request.auth, { withName: true }),
       (request.data as { cid?: unknown } | null)?.cid,
       randomCode,
     ),
@@ -92,9 +101,9 @@ export const createWaybiInvite = onCall(CALLABLE_OPTIONS, (request) =>
 export const redeemWaybiInvite = onCall(CALLABLE_OPTIONS, (request) =>
   answer('waybi.invites.redeem', async () => {
     const data = (request.data ?? {}) as { code?: unknown; preview?: unknown };
-    const context = contextFor(request.auth);
-    if (data.preview === true)
-      return (await lookUpInvite(context, data.code)).look;
+    const preview = data.preview === true;
+    const context = await contextFor(request.auth, { withName: !preview });
+    if (preview) return (await lookUpInvite(context, data.code)).look;
     return redeemInvite(context, data.code);
   }),
 );

@@ -14,7 +14,7 @@ How does someone join another person's circle ([#1597](https://github.com/NovaMo
 ## What we chose
 
 - `waybi/invites/{code}`, `waybi/circleInvites/{cid}` and `waybi/inviteMisses/{uid}`, all with no client read or write. A code is six characters from 31 that don't read alike (no 0, O, 1, I, L), lasts 7 days and lets 20 people in; a circle has one code at a time, and asking again hands out the same one until it is used up or has under a day left.
-- `createWaybiInvite` (members only) and `redeemWaybiInvite` (`preview` reads, otherwise one use in a transaction, then the record at Arrive & leave and the list entry). The sharing trigger does the grants and is still the backstop for the caps; the callable checks them first. After 10 unknown codes in an hour a person is refused (`too-many-tries`), which keeps guessing a live code out of reach.
+- `createWaybiInvite` (members only; two members asking at once settle on one code through a transaction on `circleInvites/{cid}`) and `redeemWaybiInvite` (`preview` reads, otherwise one use in a transaction, then the record at Arrive & leave and the list entry in one update). The joiner's name is read from their account, not the ID token. The sharing trigger does the grants and is still the backstop for the caps; the callable checks them first, and when it removes an empty circle it removes the circle's code too. Every look-up takes a try in a transaction before any code is read and gives it back when the code matched, so after 10 wrong codes in an hour a person is refused (`too-many-tries`), even for look-ups sent all at once, which keeps guessing a live code out of reach.
 - A circle is still made by the phone itself (the create rule allows only yourself in it), and leaving is the person's own delete; neither needs the server.
 - The link is `waybi://join/{code}`, opened by `src/app/+native-intent.tsx` into **Join with an invite** with the code filled in; the shared message also carries the code, for a message app that doesn't open the link.
 - The phone calls the callables with `fetch` (`src/lib/firebase/callable.ts`), reading the refusal's `details.reason`, never its message (`cloud-functions.md` "A device turns a callable's refusal into its own copy").
@@ -25,7 +25,7 @@ The server is the only place that can count uses and keep codes unreadable; keep
 
 ## How it is held
 
-`npm run check:waybi-invites` (issuing, reuse, replacement, refusals, the last use going to one person, the guess limit, the caps), `npm run check:rtdb-rules` (codes unreadable and unwritable, leaving refusing the next read).
+`npm run check:waybi-invites` (issuing, reuse, replacement, two members issuing at once, refusals, the last use going to one person, the guess limit with thirty look-ups at once, the caps), `npm run check:waybi-sharing` (a removed circle's code goes with it), `npm run check:rtdb-rules` (codes unreadable and unwritable, leaving refusing the next read).
 
 ## When to revisit
 
