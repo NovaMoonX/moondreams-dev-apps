@@ -1,9 +1,11 @@
-import FallbackImage from '@/components/FallbackImage';
 import { useRef, useState } from 'react';
 
-import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { Image as ImageIcon } from 'lucide-react';
 
-import { useSheetHistory } from '@/hooks/useBackHistory';
+import FormSheet from '@/components/FormSheet';
+import ModalFooterActions from '@/components/ModalFooterActions';
+import FallbackImage from '@/components/FallbackImage';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import PhotoPicker from '@/components/forms/PhotoPicker';
 import { useImageUpload } from '@/hooks/useImageUpload';
@@ -37,7 +39,6 @@ function EditTripCoverModal({
     isBusy: isSubmitting || isWaiting,
     title: 'Discard your changes?',
   });
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const isSavingRef = useRef(false);
 
   if (!trip) {
@@ -76,46 +77,53 @@ function EditTripCoverModal({
     }
   };
 
+  const isBusy = isSubmitting || isWaiting;
+  const hasChanged = coverUpload.previewUrl !== (trip.coverImageUrl ?? null);
+
   return (
-    <Modal
-      id={dialogId}
-      isOpen={isOpen}
-      onClose={onDialogClose}
-      title='Cover photo'
-    >
-      <div className='space-y-2'>
-        {coverUpload.previewUrl && (
+    <FormSheet isOpen={isOpen} onClose={requestClose} title='Cover photo'>
+      <div className='space-y-4'>
+        {coverUpload.previewUrl ? (
           <FallbackImage
             src={coverUpload.previewUrl}
             alt='Cover preview'
-            className='h-40 w-full rounded-md object-cover'
+            className='aspect-video w-full rounded-xl object-cover'
           />
+        ) : (
+          <div className='border-border text-muted-foreground flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed text-sm'>
+            <ImageIcon className='size-6' aria-hidden='true' />
+            Shown at the top of the trip
+          </div>
         )}
         <PhotoPicker
           photoUrl={coverUpload.previewUrl}
           error={coverUpload.error}
-          disabled={isSubmitting}
+          disabled={isBusy}
           loading={coverUpload.isPreparing}
           showPreview={false}
           onSelect={(file) => void coverUpload.pick(file)}
           onRemove={() => coverUpload.clear()}
         />
+        {error && <p className='text-destructive text-sm'>{error}</p>}
+        <ModalFooterActions
+          cancelAction={
+            <Button type='button' variant='secondary' onClick={requestClose}>
+              Cancel
+            </Button>
+          }
+          rightActions={
+            <Button
+              type='button'
+              loading={isBusy}
+              disabled={isBusy || !hasChanged || coverUpload.isPreparing}
+              onClick={() => void handleSubmit()}
+            >
+              {isBusy ? 'Saving…' : 'Save'}
+            </Button>
+          }
+        />
       </div>
-      {error && <p className='text-destructive mt-3 text-sm'>{error}</p>}
-      <div className='mt-4 flex justify-end gap-2'>
-        <Button type='button' variant='secondary' onClick={requestClose}>
-          Cancel
-        </Button>
-        <Button
-          type='button'
-          loading={isSubmitting || isWaiting}
-          disabled={isSubmitting || isWaiting}
-          onClick={() => void handleSubmit()}
-        >
-          {isSubmitting || isWaiting ? 'Saving…' : 'Save'}
-        </Button>
-      </div>
-    </Modal>
+    </FormSheet>
   );
 }
 

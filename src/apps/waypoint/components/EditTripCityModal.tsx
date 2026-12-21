@@ -1,11 +1,14 @@
 import { useState } from 'react';
 
-import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { Clock } from 'lucide-react';
 
-import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import CitySelect from '@/components/forms/CitySelect';
+import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import SettingsGroup from '@/components/SettingsGroup';
+import SettingsRow from '@/components/SettingsRow';
 import type { City } from '@/lib/cities/types';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatTimezoneLabel } from '@/utils/timezoneUtils';
@@ -17,6 +20,8 @@ interface EditTripCityModalProps {
   isSubmitting?: boolean;
   onSubmit: (city: TripCity | null) => Promise<void> | void;
   onClose: () => void;
+  /** Opens the dates sheet, where the trip's time zone is set; absent when the dates are fixed. */
+  onChangeTimezone?: () => void;
 }
 
 const toCity = (city: TripCity | null): City | null =>
@@ -28,6 +33,7 @@ function EditTripCityModal({
   isSubmitting = false,
   onSubmit,
   onClose,
+  onChangeTimezone,
 }: EditTripCityModalProps) {
   const [openedCity] = useState(() => toCity(trip.city ?? null));
   const [city, setCity] = useState<City | null>(openedCity);
@@ -43,7 +49,6 @@ function EditTripCityModal({
     isBusy: isSubmitting,
     title: 'Discard your changes?',
   });
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
 
   const handleSubmit = async () => {
     setError(null);
@@ -63,36 +68,27 @@ function EditTripCityModal({
   };
 
   return (
-    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='City'>
+    <FormSheet isOpen={isOpen} onClose={requestClose} title='City'>
       <div className='space-y-3'>
         <CitySelect value={city} onChange={setCity} disabled={isSubmitting} />
         <p className='text-muted-foreground text-sm'>
-          {city ? (
-            <>
-              We&apos;ll show the weather for{' '}
-              <strong className='text-foreground'>{city.name}</strong> on days
-              with no plans somewhere else. A day whose plans are in another
-              place shows that place&apos;s weather.
-            </>
-          ) : (
-            <>
-              <strong className='text-foreground'>
-                Pick the city you&apos;ll be in
-              </strong>{' '}
-              to see its weather on days with no located plans. Any day with an
-              event that has a place shows that place&apos;s weather.
-            </>
-          )}
+          Its weather shows on days with no plans somewhere else.
         </p>
-        {city?.timezone && trip.timezone && city.timezone !== trip.timezone && (
-          <p className='text-muted-foreground text-sm'>
-            Your trip&apos;s times stay in{' '}
-            <strong className='text-foreground'>
-              {formatTimezoneLabel(trip.timezone)}
-            </strong>
-            . Only the weather uses {city.name}&apos;s own time. To change the
-            trip&apos;s time zone, use Dates &amp; time zone in the trip menu.
-          </p>
+        {trip.timezone && (
+          <SettingsGroup title='Times'>
+            <SettingsRow
+              icon={<Clock className='size-5' />}
+              title='Time zone'
+              description={
+                onChangeTimezone && hasChanged
+                  ? 'Save the city first to change it'
+                  : formatTimezoneLabel(trip.timezone)
+              }
+              {...(onChangeTimezone && !hasChanged
+                ? { onClick: onChangeTimezone, hasChevron: true as const }
+                : {})}
+            />
+          </SettingsGroup>
         )}
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
@@ -113,7 +109,7 @@ function EditTripCityModal({
           }
         />
       </div>
-    </Modal>
+    </FormSheet>
   );
 }
 
