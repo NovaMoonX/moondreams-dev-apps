@@ -1,0 +1,169 @@
+import { getDatabase, onValue, ref } from '@react-native-firebase/database';
+
+// Who sees whom: circles with a level per member, direct shares with an end time, and the grants the server derives
+// from them. The database rules decide every read; these readers only mirror the shapes.
+
+/** A member's choice for one circle: their spot and places, places only, or nothing. */
+export type SharingLevel = 'live' | 'places' | 'nothing';
+
+export const SHARING_LEVELS: readonly SharingLevel[] = [
+  'live',
+  'places',
+  'nothing',
+];
+
+/** The longest a direct share can run from when it is written (the rules refuse more). */
+export const MAX_DIRECT_SHARE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** `waybi/circles/{cid}/meta`. */
+export type CircleMeta = { name: string; createdBy: string; createdAt: number };
+
+/** `waybi/circles/{cid}/members/{uid}`: a member edits only their own `level` and `breakUntil`. */
+export type CircleMember = {
+  uid: string;
+  joinedAt: number;
+  level: SharingLevel;
+  /** A timed break from this circle: nothing reaches it until then. */
+  breakUntil: number | null;
+};
+
+/** `waybi/direct/{owner}/{viewer}`, or the viewer's copy at `waybi/directTo/{viewer}/{owner}`. */
+export type DirectShare = { otherUid: string; until: number };
+
+/** One kind of grant from a circle: the circle, and when it starts (a break's end, else 0). */
+export type Grant = { via: string; from: number };
+
+/** `waybi/access/{owner}/{viewer}`: what a circle lets the viewer see of the owner, written only by the server. */
+export type AccessGrant = {
+  viewerUid: string;
+  spot: Grant | null;
+  places: Grant | null;
+};
+
+type Unsubscribe = () => void;
+
+const asRecord = (value: unknown): Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : {};
+
+const isLevel = (value: unknown): value is SharingLevel =>
+  SHARING_LEVELS.includes(value as SharingLevel);
+
+function readMember(uid: string, value: unknown): CircleMember | null {
+  const record = asRecord(value);
+  if (typeof record.joinedAt !== 'number' || !isLevel(record.level))
+    return null;
+  const breakUntil =
+    typeof record.breakUntil === 'number' ? record.breakUntil : null;
+  return { uid, joinedAt: record.joinedAt, level: record.level, breakUntil };
+}
+
+function readGrant(value: unknown): Grant | null {
+  const { via, from } = asRecord(value);
+  return typeof via === 'string' && typeof from === 'number'
+    ? { via, from }
+    : null;
+}
+
+function readShares(value: unknown): DirectShare[] {
+  return Object.entries(asRecord(value)).flatMap(([otherUid, share]) => {
+    const { until } = asRecord(share);
+    return typeof until === 'number' ? [{ otherUid, until }] : [];
+  });
+}
+
+function watch<T>(
+  path: string,
+  read: (value: unknown) => T,
+  onChange: (value: T) => void,
+  onError: (error: Error) => void,
+): Unsubscribe {
+  return onValue(
+    ref(getDatabase(), path),
+    (snapshot) => onChange(read(snapshot.val())),
+    onError,
+  );
+}
+
+/** The ids of the circles the signed-in person is in (their own `waybi/userCircles/{uid}`). */
+export const watchMyCircleIds = (
+  uid: string,
+  onChange: (cids: string[]) => void,
+  onError: (error: Error) => void,
+) =>
+  watch(
+    `waybi/userCircles/${uid}`,
+    (value) => Object.keys(asRecord(value)),
+    onChange,
+    onError,
+  );
+
+/** A circle's name; readable by its members only. */
+export const watchCircleMeta = (
+  cid: string,
+  onChange: (meta: CircleMeta | null) => void,
+  onError: (error: Error) => void,
+) =>
+  watch(
+    `waybi/circles/${cid}/meta`,
+    (value) => {
+      const { name, createdBy, createdAt } = asRecord(value);
+      return typeof name === 'string' &&
+        typeof createdBy === 'string' &&
+        typeof createdAt === 'number'
+        ? { name, createdBy, createdAt }
+        : null;
+    },
+    onChange,
+    onError,
+  );
+
+/** A circle's members with each one's level and break; readable by its members only. */
+export const watchCircleMembers = (
+  cid: string,
+  onChange: (members: CircleMember[]) => void,
+  onError: (error: Error) => void,
+) =>
+  watch(
+    `waybi/circles/${cid}/members`,
+    (value) =>
+      Object.entries(asRecord(value)).flatMap(([uid, record]) => {
+        const member = readMember(uid, record);
+        return member ? [member] : [];
+      }),
+    onChange,
+    onError,
+  );
+
+/** The direct shares the signed-in person has made, each with the viewer and its end time. */
+export const watchMyDirectShares = (
+  uid: string,
+  onChange: (shares: DirectShare[]) => void,
+  onError: (error: Error) => void,
+) => watch(`waybi/direct/${uid}`, readShares, onChange, onError);
+
+/** The direct shares made to the signed-in person, each with its owner and end time (kept by the server). */
+export const watchSharesWithMe = (
+  uid: string,
+  onChange: (shares: DirectShare[]) => void,
+  onError: (error: Error) => void,
+) => watch(`waybi/directTo/${uid}`, readShares, onChange, onError);
+
+/** Everyone a circle lets see the signed-in person, and what: "who can see me". Direct shares are listed apart. */
+export const watchWhoSeesMe = (
+  uid: string,
+  onChange: (grants: AccessGrant[]) => void,
+  onError: (error: Error) => void,
+) =>
+  watch(
+    `waybi/access/${uid}`,
+    (value) =>
+      Object.entries(asRecord(value)).map(([viewerUid, grant]) => ({
+        viewerUid,
+        spot: readGrant(asRecord(grant).spot),
+        places: readGrant(asRecord(grant).places),
+      })),
+    onChange,
+    onError,
+  );
