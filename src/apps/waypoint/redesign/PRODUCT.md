@@ -1503,7 +1503,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 **Step 3: A fast itinerary (Easier planning)**
 - [x] Event kinds: Errand added, Other out of the picker (a, b) (#1340)
 - [ ] The rental pick-up recognised by quick add (a)
-- [ ] Quick add by typing, then voice, with parts of day; its field grows (a). Typing, parts of day, untimed events and the growing field are built ([#1341](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1341)); voice is next
+- [x] Quick add by typing, then voice, with parts of day; its field grows (a). Typing, parts of day, untimed events and the growing field ([#1341](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1341)); voice and the phone drawer ([#1342](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1342))
 - [ ] Pencilled in: "Pencil in" with its meaning, quick add's reading, the hollow stop, "Find a place" by search and from ideas, or let the group pick (a, b)
 - [ ] Change time: quick shifts, "Pick a new time", "Starting now", also shift what's after it (untickable), one history entry (a)
 - [ ] When a time doesn't fit: overlap, too little time there, already past; editing shows from and to (b, c)

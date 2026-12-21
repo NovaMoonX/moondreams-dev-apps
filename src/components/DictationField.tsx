@@ -28,6 +28,8 @@ interface DictationFieldProps {
   maxLength: number;
   /** Something is happening with what was sent; the box and mic are held and Send shows it. */
   isBusy: boolean;
+  /** Whether Send can act; defaults to the box holding any words. */
+  canSend?: boolean;
   /** Drawn at the start of the row while the person talks or the words are being written, such as the assistant's face. */
   leading?: ReactNode;
   copy: {
@@ -54,6 +56,7 @@ function DictationField({
   ariaLabel,
   maxLength,
   isBusy,
+  canSend,
   leading,
   copy,
 }: DictationFieldProps) {
@@ -162,7 +165,7 @@ function DictationField({
             className={ROUND_BUTTON}
             aria-label={copy.sendLabel}
             loading={isBusy}
-            disabled={isBusy || value.trim() === ''}
+            disabled={isBusy || !(canSend ?? value.trim() !== '')}
             onClick={() => {
               dictation.clearCutNote();
               onSend();
