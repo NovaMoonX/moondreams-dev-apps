@@ -41,6 +41,8 @@ interface CookGatherViewProps {
   onReset: (recipeId: string) => void;
   storedLayout: GatherLayout | null;
   onLayoutChange: (layout: GatherLayout) => void;
+  addedTitle?: string | null;
+  note?: string | null;
 }
 
 function ServingsCard({
@@ -211,6 +213,8 @@ function CookGatherView({
   onReset,
   storedLayout,
   onLayoutChange,
+  addedTitle = null,
+  note = null,
 }: CookGatherViewProps) {
   const isPlate = dishes.length > 1;
   const allRows = dishes.flatMap((dish) => dish.rows);
@@ -236,9 +240,19 @@ function CookGatherView({
           <h2 className='text-xl leading-snug font-medium min-[360px]:text-2xl'>
             Get your ingredients out
           </h2>
+          {addedTitle !== null && (
+            <p className='text-base font-medium wrap-break-word'>
+              For {addedTitle}
+            </p>
+          )}
           <p className='text-muted-foreground text-sm [@media(max-height:640px)]:hidden'>
             Set everything out before the first step.
           </p>
+          {note !== null && (
+            <p role='status' className='text-muted-foreground text-sm'>
+              {note}
+            </p>
+          )}
         </div>
         <ServingsCard dishes={dishes} onServingsChange={onServingsChange} />
         <CookToolsStrip rows={allRows} />

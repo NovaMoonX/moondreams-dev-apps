@@ -314,6 +314,7 @@ export type PinchSubview =
       plate?: PlateCookRecipe[];
       /** Where a saved session left off, when the screen opens to pick it up. */
       resume?: CookingResume;
+      addedIds?: string[];
     }
   | {
       kind: 'plan';
@@ -774,12 +775,13 @@ export interface RecipeCost {
   lines: Map<string, LineCost>;
 }
 
-export type CookView = 'gather' | 'steps' | 'ingredients' | 'timers';
+export type CookView = 'gather' | 'steps' | 'ingredients' | 'timers' | 'add';
 
 /** A recipe of a planned plate that cooking holds, with what the plan has for it tonight. */
 export interface PlateCookRecipe {
   recipeId: string;
   servings: number;
+  plannedMealId?: string | null;
 }
 
 /** A cooking timer as it is saved on this device: a wall-clock deadline while running, what was left while paused, when it rang once done. */
@@ -815,6 +817,8 @@ export interface CookingResume {
   startedAt?: number;
   /** Milliseconds spent on the gather screen and on each recipe's step so far. A session saved before it lacks the key, which reads as none. */
   stepClock?: Record<string, number>;
+  /** The dishes already cooked and recorded. A session saved before them lacks the key, which reads as none. */
+  finished?: string[];
 }
 
 export type ShareKind = 'RECIPE' | 'MEAL';

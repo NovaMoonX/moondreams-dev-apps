@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type RefObject } from 'react';
 
 import { useAuth } from '@/hooks/useAuth';
 import { isDevicePushOn } from '@/lib/notifications/devicePush';
@@ -43,6 +43,7 @@ const adopt = (timers: CookTimer[], reminderIds: Record<string, string>) =>
 export function useTimerPush(
   timers: CookTimer[],
   restoredIds: Record<string, string>,
+  shouldKeepOnUnmount?: RefObject<boolean>,
 ) {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
@@ -96,10 +97,12 @@ export function useTimerPush(
     () => () => {
       scheduled.forEach((entry, timerId) => {
         scheduled.delete(timerId);
-        cancelTimerPush(entry.reminderId);
+        if (shouldKeepOnUnmount?.current !== true) {
+          cancelTimerPush(entry.reminderId);
+        }
       });
     },
-    [scheduled],
+    [scheduled, shouldKeepOnUnmount],
   );
 
   const getReminderId = useCallback(
