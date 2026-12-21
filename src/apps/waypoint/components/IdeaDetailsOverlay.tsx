@@ -25,6 +25,7 @@ import IdeaToEventModal from '@apps/waypoint/components/IdeaToEventModal';
 import IdeaFormModal, {
   type IdeaFormFields,
 } from '@apps/waypoint/components/IdeaFormModal';
+import StayStandingSection from '@apps/waypoint/components/StayStandingSection';
 import StayIdeaForm from '@apps/waypoint/components/StayIdeaForm';
 import IdeaVoteButton from '@apps/waypoint/components/IdeaVoteButton';
 import {
@@ -98,6 +99,7 @@ type IdeaDetailsBodyProps = Pick<
 > & {
   isDrawer: boolean;
   onEdit: (() => void) | null;
+  onModifyFacts: (() => void) | null;
   onDelete: (() => void) | null;
   onAddToItinerary: (() => void) | null;
   addLabel: string;
@@ -114,6 +116,7 @@ function IdeaDetailsBody({
   currentUserId,
   isDrawer,
   onEdit,
+  onModifyFacts,
   onDelete,
   onAddToItinerary,
   addLabel,
@@ -187,6 +190,14 @@ function IdeaDetailsBody({
             </p>
           )}
         </div>
+      )}
+      {stay !== null && (
+        <StayStandingSection
+          trip={trip}
+          idea={idea}
+          currentUserId={currentUserId}
+          onModify={onModifyFacts}
+        />
       )}
       {timingText && (
         <p className='flex items-center gap-2 text-sm font-medium'>
@@ -521,6 +532,7 @@ function IdeaDetailsOverlay({
               currentUserId={currentUserId}
               isDrawer
               onEdit={null}
+              onModifyFacts={startEditing}
               onDelete={null}
               onAddToItinerary={null}
               addLabel={addLabel}
@@ -553,6 +565,7 @@ function IdeaDetailsOverlay({
               currentUserId={currentUserId}
               isDrawer={false}
               onEdit={startEditing}
+              onModifyFacts={startEditing}
               onDelete={startAdminDelete}
               onAddToItinerary={startConverting}
               addLabel={addLabel}

@@ -11,6 +11,8 @@ export interface FetchInit {
   headers: Record<string, string>;
   signal: AbortSignal;
   redirect?: 'follow' | 'error';
+  method?: 'GET' | 'POST';
+  body?: string;
 }
 
 export type FetchLike = (url: string, init: FetchInit) => Promise<Response>;

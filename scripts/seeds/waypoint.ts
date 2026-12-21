@@ -18,6 +18,21 @@ const EVENING_INVITE_CODE = 'WINDDOWN';
 const EMPTY_TRIP_ID = 'seed-waypoint-trip-empty';
 const EMPTY_INVITE_CODE = 'FRESHSTART';
 const IDEAS_TRIP_ID = 'seed-waypoint-trip-ideas';
+
+const DOWNTOWN_PHOENIX = { label: 'Downtown Phoenix', placeId: null, latitude: 33.4484, longitude: -112.074 };
+
+const stayCriterion = (
+  id: string,
+  text: string,
+  tier: 'MUST' | 'NICE',
+  kind: 'YES_NO' | 'AT_MOST' | 'AT_LEAST' | 'TIME_TO',
+  factKey: string | null,
+  limit: number | null,
+  place: typeof DOWNTOWN_PHOENIX | null,
+  order: number,
+  createdBy: string,
+  at: number,
+) => ({ id, text, tier, kind, factKey, limit, place, order, createdBy, createdAt: at, lastEditedAt: at });
 const IDEAS_INVITE_CODE = 'DESERTIDEAS';
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -205,6 +220,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     city: { name: 'Seattle', region: 'Washington', country: 'United States', latitude: 47.60621, longitude: -122.33207 },
     noExpenseKeys: [],
     checklistLabels: ['Gifts'],
+    stayCriteria: [],
     watchedMeals: null,
     areDatesTentative: true,
     dateShiftStatus: null,
@@ -237,6 +253,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     city: null,
     noExpenseKeys: [],
     checklistLabels: [],
+    stayCriteria: [],
     watchedMeals: null,
     areDatesTentative: false,
     dateShiftStatus: null,
@@ -294,6 +311,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     city: null,
     noExpenseKeys: [],
     checklistLabels: [],
+    stayCriteria: [],
     watchedMeals: null,
     areDatesTentative: false,
     dateShiftStatus: null,
@@ -2282,6 +2300,8 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     byUid: string,
     firstNightIndex: number | null,
     lastNightIndex: number | null,
+    location: { label: string; latitude: number; longitude: number } | null = null,
+    marks: Record<string, 'MET' | 'NOT_MET'> = {},
   ) => ({
     candidate: {
       linkUrl,
@@ -2294,8 +2314,13 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
           { value, source: { kind: 'TYPED', byUid, at: context.now, isConfirmed: true } },
         ]),
       ),
-      location: null,
-      marks: {},
+      location: location === null ? null : { ...location, placeId: null },
+      marks: Object.fromEntries(
+        Object.entries(marks).map(([criterionId, state]) => [
+          criterionId,
+          { state, source: { kind: 'TYPED', byUid, at: context.now, isConfirmed: true } },
+        ]),
+      ),
       isShortlisted: false,
       pickedAt: null,
     },
@@ -2445,6 +2470,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     city: null,
     noExpenseKeys: [],
     checklistLabels: [],
+    stayCriteria: [],
     watchedMeals: null,
     areDatesTentative: false,
     dateShiftStatus: 'IDLE',
@@ -2492,6 +2518,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       city: null,
       noExpenseKeys: [],
       checklistLabels: [],
+      stayCriteria: [],
       watchedMeals: null,
       areDatesTentative: false,
       dateShiftStatus: null,
@@ -2540,9 +2567,17 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       sharedAlbumUrl: null,
       sharedAlbumSetByUid: null,
       sharedAlbumSetAt: null,
-      city: null,
+      city: { name: 'Phoenix', region: 'Arizona', country: 'United States', latitude: 33.4484, longitude: -112.074 },
       noExpenseKeys: [],
       checklistLabels: [],
+      stayCriteria: [
+        stayCriterion('seed-criterion-bed', 'A bed each', 'MUST', 'YES_NO', null, null, null, 0, alex.uid, context.now),
+        stayCriterion('seed-criterion-price', 'Up to $110 a night each', 'MUST', 'AT_MOST', 'priceEach', 11000, null, 1, jamie.uid, context.now),
+        stayCriterion('seed-criterion-pool', 'Pool', 'MUST', 'YES_NO', null, null, null, 2, alex.uid, context.now),
+        stayCriterion('seed-criterion-kitchen', 'Kitchen', 'NICE', 'YES_NO', null, null, null, 3, jamie.uid, context.now),
+        stayCriterion('seed-criterion-bedrooms', 'At least 3 bedrooms', 'NICE', 'AT_LEAST', 'bedrooms', 3, null, 4, jamie.uid, context.now),
+        stayCriterion('seed-criterion-downtown', 'At most 20 min to downtown', 'NICE', 'TIME_TO', null, 20, DOWNTOWN_PHOENIX, 5, alex.uid, context.now),
+      ],
       watchedMeals: null,
       areDatesTentative: false,
       dateShiftStatus: null,
@@ -2642,7 +2677,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       linkUrl: 'https://www.airbnb.com/rooms/12345678',
       notes: 'Pool and a big kitchen.',
       ideaDetails: null,
-      stay: seedStay('https://www.airbnb.com/rooms/12345678', 18000, 'PER_UNIT', { sleeps: 6, bedrooms: 3, beds: 4, bathrooms: 2 }, jamie.uid, null, null),
+      stay: seedStay('https://www.airbnb.com/rooms/12345678', 18000, 'PER_UNIT', { sleeps: 6, bedrooms: 3, beds: 4, bathrooms: 2 }, jamie.uid, null, null, { label: 'Arcadia', latitude: 33.4926, longitude: -111.976 }, { 'seed-criterion-bed': 'MET', 'seed-criterion-pool': 'MET', 'seed-criterion-kitchen': 'MET' }),
       addedByUid: jamie.uid,
       voterUids: [jamie.uid, taylor.uid],
       convertedToEntityId: null,
@@ -2654,7 +2689,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       linkUrl: null,
       notes: null,
       ideaDetails: null,
-      stay: seedStay(null, 52000, 'TOTAL', {}, taylor.uid, 0, 0),
+      stay: seedStay(null, 52000, 'TOTAL', {}, taylor.uid, 0, 0, { label: 'Tempe', latitude: 33.4255, longitude: -111.94 }, { 'seed-criterion-bed': 'NOT_MET', 'seed-criterion-pool': 'NOT_MET', 'seed-criterion-kitchen': 'MET' }),
       addedByUid: taylor.uid,
       voterUids: [taylor.uid],
       convertedToEntityId: null,
@@ -2666,7 +2701,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       linkUrl: 'https://www.hotelvalleyho.com',
       notes: null,
       ideaDetails: null,
-      stay: seedStay('https://www.hotelvalleyho.com', 24000, 'PER_UNIT', { sleeps: 2, beds: 1 }, alex.uid, null, null),
+      stay: seedStay('https://www.hotelvalleyho.com', 24000, 'PER_UNIT', { sleeps: 2, beds: 1 }, alex.uid, null, null, { label: 'Old Town Scottsdale', latitude: 33.4943, longitude: -111.9276 }, { 'seed-criterion-bed': 'MET' }),
       addedByUid: alex.uid,
       voterUids: [alex.uid, jamie.uid],
       convertedToEntityId: null,

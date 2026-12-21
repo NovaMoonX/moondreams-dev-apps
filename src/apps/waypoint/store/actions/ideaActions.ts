@@ -156,18 +156,34 @@ export const updateIdea = createAsyncThunk<
       return rejectWithValue('Enter a valid link, like https://example.com.');
     }
 
-    await updateDoc(
-      doc(db, 'apps', 'waypoint', 'trips', trip.id, 'ideas', idea.id),
-      {
-        ideaType: fields.ideaType,
-        title: fields.title.trim(),
-        notes: fields.notes?.trim() || null,
-        linkUrl: fields.linkUrl?.trim() || null,
-        ideaDetails: fields.ideaDetails ?? null,
-        stay: fields.ideaType === 'STAY' ? (fields.stay ?? null) : null,
-        lastEditedAt: Date.now(),
-      },
-    );
+    const ideaRef = doc(db, 'apps', 'waypoint', 'trips', trip.id, 'ideas', idea.id);
+    const toWrite = (stay: TripIdea['stay']) => ({
+      ideaType: fields.ideaType,
+      title: fields.title.trim(),
+      notes: fields.notes?.trim() || null,
+      linkUrl: fields.linkUrl?.trim() || null,
+      ideaDetails: fields.ideaDetails ?? null,
+      stay,
+      lastEditedAt: Date.now(),
+    });
+    if (fields.ideaType !== 'STAY' || !fields.stay || idea.stay === null) {
+      await updateDoc(
+        ideaRef,
+        toWrite(fields.ideaType === 'STAY' ? (fields.stay ?? null) : null),
+      );
+      return;
+    }
+    const formStay = fields.stay;
+    // Others mark this stay while the poster edits it, so the latest marks are kept.
+    await runHeldTransaction(trip.id, async (transaction) => {
+      const latest = await transaction.get(ideaRef);
+      if (!latest.exists()) throw new Error('This idea is no longer there.');
+      const marks = latest.data().stay?.candidate?.marks ?? {};
+      transaction.update(
+        ideaRef,
+        toWrite({ ...formStay, candidate: { ...formStay.candidate, marks } }),
+      );
+    });
   },
 );
 

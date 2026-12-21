@@ -21,6 +21,10 @@ export function readTrip(id: string, data: Omit<TripSpace, 'id'>): TripSpace {
     city: data.city ?? null,
     noExpenseKeys: data.noExpenseKeys ?? [],
     checklistLabels: data.checklistLabels ?? [],
+    stayCriteria: (data.stayCriteria ?? []).filter(
+      (criterion: { id: string }, index: number, list: { id: string }[]) =>
+        list.findIndex((other) => other.id === criterion.id) === index,
+    ),
     watchedMeals: data.watchedMeals ?? null,
     areDatesTentative: data.areDatesTentative ?? null,
   };
