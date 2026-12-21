@@ -19,6 +19,7 @@ import {
   getVoiceEffect,
   getHeardPhase,
   getTalkingHoldMs,
+  isCloudTurnHeld,
   getWakeWaitEnd,
   isCookBargeConfirmed,
   planHeard,
@@ -589,6 +590,19 @@ assert.equal(
   'a question begun in the window still reaches Pepper',
 );
 assert.equal(getTalkingHoldMs(0, 5_000, 5_000), 0, 'no words, no hold');
+{
+  const turn = { turnStartedAt: 1_000, windowEndsAt: 11_000 };
+  const cases: [number, number, boolean, string][] = [
+    [0, 11_000, false, 'a silent cloud turn ends with its window'],
+    [500, 11_000, false, 'words from before the turn never hold it'],
+    [9_000, 11_000, true, 'a pause mid-question keeps the turn'],
+    [5_000, 11_000, false, 'a pause past 5 s lets it end'],
+    [18_000, 19_000, false, 'the hold ends 8 s past the window'],
+  ];
+  cases.forEach(([lastWordsAt, now, isHeld, label]) =>
+    assert.equal(isCloudTurnHeld({ ...turn, lastWordsAt, now }), isHeld, label),
+  );
+}
 assert.equal(
   getTalkingHoldMs(10_000, 10_500, 10_500),
   1_500,
