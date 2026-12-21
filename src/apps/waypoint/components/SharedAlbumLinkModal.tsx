@@ -1,7 +1,15 @@
 import { useState } from 'react';
 
-import { Button, Input, Label, Modal } from '@moondreamsdev/dreamer-ui/components';
+import {
+  Button,
+  Input,
+  Label,
+  Modal,
+} from '@moondreamsdev/dreamer-ui/components';
 import { ExternalLink } from 'lucide-react';
+
+import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 interface SharedAlbumLinkModalProps {
   isOpen: boolean;
@@ -26,29 +34,66 @@ function SharedAlbumLinkModal({
   onSubmit,
   onClose,
 }: SharedAlbumLinkModalProps) {
-  const [url, setUrl] = useState(currentUrl ?? '');
-  const [isChanging, setIsChanging] = useState(currentUrl === null || startChanging);
+  const [baseUrl, setBaseUrl] = useState(() => currentUrl ?? '');
+  const [url, setUrl] = useState(() => currentUrl ?? '');
+  const [isChanging, setIsChanging] = useState(
+    currentUrl === null || startChanging,
+  );
   const isViewing = currentUrl !== null && !isChanging;
+  const isDirty = url !== baseUrl;
+  const requestClose = useDiscardGuard({
+    isDirty,
+    onClose,
+    isBusy: isSaving,
+  });
+  const requestStopChanging = useDiscardGuard({
+    isDirty,
+    onClose: () => {
+      setUrl(currentUrl ?? '');
+      setIsChanging(false);
+    },
+    isBusy: isSaving,
+  });
+  const startChange = () => {
+    setBaseUrl(currentUrl ?? '');
+    setUrl(currentUrl ?? '');
+    setIsChanging(true);
+  };
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
+  // Opened straight into the edit view by Change, the edit view is the whole dialog: Back and Cancel close it.
+  const canStepBack = currentUrl !== null && !startChanging;
+  useBackStep(isOpen && canStepBack && isChanging, requestStopChanging);
 
   if (isViewing) {
     return (
-      <Modal isOpen={isOpen} onClose={onClose} title='Shared album'>
+      <Modal
+        id={dialogId}
+        isOpen={isOpen}
+        onClose={onDialogClose}
+        title='Shared album'
+      >
         <p className='text-muted-foreground text-sm'>
           Everyone&apos;s trip photos in one place. Add yours from the album.
         </p>
         <div className='mt-4 space-y-2'>
-          <Button href={currentUrl} target='_blank' rel='noreferrer' size='lg' className='w-full'>
+          <Button
+            href={currentUrl}
+            target='_blank'
+            rel='noreferrer'
+            size='lg'
+            className='w-full'
+          >
             Open album <ExternalLink className='h-3.5 w-3.5' />
           </Button>
           <div className='flex items-center justify-between gap-2'>
             {canChange ? (
-              <Button type='button' variant='secondary' onClick={() => setIsChanging(true)}>
+              <Button type='button' variant='secondary' onClick={startChange}>
                 Change link
               </Button>
             ) : (
               <span />
             )}
-            <Button type='button' variant='tertiary' onClick={onClose}>
+            <Button type='button' variant='tertiary' onClick={requestClose}>
               Close
             </Button>
           </div>
@@ -59,8 +104,9 @@ function SharedAlbumLinkModal({
 
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={onDialogClose}
       title='Shared album link'
       disableCloseOnOverlayClick={isSaving}
     >
@@ -101,11 +147,15 @@ function SharedAlbumLinkModal({
             type='button'
             variant='secondary'
             disabled={isSaving}
-            onClick={currentUrl ? () => setIsChanging(false) : onClose}
+            onClick={canStepBack ? requestStopChanging : onDialogClose}
           >
             Cancel
           </Button>
-          <Button type='button' loading={isSaving} onClick={() => onSubmit(url)}>
+          <Button
+            type='button'
+            loading={isSaving}
+            onClick={() => onSubmit(url)}
+          >
             {isSaving ? 'Saving…' : 'Save link'}
           </Button>
         </div>

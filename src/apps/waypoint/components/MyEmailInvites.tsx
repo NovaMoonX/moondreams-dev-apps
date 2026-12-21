@@ -135,10 +135,7 @@ function MyEmailInvites({ uid, invites: emailInvites, uidInvites, onViewTrip, is
           uid={uid}
           onJoined={() => setPinned(shown)}
           onDecline={() => void handleDecline(shown)}
-          onViewTrip={(tripId) => {
-            close();
-            onViewTrip(tripId);
-          }}
+          onViewTrip={onViewTrip}
           onClose={close}
         />
       )}

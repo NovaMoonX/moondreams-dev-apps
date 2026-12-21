@@ -172,6 +172,15 @@ export const router = createBrowserRouter([
         },
       },
       {
+        path: 'share',
+        HydrateFallback: Loading,
+        lazy: async () => {
+          const { default: SharedWithYou } =
+            await import('@screens/SharedWithYou');
+          return { Component: SharedWithYou };
+        },
+      },
+      {
         path: 'unauthorized',
         HydrateFallback: Loading,
         lazy: async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -6,6 +6,7 @@ import { ADMIN_NAME } from '@lib/app/app.constants';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useIsGateOpen, useLoadFeatureGates } from '@/hooks/useFeatureGates';
 import GatesClosedNote from '@/components/GatesClosedNote';
 import { useNow } from '@/hooks/useNow';
@@ -38,6 +39,11 @@ import {
 } from '@apps/waypoint/store/selectors';
 import type { TripCity, TripSpace } from '@apps/waypoint/types';
 
+const getHistoryIndex = () => {
+  const index: unknown = window.history.state?.idx;
+  return typeof index === 'number' ? index : null;
+};
+
 function Waypoint() {
   useWaypointTheme();
   const { user, loading } = useAuth();
@@ -51,13 +57,16 @@ function Waypoint() {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
-  const isResumed = Boolean((useLocation().state as { resumed?: boolean } | null)?.resumed);
+  const isResumed = Boolean(
+    (useLocation().state as { resumed?: boolean } | null)?.resumed,
+  );
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [isJoinCodeModalOpen, setIsJoinCodeModalOpen] = useState(false);
   const [isEnteredCode, setIsEnteredCode] = useState(false);
   const [isInviteSubmitting, setIsInviteSubmitting] = useState(false);
+  const myTripsIndexRef = useRef<number | null>(null);
   const trips = useAppSelector(selectTrips);
   const timelineEvents = useAppSelector(selectSortedTimelineEvents);
   const tripsLoaded = useAppSelector((state) => state.waypoint.trip.loaded);
@@ -67,10 +76,14 @@ function Waypoint() {
   const pendingRequestsLoaded = useAppSelector(
     (state) => state.waypoint.pendingRequests.myRequestsLoaded,
   );
-  const emailInvites = useAppSelector((state) => state.waypoint.emailInvites.mine);
+  const emailInvites = useAppSelector(
+    (state) => state.waypoint.emailInvites.mine,
+  );
   const uidInvites = useAppSelector((state) => state.waypoint.uidInvites.mine);
   const hasInviteDoor = [...emailInvites, ...uidInvites].some(
-    (invite) => invite.declinedAt === null && !trips.some((trip) => trip.id === invite.tripId),
+    (invite) =>
+      invite.declinedAt === null &&
+      !trips.some((trip) => trip.id === invite.tripId),
   );
   const now = useNow();
   const inviteCode = searchParams.get('inviteCode')?.trim().toUpperCase() ?? '';
@@ -84,6 +97,9 @@ function Waypoint() {
     selectedTrip?.members[user?.uid ?? '']?.role === 'ADMIN';
 
   const isOnMyTrips = tripsLoaded && !selectedTrip;
+  // The join dialog waits for the address to be cleaned, since that replace would wipe its history entry.
+  const isCleaningAddress =
+    (!tripsLoaded || isOnMyTrips) && getMyTripsParams(searchParams) !== null;
   useEffect(() => {
     const cleaned = getMyTripsParams(searchParams);
     if (isOnMyTrips && cleaned) {
@@ -99,7 +115,13 @@ function Waypoint() {
       next.delete('tab');
       setSearchParams(next, { replace: true });
     }
-  }, [isResumed, isOnMyTrips, isSelectedTripMissing, searchParams, setSearchParams]);
+  }, [
+    isResumed,
+    isOnMyTrips,
+    isSelectedTripMissing,
+    searchParams,
+    setSearchParams,
+  ]);
 
   useWaypointSync(user?.uid ?? null, {
     tripId: selectedTrip?.id ?? null,
@@ -142,31 +164,42 @@ function Waypoint() {
     }
   };
 
+  // A trip opened from My Trips pops back to it; one reached any other way gives its entry to My Trips.
   const setSelectedTripId = (tripId: string | null) => {
+    const historyIndex = getHistoryIndex();
+    if (
+      tripId === null &&
+      historyIndex !== null &&
+      myTripsIndexRef.current === historyIndex - 1
+    ) {
+      window.history.back();
+      return;
+    }
     const nextSearchParams = new URLSearchParams(searchParams);
     nextSearchParams.delete('tab');
+    nextSearchParams.delete('inviteCode');
     if (tripId) {
       nextSearchParams.set('trip', tripId);
+      myTripsIndexRef.current = historyIndex;
     } else {
       nextSearchParams.delete('trip');
     }
-    setSearchParams(nextSearchParams);
+    setSearchParams(nextSearchParams, { replace: tripId === null });
   };
 
   const handleCloseJoinModal = () => {
-    setIsEnteredCode(false);
     const nextSearchParams = new URLSearchParams(searchParams);
     nextSearchParams.delete('inviteCode');
-    setSearchParams(nextSearchParams, { replace: true });
+    // Synchronous, so the dialog is gone before the back step it answers would register it again.
+    setSearchParams(nextSearchParams, { replace: true, flushSync: true });
+    setIsEnteredCode(false);
   };
 
   const handleViewInvitedTrip = (tripId: string) => {
-    setIsEnteredCode(false);
-    const nextSearchParams = new URLSearchParams(searchParams);
-    nextSearchParams.delete('inviteCode');
-    nextSearchParams.delete('tab');
-    nextSearchParams.set('trip', tripId);
-    setSearchParams(nextSearchParams, { replace: true });
+    afterBackLayersClose(() => {
+      setIsEnteredCode(false);
+      setSelectedTripId(tripId);
+    });
   };
 
   const handleInviteCopied = (kind: 'code' | 'link') => {
@@ -184,17 +217,16 @@ function Waypoint() {
   };
 
   const handleSubmitJoinCode = (code: string) => {
-    const nextSearchParams = new URLSearchParams(searchParams);
-    nextSearchParams.set('inviteCode', code);
-    setSearchParams(nextSearchParams);
-    setIsEnteredCode(true);
-    setIsJoinCodeModalOpen(false);
+    afterBackLayersClose(() => {
+      const nextSearchParams = new URLSearchParams(searchParams);
+      nextSearchParams.set('inviteCode', code);
+      setSearchParams(nextSearchParams, { replace: true });
+      setIsEnteredCode(true);
+    });
   };
 
   const hasArchivedTrips = trips.some((trip) => trip.isArchived);
-  const visibleTrips = trips.filter(
-    (trip) => showArchived || !trip.isArchived,
-  );
+  const visibleTrips = trips.filter((trip) => showArchived || !trip.isArchived);
   const activeTrips = visibleTrips.filter(
     (trip) => getTripStatus(trip, now) === 'ACTIVE',
   );
@@ -309,13 +341,23 @@ function Waypoint() {
                   onClick={() => setIsJoinCodeModalOpen(true)}
                 >
                   Join
-                  <span className={hasInviteDoor ? 'max-[359px]:hidden' : undefined}>&nbsp;with code</span>
+                  <span
+                    className={hasInviteDoor ? 'max-[359px]:hidden' : undefined}
+                  >
+                    &nbsp;with code
+                  </span>
                 </Button>
                 <MyEmailInvites
                   key={user.uid}
                   uid={user.uid}
-                  invites={emailInvites.filter((invite) => !trips.some((trip) => trip.id === invite.tripId))}
-                  uidInvites={uidInvites.filter((invite) => !trips.some((trip) => trip.id === invite.tripId))}
+                  invites={emailInvites.filter(
+                    (invite) =>
+                      !trips.some((trip) => trip.id === invite.tripId),
+                  )}
+                  uidInvites={uidInvites.filter(
+                    (invite) =>
+                      !trips.some((trip) => trip.id === invite.tripId),
+                  )}
                   onViewTrip={handleViewInvitedTrip}
                   isQuiet={Boolean(inviteCode)}
                   focusTripId={selectedTripId}
@@ -329,9 +371,14 @@ function Waypoint() {
         {isSelectedTripMissing && !isResumed && (
           <div className='border-border flex flex-col gap-3 rounded-lg border border-dashed p-4 sm:flex-row sm:items-center sm:justify-between'>
             <p className='text-muted-foreground text-sm'>
-              We couldn't find that trip. It may have been removed, or you might not be a member yet.
+              We couldn't find that trip. It may have been removed, or you might
+              not be a member yet.
             </p>
-            <Button size='sm' variant='secondary' onClick={() => setSelectedTripId(null)}>
+            <Button
+              size='sm'
+              variant='secondary'
+              onClick={() => setSelectedTripId(null)}
+            >
               Dismiss
             </Button>
           </div>
@@ -361,7 +408,11 @@ function Waypoint() {
                   onClick={() => setIsJoinCodeModalOpen(true)}
                 >
                   Join
-                  <span className={hasInviteDoor ? 'max-[359px]:hidden' : undefined}>&nbsp;with code</span>
+                  <span
+                    className={hasInviteDoor ? 'max-[359px]:hidden' : undefined}
+                  >
+                    &nbsp;with code
+                  </span>
                 </Button>
               </>
             )}
@@ -399,7 +450,7 @@ function Waypoint() {
         onSubmit={handleSubmitJoinCode}
         onClose={() => setIsJoinCodeModalOpen(false)}
       />
-      {inviteCode && (
+      {inviteCode && !isCleaningAddress && (
         <JoinTripModal
           key={inviteCode}
           inviteCode={inviteCode}

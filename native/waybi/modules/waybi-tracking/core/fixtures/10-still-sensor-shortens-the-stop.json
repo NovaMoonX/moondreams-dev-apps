@@ -1,0 +1,92 @@
+{
+  "name": "10-still-sensor-shortens-the-stop",
+  "description": "When the activity sensor is sure the phone is still, one minute is enough to end the trip.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 10,
+        "activity": "driving",
+        "confidence": 90
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 20,
+        "north": 0,
+        "east": 300,
+        "accuracy": 10,
+        "speed": 15
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 30,
+        "north": 0,
+        "east": 450,
+        "accuracy": 10,
+        "speed": 15
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 40,
+        "north": 0,
+        "east": 600,
+        "accuracy": 10,
+        "speed": 0
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 70,
+        "activity": "still",
+        "confidence": 90
+      },
+      "note": "sensor says still",
+      "expect": {
+        "mode": "MOVING"
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 101,
+        "north": 0,
+        "east": 602,
+        "accuracy": 10,
+        "speed": 0
+      },
+      "note": "61 s in the same spot",
+      "expect": {
+        "mode": "STATIONARY",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "STOP",
+            "at": 40
+          }
+        ]
+      }
+    }
+  ]
+}

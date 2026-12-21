@@ -64,6 +64,9 @@ export const MICROPHONE_SETTLE_MS = 350;
 
 const output = {
   holds: new Map<object, number>(),
+  keeps: new Set<object>(),
+  context: null as AudioContext | null,
+  isWatching: false,
   hiss: null as AudioBufferSourceNode | null,
   wokenAt: 0,
   microphoneReleasedAt: 0,
@@ -94,16 +97,11 @@ const stopHissLater = () => {
   clearTimeout(output.stopId);
   output.stopId = setTimeout(() => {
     dropLapsedHolds(Date.now());
-    if (output.holds.size > 0) {
+    if (output.holds.size > 0 || output.keeps.size > 0) {
       stopHissLater();
       return;
     }
-    try {
-      output.hiss?.stop();
-    } catch {
-      // Already stopped.
-    }
-    output.hiss = null;
+    stopHiss();
   }, KEEP_AWAKE_MS);
   // In Node (the checks) the timer must not hold the process open.
   (output.stopId as { unref?: () => void }).unref?.();
@@ -118,40 +116,83 @@ export const noteMicrophoneReleased = () => {
 export const getMicrophoneSettleMs = () =>
   Math.max(0, output.microphoneReleasedAt + MICROPHONE_SETTLE_MS - Date.now());
 
+const isPageHidden = () =>
+  typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
+const stopHiss = () => {
+  try {
+    output.hiss?.stop();
+  } catch {
+    // Already stopped.
+  }
+  output.hiss = null;
+};
+
+const ensureHiss = (context: AudioContext) => {
+  // A suspended or interrupted context (a call, a route change) lets the speakers sleep under a hiss that isn't playing.
+  if (output.hiss !== null && context.state !== 'running') stopHiss();
+  if (output.hiss !== null) return;
+  if (isPageHidden() && output.holds.size === 0) return;
+  try {
+    output.hiss = startHiss(context);
+    output.wokenAt = context.currentTime;
+    recordSpeechEvent('Speakers were quiet; woke them before speaking');
+  } catch (error) {
+    recordSpeechEvent(`Speakers could not be woken: ${describeThrown(error)}`);
+  }
+};
+
+const watchPageVisibility = () => {
+  if (output.isWatching || typeof document === 'undefined') return;
+  output.isWatching = true;
+  document.addEventListener('visibilitychange', () => {
+    if (isPageHidden()) {
+      stopHiss();
+      return;
+    }
+    if (output.keeps.size > 0 && output.context !== null) {
+      output.context.resume().catch(() => undefined);
+      ensureHiss(output.context);
+      stopHissLater();
+    }
+  });
+};
+
+/** Keeps the speakers awake, with no quiet limit, until `release` is called; the hiss pauses while the page is hidden and resumes when it is shown again. The context must have been unlocked by a tap for the hiss to sound. */
+export const keepAudioAwake = (context = getAudioContext()) => {
+  watchPageVisibility();
+  const keep = {};
+  output.keeps.add(keep);
+  if (context !== null) {
+    output.context = context;
+    if (!isPageHidden()) ensureHiss(context);
+  }
+  stopHissLater();
+  return {
+    release: () => {
+      if (output.keeps.delete(keep)) stopHissLater();
+    },
+  };
+};
+
 /** Keeps the speakers awake for one spoken line: its first sound starts no earlier than `readyAt`, and `release` ends the hold. */
 export const wakeAudioOutput = (context: AudioContext) => {
   const now = Date.now();
   dropLapsedHolds(now);
-  // A suspended or interrupted context (a call, a route change) lets the speakers sleep under a hiss that isn't playing.
-  if (output.hiss !== null && context.state !== 'running') {
-    try {
-      output.hiss.stop();
-    } catch {
-      // Already stopped.
-    }
-    output.hiss = null;
-  }
-  if (output.hiss === null) {
-    try {
-      output.hiss = startHiss(context);
-      output.wokenAt = context.currentTime;
-      recordSpeechEvent('Speakers were quiet; woke them before speaking');
-    } catch (error) {
-      recordSpeechEvent(
-        `Speakers could not be woken: ${describeThrown(error)}`,
-      );
-    }
-  }
-  stopHissLater();
+  output.context = context;
   const hold = {};
   output.holds.set(hold, now + HOLD_MAX_MS);
+  ensureHiss(context);
+  stopHissLater();
   return {
     readyAt: Math.max(
       output.wokenAt + WAKE_SECONDS,
       context.currentTime + getMicrophoneSettleMs() / 1000,
     ),
     release: () => {
-      if (output.holds.delete(hold)) stopHissLater();
+      if (!output.holds.delete(hold)) return;
+      if (isPageHidden() && output.holds.size === 0) stopHiss();
+      stopHissLater();
     },
   };
 };

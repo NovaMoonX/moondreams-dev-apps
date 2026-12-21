@@ -1,0 +1,83 @@
+/*
+ * Waybi's look as Uniwind tokens (.claude/rules/waybi.md "The look"), with the values of the owner's Waybi look and
+ * feel canvas, the source of truth for colours, shapes and type. Every name @moondreams/native-ui styles
+ * against (packages/native-ui/theme.css) is set here for light and dark, with Waybi's own colours; the system's
+ * light or dark setting picks the set. Screens use these through classes (`bg-background`, `text-primary`) and
+ * never write a hex of their own.
+ */
+@import 'tailwindcss';
+@import 'uniwind';
+
+/* Classes used inside the shared components are compiled too. */
+@source '../../packages/native-ui/src';
+
+@theme {
+  /* Loaded in src/app/_layout.tsx before the splash screen hides. */
+  --font-title: 'Fredoka_600SemiBold';
+  --font-sans: 'Nunito_400Regular';
+  --font-sans-semibold: 'Nunito_600SemiBold';
+  --font-sans-bold: 'Nunito_700Bold';
+  --font-sans-extrabold: 'Nunito_800ExtraBold';
+  /* Pip's backdrop: the flat dusk purple the owl always sits on, the same in light and dark. */
+  --color-dusk: #B4A8CC;
+}
+
+@layer theme {
+  :root {
+    @variant light {
+      --color-background: #FFFFFF;
+      --color-foreground: #1E1A26;
+      --color-muted: #F6F5F8;
+      --color-muted-foreground: #625C6E;
+      --color-border: #E4E1EA;
+      --color-primary: #463A5E;
+      --color-primary-foreground: #FFFFFF;
+      --color-secondary: #ECE8F3;
+      --color-secondary-foreground: #463A5E;
+      --color-accent: #ECE8F3;
+      --color-accent-foreground: #463A5E;
+      --color-success: #1F7A52;
+      --color-success-foreground: #FFFFFF;
+      --color-warning: #9A6212;
+      --color-warning-foreground: #FFFFFF;
+      --color-destructive: #B42318;
+      --color-destructive-foreground: #FFFFFF;
+      --color-popover: #FFFFFF;
+      --color-popover-foreground: #1E1A26;
+      --color-backdrop: rgba(30, 26, 38, 0.4);
+      --color-handle: #D6D1DF;
+      /* How fresh a spot is: live green, its ring, getting old amber, paused gray. */
+      --color-live: #1F7A52;
+      --color-live-ring: #D5EDE1;
+      --color-stale: #9A6212;
+      --color-paused: #E4E1EA;
+    }
+    @variant dark {
+      --color-background: #16131D;
+      --color-foreground: #EEEBF3;
+      --color-muted: #211C2B;
+      --color-muted-foreground: #A49EB0;
+      --color-border: #342D41;
+      --color-primary: #C8BCE0;
+      --color-primary-foreground: #1C1726;
+      --color-secondary: #2F2840;
+      --color-secondary-foreground: #C8BCE0;
+      --color-accent: #2F2840;
+      --color-accent-foreground: #C8BCE0;
+      --color-success: #5FCB97;
+      --color-success-foreground: #16131D;
+      --color-warning: #E8B65A;
+      --color-warning-foreground: #16131D;
+      --color-destructive: #F97066;
+      --color-destructive-foreground: #16131D;
+      --color-popover: #211C2B;
+      --color-popover-foreground: #EEEBF3;
+      --color-backdrop: rgba(0, 0, 0, 0.6);
+      --color-handle: #4A4258;
+      --color-live: #5FCB97;
+      --color-live-ring: #1E3A2D;
+      --color-stale: #E8B65A;
+      --color-paused: #3A3347;
+    }
+  }
+}
