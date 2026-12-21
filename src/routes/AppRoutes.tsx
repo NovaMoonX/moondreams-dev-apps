@@ -139,6 +139,32 @@ export const router = createBrowserRouter([
           return { Component: SharedPinch };
         },
       },
+      // Waybi is a phone app: these are its product page, privacy policy and account deletion page, with its own
+      // header and no site menu (Layout's OWN_CHROME_PREFIXES).
+      {
+        path: 'waybi',
+        HydrateFallback: Loading,
+        lazy: async () => {
+          const { WaybiHome } = await import('@screens/waybi');
+          return { Component: WaybiHome };
+        },
+      },
+      {
+        path: 'waybi/privacy',
+        HydrateFallback: Loading,
+        lazy: async () => {
+          const { WaybiPrivacy } = await import('@screens/waybi');
+          return { Component: WaybiPrivacy };
+        },
+      },
+      {
+        path: 'waybi/delete-account',
+        HydrateFallback: Loading,
+        lazy: async () => {
+          const { WaybiDeleteAccount } = await import('@screens/waybi');
+          return { Component: WaybiDeleteAccount };
+        },
+      },
       {
         path: 'admin',
         HydrateFallback: Loading,

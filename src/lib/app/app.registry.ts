@@ -10,6 +10,8 @@ export type AppRegistryEntry = {
   createdAt?: string; // YYYY-MM-DD
   /** Query params that say where you were in the app (a tab, an open trip); leaving and coming back restores them. Omit for none; never list a code or token. */
   resumeParams?: string[];
+  /** A phone app's product page on the site, at `path`, with its privacy policy and account deletion pages (`src/screens/<id>/`), which Home lists under From the app stores. Only an app without `'web'` sets it. */
+  productPage?: boolean;
   /** Set when the app takes files shared to the site from the phone's share sheet: the kinds it takes (MIME prefixes) and what it does with them, shown on the Shared with you screen. The app reads the share from `?shared=<id>`. */
   shareTarget?: { accepts: string[]; does: string };
   /** Set once the app has its own brand (docs/conventions/brand.md): see-through marks at `public/logos/by-app/<id>/mark.svg` and `mark-dark.svg`, shown beside the menu button, and the banner drawn on its paper or night ground (`banner`) with the name and tagline in `font`. */
@@ -26,7 +28,12 @@ export type AppBrand = {
   /** The tagline and the "A Moondreams Dev app" credit on the banner. */
   muted: string;
   /** The display font: its family, its file under `public/fonts/`, the weight the name is set in and any variation settings. */
-  font: { family: string; file: string; weight: number; variation: string | null };
+  font: {
+    family: string;
+    file: string;
+    weight: number;
+    variation: string | null;
+  };
   /** The body font picked as a pair with the display font: paragraphs, rows, labels and figures while the app is open. */
   body: { family: string; file: string };
   /** Which ground the banner is drawn on: the paper with the light mark, or the night with the dark mark. */
@@ -75,8 +82,16 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       paper: '#FAFAF7',
       ink: '#2E3236',
       muted: '#5F666B',
-      font: { family: 'Sora', file: 'sora/sora-latin-wght-normal.woff2', weight: 700, variation: null },
-      body: { family: 'Public Sans', file: 'public-sans/public-sans-latin-wght-normal.woff2' },
+      font: {
+        family: 'Sora',
+        file: 'sora/sora-latin-wght-normal.woff2',
+        weight: 700,
+        variation: null,
+      },
+      body: {
+        family: 'Public Sans',
+        file: 'public-sans/public-sans-latin-wght-normal.woff2',
+      },
       banner: 'paper',
       night: { paper: '#121416', ink: '#E9ECEE', muted: '#A3AAAF' },
     },
@@ -94,8 +109,16 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       paper: '#FFF8F3',
       ink: '#DC2626',
       muted: '#6B4A4A',
-      font: { family: 'Righteous', file: 'righteous/righteous-latin-400-normal.woff2', weight: 400, variation: null },
-      body: { family: 'Plus Jakarta Sans', file: 'plus-jakarta-sans/plus-jakarta-sans-latin-wght-normal.woff2' },
+      font: {
+        family: 'Righteous',
+        file: 'righteous/righteous-latin-400-normal.woff2',
+        weight: 400,
+        variation: null,
+      },
+      body: {
+        family: 'Plus Jakarta Sans',
+        file: 'plus-jakarta-sans/plus-jakarta-sans-latin-wght-normal.woff2',
+      },
       banner: 'night',
       night: { paper: '#1A0F10', ink: '#F87171', muted: '#B89A9A' },
     },
@@ -112,8 +135,16 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       paper: '#FFFCF7',
       ink: '#332219',
       muted: '#7A6A5E',
-      font: { family: 'Fraunces', file: 'fraunces/fraunces-latin-soft-normal.woff2', weight: 600, variation: "'SOFT' 100" },
-      body: { family: 'Figtree', file: 'figtree/figtree-latin-wght-normal.woff2' },
+      font: {
+        family: 'Fraunces',
+        file: 'fraunces/fraunces-latin-soft-normal.woff2',
+        weight: 600,
+        variation: "'SOFT' 100",
+      },
+      body: {
+        family: 'Figtree',
+        file: 'figtree/figtree-latin-wght-normal.woff2',
+      },
       banner: 'paper',
       night: null,
     },
@@ -131,7 +162,12 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       paper: '#FAFCFE',
       ink: '#1D4371',
       muted: '#4A5A73',
-      font: { family: 'Manrope', file: 'manrope/manrope-latin-wght-normal.woff2', weight: 700, variation: null },
+      font: {
+        family: 'Manrope',
+        file: 'manrope/manrope-latin-wght-normal.woff2',
+        weight: 700,
+        variation: null,
+      },
       body: { family: 'Inter', file: 'inter/inter-latin-wght-normal.woff2' },
       banner: 'night',
       night: { paper: '#0E1726', ink: '#E6EEF8', muted: '#9AA3B2' },
@@ -154,7 +190,12 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       paper: '#FBF8F2',
       ink: '#1F4D3A',
       muted: '#6A5F4E',
-      font: { family: 'Lilita One', file: 'lilita-one/lilita-one-latin-400-normal.woff2', weight: 400, variation: null },
+      font: {
+        family: 'Lilita One',
+        file: 'lilita-one/lilita-one-latin-400-normal.woff2',
+        weight: 400,
+        variation: null,
+      },
       body: { family: 'Rubik', file: 'rubik/rubik-latin-wght-normal.woff2' },
       banner: 'paper',
       night: { paper: '#14181A', ink: '#EAD6AE', muted: '#A99F8E' },
@@ -169,10 +210,22 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
     createdAt: '2026-11-09',
     resumeParams: ['view'],
   },
+  {
+    id: 'waybi',
+    name: 'Waybi',
+    path: '/waybi',
+    description:
+      'Share where you are with the people you pick, as much as you want: a circle for each group in your life, a note when you get home, and a break whenever you need one.',
+    platforms: ['mobile'],
+    createdAt: '2026-12-18',
+    productPage: true,
+  },
 ];
 
 /** Where a registered app runs; `['web']` for an entry that names none. */
-export function getAppPlatforms(app: Pick<AppRegistryEntry, 'platforms'>): AppPlatform[] {
+export function getAppPlatforms(
+  app: Pick<AppRegistryEntry, 'platforms'>,
+): AppPlatform[] {
   return app.platforms && app.platforms.length > 0 ? app.platforms : ['web'];
 }
 
@@ -191,10 +244,14 @@ export function getPlatformLabel(id: AppId): string | null {
 }
 
 /** The apps with pages on the site: routes, link previews, banners and Home use these. */
-export const WEB_APP_REGISTRY = APP_REGISTRY.filter((app) => getAppPlatforms(app).includes('web'));
+export const WEB_APP_REGISTRY = APP_REGISTRY.filter((app) =>
+  getAppPlatforms(app).includes('web'),
+);
 
 /** The phone apps, each with its folder under `native/<id>/`. */
-export const MOBILE_APP_REGISTRY = APP_REGISTRY.filter((app) => getAppPlatforms(app).includes('mobile'));
+export const MOBILE_APP_REGISTRY = APP_REGISTRY.filter((app) =>
+  getAppPlatforms(app).includes('mobile'),
+);
 
 export const APP_REGISTRY_ID_MAP = Object.fromEntries(
   APP_REGISTRY.map((app) => [app.id, app]),
@@ -232,3 +289,8 @@ export function getUnconfiguredRegistryApps(
     return !effectiveName || !effectiveDescription || !effectivePath;
   });
 }
+
+/** The phone apps with a product page on the site, listed on Home under From the app stores. */
+export const STORE_APP_REGISTRY = APP_REGISTRY.filter(
+  (app) => app.productPage === true && !getAppPlatforms(app).includes('web'),
+);

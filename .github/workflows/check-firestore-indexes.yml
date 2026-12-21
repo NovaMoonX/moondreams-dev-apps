@@ -14,6 +14,12 @@ on:
       - 'scripts/fbDeploySmart.ts'
       - '.firebaserc'
       - 'scripts/checks/**'
+      - 'scripts/waybi/**'
+      - 'packages/shared/**'
+      - 'native/waybi/src/**'
+      - 'native/waybi/global.css'
+      - 'native/waybi/assets/pip.svg'
+      - 'public/logos/by-app/logo-waybi.svg'
       - 'scripts/ownerInbox/**'
       - 'scripts/seeds/**'
       - 'docs/conventions/pipeline.md'
@@ -75,6 +81,7 @@ jobs:
       - run: npm run check:going-once-finish
       - run: npm run check:a-list-email
       - run: npm run check:waybi-sharing
+      - run: npm run check:waybi-art
   check_shared:
     runs-on: ubuntu-latest
     steps:

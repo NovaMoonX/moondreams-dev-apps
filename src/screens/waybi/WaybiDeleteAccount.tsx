@@ -1,0 +1,83 @@
+import { Link } from 'react-router-dom';
+
+import { DocList, DocSection, WaybiDoc } from './WaybiDoc';
+import { WAYBI_SUPPORT_EMAIL } from './waybiContent';
+
+// How to delete a Waybi account: the page Google Play's data deletion question links to. Its steps and button names
+// match the app's Delete account on Your account (#1660); a change there changes this page in the same PR.
+
+const mail = (
+  <a href={`mailto:${WAYBI_SUPPORT_EMAIL}`}>{WAYBI_SUPPORT_EMAIL}</a>
+);
+
+export default function WaybiDeleteAccount() {
+  return (
+    <WaybiDoc
+      title='Delete your account'
+      intro={
+        <p>
+          You can delete your Waybi account and everything in it at any time.
+        </p>
+      }
+    >
+      <DocSection title='In the app'>
+        <ol className='flex list-decimal flex-col gap-1.5 pl-6'>
+          <li>
+            Open Waybi and go to <strong>Your account</strong>.
+          </li>
+          <li>
+            Tap <strong>Delete account</strong>.
+          </li>
+          <li>
+            Tap <strong>Delete my account</strong> to confirm.
+          </li>
+        </ol>
+        <p>
+          Your account is removed within 14 days. Until then it keeps working,
+          and you can tap <strong>Cancel deletion</strong> on{' '}
+          <strong>Your account</strong>.
+        </p>
+      </DocSection>
+
+      <DocSection title='Without the app'>
+        <p>
+          Write to {mail} from the email on your account, and we'll delete it
+          for you within 14 days.
+        </p>
+      </DocSection>
+
+      <DocSection title='What is deleted'>
+        <DocList>
+          <li>Your Waybi profile and your phone number</li>
+          <li>Your live spot and your day's path</li>
+          <li>Your places and their arrive and leave notes</li>
+          <li>Your circle memberships, and circles only you are in</li>
+          <li>Shares you made with one person</li>
+        </DocList>
+      </DocSection>
+
+      <DocSection title='If you use other Moondreams Dev apps'>
+        <p>
+          Waybi shares one sign-in with the{' '}
+          <Link to='/'>Moondreams Dev apps</Link> website. If you've signed in
+          there too, that sign-in stays so your other apps keep working, while
+          your phone number and everything in Waybi are removed.
+        </p>
+      </DocSection>
+
+      <DocSection title='Deleting only some of it'>
+        <p>
+          You can leave a circle, delete a place or take a break in the app at
+          any time. For anything else, write to {mail}.
+        </p>
+      </DocSection>
+
+      <DocSection title='What may be kept'>
+        <p>
+          Emails you send us are kept in our inbox for as long as we need them
+          to answer you.
+        </p>
+      </DocSection>
+    </WaybiDoc>
+  );
+}

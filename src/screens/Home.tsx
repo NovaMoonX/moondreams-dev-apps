@@ -29,6 +29,7 @@ import AppCard from './home/AppCard';
 import AppInfoDrawer from './home/AppInfoDrawer';
 import AppTile from './home/AppTile';
 import RequestableApps from './home/RequestableApps';
+import StoreApps from './home/StoreApps';
 
 function Home() {
   const { user } = useAuth();
@@ -138,6 +139,7 @@ function Home() {
                   : 'No apps available for your account.'
                 : 'No apps generally available. Please sign in to see apps available for your account.'}
             </div>
+            <StoreApps />
             {requestablePerson !== null && requestableApps.length > 0 ? (
               <RequestableApps
                 apps={requestableApps}
