@@ -1,3 +1,5 @@
+import './globalOptions.js';
+
 export { getCalendarShare } from './apps/a-list/getCalendarShare.js';
 export { retireAListShareFeed } from './apps/a-list/shareFeed/syncShareFeeds.js';
 export { syncAListLiveFeeds } from './apps/a-list/shareFeed/syncShareFeeds.js';
