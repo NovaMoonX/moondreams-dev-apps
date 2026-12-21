@@ -1,13 +1,16 @@
 // Proves the shared mobile lint rules (native/eslint.native.cjs) catch what they are for: each snippet must fail,
-// and an ordinary screen must pass. Run by `npm run lint:check` and the Mobile checks workflow.
+// and an ordinary screen (with marked sign-in rows and buttons) must pass. Run by `npm run lint:check` and the Mobile checks workflow.
 const { ESLint } = require('eslint');
 
 const MUST_FAIL = {
   "React Native's KeyboardAvoidingView": "import { KeyboardAvoidingView } from 'react-native';\nexport const a = KeyboardAvoidingView;\n",
   'a raw keyboard listener': "import { Keyboard } from 'react-native';\nKeyboard.addListener('keyboardDidShow', () => {});\n",
   'safe-area padding by hand': "import { useSafeAreaInsets } from 'react-native-safe-area-context';\nexport const b = useSafeAreaInsets;\n",
+  'a sign-in row with no mark': "const Row = (p: { title: string }) => null;\nexport const r = <Row title='Google' />;\n",
+  'a phone button with no icon': "import { Button } from '@moondreams/native-ui';\nexport const b = <Button onPress={() => {}}>Use my phone number</Button>;\n",
 };
-const MUST_PASS = "import { Keyboard } from 'react-native';\nexport const close = () => Keyboard.dismiss();\n";
+const MUST_PASS =
+  "import { Keyboard } from 'react-native';\nimport { Button } from '@moondreams/native-ui';\nconst Row = (p: { title: string; mark: unknown }) => null;\nexport const close = () => Keyboard.dismiss();\nexport const r = <Row mark={null} title='Apple' />;\nexport const b = <Button icon={null} onPress={close}>Use my phone number</Button>;\n";
 
 async function main() {
   const eslint = new ESLint({ cwd: __dirname + '/..' });
