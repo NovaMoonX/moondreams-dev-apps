@@ -2,11 +2,10 @@ import {
   Button,
   Label,
   Screen,
-  useActionModal,
   useToast,
 } from '@moondreams/native-ui';
 import { useCallback, useEffect, useState } from 'react';
-import { PermissionsAndroid, Platform, Text, View } from 'react-native';
+import { Alert, PermissionsAndroid, Platform, Text, View } from 'react-native';
 
 import {
   clearTrackingData,
@@ -78,7 +77,6 @@ function Row({ label, value }: { label: string; value: string }) {
 export default function TrackingTest() {
   const { addToast } = useToast();
   const showError = useShowError();
-  const { confirm } = useActionModal();
   // One read of the native side: the status, the latest points and when they were read.
   const [snapshot, setSnapshot] = useState<{
     status: TrackingStatus;
@@ -167,15 +165,26 @@ export default function TrackingTest() {
   };
 
   const clear = async () => {
-    const yes = await confirm({
-      title: 'Clear the test data?',
-      message:
+    // The system's own dialog, not the shared confirm sheet: on the owner's OnePlus 12 the sheet never opened from
+    // this screen (Dec 21), and this test tool must always work.
+    const yes = await new Promise<boolean>((resolve) =>
+      Alert.alert(
+        'Clear the test data?',
         'Deletes the points kept on this phone and resets the counters, to start a run fresh.',
-      confirmText: 'Clear',
-      destructive: true,
-    });
+        [
+          { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Clear', style: 'destructive', onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      ),
+    );
     if (!yes) return;
-    await clearTrackingData();
+    try {
+      await clearTrackingData();
+      addToast({ title: 'Cleared the test data', type: 'success' });
+    } catch (error) {
+      showError("Couldn't clear the test data. Try again.", error);
+    }
     refresh();
   };
 

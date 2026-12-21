@@ -35,7 +35,11 @@ export default function SignIn() {
     const result = await signIn();
     setBusy(null);
     if (!result.ok && !result.cancelled) showError(result.message, result.error);
-    if (result.ok && result.added) addToast({ title: `Added ${result.added} to your account`, type: 'success' });
+    if (result.ok && result.link && 'added' in result.link) {
+      addToast({ title: `Added ${result.link.added} to your account`, type: 'success' });
+    }
+    // They were told Waybi would add it, so a failure says so (review of #1642).
+    if (result.ok && result.link && 'notAdded' in result.link) showError(result.link.message, result.link.error);
   };
 
   return (
