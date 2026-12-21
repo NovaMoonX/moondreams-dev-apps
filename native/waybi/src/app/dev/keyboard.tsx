@@ -1,0 +1,42 @@
+import { Button, FormSheet, Input, Screen, Sheet } from '@moondreams/native-ui';
+import { Redirect } from 'expo-router';
+import { useState } from 'react';
+import { Text, View } from 'react-native';
+
+// A development screen (waybi://dev/keyboard) for the shared components' keyboard handling: a field at the bottom
+// of a Screen, one in a Sheet and two in a FormSheet. The Maestro flow .maestro/keyboard.yaml types into each, and
+// the PR's screenshots come from here. Release builds send it home.
+
+export default function KeyboardCheck() {
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  if (!__DEV__) return <Redirect href='/' />;
+
+  return (
+    <Screen footer={<Button testID='screen-save' size='full' onPress={() => setSheetOpen(true)}>Save</Button>} className='gap-4 pt-6'>
+      <Text className='font-title text-foreground text-3xl'>Keyboard check</Text>
+      <Button testID='open-form' variant='secondary' onPress={() => setFormOpen(true)}>Open the form sheet</Button>
+      {Array.from({ length: 20 }, (_, row) => (
+        <Text key={row} className='font-sans text-muted-foreground text-base'>
+          Filler so the last field starts below the fold and the screen has to scroll it into view.
+        </Text>
+      ))}
+      <Input testID='screen-field' label='A field at the bottom' placeholder='A field at the bottom' />
+
+      <Sheet isOpen={sheetOpen} onClose={() => setSheetOpen(false)} title='A sheet' description='Its field stays above the keyboard.'>
+        <Input testID='sheet-field' label='Name for this place' placeholder='Name for this place' />
+      </Sheet>
+      <FormSheet
+        isOpen={formOpen}
+        onClose={() => setFormOpen(false)}
+        title='A form sheet'
+        submit={<Button testID='form-submit' size='full' onPress={() => setFormOpen(false)}>Send</Button>}
+      >
+        <View className='gap-4'>
+          <Input testID='form-first' label='First field' placeholder='First field' />
+          <Input testID='form-last' label='Last field' placeholder='Last field' />
+        </View>
+      </FormSheet>
+    </Screen>
+  );
+}

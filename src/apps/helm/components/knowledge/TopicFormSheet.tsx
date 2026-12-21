@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -30,8 +31,7 @@ interface TopicFormSheetProps {
 }
 
 interface TopicFormProps extends Omit<TopicFormSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const toFirstEmoji = (text: string) =>
@@ -50,13 +50,9 @@ const refusalLine = (kind: Exclude<TopicMade['kind'], 'made'>) =>
             ? HELM_COPY.topicGone
             : HELM_COPY.topicNameMissing;
 
-function TopicForm({
-  topic,
-  parentId,
-  onClose,
-  requestClose,
-  onDirtyChange,
-}: TopicFormProps) {
+function TopicForm({ topic, parentId, onClose, closeRef }: TopicFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const fieldId = useId();
@@ -71,7 +67,7 @@ function TopicForm({
     <T,>(set: (value: T) => void) =>
     (value: T) => {
       set(value);
-      onDirtyChange(true);
+      setIsDirty(true);
     };
 
   const save = async () => {
@@ -185,12 +181,8 @@ function TopicFormSheet({
   topic,
   parentId,
 }: TopicFormSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -208,9 +200,8 @@ function TopicFormSheet({
         <TopicForm
           topic={topic}
           parentId={parentId}
-          onClose={close}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

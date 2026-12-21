@@ -15,7 +15,10 @@ function TripProgressBar({ trip, now }: TripProgressBarProps) {
   const dayIndex = getLocalDayIndex(trip.startDate, now);
   const today = new Date(now);
   const fractionOfDay = (today.getHours() * 60 + today.getMinutes()) / 1440;
-  const progress = Math.min(1, Math.max(0, (dayIndex + fractionOfDay) / dayCount));
+  const progress = Math.min(
+    1,
+    Math.max(0, (dayIndex + fractionOfDay) / dayCount),
+  );
   const currentDay = Math.min(dayCount, Math.max(1, dayIndex + 1));
   const isComplete = dayIndex >= dayCount;
 
@@ -46,7 +49,9 @@ function TripProgressBar({ trip, now }: TripProgressBarProps) {
         aria-hidden
         className={join(
           'h-3.5 w-3.5 shrink-0',
-          isComplete ? 'fill-emerald-500 text-emerald-600' : 'text-muted-foreground',
+          isComplete
+            ? 'fill-emerald-500 text-emerald-600'
+            : 'text-muted-foreground',
         )}
       />
     </div>

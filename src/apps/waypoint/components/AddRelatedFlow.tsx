@@ -8,7 +8,11 @@ import DetailSheet from '@/components/DetailSheet';
 import Pill from '@/components/Pill';
 import SuggestionChips from '@/components/SuggestionChips';
 import { PillRow } from '@/components/PillGroup';
-import { getDayCount, getDayLabel, getLocalDayIndex } from '@/utils/dateRangeUtils';
+import {
+  getDayCount,
+  getDayLabel,
+  getLocalDayIndex,
+} from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { useBookingStatus } from '@apps/waypoint/hooks/useBookingStatus';
 import { useUserInfo } from '@/hooks/useUserInfo';
@@ -21,7 +25,10 @@ import ExpenseFlow, {
   type ExpensePrefill,
   type ExpenseSubmitValues,
 } from '@apps/waypoint/components/ExpenseFlow';
-import { createChecklistItem, deleteChecklistItem } from '@apps/waypoint/store/actions/checklistActions';
+import {
+  createChecklistItem,
+  deleteChecklistItem,
+} from '@apps/waypoint/store/actions/checklistActions';
 import { createExpense } from '@apps/waypoint/store/actions/expenseActions';
 import { selectTripExpenses } from '@apps/waypoint/store/selectors';
 import type { TripSpace } from '@apps/waypoint/types';
@@ -29,7 +36,10 @@ import type { RelatedSubject } from '@apps/waypoint/utils/relatedSubjects';
 import { getExpenseCategoryKeys } from '@apps/waypoint/utils/expenseCategories';
 import { BOOKING_VERBS } from '@apps/waypoint/constants';
 import { getBookingDueDay } from '@apps/waypoint/utils/bookingItems';
-import { canEditExistingItem, hasTripRole } from '@apps/waypoint/utils/roleGuards';
+import {
+  canEditExistingItem,
+  hasTripRole,
+} from '@apps/waypoint/utils/roleGuards';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { toMark, type MarkRef } from '@apps/waypoint/marks';
 
@@ -54,7 +64,13 @@ interface FollowUpRowProps {
   onClick: () => void;
 }
 
-function FollowUpRow({ mark, title, description, addedCount, onClick }: FollowUpRowProps) {
+function FollowUpRow({
+  mark,
+  title,
+  description,
+  addedCount,
+  onClick,
+}: FollowUpRowProps) {
   return (
     <Button
       type='button'
@@ -67,37 +83,67 @@ function FollowUpRow({ mark, title, description, addedCount, onClick }: FollowUp
       </span>
       <span className='min-w-0 flex-1'>
         <span className='block text-sm font-medium'>{title}</span>
-        <span className='text-muted-foreground block text-xs'>{description}</span>
+        <span className='text-muted-foreground block text-xs'>
+          {description}
+        </span>
       </span>
       {addedCount > 0 && (
-        <span className='text-muted-foreground shrink-0 text-xs whitespace-nowrap'>✓ {addedCount} added</span>
+        <span className='text-muted-foreground shrink-0 text-xs whitespace-nowrap'>
+          ✓ {addedCount} added
+        </span>
       )}
-      <ChevronRight className='text-muted-foreground h-4 w-4 shrink-0' aria-hidden='true' />
+      <ChevronRight
+        className='text-muted-foreground h-4 w-4 shrink-0'
+        aria-hidden='true'
+      />
     </Button>
   );
 }
 
-function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', hasBookings, onClose }: AddRelatedFlowProps) {
+function AddRelatedFlow({
+  trip,
+  currentUserId,
+  subject,
+  initialStep = 'menu',
+  hasBookings,
+  onClose,
+}: AddRelatedFlowProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const existingBookings = useBookingStatus(subject.link.kind, subject.link.id);
-  const [alreadyHadBookings] = useState(hasBookings ?? existingBookings.total > 0);
-  const [bookingAnswer, setBookingAnswer] = useState<'yes' | 'none' | null>(null);
-  const [booking, setBooking] = useState<{ id: string; title: string; dueLabel: string | null } | null>(null);
+  const [alreadyHadBookings] = useState(
+    hasBookings ?? existingBookings.total > 0,
+  );
+  const [bookingAnswer, setBookingAnswer] = useState<'yes' | 'none' | null>(
+    null,
+  );
+  const [booking, setBooking] = useState<{
+    id: string;
+    title: string;
+    dueLabel: string | null;
+  } | null>(null);
   const canUndoBooking = canEditExistingItem(trip, currentUserId);
   const expenses = useAppSelector(selectTripExpenses);
   const memberIds = useMemo(() => Object.keys(trip.members), [trip.members]);
   const memberInfo = useUserInfo(memberIds);
   const [step, setStep] = useState<Step>(initialStep);
-  const backToMenu = () => (initialStep === 'menu' ? setStep('menu') : onClose());
+  const backToMenu = () =>
+    initialStep === 'menu' ? setStep('menu') : onClose();
   const [added, setAdded] = useState({ expense: 0, checklist: 0 });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const canAdd = hasTripRole(trip, currentUserId, ['ADMIN', 'EDITOR']);
-  const categoryKeys = useMemo(() => getExpenseCategoryKeys(expenses), [expenses]);
+  const categoryKeys = useMemo(
+    () => getExpenseCategoryKeys(expenses),
+    [expenses],
+  );
   const existingGroupLabels = useMemo(
     () =>
       Array.from(
-        new Set(expenses.map((expense) => expense.groupLabel).filter((label): label is string => label !== null)),
+        new Set(
+          expenses
+            .map((expense) => expense.groupLabel)
+            .filter((label): label is string => label !== null),
+        ),
       ).sort(),
     [expenses],
   );
@@ -113,7 +159,10 @@ function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', ha
     [subject],
   );
   const checklistPrefill = useMemo<ChecklistPrefill>(
-    () => ({ category: subject.checklistCategory, completeByDayIndex: subject.dayIndex }),
+    () => ({
+      category: subject.checklistCategory,
+      completeByDayIndex: subject.dayIndex,
+    }),
     [subject],
   );
   const memberOptions = memberIds.map((uid) => ({
@@ -134,7 +183,10 @@ function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', ha
           tripId: trip.id,
           memberIds,
           ...values,
-          split: values.split ?? { targetType: 'EVERYONE_CURRENT', targetMemberIds: [] },
+          split: values.split ?? {
+            targetType: 'EVERYONE_CURRENT',
+            targetMemberIds: [],
+          },
         }),
       ).unwrap();
       setAdded((current) => ({ ...current, expense: current.expense + 1 }));
@@ -148,10 +200,18 @@ function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', ha
     setIsSubmitting(true);
     try {
       await dispatch(
-        createChecklistItem({ tripId: trip.id, uid: currentUserId, ...values, linkedTo: subject.link }),
+        createChecklistItem({
+          tripId: trip.id,
+          uid: currentUserId,
+          ...values,
+          linkedTo: subject.link,
+        }),
       ).unwrap();
       setAdded((current) => ({ ...current, checklist: current.checklist + 1 }));
-      addToast({ title: `Added ${values.title.trim()}, linked to ${subject.title}`, type: 'success' });
+      addToast({
+        title: `Added ${values.title.trim()}, linked to ${subject.title}`,
+        type: 'success',
+      });
       backToMenu();
     } finally {
       setIsSubmitting(false);
@@ -165,7 +225,10 @@ function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', ha
     }
     setIsSubmitting(true);
     try {
-      const dueDay = getBookingDueDay(subject.dayIndex, getLocalDayIndex(trip.startDate, Date.now()));
+      const dueDay = getBookingDueDay(
+        subject.dayIndex,
+        getLocalDayIndex(trip.startDate, Date.now()),
+      );
       const created = await dispatch(
         createChecklistItem({
           tripId: trip.id,
@@ -183,7 +246,14 @@ function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', ha
       setBooking({
         id: created.id,
         title: created.title,
-        dueLabel: dueDay === null ? null : getDayLabel(trip.startDate, dueDay, getDayCount(trip.startDate, trip.endDate)),
+        dueLabel:
+          dueDay === null
+            ? null
+            : getDayLabel(
+                trip.startDate,
+                dueDay,
+                getDayCount(trip.startDate, trip.endDate),
+              ),
       });
     } catch (addError) {
       addToast({
@@ -202,7 +272,14 @@ function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', ha
     }
     setIsSubmitting(true);
     try {
-      await dispatch(deleteChecklistItem({ trip, uid: currentUserId, itemId: booking.id, isPrivate: false })).unwrap();
+      await dispatch(
+        deleteChecklistItem({
+          trip,
+          uid: currentUserId,
+          itemId: booking.id,
+          isPrivate: false,
+        }),
+      ).unwrap();
       setBooking(null);
     } catch (undoError) {
       addToast({
@@ -230,7 +307,9 @@ function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', ha
         }
       >
         <div className='space-y-3'>
-          <p className='text-muted-foreground text-sm'>Saved. Want to line up the rest while it&apos;s fresh?</p>
+          <p className='text-muted-foreground text-sm'>
+            Saved. Want to line up the rest while it&apos;s fresh?
+          </p>
           {subject.tracksBooking && !alreadyHadBookings && (
             <div className='space-y-3'>
               <div className='flex items-start gap-3'>
@@ -238,12 +317,20 @@ function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', ha
                   <WaypointMark mark={toMark('misc', 'TICKET')} />
                 </span>
                 <div className='min-w-0'>
-                  <p className='text-sm font-medium'>Does anything need booking ahead?</p>
-                  <p className='text-muted-foreground text-xs'>Tickets, a time slot, a pass. We&apos;ll add it to your checklist.</p>
+                  <p className='text-sm font-medium'>
+                    Does anything need booking ahead?
+                  </p>
+                  <p className='text-muted-foreground text-xs'>
+                    Tickets, a time slot, a pass. We&apos;ll add it to your
+                    checklist.
+                  </p>
                 </div>
               </div>
               <PillRow label='Does anything need booking ahead?'>
-                <Pill isSelected={bookingAnswer === 'yes'} onClick={() => setBookingAnswer('yes')}>
+                <Pill
+                  isSelected={bookingAnswer === 'yes'}
+                  onClick={() => setBookingAnswer('yes')}
+                >
                   Yes, something
                 </Pill>
                 <Pill
@@ -257,13 +344,17 @@ function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', ha
               {bookingAnswer === 'yes' &&
                 (booking ? (
                   <div className='flex items-center gap-3 text-sm'>
-                    <span className='w-5 shrink-0 text-center' aria-hidden='true'>
+                    <span
+                      className='w-5 shrink-0 text-center'
+                      aria-hidden='true'
+                    >
                       ✓
                     </span>
                     <span className='min-w-0 flex-1'>
                       <span className='block font-medium'>{booking.title}</span>
                       <span className='text-muted-foreground block text-xs'>
-                        Added to your checklist{booking.dueLabel ? ` · due ${booking.dueLabel}` : ''}
+                        Added to your checklist
+                        {booking.dueLabel ? ` · due ${booking.dueLabel}` : ''}
                       </span>
                     </span>
                     {canUndoBooking && (
@@ -271,7 +362,7 @@ function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', ha
                         type='button'
                         variant='tertiary'
                         size='sm'
-                        className="relative after:absolute after:-inset-y-2 after:-inset-x-1 after:content-['']"
+                        className="relative after:absolute after:-inset-x-1 after:-inset-y-2 after:content-['']"
                         disabled={isSubmitting}
                         onClick={() => void undoBooking()}
                       >

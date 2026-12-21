@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import {
   Button,
@@ -58,8 +59,7 @@ interface ProcedureFormSheetProps {
 }
 
 interface ProcedureFormProps extends Omit<ProcedureFormSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const ICON_BUTTON = 'size-10 min-w-10 shrink-0 p-0';
@@ -169,9 +169,10 @@ function ProcedureFormFields({
   procedure,
   onClose,
   onMade,
-  requestClose,
-  onDirtyChange,
+  closeRef,
 }: ProcedureFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const fieldId = useId();
@@ -186,12 +187,12 @@ function ProcedureFormFields({
 
   const change = (next: ProcedureDraft) => {
     setDraft(next);
-    onDirtyChange(true);
+    setIsDirty(true);
   };
 
   const edit = (apply: (current: ProcedureDraft) => ProcedureDraft) => {
     setDraft(apply);
-    onDirtyChange(true);
+    setIsDirty(true);
   };
 
   const add = (groupId: string | null) => {
@@ -425,12 +426,8 @@ function ProcedureForm({
   procedure,
   onMade,
 }: ProcedureFormSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormScreen
@@ -441,10 +438,9 @@ function ProcedureForm({
       {isOpen && (
         <ProcedureFormFields
           procedure={procedure}
-          onClose={close}
+          onClose={onClose}
           onMade={onMade}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          closeRef={closeRef}
         />
       )}
     </FormScreen>

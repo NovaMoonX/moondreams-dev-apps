@@ -1,15 +1,13 @@
 import { useState } from 'react';
 
-import {
-  Badge,
-  Button,
-} from '@moondreamsdev/dreamer-ui/components';
+import { Badge, Button } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { ChevronRight } from '@moondreamsdev/dreamer-ui/symbols';
 import { Mail, X } from 'lucide-react';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import Drawer from '@/components/Drawer';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -32,7 +30,10 @@ import MemberRoleBadge from './MemberRoleBadge';
 import SectionHeader from '@/components/SectionHeader';
 import SearchInput from '@/components/SearchInput';
 import { PillGroup } from '@/components/PillGroup';
-import { canChangeRole, canRemoveMembers } from '@apps/waypoint/utils/roleGuards';
+import {
+  canChangeRole,
+  canRemoveMembers,
+} from '@apps/waypoint/utils/roleGuards';
 
 import AddMemberByEmailModal from './AddMemberByEmailModal';
 import PendingMembersPanel from './PendingMembersPanel';
@@ -57,7 +58,9 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
         .sort((first, second) => first.email.localeCompare(second.email)),
     shallowEqual,
   );
-  const addedInvites = tripInvites.filter((invite) => invite.declinedAt === null);
+  const addedInvites = tripInvites.filter(
+    (invite) => invite.declinedAt === null,
+  );
   const declinedEmails = tripInvites
     .filter((invite) => invite.declinedAt !== null)
     .map((invite) => invite.email.toLowerCase());
@@ -68,28 +71,38 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
   const isAdmin = trip.members[currentUserId]?.role === 'ADMIN';
   const activeMemberUid =
     activeMemberId && trip.members[activeMemberId] ? activeMemberId : null;
+  const { dialogId, onDialogClose } = useSheetHistory(
+    activeMemberUid !== null,
+    () => setActiveMemberId(null),
+  );
   const getDisplayName = (memberId: string) =>
-    members[memberId]?.displayName?.trim() ||
-    'Trip member';
+    members[memberId]?.displayName?.trim() || 'Trip member';
   const memberIds = [...allMemberIds].sort((first, second) => {
     if (first === trip.createdBy || second === trip.createdBy) {
       return first === trip.createdBy ? -1 : 1;
     }
-    return getDisplayName(first).localeCompare(getDisplayName(second), undefined, {
-      sensitivity: 'base',
-    });
+    return getDisplayName(first).localeCompare(
+      getDisplayName(second),
+      undefined,
+      {
+        sensitivity: 'base',
+      },
+    );
   });
   const roleOptions = Object.entries(MEMBER_ROLE_LABELS).map(
     ([value, text]) => ({ value, text }),
   );
-  const showSearch = memberIds.length + tripInvites.length >= LIST_SEARCH_THRESHOLD;
+  const showSearch =
+    memberIds.length + tripInvites.length >= LIST_SEARCH_THRESHOLD;
   const needle = showSearch ? query.trim().toLowerCase() : '';
   const matchesNeedle = (...texts: (string | undefined)[]) =>
     needle === '' || texts.some((text) => text?.toLowerCase().includes(needle));
   const shownMemberIds = memberIds.filter((memberId) =>
     matchesNeedle(getDisplayName(memberId)),
   );
-  const shownWaitingEmails = tripInvites.filter((invite) => matchesNeedle(invite.email));
+  const shownWaitingEmails = tripInvites.filter((invite) =>
+    matchesNeedle(invite.email),
+  );
 
   const handleRoleChange = async (
     memberId: string,
@@ -217,15 +230,24 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
             ) : undefined
           }
         />
-        {showSearch && <SearchInput value={query} onChange={setQuery} placeholder='Search members' />}
-        {showSearch && needle !== '' && shownMemberIds.length + shownWaitingEmails.length === 0 && (
-          <p className='text-muted-foreground text-sm'>No one matches &ldquo;{query.trim()}&rdquo;.</p>
+        {showSearch && (
+          <SearchInput
+            value={query}
+            onChange={setQuery}
+            placeholder='Search members'
+          />
         )}
+        {showSearch &&
+          needle !== '' &&
+          shownMemberIds.length + shownWaitingEmails.length === 0 && (
+            <p className='text-muted-foreground text-sm'>
+              No one matches &ldquo;{query.trim()}&rdquo;.
+            </p>
+          )}
         <ul className={join('divide-border', !isSmallScreen && 'divide-y')}>
           {shownMemberIds.map((memberId) => {
             const member = members[memberId];
-            const displayName =
-              member?.displayName?.trim() || 'Trip member';
+            const displayName = member?.displayName?.trim() || 'Trip member';
 
             if (isSmallScreen) {
               const canManage =
@@ -327,7 +349,10 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
             );
           })}
           {shownWaitingEmails.map((invite) => (
-            <li key={invite.email} className='flex items-center justify-between gap-3 py-3'>
+            <li
+              key={invite.email}
+              className='flex items-center justify-between gap-3 py-3'
+            >
               <span className='flex min-w-0 items-center gap-3'>
                 <span
                   aria-hidden
@@ -336,7 +361,9 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
                   <Mail className='h-4 w-4' />
                 </span>
                 <span className='min-w-0'>
-                  <span className='block truncate font-medium'>{invite.email}</span>
+                  <span className='block truncate font-medium'>
+                    {invite.email}
+                  </span>
                   <span className='text-muted-foreground block text-xs'>
                     {invite.declinedAt !== null
                       ? `Said not for me · ${formatDateShort(invite.declinedAt)}`
@@ -350,7 +377,12 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
                   variant='tertiary'
                   size='icon'
                   aria-label={`Remove ${invite.email}`}
-                  onClick={() => void handleRemoveWaiting(invite.email, invite.declinedAt !== null)}
+                  onClick={() =>
+                    void handleRemoveWaiting(
+                      invite.email,
+                      invite.declinedAt !== null,
+                    )
+                  }
                 >
                   <X className='h-4 w-4' />
                 </Button>
@@ -373,8 +405,9 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
       )}
 
       <Drawer
+        id={dialogId}
         isOpen={activeMemberUid !== null}
-        onClose={() => setActiveMemberId(null)}
+        onClose={onDialogClose}
         title={activeMemberUid ? getDisplayName(activeMemberUid) : 'Member'}
         showCloseButton
         footer={
@@ -397,24 +430,32 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
           )
         }
       >
-        {activeMemberUid && canChangeRole(trip, currentUserId, activeMemberUid) && (
-          <div className='space-y-3 pb-2'>
-            <p className='text-muted-foreground text-sm'>
-              Pick what they can do on this trip.
-            </p>
-            <PillGroup
-              label='Role'
-              options={roleOptions.map((option) => ({ value: option.value as UserRole, label: option.text }))}
-              value={trip.members[activeMemberUid].role}
-              onChange={(value) =>
-                void handleRoleChange(activeMemberUid, value, getDisplayName(activeMemberUid))
-              }
-            />
-            <p className='text-muted-foreground text-sm'>
-              {MEMBER_ROLE_DESCRIPTIONS[trip.members[activeMemberUid].role]}
-            </p>
-          </div>
-        )}
+        {activeMemberUid &&
+          canChangeRole(trip, currentUserId, activeMemberUid) && (
+            <div className='space-y-3 pb-2'>
+              <p className='text-muted-foreground text-sm'>
+                Pick what they can do on this trip.
+              </p>
+              <PillGroup
+                label='Role'
+                options={roleOptions.map((option) => ({
+                  value: option.value as UserRole,
+                  label: option.text,
+                }))}
+                value={trip.members[activeMemberUid].role}
+                onChange={(value) =>
+                  void handleRoleChange(
+                    activeMemberUid,
+                    value,
+                    getDisplayName(activeMemberUid),
+                  )
+                }
+              />
+              <p className='text-muted-foreground text-sm'>
+                {MEMBER_ROLE_DESCRIPTIONS[trip.members[activeMemberUid].role]}
+              </p>
+            </div>
+          )}
       </Drawer>
     </div>
   );
