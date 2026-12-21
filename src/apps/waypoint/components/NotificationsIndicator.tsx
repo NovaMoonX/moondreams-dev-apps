@@ -34,6 +34,7 @@ import { markStaySeen } from '@apps/waypoint/store/actions/stayActions';
 import {
   getEventLastActivityAt,
   getEventStatus,
+  getJoinNewsFor,
   getStayLastActivityAt,
   selectLiveAnnouncements,
   selectUnseenActivityEvents,
@@ -126,14 +127,22 @@ interface NotificationsIndicatorProps {
 }
 
 interface Activity {
-  label: 'Created' | 'Updated';
+  label: 'Created' | 'Updated' | 'Joined';
   uid: string;
   at: number;
 }
 
 /** Whichever of create/edit happened most recently is the activity this update describes. */
-function getEventActivity(event: TimelineEvent, trip: TripSpace): Activity {
+function getEventActivity(
+  event: TimelineEvent,
+  trip: TripSpace,
+  viewerUid: string,
+): Activity {
   const candidates: Activity[] = [];
+  const joinNews = getJoinNewsFor(event, viewerUid);
+  if (joinNews) {
+    candidates.push({ label: 'Joined', uid: joinNews.uid, at: joinNews.at });
+  }
   if (event.createdAt >= trip.startDate) {
     candidates.push({
       label: 'Created',
@@ -172,18 +181,23 @@ function getStayActivity(stay: Stay): Activity {
 type UpdateItem =
   { kind: 'event'; data: TimelineEvent } | { kind: 'stay'; data: Stay };
 
-function getUpdateItemActivity(item: UpdateItem, trip: TripSpace): Activity {
+function getUpdateItemActivity(
+  item: UpdateItem,
+  trip: TripSpace,
+  viewerUid: string,
+): Activity {
   return item.kind === 'event'
-    ? getEventActivity(item.data, trip)
+    ? getEventActivity(item.data, trip, viewerUid)
     : getStayActivity(item.data);
 }
 
 function getUpdateItemLastActivityAt(
   item: UpdateItem,
   trip: TripSpace,
+  viewerUid: string,
 ): number {
   return item.kind === 'event'
-    ? getEventLastActivityAt(item.data, trip)
+    ? getEventLastActivityAt(item.data, trip, viewerUid)
     : getStayLastActivityAt(item.data, trip);
 }
 
@@ -224,6 +238,7 @@ function getUpdateItemDayLabel(item: UpdateItem, trip: TripSpace): string {
 
 function getActivityVerb(label: Activity['label']) {
   if (label === 'Created') return 'added';
+  if (label === 'Joined') return 'is in for';
   return 'updated';
 }
 
@@ -322,18 +337,20 @@ function NotificationsIndicator({
     // You already know about your own activity — it's not "new" to you.
     .filter(
       (item) =>
-        getUpdateItemActivity(item, trip).uid !== currentUserId &&
-        !isUpdateItemOver(item, trip, now),
+        getUpdateItemActivity(item, trip, currentUserId).uid !==
+          currentUserId && !isUpdateItemOver(item, trip, now),
     )
     .sort(
       (a, b) =>
-        getUpdateItemLastActivityAt(b, trip) -
-        getUpdateItemLastActivityAt(a, trip),
+        getUpdateItemLastActivityAt(b, trip, currentUserId) -
+        getUpdateItemLastActivityAt(a, trip, currentUserId),
     );
   const totalCount = announcements.length + updateItems.length;
   const actorUids = Array.from(
     new Set([
-      ...updateItems.map((item) => getUpdateItemActivity(item, trip).uid),
+      ...updateItems.map(
+        (item) => getUpdateItemActivity(item, trip, currentUserId).uid,
+      ),
       ...announcements.map((announcement) => announcement.createdBy),
     ]),
   );
@@ -518,7 +535,11 @@ function NotificationsIndicator({
             {sectionHeading('Updates', dismissAllUpdates)}
             <div className='divide-border divide-y'>
               {updateItems.map((item) => {
-                const activity = getUpdateItemActivity(item, trip);
+                const activity = getUpdateItemActivity(
+                  item,
+                  trip,
+                  currentUserId,
+                );
                 const actorName = getActorName(activity.uid);
                 return (
                   <div

@@ -1516,7 +1516,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [ ] The trip scrubber on the live Overview: notches by event or by day, the four-fact preview (b)
 - [ ] Outings replace groups (a, b)
 - [ ] Other options replace "Suggest a change" (b, c)
-- [ ] Your own thing on a live trip and "I'm in" (b, c)
+- [x] Your own thing on a live trip and "I'm in" (b, c)
 - [ ] Timeline View options down to three; search from 25 events; desktop card controls into the details (a)
 - [ ] The printed plan: whole trip or just mine, codes switch, page 1 at a glance, a page per day, bookings (b)
 

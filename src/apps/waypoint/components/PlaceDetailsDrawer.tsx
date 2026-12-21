@@ -6,6 +6,7 @@ import {
   Layers,
   ListChecks,
   MessageSquarePlus,
+  Pencil,
   Receipt,
 } from 'lucide-react';
 
@@ -33,6 +34,8 @@ interface PlaceDetailsDrawerProps {
   >;
   linkUrl: string | null;
   onEdit: (() => void) | null;
+  /** "I'm in" or "I'm out", beside the main action. */
+  join?: { label: string; onClick: () => void } | null;
   archiveLabel?: string | null;
   onArchive?: (() => void) | null;
   stackLabel?: string | null;
@@ -56,6 +59,7 @@ export function PlaceDetailsDrawer({
   location,
   linkUrl,
   onEdit,
+  join = null,
   archiveLabel,
   onArchive,
   stackLabel,
@@ -106,16 +110,27 @@ export function PlaceDetailsDrawer({
         : null;
 
   const getFooter = () => {
-    if (primaryLabel === null) {
+    if (primaryLabel === null && join === null) {
       return undefined;
     }
     return (
       <div className='flex items-center gap-2'>
+        {primaryLabel === null && join && (
+          <Button
+            type='button'
+            size='lg'
+            variant='secondary'
+            className='flex-1'
+            onClick={join.onClick}
+          >
+            {join.label}
+          </Button>
+        )}
         {primaryLabel === 'Navigate' && (
           <Button
             type='button'
             size='lg'
-            className='flex-1'
+            className='min-w-0 flex-1'
             onClick={() => openMapNavigation(location)}
           >
             Navigate
@@ -142,14 +157,32 @@ export function PlaceDetailsDrawer({
             Modify
           </Button>
         )}
+        {primaryLabel !== null && join && (
+          <Button
+            type='button'
+            size='lg'
+            variant='secondary'
+            className='shrink-0 !px-4 whitespace-nowrap'
+            onClick={join.onClick}
+          >
+            {join.label}
+          </Button>
+        )}
         {primaryLabel !== 'Modify' && onEdit && (
           <Button
             type='button'
             size='lg'
             variant='secondary'
+            className={
+              join === null
+                ? 'shrink-0 whitespace-nowrap'
+                : 'shrink-0 self-stretch !px-3.5'
+            }
+            aria-label={join === null ? undefined : 'Modify'}
+            title={join === null ? undefined : 'Modify'}
             onClick={() => leaveThen(onEdit)}
           >
-            Modify
+            {join === null ? 'Modify' : <Pencil className='h-5 w-5' />}
           </Button>
         )}
       </div>

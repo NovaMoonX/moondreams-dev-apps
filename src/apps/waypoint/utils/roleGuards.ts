@@ -1,4 +1,4 @@
-import type { TripExpense, TripSpace, UserRole } from '@apps/waypoint/types';
+import type { EventType, TimelineEvent, TripExpense, TripSpace, UserRole } from '@apps/waypoint/types';
 
 export function getTripMember(trip: TripSpace, uid: string) {
   return trip.members[uid] ?? null;
@@ -104,4 +104,38 @@ export function canChangeExpense(
     return isTripMember(trip, uid);
   }
   return !isTripMember(trip, expense.payerUid) && isTripAdmin(trip, uid);
+}
+
+/** The kinds of event a member may add just for themselves. */
+export const OWN_EVENT_TYPES: EventType[] = ['ACTIVITY', 'DINING', 'FREE_TIME', 'OTHER'];
+
+type OwnEventFields = Pick<TimelineEvent, 'createdBy' | 'attendeeTargetType' | 'eventType'>;
+
+/** Any member but a Viewer may add an event that is only theirs, before or during the trip. */
+export function canAddOwnEvent(trip: TripSpace, uid: string) {
+  return hasTripRole(trip, uid, ['ADMIN', 'EDITOR', 'COMMENTER']);
+}
+
+/** An event this member added for themselves: one of the everyday kinds, for named people. */
+export function isOwnEvent(event: OwnEventFields, uid: string) {
+  return event.createdBy === uid && event.attendeeTargetType === 'SPECIFIC_MEMBERS' && OWN_EVENT_TYPES.includes(event.eventType);
+}
+
+/** Who may change or delete this event: the plan's stewards, or its author when it is their own thing. */
+export function canChangeEvent(trip: TripSpace, uid: string, event: OwnEventFields) {
+  return canEditExistingItem(trip, uid) || (canAddOwnEvent(trip, uid) && isOwnEvent(event, uid));
+}
+
+/** "I'm in" applies to an event for named people that is still on the plan; any member may tap it. */
+export function canJoinEvent(
+  trip: TripSpace,
+  uid: string,
+  event: Pick<TimelineEvent, 'attendeeTargetType' | 'isArchived' | 'eventType'>,
+) {
+  return (
+    isTripMember(trip, uid) &&
+    event.attendeeTargetType === 'SPECIFIC_MEMBERS' &&
+    event.eventType !== 'TRAVEL' &&
+    !event.isArchived
+  );
 }

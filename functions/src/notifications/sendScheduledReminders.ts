@@ -10,6 +10,7 @@ import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
 import { helmReminderSendHook } from '../apps/helm/reminders/sendHook.js';
+import { waypointReminderSendHook } from '../apps/waypoint/reminders/sendHook.js';
 import { pruneFinishedReminders } from './pruneReminders.js';
 import {
   APP_ORIGIN,
@@ -45,13 +46,16 @@ const APP_PATHS: Record<string, string> = {
   pinch: '/pinch',
 };
 
+/** What a reminder pushes; `targetUids` replaces the planned people when a hook knows who it is for now. */
+export type ReminderWords = { title: string; body: string; targetUids?: string[] };
+
 export interface ReminderSendHook {
   /** The words to push at the second of sending, or null when the reminder is no longer wanted. */
   prepare(
     firestore: Firestore,
     reminder: DocumentData,
     now: number,
-  ): Promise<{ title: string; body: string } | null>;
+  ): Promise<ReminderWords | null>;
   /** Records that the push went out. */
   settle(
     firestore: Firestore,
@@ -63,6 +67,7 @@ export interface ReminderSendHook {
 /** An app whose reminders depend on what happened since they were planned checks them here before they go. */
 export const REMINDER_SEND_HOOKS: Record<string, ReminderSendHook> = {
   helm: helmReminderSendHook,
+  waypoint: waypointReminderSendHook,
 };
 
 const hookFor = (appId: unknown): ReminderSendHook | null =>
@@ -146,7 +151,7 @@ async function prepareWords(
   firestore: Firestore,
   reminder: DocumentData,
   now: number,
-): Promise<{ title: string; body: string } | null> {
+): Promise<ReminderWords | null> {
   const hook = hookFor(reminder.appId);
   const stored = { title: reminder.title as string, body: reminder.body as string };
 
@@ -208,10 +213,10 @@ async function deliverReminder(
   messaging: Messaging,
   ref: DocumentReference<DocumentData>,
   reminder: DocumentData,
-  words: { title: string; body: string },
+  { targetUids, ...words }: ReminderWords,
   clock: () => number,
 ): Promise<void> {
-  await sendPushToUsers(firestore, messaging, normalizeUids(reminder.targetUids), {
+  await sendPushToUsers(firestore, messaging, normalizeUids(targetUids ?? reminder.targetUids), {
     ...words,
     url: resolveReminderLink(reminder),
   });
