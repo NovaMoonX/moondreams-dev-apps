@@ -1,6 +1,7 @@
 import { MICROPHONE_SETTLE_MS } from '../../src/lib/speech/audioContext.ts';
 import assert from 'node:assert/strict';
 
+import { createMicClaim } from '../../src/lib/speech/micClaim.ts';
 import {
   createSpeechListener,
   type SpeakHandlers,
@@ -198,7 +199,10 @@ Date.now = () => clock.now;
 
 const IDLE_MS = 900_000;
 
-const setUp = (used: (alternatives: string[]) => boolean = () => true) => {
+const setUp = (
+  used: (alternatives: string[]) => boolean = () => true,
+  deps: Parameters<typeof createSpeechListener>[2] = {},
+) => {
   clock.now = 0;
   clock.tasks = [];
   env.log = [];
@@ -220,6 +224,7 @@ const setUp = (used: (alternatives: string[]) => boolean = () => true) => {
     (error) => {
       seen.error = error;
     },
+    deps,
   );
   listener.setOptions({
     lang: 'en-US',
@@ -667,6 +672,351 @@ const entries = (name: string) =>
     'a refusal that keeps coming counts as a failed start and stops instead of looping',
   );
   listener.teardown();
+}
+
+const fakeBargeGate = () => {
+  const gate = {
+    opened: 0,
+    closed: 0,
+    stops: 0,
+    ducks: [] as boolean[],
+    onSpeech: null as ((source: never) => void) | null,
+  };
+  const openGate = ((options: { onSpeech: (source: never) => void }) => {
+    gate.opened += 1;
+    gate.onSpeech = options.onSpeech;
+    return {
+      close: () => {
+        gate.closed += 1;
+        gate.onSpeech = null;
+      },
+    };
+  }) as unknown as NonNullable<
+    NonNullable<Parameters<typeof createSpeechListener>[2]>['openGate']
+  >;
+  const trigger = () => {
+    const onSpeech = gate.onSpeech;
+    gate.onSpeech = null;
+    onSpeech?.({
+      preRoll: [],
+      subscribe: () => {},
+      stop: () => {
+        gate.stops += 1;
+      },
+    } as never);
+  };
+  return {
+    gate,
+    trigger,
+    deps: {
+      openGate,
+      setDucked: (isDucked: boolean) => {
+        gate.ducks = [...gate.ducks, isDucked];
+      },
+    },
+  };
+};
+
+const setUpBarge = () => {
+  const fake = fakeBargeGate();
+  const { listener, seen } = setUp(() => true, fake.deps);
+  const line = {
+    stops: 0,
+    handlers: null as SpeakHandlers | null,
+    events: [] as string[],
+    bargeIns: 0,
+    interim: [] as string[],
+  };
+  listener.setOptions({
+    lang: 'en-US',
+    speechLang: 'en-US',
+    idleStopMs: IDLE_MS,
+    onFinalTranscript: (alternatives) => {
+      seen.heard = [...seen.heard, alternatives];
+      return true;
+    },
+    onInterimTranscript: (text) => {
+      line.interim = [...line.interim, text];
+    },
+    speak: (_text, handlers) => {
+      line.handlers = handlers;
+      return () => {
+        line.stops += 1;
+      };
+    },
+    bargeIn: {
+      onBargeIn: () => {
+        line.bargeIns += 1;
+      },
+      onEvent: (event) => {
+        line.events = [...line.events, event];
+      },
+    },
+  });
+  listener.start();
+  advance(30);
+  listener.say('Add two cloves of garlic.');
+  advance(20);
+  line.handlers?.onStart();
+  return { ...fake, listener, seen, line };
+};
+
+{
+  const { listener, gate, trigger, seen, line } = setUpBarge();
+  assert.deepEqual(
+    [gate.opened, env.current?.isRunning, seen.status],
+    [1, false, 'speaking'],
+    'a gate listens over a sounding line while the recognizer is closed',
+  );
+  trigger();
+  advance(20);
+  assert.deepEqual(
+    [gate.stops, gate.ducks, env.current?.isRunning, line.events],
+    [1, [true], true, ['gate']],
+    'the person talking over the line turns it down and starts a listen',
+  );
+  hear('add two cloves of garlic');
+  assert.deepEqual(
+    [seen.heard, line.interim, line.stops],
+    [[], [], 0],
+    'an echo of the line’s own words is passed on to no one and does not cut it',
+  );
+  advance(2479);
+  assert.equal(env.current?.isRunning, true, 'the wait is 2.5 seconds');
+  advance(1);
+  advance(20);
+  assert.deepEqual(
+    [env.current?.isRunning, gate.ducks, line.events, line.stops],
+    [false, [true, false], ['gate', 'unconfirmed'], 0],
+    'with nothing the person said, the listen is dropped, the line turned back up and left sounding',
+  );
+  advance(5979);
+  assert.equal(gate.opened, 1, 'the gate stays shut for six seconds');
+  advance(30);
+  assert.equal(gate.opened, 2, 'and opens again for the same line');
+  listener.teardown();
+}
+
+{
+  const { listener, trigger, seen, line, gate } = setUpBarge();
+  trigger();
+  advance(20);
+  hear('wait stop that');
+  assert.deepEqual(
+    [line.stops, line.bargeIns, gate.ducks, line.events, seen.heard],
+    [1, 1, [true, false], ['gate', 'confirmed'], [['wait stop that']]],
+    'two words not in the line cut it, are announced, and reach the caller as an ordinary result',
+  );
+  assert.equal(seen.status, 'listening', 'and listening carries on');
+  line.handlers?.onEnd();
+  advance(300);
+  assert.equal(
+    entries('start').length,
+    2,
+    'the cut line’s late end starts nothing more',
+  );
+  listener.teardown();
+}
+
+{
+  const { listener, trigger, seen, line, gate } = setUpBarge();
+  trigger();
+  advance(20);
+  const starts = entries('start').length;
+  line.handlers?.onEnd();
+  advance(3000);
+  assert.deepEqual(
+    [entries('start').length, entries('abort').length, gate.ducks],
+    [starts, 1, [true, false]],
+    'a line that ends while the listen is pending leaves that listen running, not restarted',
+  );
+  hear('next step');
+  assert.deepEqual(
+    [seen.heard, line.events],
+    [[['next step']], ['gate']],
+    'and what it hears is ordinary',
+  );
+  listener.teardown();
+}
+
+{
+  const { listener, line, gate } = setUpBarge();
+  listener.quiet();
+  assert.equal(
+    [gate.closed, line.stops].join(),
+    '1,1',
+    'cutting a line closes its gate',
+  );
+  listener.say('Next line.');
+  advance(5);
+  assert.equal(gate.opened, 1, 'a gate opens only once the line sounds');
+  listener.teardown();
+}
+
+{
+  const { listener, seen } = setUp();
+  listener.setOptions({
+    lang: 'en-US',
+    speechLang: 'en-US',
+    idleStopMs: IDLE_MS,
+    keepTrying: true,
+    onHalt: (error) => {
+      seen.halts = [...seen.halts, error];
+    },
+    onFinalTranscript: () => true,
+  });
+  env.startError = 'network';
+  listener.start();
+  advance(20_000);
+  const starts = entries('start');
+  assert.deepEqual(
+    [starts.length, seen.halts, seen.status],
+    [5, [], 'starting'],
+    'with keepTrying the fifth quick failure does not stop it',
+  );
+  advance(15_020);
+  assert.equal(
+    entries('start').length,
+    6,
+    'it tries again fifteen seconds later',
+  );
+  advance(10);
+  listener.resume();
+  advance(10);
+  assert.equal(
+    entries('start').length,
+    7,
+    'coming back to the tab tries at once',
+  );
+  env.startError = null;
+  advance(15_100);
+  assert.deepEqual(
+    [seen.status, seen.halts],
+    ['listening', []],
+    'and a start that works listens again',
+  );
+  listener.teardown();
+}
+
+{
+  const bus: { channels: FakeChannel[] } = { channels: [] };
+  class FakeChannel {
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    posted: unknown[] = [];
+    constructor() {
+      bus.channels = [...bus.channels, this];
+    }
+    postMessage(message: unknown) {
+      this.posted = [...this.posted, message];
+      bus.channels
+        .filter((other) => other !== this)
+        .forEach((other) => other.onmessage?.({ data: message }));
+    }
+    close() {
+      bus.channels = bus.channels.filter((other) => other !== this);
+    }
+  }
+  const make = () => {
+    const events = [] as string[];
+    const claim = createMicClaim(
+      {
+        onYield: () => events.push('yield'),
+        onReclaim: () => events.push('reclaim'),
+      },
+      () => new FakeChannel(),
+    );
+    return { claim, events };
+  };
+  clock.now = 1000;
+  const a = make();
+  const b = make();
+  a.claim.claim();
+  clock.now = 2000;
+  b.claim.claim();
+  assert.deepEqual(
+    [a.events, b.events],
+    [['yield'], []],
+    'a newer claim makes the older holder yield',
+  );
+  clock.now = 1500;
+  a.claim.claim();
+  assert.deepEqual(
+    [a.events, b.events],
+    [['yield'], []],
+    'a claim older than the holder’s own is ignored',
+  );
+  clock.now = 3000;
+  a.claim.claim();
+  assert.deepEqual(
+    [a.events, b.events],
+    [['yield'], ['yield']],
+    'the tab that claimed last holds it and the other yields in turn',
+  );
+  a.claim.release();
+  assert.deepEqual(
+    [a.events, b.events],
+    [['yield'], ['yield', 'reclaim']],
+    'a release lets the yielding tab take it back',
+  );
+  b.claim.close();
+  a.claim.close();
+
+  const none = createMicClaim(
+    { onYield: () => {}, onReclaim: () => {} },
+    () => null,
+  );
+  none.claim();
+  none.release();
+  none.close();
+
+  const elsewhere = { first: false, second: false };
+  const first = setUp(() => true, {
+    channel: () => new FakeChannel(),
+    setElsewhere: (isElsewhere) => {
+      elsewhere.first = isElsewhere;
+    },
+  });
+  clock.now = 10_000;
+  first.listener.start();
+  advance(30);
+  const running = env.current;
+  const secondSeen = { status: 'off' as SpeechCommandsStatus };
+  const secondListener = createSpeechListener(
+    (status) => {
+      secondSeen.status = status;
+    },
+    () => {},
+    {
+      channel: () => new FakeChannel(),
+      setElsewhere: (isElsewhere) => {
+        elsewhere.second = isElsewhere;
+      },
+    },
+  );
+  secondListener.setOptions({
+    lang: 'en-US',
+    speechLang: 'en-US',
+    onFinalTranscript: () => true,
+  });
+  clock.now = 10_100;
+  secondListener.start();
+  advance(30);
+  assert.deepEqual(
+    [running?.isRunning, elsewhere, first.seen.status, secondSeen.status],
+    [false, { first: true, second: false }, 'starting', 'listening'],
+    'a second tab starting listening makes the first one stand aside',
+  );
+  advance(60_000);
+  assert.equal(entries('start').length, 2, 'and the first does not fight back');
+  secondListener.stop();
+  advance(30);
+  assert.deepEqual(
+    [elsewhere.first, first.seen.status],
+    [false, 'listening'],
+    'when the other tab stops, the first listens again',
+  );
+  first.listener.teardown();
+  secondListener.teardown();
 }
 
 console.log('speechListener: all checks passed');

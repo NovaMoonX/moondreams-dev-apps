@@ -22,7 +22,20 @@ import {
   describeThrown,
   recordSpeechEvent,
 } from '@/lib/speech/speechDiagnostics';
+import {
+  createMicClaim,
+  openMicChannel,
+  type BroadcastChannelLike,
+} from '@/lib/speech/micClaim';
 import { readAloud } from '@/lib/speech/readAloud';
+import { isBargeConfirmed } from '@/lib/speech/turnEnd';
+import {
+  BARGE_IN_GATE,
+  BARGE_SUPPRESS_MS,
+  isBargeSuppressed,
+  openSpeechGate,
+} from '@/lib/speech/voice/bargeIn';
+import { setDucked } from '@/lib/speech/voice/duckBus';
 import { primeSpeech } from '@/utils/speechUtils';
 
 interface SpeechRecognitionLike {
@@ -73,6 +86,8 @@ const SPEECH_START_TIMEOUT_MS = 1500;
 // A voice that stays silent this many readings in a row is given up on; one silent reading is a hiccup.
 const MAX_NO_STARTS = 2;
 const REPEATED_FINAL_MS = 700;
+const KEEP_TRYING_MS = 15_000;
+const BARGE_CONFIRM_MS = 2500;
 
 /** What a custom `speak` reports back about the line it says: it started sounding, it ended (also when cut or failed), or it never started. */
 export interface SpeakHandlers {
@@ -97,6 +112,11 @@ interface Session {
   lastFinal: { text: string; at: number } | null;
 }
 
+interface Barge {
+  text: string;
+  timerId: number;
+}
+
 interface ListenerOptions {
   lang: string;
   speechLang: string;
@@ -119,6 +139,22 @@ interface ListenerOptions {
   onVoice?: (voice: 'natural' | 'system', text: string) => void;
   phrases?: string[] | null;
   onPhrasesRefused?: () => void;
+  /** While a line is sounding, a speech gate on the device listens; the person's voice over it turns the line down and starts a listen, and the first words that `isConfirmed(heard, lineText)` (default `isBargeConfirmed`) cut the line, call `onBargeIn`, and are handled as ordinary results. Null or left out: the line is never talked over. */
+  bargeIn?: {
+    isConfirmed?: (heard: string, playing: string) => boolean;
+    onBargeIn?: () => void;
+    /** For a debug log: 'gate' when the gate opened a listen over a line, 'confirmed', 'unconfirmed' when nothing the person said came within the wait. */
+    onEvent?: (event: 'gate' | 'confirmed' | 'unconfirmed') => void;
+  } | null;
+  /** After repeated failed starts, keep trying every 15 s (and at once when the tab comes back) instead of stopping with 'unavailable'. */
+  keepTrying?: boolean;
+}
+
+interface ListenerDeps {
+  openGate?: typeof openSpeechGate;
+  setDucked?: typeof setDucked;
+  channel?: () => BroadcastChannelLike | null;
+  setElsewhere?: (isElsewhere: boolean) => void;
 }
 
 const getRecognitionConstructor = (): RecognitionConstructor | null => {
@@ -138,7 +174,10 @@ const getRecognitionConstructor = (): RecognitionConstructor | null => {
 export const createSpeechListener = (
   setStatus: (status: SpeechCommandsStatus) => void,
   setError: (error: SpeechCommandsError | null) => void,
+  deps: ListenerDeps = {},
 ) => {
+  const openGate = deps.openGate ?? openSpeechGate;
+  const duck = deps.setDucked ?? setDucked;
   const state = {
     options: null as ListenerOptions | null,
     recognition: null as SpeechRecognitionLike | null,
@@ -158,6 +197,41 @@ export const createSpeechListener = (
     stopReading: null as (() => void) | null,
     deafUntil: 0,
     arePhrasesOff: false,
+    gate: null as { close: () => void } | null,
+    gateRetryId: 0,
+    suppressedUntil: 0,
+    lineText: null as string | null,
+    barge: null as Barge | null,
+    isYielded: false,
+  };
+
+  const claim = createMicClaim(
+    {
+      onYield: () => yieldMicrophone(),
+      onReclaim: () => reclaimMicrophone(),
+    },
+    deps.channel ?? (() => null),
+  );
+
+  const leaveMicrophone = () => {
+    claim.release();
+    state.isYielded = false;
+    deps.setElsewhere?.(false);
+  };
+
+  const closeGate = () => {
+    window.clearTimeout(state.gateRetryId);
+    state.gateRetryId = 0;
+    state.gate?.close();
+    state.gate = null;
+  };
+
+  const clearBarge = () => {
+    const barge = state.barge;
+    if (barge === null) return;
+    window.clearTimeout(barge.timerId);
+    state.barge = null;
+    duck(false);
   };
 
   const clearRestart = () => {
@@ -182,6 +256,9 @@ export const createSpeechListener = (
     state.stopReading = null;
     state.speechToken += 1;
     state.isSpeaking = false;
+    state.lineText = null;
+    closeGate();
+    clearBarge();
     stop?.();
   };
 
@@ -199,14 +276,97 @@ export const createSpeechListener = (
     clearIdle();
     abortSession();
     stopReading();
+    leaveMicrophone();
     setStatus('off');
     setError(error);
     state.options?.onHalt?.(error);
   }
 
+  const confirmBarge = () => {
+    stopReading();
+    state.options?.bargeIn?.onEvent?.('confirmed');
+    state.options?.bargeIn?.onBargeIn?.();
+    setStatus('listening');
+  };
+
+  const expireBarge = (token: number) => {
+    if (state.barge === null || token !== state.speechToken) return;
+    clearBarge();
+    state.options?.bargeIn?.onEvent?.('unconfirmed');
+    abortSession();
+    state.suppressedUntil = Date.now() + BARGE_SUPPRESS_MS;
+    openGateAfterSuppression();
+  };
+
+  function openGateAfterSuppression() {
+    window.clearTimeout(state.gateRetryId);
+    state.gateRetryId = window.setTimeout(openBargeGate, BARGE_SUPPRESS_MS);
+  }
+
+  const handleGate = (
+    source: { stop: () => void },
+    token: number,
+    lineText: string,
+  ) => {
+    source.stop();
+    state.gate = null;
+    if (
+      token !== state.speechToken ||
+      !state.isWanted ||
+      state.isYielded ||
+      state.options?.bargeIn == null
+    ) {
+      return;
+    }
+    duck(true);
+    state.options.bargeIn.onEvent?.('gate');
+    state.barge = {
+      text: lineText,
+      timerId: window.setTimeout(() => expireBarge(token), BARGE_CONFIRM_MS),
+    };
+    beginSession();
+  };
+
+  function openBargeGate() {
+    state.gateRetryId = 0;
+    const lineText = state.lineText;
+    if (
+      lineText === null ||
+      state.gate !== null ||
+      state.barge !== null ||
+      state.options?.bargeIn == null ||
+      !state.isWanted ||
+      state.isYielded ||
+      state.isHidden
+    ) {
+      return;
+    }
+    if (isBargeSuppressed(state.suppressedUntil, Date.now())) {
+      state.gateRetryId = window.setTimeout(
+        openBargeGate,
+        state.suppressedUntil - Date.now(),
+      );
+      return;
+    }
+    const token = state.speechToken;
+    state.gate = openGate({
+      gate: BARGE_IN_GATE,
+      onSpeech: (source) => handleGate(source, token, lineText),
+      onUnavailable: () => {
+        state.gate = null;
+      },
+    });
+  }
+
   const handleResult = (event: SpeechRecognitionEvent) => {
     const session = state.session;
-    if (session === null || state.isSpeaking || !state.isWanted) return;
+    if (
+      session === null ||
+      (state.isSpeaking && state.barge === null) ||
+      !state.isWanted
+    ) {
+      return;
+    }
     session.hadResult = true;
     if (Date.now() < state.deafUntil) return;
     const interim = Array.from(
@@ -218,6 +378,35 @@ export const createSpeechListener = (
       )
       .map((index) => event.results[index][0].transcript.trim())
       .join(' ');
+    const pending = state.barge;
+    if (pending !== null) {
+      const isConfirmed =
+        state.options?.bargeIn?.isConfirmed ?? isBargeConfirmed;
+      const fresh = Array.from(
+        { length: event.results.length },
+        (_, index) => index,
+      ).filter(
+        (index) =>
+          index >= event.resultIndex &&
+          event.results[index].isFinal &&
+          !session.handled.has(index),
+      );
+      const heard = [
+        interim,
+        ...fresh.flatMap((index) =>
+          Array.from({ length: event.results[index].length }, (_, at) =>
+            event.results[index][at].transcript.trim(),
+          ),
+        ),
+      ];
+      if (
+        !heard.some((text) => text !== '' && isConfirmed(text, pending.text))
+      ) {
+        fresh.forEach((index) => session.handled.add(index));
+        return;
+      }
+      confirmBarge();
+    }
     if (interim !== '') state.options?.onInterimTranscript?.(interim);
     Array.from({ length: event.results.length }, (_, index) => index)
       .filter(
@@ -295,7 +484,12 @@ export const createSpeechListener = (
   const countFailure = () => {
     state.failures += 1;
     if (state.failures >= MAX_FAST_FAILURES) {
-      halt('unavailable');
+      if (state.options?.keepTrying !== true) {
+        halt('unavailable');
+        return;
+      }
+      setStatus('starting');
+      state.restartId = window.setTimeout(beginSession, KEEP_TRYING_MS);
       return;
     }
     state.restartId = window.setTimeout(
@@ -346,7 +540,7 @@ export const createSpeechListener = (
         abortSession();
         return;
       }
-      setStatus('listening');
+      if (state.barge === null) setStatus('listening');
     };
     recognition.onresult = handleResult;
     recognition.onerror = handleError;
@@ -382,7 +576,14 @@ export const createSpeechListener = (
 
   function beginSession() {
     state.restartId = 0;
-    if (!state.isWanted || state.isSpeaking || state.isHidden) return;
+    if (
+      !state.isWanted ||
+      (state.isSpeaking && state.barge === null) ||
+      state.isHidden ||
+      state.isYielded
+    ) {
+      return;
+    }
     if (state.isRunning) {
       if (state.session?.isAborted) state.startAfterEnd = true;
       return;
@@ -413,6 +614,26 @@ export const createSpeechListener = (
     }
   }
 
+  function yieldMicrophone() {
+    if (!state.isWanted) return;
+    state.isYielded = true;
+    clearRestart();
+    closeGate();
+    clearBarge();
+    abortSession();
+    setStatus('starting');
+    deps.setElsewhere?.(true);
+  }
+
+  function reclaimMicrophone() {
+    if (!state.isWanted || state.isHidden) return;
+    claim.claim();
+    state.isYielded = false;
+    deps.setElsewhere?.(false);
+    setStatus(state.isSpeaking ? 'speaking' : 'starting');
+    beginSession();
+  }
+
   const mute = (ms: number) => {
     state.deafUntil = Math.max(state.deafUntil, Date.now() + ms);
   };
@@ -436,6 +657,9 @@ export const createSpeechListener = (
       state.isWanted = true;
       state.failures = 0;
       state.isHidden = document.visibilityState === 'hidden';
+      state.isYielded = false;
+      deps.setElsewhere?.(false);
+      claim.claim();
       unlockAudio();
       if (isFromTap && state.canSpeak) primeSpeech();
       setStatus('starting');
@@ -447,6 +671,7 @@ export const createSpeechListener = (
       clearIdle();
       abortSession();
       stopReading();
+      leaveMicrophone();
       setStatus('off');
     },
     say: (text: string) => {
@@ -462,16 +687,22 @@ export const createSpeechListener = (
         },
         onStart: () => {
           state.noStarts = 0;
-          if (token === state.speechToken && state.isWanted) {
-            setStatus('speaking');
-          }
+          if (token !== state.speechToken) return;
+          state.lineText = text;
+          if (state.isWanted) setStatus('speaking');
+          openBargeGate();
         },
         onEnd: () => {
           if (token !== state.speechToken) return;
           state.stopReading = null;
           state.isSpeaking = false;
+          state.lineText = null;
+          closeGate();
+          clearBarge();
           if (!state.isWanted) return;
-          setStatus(state.isHidden ? 'starting' : 'listening');
+          setStatus(
+            state.isHidden || state.isYielded ? 'starting' : 'listening',
+          );
           beginSession();
         },
       };
@@ -520,11 +751,23 @@ export const createSpeechListener = (
       state.isHidden = true;
       abortSession();
       stopReading();
+      leaveMicrophone();
       setStatus('starting');
     },
     resume: () => {
-      if (!state.isWanted || !state.isHidden) return;
+      if (!state.isWanted) return;
+      const wasHidden = state.isHidden;
+      const wasYielded = state.isYielded;
+      const isWaiting =
+        state.options?.keepTrying === true &&
+        state.failures >= MAX_FAST_FAILURES &&
+        state.restartId !== 0;
+      claim.claim();
       state.isHidden = false;
+      state.isYielded = false;
+      deps.setElsewhere?.(false);
+      if (!wasHidden && !wasYielded && !isWaiting) return;
+      clearRestart();
       beginSession();
     },
     mount: () => {
@@ -536,6 +779,8 @@ export const createSpeechListener = (
       clearRestart();
       clearIdle();
       stopReading();
+      leaveMicrophone();
+      claim.close();
       const recognition = state.recognition;
       state.recognition = null;
       state.session = null;
@@ -565,6 +810,12 @@ export function canUseSpeechCommands() {
  * page is hidden, and stops for good on a refused or missing microphone or after `idleStopMs` with nothing used (`onHalt`
  * says so). Phrase matching is the caller's. Secure pages only.
  *
+ * Three opt-in or automatic abilities make it feel like talking to someone. `bargeIn`: while a line sounds, a speech gate
+ * on the device hears the person's voice over it, turns the line down and listens, and cuts it once the first words are
+ * not the line's own echo. `keepTrying`: repeated failed starts retry every 15 s (and at once on return to the tab)
+ * instead of stopping with 'unavailable'. One tab at a time: starting or returning to a tab makes another tab that is
+ * listening give way (`isElsewhere`) until this one stops or leaves.
+ *
  * The shared pieces around it live in `@/lib/speech`: `listeningMode` (the closed / waiting for a phrase / command
  * window / kept open machine and its clocks), `speechText` (`readWakePhrase`: a wake phrase at the start of what was
  * heard), `cue` here (a rising chime when listening starts, a lower one when it ends, ignored by the recognizer) and
@@ -580,11 +831,19 @@ export function useSpeechCommands({
   isNaturalVoice,
   onVoice,
   speak,
+  bargeIn,
+  keepTrying,
 }: ListenerOptions) {
   const [isSupported] = useState(canUseSpeechCommands);
   const [status, setStatus] = useState<SpeechCommandsStatus>('off');
   const [error, setError] = useState<SpeechCommandsError | null>(null);
-  const [listener] = useState(() => createSpeechListener(setStatus, setError));
+  const [isElsewhere, setElsewhere] = useState(false);
+  const [listener] = useState(() =>
+    createSpeechListener(setStatus, setError, {
+      channel: openMicChannel,
+      setElsewhere,
+    }),
+  );
 
   useEffect(() => {
     listener.setOptions({
@@ -597,6 +856,8 @@ export function useSpeechCommands({
       isNaturalVoice,
       onVoice,
       speak,
+      bargeIn,
+      keepTrying,
     });
   });
 
@@ -623,6 +884,7 @@ export function useSpeechCommands({
     status,
     isOn: status !== 'off',
     error,
+    isElsewhere,
     start: () => listener.start(),
     stop: listener.stop,
     say: listener.say,
