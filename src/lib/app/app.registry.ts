@@ -12,7 +12,7 @@ export type AppRegistryEntry = {
   resumeParams?: string[];
   /** Set when the app takes files shared to the site from the phone's share sheet: the kinds it takes (MIME prefixes) and what it does with them, shown on the Shared with you screen. The app reads the share from `?shared=<id>`. */
   shareTarget?: { accepts: string[]; does: string };
-  /** Set once the app has its own brand (docs/conventions/brand.md): see-through marks at `public/logos/by-app/<id>/mark.svg` and `mark-dark.svg`, shown beside the menu button, and the banner drawn on `paper` with the name and tagline in `font`. */
+  /** Set once the app has its own brand (docs/conventions/brand.md): see-through marks at `public/logos/by-app/<id>/mark.svg` and `mark-dark.svg`, shown beside the menu button, and the banner drawn on its paper or night ground (`banner`) with the name and tagline in `font`. */
   brand?: AppBrand;
 };
 
