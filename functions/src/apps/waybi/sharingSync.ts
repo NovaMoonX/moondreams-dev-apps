@@ -212,7 +212,7 @@ async function refuseJoinPastCaps(
   return true;
 }
 
-/** Thrown when a run's inputs kept moving for every pass, so the trigger's retry runs it again. */
+/** Thrown when a run's inputs kept moving for every pass; the next write to them runs the sync again. */
 export class SharingNotSettled extends Error {
   constructor() {
     super('waybi sharing did not settle');
@@ -227,7 +227,7 @@ const quietLog: SharingLog = { warn: () => {} };
  * grants between them and everyone they share the circle with right in both directions, and removes a circle nobody
  * is left in. Each pass reads the person's circles once, works every pair's grant out in memory, writes only the
  * grants that changed, and reads again: when the result moved it runs another pass, and after `SETTLE_ROUNDS` it logs
- * and throws so the trigger's retry runs it again. Every pass works from what is stored, so a retry or a rerun is
+ * and throws, leaving it to the next write to run again. Every pass works from what is stored, so a rerun is
  * safe. `joined` (the record is new) also checks the caps. Returns how many grants it wrote.
  */
 export async function syncMember(
