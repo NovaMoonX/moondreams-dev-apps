@@ -593,6 +593,9 @@ export interface TripIdea {
   lastEditedAt: number;
 }
 
+/** What a to-do's `completeByDayIndex` follows: its own day, or the day of the event it is linked to. */
+export type ChecklistDueRule = 'DAY' | 'BEFORE_EVENT';
+
 export interface ChecklistItem {
   id: string;
   tripId: string;
@@ -607,6 +610,11 @@ export interface ChecklistItem {
   markedCompletedAt: number | null;
   /** The event, stay or rental this item is a to-do for ("book tickets"). Older documents lack it. */
   linkedTo: ExpenseLink | null;
+  /** `BEFORE_EVENT`: due at the linked event's arrive-by or start, with `completeByDayIndex` kept on the event's day by the server.
+   * `null` reads as `DAY` when there is a due day. Absent on older documents. */
+  dueRule: ChecklistDueRule | null;
+  /** When the event a `BEFORE_EVENT` to-do was due before was archived or deleted; the last day stays in `completeByDayIndex`. Absent on older documents. */
+  eventRemovedAt: number | null;
   createdBy: string;
   createdAt: number;
   lastEditedAt: number;

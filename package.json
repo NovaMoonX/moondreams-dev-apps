@@ -70,6 +70,7 @@
     "check:waypoint-split-line": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointSplitLine.ts",
     "check:waypoint-no-own-emoji": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointNoOwnEmoji.ts",
     "check:waypoint-balances": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointBalances.ts",
+    "check:waypoint-event-links": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointEventLinks.ts",
     "check:waypoint-closeout": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointCloseOut.ts",
     "check:going-once-share": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/goingOnceShare.ts",
     "check:time-ago": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/timeAgo.ts",

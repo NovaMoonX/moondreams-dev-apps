@@ -20,10 +20,15 @@ export function startChecklistListener(
   return onSnapshot(
     query(collection(db, 'apps', 'waypoint', 'trips', tripId, 'checklist')),
     (snapshot) => {
-      const items = snapshot.docs.map((docSnapshot) => ({
-        id: docSnapshot.id,
-        ...(docSnapshot.data() as Omit<ChecklistItem, 'id'>),
-      }));
+      const items = snapshot.docs.map((docSnapshot) => {
+        const data = docSnapshot.data() as Omit<ChecklistItem, 'id'>;
+        return {
+          id: docSnapshot.id,
+          ...data,
+          dueRule: data.dueRule ?? null,
+          eventRemovedAt: data.eventRemovedAt ?? null,
+        };
+      });
       onChange(items);
     },
     () => onChange([]),
