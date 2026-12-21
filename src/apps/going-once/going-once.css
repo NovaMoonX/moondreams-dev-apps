@@ -4,6 +4,22 @@
  * with a plainer one by changing this file alone. The class sits on <html> (see useGoingOnceTheme) so modals and
  * drawers, which render outside the app's container, pick it up too.
  */
+@font-face {
+  font-family: 'Lilita One';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/lilita-one/lilita-one-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Rubik';
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url('/fonts/rubik/rubik-latin-wght-normal.woff2') format('woff2');
+}
+
 html.going-once-theme {
   --color-background: #fbf8f2;
   --color-foreground: #2b261c;
@@ -164,4 +180,17 @@ html.going-once-theme
   > input {
   height: 100%;
   font-size: inherit;
+}
+
+/* The brand's display font (docs/conventions/brand.md): screen, section and sheet titles; small labels keep the body font. Lilita One has one weight, so a bold title never gets a faked bolder one. */
+html.going-once-theme :is(h1, h2, h3):not(.uppercase, .text-xs, .text-sm) {
+  font-family: 'Lilita One', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 400;
+  font-synthesis: none;
+}
+
+/* The brand's body font, paired with its display font (docs/conventions/brand.md): text, rows, labels and figures. */
+html.going-once-theme {
+  --default-font-family: 'Rubik', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Rubik', ui-sans-serif, system-ui, sans-serif;
 }
