@@ -10,6 +10,14 @@
   src: url('/fonts/righteous/righteous-latin-400-normal.woff2') format('woff2');
 }
 
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('/fonts/plus-jakarta-sans/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2');
+}
+
 html.a-list-theme {
   --color-primary: var(--color-red-600);
   --color-primary-foreground: var(--color-white);
@@ -72,4 +80,10 @@ html.a-list-theme :is(h1, h2, h3):not(.uppercase, .text-xs, .text-sm) {
   font-family: 'Righteous', ui-sans-serif, system-ui, sans-serif;
   font-weight: 400;
   font-synthesis: none;
+}
+
+/* The brand's body font, paired with its display font (docs/conventions/brand.md): text, rows, labels and figures. */
+html.a-list-theme {
+  --default-font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
 }

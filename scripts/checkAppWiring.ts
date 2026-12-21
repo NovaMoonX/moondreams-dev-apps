@@ -123,7 +123,7 @@ problems.push(...bannerProblems);
 // (docs/conventions/brand.md), so each file the brand names must be committed and its tagline kept short.
 const brandProblems = WEB_APP_REGISTRY.flatMap((app) =>
   app.brand
-    ? [`public/logos/by-app/${app.id}/mark.svg`, `public/logos/by-app/${app.id}/mark-dark.svg`, `public/fonts/${app.brand.font.file}`]
+    ? [`public/logos/by-app/${app.id}/mark.svg`, `public/logos/by-app/${app.id}/mark-dark.svg`, `public/fonts/${app.brand.font.file}`, `public/fonts/${app.brand.body.file}`]
         .filter((path) => !existsSync(path))
         .map((path) => `${app.id}: its brand needs ${path} (docs/conventions/brand.md)`)
         .concat(
