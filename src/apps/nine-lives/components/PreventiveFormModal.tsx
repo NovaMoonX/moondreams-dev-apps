@@ -12,6 +12,8 @@ import AppSelect from '@/components/AppSelect';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { shallowEqual } from 'react-redux';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { createDateInputField, fromDateInputValue, toDateInputValue } from '@/utils';
 import {
@@ -275,6 +277,9 @@ function PreventiveFormModal({
   onClose,
 }: PreventiveFormModalProps) {
   const dispatch = useAppDispatch();
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty: isOpen && isDirty, isBusy: isSubmitting, onClose });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const { confirm } = useActionModal();
   const clinics = useAppSelector(selectClinicsByHousehold(householdId), shallowEqual);
   const doctors = useAppSelector(selectDoctorsByHousehold(householdId), shallowEqual);
@@ -290,6 +295,19 @@ function PreventiveFormModal({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const isEditing = Boolean(initialPreventive?.id);
   const formId = initialPreventive?.id ?? 'new-nine-lives-preventive';
+  const openingValues = {
+    catIds: initialPreventive?.catIds ?? defaultCatIds,
+    product: getInitialProductChoice(initialPreventive),
+    type: getInitialTypeChoice(initialPreventive),
+    administeredAt: toDateInputValue(initialPreventive?.administeredAt ?? undefined),
+    expiresAt: toDateInputValue(initialPreventive?.expiresAt ?? undefined),
+    additionalDetails: {
+      dosage: initialPreventive?.dosage ?? '',
+      clinicId: initialPreventive?.clinicId ?? '',
+      doctorId: initialPreventive?.doctorId ?? '',
+      linkedVisitId: initialPreventive?.linkedVisitId ?? '',
+    },
+  };
   const [isValid, setIsValid] = useState(
     Boolean((initialPreventive?.catIds?.length ?? defaultCatIds.length) > 0 && initialPreventive?.administeredAt),
   );
@@ -483,32 +501,22 @@ function PreventiveFormModal({
 
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={onDialogClose}
       title={title ?? 'Preventive / medication'}
     >
       <Form
         key={formId}
         id={formId}
         form={fields}
-        initialData={{
-          catIds: initialPreventive?.catIds ?? defaultCatIds,
-          product: getInitialProductChoice(initialPreventive),
-          type: getInitialTypeChoice(initialPreventive),
-          administeredAt: toDateInputValue(initialPreventive?.administeredAt ?? undefined),
-          expiresAt: toDateInputValue(initialPreventive?.expiresAt ?? undefined),
-          additionalDetails: {
-            dosage: initialPreventive?.dosage ?? '',
-            clinicId: initialPreventive?.clinicId ?? '',
-            doctorId: initialPreventive?.doctorId ?? '',
-            linkedVisitId: initialPreventive?.linkedVisitId ?? '',
-          },
-        }}
+        initialData={openingValues}
         columns={1}
         spacing='normal'
         onDataChange={(data) => {
           const values = data as PreventiveFormValues;
           setIsValid(Boolean(values.catIds.length > 0 && values.administeredAt));
+          setIsDirty(JSON.stringify(values) !== JSON.stringify(openingValues));
         }}
         onSubmit={(data) => {
           void handleSubmit(data as PreventiveFormValues);

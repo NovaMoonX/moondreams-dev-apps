@@ -12,6 +12,7 @@ import { ChevronRight } from '@moondreamsdev/dreamer-ui/symbols';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import Drawer from '@/components/Drawer';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -66,6 +67,7 @@ function PendingMembersPanel({ tripId }: PendingMembersPanelProps) {
     requests.find(
       (request) => `${request.uid}_${request.tripId}` === activeRequestId,
     ) ?? null;
+  const { dialogId, onDialogClose } = useSheetHistory(activeRequest !== null, () => setActiveRequestId(null));
 
   const handleApprove = async (request: TripJoinRequest) => {
     const requestId = `${request.uid}_${request.tripId}`;
@@ -227,8 +229,9 @@ function PendingMembersPanel({ tripId }: PendingMembersPanelProps) {
       )}
 
       <Drawer
+        id={dialogId}
         isOpen={activeRequest !== null}
-        onClose={() => setActiveRequestId(null)}
+        onClose={onDialogClose}
         title={activeRequest ? getDisplayName(activeRequest.uid) : 'Request'}
         showCloseButton
         footer={
