@@ -495,9 +495,12 @@ export const resolveCookingResume = (
     ]),
   );
   const first = kept[0];
-  const currentId = stepCounts.has(snapshot.resume.currentId)
-    ? snapshot.resume.currentId
-    : first.recipeId;
+  const cooking = kept.filter((entry) => !finished.includes(entry.recipeId));
+  const currentId =
+    stepCounts.has(snapshot.resume.currentId) &&
+    !finished.includes(snapshot.resume.currentId)
+      ? snapshot.resume.currentId
+      : (cooking[0] ?? first).recipeId;
   const positions = Object.fromEntries(
     kept.flatMap((entry) => {
       const position = snapshot.resume.positions[entry.recipeId];
@@ -522,7 +525,6 @@ export const resolveCookingResume = (
   );
   const isPlate = kept.length > 1;
   const current = recipesById.get(currentId);
-  const cooking = kept.filter((entry) => !finished.includes(entry.recipeId));
   const title =
     cooking.length > 1
       ? getPlateTitle(

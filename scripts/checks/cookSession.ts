@@ -1263,6 +1263,15 @@ assert.equal(
     's',
     'the screen that picks a session up keeps its id',
   );
+  const leftOnCooked = {
+    ...withCooked,
+    resume: { ...withCooked.resume, currentId: 'rice' },
+  };
+  assert.equal(
+    resolveCookingResume(leftOnCooked, recipes, none)?.resume.currentId,
+    'adobo',
+    'a cook left on a finished dish picks up on one still cooking',
+  );
 
   const dated = {
     ...withCooked,

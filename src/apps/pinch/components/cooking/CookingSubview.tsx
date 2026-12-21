@@ -687,6 +687,8 @@ function CookingSession({
   );
   const isAddOfferMade = useRef(false);
   const [isMarking, setIsMarking] = useState(false);
+  const [finishingIds, setFinishingIds] = useState<string[]>([]);
+  const markQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [markError, setMarkError] = useState<string | null>(null);
   /** The cooks this screen wrote, by recipe: only these can be taken back with Undo. */
   const [cookedIds, setCookedIds] = useState<Record<string, string>>(() =>
@@ -883,6 +885,7 @@ function CookingSession({
         const isAlreadyMarked =
           writtenId === null &&
           !isMarking &&
+          !finishingIds.includes(recipeId) &&
           ((plannedCookId !== null && cooksById.has(plannedCookId)) ||
             (finishedIds.includes(recipeId) && !isHistoryFull));
         const recordedCookId = isCooked
@@ -909,6 +912,7 @@ function CookingSession({
       entries,
       cookedIds,
       finishedIds,
+      finishingIds,
       undoState,
       cooksById,
       isMarking,
@@ -1688,9 +1692,9 @@ function CookingSession({
   };
 
   /** The cooks written, or null when the write failed or one is already under way. */
-  const markCooked = async (scope: string[]) => {
+  const markCooked = async (scope: string[], isQueued = false) => {
     const targets = getMarkable(scope);
-    if (isMarking) return null;
+    if (isMarking && !isQueued) return null;
     if (!canMark || targets.length === 0) return [];
     setMarkError(null);
     setIsMarking(true);
@@ -1816,9 +1820,17 @@ function CookingSession({
       );
       if (record) void saveServings(id, record.servings);
     });
-    void markCooked(scope).then((written) => {
-      if (written === null) return;
-      setFinishedIds((current) => Array.from(new Set([...current, ...scope])));
+    // Finished at the tap: a write's promise waits on the server, so offline it would never land.
+    setFinishedIds((current) => Array.from(new Set([...current, ...scope])));
+    setFinishingIds((current) => [...current, ...scope]);
+    const run = markQueue.current.then(() => markCooked(scope, true));
+    markQueue.current = run.catch(() => undefined);
+    void run.then((written) => {
+      setFinishingIds((current) => current.filter((id) => !scope.includes(id)));
+      if (written === null) {
+        setFinishedIds((current) => current.filter((id) => !scope.includes(id)));
+        return;
+      }
       return saveTiming([...recorded, ...written], totals);
     });
   };
@@ -2133,7 +2145,7 @@ function CookingSession({
       message: `${names} ${unfinishedIds.length === 1 ? 'is' : 'are'} still cooking. ${
         liveCount === 0
           ? 'Nothing is marked as cooked.'
-          : `${liveCount === 1 ? 'Its 1 timer stops' : `${liveCount} timers stop`}, and nothing is marked as cooked.`
+          : `${liveCount === 1 ? '1 timer stops' : `${liveCount} timers stop`}, and nothing is marked as cooked.`
       }`,
       confirmText: 'End this cook',
       cancelText: 'Keep cooking',
@@ -3800,11 +3812,8 @@ function CookingSession({
     heard: string;
     hasAction: boolean;
   }>({ turnKey: 0, place: '', heard: '', hasAction: false });
-  // The cook's start time is part of the key, so a cook left behind never lends its talk to a new one.
-  const plateKey = `${entries
-    .map((entry) => entry.recipe.id)
-    .sort()
-    .join(',')}@${startedAt}`;
+  // Keyed by the session, never its dishes: a dish joining mid-cook keeps the talk, and a new cook starts afresh.
+  const plateKey = `session:${sessionId}`;
   const [pickedUpHistory] = useState(() =>
     resume === null ? [] : readPepperHistory(uid, plateKey, Date.now()),
   );
@@ -4083,7 +4092,8 @@ function CookingSession({
     : null;
 
   const getRecordStatus = (): CookRecordStatus => {
-    if (isMarking) return 'SAVING';
+    if (isMarking || (finishPanel ?? []).some((id) => finishingIds.includes(id)))
+      return 'SAVING';
     if (panelRecords.some((record) => record.isCooked)) return 'NEW';
     if (panelRecords.some((record) => record.isAlreadyMarked)) return 'EARLIER';
     return 'NONE';
@@ -5145,14 +5155,17 @@ function CookingSubview({
   );
   const [planned, setPlanned] = useState<NewCookDish[]>(() =>
     plate
-      ? plate.map((entry) => ({
-          recipeId: entry.recipeId,
-          plannedServings: entry.servings,
-          plannedMealId:
+      ? plate.map((entry) => {
+          const mealId =
             entry.plannedMealId === undefined
               ? plannedMealId
-              : entry.plannedMealId,
-        }))
+              : entry.plannedMealId;
+          return {
+            recipeId: entry.recipeId,
+            plannedServings: mealId === null ? null : entry.servings,
+            plannedMealId: mealId,
+          };
+        })
       : [
           {
             recipeId,
