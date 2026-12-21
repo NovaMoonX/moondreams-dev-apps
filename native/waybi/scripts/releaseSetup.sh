@@ -170,8 +170,8 @@ if [[ ! -x "$TSX" ]]; then
   if (( CHECK )); then problem "The repo's packages aren't installed, so the access checks can't run" "npm ci (in the repo root)"
   else echo "   Installing the repo's packages (npm ci), which the checks use…"; (cd "$ROOT" && npm ci --silent); fi
 fi
-if [[ ! -d "$APP_DIR/node_modules" ]]; then
-  if (( CHECK )); then problem "native/$APP has no node_modules, so eas can't read its config" "cd native/$APP && npm ci"
+if ! (cd "$APP_DIR" && npm ls --depth=0 >/dev/null 2>&1); then
+  if (( CHECK )); then problem "native/$APP's packages are missing or out of date, so eas can't read its config" "cd native/$APP && npm ci"
   else echo "   Installing Waybi's packages (npm ci in native/$APP)…"; (cd "$APP_DIR" && npm ci --silent); fi
 fi
 (( CHECK )) || [[ -t 0 ]] || { echo "✗ Run this in a terminal, so you can paste values and confirm console steps." >&2; exit 1; }
