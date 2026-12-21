@@ -36,6 +36,7 @@ import { PackingSuggestionsSheet } from '@apps/waypoint/components/PackingSugges
 import SettleClosedSubview from '@apps/waypoint/components/SettleClosedSubview';
 import WaitingOnSheet from '@apps/waypoint/components/WaitingOnSheet';
 import WelcomeBlock from '@apps/waypoint/components/WelcomeBlock';
+import { toMinute, useHeadsUpBase } from '@apps/waypoint/hooks/useHeadsUp';
 import { usePackingSuggestions } from '@apps/waypoint/hooks/usePackingSuggestions';
 import { usePayerMembers } from '@apps/waypoint/hooks/usePayerMembers';
 import { useTravelAsk } from '@apps/waypoint/hooks/useTravelAsk';
@@ -58,6 +59,7 @@ import {
   getWhoLabel,
 } from '@apps/waypoint/utils/checklistDue';
 import { getAlbumAsk, type AlbumAsk } from '@apps/waypoint/utils/albumAsk';
+import { buildHeadsUp } from '@apps/waypoint/utils/headsUp';
 import { sortIntoBatches } from '@apps/waypoint/utils/closeOutBatches';
 import {
   canEditExistingItem,
@@ -185,10 +187,14 @@ function NeedsYou({
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const data = useAppSelector((state) =>
-    selectNeedsYou(state, currentUserId, trip.id, now),
+    selectNeedsYou(state, currentUserId, trip.id, toMinute(now)),
   );
   const waiting = useAppSelector((state) =>
     selectWaitingOn(state, currentUserId, trip.id, now),
+  );
+  const headsUpBase = useHeadsUpBase(trip, currentUserId, now);
+  const inHeadsUp = new Set(
+    buildHeadsUp({ ...headsUpBase, now, hours: [] }).flatMap((line) => line.todoId ?? []),
   );
   const closeDays = useAppSelector(selectExpenseCloseDays);
   // The trip so far counts the open days once it has something to show.
@@ -339,7 +345,7 @@ function NeedsYou({
         onOpen={fromSheet(() => setOpenAnnouncementId(announcement.id))}
       />
     )),
-    ...data.dueBeforeEvent.map((row) => (
+    ...data.dueBeforeEvent.filter((row) => !inHeadsUp.has(row.item.id)).map((row) => (
       <NeedsYouRow
         key={`due-before-event-${row.item.id}`}
         checkbox={

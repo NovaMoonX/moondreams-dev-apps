@@ -95,6 +95,8 @@ import RentalsEntry from '@apps/waypoint/components/RentalsEntry';
 import TripEntryPoints from '@apps/waypoint/components/TripEntryPoints';
 import TripSoFar from '@apps/waypoint/components/TripSoFar';
 import TripProgressBar from '@apps/waypoint/components/TripProgressBar';
+import LiveDayMeta from '@apps/waypoint/components/LiveDayMeta';
+import EveHeadsUp from '@apps/waypoint/components/EveHeadsUp';
 import {
   OTHER_SHORTCUTS,
   TRIP_SECTION_TABS,
@@ -139,7 +141,7 @@ import {
   buildTimelineMarkdown,
   buildTripMarkdown,
 } from '@apps/waypoint/utils/itineraryMarkdown';
-import { isRelativeTrip } from '@apps/waypoint/utils/tripTime';
+import { isRelativeTrip, toTripDayTime } from '@apps/waypoint/utils/tripTime';
 
 const { option, custom } = DropdownMenuFactories;
 
@@ -325,6 +327,13 @@ function TripDetailPage({
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
+
+  const sentCount = useRef(0);
+  const openToDo = (itemId: string) => {
+    setSectionTab('checklist');
+    sentCount.current += 1;
+    setSentToDo({ itemId, at: sentCount.current });
+  };
 
   const handleViewDay = (dayIndex: number) => {
     setSectionTab('overview');
@@ -1035,16 +1044,20 @@ function TripDetailPage({
                         : undefined
                     }
                   >
-                    <p className='text-muted-foreground'>
-                      {formatDateUTC(trip.startDate)} -{' '}
-                      {formatDateUTC(trip.endDate)}
-                      {trip.areDatesTentative === true && (
-                        <span className='whitespace-nowrap'>
-                          {' '}
-                          · dates not final
-                        </span>
-                      )}
-                    </p>
+                    {isActive && isEasierPlanning ? (
+                      <LiveDayMeta trip={trip} now={now} />
+                    ) : (
+                      <p className='text-muted-foreground'>
+                        {formatDateUTC(trip.startDate)} -{' '}
+                        {formatDateUTC(trip.endDate)}
+                        {trip.areDatesTentative === true && (
+                          <span className='whitespace-nowrap'>
+                            {' '}
+                            · dates not final
+                          </span>
+                        )}
+                      </p>
+                    )}
                     {trip.city && (
                       <>
                         <span
@@ -1135,9 +1148,22 @@ function TripDetailPage({
                   trip={trip}
                   currentUserId={currentUserId}
                   onViewDay={handleViewDay}
+                  onOpenToDo={openToDo}
                 />
               </div>
             )}
+            {(hasAppNav ? sectionTab === '' : true) &&
+              isEasierPlanning &&
+              !isActive &&
+              toTripDayTime(trip, now).dayIndex === -1 && (
+                <EveHeadsUp
+                  trip={trip}
+                  currentUserId={currentUserId}
+                  now={now}
+                  onOpenToDo={openToDo}
+                  onOpenDay={handleViewDay}
+                />
+              )}
             {(hasAppNav ? sectionTab === '' : true) && isEasierPlanning && (
               <div className='mt-5'>
                 <NeedsYou
@@ -1146,10 +1172,7 @@ function TripDetailPage({
                   currentUserId={currentUserId}
                   onOpenTab={setSectionTab}
                   onAddIdea={() => setIdeaFormType('ACTIVITY')}
-                  onOpenToDo={(itemId) => {
-                    setSectionTab('checklist');
-                    setSentToDo({ itemId, at: Date.now() });
-                  }}
+                  onOpenToDo={openToDo}
                 />
               </div>
             )}
@@ -1279,7 +1302,9 @@ function TripDetailPage({
               </TabsContent>
             </Tabs>
           </div>
-          {isActive && <NowPill trip={trip} currentUserId={currentUserId} />}
+          {isActive && !(isEasierPlanning && showOverviewHud) && (
+            <NowPill trip={trip} currentUserId={currentUserId} />
+          )}
           {hasAppNav ? (
             <TripBottomNav
               trip={trip}

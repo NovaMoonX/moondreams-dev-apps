@@ -301,6 +301,18 @@ export function getEventForecast(
   return result;
 }
 
+/** Every hour of an event's day at the event's own place, with that place's zone. */
+export function getEventHours(plan: WeatherPlan, forecasts: WeatherForecasts, eventId: string) {
+  const target = plan.events[eventId];
+  const forecast = target ? forecasts[target.key] : undefined;
+  const date = target?.time.slice(0, 10) ?? '';
+  const result = {
+    timezone: forecast?.timezone ?? null,
+    hours: forecast ? forecast.hours.filter((hour) => hour.time.startsWith(date)) : [],
+  };
+  return result;
+}
+
 export function getZonedHourKey(now: number, timezone: string | null) {
   try {
     const parts = new Intl.DateTimeFormat('en-CA', {
@@ -314,6 +326,18 @@ export function getZonedHourKey(now: number, timezone: string | null) {
     const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((entry) => entry.type === type)?.value ?? '00';
     const result = `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:00`;
     return result;
+  } catch {
+    return null;
+  }
+}
+
+/** The two-digit hour ("13") of an instant in a forecast's zone, to point an hour-by-hour strip at it. */
+export function toLocalHour(at: number | null, timezone: string | null) {
+  if (at === null || timezone === null) {
+    return null;
+  }
+  try {
+    return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: timezone }).format(at);
   } catch {
     return null;
   }

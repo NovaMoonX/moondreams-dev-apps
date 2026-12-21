@@ -10,6 +10,8 @@ interface HourlyWeatherStripProps {
   hours: HourForecast[];
   /** Labels the first hour "Now"; off for a whole day, whose first hour is midnight. */
   showNow?: boolean;
+  /** "13" opens the strip at 1 PM and marks it; without it the strip opens at 7 AM. */
+  focusHour?: string | null;
 }
 
 const FIRST_VISIBLE_HOUR = 7;
@@ -21,17 +23,19 @@ const formatHourLabel = (time: string) => {
   return result;
 };
 
-function HourlyWeatherStrip({ hours, showNow = true }: HourlyWeatherStripProps) {
+function HourlyWeatherStrip({ hours, showNow = true, focusHour = null }: HourlyWeatherStripProps) {
   const showPrecip = hours.some((hour) => hour.precipChance !== null && hour.precipChance >= 20);
   const listRef = useRef<HTMLUListElement>(null);
   const firstDaytimeIndex = Math.max(0, hours.findIndex((hour) => Number(hour.time.slice(11, 13)) >= FIRST_VISIBLE_HOUR));
+  const focusIndex = focusHour === null ? -1 : hours.findIndex((hour) => hour.time.slice(11, 13) === focusHour);
+  const startIndex = focusIndex >= 0 ? Math.max(0, focusIndex - 1) : firstDaytimeIndex;
 
   useLayoutEffect(() => {
     if (showNow || !listRef.current) {
       return;
     }
-    listRef.current.scrollLeft = firstDaytimeIndex * HOUR_CELL_WIDTH;
-  }, [showNow, firstDaytimeIndex]);
+    listRef.current.scrollLeft = startIndex * HOUR_CELL_WIDTH;
+  }, [showNow, startIndex]);
 
   return (
     <ul
@@ -43,6 +47,7 @@ function HourlyWeatherStrip({ hours, showNow = true }: HourlyWeatherStripProps) 
         const condition = getWeatherCondition(hour.weatherCode);
         const { label } = condition;
         const isNow = showNow && index === 0;
+        const isFocus = index === focusIndex;
         const timeLabel = isNow ? 'Now' : formatHourLabel(hour.time);
         const tempLabel = hour.temp === null ? 'temperature unavailable' : `${Math.round(hour.temp)} degrees`;
         return (
@@ -52,7 +57,7 @@ function HourlyWeatherStrip({ hours, showNow = true }: HourlyWeatherStripProps) 
             aria-label={`${timeLabel}: ${label}, ${tempLabel}`}
             className={join(
               'flex w-14 shrink-0 flex-col items-center gap-1 rounded-md px-1 py-1.5 text-xs',
-              isNow && 'bg-primary/10',
+              (isNow || isFocus) && 'bg-primary/10',
             )}
           >
             <span

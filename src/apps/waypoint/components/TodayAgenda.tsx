@@ -11,7 +11,8 @@ import { formatClockTime } from '@/utils/formatUtils';
 import { getLiveEventStatus, selectEventsByDay } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { buildTimelineItems, type EventGroup } from '@apps/waypoint/utils/eventGroups';
-import { formatEventArriveBy, getEventArriveByMs, getEventTime } from '@apps/waypoint/utils/tripTime';
+import { formatEventArriveBy, getEventArriveByMs, getEventTime, toTripMoment } from '@apps/waypoint/utils/tripTime';
+import { toMinutes, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
 import { getEventBadge, getGroupBadge } from '@apps/waypoint/utils/eventBadge';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 
@@ -24,15 +25,40 @@ interface TodayAgendaProps {
   limit?: number;
   onViewAll?: () => void;
   onOpenEvent: (event: TimelineEvent) => void;
+  /** A day's check-ins, check-outs, pick-ups and returns, placed among the events by time. */
+  logistics?: LogisticsEntry[];
+  onOpenLogistics?: (entry: LogisticsEntry) => void;
 }
 
-function TodayAgenda({ trip, currentUserId, title, dayIndex, now, limit, onViewAll, onOpenEvent }: TodayAgendaProps) {
+function TodayAgenda({
+  trip,
+  currentUserId,
+  title,
+  dayIndex,
+  now,
+  limit,
+  onViewAll,
+  onOpenEvent,
+  logistics = [],
+  onOpenLogistics,
+}: TodayAgendaProps) {
   const dayEvents = useAppSelector(selectEventsByDay(dayIndex, trip, currentUserId), shallowEqual);
   const liveDayEvents = dayEvents.filter((event) => !event.isArchived);
-  const items = buildTimelineItems(
+  const eventItems = buildTimelineItems(
     liveDayEvents
       .sort((a, b) => (getEventTime(trip, a).startMs ?? 0) - (getEventTime(trip, b).startMs ?? 0)),
-  ).slice(0, limit);
+  ).map((item) => {
+    const first = item.kind === 'event' ? item.event : item.events[0];
+    return { item, minutes: (first && toMinutes(getEventTime(trip, first).startTime)) ?? -1 };
+  });
+  const logisticsItems = logistics.map((entry) => ({
+    item: { kind: 'logistics' as const, key: entry.key, entry },
+    minutes: toMinutes(entry.time) ?? -1,
+  }));
+  const items = [...eventItems, ...logisticsItems]
+    .sort((first, second) => first.minutes - second.minutes)
+    .map(({ item }) => item)
+    .slice(0, limit);
 
   if (items.length === 0) {
     return null;
@@ -106,6 +132,39 @@ function TodayAgenda({ trip, currentUserId, title, dayIndex, now, limit, onViewA
     );
   };
 
+  const renderLogisticsRow = (entry: LogisticsEntry) => {
+    const at = entry.time ? toTripMoment(trip, entry.dayIndex, entry.time) : null;
+    const isDone = at !== null && at < now;
+    return (
+      <li key={entry.key}>
+        <Button
+          type='button'
+          variant='tertiary'
+          onClick={() => onOpenLogistics?.(entry)}
+          className='h-auto w-full justify-start gap-3 rounded-none px-3 py-2.5 text-left'
+        >
+          <span
+            aria-hidden
+            className={join(
+              'bg-muted flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs',
+              isDone && 'text-muted-foreground',
+            )}
+          >
+            {isDone ? <Check className='h-3.5 w-3.5' /> : <WaypointMark mark={entry.mark} className='h-3.5 w-3.5' />}
+          </span>
+          <span className={join('min-w-0 flex-1 truncate text-sm font-medium', isDone && 'text-muted-foreground')}>
+            {entry.verb} · {entry.name}
+          </span>
+          {entry.time && (
+            <span className='text-muted-foreground shrink-0 text-xs whitespace-nowrap'>
+              {formatClockTime(entry.time)}
+            </span>
+          )}
+        </Button>
+      </li>
+    );
+  };
+
   return (
     <section className='space-y-1'>
       <div className='flex items-center justify-between px-1'>
@@ -126,7 +185,9 @@ function TodayAgenda({ trip, currentUserId, title, dayIndex, now, limit, onViewA
       </div>
       <ul className='divide-border border-border divide-y rounded-xl border'>
         {items.map((item) =>
-          item.kind === 'stack' ? (
+          item.kind === 'logistics' ? (
+            renderLogisticsRow(item.entry)
+          ) : item.kind === 'stack' ? (
             <AgendaGroup
               key={item.key}
               group={{ kind: 'group', key: item.key, label: item.label, eventType: item.eventType, events: item.events }}
