@@ -81,7 +81,7 @@ const NARROW_SIZES = [
 ];
 const MID_SIZES = [
   '',
-  '',
+  'min-[360px]:max-sm:text-base',
   'min-[360px]:max-sm:text-sm',
   'min-[360px]:max-sm:text-xs',
 ];

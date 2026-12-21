@@ -113,19 +113,26 @@ export async function findSpills(page) {
   });
 }
 // Words that run sideways past the card, tile, pill or button drawn around them (or past the screen), anywhere on the page:
-// each line of text against its nearest ancestor with a border or a fill, unless something between them scrolls or clips it on purpose.
-// `findSpills` is the vertical check for dialogs. Run at 320, 360 and 390px; an empty list means every line fits.
+// each line of text against its nearest ancestor with a border, a fill or a clipped edge. Skipped as deliberate: an ellipsis, a line clamp,
+// a sideways scroller (`overflow-x-auto|scroll`), and text wholly outside a clipped box (the next slide of a carousel).
+// It also lists a round mark (an avatar, an icon disc) that its row squeezed narrower than it is tall.
+// `findSpills` is the vertical check for dialogs. Run at 320, 360 and 390px; an empty list means every line fits
+// (a blank or locked-out page is an entry of its own; a page still loading is not, so wait for it).
 // `textScale` draws the words larger while it measures: a real phone's text runs wider than this browser's, so 1.15 is the default.
 export async function findTextOverflow(page, { textScale = 1.15 } = {}) {
   return page.evaluate((textScale) => {
-    const isPainted = (style) => (parseFloat(style.borderLeftWidth) > 0 && parseFloat(style.borderRightWidth) > 0 && style.borderLeftStyle !== 'none') || (style.backgroundColor !== 'transparent' && !/(, |\/ )0\)$/.test(style.backgroundColor));
+    const shown = document.body.innerText.trim();
+    if (shown.length < 20 || /you do not have access to this area/i.test(shown)) return [`nothing measured: the page shows "${shown.slice(0, 60)}"`];
+    const isPainted = (style) => (parseFloat(style.borderLeftWidth) > 0 && parseFloat(style.borderRightWidth) > 0 && style.borderLeftStyle !== 'none') || (style.backgroundColor !== 'transparent' && !/^rgba\([^)]*, 0\)$|\/ 0\)$/.test(style.backgroundColor));
     const findHolder = (el) => {
       if (!el || el === document.documentElement) return { left: 0, right: document.documentElement.clientWidth, name: 'screen' };
       const style = getComputedStyle(el);
       if (style.visibility === 'hidden' || style.opacity === '0') return null;
-      if (style.overflowX !== 'visible' && el !== document.body) return null;
+      if (style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none' || /(^|[\s:])overflow-x-(auto|scroll)/.test(el.getAttribute('class') ?? '') || /overflow-x:\s*(auto|scroll)/.test(el.getAttribute('style') ?? '')) return null;
       const isInline = style.display === 'inline';
-      if (!isInline && isPainted(style)) { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, name: `${el.tagName.toLowerCase()}.${String(el.getAttribute('class') ?? '').split(/\s+/).slice(0, 4).join('.')}` }; }
+      const isClipper = !isInline && style.overflowX !== 'visible' && el !== document.body;
+      if (isClipper && el.clientWidth <= 2) return null;
+      if (isClipper || (!isInline && isPainted(style))) { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, isClipper, name: `${el.tagName.toLowerCase()}.${String(el.getAttribute('class') ?? '').split(/\s+/).slice(0, 4).join('.')}` }; }
       if (style.position === 'absolute' || style.position === 'fixed') return null;
       return findHolder(el.parentElement);
     };
@@ -144,10 +151,17 @@ export async function findTextOverflow(page, { textScale = 1.15 } = {}) {
       const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
       const holder = rects.length > 0 ? findHolder(node.parentElement) : null;
       if (!holder) return [];
-      const past = Math.max(...rects.map((r) => Math.max(r.right - holder.right, holder.left - r.left)));
+      const inView = holder.isClipper ? rects.filter((r) => r.left < holder.right && r.right > holder.left) : rects;
+      const past = Math.max(...inView.map((r) => Math.max(r.right - holder.right, holder.left - r.left)));
       return past > 1 ? [`"${node.textContent.trim().slice(0, 50)}" runs ${Math.round(past)}px past ${holder.name}`] : [];
     });
+    const squashed = [...document.querySelectorAll('[class*="rounded-full"]')].flatMap((el) => {
+      const names = (el.getAttribute('class') ?? '').split(/\s+/);
+      const isSquare = names.some((name) => /^size-[\d.]+!?$/.test(name)) || names.some((name) => /^w-[\d.]+!?$/.test(name) && names.includes(name.replace('w-', 'h-')));
+      const r = el.getBoundingClientRect();
+      return isSquare && r.width > 0 && r.height - r.width > 1 ? [`"${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 50)}" circle squashed by ${Math.round(r.height - r.width)}px: ${names.slice(0, 5).join('.')}`] : [];
+    });
     sizes.forEach(([el, size, priority]) => (size ? el.style.setProperty('font-size', size, priority) : el.style.removeProperty('font-size')));
-    return found;
+    return [...found, ...squashed];
   }, textScale);
 }

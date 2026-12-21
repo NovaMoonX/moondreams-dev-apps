@@ -55,6 +55,7 @@ function StatTile({
         isStacked
           ? 'flex-col items-center text-center'
           : 'flex-wrap items-center',
+        Boolean(icon) && !isStacked && 'content-center max-sm:gap-2',
         isGoalMet && 'border-success/40 bg-success/10',
         prompt && 'border-dashed bg-transparent',
         onOpen && 'hover:bg-muted/50 active:bg-muted/50',
@@ -78,7 +79,10 @@ function StatTile({
       )}
       {icon && (
         <span
-          className='bg-secondary text-secondary-foreground pointer-events-none relative grid size-10 shrink-0 place-items-center rounded-full text-xl'
+          className={join(
+            'bg-secondary text-secondary-foreground pointer-events-none relative grid size-10 shrink-0 place-items-center rounded-full text-xl',
+            !isStacked && 'max-sm:size-9 max-sm:text-lg',
+          )}
           aria-hidden='true'
         >
           {icon}
@@ -98,7 +102,9 @@ function StatTile({
           className={join(
             'leading-tight font-semibold tabular-nums',
             isStacked ? 'text-xl' : 'text-lg sm:text-xl',
-            Boolean(help) && !isStacked && 'pr-4 sm:pr-0',
+            Boolean(help) &&
+              !isStacked &&
+              (icon ? 'pr-4 sm:pr-0' : 'pr-6 sm:pr-0'),
             prompt && 'text-muted-foreground',
           )}
         >
