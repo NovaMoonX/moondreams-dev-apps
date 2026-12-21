@@ -30,6 +30,7 @@ Built:
 - [x] Joining someone's flight or car, changing just your own copy, and an Admin adding travel for someone
 - [x] Adding a stay or a rental one question at a time
 - [x] A photo of the kind of car for a rental, with its mileage allowance and gas policy
+- [x] Picking a place fills in its opening hours and website, and warns when a time falls while it is closed
 
 Next:
 - [ ] Live travel status updates from members

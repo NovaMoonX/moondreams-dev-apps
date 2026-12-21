@@ -14,6 +14,7 @@ import {
 import ActionRow from '@/components/ActionRow';
 import AppCheckbox from '@/components/AppCheckbox';
 import ExternalLinkText from '@/components/ExternalLinkText';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { HourForecast } from '@/lib/weather/types';
 import { formatClockTime } from '@/utils/formatUtils';
@@ -50,6 +51,11 @@ import type {
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
 import { getEventSubject } from '@apps/waypoint/utils/relatedSubjects';
+import {
+  checkVenueHours,
+  getTripWeekday,
+  getWeekdayLabel,
+} from '@apps/waypoint/utils/timeFit';
 import {
   getFlightTrackingUrl,
   getTransitSummary,
@@ -147,7 +153,38 @@ export function EventDetailLines({
   const locationLabel = [event.locationName, event.address]
     .filter(Boolean)
     .join(' · ');
-  const { startMs, endMs } = getEventTime(trip, event);
+  const { startMs, endMs, dayIndex, startTime, endTime } = getEventTime(
+    trip,
+    event,
+  );
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const hoursWeekday =
+    event.hoursSource === 'GOOGLE_MAPS' ? (event.hoursWeekday ?? null) : null;
+  const hoursDayLabel =
+    hoursWeekday !== null &&
+    dayIndex !== null &&
+    getTripWeekday(trip, dayIndex).day !== hoursWeekday
+      ? getWeekdayLabel(hoursWeekday)
+      : null;
+  const closedLine =
+    isEasierPlanning &&
+    hoursDayLabel === null &&
+    event.venueOpenTime &&
+    event.venueCloseTime &&
+    dayIndex !== null &&
+    startTime !== null
+      ? checkVenueHours({
+          hours: {
+            kind: 'OPEN',
+            open: event.venueOpenTime,
+            close: event.venueCloseTime,
+          },
+          startTime,
+          endTime,
+          eventType: event.eventType,
+          weekdayLabel: getTripWeekday(trip, dayIndex).label,
+        })
+      : null;
   const impliedDurationMs =
     startMs !== null && endMs !== null && endMs > startMs
       ? endMs - startMs
@@ -290,11 +327,32 @@ export function EventDetailLines({
         />
       )}
       {(event.venueOpenTime || event.venueCloseTime) && (
-        <p className='text-muted-foreground text-sm'>
-          Open{' '}
-          {event.venueOpenTime ? formatClockTime(event.venueOpenTime) : '?'} -{' '}
-          {event.venueCloseTime ? formatClockTime(event.venueCloseTime) : '?'}
-        </p>
+        <div className='space-y-0.5 text-sm'>
+          <p className='text-muted-foreground'>
+            Open{' '}
+            <span className='whitespace-nowrap'>
+              {event.venueOpenTime ? formatClockTime(event.venueOpenTime) : '?'}
+            </span>
+            {' – '}
+            <span className='whitespace-nowrap'>
+              {event.venueCloseTime
+                ? formatClockTime(event.venueCloseTime)
+                : '?'}
+            </span>
+          </p>
+          {event.hoursSource === 'GOOGLE_MAPS' && (
+            <p className='text-muted-foreground text-xs'>
+              {hoursDayLabel
+                ? `${hoursDayLabel}’s hours from Google Maps`
+                : 'From Google Maps'}
+            </p>
+          )}
+          {closedLine && (
+            <p className='dark:text-warning text-amber-800'>
+              {closedLine.text}
+            </p>
+          )}
+        </div>
       )}
       {event.linkUrl && (
         <div

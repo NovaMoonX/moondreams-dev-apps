@@ -9,7 +9,15 @@ import {
   type HeadsUpHour,
   type HeadsUpToDo,
 } from '../../src/apps/waypoint/utils/headsUp.ts';
-import { checkTimeFit, getCountedEndMs, type FitStop } from '../../src/apps/waypoint/utils/timeFit.ts';
+import {
+  checkTimeFit,
+  checkVenueHours,
+  getCountedEndMs,
+  getHoursOn,
+  getTripWeekday,
+  getWeekdayLabel,
+  type FitStop,
+} from '../../src/apps/waypoint/utils/timeFit.ts';
 
 const zone = 'America/Los_Angeles';
 // Mon Oct 19 2026 is day 2; Los Angeles is UTC-7 then.
@@ -193,5 +201,40 @@ assert.deepEqual(
   'the past line survives many overlaps',
 );
 assert.deepEqual(textsOf(fit('same', 'Snack', [8, 0], null), [tour]), ['Overlaps ATV tour (8:00 to 12:30)'], 'the same start overlaps');
+
+const week = [
+  ...[1, 2, 3, 4, 5, 6].map((day) => ({ openDay: day, openTime: '11:00', closeDay: day, closeTime: '21:00' })),
+  { openDay: 0, openTime: '12:00', closeDay: 0, closeTime: '18:00' },
+];
+const lateBar = [{ openDay: 5, openTime: '18:00', closeDay: 6, closeTime: '02:00' }];
+const split = [
+  { openDay: 2, openTime: '11:30', closeDay: 2, closeTime: '14:00' },
+  { openDay: 2, openTime: '17:00', closeDay: 2, closeTime: '22:00' },
+];
+assert.deepEqual(getTripWeekday({ startDate: Date.UTC(2026, 11, 11) }, 0), { day: 5, label: 'Fri' }, 'a trip day’s weekday is read in UTC');
+assert.deepEqual([0, 5, 6].map(getWeekdayLabel), ['Sun', 'Fri', 'Sat'], 'a weekday’s short name');
+assert.deepEqual(getHoursOn(week, 5), { kind: 'OPEN', open: '11:00', close: '21:00', nightBefore: null }, 'a day’s hours');
+assert.deepEqual(getHoursOn(lateBar, 1), { kind: 'CLOSED', nightBefore: null }, 'nothing opens that day');
+assert.deepEqual(getHoursOn(lateBar, 6), { kind: 'CLOSED', nightBefore: '02:00' }, 'the night before runs past midnight');
+assert.deepEqual(getHoursOn(lateBar, 5), { kind: 'OPEN', open: '18:00', close: '02:00', nightBefore: null }, 'a close after midnight keeps its clock time');
+assert.deepEqual(getHoursOn(split, 2), { kind: 'OPEN', open: '11:30', close: '22:00', nightBefore: null }, 'a split day runs first open to last close');
+assert.equal(getHoursOn([], 2), null, 'no week, no hours');
+assert.equal(getHoursOn([{ openDay: 0, openTime: '00:00', closeDay: null, closeTime: null }], 2), null, 'always open has no hours');
+const venue = (hours: Parameters<typeof checkVenueHours>[0]['hours'], startTime: string, endTime: string | null, eventType: 'DINING' | 'ERRAND' = 'DINING') =>
+  checkVenueHours({ hours, startTime, endTime, eventType, weekdayLabel: 'Fri' })?.text ?? null;
+const lunchHours = { kind: 'OPEN' as const, open: '11:00', close: '21:00' };
+assert.equal(venue(lunchHours, '19:00', null), null, 'inside the hours is fine');
+assert.equal(venue(lunchHours, '10:30', null), 'Opens at 11:00 AM on Fri', 'before opening');
+assert.equal(venue(lunchHours, '20:30', null), 'Closed by 9:00 PM on Fri', 'the counted hour runs past closing');
+assert.equal(venue(lunchHours, '20:30', null, 'ERRAND'), null, 'an errand counts half an hour');
+assert.equal(venue(lunchHours, '19:00', '21:30'), 'Closed by 9:00 PM on Fri', 'an end after closing');
+assert.equal(venue({ kind: 'CLOSED' }, '12:00', null), 'Closed all day on Fri', 'closed that day');
+const barHours = { kind: 'OPEN' as const, open: '18:00', close: '02:00' };
+assert.equal(venue(barHours, '23:30', '01:30'), null, 'an evening past midnight inside a late close');
+assert.equal(venue(barHours, '01:00', null), null, 'after midnight before a late close');
+assert.equal(venue(barHours, '01:30', '02:30'), 'Closed by 2:00 AM on Fri', 'past a late close');
+assert.equal(venue({ kind: 'CLOSED', nightBefore: '02:00' }, '01:00', '01:45'), null, 'open from the night before, though nothing opens that day');
+assert.equal(venue({ kind: 'CLOSED', nightBefore: '02:00' }, '01:30', null), 'Closed by 2:00 AM on Fri', 'past the night before’s close');
+assert.equal(venue({ kind: 'OPEN', open: '18:00', close: '02:00', nightBefore: null }, '01:00', null), 'Opens at 6:00 PM on Fri', 'with the week known, an early hour is not the same day’s night');
 
 console.log('waypointLive: ok');
