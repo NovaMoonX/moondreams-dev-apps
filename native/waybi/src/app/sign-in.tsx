@@ -1,5 +1,6 @@
-import { Screen, useToast } from '@moondreams/native-ui';
+import { Button, Screen, useToast } from '@moondreams/native-ui';
 import * as AppleAuthentication from 'expo-apple-authentication';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, Platform, Text, useColorScheme, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -10,6 +11,7 @@ import {
   signInWithGoogle,
   type SignInResult,
 } from '@/auth/signIn';
+import { useShowError } from '@/debug/DebugDetails';
 
 // The way in: Pip, the wordmark, one line on what Waybi is, then each provider's own button with its logo.
 // iOS: Apple's button and Google's side by side (Apple's rule 4.8 asks for Apple beside Google). Android: Google
@@ -19,6 +21,7 @@ import {
 type Busy = 'apple' | 'google' | null;
 
 export default function SignIn() {
+  const showError = useShowError();
   const { addToast } = useToast();
   const scheme = useColorScheme();
   const [busy, setBusy] = useState<Busy>(null);
@@ -31,8 +34,8 @@ export default function SignIn() {
     setBusy(which);
     const result = await signIn();
     setBusy(null);
-    if (!result.ok && !result.cancelled)
-      addToast({ title: result.message, type: 'error' });
+    if (!result.ok && !result.cancelled) showError(result.message, result.error);
+    if (result.ok && result.added) addToast({ title: `Added ${result.added} to your account`, type: 'success' });
   };
 
   return (
@@ -69,6 +72,9 @@ export default function SignIn() {
               onPress={() => run('apple', signInWithApple)}
             />
           )}
+          <Button size='sm' variant='tertiary' disabled={busy !== null} onPress={() => router.push('/sign-in-phone')}>
+            Use my phone number
+          </Button>
           <Text className='text-muted-foreground px-4 text-center font-sans text-sm'>
             Only the people you add to a circle can see where you are.
           </Text>

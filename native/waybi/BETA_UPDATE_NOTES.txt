@@ -8,5 +8,7 @@ boils "Next version" down into that version's entry in src/constants/whatsNew.ts
 
 Next version (0.1.0):
 - The first Waybi build for testers: sign in with Google, or with Apple if you signed up on an iPhone. Each button shows its own logo.
+- Your account: add Google, Apple or your phone number as ways to sign in, so you can always get back in.
+- A short welcome from Pip that explains circles, places and breaks before you sign in.
 
 Shipped over the air:
