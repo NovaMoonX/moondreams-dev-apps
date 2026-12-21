@@ -102,6 +102,7 @@ import {
 import { formatRange } from '@apps/runway/utils/rangeText';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useIsViewShown } from '@/hooks/useIsViewShown';
 
 type PriceWay = 'exact' | 'range';
 
@@ -290,7 +291,9 @@ function CostSheet({
   const [isPickingCharge, setIsPickingCharge] = useState(false);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [isMakingBill, setIsMakingBill] = useState(false);
-  const [isLockOpen, setIsLockOpen] = useState(false);
+  const [isLockAsked, setIsLockOpen] = useState(false);
+  const isViewShown = useIsViewShown();
+  const isLockOpen = isLockAsked && isViewShown;
   const { dialogId: lockDialogId, onDialogClose: onLockClose } =
     useSheetHistory(isLockOpen, () => setIsLockOpen(false));
   const { showOnPlan } = useRunwayUrlState();
@@ -951,21 +954,23 @@ function CostSheet({
           }
         />
       )}
-      <Modal
-        id={lockDialogId}
-        isOpen={isLockOpen}
-        onClose={onLockClose}
-        title={MAKE_BILL_WORDS.lockedTitle}
-      >
-        <div className='space-y-4'>
-          <p className='text-muted-foreground text-sm'>
-            {MAKE_BILL_WORDS.lockedWhy}
-          </p>
-          <div className='flex justify-end'>
-            <Button onClick={onLockClose}>Got it</Button>
+      {isViewShown && (
+        <Modal
+          id={lockDialogId}
+          isOpen={isLockOpen}
+          onClose={onLockClose}
+          title={MAKE_BILL_WORDS.lockedTitle}
+        >
+          <div className='space-y-4'>
+            <p className='text-muted-foreground text-sm'>
+              {MAKE_BILL_WORDS.lockedWhy}
+            </p>
+            <div className='flex justify-end'>
+              <Button onClick={onLockClose}>Got it</Button>
+            </div>
           </div>
-        </div>
-      </Modal>
+        </Modal>
+      )}
       {isMakingBill && next && (
         <BillForm
           isOpen
