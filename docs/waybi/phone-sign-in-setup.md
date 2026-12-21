@@ -9,24 +9,24 @@ on yet." Everything else works without them.
 Firebase charges per text sent: $0.01 in the US, and the first 10 texts a day are free (Google's Identity Platform
 pricing page). Waybi texts only US numbers, and only when someone adds or signs in with a number.
 
-## In the Firebase console (project moondreams-dev-apps)
+## Setting it up
 
-1. **Authentication, Sign-in method, Add new provider, Phone:** turn it on.
-2. **Authentication, Settings, SMS region policy:** choose **Allow** and pick only **United States**. This blocks the
-   text fraud that sends codes to costly numbers abroad.
-3. **Authentication, Settings, User account linking:** check that **Link accounts that use the same email** is picked
-   (Firebase's default). Waybi relies on it to keep one account per person across Google and Apple.
+Run Waybi's setup from `native/waybi`. Its steps 17 and 18 do this, and it skips both once they are done:
 
-## For iPhones
+```
+npm run release:setup
+```
 
-4. **Project settings, Cloud Messaging, Apple app configuration:** upload an **APNs authentication key** (a `.p8`
-   from Apple's developer site, Keys, with **Apple Push Notifications service** ticked). Firebase uses a silent push
-   to check the iPhone before texting it; without the key it shows a web check (reCAPTCHA) first instead.
-
-## For Android
-
-5. Nothing new if Google sign-in already works: phone numbers use the same app fingerprints (SHA-1 and SHA-256) in
-   **Project settings, Your apps**, and Play Integrity checks the phone before the text goes out.
+- **Step 17, phone sign-in:** it reads Firebase Authentication's settings and, after one question, turns on the Phone
+  provider, allows texts to United States numbers only (blocking the text fraud that sends codes to costly numbers
+  abroad), and keeps one account per email, which Waybi relies on across Google and Apple. Without `gcloud` it gives the
+  console clicks instead.
+- **Step 18, iPhones:** the APNs authentication key in Firebase (Project settings, Cloud Messaging, Apple app
+  configuration). Firebase sends an iPhone a silent push to check it before texting; without the key, iPhones see a
+  web check (reCAPTCHA) first. One key serves every app on the Apple team and Apple allows two, so the step reuses
+  Angelia's and lists the `.p8` files it finds on the Mac.
+- **Android** needs nothing new once Google sign-in works: phone numbers use the same app fingerprints (step 16) and
+  Play Integrity checks the phone before the text goes out.
 
 ## Checking it
 

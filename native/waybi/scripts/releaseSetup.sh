@@ -28,7 +28,7 @@ PREFIX=WAYBI
 DEPLOY_SECRET=FIREBASE_SERVICE_ACCOUNT_MOONDREAMS_DEV_APPS
 PLAY_SA_NAME=eas-play-submit
 TESTER_GROUP="Family & Friends"
-LAST_STEP=17
+LAST_STEP=19
 SETUP_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/moondreams/$APP-release-setup"
 
 usage() { sed -n '5,8p' "$SELF" | sed 's/^# *//'; }
@@ -694,7 +694,87 @@ signing_clicks() {
 signing_done() { console_done 16 "Play's app signing key in Firebase"; }
 signing_run() { console_step 16 signing_clicks; }
 
-# ---------------------------------------------------------------- 17. Release preflight (read-only)
+# ---------------------------------------------------------------- 17. Phone numbers in Firebase Authentication
+
+auth_config() {
+  local token
+  (( HAVE_GCLOUD )) && token="$(gcloud auth print-access-token 2>/dev/null)" || return 1
+  curl -sf -H "Authorization: Bearer $token" -H "x-goog-user-project: $PROJECT" \
+    "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config"
+}
+# What phone sign-in still lacks, one line each; nothing when it is ready.
+phone_gaps() {
+  node -e 'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{const c=JSON.parse(s);const r=((c.smsRegionConfig||{}).allowlistOnly||{}).allowedRegions||[];
+    const gaps=[!((c.signIn||{}).phoneNumber||{}).enabled&&"the Phone provider is off",
+      !(r.length===1&&r[0]==="US")&&"texts aren'\''t limited to United States numbers",
+      (c.signIn||{}).allowDuplicateEmails===true&&"accounts with the same email aren'\''t linked"].filter(Boolean);
+    process.stdout.write(gaps.join("\n"))})'
+}
+phone_done() {
+  local config gaps
+  if config="$(auth_config)"; then
+    gaps="$(phone_gaps <<<"$config")" || { info "Couldn't read Firebase's sign-in settings."; return 1; }
+    if [[ -z "$gaps" ]]; then ok "Phone sign-in is on, texts go only to US numbers, and one email is one account"; return 0; fi
+    if (( CHECK )); then problem "Phone sign-in isn't ready: $(tr '\n' ';' <<<"$gaps" | sed 's/;$//; s/;/; /g')" "npm run release:setup turns it on"
+    else info "Not ready: $(tr '\n' ';' <<<"$gaps" | sed 's/;$//; s/;/; /g')."; fi
+    return 1
+  fi
+  console_done 17 "Phone sign-in in Firebase Authentication"
+}
+phone_clicks() {
+  open_url "https://console.firebase.google.com/project/$PROJECT/authentication/providers"
+  echo "   Add new provider → Phone → Enable → Save."
+  echo
+  open_url "https://console.firebase.google.com/project/$PROJECT/authentication/settings"
+  echo "   SMS region policy → Allow → United States only → Save."
+  echo "   User account linking → Link accounts that use the same email (leave it if already picked)."
+  wait_user "   Done?" || return 2
+}
+phone_run() {
+  echo "   Firebase charges about \$0.01 a text in the US, and the first 10 a day are free."
+  if ! auth_config >/dev/null; then console_step 17 phone_clicks; return; fi
+  echo "   This turns on the Phone provider, allows texts only to United States numbers, and keeps one account per email."
+  ask_yes_default "   Turn phone sign-in on now?" || return 2
+  local token body='{"signIn":{"phoneNumber":{"enabled":true},"allowDuplicateEmails":false},"smsRegionConfig":{"allowlistOnly":{"allowedRegions":["US"]}}}'
+  token="$(gcloud auth print-access-token 2>/dev/null)" || return 1
+  curl -sf -X PATCH -H "Authorization: Bearer $token" -H "x-goog-user-project: $PROJECT" -H "Content-Type: application/json" \
+    "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config?updateMask=signIn.phoneNumber.enabled,signIn.allowDuplicateEmails,smsRegionConfig" \
+    -d "$body" >/dev/null || { echo "✗ Firebase refused the change (Identity Toolkit config). Nothing else was changed." >&2; return 1; }
+  [[ -z "$(auth_config | phone_gaps)" ]] || { echo "✗ The change didn't stick; check Authentication → Sign-in method in the console." >&2; return 1; }
+  ok "Phone sign-in is on, for US numbers only"
+}
+
+# ---------------------------------------------------------------- 18. APNs key in Firebase (iPhone phone sign-in)
+
+apns_clicks() {
+  echo "   Firebase sends an iPhone a silent push to check it before texting a sign-in code."
+  echo "   Without this key, iPhones see a web check (reCAPTCHA) first."
+  echo
+  echo "   One APNs key serves every app on your Apple team, and Apple allows only two."
+  echo "   So reuse the one you made for Angelia."
+  local keys; keys="$(find "$HOME/Downloads" "$HOME/Desktop" "$HOME/Documents" -maxdepth 3 -name 'AuthKey_*.p8' 2>/dev/null || true)"
+  if [[ -n "$keys" ]]; then echo "   Key files on this Mac:"; sed 's/^/     /' <<<"$keys"; fi
+  echo
+  open_url "https://developer.apple.com/account/resources/authkeys/list"
+  echo "   Find the key whose Services column lists Apple Push Notifications service (APNs)."
+  echo "   Its Key ID shows under its name, and is the part of its file name after AuthKey_."
+  if ! ask_yes_default "   Is that key's .p8 file on this Mac?"; then
+    echo "   Apple lets you download a key only once, so revoke that key (it stops Angelia's pushes until you upload the new one there too),"
+    echo "   then make a new one: + → tick Apple Push Notifications service (APNs) → Configure"
+    echo "   → Sandbox & Production, Team Scoped → Save → Continue → Confirm → Download → Done."
+    copy_each "Key Name" "Moondreams push"
+  fi
+  echo
+  open_url "https://console.firebase.google.com/project/$PROJECT/settings/cloudmessaging"
+  echo "   Apple app configuration → $BUNDLE_ID → APNs authentication key → Upload."
+  echo "   Pick the .p8, type its Key ID, and your Team ID if it asks."
+  echo "   (Team ID: developer.apple.com/account → Membership details.)"
+  wait_user "   Done?" || return 2
+}
+apns_done() { console_done 18 "The APNs key in Firebase"; }
+apns_run() { console_step 18 apns_clicks; }
+
+# ---------------------------------------------------------------- 19. Release preflight (read-only)
 
 preflight() {
   local config_version constant_version tag out
@@ -752,19 +832,21 @@ step 13 "The first Android build, uploaded by hand" first_upload_done first_uplo
 step 14 "Internal testers on Google Play" testers_done testers_run
 step 15 "The Google Play service account on EAS" eas_play_done eas_play_run
 step 16 "Play's app signing key in Firebase (sign-in and App Check)" signing_done signing_run
-CURRENT_STEP=17; CURRENT="the release preflight"
+step 17 "Phone sign-in in Firebase Authentication" phone_done phone_run
+step 18 "The APNs key in Firebase (iPhone phone sign-in)" apns_done apns_run
+CURRENT_STEP=19; CURRENT="the release preflight"
 echo
-echo "17. Release preflight"
+echo "19. Release preflight"
 preflight
 
-# ---------------------------------------------------------------- 18. Releases on (last, only once everything else is in place)
+# ---------------------------------------------------------------- 20. Releases on (last, only once everything else is in place)
 
 DRY_RUN_CMD="gh workflow run mobile-release.yml --repo $REPO --ref main -f app=$APP -f dry_run=true"
 workflow_on_main() { (( HAVE_GH )) && gh api "repos/$REPO/contents/.github/workflows/mobile-release.yml?ref=main" >/dev/null 2>&1; }
-required_skipped() { [[ -n "$(grep -v -e '^11\. ' -e '^$' <<<"$SKIPPED_LIST" || true)" ]]; }
-CURRENT_STEP=18; CURRENT="turning releases on"
+required_skipped() { [[ -n "$(grep -v -e '^11\. ' -e '^1[78]\. ' -e '^$' <<<"$SKIPPED_LIST" || true)" ]]; }
+CURRENT_STEP=20; CURRENT="turning releases on"
 echo
-echo "18. Releases on (${PREFIX}_RELEASES)"
+echo "20. Releases on (${PREFIX}_RELEASES)"
 if (( ! HAVE_GH )); then
   problem "Can't read ${PREFIX}_RELEASES without gh" "brew install gh && gh auth login"
 elif [[ "$(variable_value "${PREFIX}_RELEASES")" == on ]]; then
@@ -789,7 +871,7 @@ else
   echo "   testing, and the next merge touching it releases this version (or pools/ships an update once it is released)."
   if ask_yes "   Turn $APP releases on now (sets the ${PREFIX}_RELEASES repository variable to on)?"; then
     run_quiet gh variable set "${PREFIX}_RELEASES" --repo "$REPO" --body on || { echo "✗ Couldn't set ${PREFIX}_RELEASES (gh variable set failed)." >&2; exit 1; }
-    ok "Set ${PREFIX}_RELEASES to on"; add DONE_LIST "18. Releases on (set up now)"
+    ok "Set ${PREFIX}_RELEASES to on"; add DONE_LIST "20. Releases on (set up now)"
   else
     info "Left off. Run npm run release:setup again when you're ready; it asks again here."
   fi
