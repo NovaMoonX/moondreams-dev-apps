@@ -7,11 +7,11 @@ import { ZipFile } from 'yazl';
 import { PASS_IMAGES } from './passImages.js';
 import type { WalletCard } from './types.js';
 
-/** Waypoint's primary, white text and the light blue labels: a pass has no dark mode, so one trio serves both. */
+/** Waypoint's road-sign charcoal, white values and marigold labels: a pass has no dark mode, so one trio serves both. */
 const PASS_COLORS = {
-  backgroundColor: 'rgb(62, 95, 134)',
+  backgroundColor: 'rgb(46, 50, 54)',
   foregroundColor: 'rgb(255, 255, 255)',
-  labelColor: 'rgb(207, 224, 242)',
+  labelColor: 'rgb(242, 169, 0)',
 };
 
 export interface ApplePassSigning {

@@ -1,14 +1,12 @@
-import { Route } from 'lucide-react';
-
 import type { WalletCard } from '@/lib/wallet/walletCard';
 
 const DETAILS_SHOWN = 4;
 
 // A pass has no dark mode: these are the colours Apple Wallet draws it in, in light and dark alike.
 const PASS_COLORS = {
-  background: '#3E5F86',
+  background: '#2E3236',
   value: '#FFFFFF',
-  label: '#CFE0F2',
+  label: '#F2A900',
 };
 
 function PassField({
@@ -60,7 +58,11 @@ function WalletPassPreview({ card }: WalletPassPreviewProps) {
       >
         <div style={{ color: PASS_COLORS.value }}>
           <div className='flex items-center gap-2'>
-            <Route className='h-5 w-5 shrink-0' aria-hidden='true' />
+            <img
+              src='/logos/by-app/waypoint/mark-dark.svg'
+              alt=''
+              className='h-5 w-5 shrink-0'
+            />
             <p className='line-clamp-2 min-w-0 flex-1 text-sm font-semibold break-words'>
               {card.header.title}
             </p>
