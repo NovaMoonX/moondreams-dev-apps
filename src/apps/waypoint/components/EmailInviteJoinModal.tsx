@@ -12,10 +12,13 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { MEMBER_ROLE_DESCRIPTIONS, MEMBER_ROLE_LABELS } from '@apps/waypoint/constants';
 import { tripTitleQueryOptions } from '@apps/waypoint/queries/tripTitleQueries';
 import { acceptEmailInvite } from '@apps/waypoint/store/actions/emailInviteActions';
-import type { TripEmailInvite } from '@apps/waypoint/types';
+import { acceptUidInvite } from '@apps/waypoint/store/actions/uidInviteActions';
+import type { TripEmailInvite, TripUidInvite } from '@apps/waypoint/types';
 
 interface EmailInviteJoinModalProps {
-  invite: TripEmailInvite;
+  /** What was sent to the person's email, and what was sent to them by name; one trip can have both. */
+  emailInvite?: TripEmailInvite | null;
+  uidInvite?: TripUidInvite | null;
   uid: string;
   /** Called as they join, for a parent whose own state changes under the welcome once the invitation is used up. */
   onJoined?: () => void;
@@ -25,9 +28,18 @@ interface EmailInviteJoinModalProps {
   onClose: () => void;
 }
 
-/** What someone sees when an Admin already added their email: nothing to request, just a way in. */
-function EmailInviteJoinModal({ invite, uid, onJoined, onDecline, onViewTrip, onClose }: EmailInviteJoinModalProps) {
+/** What someone sees when an Admin already invited them, by email or by name: nothing to request, just a way in. */
+function EmailInviteJoinModal({
+  emailInvite = null,
+  uidInvite = null,
+  uid,
+  onJoined,
+  onDecline,
+  onViewTrip,
+  onClose,
+}: EmailInviteJoinModalProps) {
   const dispatch = useAppDispatch();
+  const invite = (emailInvite ?? uidInvite) as TripEmailInvite | TripUidInvite;
   const { data: title } = useQuery(tripTitleQueryOptions(invite.tripId));
   const inviter = useUserInfo([invite.invitedBy])?.map[invite.invitedBy];
   const inviterName = inviter?.displayName?.trim() || 'An Admin';
@@ -42,7 +54,11 @@ function EmailInviteJoinModal({ invite, uid, onJoined, onDecline, onViewTrip, on
     setError(null);
     onJoined?.();
     try {
-      await dispatch(acceptEmailInvite({ uid, invite })).unwrap();
+      if (emailInvite) {
+        await dispatch(acceptEmailInvite({ uid, invite: emailInvite, uidInvite })).unwrap();
+      } else if (uidInvite) {
+        await dispatch(acceptUidInvite({ uid, invite: uidInvite })).unwrap();
+      }
       setHasJoined(true);
     } catch (joinError) {
       setError(getErrorMessage(joinError, 'Unable to join this trip.'));
@@ -88,21 +104,20 @@ function EmailInviteJoinModal({ invite, uid, onJoined, onDecline, onViewTrip, on
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           cancelAction={
-            <Button type='button' variant='secondary' disabled={isJoining} onClick={onClose}>
-              Close
-            </Button>
+            onDecline ? (
+              <Button type='button' variant='secondary' className='whitespace-nowrap' disabled={isJoining} onClick={onDecline}>
+                Not for me
+              </Button>
+            ) : (
+              <Button type='button' variant='secondary' disabled={isJoining} onClick={onClose}>
+                Close
+              </Button>
+            )
           }
           rightActions={
-            <>
-              {onDecline && (
-                <Button type='button' variant='tertiary' disabled={isJoining} onClick={onDecline}>
-                  Not for me
-                </Button>
-              )}
-              <Button type='button' loading={isJoining} disabled={isJoining} onClick={() => void handleJoin()}>
-                {isJoining ? 'Joining…' : 'Join'}
-              </Button>
-            </>
+            <Button type='button' loading={isJoining} disabled={isJoining} onClick={() => void handleJoin()}>
+              {isJoining ? 'Joining…' : 'Join'}
+            </Button>
           }
         />
       </div>

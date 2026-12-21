@@ -1606,7 +1606,7 @@ Search appears from 8 people. Outside the gate, the drawer stays.
 
 ### Description
 "Who's coming?" and Members' "Add people" gain **"From your trips"**:
-- **Who is listed:** people you've shared a trip with, plus people you invited earlier, most recent trip first, as avatars with first names. Past 12, a search.
+- **Who is listed:** people you've shared a trip with, plus people you invited earlier, most recent trip first, as avatars with their names. Past 12, a search.
 - **Picking:** each pick becomes an invitation to join as an Editor. The person sees it on My Trips and chooses Join or Not for me.
 - **"Not for me"** marks the invitation declined, and the person is never offered to that inviter again.
 - **No email is ever drawn.** A name containing `@` shows as "Someone from <trip>".

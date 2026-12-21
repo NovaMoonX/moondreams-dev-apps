@@ -9,7 +9,12 @@ import {
   useSheetHistory,
 } from '@/hooks/useBackHistory';
 import { getErrorMessage } from '@/utils/errorUtils';
-import type { TripEmailInvite, TripJoinRequest, TripSpace } from '@apps/waypoint/types';
+import type {
+  TripEmailInvite,
+  TripJoinRequest,
+  TripSpace,
+  TripUidInvite,
+} from '@apps/waypoint/types';
 import EmailInviteJoinModal from '@apps/waypoint/components/EmailInviteJoinModal';
 import { useTripInvite } from '@apps/waypoint/hooks/useTripInvite';
 
@@ -21,6 +26,8 @@ interface JoinTripModalProps {
   uid: string;
   /** Invitations addressed to the signed-in email: one for this trip means no request is needed. */
   emailInvites: TripEmailInvite[];
+  /** Invitations addressed to the signed-in person by uid. */
+  uidInvites: TripUidInvite[];
   myTrips: TripSpace[];
   pendingRequests: TripJoinRequest[];
   isSubmitting: boolean;
@@ -34,6 +41,7 @@ function JoinTripModal({
   isEnteredCode,
   uid,
   emailInvites,
+  uidInvites,
   myTrips,
   pendingRequests,
   isSubmitting,
@@ -43,7 +51,10 @@ function JoinTripModal({
 }: JoinTripModalProps) {
   const [error, setError] = useState<string | null>(null);
   // Joining uses up the invitation and makes them a member, so remember it to keep showing the welcome.
-  const [joinedInvite, setJoinedInvite] = useState<TripEmailInvite | null>(null);
+  const [joinedInvites, setJoinedInvites] = useState<{
+    emailInvite: TripEmailInvite | null;
+    uidInvite: TripUidInvite | null;
+  } | null>(null);
   const invite = useTripInvite(inviteCode);
 
   const membership = invite.tripId
@@ -51,6 +62,9 @@ function JoinTripModal({
     : undefined;
   const emailInvite = invite.tripId
     ? emailInvites.find((candidate) => candidate.tripId === invite.tripId)
+    : undefined;
+  const uidInvite = invite.tripId
+    ? uidInvites.find((candidate) => candidate.tripId === invite.tripId)
     : undefined;
   const pendingRequest = invite.tripId
     ? pendingRequests.find((request) => request.tripId === invite.tripId)
@@ -174,19 +188,24 @@ function JoinTripModal({
     };
   };
 
-  const shownInvite = joinedInvite ?? (membership ? undefined : emailInvite);
-  const { dialogId, onDialogClose } = useSheetHistory(!shownInvite, close);
+  const shownInvites =
+    joinedInvites ??
+    (!membership && (emailInvite || uidInvite)
+      ? { emailInvite: emailInvite ?? null, uidInvite: uidInvite ?? null }
+      : null);
+  const { dialogId, onDialogClose } = useSheetHistory(!shownInvites, close);
 
   useEffect(() => {
     markHistoryStep(JOIN_STEP);
   }, []);
 
-  if (shownInvite) {
+  if (shownInvites) {
     return (
       <EmailInviteJoinModal
-        invite={shownInvite}
+        emailInvite={shownInvites.emailInvite}
+        uidInvite={shownInvites.uidInvite}
         uid={uid}
-        onJoined={() => setJoinedInvite(shownInvite)}
+        onJoined={() => setJoinedInvites(shownInvites)}
         onViewTrip={onViewTrip}
         onClose={close}
       />

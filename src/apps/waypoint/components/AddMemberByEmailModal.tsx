@@ -24,6 +24,8 @@ interface AddMemberByEmailModalProps {
   isOpen: boolean;
   trip: TripSpace;
   currentUserId: string;
+  /** Lower-cased addresses that turned this trip down: the rules refuse a new invitation over theirs. */
+  declinedEmails: string[];
   onClose: () => void;
 }
 
@@ -39,6 +41,7 @@ function AddMemberByEmailModal({
   isOpen,
   trip,
   currentUserId,
+  declinedEmails,
   onClose,
 }: AddMemberByEmailModalProps) {
   const hasEmoji = useWaypointOwnEmoji();
@@ -59,6 +62,12 @@ function AddMemberByEmailModal({
   const canSave = isValidEmail(normalized) && !isSaving;
 
   const handleAdd = async () => {
+    if (declinedEmails.includes(normalized)) {
+      setError(
+        `${normalized} said this trip isn't for them. Remove their invitation under Members to add them again.`,
+      );
+      return;
+    }
     setIsSaving(true);
     setError(null);
     try {

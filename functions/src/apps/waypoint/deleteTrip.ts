@@ -64,6 +64,11 @@ export const deleteTrip = onCall(
         .where('tripId', '==', tripId)
         .get();
 
+      const uidInvitesSnapshot = await firestore
+        .collection('apps/waypoint/uidInvites')
+        .where('tripId', '==', tripId)
+        .get();
+
       const memberIds = Object.keys((trip.members as Record<string, unknown> | undefined) ?? {});
       const personalSnapshots = await Promise.all(
         memberIds.flatMap((uid) =>
@@ -87,6 +92,7 @@ export const deleteTrip = onCall(
         firestore.doc(`apps/waypoint/pushState/${tripId}`),
         ...requestsSnapshot.docs.map((d) => d.ref),
         ...invitesSnapshot.docs.map((d) => d.ref),
+        ...uidInvitesSnapshot.docs.map((d) => d.ref),
         ...personalSnapshots.flatMap((snapshot) => snapshot.docs.map((d) => d.ref)),
       ];
       for (let i = 0; i < looseRefs.length; i += BATCH_LIMIT) {

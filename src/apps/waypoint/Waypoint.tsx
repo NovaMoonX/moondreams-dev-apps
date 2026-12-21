@@ -79,6 +79,12 @@ function Waypoint() {
   const emailInvites = useAppSelector(
     (state) => state.waypoint.emailInvites.mine,
   );
+  const uidInvites = useAppSelector((state) => state.waypoint.uidInvites.mine);
+  const hasInviteDoor = [...emailInvites, ...uidInvites].some(
+    (invite) =>
+      invite.declinedAt === null &&
+      !trips.some((trip) => trip.id === invite.tripId),
+  );
   const now = useNow();
   const inviteCode = searchParams.get('inviteCode')?.trim().toUpperCase() ?? '';
   const selectedTripId = searchParams.get('trip');
@@ -331,14 +337,24 @@ function Waypoint() {
                 <Button
                   variant='secondary'
                   className='flex-1 whitespace-nowrap'
+                  aria-label='Join with code'
                   onClick={() => setIsJoinCodeModalOpen(true)}
                 >
-                  Join with code
+                  Join
+                  <span
+                    className={hasInviteDoor ? 'max-[359px]:hidden' : undefined}
+                  >
+                    &nbsp;with code
+                  </span>
                 </Button>
                 <MyEmailInvites
                   key={user.uid}
                   uid={user.uid}
                   invites={emailInvites.filter(
+                    (invite) =>
+                      !trips.some((trip) => trip.id === invite.tripId),
+                  )}
+                  uidInvites={uidInvites.filter(
                     (invite) =>
                       !trips.some((trip) => trip.id === invite.tripId),
                   )}
@@ -391,7 +407,12 @@ function Waypoint() {
                   className='mt-4'
                   onClick={() => setIsJoinCodeModalOpen(true)}
                 >
-                  Join with code
+                  Join
+                  <span
+                    className={hasInviteDoor ? 'max-[359px]:hidden' : undefined}
+                  >
+                    &nbsp;with code
+                  </span>
                 </Button>
               </>
             )}
@@ -436,6 +457,7 @@ function Waypoint() {
           isEnteredCode={isEnteredCode}
           uid={user.uid}
           emailInvites={emailInvites}
+          uidInvites={uidInvites}
           myTrips={trips}
           pendingRequests={pendingRequests}
           isSubmitting={isInviteSubmitting}

@@ -8,10 +8,11 @@ const splitEmails = (text: string) =>
     .map((part) => part.trim())
     .filter((part) => part !== '');
 
-/** The addresses typed so far for invitations: lower-cased, de-duplicated, the person's own and invalid ones refused. */
+/** The addresses typed so far for invitations: lower-cased, de-duplicated, the person's own, invalid and already-invited ones refused. */
 export function useInviteEmails(
   email: string | null,
   takenEmails: string[] = [],
+  declinedEmails: string[] = [],
 ) {
   const [emails, setEmails] = useState<string[]>([]);
   const [text, setText] = useState('');
@@ -35,6 +36,15 @@ export function useInviteEmails(
     );
     if (taken !== undefined) {
       return { error: `${taken} is already invited.`, list: emails };
+    }
+    const declined = typed.find((part) =>
+      declinedEmails.includes(normalizeEmail(part)),
+    );
+    if (declined !== undefined) {
+      return {
+        error: `${declined} said this trip isn't for them.`,
+        list: emails,
+      };
     }
     return {
       error: null,

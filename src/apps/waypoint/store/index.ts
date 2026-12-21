@@ -7,6 +7,7 @@ import {
   type PendingRequestsState,
 } from './slices/pendingRequestsSlice';
 import { emailInvitesReducer, type EmailInvitesState } from './slices/emailInvitesSlice';
+import { uidInvitesReducer, type UidInvitesState } from './slices/uidInvitesSlice';
 import { tripReducer, type TripState } from './slices/tripSlice';
 import {
   expensesReducer,
@@ -51,6 +52,7 @@ export interface WaypointState {
   rentals: RentalsState;
   pendingRequests: PendingRequestsState;
   emailInvites: EmailInvitesState;
+  uidInvites: UidInvitesState;
 }
 
 export const waypointReducer = combineReducers({
@@ -67,6 +69,7 @@ export const waypointReducer = combineReducers({
   rentals: rentalsReducer,
   pendingRequests: pendingRequestsReducer,
   emailInvites: emailInvitesReducer,
+  uidInvites: uidInvitesReducer,
 });
 
 export const selectWaypoint = (state: RootState): WaypointState =>
@@ -75,6 +78,7 @@ export const selectWaypoint = (state: RootState): WaypointState =>
 export { type TripState } from './slices/tripSlice';
 export { type PendingRequestsState } from './slices/pendingRequestsSlice';
 export { type EmailInvitesState } from './slices/emailInvitesSlice';
+export { type UidInvitesState } from './slices/uidInvitesSlice';
 export { type ExpensesState } from './slices/expensesSlice';
 export { type PersonalExpensesState } from './slices/personalExpensesSlice';
 export { type PersonalChecklistState } from './slices/personalChecklistSlice';
