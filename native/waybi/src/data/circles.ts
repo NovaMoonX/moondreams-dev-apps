@@ -177,7 +177,10 @@ export function inviteFailure(error: unknown, fallback: string): string {
     case 'not-a-member':
       return "You're no longer in this circle.";
   }
-  if (error.code === 'functions/unavailable')
+  if (
+    error.code === 'functions/unavailable' ||
+    error.code === 'functions/deadline-exceeded'
+  )
     return "Couldn't reach Waybi. Check your connection and try again.";
   return fallback;
 }

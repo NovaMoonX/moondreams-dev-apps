@@ -53,7 +53,7 @@ def seed_sharing(me, live, point):
     hour = 3600000
     member = lambda level, **extra: {'joinedAt': NOW, 'level': level, **extra}
     rosters = {
-        'live': {s['live']: member('live'), me: member('live')},
+        'live': {s['live']: member('live', name='Ash'), me: member('live')},
         'places': {s['places']: member('places'), me: member('live')},
         'nothing': {s['nothing']: member('nothing'), me: member('live')},
         'onBreak': {s['onBreak']: member('live', breakUntil=NOW + hour), me: member('live')},
@@ -123,6 +123,10 @@ def sharing_cases(me, me_tok, sharing):
         # Circles: what members see and change.
         ('circles: a member reads the circle\'s name', 'GET', f'waybi/circles/{c["live"]}/meta', None, me_tok, 'allow'),
         ('circles: a member reads the member list', 'GET', f'waybi/circles/{c["live"]}/members', None, me_tok, 'allow'),
+        # The name each member shows the circle, which the map and the member list read.
+        ('circles: a member reads another member\'s name', 'GET', f'waybi/circles/{c["live"]}/members/{s["live"]}/name', None, me_tok, 'allow'),
+        ('circles: a non-member reads a member\'s name', 'GET', f'waybi/circles/{c["live"]}/members/{s["live"]}/name', None, tok['stranger'], 'deny'),
+        ('circles: a removed member reads a member\'s name', 'GET', f'waybi/circles/{c["removedMe"]}/members/{s["removedMe"]}/name', None, me_tok, 'deny'),
         ('circles: a non-member reads the circle\'s name', 'GET', f'waybi/circles/{c["live"]}/meta', None, tok['stranger'], 'deny'),
         ('circles: a non-member reads the member list', 'GET', f'waybi/circles/{c["live"]}/members', None, tok['stranger'], 'deny'),
         ('circles: a removed member reads the member list', 'GET', f'waybi/circles/{c["removedMe"]}/members', None, me_tok, 'deny'),

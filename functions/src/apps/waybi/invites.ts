@@ -2,6 +2,7 @@ import { readMemberRecord } from './sharingGrants.js';
 import {
   MAX_CIRCLES_PER_PERSON,
   MAX_MEMBERS_PER_CIRCLE,
+  removeCircleInvites,
   type SharingStore,
 } from './sharingSync.js';
 
@@ -16,7 +17,7 @@ export const INVITE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 /** A code that has less than this left is replaced rather than handed out again. */
 const REISSUE_BEFORE_MS = 24 * 60 * 60 * 1000;
 export const INVITE_USES = 20;
-/** Unknown codes one person can try in an hour, so the codes can't be guessed by trying them all. */
+/** Wrong codes one person can try in an hour, so the codes can't be guessed by trying them all. */
 export const MAX_MISSES_PER_HOUR = 10;
 const HOUR_MS = 60 * 60 * 1000;
 const CID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
@@ -71,8 +72,13 @@ export class InviteRefusal extends Error {
   }
 }
 
+/** The sharing store, plus a multi-path update that lands every path together or none. */
+export type InviteStore = SharingStore & {
+  update: (values: Record<string, unknown>) => Promise<void>;
+};
+
 export type InviteContext = {
-  store: SharingStore;
+  store: InviteStore;
   uid: string;
   now: number;
   /** The caller's name from their sign-in, shown to the circle; null when the account has none. */
@@ -131,36 +137,58 @@ export async function issueInvite(
   ]);
   if (readMemberRecord(me) === null) throw new InviteRefusal('not-a-member');
   if (meta === null) throw new InviteRefusal('gone');
+  const inviterName = cleanName(asRecord(me).name) ?? name;
 
-  const current = asRecord(await store.read(`waybi/circleInvites/${cid}`));
-  const currentCode = typeof current.code === 'string' ? current.code : null;
-  const existing = currentCode
-    ? readInvite(await store.read(`waybi/invites/${currentCode}`))
-    : null;
-  if (
-    currentCode &&
-    existing &&
-    existing.cid === cid &&
-    existing.usesLeft > 0 &&
-    existing.expiresAt - now > REISSUE_BEFORE_MS
-  )
-    return { code: currentCode, expiresAt: existing.expiresAt };
+  const attempt = async (
+    left: number,
+  ): Promise<{ code: string; expiresAt: number }> => {
+    const current = asRecord(await store.read(`waybi/circleInvites/${cid}`));
+    const currentCode = typeof current.code === 'string' ? current.code : null;
+    const existing = currentCode
+      ? readInvite(await store.read(`waybi/invites/${currentCode}`))
+      : null;
+    if (
+      currentCode &&
+      existing &&
+      existing.cid === cid &&
+      existing.usesLeft > 0 &&
+      existing.expiresAt - now > REISSUE_BEFORE_MS
+    )
+      return { code: currentCode, expiresAt: existing.expiresAt };
 
-  const invite: InviteRecord = {
-    cid,
-    createdBy: uid,
-    inviterName: cleanName(asRecord(me).name) ?? name,
-    createdAt: now,
-    expiresAt: now + INVITE_LIFETIME_MS,
-    usesLeft: INVITE_USES,
+    const invite: InviteRecord = {
+      cid,
+      createdBy: uid,
+      inviterName,
+      createdAt: now,
+      expiresAt: now + INVITE_LIFETIME_MS,
+      usesLeft: INVITE_USES,
+    };
+    const code = await claimFreshCode(store, invite, randomCode);
+    // Two members asking at once each claim a code; only one finds the circle's entry as it read it (or empty).
+    const won = await store.transaction(
+      `waybi/circleInvites/${cid}`,
+      (stored) => {
+        const storedCode = asRecord(stored).code;
+        return typeof storedCode !== 'string' || storedCode === currentCode
+          ? { code, expiresAt: invite.expiresAt }
+          : undefined;
+      },
+    );
+    if (!won) {
+      await store.write(`waybi/invites/${code}`, null);
+      if (left <= 1) throw new Error("The circle's code kept changing");
+      return attempt(left - 1);
+    }
+    if (currentCode) await store.write(`waybi/invites/${currentCode}`, null);
+    // A circle removed meanwhile takes its code with it, as its removal does.
+    if ((await store.read(`waybi/circles/${cid}/meta`)) === null) {
+      await removeCircleInvites(store, cid);
+      throw new InviteRefusal('gone');
+    }
+    return { code, expiresAt: invite.expiresAt };
   };
-  const code = await claimFreshCode(store, invite, randomCode);
-  await store.write(`waybi/circleInvites/${cid}`, {
-    code,
-    expiresAt: invite.expiresAt,
-  });
-  if (currentCode) await store.write(`waybi/invites/${currentCode}`, null);
-  return { code, expiresAt: invite.expiresAt };
+  return attempt(3);
 }
 
 async function claimFreshCode(
@@ -181,27 +209,32 @@ async function claimFreshCode(
   return attempt(5);
 }
 
-/** Counts a miss for the caller, and refuses once they have missed too often this hour. */
-async function countMiss(store: SharingStore, uid: string, now: number) {
-  await store.transaction(`waybi/inviteMisses/${uid}`, (current) => {
+/**
+ * Takes one of the caller's tries for the hour, in one transaction with the check, before any code is read, so calls
+ * made at once can't all pass a check that read the count before any of them added to it. False once they're used up.
+ */
+function takeATry(store: SharingStore, uid: string, now: number) {
+  return store.transaction(`waybi/inviteMisses/${uid}`, (current) => {
     const { since, count } = asRecord(current);
-    const fresh = typeof since !== 'number' || now - since >= HOUR_MS;
-    return fresh
-      ? { since: now, count: 1 }
-      : { since, count: (typeof count === 'number' ? count : 0) + 1 };
+    if (typeof since !== 'number' || now - since >= HOUR_MS)
+      return { since: now, count: 1 };
+    const used = typeof count === 'number' ? count : 0;
+    return used >= MAX_MISSES_PER_HOUR ? undefined : { since, count: used + 1 };
   });
 }
 
-async function tooManyMisses(store: SharingStore, uid: string, now: number) {
-  const { since, count } = asRecord(
-    await store.read(`waybi/inviteMisses/${uid}`),
-  );
-  return (
-    typeof since === 'number' &&
-    now - since < HOUR_MS &&
-    typeof count === 'number' &&
-    count >= MAX_MISSES_PER_HOUR
-  );
+/** Gives back a try that found a code, so only wrong codes count toward the limit. */
+function giveBackATry(store: SharingStore, uid: string, now: number) {
+  return store.transaction(`waybi/inviteMisses/${uid}`, (current) => {
+    if (current === null) return null;
+    const { since, count } = asRecord(current);
+    return typeof since === 'number' &&
+      now - since < HOUR_MS &&
+      typeof count === 'number' &&
+      count > 0
+      ? { since, count: count - 1 }
+      : undefined;
+  });
 }
 
 export type InviteLook = {
@@ -219,13 +252,11 @@ export async function lookUpInvite(
 ): Promise<{ code: string; invite: InviteRecord; look: InviteLook }> {
   const code = normalizeCode(rawCode);
   if (code === null) throw new InviteRefusal('bad-code');
-  if (await tooManyMisses(store, uid, now))
+  if (!(await takeATry(store, uid, now)))
     throw new InviteRefusal('too-many-tries');
   const invite = readInvite(await store.read(`waybi/invites/${code}`));
-  if (invite === null) {
-    await countMiss(store, uid, now);
-    throw new InviteRefusal('unknown');
-  }
+  if (invite === null) throw new InviteRefusal('unknown');
+  await giveBackATry(store, uid, now);
   const [meta, members] = await Promise.all([
     store.read(`waybi/circles/${invite.cid}/meta`),
     store.read(`waybi/circles/${invite.cid}/members`),
@@ -248,7 +279,7 @@ export async function lookUpInvite(
 
 /**
  * Joins the caller to the code's circle: one use of the code, then their record at "Arrive & leave" and their own
- * circle list. The sharing trigger works out the grants, and undoes a join that slipped past a cap meanwhile.
+ * circle list in one update. The sharing trigger works out the grants, and undoes a join that slipped past a cap meanwhile.
  */
 export async function redeemInvite(
   context: InviteContext,
@@ -280,11 +311,14 @@ export async function redeemInvite(
     },
   );
   if (!committed || !tookAUse) throw new InviteRefusal('used-up');
-  await store.write(`waybi/circles/${look.cid}/members/${uid}`, {
-    joinedAt: now,
-    level: 'places',
-    ...(name ? { name } : {}),
+  // One update, so the person is never in the circle without it on their own list, or the other way round.
+  await store.update({
+    [`waybi/circles/${look.cid}/members/${uid}`]: {
+      joinedAt: now,
+      level: 'places',
+      ...(name ? { name } : {}),
+    },
+    [`waybi/userCircles/${uid}/${look.cid}`]: true,
   });
-  await store.write(`waybi/userCircles/${uid}/${look.cid}`, true);
   return { ...look, memberCount: look.memberCount + 1 };
 }
