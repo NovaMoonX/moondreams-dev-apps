@@ -609,3 +609,37 @@ export const COPY_FACT_EMOJIS = {
   zone: '🕒',
   people: '👥',
 } as const;
+
+/** The only emoji a person can choose as an event's mark; one never appears in two categories. */
+export const EVENT_MARK_EMOJI = [
+  { id: 'FOOD', label: 'Food & drink', emojis: ['☕', '🥐', '🥞', '🥪', '🍽️', '🍕', '🌮', '🍣', '🍔', '🍜', '🥗', '🍦', '🍷', '🍺', '🍸'] },
+  { id: 'OUTDOORS', label: 'Outdoors', emojis: ['🥾', '🚶', '🚴', '🏊', '🏖️', '⛰️', '🌵', '🌅', '🏕️', '🛶', '⛳', '🐾'] },
+  { id: 'CULTURE', label: 'Culture and fun', emojis: ['🏛️', '🎨', '🎭', '🎵', '🎟️', '⚾', '🏀', '🎳', '🎢', '🛍️', '💆', '📸'] },
+  { id: 'GETTING_AROUND', label: 'Getting around', emojis: ['🚗', '✈️', '🚆', '⛴️', '🚌', '🛵'] },
+  { id: 'ERRANDS', label: 'Errands', emojis: ['🛒', '💊', '🔑', '🧺', '⛽', '🏧', '📦'] },
+  { id: 'REST', label: 'Rest and celebrate', emojis: ['🛋️', '😴', '📖', '🎉', '🎂', '🥂'] },
+] as const;
+
+export type EventMarkCategoryId = (typeof EVENT_MARK_EMOJI)[number]['id'];
+
+/** Emoji offered first in "Choose a mark" when the event's words contain one of `words`. */
+export const EVENT_MARK_SUGGESTIONS: readonly { words: readonly string[]; emojis: readonly string[] }[] = [
+  { words: ['hike', 'hiking', 'trail'], emojis: ['🥾', '⛰️', '🌵'] },
+  { words: ['coffee', 'brunch', 'breakfast'], emojis: ['☕', '🥐', '🥞'] },
+  { words: ['taco', 'tacos'], emojis: ['🌮'] },
+  { words: ['pizza'], emojis: ['🍕'] },
+  { words: ['grocer', 'grocery', 'groceries', 'market'], emojis: ['🛒'] },
+  { words: ['game', 'spring training'], emojis: ['⚾'] },
+  { words: ['kayak', 'kayaking', 'canoe', 'paddle', 'paddling'], emojis: ['🛶'] },
+  { words: ['beach'], emojis: ['🏖️'] },
+  { words: ['swim', 'pool'], emojis: ['🏊'] },
+  { words: ['bike', 'biking', 'cycling'], emojis: ['🚴'] },
+  { words: ['museum', 'gallery'], emojis: ['🏛️', '🎨'] },
+  { words: ['concert', 'show'], emojis: ['🎵', '🎭'] },
+  { words: ['dinner', 'lunch'], emojis: ['🍽️'] },
+  { words: ['drinks', 'bar', 'wine'], emojis: ['🍷', '🍺', '🍸'] },
+  { words: ['sunrise', 'sunset'], emojis: ['🌅'] },
+  { words: ['camp', 'camping', 'campground'], emojis: ['🏕️'] },
+  { words: ['birthday'], emojis: ['🎂', '🎉'] },
+  { words: ['spa', 'massage'], emojis: ['💆'] },
+];

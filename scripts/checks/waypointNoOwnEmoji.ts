@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
+import { EVENT_MARK_EMOJI } from '../../src/apps/waypoint/constants.ts';
 import { MARK_SETS } from '../../src/apps/waypoint/marks.ts';
 
 const ROOT = 'src/apps/waypoint';
@@ -42,6 +43,15 @@ const unpaired = Object.entries(MARK_SETS).flatMap(([kind, { icons, emojis }]) =
   ];
 });
 
+const chosen = EVENT_MARK_EMOJI.flatMap(({ emojis }) => [...emojis]);
+const markProblems = [
+  ...chosen.filter((emoji, index) => chosen.indexOf(emoji) !== index).map((emoji) => `${emoji} appears twice in EVENT_MARK_EMOJI`),
+];
+
+if (markProblems.length > 0) {
+  console.error(`An event's curated marks must each appear once:\n${markProblems.join('\n')}`);
+  process.exit(1);
+}
 if (unpaired.length > 0) {
   console.error(`Every Waypoint mark needs both an icon and its closed-gate emoji:\n${unpaired.join('\n')}`);
   process.exit(1);

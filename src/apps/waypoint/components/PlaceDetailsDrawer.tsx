@@ -10,6 +10,7 @@ import {
   MessageSquarePlus,
   Pencil,
   Receipt,
+  SmilePlus,
 } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
@@ -24,6 +25,14 @@ import type { NoteLeave } from '@apps/waypoint/components/NotesField';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import type { ExpenseLink, TimelineEvent } from '@apps/waypoint/types';
 import type { RelatedSubject } from '@apps/waypoint/utils/relatedSubjects';
+
+// The library names the dialog by an id it only gives a plain-text title, so a title with a mark takes that id itself.
+const takeDialogTitleId = (heading: HTMLHeadingElement | null) => {
+  const id = heading
+    ?.closest('[role="dialog"]')
+    ?.getAttribute('aria-labelledby');
+  if (heading && id) heading.id = id;
+};
 
 interface PlaceDetailsDrawerProps {
   isOpen: boolean;
@@ -56,6 +65,10 @@ interface PlaceDetailsDrawerProps {
   lead?: ReactNode;
   /** The to-dos have their own block, so the row that links or adds one is left out. */
   isTodoRowHidden?: boolean;
+  /** Draws before the title on its line. */
+  titleMark?: ReactNode;
+  /** Offered as an action row when the photo takes the title line's mark. */
+  onChooseMark?: (() => void) | null;
   children: ReactNode;
 }
 
@@ -79,6 +92,8 @@ export function PlaceDetailsDrawer({
   noteLeaveRef,
   lead = null,
   isTodoRowHidden = false,
+  titleMark = null,
+  onChooseMark = null,
   children,
 }: PlaceDetailsDrawerProps) {
   const leaveThen = (then: () => void) => {
@@ -117,6 +132,7 @@ export function PlaceDetailsDrawer({
     onSuggest ||
     onChangeTime ||
     onMoveToDay ||
+    onChooseMark ||
     canLinkExpense ||
     canLinkTodo,
   );
@@ -213,7 +229,21 @@ export function PlaceDetailsDrawer({
       id={dialogId}
       isOpen={isOpen}
       onClose={onDialogClose}
-      title={title}
+      title={
+        titleMark ? (
+          <div className='flex items-center gap-3'>
+            {titleMark}
+            <h2
+              ref={takeDialogTitleId}
+              className='min-w-0 text-2xl font-semibold'
+            >
+              {title}
+            </h2>
+          </div>
+        ) : (
+          title
+        )
+      }
       showCloseButton={true}
       footer={getFooter()}
     >
@@ -259,6 +289,17 @@ export function PlaceDetailsDrawer({
               >
                 <ListChecks className='text-muted-foreground h-4 w-4' />
                 Link or add a to-do
+              </Button>
+            )}
+            {onChooseMark && (
+              <Button
+                type='button'
+                variant='tertiary'
+                className='h-10 w-full justify-start gap-3 px-3 text-sm font-normal'
+                onClick={() => onChooseMark()}
+              >
+                <SmilePlus className='text-muted-foreground h-4 w-4' />
+                Choose a mark
               </Button>
             )}
             {onChangeTime && (

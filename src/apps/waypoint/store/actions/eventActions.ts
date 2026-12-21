@@ -28,6 +28,7 @@ import { runHeldTransaction } from '@apps/waypoint/store/actions/heldTransaction
 import {
   ARRIVE_BY_EVENT_TYPES,
   DEFAULT_REMINDER_MINUTES_BEFORE,
+  EVENT_MARK_EMOJI,
 } from '@apps/waypoint/constants';
 import {
   cancelEventReminder,
@@ -679,6 +680,8 @@ export function getMissingEventFields(event: TimelineEvent): Partial<TimelineEve
     lastJoin: null,
     isPlaceholder: null,
     placeholderArea: null,
+    markEmoji: null,
+    showPhotoOnRoute: null,
     historyBatchId: null,
     historyBatchKind: null,
     historyRelatedId: null,
@@ -710,6 +713,42 @@ export const updateEventNotes = createAsyncThunk<
     const changes = {
       ...getMissingEventFields(event),
       notes: notes.trim() || null,
+      lastEditedAt: Date.now(),
+    };
+    await updateDoc(
+      doc(db, 'apps', 'waypoint', 'trips', trip.id, 'events', event.id),
+      changes,
+    );
+    return { ...event, ...changes };
+  },
+);
+
+interface SetEventMarkInput {
+  uid: string;
+  trip: TripSpace;
+  event: TimelineEvent;
+  change: { markEmoji: string | null } | { showPhotoOnRoute: boolean | null };
+}
+
+export const setEventMark = createAsyncThunk<
+  TimelineEvent,
+  SetEventMarkInput,
+  { rejectValue: string }
+>(
+  'waypoint/events/setMark',
+  async ({ uid, trip, event, change }, { rejectWithValue }) => {
+    if (!canChangeEvent(trip, uid, event)) {
+      return rejectWithValue('You do not have permission to edit this event.');
+    }
+    const isKnownMark = (mark: string) =>
+      mark === event.markEmoji || EVENT_MARK_EMOJI.some(({ emojis }) => (emojis as readonly string[]).includes(mark));
+    if ('markEmoji' in change && change.markEmoji !== null && !isKnownMark(change.markEmoji)) {
+      return rejectWithValue('Choose a mark from the list.');
+    }
+
+    const changes = {
+      ...getMissingEventFields(event),
+      ...change,
       lastEditedAt: Date.now(),
     };
     await updateDoc(
