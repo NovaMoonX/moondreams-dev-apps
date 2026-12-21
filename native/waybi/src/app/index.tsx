@@ -7,6 +7,10 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import {
+  PendingDeletionCard,
+  usePendingDeletion,
+} from '@/account/PendingDeletion';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
 import { useAuth } from '@/auth/AuthProvider';
@@ -20,6 +24,8 @@ type SiteVersion =
 // version, which prove the build reaches packages/ and Firebase.
 export default function Home() {
   const { user } = useAuth();
+  // Someone who signs back in during the 14 days sees the day and Cancel deletion first.
+  const { pending } = usePendingDeletion(user?.uid ?? null);
   const [siteVersion, setSiteVersion] = useState<SiteVersion>({
     kind: 'reading',
   });
@@ -78,6 +84,11 @@ export default function Home() {
         </View>
       }
     >
+      {pending ? (
+        <View className='mb-4'>
+          <PendingDeletionCard pending={pending} />
+        </View>
+      ) : null}
       <Text className='font-title text-primary mb-2 text-4xl'>waybi</Text>
       <Text className='text-muted-foreground font-sans text-base'>
         {`Firebase: ${getApp().options.projectId ?? 'unknown project'}${USE_FIREBASE_EMULATORS ? ' (local emulators)' : ''}`}

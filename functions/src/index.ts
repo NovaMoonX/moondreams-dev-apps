@@ -13,6 +13,9 @@ export { rotateAListEmailAddress } from './apps/a-list/email/rotateAListEmailAdd
 export { triggerBoxAction } from './apps/worth-the-wait/triggerBoxAction.js';
 export { syncWaybiCircleMember } from './apps/waybi/syncSharing.js';
 export { syncWaybiDirectShare } from './apps/waybi/syncSharing.js';
+export { requestWaybiAccountDeletion } from './apps/waybi/deletionCallables.js';
+export { cancelWaybiAccountDeletion } from './apps/waybi/deletionCallables.js';
+export { deleteDueWaybiAccounts } from './apps/waybi/deleteDueWaybiAccounts.js';
 export { sendEatSoonDigest } from './apps/pinch/sendEatSoonDigest.js';
 export { searchRecipeImages } from './apps/pinch/searchRecipeImages.js';
 export { getPinchShare } from './apps/pinch/getPinchShare.js';

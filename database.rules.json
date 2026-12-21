@@ -12,8 +12,8 @@
     "waybi": {
       "live": {
         "$uid": {
-          ".read": "auth != null && (auth.uid === $uid || (root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').isNumber() && root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').val() > now) || (root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + auth.uid).exists() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/level').val() === 'live' && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/breakUntil').val() <= now)))",
-          ".write": "auth != null && auth.uid === $uid",
+          ".read": "auth != null && (auth.uid === $uid || (!root.child('waybi/deletions/' + $uid).exists() && ((root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').isNumber() && root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').val() > now) || (root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + auth.uid).exists() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/level').val() === 'live' && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/breakUntil').val() <= now)))))",
+          ".write": "auth != null && auth.uid === $uid && (!newData.exists() || !root.child('waybi/deletions/' + $uid).exists())",
           ".validate": "newData.hasChildren(['lat', 'lon', 'accuracyM', 'atMs', 'updatedAt'])",
           "atMs": {
             ".validate": "newData.isNumber() && newData.val() > 0"
@@ -50,7 +50,7 @@
       "points": {
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
-          ".write": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && (!newData.exists() || !root.child('waybi/deletions/' + $uid).exists())",
           "$at": {
             ".validate": "$at.matches(/^[0-9]{13}$/) && newData.hasChildren(['lat', 'lon', 'accuracyM', 'reason'])",
             "reason": {
@@ -160,6 +160,13 @@
           "$viewer": {
             ".read": "auth != null && auth.uid === $viewer"
           }
+        }
+      },
+      "deletions": {
+        ".indexOn": ["deleteAt"],
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": false
         }
       }
     }

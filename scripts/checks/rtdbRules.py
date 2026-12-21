@@ -6,7 +6,9 @@ Today only `appVersion` (the site's version check, read before sign-in), `status
 are open: `waybi/live/$uid` (a person's latest spot: the owner, a viewer of an unexpired direct share, or a circle
 member the owner shares Live with and isn't on a break from), `waybi/points/$uid` (the owner only), circles and their
 members, each person's circle list, direct shares, and the function-written `waybi/access` and `waybi/directTo`
-(`waybi/circleTombstones` has no client read or write: it retires a removed circle's id).
+(`waybi/circleTombstones` has no client read or write: it retires a removed circle's id), and `waybi/deletions/$uid`
+(a pending account deletion: its owner reads it, only the deletion callables write it, and while it stands nobody
+else reads the person's spot and their phone adds no spot or day history).
 Run by `npm run check:rtdb-rules`, which starts the database emulator with this repo's rules. The emulator accepts
 unsigned tokens, so each caller is a token made here rather than an Auth emulator account.
 """
@@ -47,8 +49,8 @@ def seed_sharing(me, live, point):
     writes it: membership by the invite callable, `access` by the sharing trigger. A stale `access` node stands for the
     seconds before the trigger catches up, and must never let a read through on its own."""
     s = {k: f'{k}-{NOW}' for k in ('live', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe', 'ownerLeft',
-                                   'direct', 'expired', 'stranger')}
-    c = {k: f'c-{k}-{NOW}' for k in ('live', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe', 'ownerLeft')}
+                                   'direct', 'expired', 'stranger', 'pending')}
+    c = {k: f'c-{k}-{NOW}' for k in ('live', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe', 'ownerLeft', 'pending')}
     hour = 3600000
     member = lambda level, **extra: {'joinedAt': NOW, 'level': level, **extra}
     rosters = {
@@ -59,6 +61,8 @@ def seed_sharing(me, live, point):
         'breakOver': {s['breakOver']: member('live', breakUntil=NOW - 60000), me: member('live')},
         'removedMe': {s['removedMe']: member('live')},
         'ownerLeft': {me: member('live')},
+        # Shares Live with `me` in a circle and directly, and has asked for their account to be deleted.
+        'pending': {s['pending']: member('live'), me: member('live')},
     }
     for k, roster in rosters.items():
         call('PUT', f'waybi/circles/{c[k]}', {'meta': {'name': k, 'createdBy': me, 'createdAt': NOW}, 'members': roster}, 'owner')
@@ -71,17 +75,21 @@ def seed_sharing(me, live, point):
     call('PUT', f'waybi/direct/{s["direct"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
     call('PUT', f'waybi/direct/{s["expired"]}/{me}', {'until': NOW - 1000, 'createdAt': NOW - hour}, 'owner')
     call('PUT', f'waybi/directTo/{me}/{s["direct"]}', {'until': NOW + hour}, 'owner')
+    call('PUT', f'waybi/direct/{s["pending"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
+    # Only the deletion callable writes this; the rules hide the person while it stands.
+    call('PUT', f'waybi/deletions/{s["pending"]}', {'requestedAt': NOW, 'deleteAt': NOW + 14 * 86400000}, 'owner')
     # A circle the sharing trigger removed once nobody was left in it: only its tombstone remains.
     c['removed'] = f'c-removed-{NOW}'
     call('PUT', f'waybi/circleTombstones/{c["removed"]}', True, 'owner')
     for uid in s.values():
         call('PUT', f'waybi/live/{uid}', live, 'owner')
         call('PUT', f'waybi/points/{uid}/{NOW}', point, 'owner')
-    return {'s': s, 'c': c}
+    return {'s': s, 'c': c, 'live': live, 'point': point}
 
 
 def sharing_cases(me, me_tok, sharing):
     s, c = sharing['s'], sharing['c']
+    live, point = sharing['live'], sharing['point']
     tok = {k: token(uid) for k, uid in s.items()}
     sv = {'.sv': 'timestamp'}
     hour, day = 3600000, 86400000
@@ -105,6 +113,20 @@ def sharing_cases(me, me_tok, sharing):
         ('sharing: signed out cannot read a shared spot', 'GET', f'waybi/live/{s["live"]}', None, None, 'deny'),
         ('sharing: kept points stay the owner\'s alone, even for a Live viewer', 'GET', f'waybi/points/{s["live"]}', None, me_tok, 'deny'),
         ('sharing: a direct viewer cannot read kept points', 'GET', f'waybi/points/{s["direct"]}', None, me_tok, 'deny'),
+        # A pending account deletion: nobody else sees the person, and their phone can't add a spot or day history.
+        ('deletion: a circle member at Live with a running direct share cannot read the spot of someone whose deletion is pending', 'GET', f'waybi/live/{s["pending"]}', None, me_tok, 'deny'),
+        ('deletion: the person reads their own spot while their deletion is pending', 'GET', f'waybi/live/{s["pending"]}', None, tok['pending'], 'allow'),
+        ('deletion: the phone uploads a batch while the deletion is pending', 'PATCH', 'waybi',
+         {f'points/{s["pending"]}/{NOW + 1}': point, f'live/{s["pending"]}': live}, tok['pending'], 'deny'),
+        ('deletion: the phone writes a latest spot while the deletion is pending', 'PUT', f'waybi/live/{s["pending"]}', live, tok['pending'], 'deny'),
+        ('deletion: the person clears their own day history while the deletion is pending', 'DELETE', f'waybi/points/{s["pending"]}', None, tok['pending'], 'allow'),
+        ('deletion: the person reads their own deletion request', 'GET', f'waybi/deletions/{s["pending"]}', None, tok['pending'], 'allow'),
+        ('deletion: someone else reads a person\'s deletion request', 'GET', f'waybi/deletions/{s["pending"]}', None, me_tok, 'deny'),
+        ('deletion: someone reads every deletion request', 'GET', 'waybi/deletions', None, me_tok, 'deny'),
+        ('deletion: the person cancels by deleting the request themselves', 'DELETE', f'waybi/deletions/{s["pending"]}', None, tok['pending'], 'deny'),
+        ('deletion: the person moves their own deletion date', 'PATCH', f'waybi/deletions/{s["pending"]}', {'deleteAt': NOW + 60000}, tok['pending'], 'deny'),
+        ('deletion: someone asks for their own deletion by writing the request', 'PUT', f'waybi/deletions/{me}', {'requestedAt': NOW, 'deleteAt': NOW + 60000}, me_tok, 'deny'),
+        ('deletion: someone marks another person for deletion', 'PUT', f'waybi/deletions/{s["live"]}', {'requestedAt': NOW, 'deleteAt': NOW}, me_tok, 'deny'),
         # The derived grants: only the sharing function writes them.
         ('sharing: a viewer writes their own grant', 'PUT', f'waybi/access/{s["stranger"]}/{me}', {'spot': {'via': c['live'], 'from': 0}}, me_tok, 'deny'),
         ('sharing: an owner writes a grant to someone', 'PUT', f'waybi/access/{me}/{s["stranger"]}', {'spot': {'via': c['live'], 'from': 0}}, me_tok, 'deny'),

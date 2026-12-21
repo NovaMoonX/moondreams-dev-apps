@@ -78,6 +78,7 @@ function Routes() {
         <Stack.Screen name='index' />
         <Stack.Screen name='account' />
         <Stack.Screen name='add-phone' />
+        <Stack.Screen name='delete-account' />
         <Stack.Screen name='dev/components' />
         <Stack.Screen name='dev/keyboard' />
       </Stack.Protected>

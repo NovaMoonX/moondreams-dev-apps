@@ -73,6 +73,7 @@
     "check:share-fields": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/shareFields.ts",
     "check:gates": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/gates.ts",
     "check:waybi-sharing": "tsx scripts/checks/waybiSharing.ts",
+    "check:waybi-deletion": "tsx scripts/checks/waybiDeletion.ts",
     "check:rtdb-rules": "firebase emulators:exec --only database --project demo-rules-matrix \"python3 scripts/checks/rtdbRules.py\"",
     "check:gate-rules": "firebase emulators:exec --only auth,firestore --project demo-gate-rules \"python3 scripts/checks/gateRules.py\"",
     "check:app-config-rules": "firebase emulators:exec --only firestore --project demo-rules-matrix \"python3 scripts/checks/appConfigRules.py\"",

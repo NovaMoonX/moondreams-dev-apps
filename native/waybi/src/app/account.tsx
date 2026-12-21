@@ -9,9 +9,15 @@ import {
 import { getApp } from '@react-native-firebase/app';
 import { getAuth, reload } from '@react-native-firebase/auth';
 import { router, useFocusEffect } from 'expo-router';
+import { Trash2 } from 'lucide-react-native';
 import { type ReactNode, useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useCSSVariable } from 'uniwind';
 
+import {
+  PendingDeletionCard,
+  usePendingDeletion,
+} from '@/account/PendingDeletion';
 import {
   addApple,
   addGoogle,
@@ -26,7 +32,8 @@ import { useShowError } from '@/debug/DebugDetails';
 
 // "Your account": the ways this person can sign in (Google, Apple, a phone number), a reminder to add a phone number
 // until there is one, and, for Apple's hidden email, a way to add a real one. Adding a way never asks twice: it opens
-// that provider's own screen, and the new way joins this same account.
+// that provider's own screen, and the new way joins this same account. At the end, Delete account; once asked, the
+// day it runs with Cancel deletion takes the top of the screen instead.
 
 function Row({
   title,
@@ -62,6 +69,8 @@ export default function Account() {
   const [busy, setBusy] = useState<'google' | 'apple' | 'email' | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
   const [email, setEmail] = useState('');
+  const deletion = usePendingDeletion(user?.uid ?? null);
+  const destructive = String(useCSSVariable('--color-destructive') ?? '');
 
   // Back from adding a phone number or opening an email link: read the account again.
   useFocusEffect(
@@ -152,6 +161,10 @@ export default function Account() {
           {user.displayName ?? user.email ?? 'Signed in'}
         </Text>
       </View>
+
+      {deletion.pending ? (
+        <PendingDeletionCard pending={deletion.pending} />
+      ) : null}
 
       {ways.phone ? null : (
         <Pressable
@@ -249,6 +262,19 @@ export default function Account() {
           onChangeText={setEmail}
         />
       </Sheet>
+
+      {deletion.loaded && !deletion.pending ? (
+        <Pressable
+          accessibilityRole='button'
+          onPress={() => router.push('/delete-account')}
+          className='bg-muted min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:opacity-80'
+        >
+          <Trash2 size={20} color={destructive} />
+          <Text className='font-sans-bold text-destructive text-base'>
+            Delete account
+          </Text>
+        </Pressable>
+      ) : null}
     </Screen>
   );
 }
