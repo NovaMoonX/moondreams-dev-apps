@@ -9,6 +9,7 @@ import {
   DoorOpen,
   ListChecks,
   Plus,
+  Shirt,
 } from 'lucide-react';
 
 import ActionRow from '@/components/ActionRow';
@@ -36,6 +37,7 @@ import NotesField, {
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import {
   ACTIVITY_SETTING_LABELS,
+  ATTIRE_EVENT_TYPES,
   EVENT_LINK_KIND_LABELS,
   EVENT_LINK_KINDS_BY_TYPE,
   EXPENSE_TRACKED_EVENT_TYPES,
@@ -370,6 +372,21 @@ export function EventDetailLines({
           )}
         </div>
       )}
+      {isEasierPlanning &&
+        showNotes &&
+        event.attire &&
+        ATTIRE_EVENT_TYPES.includes(event.eventType) && (
+          <p className='flex items-center gap-2 text-sm'>
+            <Shirt
+              className='text-muted-foreground h-4 w-5 shrink-0'
+              aria-hidden='true'
+            />
+            <span className='min-w-0 break-words'>
+              <span className='text-muted-foreground'>What to wear · </span>
+              {event.attire}
+            </span>
+          </p>
+        )}
       {isEasierPlanning && showNotes ? (
         <>
           <EventLinksRow links={links} hasFooterLink={hasFooterLink} />

@@ -13,6 +13,7 @@ import {
   Backpack,
   CloudLightning,
   CloudRain,
+  Shirt,
   Sun,
   ThermometerSnowflake,
   Umbrella,
@@ -49,6 +50,7 @@ const KIND_ICONS: Record<
   SHOWER: CloudRain,
   COLD: ThermometerSnowflake,
   HOT: Sun,
+  ATTIRE: Shirt,
 };
 
 interface BeforeYouHeadOutProps {
@@ -165,7 +167,7 @@ function BeforeYouHeadOut({
       onOpenToDo(line.todoId);
       return;
     }
-    if (line.kind === 'COLD' || line.kind === 'HOT') {
+    if (line.kind === 'COLD' || line.kind === 'HOT' || line.kind === 'ATTIRE') {
       if (line.eventId !== null) {
         onOpenEvent(line.eventId);
       }
@@ -280,9 +282,9 @@ function BeforeYouHeadOut({
   const title = span.isTomorrow ? 'For tomorrow' : 'Before you head out';
   const help = (
     <HelpTip title={title}>
-      Your own plans, the to-dos due before them and the hourly forecast while
-      you&apos;re out. Other to-dos stay in For you. Worked out on your phone,
-      no AI.
+      Your own plans, the to-dos due before them, what to wear to them and the
+      hourly forecast while you&apos;re out. Other to-dos stay in For you.
+      Worked out on your phone, no AI.
     </HelpTip>
   );
 

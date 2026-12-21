@@ -13,6 +13,7 @@ import {
   ListChecks,
   MapPin,
   Route,
+  Shirt,
   Sun,
   Type,
   Utensils,
@@ -21,6 +22,7 @@ import {
 import AddFieldChips, {
   RemovableField,
 } from '@/components/forms/AddFieldChips';
+import SuggestionChips from '@/components/SuggestionChips';
 import Pill from '@/components/Pill';
 import PickOrCreate, { NEW_CHOICE } from '@/components/forms/PickOrCreate';
 import { MultiPillGroup, PillGroup, PillRow } from '@/components/PillGroup';
@@ -101,6 +103,9 @@ import {
   TRANSIT_LOCATION_MIRROR_KEYS,
   TRANSIT_TYPE_LABELS,
   ARRIVE_BY_EVENT_TYPES,
+  ATTIRE_EVENT_TYPES,
+  ATTIRE_MAX_LENGTH,
+  ATTIRE_SUGGESTIONS,
 } from '@apps/waypoint/constants';
 import type {
   ActivitySetting,
@@ -335,6 +340,8 @@ interface EventDraft {
   hasCuisines: boolean;
   transit: TransitDraft;
   cuisines: string;
+  hasAttire: boolean;
+  attire: string;
   attendeeTargetType: EventAttendeeTargetType;
   assignedMemberIds: string[];
   hasArriveBy: boolean;
@@ -890,6 +897,8 @@ function getBaseDraft(
       'mealType' in event.eventDetails
         ? (event.eventDetails.cuisines ?? []).join(', ')
         : '',
+    hasAttire: Boolean(event?.attire),
+    attire: event?.attire ?? '',
     attendeeTargetType:
       event?.attendeeTargetType ?? 'EVERYONE_INCLUDING_FUTURE',
     assignedMemberIds: event?.assignedMemberIds ?? [],
@@ -1401,6 +1410,13 @@ function EventFormModal({
     TODO_TRACKED_EVENT_TYPES.includes(draft.eventType) &&
     bookingChoices.length > 0;
 
+  const getSavedAttire = () => {
+    if (!ATTIRE_EVENT_TYPES.includes(draft.eventType)) return null;
+    if (!isEasierPlanning) return event?.attire ?? null;
+    return draft.hasAttire
+      ? draft.attire.trim().slice(0, ATTIRE_MAX_LENGTH) || null
+      : null;
+  };
   const getBookingPicks = () => {
     if (!canLinkBookings) {
       const wasTracked =
@@ -1586,6 +1602,7 @@ function EventFormModal({
           showPhotoOnRoute: event?.showPhotoOnRoute ?? null,
           travelFromPrevious: event?.travelFromPrevious ?? null,
           viaStayMinutes: event?.viaStayMinutes ?? null,
+          attire: getSavedAttire(),
           historyBatchId: null,
           historyBatchKind: null,
           historyRelatedId: null,
@@ -1748,6 +1765,15 @@ function EventFormModal({
       isShown: draft.eventType !== 'DINING' || draft.hasCuisines,
     },
     {
+      key: 'attire',
+      label: 'What to wear',
+      icon: <Shirt className='h-4 w-4' />,
+      isShown:
+        !isEasierPlanning ||
+        !ATTIRE_EVENT_TYPES.includes(draft.eventType) ||
+        draft.hasAttire,
+    },
+    {
       key: 'settings',
       label: isPhone ? 'Setting' : 'Indoor / outdoor',
       icon: <Sun className='h-4 w-4' />,
@@ -1803,6 +1829,7 @@ function EventFormModal({
             title: { hasTitle: true },
             link: { hasLink: true },
             cuisines: { hasCuisines: true },
+            attire: { hasAttire: true },
             settings: { hasSettings: true },
             location: { hasLocation: true },
             address: { hasAddress: true },
@@ -2506,6 +2533,33 @@ function EventFormModal({
             />
           </RemovableField>
         )}
+        {isEasierPlanning &&
+          ATTIRE_EVENT_TYPES.includes(draft.eventType) &&
+          draft.hasAttire && (
+            <RemovableField
+              label='What to wear'
+              removeLabel='Remove what to wear'
+              onRemove={() => updateDraft({ hasAttire: false, attire: '' })}
+            >
+              <Input
+                placeholder='Smart casual'
+                maxLength={ATTIRE_MAX_LENGTH}
+                value={draft.attire}
+                onChange={(changeEvent) =>
+                  updateDraft({ attire: changeEvent.target.value })
+                }
+              />
+              <SuggestionChips
+                label='Ideas'
+                suggestions={ATTIRE_SUGGESTIONS.filter(
+                  (suggestion) =>
+                    suggestion.toLowerCase() !==
+                    draft.attire.trim().toLowerCase(),
+                )}
+                onPick={(attire) => updateDraft({ attire })}
+              />
+            </RemovableField>
+          )}
         {draft.isGrouped && !hidesGroup && (
           <RemovableField
             label='Group'
