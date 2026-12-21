@@ -1,3 +1,4 @@
+import type { CompareCandidate } from '@/lib/compare/types';
 import type { LinkPreview } from '@/lib/linkMetadata/types';
 import type { PlaceRef } from '@/lib/places/types';
 
@@ -338,7 +339,7 @@ export type TransitType =
   | 'OTHER';
 export type MealType = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK';
 export type ActivitySetting = 'INDOOR' | 'OUTDOOR';
-export type IdeaType = 'RESTAURANT' | 'ACTIVITY';
+export type IdeaType = 'RESTAURANT' | 'ACTIVITY' | 'STAY';
 export type TimeBlock = 'MORNING' | 'AFTERNOON' | 'EVENING';
 export type EventStatus = 'UPCOMING' | 'ACTIVE' | 'COMPLETED';
 export type TripStatus = 'UPCOMING' | 'ACTIVE' | 'PAST';
@@ -658,6 +659,13 @@ export type IdeaDetails = RestaurantIdeaDetails | ActivityIdeaDetails;
 
 /** A place or thing a member suggests for the trip — anyone on the trip can post one and
  * vote on it at any time. */
+export interface StayIdeaDetails {
+  candidate: CompareCandidate;
+  /** Nights are counted from 0; both `null` means every night of the trip. */
+  firstNightIndex: number | null;
+  lastNightIndex: number | null;
+}
+
 export interface TripIdea {
   id: string;
   tripId: string;
@@ -666,6 +674,8 @@ export interface TripIdea {
   notes: string | null;
   linkUrl: string | null;
   ideaDetails: IdeaDetails | null;
+  /** A stay idea's price, facts and the nights it is for. `null` on other ideas and on older documents. */
+  stay: StayIdeaDetails | null;
   addedByUid: string;
   voterUids: string[];
   /** The timeline event this idea became, once converted. */

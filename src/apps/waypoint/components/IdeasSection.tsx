@@ -13,7 +13,10 @@ import IdeasByGroup from '@apps/waypoint/components/IdeasByGroup';
 import IdeaCard from '@apps/waypoint/components/IdeaCard';
 import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
-import { IDEA_TYPE_PLURAL_LABELS, IDEA_TYPES } from '@apps/waypoint/constants';
+import {
+  IDEA_TYPE_PLURAL_LABELS,
+  PLACE_IDEA_TYPES,
+} from '@apps/waypoint/constants';
 import {
   filterIdeasByType,
   isIdeaOnItinerary,
@@ -57,7 +60,7 @@ function IdeasSection({
       />
     );
   }
-  const ideaType = IDEA_TYPES.find((type) => type === filter) ?? null;
+  const ideaType = PLACE_IDEA_TYPES.find((type) => type === filter) ?? null;
   const visibleIdeas = filterIdeasByType(ideas, ideaType);
   const undecided = visibleIdeas.filter(
     (idea) => !isIdeaOnItinerary(idea, liveIds),
@@ -103,7 +106,7 @@ function IdeasSection({
       <Tabs value={filter} onValueChange={setFilter} variant='pills'>
         <TabsList>
           <TabsTrigger value={ALL_IDEAS}>All</TabsTrigger>
-          {IDEA_TYPES.map((type) => (
+          {PLACE_IDEA_TYPES.map((type) => (
             <TabsTrigger key={type} value={type}>
               {IDEA_TYPE_PLURAL_LABELS[type]}
             </TabsTrigger>

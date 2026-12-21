@@ -12,7 +12,10 @@ import { useAppSelector } from '@/store';
 import IdeaDetailsOverlay from '@apps/waypoint/components/IdeaDetailsOverlay';
 import IdeaVoteButton from '@apps/waypoint/components/IdeaVoteButton';
 import SectionEntryRow from '@apps/waypoint/components/SectionEntryRow';
-import { IDEA_TYPE_PLURAL_LABELS, IDEA_TYPES } from '@apps/waypoint/constants';
+import {
+  IDEA_TYPE_PLURAL_LABELS,
+  PLACE_IDEA_TYPES,
+} from '@apps/waypoint/constants';
 import {
   isIdeaOnItinerary,
   selectLiveItineraryIds,
@@ -100,7 +103,7 @@ function IdeasOverview({
         variant='pills'
       >
         <TabsList>
-          {IDEA_TYPES.map((type) => (
+          {PLACE_IDEA_TYPES.map((type) => (
             <TabsTrigger
               key={type}
               value={type}

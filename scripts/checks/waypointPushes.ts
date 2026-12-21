@@ -83,6 +83,7 @@ assert.equal(getSafeName('Alex r@x.com Rivera'), 'Someone', 'an email anywhere i
 assert.equal(getSafeName('taylor@example.com'), 'Someone', 'a name that is an email is treated as unnamed');
 assert.equal(getSafeName(null), 'Someone');
 assert.equal(getIdeaPush({ title: 'Ferry to Bainbridge' }, 'Taylor', 'Pacific Northwest').body, 'Taylor suggested Ferry to Bainbridge');
+assert.equal(getIdeaPush({ ideaType: 'STAY', title: 'Arcadia house' }, 'Jamie', 'Phoenix weekend').body, 'Jamie suggested a stay idea: Arcadia house');
 assert.equal(getAnnouncementPush({ severity: 'URGENT', title: 'Ferry cancelled', body: 'Meet at 8' }, 't').title, 'Urgent: Ferry cancelled');
 assert.equal(getAnnouncementPush({ severity: 'INFO', title: 'Hello', body: 'x' }, 't').title, 'Hello');
 assert.match(getWrapUpPush(['Dinner'], 'Trip').body, /^Dinner is still marked Expected on Trip/);

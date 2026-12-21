@@ -1226,10 +1226,47 @@ service cloud.firestore {
         return isTripMemberOf(tripId) && resource.data.addedByUid == request.auth.uid;
       }
 
+      // A night index counts from 0 and stays inside the trip's nights (at least one); one left as it was keeps passing after the dates move.
+      function isNightIndex(value, key) {
+        return value == null
+          || (resource != null && resource.data.get('stay', null) is map && resource.data.stay.get(key, null) == value)
+          || (value is int && value >= 0
+            && (value == 0 || value < math.floor((getTrip(tripId).endDate - getTrip(tripId).startDate) / 86400000)));
+      }
+
+      function isValidStayCandidate(candidate) {
+        return candidate is map
+          && candidate.keys().hasOnly(['linkUrl', 'priceMinor', 'pricePeriod', 'currency', 'facts', 'location', 'marks', 'isShortlisted', 'pickedAt'])
+          && (candidate.get('linkUrl', null) == null || isWebAddress(candidate.linkUrl))
+          && (candidate.get('priceMinor', null) == null || (candidate.priceMinor is int && candidate.priceMinor >= 0))
+          && (candidate.get('pricePeriod', null) == null || candidate.pricePeriod in ['TOTAL', 'PER_UNIT'])
+          && (candidate.get('currency', null) == null || (candidate.currency is string && candidate.currency.matches('[A-Z]{3}')))
+          && candidate.get('facts', {}) is map
+          && candidate.get('marks', {}) is map
+          && candidate.get('isShortlisted', false) is bool
+          && candidate.get('pickedAt', null) == null;
+      }
+
+      function hasValidIdeaKind() {
+        let stay = request.resource.data.get('stay', null);
+        return request.resource.data.ideaType in ['RESTAURANT', 'ACTIVITY', 'STAY']
+          && (stay == null
+            || (request.resource.data.ideaType == 'STAY'
+              && stay is map
+              && stay.keys().hasOnly(['candidate', 'firstNightIndex', 'lastNightIndex'])
+              && isValidStayCandidate(stay.get('candidate', null))
+              && isNightIndex(stay.get('firstNightIndex', null), 'firstNightIndex')
+              && isNightIndex(stay.get('lastNightIndex', null), 'lastNightIndex')
+              && (stay.get('firstNightIndex', null) == null
+                || stay.get('lastNightIndex', null) == null
+                || stay.firstNightIndex <= stay.lastNightIndex)));
+      }
+
       allow read: if isTripMemberOf(tripId);
       allow create: if isTripMemberOf(tripId)
         && request.resource.data.addedByUid == request.auth.uid
         && hasSafeLinkUrl()
+        && hasValidIdeaKind()
         && request.resource.data.convertedToEntityId == null
         && request.resource.data.voterUids.removeAll([request.auth.uid]).size() == 0;
       allow update: if (isTripMemberOf(tripId)
@@ -1238,7 +1275,8 @@ service cloud.firestore {
           && resource.data.voterUids.removeAll(request.resource.data.voterUids).removeAll([request.auth.uid]).size() == 0)
         || (isIdeaPoster()
           && hasSafeLinkUrl()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ideaType', 'title', 'notes', 'linkUrl', 'ideaDetails', 'lastEditedAt']))
+          && hasValidIdeaKind()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ideaType', 'title', 'notes', 'linkUrl', 'ideaDetails', 'stay', 'lastEditedAt']))
         // Turning an idea into an event (again, if its old one is gone) is the creator of that event's call, with the event written in the same commit.
         || (canAddToTrip(tripId)
           && (resource.data.get('convertedToEntityId', null) == null

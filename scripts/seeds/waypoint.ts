@@ -2253,11 +2253,12 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     tripId: string,
     id: string,
     idea: {
-      ideaType: 'RESTAURANT' | 'ACTIVITY';
+      ideaType: 'RESTAURANT' | 'ACTIVITY' | 'STAY';
       title: string;
       linkUrl: string | null;
       notes: string | null;
       ideaDetails: Record<string, unknown> | null;
+      stay?: Record<string, unknown> | null;
       addedByUid: string;
       voterUids: string[];
       convertedToEntityId: string | null;
@@ -2271,7 +2272,36 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       .doc(tripId)
       .collection('ideas')
       .doc(id)
-      .set({ id, tripId, ...idea, lastEditedAt: idea.createdAt });
+      .set({ id, tripId, stay: null, ...idea, lastEditedAt: idea.createdAt });
+
+  const seedStay = (
+    linkUrl: string | null,
+    priceMinor: number,
+    pricePeriod: 'TOTAL' | 'PER_UNIT',
+    facts: Record<string, number>,
+    byUid: string,
+    firstNightIndex: number | null,
+    lastNightIndex: number | null,
+  ) => ({
+    candidate: {
+      linkUrl,
+      priceMinor,
+      pricePeriod,
+      currency: 'USD',
+      facts: Object.fromEntries(
+        Object.entries(facts).map(([key, value]) => [
+          key,
+          { value, source: { kind: 'TYPED', byUid, at: context.now, isConfirmed: true } },
+        ]),
+      ),
+      location: null,
+      marks: {},
+      isShortlisted: false,
+      pickedAt: null,
+    },
+    firstNightIndex,
+    lastNightIndex,
+  });
 
   await Promise.all([
     seedIdea(TRIP_ID, 'seed-idea-ramen', {
@@ -2605,6 +2635,42 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       voterUids: [alex.uid],
       convertedToEntityId: null,
       createdAt: context.now - 4 * DAY_MS,
+    }),
+    seedIdea(IDEAS_TRIP_ID, 'ideas-stay-arcadia', {
+      ideaType: 'STAY',
+      title: 'Arcadia house',
+      linkUrl: 'https://www.airbnb.com/rooms/12345678',
+      notes: 'Pool and a big kitchen.',
+      ideaDetails: null,
+      stay: seedStay('https://www.airbnb.com/rooms/12345678', 18000, 'PER_UNIT', { sleeps: 6, bedrooms: 3, beds: 4, bathrooms: 2 }, jamie.uid, null, null),
+      addedByUid: jamie.uid,
+      voterUids: [jamie.uid, taylor.uid],
+      convertedToEntityId: null,
+      createdAt: context.now - 3 * DAY_MS,
+    }),
+    seedIdea(IDEAS_TRIP_ID, 'ideas-stay-casita', {
+      ideaType: 'STAY',
+      title: 'Old Town casita',
+      linkUrl: null,
+      notes: null,
+      ideaDetails: null,
+      stay: seedStay(null, 52000, 'TOTAL', {}, taylor.uid, 0, 0),
+      addedByUid: taylor.uid,
+      voterUids: [taylor.uid],
+      convertedToEntityId: null,
+      createdAt: context.now - 2 * DAY_MS,
+    }),
+    seedIdea(IDEAS_TRIP_ID, 'ideas-stay-valley-ho', {
+      ideaType: 'STAY',
+      title: 'Hotel Valley Ho',
+      linkUrl: 'https://www.hotelvalleyho.com',
+      notes: null,
+      ideaDetails: null,
+      stay: seedStay('https://www.hotelvalleyho.com', 24000, 'PER_UNIT', { sleeps: 2, beds: 1 }, alex.uid, null, null),
+      addedByUid: alex.uid,
+      voterUids: [alex.uid, jamie.uid],
+      convertedToEntityId: null,
+      createdAt: context.now - 1 * DAY_MS,
     }),
   ]);
 
