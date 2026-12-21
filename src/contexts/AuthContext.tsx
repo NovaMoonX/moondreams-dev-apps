@@ -53,6 +53,7 @@ import { forgetThisBrowserFor } from '@/lib/security/trustedBrowsers';
 import {
   cacheRememberedPhoto,
   forgetAccount as forgetSavedAccount,
+  unlistAccount,
   readRememberedAccounts,
   refreshRememberedProfiles,
   rememberAccount,
@@ -483,7 +484,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       await clearFirestoreLocalData();
     }
     if (uid) {
-      forgetSavedAccount(uid);
+      unlistAccount(uid);
       await dropAccountSession(uid);
     }
     await signOut(auth).catch((error) => console.error('Sign-out error:', error));

@@ -1,4 +1,5 @@
 import { Google } from '@moondreamsdev/dreamer-ui/symbols';
+import { useState } from 'react';
 
 import SettingsGroup from '@/components/SettingsGroup';
 import SettingsRow from '@/components/SettingsRow';
@@ -14,6 +15,13 @@ const getName = (account: RememberedAccount) =>
 function SignedOutAccountList({ className }: { className?: string }) {
   const { user, loading, rememberedAccounts } = useAuth();
   const switchToAccount = useAccountSwitch();
+  // The switch ignores a second tap while it works, so the tapped row says so until it settles.
+  const [pendingUid, setPendingUid] = useState<string | null>(null);
+  const pick = (account: RememberedAccount | null) => {
+    if (pendingUid !== null) return;
+    setPendingUid(account?.uid ?? '');
+    void switchToAccount(account).finally(() => setPendingUid(null));
+  };
 
   if (loading || user || rememberedAccounts.length === 0) return null;
 
@@ -31,15 +39,22 @@ function SignedOutAccountList({ className }: { className?: string }) {
               />
             }
             title={getName(account)}
-            description={account.displayName?.trim() ? account.email : null}
-            onClick={() => switchToAccount(account)}
+            description={
+              pendingUid === account.uid
+                ? 'Signing in…'
+                : account.displayName?.trim()
+                  ? account.email
+                  : null
+            }
+            onClick={() => pick(account)}
             hasChevron
           />
         ))}
         <SettingsRow
           icon={<Google className='size-4' />}
           title='Use another account'
-          onClick={() => switchToAccount(null)}
+          description={pendingUid === '' ? 'Waiting for Google…' : null}
+          onClick={() => pick(null)}
           hasChevron
         />
       </SettingsGroup>

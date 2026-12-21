@@ -119,7 +119,7 @@ function Home() {
               {signOutNote}
             </InlineNotice>
           ) : null}
-          <SignedOutAccountList className='mx-auto max-w-xl text-left' />
+          <SignedOutAccountList className='mx-auto max-w-2xl text-left' />
         </main>
 
         {loading ? (

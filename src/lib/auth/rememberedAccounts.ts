@@ -153,6 +153,13 @@ export async function cacheRememberedPhoto(uid: string) {
   return writeRememberedAccounts(next) && dataURL ? next : null;
 }
 
+/** Takes an account off the device's list only, keeping what this device saved under its uid; the sign-out form of `forgetAccount`. */
+export function unlistAccount(uid: string) {
+  const next = readRememberedAccounts().filter((saved) => saved.uid !== uid);
+  writeRememberedAccounts(next);
+  return next;
+}
+
 /** Drops an account from the device's list along with the keys this device saved under its uid (`…:<uid>…`: sessions, drafts, view choices, layouts). */
 export function forgetAccount(uid: string) {
   const next = readRememberedAccounts().filter((saved) => saved.uid !== uid);

@@ -27,9 +27,7 @@ function AuthRequiredState({
         </p>
         <h1 className='mt-3 text-2xl font-semibold'>Sign in required</h1>
         <p className='mt-3 text-muted-foreground text-sm'>{message}</p>
-        {rememberedAccounts.length > 0 ? (
-          <SignedOutAccountList className='mt-5' />
-        ) : (
+        {rememberedAccounts.length > 0 ? null : (
           <Button onClick={signInWithGoogle} className='mt-4 gap-2'>
             <Google className='size-4' />
             Sign in with Google
@@ -37,6 +35,7 @@ function AuthRequiredState({
         )}
         <p className='text-foreground/50 mt-6 text-xs'><VersionLabel /></p>
       </div>
+      <SignedOutAccountList className='mx-auto mt-6 max-w-xl' />
     </div>
   );
 }
