@@ -220,6 +220,8 @@ export const createCloudSpeaker = ({
       session.lastCause = null;
       clearFallback(LATCH_FALLBACK_KEY);
     },
+    /** Whether the next line will ask the cloud first, so fetching it ahead is not wasted. */
+    isCloudFirst: () => !isDeviceFirst(),
     /** How long a queue waits for the next line to sound before it moves on: the cloud's first-byte limit and the wake of the audio output, then the device's voice starting, then a margin. */
     getLineWaitMs: () =>
       (isDeviceFirst() ? 0 : getFirstByteMs() + RESUME_MS) +

@@ -225,7 +225,7 @@ function TripSoFar({ trip, onOpenDay, onSeeAll }: TripSoFarProps) {
             variant='tertiary'
             size='sm'
             onClick={onSeeAll}
-            className='self-start gap-1 px-0!'
+            className='gap-1 self-start px-0!'
           >
             {`See all ${data.dayCount} days`}
             <ChevronRight className='h-4 w-4' aria-hidden='true' />

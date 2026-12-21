@@ -18,7 +18,8 @@ export function MapNavigationButton({
   variant = 'secondary',
 }: MapNavigationButtonProps) {
   const canNavigate =
-    Boolean(locationName || address) || (latitude !== null && longitude !== null);
+    Boolean(locationName || address) ||
+    (latitude !== null && longitude !== null);
 
   if (!canNavigate) {
     return null;
@@ -29,7 +30,9 @@ export function MapNavigationButton({
       type='button'
       size='sm'
       variant={variant}
-      onClick={() => openMapNavigation({ locationName, address, latitude, longitude })}
+      onClick={() =>
+        openMapNavigation({ locationName, address, latitude, longitude })
+      }
     >
       Navigate
     </Button>

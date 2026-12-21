@@ -145,6 +145,8 @@ export function useHoldsPrompt() {
   return {
     unheld,
     mainName: main ? getAccountMoveName(main, accounts) : null,
+    mainId:
+      main && pickable.some((entry) => entry.id === main.id) ? main.id : null,
     accounts: pickable,
     isWorthAsking,
     isOnHome: isWorthAsking && !isHidden,
