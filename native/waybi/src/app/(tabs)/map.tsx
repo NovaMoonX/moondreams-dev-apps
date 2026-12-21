@@ -305,6 +305,11 @@ function nameOf(member: CircleMember): string | null {
   return name !== '' && !name.includes('@') ? name : null;
 }
 
+// Nobody shows as Live yet: Live is a sharing level still to be built, and only a person on it shows as Live, while
+// their updates keep arriving (owner, Dec 21: https://claude.ai/artifact/JmKRt5ZhEu1kMZgRqb3313). Everyone else,
+// including today's `live` level ("On the map"), shows their spot's age. Read the member's level here once it exists.
+const IS_LIVE_LEVEL = false;
+
 type Person = {
   member: CircleMember;
   name: string | null;
@@ -364,8 +369,9 @@ export default function MapHome() {
     () => (circle?.members ?? []).filter((member) => member.uid !== uid).sort((a, b) => a.joinedAt - b.joinedAt),
     [circle, uid],
   );
-  // Only a member at Live and not on a break lets this circle see their spot; anyone else's spot isn't read here,
-  // even where another circle shares it. A spot is read again a few seconds after a break ends.
+  // Only a member who puts this circle on the map (level `live`) and isn't on a break lets it see their spot; anyone
+  // else's spot isn't read here, even where another circle shares it. A spot is read again a few seconds after a
+  // break ends.
   const seesSpot = (member: CircleMember) =>
     member.level === 'live' && (member.breakUntil === null || member.breakUntil <= serverNow);
   const readsSpot = (member: CircleMember) =>
@@ -379,7 +385,10 @@ export default function MapHome() {
     const read = readsSpot(member) ? reads[member.uid] : undefined;
     const spot = read?.spot ?? null;
     const spotMs = spot ? spotTimeMs(spot) : null;
-    const freshness = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil }, serverNow);
+    const freshness = personFreshness(
+      { atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: IS_LIVE_LEVEL },
+      serverNow,
+    );
     const onBreak = freshness === 'break';
     return {
       member,
@@ -395,7 +404,9 @@ export default function MapHome() {
 
   // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
   const nextChange = Math.min(
-    ...people.flatMap((person) => (person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow)])),
+    ...people.flatMap((person) =>
+      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: IS_LIVE_LEVEL })],
+    ),
     ...others.flatMap(({ breakUntil }) =>
       breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
     ),

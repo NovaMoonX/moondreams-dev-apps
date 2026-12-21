@@ -5,8 +5,9 @@ import { type Freshness, formatAge } from '@/data/freshness';
 type Props = { freshness: Freshness; spotMs: number | null; nowMs: number };
 
 /**
- * The right-hand end of a person's row: a green dot and **Live** only for a spot from the last two minutes, the
- * spot's age for anything older (amber once it's getting old), and **Break** with no dot while they take one.
+ * The right-hand end of a person's row: the spot's age (amber once it's getting old), and **Break** with no dot while
+ * they take one. A green dot and **Live** are kept for the Live sharing level, which nobody is on yet
+ * (`src/data/freshness.ts`).
  */
 export function FreshnessBadge({ freshness, spotMs, nowMs }: Props) {
   if (freshness === 'live') {

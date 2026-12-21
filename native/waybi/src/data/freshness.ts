@@ -2,10 +2,16 @@
 // all read. Ages are counted in the server's time on both ends (spotTimeMs, and the viewer's clock corrected by the
 // database's offset), so a phone clock set wrong never makes an old spot read as Live. Pure, with no imports, so
 // scripts/checkFreshness.mjs runs it on a fixed clock.
+//
+// Live is only for someone on the Live sharing level, and only while their updates keep arriving; everyone else
+// shows their spot's age, however new it is (owner, Dec 21: https://claude.ai/artifact/JmKRt5ZhEu1kMZgRqb3313).
+// That level doesn't exist yet (today's `live` value in `SharingLevel` is the one people see as "On the map"), so
+// every caller passes `isLiveLevel: false` until it does.
 
-// TODO(owner): Live is 2 minutes, but the tracker uploads every 5 and keeps a point every 15 when still; waiting on
-// the owner's pick of thresholds (open question on the map PR).
-/** Up to this old, a spot shows as Live. A phone on the move sends a spot every few seconds to a minute. */
+/** Whether the person shares at the Live level (none can yet, so always false for now). */
+export type LiveLevel = { isLiveLevel: boolean };
+
+/** Up to this old, a spot from someone on the Live level shows as Live; anyone else's shows its age. */
 export const LIVE_MS = 2 * 60 * 1000;
 /**
  * Up to this old, a spot is recent: a phone sitting still keeps one point every 15 minutes and sends it in a batch,
@@ -16,7 +22,7 @@ export const RECENT_MS = 20 * 60 * 1000;
 export const GETTING_OLD_MS = 3 * 60 * 60 * 1000;
 
 /**
- * - `live`: a spot from the last two minutes.
+ * - `live`: someone on the Live level, with a spot from the last two minutes.
  * - `recent`: older, still where they most likely are.
  * - `gettingOld`: their phone hasn't sent a spot in a while.
  * - `lastKnown`: only where they were last seen, hours or days ago.
@@ -38,11 +44,11 @@ export function spotAgeMs(atMs: number, nowMs: number): number {
   return Math.max(0, nowMs - atMs);
 }
 
-/** How fresh a spot taken at `atMs` is at `nowMs`, or `none` when there is no spot. */
-export function readFreshness(atMs: number | null, nowMs: number): Freshness {
+/** How fresh a spot taken at `atMs` is at `nowMs`, or `none` when there is no spot. Only the Live level reads `live`. */
+export function readFreshness(atMs: number | null, nowMs: number, { isLiveLevel }: LiveLevel): Freshness {
   if (atMs === null) return 'none';
   const age = spotAgeMs(atMs, nowMs);
-  if (age <= LIVE_MS) return 'live';
+  if (isLiveLevel && age <= LIVE_MS) return 'live';
   if (age <= RECENT_MS) return 'recent';
   if (age <= GETTING_OLD_MS) return 'gettingOld';
   return 'lastKnown';
@@ -50,11 +56,11 @@ export function readFreshness(atMs: number | null, nowMs: number): Freshness {
 
 /** A person's freshness in one circle: a break running at `nowMs` hides the spot whatever its age. */
 export function personFreshness(
-  { atMs, breakUntil }: { atMs: number | null; breakUntil: number | null },
+  { atMs, breakUntil, isLiveLevel }: { atMs: number | null; breakUntil: number | null } & LiveLevel,
   nowMs: number,
 ): Freshness {
   if (breakUntil !== null && breakUntil > nowMs) return 'break';
-  return readFreshness(atMs, nowMs);
+  return readFreshness(atMs, nowMs, { isLiveLevel });
 }
 
 const MINUTE = 60 * 1000;
@@ -62,11 +68,12 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** The first moment after `nowMs` when a spot taken at `atMs` shows differently: a new freshness or a new age. */
-export function nextChangeAtMs(atMs: number, nowMs: number): number {
+export function nextChangeAtMs(atMs: number, nowMs: number, { isLiveLevel }: LiveLevel): number {
   const age = spotAgeMs(atMs, nowMs);
   const step = age < HOUR ? MINUTE : age < DAY ? HOUR : DAY;
   const nextAge = (Math.floor(age / step) + 1) * step;
-  const nextThreshold = [LIVE_MS, RECENT_MS, GETTING_OLD_MS].map((limit) => limit + 1).find((limit) => limit > age);
+  const limits = isLiveLevel ? [LIVE_MS, RECENT_MS, GETTING_OLD_MS] : [RECENT_MS, GETTING_OLD_MS];
+  const nextThreshold = limits.map((limit) => limit + 1).find((limit) => limit > age);
   return atMs + Math.min(nextAge, nextThreshold ?? Infinity);
 }
 

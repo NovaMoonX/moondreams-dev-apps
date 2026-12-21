@@ -19,10 +19,10 @@ export const UNNAMED = 'Circle member';
 type AvatarProps = { uid: string; name: string | null; freshness: Freshness; onMap?: boolean };
 
 /**
- * A person's round 44pt avatar with their initial. On the map its ring says how fresh the spot is: green with a
- * halo for live and plum for recent, both outside the avatar, and a dashed amber ring for getting old and a gray one
- * for last known, both faded, so an old spot never looks live. In the list only an old spot and a break are marked,
- * unfaded; the badge says the rest.
+ * A person's round 44pt avatar with their initial. On the map its ring says how fresh the spot is: plum for recent,
+ * outside the avatar, and a dashed amber ring for getting old and a gray one for last known, both faded, so an old
+ * spot never looks live. A green ring with a halo is kept for Live, the sharing level nobody is on yet
+ * (`src/data/freshness.ts`). In the list only an old spot and a break are marked, unfaded; the badge says the rest.
  */
 export function PersonAvatar({ uid, name, freshness, onMap = false }: AvatarProps) {
   const initial = (name?.trim()[0] ?? '?').toUpperCase();

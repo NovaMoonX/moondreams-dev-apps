@@ -8,7 +8,7 @@ boils "Next version" down into that version's entry in src/constants/whatsNew.ts
 
 Next version (0.1.2):
 - Waybi now opens on a map of your circle: everyone who shares their spot with you, and how long ago each one was seen.
-- Only a spot from the last couple of minutes shows as Live. Older ones show their age, and fade once they're getting old.
+- Each person shows how long ago their spot came in ("Just now", "4 min ago"), and fades once it's getting old.
 - Switch circles from the top of the map, and see who's taking a break.
 - Places, History and Sharing have their own tabs, with more coming. Your account and the tracking test are under Sharing.
 
