@@ -6,7 +6,8 @@ appId: dev.moondreams.waybi
 - launchApp:
     clearState: true
     stopApp: true
-- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
+# disableOnboarding=1 marks the development menu's first-run note as seen, so the menu doesn't open over the app.
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1
 - runFlow:
     when:
       visible: Connect
@@ -14,13 +15,20 @@ appId: dev.moondreams.waybi
       - tapOn: http://
       - inputText: 10.0.2.2:8081
       - tapOn: Connect
-# Once the app loads, the development menu's first-run note can sit over it: wait for either, then close the note.
+# If the development menu still opens over the app (its first-run note, or the menu itself), close it.
 - extendedWaitUntil:
-    visible: Get started|Continue
+    visible: Get started|Continue|Go home
     timeout: 240000
-- tapOn:
-    text: Continue
-    optional: true
+- runFlow:
+    when:
+      visible: Continue
+    commands:
+      - tapOn: Continue
+- runFlow:
+    when:
+      visible: Go home
+    commands:
+      - back
 - extendedWaitUntil:
     visible: Get started
     timeout: 20000
