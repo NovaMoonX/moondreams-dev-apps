@@ -33,9 +33,10 @@ export default function WaybiDeleteAccount() {
           </li>
         </ol>
         <p>
-          Your account is removed within 14 days. Until then it keeps working,
-          and you can tap <strong>Cancel deletion</strong> on{' '}
-          <strong>Your account</strong>.
+          Your circles stop seeing you right away, and your account is removed
+          within 14 days. Until then you can tap{' '}
+          <strong>Cancel deletion</strong> on <strong>Your account</strong> to
+          keep it.
         </p>
       </DocSection>
 
@@ -66,8 +67,8 @@ export default function WaybiDeleteAccount() {
 
       <DocSection title='Deleting only some of it'>
         <p>
-          You can leave a circle, delete a place or take a break in the app at
-          any time. For anything else, write to {mail}.
+          You can leave a circle or take a break in the app at any time. For
+          anything else, write to {mail}.
         </p>
       </DocSection>
 

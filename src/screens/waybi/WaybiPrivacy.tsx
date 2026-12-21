@@ -139,10 +139,7 @@ export default function WaybiPrivacy() {
       </DocSection>
 
       <DocSection title='Changes to this policy'>
-        <p>
-          When this policy changes, the date at the top changes too, and Waybi
-          tells you in the app if the change is significant.
-        </p>
+        <p>When this policy changes, the date at the top changes too.</p>
       </DocSection>
 
       <DocSection title='Contact'>
