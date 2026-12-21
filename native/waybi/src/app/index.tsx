@@ -10,6 +10,7 @@ import { Text, View } from 'react-native';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
 import { useAuth } from '@/auth/AuthProvider';
+import { PermissionNudges } from '@/permissions/PermissionNudges';
 
 type SiteVersion =
   | { kind: 'reading' }
@@ -86,6 +87,9 @@ export default function Home() {
         {versionLine}
       </Text>
       <Text className='text-muted-foreground font-sans text-base'>{`Signed in as ${user?.displayName ?? user?.email ?? 'you'}`}</Text>
+      <View className='mt-4'>
+        <PermissionNudges />
+      </View>
     </Screen>
   );
 }

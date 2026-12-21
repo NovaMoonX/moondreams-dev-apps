@@ -1,0 +1,34 @@
+import { router, usePathname, useRootNavigationState } from 'expo-router';
+import { useCallback, useEffect } from 'react';
+
+import { useAuth } from '@/auth/AuthProvider';
+import { useShowError } from '@/debug/DebugDetails';
+import { usePermissionWatch } from '@/lib/permissions';
+
+const OWN_SCREENS = ['/location-ask', '/location-needed', '/notify-ask'];
+
+/**
+ * While someone is signed in: keeps tracking in step with what is granted, and brings back the location screen when
+ * a setting was turned down.
+ */
+export function PermissionWatch() {
+  const { user } = useAuth();
+  return user ? <Watch /> : null;
+}
+
+function Watch() {
+  const showError = useShowError();
+  const onError = useCallback(
+    (error: unknown) =>
+      showError("Couldn't update your sharing just now. Waybi tries again the next time you open it.", error),
+    [showError],
+  );
+  const lost = usePermissionWatch(onError);
+  const pathname = usePathname();
+  // No screens yet (the splash, or the update screen in their place): nothing to bring back over.
+  const ready = Boolean(useRootNavigationState()?.key);
+  useEffect(() => {
+    if (ready && lost && !OWN_SCREENS.includes(pathname)) router.push('/location-needed');
+  }, [ready, lost, pathname]);
+  return null;
+}

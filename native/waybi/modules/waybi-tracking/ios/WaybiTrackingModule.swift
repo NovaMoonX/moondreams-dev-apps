@@ -31,6 +31,16 @@ public final class WaybiTrackingModule: Module {
     AsyncFunction("requestPermission") { (promise: Promise) in
       TrackingController.shared.requestPermission { promise.resolve($0) }
     }
+
+    AsyncFunction("getPermissions") { () -> [String: Any] in Permissions.current() }.runOnQueue(.main)
+
+    AsyncFunction("getNotificationPermission") { (promise: Promise) in
+      Permissions.notifications { promise.resolve($0) }
+    }
+
+    AsyncFunction("requestNotificationPermission") { (promise: Promise) in
+      Permissions.requestNotifications { promise.resolve($0) }
+    }
   }
 }
 

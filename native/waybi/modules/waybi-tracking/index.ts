@@ -47,6 +47,19 @@ interface NativeTracking {
   ): void;
   /** iOS only: asks for When In Use, then Always, as iOS requires. */
   requestPermission?(): Promise<'granted' | 'foreground-only' | 'denied'>;
+  /** iOS only: what is granted now, read without asking. */
+  getPermissions?(): Promise<IosPermissions>;
+  getNotificationPermission?(): Promise<IosAnswer>;
+  requestNotificationPermission?(): Promise<IosAnswer>;
+}
+
+type IosAnswer = 'notDetermined' | 'denied' | 'authorized';
+
+/** What iOS has granted Waybi: location, whether it is precise, and motion ("unavailable" where the phone has none). */
+export interface IosPermissions {
+  location: 'notDetermined' | 'denied' | 'whenInUse' | 'always';
+  precise: boolean;
+  motion: IosAnswer | 'unavailable';
 }
 
 const native = requireOptionalNativeModule<NativeTracking>('WaybiTracking');
@@ -66,6 +79,15 @@ function need(): NativeTracking {
  */
 export const requestIosLocationPermission = async () =>
   native?.requestPermission ? native.requestPermission() : 'denied';
+
+/** iOS only: what is granted now, read without asking; null elsewhere. */
+export const readIosPermissions = async () =>
+  native?.getPermissions ? native.getPermissions() : null;
+/** iOS only: whether notifications are allowed, and the ask for them. Null elsewhere. */
+export const readIosNotificationPermission = async () =>
+  native?.getNotificationPermission ? native.getNotificationPermission() : null;
+export const requestIosNotificationPermission = async () =>
+  native?.requestNotificationPermission ? native.requestNotificationPermission() : null;
 
 /** Starts tracking. Location permission, background location included, must already be granted. */
 export const startTracking = () => need().start();

@@ -18,6 +18,7 @@ import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
 import { startAppCheck } from '@/lib/firebase/appCheck';
 import { markIntroSeen, useIntroSeen } from '@/onboarding/introSeen';
+import { PermissionWatch } from '@/permissions/PermissionWatch';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { useVersionGate } from '@/versionGate/versionGate';
 
@@ -45,6 +46,7 @@ export default function RootLayout() {
         <DebugDetailsProvider>
           <StatusBar style='auto' />
           <Routes />
+          <PermissionWatch />
         </DebugDetailsProvider>
       </AuthProvider>
     </NativeUIProvider>
@@ -78,6 +80,9 @@ function Routes() {
         <Stack.Screen name='index' />
         <Stack.Screen name='account' />
         <Stack.Screen name='add-phone' />
+        <Stack.Screen name='location-ask' />
+        <Stack.Screen name='location-needed' />
+        <Stack.Screen name='notify-ask' />
         <Stack.Screen name='dev/components' />
         <Stack.Screen name='dev/keyboard' />
       </Stack.Protected>

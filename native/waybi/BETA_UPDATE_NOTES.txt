@@ -7,5 +7,7 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.2):
+- If location is turned off, or set to only while using the app or to an approximate spot, Waybi notices the next time you open it, pauses sharing and shows how to turn it back on.
+- When notifications or motion are off, Home shows one short line on what they add, with a way to turn them on.
 
 Shipped over the air:
