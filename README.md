@@ -169,6 +169,10 @@ Despite that, there is only **one Workbox service worker** for the whole origin 
 
 Problems we've hit before, so we don't hit them again.
 
+### Signing out just reloads the page and leaves you signed in
+
+Symptom: on a phone (an Android with two accounts on it), Sign out on the account card reloaded the page and the same account was still signed in; it worked on a fast computer. Cause: sign-out clears Firestore's saved copy and then tells the other tabs to reload, but a `BroadcastChannel` message also reaches other channels of that name in the sending tab, and the tab's own "another tab reset its data" listener reloaded it while sign-out was still ending the account's kept session, before `signOut` ran. On a slow phone the reload won the race; on a fast desktop `signOut` usually did. Fix: `src/lib/firebase/localData.ts` sends and listens on one channel object, which never hears its own post. Tell it apart: reproduce with Playwright at CPU ×6 against the emulators; the main session's `firebase:authUser` entry in IndexedDB is still there after the reload.
+
 ### Every deploy fails with "Quota exceeded for total allowable CPU per project per region"
 
 Symptom: the merge deploy says "Deploy complete!" for the functions, then the step that opens callables (`fb:invoker -- --all`) fails for a few functions with this `gcloud run services update` error, so Hosting never deploys and merged work isn't live. Cause (likely, not confirmed from the console): 64 of 120 functions set no `maxInstances`, so each claimed Cloud Run's default of 100 copies at 1 CPU against the region's CPU quota (`run.googleapis.com/cpu_allocation`, which also caps the max instances a revision may pick), and new revisions were refused once those claims filled it. Fix: `functions/src/globalOptions.ts` caps every function at 10 unless it sets its own; if it comes back, look for a function that dropped its cap, or raise the quota under IAM & Admin > Quotas & System Limits. Tell it apart: a real outage of a function shows in its own logs, while this error appears only on a revision update and names the quota.
