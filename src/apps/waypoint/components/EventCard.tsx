@@ -191,19 +191,21 @@ export function EventDetailLines({
         >
           {formatEventTimeRange(trip, event, zoneStyle)}
         </span>
-        <span className='ml-auto flex min-w-0 shrink items-center gap-2'>
-          {weather && (
-            <EventWeatherChip weather={weather} placeName={weatherPlace} />
-          )}
-          {showNotesIndicator && event.notes && (
-            <span
-              className='bg-primary inline-block h-1.5 w-1.5 shrink-0 rounded-full'
-              role='img'
-              aria-label='Has notes'
-              title='Has notes'
-            />
-          )}
-        </span>
+        {(weather || (showNotesIndicator && event.notes)) && (
+          <span className='ml-auto flex min-w-0 shrink items-center gap-2'>
+            {weather && (
+              <EventWeatherChip weather={weather} placeName={weatherPlace} />
+            )}
+            {showNotesIndicator && event.notes && (
+              <span
+                className='bg-primary inline-block h-1.5 w-1.5 shrink-0 rounded-full'
+                role='img'
+                aria-label='Has notes'
+                title='Has notes'
+              />
+            )}
+          </span>
+        )}
       </div>
       {(event.isArchived ||
         (!showTitle &&

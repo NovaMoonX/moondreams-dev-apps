@@ -128,10 +128,11 @@ export async function findTextOverflow(page, { textScale = 1.15 } = {}) {
     await scrollers.reduce(async (before, el) => {
       await before;
       const start = el.scrollTop;
-      const steps = Math.min(40, Math.ceil(el.scrollHeight / Math.max(200, el.clientHeight * 0.8)));
+      const stride = Math.max(1, el.clientHeight * 0.8);
+      const steps = Math.min(40, Math.ceil(el.scrollHeight / stride));
       await Array.from({ length: steps }, (_, i) => i + 1).reduce(async (last, i) => {
         await last;
-        el.scrollTop = i * el.clientHeight * 0.8;
+        el.scrollTop = i * stride;
         await new Promise((done) => setTimeout(done, 60));
       }, Promise.resolve());
       el.scrollTop = start;
