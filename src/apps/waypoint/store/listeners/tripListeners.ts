@@ -21,6 +21,7 @@ export function readTrip(id: string, data: Omit<TripSpace, 'id'>): TripSpace {
     city: data.city ?? null,
     noExpenseKeys: data.noExpenseKeys ?? [],
     watchedMeals: data.watchedMeals ?? null,
+    areDatesTentative: data.areDatesTentative ?? null,
   };
 }
 

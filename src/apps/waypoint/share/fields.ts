@@ -71,6 +71,7 @@ const TRIP_SPACE_FIELDS = {
   city: 'shared',
   noExpenseKeys: 'notUseful',
   watchedMeals: 'notUseful',
+  areDatesTentative: 'notUseful',
   dateShiftStatus: 'notUseful',
   createdBy: 'notUseful',
   createdAt: 'notUseful',

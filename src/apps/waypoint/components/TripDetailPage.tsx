@@ -21,6 +21,7 @@ import {
   Archive,
   ArchiveRestore,
   Calendar,
+  CalendarCheck,
   ClipboardCopy,
   Globe,
   Image,
@@ -51,6 +52,8 @@ import { waitUntil } from '@/utils/waitUntil';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { copyToClipboard } from '@/utils/clipboardUtils';
 import { getCityLabel } from '@/lib/cities/cityApi';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { formatDateUTC } from '@/utils/formatUtils';
 import { formatTimezoneLabel } from '@/utils/timezoneUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -101,6 +104,7 @@ import {
   setTripCity,
   setTripWatchedMeals,
   setTripArchived,
+  setDatesTentative,
   type EditTripValues,
 } from '@apps/waypoint/store/actions/tripActions';
 import {
@@ -288,6 +292,7 @@ function TripDetailPage({
   const canEdit = hasTripRole(trip, currentUserId, ['ADMIN', 'EDITOR']);
   const canEditDates = canEdit && isRelativeTrip(trip);
   const isAdmin = isTripAdmin(trip, currentUserId);
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const canAddIdeas = canAddIdea(trip, currentUserId);
   const isIdeaBoardProminent = canAddIdeas && !hasTripStarted(trip, now);
 
@@ -560,6 +565,31 @@ function TripDetailPage({
     }
   };
 
+  const handleDatesAreSet = async () => {
+    try {
+      await dispatch(
+        setDatesTentative({ trip, areDatesTentative: false }),
+      ).unwrap();
+      addToast({
+        title: 'Dates are set',
+        description: 'The trip no longer says "dates not final".',
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: 'Undo',
+          onClick: () =>
+            void dispatch(setDatesTentative({ trip, areDatesTentative: true })),
+        },
+      });
+    } catch (setError) {
+      addToast({
+        title: "Couldn't save that",
+        description: getErrorMessage(setError, 'Please try again.'),
+        type: 'error',
+      });
+    }
+  };
+
   const titleActionItem = canEdit
     ? option({
         label: 'Change title',
@@ -582,6 +612,18 @@ function TripDetailPage({
         },
       })
     : null;
+  const datesAreSetActionItem =
+    isAdmin && isEasierPlanning && trip.areDatesTentative === true
+      ? option({
+          label: 'These are the dates',
+          value: 'dates-are-set',
+          icon: <CalendarCheck className='h-4 w-4' />,
+          onClick: () => {
+            setIsMobileActionsOpen(false);
+            void handleDatesAreSet();
+          },
+        })
+      : null;
   const cityActionItem = canEdit
     ? option({
         label: trip.city ? 'Change city' : 'Set city',
@@ -678,6 +720,7 @@ function TripDetailPage({
     : null;
 
   const actionItems = [
+    datesAreSetActionItem,
     cityActionItem,
     mealsActionItem,
     coverActionItem,
@@ -690,6 +733,7 @@ function TripDetailPage({
   const groupedEditActionItems = [
     titleActionItem,
     datesActionItem,
+    datesAreSetActionItem,
     cityActionItem,
     mealsActionItem,
     coverActionItem,
@@ -933,6 +977,12 @@ function TripDetailPage({
                     <p className='text-muted-foreground'>
                       {formatDateUTC(trip.startDate)} -{' '}
                       {formatDateUTC(trip.endDate)}
+                      {trip.areDatesTentative === true && (
+                        <span className='whitespace-nowrap'>
+                          {' '}
+                          · dates not final
+                        </span>
+                      )}
                     </p>
                     {trip.city && (
                       <>
