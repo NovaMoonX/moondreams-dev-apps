@@ -42,25 +42,45 @@ const failed = (message: string, error?: unknown): LinkResult => ({
   error,
 });
 
-let pending: { credential: AuthCredential; name: ProviderName } | null = null;
+let pending: { credential: AuthCredential; name: ProviderName; heldAt: number } | null = null;
+
+// A Google ID token lasts an hour; after 50 minutes a held one is likely to be refused, so it isn't tried.
+const HOLD_MS = 50 * 60 * 1000;
 
 /** Keeps a sign-in Firebase turned away because the email already has an account, to add after the next sign-in. */
 export function holdForLinking(credential: AuthCredential, name: ProviderName) {
-  pending = { credential, name };
+  pending = { credential, name, heldAt: Date.now() };
 }
 
-/** After a sign-in: adds the held way in, if any. Returns its name when it was added. */
-export async function finishPendingLink(): Promise<ProviderName | null> {
+/** Forgets a held sign-in, so a later person on this phone never gets it added to their account. */
+export function dropPendingLink() {
+  pending = null;
+}
+
+/** What happened to a held way in after a sign-in: added, not added (with why), or nothing was held. */
+export type PendingLink = { added: ProviderName } | { notAdded: ProviderName; message: string; error: unknown } | null;
+
+/** After a sign-in: adds the held way in, if any. The person was told Waybi would add it, so a failure is returned. */
+export async function finishPendingLink(): Promise<PendingLink> {
   const held = pending;
   pending = null;
   const user = getAuth(getApp()).currentUser;
   if (!held || !user) return null;
+  const tryAgain = `Add ${held.name} from "Your account".`;
+  if (Date.now() - held.heldAt > HOLD_MS) {
+    return {
+      notAdded: held.name,
+      message: `Waybi didn't add ${held.name}, since that was a while ago. ${tryAgain}`,
+      error: new Error(`The held ${held.name} sign-in was over 50 minutes old, so its token had likely expired; it wasn't tried.`),
+    };
+  }
   try {
     await linkWithCredential(user, held.credential);
-    return held.name;
+    return { added: held.name };
   } catch (error) {
-    console.warn(`Couldn't add ${held.name} after sign-in`, error);
-    return null;
+    const failure = linkFailure(held.name, error);
+    const message = failure.ok || failure.cancelled ? `Couldn't add ${held.name}.` : failure.message;
+    return { notAdded: held.name, message: `${message} ${tryAgain}`, error };
   }
 }
 
@@ -190,7 +210,21 @@ export function showUsPhone(e164: string): string {
     : e164;
 }
 
-export type CodeSent = { verificationId: string; autoCode?: string };
+/**
+ * A texted code on its way, or Android's word that it checked the number by itself. `verified` with no `autoCode`
+ * means it checked the number without a text at all (instant verification): there is nothing to type, and React
+ * Native Firebase keeps the credential natively for the next sign-in or link.
+ */
+export type CodeSent = { verificationId: string | null; autoCode?: string; verified?: boolean };
+
+/** The credential for a sent code, or Android's own one when it verified the number with no code. */
+export function phoneCredential(sent: CodeSent, code?: string): AuthCredential {
+  if (sent.verified && !code) {
+    // React Native Firebase's Android side hands back the credential it kept when both are null; its types say string.
+    return PhoneAuthProvider.credential(null as unknown as string, null as unknown as string);
+  }
+  return PhoneAuthProvider.credential(sent.verificationId ?? '', code ?? '');
+}
 
 export function phoneFailure(error: unknown, fallback: string): string {
   const code = (error as { code?: string }).code;
@@ -209,34 +243,50 @@ export function phoneFailure(error: unknown, fallback: string): string {
   return fallback;
 }
 
-/** Texts a code to the number (Android may read it by itself and hand back the code too). */
-export async function sendPhoneCode(phone: string): Promise<CodeSent> {
-  const snapshot = await verifyPhoneNumber(getAuth(getApp()), phone);
-  return {
-    verificationId: snapshot.verificationId,
-    autoCode: snapshot.code ?? undefined,
-  };
+/**
+ * Texts a code to the number. Resolves once the text is on its way, or once Android has checked the number by itself,
+ * whichever comes first: awaiting the listener itself waits on Android until its auto-read gives up (20 seconds), so the
+ * code box would show late (review of #1642). When Android reads the text after the box is showing, `onLateVerify`
+ * gets the code (or none, for instant verification) so the screen can finish by itself.
+ */
+export function sendPhoneCode(phone: string, onLateVerify?: (sent: CodeSent) => void): Promise<CodeSent> {
+  return new Promise<CodeSent>((resolve, reject) => {
+    let settled = false;
+    const settle = (sent: CodeSent) => {
+      if (!settled) {
+        settled = true;
+        resolve(sent);
+      } else if (sent.verified) {
+        onLateVerify?.(sent);
+      }
+    };
+    verifyPhoneNumber(getAuth(getApp()), phone).on(
+      'state_changed',
+      (snapshot) => {
+        if (snapshot.state === 'sent' || snapshot.state === 'timeout') {
+          if (!settled) settle({ verificationId: snapshot.verificationId });
+        } else if (snapshot.state === 'verified') {
+          settle({ verificationId: snapshot.verificationId, autoCode: snapshot.code ?? undefined, verified: true });
+        }
+      },
+      (error) => {
+        if (!settled) {
+          settled = true;
+          reject(error);
+        }
+      },
+    );
+  });
 }
 
-export async function addPhone(
-  user: User,
-  sent: CodeSent,
-  code: string,
-): Promise<LinkResult> {
+export async function addPhone(user: User, sent: CodeSent, code?: string): Promise<LinkResult> {
   try {
-    await linkWithCredential(
-      user,
-      PhoneAuthProvider.credential(sent.verificationId, code),
-    );
+    await linkWithCredential(user, phoneCredential(sent, code));
     return { ok: true };
   } catch (error) {
     const known = (error as { code?: string }).code;
-    if (known === 'auth/credential-already-in-use')
-      return linkFailure('phone number', error);
-    return failed(
-      phoneFailure(error, "Couldn't add your phone number. Try again."),
-      error,
-    );
+    if (known === 'auth/credential-already-in-use') return linkFailure('phone number', error);
+    return failed(phoneFailure(error, "Couldn't add your phone number. Try again."), error);
   }
 }
 

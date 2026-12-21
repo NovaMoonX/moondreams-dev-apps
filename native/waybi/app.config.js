@@ -38,7 +38,7 @@ module.exports = {
     slug: 'waybi',
     owner: 'novamoon',
     // Moves with APP_VERSION in src/constants/version.ts; a new version here is a store release (mobile-release.md).
-    version: '0.1.0',
+    version: '0.1.1',
     orientation: 'portrait',
     scheme: 'waybi',
     userInterfaceStyle: 'automatic',
