@@ -1,4 +1,5 @@
 import {
+  canWriteCookingSession,
   COOKING_SESSION_MAX_AGE_MS,
   getCookingSessionKey,
   parseCookingSnapshot,
@@ -19,14 +20,18 @@ export const readCookingSession = (uid: string, now: number) => {
   }
 };
 
+/** Saves the session unless another screen's is stored; reports whether it is saved for a pick-up. */
 export const writeCookingSession = (snapshot: CookingSnapshot) => {
   try {
+    const stored = readCookingSession(snapshot.uid, snapshot.savedAt);
+    if (!canWriteCookingSession(stored, snapshot.sessionId)) return false;
     window.localStorage.setItem(
       getCookingSessionKey(snapshot.uid),
       JSON.stringify(snapshot),
     );
+    return true;
   } catch {
-    // The cook goes on without a saved copy.
+    return false;
   }
 };
 
@@ -87,11 +92,19 @@ export const writePepperHistory = (
   }
 };
 
-export const clearCookingSession = (uid: string) => {
+/** Removes the saved session, and with `sessionId` only when it is that screen's or none is saved; reports whether it was removed. */
+export const clearCookingSession = (uid: string, sessionId?: string) => {
   try {
+    if (
+      sessionId !== undefined &&
+      !canWriteCookingSession(readCookingSession(uid, Date.now()), sessionId)
+    ) {
+      return false;
+    }
     window.localStorage.removeItem(getPepperHistoryKey(uid));
     window.localStorage.removeItem(getCookingSessionKey(uid));
+    return true;
   } catch {
-    // Nothing was saved that could be removed.
+    return false;
   }
 };

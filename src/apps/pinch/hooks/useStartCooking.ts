@@ -5,6 +5,7 @@ import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import type { RootState } from '@/store';
 import { MAX_COOK_DISHES } from '@apps/pinch/constants';
 import { usePinchOverlay } from '@apps/pinch/hooks/usePinchOverlay';
+import { askIfCookingSessionLive } from '@apps/pinch/lib/cookingSessionPresence';
 import {
   clearCookingSession,
   readCookingSession,
@@ -23,6 +24,11 @@ import { addCookDishes } from '@apps/pinch/utils/cooks';
 import { getMonthWindow } from '@apps/pinch/utils/dayKeys';
 import { getPlateTitle } from '@apps/pinch/utils/mealFormat';
 
+const isLiveElsewhere = (sessionId: string) =>
+  new Promise<boolean>((resolve) => {
+    askIfCookingSessionLive(sessionId, resolve);
+  });
+
 interface CookStart {
   recipeId: string;
   servings?: number;
@@ -33,7 +39,7 @@ interface CookStart {
 /** Starts cooking, and when a session is saved asks whether the new dish joins it, so a second cook is never a second tab. `beforeOpen` runs just before the screen opens (a drawer closing). */
 export function useStartCooking(uid: string) {
   const { openSubview } = usePinchOverlay();
-  const { confirm } = useActionModal();
+  const { confirm, alert } = useActionModal();
   const store = useStore<RootState>();
 
   return async (start: CookStart, beforeOpen?: () => void) => {
@@ -45,6 +51,13 @@ export function useStartCooking(uid: string) {
     const state = store.getState();
     const recipesById = selectRecipesById(state);
     const snapshot = readCookingSession(uid, Date.now());
+    if (snapshot !== null && (await isLiveElsewhere(snapshot.sessionId))) {
+      await alert({
+        title: 'Cooking is open in another tab',
+        message: 'Add the dish there, or close that tab first.',
+      });
+      return;
+    }
     const windowKey = state.pinch.plannedMeals.windowKey;
     const plan =
       snapshot === null
@@ -53,6 +66,10 @@ export function useStartCooking(uid: string) {
             ids: new Set(selectPlannedMeals(state).map((meal) => meal.id)),
             window: windowKey === null ? null : getMonthWindow(windowKey),
           });
+    if (snapshot !== null && plan === null) {
+      getTimerReminderIds(snapshot.resume.timers).forEach(cancelTimerPush);
+      clearCookingSession(uid);
+    }
     if (snapshot === null || plan === null) {
       open(fresh);
       return;
@@ -95,12 +112,6 @@ export function useStartCooking(uid: string) {
         resume: { ...plan.resume, currentId },
         ...(addedIds === undefined ? {} : { addedIds }),
       });
-    const startOver = () => {
-      getTimerReminderIds(snapshot.resume.timers).forEach(cancelTimerPush);
-      clearCookingSession(uid);
-      open(fresh);
-    };
-
     const merged = addCookDishes(saved, incoming, MAX_COOK_DISHES);
     if (
       incoming.every((dish) => saved.some((s) => s.recipeId === dish.recipeId))
@@ -113,27 +124,20 @@ export function useStartCooking(uid: string) {
     );
     const newTitle = getPlateTitle(names).title;
     if (merged.added.length === 0) {
-      const isStartingOver = await confirm({
+      await alert({
         title: 'Six dishes already',
-        message: `You're cooking ${plan.title}. Six dishes is the most at once. Start over with ${newTitle} instead?`,
-        confirmText: 'Start over',
-        cancelText: 'Not now',
-        destructive: true,
+        message: `You're cooking six dishes, the most at once. Finish or take one off to add ${newTitle}.`,
+        confirmText: 'OK',
       });
-      if (isStartingOver) startOver();
       return;
     }
-    const isStartingOver = await confirm({
+    const isAdding = await confirm({
       title: 'Add to what you’re cooking?',
       message: `You're cooking ${plan.title}. Add ${newTitle} to it?`,
-      confirmText: 'Start over',
-      cancelText: 'Add to it',
-      destructive: true,
+      confirmText: 'Add to it',
+      cancelText: 'Not now',
     });
-    if (isStartingOver) {
-      startOver();
-      return;
-    }
+    if (!isAdding) return;
     openSaved(
       merged.dishes,
       merged.added[0].recipeId,

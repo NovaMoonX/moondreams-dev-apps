@@ -17,12 +17,11 @@ import { useLocalStorageState } from '@/hooks/useLocalStorageState';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { ChevronLeft, ListChecks, Pause, Play, Timer, X } from 'lucide-react';
+import { ChevronLeft, ListChecks, Pause, Play, Timer } from 'lucide-react';
 
 import { useTurnLogRecording } from '@/hooks/useTurnLog';
 import { useUndoRemoval } from '@/hooks/useUndoRemoval';
 import { useUnsavedWork } from '@/hooks/useUnsavedWork';
-import ActionRow from '@/components/ActionRow';
 import Subview from '@/components/Subview';
 import UndoSnackbar from '@/components/UndoSnackbar';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -40,7 +39,8 @@ import { formatDateShort } from '@/utils/formatUtils';
 import CookAddDishView, {
   type NewCookDish,
 } from '@apps/pinch/components/cooking/CookAddDishView';
-import CookDishStrip from '@apps/pinch/components/cooking/CookDishStrip';
+import CookDishesSheet from '@apps/pinch/components/cooking/CookDishesSheet';
+import CookDishRow from '@apps/pinch/components/cooking/CookDishRow';
 import CookCaptureView from '@apps/pinch/components/cooking/CookCaptureView';
 import { CookConversionContext } from '@apps/pinch/components/cooking/cookConversionContext';
 import CookIngredientsView, {
@@ -122,8 +122,10 @@ import {
 } from '@apps/pinch/store/actions/cookActions';
 import { attachNotesToCook } from '@apps/pinch/store/actions/noteActions';
 import { announceCookingSession } from '@apps/pinch/lib/cookingSessionPresence';
+import { cancelTimerPush } from '@apps/pinch/lib/timerPush';
 import {
   clearCookingSession,
+  readCookingSession,
   readPepperHistory,
   writeCookingSession,
   writePepperHistory,
@@ -140,6 +142,7 @@ import type {
 import {
   applyResumePositions,
   buildCookingSnapshot,
+  getTimerReminderIds,
   toOpenPlate,
 } from '@apps/pinch/utils/cookSession';
 import {
@@ -533,6 +536,9 @@ interface CookingSessionProps {
   plannedMealDate: number | null;
   /** The header: the recipe's name, or the plate's when there are several. */
   title: string;
+  /** The plan's own name is the header for the whole session; without one, several dishes show the dish on screen. */
+  hasPlanName: boolean;
+  sessionId: string;
   /** A saved session to pick up where it was left; null for a fresh start. */
   resume: CookingResume | null;
   addedIds: string[] | null;
@@ -551,6 +557,8 @@ function CookingSession({
   plannedMealId,
   plannedMealDate,
   title,
+  hasPlanName,
+  sessionId,
   resume,
   addedIds,
   onAddDishes,
@@ -681,7 +689,13 @@ function CookingSession({
   const [isMarking, setIsMarking] = useState(false);
   const [markError, setMarkError] = useState<string | null>(null);
   /** The cooks this screen wrote, by recipe: only these can be taken back with Undo. */
-  const [cookedIds, setCookedIds] = useState<Record<string, string>>({});
+  const [cookedIds, setCookedIds] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      Object.entries(resume?.cooked ?? {}).filter(([id]) =>
+        entries.some((candidate) => candidate.recipe.id === id),
+      ),
+    ),
+  );
   const [undoState, setUndoState] = useState<'PENDING' | 'FAILED' | null>(null);
   const finishedAt = useRef(0);
   const guardedUntil = useRef(0);
@@ -707,7 +721,6 @@ function CookingSession({
     shouldKeepPushes,
   });
   const { getReminderId, pushRevision } = timers;
-  const [sessionId] = useState(generateUuid);
   const [startedAt] = useState(() => resume?.startedAt ?? Date.now());
   const [cookedForMs, setCookedForMs] = useState<number | null>(null);
   const stepClock = useRef(startStepClock(resume?.stepClock ?? {}));
@@ -864,11 +877,14 @@ function CookingSession({
           undoState === 'PENDING' &&
           !cooksById.has(writtenId);
         const isCooked = writtenId !== null && !isUndone;
+        const isHistoryFull = isCookHistoryFull(
+          cookSummaries.get(recipeId)?.count ?? 0,
+        );
         const isAlreadyMarked =
-          plannedCookId !== null &&
-          cooksById.has(plannedCookId) &&
           writtenId === null &&
-          !isMarking;
+          !isMarking &&
+          ((plannedCookId !== null && cooksById.has(plannedCookId)) ||
+            (finishedIds.includes(recipeId) && !isHistoryFull));
         const recordedCookId = isCooked
           ? writtenId
           : isAlreadyMarked
@@ -886,12 +902,19 @@ function CookingSession({
           isCooked,
           isAlreadyMarked,
           recordedCookId,
-          isHistoryFull: isCookHistoryFull(
-            cookSummaries.get(recipeId)?.count ?? 0,
-          ),
+          isHistoryFull,
         };
       }),
-    [entries, cookedIds, undoState, cooksById, isMarking, plate, cookSummaries],
+    [
+      entries,
+      cookedIds,
+      finishedIds,
+      undoState,
+      cooksById,
+      isMarking,
+      plate,
+      cookSummaries,
+    ],
   );
   const isStillOpen = (current: PinchSubview | null) =>
     current?.kind === 'cook' &&
@@ -910,9 +933,6 @@ function CookingSession({
     .filter((id) => !finishedIds.includes(id));
   const hasUnfinished = unfinishedIds.length > 0;
   const isFinalPanel = finishPanel !== null && !hasUnfinished;
-  useEffect(() => {
-    shouldKeepPushes.current = hasUnfinished;
-  }, [hasUnfinished]);
   const capture = useCookCapture({
     uid,
     initialCaptured: resume?.captured ?? [],
@@ -1090,8 +1110,21 @@ function CookingSession({
       title: candidate.recipe.title,
       status: stepCount === 0 ? 'No steps' : `Step ${at + 1} of ${stepCount}`,
       isFinished: finishedIds.includes(candidate.recipe.id),
+      isGathering:
+        isGatherView &&
+        (gatherIds === null || gatherIds.includes(candidate.recipe.id)),
     };
   });
+  const getDishPlace = () => {
+    if (finishedIds.includes(recipe.id)) return ['Cooked', 'Cooked'];
+    if (isGatherView) return ['Getting ingredients out', 'Ingredients'];
+    return hasSteps
+      ? [
+          `Step ${index + 1} of ${recipe.steps.length}`,
+          `${index + 1} of ${recipe.steps.length}`,
+        ]
+      : ['No steps', 'No steps'];
+  };
 
   const stepPlace = getStepSectionPlace(
     recipe.steps,
@@ -1316,19 +1349,26 @@ function CookingSession({
 
   useEffect(() => {
     if (!hasUnfinished) {
-      clearCookingSession(uid);
+      shouldKeepPushes.current = false;
+      clearCookingSession(uid, sessionId);
       return;
     }
+    const loadedMeals = selectPlannedMeals(store.getState());
     const openPlate = toOpenPlate(
       entries.map((entry) => ({
         recipeId: entry.recipe.id,
         servings: entry.plannedServings ?? entry.recipe.servings,
         plannedMealId: entry.plannedMealId,
+        plannedMealDate:
+          entry.plannedMealId === null
+            ? null
+            : (loadedMeals.find((meal) => meal.id === entry.plannedMealId)
+                ?.date ?? null),
       })),
       openedRecipeId,
       plannedMealId,
     );
-    writeCookingSession(
+    shouldKeepPushes.current = writeCookingSession(
       buildCookingSnapshot({
         uid,
         sessionId,
@@ -1348,6 +1388,7 @@ function CookingSession({
           ),
         ),
         finished: finishedIds,
+        cooked: cookedIds,
         captured: capture.captured,
         startedAt,
         stepClock: readStepClock(stepClock.current, Date.now()),
@@ -1365,6 +1406,8 @@ function CookingSession({
     startedAt,
     hasUnfinished,
     finishedIds,
+    cookedIds,
+    store,
     clockKey,
     clockSaves,
     entries,
@@ -1464,7 +1507,10 @@ function CookingSession({
   };
 
   const leaveNow = (then?: PinchSubview, isKeeping = false) => {
-    if (!isKeeping) clearCookingSession(uid);
+    if (!isKeeping) {
+      shouldKeepPushes.current = false;
+      clearCookingSession(uid, sessionId);
+    }
     if (then === undefined) closeIfStillOpen();
     else replaceSubviewIf(isStillOpen, then);
   };
@@ -1596,6 +1642,7 @@ function CookingSession({
       (record) =>
         scope.includes(record.recipeId) &&
         record.recordedCookId === null &&
+        !record.isAlreadyMarked &&
         !record.isHistoryFull &&
         !record.entry.isRemoved,
     );
@@ -1640,9 +1687,11 @@ function CookingSession({
     return written.flat();
   };
 
+  /** The cooks written, or null when the write failed or one is already under way. */
   const markCooked = async (scope: string[]) => {
     const targets = getMarkable(scope);
-    if (isMarking || !canMark || targets.length === 0) return [];
+    if (isMarking) return null;
+    if (!canMark || targets.length === 0) return [];
     setMarkError(null);
     setIsMarking(true);
     try {
@@ -1657,7 +1706,7 @@ function CookingSession({
     } catch (error) {
       setMarkError(getErrorMessage(error, 'Unable to mark this as cooked.'));
       setIsMarking(false);
-      return [];
+      return null;
     }
   };
 
@@ -1756,7 +1805,6 @@ function CookingSession({
 
   const finishDishes = (scope: string[]) => {
     const totals = openPanel(scope);
-    setFinishedIds((current) => Array.from(new Set([...current, ...scope])));
     const recorded = records.flatMap((record) =>
       scope.includes(record.recipeId) && record.recordedCookId !== null
         ? [[record.recipeId, record.recordedCookId] as const]
@@ -1768,9 +1816,11 @@ function CookingSession({
       );
       if (record) void saveServings(id, record.servings);
     });
-    void markCooked(scope).then((written) =>
-      saveTiming([...recorded, ...written], totals),
-    );
+    void markCooked(scope).then((written) => {
+      if (written === null) return;
+      setFinishedIds((current) => Array.from(new Set([...current, ...scope])));
+      return saveTiming([...recorded, ...written], totals);
+    });
   };
 
   const handleNext = () => {
@@ -2014,11 +2064,11 @@ function CookingSession({
     );
     showView(toGather.length > 0 ? 'gather' : 'steps');
   };
-  const canStopDish =
-    entries.length > 1 && !isDishDone && unfinishedIds.length > 1;
-  const stopDish = () => {
-    const stopped = entry;
-    const id = stopped.recipe.id;
+  const canStopDish = unfinishedIds.length > 1;
+  const [isDishesOpen, setIsDishesOpen] = useState(false);
+  const stopDish = (id: string) => {
+    const stopped = entries.find((candidate) => candidate.recipe.id === id);
+    if (stopped === undefined) return;
     const saved = timers
       .removeDish(id)
       .map((timer): ResumeTimer =>
@@ -2032,13 +2082,66 @@ function CookingSession({
       id,
     );
     const { dish, at } = onRemoveDish(id);
-    setCurrentId(nextId ?? entries[0].recipe.id);
+    if (id === currentId) setCurrentId(nextId ?? entries[0].recipe.id);
     showView('steps');
     showUndo(`Took ${stopped.recipe.title} off`, () => {
       onRestoreDish(dish, at);
       timers.restore(restoreTimers(saved, [stopped]).timers);
       setCurrentId(id);
     });
+  };
+
+  const askToStopDish = async (id: string) => {
+    setIsDishesOpen(false);
+    const target = entries.find((candidate) => candidate.recipe.id === id);
+    const live = timers.timers.filter(
+      (timer) => timer.recipeId === id && timer.status !== 'done',
+    );
+    if (target === undefined) return;
+    if (live.length > 0) {
+      const first = live[0];
+      // eslint-disable-next-line react-hooks/purity -- runs from a tap; once the voice actions are connected the compiler flags every clock read here
+      const left = formatClock(getRemainingMs(first, Date.now()));
+      const isConfirmed = await ask({
+        title: `Take ${target.recipe.title} off?`,
+        message:
+          live.length === 1
+            ? `Its ${left} timer stops.`
+            : `Its ${live.length} timers stop.`,
+        confirmText: 'Take it off',
+        cancelText: 'Keep it',
+        destructive: true,
+      });
+      if (!isConfirmed) return;
+    }
+    stopDish(id);
+  };
+
+  const endCook = async () => {
+    setIsDishesOpen(false);
+    const liveCount = timers.timers.filter(
+      (timer) => timer.status !== 'done',
+    ).length;
+    const names = LIST_FORMAT.format(
+      unfinishedIds.flatMap((id) => {
+        const found = entries.find((candidate) => candidate.recipe.id === id);
+        return found ? [found.recipe.title] : [];
+      }),
+    );
+    const isConfirmed = await ask({
+      title: 'End this cook?',
+      message: `${names} ${unfinishedIds.length === 1 ? 'is' : 'are'} still cooking. ${
+        liveCount === 0
+          ? 'Nothing is marked as cooked.'
+          : `${liveCount === 1 ? 'Its 1 timer stops' : `${liveCount} timers stop`}, and nothing is marked as cooked.`
+      }`,
+      confirmText: 'End this cook',
+      cancelText: 'Keep cooking',
+      destructive: true,
+    });
+    if (!isConfirmed) return;
+    timers.clear();
+    leaveNow();
   };
 
   const backToStep = () => {
@@ -4112,12 +4215,13 @@ function CookingSession({
     !isAddView &&
     !isEditing &&
     (isPlate || isStepsView || isGatherView) ? (
-      <CookDishStrip
-        dishes={isGatherView ? [] : dishes}
-        value={recipe.id}
-        onChange={showDishFromStrip}
+      <CookDishRow
+        dishCount={entries.length}
+        shownTitle={recipe.title}
+        place={getDishPlace()[0]}
+        shortPlace={getDishPlace()[1]}
+        onOpen={() => setIsDishesOpen(true)}
         onAdd={openAdd}
-        addLock={entries.length >= MAX_COOK_DISHES}
       />
     ) : null;
   const isDishStripInStep = isStepsView && hasSteps && !isWide;
@@ -4239,7 +4343,9 @@ function CookingSession({
     return {
       caption:
         timerNext.kind === 'STEP'
-          ? `Up next · Step ${stepIndex + 1}`
+          ? target.recipe.id === focused?.recipeId
+            ? `Up next · Step ${stepIndex + 1}`
+            : `Up next · ${target.recipe.title}, step ${stepIndex + 1}`
           : `Up next · ${target.recipe.title}`,
       text,
     };
@@ -4371,10 +4477,12 @@ function CookingSession({
   };
   const getSecondaryLabels = () => {
     if (timerSecondary === 'BACK') {
+      const isOtherDish =
+        isPlate && isStepsView && focused?.recipeId !== recipe.id;
       return {
-        text: backLabel,
+        text: isOtherDish ? `Back to ${recipe.title}` : backLabel,
         aria:
-          isPlate && isStepsView
+          isPlate && isStepsView && !isOtherDish
             ? `${backLabel} of ${recipe.title}`
             : undefined,
       };
@@ -4402,15 +4510,6 @@ function CookingSession({
         onToggle={toggleGotOut}
         onReset={resetGotOut}
       />
-      {canStopDish && (
-        <ActionRow
-          isDestructive
-          icon={<X className='h-4 w-4' />}
-          label={`Stop cooking ${recipe.title}`}
-          subtitle='Takes it off this cook; its timers stop.'
-          onClick={stopDish}
-        />
-      )}
     </>
   );
 
@@ -4424,7 +4523,9 @@ function CookingSession({
             ? undefined
             : 'lg:max-w-5xl [@media(max-height:500px)]:max-w-4xl'
         }
-        title={isEditing ? editTitle : title}
+        title={
+          isEditing ? editTitle : isPlate && !hasPlanName ? recipe.title : title
+        }
         headerAction={
           isFinishShown || isEditing ? null : (
             <div
@@ -4544,14 +4645,19 @@ function CookingSession({
                     markable.length === 0 || undoState === 'PENDING'
                       ? null
                       : () =>
-                          void markCooked(finishPanel ?? []).then((written) =>
-                            finishTiming.current === null
+                          void markCooked(finishPanel ?? []).then((written) => {
+                            if (written === null) return;
+                            const scope = finishPanel ?? [];
+                            setFinishedIds((current) =>
+                              Array.from(new Set([...current, ...scope])),
+                            );
+                            return finishTiming.current === null
                               ? undefined
                               : saveTiming(
                                   written,
                                   finishTiming.current.totals,
-                                ),
-                          )
+                                );
+                          })
                   }
                   problem={getRecordProblem()}
                 />
@@ -4963,6 +5069,33 @@ function CookingSession({
           />
         )}
         <UndoSnackbar pending={removalPending} onUndo={undoRemoval} />
+        {isDishesOpen && (
+          <CookDishesSheet
+            dishes={dishes}
+            timers={timers.timers}
+            onClose={() => setIsDishesOpen(false)}
+            onShow={(id) => {
+              setIsDishesOpen(false);
+              showExistingDish(id);
+            }}
+            onTakeOff={canStopDish ? (id) => void askToStopDish(id) : null}
+            onAdd={() => {
+              setIsDishesOpen(false);
+              openAdd();
+            }}
+            isAtCap={entries.length >= MAX_COOK_DISHES}
+            onFinishAll={
+              finish.kind === 'ALL' && finish.count > 1 && canMark
+                ? () => {
+                    setIsDishesOpen(false);
+                    setView('steps');
+                    finishDishes(unfinishedIds);
+                  }
+                : null
+            }
+            onEnd={() => void endCook()}
+          />
+        )}
         <CookVoiceExplainer
           voice={voice}
           ingredientExample={ingredientExample}
@@ -5086,6 +5219,16 @@ function CookingSubview({
     [planned, recipesById, lastSeen],
   );
 
+  const [sessionId] = useState(() => resume?.sessionId ?? generateUuid());
+  const isEmpty = entries.length === 0;
+  useEffect(() => {
+    if (!isEmpty) return;
+    const stored = readCookingSession(uid, Date.now());
+    if (stored === null || stored.sessionId !== sessionId) return;
+    getTimerReminderIds(stored.resume.timers).forEach(cancelTimerPush);
+    clearCookingSession(uid, sessionId);
+  }, [isEmpty, uid, sessionId]);
+
   if (entries.length === 0) {
     return (
       <Subview overlay title='Cooking' onClose={closeSubview}>
@@ -5098,16 +5241,15 @@ function CookingSubview({
     );
   }
 
-  const getTitle = () => {
-    if (entries.length === 1) return entries[0].recipe.title;
-    const isOneMeal =
-      plannedMealId !== null &&
-      entries.every((entry) => entry.plannedMealId === plannedMealId);
-    const name = isOneMeal ? (plannedMeal?.name?.trim() ?? '') : '';
-    return (
-      name || getPlateTitle(entries.map((entry) => entry.recipe.title)).title
-    );
-  };
+  const isOneMeal =
+    plannedMealId !== null &&
+    entries.every((entry) => entry.plannedMealId === plannedMealId);
+  const planName = isOneMeal ? (plannedMeal?.name?.trim() ?? '') : '';
+  const getTitle = () =>
+    entries.length === 1
+      ? entries[0].recipe.title
+      : planName ||
+        getPlateTitle(entries.map((entry) => entry.recipe.title)).title;
 
   return (
     <CookingSession
@@ -5117,6 +5259,8 @@ function CookingSubview({
       plannedMealId={plannedMealId}
       plannedMealDate={plannedMeal?.date ?? null}
       title={getTitle()}
+      hasPlanName={planName !== ''}
+      sessionId={sessionId}
       resume={resume ?? null}
       addedIds={addedIds ?? null}
       onAddDishes={addDishes}

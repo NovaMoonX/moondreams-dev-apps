@@ -1,7 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { Plus } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import BackLink from '@/components/BackLink';
@@ -90,7 +89,7 @@ function DishRow({ lead, title, facts, end, label, onPick }: DishRowProps) {
 }
 
 const AddMark = () => (
-  <Plus className='text-muted-foreground size-5 shrink-0' aria-hidden='true' />
+  <span className='text-primary shrink-0 text-sm font-medium'>Add</span>
 );
 
 const Note = ({ children }: { children: string }) => (
@@ -279,6 +278,13 @@ function CookAddDishView({
     .slice(0, MAX_RECENT_DISHES)
     .map(({ recipe }) => recipe);
 
+  const skippedCount = recipes.filter(
+    (recipe) =>
+      recipe.steps.length === 0 &&
+      !here.has(recipe.id) &&
+      !planIds.has(recipe.id),
+  ).length;
+
   const found = searchByName(
     recipes.map((recipe) => ({ name: recipe.title, recipe })),
     trimmed,
@@ -314,6 +320,13 @@ function CookAddDishView({
         <ActionGroup isRoomy caption='Your recipes'>
           {recents.map((recipe) => getRecipeRow(recipe, own(recipe)))}
         </ActionGroup>
+        {skippedCount > 0 && (
+          <p className='text-muted-foreground text-center text-xs'>
+            {skippedCount === 1
+              ? "1 recipe without steps isn't shown."
+              : `${skippedCount} recipes without steps aren't shown.`}
+          </p>
+        )}
       </>
     );
   };

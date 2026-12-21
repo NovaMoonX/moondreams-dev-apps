@@ -14,6 +14,7 @@ import type { ResumeTimer } from '../../src/apps/pinch/types.ts';
 import {
   type LoadedPlannedMeals,
   applyResumePositions,
+  canWriteCookingSession,
   buildCookingSnapshot,
   getCookingSessionKey,
   getResumeTimerLine,
@@ -1196,6 +1197,152 @@ assert.equal(
     getDishClockMs(totals, 'a', 2),
     22_000,
     'a dish counts the gather and only its own steps',
+  );
+}
+
+// Saved cooks per finished dish, and every dish's own planned meal
+{
+  const open = {
+    recipeId: 'adobo',
+    servings: null,
+    plannedMealId: null,
+    plannedMealDate: null,
+  };
+  const withCooked = buildCookingSnapshot({
+    uid: UID,
+    sessionId: 's',
+    now: NOW,
+    open: {
+      ...open,
+      plate: [
+        { recipeId: 'adobo', servings: 2, plannedMealId: 'meal-a' },
+        { recipeId: 'rice', servings: 2, plannedMealId: 'meal-b' },
+      ],
+    },
+    currentId: 'adobo',
+    positions: {},
+    timers: [],
+    finished: ['rice'],
+    cooked: { rice: 'cook-9' },
+  });
+  assert.deepEqual(
+    parse(withCooked)?.resume.cooked,
+    { rice: 'cook-9' },
+    'the cook written for a finished dish survives a reload',
+  );
+  const oldSave = JSON.parse(JSON.stringify(withCooked));
+  delete oldSave.resume.cooked;
+  assert.equal(
+    parse(oldSave)?.resume.cooked,
+    undefined,
+    'a save from before the cook ids reads as none',
+  );
+  const badSave = JSON.parse(JSON.stringify(withCooked));
+  badSave.resume.cooked = { rice: 5 };
+  assert.equal(
+    parse(badSave)?.resume.cooked,
+    undefined,
+    'a cooked map that is not recipe id to cook id reads as none',
+  );
+  assert.deepEqual(
+    resolveCookingResume(withCooked, recipes, none)?.resume.cooked,
+    { rice: 'cook-9' },
+    'a pick-up hands the cook ids back',
+  );
+  assert.equal(
+    resolveCookingResume(
+      { ...withCooked, resume: { ...withCooked.resume, finished: undefined } },
+      recipes,
+      none,
+    )?.resume.cooked,
+    undefined,
+    'a cook id of a dish that is no longer finished is dropped',
+  );
+  assert.equal(
+    resolveCookingResume(withCooked, recipes, none)?.resume.sessionId,
+    's',
+    'the screen that picks a session up keeps its id',
+  );
+
+  const dated = {
+    ...withCooked,
+    open: {
+      ...withCooked.open,
+      plate: [
+        {
+          recipeId: 'adobo',
+          servings: 2,
+          plannedMealId: 'meal-a',
+          plannedMealDate: Date.UTC(2026, 9, 1),
+        },
+        {
+          recipeId: 'rice',
+          servings: 2,
+          plannedMealId: 'meal-b',
+          plannedMealDate: Date.UTC(2026, 9, 2),
+        },
+      ],
+    },
+    resume: { ...withCooked.resume, finished: [], cooked: undefined },
+  };
+  const kept = (loaded: LoadedPlannedMeals) =>
+    resolveCookingResume(dated, recipes, loaded)?.open.plate?.map(
+      (entry) => entry.plannedMealId,
+    );
+  assert.deepEqual(
+    kept({ ids: new Set(['meal-a']), window: loadedDays }),
+    ['meal-a', null],
+    "a second dish's meal that is gone is let go too",
+  );
+  assert.deepEqual(
+    kept({ ids: new Set(['meal-a', 'meal-b']), window: loadedDays }),
+    ['meal-a', 'meal-b'],
+    'dishes whose meals are there keep them',
+  );
+  assert.deepEqual(
+    kept({ ids: new Set(), window: null }),
+    ['meal-a', 'meal-b'],
+    'before any days are loaded no dish lets go of its meal',
+  );
+  assert.equal(
+    parse(
+      buildCookingSnapshot({
+        uid: UID,
+        sessionId: 's',
+        now: NOW,
+        open: { ...open, plate: dated.open.plate },
+        currentId: 'adobo',
+        positions: {},
+        timers: [],
+      }),
+    )?.open.plate?.[1].plannedMealDate,
+    Date.UTC(2026, 9, 2),
+    "each dish's meal day survives a reload",
+  );
+
+  assert.equal(
+    canWriteCookingSession(null, 's'),
+    true,
+    'nothing stored: write',
+  );
+  assert.equal(
+    canWriteCookingSession({ sessionId: 's' }, 's'),
+    true,
+    'its own session is written again',
+  );
+  assert.equal(
+    canWriteCookingSession({ sessionId: 'other' }, 's'),
+    false,
+    "another screen's session is never overwritten or cleared",
+  );
+  const live = {
+    ...withCooked,
+    resume: { ...withCooked.resume, finished: ['adobo'] },
+  };
+  assert.equal(
+    resolveCookingResume(live, recipes, none)?.title,
+    'Cilantro lime rice',
+    'the prompt names only the dishes still cooking',
   );
 }
 
