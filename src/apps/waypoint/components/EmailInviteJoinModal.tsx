@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useQuery } from '@tanstack/react-query';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useUserInfo } from '@/hooks/useUserInfo';
 
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -33,6 +34,7 @@ function EmailInviteJoinModal({ invite, uid, onJoined, onDecline, onViewTrip, on
   const [isJoining, setIsJoining] = useState(false);
   const [hasJoined, setHasJoined] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
   const tripName = <span className='font-semibold'>{title ?? 'this trip'}</span>;
 
   const handleJoin = async () => {
@@ -51,7 +53,7 @@ function EmailInviteJoinModal({ invite, uid, onJoined, onDecline, onViewTrip, on
 
   if (hasJoined) {
     return (
-      <Modal isOpen onClose={onClose} title='Joined'>
+      <Modal id={dialogId} isOpen onClose={onDialogClose} title='Joined'>
         <div className='space-y-6 pt-1'>
           <p className='text-muted-foreground text-sm'>
             You&apos;re now on {tripName} as {MEMBER_ROLE_LABELS[invite.role]}.
@@ -74,7 +76,7 @@ function EmailInviteJoinModal({ invite, uid, onJoined, onDecline, onViewTrip, on
   }
 
   return (
-    <Modal isOpen onClose={onClose} title='Trip invitation'>
+    <Modal id={dialogId} isOpen onClose={onDialogClose} title='Trip invitation'>
       <div className='space-y-4 pt-1'>
         <p className='text-sm'>
           {inviterName} added you to {tripName}, so you can join without asking.

@@ -787,6 +787,8 @@ Every `*Section.tsx` below owns its create/edit forms via DreamerUI's `Form`/`Fo
 
 ---
 
+**Back:** Every modal, drawer and prompt registers a history layer (`useSheetHistory`), so Back closes the top one alone; a sheet that swaps its body steps back first, and a close that opens something else waits for the old layer (`afterBackLayersClose`). `check:back-layers` fails CI on a repeat; see design-ux.md, "Back closes the top layer".
+
 ## Security & Privacy Requirements
 
 - **Read Access**: full trip content (events, stays, checklist, expenses, comments) readable only by `members`. A join request is readable only by the person who sent it or an `ADMIN` of that trip.

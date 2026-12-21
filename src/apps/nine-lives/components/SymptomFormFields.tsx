@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Badge, Button, Form, FormFactories, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { shallowEqual } from 'react-redux';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAuth } from '@/hooks/useAuth';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { createDateInputField, fromDateInputValue, toDateInputValue } from '@/utils';
@@ -133,6 +135,8 @@ interface SymptomFormFieldsProps {
   onSubmit: (symptom: Partial<Symptom> & Pick<Symptom, 'firstNoticedAt'>) => Promise<void> | void;
   onDelete?: (symptomId: string) => Promise<void> | void;
   onCancel?: () => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 const QUICK_TAG_OPTIONS: Array<{ value: SymptomQuickTag; label: string }> = [
@@ -163,8 +167,23 @@ function SymptomFormFields({
   onSubmit,
   onDelete,
   onCancel,
+  onClose,
+  closeRef,
 }: SymptomFormFieldsProps) {
   const { user } = useAuth();
+  const [openingValues] = useState(() =>
+    JSON.stringify({
+      catId: initialSymptom?.catId ?? '',
+      description: initialSymptom?.description ?? '',
+      quickTags: initialSymptom?.quickTags ?? [],
+      firstNoticedAt: toDateInputValue(initialSymptom?.firstNoticedAt ?? undefined),
+      severity: initialSymptom?.severity ?? '',
+      linkedConditionId: initialSymptom?.linkedConditionId ?? '',
+      linkedVisitIds: initialSymptom?.linkedVisitIds ?? [],
+    }),
+  );
+  const [isDirty, setIsDirty] = useState(false);
+  useDiscardGuard({ isDirty, isBusy: isSubmitting, onClose, closeRef });
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
   const visits = useAppSelector(selectVisitsByHousehold(householdId), shallowEqual);
@@ -336,6 +355,7 @@ function SymptomFormFields({
       onDataChange={(data) => {
         const values = data as SymptomFormValues;
         setIsValid(Boolean(values.firstNoticedAt && (!showCatField || values.catId)));
+        setIsDirty(JSON.stringify(values) !== openingValues);
       }}
       onSubmit={(data) => {
         void handleSubmit(data as SymptomFormValues);

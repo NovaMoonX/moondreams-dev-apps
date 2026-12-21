@@ -20,6 +20,7 @@ import {
   normalizeExtractedRecipe,
   type ExtractedRecipe,
 } from '@apps/pinch/utils/normalizeRecipe';
+import { RECIPE_WRITING_GUIDE } from '@apps/pinch/utils/recipeWriting';
 import { withPageFallbacks } from '@apps/pinch/utils/readExtras';
 
 export type { ExtractedRecipe };
@@ -177,7 +178,7 @@ const PROMPT = `You read a recipe and fill in a form, turning it into a clean re
 
 Rules:
 - A source can be a conversation (text messages, a chat): the recipe is everything said in it, the replies included. A temperature, time, cue or how-to given in a later question and answer ("baking temp?" "350", "with or without foil?" "without") belongs in the steps. Read what each answer is about: a cue for the finished dish ("it's done when the top is light brown") goes on the dish's own bake, not on a part made earlier. Read misspelled or voice-typed words as meant ("the dress" is the dressing, "meal" next to flour is cornmeal).
-- Keep the recipe's substance: its ingredients, amounts, servings, times and temperatures as it gives them. Never invent an amount, a time, a temperature or an ingredient.
+- Keep the recipe's substance: its ingredients, amounts, servings and temperatures as it gives them, and its times except where the writing rules below correct an unrealistic prep or cook time. Never invent an amount, a temperature or an ingredient, or a time the source gives no hint of.
 - Polish the words: give the dish a proper title (the source's own when it has a good one, otherwise a clear name for the dish), write a one or two sentence description of it from what the source and the guidance say (never a taste, origin or claim neither gives), fix spelling and shorthand ("tbs", "bbq sauce", "350"), and write each step as a clear, complete instruction. Where a step is too terse to follow ("bake till done"), say it fully from what the recipe gives, never adding a cue, time, temperature or ingredient the recipe doesn't give. An action the dish clearly needs but the source leaves unsaid may be its own short step: preheating the oven to the temperature it bakes at, crumbling a bread that is mixed in, combining the parts, spreading the mix in a baking dish before the bake the source gives. Write such a step only when the source gives everything it needs: no preheat step without its temperature, no time it doesn't give.
 - A branded product ("Famous Dave's Sassy BBQ sauce", "Heinz ketchup") is the everyday ingredient it is: name it plainly ("Barbecue sauce") and put the brand in the note ("Famous Dave's Sassy BBQ"), so it matches what is already in the kitchen.
 - A bottle, can, jar, box, bag or package with its size ("1 bottle (about 20 oz)", "a 14 oz can of tomatoes", "1 jar, 16 oz") takes the size as its amount and unit as written (20 OZ, or FL_OZ for fl oz), with the container in the note ("1 bottle"); never 1 EACH when the size is given. Produce is not a container: "1 large onion (about 8 oz)" stays 1 EACH. Several containers multiply: "2 cans (14 oz each)" is 28 OZ, with "2 cans" in the note.
@@ -196,7 +197,10 @@ Rules:
 - photoSearch is a short image search (3–6 words) naming the finished dish by its defining features — the dish name plus the pasta shape, protein or key look when the description or ingredients name them, e.g. 'creamy cajun chicken linguine'; no brand or site names.
 - Storage: fill in fridgeDays, freezerDays, reheat and tip only when the recipe itself says how long leftovers keep, how to reheat them or how to store them. Never estimate how long food keeps, and use null when the recipe is silent.
 - Put anything you could not read or are unsure of in "unread", in plain words ("the last two ingredients are cut off").
-- If there is no recipe, return empty lists.`;
+- If there is no recipe, return empty lists.
+
+Writing rules:
+${RECIPE_WRITING_GUIDE}`;
 
 const VIDEO_PROMPT = `This is a cooking video, not a written recipe. Watch all of it and listen to all of it, and build the recipe from BOTH what is said and what is shown, never from one alone.
 - Cooks often say an ingredient or an amount aloud without ever showing it as text, and often show a text overlay, caption or ingredient list while the audio is only music or silence. Read the spoken words from the audio and read every on-screen caption, overlay, label and written list from the frames. An ingredient or a step found in only one of them still belongs in the recipe.

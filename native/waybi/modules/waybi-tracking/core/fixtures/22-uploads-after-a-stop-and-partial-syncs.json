@@ -1,0 +1,95 @@
+{
+  "name": "22-uploads-after-a-stop-and-partial-syncs",
+  "description": "Points kept before tracking stopped still go up when the network returns, and an upload of some points leaves the rest waiting.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1000,
+        "north": 5,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "synced",
+        "at": 1001,
+        "count": 1
+      },
+      "note": "one of two uploaded"
+    },
+    {
+      "event": {
+        "type": "connectivity",
+        "at": 1002,
+        "online": true
+      },
+      "note": "one still waiting",
+      "expect": {
+        "commands": [
+          {
+            "type": "sync",
+            "urgency": "SOON"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "stop",
+        "at": 1010
+      },
+      "expect": {
+        "mode": "STOPPED"
+      }
+    },
+    {
+      "event": {
+        "type": "connectivity",
+        "at": 1100,
+        "online": true
+      },
+      "note": "online while stopped",
+      "expect": {
+        "commands": [
+          {
+            "type": "sync",
+            "urgency": "SOON"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "synced",
+        "at": 1101
+      }
+    },
+    {
+      "event": {
+        "type": "connectivity",
+        "at": 1200,
+        "online": true
+      },
+      "expect": {
+        "absent": ["sync"]
+      }
+    }
+  ]
+}
