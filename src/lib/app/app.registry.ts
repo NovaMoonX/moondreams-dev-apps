@@ -70,6 +70,16 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       'A collaborative trip planner for shared itineraries, live travel coordination, and the details that keep a journey running smoothly.',
     createdAt: '2026-09-15',
     resumeParams: ['trip', 'tab'],
+    brand: {
+      tagline: 'One plan for the whole trip.',
+      paper: '#F7FBFB',
+      ink: '#123A40',
+      muted: '#4D6A6E',
+      font: { family: 'Sora', file: 'sora/sora-latin-wght-normal.woff2', weight: 700, variation: null },
+      body: { family: 'Public Sans', file: 'public-sans/public-sans-latin-wght-normal.woff2' },
+      banner: 'paper',
+      night: { paper: '#0C1A1D', ink: '#D3EEF0', muted: '#93AEB2' },
+    },
   },
   {
     id: 'a-list',
