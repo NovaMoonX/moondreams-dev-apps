@@ -19,6 +19,7 @@ import {
   type PayTransfersPlan,
 } from '@apps/runway/engine/payTransfers';
 import { selectLedgerOnlyBalances as selectBalances } from '@apps/runway/store/selectors/balanceSelectors';
+import { selectCardMoveInputs } from '@apps/runway/store/selectors/cardMoveSelectors';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
@@ -72,6 +73,7 @@ const selectDayMovesInput = createSelector(
     selectMoves,
     selectStartDate,
     selectBankDueInputs,
+    selectCardMoveInputs,
     (_state: RootState, today: number) => today,
   ],
   (
@@ -85,6 +87,7 @@ const selectDayMovesInput = createSelector(
     moves,
     startDate,
     bankDue,
+    cardMoves,
     today,
   ): DayMovesInput => ({
     listed,
@@ -97,6 +100,7 @@ const selectDayMovesInput = createSelector(
     moves,
     startDate,
     bankDue,
+    cardMoves,
     today,
   }),
 );
@@ -120,6 +124,7 @@ export const selectAccountMoves = createSelector(
           today: context.today,
           bills: context.bills,
           cards: context.cards,
+          cardMoves: context.cardMoves,
         }),
 );
 const selectSplitOfDay = (state: RootState, _today: number, dayKey: string) =>
@@ -292,7 +297,9 @@ export const selectCodeTick = (
   selectListedDays(state, today)
     .confirmed.flatMap((entry) =>
       selectPayTransfers(state, today, entry.dayKey)
-        .transfers.filter((hop) => codes.includes(hop.code))
+        .transfers.filter(
+          (hop) => hop.code !== null && codes.includes(hop.code),
+        )
         .map((hop) => toTick(state, entry.dayKey, hop)),
     )
     .at(0) ?? null;
@@ -320,20 +327,28 @@ export const selectCodeHits = (
   const noted = [...state.runway.days, ...state.runway.historyDays]
     .filter((day) => day.status === 'confirmed')
     .flatMap((day) =>
-      Object.values(day.moveNotes)
-        .filter((note) => codes.includes(note.code))
-        .map((note): CodeHit => ({
-          code: note.code,
-          dayKey: day.id,
-          dayOn: day.arrivedOn ?? day.expectedOn,
-          cents: note.cents,
-          fromName: note.fromName,
-          toName: note.toName,
-        })),
+      Object.values(day.moveNotes).flatMap((note): CodeHit[] =>
+        note.code !== null && codes.includes(note.code)
+          ? [
+              {
+                code: note.code,
+                dayKey: day.id,
+                dayOn: day.arrivedOn ?? day.expectedOn,
+                cents: note.cents,
+                fromName: note.fromName,
+                toName: note.toName,
+              },
+            ]
+          : [],
+      ),
     );
   const live = selectListedDays(state, today).confirmed.flatMap((day) =>
     selectPayTransfers(state, today, day.dayKey)
-      .transfers.filter((hop) => codes.includes(hop.code))
+      .transfers.flatMap((hop) =>
+        hop.code !== null && codes.includes(hop.code)
+          ? [{ ...hop, code: hop.code }]
+          : [],
+      )
       .map((hop): CodeHit => {
         const view = toHopView(hop, accounts);
         return {

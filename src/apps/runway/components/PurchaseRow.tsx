@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Mail } from 'lucide-react';
 
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -39,6 +40,8 @@ interface PurchaseRowProps {
   subjectId?: string | null;
   /** Facts added after the day ("By your rule"). */
   extraFacts?: readonly string[];
+  /** Replaces the merchant's mark (a transfer's icon). */
+  leading?: ReactNode;
   /** Opens the purchase; a row without it draws no chevron. */
   onOpen?: () => void;
 }
@@ -55,6 +58,7 @@ function PurchaseRow({
   isFigureWordOver = false,
   extraFacts = [],
   subjectId = null,
+  leading,
   onOpen,
 }: PurchaseRowProps) {
   const { isHidden } = useValuesHidden();
@@ -138,12 +142,14 @@ function PurchaseRow({
         )
       }
       leading={
-        <PurchaseMark
-          logo={brand?.logo ?? null}
-          domain={brand?.domain ?? null}
-          name={lead?.name ?? title}
-          emoji={lead?.emoji ?? null}
-        />
+        leading ?? (
+          <PurchaseMark
+            logo={brand?.logo ?? null}
+            domain={brand?.domain ?? null}
+            name={lead?.name ?? title}
+            emoji={lead?.emoji ?? null}
+          />
+        )
       }
       detail={detail}
       detailNote={

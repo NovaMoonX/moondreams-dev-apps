@@ -27,7 +27,11 @@ export function NotesViewButton({ title, notes }: NotesViewButtonProps) {
       >
         View notes
       </Button>
-      <DetailSheet isOpen={isOpen} onClose={() => setIsOpen(false)} title={title}>
+      <DetailSheet
+        isOpen={isOpen}
+        onClose={() => setIsOpen(false)}
+        title={title}
+      >
         <p className='text-sm whitespace-pre-line'>{notes}</p>
       </DetailSheet>
     </>

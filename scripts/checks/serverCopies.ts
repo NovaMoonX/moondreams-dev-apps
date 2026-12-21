@@ -55,6 +55,7 @@ const PINCH_CHANGE_COPIES: Copy[] = [
     'notes',
     'ingredientNames',
     'ingredientMatch',
+    'recipeWriting',
   ].map((name): [string, string] => [
     `src/apps/pinch/utils/${name}.ts`,
     `functions/src/apps/pinch/share/${name}.ts`,

@@ -21,7 +21,11 @@ import {
 import { verifyCaller } from '../../../assistant/verifyCaller.js';
 import { isForcedFixture, isRunningInEmulator } from '../../../emulator.js';
 import { isGateOpenForToken } from '../../../gates/assertGateOpen.js';
-import { isServedOrigin, SERVED_ORIGINS } from '../../../servedOrigins.js';
+import {
+  answerServedCors,
+  isServedOrigin,
+  SERVED_ORIGINS,
+} from '../../../servedOrigins.js';
 import {
   buildPepperTurn,
   PEPPER_LIMITS,
@@ -109,13 +113,9 @@ export const pepperTurn = onRequest(
     maxInstances: 10,
     timeoutSeconds: 120,
     secrets: [ANTHROPIC_API_KEY],
-    cors: SERVED_ORIGINS,
   },
   async (req, res) => {
-    if (req.method === 'OPTIONS') {
-      res.status(204).end();
-      return;
-    }
+    if (answerServedCors(req, res)) return;
     if (req.method !== 'POST') {
       res.status(405).json({ error: 'method' });
       return;

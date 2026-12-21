@@ -6,7 +6,11 @@ import { onRequest } from 'firebase-functions/v2/https';
 
 import { verifyCaller } from '../assistant/verifyCaller.js';
 import { isGateOpenForToken } from '../gates/assertGateOpen.js';
-import { isServedOrigin, SERVED_ORIGINS } from '../servedOrigins.js';
+import {
+  answerServedCors,
+  isServedOrigin,
+  SERVED_ORIGINS,
+} from '../servedOrigins.js';
 import { createOptionalSecretReader } from '../imageSearch/optionalSecret.js';
 import { createDeepgramAura } from './providers/deepgramAura.js';
 import { createGeminiTts } from './providers/geminiTts.js';
@@ -179,13 +183,9 @@ export const streamSpeech = onRequest(
     region: 'us-central1',
     maxInstances: 10,
     timeoutSeconds: 30,
-    cors: SERVED_ORIGINS,
   },
   async (req, res) => {
-    if (req.method === 'OPTIONS') {
-      res.status(204).end();
-      return;
-    }
+    if (answerServedCors(req, res)) return;
     const fail = (status: number, error: string, extra = {}) => {
       res.status(status).json({ error, ...extra });
     };
@@ -208,11 +208,29 @@ export const streamSpeech = onRequest(
       return fail(403, 'origin');
     }
 
+    // Building the provider's client costs no money, so it runs while the caller's tokens are checked; nothing is synthesized until the line is allowed.
+    const providerId = pickProviderId();
+    const providerPromise =
+      request === null
+        ? null
+        : getProvider(providerId).catch((error: unknown) => {
+            logger.error('voice.providerBuildFailed', {
+              event: 'voice.providerBuildFailed',
+              error: String(error),
+            });
+            return 'failed' as const;
+          });
     const caller = await verifyCaller(req);
     if ('error' in caller) return fail(401, caller.error);
     const { uid } = caller;
     if (request === null) {
-      await getProvider(VOICE_PROVIDER_DEFAULT);
+      const warmProvider = await getProvider(VOICE_PROVIDER_DEFAULT);
+      await warmProvider?.warm?.().catch((error: unknown) => {
+        logger.warn('voice.warmFailed', {
+          event: 'voice.warmFailed',
+          error: String(error),
+        });
+      });
       res.status(204).end();
       return;
     }
@@ -220,19 +238,9 @@ export const streamSpeech = onRequest(
     const { appId, text, timeZone, voiceName, speed, delivery } = request;
     const isWhisper = delivery === 'whisper';
     const limits = VOICE_APPS[appId];
-    if (
-      limits.gate !== null &&
-      !(await isGateOpenForToken(
-        caller.token,
-        appId,
-        limits.gate.id,
-        limits.gate.defaultRollout,
-      ).catch(() => false))
-    ) {
-      return fail(403, 'gate');
-    }
-    const providerId = pickProviderId();
-    const provider = await getProvider(providerId);
+    const built = await providerPromise;
+    if (built === 'failed') return fail(503, 'unavailable');
+    const provider = built;
     if (provider === null && !isRunningInEmulator()) {
       if (!keyState.isMissingLogged) {
         keyState.isMissingLogged = true;
@@ -252,19 +260,6 @@ export const streamSpeech = onRequest(
       { characters, audioSeconds: Math.ceil(characters / 12) },
       isWhisper,
     );
-    const held = await reserveSpeech(firestore, {
-      uid,
-      limits,
-      now,
-      timeZone,
-      characters,
-      costMicros: cost,
-    }).catch(() => {
-      logger.error('voice.reserveFailed', { event: 'voice.reserveFailed' });
-      return 'failed' as const;
-    });
-    if (held === 'failed') return fail(503, 'unavailable');
-    if (held !== null) return fail(429, 'held', { reason: held });
     const release = () =>
       releaseSpeech(firestore, {
         uid,
@@ -273,6 +268,40 @@ export const streamSpeech = onRequest(
         characters,
         costMicros: cost,
       });
+    // The gate read and the reservation do not depend on each other, so they run together; a closed gate gives the reservation back.
+    const [isGateOk, held] = await Promise.all([
+      limits.gate === null
+        ? true
+        : isGateOpenForToken(
+            caller.token,
+            appId,
+            limits.gate.id,
+            limits.gate.defaultRollout,
+          ).catch((error: unknown) => {
+            logger.warn('voice.gateReadFailed', {
+              appId,
+              error: String(error),
+            });
+            return false;
+          }),
+      reserveSpeech(firestore, {
+        uid,
+        limits,
+        now,
+        timeZone,
+        characters,
+        costMicros: cost,
+      }).catch(() => {
+        logger.error('voice.reserveFailed', { event: 'voice.reserveFailed' });
+        return 'failed' as const;
+      }),
+    ]);
+    if (!isGateOk) {
+      if (held === null) await release().catch(() => undefined);
+      return fail(403, 'gate');
+    }
+    if (held === 'failed') return fail(503, 'unavailable');
+    if (held !== null) return fail(429, 'held', { reason: held });
 
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader(

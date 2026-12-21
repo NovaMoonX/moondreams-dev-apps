@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useDeferredValue, useState, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -7,6 +7,7 @@ import AmountHero from '@/components/AmountHero';
 import BackLink from '@/components/BackLink';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -20,7 +21,9 @@ import { ActionTitle } from '@apps/runway/components/ActionSection';
 import ClearOfFooter from '@/components/ClearOfFooter';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import { MaskedText } from '@apps/runway/components/MaskedText';
+import AvailableChip from '@apps/runway/components/AvailableChip';
 import {
+  AVAILABLE_WORDS,
   HORIZON_WORDS,
   MAX_PURCHASE_CENTS,
   PAY_SHARE_WORDS,
@@ -45,6 +48,8 @@ interface CostShareViewProps {
   maxCents: number;
   onBack: () => void;
   onClose: () => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** The view a cost line's sheet swaps in: what this one pay puts toward a cost, and what that moves on the other pays. */
@@ -58,6 +63,7 @@ function CostShareView({
   maxCents,
   onBack,
   onClose,
+  closeRef,
 }: CostShareViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -70,11 +76,20 @@ function CostShareView({
       state.runway.days.find((entry) => entry.id === dayKey)?.override
         .billCents?.[getCostShareKey(itemId, costId)],
   );
-  const [amount, setAmount] = useState(() =>
+  const [openingAmount] = useState(() =>
     isHidden ? '' : centsToInputValue(currentCents),
   );
+  const [amount, setAmount] = useState(openingAmount);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isDirty = amount !== openingAmount;
+  const requestBack = useDiscardGuard({
+    isDirty,
+    isBusy: isSaving,
+    onClose: onBack,
+  });
+
+  useDiscardGuard({ isDirty, isBusy: isSaving, onClose, closeRef });
 
   const parsed = parseMoneyToCents(amount);
   const target =
@@ -182,7 +197,7 @@ function CostShareView({
 
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <ActionTitle>{HORIZON_WORDS.costShareTitle(costName)}</ActionTitle>
       <ClearOfFooter>
         <AmountHero
@@ -199,6 +214,16 @@ function CostShareView({
           }
         />
       </ClearOfFooter>
+      {!isSaving && (
+        <div className='flex justify-center'>
+          <AvailableChip
+            cents={maxCents}
+            words={AVAILABLE_WORDS.upTo}
+            onUse={setAmount}
+            current={amount}
+          />
+        </div>
+      )}
       <EffectPreview changeJson={changeJson} />
       <ModalFooterActions
         note={error ?? blocker}
@@ -206,7 +231,7 @@ function CostShareView({
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel

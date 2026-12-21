@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import {
   Button,
@@ -8,6 +9,7 @@ import {
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Plus } from 'lucide-react';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import BackLink from '@/components/BackLink';
 import FormSheet from '@/components/FormSheet';
@@ -228,7 +230,10 @@ interface DetailsFormProps {
   subject: ContainerSubject;
   isChangeable: boolean;
   onChange: () => void;
+  isSubjectChanged: boolean;
   onClose: () => void;
+  requestClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 function DetailsForm({
@@ -236,7 +241,10 @@ function DetailsForm({
   subject,
   isChangeable,
   onChange,
+  isSubjectChanged,
   onClose,
+  requestClose,
+  closeRef,
 }: DetailsFormProps) {
   const recipe = useAppSelector(selectRecipesById).get(
     subject.kind === 'recipe' ? subject.id : '',
@@ -261,6 +269,11 @@ function DetailsForm({
         : 1,
   });
   useUnsavedWork(() => draft.isDirty);
+  useDiscardGuard({
+    isDirty: draft.isDirty || isSubjectChanged,
+    onClose,
+    closeRef,
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -331,7 +344,7 @@ function DetailsForm({
               <Button
                 type='button'
                 variant='secondary'
-                onClick={onClose}
+                onClick={requestClose}
                 disabled={isSubmitting}
               >
                 Cancel
@@ -369,12 +382,15 @@ function ContainerFormSheet({
   initial,
   onClose,
 }: ContainerFormSheetProps) {
+  const [openedSubject] = useState(initial);
   const [subject, setSubject] = useState<ContainerSubject | null>(initial);
   const [isPicking, setIsPicking] = useState(false);
   const isPickerShown = subject === null || isPicking;
+  const detailsCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (detailsCloseRef.current ?? onClose)();
 
   return (
-    <FormSheet isOpen onClose={onClose} title='Fridge & freezer'>
+    <FormSheet isOpen onClose={requestClose} title='Fridge & freezer'>
       {isPickerShown && (
         <SubjectPicker
           onPick={(next) => {
@@ -390,9 +406,12 @@ function ContainerFormSheet({
             key={`${subject.kind}-${subject.kind === 'typed' ? subject.name : subject.id}`}
             uid={uid}
             subject={subject}
-            isChangeable={initial === null}
+            isChangeable={openedSubject === null}
             onChange={() => setIsPicking(true)}
+            isSubjectChanged={subject !== openedSubject}
             onClose={onClose}
+            requestClose={requestClose}
+            closeRef={detailsCloseRef}
           />
         </div>
       )}
