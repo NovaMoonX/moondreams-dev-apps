@@ -17,6 +17,7 @@ APP_DIR="$ROOT/native/$APP"
 source scripts/lib/copyFields.sh
 source scripts/lib/setupState.sh
 source scripts/lib/firebaseLogin.sh
+source scripts/lib/gcloudLogin.sh
 
 PROJECT=moondreams-dev-apps
 REPO="${RELEASE_REPO:-NovaMoonX/moondreams-dev-apps}"
@@ -164,14 +165,10 @@ if command -v firebase >/dev/null 2>&1; then
   if firebase projects:list --json >/dev/null 2>&1; then ok "firebase can reach your projects"
   else problem "the firebase CLI is signed out or expired" "firebase login --reauth"; fi
 else problem "the firebase CLI isn't installed" "npm install -g firebase-tools"; fi
-if command -v gcloud >/dev/null 2>&1; then
-  if ! gcloud auth print-access-token >/dev/null 2>&1; then
-    if (( CHECK )); then problem "gcloud is signed out or expired, so the IAM steps can't be checked" "gcloud auth login"
-    else echo "   gcloud is signed out or expired; signing in (it checks and grants the IAM steps)…"; gcloud auth login --quiet || true; fi
-  fi
-  if gcloud auth print-access-token >/dev/null 2>&1; then HAVE_GCLOUD=1; ok "gcloud is signed in as $(gcloud config get-value account 2>/dev/null)"
-  else problem "gcloud still isn't signed in: the IAM steps give the console clicks instead" "gcloud auth login"; fi
-else info "gcloud isn't installed: the IAM steps give the console clicks instead (or: brew install --cask google-cloud-sdk)."; fi
+if ! command -v gcloud >/dev/null 2>&1; then info "gcloud isn't installed: the IAM steps give the console clicks instead (or: brew install --cask google-cloud-sdk)."
+elif (( CHECK )) && ! gcloud auth print-access-token >/dev/null 2>&1; then problem "gcloud is signed out or expired, so the IAM steps can't be checked" "gcloud auth login"
+elif (( CHECK )) || require_gcloud_login; then HAVE_GCLOUD=1; ok "gcloud is signed in as $(gcloud config get-value account 2>/dev/null)"
+else problem "gcloud still isn't signed in: the IAM steps give the console clicks instead" "gcloud auth login"; fi
 if [[ ! -x "$TSX" ]]; then
   if (( CHECK )); then problem "The repo's packages aren't installed, so the access checks can't run" "npm ci (in the repo root)"
   else echo "   Installing the repo's packages (npm ci), which the checks use…"; (cd "$ROOT" && npm ci --silent); fi
