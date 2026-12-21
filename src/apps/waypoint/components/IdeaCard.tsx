@@ -93,6 +93,11 @@ function IdeaCard({
             : getMemberFirstName(factsTyper.displayName, 'Someone'),
         );
 
+  const isShortlisted =
+    stay !== null &&
+    stayRank !== undefined &&
+    planLine === null &&
+    stay.candidate.isShortlisted;
   const isSelecting = selection?.isActive === true;
   const isPicked = selection?.isSelected === true;
 
@@ -205,7 +210,7 @@ function IdeaCard({
                 </p>
               )}
               <p className='text-muted-foreground truncate text-xs'>
-                Suggested by {adderName}
+                {isShortlisted && 'Shortlisted · '}Suggested by {adderName}
               </p>
               {planLine && (
                 <p className='text-muted-foreground mt-0.5 text-xs font-medium'>

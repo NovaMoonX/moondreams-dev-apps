@@ -2,18 +2,27 @@ import { createAsyncThunk } from '@reduxjs/toolkit';
 import {
   arrayUnion,
   collection,
-  deleteDoc,
   doc,
+  getDocs,
+  query,
   setDoc,
   updateDoc,
+  where,
+  writeBatch,
+  type DocumentReference,
 } from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
+import {
+  buildExpenseDocument,
+  type CreateExpenseInput,
+} from '@apps/waypoint/store/actions/expenseActions';
 import { runHeldTransaction } from '@apps/waypoint/store/actions/heldTransaction';
 import type {
   Stay,
   StayChangeSnapshot,
   StayFieldChange,
+  TripIdea,
   TripSpace,
 } from '@apps/waypoint/types';
 import { compareDayTime } from '@/utils/dayTimeUtils';
@@ -22,9 +31,10 @@ import {
   canEditExistingItem,
   isTripActive,
 } from '@apps/waypoint/utils/roleGuards';
+import { getStayPrice } from '@apps/waypoint/utils/stayCandidate';
 import { getStayTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 
-type StayFields = Omit<
+export type StayFields = Omit<
   Stay,
   'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt'
 >;
@@ -87,27 +97,14 @@ interface DeleteStayInput {
   stayId: string;
 }
 
-export const createStay = createAsyncThunk<
-  Stay,
-  CreateStayInput,
-  { rejectValue: string }
->('waypoint/stays/create', async ({ uid, trip, stay }, { rejectWithValue }) => {
-  if (!canCreateItem(trip, uid)) {
-    return rejectWithValue('You do not have permission to add stays.');
-  }
-  if (!stay.name.trim() || !stay.address.trim()) {
-    return rejectWithValue('Stay name and address are required.');
-  }
-  const validationError = validateStayTimes(trip, stay);
-  if (validationError) {
-    return rejectWithValue(validationError);
-  }
-
-  const stayRef = doc(
-    collection(db, 'apps', 'waypoint', 'trips', trip.id, 'stays'),
-  );
-  const now = Date.now();
-  const createdStay: Stay = {
+function buildStayDocument(
+  uid: string,
+  trip: TripSpace,
+  stayRef: DocumentReference,
+  stay: StayFields,
+  now: number,
+): Stay {
+  return {
     ...stay,
     id: stayRef.id,
     tripId: trip.id,
@@ -127,10 +124,138 @@ export const createStay = createAsyncThunk<
     createdAt: now,
     lastEditedAt: now,
   };
+}
+
+export const createStay = createAsyncThunk<
+  Stay,
+  CreateStayInput,
+  { rejectValue: string }
+>('waypoint/stays/create', async ({ uid, trip, stay }, { rejectWithValue }) => {
+  if (!canCreateItem(trip, uid)) {
+    return rejectWithValue('You do not have permission to add stays.');
+  }
+  if (!stay.name.trim() || !stay.address.trim()) {
+    return rejectWithValue('Stay name and address are required.');
+  }
+  const validationError = validateStayTimes(trip, stay);
+  if (validationError) {
+    return rejectWithValue(validationError);
+  }
+
+  const stayRef = doc(
+    collection(db, 'apps', 'waypoint', 'trips', trip.id, 'stays'),
+  );
+  const createdStay = buildStayDocument(uid, trip, stayRef, stay, Date.now());
 
   await setDoc(stayRef, createdStay);
   return createdStay;
 });
+
+interface BookStayIdeaInput {
+  uid: string;
+  trip: TripSpace;
+  idea: TripIdea;
+  stay: StayFields;
+  priceExpense: {
+    amountMinor: number;
+    currency: string;
+    memberIds: string[];
+  } | null;
+}
+
+export const bookStayIdea = createAsyncThunk<
+  Stay,
+  BookStayIdeaInput,
+  { rejectValue: string }
+>(
+  'waypoint/stays/bookIdea',
+  async ({ uid, trip, idea, stay, priceExpense }, { rejectWithValue }) => {
+    if (!canCreateItem(trip, uid)) {
+      return rejectWithValue('You do not have permission to add stays.');
+    }
+    const validationError = validateStay(trip, stay);
+    if (validationError) {
+      return rejectWithValue(validationError);
+    }
+
+    const tripRef = ['apps', 'waypoint', 'trips', trip.id] as const;
+    const ideaRef = doc(db, ...tripRef, 'ideas', idea.id);
+    const stayRef = doc(collection(db, ...tripRef, 'stays'));
+    const expenseRef = doc(collection(db, ...tripRef, 'expenses'));
+    const now = Date.now();
+    const bookedStay = buildStayDocument(uid, trip, stayRef, stay, now);
+
+    try {
+      await runHeldTransaction(trip.id, async (transaction) => {
+        const ideaSnapshot = await transaction.get(ideaRef);
+        if (!ideaSnapshot.exists()) {
+          throw new Error('This stay idea was removed.');
+        }
+        const latest = ideaSnapshot.data() as TripIdea;
+        const earlierStayId = latest.convertedToEntityId ?? null;
+        if (
+          latest.stay?.candidate.pickedAt != null &&
+          earlierStayId !== null &&
+          (
+            await transaction.get(doc(db, ...tripRef, 'stays', earlierStayId))
+          ).exists()
+        ) {
+          throw new Error('Someone already booked this one.');
+        }
+        if (
+          priceExpense !== null &&
+          (latest.stay === null ||
+            getStayPrice(trip, latest.stay)?.totalMinor !==
+              priceExpense.amountMinor)
+        ) {
+          throw new Error('The price just changed. Check it and save again.');
+        }
+
+        transaction.set(stayRef, bookedStay);
+        transaction.update(ideaRef, {
+          convertedToEntityId: stayRef.id,
+          'stay.candidate.pickedAt': now,
+        });
+        if (priceExpense !== null) {
+          const expenseInput: CreateExpenseInput = {
+            uid,
+            tripId: trip.id,
+            memberIds: priceExpense.memberIds,
+            title: bookedStay.name,
+            amount: priceExpense.amountMinor / 100,
+            amountMin: null,
+            amountMax: null,
+            currency: priceExpense.currency,
+            payerUid: uid,
+            status: 'EXPECTED',
+            dayIndex: bookedStay.checkInDayIndex,
+            category: 'LODGING',
+            customCategoryLabel: null,
+            note: null,
+            groupLabel: null,
+            isPerPerson: false,
+            linkedTo: { kind: 'STAY', id: stayRef.id },
+            split: {
+              targetType: 'EVERYONE_CURRENT',
+              targetMemberIds: priceExpense.memberIds,
+            },
+          };
+          transaction.set(
+            expenseRef,
+            buildExpenseDocument(expenseInput, expenseRef, now),
+          );
+        }
+      });
+    } catch (bookingError) {
+      return rejectWithValue(
+        bookingError instanceof Error
+          ? bookingError.message
+          : 'Unable to book this stay.',
+      );
+    }
+    return bookedStay;
+  },
+);
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -315,9 +440,24 @@ export const deleteStay = createAsyncThunk<
     if (!canEditExistingItem(trip, uid)) {
       return rejectWithValue('You do not have permission to delete stays.');
     }
-    await deleteDoc(
-      doc(db, 'apps', 'waypoint', 'trips', trip.id, 'stays', stayId),
+    const tripRef = ['apps', 'waypoint', 'trips', trip.id] as const;
+    const pickedIdeas = await getDocs(
+      query(
+        collection(db, ...tripRef, 'ideas'),
+        where('convertedToEntityId', '==', stayId),
+      ),
     );
+    const batch = writeBatch(db);
+    batch.delete(doc(db, ...tripRef, 'stays', stayId));
+    pickedIdeas.docs
+      .filter((ideaDoc) => ideaDoc.data().stay != null)
+      .forEach((ideaDoc) =>
+        batch.update(ideaDoc.ref, {
+          convertedToEntityId: null,
+          'stay.candidate.pickedAt': null,
+        }),
+      );
+    await batch.commit();
     return stayId;
   },
 );

@@ -1,5 +1,6 @@
 import {
   useId,
+  useMemo,
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
@@ -11,8 +12,10 @@ import { Badge, Button } from '@moondreamsdev/dreamer-ui/components';
 import Popover from '@/components/Popover';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, ExternalLink, Pencil, Star } from 'lucide-react';
 
+import ActionTiles from '@/components/ActionTiles';
+import DebugDetails from '@/components/DebugDetails';
 import Drawer from '@/components/Drawer';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useSheetHistory } from '@/hooks/useBackHistory';
@@ -21,6 +24,7 @@ import { useUserInfo } from '@/hooks/useUserInfo';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getDayLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
+import BookStayIdeaForm from '@apps/waypoint/components/BookStayIdeaForm';
 import IdeaToEventModal from '@apps/waypoint/components/IdeaToEventModal';
 import IdeaFormModal, {
   type IdeaFormFields,
@@ -34,23 +38,30 @@ import {
 } from '@apps/waypoint/constants';
 import {
   deleteIdea,
+  setStayShortlist,
   updateIdea,
 } from '@apps/waypoint/store/actions/ideaActions';
-import { selectIsIdeaOnItinerary } from '@apps/waypoint/store/selectors';
+import {
+  selectIsIdeaOnItinerary,
+  selectSortedIdeas,
+} from '@apps/waypoint/store/selectors';
 import type { TripIdea, TripSpace } from '@apps/waypoint/types';
 import { getIdeaTags, getIdeaTiming } from '@apps/waypoint/utils/ideaLabels';
 import {
   canCreateItem,
   canDeleteIdea,
+  canEditExistingItem,
   canEditIdea,
 } from '@apps/waypoint/utils/roleGuards';
 import {
   getFactsTypedBy,
   getStayFactsLine,
+  getStayNights,
   getStayNightsLabel,
   getListingSite,
   getStaySheetPrice,
 } from '@apps/waypoint/utils/stayCandidate';
+import { getStayPicks, toLiveStayNights } from '@apps/waypoint/utils/stayPick';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { toMark } from '@apps/waypoint/marks';
 
@@ -74,6 +85,65 @@ const setOpenIdea = (overlayId: string, isOpen: boolean) => {
   }
   openIdeaListeners.forEach((listener) => listener());
 };
+
+type StayIdeaStatus =
+  | { kind: 'OPEN' }
+  | { kind: 'BOOKED' }
+  | { kind: 'NOT_CHOSEN'; bookedName: string | null };
+
+const NO_IDEAS: TripIdea[] = [];
+
+const getBookedLine = (status: StayIdeaStatus) =>
+  status.kind === 'BOOKED'
+    ? 'Booked · in Stays'
+    : status.kind === 'NOT_CHOSEN'
+      ? status.bookedName === null
+        ? 'You booked another stay for these nights.'
+        : `You booked ${status.bookedName} for these nights.`
+      : null;
+
+function useStayIdeaStatus(
+  trip: TripSpace,
+  idea: TripIdea,
+): StayIdeaStatus | null {
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const isStay = isEasierPlanning && idea.stay !== null;
+  const sortedIdeas = useAppSelector((state) =>
+    isStay ? selectSortedIdeas(state, trip.id) : NO_IDEAS,
+  );
+  const staysState = useAppSelector((state) => state.waypoint.stays);
+  return useMemo(() => {
+    if (!isStay || idea.stay === null) return null;
+    const stayIdeas = sortedIdeas.filter((other) => other.ideaType === 'STAY');
+    const liveStays = staysState.tripId === trip.id ? staysState.items : [];
+    const liveStayNights = toLiveStayNights(liveStays);
+    const { pickedIds, notChosenIds } = getStayPicks(
+      trip,
+      stayIdeas,
+      liveStayNights,
+    );
+    if (pickedIds.has(idea.id)) return { kind: 'BOOKED' };
+    if (!notChosenIds.has(idea.id)) return { kind: 'OPEN' };
+    const mine = getStayNights(trip, idea.stay);
+    const booked = stayIdeas.find((other) => {
+      if (!pickedIds.has(other.id) || other.stay === null) return false;
+      const theirs =
+        (other.convertedToEntityId === null
+          ? null
+          : liveStayNights.get(other.convertedToEntityId)) ??
+        getStayNights(trip, other.stay);
+      return theirs.first <= mine.last && mine.first <= theirs.last;
+    });
+    return {
+      kind: 'NOT_CHOSEN',
+      bookedName:
+        booked === undefined
+          ? null
+          : (liveStays.find((stay) => stay.id === booked.convertedToEntityId)
+              ?.name ?? booked.title),
+    };
+  }, [isStay, idea, sortedIdeas, staysState, trip]);
+}
 
 export interface IdeaOpenProps {
   role: 'button';
@@ -103,7 +173,20 @@ type IdeaDetailsBodyProps = Pick<
   onDelete: (() => void) | null;
   onAddToItinerary: (() => void) | null;
   addLabel: string;
+  stayStatus: StayIdeaStatus | null;
+  onBook: (() => void) | null;
+  onToggleShortlist: (() => void) | null;
+  isShortlisted: boolean;
+  shortlistFailure: string | null;
 };
+
+const ShortlistFailure = ({ failure }: { failure: string | null }) =>
+  failure === null ? null : (
+    <div className='space-y-1'>
+      <p className='text-destructive text-sm'>{failure}</p>
+      <DebugDetails message={failure} />
+    </div>
+  );
 
 const getVisitLabel = (idea: TripIdea) => {
   const site = idea.ideaType === 'STAY' ? getListingSite(idea.linkUrl) : null;
@@ -120,6 +203,11 @@ function IdeaDetailsBody({
   onDelete,
   onAddToItinerary,
   addLabel,
+  stayStatus,
+  onBook,
+  onToggleShortlist,
+  isShortlisted,
+  shortlistFailure,
 }: IdeaDetailsBodyProps) {
   const adderInfo = useUserInfo(idea.addedByUid);
   const adderName = adderInfo?.displayName || 'Someone';
@@ -156,13 +244,19 @@ function IdeaDetailsBody({
       />
     </span>
   );
-  const itineraryBadge = isOnItinerary && (
+  const itineraryBadge = isOnItinerary && stayStatus?.kind !== 'BOOKED' && (
     <Badge variant='success' use='status'>
       On the itinerary
     </Badge>
   );
   const details = (
     <>
+      {stayStatus !== null && getBookedLine(stayStatus) !== null && (
+        <p className='text-sm font-medium'>{getBookedLine(stayStatus)}</p>
+      )}
+      {stayStatus?.kind === 'OPEN' && isShortlisted && (
+        <p className='text-sm font-medium'>Shortlisted</p>
+      )}
       {stay !== null && (
         <div className='space-y-1.5'>
           <p className='text-sm'>
@@ -265,6 +359,22 @@ function IdeaDetailsBody({
               {addLabel}
             </Button>
           )}
+          {onBook && (
+            <Button type='button' size='sm' onClick={onBook}>
+              We booked this one
+            </Button>
+          )}
+          {onToggleShortlist && (
+            <Button
+              type='button'
+              size='sm'
+              variant='secondary'
+              onClick={onToggleShortlist}
+            >
+              {isShortlisted ? 'Take off the shortlist' : 'Shortlist'}
+            </Button>
+          )}
+          <ShortlistFailure failure={shortlistFailure} />
           {onEdit && (
             <Button
               type='button'
@@ -337,6 +447,10 @@ function IdeaDetailsOverlay({
   const [isEditing, setIsEditing] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isBooking, setIsBooking] = useState(false);
+  const stayStatus = useStayIdeaStatus(trip, idea);
+  const isShortlisted = idea.stay?.candidate.isShortlisted === true;
+  const [shortlistFailure, setShortlistFailure] = useState<string | null>(null);
   const canEdit = canEditIdea(trip, currentUserId, idea);
   const canDelete = canDeleteIdea(trip, currentUserId, idea);
   const visitLabel = getVisitLabel(idea);
@@ -362,6 +476,33 @@ function IdeaDetailsOverlay({
       ? () => {
           setIsOpen(false);
           setIsConverting(true);
+        }
+      : null;
+  const startBooking =
+    stayStatus?.kind === 'OPEN' && canCreateItem(trip, currentUserId)
+      ? () => {
+          setIsOpen(false);
+          setIsBooking(true);
+        }
+      : null;
+  const toggleShortlist =
+    stayStatus?.kind === 'OPEN' && canEditExistingItem(trip, currentUserId)
+      ? async () => {
+          try {
+            setShortlistFailure(null);
+            await dispatch(
+              setStayShortlist({
+                uid: currentUserId,
+                trip,
+                idea,
+                isShortlisted: !isShortlisted,
+              }),
+            ).unwrap();
+          } catch (shortlistError) {
+            setShortlistFailure(
+              `Couldn't change the shortlist. ${getErrorMessage(shortlistError, 'Check your connection.')}`,
+            );
+          }
         }
       : null;
   const startEditing = canEdit
@@ -456,6 +597,16 @@ function IdeaDetailsOverlay({
       />
     ));
 
+  const bookModal = isBooking && (
+    <BookStayIdeaForm
+      key={idea.id}
+      trip={trip}
+      idea={idea}
+      currentUserId={currentUserId}
+      onClose={() => setIsBooking(false)}
+    />
+  );
+
   const convertModal = isConverting && (
     <IdeaToEventModal
       key={idea.id}
@@ -481,35 +632,96 @@ function IdeaDetailsOverlay({
           footer={
             idea.linkUrl ||
             startConverting ||
+            startBooking ||
+            toggleShortlist ||
             startEditing ||
             startAdminDelete ? (
               <div className='flex flex-col gap-2'>
+                {startBooking && (
+                  <Button type='button' size='lg' onClick={startBooking}>
+                    We booked this one
+                  </Button>
+                )}
                 {startConverting && (
                   <Button type='button' size='lg' onClick={startConverting}>
                     {addLabel}
                   </Button>
                 )}
-                {idea.linkUrl && (
-                  <Button
-                    href={idea.linkUrl}
-                    target='_blank'
-                    rel='noreferrer'
-                    size='lg'
-                    variant='secondary'
-                  >
-                    {visitLabel}
-                  </Button>
+                {stayStatus !== null ? (
+                  <ActionTiles
+                    tiles={[
+                      ...(toggleShortlist
+                        ? [
+                            {
+                              key: 'shortlist',
+                              icon: (
+                                <Star
+                                  className={join(
+                                    isShortlisted &&
+                                      'text-primary fill-current',
+                                  )}
+                                />
+                              ),
+                              label: isShortlisted
+                                ? 'Shortlisted'
+                                : 'Shortlist',
+                              onClick: () => void toggleShortlist(),
+                            },
+                          ]
+                        : []),
+                      ...(idea.linkUrl
+                        ? [
+                            {
+                              key: 'visit',
+                              icon: <ExternalLink />,
+                              label: 'Open listing',
+                              onClick: () =>
+                                window.open(
+                                  idea.linkUrl ?? '',
+                                  '_blank',
+                                  'noopener,noreferrer',
+                                ),
+                            },
+                          ]
+                        : []),
+                      ...(startEditing
+                        ? [
+                            {
+                              key: 'modify',
+                              icon: <Pencil />,
+                              label: 'Modify',
+                              onClick: startEditing,
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                ) : (
+                  <>
+                    {idea.linkUrl && (
+                      <Button
+                        href={idea.linkUrl}
+                        target='_blank'
+                        rel='noreferrer'
+                        size='lg'
+                        variant='secondary'
+                      >
+                        {visitLabel}
+                      </Button>
+                    )}
+                    {startEditing && (
+                      <Button
+                        type='button'
+                        size='lg'
+                        variant='secondary'
+                        onClick={startEditing}
+                      >
+                        Modify
+                      </Button>
+                    )}
+                  </>
                 )}
-                {startEditing && (
-                  <Button
-                    type='button'
-                    size='lg'
-                    variant='secondary'
-                    onClick={startEditing}
-                  >
-                    Modify
-                  </Button>
-                )}
+                <ShortlistFailure failure={shortlistFailure} />
                 {startAdminDelete && (
                   <Button
                     type='button'
@@ -536,11 +748,17 @@ function IdeaDetailsOverlay({
               onDelete={null}
               onAddToItinerary={null}
               addLabel={addLabel}
+              stayStatus={stayStatus}
+              onBook={null}
+              onToggleShortlist={null}
+              isShortlisted={isShortlisted}
+              shortlistFailure={shortlistFailure}
             />
           )}
         </Drawer>
         {editModal}
         {convertModal}
+        {bookModal}
       </>
     );
   }
@@ -569,12 +787,20 @@ function IdeaDetailsOverlay({
               onDelete={startAdminDelete}
               onAddToItinerary={startConverting}
               addLabel={addLabel}
+              stayStatus={stayStatus}
+              onBook={startBooking}
+              onToggleShortlist={
+                toggleShortlist === null ? null : () => void toggleShortlist()
+              }
+              isShortlisted={isShortlisted}
+              shortlistFailure={shortlistFailure}
             />
           )}
         </Popover>
       ))}
       {editModal}
       {convertModal}
+      {bookModal}
     </>
   );
 }

@@ -131,7 +131,7 @@ interface MarkViewProps {
   words: string;
 }
 
-function MarkView({ state, words }: MarkViewProps) {
+export function MarkView({ state, words }: MarkViewProps) {
   const Icon = state === 'MET' ? Check : state === 'NOT_MET' ? X : CircleHelp;
   const tone =
     state === 'NOT_MET'

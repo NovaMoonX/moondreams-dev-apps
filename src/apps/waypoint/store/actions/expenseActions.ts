@@ -36,7 +36,7 @@ import type {
 const getExpenseRef = (tripId: string, expenseId: string) =>
   doc(db, 'apps', 'waypoint', 'trips', tripId, 'expenses', expenseId);
 
-interface CreateExpenseInput {
+export interface CreateExpenseInput {
   uid: string;
   tripId: string;
   memberIds: string[];
@@ -71,6 +71,62 @@ const explainDenied = (error: unknown): never => {
     : error;
 };
 
+const getSharedWith = (input: CreateExpenseInput) =>
+  Array.from(
+    new Set(
+      input.split.targetMemberIds.filter((uid) => input.memberIds.includes(uid)),
+    ),
+  );
+
+export function buildExpenseDocument(
+  input: CreateExpenseInput,
+  expenseRef: DocumentReference,
+  now: number,
+): TripExpense {
+  const sharedWith = getSharedWith(input);
+  const paidMemberStatus = Object.fromEntries(
+    input.memberIds.map((uid) => [uid, emptyRepaidStatus()]),
+  );
+  return {
+    id: expenseRef.id,
+    tripId: input.tripId,
+    dayIndex: input.dayIndex,
+    title: input.title.trim(),
+    amount: input.amount,
+    amountMin: input.amountMin,
+    amountMax: input.amountMax,
+    paidAmount: null,
+    currency: input.currency.trim().toUpperCase(),
+    isPerPerson: input.isPerPerson,
+    payerUid: input.status === 'PAID' ? input.payerUid : null,
+    status: input.status,
+    category: input.category,
+    customCategoryLabel:
+      input.category === 'OTHER'
+        ? input.customCategoryLabel?.trim() || null
+        : null,
+    targetType: input.split.targetType,
+    targetMemberIds:
+      input.split.targetType === 'EVERYONE_CURRENT'
+        ? input.memberIds
+        : sharedWith,
+    splitAmounts: input.splitAmounts
+      ? Object.fromEntries(
+          sharedWith.map((uid) => [uid, input.splitAmounts?.[uid] ?? 0]),
+        )
+      : null,
+    paidMemberStatus,
+    earlyPayments: {},
+    note: input.note?.trim() || null,
+    groupLabel: input.groupLabel?.trim() || null,
+    linkedTo: input.linkedTo,
+    reopenedAt: null,
+    createdBy: input.uid,
+    createdAt: now,
+    lastEditedAt: now,
+  };
+}
+
 export const createExpense = createAsyncThunk<
   TripExpense,
   CreateExpenseInput,
@@ -82,13 +138,7 @@ export const createExpense = createAsyncThunk<
   if (!title) {
     return rejectWithValue('Expense title is required.');
   }
-  const sharedWith = Array.from(
-    new Set(
-      input.split.targetMemberIds.filter((uid) =>
-        input.memberIds.includes(uid),
-      ),
-    ),
-  );
+  const sharedWith = getSharedWith(input);
   if (
     input.split.targetType === 'SPECIFIC_MEMBERS' &&
     sharedWith.length === 0
@@ -133,48 +183,7 @@ export const createExpense = createAsyncThunk<
   const expenseRef = doc(
     collection(db, 'apps', 'waypoint', 'trips', input.tripId, 'expenses'),
   );
-  const now = Date.now();
-  const paidMemberStatus = Object.fromEntries(
-    input.memberIds.map((uid) => [uid, emptyRepaidStatus()]),
-  );
-  const expense: TripExpense = {
-    id: expenseRef.id,
-    tripId: input.tripId,
-    dayIndex: input.dayIndex,
-    title,
-    amount: input.amount,
-    amountMin: input.amountMin,
-    amountMax: input.amountMax,
-    paidAmount: null,
-    currency,
-    isPerPerson: input.isPerPerson,
-    payerUid: input.status === 'PAID' ? input.payerUid : null,
-    status: input.status,
-    category: input.category,
-    customCategoryLabel:
-      input.category === 'OTHER'
-        ? input.customCategoryLabel?.trim() || null
-        : null,
-    targetType: input.split.targetType,
-    targetMemberIds:
-      input.split.targetType === 'EVERYONE_CURRENT'
-        ? input.memberIds
-        : sharedWith,
-    splitAmounts: input.splitAmounts
-      ? Object.fromEntries(
-          sharedWith.map((uid) => [uid, input.splitAmounts?.[uid] ?? 0]),
-        )
-      : null,
-    paidMemberStatus,
-    earlyPayments: {},
-    note: input.note?.trim() || null,
-    groupLabel: input.groupLabel?.trim() || null,
-    linkedTo: input.linkedTo,
-    reopenedAt: null,
-    createdBy: input.uid,
-    createdAt: now,
-    lastEditedAt: now,
-  };
+  const expense = buildExpenseDocument(input, expenseRef, Date.now());
 
   await setDoc(expenseRef, expense);
   return expense;

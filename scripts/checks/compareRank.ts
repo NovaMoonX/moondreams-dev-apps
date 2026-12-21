@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 
 import {
+  buildComparison,
+  valuesDiffer,
+} from '../../src/lib/compare/compare.ts';
+import {
   describeStanding,
   markCandidate,
   rankCandidates,
@@ -273,5 +277,53 @@ assert.deepEqual(
   ['z', 'y'],
   'a full tie keeps the input order',
 );
+
+const compared = buildComparison(
+  [item('a', { yn: typed('MET') }), item('b')],
+  [
+    criterion('nice', { tier: 'NICE', order: 0 }),
+    criterion('second', { order: 2 }),
+    criterion('yn', { order: 0 }),
+    criterion('first', {
+      order: 1,
+      kind: 'AT_MOST',
+      factKey: 'price',
+      limit: 100,
+    }),
+  ],
+  ctx,
+);
+assert.deepEqual(
+  compared.map((row) => row.criterion.id),
+  ['yn', 'first', 'second', 'nice'],
+  'musts first, then nices, each by order',
+);
+assert.deepEqual(
+  compared[0]?.cells,
+  [
+    { state: 'MET', figure: null },
+    { state: 'UNKNOWN', figure: null },
+  ],
+  'a words-only row with a missing mark is unknown',
+);
+assert.equal(compared[0]?.differs, true);
+assert.deepEqual(
+  compared[1]?.cells,
+  [
+    { state: 'MET', figure: 100 },
+    { state: 'NOT_MET', figure: 101 },
+  ],
+  'a limit row carries its figure',
+);
+assert.equal(
+  buildComparison([item('a'), item('a')], [yesNo, atMost], ctx).every(
+    (row) => !row.differs,
+  ),
+  true,
+  'two equal columns do not differ',
+);
+assert.equal(valuesDiffer([1, 1, 1]), false);
+assert.equal(valuesDiffer([1, null]), true);
+assert.equal(valuesDiffer([]), false);
 
 console.log('compareRank: all cases pass');
