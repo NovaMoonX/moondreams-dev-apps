@@ -1506,7 +1506,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [x] Quick add by typing, then voice, with parts of day; its field grows (a). Typing, parts of day, untimed events and the growing field ([#1341](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1341)); voice and the phone drawer ([#1342](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1342))
 - [ ] Pencilled in: "Pencil in" with its meaning, quick add's reading, the hollow stop, "Find a place" by search and from ideas, or let the group pick (a, b)
 - [ ] Change time: quick shifts, "Pick a new time", "Starting now", also shift what's after it (untickable), one history entry (a)
-- [ ] When a time doesn't fit: overlap, too little time there, already past; editing shows from and to (b, c)
+- [x] When a time doesn't fit: overlap, too little time there, already past; editing shows from and to (b, c) ([#1348](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1348)). Later: the travel and opening-hours lines (#1376, #1374)
 - [ ] Move to another day; hold-to-select with Earlier and Later through Change time; drag on desktop (a)
 - [ ] The empty day: one quiet row, the "Fill Sat" sheet (from your ideas, pencil in, keep it free), runs of empty days as one row (b, c)
 - [ ] To-dos on the route: "2 to do" on the stop, one notice a day; to-dos first in an event's details, above the time, done behind "Show done" (c)

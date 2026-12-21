@@ -22,6 +22,7 @@ import type {
   TrackedValue,
   TripSpace,
 } from '@apps/waypoint/types';
+import { FitWarnings } from '@apps/waypoint/components/WhereItFits';
 import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 import { pickTracked } from '@apps/waypoint/utils/planAt';
@@ -31,10 +32,12 @@ import {
   formatShift,
   getStartMinutes,
   selectShiftFollowers,
+  shiftEventFields,
   startingNow,
   toClock,
   toMinutes,
 } from '@apps/waypoint/utils/shift';
+import { checkTimeFit, getDayFitStops, getPastCheckNow, toFitStop, type FitStop } from '@apps/waypoint/utils/timeFit';
 import { getEventTime } from '@apps/waypoint/utils/tripTime';
 import type { UndoPlan } from '@apps/waypoint/utils/undo';
 
@@ -124,7 +127,7 @@ function ChangeTimeSheet({
   const memberIds = Object.keys(trip.members);
   const uidsOf = (candidate: TimelineEvent) =>
     getEventAttendeeIds(candidate, memberIds);
-  const { startTime, endTime, dayIndex } = getEventTime(trip, event);
+  const { startTime, endTime, dayIndex, timezone } = getEventTime(trip, event);
   const start = getStartMinutes(event);
   const keepTogether = (time: string) =>
     formatClockTime(time).replace(' ', '\u00a0');
@@ -164,6 +167,25 @@ function ChangeTimeSheet({
     : [];
   const amount =
     minutes === null || minutes === 0 ? null : formatShift(minutes);
+
+  const getFitLines = () => {
+    if (minutes === null || minutes === 0 || !fits) return [];
+    const shifted = (candidate: TimelineEvent) =>
+      toFitStop(trip, { ...candidate, ...shiftEventFields(candidate, minutes) }, memberIds);
+    const stop = shifted(event);
+    if (stop === null) return [];
+    const movingIds = [event.id, ...moving.map((candidate) => candidate.id)];
+    const others = [
+      ...getDayFitStops(trip, events, stop.startMs, timezone, movingIds),
+      ...moving.map(shifted).filter((candidate): candidate is FitStop => candidate !== null),
+    ];
+    return checkTimeFit({
+      stop,
+      others,
+      now: choice?.kind === 'now' ? null : getPastCheckNow(trip, stop.startMs, timezone, now),
+    });
+  };
+  const fitLines = getFitLines();
 
   const footerLabel = () => {
     if (amount === null || minutes === null) return 'Choose a new time';
@@ -375,6 +397,7 @@ function ChangeTimeSheet({
             )}
           </div>
         )}
+        <FitWarnings lines={fitLines} />
         {failure !== null && (
           <div className='space-y-1'>
             <p className='text-destructive text-sm'>{failure}</p>
