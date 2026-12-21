@@ -124,7 +124,9 @@ function ReplanToday({
     const timeText = () => {
       if (startTime === null) return 'No time yet';
       if (!isStarted(event)) return formatClockTime(startTime);
-      return endTime === null ? 'Now' : `Now · until ${formatClockTime(endTime)}`;
+      return endTime === null
+        ? 'Now'
+        : `Now · until ${formatClockTime(endTime)}`;
     };
     return (
       <li key={event.id}>
@@ -150,9 +152,7 @@ function ReplanToday({
                 {formatEventTitle(event)}
               </span>
               <span className='text-muted-foreground block truncate text-xs'>
-                {[timeText(), event.locationName]
-                  .filter(Boolean)
-                  .join(' · ')}
+                {[timeText(), event.locationName].filter(Boolean).join(' · ')}
               </span>
             </span>
             <ChevronDown

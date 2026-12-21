@@ -1,0 +1,54 @@
+{
+  "name": "17-offline-then-online",
+  "description": "Coming back online asks for an upload only when points are waiting.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "connectivity",
+        "at": 50,
+        "online": true
+      },
+      "note": "online with one point waiting",
+      "expect": {
+        "commands": [
+          {
+            "type": "sync",
+            "urgency": "SOON"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "synced",
+        "at": 51
+      }
+    },
+    {
+      "event": {
+        "type": "connectivity",
+        "at": 60,
+        "online": true
+      },
+      "note": "nothing waiting",
+      "expect": {
+        "absent": ["sync"]
+      }
+    }
+  ]
+}

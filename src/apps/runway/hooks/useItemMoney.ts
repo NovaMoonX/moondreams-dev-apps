@@ -14,9 +14,9 @@ import {
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
 import { selectIsMovesLoaded } from '@apps/runway/store/selectors/runwaySelectors';
 
-const RUNNING_KINDS = new Set(['envelope', 'goal', 'horizon']);
+const RUNNING_KINDS = new Set(['envelope', 'goal', 'horizon', 'bill']);
 
-/** What moved one envelope's, goal's or Horizon item's money in the loaded window, newest first, each with what the item held after it; null for any other kind, and `isReady` false until the window is read. */
+/** What moved one envelope's, goal's, bill's or Horizon item's money in the loaded window, newest first, each with what the item held after it; null for any other kind, and `isReady` false until the window is read. */
 export function useItemMoney(itemId: string): {
   rows: ItemMoneyRow[];
   isReady: boolean;

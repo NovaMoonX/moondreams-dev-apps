@@ -8,11 +8,22 @@ import CarPhoto from '@apps/waypoint/components/CarPhoto';
 import LocationLink from '@apps/waypoint/components/LocationLink';
 import { openMapNavigation } from '@/utils/mapUrlUtils';
 import NoExpenseBadge from '@apps/waypoint/components/NoExpenseBadge';
-import { getRentalSubject, getStaySubject } from '@apps/waypoint/utils/relatedSubjects';
+import {
+  getRentalSubject,
+  getStaySubject,
+} from '@apps/waypoint/utils/relatedSubjects';
 import { RENTAL_TYPE_LABELS, STAY_TYPE_LABELS } from '@apps/waypoint/constants';
 import type { Rental, Stay, TripSpace } from '@apps/waypoint/types';
-import { FUEL_POLICY_LABELS, formatCarLine, formatMileage } from '@apps/waypoint/utils/rentalCar';
-import { getRentalTimezoneLabel, getStayTime, getStayTimezoneLabel } from '@apps/waypoint/utils/tripTime';
+import {
+  FUEL_POLICY_LABELS,
+  formatCarLine,
+  formatMileage,
+} from '@apps/waypoint/utils/rentalCar';
+import {
+  getRentalTimezoneLabel,
+  getStayTime,
+  getStayTimezoneLabel,
+} from '@apps/waypoint/utils/tripTime';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getMarkParts, toMark } from '@apps/waypoint/marks';
 
@@ -28,22 +39,49 @@ interface Line {
   value: string;
 }
 
-const formatPoint = (trip: TripSpace, dayIndex: number | null, time: string | null) =>
-  dayIndex === null ? null : `${getDayDateLabel(trip.startDate, dayIndex)}${time ? `, ${formatClockTime(time)}` : ''}`;
+const formatPoint = (
+  trip: TripSpace,
+  dayIndex: number | null,
+  time: string | null,
+) =>
+  dayIndex === null
+    ? null
+    : `${getDayDateLabel(trip.startDate, dayIndex)}${time ? `, ${formatClockTime(time)}` : ''}`;
 
-const isSamePoint = (first: { dayIndex: number | null; time: string | null }, second: { dayIndex: number | null; time: string | null }) =>
-  first.dayIndex === second.dayIndex && first.time === second.time;
+const isSamePoint = (
+  first: { dayIndex: number | null; time: string | null },
+  second: { dayIndex: number | null; time: string | null },
+) => first.dayIndex === second.dayIndex && first.time === second.time;
 
 const toLines = (entries: { label: string; value: string | null }[]): Line[] =>
   entries.flatMap(({ label, value }) => (value ? [{ label, value }] : []));
 
 function getStayLines(trip: TripSpace, stay: Stay): Line[] {
-  const { checkIn, checkOut, plannedArrival, plannedDeparture } = getStayTime(trip, stay);
+  const { checkIn, checkOut, plannedArrival, plannedDeparture } = getStayTime(
+    trip,
+    stay,
+  );
   return toLines([
-    { label: 'Check in', value: formatPoint(trip, checkIn.dayIndex, checkIn.time) },
-    { label: 'Check out', value: formatPoint(trip, checkOut.dayIndex, checkOut.time) },
-    { label: 'Arriving', value: isSamePoint(plannedArrival, checkIn) ? null : formatPoint(trip, plannedArrival.dayIndex, plannedArrival.time) },
-    { label: 'Leaving', value: isSamePoint(plannedDeparture, checkOut) ? null : formatPoint(trip, plannedDeparture.dayIndex, plannedDeparture.time) },
+    {
+      label: 'Check in',
+      value: formatPoint(trip, checkIn.dayIndex, checkIn.time),
+    },
+    {
+      label: 'Check out',
+      value: formatPoint(trip, checkOut.dayIndex, checkOut.time),
+    },
+    {
+      label: 'Arriving',
+      value: isSamePoint(plannedArrival, checkIn)
+        ? null
+        : formatPoint(trip, plannedArrival.dayIndex, plannedArrival.time),
+    },
+    {
+      label: 'Leaving',
+      value: isSamePoint(plannedDeparture, checkOut)
+        ? null
+        : formatPoint(trip, plannedDeparture.dayIndex, plannedDeparture.time),
+    },
     { label: 'Time zone', value: getStayTimezoneLabel(trip, stay, 'long') },
     { label: 'Confirmation', value: stay.confirmationCode },
   ]);
@@ -51,30 +89,63 @@ function getStayLines(trip: TripSpace, stay: Stay): Line[] {
 
 function getRentalLines(trip: TripSpace, rental: Rental): Line[] {
   return toLines([
-    { label: 'Pick up', value: formatPoint(trip, rental.pickupDayIndex, rental.pickupTime) },
-    { label: 'Return', value: formatPoint(trip, rental.returnDayIndex, rental.returnTime) },
+    {
+      label: 'Pick up',
+      value: formatPoint(trip, rental.pickupDayIndex, rental.pickupTime),
+    },
+    {
+      label: 'Return',
+      value: formatPoint(trip, rental.returnDayIndex, rental.returnTime),
+    },
     { label: 'Car', value: formatCarLine(rental) },
     { label: 'Mileage', value: formatMileage(rental) },
-    { label: 'Gas', value: rental.fuelPolicy ? FUEL_POLICY_LABELS[rental.fuelPolicy] : null },
+    {
+      label: 'Gas',
+      value: rental.fuelPolicy ? FUEL_POLICY_LABELS[rental.fuelPolicy] : null,
+    },
     { label: 'Time zone', value: getRentalTimezoneLabel(trip, rental, 'long') },
     { label: 'Confirmation', value: rental.confirmationCode },
   ]);
 }
 
-function LogisticsDetailSheet({ trip, subject, onClose }: LogisticsDetailSheetProps) {
+function LogisticsDetailSheet({
+  trip,
+  subject,
+  onClose,
+}: LogisticsDetailSheetProps) {
   const hasEmoji = useWaypointOwnEmoji();
   const stay = subject && 'stay' in subject ? subject.stay : null;
   const rental = subject && 'rental' in subject ? subject.rental : null;
   const getTitle = () => {
     const subjectName = stay?.name ?? rental?.name ?? '';
-    const mark = stay ? toMark('stay', stay.stayType) : toMark('misc', 'RENTAL');
-    return hasEmoji && (stay || rental) ? `${getMarkParts(mark).emoji} ${subjectName}` : subjectName;
+    const mark = stay
+      ? toMark('stay', stay.stayType)
+      : toMark('misc', 'RENTAL');
+    return hasEmoji && (stay || rental)
+      ? `${getMarkParts(mark).emoji} ${subjectName}`
+      : subjectName;
   };
   const title = getTitle();
-  const kindLabel = stay ? STAY_TYPE_LABELS[stay.stayType] : rental ? RENTAL_TYPE_LABELS[rental.rentalType] : '';
-  const lines = stay ? getStayLines(trip, stay) : rental ? getRentalLines(trip, rental) : [];
+  const kindLabel = stay
+    ? STAY_TYPE_LABELS[stay.stayType]
+    : rental
+      ? RENTAL_TYPE_LABELS[rental.rentalType]
+      : '';
+  const lines = stay
+    ? getStayLines(trip, stay)
+    : rental
+      ? getRentalLines(trip, rental)
+      : [];
   const places = stay
-    ? [{ label: null, name: stay.stayType === 'HOTEL' ? stay.name : null, address: stay.address, latitude: stay.latitude, longitude: stay.longitude }]
+    ? [
+        {
+          label: null,
+          name: stay.stayType === 'HOTEL' ? stay.name : null,
+          address: stay.address,
+          latitude: stay.latitude,
+          longitude: stay.longitude,
+        },
+      ]
     : rental
       ? [
           {
@@ -98,7 +169,8 @@ function LogisticsDetailSheet({ trip, subject, onClose }: LogisticsDetailSheetPr
         ]
       : [];
   const navigablePlaces = places.filter(
-    ({ name, address, latitude, longitude }) => Boolean(name || address) || (latitude !== null && longitude !== null),
+    ({ name, address, latitude, longitude }) =>
+      Boolean(name || address) || (latitude !== null && longitude !== null),
   );
   const linkUrl = stay?.linkUrl ?? rental?.linkUrl ?? null;
   const notes = stay?.notes ?? rental?.notes ?? null;
@@ -126,7 +198,9 @@ function LogisticsDetailSheet({ trip, subject, onClose }: LogisticsDetailSheetPr
                   })
                 }
               >
-                {navigablePlaces.length > 1 ? `Navigate to ${place.label?.replace(/ (at|to)$/, '').toLowerCase()}` : 'Navigate'}
+                {navigablePlaces.length > 1
+                  ? `Navigate to ${place.label?.replace(/ (at|to)$/, '').toLowerCase()}`
+                  : 'Navigate'}
               </Button>
             ))}
           </div>
@@ -137,13 +211,25 @@ function LogisticsDetailSheet({ trip, subject, onClose }: LogisticsDetailSheetPr
         <div className='flex items-start justify-between gap-3'>
           <div className='flex flex-wrap items-center gap-2'>
             <p className='text-muted-foreground text-sm'>{kindLabel}</p>
-            {stay && <NoExpenseBadge getSubject={() => getStaySubject(trip, stay)} isStatic />}
-            {rental && <NoExpenseBadge getSubject={() => getRentalSubject(rental)} isStatic />}
+            {stay && (
+              <NoExpenseBadge
+                getSubject={() => getStaySubject(trip, stay)}
+                isStatic
+              />
+            )}
+            {rental && (
+              <NoExpenseBadge
+                getSubject={() => getRentalSubject(rental)}
+                isStatic
+              />
+            )}
           </div>
           {rental?.carSize && (
             <figure className='flex shrink-0 flex-col items-center gap-1'>
               <CarPhoto size={rental.carSize} />
-              <figcaption className='text-muted-foreground text-xs'>Looks like this</figcaption>
+              <figcaption className='text-muted-foreground text-xs'>
+                Looks like this
+              </figcaption>
             </figure>
           )}
         </div>
@@ -159,10 +245,21 @@ function LogisticsDetailSheet({ trip, subject, onClose }: LogisticsDetailSheetPr
         )}
         {places.map(({ label, name, address, latitude, longitude }) => (
           <div key={label ?? 'place'} className='space-y-1'>
-            {label && <p className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>{label}</p>}
+            {label && (
+              <p className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>
+                {label}
+              </p>
+            )}
             <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
               {address ? (
-                <LocationLink showCopy locationName={name} address={address} latitude={latitude} longitude={longitude} label={address} />
+                <LocationLink
+                  showCopy
+                  locationName={name}
+                  address={address}
+                  latitude={latitude}
+                  longitude={longitude}
+                  label={address}
+                />
               ) : null}
             </div>
           </div>
