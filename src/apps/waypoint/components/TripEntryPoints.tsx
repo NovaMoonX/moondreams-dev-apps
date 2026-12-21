@@ -1,10 +1,12 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { BedDouble, Car, ListChecks, Users } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { BedDouble, Car, Images, ListChecks, Users } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 
 import { useAppSelector } from '@/store';
 
 import { selectPersonalChecklistItems } from '@apps/waypoint/store/selectors';
+import AlbumSheet from '@apps/waypoint/components/AlbumSheet';
 import type { TripSpace } from '@apps/waypoint/types';
 import { isTripAdmin } from '@apps/waypoint/utils/roleGuards';
 
@@ -16,9 +18,17 @@ interface TripEntryPointsProps {
   onOpen: (tab: TripEntryTab) => void;
   /** On a live trip where the group sleeps and drives is a glance away, so Stays and Rentals join the row. */
   includeLogistics?: boolean;
+  hasAlbumDoor?: boolean;
 }
 
-function TripEntryPoints({ trip, currentUserId, onOpen, includeLogistics = false }: TripEntryPointsProps) {
+function TripEntryPoints({
+  trip,
+  currentUserId,
+  onOpen,
+  includeLogistics = false,
+  hasAlbumDoor = false,
+}: TripEntryPointsProps) {
+  const [isAlbumOpen, setIsAlbumOpen] = useState(false);
   const incompleteCount = useAppSelector(
     (state) =>
       state.waypoint.checklist.items.filter((item) => !item.isCompleted).length +
@@ -30,7 +40,7 @@ function TripEntryPoints({ trip, currentUserId, onOpen, includeLogistics = false
       : 0,
   );
 
-  const pills: { tab: TripEntryTab; label: string; icon: ReactNode; count: number }[] = [
+  const pills: { tab: TripEntryTab | 'album'; label: string; icon: ReactNode; count: number }[] = [
     { tab: 'members', label: 'Members', icon: <Users className='h-4 w-4' />, count: pendingCount },
     { tab: 'checklist', label: 'Checklist', icon: <ListChecks className='h-4 w-4' />, count: incompleteCount },
     ...(includeLogistics
@@ -39,17 +49,23 @@ function TripEntryPoints({ trip, currentUserId, onOpen, includeLogistics = false
           { tab: 'rentals' as const, label: 'Rentals', icon: <Car className='h-4 w-4' />, count: 0 },
         ]
       : []),
+    ...(hasAlbumDoor ? [{ tab: 'album' as const, label: 'Album', icon: <Images className='h-4 w-4' />, count: 0 }] : []),
   ];
 
   return (
-    <div className='flex flex-wrap gap-2'>
+    <div
+      className={join(
+        'flex gap-2',
+        hasAlbumDoor ? '-mx-4 snap-x scroll-pl-4 overflow-x-auto px-4 [&>button]:shrink-0 [&>button]:snap-start' : 'flex-wrap',
+      )}
+    >
       {pills.map((pill) => (
         <Button
           key={pill.tab}
           type='button'
           variant='tertiary'
           size='sm'
-          onClick={() => onOpen(pill.tab)}
+          onClick={() => (pill.tab === 'album' ? setIsAlbumOpen(true) : onOpen(pill.tab))}
           className='border-primary/30 bg-background! hover:bg-secondary! text-primary h-10 gap-1.5 rounded-full border px-3.5 text-sm font-medium'
         >
           {pill.icon}
@@ -61,6 +77,14 @@ function TripEntryPoints({ trip, currentUserId, onOpen, includeLogistics = false
           )}
         </Button>
       ))}
+      {hasAlbumDoor && (
+        <AlbumSheet
+          trip={trip}
+          currentUserId={currentUserId}
+          isOpen={isAlbumOpen}
+          onClose={() => setIsAlbumOpen(false)}
+        />
+      )}
     </div>
   );
 }

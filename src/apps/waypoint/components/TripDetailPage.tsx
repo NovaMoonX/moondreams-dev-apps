@@ -44,6 +44,7 @@ import {
   useSheetHistory,
 } from '@/hooks/useBackHistory';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
+import { usePageHistory } from '@/hooks/useBackHistory';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useAppDispatch, type RootState } from '@/store';
 import EditTripMealsModal from '@apps/waypoint/components/EditTripMealsModal';
@@ -91,6 +92,7 @@ import StaysEntry from '@apps/waypoint/components/StaysEntry';
 import RentalsSection from '@apps/waypoint/components/RentalsSection';
 import RentalsEntry from '@apps/waypoint/components/RentalsEntry';
 import TripEntryPoints from '@apps/waypoint/components/TripEntryPoints';
+import TripSoFar from '@apps/waypoint/components/TripSoFar';
 import TripProgressBar from '@apps/waypoint/components/TripProgressBar';
 import {
   OTHER_SHORTCUTS,
@@ -861,7 +863,7 @@ function TripDetailPage({
           isSmallScreen
         />
       )}
-      {isActive && (
+      {isActive && !isEasierPlanning && (
         <SharedAlbumSection
           trip={trip}
           currentUserId={currentUserId}
@@ -899,6 +901,9 @@ function TripDetailPage({
   return (
     <RelatedFlowProvider trip={trip} currentUserId={currentUserId}>
       <MemberNamesProbe memberIds={memberIds} />
+      {hasAppNav && subviewTitle === undefined && sectionTab !== '' && (
+        <TabBackStep onBack={() => setSectionTab('')} />
+      )}
       {subviewTitle !== undefined && (
         <Subview title={subviewTitle} onClose={closeSubview}>
           {renderSubviewSection()}
@@ -1079,7 +1084,7 @@ function TripDetailPage({
                   </div>
                 )}
               </div>
-              {showHeaderExtras && (
+              {showHeaderExtras && !isEasierPlanning && (
                 <div className={join('mt-3', isActive && 'hidden sm:block')}>
                   <SharedAlbumSection
                     trip={trip}
@@ -1095,6 +1100,7 @@ function TripDetailPage({
                   currentUserId={currentUserId}
                   onOpen={setSectionTab}
                   includeLogistics={isActive}
+                  hasAlbumDoor={isEasierPlanning}
                 />
               </div>
             )}
@@ -1121,6 +1127,20 @@ function TripDetailPage({
                 />
               </div>
             )}
+            {(hasAppNav ? sectionTab === '' : true) &&
+              isEasierPlanning &&
+              !showProgress && (
+                <div className='mt-6'>
+                  <TripSoFar
+                    trip={trip}
+                    onOpenDay={handleViewDay}
+                    onSeeAll={() => {
+                      setSectionTab('overview');
+                      setDayTab('all');
+                    }}
+                  />
+                </div>
+              )}
             {(hasAppNav ? sectionTab === '' : true) && !isEasierPlanning && (
               <div className='mt-5'>
                 <TravelPrompts trip={trip} currentUserId={currentUserId} />
@@ -1402,6 +1422,12 @@ function TripDetailPage({
 }
 
 /** Keeps member names where the copy action can read them without re-rendering the page on every profile update. */
+// A phone's tab is its own screen over Overview, so the back gesture returns there before leaving the trip.
+function TabBackStep({ onBack }: { onBack: () => void }) {
+  usePageHistory(onBack);
+  return null;
+}
+
 function MemberNamesProbe({ memberIds }: { memberIds: string[] }) {
   const profiles = useUserInfo(memberIds)?.map;
   useEffect(() => {

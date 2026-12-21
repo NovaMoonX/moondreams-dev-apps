@@ -5,6 +5,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   ChevronRight,
+  Images,
   ListChecks,
   Luggage,
   Megaphone,
@@ -30,6 +31,7 @@ import { getLocalDayIndex } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { ANNOUNCEMENT_SEVERITY_LABELS } from '@apps/waypoint/constants';
 import { formatCloseOutRange } from '@apps/waypoint/components/closeOutFormat';
+import AlbumSheet from '@apps/waypoint/components/AlbumSheet';
 import { PackingSuggestionsSheet } from '@apps/waypoint/components/PackingSuggestionsEntry';
 import SettleClosedSubview from '@apps/waypoint/components/SettleClosedSubview';
 import WaitingOnSheet from '@apps/waypoint/components/WaitingOnSheet';
@@ -45,6 +47,7 @@ import {
   type ToDoRow,
 } from '@apps/waypoint/store/needsYouSelectors';
 import { selectExpenseCloseDays } from '@apps/waypoint/store/selectors';
+import { selectTripSoFar } from '@apps/waypoint/store/tripSoFarSelectors';
 import { selectWaitingOn } from '@apps/waypoint/store/waitingOnSelectors';
 import type { Announcement, TripSpace } from '@apps/waypoint/types';
 import {
@@ -52,6 +55,7 @@ import {
   getShortName,
   getWhoLabel,
 } from '@apps/waypoint/utils/checklistDue';
+import { getAlbumAsk, type AlbumAsk } from '@apps/waypoint/utils/albumAsk';
 import { sortIntoBatches } from '@apps/waypoint/utils/closeOutBatches';
 import {
   canEditExistingItem,
@@ -77,6 +81,12 @@ const joinNames = (names: string[]) =>
   names.length <= 1
     ? (names[0] ?? '')
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+const ALBUM_ROW_WORDS: Record<AlbumAsk, { title: string; meta: string }> = {
+  SET_UP: { title: 'Set up a shared album', meta: 'One link for everyone’s photos' },
+  TODAY: { title: 'Add today’s photos', meta: 'To the shared album, while the day is fresh' },
+  AFTER: { title: 'Add your photos', meta: 'Everyone’s trip photos in one place' },
+};
 
 interface NeedsYouProps {
   trip: TripSpace;
@@ -166,6 +176,10 @@ function NeedsYou({
     selectWaitingOn(state, currentUserId, trip.id, now),
   );
   const closeDays = useAppSelector(selectExpenseCloseDays);
+  // The trip so far counts the open days once it has something to show.
+  const hasTripSoFar = useAppSelector(
+    (state) => selectTripSoFar(state, trip.id) !== null,
+  );
   const memberIds = Object.keys(trip.members);
   const memberMap =
     useUserInfo([...memberIds, ...(waiting?.requestUids ?? [])])?.map ?? {};
@@ -184,6 +198,8 @@ function NeedsYou({
   const [isSeeAllOpen, setIsSeeAllOpen] = useState(false);
   const [isSettleOpen, setIsSettleOpen] = useState(false);
   const [isWaitingOpen, setIsWaitingOpen] = useState(false);
+  const [isAlbumOpen, setIsAlbumOpen] = useState(false);
+  const albumAsk = getAlbumAsk(trip, currentUserId, now);
 
   const nameOf = (uid: string) =>
     memberMap[uid]?.displayName?.trim() || 'Trip member';
@@ -321,6 +337,17 @@ function NeedsYou({
             )}
           />,
         ]),
+    ...(albumAsk === null
+      ? []
+      : [
+          <NeedsYouRow
+            key='album'
+            icon={Images}
+            title={ALBUM_ROW_WORDS[albumAsk].title}
+            meta={ALBUM_ROW_WORDS[albumAsk].meta}
+            onOpen={fromSheet(() => setIsAlbumOpen(true))}
+          />,
+        ]),
     ...data.todos.map((row) => (
       <NeedsYouRow
         key={`todo-${row.item.id}`}
@@ -428,7 +455,7 @@ function NeedsYou({
   const requestNames = (waiting?.requestUids ?? []).map((uid) =>
     firstNameOf(uid, 'Someone'),
   );
-  const emptyDays = waiting?.emptyDays ?? [];
+  const emptyDays = hasTripSoFar ? [] : (waiting?.emptyDays ?? []);
   const waitingPeople = waiting?.people ?? [];
   const waitingNames = waitingPeople.map(({ uid }) => firstNameOf(uid));
   const getWaitingSummary = ({ legs, todos }: (typeof waitingPeople)[number]) =>
@@ -631,6 +658,12 @@ function NeedsYou({
           />
         </ul>
       </DetailSheet>
+      <AlbumSheet
+        trip={trip}
+        currentUserId={currentUserId}
+        isOpen={isAlbumOpen}
+        onClose={() => setIsAlbumOpen(false)}
+      />
       <WaitingOnSheet
         isOpen={isWaitingOpen}
         onClose={() => setIsWaitingOpen(false)}
