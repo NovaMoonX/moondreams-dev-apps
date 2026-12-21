@@ -1,0 +1,62 @@
+{
+  "name": "16-freshness-goes-stale",
+  "description": "No fix for 20 minutes marks the phone's spot stale; the next fix makes it fresh again.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 1201
+      },
+      "note": "20 minutes, nothing",
+      "expect": {
+        "commands": [
+          {
+            "type": "freshness",
+            "status": "STALE"
+          },
+          {
+            "type": "wake",
+            "at": null
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1300,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      },
+      "note": "a fix",
+      "expect": {
+        "commands": [
+          {
+            "type": "freshness",
+            "status": "FRESH"
+          },
+          {
+            "type": "wake",
+            "at": 2500
+          }
+        ]
+      }
+    }
+  ]
+}

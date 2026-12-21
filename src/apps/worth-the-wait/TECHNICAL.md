@@ -243,6 +243,8 @@ Execution is strictly handled via the Cloud Function callable endpoint (triggerB
      * Resets boxes/{boxId}.revealRequestedBy = [].  
      * Updates spaces/{spaceId}.activeAction setting status: "completed" and completedAt = serverTimestamp().
 
+**Back:** Every modal, drawer and prompt registers a history layer (`useSheetHistory`), so Back closes the top one alone; a sheet that swaps its body steps back first, and a close that opens something else waits for the old layer (`afterBackLayersClose`). `check:back-layers` fails CI on a repeat; see design-ux.md, "Back closes the top layer".
+
 ## **Security & Privacy Requirements**
 
 > **Beta-tier rules.** Every app here is a beta app, so `firestore.rules` enforces access (sign-in, ownership, membership, roles, phases, invite flows, immutable ownership fields) and no longer validates field types, lengths, enums, key lists, list caps or timestamp bounds. Where this document says a rule checks one of those, the client's types and caps are what hold it now; the strict rules are in git history at `c784e89` and come back when the app graduates (`GRADUATING.md`).

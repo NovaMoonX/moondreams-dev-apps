@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 
@@ -32,18 +33,13 @@ const SEARCH_FROM = 8;
 interface AddFormProps {
   project: OpenProject;
   onClose: () => void;
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
   onApply: ApplyRole;
 }
 
-function AddForm({
-  project,
-  onClose,
-  requestClose,
-  onDirtyChange,
-  onApply,
-}: AddFormProps) {
+function AddForm({ project, onClose, closeRef, onApply }: AddFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const people = useAppSelector((state) => state.helm.who.items);
   const [choice, setChoice] = useState('');
   const [newName, setNewName] = useState('');
@@ -56,7 +52,7 @@ function AddForm({
     <T,>(set: (value: T) => void) =>
     (value: T) => {
       set(value);
-      onDirtyChange(true);
+      setIsDirty(true);
     };
   const everyone = people
     .filter(
@@ -124,7 +120,7 @@ function AddForm({
           onChange={(next, text) => {
             setChoice(next);
             setNewName(text);
-            onDirtyChange(true);
+            setIsDirty(true);
           }}
           newPillLabel={HELM_COPY.projectAddNew}
           newPlaceholder={HELM_COPY.projectAddNewPlaceholder}
@@ -183,12 +179,8 @@ function ProjectAddSheet({
   onClose,
   onApply,
 }: ProjectAddSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -199,9 +191,8 @@ function ProjectAddSheet({
       {isOpen && (
         <AddForm
           project={project}
-          onClose={close}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
           onApply={onApply}
         />
       )}

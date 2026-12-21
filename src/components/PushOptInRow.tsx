@@ -16,6 +16,7 @@ import {
   devicePushQueryOptions,
   notificationsQueryKeys,
 } from '@/lib/notifications/notificationsQueries';
+import { useIsViewShown } from '@/hooks/useIsViewShown';
 
 interface PushOptInRowProps {
   uid: string;
@@ -60,7 +61,9 @@ function PushOptInRow({
 }: PushOptInRowProps) {
   const queryClient = useQueryClient();
   const device = useQuery(devicePushQueryOptions(uid)).data ?? null;
-  const [isOpen, setIsOpen] = useState(false);
+  const [isAsked, setIsOpen] = useState(false);
+  const isViewShown = useIsViewShown();
+  const isOpen = isAsked && isViewShown;
   const [isAsking, setIsAsking] = useState(false);
   const [isDone, setIsDone] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -136,50 +139,52 @@ function PushOptInRow({
             onAction={() => setIsOpen(true)}
           />
         ))}
-      <Modal
-        id={dialogId}
-        isOpen={isOpen}
-        onClose={onDialogClose}
-        title={modalTitle}
-        className='border-border border'
-      >
-        <div className='[&_.form-footer]:bg-popover space-y-3 text-sm [&_.form-footer]:sticky [&_.form-footer]:bottom-0 [&_.form-footer]:-mx-6 [&_.form-footer]:-mb-6 [&_.form-footer]:rounded-b-lg [&_.form-footer]:px-6 [&_.form-footer]:pt-2 [&_.form-footer]:pb-4'>
-          {isDone ? (
-            <p>{doneText}</p>
-          ) : (
-            <>
-              <div className='space-y-3'>{body}</div>
-              <p className='text-muted-foreground text-xs'>{note}</p>
-            </>
-          )}
-          <ModalFooterActions
-            note={shownNote}
-            cancelAction={
-              isDone ? undefined : (
-                <Button type='button' variant='secondary' onClick={close}>
-                  {isStuck ? 'Close' : 'Not now'}
-                </Button>
-              )
-            }
-            rightActions={
-              isDone ? (
-                <Button type='button' onClick={close}>
-                  Done
-                </Button>
-              ) : (
-                <Button
-                  type='button'
-                  loading={isAsking}
-                  disabled={isStuck}
-                  onClick={() => void turnOn()}
-                >
-                  {actionLabel}
-                </Button>
-              )
-            }
-          />
-        </div>
-      </Modal>
+      {isViewShown && (
+        <Modal
+          id={dialogId}
+          isOpen={isOpen}
+          onClose={onDialogClose}
+          title={modalTitle}
+          className='border-border border'
+        >
+          <div className='[&_.form-footer]:bg-popover space-y-3 text-sm [&_.form-footer]:sticky [&_.form-footer]:bottom-0 [&_.form-footer]:-mx-6 [&_.form-footer]:-mb-6 [&_.form-footer]:rounded-b-lg [&_.form-footer]:px-6 [&_.form-footer]:pt-2 [&_.form-footer]:pb-4'>
+            {isDone ? (
+              <p>{doneText}</p>
+            ) : (
+              <>
+                <div className='space-y-3'>{body}</div>
+                <p className='text-muted-foreground text-xs'>{note}</p>
+              </>
+            )}
+            <ModalFooterActions
+              note={shownNote}
+              cancelAction={
+                isDone ? undefined : (
+                  <Button type='button' variant='secondary' onClick={close}>
+                    {isStuck ? 'Close' : 'Not now'}
+                  </Button>
+                )
+              }
+              rightActions={
+                isDone ? (
+                  <Button type='button' onClick={close}>
+                    Done
+                  </Button>
+                ) : (
+                  <Button
+                    type='button'
+                    loading={isAsking}
+                    disabled={isStuck}
+                    onClick={() => void turnOn()}
+                  >
+                    {actionLabel}
+                  </Button>
+                )
+              }
+            />
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
