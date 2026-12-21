@@ -4,7 +4,7 @@ The tracking prototype's real-phone results ([#1595](https://github.com/NovaMoon
 
 ## How to run one
 
-1. Build Waybi onto the phone from the owner's Mac: `cd native/waybi && npm ci && npx expo run:android --device` (a development build; a preview build once [#1529](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1529) makes them).
+1. Install Waybi from Play's internal testing link (or build it from the Mac: `cd native/waybi && npm ci && npx expo run:android --device`). Leave both Waybi and Life360 on the phone's default battery setting (Smart mode on a OnePlus): that is what people will have. If a run shows Waybi being stopped (its tracking notification gone, `errors.*` or `resumes.*` climbing), set both to allow background activity and repeat that scenario.
 2. Sign in, open **Tracking test** from Home, tap **Clear the test data**, then **Start tracking**. Allow location "all the time", notifications and physical activity.
 3. Note the battery level, the time and whether Life360 is running.
 4. Do the scenario below, then open **Tracking test** again and copy the counters. Settings > Battery > App battery usage gives each app's share.
@@ -35,9 +35,9 @@ The tracking prototype's real-phone results ([#1595](https://github.com/NovaMoon
 
 ## Results
 
-| Date | Phone | Scenario | Hours | Waybi battery | Life360 battery | Fixes (own / passive) | Kept | High accuracy minutes | Notes |
-| ---- | ----- | -------- | ----- | ------------- | --------------- | --------------------- | ---- | --------------------- | ----- |
-|      |       |          |       |               |                 |                       |      |                       |       |
+| Date | Phone | Scenario | Battery mode | Hours | Waybi battery | Life360 battery | Fixes (own / passive) | Kept | High accuracy minutes | Notes |
+| ---- | ----- | -------- | ------------ | ----- | ------------- | --------------- | --------------------- | ---- | --------------------- | ----- |
+|      |       |          |              |       |               |                 |                       |      |                       |       |
 
 ## Arrivals and departures
 
