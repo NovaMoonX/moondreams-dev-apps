@@ -998,3 +998,11 @@ html[data-pressing] * {
 .dark .scroll-cue {
   --scroll-cue-shadow: color-mix(in oklab, var(--color-foreground) 45%, transparent);
 }
+
+/* The browser's own clear icon in a search field is a tiny blue mark; `SearchInput` draws a full-size clear button instead. */
+input[type='search']::-webkit-search-cancel-button,
+input[type='search']::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}

@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 import { defineConfig, globalIgnores } from 'eslint/config';
 
 export default defineConfig([
-  globalIgnores(['dist', '.claude']),
+  globalIgnores(['dist', '.claude', 'native', 'packages/native-ui']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
@@ -52,6 +52,18 @@ export default defineConfig([
               message:
                 "Use '@/components/Drawer': it closes with a swipe down anywhere on the sheet, the same way its close control does.",
             },
+            {
+              name: '@moondreamsdev/dreamer-ui/components',
+              importNames: ['Popover', 'DropdownMenu'],
+              message:
+                "Use '@/components/Popover' or '@/components/DropdownMenu': they register a history layer, so Back closes an open menu or popover instead of leaving the page, and a menu pick lands above the page.",
+            },
+            {
+              name: '@moondreamsdev/dreamer-ui/providers',
+              importNames: ['ActionModalProvider'],
+              message:
+                "Use '@contexts/ActionModalContext': its confirm and alert are back layers, so Back answers them as Cancel instead of leaving the page under them.",
+            },
           ],
         },
       ],
@@ -61,6 +73,11 @@ export default defineConfig([
           selector: "JSXAttribute[name.name='type'][value.value='date']",
           message:
             "Use '@/components/DateInput': an empty native date input draws as a blank box on phones, and DateInput shows the format or a placeholder.",
+        },
+        {
+          selector: "JSXAttribute[name.name='type'][value.value='search']",
+          message:
+            "Use '@/components/SearchInput': every search is one component, with its full-size clear button (the browser's own is hidden site-wide).",
         },
         {
           selector:
@@ -96,11 +113,16 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/components/DateInput.tsx'],
+    files: ['src/components/DateInput.tsx', 'src/components/SearchInput.tsx'],
     rules: { 'no-restricted-syntax': 'off' },
   },
   {
-    files: ['src/components/Drawer.tsx', 'src/components/AppSelect.tsx'],
+    files: [
+      'src/components/Drawer.tsx',
+      'src/components/AppSelect.tsx',
+      'src/components/Popover.tsx',
+      'src/components/DropdownMenu.tsx',
+    ],
     rules: { 'no-restricted-imports': 'off' },
   },
   {
