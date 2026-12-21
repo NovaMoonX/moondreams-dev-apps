@@ -24,6 +24,7 @@ import {
   CalendarCheck,
   ClipboardCopy,
   Globe,
+  History as HistoryIcon,
   Image,
   Keyboard,
   Link,
@@ -76,6 +77,7 @@ import IdeaFormModal, {
 } from '@apps/waypoint/components/IdeaFormModal';
 import IdeasOverview from '@apps/waypoint/components/IdeasOverview';
 import IdeasSection from '@apps/waypoint/components/IdeasSection';
+import HistoryScreen from '@apps/waypoint/components/HistoryScreen';
 import MembersScreen from '@apps/waypoint/components/MembersScreen';
 import MembersSection from '@apps/waypoint/components/MembersSection';
 import NotificationsIndicator from '@apps/waypoint/components/NotificationsIndicator';
@@ -310,6 +312,7 @@ function TripDetailPage({
     useState(false);
   const [editingField, setEditingField] = useState<EditingField>(null);
   const [isTripSettingsOpen, setIsTripSettingsOpen] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isSubmittingTripEdit, setIsSubmittingTripEdit] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
@@ -761,6 +764,17 @@ function TripDetailPage({
         onClick: handleOpenMembers,
       })
     : null;
+  const historyActionItem = isEasierPlanning
+    ? option({
+        label: 'History',
+        value: 'history',
+        icon: <HistoryIcon className='h-4 w-4' />,
+        onClick: () => {
+          setIsHistoryOpen(true);
+          setIsMobileActionsOpen(false);
+        },
+      })
+    : null;
   const copyMarkdownActionItem = option({
     label: 'Copy trip as Markdown',
     value: 'copy-markdown',
@@ -811,6 +825,7 @@ function TripDetailPage({
     ...fieldActionItems,
     announcementActionItem,
     membersActionItem,
+    historyActionItem,
     copyMarkdownActionItem,
     shortcutsActionItem,
     archiveActionItem,
@@ -831,6 +846,7 @@ function TripDetailPage({
   const standaloneActionItems = [
     announcementActionItem,
     membersActionItem,
+    historyActionItem,
     copyMarkdownActionItem,
     archiveActionItem,
   ].filter((item): item is NonNullable<typeof item> => item !== null);
@@ -1383,6 +1399,13 @@ function TripDetailPage({
         onSubmit={handlePostIdea}
         onClose={() => setIdeaFormType(null)}
       />
+      {isHistoryOpen && (
+        <HistoryScreen
+          trip={trip}
+          currentUserId={currentUserId}
+          onClose={() => setIsHistoryOpen(false)}
+        />
+      )}
       {isTripSettingsOpen && (
         <TripSettings
           trip={trip}

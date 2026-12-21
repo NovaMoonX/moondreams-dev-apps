@@ -271,6 +271,9 @@ const buildEvent = (
     archivedBy: null,
     archivedAt: null,
     seenBy: {},
+    historyBatchId: null,
+    historyBatchKind: null,
+    historyRelatedId: null,
   };
 };
 

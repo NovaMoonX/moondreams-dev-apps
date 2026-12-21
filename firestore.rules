@@ -1036,6 +1036,35 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['linkedTo', 'lastEditedAt']));
         allow delete: if canEditTripPlan(tripId);
       }
+
+      match /history/{entryId} {
+        allow read: if isTripMemberOf(tripId);
+        allow write: if false;
+      }
+
+      match /versions/{versionId} {
+        function isNamedVersionValid() {
+          let data = request.resource.data;
+          return data.keys().hasOnly(['id', 'tripId', 'kind', 'name', 'at', 'createdBy', 'createdAt'])
+            && data.keys().hasAll(['id', 'tripId', 'kind', 'name', 'at', 'createdBy', 'createdAt'])
+            && data.id == versionId
+            && data.tripId == tripId
+            && data.kind == 'NAMED'
+            && data.createdBy == request.auth.uid
+            && data.name is string
+            && data.name == data.name.trim()
+            && data.name.size() >= 1 && data.name.size() <= 80
+            && data.at is int
+            && data.createdAt is int
+            && data.at == data.createdAt
+            && data.createdAt >= request.time.toMillis() - 300000
+            && data.createdAt <= request.time.toMillis() + 300000;
+        }
+
+        allow read: if isTripMemberOf(tripId);
+        allow create: if isTripAdminOf(tripId) && isNamedVersionValid();
+        allow update, delete: if false;
+      }
     }
 
     match /apps/waypoint/trips/{tripId}/events/{eventId} {
@@ -1099,7 +1128,10 @@ service cloud.firestore {
           && resource.data.get('isArchived', false) == false
           && resource.data.get('attendeeTargetType', null) == 'SPECIFIC_MEMBERS'
           && resource.data.eventType != 'TRAVEL'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedMemberIds', 'lastEditedAt', 'lastJoin'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedMemberIds', 'lastEditedAt', 'lastJoin', 'historyBatchId', 'historyBatchKind', 'historyRelatedId'])
+          && request.resource.data.get('historyBatchId', null) == null
+          && request.resource.data.get('historyBatchKind', null) == null
+          && request.resource.data.get('historyRelatedId', null) == null
           && request.resource.data.get('lastEditedAt', 0) is int
           && request.resource.data.get('lastEditedAt', 0) <= request.time.toMillis() + 300000
           && changesOnlyMyPlace()

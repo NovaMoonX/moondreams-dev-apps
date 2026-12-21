@@ -120,6 +120,9 @@ export const createStay = createAsyncThunk<
     linkPreview: stay.linkUrl?.trim() ? stay.linkPreview : null,
     changeHistory: [],
     seenBy: { [uid]: now },
+    historyBatchId: null,
+    historyBatchKind: null,
+    historyRelatedId: null,
     createdBy: uid,
     createdAt: now,
     lastEditedAt: now,
@@ -228,6 +231,9 @@ export const updateStay = createAsyncThunk<
       linkUrl: stay.linkUrl?.trim() || null,
       linkPreview: stay.linkUrl?.trim() ? stay.linkPreview : null,
       ...(newSnapshot ? { changeHistory: arrayUnion(newSnapshot) } : {}),
+      historyBatchId: null,
+      historyBatchKind: null,
+      historyRelatedId: null,
       lastEditedAt: Date.now(),
     };
 
@@ -258,6 +264,9 @@ function getMissingStayFields(stay: Stay): Partial<Stay> {
     linkPreview: null,
     changeHistory: [],
     seenBy: {},
+    historyBatchId: null,
+    historyBatchKind: null,
+    historyRelatedId: null,
   };
   const missing = Object.fromEntries(
     Object.entries(defaults).filter(([key]) => !(key in stay)),

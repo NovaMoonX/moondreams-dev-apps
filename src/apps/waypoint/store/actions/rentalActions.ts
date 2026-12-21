@@ -73,6 +73,9 @@ function normalizeRental(rental: RentalFormFields): RentalFormFields {
     confirmationCode: rental.confirmationCode?.trim() || null,
     linkUrl,
     linkPreview: linkUrl ? rental.linkPreview : null,
+    historyBatchId: null,
+    historyBatchKind: null,
+    historyRelatedId: null,
   };
 }
 
