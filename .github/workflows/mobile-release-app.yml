@@ -1,0 +1,622 @@
+name: Mobile release (one app)
+
+# One app's run of mobile-release.yml, which decides which apps a merge touches and calls this once per app
+# (docs/conventions/mobile-release.md "The model" and "Builds, testers and the update prompt"):
+#   prepare        reads the version and every merge since the last tag, waits for the backend deploy, and publishes an
+#                  over-the-air update when that is what the merges ship;
+#   build-android  builds on an Ubuntu runner, build-ios on a macOS runner (eas build --local, both from EAS's remote build
+#                  numbers), each falling back to an Expo cloud build only when the account's monthly cloud builds allow
+#                  (.github/actions/mobile-store-build), then submits to Play internal testing or TestFlight;
+#   finish         tags the release once both stores have it (the message records the iOS build number and each build's
+#                  native fingerprint), prompts Android and starts mobile-version-gate.yml;
+#   summary        says what happened, with a link to each build.
+# A failed build job can be re-run alone: the other platform's submission stays as it is and the tag waits for both.
+on:
+  workflow_call:
+    inputs:
+      app:
+        type: string
+        required: true
+      prefix:
+        type: string
+        required: true
+      dry_run:
+        type: boolean
+        default: false
+      publish_ota:
+        type: boolean
+        default: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      new_version: ${{ steps.version.outputs.new_version }}
+      mode: ${{ steps.mode.outputs.mode }}
+      reason: ${{ steps.mode.outputs.reason }}
+      ota_refs: ${{ steps.mode.outputs.ota_refs }}
+      notes_warning: ${{ steps.mode.outputs.notes_warning }}
+      native_status: ${{ steps.native.outputs.status }}
+      native_number: ${{ steps.native.outputs.number }}
+      ota_group: ${{ steps.ota.outputs.group }}
+      fingerprint_ios: ${{ steps.fingerprints.outputs.ios }}
+      fingerprint_android: ${{ steps.fingerprints.outputs.android }}
+    env:
+      APP: ${{ inputs.app }}
+      PREFIX: ${{ inputs.prefix }}
+      DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+      ASC_APP_ID: ${{ vars[format('{0}_ASC_APP_ID', inputs.prefix)] }}
+      ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+      ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+      ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+      TESTFLIGHT_EXTERNAL_GROUP: ${{ vars[format('{0}_TESTFLIGHT_GROUP', inputs.prefix)] || 'Family & Friends' }}
+    defaults:
+      run:
+        working-directory: native/${{ inputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the version and secrets
+        id: version
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MOONDREAMS_DEV_APPS }}
+        run: |
+          [ -n "$EXPO_TOKEN" ] || { echo "::error::Add the EXPO_TOKEN repository secret: npm run release:setup in native/$APP."; exit 1; }
+          [ -n "$FIREBASE_SERVICE_ACCOUNT" ] || { echo "::error::FIREBASE_SERVICE_ACCOUNT_MOONDREAMS_DEV_APPS is missing."; exit 1; }
+          config_version=$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" app.config.js | head -1 | grep -oE "[0-9.]+[0-9]")
+          constant_version=$(grep -oE "APP_VERSION = '[0-9]+\.[0-9]+\.[0-9]+'" src/constants/version.ts | grep -oE "[0-9.]+[0-9]")
+          if [ -z "$config_version" ] || [ "$config_version" != "$constant_version" ]; then
+            echo "::error::native/$APP/app.config.js version ($config_version) and APP_VERSION in src/constants/version.ts ($constant_version) must match."
+            exit 1
+          fi
+          tag="$APP-mobile-v$config_version"
+          git fetch --tags --force --quiet
+          new_version=true
+          git rev-parse -q --verify "refs/tags/$tag" >/dev/null && new_version=false
+          printf 'version=%s\ntag=%s\nnew_version=%s\n' "$config_version" "$tag" "$new_version" >> "$GITHUB_OUTPUT"
+          echo "$APP $config_version (new version: $new_version)"
+
+      - name: Decide what these merges ship
+        id: mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
+          VERSION: ${{ steps.version.outputs.version }}
+          DISPATCH_OTA: ${{ inputs.publish_ota && 'true' || 'false' }}
+          BRANCH_REF: ${{ github.ref }}
+        run: |
+          # The PR merged as <sha> as one line of {number,title,labels}, or nothing for a direct push; 1 when GitHub couldn't be asked.
+          lookup_pr() {
+            local sha="$1" pr="" number=""
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" \
+              --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0] // empty | {number, title, labels: [.labels[].name]}' 2>/dev/null) || return 1
+            if [ -z "$pr" ]; then
+              number=$(git log -1 --format=%s "$sha" | grep -oE '(Merge pull request #|\(#)[0-9]+' | tail -1 | grep -oE '[0-9]+' || true)
+              [ -z "$number" ] || pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '{number, title, labels: [.labels[].name]}' 2>/dev/null) || return 1
+            fi
+            if [ -n "$pr" ]; then jq -c . <<<"$pr"; fi
+          }
+          : > "$RUNNER_TEMP/included.txt"; : > "$RUNNER_TEMP/ota_prs.txt"
+          since=""; merges=0; unresolved=0; ota_numbers=(); ota_titles=(); ota_shas=()
+          if [ "$NEW_VERSION" = true ]; then
+            if [ "$DISPATCH_OTA" = true ]; then
+              echo "::error::$APP $VERSION isn't released yet (no $APP-mobile-v$VERSION tag), so an update would reach no one. Merge the version bump first."
+              exit 1
+            fi
+          else
+            prev=$(git tag --list "$APP-mobile-v$VERSION-ota.*" --sort=-version:refname | head -n1)
+            since="${prev:-$APP-mobile-v$VERSION}"
+            echo "Reading every merge to native/$APP since $since."
+            while read -r sha; do
+              [ -n "$sha" ] || continue
+              merges=$((merges + 1))
+              echo "- $(git log -1 --format='%s (%h)' "$sha")" >> "$RUNNER_TEMP/included.txt"
+              if ! pr=$(lookup_pr "$sha"); then
+                unresolved=$((unresolved + 1)); echo "::warning::Couldn't read the pull request of ${sha:0:7}."; continue
+              fi
+              [ -n "$pr" ] || { echo "  ${sha:0:7}: no merged pull request"; continue; }
+              n=$(jq -r .number <<<"$pr"); title=$(jq -r .title <<<"$pr")
+              echo "  ${sha:0:7}: PR #$n $title (labels: $(jq -r '.labels | join(", ")' <<<"$pr"))"
+              if [ "$(jq -r 'any(.labels[]; . == "ota")' <<<"$pr")" = true ] && [[ " ${ota_numbers[*]:-} " != *" $n "* ]]; then
+                ota_numbers+=("$n"); ota_titles+=("$title"); ota_shas+=("$sha")
+                echo "- #$n $title (${sha:0:7})" >> "$RUNNER_TEMP/ota_prs.txt"
+              fi
+            done < <(git log --first-parent --format=%H "$since..$GITHUB_SHA" -- .)
+          fi
+          ota_refs=""; ota_title=""
+          if [ "${#ota_numbers[@]}" -gt 0 ]; then
+            ota_refs=$(printf '#%s, ' "${ota_numbers[@]}"); ota_refs="${ota_refs%, }"
+            ota_title="${ota_titles[0]}"
+            if [ "${#ota_numbers[@]}" -gt 1 ]; then ota_title="$ota_title and $(( ${#ota_numbers[@]} - 1 )) more"; fi
+          fi
+          if [ "$NEW_VERSION" = true ]; then
+            mode=build; reason="$VERSION has no $APP-mobile-v$VERSION tag yet, so it is a release (an ota label is ignored on a version bump)"
+          elif [ "${#ota_numbers[@]}" -gt 0 ] || [ "$DISPATCH_OTA" = true ]; then
+            mode=ota
+            if [ -n "$ota_refs" ]; then reason="the ota label is on $ota_refs (among $merges merge(s) since $since)"; else reason="publish_ota was set by hand"; fi
+            [ "$BRANCH_REF" = refs/heads/main ] || { echo "::error::Over-the-air updates are published from main only (this run is on $BRANCH_REF)."; exit 1; }
+          else
+            [ "$unresolved" -eq 0 ] || { echo "::error::Couldn't read the pull request of $unresolved commit(s), so can't tell whether one has the ota label. Nothing was published; re-run."; exit 1; }
+            mode=pool; reason="$VERSION is released and none of the $merges merge(s) since $since has the ota label"
+          fi
+          echo "Decision: $mode, because $reason."
+          notes_warning=""
+          for i in "${!ota_numbers[@]}"; do
+            if [ -z "$(git diff --name-only "${ota_shas[$i]}^1" "${ota_shas[$i]}" -- BETA_UPDATE_NOTES.txt)" ] || ! grep -q 'Shipped over the air' BETA_UPDATE_NOTES.txt; then
+              notes_warning="${notes_warning:+$notes_warning; }PR #${ota_numbers[$i]} has the ota label but added no notes under 'Shipped over the air' in native/$APP/BETA_UPDATE_NOTES.txt"
+            fi
+          done
+          if [ -n "$notes_warning" ]; then echo "::warning::$notes_warning"; fi
+          act=false; if [ "$mode" != pool ] || [ "$DRY_RUN" = true ]; then act=true; fi
+          {
+            echo "mode=$mode"; echo "act=$act"; echo "reason=$reason"; echo "ota_refs=$ota_refs"; echo "notes_warning=$notes_warning"
+            echo "ota_title<<OTA_TITLE_EOF"; echo "$ota_title"; echo "OTA_TITLE_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      # The site workflow keeps one pending run and cancels the one before it, so a cancelled run is covered by a later
+      # successful run on main whose commit contains this one.
+      - name: Wait for the backend deploy of this commit
+        if: steps.mode.outputs.mode != 'pool' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          site_runs() { gh run list --repo "$GITHUB_REPOSITORY" --workflow firebase-hosting-merge.yml "$@"; }
+          for _ in $(seq 1 80); do
+            run=$(site_runs --commit "$GITHUB_SHA" --limit 1 --json status,conclusion,url --jq '.[0] // empty')
+            if [ -z "$run" ]; then echo "::warning::No site deploy run for ${GITHUB_SHA::7}; going on."; exit 0; fi
+            status=$(jq -r .status <<<"$run"); conclusion=$(jq -r '.conclusion // ""' <<<"$run")
+            if [ "$status" = completed ] && [ "$conclusion" = success ]; then echo "The backend for ${GITHUB_SHA::7} is deployed."; exit 0; fi
+            if [ "$status" = completed ] && [ "$conclusion" = cancelled ]; then
+              git fetch --quiet origin main || true
+              covered=""; pending=""
+              while IFS='|' read -r sha later_status later_conclusion url; do
+                [ -n "$sha" ] && [ "$sha" != "$GITHUB_SHA" ] || continue
+                git merge-base --is-ancestor "$GITHUB_SHA" "$sha" 2>/dev/null || continue
+                if [ "$later_status" = completed ] && [ "$later_conclusion" = success ]; then covered="$url"; break; fi
+                if [ "$later_status" != completed ]; then pending="$url"; fi
+              done < <(site_runs --branch main --event push --limit 30 --json headSha,status,conclusion,url --jq '.[] | [.headSha, .status, (.conclusion // ""), .url] | join("|")')
+              if [ -n "$covered" ]; then echo "The deploy of ${GITHUB_SHA::7} was cancelled for a later one that contains it and succeeded ($covered)."; exit 0; fi
+              if [ -z "$pending" ]; then
+                echo "::error::The site and backend deploy for ${GITHUB_SHA::7} was cancelled ($(jq -r .url <<<"$run")) and no later successful deploy on main contains it, so nothing ships against a backend that isn't out. Re-run this workflow once a deploy that contains it succeeds."
+                exit 1
+              fi
+              echo "The deploy of ${GITHUB_SHA::7} was cancelled; waiting for a later one that contains it ($pending)."
+            elif [ "$status" = completed ]; then
+              echo "::error::The site and backend deploy for ${GITHUB_SHA::7} didn't succeed ($(jq -r .url <<<"$run")), so nothing ships against a backend that isn't out. Fix it, then re-run this workflow."
+              exit 1
+            fi
+            sleep 30
+          done
+          echo "::error::The backend deploy for ${GITHUB_SHA::7} is still running after 40 minutes. Re-run this workflow once it finishes."
+          exit 1
+
+      - uses: actions/setup-node@v4
+        if: steps.mode.outputs.act == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            native/${{ inputs.app }}/package-lock.json
+
+      - if: steps.mode.outputs.act == 'true'
+        run: npm ci
+      # The release helpers (scripts/native/release) run with the root's tsx and firebase-admin.
+      - if: steps.mode.outputs.act == 'true'
+        working-directory: .
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Check What's new has an entry for this version
+        if: steps.version.outputs.new_version == 'true' || inputs.dry_run
+        working-directory: .
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: npx tsx scripts/native/release/checkWhatsNew.ts
+
+      - name: Write the Firebase service account
+        if: steps.mode.outputs.act == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MOONDREAMS_DEV_APPS }}
+        run: |
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/gcp-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp-sa.json" >> "$GITHUB_ENV"
+
+      - uses: expo/expo-github-action@v8
+        if: steps.mode.outputs.act == 'true'
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # The iOS build job writes it into its own eas.json; checked here so a missing variable fails before any build.
+      - name: Check iOS submissions have an App Store Connect app
+        if: steps.mode.outputs.mode == 'build' || inputs.dry_run
+        run: '[ -n "$ASC_APP_ID" ] || { echo "::error::Set the ${PREFIX}_ASC_APP_ID repository variable (npm run release:setup in native/$APP)."; exit 1; }'
+
+      # Both files are gitignored. The fingerprint hashes the config they feed, so an ota run without them would match no build.
+      - name: Write the Firebase app config files
+        if: steps.mode.outputs.mode != 'pool'
+        env:
+          PLIST_B64: ${{ secrets[format('{0}_GOOGLE_SERVICE_INFO_PLIST_B64', inputs.prefix)] }}
+          JSON_B64: ${{ secrets[format('{0}_GOOGLE_SERVICES_JSON_B64', inputs.prefix)] }}
+        run: |
+          [ -n "$PLIST_B64" ] && [ -n "$JSON_B64" ] || { echo "::error::Add the ${PREFIX}_GOOGLE_SERVICE_INFO_PLIST_B64 and ${PREFIX}_GOOGLE_SERVICES_JSON_B64 secrets (npm run release:setup in native/$APP)."; exit 1; }
+          echo "$PLIST_B64" | base64 -d > GoogleService-Info.plist
+          echo "$JSON_B64" | base64 -d > google-services.json
+
+      # On the runner the over-the-air check runs on, so finish can say when a build's own fingerprint differs from it.
+      - name: Fingerprint the native code
+        id: fingerprints
+        if: steps.mode.outputs.mode == 'build'
+        run: |
+          for platform in ios android; do
+            hash=$(eas fingerprint:generate --platform "$platform" --environment production --json --non-interactive 2>/dev/null \
+              | node -e 'const s=require("fs").readFileSync(0,"utf8");try{console.log(JSON.parse(s.slice(s.search(/[[{]/))).hash||"")}catch{console.log("")}') || hash=""
+            echo "$platform: ${hash:-unknown}"
+            echo "$platform=$hash" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Check the native code matches a store build (ota only)
+        id: native
+        if: steps.mode.outputs.mode == 'ota'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          rc=0
+          bash ../../scripts/native/release/releaseOta.sh "$APP" --check > "$RUNNER_TEMP/native.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/native.txt"
+          problem=""
+          case "$rc" in
+            0) number=$(bash ../../scripts/native/release/releaseOta.sh "$APP" --next) || number=""
+               [[ "$number" =~ ^[0-9]+$ ]] || problem="Couldn't work out the next update number, so nothing was published. Re-run the workflow." ;;
+            10) problem="Native code changed since the last store build, so an over-the-air update would reach no one. This needs a version bump: bump version in native/$APP/app.config.js and APP_VERSION in a PR." ;;
+            *) problem="Couldn't compare the native fingerprint with the production builds (see above), so nothing was published. Re-run the workflow." ;;
+          esac
+          if [ -n "$problem" ]; then
+            echo "status=blocked" >> "$GITHUB_OUTPUT"
+            if [ "$DRY_RUN" = true ]; then echo "::warning::A real run would fail here. $problem"; exit 0; fi
+            echo "::error::$problem"; exit 1
+          fi
+          printf 'status=ok\nnumber=%s\n' "$number" >> "$GITHUB_OUTPUT"
+
+      - name: Check access to Expo, App Store Connect and Google Cloud (dry run)
+        if: inputs.dry_run
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          eas whoami
+          eas config --platform ios --profile production --non-interactive --json > /dev/null
+          eas config --platform android --profile production --non-interactive --json > /dev/null
+          echo "✓ eas.json and app.config.js resolve for the production profile"
+          cd ../.. && npx tsx scripts/native/release/checkAccess.ts ci
+
+      - name: Tag, then publish the over-the-air update
+        id: ota
+        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'ota' }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NUMBER: ${{ steps.native.outputs.number }}
+          OTA_REFS: ${{ steps.mode.outputs.ota_refs }}
+          OTA_TITLE: ${{ steps.mode.outputs.ota_title }}
+        run: |
+          [[ "$NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::No update number, so nothing was published."; exit 1; }
+          tag="$APP-mobile-v$VERSION-ota.$NUMBER"
+          sha7="${GITHUB_SHA::7}"
+          message="$VERSION+$NUMBER: ${OTA_TITLE:-$(git log -1 --format=%s)} (${OTA_REFS:+$OTA_REFS, }$sha7)"
+          rc=0; git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1 || rc=$?
+          [ "$rc" = 2 ] || { echo "::error::The tag $tag exists on origin, or origin couldn't be checked, so nothing was published. Re-run to take the next number."; exit 1; }
+          git tag "$tag" "$GITHUB_SHA"
+          git push origin "refs/tags/$tag" || { git tag -d "$tag"; echo "::error::Couldn't push $tag, so nothing was published."; exit 1; }
+          if ! EXPO_PUBLIC_OTA_LABEL="$NUMBER" EXPO_PUBLIC_OTA_SHA="$sha7" \
+            eas update --channel production --environment production --message "$message" --non-interactive --json > "$RUNNER_TEMP/update.json"; then
+            echo "::error::eas update failed, so update $NUMBER was not published. Removing $tag so the number is free again."
+            git push --delete origin "refs/tags/$tag" || echo "::error::Couldn't delete $tag on origin: git push --delete origin $tag"
+            exit 1
+          fi
+          echo "group=$(node -p "try{const j=require(process.argv[1]);(Array.isArray(j)?j[0]:j).group||''}catch(e){''}" "$RUNNER_TEMP/update.json")" >> "$GITHUB_OUTPUT"
+
+      - name: What these merges ship
+        if: always()
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+          NOTES_WARNING: ${{ steps.mode.outputs.notes_warning }}
+        run: |
+          {
+            if [ -f "$RUNNER_TEMP/native.txt" ]; then echo '- Native fingerprint against the production builds:'; echo '```'; cat "$RUNNER_TEMP/native.txt"; echo '```'; fi
+            if [ "$MODE" = ota ] && [ -s "$RUNNER_TEMP/ota_prs.txt" ]; then echo "- Labeled ota:"; sed 's/^/  /' "$RUNNER_TEMP/ota_prs.txt"; fi
+            if [ "$MODE" = ota ] && [ -s "$RUNNER_TEMP/included.txt" ]; then echo "- Everything merged since the last update goes with it:"; sed 's/^/  /' "$RUNNER_TEMP/included.txt"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build-android:
+    needs: prepare
+    if: needs.prepare.outputs.mode == 'build' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    outputs:
+      source: ${{ steps.build.outputs.source }}
+      build_id: ${{ steps.build.outputs.build-id }}
+      build_number: ${{ steps.build.outputs.build-number }}
+      fingerprint: ${{ steps.build.outputs.fingerprint }}
+    env:
+      APP: ${{ inputs.app }}
+      PREFIX: ${{ inputs.prefix }}
+    defaults:
+      run:
+        working-directory: native/${{ inputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+      # A release build of a React Native app needs more room than the runner leaves free.
+      - name: Make room on the disk
+        working-directory: .
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/powershell /usr/local/lib/node_modules/@aws-cdk
+          df -h / | tail -1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: native/${{ inputs.app }}/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # Runs before the Expo token is in the job's environment, so no install script can read it.
+      - run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      # Both files are gitignored, and eas build --local copies the repository without them, so the build action hands
+      # them to the app's pre-install hook.
+      - name: Write the Firebase app config files
+        env:
+          PLIST_B64: ${{ secrets[format('{0}_GOOGLE_SERVICE_INFO_PLIST_B64', inputs.prefix)] }}
+          JSON_B64: ${{ secrets[format('{0}_GOOGLE_SERVICES_JSON_B64', inputs.prefix)] }}
+        run: |
+          [ -n "$PLIST_B64" ] && [ -n "$JSON_B64" ] || { echo "::error::Add the ${PREFIX}_GOOGLE_SERVICE_INFO_PLIST_B64 and ${PREFIX}_GOOGLE_SERVICES_JSON_B64 secrets (npm run release:setup in native/$APP)."; exit 1; }
+          echo "$PLIST_B64" | base64 --decode > GoogleService-Info.plist
+          echo "$JSON_B64" | base64 --decode > google-services.json
+
+      - name: Build Android
+        id: build
+        uses: ./.github/actions/mobile-store-build
+        with:
+          app: ${{ inputs.app }}
+          platform: android
+          profile: production
+          message: Release ${{ needs.prepare.outputs.version }} (${{ github.sha }})
+          github-token: ${{ github.token }}
+
+      - name: Submit to Google Play internal testing
+        env:
+          SOURCE: ${{ steps.build.outputs.source }}
+          BUILD_PATH: ${{ steps.build.outputs.path }}
+          BUILD_ID: ${{ steps.build.outputs.build-id }}
+        run: |
+          if [ "$SOURCE" = github ]; then from=(--path "$BUILD_PATH"); else from=(--id "$BUILD_ID"); fi
+          eas submit --platform android --profile production "${from[@]}" --non-interactive --wait
+
+  build-ios:
+    needs: prepare
+    if: needs.prepare.outputs.mode == 'build' && !inputs.dry_run
+    # The image Mobile iOS build (mobile-ios.yml) builds the app on, with its default Xcode, fastlane and CocoaPods.
+    runs-on: macos-latest
+    timeout-minutes: 180
+    outputs:
+      source: ${{ steps.build.outputs.source }}
+      build_id: ${{ steps.build.outputs.build-id }}
+      build_number: ${{ steps.build.outputs.build-number }}
+      fingerprint: ${{ steps.build.outputs.fingerprint }}
+    env:
+      APP: ${{ inputs.app }}
+      PREFIX: ${{ inputs.prefix }}
+      ASC_APP_ID: ${{ vars[format('{0}_ASC_APP_ID', inputs.prefix)] }}
+    defaults:
+      run:
+        working-directory: native/${{ inputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: native/${{ inputs.app }}/package-lock.json
+      # Runs before the Expo token is in the job's environment, so no install script can read it.
+      - run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Point iOS submissions at the App Store Connect app
+        run: |
+          [ -n "$ASC_APP_ID" ] || { echo "::error::Set the ${PREFIX}_ASC_APP_ID repository variable (npm run release:setup in native/$APP)."; exit 1; }
+          node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
+      # Both files are gitignored, and eas build --local copies the repository without them, so the build action hands
+      # them to the app's pre-install hook.
+      - name: Write the Firebase app config files
+        env:
+          PLIST_B64: ${{ secrets[format('{0}_GOOGLE_SERVICE_INFO_PLIST_B64', inputs.prefix)] }}
+          JSON_B64: ${{ secrets[format('{0}_GOOGLE_SERVICES_JSON_B64', inputs.prefix)] }}
+        run: |
+          [ -n "$PLIST_B64" ] && [ -n "$JSON_B64" ] || { echo "::error::Add the ${PREFIX}_GOOGLE_SERVICE_INFO_PLIST_B64 and ${PREFIX}_GOOGLE_SERVICES_JSON_B64 secrets (npm run release:setup in native/$APP)."; exit 1; }
+          echo "$PLIST_B64" | base64 --decode > GoogleService-Info.plist
+          echo "$JSON_B64" | base64 --decode > google-services.json
+
+      - name: Build iOS
+        id: build
+        uses: ./.github/actions/mobile-store-build
+        with:
+          app: ${{ inputs.app }}
+          platform: ios
+          profile: production
+          message: Release ${{ needs.prepare.outputs.version }} (${{ github.sha }})
+          github-token: ${{ github.token }}
+
+      - name: Submit to TestFlight
+        env:
+          SOURCE: ${{ steps.build.outputs.source }}
+          BUILD_PATH: ${{ steps.build.outputs.path }}
+          BUILD_ID: ${{ steps.build.outputs.build-id }}
+        run: |
+          if [ "$SOURCE" = github ]; then from=(--path "$BUILD_PATH"); else from=(--id "$BUILD_ID"); fi
+          eas submit --platform ios --profile production "${from[@]}" --non-interactive --wait
+
+  finish:
+    needs: [prepare, build-android, build-ios]
+    if: needs.prepare.outputs.mode == 'build' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP: ${{ inputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Tagged as soon as both stores have the build, so a slow TestFlight queue can never leave a submitted version
+      # untagged (and rebuilt by the next merge). The message records the iOS build number (PR builds share the version
+      # and reach TestFlight too, so the version gate hands exactly this build to the external group) and each build's
+      # native fingerprint, which the over-the-air check reads for builds EAS doesn't list (releaseOta.sh).
+      - name: Tag the release
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          IOS_BUILD_NUMBER: ${{ needs.build-ios.outputs.build_number }}
+          IOS_FINGERPRINT: ${{ needs.build-ios.outputs.fingerprint }}
+          ANDROID_FINGERPRINT: ${{ needs.build-android.outputs.fingerprint }}
+          LINUX_IOS: ${{ needs.prepare.outputs.fingerprint_ios }}
+          LINUX_ANDROID: ${{ needs.prepare.outputs.fingerprint_android }}
+        run: |
+          [[ "$IOS_BUILD_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::The iOS build has no build number ($IOS_BUILD_NUMBER), so the release can't be tagged with it. Tag it by hand: git tag -a $TAG -m 'ios-build: <number>' $GITHUB_SHA"; exit 1; }
+          for pair in "ios|$IOS_FINGERPRINT|$LINUX_IOS" "android|$ANDROID_FINGERPRINT|$LINUX_ANDROID"; do
+            IFS='|' read -r platform built linux <<<"$pair"
+            if [ -n "$built" ] && [ -n "$linux" ] && [ "$built" != "$linux" ]; then
+              echo "::warning::The $platform build's fingerprint (${built:0:7}) differs from the one the over-the-air check computes (${linux:0:7}), so an update to $VERSION would be refused for $platform until the next version."
+            fi
+          done
+          message=(-m "$APP $VERSION (${GITHUB_SHA::7})" -m "ios-build: $IOS_BUILD_NUMBER")
+          lines=$(printf '%s\n' "${IOS_FINGERPRINT:+fingerprint-ios: $IOS_FINGERPRINT}" "${ANDROID_FINGERPRINT:+fingerprint-android: $ANDROID_FINGERPRINT}" | sed '/^$/d')
+          [ -z "$lines" ] || message+=(-m "$lines")
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            tag -a "$TAG" "${message[@]}" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # The release helpers (scripts/native/release) run with the root's tsx and firebase-admin.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Write the Firebase service account
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MOONDREAMS_DEV_APPS }}
+        run: |
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/gcp-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp-sa.json" >> "$GITHUB_ENV"
+
+      # Play's internal track has no review, so Android is prompted now; iOS waits for Beta App Review (mobile-version-gate.yml,
+      # which also covers this step if it fails).
+      - name: Prompt Android users to update
+        continue-on-error: true
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          gate_tag="$APP-mobile-gate-android-v$APP_VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$gate_tag" >/dev/null 2>&1; then echo "Android users were already prompted for $APP_VERSION."; exit 0; fi
+          PLATFORMS=android npx tsx scripts/native/release/publishGate.ts
+          git tag -f "$gate_tag" "$GITHUB_SHA"
+          git push origin "refs/tags/$gate_tag"
+
+      - name: Start waiting for TestFlight and the external group
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run mobile-version-gate.yml --ref main -f app="$APP" -f chain=1
+
+  summary:
+    needs: [prepare, build-android, build-ios, finish]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        if: needs.prepare.outputs.mode == 'build' && !inputs.dry_run
+        with:
+          sparse-checkout: scripts/native
+      - uses: actions/setup-node@v4
+        if: needs.prepare.outputs.mode == 'build' && !inputs.dry_run
+        with:
+          node-version: 22
+      - uses: expo/expo-github-action@v8
+        if: needs.prepare.outputs.mode == 'build' && !inputs.dry_run
+        continue-on-error: true
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Read the Expo cloud build budget
+        if: needs.prepare.outputs.mode == 'build' && !inputs.dry_run
+        continue-on-error: true
+        run: node scripts/native/expoBuildBudget.ts --report > "$RUNNER_TEMP/budget.txt" 2>&1 || true
+
+      - name: Summary
+        env:
+          APP: ${{ inputs.app }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          MODE: ${{ needs.prepare.outputs.mode }}
+          REASON: ${{ needs.prepare.outputs.reason }}
+          NOTES_WARNING: ${{ needs.prepare.outputs.notes_warning }}
+          NATIVE_STATUS: ${{ needs.prepare.outputs.native_status }}
+          NUMBER: ${{ needs.prepare.outputs.native_number }}
+          OTA_GROUP: ${{ needs.prepare.outputs.ota_group }}
+          PREPARE_RESULT: ${{ needs.prepare.result }}
+          IOS_RESULT: ${{ needs.build-ios.result }}
+          IOS_SOURCE: ${{ needs.build-ios.outputs.source }}
+          IOS_ID: ${{ needs.build-ios.outputs.build_id }}
+          IOS_NUMBER: ${{ needs.build-ios.outputs.build_number }}
+          ANDROID_RESULT: ${{ needs.build-android.result }}
+          ANDROID_SOURCE: ${{ needs.build-android.outputs.source }}
+          ANDROID_ID: ${{ needs.build-android.outputs.build_id }}
+          ANDROID_NUMBER: ${{ needs.build-android.outputs.build_number }}
+          FINISH_RESULT: ${{ needs.finish.result }}
+        run: |
+          base="https://expo.dev/accounts/novamoon/projects/$APP"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          # platform result source id number
+          build_line() {
+            case "$3" in
+              github) echo "- $1: built on GitHub's runner (build $5), submitted: $run_url" ;;
+              expo) echo "- $1: built on Expo's cloud backup (build $5), submitted: $base/builds/$4" ;;
+              *) echo "- $1: $2 (no build submitted): $run_url" ;;
+            esac
+          }
+          {
+            echo "### $APP $VERSION"
+            if [ "$PREPARE_RESULT" != success ]; then echo "- **The run stopped before anything shipped** ($PREPARE_RESULT): $run_url"; fi
+            if [ "$DRY_RUN" = true ]; then echo "- **Dry run**: checks only; nothing was built, submitted, published or tagged"; fi
+            case "$MODE" in
+              build) verb="a release: store builds on GitHub's runners and submissions, the $TAG tag, the Android prompt, then the version gate for iOS" ;;
+              ota) verb="an over-the-air update${NUMBER:+: $VERSION+$NUMBER, tagged $APP-mobile-v$VERSION-ota.$NUMBER}" ;;
+              pool) verb="**pooled for the next version** (no build, no update)" ;;
+              *) verb="" ;;
+            esac
+            if [ -n "$verb" ]; then
+              if [ "$DRY_RUN" = true ]; then echo "- Would do $verb, because $REASON"; else echo "- Did $verb, because $REASON"; fi
+            fi
+            if [ "$NATIVE_STATUS" = blocked ]; then echo "- **Blocked**: native code changed since the last store build (needs a version bump), or the comparison failed (re-run)."; fi
+            if [ -n "$NOTES_WARNING" ]; then echo "- Warning: $NOTES_WARNING"; fi
+            if [ -n "$OTA_GROUP" ]; then echo "- Update group: $base/updates/$OTA_GROUP"; fi
+            if [ "$MODE" = build ] && [ "$DRY_RUN" != true ]; then
+              build_line iOS "$IOS_RESULT" "$IOS_SOURCE" "$IOS_ID" "$IOS_NUMBER"
+              build_line Android "$ANDROID_RESULT" "$ANDROID_SOURCE" "$ANDROID_ID" "$ANDROID_NUMBER"
+              if [ "$FINISH_RESULT" = success ]; then echo "- Tagged $TAG; Android prompted; the version gate is waiting for TestFlight"
+              else echo "- **Not tagged yet** ($FINISH_RESULT): re-run the failed jobs; a platform already submitted stays as it is"; fi
+              if [ -s "$RUNNER_TEMP/budget.txt" ]; then echo "- Expo cloud backup:"; sed 's/^/  - /' "$RUNNER_TEMP/budget.txt"; fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

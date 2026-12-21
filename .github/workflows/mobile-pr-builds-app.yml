@@ -1,0 +1,303 @@
+name: Mobile PR builds (one app)
+
+# One app's run of mobile-pr-builds.yml (docs/conventions/mobile-release.md "Builds, testers and the update prompt"):
+#   check    the token, What's new, the build config (dry run) and, with the `ota` label, whether the PR can ship over the air;
+#   android  builds the pr profile on an Ubuntu runner, ios on a macOS runner (eas build --local, numbered from EAS's remote
+#            counter), each falling back to an Expo cloud build only when the account's monthly cloud builds allow
+#            (.github/actions/mobile-store-build), then submits to Play internal testing or TestFlight;
+#   comment  tells the PR where each build went, with this run's link.
+# build_only builds on the runners with no submit and no cloud backup: it checks the build itself, nothing reaches a phone.
+on:
+  workflow_call:
+    inputs:
+      app:
+        type: string
+        required: true
+      prefix:
+        type: string
+        required: true
+      dry_run:
+        type: boolean
+        default: false
+      build_only:
+        type: boolean
+        default: false
+      platform:
+        type: string
+        default: all
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      ota_note: ${{ steps.ota.outputs.note }}
+    env:
+      APP: ${{ inputs.app }}
+      PREFIX: ${{ inputs.prefix }}
+    defaults:
+      run:
+        working-directory: native/${{ inputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the Expo token is set
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: '[ -n "$EXPO_TOKEN" ] || { echo "::error::Add the EXPO_TOKEN repository secret: npm run release:setup in native/$APP."; exit 1; }'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            native/${{ inputs.app }}/package-lock.json
+
+      # EAS reads app.config.js and its plugins, which need the app's packages; the What's new check runs with the root's tsx.
+      # Both installs run before the Expo token is in the job's environment, so no package's install script can read it.
+      - run: npm ci
+      - working-directory: .
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Check What's new has an entry for the app version
+        working-directory: .
+        run: npx tsx scripts/native/release/checkWhatsNew.ts
+
+      - name: Write the Firebase app config files
+        env:
+          PLIST_B64: ${{ secrets[format('{0}_GOOGLE_SERVICE_INFO_PLIST_B64', inputs.prefix)] }}
+          JSON_B64: ${{ secrets[format('{0}_GOOGLE_SERVICES_JSON_B64', inputs.prefix)] }}
+        run: |
+          [ -n "$PLIST_B64" ] && [ -n "$JSON_B64" ] || { echo "::error::Add the ${PREFIX}_GOOGLE_SERVICE_INFO_PLIST_B64 and ${PREFIX}_GOOGLE_SERVICES_JSON_B64 secrets (npm run release:setup in native/$APP)."; exit 1; }
+          echo "$PLIST_B64" | base64 --decode > GoogleService-Info.plist
+          echo "$JSON_B64" | base64 --decode > google-services.json
+
+      - name: Check the build config resolves (dry run)
+        if: inputs.dry_run
+        run: |
+          eas whoami
+          eas config --platform ios --profile pr --non-interactive --json > /dev/null
+          eas config --platform android --profile pr --non-interactive --json > /dev/null
+          echo "✓ Dry run: the token works and the pr profile resolves on both platforms; no builds were started." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Check whether the ota label can ship
+        id: ota
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ota') }}
+        continue-on-error: true
+        run: |
+          version=$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" app.config.js | head -1 | grep -oE "[0-9.]+[0-9]")
+          git fetch --tags --force --quiet
+          note=""
+          if ! git rev-parse -q --verify "refs/tags/$APP-mobile-v$version" >/dev/null; then
+            note="This PR has the \`ota\` label, but $APP $version is a new version, so merging it is a release (store builds), not an over-the-air update."
+          else
+            rc=0
+            bash ../../scripts/native/release/releaseOta.sh "$APP" --check || rc=$?
+            case "$rc" in
+              0) note="This PR has the \`ota\` label and its native code matches a store build: on merge it ships over the air, with any JavaScript merged since the last update." ;;
+              10) note="This PR has the \`ota\` label, but native code changed since the last store build, so the release run would refuse it: bump the version to release it instead." ;;
+              *) note="This PR has the \`ota\` label; the native fingerprint couldn't be compared just now, and the release run checks it again on merge." ;;
+            esac
+          fi
+          echo "note=$note" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: check
+    if: ${{ !inputs.dry_run && inputs.platform != 'ios' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    outputs:
+      source: ${{ steps.build.outputs.source }}
+      build_id: ${{ steps.build.outputs.build-id }}
+      build_number: ${{ steps.build.outputs.build-number }}
+      submitted: ${{ steps.submit.outputs.submitted }}
+    env:
+      APP: ${{ inputs.app }}
+      PREFIX: ${{ inputs.prefix }}
+    defaults:
+      run:
+        working-directory: native/${{ inputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+      # A release build of a React Native app needs more room than the runner leaves free.
+      - name: Make room on the disk
+        working-directory: .
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/powershell /usr/local/lib/node_modules/@aws-cdk
+          df -h / | tail -1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: native/${{ inputs.app }}/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # Runs before the Expo token is in the job's environment, so no install script can read it.
+      - run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Write the Firebase app config files
+        env:
+          PLIST_B64: ${{ secrets[format('{0}_GOOGLE_SERVICE_INFO_PLIST_B64', inputs.prefix)] }}
+          JSON_B64: ${{ secrets[format('{0}_GOOGLE_SERVICES_JSON_B64', inputs.prefix)] }}
+        run: |
+          echo "$PLIST_B64" | base64 --decode > GoogleService-Info.plist
+          echo "$JSON_B64" | base64 --decode > google-services.json
+
+      - name: Build Android
+        id: build
+        uses: ./.github/actions/mobile-store-build
+        with:
+          app: ${{ inputs.app }}
+          platform: android
+          profile: pr
+          message: "PR #${{ github.event.pull_request.number || 'manual' }}: ${{ github.event.pull_request.title || github.ref_name }}"
+          cloud-fallback: ${{ !inputs.build_only }}
+          notify-pr: ${{ github.event.pull_request.number || '' }}
+          github-token: ${{ github.token }}
+
+      - name: Submit to Google Play internal testing
+        id: submit
+        if: ${{ !inputs.build_only }}
+        env:
+          SOURCE: ${{ steps.build.outputs.source }}
+          BUILD_PATH: ${{ steps.build.outputs.path }}
+          BUILD_ID: ${{ steps.build.outputs.build-id }}
+        run: |
+          if [ "$SOURCE" = github ]; then from=(--path "$BUILD_PATH"); else from=(--id "$BUILD_ID"); fi
+          eas submit --platform android --profile pr "${from[@]}" --non-interactive --wait
+          echo "submitted=true" >> "$GITHUB_OUTPUT"
+
+  ios:
+    needs: check
+    if: ${{ !inputs.dry_run && inputs.platform != 'android' }}
+    # The image Mobile iOS build (mobile-ios.yml) builds the app on, with its default Xcode, fastlane and CocoaPods.
+    runs-on: macos-latest
+    timeout-minutes: 180
+    outputs:
+      source: ${{ steps.build.outputs.source }}
+      build_id: ${{ steps.build.outputs.build-id }}
+      build_number: ${{ steps.build.outputs.build-number }}
+      submitted: ${{ steps.submit.outputs.submitted }}
+    env:
+      APP: ${{ inputs.app }}
+      PREFIX: ${{ inputs.prefix }}
+      ASC_APP_ID: ${{ vars[format('{0}_ASC_APP_ID', inputs.prefix)] }}
+    defaults:
+      run:
+        working-directory: native/${{ inputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: native/${{ inputs.app }}/package-lock.json
+      # Runs before the Expo token is in the job's environment, so no install script can read it.
+      - run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Point iOS submissions at the App Store Connect app
+        if: env.ASC_APP_ID != ''
+        run: node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
+      - name: Write the Firebase app config files
+        env:
+          PLIST_B64: ${{ secrets[format('{0}_GOOGLE_SERVICE_INFO_PLIST_B64', inputs.prefix)] }}
+          JSON_B64: ${{ secrets[format('{0}_GOOGLE_SERVICES_JSON_B64', inputs.prefix)] }}
+        run: |
+          echo "$PLIST_B64" | base64 --decode > GoogleService-Info.plist
+          echo "$JSON_B64" | base64 --decode > google-services.json
+
+      - name: Build iOS
+        id: build
+        uses: ./.github/actions/mobile-store-build
+        with:
+          app: ${{ inputs.app }}
+          platform: ios
+          profile: pr
+          message: "PR #${{ github.event.pull_request.number || 'manual' }}: ${{ github.event.pull_request.title || github.ref_name }}"
+          cloud-fallback: ${{ !inputs.build_only }}
+          notify-pr: ${{ github.event.pull_request.number || '' }}
+          github-token: ${{ github.token }}
+
+      # TestFlight only once the <APP>_ASC_APP_ID variable is set; until then the build is checked and kept on the runner.
+      - name: Submit to TestFlight
+        id: submit
+        if: ${{ !inputs.build_only && env.ASC_APP_ID != '' }}
+        env:
+          SOURCE: ${{ steps.build.outputs.source }}
+          BUILD_PATH: ${{ steps.build.outputs.path }}
+          BUILD_ID: ${{ steps.build.outputs.build-id }}
+        run: |
+          if [ "$SOURCE" = github ]; then from=(--path "$BUILD_PATH"); else from=(--id "$BUILD_ID"); fi
+          eas submit --platform ios --profile pr "${from[@]}" --non-interactive --wait
+          echo "submitted=true" >> "$GITHUB_OUTPUT"
+
+  comment:
+    needs: [check, android, ios]
+    if: always() && github.event_name == 'pull_request' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Comment where the builds went
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP: ${{ inputs.app }}
+          PREFIX: ${{ inputs.prefix }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ASC_APP_ID: ${{ vars[format('{0}_ASC_APP_ID', inputs.prefix)] }}
+          OTA_NOTE: ${{ needs.check.outputs.ota_note }}
+          ANDROID_RESULT: ${{ needs.android.result }}
+          ANDROID_SOURCE: ${{ needs.android.outputs.source }}
+          ANDROID_ID: ${{ needs.android.outputs.build_id }}
+          ANDROID_NUMBER: ${{ needs.android.outputs.build_number }}
+          ANDROID_SUBMITTED: ${{ needs.android.outputs.submitted }}
+          IOS_RESULT: ${{ needs.ios.result }}
+          IOS_SOURCE: ${{ needs.ios.outputs.source }}
+          IOS_ID: ${{ needs.ios.outputs.build_id }}
+          IOS_NUMBER: ${{ needs.ios.outputs.build_number }}
+          IOS_SUBMITTED: ${{ needs.ios.outputs.submitted }}
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          base="https://expo.dev/accounts/novamoon/projects/$APP/builds"
+          # label result source id number submitted store
+          line() {
+            local where
+            case "$3" in
+              github) where="built on GitHub's machines (build $5): $run_url" ;;
+              expo) where="built on Expo's cloud backup (build $5): $base/$4" ;;
+              *) echo "- $1: the build failed ($2), so nothing was submitted: $run_url"; return ;;
+            esac
+            if [ "$6" = true ]; then echo "- $1: $where → $7"
+            elif [ "$2" = success ]; then echo "- $1: $where (not submitted${8:+: $8})"
+            else echo "- $1: $where, but submitting it failed: $run_url"; fi
+          }
+          {
+            echo "📦 **$APP: store builds of ${HEAD_SHA:0:7}**"
+            echo
+            if [ "$ANDROID_RESULT" != skipped ]; then line Android "$ANDROID_RESULT" "$ANDROID_SOURCE" "$ANDROID_ID" "$ANDROID_NUMBER" "$ANDROID_SUBMITTED" "Google Play internal testing"; fi
+            ios_why=""; [ -n "$ASC_APP_ID" ] || ios_why="build only until the ${PREFIX}_ASC_APP_ID variable is set"
+            if [ "$IOS_RESULT" != skipped ]; then line iOS "$IOS_RESULT" "$IOS_SOURCE" "$IOS_ID" "$IOS_NUMBER" "$IOS_SUBMITTED" "TestFlight" "$ios_why"; fi
+            if [ "$ANDROID_RESULT" = skipped ] && [ "$IOS_RESULT" = skipped ]; then echo "- No build ran (the checks stopped first): $run_url"; fi
+            echo
+            echo "Builds start only when the owner adds the \`eas-build\` label (ready or draft); it removes itself, so add it again to build a later push."
+            echo
+            if [ -n "$OTA_NOTE" ]; then echo "$OTA_NOTE"
+            else echo "On merge this pools for the next version. To ship it over the air instead, the owner adds the \`ota\` label before merging."; fi
+          } > "$RUNNER_TEMP/comment.md"
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"
