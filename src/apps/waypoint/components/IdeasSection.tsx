@@ -7,7 +7,9 @@ import {
   TabsTrigger,
 } from '@moondreamsdev/dreamer-ui/components';
 
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useAppSelector } from '@/store';
+import IdeaDropField from '@apps/waypoint/components/IdeaDropField';
 import IdeaCard from '@apps/waypoint/components/IdeaCard';
 import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
@@ -39,6 +41,7 @@ function IdeasSection({
   const liveIds = useAppSelector((state) =>
     selectLiveItineraryIds(state, trip.id),
   );
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const [filter, setFilter] = useState<string>(ALL_IDEAS);
   const ideaType = IDEA_TYPES.find((type) => type === filter) ?? null;
   const visibleIdeas = filterIdeasByType(ideas, ideaType);
@@ -83,6 +86,14 @@ function IdeasSection({
           )
         }
       />
+      {isEasierPlanning && (
+        <IdeaDropField
+          trip={trip}
+          currentUserId={currentUserId}
+          canAdd={canAdd}
+          ideaType={ideaType}
+        />
+      )}
       <Tabs value={filter} onValueChange={setFilter} variant='pills'>
         <TabsList>
           <TabsTrigger value={ALL_IDEAS}>All</TabsTrigger>
