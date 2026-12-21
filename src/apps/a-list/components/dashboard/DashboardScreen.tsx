@@ -100,7 +100,7 @@ function DashboardScreen({ membership }: DashboardScreenProps) {
             <div className='flex items-center justify-between gap-3'>
               <p className='text-muted-foreground flex items-center gap-2 text-sm font-medium'>
                 <span
-                  className='bg-accent grid size-8 place-items-center rounded-full text-base'
+                  className='bg-accent grid size-8 shrink-0 place-items-center rounded-full text-base'
                   aria-hidden='true'
                 >
                   💰
