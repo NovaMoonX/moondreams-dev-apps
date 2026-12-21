@@ -17,6 +17,8 @@ export interface PlanEntry {
   before: Fields | null;
   after: Fields | null;
   at: number;
+  batchId: string | null;
+  batchKind: string | null;
 }
 
 type Doc = Record<string, unknown>;
@@ -151,14 +153,51 @@ export const toPlanItems = (items: {
 const keyOf = (item: { itemKind: ItemKind; itemId: string }) =>
   `${item.itemKind}:${item.itemId}`;
 
+const DAY_FIELDS = [
+  'dayIndex',
+  'endDayIndex',
+  'checkInDayIndex',
+  'checkOutDayIndex',
+  'plannedArrivalDayIndex',
+  'plannedDepartureDayIndex',
+  'pickupDayIndex',
+  'returnDayIndex',
+];
+
+const toShiftDays = (entry: PlanEntry): number | null => {
+  const field = DAY_FIELDS.find(
+    (name) =>
+      typeof entry.before?.[name] === 'number' &&
+      typeof entry.after?.[name] === 'number',
+  );
+  return field === undefined
+    ? null
+    : (entry.after?.[field] as number) - (entry.before?.[field] as number);
+};
+
+// Moving the trip's dates renumbers every day so items keep their calendar dates; a past plan
+// is read in today's numbering, so it lands on the dates it had then.
+const getShiftDays = (later: PlanEntry[]): number =>
+  Object.values(
+    later
+      .filter((entry) => entry.batchKind === 'SHIFT_DATES' && entry.batchId !== null)
+      .reduce<Record<string, number>>((found, entry) => {
+        const batchId = entry.batchId as string;
+        const days = toShiftDays(entry);
+        return batchId in found || days === null
+          ? found
+          : { ...found, [batchId]: days };
+      }, {}),
+  ).reduce((total, days) => total + days, 0);
+
 /** The itinerary as it stood at `at`: today's items with every later entry taken back, newest first. */
 export const planAt = (
   current: PlanItem[],
   entries: PlanEntry[],
   at: number,
 ): PlanItem[] => {
-  const byKey = entries
-    .filter((entry) => entry.at > at)
+  const later = entries.filter((entry) => entry.at > at);
+  const byKey = [...later]
     .sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))
     .reduce<Record<string, PlanItem>>(
       (items, entry) => {
@@ -188,5 +227,17 @@ export const planAt = (
       },
       Object.fromEntries(current.map((item) => [keyOf(item), item])),
     );
-  return Object.values(byKey);
+  const shiftDays = getShiftDays(later);
+  if (shiftDays === 0) return Object.values(byKey);
+  return Object.values(byKey).map((item) => ({
+    ...item,
+    fields: Object.fromEntries(
+      Object.entries(item.fields).map(([field, value]) => [
+        field,
+        DAY_FIELDS.includes(field) && typeof value === 'number'
+          ? value + shiftDays
+          : value,
+      ]),
+    ),
+  }));
 };
