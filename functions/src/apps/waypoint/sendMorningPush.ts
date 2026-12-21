@@ -4,17 +4,21 @@ import { getMessaging, type Messaging } from 'firebase-admin/messaging';
 import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
+import { isGateOpenForUid } from '../../gates/assertGateOpen.js';
 import { sendBudgetedPush } from '../../notifications/sendBudgetedPush.js';
 import { APP_ORIGIN, toAppUrl } from '../../notifications/sendPush.js';
+import { zonedDateTimeToEpoch } from '../../notifications/zonedTime.js';
 import type { CloseOutLinkTargets, CloseOutTrip } from './expenseCloseOut.js';
 import {
   GETTING_READY_DAYS,
+  PHOTO_ASK_LINE,
   getCloseOutLines,
   getCloseOutWindowStart,
   getDecideLine,
   getMorningDay,
   getMorningPush,
   getMorningRecipients,
+  getPhotoAskUids,
   type DayForecastReading,
   type ExpectedExpenseRead,
   type GettingReadyDetails,
@@ -264,6 +268,63 @@ async function readCloseOutLines(
   }
 }
 
+/** Who to ask for photos this morning: the members the ask covers who can see the feature. A gate that can't be read leaves a person out. */
+async function readPhotoAskUids(tripId: string, trip: DocumentData, dayIndex: number, memberUids: string[]): Promise<string[]> {
+  const dayCount = Math.round((trip.endDate - trip.startDate) / DAY_MS) + 1;
+  const lastDay = new Date(trip.endDate).toISOString().slice(0, 10);
+  const asked = getPhotoAskUids({
+    memberUids,
+    photosAddedBy: typeof trip.photosAddedBy === 'object' && trip.photosAddedBy !== null ? trip.photosAddedBy : {},
+    lastDayStart: zonedDateTimeToEpoch(lastDay, '00:00', trip.timezone),
+    dayIndex,
+    dayCount,
+    hasAlbum: typeof trip.sharedAlbumUrl === 'string' && trip.sharedAlbumUrl !== '',
+  });
+  const isOpen = await Promise.all(
+    asked.map((uid) =>
+      isGateOpenForUid(uid, 'waypoint', 'easier-planning', 'testing').catch((error: unknown) => {
+        logger.warn('Morning photo ask: gate unread, left out', { tripId, uid, error: String(error) });
+        return false;
+      }),
+    ),
+  );
+  return asked.filter((_, index) => isOpen[index]);
+}
+
+/** After the morning after, a trip's morning note is only the photo ask, so nothing else is read or sent. */
+async function sendLatePhotoAsk(
+  firestore: Firestore,
+  messaging: Messaging,
+  tripId: string,
+  trip: DocumentData,
+  day: { date: string; dayIndex: number },
+  memberUids: string[],
+  now: number,
+): Promise<number> {
+  const uids = await readPhotoAskUids(tripId, trip, day.dayIndex, memberUids).catch((error: unknown): string[] => {
+    logger.error('Morning photo ask failed', { tripId, error: error instanceof Error ? error.message : String(error) });
+    return [];
+  });
+  if (uids.length === 0 || !(await claimMorning(firestore, tripId, day.date))) {
+    return 0;
+  }
+  const results = await Promise.all(
+    uids.map((uid) =>
+      sendBudgetedPush(firestore, messaging, {
+        appId: 'waypoint',
+        uids: [uid],
+        content: {
+          ...getMorningPush({ dueTitles: [], openCount: 0 }, trip.title, null, null, null, null, PHOTO_ASK_LINE),
+          url: toAppUrl(getTripLink(tripId)) ?? APP_ORIGIN,
+        },
+        zone: trip.timezone,
+        now,
+      }),
+    ),
+  );
+  return results.reduce((total, result) => total + result.devices, 0);
+}
+
 async function sendTripMorning(
   firestore: Firestore,
   messaging: Messaging,
@@ -275,6 +336,9 @@ async function sendTripMorning(
   const memberUids = getMemberUids(trip);
   if (trip.isArchived === true || day === null || memberUids.length === 0) {
     return 0;
+  }
+  if (day.dayIndex > Math.round((trip.endDate - trip.startDate) / DAY_MS) + 1) {
+    return sendLatePhotoAsk(firestore, messaging, tripId, trip, day, memberUids, now);
   }
 
   const isGettingReady = day.dayIndex === -GETTING_READY_DAYS;
@@ -321,13 +385,17 @@ async function sendTripMorning(
           logger.error('Morning still-to-decide line failed', { tripId, error: error instanceof Error ? error.message : String(error) });
           return null;
         });
+  const photoAskUids = await readPhotoAskUids(tripId, trip, day.dayIndex, memberUids).catch((error: unknown): string[] => {
+    logger.error('Morning photo ask failed', { tripId, error: error instanceof Error ? error.message : String(error) });
+    return [];
+  });
   const todoRecipients = getMorningRecipients(items, memberUids, day.dayIndex, isGettingReady);
   const recipients = [
     ...todoRecipients,
     ...memberUids
       .filter(
         (uid) =>
-          (closeOutLines.has(uid) || dueLines.has(uid) || weatherLines.has(uid) || (decideLine !== null && adminUids.includes(uid))) && !todoRecipients.some((person) => person.uid === uid),
+          (closeOutLines.has(uid) || photoAskUids.includes(uid) || dueLines.has(uid) || weatherLines.has(uid) || (decideLine !== null && adminUids.includes(uid))) && !todoRecipients.some((person) => person.uid === uid),
       )
       .map((uid) => ({ uid, dueTitles: [], openCount: 0 })),
   ];
@@ -366,6 +434,7 @@ async function sendTripMorning(
               weatherLines.get(person.uid) ??
               null,
             decideLine !== null && adminUids.includes(person.uid) ? decideLine : null,
+            photoAskUids.includes(person.uid) ? PHOTO_ASK_LINE : null,
           ),
           url: getUrl(person),
         },
@@ -388,7 +457,7 @@ async function sendTripMorning(
 export async function runMorningPush(firestore: Firestore, messaging: Messaging, now: number) {
   const trips = await firestore
     .collection('apps/waypoint/trips')
-    .where('endDate', '>=', now - 2 * DAY_MS)
+    .where('endDate', '>=', now - 5 * DAY_MS)
     .get();
   const results = await Promise.allSettled(
     trips.docs.map((trip) => sendTripMorning(firestore, messaging, trip.id, trip.data(), now)),
@@ -409,7 +478,9 @@ export async function runMorningPush(firestore: Firestore, messaging: Messaging,
 /**
  * At 8 AM trip time, one push per member: their due to-dos, the to-dos due before an event in the
  * next three days, the getting-ready note two days out, and a line for expected expenses that
- * closed since yesterday. Nothing to say sends and writes nothing.
+ * closed since yesterday, and, the morning after the trip and three days later, the ask to add
+ * photos to the shared album. Nothing to say sends and writes nothing. The query reaches five days
+ * back so the three-days-later morning still finds the trip.
  */
 export const sendMorningPush = onSchedule({ schedule: 'every 30 minutes', timeoutSeconds: 300 }, async () => {
   logger.info('Morning push', await runMorningPush(getFirestore(), getMessaging(), Date.now()));

@@ -86,6 +86,7 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
     sharedAlbumUrl: null,
     sharedAlbumSetByUid: null,
     sharedAlbumSetAt: null,
+    photosAddedBy: {},
     city: null,
     noExpenseKeys: [],
     checklistLabels: CHECKLIST_LABELS,

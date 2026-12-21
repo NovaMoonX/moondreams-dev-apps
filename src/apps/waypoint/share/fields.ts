@@ -84,6 +84,7 @@ const TRIP_SPACE_FIELDS = {
   sharedAlbumUrl: 'never',
   sharedAlbumSetByUid: 'never',
   sharedAlbumSetAt: 'never',
+  photosAddedBy: 'never',
   timeModel: 'shared',
   timezone: 'shared',
   city: 'shared',
