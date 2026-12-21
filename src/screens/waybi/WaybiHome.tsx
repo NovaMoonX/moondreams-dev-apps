@@ -11,6 +11,7 @@ import {
   HOW_IT_WORKS,
   LEVELS,
   LEVELS_INTRO,
+  WAYBI_SUBHEADLINE,
   WAYBI_TAGLINE,
 } from './waybiContent';
 
@@ -48,9 +49,7 @@ export default function WaybiHome() {
           </span>
           <h1 className='text-[44px] sm:text-[60px]'>{WAYBI_TAGLINE}</h1>
           <p className='waybi-muted max-w-[34rem] text-lg leading-relaxed sm:text-xl'>
-            Waybi shows your people where you are, only the ones you pick and
-            only as much as you want. Your family can get a note when you get
-            home while your partner sees your dot on the map.
+            {WAYBI_SUBHEADLINE}
           </p>
           <div id='get' className='flex scroll-mt-6 flex-wrap gap-3 pt-1'>
             <StoreSoon store='Google Play' Icon={Play} />

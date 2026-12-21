@@ -8,8 +8,15 @@ import type { WaybiArtId } from '@shared/waybi/art';
 /** The support address: a Google Workspace alias of the owner's (owner, Dec 21). */
 export const WAYBI_SUPPORT_EMAIL = 'waybi-support@moondreams.dev';
 
-/** The tagline the owner picks from the mockup; 36 characters at most, like every app's. */
-export const WAYBI_TAGLINE = 'See your people, only when you want.';
+/** The tagline the owner locked on Dec 21; 36 characters at most, like every app's. */
+export const WAYBI_TAGLINE = 'Location sharing that feels right.';
+
+/**
+ * The line under the tagline. It carries the proof the tagline leaves open (owner, Dec 21: "let the subheadline
+ * directly underneath explain why"): private circles you invite, how much each sees, and breaks.
+ */
+export const WAYBI_SUBHEADLINE =
+  'Invite your people into private circles. Each circle sees as much as you choose: your dot on the map, a note when you arrive or leave, or a pause while you take a break.';
 
 /** The date the privacy policy last changed; change it with the policy's words. */
 export const WAYBI_POLICY_DATE = 'December 21, 2026';
