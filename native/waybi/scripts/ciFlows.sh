@@ -18,4 +18,16 @@ find "$OUT" -maxdepth 3 -name "*.json" -path "*commands*" -exec sh -c 'echo "::g
 # Each takeScreenshot lands beside the flow; gather them for the artifact.
 find .maestro -name '*.png' -exec mv {} "$OUT/" \; 2>/dev/null || true
 adb exec-out screencap -p > "$OUT/last-screen.png" || true
+if [ "$status" -ne 0 ]; then
+  # What was on screen and what the app said, in the job output, since a failed step names only the line it stopped at.
+  echo "::group::On screen when it stopped"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
+  echo "::endgroup::"
+  echo "::group::The app's log"
+  adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ReactNative|DevLauncher|expo" | tail -n 120
+  echo "::endgroup::"
+  echo "::group::Metro"
+  tail -n 80 "${RUNNER_TEMP:-/tmp}/metro.log" 2>/dev/null
+  echo "::endgroup::"
+fi
 exit "$status"
