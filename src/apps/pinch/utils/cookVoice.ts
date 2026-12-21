@@ -1876,6 +1876,40 @@ export const findDishMatches = <T extends { id: string; title: string }>(
   return close ? [close] : [];
 };
 
+/** The ids of recipes whose whole title is what was said (an article, case, punctuation and a plural aside), never a part of a title or a near spelling. */
+export const matchDishByWholeName = (
+  query: string,
+  library: { id: string; title: string }[],
+): string[] => {
+  const wanted = toNameWords(query);
+  if (wanted.length === 0) return [];
+  return library
+    .filter((recipe) => {
+      const words = toNameWords(recipe.title);
+      return (
+        words.length === wanted.length &&
+        wanted.every((word) => words.includes(word))
+      );
+    })
+    .map((recipe) => recipe.id);
+};
+
+/** Who an add-a-dish request names: the implicit phrases need a whole title; Pepper and a spoken "add X to the cook" may name some whole words of one. Never a near spelling. */
+export const findDishesToAdd = <T extends { id: string; title: string }>(
+  query: string,
+  pool: T[],
+  isWholeNameOnly: boolean,
+): T[] => {
+  if (isWholeNameOnly) {
+    const ids = matchDishByWholeName(query, pool);
+    return pool.filter((dish) => ids.includes(dish.id));
+  }
+  return matchByName(
+    query,
+    pool.map((dish) => ({ ...dish, names: [dish.title] })),
+  );
+};
+
 const parseSwitch = (
   text: string,
   context: CookVoiceContext,
@@ -1958,15 +1992,24 @@ const readDishName = (raw: string) => {
   return isName ? words.join(' ') : null;
 };
 
-const parseAddDish = (text: string): CookCommand | null => {
+const parseAddDish = (
+  text: string,
+  context: CookVoiceContext,
+): CookCommand | null => {
   if (ADD_DISH_OPEN_PHRASES.has(text)) return { kind: 'ADD_DISH', query: null };
+  const library = context.library ?? [];
+  const explicit = readDishName(
+    text.match(ADD_DISH_TO_COOK)?.groups?.query ?? '',
+  );
+  if (explicit !== null) return { kind: 'ADD_DISH', query: explicit };
   const raw = (
-    text.match(ADD_DISH_AFTER_ALSO) ??
-    text.match(ADD_DISH_BEFORE_TOO) ??
-    text.match(ADD_DISH_TO_COOK)
+    text.match(ADD_DISH_AFTER_ALSO) ?? text.match(ADD_DISH_BEFORE_TOO)
   )?.groups?.query;
   const query = raw === undefined ? null : readDishName(raw);
-  return query === null ? null : { kind: 'ADD_DISH', query };
+  if (query === null) return null;
+  const [id] = matchDishByWholeName(query, library);
+  const title = library.find((recipe) => recipe.id === id)?.title;
+  return title === undefined ? null : { kind: 'ADD_DISH', query: title };
 };
 
 const parseDishTimeLeft = (
@@ -2325,7 +2368,7 @@ const parseOne = (
   if (named) return named;
   if (!isAsking) {
     if (LIST_DISHES_PHRASES.has(text)) return { kind: 'LIST_DISHES' };
-    const added = parseAddDish(text);
+    const added = parseAddDish(text, context);
     if (added) return added;
     const ofDish = parseDishTimeLeft(text, context);
     if (ofDish) return ofDish;

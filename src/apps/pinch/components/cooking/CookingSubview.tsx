@@ -196,7 +196,7 @@ import {
   describeTimerGuess,
   describeTimerQuestion,
   describeTimersLeft,
-  findDishMatches,
+  findDishesToAdd,
   isBeforeDeadline,
   pickTimersToTell,
   resolveSwitch,
@@ -3025,7 +3025,7 @@ function CookingSession({
         (candidate, at, all) =>
           all.findIndex((other) => other.id === candidate.id) === at,
       );
-      const matches = findDishMatches(query, pool);
+      const matches = findDishesToAdd(query, pool, false);
       if (matches.length === 0) {
         return refuse(`I couldn't find a recipe called ${query}.`);
       }

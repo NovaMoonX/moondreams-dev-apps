@@ -26,6 +26,7 @@ import {
   describeAmounts,
   describeTimersLeft,
   findDishMatches,
+  matchDishByWholeName,
   resolveSwitch,
   readAddedLines,
   formatSpokenTime,
@@ -430,6 +431,10 @@ const withLibrary: CookVoiceContext = {
   ...plate,
   library: [
     { id: 'risotto', title: 'Mushroom risotto' },
+    { id: 'plain-risotto', title: 'Risotto' },
+    { id: 'onion-soup', title: 'Onion soup' },
+    { id: 'chicken-soup', title: 'Chicken soup' },
+    { id: 'garlic-bread', title: 'Garlic bread' },
     { id: 'salad', title: 'Green salad' },
     { id: 'rice', title: 'Cilantro lime rice' },
   ],
@@ -437,7 +442,7 @@ const withLibrary: CookVoiceContext = {
 [
   'also make the mushroom risotto',
   'also cook the risotto',
-  'and also make a salad',
+  'and also make a green salad',
   'make the risotto too',
   'cook the risotto too',
   'start cooking the risotto too',
@@ -454,13 +459,41 @@ const withLibrary: CookVoiceContext = {
 );
 assert.deepEqual(
   parse('also make the risotto', withLibrary),
-  { kind: 'ADD_DISH', query: 'risotto' },
+  { kind: 'ADD_DISH', query: 'Risotto' },
   'the dish name is what follows, without the article',
 );
 assert.deepEqual(
   parse('cook the risotto too', withLibrary),
-  { kind: 'ADD_DISH', query: 'risotto' },
+  { kind: 'ADD_DISH', query: 'Risotto' },
   'a trailing too names the dish before it',
+);
+[
+  'cook the onions too',
+  'cook the chicken too',
+  'make some bread too',
+  'also make the sauce thicker',
+  'also cook the onions until soft',
+].forEach((phrase) =>
+  assert.equal(
+    parse(phrase, withLibrary),
+    null,
+    `"${phrase}" is not a whole recipe title, so it adds nothing`,
+  ),
+);
+assert.deepEqual(
+  parse('let\u2019s also make garlic bread', withLibrary) ??
+    parse('lets also make garlic bread', withLibrary),
+  { kind: 'ADD_DISH', query: 'Garlic bread' },
+  'a whole title adds its dish',
+);
+assert.deepEqual(
+  [
+    matchDishByWholeName('salt', [{ id: 's', title: 'Salted caramel' }]),
+    matchDishByWholeName('the risotto', [{ id: 'r', title: 'Risotto' }]),
+    matchDishByWholeName('onions', [{ id: 'o', title: 'Onion soup' }]),
+  ],
+  [[], ['r'], []],
+  'only a whole title matches, for the parser and for Pepper',
 );
 ['add a dish', 'add another dish', 'add one more dish'].forEach((phrase) =>
   assert.deepEqual(
@@ -515,7 +548,7 @@ assert.deepEqual(
       (dish) => dish.id,
     ),
   ],
-  [['risotto'], ['rice'], [], ['risotto']],
+  [['plain-risotto'], ['rice'], [], ['risotto']],
   'a name finds its recipe, a close spelling finds one, nothing close finds none',
 );
 assert.deepEqual(
