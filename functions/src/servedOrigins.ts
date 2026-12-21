@@ -32,6 +32,7 @@ export const answerServedCors = (req: Request, res: Response) => {
     res.setHeader('Access-Control-Allow-Origin', origin as string);
   }
   if (req.method !== 'OPTIONS') return false;
+  res.vary('Access-Control-Request-Headers');
   res.setHeader('Access-Control-Allow-Methods', 'POST');
   const requested = req.headers['access-control-request-headers'];
   if (requested) res.setHeader('Access-Control-Allow-Headers', requested);

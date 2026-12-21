@@ -211,13 +211,26 @@ export const streamSpeech = onRequest(
     // Building the provider's client costs no money, so it runs while the caller's tokens are checked; nothing is synthesized until the line is allowed.
     const providerId = pickProviderId();
     const providerPromise =
-      request === null ? null : getProvider(providerId).catch((): null => null);
+      request === null
+        ? null
+        : getProvider(providerId).catch((error: unknown) => {
+            logger.error('voice.providerBuildFailed', {
+              event: 'voice.providerBuildFailed',
+              error: String(error),
+            });
+            return 'failed' as const;
+          });
     const caller = await verifyCaller(req);
     if ('error' in caller) return fail(401, caller.error);
     const { uid } = caller;
     if (request === null) {
       const warmProvider = await getProvider(VOICE_PROVIDER_DEFAULT);
-      await warmProvider?.warm?.().catch(() => undefined);
+      await warmProvider?.warm?.().catch((error: unknown) => {
+        logger.warn('voice.warmFailed', {
+          event: 'voice.warmFailed',
+          error: String(error),
+        });
+      });
       res.status(204).end();
       return;
     }
@@ -225,7 +238,9 @@ export const streamSpeech = onRequest(
     const { appId, text, timeZone, voiceName, speed, delivery } = request;
     const isWhisper = delivery === 'whisper';
     const limits = VOICE_APPS[appId];
-    const provider = await providerPromise;
+    const built = await providerPromise;
+    if (built === 'failed') return fail(503, 'unavailable');
+    const provider = built;
     if (provider === null && !isRunningInEmulator()) {
       if (!keyState.isMissingLogged) {
         keyState.isMissingLogged = true;
