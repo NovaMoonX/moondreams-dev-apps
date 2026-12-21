@@ -13,8 +13,6 @@ interface StatTileProps {
   isStacked?: boolean;
   /** A help icon for a number that needs explaining: beside the label from `sm` up, in the tile's top-right corner on a phone, where a label that wraps would strand it. */
   help?: ReactNode;
-  /** Lets a long label wrap under the number instead of running past the tile, and keeps the help icon's room to the number's line only. */
-  isLabelWrapped?: boolean;
   /** Makes the tile itself a button (and only the tile: its neighbours and the gaps between are not part of it); the help icon keeps its own tap. */
   onOpen?: { label: string; onClick: () => void };
   /** A chevron in the tile's corner that says it opens something; only with `onOpen`. */
@@ -39,7 +37,6 @@ function StatTile({
   detail,
   help,
   isStacked = false,
-  isLabelWrapped = false,
   onOpen,
   hasChevron = false,
   goal,
@@ -55,7 +52,10 @@ function StatTile({
     <div
       className={join(
         'border-border bg-card relative flex gap-3 rounded-2xl border px-3 py-3',
-        isStacked ? 'flex-col items-center text-center' : 'items-center',
+        isStacked
+          ? 'flex-col items-center text-center max-sm:px-1.5'
+          : 'flex-wrap items-center',
+        Boolean(icon) && !isStacked && 'content-center max-sm:gap-2',
         isGoalMet && 'border-success/40 bg-success/10',
         prompt && 'border-dashed bg-transparent',
         onOpen && 'hover:bg-muted/50 active:bg-muted/50',
@@ -79,7 +79,10 @@ function StatTile({
       )}
       {icon && (
         <span
-          className='bg-secondary text-secondary-foreground pointer-events-none relative grid size-10 shrink-0 place-items-center rounded-full text-xl'
+          className={join(
+            'bg-secondary text-secondary-foreground pointer-events-none relative grid size-10 shrink-0 place-items-center rounded-full text-xl',
+            !isStacked && 'max-sm:size-9 max-sm:text-lg',
+          )}
           aria-hidden='true'
         >
           {icon}
@@ -87,10 +90,11 @@ function StatTile({
       )}
       <div
         className={join(
-          'w-full min-w-0',
+          'min-w-0',
+          // Sized by its longest word, so words too wide to sit beside the icon drop under it together.
+          isStacked ? 'w-full' : 'grow basis-[min-content]',
           onOpen &&
             'pointer-events-none relative [&_button]:pointer-events-auto',
-          Boolean(help) && !isStacked && !isLabelWrapped && 'pr-6 sm:pr-0',
           onOpen && hasChevron && 'pr-5',
         )}
       >
@@ -98,7 +102,9 @@ function StatTile({
           className={join(
             'leading-tight font-semibold tabular-nums',
             isStacked ? 'text-xl' : 'text-lg sm:text-xl',
-            Boolean(help) && isLabelWrapped && 'pr-6 sm:pr-0',
+            Boolean(help) &&
+              !isStacked &&
+              (icon ? 'pr-4 sm:pr-0' : 'pr-6 sm:pr-0'),
             prompt && 'text-muted-foreground',
           )}
         >
@@ -110,13 +116,9 @@ function StatTile({
             isStacked && 'justify-center',
           )}
         >
-          <span
-            className={isLabelWrapped ? 'leading-tight' : 'whitespace-nowrap'}
-          >
-            {label}
-          </span>
+          <span className='min-w-0 leading-tight wrap-break-word'>{label}</span>
           {help && (
-            <span className='absolute top-2 right-2 z-10 sm:relative sm:inset-auto'>
+            <span className='absolute top-2 right-1.5 z-10 sm:relative sm:inset-auto'>
               {help}
             </span>
           )}
