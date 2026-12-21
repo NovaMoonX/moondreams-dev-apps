@@ -546,6 +546,9 @@ signing_keys_in_firebase() {
     for hash in "$(cred androidSha1)" "$(cred androidSha256)"; do [[ -z "$hash" ]] || add_sha "$app" "$hash" || return 1; done
     ok "EAS's upload key is on the Firebase app (builds installed from EAS can sign in with Google)"
   fi
+  if [[ "$(firebase apps:android:sha:list "$app" --project "$PROJECT" 2>/dev/null | grep -cE 'SHA_(1|256)')" -ge 4 ]]; then
+    ok "The Firebase app already has four fingerprints (EAS's and Play's keys)"; return 0
+  fi
   echo "   Play's own signing key, for installs from Play: Play Console → Waybi → Protected with Play → Play Store protection ⌄"
   echo "   → Manage Play app signing → App signing key, the Classical key column → the copy icon on each fingerprint."
   ask_until sha1 "   Its SHA-1:" '([0-9A-Fa-f]{2}:){19}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{40}' "20 pairs like 4F:1A:…, or 40 hex characters"

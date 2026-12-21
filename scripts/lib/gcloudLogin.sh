@@ -1,4 +1,4 @@
-# Sourced by the owner-run scripts that call gcloud. `gcloud auth list` still shows an account after its token has expired, so this asks for a real token and offers a fresh sign-in when that fails. Returns 1 when gcloud is missing or still signed out, so a script that can fall back to console clicks carries on.
+# `gcloud auth list` keeps listing an account after its token expires, so only a real token proves a sign-in.
 require_gcloud_login() {
   [[ "${GCLOUD_LOGIN_CHECKED:-}" == "1" ]] && return 0
   command -v gcloud >/dev/null 2>&1 || return 1
