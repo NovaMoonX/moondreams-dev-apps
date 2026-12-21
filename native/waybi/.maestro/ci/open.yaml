@@ -4,8 +4,8 @@ appId: dev.moondreams.waybi
 - launchApp:
     clearState: true
     stopApp: true
-- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081
-# The development menu's first-run note can sit over the app.
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081&disableOnboarding=1
+# The development menu skips its first-run note (disableOnboarding=1); in case it still shows, Continue closes it.
 - tapOn:
     text: Continue
     optional: true
