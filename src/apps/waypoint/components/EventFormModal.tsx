@@ -2,17 +2,25 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 
-import {
-  Button,
-  Input,
-  Label,
-} from '@moondreamsdev/dreamer-ui/components';
+import { Button, Input, Label } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
-import { Bell, Clock, DoorOpen, Link2, ListChecks, MapPin, Route, Sun, Type, Utensils } from 'lucide-react';
+import {
+  Bell,
+  Clock,
+  DoorOpen,
+  Link2,
+  ListChecks,
+  MapPin,
+  Route,
+  Sun,
+  Type,
+  Utensils,
+} from 'lucide-react';
 
-
-import AddFieldChips, { RemovableField } from '@/components/forms/AddFieldChips';
+import AddFieldChips, {
+  RemovableField,
+} from '@/components/forms/AddFieldChips';
 import Pill from '@/components/Pill';
 import PickOrCreate, { NEW_CHOICE } from '@/components/forms/PickOrCreate';
 import { MultiPillGroup, PillGroup, PillRow } from '@/components/PillGroup';
@@ -24,30 +32,46 @@ import type { LinkPreview } from '@/lib/linkMetadata/types';
 import { UNLINKED_PLACE } from '@/lib/places/placesApi';
 import { findTopPlace } from '@/lib/places/placesLookup';
 import { normalizeLabel } from '@apps/waypoint/utils/eventGroups';
-import { airportsQueryOptions, type AirportOption } from '@/lib/airports/airportsQueries';
+import {
+  airportsQueryOptions,
+  type AirportOption,
+} from '@/lib/airports/airportsQueries';
 import type {
   PlaceRef,
   PlaceSelectionBias,
   PlaceSelectionResult,
 } from '@/lib/places/types';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { store, useAppSelector } from '@/store';
 import { getDayCount, getDayOptions } from '@/utils/dateRangeUtils';
 import { formatTimezoneAbbreviation } from '@/utils/timezoneUtils';
-import { fromDayMinutes, shiftRangeEnd, toDayMinutes } from '@/utils/dayTimeUtils';
+import {
+  fromDayMinutes,
+  shiftRangeEnd,
+  toDayMinutes,
+} from '@/utils/dayTimeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatClockTime, formatTime } from '@/utils/formatUtils';
 import DeleteIconButton from '@/components/DeleteIconButton';
 import FormScreen from '@/components/FormScreen';
 import ModalFooterActions from '@/components/ModalFooterActions';
-import DeleteEventChoices, { type LinkedItem } from '@apps/waypoint/components/DeleteEventChoices';
+import DeleteEventChoices, {
+  type LinkedItem,
+} from '@apps/waypoint/components/DeleteEventChoices';
 import ItineraryPlacePicks from '@apps/waypoint/components/ItineraryPlacePicks';
 import TransitDetailsFields from '@apps/waypoint/components/TransitDetailsFields';
 import UploadAutofill from '@apps/waypoint/components/UploadAutofill';
 import { flightToPrefill } from '@apps/waypoint/utils/bookingImport';
 import { getLiveLink, isLinkedTo } from '@apps/waypoint/utils/bookingItems';
-import { canChangeExpense, canCreateItem, canEditExistingItem, hasTripRole, OWN_EVENT_TYPES } from '@apps/waypoint/utils/roleGuards';
+import {
+  canChangeExpense,
+  canCreateItem,
+  canEditExistingItem,
+  hasTripRole,
+  OWN_EVENT_TYPES,
+} from '@apps/waypoint/utils/roleGuards';
 import { TODO_TRACKED_EVENT_TYPES } from '@apps/waypoint/constants';
 import {
   ACTIVITY_SETTING_LABELS,
@@ -163,21 +187,48 @@ interface EventFormModalProps {
   /** The leg just saved, when this form is opened to add the next one of the same flight. */
   legFrom?: NextLegSeed;
   /** `addLeg` saves this event and reopens the form for the next leg, departing from `arrivalPlace`. */
-  onSubmit: (event: EventFormValues, options?: SubmitOptions) => Promise<void> | void;
+  onSubmit: (
+    event: EventFormValues,
+    options?: SubmitOptions,
+  ) => Promise<void> | void;
   /** `linked` is what the person ticked to take along with the event. */
   onDelete?: (linked: DeleteLinked) => Promise<void> | void;
   onClose: () => void;
 }
 
-const EVENT_TYPES: EventType[] = ['ACTIVITY', 'DINING', 'ERRAND', 'FREE_TIME', 'TRAVEL'];
-const OWN_TYPE_CHOICES = EVENT_TYPES.filter((type) => OWN_EVENT_TYPES.includes(type));
-const CLASSIC_EVENT_TYPES: EventType[] = ['TRAVEL', 'DINING', 'ACTIVITY', 'FREE_TIME', 'OTHER'];
-const CLASSIC_OWN_TYPE_CHOICES = CLASSIC_EVENT_TYPES.filter((type) => OWN_EVENT_TYPES.includes(type));
+const EVENT_TYPES: EventType[] = [
+  'ACTIVITY',
+  'DINING',
+  'ERRAND',
+  'FREE_TIME',
+  'TRAVEL',
+];
+const OWN_TYPE_CHOICES = EVENT_TYPES.filter((type) =>
+  OWN_EVENT_TYPES.includes(type),
+);
+const CLASSIC_EVENT_TYPES: EventType[] = [
+  'TRAVEL',
+  'DINING',
+  'ACTIVITY',
+  'FREE_TIME',
+  'OTHER',
+];
+const CLASSIC_OWN_TYPE_CHOICES = CLASSIC_EVENT_TYPES.filter((type) =>
+  OWN_EVENT_TYPES.includes(type),
+);
 
-const getTypeChoices = (isEasierPlanning: boolean, isJustMine: boolean, current: EventType) => {
+const getTypeChoices = (
+  isEasierPlanning: boolean,
+  isJustMine: boolean,
+  current: EventType,
+) => {
   const choices = isEasierPlanning
-    ? isJustMine ? OWN_TYPE_CHOICES : EVENT_TYPES
-    : isJustMine ? CLASSIC_OWN_TYPE_CHOICES : CLASSIC_EVENT_TYPES;
+    ? isJustMine
+      ? OWN_TYPE_CHOICES
+      : EVENT_TYPES
+    : isJustMine
+      ? CLASSIC_OWN_TYPE_CHOICES
+      : CLASSIC_EVENT_TYPES;
   return choices.includes(current) ? choices : [...choices, current];
 };
 const TRANSIT_TYPES = Object.keys(TRANSIT_TYPE_LABELS) as TransitType[];
@@ -189,13 +240,19 @@ const reminderHourOptions = Array.from(
 
 function getReminderMinuteOptions(hours: number) {
   const maxMinutes = Math.min(59, MAX_REMINDER_MINUTES_BEFORE - hours * 60);
-  return Array.from({ length: Math.floor(maxMinutes / REMINDER_STEP_MINUTES) + 1 }, (_, step) => step * REMINDER_STEP_MINUTES)
+  return Array.from(
+    { length: Math.floor(maxMinutes / REMINDER_STEP_MINUTES) + 1 },
+    (_, step) => step * REMINDER_STEP_MINUTES,
+  )
     .filter((minutes) => hours > 0 || minutes > 0)
     .map((minutes) => ({ value: String(minutes), text: `${minutes} min` }));
 }
 
 function clampReminderMinutes(hours: number, minutes: number) {
-  const total = Math.min(MAX_REMINDER_MINUTES_BEFORE, Math.max(REMINDER_STEP_MINUTES, hours * 60 + minutes));
+  const total = Math.min(
+    MAX_REMINDER_MINUTES_BEFORE,
+    Math.max(REMINDER_STEP_MINUTES, hours * 60 + minutes),
+  );
   return total;
 }
 
@@ -282,7 +339,10 @@ function fromClockMinutes(total: number) {
 }
 
 /** Moving the start moves a chosen arrival with it, keeping its lead; it is dropped when nothing earlier fits. */
-function getShiftedArriveBy(draft: EventDraft, nextTime: string): Partial<EventDraft> {
+function getShiftedArriveBy(
+  draft: EventDraft,
+  nextTime: string,
+): Partial<EventDraft> {
   if (!draft.hasArriveBy || !draft.arriveByTime || !draft.time || !nextTime) {
     return {};
   }
@@ -290,8 +350,13 @@ function getShiftedArriveBy(draft: EventDraft, nextTime: string): Partial<EventD
   if (latest < 0) {
     return { hasArriveBy: false, arriveByTime: '', arriveByNote: '' };
   }
-  const shifted = getClockMinutes(draft.arriveByTime) + getClockMinutes(nextTime) - getClockMinutes(draft.time);
-  return { arriveByTime: fromClockMinutes(Math.min(Math.max(shifted, 0), latest)) };
+  const shifted =
+    getClockMinutes(draft.arriveByTime) +
+    getClockMinutes(nextTime) -
+    getClockMinutes(draft.time);
+  return {
+    arriveByTime: fromClockMinutes(Math.min(Math.max(shifted, 0), latest)),
+  };
 }
 
 /** Half an hour before the start, kept on the same day; empty when the start is too early to fit one. */
@@ -306,12 +371,23 @@ function getDefaultSubtype(eventType: EventType, time: string): string {
   return '';
 }
 
-function getDayChoices(trip: TripSpace, current: number | null, allowNoDay: boolean) {
-  const days = getDayOptions(trip.startDate, trip.endDate, current, MAX_DAYS_OUTSIDE_TRIP).map(({ value, label }) => ({
+function getDayChoices(
+  trip: TripSpace,
+  current: number | null,
+  allowNoDay: boolean,
+) {
+  const days = getDayOptions(
+    trip.startDate,
+    trip.endDate,
+    current,
+    MAX_DAYS_OUTSIDE_TRIP,
+  ).map(({ value, label }) => ({
     value,
     text: label,
   }));
-  const none = allowNoDay ? [{ text: 'No specific day', value: NO_DAY_VALUE }] : [];
+  const none = allowNoDay
+    ? [{ text: 'No specific day', value: NO_DAY_VALUE }]
+    : [];
   return [...none, ...days];
 }
 
@@ -339,15 +415,24 @@ function getDayNeighbors(
         (other.impliedEndMs ?? other.startMs) > dayStartMs,
     )
     .sort((first, second) => (first.startMs ?? 0) - (second.startMs ?? 0));
-  const before = sameDay.filter((other) => (other.startMs ?? 0) < draftMs).at(-1) ?? null;
-  const after = sameDay.find((other) => (other.startMs ?? 0) >= draftMs) ?? null;
+  const before =
+    sameDay.filter((other) => (other.startMs ?? 0) < draftMs).at(-1) ?? null;
+  const after =
+    sameDay.find((other) => (other.startMs ?? 0) >= draftMs) ?? null;
   const result = { before, after, isEmpty: sameDay.length === 0 };
   return result;
 }
 
-function describeNeighbor(trip: TripSpace, dayIndex: number, other: NonNullable<ReturnType<typeof getDayNeighbors>>['before']) {
+function describeNeighbor(
+  trip: TripSpace,
+  dayIndex: number,
+  other: NonNullable<ReturnType<typeof getDayNeighbors>>['before'],
+) {
   if (!other?.startTime) return null;
-  const otherDay = other.dayIndex !== null && other.dayIndex !== dayIndex ? `Day ${other.dayIndex + 1} ` : '';
+  const otherDay =
+    other.dayIndex !== null && other.dayIndex !== dayIndex
+      ? `Day ${other.dayIndex + 1} `
+      : '';
   const zone =
     other.timezone && other.timezone !== trip.timezone
       ? ` ${formatTimezoneAbbreviation(other.timezone, other.startMs ?? undefined)}`
@@ -358,13 +443,18 @@ function describeNeighbor(trip: TripSpace, dayIndex: number, other: NonNullable<
 function getDerivedTitle(draft: EventDraft): string {
   if (draft.eventType === 'TRAVEL') {
     const transitType = draft.quickField as TransitType;
-    return getDerivedTravelTitle(transitType, buildTransitDetails(transitType, draft.transit));
+    return getDerivedTravelTitle(
+      transitType,
+      buildTransitDetails(transitType, draft.transit),
+    );
   }
   if (draft.locationName.trim()) {
     return draft.locationName.trim();
   }
   if (draft.eventType === 'DINING') {
-    return MEAL_TYPE_LABELS[draft.quickField as MealType] ?? EVENT_TYPE_LABELS.DINING;
+    return (
+      MEAL_TYPE_LABELS[draft.quickField as MealType] ?? EVENT_TYPE_LABELS.DINING
+    );
   }
   if (draft.eventType === 'OTHER') {
     return draft.customTypeLabel.trim() || EVENT_TYPE_LABELS.OTHER;
@@ -374,14 +464,25 @@ function getDerivedTitle(draft: EventDraft): string {
 
 /** The next leg of a flight starts where the last one landed, with the same airline, booking
  * and travelers; only the flight itself still needs entering. */
-function getNextLegDraft(trip: TripSpace, { previous, arrivalPlace }: NextLegSeed): EventDraft {
+function getNextLegDraft(
+  trip: TripSpace,
+  { previous, arrivalPlace }: NextLegSeed,
+): EventDraft {
   const base = getBaseDraft(trip, undefined);
   const time = getEventTime(trip, previous);
   const details =
     previous.eventDetails && 'transitDetails' in previous.eventDetails
-      ? (previous.eventDetails.transitDetails as unknown as Record<string, string | null> | null)
+      ? (previous.eventDetails.transitDetails as unknown as Record<
+          string,
+          string | null
+        > | null)
       : null;
-  const carried = ['airline', 'airlineIataCode', 'airlineIcaoCode', 'confirmationCode'];
+  const carried = [
+    'airline',
+    'airlineIataCode',
+    'airlineIcaoCode',
+    'confirmationCode',
+  ];
   return {
     ...base,
     eventType: 'TRAVEL',
@@ -404,7 +505,9 @@ function getNextLegDraft(trip: TripSpace, { previous, arrivalPlace }: NextLegSee
     transit: {
       ...EMPTY_TRANSIT_DRAFT,
       values: {
-        ...Object.fromEntries(carried.map((key) => [key, details?.[key] ?? ''])),
+        ...Object.fromEntries(
+          carried.map((key) => [key, details?.[key] ?? '']),
+        ),
         departureAirportCode: details?.arrivalAirportCode ?? '',
       },
     },
@@ -427,7 +530,10 @@ function getPrefilledDraft(trip: TripSpace, prefill: EventPrefill): EventDraft {
     time: prefill.time,
     timezone: prefill.timezone ?? null,
     endTimezone: prefill.endTimezone ?? null,
-    quickField: prefill.transitType ?? prefill.mealType ?? getDefaultSubtype(prefill.eventType, prefill.time),
+    quickField:
+      prefill.transitType ??
+      prefill.mealType ??
+      getDefaultSubtype(prefill.eventType, prefill.time),
     isMealTouched: Boolean(prefill.mealType),
     isTimeTouched: !prefill.mealType,
     settings: prefill.settings,
@@ -445,7 +551,9 @@ function getPrefilledDraft(trip: TripSpace, prefill: EventPrefill): EventDraft {
     place: prefill.place?.place ?? null,
     isGrouped: Boolean(prefill.groupLabel),
     groupLabel: prefill.groupLabel ?? '',
-    attendeeTargetType: isSpecific ? 'SPECIFIC_MEMBERS' : base.attendeeTargetType,
+    attendeeTargetType: isSpecific
+      ? 'SPECIFIC_MEMBERS'
+      : base.attendeeTargetType,
     assignedMemberIds: prefill.attendeeUids ?? [],
     transit: prefill.transitValues
       ? { ...EMPTY_TRANSIT_DRAFT, values: prefill.transitValues }
@@ -473,13 +581,24 @@ function getInitialDraft(
       : undefined;
   const withLocation = {
     ...draft,
-    locationName: draft.locationName || (mirrorKey ? (draft.transit.values[mirrorKey] ?? '') : ''),
+    locationName:
+      draft.locationName ||
+      (mirrorKey ? (draft.transit.values[mirrorKey] ?? '') : ''),
   };
-  const hasTitle = Boolean(event) && event?.title !== getDerivedTitle(withLocation);
-  return { ...withLocation, hasTitle, title: hasTitle ? (event?.title ?? '') : '' };
+  const hasTitle =
+    Boolean(event) && event?.title !== getDerivedTitle(withLocation);
+  return {
+    ...withLocation,
+    hasTitle,
+    title: hasTitle ? (event?.title ?? '') : '',
+  };
 }
 
-function getBaseDraft(trip: TripSpace, event: TimelineEvent | undefined, initialDayIndex?: number): EventDraft {
+function getBaseDraft(
+  trip: TripSpace,
+  event: TimelineEvent | undefined,
+  initialDayIndex?: number,
+): EventDraft {
   const time = event ? getEventTime(trip, event) : null;
   const newDayIndex = initialDayIndex ?? getDefaultDayIndex(trip);
   return {
@@ -509,14 +628,16 @@ function getBaseDraft(trip: TripSpace, event: TimelineEvent | undefined, initial
     isMealTouched: Boolean(event),
     isTimeTouched: Boolean(event),
     settings:
-      event?.eventType === 'ACTIVITY' && event.eventDetails && 'settings' in event.eventDetails
+      event?.eventType === 'ACTIVITY' &&
+      event.eventDetails &&
+      'settings' in event.eventDetails
         ? (event.eventDetails.settings ?? [])
         : [],
     hasSettings: Boolean(
       event?.eventType === 'ACTIVITY' &&
-        event.eventDetails &&
-        'settings' in event.eventDetails &&
-        event.eventDetails.settings?.length,
+      event.eventDetails &&
+      'settings' in event.eventDetails &&
+      event.eventDetails.settings?.length,
     ),
     hasAddress: Boolean(event?.address),
     hasLocation: Boolean(event?.locationName),
@@ -535,19 +656,27 @@ function getBaseDraft(trip: TripSpace, event: TimelineEvent | undefined, initial
     hasLink: Boolean(event?.linkUrl),
     hasCuisines: Boolean(
       event?.eventType === 'DINING' &&
-        event.eventDetails &&
-        'cuisines' in event.eventDetails &&
-        event.eventDetails.cuisines?.length,
+      event.eventDetails &&
+      'cuisines' in event.eventDetails &&
+      event.eventDetails.cuisines?.length,
     ),
     transit:
-      event?.eventType === 'TRAVEL' && event.eventDetails && 'transitType' in event.eventDetails
-        ? getInitialTransitDraft(event.eventDetails.transitType, event.eventDetails.transitDetails)
+      event?.eventType === 'TRAVEL' &&
+      event.eventDetails &&
+      'transitType' in event.eventDetails
+        ? getInitialTransitDraft(
+            event.eventDetails.transitType,
+            event.eventDetails.transitDetails,
+          )
         : EMPTY_TRANSIT_DRAFT,
     cuisines:
-      event?.eventType === 'DINING' && event.eventDetails && 'mealType' in event.eventDetails
+      event?.eventType === 'DINING' &&
+      event.eventDetails &&
+      'mealType' in event.eventDetails
         ? (event.eventDetails.cuisines ?? []).join(', ')
         : '',
-    attendeeTargetType: event?.attendeeTargetType ?? 'EVERYONE_INCLUDING_FUTURE',
+    attendeeTargetType:
+      event?.attendeeTargetType ?? 'EVERYONE_INCLUDING_FUTURE',
     assignedMemberIds: event?.assignedMemberIds ?? [],
     hasArriveBy: Boolean(event?.arriveByTime),
     arriveByTime: event?.arriveByTime ?? '',
@@ -557,15 +686,14 @@ function getBaseDraft(trip: TripSpace, event: TimelineEvent | undefined, initial
     venueCloseTime: event?.venueCloseTime ?? '',
     hasReminderOverride: Boolean(
       event &&
-        (event.reminderEnabled === false ||
-          event.reminderMinutesBefore !== DEFAULT_REMINDER_MINUTES_BEFORE),
+      (event.reminderEnabled === false ||
+        event.reminderMinutesBefore !== DEFAULT_REMINDER_MINUTES_BEFORE),
     ),
     reminderMinutesBefore:
       event?.reminderMinutesBefore ?? DEFAULT_REMINDER_MINUTES_BEFORE,
     reminderEnabled: event?.reminderEnabled ?? true,
   };
 }
-
 
 interface ZoneFieldProps {
   label: string;
@@ -575,28 +703,54 @@ interface ZoneFieldProps {
   onChange: (zone: string) => void;
 }
 
-function ZoneField({ label, zone, at, isTripDefault, onChange }: ZoneFieldProps) {
+function ZoneField({
+  label,
+  zone,
+  at,
+  isTripDefault,
+  onChange,
+}: ZoneFieldProps) {
   return (
     <div className='flex flex-wrap items-center gap-x-2 gap-y-1 pl-4'>
       <span className='text-muted-foreground text-xs'>{label}</span>
       <TimezoneSelect pill value={zone} at={at} onChange={onChange} />
-      {isTripDefault && <span className='text-muted-foreground text-xs'>Trip default</span>}
+      {isTripDefault && (
+        <span className='text-muted-foreground text-xs'>Trip default</span>
+      )}
     </div>
   );
 }
 
-const ATTENDEE_CHOICES: { type: EventAttendeeTargetType | 'ME'; label: string; mark: MarkRef }[] = [
-  { type: 'EVERYONE_INCLUDING_FUTURE', label: 'Everyone', mark: toMark('misc', 'AUDIENCE_EVERYONE') },
+const ATTENDEE_CHOICES: {
+  type: EventAttendeeTargetType | 'ME';
+  label: string;
+  mark: MarkRef;
+}[] = [
+  {
+    type: 'EVERYONE_INCLUDING_FUTURE',
+    label: 'Everyone',
+    mark: toMark('misc', 'AUDIENCE_EVERYONE'),
+  },
   { type: 'ME', label: 'Just me', mark: toMark('misc', 'AUDIENCE_ME') },
-  { type: 'SPECIFIC_MEMBERS', label: 'Pick people', mark: toMark('misc', 'AUDIENCE_PICK') },
-  { type: 'EVERYONE_CURRENT', label: 'Everyone here now', mark: toMark('misc', 'AUDIENCE_HERE') },
+  {
+    type: 'SPECIFIC_MEMBERS',
+    label: 'Pick people',
+    mark: toMark('misc', 'AUDIENCE_PICK'),
+  },
+  {
+    type: 'EVERYONE_CURRENT',
+    label: 'Everyone here now',
+    mark: toMark('misc', 'AUDIENCE_HERE'),
+  },
 ];
 
 function toOwnDraft(initial: EventDraft, ownerUid: string | null): EventDraft {
   if (!ownerUid) return initial;
   return {
     ...initial,
-    eventType: OWN_EVENT_TYPES.includes(initial.eventType) ? initial.eventType : 'ACTIVITY',
+    eventType: OWN_EVENT_TYPES.includes(initial.eventType)
+      ? initial.eventType
+      : 'ACTIVITY',
     attendeeTargetType: 'SPECIFIC_MEMBERS',
     assignedMemberIds: [ownerUid],
   };
@@ -624,71 +778,122 @@ function EventFormModal({
   const isPhone = useMediaQuery().isBelow('sm');
   const [error, setError] = useState<string | null>(null);
   // Someone outside the plan's stewards adds or changes only an event that is just theirs.
-  const isJustMine = event ? !canEditExistingItem(trip, currentUserId) : !canCreateItem(trip, currentUserId);
+  const isJustMine = event
+    ? !canEditExistingItem(trip, currentUserId)
+    : !canCreateItem(trip, currentUserId);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
-  const [draft, setDraft] = useState<EventDraft>(() =>
-    toOwnDraft(getInitialDraft(trip, event, legFrom, prefill, initialDayIndex), isJustMine && !event ? currentUserId : null),
+  const [openedDraft] = useState<EventDraft>(() =>
+    toOwnDraft(
+      getInitialDraft(trip, event, legFrom, prefill, initialDayIndex),
+      isJustMine && !event ? currentUserId : null,
+    ),
   );
   const hasEmoji = useWaypointOwnEmoji();
-  const checklistItems = useAppSelector((state) => state.waypoint.checklist.items);
-  const bookingEventIds = useMemo(() => new Set(events.map((other) => other.id)), [events]);
+  const [draft, setDraft] = useState<EventDraft>(openedDraft);
+  const checklistItems = useAppSelector(
+    (state) => state.waypoint.checklist.items,
+  );
+  const bookingEventIds = useMemo(
+    () => new Set(events.map((other) => other.id)),
+    [events],
+  );
   const bookingChoices = useMemo(
     () =>
       checklistItems
         .filter(
           (item) =>
-            (event && isLinkedTo(item, { kind: 'EVENT', id: event.id }, bookingEventIds)) ||
+            (event &&
+              isLinkedTo(
+                item,
+                { kind: 'EVENT', id: event.id },
+                bookingEventIds,
+              )) ||
             getLiveLink(item, bookingEventIds) === null,
         )
         .sort(
           (first, second) =>
             Number(first.isCompleted) - Number(second.isCompleted) ||
-            Number(second.category === 'BOOKINGS') - Number(first.category === 'BOOKINGS'),
+            Number(second.category === 'BOOKINGS') -
+              Number(first.category === 'BOOKINGS'),
         ),
     [checklistItems, event, bookingEventIds],
   );
   const [initialBookingIds] = useState(() =>
     event
       ? checklistItems
-          .filter((item) => isLinkedTo(item, { kind: 'EVENT', id: event.id }, bookingEventIds))
+          .filter((item) =>
+            isLinkedTo(item, { kind: 'EVENT', id: event.id }, bookingEventIds),
+          )
           .map((item) => item.id)
       : [],
   );
   const [bookingItemIds, setBookingItemIds] = useState<string[] | null>(() =>
     initialBookingIds.length > 0 ? initialBookingIds : null,
   );
+  const [openedBookingItemIds] = useState(bookingItemIds);
+  const requestClose = useDiscardGuard({
+    isDirty:
+      JSON.stringify({ ...draft, linkPreview: null }) !==
+        JSON.stringify({ ...openedDraft, linkPreview: null }) ||
+      JSON.stringify(bookingItemIds) !== JSON.stringify(openedBookingItemIds),
+    onClose,
+    isBusy: isSubmitting,
+  });
   const isRelative = isRelativeTrip(trip);
   const sameTypeGroupLabels = useMemo(
     () =>
       events
-        .filter((other) => other.eventType === draft.eventType && other.groupLabel)
+        .filter(
+          (other) => other.eventType === draft.eventType && other.groupLabel,
+        )
         .map((other) => other.groupLabel as string)
         .filter(
           (label, index, all) =>
-            all.findIndex((candidate) => normalizeLabel(candidate) === normalizeLabel(label)) === index,
+            all.findIndex(
+              (candidate) =>
+                normalizeLabel(candidate) === normalizeLabel(label),
+            ) === index,
         ),
     [events, draft.eventType],
   );
   const isTravel = draft.eventType === 'TRAVEL';
   const canArriveEarly =
-    isRelative && ARRIVE_BY_EVENT_TYPES.includes(draft.eventType) && draft.dayIndex !== null && draft.time !== '';
-  const arrival = isTravel ? TRANSIT_ARRIVAL[draft.quickField as TransitType] : undefined;
+    isRelative &&
+    ARRIVE_BY_EVENT_TYPES.includes(draft.eventType) &&
+    draft.dayIndex !== null &&
+    draft.time !== '';
+  const arrival = isTravel
+    ? TRANSIT_ARRIVAL[draft.quickField as TransitType]
+    : undefined;
   const dayCount = getDayCount(trip.startDate, trip.endDate);
   const lastDayWithBuffer = dayCount + MAX_DAYS_OUTSIDE_TRIP - 1;
   const startZone = draft.timezone ?? trip.timezone;
   const endZone = draft.endTimezone ?? startZone;
   const dayNeighbors = useMemo(
-    () => getDayNeighbors(trip, events, event?.id, draft.dayIndex, draft.time, draft.timezone),
+    () =>
+      getDayNeighbors(
+        trip,
+        events,
+        event?.id,
+        draft.dayIndex,
+        draft.time,
+        draft.timezone,
+      ),
     [trip, events, event?.id, draft.dayIndex, draft.time, draft.timezone],
   );
   const startDayAt = trip.startDate + (draft.dayIndex ?? 0) * 86_400_000;
-  const endDayAt = trip.startDate + (draft.endDayIndex ?? draft.dayIndex ?? 0) * 86_400_000;
+  const endDayAt =
+    trip.startDate + (draft.endDayIndex ?? draft.dayIndex ?? 0) * 86_400_000;
 
   const updateDraft = (changes: Partial<EventDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
 
   // Moving the start keeps the same start->end window by shifting the end by the same delta.
-  const updateStart = (nextDayIndex: number | null, nextTime: string, extra: Partial<EventDraft> = {}) => {
+  const updateStart = (
+    nextDayIndex: number | null,
+    nextTime: string,
+    extra: Partial<EventDraft> = {},
+  ) => {
     const applyChanges = (changes: Partial<EventDraft>) =>
       updateDraft({
         ...(draft.eventType === 'DINING' && !draft.isMealTouched
@@ -699,15 +904,29 @@ function EventFormModal({
         ...extra,
       });
     if (nextDayIndex === null) {
-      applyChanges({ dayIndex: null, endDayIndex: null, time: nextTime, hasEndTime: false, endTime: '' });
+      applyChanges({
+        dayIndex: null,
+        endDayIndex: null,
+        time: nextTime,
+        hasEndTime: false,
+        endTime: '',
+      });
       return;
     }
     if (draft.dayIndex === null) {
-      applyChanges({ dayIndex: nextDayIndex, endDayIndex: nextDayIndex, time: nextTime });
+      applyChanges({
+        dayIndex: nextDayIndex,
+        endDayIndex: nextDayIndex,
+        time: nextTime,
+      });
       return;
     }
     if (!draft.hasEndTime || draft.endTime === '') {
-      applyChanges({ dayIndex: nextDayIndex, endDayIndex: nextDayIndex, time: nextTime });
+      applyChanges({
+        dayIndex: nextDayIndex,
+        endDayIndex: nextDayIndex,
+        time: nextTime,
+      });
       return;
     }
 
@@ -715,7 +934,10 @@ function EventFormModal({
       start: { day: draft.dayIndex, time: draft.time },
       end: { day: draft.endDayIndex ?? draft.dayIndex, time: draft.endTime },
       nextStart: { day: nextDayIndex, time: nextTime },
-      max: nextDayIndex <= lastDayWithBuffer ? { day: lastDayWithBuffer, time: '23:59' } : undefined,
+      max:
+        nextDayIndex <= lastDayWithBuffer
+          ? { day: lastDayWithBuffer, time: '23:59' }
+          : undefined,
     });
     applyChanges({
       dayIndex: nextDayIndex,
@@ -735,12 +957,17 @@ function EventFormModal({
   };
 
   const selectEventType = (eventType: EventType) => {
-    const isNewEvent = !event && (!prefill || Boolean(prefill.mealType)) && !legFrom;
+    const isNewEvent =
+      !event && (!prefill || Boolean(prefill.mealType)) && !legFrom;
     const becomesTravel =
-      eventType === 'TRAVEL' && isNewEvent && draft.attendeeTargetType === 'EVERYONE_INCLUDING_FUTURE';
+      eventType === 'TRAVEL' &&
+      isNewEvent &&
+      draft.attendeeTargetType === 'EVERYONE_INCLUDING_FUTURE';
     const leavesTravel = eventType !== 'TRAVEL' && draft.isAttendeeAuto;
     const becomesErrand =
-      eventType === 'ERRAND' && (draft.attendeeTargetType === 'EVERYONE_INCLUDING_FUTURE' || draft.isAttendeeAuto);
+      eventType === 'ERRAND' &&
+      (draft.attendeeTargetType === 'EVERYONE_INCLUDING_FUTURE' ||
+        draft.isAttendeeAuto);
     updateDraft({
       eventType,
       quickField: getDefaultSubtype(eventType, draft.time),
@@ -774,7 +1001,9 @@ function EventFormModal({
   const setStartZone = (zone: string) =>
     updateDraft({ timezone: zone === trip.timezone ? null : zone });
   const setEndZone = (zone: string) =>
-    updateDraft({ endTimezone: zone === (draft.timezone ?? trip.timezone) ? null : zone });
+    updateDraft({
+      endTimezone: zone === (draft.timezone ?? trip.timezone) ? null : zone,
+    });
 
   const fillLocationFromAirport = useCallback(
     async (airport: AirportOption) => {
@@ -809,13 +1038,21 @@ function EventFormModal({
   const handleArrivalAirport = (airport: AirportOption) => {
     if (isRelative && airport.timezone) {
       setDraft((current) => {
-        const suggested = fromDayMinutes(toDayMinutes(current.dayIndex ?? 0, current.time) + 60);
+        const suggested = fromDayMinutes(
+          toDayMinutes(current.dayIndex ?? 0, current.time) + 60,
+        );
         return {
           ...current,
           hasEndTime: true,
           endDayIndex: current.hasEndTime ? current.endDayIndex : suggested.day,
-          endTime: current.hasEndTime && current.endTime ? current.endTime : suggested.time,
-          endTimezone: airport.timezone === (current.timezone ?? trip.timezone) ? null : airport.timezone,
+          endTime:
+            current.hasEndTime && current.endTime
+              ? current.endTime
+              : suggested.time,
+          endTimezone:
+            airport.timezone === (current.timezone ?? trip.timezone)
+              ? null
+              : airport.timezone,
         };
       });
     }
@@ -850,19 +1087,29 @@ function EventFormModal({
     }
     const resolved = timeFields ? getEventTime(trip, timeFields) : null;
     if (resolved?.startMs != null && resolved.endMs != null) {
-      return resolved.endMs > resolved.startMs ? null : 'The end needs to come after the start.';
+      return resolved.endMs > resolved.startMs
+        ? null
+        : 'The end needs to come after the start.';
     }
     const isSameDay = (draft.endDayIndex ?? draft.dayIndex) === draft.dayIndex;
-    return isSameDay && draft.endTime <= draft.time ? 'The end needs to come after the start.' : null;
+    return isSameDay && draft.endTime <= draft.time
+      ? 'The end needs to come after the start.'
+      : null;
   };
   const timeError = getTimeError();
 
-  const canLinkBookings = TODO_TRACKED_EVENT_TYPES.includes(draft.eventType) && bookingChoices.length > 0;
+  const canLinkBookings =
+    TODO_TRACKED_EVENT_TYPES.includes(draft.eventType) &&
+    bookingChoices.length > 0;
 
   const getBookingPicks = () => {
     if (!canLinkBookings) {
-      const wasTracked = event !== undefined && TODO_TRACKED_EVENT_TYPES.includes(event.eventType);
-      return wasTracked && initialBookingIds.length > 0 ? { picked: [], initial: initialBookingIds } : undefined;
+      const wasTracked =
+        event !== undefined &&
+        TODO_TRACKED_EVENT_TYPES.includes(event.eventType);
+      return wasTracked && initialBookingIds.length > 0
+        ? { picked: [], initial: initialBookingIds }
+        : undefined;
     }
     return bookingItemIds !== null || initialBookingIds.length > 0
       ? { picked: bookingItemIds ?? [], initial: initialBookingIds }
@@ -881,7 +1128,9 @@ function EventFormModal({
       const mirrorKey = TRANSIT_LOCATION_MIRROR_KEYS[transitType];
       return {
         ...built,
-        ...(mirrorKey ? { [mirrorKey]: draft.locationName.trim() || null } : {}),
+        ...(mirrorKey
+          ? { [mirrorKey]: draft.locationName.trim() || null }
+          : {}),
         ...(draft.hasEndTime ? { estimatedTravelTimeMs: null } : {}),
       } as TransitDetails;
     };
@@ -903,7 +1152,10 @@ function EventFormModal({
       return {};
     };
     const eventDetails = getEventDetails();
-    const title = draft.hasTitle && draft.title.trim() ? draft.title : getDerivedTitle(draft);
+    const title =
+      draft.hasTitle && draft.title.trim()
+        ? draft.title
+        : getDerivedTitle(draft);
     const linkKinds = EVENT_LINK_KINDS_BY_TYPE[draft.eventType];
     const getGroupLabel = () => {
       if (draft.isGrouped && draft.groupLabel.trim()) {
@@ -917,7 +1169,9 @@ function EventFormModal({
       const base = arrival ? `Flights to ${arrival}` : 'Flight legs';
       const pick = (attempt: number): string => {
         const candidate = attempt === 1 ? base : `${base} (${attempt})`;
-        return sameTypeGroupLabels.some((label) => normalizeLabel(label) === normalizeLabel(candidate))
+        return sameTypeGroupLabels.some(
+          (label) => normalizeLabel(label) === normalizeLabel(candidate),
+        )
           ? pick(attempt + 1)
           : candidate;
       };
@@ -930,7 +1184,9 @@ function EventFormModal({
         return null;
       }
 
-      const airports = await queryClient.fetchQuery(airportsQueryOptions()).catch(() => []);
+      const airports = await queryClient
+        .fetchQuery(airportsQueryOptions())
+        .catch(() => []);
       const airport = airports.find((candidate) => candidate.iataCode === code);
       return airport
         ? findTopPlace(
@@ -951,43 +1207,59 @@ function EventFormModal({
           : [];
 
     try {
-      await onSubmit({
-        eventType: draft.eventType,
-        customTypeLabel: draft.eventType === 'OTHER' ? draft.customTypeLabel.trim() || null : null,
-        ...timeFields,
-        title,
-        locationName: draft.locationName,
-        address: draft.address,
-        latitude: draft.latitude,
-        longitude: draft.longitude,
-        eventDetails,
-        notes: event?.notes ?? prefill?.notes ?? null,
-        attendeeTargetType: draft.attendeeTargetType,
-        assignedMemberIds,
-        arriveByTime: canArriveEarly && draft.hasArriveBy ? draft.arriveByTime || null : null,
-        arriveByNote: canArriveEarly && draft.hasArriveBy && draft.arriveByTime ? draft.arriveByNote.trim() || null : null,
-        venueOpenTime: draft.hasVenueHours ? draft.venueOpenTime || null : null,
-        venueCloseTime: draft.hasVenueHours ? draft.venueCloseTime || null : null,
-        changeHistory: event?.changeHistory ?? [],
-        place: draft.place,
-        linkUrl: isLinkable ? draft.linkUrl : null,
-        linkPreview: isLinkable ? draft.linkPreview : null,
-        linkKind:
-          isLinkable && draft.linkUrl.trim()
-            ? draft.linkKind && linkKinds.includes(draft.linkKind)
-              ? draft.linkKind
-              : (linkKinds[0] ?? null)
+      await onSubmit(
+        {
+          eventType: draft.eventType,
+          customTypeLabel:
+            draft.eventType === 'OTHER'
+              ? draft.customTypeLabel.trim() || null
+              : null,
+          ...timeFields,
+          title,
+          locationName: draft.locationName,
+          address: draft.address,
+          latitude: draft.latitude,
+          longitude: draft.longitude,
+          eventDetails,
+          notes: event?.notes ?? prefill?.notes ?? null,
+          attendeeTargetType: draft.attendeeTargetType,
+          assignedMemberIds,
+          arriveByTime:
+            canArriveEarly && draft.hasArriveBy
+              ? draft.arriveByTime || null
+              : null,
+          arriveByNote:
+            canArriveEarly && draft.hasArriveBy && draft.arriveByTime
+              ? draft.arriveByNote.trim() || null
+              : null,
+          venueOpenTime: draft.hasVenueHours
+            ? draft.venueOpenTime || null
             : null,
-        groupLabel,
-        stackLabel: event?.stackLabel ?? legFrom?.previous.stackLabel ?? null,
-        reminderMinutesBefore: draft.reminderMinutesBefore,
-        reminderEnabled: draft.reminderEnabled,
-        reminderId: event?.reminderId ?? null,
-        isArchived: event?.isArchived ?? false,
-        archivedBy: event?.archivedBy ?? null,
-        archivedAt: event?.archivedAt ?? null,
-        seenBy: event?.seenBy ?? {},
-      }, { addLeg, arrivalPlace, bookings: getBookingPicks() });
+          venueCloseTime: draft.hasVenueHours
+            ? draft.venueCloseTime || null
+            : null,
+          changeHistory: event?.changeHistory ?? [],
+          place: draft.place,
+          linkUrl: isLinkable ? draft.linkUrl : null,
+          linkPreview: isLinkable ? draft.linkPreview : null,
+          linkKind:
+            isLinkable && draft.linkUrl.trim()
+              ? draft.linkKind && linkKinds.includes(draft.linkKind)
+                ? draft.linkKind
+                : (linkKinds[0] ?? null)
+              : null,
+          groupLabel,
+          stackLabel: event?.stackLabel ?? legFrom?.previous.stackLabel ?? null,
+          reminderMinutesBefore: draft.reminderMinutesBefore,
+          reminderEnabled: draft.reminderEnabled,
+          reminderId: event?.reminderId ?? null,
+          isArchived: event?.isArchived ?? false,
+          archivedBy: event?.archivedBy ?? null,
+          archivedAt: event?.archivedAt ?? null,
+          seenBy: event?.seenBy ?? {},
+        },
+        { addLeg, arrivalPlace, bookings: getBookingPicks() },
+      );
       setError(null);
     } catch (submitError) {
       setError(getErrorMessage(submitError, 'Unable to save this event.'));
@@ -995,29 +1267,51 @@ function EventFormModal({
   };
 
   /** What hangs off this event that the person is allowed to delete with it; read at the tap so it is never stale. */
-  const getLinkedToDelete = (): { todos: LinkedItem[]; expenses: LinkedItem[]; blockedExpenseCount: number } => {
+  const getLinkedToDelete = (): {
+    todos: LinkedItem[];
+    expenses: LinkedItem[];
+    blockedExpenseCount: number;
+  } => {
     if (!event) {
       return { todos: [], expenses: [], blockedExpenseCount: 0 };
     }
     const { checklist, expenses } = store.getState().waypoint;
     const link = { kind: 'EVENT' as const, id: event.id };
     const canDeleteTodos = canEditExistingItem(trip, currentUserId);
-    const canDeleteExpenses = hasTripRole(trip, currentUserId, ['ADMIN', 'EDITOR']);
+    const canDeleteExpenses = hasTripRole(trip, currentUserId, [
+      'ADMIN',
+      'EDITOR',
+    ]);
     const linkedExpenses = expenses.items.filter(
-      (expense) => expense.tripId === trip.id && expense.linkedTo?.kind === link.kind && expense.linkedTo.id === link.id,
+      (expense) =>
+        expense.tripId === trip.id &&
+        expense.linkedTo?.kind === link.kind &&
+        expense.linkedTo.id === link.id,
     );
     const removableExpenses = canDeleteExpenses
       ? linkedExpenses.filter(
           (expense) =>
-            Object.keys(expense.earlyPayments ?? {}).length === 0 && canChangeExpense(trip, currentUserId, expense),
+            Object.keys(expense.earlyPayments ?? {}).length === 0 &&
+            canChangeExpense(trip, currentUserId, expense),
         )
       : [];
     return {
       todos: canDeleteTodos
-        ? checklist.items.filter((item) => checklist.tripId === trip.id && isLinkedTo(item, link, bookingEventIds)).map(({ id, title }) => ({ id, title }))
+        ? checklist.items
+            .filter(
+              (item) =>
+                checklist.tripId === trip.id &&
+                isLinkedTo(item, link, bookingEventIds),
+            )
+            .map(({ id, title }) => ({ id, title }))
         : [],
-      expenses: removableExpenses.map(({ id, title, status }) => ({ id, title: status === 'PAID' ? `${title} (paid)` : title })),
-      blockedExpenseCount: canDeleteExpenses ? linkedExpenses.length - removableExpenses.length : 0,
+      expenses: removableExpenses.map(({ id, title, status }) => ({
+        id,
+        title: status === 'PAID' ? `${title} (paid)` : title,
+      })),
+      blockedExpenseCount: canDeleteExpenses
+        ? linkedExpenses.length - removableExpenses.length
+        : 0,
     };
   };
 
@@ -1049,7 +1343,8 @@ function EventFormModal({
       return;
     }
 
-    const { todos: deleteTodos, expenses: deleteExpenses } = deleteChoiceRef.current;
+    const { todos: deleteTodos, expenses: deleteExpenses } =
+      deleteChoiceRef.current;
     await onDelete({
       checklistItemIds: deleteTodos ? todos.map((item) => item.id) : [],
       expenseIds: deleteExpenses ? expenses.map((item) => item.id) : [],
@@ -1062,19 +1357,27 @@ function EventFormModal({
     }
     if (isRelative) {
       const { time } = fromDayMinutes(
-        toDayMinutes(timeFields.dayIndex, canArriveEarly && draft.hasArriveBy && draft.arriveByTime ? draft.arriveByTime : draft.time) -
-          draft.reminderMinutesBefore,
+        toDayMinutes(
+          timeFields.dayIndex,
+          canArriveEarly && draft.hasArriveBy && draft.arriveByTime
+            ? draft.arriveByTime
+            : draft.time,
+        ) - draft.reminderMinutesBefore,
       );
       return formatClockTime(time);
     }
 
     const startMs = getEventTime(trip, timeFields).startMs;
-    return startMs === null ? null : formatTime(startMs - draft.reminderMinutesBefore * 60_000);
+    return startMs === null
+      ? null
+      : formatTime(startMs - draft.reminderMinutesBefore * 60_000);
   };
   const reminderText = getReminderText();
 
   const isLinkable = LINK_ATTACHABLE_EVENT_TYPES.includes(draft.eventType);
-  const isPlaceEvent = ['DINING', 'ACTIVITY', 'ERRAND', 'OTHER'].includes(draft.eventType);
+  const isPlaceEvent = ['DINING', 'ACTIVITY', 'ERRAND', 'OTHER'].includes(
+    draft.eventType,
+  );
   const attendeesLabel = isTravel ? "Who's traveling" : "Who's coming";
   const transitType = draft.quickField as TransitType;
   const isLocationVisible = isTravel
@@ -1084,8 +1387,18 @@ function EventFormModal({
     : isPlaceEvent || (draft.eventType === 'FREE_TIME' && draft.hasLocation);
   const isAddressShown = draft.hasAddress;
   const detailChips = [
-    { key: 'title', label: 'Title', icon: <Type className='h-4 w-4' />, isShown: draft.hasTitle },
-    { key: 'link', label: 'Link', icon: <Link2 className='h-4 w-4' />, isShown: !isLinkable || draft.hasLink },
+    {
+      key: 'title',
+      label: 'Title',
+      icon: <Type className='h-4 w-4' />,
+      isShown: draft.hasTitle,
+    },
+    {
+      key: 'link',
+      label: 'Link',
+      icon: <Link2 className='h-4 w-4' />,
+      isShown: !isLinkable || draft.hasLink,
+    },
     {
       key: 'cuisines',
       label: 'Cuisine',
@@ -1117,39 +1430,63 @@ function EventFormModal({
       isShown: !isPlaceEvent || draft.hasVenueHours,
     },
     // Groups and linked to-dos shape the shared plan, which stays with its stewards.
-    { key: 'group', label: 'Group', icon: <Route className='h-4 w-4' />, isShown: isJustMine || draft.isGrouped },
-    { key: 'bookings', label: 'To-dos', icon: <ListChecks className='h-4 w-4' />, isShown: isJustMine || !canLinkBookings || bookingItemIds !== null },
+    {
+      key: 'group',
+      label: 'Group',
+      icon: <Route className='h-4 w-4' />,
+      isShown: isJustMine || draft.isGrouped,
+    },
+    {
+      key: 'bookings',
+      label: 'To-dos',
+      icon: <ListChecks className='h-4 w-4' />,
+      isShown: isJustMine || !canLinkBookings || bookingItemIds !== null,
+    },
     {
       key: 'reminder',
       label: 'Reminder',
       icon: <Bell className='h-4 w-4' />,
-      isShown: draft.dayIndex === null || (draft.hasReminderOverride && draft.reminderEnabled),
+      isShown:
+        draft.dayIndex === null ||
+        (draft.hasReminderOverride && draft.reminderEnabled),
     },
   ].filter((chip) => !chip.isShown);
 
   const revealDetail = (key: string) =>
-    key === 'bookings' ? setBookingItemIds(initialBookingIds) : updateDraft(
-      {
-        title: { hasTitle: true },
-        link: { hasLink: true },
-        cuisines: { hasCuisines: true },
-        settings: { hasSettings: true },
-        location: { hasLocation: true },
-        address: { hasAddress: true },
-        group: { isGrouped: true },
-        reminder: { hasReminderOverride: true, reminderEnabled: true },
-        venueHours: { hasVenueHours: true },
-      }[key] ?? {},
-    );
+    key === 'bookings'
+      ? setBookingItemIds(initialBookingIds)
+      : updateDraft(
+          {
+            title: { hasTitle: true },
+            link: { hasLink: true },
+            cuisines: { hasCuisines: true },
+            settings: { hasSettings: true },
+            location: { hasLocation: true },
+            address: { hasAddress: true },
+            group: { isGrouped: true },
+            reminder: { hasReminderOverride: true, reminderEnabled: true },
+            venueHours: { hasVenueHours: true },
+          }[key] ?? {},
+        );
 
   const locationField = (label: string) => (
     <div className='space-y-4'>
       <PlaceAutocompleteInput
         label={label}
-        quickSearch={{ label: 'Search by title', value: draft.hasTitle ? draft.title : '' }}
-        placeholder={isTravel ? (TRANSIT_PLACE_PLACEHOLDERS[draft.quickField as TransitType] ?? 'Pike Place Market') : 'Ichiran Shibuya'}
+        quickSearch={{
+          label: 'Search by title',
+          value: draft.hasTitle ? draft.title : '',
+        }}
+        placeholder={
+          isTravel
+            ? (TRANSIT_PLACE_PLACEHOLDERS[draft.quickField as TransitType] ??
+              'Pike Place Market')
+            : 'Ichiran Shibuya'
+        }
         value={draft.locationName}
-        onChange={(locationName) => updateDraft({ locationName, ...UNLINKED_PLACE })}
+        onChange={(locationName) =>
+          updateDraft({ locationName, ...UNLINKED_PLACE })
+        }
         bias={placeBias}
         onSelect={(result: PlaceSelectionResult) =>
           updateDraft({
@@ -1188,7 +1525,9 @@ function EventFormModal({
           <Input
             placeholder='Street address'
             value={draft.address}
-            onChange={(event) => updateDraft({ address: event.target.value, ...UNLINKED_PLACE })}
+            onChange={(event) =>
+              updateDraft({ address: event.target.value, ...UNLINKED_PLACE })
+            }
           />
         </RemovableField>
       )}
@@ -1218,7 +1557,9 @@ function EventFormModal({
 
   // Turning an end on starts it an hour after the start (a quick default, never left blank).
   const startEndTime = () => {
-    const suggested = fromDayMinutes(toDayMinutes(draft.dayIndex ?? 0, draft.time) + 60);
+    const suggested = fromDayMinutes(
+      toDayMinutes(draft.dayIndex ?? 0, draft.time) + 60,
+    );
     updateDraft({
       hasEndTime: true,
       endDayIndex: suggested.day,
@@ -1238,7 +1579,9 @@ function EventFormModal({
           type='time'
           aria-label='End time'
           value={draft.endTime}
-          onChange={(changeEvent) => updateDraft({ endTime: changeEvent.target.value })}
+          onChange={(changeEvent) =>
+            updateDraft({ endTime: changeEvent.target.value })
+          }
         />
       </div>
       {isRelative && endZone && (
@@ -1252,8 +1595,9 @@ function EventFormModal({
       )}
       {isRelative && draft.endTimezone !== null && (
         <p className='text-muted-foreground text-xs'>
-          {formatTimezoneAbbreviation(startZone ?? endZone ?? '', startDayAt)} to{' '}
-          {formatTimezoneAbbreviation(endZone ?? '', endDayAt)}: the clock times are each in their own zone.
+          {formatTimezoneAbbreviation(startZone ?? endZone ?? '', startDayAt)}{' '}
+          to {formatTimezoneAbbreviation(endZone ?? '', endDayAt)}: the clock
+          times are each in their own zone.
         </p>
       )}
     </div>
@@ -1272,17 +1616,22 @@ function EventFormModal({
   );
 
   return (
-    <FormScreen isOpen={isOpen} onClose={onClose} title='Timeline event'>
+    <FormScreen isOpen={isOpen} onClose={requestClose} title='Timeline event'>
       <div className='space-y-5'>
         {legFrom && (
           <p className='text-muted-foreground text-xs'>
-            Next leg of {legFrom.previous.groupLabel ?? 'this flight'}: the airline, booking and travelers carry over.
+            Next leg of {legFrom.previous.groupLabel ?? 'this flight'}: the
+            airline, booking and travelers carry over.
           </p>
         )}
         <div className='space-y-3'>
           {!(isJustMine && event) && (
             <PillRow label='Event type'>
-              {getTypeChoices(isEasierPlanning, isJustMine, draft.eventType).map((type) => (
+              {getTypeChoices(
+                isEasierPlanning,
+                isJustMine,
+                draft.eventType,
+              ).map((type) => (
                 <Pill
                   key={type}
                   {...getPillMark(toMark('eventType', type), hasEmoji)}
@@ -1315,7 +1664,9 @@ function EventFormModal({
                 placeholder='Spa day'
                 maxLength={40}
                 value={draft.customTypeLabel}
-                onChange={(changeEvent) => updateDraft({ customTypeLabel: changeEvent.target.value })}
+                onChange={(changeEvent) =>
+                  updateDraft({ customTypeLabel: changeEvent.target.value })
+                }
               />
             </div>
           )}
@@ -1334,37 +1685,47 @@ function EventFormModal({
             </PillRow>
           )}
         </div>
-        {isTravel && draft.quickField === 'FLIGHT' && !event && !legFrom && isRelative && (
-          <UploadAutofill
-            kind='flight'
-            trip={trip}
-            noun='flight confirmation'
-            convert={(extracted, { airports, airlines }) => {
-              const result = flightToPrefill(trip, currentUserId, extracted, airports, airlines);
-              if (!result) {
-                return null;
+        {isTravel &&
+          draft.quickField === 'FLIGHT' &&
+          !event &&
+          !legFrom &&
+          isRelative && (
+            <UploadAutofill
+              kind='flight'
+              trip={trip}
+              noun='flight confirmation'
+              convert={(extracted, { airports, airlines }) => {
+                const result = flightToPrefill(
+                  trip,
+                  currentUserId,
+                  extracted,
+                  airports,
+                  airlines,
+                );
+                if (!result) {
+                  return null;
+                }
+                const note =
+                  result.extraFlights > 0
+                    ? `Found ${result.extraFlights} more ${result.extraFlights === 1 ? 'flight' : 'flights'} on it. This fills the first; add the rest after you save.`
+                    : undefined;
+                return { ...result, note };
+              }}
+              onFilled={({ value }) =>
+                setDraft((current) => ({
+                  ...getPrefilledDraft(trip, value),
+                  title: current.title,
+                  hasTitle: current.hasTitle,
+                  linkUrl: current.linkUrl,
+                  linkPreview: current.linkPreview,
+                  linkKind: current.linkKind,
+                  hasLink: current.hasLink,
+                  groupLabel: current.groupLabel,
+                  isGrouped: current.isGrouped,
+                }))
               }
-              const note =
-                result.extraFlights > 0
-                  ? `Found ${result.extraFlights} more ${result.extraFlights === 1 ? 'flight' : 'flights'} on it. This fills the first; add the rest after you save.`
-                  : undefined;
-              return { ...result, note };
-            }}
-            onFilled={({ value }) =>
-              setDraft((current) => ({
-                ...getPrefilledDraft(trip, value),
-                title: current.title,
-                hasTitle: current.hasTitle,
-                linkUrl: current.linkUrl,
-                linkPreview: current.linkPreview,
-                linkKind: current.linkKind,
-                hasLink: current.hasLink,
-                groupLabel: current.groupLabel,
-                isGrouped: current.isGrouped,
-              }))
-            }
-          />
-        )}
+            />
+          )}
 
         <SectionDivider label='When' />
         <div className='space-y-2'>
@@ -1372,15 +1733,24 @@ function EventFormModal({
           <div className='grid gap-3 sm:grid-cols-2'>
             <AppSelect
               options={getDayChoices(trip, draft.dayIndex, isRelative)}
-              value={draft.dayIndex === null ? NO_DAY_VALUE : String(draft.dayIndex)}
-              onChange={(value) => updateStart(value === NO_DAY_VALUE ? null : Number(value), draft.time)}
+              value={
+                draft.dayIndex === null ? NO_DAY_VALUE : String(draft.dayIndex)
+              }
+              onChange={(value) =>
+                updateStart(
+                  value === NO_DAY_VALUE ? null : Number(value),
+                  draft.time,
+                )
+              }
             />
             <Input
               type='time'
               aria-label='Start time'
               value={draft.time}
               onChange={(changeEvent) =>
-                updateStart(draft.dayIndex, changeEvent.target.value, { isTimeTouched: true })
+                updateStart(draft.dayIndex, changeEvent.target.value, {
+                  isTimeTouched: true,
+                })
               }
             />
           </div>
@@ -1391,10 +1761,20 @@ function EventFormModal({
               ) : (
                 <>
                   <p className='truncate'>
-                    Before: {describeNeighbor(trip, draft.dayIndex ?? 0, dayNeighbors.before) ?? 'nothing earlier'}
+                    Before:{' '}
+                    {describeNeighbor(
+                      trip,
+                      draft.dayIndex ?? 0,
+                      dayNeighbors.before,
+                    ) ?? 'nothing earlier'}
                   </p>
                   <p className='truncate'>
-                    After: {describeNeighbor(trip, draft.dayIndex ?? 0, dayNeighbors.after) ?? 'nothing later'}
+                    After:{' '}
+                    {describeNeighbor(
+                      trip,
+                      draft.dayIndex ?? 0,
+                      dayNeighbors.after,
+                    ) ?? 'nothing later'}
                   </p>
                 </>
               )}
@@ -1414,7 +1794,11 @@ function EventFormModal({
           <div className='space-y-3'>
             <div className='space-y-2'>
               <Label>
-                <WaypointMark mark={toMark('arrival', draft.quickField as TransitType)}>{arrival.question}</WaypointMark>
+                <WaypointMark
+                  mark={toMark('arrival', draft.quickField as TransitType)}
+                >
+                  {arrival.question}
+                </WaypointMark>
               </Label>
               <PillGroup
                 label='Arrival time'
@@ -1424,7 +1808,14 @@ function EventFormModal({
                 ]}
                 value={draft.hasEndTime ? 'yes' : 'no'}
                 onChange={(value) =>
-                  value === 'yes' ? startEndTime() : updateDraft({ hasEndTime: false, endDayIndex: draft.dayIndex, endTime: '', endTimezone: null })
+                  value === 'yes'
+                    ? startEndTime()
+                    : updateDraft({
+                        hasEndTime: false,
+                        endDayIndex: draft.dayIndex,
+                        endTime: '',
+                        endTimezone: null,
+                      })
                 }
               />
             </div>
@@ -1451,22 +1842,36 @@ function EventFormModal({
           <RemovableField
             label='Arrive by'
             removeLabel='Remove arrival time'
-            onRemove={() => updateDraft({ hasArriveBy: false, arriveByTime: '', arriveByNote: '' })}
+            onRemove={() =>
+              updateDraft({
+                hasArriveBy: false,
+                arriveByTime: '',
+                arriveByNote: '',
+              })
+            }
           >
             <div className='space-y-3'>
               <Input
                 type='time'
                 aria-label='Arrival time'
                 value={draft.arriveByTime}
-                onChange={(changeEvent) => updateDraft({ arriveByTime: changeEvent.target.value })}
+                onChange={(changeEvent) =>
+                  updateDraft({ arriveByTime: changeEvent.target.value })
+                }
               />
               <p
                 className={join(
                   'text-xs',
-                  draft.arriveByTime && draft.time && draft.arriveByTime >= draft.time ? 'text-destructive' : 'text-muted-foreground',
+                  draft.arriveByTime &&
+                    draft.time &&
+                    draft.arriveByTime >= draft.time
+                    ? 'text-destructive'
+                    : 'text-muted-foreground',
                 )}
               >
-                {draft.arriveByTime && draft.time && draft.arriveByTime >= draft.time
+                {draft.arriveByTime &&
+                draft.time &&
+                draft.arriveByTime >= draft.time
                   ? `The arrival needs to be before the start time, ${formatClockTime(draft.time)}.`
                   : `Starts at ${draft.time ? formatClockTime(draft.time) : 'the start time'}. Arrive before that.`}
               </p>
@@ -1475,7 +1880,9 @@ function EventFormModal({
                 placeholder='Why? Parking fills up early'
                 maxLength={500}
                 value={draft.arriveByNote}
-                onChange={(changeEvent) => updateDraft({ arriveByNote: changeEvent.target.value })}
+                onChange={(changeEvent) =>
+                  updateDraft({ arriveByNote: changeEvent.target.value })
+                }
               />
             </div>
           </RemovableField>
@@ -1486,15 +1893,31 @@ function EventFormModal({
           chips={[
             ...(draft.dayIndex === null || arrival || draft.hasEndTime
               ? []
-              : [{ key: 'end', label: 'End time', icon: <Clock className='h-4 w-4' /> }]),
+              : [
+                  {
+                    key: 'end',
+                    label: 'End time',
+                    icon: <Clock className='h-4 w-4' />,
+                  },
+                ]),
             ...(canArriveEarly && !draft.hasArriveBy
-              ? [{ key: 'arrive', label: 'Arrival time', icon: <DoorOpen className='h-4 w-4' /> }]
+              ? [
+                  {
+                    key: 'arrive',
+                    label: 'Arrival time',
+                    icon: <DoorOpen className='h-4 w-4' />,
+                  },
+                ]
               : []),
           ]}
           onAdd={(key) =>
             key === 'end'
               ? startEndTime()
-              : updateDraft({ hasArriveBy: true, arriveByTime: draft.arriveByTime || getSuggestedArriveBy(draft.time) })
+              : updateDraft({
+                  hasArriveBy: true,
+                  arriveByTime:
+                    draft.arriveByTime || getSuggestedArriveBy(draft.time),
+                })
           }
         />
 
@@ -1564,14 +1987,21 @@ function EventFormModal({
               ))}
             </PillRow>
           )}
-          {!isJustMine && draft.attendeeTargetType === 'SPECIFIC_MEMBERS' && attendeeChoice !== 'ME' && (
-            <MultiPillGroup
-              label='People'
-              options={memberOptions.map((member) => ({ value: member.value, label: member.label }))}
-              values={draft.assignedMemberIds}
-              onChange={(assignedMemberIds) => updateDraft({ assignedMemberIds })}
-            />
-          )}
+          {!isJustMine &&
+            draft.attendeeTargetType === 'SPECIFIC_MEMBERS' &&
+            attendeeChoice !== 'ME' && (
+              <MultiPillGroup
+                label='People'
+                options={memberOptions.map((member) => ({
+                  value: member.value,
+                  label: member.label,
+                }))}
+                values={draft.assignedMemberIds}
+                onChange={(assignedMemberIds) =>
+                  updateDraft({ assignedMemberIds })
+                }
+              />
+            )}
           {!isJustMine && (
             <p className='text-muted-foreground text-xs'>
               Your Overview shows only the events you&apos;re part of.
@@ -1588,7 +2018,9 @@ function EventFormModal({
             <Input
               value={draft.title}
               placeholder={getDerivedTitle(draft)}
-              onChange={(changeEvent) => updateDraft({ title: changeEvent.target.value })}
+              onChange={(changeEvent) =>
+                updateDraft({ title: changeEvent.target.value })
+              }
             />
           </RemovableField>
         )}
@@ -1597,7 +2029,12 @@ function EventFormModal({
             label='Link'
             removeLabel='Remove link'
             onRemove={() =>
-              updateDraft({ hasLink: false, linkUrl: '', linkPreview: null, linkKind: null })
+              updateDraft({
+                hasLink: false,
+                linkUrl: '',
+                linkPreview: null,
+                linkKind: null,
+              })
             }
           >
             <LinkAttachField
@@ -1606,7 +2043,9 @@ function EventFormModal({
               label=''
               startRevealed
               placeholder='https://…'
-              onChange={(linkUrl, linkPreview) => updateDraft({ linkUrl, linkPreview })}
+              onChange={(linkUrl, linkPreview) =>
+                updateDraft({ linkUrl, linkPreview })
+              }
               currentTitle={draft.hasTitle ? draft.title : ''}
               onUseTitle={(title) => updateDraft({ title, hasTitle: true })}
             />
@@ -1615,7 +2054,10 @@ function EventFormModal({
                 {EVENT_LINK_KINDS_BY_TYPE[draft.eventType].map((kind) => (
                   <Pill
                     key={kind}
-                    isSelected={(draft.linkKind ?? EVENT_LINK_KINDS_BY_TYPE[draft.eventType][0]) === kind}
+                    isSelected={
+                      (draft.linkKind ??
+                        EVENT_LINK_KINDS_BY_TYPE[draft.eventType][0]) === kind
+                    }
                     onClick={() => updateDraft({ linkKind: kind })}
                   >
                     {EVENT_LINK_KIND_LABELS[kind]}
@@ -1634,7 +2076,9 @@ function EventFormModal({
             <Input
               placeholder='Ramen, Japanese'
               value={draft.cuisines}
-              onChange={(changeEvent) => updateDraft({ cuisines: changeEvent.target.value })}
+              onChange={(changeEvent) =>
+                updateDraft({ cuisines: changeEvent.target.value })
+              }
             />
           </RemovableField>
         )}
@@ -1646,64 +2090,82 @@ function EventFormModal({
           >
             <PickOrCreate
               label='Group'
-              options={sameTypeGroupLabels.map((groupLabel) => ({ value: groupLabel, label: groupLabel }))}
+              options={sameTypeGroupLabels.map((groupLabel) => ({
+                value: groupLabel,
+                label: groupLabel,
+              }))}
               choice={
-                sameTypeGroupLabels.find((groupLabel) => normalizeLabel(groupLabel) === normalizeLabel(draft.groupLabel)) ??
-                (draft.groupLabel === '' ? '' : NEW_CHOICE)
+                sameTypeGroupLabels.find(
+                  (groupLabel) =>
+                    normalizeLabel(groupLabel) ===
+                    normalizeLabel(draft.groupLabel),
+                ) ?? (draft.groupLabel === '' ? '' : NEW_CHOICE)
               }
               newText={draft.groupLabel}
               newPillLabel='New group'
               newPlaceholder={isTravel ? 'Flights to Lisbon' : 'Group name'}
-              onChange={(choice, newText) => updateDraft({ groupLabel: choice === NEW_CHOICE ? newText : choice })}
+              onChange={(choice, newText) =>
+                updateDraft({
+                  groupLabel: choice === NEW_CHOICE ? newText : choice,
+                })
+              }
             />
           </RemovableField>
         )}
-        {draft.dayIndex !== null && draft.hasReminderOverride && draft.reminderEnabled && (
-          <RemovableField
-            label='Reminder'
-            removeLabel="Don't remind me"
-            onRemove={() =>
-              updateDraft({
-                hasReminderOverride: false,
-                reminderEnabled: false,
-                reminderMinutesBefore: DEFAULT_REMINDER_MINUTES_BEFORE,
-              })
-            }
-          >
-            <div className='flex items-center gap-2'>
-              <AppSelect
-                className='flex-1'
-                options={reminderHourOptions}
-                value={String(Math.floor(draft.reminderMinutesBefore / 60))}
-                onChange={(value) =>
-                  updateDraft({
-                    reminderMinutesBefore: clampReminderMinutes(
-                      Number(value),
-                      draft.reminderMinutesBefore % 60,
-                    ),
-                  })
-                }
-              />
-              <AppSelect
-                className='flex-1'
-                options={getReminderMinuteOptions(Math.floor(draft.reminderMinutesBefore / 60))}
-                value={String(draft.reminderMinutesBefore % 60)}
-                onChange={(value) =>
-                  updateDraft({
-                    reminderMinutesBefore: clampReminderMinutes(
-                      Math.floor(draft.reminderMinutesBefore / 60),
-                      Number(value),
-                    ),
-                  })
-                }
-              />
-              <span className='text-muted-foreground shrink-0 text-sm'>before</span>
-            </div>
-            {reminderText !== null && (
-              <p className='text-muted-foreground text-xs'>Will remind at {reminderText}</p>
-            )}
-          </RemovableField>
-        )}
+        {draft.dayIndex !== null &&
+          draft.hasReminderOverride &&
+          draft.reminderEnabled && (
+            <RemovableField
+              label='Reminder'
+              removeLabel="Don't remind me"
+              onRemove={() =>
+                updateDraft({
+                  hasReminderOverride: false,
+                  reminderEnabled: false,
+                  reminderMinutesBefore: DEFAULT_REMINDER_MINUTES_BEFORE,
+                })
+              }
+            >
+              <div className='flex items-center gap-2'>
+                <AppSelect
+                  className='flex-1'
+                  options={reminderHourOptions}
+                  value={String(Math.floor(draft.reminderMinutesBefore / 60))}
+                  onChange={(value) =>
+                    updateDraft({
+                      reminderMinutesBefore: clampReminderMinutes(
+                        Number(value),
+                        draft.reminderMinutesBefore % 60,
+                      ),
+                    })
+                  }
+                />
+                <AppSelect
+                  className='flex-1'
+                  options={getReminderMinuteOptions(
+                    Math.floor(draft.reminderMinutesBefore / 60),
+                  )}
+                  value={String(draft.reminderMinutesBefore % 60)}
+                  onChange={(value) =>
+                    updateDraft({
+                      reminderMinutesBefore: clampReminderMinutes(
+                        Math.floor(draft.reminderMinutesBefore / 60),
+                        Number(value),
+                      ),
+                    })
+                  }
+                />
+                <span className='text-muted-foreground shrink-0 text-sm'>
+                  before
+                </span>
+              </div>
+              {reminderText !== null && (
+                <p className='text-muted-foreground text-xs'>
+                  Will remind at {reminderText}
+                </p>
+              )}
+            </RemovableField>
+          )}
         {draft.eventType === 'ACTIVITY' && draft.hasSettings && (
           <RemovableField
             label='Indoor / outdoor'
@@ -1711,22 +2173,32 @@ function EventFormModal({
             onRemove={() => updateDraft({ hasSettings: false, settings: [] })}
           >
             <PillRow label='Indoor or outdoor'>
-              {(Object.keys(ACTIVITY_SETTING_LABELS) as ActivitySetting[]).map((setting) => (
-                <Pill
-                  key={setting}
-                  {...getPillMark(toMark('misc', setting === 'INDOOR' ? 'INDOOR' : 'OUTDOOR'), hasEmoji)}
-                  isSelected={draft.settings.includes(setting)}
-                  onClick={() =>
-                    updateDraft({
-                      settings: draft.settings.includes(setting)
-                        ? draft.settings.filter((existing) => existing !== setting)
-                        : [...draft.settings, setting],
-                    })
-                  }
-                >
-                  {ACTIVITY_SETTING_LABELS[setting]}
-                </Pill>
-              ))}
+              {(Object.keys(ACTIVITY_SETTING_LABELS) as ActivitySetting[]).map(
+                (setting) => (
+                  <Pill
+                    key={setting}
+                    {...getPillMark(
+                      toMark(
+                        'misc',
+                        setting === 'INDOOR' ? 'INDOOR' : 'OUTDOOR',
+                      ),
+                      hasEmoji,
+                    )}
+                    isSelected={draft.settings.includes(setting)}
+                    onClick={() =>
+                      updateDraft({
+                        settings: draft.settings.includes(setting)
+                          ? draft.settings.filter(
+                              (existing) => existing !== setting,
+                            )
+                          : [...draft.settings, setting],
+                      })
+                    }
+                  >
+                    {ACTIVITY_SETTING_LABELS[setting]}
+                  </Pill>
+                ),
+              )}
             </PillRow>
           </RemovableField>
         )}
@@ -1735,7 +2207,11 @@ function EventFormModal({
             label='Business hours'
             removeLabel='Remove venue hours'
             onRemove={() =>
-              updateDraft({ hasVenueHours: false, venueOpenTime: '', venueCloseTime: '' })
+              updateDraft({
+                hasVenueHours: false,
+                venueOpenTime: '',
+                venueCloseTime: '',
+              })
             }
           >
             <div className='grid gap-3 sm:grid-cols-2'>
@@ -1743,19 +2219,27 @@ function EventFormModal({
                 type='time'
                 aria-label='Opens at'
                 value={draft.venueOpenTime}
-                onChange={(changeEvent) => updateDraft({ venueOpenTime: changeEvent.target.value })}
+                onChange={(changeEvent) =>
+                  updateDraft({ venueOpenTime: changeEvent.target.value })
+                }
               />
               <Input
                 type='time'
                 aria-label='Closes at'
                 value={draft.venueCloseTime}
-                onChange={(changeEvent) => updateDraft({ venueCloseTime: changeEvent.target.value })}
+                onChange={(changeEvent) =>
+                  updateDraft({ venueCloseTime: changeEvent.target.value })
+                }
               />
             </div>
           </RemovableField>
         )}
         {canLinkBookings && bookingItemIds !== null && (
-          <RemovableField label='To-dos' removeLabel='Remove to-dos' onRemove={() => setBookingItemIds(null)}>
+          <RemovableField
+            label='To-dos'
+            removeLabel='Remove to-dos'
+            onRemove={() => setBookingItemIds(null)}
+          >
             <div className='space-y-2'>
               <MultiPillGroup
                 label='To-dos for this event'
@@ -1767,12 +2251,17 @@ function EventFormModal({
                 onChange={setBookingItemIds}
               />
               <p className='text-muted-foreground text-xs'>
-                Pick what needs doing before this event. Unpicking one only unlinks it; it stays on your checklist.
+                Pick what needs doing before this event. Unpicking one only
+                unlinks it; it stays on your checklist.
               </p>
             </div>
           </RemovableField>
         )}
-        <AddFieldChips heading='Add to this event' chips={detailChips} onAdd={revealDetail} />
+        <AddFieldChips
+          heading='Add to this event'
+          chips={detailChips}
+          onAdd={revealDetail}
+        />
 
         {(error ?? timeError) && (
           <p className='text-destructive text-sm'>{error ?? timeError}</p>
@@ -1782,13 +2271,16 @@ function EventFormModal({
           leftActions={
             event &&
             onDelete && (
-              <DeleteIconButton onClick={() => void handleDelete()} disabled={isSubmitting} />
+              <DeleteIconButton
+                onClick={() => void handleDelete()}
+                disabled={isSubmitting}
+              />
             )
           }
           cancelAction={
-              <Button type='button' variant='secondary' onClick={onClose}>
-                Cancel
-              </Button>
+            <Button type='button' variant='secondary' onClick={requestClose}>
+              Cancel
+            </Button>
           }
           rightActions={
             <>

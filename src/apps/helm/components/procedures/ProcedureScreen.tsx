@@ -7,7 +7,6 @@ import {
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { ChevronDown, ChevronRight, Pencil, Play, Trash2 } from 'lucide-react';
 
-import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useAuth } from '@/hooks/useAuth';
 import { useAppSelector } from '@/store';
 import { copyToClipboard } from '@/utils/clipboardUtils';
@@ -350,7 +349,7 @@ function ProcedureScreen({
             isOpen={isStartingRun}
             procedure={procedure}
             onClose={() => setIsStartingRun(false)}
-            onStarted={(runId) => afterBackLayersClose(() => onOpenRun(runId))}
+            onStarted={onOpenRun}
           />
           <ProcedureVersionsSheet
             isOpen={isHistoryOpen}

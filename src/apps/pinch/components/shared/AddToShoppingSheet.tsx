@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Calendar } from '@moondreamsdev/dreamer-ui/components';
 import AppCheckbox from '@/components/AppCheckbox';
@@ -21,6 +22,7 @@ import SectionDivider from '@/components/SectionDivider';
 import Stepper from '@/components/Stepper';
 import SummaryRow from '@/components/SummaryRow';
 import { useBackStep } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import {
   toDateInputValue,
@@ -89,6 +91,7 @@ import {
 const NO_MEALS: PlannedMeal[] = [];
 
 const NEXT_DAYS = 7;
+const PICKS_TITLE = 'Discard your changes?';
 
 // The calendar's own selection is cleared: the cells draw the range this sheet holds, which can start preset.
 const RANGE_STYLES = {
@@ -201,6 +204,12 @@ interface ShoppingPickProps {
   uid: string;
   request: ShoppingRequest;
   onClose: () => void;
+  /** Filled with the pick's guarded close, for the host sheet's own close. */
+  closeRef?: RefObject<(() => void) | null>;
+  /** Where the host goes when it leaves the pick without closing; asked first once something was changed. */
+  onLeave?: () => void;
+  /** Filled with the pick's guarded `onLeave`. */
+  leaveRef?: RefObject<(() => void) | null>;
   /** The cap on the header and list together, so the sheet's own body never scrolls. */
   columnClassName?: string;
   /** False on the Shopping tab itself, where the toast has nowhere to take the person. */
@@ -212,6 +221,9 @@ export function ShoppingPick({
   uid,
   request,
   onClose,
+  closeRef,
+  onLeave = onClose,
+  leaveRef,
   columnClassName = 'max-h-[max(22rem,calc(92dvh-14rem))]',
   hasViewAction = true,
 }: ShoppingPickProps) {
@@ -245,9 +257,28 @@ export function ShoppingPick({
       ? { startKey: request.startKey, endKey: request.endKey }
       : { startKey: todayKey, endKey: addDaysToKey(todayKey, NEXT_DAYS - 1) },
   );
+  const [openingServings] = useState(servings);
+  const [openingDays] = useState(days);
   const [draft, setDraft] = useState<DraftRange | null>(null);
   useBackStep(draft !== null, () => setDraft(null));
   const [choices, setChoices] = useState<Record<string, boolean>>({});
+  const isDirty =
+    servings !== openingServings ||
+    days.startKey !== openingDays.startKey ||
+    days.endKey !== openingDays.endKey ||
+    Object.keys(choices).length > 0;
+  const requestClose = useDiscardGuard({
+    isDirty,
+    onClose,
+    closeRef,
+    title: PICKS_TITLE,
+  });
+  useDiscardGuard({
+    isDirty,
+    onClose: onLeave,
+    closeRef: leaveRef,
+    title: PICKS_TITLE,
+  });
   const { held, toggle, releaseAll, rowEls } = useHeldMoves();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -820,7 +851,7 @@ export function ShoppingPick({
           <Button
             type='button'
             variant='secondary'
-            onClick={onClose}
+            onClick={requestClose}
             disabled={isSubmitting}
           >
             Cancel
@@ -888,9 +919,17 @@ function AddToShoppingSheet({
   request,
   onClose,
 }: AddToShoppingSheetProps) {
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
+
   return (
-    <FormSheet isOpen onClose={onClose} title='Shopping list'>
-      <ShoppingPick uid={uid} request={request} onClose={onClose} />
+    <FormSheet isOpen onClose={requestClose} title='Shopping list'>
+      <ShoppingPick
+        uid={uid}
+        request={request}
+        onClose={onClose}
+        closeRef={closeRef}
+      />
     </FormSheet>
   );
 }
