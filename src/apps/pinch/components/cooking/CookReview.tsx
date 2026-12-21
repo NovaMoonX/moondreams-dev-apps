@@ -124,7 +124,7 @@ function CookReview({
                   {NOTE_KIND_EMOJIS[note.kind]}
                 </span>
                 <span className='min-w-0 flex-1'>
-                  <span className='line-clamp-2 text-sm wrap-break-word'>
+                  <span className='line-clamp-2 text-sm wrap-break-word whitespace-pre-line'>
                     {note.text}
                   </span>
                   <span className='text-muted-foreground block text-xs'>
