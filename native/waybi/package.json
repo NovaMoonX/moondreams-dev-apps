@@ -19,6 +19,7 @@
     "packages:check": "expo install --check",
     "react:check": "node scripts/checkOneReact.js",
     "freshness:check": "node --experimental-strip-types --no-warnings scripts/checkFreshness.mjs",
+    "map-reads:check": "node --experimental-strip-types --no-warnings scripts/checkMapReads.mjs",
     "build:dev:android": "eas build --profile development --platform android",
     "build:dev:ios": "eas build --profile development --platform ios",
     "release:setup": "bash scripts/releaseSetup.sh",

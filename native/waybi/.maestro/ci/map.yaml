@@ -1,6 +1,6 @@
 # The map home (#1601), signed in as the emulator's test person, who is in no circle and has sent no spot: the map,
-# the people sheet opened up and folded by Back, Center on me with no spot of your own, then each tab. It ends on
-# Sharing with Your account in view, where the flows after it start.
+# the people sheet opened up and folded by Back, Back on another tab left to that tab, Center on me with no spot of
+# your own, then each tab. It ends on Sharing with Your account in view, where the flows after it start.
 appId: dev.moondreams.waybi
 ---
 - extendedWaitUntil:
@@ -22,6 +22,25 @@ appId: dev.moondreams.waybi
     id: map-screen
 - assertVisible:
     id: tab-map
+
+# Back on another tab is that tab's: with the list opened up and Places in front, Back returns to the map rather
+# than folding a list nobody can see. Back on the map then folds it.
+- tapOn:
+    id: people-sheet-header
+- waitForAnimationToEnd
+- tapOn:
+    id: tab-places
+- extendedWaitUntil:
+    visible: Spots your circle cares about
+    timeout: 5000
+- back
+- waitForAnimationToEnd
+- assertVisible:
+    id: map-screen
+- back
+- waitForAnimationToEnd
+- assertVisible:
+    id: map-screen
 
 # No spot of your own yet: Center on me says so rather than doing nothing.
 - tapOn: Center on me

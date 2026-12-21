@@ -7,9 +7,11 @@ import {
   formatAge,
   GETTING_OLD_MS,
   LIVE_MS,
+  nextChangeAtMs,
   personFreshness,
   readFreshness,
   RECENT_MS,
+  spotTimeMs,
 } from '../src/data/freshness.ts';
 
 const NOW = Date.UTC(2026, 11, 21, 15, 0, 0);
@@ -39,6 +41,24 @@ const cases = [
     assert.equal(personFreshness({ atMs: ago(4 * MIN), breakUntil: NOW - MIN }, NOW), 'recent')],
   ['a break ending this very moment has ended', () =>
     assert.equal(personFreshness({ atMs: NOW, breakUntil: NOW }, NOW), 'live')],
+  ['a sender clock an hour ahead never makes a 5 minute old spot Live', () =>
+    assert.equal(readFreshness(spotTimeMs({ atMs: NOW + 60 * MIN, updatedAt: ago(5 * MIN) }), NOW), 'recent')],
+  ['a batch sent late keeps the time the phone took the spot', () =>
+    assert.equal(spotTimeMs({ atMs: ago(14 * MIN), updatedAt: ago(MIN) }), ago(14 * MIN))],
+  ['a spot with no server time falls back to the phone\'s', () =>
+    assert.equal(spotTimeMs({ atMs: ago(MIN), updatedAt: null }), ago(MIN))],
+  ['the next redraw is when the age in words changes', () =>
+    assert.equal(nextChangeAtMs(ago(30_000), NOW), ago(30_000) + MIN)],
+  ['the next redraw is the moment a spot stops being Live', () =>
+    assert.equal(nextChangeAtMs(ago(LIVE_MS), NOW), NOW + 1)],
+  ['the next redraw is the moment a spot starts getting old', () =>
+    assert.equal(nextChangeAtMs(ago(RECENT_MS), NOW), NOW + 1)],
+  ['an hour-old spot is next redrawn on the hour of its age', () =>
+    assert.equal(nextChangeAtMs(ago(61 * MIN), NOW), ago(61 * MIN) + 120 * MIN)],
+  ['every redraw is after now', () => {
+    const ages = [0, 1, 59_999, LIVE_MS, LIVE_MS + 1, RECENT_MS, GETTING_OLD_MS, 30 * 60 * MIN];
+    ages.forEach((age) => assert.ok(nextChangeAtMs(ago(age), NOW) > NOW, `age ${age}`));
+  }],
   ['ages in the list\'s words', () => {
     assert.equal(formatAge(ago(20_000), NOW), 'Just now');
     assert.equal(formatAge(ago(4 * MIN), NOW), '4 min ago');

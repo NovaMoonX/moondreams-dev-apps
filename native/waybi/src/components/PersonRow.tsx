@@ -1,7 +1,8 @@
+import { cn } from '@moondreams/native-ui';
 import { Pressable, Text, View } from 'react-native';
 
 import { FreshnessBadge } from '@/components/FreshnessBadge';
-import { type Freshness, formatClock } from '@/data/freshness';
+import { type Freshness, formatAge, formatClock } from '@/data/freshness';
 import type { SharingLevel } from '@/data/sharing';
 
 const TONES = ['bg-avatar-1', 'bg-avatar-2', 'bg-avatar-3', 'bg-avatar-4'] as const;
@@ -18,31 +19,40 @@ export const UNNAMED = 'Circle member';
 type AvatarProps = { uid: string; name: string | null; freshness: Freshness; onMap?: boolean };
 
 /**
- * A person's round avatar with their initial. On the map its ring says how fresh the spot is: green with a halo for
- * live, plum for recent, a dashed amber ring for getting old and a gray one for last known, both faded, so an old
- * spot never looks live. In the list only an old spot and a break are marked; the badge says the rest.
+ * A person's round 44pt avatar with their initial. On the map its ring says how fresh the spot is: green with a
+ * halo for live and plum for recent, both outside the avatar, and a dashed amber ring for getting old and a gray one
+ * for last known, both faded, so an old spot never looks live. In the list only an old spot and a break are marked,
+ * unfaded; the badge says the rest.
  */
 export function PersonAvatar({ uid, name, freshness, onMap = false }: AvatarProps) {
   const initial = (name?.trim()[0] ?? '?').toUpperCase();
-  const fill = freshness === 'break' ? 'bg-paused' : toneFor(uid);
-  const letter = freshness === 'break' ? 'text-muted-foreground' : 'text-avatar-foreground';
-  const ring =
-    freshness === 'gettingOld'
-      ? 'border-[3px] border-dashed border-stale opacity-80'
-      : freshness === 'lastKnown'
-        ? 'border-[3px] border-muted-foreground opacity-80'
-        : onMap && freshness === 'live'
-          ? 'border-[3px] border-live'
-          : onMap && freshness === 'recent'
-            ? 'border-[3px] border-primary'
-            : '';
+  const onBreak = freshness === 'break';
+  const isOld = freshness === 'gettingOld' || freshness === 'lastKnown';
   const avatar = (
-    <View className={`h-11 w-11 items-center justify-center rounded-full ${fill} ${ring}`}>
-      <Text className={`font-sans-extrabold text-base ${letter}`}>{initial}</Text>
+    <View
+      className={cn(
+        'h-11 w-11 items-center justify-center rounded-full',
+        onBreak ? 'bg-paused' : toneFor(uid),
+        freshness === 'gettingOld' && 'border-stale border-[3px] border-dashed',
+        freshness === 'lastKnown' && 'border-muted-foreground border-[3px]',
+        onMap && isOld && 'opacity-80',
+      )}
+    >
+      <Text className={cn('font-sans-extrabold text-base', onBreak ? 'text-muted-foreground' : 'text-avatar-foreground')}>
+        {initial}
+      </Text>
     </View>
   );
-  // The live halo sits outside the ring, as the canvas draws it.
-  if (onMap && freshness === 'live') return <View className='bg-live-ring rounded-full p-[5px]'>{avatar}</View>;
+  if (!onMap) return avatar;
+  // A 3pt ring and a 5pt halo around the 44pt avatar, 60pt across, as the canvas draws them.
+  if (freshness === 'live') {
+    return (
+      <View className='bg-live-ring rounded-full p-[5px]'>
+        <View className='bg-live rounded-full p-[3px]'>{avatar}</View>
+      </View>
+    );
+  }
+  if (freshness === 'recent') return <View className='bg-primary rounded-full p-[3px]'>{avatar}</View>;
   return avatar;
 }
 
@@ -52,27 +62,39 @@ type RowProps = {
   /** Their level in the circle on show: only `live` lets the viewer see a spot. */
   level: SharingLevel;
   freshness: Freshness;
-  atMs: number | null;
+  /** When their spot was taken, in the server's time (`spotTimeMs`). */
+  spotMs: number | null;
   breakUntil: number | null;
   /** Their spot is still on its way from the database. */
   loading: boolean;
   /** Their spot couldn't be read (the failure itself went through `useShowError`). */
   failed: boolean;
+  /** Now in the server's time, so ages match `spotMs`. */
   nowMs: number;
   onPress?: () => void;
 };
 
-/** What the line under a person's name says, in what the viewer experiences rather than a setting's name. */
-function detailLine({ level, freshness, atMs, breakUntil, loading, failed, nowMs }: Omit<RowProps, 'uid' | 'name' | 'onPress'>) {
+/**
+ * What the line under a person's name says, in what the viewer experiences rather than a setting's name. The badge
+ * beside it already gives a spot's age, so the line never repeats it as a time.
+ */
+function detailLine({ level, freshness, spotMs, breakUntil, loading, failed, nowMs }: Omit<RowProps, 'uid' | 'name' | 'onPress'>) {
   if (freshness === 'break' && breakUntil !== null) return `Taking a break until ${formatClock(breakUntil, nowMs)}`;
   if (level === 'places') return 'You hear when they come and go';
   if (level === 'nothing') return "You don't see where they are";
   if (failed) return "Couldn't load their spot";
   if (loading) return 'Finding their spot…';
-  if (atMs === null) return 'Nothing from their phone yet';
+  if (spotMs === null) return 'Nothing from their phone yet';
   if (freshness === 'live') return 'On the map now';
-  if (freshness === 'recent') return `Seen at ${formatClock(atMs, nowMs)}`;
-  return `Last seen at ${formatClock(atMs, nowMs)}`;
+  if (freshness === 'recent') return 'Tap to see where they are';
+  return 'Tap to see where they were last';
+}
+
+/** What a screen reader says for the row: the spot's age in words where the screen shows it in the badge. */
+function spokenDetail(status: Omit<RowProps, 'uid' | 'name' | 'onPress'>, detail: string) {
+  const { freshness, spotMs, nowMs } = status;
+  const showsAge = freshness === 'recent' || freshness === 'gettingOld' || freshness === 'lastKnown';
+  return showsAge && spotMs !== null ? `seen ${formatAge(spotMs, nowMs).toLowerCase()}` : detail;
 }
 
 /** One person in the map's list: avatar, name, what their spot says, and how fresh it is. */
@@ -84,7 +106,7 @@ export function PersonRow({ uid, name, onPress, ...status }: RowProps) {
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${shownName}, ${detail}`}
+      accessibilityLabel={`${shownName}, ${spokenDetail(status, detail)}`}
       className='h-16 flex-row items-center gap-3.5'
     >
       <PersonAvatar uid={uid} name={name} freshness={status.freshness} />
@@ -96,7 +118,7 @@ export function PersonRow({ uid, name, onPress, ...status }: RowProps) {
           {detail}
         </Text>
       </View>
-      <FreshnessBadge freshness={status.freshness} atMs={status.atMs} nowMs={status.nowMs} />
+      <FreshnessBadge freshness={status.freshness} spotMs={status.spotMs} nowMs={status.nowMs} />
     </Pressable>
   );
 }

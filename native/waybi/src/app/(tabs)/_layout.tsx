@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router/js-tabs';
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { type ColorValue, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
@@ -44,6 +44,15 @@ function TabIcon({ focused, children }: { focused: boolean; children: ReactNode 
   );
 }
 
+/** A tab's name in the extra-bold Nunito of the theme's `font-sans-extrabold`, in the bar's tint. */
+function TabLabel({ color, children }: { color: ColorValue; children: string }) {
+  return (
+    <Text className='font-sans-extrabold text-xs' style={{ color }}>
+      {children}
+    </Text>
+  );
+}
+
 export default function TabsLayout() {
   const surface = String(useCSSVariable('--color-popover') ?? '');
   const line = String(useCSSVariable('--color-border') ?? '');
@@ -66,7 +75,7 @@ export default function TabsLayout() {
         tabBarActiveTintColor: selected,
         tabBarInactiveTintColor: muted,
         tabBarStyle: { backgroundColor: surface, borderTopColor: line, borderTopWidth: 1, paddingTop: 8 },
-        tabBarLabelStyle: { fontFamily: 'Nunito_800ExtraBold', fontSize: 12 },
+        tabBarLabel: TabLabel,
       }}
     >
       <Tabs.Screen name='map' options={{ title: 'Map', tabBarIcon: icon(MapIcon), tabBarButtonTestID: 'tab-map' }} />

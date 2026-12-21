@@ -41,6 +41,7 @@ What a web screen never has, every mobile plan and review covers.
 - **Notifications are designed like screens.** Each push has its words, its grouping, what a tap opens (the exact screen, not the home screen) and what it says when the thing it points to is gone.
 - **Offline and slow are designed.** A cached screen says how old its data is; an action taken offline either queues with a visible pending mark or is refused with a reason.
 - **iOS and Android each get their own shot.** Back gestures, the hardware back button on Android, sheets, pickers, fonts, shadows and ripple differ, so both platforms are checked (Android in a cloud session, iOS on the owner's Mac; `mobile-release.md` "Who checks which platform").
+- **A Back handler on a tab registers only while that tab is focused** (`useFocusEffect`), since tabs stay mounted: one added in a plain effect keeps catching Back on every other tab (Waybi's map folded its hidden list while Places was in front). A Maestro flow presses Back on a second tab with the first one's sheet open.
 
 ## Both themes
 

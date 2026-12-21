@@ -7,16 +7,18 @@ import {
   type StyleSpecification,
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
-import { Button, Screen, Sheet, useToast } from '@moondreams/native-ui';
+import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
+import { useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { AppState, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
-import { type Freshness, personFreshness } from '@/data/freshness';
+import { type Freshness, nextChangeAtMs, personFreshness, spotTimeMs } from '@/data/freshness';
+import { watchPatiently } from '@/data/patientWatch';
 import {
   type CircleMember,
   type CircleMeta,
@@ -24,23 +26,31 @@ import {
   watchCircleMeta,
   watchMyCircleIds,
 } from '@/data/sharing';
-import { type LiveSpot, watchLiveSpot } from '@/data/spots';
+import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
 import { Pip } from '@/onboarding/Pip';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
-// at their spot, and a sheet listing them with how fresh each spot is. Ages are worked out on this phone from when
-// each spot was taken (src/data/freshness.ts), and redrawn every half minute, so a spot that stops arriving fades
-// from Live to its age while the screen is open. Tiles and attribution: docs/decisions/2026-12-21-waybi-map.md.
+// at their spot, and a sheet listing them with how fresh each spot is (src/data/freshness.ts), redrawn whenever what
+// a spot shows next changes. Nothing here listens or ticks while the map is out of sight, since the tracking service
+// keeps the app running in the background. Tiles and attribution: docs/decisions/2026-12-21-waybi-map.md.
 
 const TILES_URL = 'https://tiles.openfreemap.org/planet';
 const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
-const TICK_MS = 30_000;
 const PERSON_ZOOM = 15;
 /** The list folded down, at the canvas's height, and opened up; the map keeps its people above the first two. */
 const SNAPS = [0.22, 0.52, 0.9];
 const SNAP_POINTS = SNAPS.map((share) => `${share * 100}%`);
+/** A redraw waits at least this long, and at most this long (a day's change in the clock words, at the latest). */
+const MIN_WAIT_MS = 1000;
+const MAX_WAIT_MS = 60 * 60 * 1000;
+/** A spot is read again this long after a break ends, once the server's own clock has passed the end too. */
+const BREAK_GRACE_MS = 5000;
+/** The credit and Center on me ride this far above the sheet; they fade out before reaching the top controls. */
+const RIDE_HEIGHT = 56;
+const TOP_CONTROLS_BOTTOM = 12 + 44 + 8;
+const CREDIT_FADE = [TOP_CONTROLS_BOTTOM + RIDE_HEIGHT, TOP_CONTROLS_BOTTOM + RIDE_HEIGHT + 48];
 
 type MapColors = { land: string; water: string; park: string; road: string; label: string; halo: string; building: string };
 
@@ -128,56 +138,117 @@ function mapStyle(c: MapColors): StyleSpecification {
   };
 }
 
-/** Now, moved on every half minute while the screen is up. */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
+/** Whether the map is in front of the person: its tab focused and the app not in the background. */
+function useInFront(): boolean {
+  const isFocused = useIsFocused();
+  const [isOpen, setIsOpen] = useState(() => AppState.currentState !== 'background');
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), TICK_MS);
-    return () => clearInterval(timer);
+    const subscription = AppState.addEventListener('change', (state) => setIsOpen(state !== 'background'));
+    return () => subscription.remove();
   }, []);
-  return now;
+  return isFocused && isOpen;
+}
+
+/** This phone's time, moved on whenever the app comes back to the front or the map tab is picked again. */
+function useNow(): [number, () => void] {
+  const navigation = useNavigation();
+  const [now, setNow] = useState(() => Date.now());
+  const refresh = useCallback(() => setNow(Date.now()), []);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    const stopFocus = navigation.addListener('focus', refresh);
+    return () => {
+      subscription.remove();
+      stopFocus();
+    };
+  }, [navigation, refresh]);
+  return [now, refresh];
+}
+
+/** Moves the clock on after `waitMs`, while the map is in front; nothing ticks in the background. */
+function useRedrawAfter(waitMs: number | null, inFront: boolean, now: number, refresh: () => void) {
+  useEffect(() => {
+    if (!inFront || waitMs === null) return;
+    const timer = setTimeout(refresh, Math.min(Math.max(waitMs, MIN_WAIT_MS), MAX_WAIT_MS));
+    return () => clearTimeout(timer);
+  }, [waitMs, inFront, now, refresh]);
+}
+
+/** How far the server's clock is ahead of this phone's, so ages are counted in the server's time. */
+function useServerOffset(inFront: boolean): number {
+  const showError = useShowError();
+  const [offset, setOffset] = useState(0);
+  useEffect(() => {
+    if (!inFront) return;
+    return watchServerTimeOffset(setOffset, (error) => showError("Couldn't check the time with Waybi.", error));
+  }, [inFront, showError]);
+  return offset;
 }
 
 type CircleView = { cid: string; meta: CircleMeta | null; members: CircleMember[] };
-type Circles = { loaded: boolean; list: CircleView[] };
+type Circles = { loaded: boolean; failed: boolean; list: CircleView[]; retry: () => void };
+type Failures = Record<string, true>;
 
-/** The circles the signed-in person is in, each with its name and members, as they change. */
-function useCircles(uid: string | null): Circles {
+const failedOn = (key: string) => (all: Failures): Failures => (key in all ? all : { ...all, [key]: true });
+const settledOn = (key: string) => (all: Failures): Failures =>
+  key in all ? Object.fromEntries(Object.entries(all).filter(([other]) => other !== key)) : all;
+
+/** The circles the signed-in person is in, each with its name and members, as they change while the map is up. */
+function useCircles(uid: string | null, inFront: boolean): Circles {
   const showError = useShowError();
   const [cids, setCids] = useState<{ uid: string; ids: string[] } | null>(null);
   const [metas, setMetas] = useState<Record<string, CircleMeta | null>>({});
   const [members, setMembers] = useState<Record<string, CircleMember[]>>({});
+  const [failures, setFailures] = useState<Failures>({});
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (uid === null) return;
+    if (uid === null || !inFront) return;
     return watchMyCircleIds(
       uid,
-      (ids) => setCids({ uid, ids: [...ids].sort() }),
+      (ids) => {
+        setCids({ uid, ids: [...ids].sort() });
+        setFailures(settledOn('ids'));
+      },
       (error) => {
-        setCids({ uid, ids: [] });
+        setFailures(failedOn('ids'));
         showError("Couldn't load your circles.", error);
       },
     );
-  }, [uid, showError]);
+  }, [uid, inFront, attempt, showError]);
 
   const ids = cids !== null && cids.uid === uid ? cids.ids : null;
   const idsKey = ids?.join(',') ?? '';
   useEffect(() => {
-    if (idsKey === '') return;
+    if (idsKey === '' || !inFront) return;
     const stops = idsKey.split(',').flatMap((cid) => [
       watchCircleMeta(
         cid,
-        (meta) => setMetas((all) => ({ ...all, [cid]: meta })),
-        (error) => showError("Couldn't load one of your circles.", error),
+        (meta) => {
+          setMetas((all) => ({ ...all, [cid]: meta }));
+          setFailures(settledOn(`meta:${cid}`));
+        },
+        (error) => {
+          setFailures(failedOn(`meta:${cid}`));
+          showError("Couldn't load one of your circles.", error);
+        },
       ),
       watchCircleMembers(
         cid,
-        (list) => setMembers((all) => ({ ...all, [cid]: list })),
-        (error) => showError("Couldn't load who's in one of your circles.", error),
+        (list) => {
+          setMembers((all) => ({ ...all, [cid]: list }));
+          setFailures(settledOn(`members:${cid}`));
+        },
+        (error) => {
+          setFailures(failedOn(`members:${cid}`));
+          showError("Couldn't load who's in one of your circles.", error);
+        },
       ),
     ]);
     return () => stops.forEach((stop) => stop());
-  }, [idsKey, showError]);
+  }, [idsKey, inFront, attempt, showError]);
 
   const list = useMemo(
     () =>
@@ -187,13 +258,21 @@ function useCircles(uid: string | null): Circles {
         .sort((a, b) => (a.meta?.name ?? '').localeCompare(b.meta?.name ?? '')),
     [ids, metas, members],
   );
-  return { loaded: ids !== null && list.length === (ids?.length ?? 0), list };
+  const failed = Object.keys(failures).some((key) => key === 'ids' || (ids ?? []).includes(key.split(':')[1]));
+  const retry = useCallback(() => {
+    setFailures({});
+    setAttempt((count) => count + 1);
+  }, []);
+  return { loaded: ids !== null && list.length === ids.length, failed, list, retry };
 }
 
 type SpotRead = { spot: LiveSpot | null; failed: boolean };
 
-/** The newest spot of each person listed, as it changes; a read the rules refuse is reported once per person. */
-function useSpots(uids: string[], describe: (uid: string) => string): Record<string, SpotRead> {
+/**
+ * The newest spot of each person listed, as it changes while the map is up. A refused read is tried again at 2, 5
+ * and 15 seconds (a grant the server hasn't written yet), and only then reported, once per person.
+ */
+function useSpots(uids: string[], describe: (uid: string) => string, inFront: boolean): Record<string, SpotRead> {
   const showError = useShowError();
   const [reads, setReads] = useState<Record<string, SpotRead>>({});
   const describeRef = useRef(describe);
@@ -203,10 +282,10 @@ function useSpots(uids: string[], describe: (uid: string) => string): Record<str
   const key = [...uids].sort().join(',');
 
   useEffect(() => {
-    if (key === '') return;
+    if (key === '' || !inFront) return;
     const stops = key.split(',').map((uid) =>
-      watchLiveSpot(
-        uid,
+      watchPatiently<LiveSpot | null>(
+        (onValue, onError) => watchLiveSpot(uid, onValue, onError),
         (spot) => setReads((all) => ({ ...all, [uid]: { spot, failed: false } })),
         (error) => {
           setReads((all) => ({ ...all, [uid]: { spot: null, failed: true } }));
@@ -215,15 +294,15 @@ function useSpots(uids: string[], describe: (uid: string) => string): Record<str
       ),
     );
     return () => stops.forEach((stop) => stop());
-  }, [key, showError]);
+  }, [key, inFront, showError]);
 
   return reads;
 }
 
-/** A member's name, once the circle stores the one from their sign-in. */
+/** A member's name as the circle stores it from their sign-in; never an email address. */
 function nameOf(member: CircleMember): string | null {
-  const { name } = member as CircleMember & { name?: unknown };
-  return typeof name === 'string' && name.trim() !== '' ? name : null;
+  const name = member.name?.trim() ?? '';
+  return name !== '' && !name.includes('@') ? name : null;
 }
 
 type Person = {
@@ -231,6 +310,8 @@ type Person = {
   name: string | null;
   freshness: Freshness;
   spot: LiveSpot | null;
+  /** When the spot was taken, in the server's time. */
+  spotMs: number | null;
   loading: boolean;
   failed: boolean;
 };
@@ -268,9 +349,11 @@ function boundsOf(spots: LiveSpot[]): LngLatBounds | null {
 export default function MapHome() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
-  const nowMs = useNow();
+  const inFront = useInFront();
+  const [nowMs, refreshNow] = useNow();
+  const serverNow = nowMs + useServerOffset(inFront);
   const { addToast } = useToast();
-  const circles = useCircles(uid);
+  const circles = useCircles(uid, inFront);
   const [pickedCid, setPickedCid] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [inviting, setInviting] = useState(false);
@@ -282,28 +365,42 @@ export default function MapHome() {
     [circle, uid],
   );
   // Only a member at Live and not on a break lets this circle see their spot; anyone else's spot isn't read here,
-  // even where another circle shares it.
-  const showsSpot = (member: CircleMember) =>
-    member.level === 'live' && (member.breakUntil === null || member.breakUntil <= nowMs);
-  const watched = [...(uid ? [uid] : []), ...others.filter(showsSpot).map((member) => member.uid)];
+  // even where another circle shares it. A spot is read again a few seconds after a break ends.
+  const seesSpot = (member: CircleMember) =>
+    member.level === 'live' && (member.breakUntil === null || member.breakUntil <= serverNow);
+  const readsSpot = (member: CircleMember) =>
+    seesSpot(member) && (member.breakUntil === null || member.breakUntil + BREAK_GRACE_MS <= serverNow);
+  const watched = [...(uid ? [uid] : []), ...others.filter(readsSpot).map((member) => member.uid)];
   const names = useMemo(() => Object.fromEntries(others.map((member) => [member.uid, nameOf(member)])), [others]);
-  const reads = useSpots(watched, (id) => names[id] ?? 'someone');
+  const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
   const mySpot = uid ? (reads[uid]?.spot ?? null) : null;
 
   const people: Person[] = others.map((member) => {
-    const read = showsSpot(member) ? reads[member.uid] : undefined;
+    const read = readsSpot(member) ? reads[member.uid] : undefined;
     const spot = read?.spot ?? null;
-    const freshness = personFreshness({ atMs: spot?.atMs ?? null, breakUntil: member.breakUntil }, nowMs);
+    const spotMs = spot ? spotTimeMs(spot) : null;
+    const freshness = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil }, serverNow);
+    const onBreak = freshness === 'break';
     return {
       member,
       name: names[member.uid] ?? null,
-      freshness: showsSpot(member) || freshness === 'break' ? freshness : 'none',
-      spot: freshness === 'break' ? null : spot,
-      loading: showsSpot(member) && read === undefined,
+      freshness: seesSpot(member) || onBreak ? freshness : 'none',
+      spot: onBreak ? null : spot,
+      spotMs: onBreak ? null : spotMs,
+      loading: seesSpot(member) && read === undefined,
       failed: read?.failed ?? false,
     };
   });
   const pinned = people.filter((person) => person.spot !== null);
+
+  // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
+  const nextChange = Math.min(
+    ...people.flatMap((person) => (person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow)])),
+    ...others.flatMap(({ breakUntil }) =>
+      breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
+    ),
+  );
+  useRedrawAfter(Number.isFinite(nextChange) ? nextChange - serverNow : null, inFront, nowMs, refreshNow);
 
   const land = String(useCSSVariable('--color-land') ?? '');
   const water = String(useCSSVariable('--color-water') ?? '');
@@ -324,7 +421,10 @@ export default function MapHome() {
   const [sheetIndex, setSheetIndex] = useState(1);
   const [areaHeight, setAreaHeight] = useState(0);
   const position = useSharedValue(0);
-  const ridesOnSheet = useAnimatedStyle(() => ({ transform: [{ translateY: position.value }] }));
+  const ridesOnSheet = useAnimatedStyle(() => ({
+    transform: [{ translateY: position.value }],
+    opacity: interpolate(position.value, CREDIT_FADE, [0, 1], Extrapolation.CLAMP),
+  }));
 
   // Each circle is framed once, when its first spots arrive; after that the map stays where the person moves it.
   const framed = useRef<string | null>(null);
@@ -354,19 +454,33 @@ export default function MapHome() {
     else addToast({ title: 'Your spot shows here once your phone has sent one.', type: 'info' });
   };
 
-  // Back folds an opened-up list down before it leaves the map.
-  useEffect(() => {
-    if (sheetIndex < 2) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      sheet.current?.snapToIndex(1);
-      return true;
-    });
-    return () => subscription.remove();
-  }, [sheetIndex]);
+  // Back folds an opened-up list down before it leaves the map, only while the map is the tab in front.
+  useFocusEffect(
+    useCallback(() => {
+      if (sheetIndex < 2) return;
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        sheet.current?.snapToIndex(1);
+        return true;
+      });
+      return () => subscription.remove();
+    }, [sheetIndex]),
+  );
 
   const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
   const hasCircle = circle !== null;
-  const loading = uid !== null && !circles.loaded && circles.list.length === 0;
+  const loading = uid !== null && !circles.loaded && !circles.failed && circles.list.length === 0;
+  const couldntLoad = (
+    <View testID='circles-failed' className='gap-3 py-4'>
+      <Text className='font-sans text-muted-foreground text-base'>
+        {circles.list.length === 0
+          ? "Couldn't load your circles. Check your connection, then try again."
+          : "Couldn't load all of your circles."}
+      </Text>
+      <Button variant='outline' size='sm' className='self-start' onPress={circles.retry}>
+        Try again
+      </Button>
+    </View>
+  );
 
   return (
     <Screen inTabs scroll={false} className='px-0'>
@@ -437,7 +551,10 @@ export default function MapHome() {
         ) : null}
 
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
-        <Animated.View pointerEvents='box-none' style={[styles.ridesOnSheet, ridesOnSheet]}>
+        <Animated.View
+          pointerEvents={sheetIndex === SNAPS.length - 1 ? 'none' : 'box-none'}
+          style={[styles.ridesOnSheet, ridesOnSheet]}
+        >
           <Pressable
             accessibilityRole='link'
             onPress={() => Linking.openURL(COPYRIGHT_URL)}
@@ -470,27 +587,34 @@ export default function MapHome() {
             keyExtractor={(person: Person) => person.member.uid}
             contentContainerStyle={styles.list}
             ListHeaderComponent={
-              <Pressable
-                testID='people-sheet-header'
-                accessibilityRole='button'
-                accessibilityLabel={hasCircle ? `${circleName}, ${countLine}. Show everyone` : 'Your people'}
-                onPress={() => sheet.current?.snapToIndex(2)}
-                className='flex-row items-baseline justify-between pb-1.5 pt-3.5'
-              >
-                <Text numberOfLines={1} className='font-title text-foreground flex-1 text-2xl'>
-                  {hasCircle ? circleName : 'Your people'}
-                </Text>
-                {hasCircle ? <Text className='font-sans text-muted-foreground text-sm'>{countLine}</Text> : null}
-              </Pressable>
+              <View>
+                <Pressable
+                  testID='people-sheet-header'
+                  accessibilityRole='button'
+                  accessibilityLabel={hasCircle ? `${circleName}, ${countLine}. Show everyone` : 'Your people'}
+                  onPress={() => sheet.current?.snapToIndex(2)}
+                  className='flex-row items-baseline justify-between pb-1.5 pt-3.5'
+                >
+                  <Text numberOfLines={1} className='font-title text-foreground flex-1 text-2xl'>
+                    {hasCircle ? circleName : 'Your people'}
+                  </Text>
+                  {hasCircle ? <Text className='font-sans text-muted-foreground text-sm'>{countLine}</Text> : null}
+                </Pressable>
+                {circles.failed && circles.list.length > 0 ? couldntLoad : null}
+              </View>
             }
             ListEmptyComponent={
-              <Text className='font-sans text-muted-foreground py-4 text-base'>
-                {loading
-                  ? 'Finding your people…'
-                  : hasCircle
-                    ? "Nobody else is in this circle yet. Once someone joins, they show up here with how long ago their spot was seen."
-                    : 'Once you start or join a circle, the people in it show up here, each with how long ago their spot was seen.'}
-              </Text>
+              circles.failed && circles.list.length === 0 ? (
+                couldntLoad
+              ) : (
+                <Text className='font-sans text-muted-foreground py-4 text-base'>
+                  {loading
+                    ? 'Finding your people…'
+                    : hasCircle
+                      ? "Nobody else is in this circle yet. Once someone joins, they show up here with how long ago their spot was seen."
+                      : 'Once you start or join a circle, the people in it show up here, each with how long ago their spot was seen.'}
+                </Text>
+              )
             }
             ItemSeparatorComponent={() => <View className='bg-border ml-[58px] h-px' />}
             renderItem={({ item: person }: { item: Person }) => (
@@ -499,11 +623,11 @@ export default function MapHome() {
                 name={person.name}
                 level={person.member.level}
                 freshness={person.freshness}
-                atMs={person.spot?.atMs ?? null}
+                spotMs={person.spotMs}
                 breakUntil={person.member.breakUntil}
                 loading={person.loading}
                 failed={person.failed}
-                nowMs={nowMs}
+                nowMs={serverNow}
                 onPress={person.spot ? () => goTo(person.spot as LiveSpot) : undefined}
               />
             )}
@@ -525,7 +649,7 @@ export default function MapHome() {
                   setPickedCid(item.cid);
                   setPicking(false);
                 }}
-                className={`h-14 flex-row items-center justify-between rounded-2xl px-4 ${selected ? 'bg-secondary' : ''}`}
+                className={cn('h-14 flex-row items-center justify-between rounded-2xl px-4', selected && 'bg-secondary')}
               >
                 <Text numberOfLines={1} className='font-sans-extrabold text-foreground flex-1 text-base'>
                   {item.meta?.name ?? 'Your circle'}
@@ -543,7 +667,7 @@ export default function MapHome() {
         isOpen={inviting}
         onClose={() => setInviting(false)}
         title='Add someone'
-        description={`Coming soon: invite people to ${circleName} with a link, or a short code to read out.`}
+        description={`Coming soon: invite people to “${circleName}” with a link, or a short code to read out.`}
         footer={
           <Button size='full' onPress={() => setInviting(false)}>
             OK
@@ -563,7 +687,7 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 20, paddingBottom: 24 },
   ridesOnSheet: {
     position: 'absolute',
-    top: -56,
+    top: -RIDE_HEIGHT,
     left: 16,
     right: 16,
     flexDirection: 'row',

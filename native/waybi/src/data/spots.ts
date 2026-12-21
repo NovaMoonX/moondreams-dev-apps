@@ -27,7 +27,7 @@ export function readLiveSpot(value: unknown): LiveSpot | null {
   };
 }
 
-/** A person's newest spot as it changes; a read the rules refuse reaches `onError`. */
+/** A person's newest spot as it changes; a read the rules refuse reaches `onError` and ends the read. */
 export const watchLiveSpot = (
   uid: string,
   onChange: (spot: LiveSpot | null) => void,
@@ -36,5 +36,19 @@ export const watchLiveSpot = (
   onValue(
     ref(getDatabase(), `waybi/live/${uid}`),
     (snapshot) => onChange(readLiveSpot(snapshot.val())),
+    onError,
+  );
+
+/**
+ * How far the server's clock is ahead of this phone's, as the database measures it, so ages are counted in the
+ * server's time; 0 until it is known.
+ */
+export const watchServerTimeOffset = (onChange: (offsetMs: number) => void, onError: (error: Error) => void) =>
+  onValue(
+    ref(getDatabase(), '.info/serverTimeOffset'),
+    (snapshot) => {
+      const offset: unknown = snapshot.val();
+      onChange(typeof offset === 'number' ? offset : 0);
+    },
     onError,
   );
