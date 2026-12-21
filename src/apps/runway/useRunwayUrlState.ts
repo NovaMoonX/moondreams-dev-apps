@@ -51,9 +51,8 @@ export const RunwayPreviewContext = createContext(false);
 
 const DAY_DOOR_STEP = 'runwayDayDoor';
 
-/** Runway's open tab and income day, kept in the URL so a reload and a return from another app land on the same tab. */
-export function useRunwayUrlState() {
-  const isPreview = useContext(RunwayPreviewContext);
+/** Runway's open tab and income day, kept in the URL so a reload and a return from another app land on the same tab. Read once for all of Runway by `RunwayUrlStateProvider`; screens read it through `useRunwayUrlState`. */
+export function useRunwayUrlSource() {
   const navigate = useNavigate();
   const [requestedTab, setRequestedTab] = useQueryState(
     'tab',
@@ -607,6 +606,30 @@ export function useRunwayUrlState() {
     setLogPage,
     setLogItem,
   };
+  return state;
+}
+
+export type RunwayUrlState = Omit<
+  ReturnType<typeof useRunwayUrlSource>,
+  'activeTab'
+>;
+
+export const RunwayUrlStateContext = createContext<RunwayUrlState | null>(null);
+
+export const RunwayActiveTabContext =
+  createContext<RunwayTab>(DEFAULT_RUNWAY_TAB);
+
+/** The open tab, apart from the rest of the address so a tab tap re-renders only what draws the tabs. */
+export function useRunwayActiveTab(): RunwayTab {
+  return useContext(RunwayActiveTabContext);
+}
+
+export function useRunwayUrlState(): RunwayUrlState {
+  const isPreview = useContext(RunwayPreviewContext);
+  const state = useContext(RunwayUrlStateContext);
+  if (state === null) {
+    throw new Error('useRunwayUrlState needs RunwayUrlStateProvider above it');
+  }
   if (!isPreview) return state;
   return {
     ...state,

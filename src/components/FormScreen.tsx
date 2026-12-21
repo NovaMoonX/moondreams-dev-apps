@@ -5,6 +5,7 @@ import { Modal } from '@moondreamsdev/dreamer-ui/components';
 import Subview, { SubviewBackButton } from '@/components/Subview';
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useIsViewShown } from '@/hooks/useIsViewShown';
 
 interface FormScreenProps {
   isOpen: boolean;
@@ -22,12 +23,14 @@ interface FormScreenProps {
  * where there is room. Forms that fit a phone screen without scrolling stay a plain `Modal`.
  */
 function FormScreen({
-  isOpen,
+  isOpen: isAsked,
   onClose,
   title,
   children,
   backLabel,
 }: FormScreenProps) {
+  const isViewShown = useIsViewShown();
+  const isOpen = isAsked && isViewShown;
   const isPhone = useMediaQuery().isBelow('sm');
   // The phone's subview keeps its own entry; the modal needs one so Back closes it, not the screen under it.
   const { dialogId, onDialogClose } = useSheetHistory(
