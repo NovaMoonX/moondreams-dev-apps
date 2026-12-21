@@ -114,6 +114,7 @@ interface Session {
   isAborted: boolean;
   handled: Set<number>;
   lastFinal: { text: string; at: number } | null;
+  pendingInterim: string;
 }
 
 interface Barge {
@@ -415,11 +416,13 @@ export const createSpeechListener = (
         !heard.some((text) => text !== '' && isConfirmed(text, pending.text))
       ) {
         fresh.forEach((index) => session.handled.add(index));
+        session.pendingInterim = '';
         return;
       }
       confirmBarge();
     }
     if (interim !== '') state.options?.onInterimTranscript?.(interim);
+    session.pendingInterim = interim;
     Array.from({ length: event.results.length }, (_, index) => index)
       .filter(
         (index) =>
@@ -437,30 +440,54 @@ export const createSpeechListener = (
               ? result[at].confidence
               : null,
         })).filter((guess) => guess.text !== '');
-        const alternatives = guesses.map((guess) => guess.text);
-        const now = Date.now();
-        const last = session.lastFinal;
-        // Some browsers re-send a finished phrase under a new index once interim results are on.
-        if (
-          last !== null &&
-          now - last.at < REPEATED_FINAL_MS &&
-          alternatives[0] === last.text
-        ) {
-          return;
-        }
-        if (alternatives.length > 0) {
-          session.lastFinal = { text: alternatives[0], at: now };
-        }
-        if (
-          alternatives.length > 0 &&
-          state.options?.onFinalTranscript(
-            alternatives,
-            guesses.map((guess) => guess.confidence),
-          )
-        ) {
-          armIdle();
-        }
+        deliverFinal(session, guesses);
       });
+  };
+
+  const deliverFinal = (
+    session: Session,
+    guesses: { text: string; confidence: number | null }[],
+  ) => {
+    const alternatives = guesses.map((guess) => guess.text);
+    if (alternatives.length === 0) return;
+    const now = Date.now();
+    const last = session.lastFinal;
+    // Some browsers re-send a finished phrase under a new index once interim results are on.
+    if (
+      last !== null &&
+      now - last.at < REPEATED_FINAL_MS &&
+      alternatives[0] === last.text
+    ) {
+      return;
+    }
+    session.lastFinal = { text: alternatives[0], at: now };
+    if (
+      state.options?.onFinalTranscript(
+        alternatives,
+        guesses.map((guess) => guess.confidence),
+      )
+    ) {
+      armIdle();
+    }
+  };
+
+  // A recognizer that ends on its own (a phone's session limit, a network blip) drops the words it
+  // had not finished, though the person saw them on screen, so they are passed on as heard.
+  const keepUnfinishedWords = (ended: Session) => {
+    const text = ended.pendingInterim;
+    ended.pendingInterim = '';
+    if (
+      text === '' ||
+      ended.isAborted ||
+      !state.isWanted ||
+      (state.isSpeaking && state.barge === null)
+    ) {
+      return;
+    }
+    recordSpeechEvent(
+      `Recognition ended before finishing ${text.split(/\s+/).length} words; kept them`,
+    );
+    deliverFinal(ended, [{ text, confidence: null }]);
   };
 
   const handleError = (event: SpeechRecognitionErrorEvent) => {
@@ -531,6 +558,7 @@ export const createSpeechListener = (
     const ended = state.session;
     state.isRunning = false;
     state.session = null;
+    if (ended !== null) keepUnfinishedWords(ended);
     if (state.startAfterEnd) {
       state.startAfterEnd = false;
       beginSession();
@@ -634,6 +662,7 @@ export const createSpeechListener = (
       isAborted: false,
       handled: new Set(),
       lastFinal: null,
+      pendingInterim: '',
     };
     state.isRunning = true;
     try {

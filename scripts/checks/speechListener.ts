@@ -135,6 +135,21 @@ const hear = (...alternatives: string[]) => {
   return true;
 };
 
+const hearSoFar = (transcript: string) => {
+  const recognition = env.current;
+  if (recognition === null || !recognition.isRunning) return false;
+  const result = Object.assign([{ transcript, confidence: 0.5 }], {
+    isFinal: false,
+  });
+  recognition.results = [...recognition.results, result];
+  recognition.onresult?.({
+    resultIndex: recognition.results.length - 1,
+    results: recognition.results,
+  });
+  recognition.results = recognition.results.slice(0, -1);
+  return true;
+};
+
 interface FakeUtterance {
   text: string;
   volume: number;
@@ -1049,6 +1064,38 @@ const setUpBarge = () => {
   );
   first.listener.teardown();
   secondListener.teardown();
+}
+
+{
+  const { listener, seen } = setUp();
+  listener.start();
+  advance(20);
+  hearSoFar('how much butter do');
+  hearSoFar('how much butter do I need for');
+  env.current?.end();
+  assert.deepEqual(
+    seen.heard,
+    [['how much butter do I need for']],
+    'words still being heard when the recognizer ends on its own are passed on, not dropped',
+  );
+  advance(300);
+  hearSoFar('next');
+  hear('next step');
+  env.current?.end();
+  assert.deepEqual(
+    seen.heard.slice(1),
+    [['next step']],
+    'words that were finished are not passed on a second time when it ends',
+  );
+  hearSoFar('turn it');
+  listener.stop();
+  advance(30);
+  assert.equal(
+    seen.heard.length,
+    2,
+    'a stop the app asked for drops the unfinished words',
+  );
+  listener.teardown();
 }
 
 console.log('speechListener: all checks passed');

@@ -815,6 +815,10 @@ export function PepperHeaderOrb({
     if (state === 'off') return 'Pepper';
     return voice.status === 'starting' ? 'Starting…' : ORB_WORDS[state];
   };
+  const getActionHint = () => {
+    if (voice.isElsewhere) return 'Tap to listen here.';
+    return isTakingCommands(voice) ? 'Tap for voice options.' : 'Tap to talk.';
+  };
   return (
     <AssistantOrb
       state={state}
@@ -822,9 +826,7 @@ export function PepperHeaderOrb({
       word={getWord()}
       reserveWord={WIDEST_ORB_WORD}
       name='Pepper'
-      actionHint={
-        isTakingCommands(voice) ? 'Tap for voice options.' : 'Tap to talk.'
-      }
+      actionHint={getActionHint()}
       avatar={
         voice.look === 'ORB' ? undefined : <PepperFace look={voice.look} />
       }
@@ -886,11 +888,7 @@ export function CookVoiceLine({
     message !== null && (message.tone === 'HEARD' || message.tone === 'MISSED');
   const getText = () => {
     if (message !== null) return message.text;
-    if (voice.isElsewhere) {
-      return isPepperOn
-        ? 'Listening in your other tab · Tap Pepper to listen here'
-        : 'Listening in your other tab · Tap to listen here';
-    }
+    if (voice.isElsewhere) return 'Listening in your other tab';
     if (status === 'starting') return 'Allow the microphone if asked.';
     if (status === 'speaking') {
       const lead = isPepperOn ? 'Pepper is talking' : 'Reading aloud';
@@ -983,6 +981,7 @@ export function CookVoiceExplainer({
   const [isDetailShown, setIsDetailShown] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   useFocusOnOpen(voice.isExplainerOpen, cancelRef);
+  const isPepperOn = useIsGateOpen('pinch', 'pepper');
   const { dialogId, onDialogClose } = useSheetHistory(
     voice.isExplainerOpen,
     () => {
@@ -1027,7 +1026,9 @@ export function CookVoiceExplainer({
         {isBlocked && <MicrophoneAccess />}
         <p>
           Your browser asks first, its speech service hears you, and Pinch keeps
-          nothing.
+          no audio.
+          {isPepperOn &&
+            ' Your conversation with Pepper stays in this browser until the cook ends (12 hours at most).'}
         </p>
         <div className='space-y-2'>
           <p className='text-muted-foreground text-xs'>How should it listen?</p>
@@ -1058,7 +1059,8 @@ export function CookVoiceExplainer({
               speech service hears the room until you turn it off. It listens
               only while this screen is open and awake. Pinch acts only after
               the phrase. It keeps waiting while you cook (each step, and
-              anything you say, starts the count again) and turns off after{' '}
+              each time you talk to it, starts the count again) and turns off
+              after{' '}
               {WAIT_MINUTES} quiet minutes. It also waits while a timer runs and
               for {TIMER_GRACE_MINUTES} minutes after one rings.
             </li>

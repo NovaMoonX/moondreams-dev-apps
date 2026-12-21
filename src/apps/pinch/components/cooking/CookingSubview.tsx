@@ -3302,10 +3302,11 @@ function CookingSession({
     heard: string;
     hasAction: boolean;
   }>({ turnKey: 0, place: '', heard: '', hasAction: false });
-  const plateKey = entries
+  // The cook's start time is part of the key, so a cook left behind never lends its talk to a new one.
+  const plateKey = `${entries
     .map((entry) => entry.recipe.id)
     .sort()
-    .join(',');
+    .join(',')}@${startedAt}`;
   const [pickedUpHistory] = useState(() =>
     resume === null ? [] : readPepperHistory(uid, plateKey, Date.now()),
   );

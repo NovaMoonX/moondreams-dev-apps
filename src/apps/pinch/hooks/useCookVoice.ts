@@ -16,6 +16,7 @@ import {
   getDeviceLineWaitMs,
 } from '@/lib/speech/voice/cloudSpeaker';
 import type { SpeechPriority } from '@/lib/speech/voice/types';
+import { getCloudPieces } from '@/lib/speech/voice/cloudTts';
 import { hasDialogOnTop } from '@/utils/dialogUtils';
 import type { MeasureUnit } from '@/utils/measureUtils';
 import {
@@ -547,7 +548,10 @@ export function useCookVoice({
         });
         if (lines.current.active === null) playLine.current();
         // A line waiting behind another is fetched while that one plays, so it starts the moment its turn comes.
-        else speechSource.prefetch(text);
+        else if (pepperSpeaker.current?.isCloudFirst() ?? false) {
+          const [first] = getCloudPieces(text);
+          if (first !== undefined) speechSource.prefetch(first);
+        }
       }),
     [speechSource],
   );
@@ -1307,6 +1311,11 @@ export function useCookVoice({
     const isStalled =
       speech.status !== 'listening' && speech.status !== 'speaking';
     const isDue = Date.now() - lastRestartAt.current > TAP_RESTART_MS;
+    if (isStalled && !isDue && !speech.isElsewhere) {
+      routed('tapped while listening has not started: opened the voice options');
+      setIsSheetOpen(true);
+      return;
+    }
     if ((isStalled && isDue) || speech.isElsewhere) {
       lastRestartAt.current = Date.now();
       routed('restarted listening from a tap');
