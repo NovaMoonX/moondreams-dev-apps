@@ -95,6 +95,8 @@ const BARGE_START_ALLOWANCE_MS = 1500;
 const LISTEN_FAILING_FALLBACK_KEY = 'speech-listening-keeps-failing';
 // Words a cloud turn heard before it gave up wait this long for the device to hear the rest of the sentence.
 const CARRY_FLUSH_MS = 2500;
+// A stream asked to end that sends no final in this long is treated as gone, keeping what it showed.
+const CLOUD_TURN_END_MS = 4000;
 
 /** What a custom `speak` reports back about the line it says: it started sounding, it ended (also when cut or failed), or it never started. */
 export interface SpeakHandlers {
@@ -130,6 +132,8 @@ interface CloudTurn {
   isCancelled: boolean;
   session: Session;
   adapter: SttAdapter;
+  heard: string;
+  endTimerId: number;
 }
 
 /** Hears one turn in the cloud in place of the browser, when the caller asks with `listenForTurn`. */
@@ -245,6 +249,7 @@ export const createSpeechListener = (
     cloudTurn: null as CloudTurn | null,
     carried: '',
     carryId: 0,
+    isCarryAwaitingStart: false,
   };
 
   const claim = createMicClaim(
@@ -308,6 +313,7 @@ export const createSpeechListener = (
     window.clearTimeout(state.carryId);
     state.carryId = 0;
     state.carried = '';
+    state.isCarryAwaitingStart = false;
   };
 
   const armCarry = () => {
@@ -323,6 +329,7 @@ export const createSpeechListener = (
 
   const finishCloudTurn = (turn: CloudTurn) => {
     if (state.cloudTurn !== turn) return false;
+    window.clearTimeout(turn.endTimerId);
     state.cloudTurn = null;
     deps.setCloudTurn?.(false);
     return true;
@@ -346,6 +353,11 @@ export const createSpeechListener = (
   };
 
   function halt(error: SpeechCommandsError) {
+    const carried = state.carried;
+    clearCarry();
+    if (carried !== '' && state.isWanted) {
+      deliverFinal(newSession(), [{ text: carried, confidence: null }]);
+    }
     state.isWanted = false;
     cancelCloudTurn();
     clearCarry();
@@ -684,6 +696,11 @@ export const createSpeechListener = (
         state.isReportingFailure = false;
         clearFallback(LISTEN_FAILING_FALLBACK_KEY);
       }
+      // The carry's wait starts over once, when the browser is listening again, so a slow start never cuts the sentence.
+      if (state.isCarryAwaitingStart) {
+        state.isCarryAwaitingStart = false;
+        armCarry();
+      }
       const barge = state.barge;
       if (barge !== null) armBargeConfirm(barge, BARGE_CONFIRM_MS);
       if (state.barge === null) setStatus('listening');
@@ -790,7 +807,8 @@ export const createSpeechListener = (
     if (
       words !== '' &&
       state.isWanted &&
-      document.visibilityState !== 'hidden'
+      document.visibilityState !== 'hidden' &&
+      Date.now() >= state.deafUntil
     ) {
       deliverFinal(turn.session, [{ text: words, confidence: null }]);
     }
@@ -804,15 +822,37 @@ export const createSpeechListener = (
     recordSpeechEvent(
       `Cloud listening gave up${text === '' ? '' : ` after ${text.split(/\s+/).length} words`}; the browser carries on`,
     );
-    if (handover.isClosing) {
+    if (Date.now() < state.deafUntil) {
+      // Heard while the app's own line could still be echoing: dropped, as the browser drops it.
+    } else if (handover.isClosing) {
       if (text !== '' && state.isWanted) {
         deliverFinal(turn.session, [{ text, confidence: null }]);
       }
     } else if (text !== '') {
       state.carried = text;
+      state.isCarryAwaitingStart = true;
       armCarry();
     }
     beginSession();
+  };
+
+  const askTurnToEnd = (turn: CloudTurn) => {
+    if (state.cloudTurn !== turn || turn.endTimerId !== 0) return;
+    turn.endTimerId = window.setTimeout(() => {
+      if (state.cloudTurn !== turn) return;
+      recordSpeechEvent(
+        'Cloud listening sent no final words; the browser carries on',
+      );
+      fellBack(turn, {
+        source: null,
+        isClosing: true,
+        heardText: turn.heard,
+        fullText: turn.heard,
+      });
+      turn.isCancelled = true;
+      turn.adapter.cancel?.();
+    }, CLOUD_TURN_END_MS);
+    turn.adapter.stop();
   };
 
   const listenForTurn = () => {
@@ -839,6 +879,8 @@ export const createSpeechListener = (
       isCancelled: false,
       session: newSession(),
       adapter,
+      heard: '',
+      endTimerId: 0,
     };
     holder.turn = turn;
     clearCarry();
@@ -854,11 +896,10 @@ export const createSpeechListener = (
         onSpeechStart: () => undefined,
         onPartial: (text) => {
           if (state.cloudTurn !== turn || Date.now() < state.deafUntil) return;
+          turn.heard = text.trim();
           if (text.trim() !== '') state.options?.onInterimTranscript?.(text);
         },
-        onEndOfTurn: () => {
-          if (state.cloudTurn === turn) adapter.stop();
-        },
+        onEndOfTurn: () => askTurnToEnd(turn),
         onFinal: (text) => endCloudTurnWith(turn, text),
         onError: (code) => {
           if (finishCloudTurn(turn)) halt(code);
@@ -1017,7 +1058,9 @@ export const createSpeechListener = (
     /** Hears the next turn with `cloud` in place of the browser, which goes back to listening once the turn is heard; false when it stays with the browser. */
     listenForTurn,
     /** Ends a turn being heard in the cloud now, handing on what it heard. */
-    endTurn: () => state.cloudTurn?.adapter.stop(),
+    endTurn: () => {
+      if (state.cloudTurn !== null) askTurnToEnd(state.cloudTurn);
+    },
     mount: () => {
       state.isTornDown = false;
     },

@@ -250,10 +250,9 @@ function PepperDock({
             </p>
             {dictation.canListen && (
               <p>
-                What you say goes to Deepgram to be turned into words, or to
-                your browser&rsquo;s own listening when that&rsquo;s slow.
-                Deepgram doesn&rsquo;t keep the sound or use it to train its
-                models.
+                {isCloudListeningAllowed
+                  ? 'What you say goes to Deepgram, our speech service, to be turned into words, or to your browser’s own listening when that’s slow. Deepgram is asked not to use the sound to train its models.'
+                  : 'What you say is turned into words by your browser’s own listening, as Keep listening on this device in Pepper’s cooking sheet asks.'}
               </p>
             )}
             <p>Nothing is saved until you press Save.</p>

@@ -130,19 +130,10 @@ const LISTEN_NOTES: Record<ListenChoice, string> = {
   LOCK: `The mic is on and your browser’s speech service hears the room until the ${LOCK_MINUTES} minutes are up.`,
 };
 
-const CLOUD_TURN_NOTE =
-  ' With Pepper, what you say after it starts listening goes to our speech service instead.';
-
-/** The note under a way of listening; a tap or the phrase hands the question that follows to the cloud while it listens there. */
-const getListenNote = (choice: ListenChoice, isCloudListening: boolean) =>
-  isCloudListening && choice !== 'LOCK'
-    ? `${LISTEN_NOTES[choice]}${CLOUD_TURN_NOTE}`
-    : LISTEN_NOTES[choice];
-
 const DEVICE_LISTENING_TEXT = {
   label: 'Keep listening on this device',
-  off: 'Your questions go to our speech service, which hears kitchen noise better. Waiting for “Hey Pepper” stays with your browser.',
-  on: 'Only your browser listens, so Chrome sends the audio to Google and Safari to Apple. Pepper may mishear more over kitchen noise.',
+  off: 'Your questions go to Deepgram, our speech service, which hears kitchen noise better. Waiting for “Hey Pepper” stays with your browser.',
+  on: 'Only your browser listens: Chrome sends the audio to Google, Safari to Apple, Edge to Microsoft. Pepper may mishear more over kitchen noise.',
 };
 
 const LISTEN_PILLS: { value: VoiceMode; label: string }[] = [
@@ -589,12 +580,24 @@ function CookVoiceSheet({
           isPepperOn={isPepperOn}
         />
         <p className='text-muted-foreground text-xs'>
-          {getListenNote(selected, voice.isCloudListening)}
+          {LISTEN_NOTES[selected]}
         </p>
         {voice.listeningNote !== null && (
           <p className='text-muted-foreground text-xs'>{voice.listeningNote}</p>
         )}
         <div className='border-border grid border-t [@media(max-height:500px)]:grid-cols-2 [@media(max-height:500px)]:gap-x-6'>
+          {isPepperOn && (
+            <ViewOptionSwitch
+              label={DEVICE_LISTENING_TEXT.label}
+              description={
+                voice.isDeviceListening
+                  ? DEVICE_LISTENING_TEXT.on
+                  : DEVICE_LISTENING_TEXT.off
+              }
+              checked={voice.isDeviceListening}
+              onCheckedChange={voice.setIsDeviceListening}
+            />
+          )}
           <ViewOptionSwitch
             label='Read steps aloud'
             description={
@@ -612,18 +615,6 @@ function CookVoiceSheet({
             isDisabled={!voice.isReadingAloud}
             onCheckedChange={voice.setIsReadingNotes}
           />
-          {isPepperOn && (
-            <ViewOptionSwitch
-              label={DEVICE_LISTENING_TEXT.label}
-              description={
-                voice.isDeviceListening
-                  ? DEVICE_LISTENING_TEXT.on
-                  : DEVICE_LISTENING_TEXT.off
-              }
-              checked={voice.isDeviceListening}
-              onCheckedChange={voice.setIsDeviceListening}
-            />
-          )}
           {isPepperOn && (
             <Button
               type='button'
@@ -1010,9 +1001,11 @@ interface CookVoiceExplainerProps {
 const CLOUD_NOTICE_TEXT = {
   title: 'Pepper hears you more clearly now',
   intro:
-    'Once Pepper is listening, what you say goes to Deepgram, our speech service, instead of your browser’s. It copes better with music and kitchen noise.',
+    'Your questions to Pepper now go to Deepgram, our speech service, which copes better with music and kitchen noise.',
+  introOnDevice: 'Pepper keeps listening with your browser, as before.',
   privacy:
-    'Deepgram turns the sound into words and doesn’t keep it or use it to train its models. Pinch keeps no audio. Waiting for “Hey Pepper” still stays with your browser.',
+    'Deepgram is asked not to use the sound to train its models, and Pinch keeps no audio.',
+  keepOff: 'Keep every word with your browser, as before.',
   gotIt: 'Got it',
   failed: 'That didn’t save. Check your connection and try again.',
 };
@@ -1028,15 +1021,21 @@ export function CookCloudListenNotice({ voice }: { voice: CookVoice }) {
       failedMessage={CLOUD_NOTICE_TEXT.failed}
     >
       <div className='space-y-3 text-sm'>
-        <p>{CLOUD_NOTICE_TEXT.intro}</p>
-        <p className='text-muted-foreground'>{CLOUD_NOTICE_TEXT.privacy}</p>
+        <p>
+          {voice.isDeviceListening
+            ? CLOUD_NOTICE_TEXT.introOnDevice
+            : CLOUD_NOTICE_TEXT.intro}
+        </p>
+        {!voice.isDeviceListening && (
+          <p className='text-muted-foreground'>{CLOUD_NOTICE_TEXT.privacy}</p>
+        )}
         <div className='border-border border-t'>
           <ViewOptionSwitch
             label={DEVICE_LISTENING_TEXT.label}
             description={
               voice.isDeviceListening
                 ? DEVICE_LISTENING_TEXT.on
-                : 'Turn this on to keep every word with your browser, as before. You can change it any time in Pepper’s sheet.'
+                : CLOUD_NOTICE_TEXT.keepOff
             }
             checked={voice.isDeviceListening}
             onCheckedChange={voice.setIsDeviceListening}
@@ -1114,7 +1113,7 @@ export function CookVoiceExplainer({
             onChange={voice.chooseMode}
           />
           <p className='text-muted-foreground text-xs'>
-            {getListenNote(voice.mode, voice.isCloudListening)}
+            {LISTEN_NOTES[voice.mode]}
           </p>
         </div>
         <DisclosureLine
@@ -1128,8 +1127,8 @@ export function CookVoiceExplainer({
               <>
                 <li>
                   Your questions go to Deepgram, our speech service, to be
-                  turned into words. Deepgram doesn’t keep the sound or use it
-                  to train its models. Waiting for “{COOK_WAKE_PHRASE}” stays with
+                  turned into words. Deepgram is asked not to use the sound to
+                  train its models. Waiting for “{COOK_WAKE_PHRASE}” stays with
                   your browser: Chrome sends that audio to Google, Safari to
                   Apple, Edge to Microsoft.
                 </li>
@@ -1149,9 +1148,8 @@ export function CookVoiceExplainer({
               “{COOK_WAKE_PHRASE}” keeps the mic on while it waits, so the
               speech service hears the room until you turn it off. It listens
               only while this screen is open and awake. Pinch acts only after
-              the phrase. It keeps waiting while you cook (each step, and
-              each time you talk to it, starts the count again) and turns off
-              after{' '}
+              the phrase. It keeps waiting while you cook (each step, and each
+              time you talk to it, starts the count again) and turns off after{' '}
               {WAIT_MINUTES} quiet minutes. It also waits while a timer runs and
               for {TIMER_GRACE_MINUTES} minutes after one rings.
             </li>
