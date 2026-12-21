@@ -422,12 +422,20 @@ asc_key_done() {
 }
 asc_key_run() {
   local key_id="" issuer="" p8="" candidate=""
-  echo "   An App Store Connect API key (the Account Holder or an Admin makes it). The Apple team is Angelia's, so if you kept"
-  echo "   Angelia's AuthKey_….p8, use that key. Otherwise: Users and Access → Integrations → App Store Connect API → Team Keys → +"
+  local reuse="" newest=""
+  newest="$(ls -t "$HOME"/Downloads/AuthKey_*.p8 2>/dev/null | head -n1 || true)"
+  echo "   An App Store Connect API key. The Apple team is Angelia's, which already made one."
   open_url "https://appstoreconnect.apple.com/access/integrations/api"
-  copy_each "Name" "GitHub release" "Access" "App Manager"
-  echo "   → Generate → Download (the .p8 downloads only once). The Issuer ID is above the table; the Key ID is in the key's row."
-  wait_user "   Have the Key ID, Issuer ID and .p8 file?" || return 2
+  [[ -n "$newest" ]] && echo "   Found ${newest/#$HOME/~} (Key ID $(basename "$newest" .p8 | sed 's/^AuthKey_//'))."
+  printf '   Reuse Angelia'\''s key (you have its .p8)? [y/N] '; read -r reuse || true
+  if [[ "$reuse" =~ ^[Yy] ]]; then
+    echo "   The Issuer ID is above the keys table on that page; the Key ID is in the file name."
+  else
+    echo "   Users and Access → Integrations → App Store Connect API → Team Keys → +"
+    copy_each "Name" "GitHub release" "Access" "App Manager"
+    echo "   → Generate → Download (the .p8 downloads only once). The Issuer ID is above the table; the Key ID is in the key's row."
+    wait_user "   Have the Key ID, Issuer ID and .p8 file?" || return 2
+  fi
   ask_until key_id "   Key ID:" '[A-Z0-9]{10}' "a Key ID is 10 capital letters and digits, like 2X9R4HXF34"
   [[ -n "$key_id" ]] || return 2
   ask_until issuer "   Issuer ID:" '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' "an Issuer ID is 36 characters, like 69a6de70-1f2b-47e3-e053-5b8c7c11a4d1"
