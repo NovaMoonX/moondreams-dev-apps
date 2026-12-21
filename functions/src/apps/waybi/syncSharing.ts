@@ -17,12 +17,13 @@ if (getApps().length === 0) {
 // A v2 database trigger must run in its database's region: the project's default instance is assumed to be in
 // us-central1 (functions/README.md). `instance` is left at its default ('*', every instance): the project has one, and
 // its name (`<project>` or `<project>-default-rtdb`, depending on when it was made) can't be built from the params API.
-// Each run reads everything again, so a retry after a failure, or after `SharingNotSettled`, is safe.
+// No `retry`: the merge workflow deploys without `--force`, and the CLI refuses a new failure policy without it, which
+// failed the whole deploy. A failed or unsettled run is healed by the next write to the same person or circle, and the
+// live-spot rule re-checks every grant at read time, so a missed run can only refuse a read, never widen one.
 const TRIGGER_OPTIONS = {
   region: 'us-central1',
   maxInstances: 10,
   timeoutSeconds: 60,
-  retry: true,
 } as const;
 
 const sharingLog: SharingLog = {
