@@ -1,4 +1,10 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 
 import {
   Button,
@@ -20,6 +26,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import PhotoStrip from '@/components/PhotoStrip';
 import StarRating from '@/components/StarRating';
 import Stepper from '@/components/Stepper';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch } from '@/store';
 import FormSection from '@/ui/FormSection';
@@ -59,6 +66,9 @@ interface CookPageViewProps {
   defaultServings: number;
   planNote: string | null;
   onBack: () => void;
+  onClose: () => void;
+  /** Filled with the form's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
   /** Opens a note about this cook; null where none can be written (a cook not saved yet, or notes that didn't load). */
   onAddNote: (() => void) | null;
   /** What came out of this cook; null for a cook not saved yet. */
@@ -130,6 +140,8 @@ function CookPageView({
   defaultServings,
   planNote,
   onBack,
+  onClose,
+  closeRef,
   onAddNote,
   journal,
 }: CookPageViewProps) {
@@ -176,6 +188,17 @@ function CookPageView({
     servings !== cook.servings ||
     !isDurationUntouched;
 
+  const isFormDirty =
+    (cook === null || isEditing) &&
+    (date !== start.date ||
+      time !== start.time ||
+      servings !== start.servings ||
+      minutes !== start.minutes);
+  const formGuard = {
+    isDirty: isFormDirty,
+    title: 'Discard your changes?',
+  };
+
   const showRead = () => {
     setError(null);
     setIsEditing(false);
@@ -193,6 +216,12 @@ function CookPageView({
     setFormToken((current) => current + 1);
     showRead();
   };
+  const requestCancelEdit = useDiscardGuard({
+    ...formGuard,
+    isBusy: isSubmitting,
+    onClose: cancelEdit,
+  });
+  useDiscardGuard({ ...formGuard, onClose, closeRef });
 
   const fields = useMemo(
     () => [
@@ -336,7 +365,7 @@ function CookPageView({
     return (
       <div className='space-y-4'>
         <BackLink
-          onBack={cook === null ? onBack : cancelEdit}
+          onBack={requestCancelEdit}
           label={cook === null ? 'Back' : 'Back to this cook'}
         />
         {heading(
@@ -369,7 +398,7 @@ function CookPageView({
                 <Button
                   type='button'
                   variant='secondary'
-                  onClick={cancelEdit}
+                  onClick={requestCancelEdit}
                   disabled={isSubmitting}
                 >
                   Cancel

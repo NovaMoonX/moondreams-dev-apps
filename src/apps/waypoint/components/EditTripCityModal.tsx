@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { Clock } from 'lucide-react';
 
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import CitySelect from '@/components/forms/CitySelect';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -34,11 +35,20 @@ function EditTripCityModal({
   onClose,
   onChangeTimezone,
 }: EditTripCityModalProps) {
-  const [city, setCity] = useState<City | null>(toCity(trip.city ?? null));
+  const [openedCity] = useState(() => toCity(trip.city ?? null));
+  const [city, setCity] = useState<City | null>(openedCity);
   const [error, setError] = useState<string | null>(null);
   const hasChanged =
     (city?.name ?? null) !== (trip.city?.name ?? null) ||
     (city?.latitude ?? null) !== (trip.city?.latitude ?? null);
+  const requestClose = useDiscardGuard({
+    isDirty:
+      (city?.name ?? null) !== (openedCity?.name ?? null) ||
+      (city?.latitude ?? null) !== (openedCity?.latitude ?? null),
+    onClose,
+    isBusy: isSubmitting,
+    title: 'Discard your changes?',
+  });
 
   const handleSubmit = async () => {
     setError(null);
@@ -58,7 +68,7 @@ function EditTripCityModal({
   };
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title='City'>
+    <FormSheet isOpen={isOpen} onClose={requestClose} title='City'>
       <div className='space-y-3'>
         <CitySelect value={city} onChange={setCity} disabled={isSubmitting} />
         <p className='text-muted-foreground text-sm'>
@@ -83,7 +93,7 @@ function EditTripCityModal({
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           cancelAction={
-            <Button type='button' variant='secondary' onClick={onClose}>
+            <Button type='button' variant='secondary' onClick={requestClose}>
               Cancel
             </Button>
           }

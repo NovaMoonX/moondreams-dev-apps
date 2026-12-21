@@ -5,6 +5,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { isValidEmail, normalizeEmail } from '@/utils/emailUtils';
 import { MAX_CO_SELLERS } from '@apps/going-once/constants';
@@ -56,6 +57,11 @@ function AddCoSellerSheet({
   const [email, setEmail] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestClose = useDiscardGuard({
+    isDirty: email.trim() !== '',
+    onClose,
+    isBusy: isSaving,
+  });
 
   const normalized = normalizeEmail(email);
   const isFull = sale.members.length - 1 + invites.length >= MAX_CO_SELLERS;
@@ -86,7 +92,7 @@ function AddCoSellerSheet({
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title='Add co-seller'>
+    <FormSheet isOpen onClose={requestClose} title='Add co-seller'>
       <form
         className='space-y-3 pb-4'
         onSubmit={(event) => {
@@ -121,7 +127,7 @@ function AddCoSellerSheet({
       </form>
       <ModalFooterActions
         cancelAction={
-          <Button type='button' variant='secondary' onClick={onClose}>
+          <Button type='button' variant='secondary' onClick={requestClose}>
             Cancel
           </Button>
         }
