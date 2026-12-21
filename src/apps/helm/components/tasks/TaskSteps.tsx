@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
+import { flushSync } from 'react-dom';
 
 import {
   Button,
@@ -14,6 +16,7 @@ import BackLink from '@/components/BackLink';
 import EllipsisDropdown from '@/components/EllipsisDropdown';
 import LockedButton from '@/components/LockedButton';
 import TickMark from '@/components/TickMark';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { HELM_COPY, STEP_LIMIT, TASK_TITLE_CAP } from '@apps/helm/constants';
@@ -73,6 +76,8 @@ interface TaskStepsProps {
   onBack: () => void;
   /** Opens the procedure just made from these steps. */
   onOpenProcedure: (procedureId: string) => void;
+  onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** The task's steps: each ticked on its own, moved, edited or removed from its menu, with a field at the foot to add one. */
@@ -81,6 +86,8 @@ function TaskSteps({
   onEdit,
   onBack,
   onOpenProcedure,
+  onClose,
+  closeRef,
 }: TaskStepsProps) {
   const { task, uid, timeZone, isOffline, run, saveWords } = editing;
   const { addToast } = useToast();
@@ -96,6 +103,26 @@ function TaskSteps({
   const [failure, setFailure] = useState<string | null>(null);
   const [isMakingProcedure, setIsMakingProcedure] = useState(false);
   const madeProcedure = useAppSelector(selectProcedureFromTask(task.id));
+  const isDirty = draft.trim() !== '';
+  const requestBack = useDiscardGuard({
+    isDirty,
+    isBusy: isAdding,
+    onClose: onBack,
+  });
+  useDiscardGuard({ isDirty, onClose, closeRef });
+  const leaveRef = useRef<() => void>(() => {});
+  const requestLeave = useDiscardGuard({
+    isDirty,
+    isBusy: isAdding,
+    onClose: () => {
+      flushSync(() => setDraft(''));
+      leaveRef.current();
+    },
+  });
+  const leave = (action: () => void) => {
+    leaveRef.current = action;
+    requestLeave();
+  };
 
   const reportWords = (outcome: WordsOutcome) => {
     if (outcome === 'saved' || outcome === 'missing') return;
@@ -171,7 +198,7 @@ function TaskSteps({
         reportWords('offline');
         return;
       }
-      onEdit(stepId);
+      leave(() => onEdit(stepId));
       return;
     }
     if (value === 'remove') {
@@ -189,7 +216,7 @@ function TaskSteps({
   return (
     <div className='space-y-4'>
       <div className='space-y-1'>
-        <BackLink onBack={onBack} />
+        <BackLink onBack={requestBack} />
         <p className='font-medium'>
           {HELM_COPY.stepsLabel}
           {steps.length > 0 && (
@@ -269,7 +296,7 @@ function TaskSteps({
             countSteps(groupSteps(madeProcedure)),
           )}
           hasChevron
-          onClick={() => onOpenProcedure(madeProcedure.id)}
+          onClick={() => leave(() => onOpenProcedure(madeProcedure.id))}
         />
       ) : (
         steps.length >= 2 && (
@@ -277,7 +304,7 @@ function TaskSteps({
             icon={<ClipboardList aria-hidden='true' />}
             label={HELM_COPY.procedureFromTask}
             isDisabled={isMakingProcedure}
-            onClick={() => void makeProcedure()}
+            onClick={() => leave(() => void makeProcedure())}
           />
         )
       )}

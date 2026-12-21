@@ -4,6 +4,7 @@ import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { CircleDot, SkipForward } from 'lucide-react';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -78,16 +79,20 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
   };
   const view = getView();
   const event = view === 'now' ? activeEvent : upNextEvent;
+  const openEvent =
+    [activeEvent, upNextEvent].find(
+      (candidate) => candidate?.id === openEventId,
+    ) ?? null;
+  const { dialogId, onDialogClose } = useSheetHistory(
+    Boolean(view && event) && openEvent !== null && !isPhone,
+    () => setOpenEventId(null),
+  );
 
   if (!view || !event) {
     return null;
   }
 
   const canSwap = Boolean(activeEvent && upNextEvent);
-  const openEvent =
-    [activeEvent, upNextEvent].find(
-      (candidate) => candidate?.id === openEventId,
-    ) ?? null;
   const open = (target: TimelineEvent) => {
     setOpenEventId(target.id);
     void dispatch(
@@ -265,8 +270,9 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
           </PlaceDetailsDrawer>
         ) : (
           <Modal
+            id={dialogId}
             isOpen
-            onClose={() => setOpenEventId(null)}
+            onClose={onDialogClose}
             title={openEvent.title}
           >
             <div className='space-y-4'>

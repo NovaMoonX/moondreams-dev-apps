@@ -5,6 +5,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Mic, MicOff, X } from 'lucide-react';
 
 import WorkingRing from '@/components/WorkingRing';
+import { usePageHistory } from '@/hooks/useBackHistory';
 import { useFollowScroll } from '@/hooks/useFollowScroll';
 import { splitIntoParagraphs } from '@/utils/proseUtils';
 import AssistantMark from '@apps/helm/components/activity/AssistantMark';
@@ -73,6 +74,7 @@ const keepTabInside = (event: KeyboardEvent<HTMLDivElement>) => {
 
 function LiveConversation() {
   const voice = useHelmVoiceContext();
+  usePageHistory(() => voice.endLive());
   const name = useAssistantName();
   const dialog = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);

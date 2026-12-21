@@ -22,6 +22,7 @@ import {
 import AppCheckbox from '@/components/AppCheckbox';
 import DetailSheet from '@/components/DetailSheet';
 import SectionHeader from '@/components/SectionHeader';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
 import { useNow } from '@/hooks/useNow';
 import { useUserInfo } from '@/hooks/useUserInfo';
@@ -732,10 +733,12 @@ function NeedsYou({
             icon={ListChecks}
             title='See the checklist'
             meta='Every to-do, yours and the group’s'
-            onOpen={() => {
-              setIsSeeAllOpen(false);
-              onOpenTab('checklist');
-            }}
+            onOpen={() =>
+              afterBackLayersClose(() => {
+                setIsSeeAllOpen(false);
+                onOpenTab('checklist');
+              })
+            }
           />
         </ul>
       </DetailSheet>

@@ -13,6 +13,7 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import RevealChip from '@/components/RevealChip';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import ItemBadge from '@apps/runway/components/ItemBadge';
@@ -356,6 +357,16 @@ function PairingsEditor({
     onDone: onClose,
   });
   const editBlocker = flow.getBlocker(blocker);
+  const isDirty =
+    JSON.stringify(formData) !== JSON.stringify(initialData) ||
+    (change !== undefined &&
+      (flow.note.trim() !== '' ||
+        JSON.stringify(flow.from) !== JSON.stringify(flow.initialFrom)));
+  const requestClose = useDiscardGuard({
+    isDirty,
+    isBusy: isSaving || flow.isSaving,
+    onClose: onCancel ?? onClose,
+  });
 
   const handleSave = async () => {
     const pairings = buildPairings(formData.rows);
@@ -572,7 +583,7 @@ function PairingsEditor({
   const formFields = change ? [...fields, changeField] : fields;
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onCancel ?? onClose} title={title}>
+    <FormSheet isOpen={isOpen} onClose={requestClose} title={title}>
       {editingRow && (
         <PairingRowSheet
           key={editingRow.key}
@@ -628,7 +639,7 @@ function PairingsEditor({
       <div hidden={editingRow !== null}>
         <ChangeSteps
           isReason={flow.step !== 'form'}
-          reason={<ChangeReason flow={flow} onClose={onCancel ?? onClose} />}
+          reason={<ChangeReason flow={flow} onClose={requestClose} />}
         >
           <ChangeFlowContext value={flowValue}>
             <Form
@@ -651,7 +662,7 @@ function PairingsEditor({
                     <Button
                       type='button'
                       variant='secondary'
-                      onClick={onCancel ?? onClose}
+                      onClick={requestClose}
                       disabled={isSaving}
                     >
                       Cancel

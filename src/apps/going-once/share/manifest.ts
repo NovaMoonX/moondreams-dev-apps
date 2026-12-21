@@ -211,6 +211,7 @@ export const GOING_ONCE_SHARES: SourceShares = {
       actions: [],
       tools: [],
       askedAbout: [],
+      alsoCalled: [],
       changes: [],
       capabilities: { read: true, write: false, backgroundSync: true },
       connect: { kind: 'siteGrant' },
