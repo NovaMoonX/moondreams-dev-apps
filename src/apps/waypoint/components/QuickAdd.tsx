@@ -9,7 +9,6 @@ import {
 
 import {
   Button,
-  DropdownMenu,
   DropdownMenuFactories,
 } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -31,6 +30,7 @@ import DictationField from '@/components/DictationField';
 import Drawer from '@/components/Drawer';
 import MicrophoneAccess from '@/components/MicrophoneAccess';
 import { appendDictated, useDictation } from '@/hooks/useDictation';
+import DropdownMenu from '@/components/DropdownMenu';
 import { useGrowingTextarea } from '@/hooks/useGrowingTextarea';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { reportFallback } from '@/lib/fallbacks/fallbacks';
@@ -43,6 +43,7 @@ import type {
   PlaceSelectionResult,
 } from '@/lib/places/types';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useAppDispatch } from '@/store';
 import { getDayCount, getDayDateLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -398,6 +399,10 @@ export default function QuickAdd({
       setText(next.text);
       return next.isCut;
     },
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, () => {
+    dictation.cancel();
+    setIsOpen(false);
   });
 
   useEffect(() => {
@@ -952,11 +957,9 @@ export default function QuickAdd({
         )}
       </div>
       <Drawer
+        id={dialogId}
         isOpen={isOpen}
-        onClose={() => {
-          dictation.cancel();
-          setIsOpen(false);
-        }}
+        onClose={onDialogClose}
         title='Add to the plan'
         showCloseButton
       >

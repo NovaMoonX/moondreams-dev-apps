@@ -42,6 +42,7 @@ import {
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { getAiReadFailureMessage } from '@/lib/firebase/aiFailure';
 import { extractReceiptFromFile } from '@/lib/receipts/extractReceiptFromFile';
+import type { ReceiptReading } from '@/lib/receipts/receiptTypes';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
@@ -330,7 +331,7 @@ const parsePurchaseDraft = (stored: unknown): PurchaseDraft | null => {
 
 interface PurchaseFormProps {
   isOpen: boolean;
-  onClose: () => void;
+  onClose: (savedId?: string) => void;
   /** Where Cancel and Discard go, when that is not where a save goes (back to the sheet the form came from). */
   onCancel?: () => void;
   /** The envelope the form opened from; it starts chosen. */
@@ -345,6 +346,12 @@ interface PurchaseFormProps {
   isCountedAlready?: boolean;
   /** On a refund being placed: the purchase it starts as a refund of, which the person can still change. */
   presetOriginalId?: string | null;
+  /** A picture shared to the app, with what was already read from it: applied on open as if the person had picked it under Read a receipt, read again only when no reading came with it. */
+  presetReceipt?: {
+    file: File;
+    reading: ReceiptReading | null;
+    moreFiles?: File[];
+  } | null;
 }
 
 const toHttpsLink = (text: string) => {
@@ -368,6 +375,7 @@ function PurchaseFormBody({
   heldReceiptCount = 0,
   isCountedAlready: isCountedProp = false,
   presetOriginalId = null,
+  presetReceipt = null,
 }: PurchaseFormProps & StartOverProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -650,7 +658,8 @@ function PurchaseFormBody({
   const [reading, setReading] = useState<{
     isBusy: boolean;
     message: string | null;
-  }>({ isBusy: false, message: null });
+  }>({ isBusy: presetReceipt !== null, message: null });
+  const presetReadStarted = useRef(false);
   const [readNotice, setReadNotice] = useState<string | null>(null);
   const [readFile, setReadFile] = useState<File | null>(null);
   const readApplied = useRef<{
@@ -1399,7 +1408,7 @@ function PurchaseFormBody({
             : 'Purchase added',
       );
       announceMove();
-      onClose();
+      onClose(added.purchase.id);
     } catch (saveError) {
       if (moved) void moved.takeBack();
       if (isMounted.current) {
@@ -2011,23 +2020,27 @@ function PurchaseFormBody({
     setReopenAfter(null);
   };
 
-  const readReceiptFiles = async (files: File[]) => {
+  const readReceiptFiles = async (
+    files: File[],
+    known: ReceiptReading | null = null,
+    isBusyAlready = false,
+  ): Promise<boolean> => {
     const file = files.find((chosen) => chosen.type.startsWith('image/'));
     if (file === undefined) {
       setReading({ isBusy: false, message: SPEND_WORDS.receiptNotImage });
-      return;
+      return false;
     }
-    setReading({ isBusy: true, message: null });
+    if (!isBusyAlready) setReading({ isBusy: true, message: null });
     try {
-      const result = await extractReceiptFromFile(file);
+      const result = await (known ?? extractReceiptFromFile(file));
       const receiptText = formatReceiptItems(result);
       if (result.totalCents === null && receiptText === null) {
         if (isMounted.current) {
           setReading({ isBusy: false, message: SPEND_WORDS.readReceiptEmpty });
         }
-        return;
+        return false;
       }
-      if (!isMounted.current) return;
+      if (!isMounted.current) return false;
       const total = result.totalCents;
       const foreignCurrency = getForeignCurrency(result);
       const hasTotal =
@@ -2092,6 +2105,7 @@ function PurchaseFormBody({
       if (fillsAmount && questions.open?.id === 'amount') {
         questions.moveOnFrom('amount');
       }
+      return true;
     } catch (readError) {
       console.error('Reading the receipt failed', readError);
       if (isMounted.current) {
@@ -2103,8 +2117,24 @@ function PurchaseFormBody({
           }),
         });
       }
+      return false;
     }
   };
+  useEffect(() => {
+    if (presetReceipt === null || presetReadStarted.current) return;
+    presetReadStarted.current = true;
+    const moreFiles = presetReceipt.moreFiles ?? [];
+    void readReceiptFiles(
+      [presetReceipt.file],
+      presetReceipt.reading,
+      true,
+    ).then((isPhotoAdded) => {
+      const rest = isPhotoAdded
+        ? moreFiles
+        : [presetReceipt.file, ...moreFiles];
+      if (rest.length > 0 && isMounted.current) addReceiptFiles(rest);
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const keptValue = useMemo(
     () => ({
       formData,

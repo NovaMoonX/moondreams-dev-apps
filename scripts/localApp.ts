@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline/promises';
 
 import { loadEnv } from 'vite';
 
-import { APP_REGISTRY } from '../src/lib/app/app.registry.ts';
+import { WEB_APP_REGISTRY } from '../src/lib/app/app.registry.ts';
 import { pinDevKeyrings } from './appKeys/pinDevKeyrings.ts';
 import {
   DEV_SIGN_IN_PARAM,
@@ -106,11 +106,11 @@ const isUsingDefaults = flags.includes('--defaults');
 const unknownFlags = flags.filter(
   (flag) => !['--reset', '--no-seed', '--no-open', '--defaults'].includes(flag),
 );
-const app = APP_REGISTRY.find((entry) => entry.id === target);
+const app = WEB_APP_REGISTRY.find((entry) => entry.id === target);
 
 if (!app || unknownFlags.length > 0) {
   console.error(
-    `${unknownFlags.length > 0 ? `Unknown option: ${unknownFlags.join(' ')}\n` : ''}Usage: npm run local:app -- <app> [--defaults] [--reset] [--no-seed] [--no-open]\nApps: ${APP_REGISTRY.map((entry) => entry.id).join(', ')}`,
+    `${unknownFlags.length > 0 ? `Unknown option: ${unknownFlags.join(' ')}\n` : ''}Usage: npm run local:app -- <app> [--defaults] [--reset] [--no-seed] [--no-open]\nApps: ${WEB_APP_REGISTRY.map((entry) => entry.id).join(', ')}`,
   );
   process.exit(1);
 }

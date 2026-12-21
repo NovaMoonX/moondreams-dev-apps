@@ -15,6 +15,7 @@ import type {
   Cents,
   DateOnly,
   MoveDoc,
+  MoveRoute,
   PlanDoc,
   PlanItemDoc,
   RunwayEncryption,
@@ -65,6 +66,8 @@ export interface MoveLeftoverInput {
   cents: Cents;
   /** From, or to, outside the plan rather than Free to Spend. */
   isOutside: boolean;
+  /** The two accounts a move between them changes; null for a move inside one account. */
+  route: MoveRoute | null;
   /** What the source envelope has left as this device reads it; ignored when `fromId` is null. */
   leftCents: Cents;
   note: string | null;
@@ -91,7 +94,19 @@ export async function sealMoveLeftover(
   if (input.fromId !== null && input.cents > input.leftCents) {
     throw new Error('That is more than it has left.');
   }
-  if (input.toId === input.fromId) {
+  if (input.route !== null && input.isOutside) {
+    throw new Error('A move between accounts stays inside the plan.');
+  }
+  if (
+    input.route !== null &&
+    input.route.fromAccountId === input.route.toAccountId
+  ) {
+    throw new Error('Pick another account.');
+  }
+  if (
+    input.toId === input.fromId &&
+    (input.fromId !== null || input.route === null)
+  ) {
     throw new Error('Pick somewhere else to move it to.');
   }
   const date = todayAsUtcDate();
@@ -104,6 +119,7 @@ export async function sealMoveLeftover(
         cents: input.cents,
         note: noteText,
         isOutside: input.isOutside,
+        route: input.route,
       } satisfies TransferSealed,
       encryption,
     ),
@@ -122,6 +138,7 @@ export async function sealMoveLeftover(
         cents: input.cents,
         note: noteText,
         isOutside: input.isOutside,
+        route: input.route,
         undoText: input.undoText,
         isUndo: false,
       },
@@ -228,6 +245,12 @@ export async function undoTransfer(
         cents: moved.cents,
         note: moved.note,
         isOutside: moved.isOutside,
+        route: moved.route
+          ? {
+              fromAccountId: moved.route.toAccountId,
+              toAccountId: moved.route.fromAccountId,
+            }
+          : null,
       } satisfies TransferSealed,
       encryption,
     ),
