@@ -9,6 +9,7 @@ import ActionRow from '@/components/ActionRow';
 import Drawer from '@/components/Drawer';
 import OptionalDetailRows from '@/components/forms/OptionalDetailRows';
 import RevealChip from '@/components/RevealChip';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { HELM_COPY, PROCEDURE_STEP_DETAIL_CAP } from '@apps/helm/constants';
 import {
   canMoveStep,
@@ -38,9 +39,15 @@ function ProcedureStepSheet({
   onClose,
 }: ProcedureStepSheetProps) {
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
 
   return (
-    <Drawer isOpen onClose={onClose} title={HELM_COPY.procedureStepSheetTitle}>
+    <Drawer
+      id={dialogId}
+      isOpen
+      onClose={onDialogClose}
+      title={HELM_COPY.procedureStepSheetTitle}
+    >
       <div className='space-y-4 pb-4'>
         <OptionalDetailRows
           heading={HELM_COPY.procedureStepDetailHeading}

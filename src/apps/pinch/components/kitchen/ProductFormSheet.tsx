@@ -20,6 +20,7 @@ import Field, { COMPACT_INPUT_CLASS } from '@/components/forms/Field';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import MoneyInput from '@/components/MoneyInput';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { centsToInputValue, parseMoneyToCents } from '@/utils/moneyUtils';
@@ -189,8 +190,14 @@ function ProductFormSheet({
   const ingredientsById = useAppSelector(selectIngredientsById);
   const initialData = useMemo(() => getInitialData(product), [product]);
   const [formData, setFormData] = useState<FormData>(initialData);
+  const [openedWith] = useState(() => JSON.stringify(initialData));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestClose = useDiscardGuard({
+    isDirty: JSON.stringify(formData) !== openedWith,
+    isBusy: isSubmitting,
+    onClose,
+  });
 
   const priceCents = parseMoneyToCents(formData.price);
   const sizeAmount =
@@ -415,7 +422,7 @@ function ProductFormSheet({
     : `${ingredient.name} · new price`;
 
   return (
-    <FormSheet isOpen onClose={onClose} title={title}>
+    <FormSheet isOpen onClose={requestClose} title={title}>
       <Form
         id='pinch-product'
         form={fields}
@@ -447,7 +454,7 @@ function ProductFormSheet({
               <Button
                 type='button'
                 variant='secondary'
-                onClick={onClose}
+                onClick={requestClose}
                 disabled={isSubmitting}
               >
                 Cancel

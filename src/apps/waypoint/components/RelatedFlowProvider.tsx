@@ -6,13 +6,18 @@ import { useAppDispatch } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { setPlanNeedsNoExpense } from '@apps/waypoint/store/actions/tripActions';
 
-import AddRelatedFlow, { type Step } from '@apps/waypoint/components/AddRelatedFlow';
+import AddRelatedFlow, {
+  type Step,
+} from '@apps/waypoint/components/AddRelatedFlow';
 import LinkChecklistSheet from '@apps/waypoint/components/LinkChecklistSheet';
 import LinkExpenseSheet from '@apps/waypoint/components/LinkExpenseSheet';
 import { RelatedFlowContext } from '@apps/waypoint/hooks/useRelatedFlow';
 import type { TripSpace } from '@apps/waypoint/types';
 import { hasTripRole } from '@apps/waypoint/utils/roleGuards';
-import { getExpenseLinkKey, type RelatedSubject } from '@apps/waypoint/utils/relatedSubjects';
+import {
+  getExpenseLinkKey,
+  type RelatedSubject,
+} from '@apps/waypoint/utils/relatedSubjects';
 
 interface RelatedFlowProviderProps {
   trip: TripSpace;
@@ -21,19 +26,32 @@ interface RelatedFlowProviderProps {
 }
 
 type OpenFlow =
-  | { id: number; kind: 'follow-up'; subject: RelatedSubject; initialStep: Step; hasBookings?: boolean }
+  | {
+      id: number;
+      kind: 'follow-up';
+      subject: RelatedSubject;
+      initialStep: Step;
+      hasBookings?: boolean;
+    }
   | { id: number; kind: 'link'; subject: RelatedSubject }
   | { id: number; kind: 'link-checklist'; subject: RelatedSubject };
 
 // Mounted above the trip's screens: an idea leaves its list the moment it is converted, taking its own children with it.
-function RelatedFlowProvider({ trip, currentUserId, children }: RelatedFlowProviderProps) {
+function RelatedFlowProvider({
+  trip,
+  currentUserId,
+  children,
+}: RelatedFlowProviderProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const [flow, setFlow] = useState<OpenFlow | null>(null);
   const canAddExpenses = hasTripRole(trip, currentUserId, ['ADMIN', 'EDITOR']);
   const value = useMemo(
     () => ({
-      startFollowUp: (subject: RelatedSubject, options?: { hasBookings?: boolean }) =>
+      startFollowUp: (
+        subject: RelatedSubject,
+        options?: { hasBookings?: boolean },
+      ) =>
         setFlow((current) => ({
           id: (current?.id ?? 0) + 1,
           kind: 'follow-up',
@@ -42,7 +60,11 @@ function RelatedFlowProvider({ trip, currentUserId, children }: RelatedFlowProvi
           hasBookings: options?.hasBookings,
         })),
       startLinkExpense: (subject: RelatedSubject) =>
-        setFlow((current) => ({ id: (current?.id ?? 0) + 1, kind: 'link', subject })),
+        setFlow((current) => ({
+          id: (current?.id ?? 0) + 1,
+          kind: 'link',
+          subject,
+        })),
       undoNoExpense: (subject: RelatedSubject) =>
         void dispatch(
           setPlanNeedsNoExpense({
@@ -61,7 +83,11 @@ function RelatedFlowProvider({ trip, currentUserId, children }: RelatedFlowProvi
             }),
           ),
       startLinkChecklist: (subject: RelatedSubject) =>
-        setFlow((current) => ({ id: (current?.id ?? 0) + 1, kind: 'link-checklist', subject })),
+        setFlow((current) => ({
+          id: (current?.id ?? 0) + 1,
+          kind: 'link-checklist',
+          subject,
+        })),
       canAddExpenses,
       canManageChecklist: canAddExpenses,
     }),
@@ -89,7 +115,12 @@ function RelatedFlowProvider({ trip, currentUserId, children }: RelatedFlowProvi
           subject={flow.subject}
           currentUserId={currentUserId}
           onAddNew={() =>
-            setFlow({ id: flow.id + 1, kind: 'follow-up', subject: flow.subject, initialStep: 'expense' })
+            setFlow({
+              id: flow.id + 1,
+              kind: 'follow-up',
+              subject: flow.subject,
+              initialStep: 'expense',
+            })
           }
           onClose={() => setFlow(null)}
         />
@@ -101,7 +132,12 @@ function RelatedFlowProvider({ trip, currentUserId, children }: RelatedFlowProvi
           subject={flow.subject}
           currentUserId={currentUserId}
           onAddNew={() =>
-            setFlow({ id: flow.id + 1, kind: 'follow-up', subject: flow.subject, initialStep: 'checklist' })
+            setFlow({
+              id: flow.id + 1,
+              kind: 'follow-up',
+              subject: flow.subject,
+              initialStep: 'checklist',
+            })
           }
           onClose={() => setFlow(null)}
         />

@@ -19,7 +19,8 @@ export function MapNavigationButton({
 }: MapNavigationButtonProps) {
   const { navigate } = useOpenInMaps();
   const canNavigate =
-    Boolean(locationName || address) || (latitude !== null && longitude !== null);
+    Boolean(locationName || address) ||
+    (latitude !== null && longitude !== null);
 
   if (!canNavigate) {
     return null;

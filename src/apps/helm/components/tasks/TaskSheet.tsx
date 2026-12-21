@@ -12,7 +12,6 @@ import ShowMoreButton from '@/components/ShowMoreButton';
 import SummaryRow from '@/components/SummaryRow';
 import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useAuth } from '@/hooks/useAuth';
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useNow } from '@/hooks/useNow';
 import { store, useAppSelector } from '@/store';
@@ -221,7 +220,6 @@ function TaskSheet({
   const [detailsFor, setDetailsFor] = useState<string | null>(null);
   const [heldTitle, setHeldTitle] = useState<Held<string> | null>(null);
   const [heldNotes, setHeldNotes] = useState<Held<string | null> | null>(null);
-  const [isWordsDirty, setIsWordsDirty] = useState(false);
   const isDeleting = useRef(false);
   const assistantName = useAssistantName();
   const { showView } = useHelmUrlState();
@@ -253,14 +251,11 @@ function TaskSheet({
     setNav(null);
     setHeldTitle(null);
     setHeldNotes(null);
-    setIsWordsDirty(false);
     setPlanMode('main');
     onClose();
   };
-  const requestClose = useDiscardGuard({
-    isDirty: isWordsDirty,
-    onClose: close,
-  });
+  const wordsCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (wordsCloseRef.current ?? close)();
 
   const open = useMemo(
     () => [...split.active, ...split.latent.map((entry) => entry.task)],
@@ -276,10 +271,7 @@ function TaskSheet({
   }
 
   const view: View = nav?.taskId === task.id ? nav.view : 'main';
-  const go = (next: View) => {
-    setIsWordsDirty(false);
-    setNav({ taskId: task.id, view: next });
-  };
+  const go = (next: View) => setNav({ taskId: task.id, view: next });
   const title = readHeld(heldTitle, task.id, task.title);
   const notes = readHeld(heldNotes, task.id, task.notes);
   const steps = getOrderedSteps(task);
@@ -590,7 +582,8 @@ function TaskSheet({
             setHeldTitle({ taskId: task.id, from: task.title, text: value });
             go('main');
           }}
-          onDirtyChange={setIsWordsDirty}
+          onClose={close}
+          closeRef={wordsCloseRef}
           onBack={() => go('main')}
         />
       );
@@ -613,7 +606,8 @@ function TaskSheet({
             });
             go('main');
           }}
-          onDirtyChange={setIsWordsDirty}
+          onClose={close}
+          closeRef={wordsCloseRef}
           onBack={() => go('main')}
         />
       );
@@ -632,7 +626,8 @@ function TaskSheet({
             saveWords({ kind: 'editStep', stepId, text: value })
           }
           onSaved={() => go('steps')}
-          onDirtyChange={setIsWordsDirty}
+          onClose={close}
+          closeRef={wordsCloseRef}
           onBack={() => go('steps')}
         />
       );
@@ -643,6 +638,8 @@ function TaskSheet({
           editing={editing}
           onEdit={(id) => go(`step:${id}`)}
           onBack={() => go('main')}
+          onClose={close}
+          closeRef={wordsCloseRef}
           onOpenProcedure={(procedureId) =>
             afterBackLayersClose(() => void showView('procedure', procedureId))
           }

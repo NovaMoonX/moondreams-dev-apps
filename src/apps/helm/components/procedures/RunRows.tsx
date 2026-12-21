@@ -13,6 +13,7 @@ import RevealChip from '@/components/RevealChip';
 import SectionHeader from '@/components/SectionHeader';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import TickMark from '@/components/TickMark';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { formatDateShort } from '@/utils/formatUtils';
 import { HELM_COPY, RUNS_ALL_MAX, RUNS_LISTED } from '@apps/helm/constants';
 import AddRow from '@apps/helm/components/who/AddRow';
@@ -176,8 +177,14 @@ export function RunExtraSheet({
   onAddToProcedure,
   onClose,
 }: RunExtraSheetProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
   return (
-    <Drawer isOpen onClose={onClose} title={HELM_COPY.runExtraSheetTitle}>
+    <Drawer
+      id={dialogId}
+      isOpen
+      onClose={onDialogClose}
+      title={HELM_COPY.runExtraSheetTitle}
+    >
       <div className='space-y-4 pb-4'>
         <div className='space-y-1'>
           <p className='text-[15px] break-words'>{step.text}</p>

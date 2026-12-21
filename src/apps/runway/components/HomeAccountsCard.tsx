@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useLayoutEffect } from 'react';
 import { Landmark } from 'lucide-react';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
+import { clearReturn, readReturn } from '@/hooks/useBackHistory';
 import FeatureOffer from '@/components/FeatureOffer';
 import SectionHeader from '@/components/SectionHeader';
 import ShowMoreButton from '@/components/ShowMoreButton';
@@ -28,6 +29,7 @@ interface HomeAccountsCardProps {
   today: DateOnly;
 }
 
+const RETURN_KEY = 'runway-home-account';
 /** Home's accounts: one row per open account with its balance and how fresh it is, and a door to manage them; with none, an offer to add accounts that folds to one line once put off. */
 function HomeAccountsCard({ today }: HomeAccountsCardProps) {
   const { user } = useAuth();
@@ -40,7 +42,10 @@ function HomeAccountsCard({ today }: HomeAccountsCardProps) {
   );
   const mainAccountId = useAppSelector(selectMainAccountId);
   const choice = useAppSelector((state) => state.runway.plan?.accountsPrompt);
-  const [open, setOpen] = useState<OpenedAccount | null>(null);
+  const [open, setOpen] = useState<OpenedAccount | null>(() =>
+    readReturn<OpenedAccount>(RETURN_KEY),
+  );
+  useLayoutEffect(() => clearReturn(RETURN_KEY), []);
   const [isBusy, setIsBusy] = useState(false);
 
   if (!isLoaded) return null;
@@ -109,7 +114,12 @@ function HomeAccountsCard({ today }: HomeAccountsCardProps) {
           />
         ))}
       </ul>
-      <AccountSheets accounts={accounts} open={open} onChange={setOpen} />
+      <AccountSheets
+        accounts={accounts}
+        open={open}
+        onChange={setOpen}
+        returnKey={RETURN_KEY}
+      />
     </div>
   );
 }
