@@ -19,10 +19,11 @@ import { Platform } from 'react-native';
 // 4.8 asks for a private option beside Google, so Waybi offers both (the owner's decision, the native apps plan).
 
 /** Why a sign-in didn't finish, in words the sign-in screen can show. `cancelled` shows nothing. */
-export type SignInResult = { ok: true } | { ok: false; cancelled: true } | { ok: false; cancelled: false; message: string };
+export type SignInResult = { ok: true } | { ok: false; cancelled: true } | { ok: false; cancelled: false; message: string; error?: unknown };
 
 const CANCELLED: SignInResult = { ok: false, cancelled: true };
-const failed = (message: string): SignInResult => ({ ok: false, cancelled: false, message });
+// `error` is the reason underneath, for debug viewers (src/debug/DebugDetails.tsx).
+const failed = (message: string, error?: unknown): SignInResult => ({ ok: false, cancelled: false, message, error });
 
 let googleConfigured = false;
 function configureGoogle(): string | null {
@@ -49,10 +50,9 @@ export async function signInWithGoogle(): Promise<SignInResult> {
   } catch (error) {
     if (isErrorWithCode(error) && error.code === statusCodes.SIGN_IN_CANCELLED) return CANCELLED;
     if (isErrorWithCode(error) && error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-      return failed('Google sign-in needs Google Play services on this phone.');
+      return failed('Google sign-in needs Google Play services on this phone.', error);
     }
-    console.error('Google sign-in failed', error);
-    return failed("Couldn't sign in with Google. Try again.");
+    return failed("Couldn't sign in with Google. Try again.", error);
   }
 }
 
@@ -82,9 +82,8 @@ export async function signInWithApple(): Promise<SignInResult> {
       return CANCELLED;
     }
     // Until Apple is turned on in the Firebase console (docs/waybi/apple-sign-in-setup.md), Firebase refuses it.
-    if (code === 'auth/operation-not-allowed') return failed("Apple sign-in isn't ready yet. Use Google for now.");
-    console.error('Apple sign-in failed', error);
-    return failed("Couldn't sign in with Apple. Try again.");
+    if (code === 'auth/operation-not-allowed') return failed("Apple sign-in isn't ready yet. Use Google for now.", error);
+    return failed("Couldn't sign in with Apple. Try again.", error);
   }
 }
 
