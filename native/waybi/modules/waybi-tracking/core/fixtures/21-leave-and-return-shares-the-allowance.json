@@ -1,0 +1,109 @@
+{
+  "name": "21-leave-and-return-shares-the-allowance",
+  "description": "Leaving the page and coming straight back does not reset the five-minute allowance; after ten quiet minutes it is full again.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 100,
+        "until": 310
+      },
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": 340
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 340
+      },
+      "note": "four minutes used",
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": null
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 350,
+        "until": 600
+      },
+      "note": "back at once: one minute left",
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": 410
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 410
+      },
+      "note": "allowance used up",
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": null
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 500,
+        "until": 560
+      },
+      "note": "resting",
+      "expect": {
+        "absent": ["demand"]
+      }
+    },
+    {
+      "event": {
+        "type": "demand",
+        "at": 1011,
+        "until": 1070
+      },
+      "note": "ten minutes after the last window",
+      "expect": {
+        "commands": [
+          {
+            "type": "demand",
+            "until": 1100
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -23,17 +24,12 @@ interface FactAddSheetProps {
 }
 
 interface FactAddFormProps extends Omit<FactAddSheetProps, 'isOpen'> {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
-function FactAddForm({
-  subject,
-  name,
-  onClose,
-  requestClose,
-  onDirtyChange,
-}: FactAddFormProps) {
+function FactAddForm({ subject, name, onClose, closeRef }: FactAddFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose, closeRef });
   const { user } = useAuth();
   const { addToast } = useToast();
   const fieldId = useId();
@@ -90,7 +86,7 @@ function FactAddForm({
           autoFocus={canFocusFieldOnOpen()}
           onChange={(event) => {
             setStatement(event.target.value);
-            onDirtyChange(event.target.value.trim() !== '');
+            setIsDirty(event.target.value.trim() !== '');
           }}
         />
         <p className='text-muted-foreground text-[13px] text-pretty'>
@@ -121,14 +117,8 @@ function FactAddForm({
 
 /** Adds a fact the person types about one who or place; it is saved as said by them. */
 function FactAddSheet({ isOpen, onClose, subject, name }: FactAddSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty,
-    onClose: () => {
-      setIsDirty(false);
-      onClose();
-    },
-  });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -140,12 +130,8 @@ function FactAddSheet({ isOpen, onClose, subject, name }: FactAddSheetProps) {
         <FactAddForm
           subject={subject}
           name={name}
-          onClose={() => {
-            setIsDirty(false);
-            onClose();
-          }}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

@@ -1,6 +1,7 @@
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 
 interface PastMoviesOfferModalProps {
   onSkip: () => void;
@@ -8,8 +9,10 @@ interface PastMoviesOfferModalProps {
 }
 
 function PastMoviesOfferModal({ onSkip, onAccept }: PastMoviesOfferModalProps) {
+  const { dialogId, onDialogClose } = useSheetHistory(true, onSkip);
+
   return (
-    <Modal isOpen onClose={onSkip} title="You're in!">
+    <Modal id={dialogId} isOpen onClose={onDialogClose} title="You're in!">
       <div className='space-y-6'>
         <div className='space-y-3 text-center'>
           <p className='text-7xl' aria-hidden='true'>

@@ -20,6 +20,7 @@ import {
 } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
 import { getDayPairingMap } from '@apps/runway/engine/comingDays';
+import { getEffectiveRest } from '@apps/runway/engine/horizonGoal';
 import {
   computeDraftView,
   getEventGoalCover,
@@ -28,6 +29,7 @@ import {
   selectBills,
   selectComingDays,
   selectDraftHeldByItem,
+  selectRefillWaitingIds,
   selectAllHorizonItems,
   selectSettledKey,
   selectStance,
@@ -80,6 +82,8 @@ export function computeLookahead(
     stance: ReturnType<typeof selectStance>;
     today: number;
     heldByItem: Record<string, number>;
+    /** The envelopes waiting to fall below their start-again level (`selectRefillWaitingIds`). */
+    waitingIds: ReadonlySet<string>;
     settledKey: string;
     billProgress: Record<string, BillProgressInput>;
     startDate: number | null;
@@ -123,7 +127,7 @@ export function computeLookahead(
     horizonItems: (inputs.horizonItems ?? []).map(({ item, version }) => ({
       id: item.id,
       name: version.payload.name,
-      rest: version.payload.rest,
+      rest: getEffectiveRest(version.payload),
       costs: version.payload.costs,
       state: version.payload.state,
       heldCents: heldByItem[item.id] ?? 0,
@@ -148,6 +152,7 @@ export function computeLookahead(
         day.dayKey,
         today,
         withAdded(heldByItem, carry.added),
+        inputs.waitingIds,
         settledKey,
         withCarry(billProgress, carry),
         {
@@ -171,6 +176,7 @@ export const selectLookahead = createSelector(
     selectStance,
     selectOn,
     selectDraftHeldByItem,
+    selectRefillWaitingIds,
     selectSettledKey,
     selectBillProgress,
     selectStartDate,
@@ -192,6 +198,7 @@ export const selectLookahead = createSelector(
     stance,
     today,
     heldByItem,
+    waitingIds,
     settledKey,
     billProgress,
     startDate,
@@ -211,6 +218,7 @@ export const selectLookahead = createSelector(
         stance,
         today,
         heldByItem: extraHeld ? { ...heldByItem, ...extraHeld } : heldByItem,
+        waitingIds,
         settledKey,
         billProgress,
         startDate,

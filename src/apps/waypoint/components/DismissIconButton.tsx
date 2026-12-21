@@ -8,7 +8,11 @@ interface DismissIconButtonProps {
 }
 
 /** A ghost icon button for acknowledging/dismissing a single item — a checkmark, not a trash can. */
-function DismissIconButton({ onClick, disabled, label = 'Dismiss' }: DismissIconButtonProps) {
+function DismissIconButton({
+  onClick,
+  disabled,
+  label = 'Dismiss',
+}: DismissIconButtonProps) {
   return (
     <Button
       type='button'
