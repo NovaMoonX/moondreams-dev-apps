@@ -328,39 +328,26 @@ function IdeasByGroup({
               : 'Only members of this trip can add ideas.'
         }
         action={
-          (canAdd || canSelect) && (
-            <div className='flex items-center gap-3'>
-              {canSelect && (
-                <Button
-                  type='button'
-                  variant='tertiary'
-                  size='sm'
-                  className="relative whitespace-nowrap before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
-                  onClick={
-                    isSelecting
-                      ? () => {
-                          selection.exit();
-                          setIsAtLimit(false);
-                        }
-                      : selection.start
-                  }
-                >
-                  {!isSelecting && (
-                    <ListChecks className='h-3.5 w-3.5' aria-hidden='true' />
-                  )}
-                  {isSelecting ? 'Done' : 'Select'}
-                </Button>
+          canSelect && (
+            <Button
+              type='button'
+              variant='tertiary'
+              size='sm'
+              className="relative whitespace-nowrap before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
+              onClick={
+                isSelecting
+                  ? () => {
+                      selection.exit();
+                      setIsAtLimit(false);
+                    }
+                  : selection.start
+              }
+            >
+              {!isSelecting && (
+                <ListChecks className='h-3.5 w-3.5' aria-hidden='true' />
               )}
-              {canAdd && (
-                <Button
-                  type='button'
-                  className='shrink-0'
-                  onClick={() => onAdd(ideaType)}
-                >
-                  Add
-                </Button>
-              )}
-            </div>
+              {isSelecting ? 'Done' : 'Select'}
+            </Button>
           )
         }
       />
@@ -370,6 +357,7 @@ function IdeasByGroup({
           currentUserId={currentUserId}
           canAdd={canAdd}
           ideaType={ideaType}
+          onAddByHand={() => onAdd(ideaType ?? 'RESTAURANT')}
         />
       )}
       <Tabs value={ideaType} onValueChange={changeTab} variant='pills'>

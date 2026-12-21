@@ -37,6 +37,7 @@ interface IdeasWaitingBlockProps {
   /** An Admin may start planning from here: the card or the quiet row. */
   canStartPlanning: boolean;
   onStartPlanning: () => void;
+  onAddByHand: () => void;
   /** Opens Ideas, on one group when the door was a group's. */
   onOpen: (ideaType: IdeaType | null) => void;
 }
@@ -128,6 +129,7 @@ function IdeasWaitingBlock({
   canAdd,
   canStartPlanning,
   onStartPlanning,
+  onAddByHand,
   onOpen,
 }: IdeasWaitingBlockProps) {
   const forMe = useAppSelector((state) =>
@@ -333,6 +335,7 @@ function IdeasWaitingBlock({
           currentUserId={currentUserId}
           canAdd={canAdd}
           ideaType={null}
+          onAddByHand={onAddByHand}
         />
       )}
       {renderBody()}

@@ -95,7 +95,6 @@ import SharedAlbumSection from '@apps/waypoint/components/SharedAlbumSection';
 import StickyAppBar from '@/components/StickyAppBar';
 import RelatedFlowProvider from '@apps/waypoint/components/RelatedFlowProvider';
 import Subview from '@/components/Subview';
-import StayIdeaForm from '@apps/waypoint/components/StayIdeaForm';
 import StaysSection from '@apps/waypoint/components/StaysSection';
 import TimelineSection from '@apps/waypoint/components/TimelineSection';
 import NeedsYou from '@apps/waypoint/components/NeedsYou';
@@ -110,6 +109,8 @@ import TripProgressBar from '@apps/waypoint/components/TripProgressBar';
 import LiveDayMeta from '@apps/waypoint/components/LiveDayMeta';
 import EveHeadsUp from '@apps/waypoint/components/EveHeadsUp';
 import {
+  IDEA_GROUP_LABELS,
+  IDEA_TYPE_PLURAL_LABELS,
   OTHER_SHORTCUTS,
   TRIP_SECTION_TABS,
   TRIP_SUBVIEW_LABELS,
@@ -434,13 +435,17 @@ function TripDetailPage({
       await dispatch(
         createIdea({ uid: currentUserId, trip, ...fields }),
       ).unwrap();
-      setIdeaFormType(null);
-    } catch (ideaError) {
+      const groupLabels = isEasierPlanning
+        ? IDEA_GROUP_LABELS
+        : IDEA_TYPE_PLURAL_LABELS;
       addToast({
-        title: 'Unable to post this idea',
-        description: getErrorMessage(ideaError, 'Please try again.'),
-        type: 'error',
+        title:
+          fields.ideaType === ideaFormType
+            ? `Added ${fields.title}`
+            : `Added to ${groupLabels[fields.ideaType]}`,
+        type: 'success',
       });
+      setIdeaFormType(null);
     } finally {
       setIsSubmittingIdea(false);
     }
@@ -1430,6 +1435,7 @@ function TripDetailPage({
                       canAdd={canAddIdeas}
                       canStartPlanning={isAdmin}
                       onStartPlanning={() => setIsStartPlanningOpen(true)}
+                      onAddByHand={() => setIdeaFormType('RESTAURANT')}
                       onOpen={openIdeasOn}
                     />
                   ) : (
@@ -1605,29 +1611,17 @@ function TripDetailPage({
         onSubmit={handlePostAnnouncement}
         onClose={() => setIsAnnouncementFormOpen(false)}
       />
-      {ideaFormType === 'STAY' ? (
-        <StayIdeaForm
-          key='idea-stay'
-          isOpen
-          trip={trip}
-          currentUserId={currentUserId}
-          canPost={canAddIdeas}
-          isSubmitting={isSubmittingIdea}
-          onSubmit={handlePostIdea}
-          onClose={() => setIdeaFormType(null)}
-        />
-      ) : (
-        <IdeaFormModal
-          key={`idea-${ideaFormType ?? 'closed'}`}
-          isOpen={ideaFormType !== null}
-          trip={trip}
-          defaultType={ideaFormType ?? 'RESTAURANT'}
-          canPost={canAddIdeas}
-          isSubmitting={isSubmittingIdea}
-          onSubmit={handlePostIdea}
-          onClose={() => setIdeaFormType(null)}
-        />
-      )}
+      <IdeaFormModal
+        key={`idea-${ideaFormType ?? 'closed'}`}
+        isOpen={ideaFormType !== null}
+        trip={trip}
+        currentUserId={currentUserId}
+        defaultType={ideaFormType ?? 'RESTAURANT'}
+        canPost={canAddIdeas}
+        isSubmitting={isSubmittingIdea}
+        onSubmit={handlePostIdea}
+        onClose={() => setIdeaFormType(null)}
+      />
       {isStartPlanningOpen && (
         <StartPlanningSubview
           trip={trip}
