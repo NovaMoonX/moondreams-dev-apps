@@ -5,9 +5,11 @@ import { db } from '@lib/firebase/config';
 import { formatCents } from '@/utils/moneyUtils';
 
 import { HORIZON_PLAN_WORDS } from '@apps/runway/constants';
+import { getHolderById } from '@apps/runway/engine/accounts';
 import { getNextVersionId } from '@apps/runway/engine/horizon';
 import { getGoalCost, getGoalCostId } from '@apps/runway/engine/horizonGoal';
 import { sealJson } from '@apps/runway/security';
+import { setAccountHolds } from '@apps/runway/store/actions/accountActions';
 import { markLedgerWrite } from '@apps/runway/store/actions/closingActions';
 import {
   setHorizonStateWith,
@@ -30,6 +32,7 @@ import type {
   GoalSealed,
   HorizonSealed,
   MoveDoc,
+  OpenAccount,
   PlanDoc,
   PlanItemDoc,
   RunwayEncryption,
@@ -48,9 +51,11 @@ export interface LinkGoalInput {
   goalId: string;
   goal: Pick<GoalSealed, 'name' | 'targetCents'>;
   today: DateOnly;
+  /** The open accounts, so an account that holds the event lets it go: its money is the goal's from now on. */
+  openAccounts: OpenAccount[];
 }
 
-/** Links an open event to a goal: a new version carrying `goalId`, the goal's target as the event's first cost when the event has not had it, and one change entry listed on both. Resolves null when another device changed the event first. */
+/** Links an open event to a goal: a new version carrying `goalId`, the goal's target as the event's first cost when the event has not had it, and one change entry listed on both. An account holding the event releases it right after. Resolves null when another device changed the event first. */
 export async function linkGoalToHorizon(
   uid: string,
   encryption: RunwayEncryption,
@@ -80,6 +85,17 @@ export async function linkGoalToHorizon(
     move: null,
     alsoItemIds: [goalId],
   });
+  const holderId = getHolderById(input.openAccounts)[input.eventId];
+  if (isWritten && holderId !== undefined) {
+    await setAccountHolds(
+      uid,
+      encryption,
+      holderId,
+      (current) => current.filter((id) => id !== input.eventId),
+      input.openAccounts,
+      () => '',
+    );
+  }
   return isWritten
     ? {
         itemId: input.eventId,
@@ -185,6 +201,7 @@ export async function putEnvelopeIntoHorizon(
     toId: input.eventId,
     cents: input.cents,
     isOutside: false,
+    route: null,
     leftCents: input.leftCents,
     note: null,
     summary: `${summary}.`,
@@ -242,6 +259,7 @@ export async function putEnvelopeIntoHorizon(
       cents: input.cents,
       note: null,
       isOutside: false,
+      route: null,
       undoText,
     },
   };
@@ -274,6 +292,7 @@ export async function undoEnvelopeIntoHorizon(
         cents: move.cents,
         note: null,
         isOutside: false,
+        route: null,
       } satisfies TransferSealed,
       encryption,
     ),

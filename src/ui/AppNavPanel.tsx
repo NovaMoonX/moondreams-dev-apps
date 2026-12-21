@@ -6,6 +6,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Check, House, Menu } from 'lucide-react';
 
 import AppLogo from '@components/AppLogo';
+import AppMark from '@components/AppMark';
 import SideSheet from '@components/SideSheet';
 import { useAppCatalog } from '@hooks/useAppCatalog';
 import { useAppSort } from '@hooks/useAppSort';
@@ -87,7 +88,7 @@ function AppRows({ apps, currentAppId, here, goTo, close }: AppRowsProps) {
   );
 }
 
-/** The header's menu: a hamburger that slides in the list of apps (each opens where you last left it), Home, and the theme choice. */
+/** The header's menu: a hamburger that slides in the list of apps (each opens where you last left it), Home, and the theme choice, with the open app's mark beside it. */
 function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -120,6 +121,7 @@ function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
       >
         <Menu className='h-5 w-5' />
       </Button>
+      {currentApp && <AppMark appId={currentApp.id} className='size-7' />}
       <SideSheet
         isOpen={isOpen}
         onClose={() => onOpenChange(false)}

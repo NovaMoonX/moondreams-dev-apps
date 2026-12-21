@@ -11,6 +11,8 @@ import {
 import DateRangeField, {
   type DateRangeValue,
 } from '@/components/forms/DateRangeField';
+import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import TimezoneSelect from '@/components/forms/TimezoneSelect';
 import { useAppSelector } from '@/store';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
@@ -51,7 +53,9 @@ const DAY_MS = 86_400_000;
 function describeOldStart(deltaDays: number) {
   const dayIndex = -deltaDays;
   const days = Math.abs(dayIndex);
-  return dayIndex < 0 ? `${days} ${days === 1 ? 'day' : 'days'} before the first day` : `Day ${dayIndex + 1}`;
+  return dayIndex < 0
+    ? `${days} ${days === 1 ? 'day' : 'days'} before the first day`
+    : `Day ${dayIndex + 1}`;
 }
 
 function describeShift(deltaDays: number) {
@@ -64,7 +68,10 @@ const { custom } = FormFactories;
 function ChecklistHelp() {
   return (
     <HelpTip title='Checklist due dates' placement='top'>
-      <p>Due dates on your checklist always move with the trip, however far ahead they are.</p>
+      <p>
+        Due dates on your checklist always move with the trip, however far ahead
+        they are.
+      </p>
     </HelpTip>
   );
 }
@@ -87,8 +94,19 @@ function EditTripDatesModal({
     }),
     [trip?.startDate, trip?.endDate, trip?.timezone],
   );
+  const [openedData] = useState(initialData);
   const [formData, setFormData] = useState<TripDatesFormData>(initialData);
   const [error, setError] = useState<string | null>(null);
+  const requestClose = useDiscardGuard({
+    isDirty:
+      formData.dates.startDate !== openedData.dates.startDate ||
+      formData.dates.endDate !== openedData.dates.endDate ||
+      formData.timezone !== openedData.timezone ||
+      formData.keepOriginalDates !== openedData.keepOriginalDates,
+    onClose,
+    isBusy: isSubmitting,
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const events = useAppSelector(selectTimelineEvents);
   const stays = useAppSelector(selectStays);
   const rentals = useAppSelector(selectRentals);
@@ -114,7 +132,9 @@ function EditTripDatesModal({
     expenses.some((expense) => expense.dayIndex !== null);
   // Before-the-road items are due a set distance from the trip's start (any distance, including months
   // before), so they always travel with the trip: never rebased, and never "outside" the dates.
-  const hasDatedChecklistItems = checklistItems.some((item) => item.completeByDayIndex !== null);
+  const hasDatedChecklistItems = checklistItems.some(
+    (item) => item.completeByDayIndex !== null,
+  );
   const showKeepOriginalOption = hasDatedItems && deltaDays !== 0;
   const isRebasing = showKeepOriginalOption && keepOriginalDates;
 
@@ -127,7 +147,8 @@ function EditTripDatesModal({
     const shift = isRebasing ? deltaDays : 0;
     const isOutOfRange = (dayIndex: number | null) =>
       dayIndex !== null &&
-      (dayIndex - shift < -MAX_DAYS_OUTSIDE_TRIP || dayIndex - shift >= newDayCount + MAX_DAYS_OUTSIDE_TRIP);
+      (dayIndex - shift < -MAX_DAYS_OUTSIDE_TRIP ||
+        dayIndex - shift >= newDayCount + MAX_DAYS_OUTSIDE_TRIP);
 
     const outOfRangeEvents = events.filter(
       (event) =>
@@ -142,7 +163,8 @@ function EditTripDatesModal({
     });
     const outOfRangeRentals = rentals.filter(
       (rental) =>
-        isOutOfRange(rental.pickupDayIndex) || isOutOfRange(rental.returnDayIndex),
+        isOutOfRange(rental.pickupDayIndex) ||
+        isOutOfRange(rental.returnDayIndex),
     );
     const outOfRangeExpenses = expenses.filter((expense) =>
       isOutOfRange(expense.dayIndex),
@@ -171,7 +193,9 @@ function EditTripDatesModal({
           />
         ),
       }),
-      ...(showKeepOriginalOption || outOfRangeCount > 0 || (hasDatedChecklistItems && deltaDays !== 0)
+      ...(showKeepOriginalOption ||
+      outOfRangeCount > 0 ||
+      (hasDatedChecklistItems && deltaDays !== 0)
         ? [
             custom({
               name: 'keepOriginalDates',
@@ -187,11 +211,21 @@ function EditTripDatesModal({
                       <PillGroup
                         label='What happens to your plans'
                         options={[
-                          { value: 'move', label: 'They move with the trip', emoji: '➡️' },
-                          { value: 'keep', label: 'They stay on their dates', emoji: '📌' },
+                          {
+                            value: 'move',
+                            label: 'They move with the trip',
+                            emoji: '➡️',
+                          },
+                          {
+                            value: 'keep',
+                            label: 'They stay on their dates',
+                            emoji: '📌',
+                          },
                         ]}
                         value={props.value ? 'keep' : 'move'}
-                        onChange={(value) => props.onValueChange(value === 'keep')}
+                        onChange={(value) =>
+                          props.onValueChange(value === 'keep')
+                        }
                       />
                       <p className='text-muted-foreground text-xs'>
                         {props.value
@@ -200,19 +234,21 @@ function EditTripDatesModal({
                       </p>
                     </div>
                   )}
-                  {!showKeepOriginalOption && hasDatedChecklistItems && deltaDays !== 0 && (
-                    <div className='flex items-center gap-1.5'>
-                      <Label>Checklist due dates</Label>
-                      <ChecklistHelp />
-                    </div>
-                  )}
+                  {!showKeepOriginalOption &&
+                    hasDatedChecklistItems &&
+                    deltaDays !== 0 && (
+                      <div className='flex items-center gap-1.5'>
+                        <Label>Checklist due dates</Label>
+                        <ChecklistHelp />
+                      </div>
+                    )}
                   {outOfRangeCount > 0 && (
                     <p className='text-warning text-sm'>
                       {outOfRangeCount === 1
                         ? '1 item falls'
                         : `${outOfRangeCount} items fall`}{' '}
-                      more than {MAX_DAYS_OUTSIDE_TRIP} days outside the new dates and will show under Outside trip
-                      dates.
+                      more than {MAX_DAYS_OUTSIDE_TRIP} days outside the new
+                      dates and will show under Outside trip dates.
                     </p>
                   )}
                 </div>
@@ -233,7 +269,14 @@ function EditTripDatesModal({
         ),
       }),
     ],
-    [showKeepOriginalOption, outOfRangeCount, hasDatedChecklistItems, deltaDays, isSubmitting, oldStartLabel],
+    [
+      showKeepOriginalOption,
+      outOfRangeCount,
+      hasDatedChecklistItems,
+      deltaDays,
+      isSubmitting,
+      oldStartLabel,
+    ],
   );
 
   if (!trip) {
@@ -270,7 +313,12 @@ function EditTripDatesModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Trip dates'>
+    <Modal
+      id={dialogId}
+      isOpen={isOpen}
+      onClose={onDialogClose}
+      title='Trip dates'
+    >
       <Form
         id='waypoint-trip-dates'
         form={fields}
@@ -285,18 +333,22 @@ function EditTripDatesModal({
             {error && <p className='text-destructive text-sm'>{error}</p>}
             <ModalFooterActions
               cancelAction={
-                  <Button type='button' variant='secondary' onClick={onClose}>
-                    Cancel
-                  </Button>
+                <Button
+                  type='button'
+                  variant='secondary'
+                  onClick={requestClose}
+                >
+                  Cancel
+                </Button>
               }
               rightActions={
                 <Button
-                    type='submit'
-                    loading={isSubmitting}
-                    disabled={isSubmitting || !isFormComplete}
-                  >
-                    {isSubmitting ? 'Saving…' : 'Save'}
-                  </Button>
+                  type='submit'
+                  loading={isSubmitting}
+                  disabled={isSubmitting || !isFormComplete}
+                >
+                  {isSubmitting ? 'Saving…' : 'Save'}
+                </Button>
               }
             />
           </div>
