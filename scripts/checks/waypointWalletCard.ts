@@ -774,9 +774,9 @@ assert.equal(pass.formatVersion, 1);
 assert.equal(pass.passTypeIdentifier, rawSigning.passTypeIdentifier);
 assert.equal(pass.serialNumber, 'serial-1');
 assert.equal(pass.logoText, 'Phoenix Weekend');
-assert.equal(pass.backgroundColor, 'rgb(62, 95, 134)');
+assert.equal(pass.backgroundColor, 'rgb(46, 50, 54)');
 assert.equal(pass.foregroundColor, 'rgb(255, 255, 255)');
-assert.equal(pass.labelColor, 'rgb(207, 224, 242)');
+assert.equal(pass.labelColor, 'rgb(242, 169, 0)');
 assert.equal(pass.sharingProhibited, true);
 assert.equal(
   pass.expirationDate,
@@ -828,6 +828,7 @@ assert.deepEqual(Object.keys(files).sort(), [
   'icon@3x.png',
   'logo.png',
   'logo@2x.png',
+  'logo@3x.png',
   'manifest.json',
   'pass.json',
   'signature',
@@ -1514,7 +1515,7 @@ googleCards.forEach((entry) => {
   );
   assert.equal(object.header.defaultValue.value, entry.main.value);
   assert.equal(object.subheader.defaultValue.value, entry.main.label);
-  assert.equal(object.hexBackgroundColor, '#3E5F86');
+  assert.equal(object.hexBackgroundColor, '#2E3236');
   assert.ok(!('barcode' in object) && !('heroImage' in object));
   const dump = JSON.stringify(object);
   secretValues.forEach((secret) =>
