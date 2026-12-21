@@ -10,6 +10,7 @@ import BackLink from '@/components/BackLink';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -61,6 +62,11 @@ function ExpenseView({
   const [name, setName] = useState('');
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestStopRenaming = useDiscardGuard({
+    isDirty: isRenaming && name.trim() !== (expense?.name ?? ''),
+    isBusy,
+    onClose: () => setIsRenaming(false),
+  });
 
   if (expense === undefined) {
     return (
@@ -189,7 +195,7 @@ function ExpenseView({
       {isRenaming && (
         <FormSheet
           isOpen
-          onClose={() => setIsRenaming(false)}
+          onClose={requestStopRenaming}
           title={SPEND_WORDS.renameGroupTitle}
         >
           <div className='space-y-4 pb-4'>
@@ -211,7 +217,7 @@ function ExpenseView({
               <Button
                 type='button'
                 variant='secondary'
-                onClick={() => setIsRenaming(false)}
+                onClick={requestStopRenaming}
                 disabled={isBusy}
               >
                 Cancel

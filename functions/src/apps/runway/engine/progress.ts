@@ -194,7 +194,7 @@ export function collectCardPaid(
   return result;
 }
 
-/** One transfer that no later move reverses and that is not dated before the starting day. */
+/** One transfer that no later move reverses and that is not dated before the starting day; a move of Free to Spend between two accounts changes no item and is left out. */
 export interface TransferEntry {
   moveId: string;
   on: DateOnly;
@@ -219,7 +219,8 @@ export function collectTransferEntries(
     move.reversesMoveId ||
     reversed.has(move.id) ||
     startDate === null ||
-    move.date < startDate
+    move.date < startDate ||
+    (move.payload.fromId === null && move.payload.toId === null)
       ? []
       : [
           {
@@ -246,45 +247,69 @@ export const sumOutsideTransfers = (entries: readonly TransferEntry[]): Cents =>
     0,
   );
 
-/** The money moved into each item, counted as set aside from the day it moved, less what a later transfer out of that item took back (the latest money in before it goes first). */
+/** What a transfer of `cents` out on `on` leaves of a list of money set aside: the latest money in on or before that day goes first, whatever brought it in. */
+const takeOut = (
+  list: readonly FundedDay[],
+  on: DateOnly,
+  cents: Cents,
+): FundedDay[] => {
+  const taken = list
+    .map((day, index) => ({ day, index }))
+    .filter(({ day }) => day.on <= on && day.cents > 0)
+    .sort((a, b) => a.day.on - b.day.on || a.index - b.index)
+    .reduceRight<{ owed: Cents; byIndex: Record<number, Cents> }>(
+      ({ owed, byIndex }, { day, index }) => {
+        const took = Math.min(owed, day.cents);
+        return {
+          owed: owed - took,
+          byIndex: took > 0 ? { ...byIndex, [index]: took } : byIndex,
+        };
+      },
+      { owed: cents, byIndex: {} },
+    ).byIndex;
+  return list.flatMap((day, index) => {
+    const took = taken[index] ?? 0;
+    if (took === 0) return [day];
+    return day.cents > took ? [{ ...day, cents: day.cents - took }] : [];
+  });
+};
+
+/**
+ * The money set aside in each item: `held` (its starting amount and confirmed days) and the money moved
+ * into it, counted from the day it moved, less what a later transfer out of that item took back (the
+ * latest money in before it goes first, a pay's included, so lowering a bill lowers what it holds).
+ */
 export function collectMovedIn(
   entries: readonly TransferEntry[],
+  held: Readonly<Record<string, readonly FundedDay[]>> = {},
 ): Record<string, FundedDay[]> {
   const ordered = entries
     .filter((entry) => entry.cents > 0)
     .map((entry, index) => ({ entry, index }))
     .sort((a, b) => a.entry.on - b.entry.on || a.index - b.index)
     .map(({ entry }) => entry);
-  const days = ordered.reduce<Record<string, FundedDay[]>>((acc, entry) => {
-    if (entry.fromId !== null && acc[entry.fromId] !== undefined) {
-      const fromId = entry.fromId;
-      acc[fromId] = acc[fromId].reduceRight<{ kept: FundedDay[]; owed: Cents }>(
-        ({ kept, owed }, day) => {
-          const took = Math.min(owed, day.cents);
-          return {
-            kept:
-              day.cents > took
-                ? [{ ...day, cents: day.cents - took }, ...kept]
-                : kept,
-            owed: owed - took,
-          };
-        },
-        { kept: [], owed: entry.cents },
-      ).kept;
-    }
-    if (entry.toId !== null) {
-      acc[entry.toId] = [
-        ...(acc[entry.toId] ?? []),
-        {
-          dayKey: `moved_${entry.moveId}`,
-          on: entry.on,
-          cents: entry.cents,
-          isMoved: true,
-        },
-      ];
-    }
-    return acc;
-  }, {});
+  const days = ordered.reduce<Record<string, FundedDay[]>>(
+    (acc, entry) => {
+      if (entry.fromId !== null && acc[entry.fromId] !== undefined) {
+        acc[entry.fromId] = takeOut(acc[entry.fromId], entry.on, entry.cents);
+      }
+      if (entry.toId !== null) {
+        acc[entry.toId] = [
+          ...(acc[entry.toId] ?? []),
+          {
+            dayKey: `moved_${entry.moveId}`,
+            on: entry.on,
+            cents: entry.cents,
+            isMoved: true,
+          },
+        ];
+      }
+      return acc;
+    },
+    Object.fromEntries(
+      Object.entries(held).map(([id, list]) => [id, [...list]]),
+    ),
+  );
   return Object.fromEntries(
     Object.entries(days).filter(([, list]) => list.length > 0),
   );

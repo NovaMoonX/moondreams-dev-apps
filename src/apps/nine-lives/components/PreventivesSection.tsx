@@ -5,6 +5,7 @@ import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { shallowEqual } from 'react-redux';
 
 import { useAuth } from '@/hooks/useAuth';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { formatDateTime } from '@/utils/formatUtils';
 
@@ -66,6 +67,7 @@ function PreventivesSection({ householdId, catId, catName, cats }: PreventivesSe
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editingPreventive, setEditingPreventive] = useState<Preventive | null>(null);
   const [loggingDoseFor, setLoggingDoseFor] = useState<Preventive | null>(null);
+  const [modalOpenCount, setModalOpenCount] = useState(0);
   const [historyRecordId, setHistoryRecordId] = useState<string | null>(null);
   const [handledFocusRequestedAt, setHandledFocusRequestedAt] = useState<number | undefined>(undefined);
 
@@ -160,24 +162,31 @@ function PreventivesSection({ householdId, catId, catName, cats }: PreventivesSe
   const openCreate = () => {
     setEditingPreventive(null);
     setLoggingDoseFor(null);
+    setModalOpenCount((count) => count + 1);
     setIsModalOpen(true);
   };
 
   const openEdit = (preventive: Preventive) => {
     setEditingPreventive(preventive);
     setLoggingDoseFor(null);
+    setModalOpenCount((count) => count + 1);
     setIsModalOpen(true);
   };
 
   const openLogDose = (preventive: Preventive) => {
     setEditingPreventive(null);
     setLoggingDoseFor(preventive);
+    setModalOpenCount((count) => count + 1);
     setIsModalOpen(true);
   };
 
   const historyRecord = historyRecordId
     ? (preventives.find((preventive) => preventive.id === historyRecordId) ?? null)
     : null;
+  const { dialogId: historyDialogId, onDialogClose: closeHistory } = useSheetHistory(
+    Boolean(historyRecord),
+    () => setHistoryRecordId(null),
+  );
 
   const formInitialValues: PreventiveFormInitialValues | undefined = loggingDoseFor
     ? buildInitialValues(loggingDoseFor, 'log-dose')
@@ -210,7 +219,7 @@ function PreventivesSection({ householdId, catId, catName, cats }: PreventivesSe
       />
       {user?.uid && (
         <PreventiveFormModal
-          key={editingPreventive?.id ?? loggingDoseFor?.id ?? 'new'}
+          key={`${editingPreventive?.id ?? loggingDoseFor?.id ?? 'new'}-${modalOpenCount}`}
           isOpen={isModalOpen}
           householdId={householdId}
           uid={user.uid}
@@ -226,8 +235,9 @@ function PreventivesSection({ householdId, catId, catName, cats }: PreventivesSe
       )}
 
       <Modal
+        id={historyDialogId}
         isOpen={Boolean(historyRecord)}
-        onClose={() => setHistoryRecordId(null)}
+        onClose={closeHistory}
         title={historyRecord ? `${historyRecord.name} history` : 'History'}
       >
         {historyRecord && (

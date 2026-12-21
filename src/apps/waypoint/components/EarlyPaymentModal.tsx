@@ -9,11 +9,15 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import AmountHero from '@/components/AmountHero';
 import DebugDetails from '@/components/DebugDetails';
 import { PillGroup } from '@/components/PillGroup';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { toTwoDecimalAmount } from '@/utils/moneyUtils';
 import type { TripExpense, TripSpace } from '@apps/waypoint/types';
-import { getEarlyPaymentLimit, getEarlyPayments } from '@apps/waypoint/utils/splitCalculators';
+import {
+  getEarlyPaymentLimit,
+  getEarlyPayments,
+} from '@apps/waypoint/utils/splitCalculators';
 
 interface EarlyPaymentModalProps {
   isOpen: boolean;
@@ -44,26 +48,46 @@ function EarlyPaymentModal({
     const name = memberInfo?.map[uid]?.displayName?.trim() ?? '';
     return name === '' || name.includes('@') ? 'Trip member' : name;
   };
-  const firstNameOf = (uid: string) => (uid === '' ? null : (memberLabel(uid).split(/\s+/)[0] ?? memberLabel(uid)));
-  const existing = expense ? (getEarlyPayments(expense)[currentUserId] ?? null) : null;
-  const limit = expense ? getEarlyPaymentLimit(expense, memberIds, currentUserId) : null;
+  const firstNameOf = (uid: string) =>
+    uid === '' ? null : (memberLabel(uid).split(/\s+/)[0] ?? memberLabel(uid));
+  const existing = expense
+    ? (getEarlyPayments(expense)[currentUserId] ?? null)
+    : null;
+  const limit = expense
+    ? getEarlyPaymentLimit(expense, memberIds, currentUserId)
+    : null;
   const share = limit?.canPayEarly ? limit.share : null;
   const isEstimate = share !== null && share.min !== share.max;
-  const [toUid, setToUid] = useState(existing?.toUid ?? (recipientIds.length === 1 ? recipientIds[0] : ''));
-  const [amountText, setAmountText] = useState(
-    existing ? existing.amount.toFixed(2) : share && share.min > 0 ? share.min.toFixed(2) : '',
-  );
+  const [opened] = useState(() => ({
+    toUid:
+      existing?.toUid ?? (recipientIds.length === 1 ? recipientIds[0] : ''),
+    amountText: existing
+      ? existing.amount.toFixed(2)
+      : share && share.min > 0
+        ? share.min.toFixed(2)
+        : '',
+  }));
+  const [toUid, setToUid] = useState(opened.toUid);
+  const [amountText, setAmountText] = useState(opened.amountText);
   const [isOther, setIsOther] = useState(false);
   const [otherFocusCount, setOtherFocusCount] = useState(0);
-  const [error, setError] = useState<{ plain: string; raw: string } | null>(null);
+  const [error, setError] = useState<{ plain: string; raw: string } | null>(
+    null,
+  );
   const [isSaving, setIsSaving] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty: toUid !== opened.toUid || amountText !== opened.amountText,
+    onClose,
+    isBusy: isSaving,
+  });
 
   if (!expense) {
     return null;
   }
 
   const amount = Number(toTwoDecimalAmount(amountText));
-  const isAmountValid = amountText.trim() !== '' && Number.isFinite(amount) && amount > 0;
+  const isAmountValid =
+    amountText.trim() !== '' && Number.isFinite(amount) && amount > 0;
   const getAmountError = () => {
     if (amountText.trim() === '' || !share || !isAmountValid) {
       return undefined;
@@ -73,7 +97,11 @@ function EarlyPaymentModal({
       : undefined;
   };
   const amountError = getAmountError();
-  const canSave = limit?.canPayEarly === true && toUid !== '' && isAmountValid && amountError === undefined;
+  const canSave =
+    limit?.canPayEarly === true &&
+    toUid !== '' &&
+    isAmountValid &&
+    amountError === undefined;
 
   const run = async (action: () => Promise<void>, fallback: string) => {
     setIsSaving(true);
@@ -83,7 +111,10 @@ function EarlyPaymentModal({
     } catch (actionError) {
       setError({
         plain: getErrorMessage(actionError, fallback),
-        raw: actionError instanceof Error ? actionError.message : String(actionError),
+        raw:
+          actionError instanceof Error
+            ? actionError.message
+            : String(actionError),
       });
     } finally {
       setIsSaving(false);
@@ -103,7 +134,8 @@ function EarlyPaymentModal({
 
   const defaultShare = share && share.min > 0 ? share.min : 0;
   const halfShare = Math.round(defaultShare * 50) / 100;
-  const matches = (value: number) => isAmountValid && Math.abs(amount - value) < 0.005;
+  const matches = (value: number) =>
+    isAmountValid && Math.abs(amount - value) < 0.005;
   const getChoice = (): 'share' | 'half' | 'other' | null => {
     if (isOther) return 'other';
     if (matches(defaultShare)) return 'share';
@@ -113,8 +145,14 @@ function EarlyPaymentModal({
   const amountChoices = [
     ...(defaultShare > 0
       ? [
-          { value: 'share' as const, label: `Your share · ${formatAmount(defaultShare)}` },
-          { value: 'half' as const, label: `Half · ${formatAmount(halfShare)}` },
+          {
+            value: 'share' as const,
+            label: `Your share · ${formatAmount(defaultShare)}`,
+          },
+          {
+            value: 'half' as const,
+            label: `Half · ${formatAmount(halfShare)}`,
+          },
         ]
       : []),
     { value: 'other' as const, label: 'Other…' },
@@ -137,7 +175,7 @@ function EarlyPaymentModal({
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={requestClose}
       title={`Pay ${recipientName ?? 'someone'} early for ${expense.title}`}
     >
       <div className='space-y-5'>
@@ -145,17 +183,24 @@ function EarlyPaymentModal({
           <p className='text-muted-foreground text-sm'>{limit.reason}</p>
         ) : (
           <>
-            <p className='text-muted-foreground text-sm'>Your share · {shareText}</p>
+            <p className='text-muted-foreground text-sm'>
+              Your share · {shareText}
+            </p>
             {recipientIds.length > 1 && (
               <div className='space-y-2'>
                 <Label>Who did you pay?</Label>
                 <PillGroup
                   label='Who did you pay'
-                  options={recipientIds.map((uid) => ({ value: uid, label: memberLabel(uid) }))}
+                  options={recipientIds.map((uid) => ({
+                    value: uid,
+                    label: memberLabel(uid),
+                  }))}
                   value={toUid === '' ? null : toUid}
                   onChange={setToUid}
                 />
-                <p className='text-muted-foreground min-h-4 text-xs'>{toUid === '' ? 'Pick who you paid to continue.' : ''}</p>
+                <p className='text-muted-foreground min-h-4 text-xs'>
+                  {toUid === '' ? 'Pick who you paid to continue.' : ''}
+                </p>
               </div>
             )}
             <div className='space-y-3'>
@@ -166,7 +211,11 @@ function EarlyPaymentModal({
                 onChange={setAmountText}
                 focusOnOpen={otherFocusCount > 0}
                 errorMessage={amountError}
-                hint={isEstimate ? 'If your final share comes in lower, the difference stays as money they owe you.' : undefined}
+                hint={
+                  isEstimate
+                    ? 'If your final share comes in lower, the difference stays as money they owe you.'
+                    : undefined
+                }
               />
               {defaultShare > 0 && (
                 <PillGroup
@@ -179,7 +228,9 @@ function EarlyPaymentModal({
               )}
             </div>
             <p className='text-muted-foreground text-sm'>
-              {recipientName ?? 'Whoever you pay'} holds it until {expense.title} is paid. If someone else pays it, they still owe it back to you.
+              {recipientName ?? 'Whoever you pay'} holds it until{' '}
+              {expense.title} is paid. If someone else pays it, they still owe
+              it back to you.
             </p>
           </>
         )}
@@ -195,10 +246,21 @@ function EarlyPaymentModal({
             )
           }
           leftActions={
-            existing && <DeleteIconButton label='Remove early payment' disabled={isSaving} onClick={() => void handleRemove()} />
+            existing && (
+              <DeleteIconButton
+                label='Remove early payment'
+                disabled={isSaving}
+                onClick={() => void handleRemove()}
+              />
+            )
           }
           cancelAction={
-            <Button type='button' variant='secondary' onClick={onClose} disabled={isSaving}>
+            <Button
+              type='button'
+              variant='secondary'
+              onClick={requestClose}
+              disabled={isSaving}
+            >
               Cancel
             </Button>
           }
@@ -207,9 +269,16 @@ function EarlyPaymentModal({
               type='button'
               loading={isSaving}
               disabled={isSaving || !canSave}
-              onClick={() => void run(() => onSubmit({ toUid, amount }), 'Unable to save this early payment.')}
+              onClick={() =>
+                void run(
+                  () => onSubmit({ toUid, amount }),
+                  'Unable to save this early payment.',
+                )
+              }
             >
-              {isAmountValid && recipientName ? `Mark ${formatAmount(amount)} sent` : 'Mark as sent'}
+              {isAmountValid && recipientName
+                ? `Mark ${formatAmount(amount)} sent`
+                : 'Mark as sent'}
             </Button>
           }
         />

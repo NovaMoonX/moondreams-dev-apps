@@ -1,0 +1,9 @@
+{
+  "name": "@moondreams/shared",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Types, data contracts and pure helpers shared by the site and the mobile apps. No runtime dependencies.",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts"
+}

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 
-import { Button, Popover } from '@moondreamsdev/dreamer-ui/components';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import Popover from '@/components/Popover';
 import { ChevronDown } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
