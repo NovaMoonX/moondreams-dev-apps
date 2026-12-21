@@ -49,6 +49,8 @@ internal object TrackingController {
 
     @Volatile
     private var service: TrackingService? = null
+    // Asked Android to start the service and it hasn't attached yet: a profile chosen meanwhile reaches it in attach().
+    @Volatile private var serviceStarting = false
     private var profileSinceElapsed = SystemClock.elapsedRealtime()
 
     @Synchronized
@@ -137,8 +139,14 @@ internal object TrackingController {
 
     fun attach(s: TrackingService) {
         service = s
+        serviceStarting = false
         // The service may start after the core chose a profile: give it the current one.
         thread.execute { s.applyProfile(state.profile, state.intervalMs) }
+    }
+
+    /** The service couldn't go into the foreground and stopped: no start is under way any more. */
+    fun startFailed() {
+        serviceStarting = false
     }
 
     fun detach(s: TrackingService) {
@@ -170,14 +178,15 @@ internal object TrackingController {
 
     fun storedCounts() = store.counts()
 
+    /** Waits until the points and counters are gone, so the test screen's next read shows the fresh start. */
     fun clearData() {
-        thread.execute {
+        thread.submit {
             store.clear()
             counters.clear()
             // The core's count of points waiting for upload goes back to zero with them.
             val r = engine.process(state, Event.Synced(now()))
             commit(r.state, r.commands)
-        }
+        }.get()
     }
 
     // ---- carrying out the core's commands ----------------------------------------------------
@@ -211,7 +220,13 @@ internal object TrackingController {
                     context.stopService(Intent(context, TrackingService::class.java))
                 } else {
                     val s = service
-                    if (s == null) counters.add("errors.serviceMissing") else s.applyProfile(c.profile, c.intervalMs)
+                    // Just after Start the service is still coming up, and attach() hands it the current profile: not an
+                    // error. With no start under way it means the service is gone (killed, and Android refused a restart).
+                    when {
+                        s != null -> s.applyProfile(c.profile, c.intervalMs)
+                        serviceStarting -> counters.add("profile.beforeService")
+                        else -> counters.add("errors.serviceMissing")
+                    }
                 }
             }
             is Command.PersistLocation -> {
@@ -258,6 +273,7 @@ internal object TrackingController {
         }
         return try {
             ContextCompat.startForegroundService(context, Intent(context, TrackingService::class.java))
+            serviceStarting = true
             true
         } catch (e: Exception) {
             // Android 12 and later refuse a foreground service started from the background.
