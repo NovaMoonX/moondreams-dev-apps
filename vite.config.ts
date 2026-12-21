@@ -72,6 +72,7 @@ export default defineConfig({
         // Fetched only when someone turns on the natural voice or offline listening.
         globIgnores: ['**/piperWorker-*.js', '**/speech/asr/**'],
         importScripts: [
+          'share-target-sw.js',
           'firebase-messaging-sw-config.js',
           'firebase-messaging-sw-additions.js',
         ],
@@ -112,6 +113,7 @@ export default defineConfig({
       '@styles': path.resolve(import.meta.dirname, './src/styles'),
       '@ui': path.resolve(import.meta.dirname, './src/ui'),
       '@utils': path.resolve(import.meta.dirname, './src/utils'),
+      '@shared': path.resolve(import.meta.dirname, './packages/shared/src'),
     },
   },
   optimizeDeps: {

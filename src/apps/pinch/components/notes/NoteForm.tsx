@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import type { RefObject } from 'react';
 
 import {
   Button,
@@ -10,6 +11,7 @@ import { CircleCheck } from 'lucide-react';
 
 import ActionRow from '@/components/ActionRow';
 import BackLink from '@/components/BackLink';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
 import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import DeleteIconButton from '@/components/DeleteIconButton';
@@ -57,7 +59,9 @@ import {
   getCookChoiceLabels,
   getNoteCookChoices,
   getResolveCandidates,
+  getMadeByName,
   isNoteHistoryFull,
+  isStepLost,
   isValidNoteText,
   resolveNoteStep,
 } from '@apps/pinch/utils/notes';
@@ -157,8 +161,16 @@ interface NoteFormProps {
   onKindChange?: (kind: WrittenNoteKind) => void;
   /** The step a new entry starts on (0-based); null starts on the whole recipe. */
   initialStepIndex?: number | null;
+  /** A saved entry opens to be read in full, with Edit to change it; false opens straight into the form (an Edit the person already tapped). */
+  isReadFirst?: boolean;
   onCancel: () => void;
   onDone: () => void;
+  /** The container's own close; falls back to `onCancel`. */
+  onClose?: () => void;
+  /** Filled with the form's guarded close, for the container's own close. */
+  closeRef?: RefObject<(() => void) | null>;
+  /** Filled with the form's guarded Cancel, for the container's Back link. */
+  cancelRef?: RefObject<(() => void) | null>;
 }
 
 /** A tip, a planned change or a note about the whole recipe, one step or a time it was cooked. Editing saves the words, a change's reason, the step and the cook: an entry's kind and date stay as they were. */
@@ -170,8 +182,12 @@ function NoteForm({
   initialKind = null,
   onKindChange,
   initialStepIndex = null,
+  isReadFirst = false,
   onCancel,
   onDone,
+  onClose = onCancel,
+  closeRef,
+  cancelRef,
 }: NoteFormProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
@@ -246,6 +262,9 @@ function NoteForm({
   const [error, setError] = useState<string | null>(null);
   const [isPickingEdit, setIsPickingEdit] = useState(false);
   const [isResolveBusy, setIsResolveBusy] = useState(false);
+  const [isReading, setIsReading] = useState(
+    isReadFirst && noteId !== null && draft.restored === null,
+  );
 
   const isEditing = noteId !== null;
   const noteCookId = note?.cookId ?? null;
@@ -282,6 +301,33 @@ function NoteForm({
       data.cook !== startData.cook
     : data.text.trim() !== '';
   useUnsavedWork(() => isDirty);
+  const hasChanges =
+    data.kind !== startData.kind ||
+    data.text.trim() !== startData.text.trim() ||
+    data.reason.trim() !== startData.reason.trim() ||
+    data.step !== startData.step ||
+    data.cook !== startData.cook;
+  const isTyped =
+    data.text.trim() !== startData.text.trim() ||
+    data.reason.trim() !== startData.reason.trim();
+  const leaveGuard = {
+    isDirty: hasChanges && !isSubmitting,
+    title: isTyped ? undefined : 'Discard your changes?',
+  };
+  const backToReading = () => {
+    setData(startData);
+    setIsReading(true);
+  };
+  const requestCancel = useDiscardGuard({
+    ...leaveGuard,
+    onClose:
+      isReadFirst && note !== null && draft.restored === null
+        ? backToReading
+        : onCancel,
+    closeRef: cancelRef,
+  });
+  useDiscardGuard({ ...leaveGuard, onClose, closeRef });
+
   useKeepFormDraft({
     isRestored: draft.restored !== null,
     key: draftKey,
@@ -606,6 +652,96 @@ function NoteForm({
     );
   }
 
+  const deleteButton = note && (
+    <DeleteIconButton
+      label={`Delete this ${NOTE_KIND_LABELS[note.kind].toLowerCase()}`}
+      onClick={() => void handleDelete()}
+      disabled={isSubmitting}
+    />
+  );
+  const changeStatus = note?.kind === 'CHANGE' && (
+    <div className='mb-4 space-y-2'>
+      {doneLine !== '' ? (
+        <>
+          <p className='text-muted-foreground text-sm'>{doneLine}</p>
+          <ActionRow
+            icon={<CircleCheck className='h-4 w-4' />}
+            label='Plan it again'
+            subtitle='Puts it back on your planned changes'
+            isDisabled={isResolveBusy}
+            onClick={() => void handleReopen()}
+          />
+        </>
+      ) : (
+        <ActionRow
+          icon={<CircleCheck className='h-4 w-4' />}
+          label='Mark done'
+          subtitle="When it's taken care of, with or without an edit"
+          hasChevron
+          isDisabled={isResolveBusy}
+          onClick={() => setIsPickingEdit(true)}
+        />
+      )}
+      {error && <p className='text-destructive text-sm'>{error}</p>}
+    </div>
+  );
+
+  if (isReading && note) {
+    const stepAt = resolveNoteStep(note, steps);
+    const madeBy = getMadeByName(note.by);
+    return (
+      <>
+        <div className='mb-4 space-y-3'>
+          <p className='text-muted-foreground text-xs'>
+            {NOTE_KIND_LABELS[note.kind]} from {formatDateShort(note.createdAt)}
+            {noteCook &&
+              ` · after cooking on ${formatDateShort(noteCook.cookedAt)}`}
+            {steps.length > 0 &&
+              ` · ${stepAt === null ? 'Whole recipe' : `Step ${stepAt + 1}`}`}
+          </p>
+          <p className='wrap-break-word whitespace-pre-wrap'>{note.text}</p>
+          {note.kind === 'CHANGE' && (note.reason ?? '') !== '' && (
+            <p className='text-muted-foreground text-sm wrap-break-word whitespace-pre-wrap'>
+              Why: {note.reason}
+            </p>
+          )}
+          {madeBy !== null && (
+            <p className='text-muted-foreground text-xs'>From {madeBy}</p>
+          )}
+          {isStepLost(note, steps) && (
+            <p className='text-muted-foreground text-xs'>
+              Written for a step that has changed since
+            </p>
+          )}
+        </div>
+        {changeStatus}
+        <ModalFooterActions
+          note={error && <span className='text-destructive'>{error}</span>}
+          leftActions={deleteButton}
+          cancelAction={
+            <Button
+              type='button'
+              variant='secondary'
+              onClick={onCancel}
+              disabled={isSubmitting}
+            >
+              Close
+            </Button>
+          }
+          rightActions={
+            <Button
+              type='button'
+              disabled={isSubmitting}
+              onClick={() => setIsReading(false)}
+            >
+              Edit
+            </Button>
+          }
+        />
+      </>
+    );
+  }
+
   return (
     <>
       {draft.isNoticeShown && (
@@ -616,32 +752,7 @@ function NoteForm({
           />
         </div>
       )}
-      {note?.kind === 'CHANGE' && (
-        <div className='mb-4 space-y-2'>
-          {doneLine !== '' ? (
-            <>
-              <p className='text-muted-foreground text-sm'>{doneLine}</p>
-              <ActionRow
-                icon={<CircleCheck className='h-4 w-4' />}
-                label='Plan it again'
-                subtitle='Puts it back on your planned changes'
-                isDisabled={isResolveBusy}
-                onClick={() => void handleReopen()}
-              />
-            </>
-          ) : (
-            <ActionRow
-              icon={<CircleCheck className='h-4 w-4' />}
-              label='Mark done'
-              subtitle="When it's taken care of, with or without an edit"
-              hasChevron
-              isDisabled={isResolveBusy}
-              onClick={() => setIsPickingEdit(true)}
-            />
-          )}
-          {error && <p className='text-destructive text-sm'>{error}</p>}
-        </div>
-      )}
+      {changeStatus}
       <Form
         key={formKey}
         id='pinch-note'
@@ -661,20 +772,12 @@ function NoteForm({
               blocker ??
               (error && <span className='text-destructive'>{error}</span>)
             }
-            leftActions={
-              note && (
-                <DeleteIconButton
-                  label={`Delete this ${note ? NOTE_KIND_LABELS[note.kind].toLowerCase() : 'entry'}`}
-                  onClick={() => void handleDelete()}
-                  disabled={isSubmitting}
-                />
-              )
-            }
+            leftActions={deleteButton}
             cancelAction={
               <Button
                 type='button'
                 variant='secondary'
-                onClick={onCancel}
+                onClick={requestCancel}
                 disabled={isSubmitting}
               >
                 Cancel

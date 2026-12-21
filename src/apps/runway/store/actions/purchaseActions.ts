@@ -1330,6 +1330,28 @@ export async function recordPairTick(
   return { ...into, tickedDayKey, updatedAt: now };
 }
 
+/** Writes the items read from a receipt onto a purchase, changing nothing else; refuses when the purchase changed first. Resolves with the purchase as it now stands. */
+export async function setPurchaseReceiptText(
+  uid: string,
+  encryption: RunwayEncryption,
+  purchase: OpenPurchase,
+  receiptText: string | null,
+): Promise<OpenPurchase> {
+  const sealed = await sealJson(
+    { ...toSealedPayload(purchase), receiptText } satisfies PurchaseSealed,
+    encryption,
+  );
+  const now = Math.max(Date.now(), purchase.updatedAt + 1);
+  await runHeldTransaction(uid, async (transaction) => {
+    await readUnchanged(transaction, uid, purchase);
+    transaction.update(purchaseRef(uid, purchase.id), {
+      updatedAt: now,
+      sealed,
+    });
+  });
+  return { ...purchase, receiptText, updatedAt: now };
+}
+
 /** Both purchases must still be the ones the person saw, or another device got there first. */
 async function readPairUnchanged(
   transaction: Transaction,

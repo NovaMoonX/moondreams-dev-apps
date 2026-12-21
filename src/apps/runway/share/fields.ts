@@ -2,9 +2,13 @@ import type { ShareDecision } from '@/lib/connections/fieldDecisions';
 import type {
   PlanSealedFields,
   MoneyRoute,
+  RefillMark,
   HoldsPromptChoice,
   PlanNotify,
   HomeSectionSetting,
+  CardMoveRecord,
+  CardMoveDone,
+  CardMovesSealed,
   TrackingPeriod,
   SortingState,
   PlanDoc,
@@ -66,6 +70,7 @@ import type {
   ReceiptImageSealed,
   PlanVersionDoc,
   ChangeMove,
+  MoveRoute,
   ChangeSealed,
   ChangeDoc,
   MoveDoc,
@@ -120,12 +125,19 @@ const PLAN_SEALED_FIELDS_FIELDS = {
   homeSections: 'notUseful',
   timeZone: 'notUseful',
   moneyRoutes: 'notUseful',
+  cardMoves: 'notUseful',
+  refillMarks: 'notUseful',
 } satisfies Record<keyof PlanSealedFields, ShareDecision>;
 
 const MONEY_ROUTE_FIELDS = {
   fromAccountId: 'notUseful',
   toAccountId: 'notUseful',
 } satisfies Record<keyof MoneyRoute, ShareDecision>;
+
+const REFILL_MARK_FIELDS = {
+  on: 'notUseful',
+  heldCents: 'notUseful',
+} satisfies Record<keyof RefillMark, ShareDecision>;
 
 const HOLDS_PROMPT_CHOICE_FIELDS = {
   askAfter: 'notUseful',
@@ -137,6 +149,27 @@ const HOME_SECTION_SETTING_FIELDS = {
   id: 'notUseful',
   isShown: 'notUseful',
 } satisfies Record<keyof HomeSectionSetting, ShareDecision>;
+
+const CARD_MOVE_RECORD_FIELDS = {
+  id: 'notUseful',
+  cardId: 'notUseful',
+  dueOn: 'notUseful',
+  fromAccountId: 'notUseful',
+  toAccountId: 'notUseful',
+  cents: 'notUseful',
+  movedOn: 'notUseful',
+  createdAt: 'notUseful',
+} satisfies Record<keyof CardMoveRecord, ShareDecision>;
+
+const CARD_MOVE_DONE_FIELDS = {
+  cardId: 'notUseful',
+  dueOn: 'notUseful',
+} satisfies Record<keyof CardMoveDone, ShareDecision>;
+
+const CARD_MOVES_SEALED_FIELDS = {
+  records: 'notUseful',
+  done: 'notUseful',
+} satisfies Record<keyof CardMovesSealed, ShareDecision>;
 
 const PLAN_NOTIFY_FIELDS = {
   needsHome: 'notUseful',
@@ -344,6 +377,7 @@ const ENVELOPE_SEALED_FIELDS = {
   orderIndex: 'notUseful',
   funding: 'notUseful',
   maxCents: 'never',
+  refillBelow: 'never',
   groupId: 'notUseful',
   spillTo: 'notUseful',
   startingCents: 'never',
@@ -683,6 +717,11 @@ const PLAN_VERSION_DOC_FIELDS = {
   sealed: 'shared',
 } satisfies Record<keyof PlanVersionDoc, ShareDecision>;
 
+const MOVE_ROUTE_FIELDS = {
+  fromAccountId: 'notUseful',
+  toAccountId: 'notUseful',
+} satisfies Record<keyof MoveRoute, ShareDecision>;
+
 const CHANGE_MOVE_FIELDS = {
   moveId: 'notUseful',
   date: 'notUseful',
@@ -691,6 +730,7 @@ const CHANGE_MOVE_FIELDS = {
   cents: 'never',
   note: 'never',
   isOutside: 'notUseful',
+  route: 'notUseful',
   undoText: 'notUseful',
   isUndo: 'notUseful',
   bill: 'notUseful',
@@ -760,6 +800,7 @@ const TRANSFER_SEALED_FIELDS = {
   cents: 'never',
   note: 'never',
   isOutside: 'notUseful',
+  route: 'notUseful',
 } satisfies Record<keyof TransferSealed, ShareDecision>;
 
 const START_SEALED_FIELDS = {
@@ -1055,9 +1096,13 @@ const CLOSING_DOC_FIELDS = {
 export const SHARE_FIELDS = {
   PlanSealedFields: PLAN_SEALED_FIELDS_FIELDS,
   MoneyRoute: MONEY_ROUTE_FIELDS,
+  RefillMark: REFILL_MARK_FIELDS,
   HoldsPromptChoice: HOLDS_PROMPT_CHOICE_FIELDS,
   PlanNotify: PLAN_NOTIFY_FIELDS,
   HomeSectionSetting: HOME_SECTION_SETTING_FIELDS,
+  CardMoveRecord: CARD_MOVE_RECORD_FIELDS,
+  CardMoveDone: CARD_MOVE_DONE_FIELDS,
+  CardMovesSealed: CARD_MOVES_SEALED_FIELDS,
   TrackingPeriod: TRACKING_PERIOD_FIELDS,
   SortingState: SORTING_STATE_FIELDS,
   PlanDoc: PLAN_DOC_FIELDS,
@@ -1119,6 +1164,7 @@ export const SHARE_FIELDS = {
   ReceiptImageSealed: RECEIPT_IMAGE_SEALED_FIELDS,
   PlanVersionDoc: PLAN_VERSION_DOC_FIELDS,
   ChangeMove: CHANGE_MOVE_FIELDS,
+  MoveRoute: MOVE_ROUTE_FIELDS,
   ChangeSealed: CHANGE_SEALED_FIELDS,
   ChangeDoc: CHANGE_DOC_FIELDS,
   MoveDoc: MOVE_DOC_FIELDS,
@@ -1162,6 +1208,7 @@ export const SHARE_FIELDS = {
 
 /** Exported types that are not stored, so have no fields to decide. */
 export const NOT_STORED: Record<string, string> = {
+  RefillMarkPatch: 'a change to the kept refillMarks, built on the device and merged into the plan',
   MatchBrand: 'opened view of the logo and website kept in MatchSealed',
   OpenPlan: 'decrypted view of PlanDoc',
   OpenAccount: 'decrypted view of AccountDoc',
