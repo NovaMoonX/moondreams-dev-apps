@@ -24,6 +24,7 @@ import {
   ClipboardCopy,
   Globe,
   History as HistoryIcon,
+  Printer,
   Image,
   Keyboard,
   Link,
@@ -80,6 +81,7 @@ import IdeaFormModal, {
 import IdeasOverview from '@apps/waypoint/components/IdeasOverview';
 import IdeasSection from '@apps/waypoint/components/IdeasSection';
 import HistoryScreen from '@apps/waypoint/components/HistoryScreen';
+import PrintPlanScreen from '@apps/waypoint/components/PrintPlanScreen';
 import MembersScreen from '@apps/waypoint/components/MembersScreen';
 import MembersSection from '@apps/waypoint/components/MembersSection';
 import NotificationsIndicator from '@apps/waypoint/components/NotificationsIndicator';
@@ -330,6 +332,7 @@ function TripDetailPage({
   const [editingField, setEditingField] = useState<EditingField>(null);
   const [isTripSettingsOpen, setIsTripSettingsOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
   const [isSubmittingTripEdit, setIsSubmittingTripEdit] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
@@ -792,6 +795,17 @@ function TripDetailPage({
         },
       })
     : null;
+  const printActionItem = isEasierPlanning
+    ? option({
+        label: 'Print the plan',
+        value: 'print',
+        icon: <Printer className='h-4 w-4' />,
+        onClick: () => {
+          setIsPrintOpen(true);
+          setIsMobileActionsOpen(false);
+        },
+      })
+    : null;
   const copyMarkdownActionItem = option({
     label: 'Copy trip as Markdown',
     value: 'copy-markdown',
@@ -843,6 +857,7 @@ function TripDetailPage({
     announcementActionItem,
     membersActionItem,
     historyActionItem,
+    printActionItem,
     copyMarkdownActionItem,
     shortcutsActionItem,
     archiveActionItem,
@@ -864,6 +879,7 @@ function TripDetailPage({
     announcementActionItem,
     membersActionItem,
     historyActionItem,
+    printActionItem,
     copyMarkdownActionItem,
     archiveActionItem,
   ].filter((item): item is NonNullable<typeof item> => item !== null);
@@ -1434,6 +1450,14 @@ function TripDetailPage({
           trip={trip}
           currentUserId={currentUserId}
           onClose={() => setIsHistoryOpen(false)}
+        />
+      )}
+      {isPrintOpen && (
+        <PrintPlanScreen
+          trip={trip}
+          events={events}
+          currentUserId={currentUserId}
+          onClose={() => setIsPrintOpen(false)}
         />
       )}
       {isTripSettingsOpen && (
