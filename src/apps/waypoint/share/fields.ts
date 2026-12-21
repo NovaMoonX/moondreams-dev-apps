@@ -82,6 +82,7 @@ const TRIP_SPACE_FIELDS = {
   checklistLabels: 'notUseful',
   stayCriteria: 'never',
   areDatesTentative: 'notUseful',
+  tags: 'shared',
   planningStartedAt: 'notUseful',
   planningStartedBy: 'notUseful',
   dateShiftStatus: 'notUseful',

@@ -9,15 +9,15 @@ export const WAYPOINT_SHARES: SourceShares = {
       contractVersion: 1,
       about:
         "Waypoint is the person's group travel planner: trips with a day-by-day itinerary, a Before the Road checklist and shared expenses split between travelers.",
-      transformVersion: 3,
+      transformVersion: 4,
       categories: [
         {
           id: 'trips',
           kind: 'trip',
           label: 'Your trips',
-          detail: 'Name, dates and where',
+          detail: 'Name, dates, where and its tags',
           meaning:
-            'The trips the person is part of, with their dates and the city.',
+            "The trips the person is part of, with their dates, the city and the tags its Admin gave it to say what kind of trip it is (such as 'For the guys' or 'Birthday').",
           mode: 'sync',
           isOnAtConnect: true,
           addedInVersion: 1,
@@ -29,8 +29,9 @@ export const WAYPOINT_SHARES: SourceShares = {
               addedOn: null,
             },
             { label: 'The city', sinceVersion: 1, addedOn: null },
+            { label: 'Its tags', sinceVersion: 2, addedOn: '2026-12-09' },
           ],
-          scopeVersion: 1,
+          scopeVersion: 2,
         },
         {
           id: 'itinerary',

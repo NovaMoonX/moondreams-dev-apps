@@ -5,12 +5,14 @@ import {
   CopyButton,
 } from '@moondreamsdev/dreamer-ui/components';
 
-import { MapPin } from 'lucide-react';
+import { MapPin, Tag } from 'lucide-react';
 
 import { getCityLabel } from '@/lib/cities/cityApi';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { formatDateUTC } from '@/utils/formatUtils';
 import { getTripStatus } from '@apps/waypoint/store/selectors';
 import type { TripSpace } from '@apps/waypoint/types';
+import { formatTripTags } from '@apps/waypoint/utils/tripTags';
 
 interface TripCardProps {
   trip: TripSpace;
@@ -21,6 +23,7 @@ interface TripCardProps {
 
 function TripCard({ trip, now, onOpen, onInviteCopied }: TripCardProps) {
   const isActive = getTripStatus(trip, now) === 'ACTIVE';
+  const tagsLine = useIsGateOpen('waypoint', 'easier-planning') ? formatTripTags(trip.tags) : null;
 
   return (
     <div className='border-border bg-card rounded-lg border p-4'>
@@ -55,6 +58,12 @@ function TripCard({ trip, now, onOpen, onInviteCopied }: TripCardProps) {
             </p>
           )}
         </div>
+        {tagsLine !== null && (
+          <p className='text-muted-foreground mt-1 flex min-w-0 items-center gap-1 text-xs'>
+            <Tag className='size-3.5 shrink-0' aria-hidden='true' />
+            <span className='truncate'>{tagsLine}</span>
+          </p>
+        )}
       </div>
 
       {trip.inviteCode && (
