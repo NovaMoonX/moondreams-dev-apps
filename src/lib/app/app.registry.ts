@@ -72,13 +72,13 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
     resumeParams: ['trip', 'tab'],
     brand: {
       tagline: 'One plan for the whole trip.',
-      paper: '#F7FBFB',
-      ink: '#123A40',
-      muted: '#4D6A6E',
+      paper: '#FAFAF7',
+      ink: '#2E3236',
+      muted: '#5F666B',
       font: { family: 'Sora', file: 'sora/sora-latin-wght-normal.woff2', weight: 700, variation: null },
       body: { family: 'Public Sans', file: 'public-sans/public-sans-latin-wght-normal.woff2' },
       banner: 'paper',
-      night: { paper: '#0C1A1D', ink: '#D3EEF0', muted: '#93AEB2' },
+      night: { paper: '#121416', ink: '#E9ECEE', muted: '#A3AAAF' },
     },
   },
   {
