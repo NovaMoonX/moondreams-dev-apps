@@ -181,12 +181,12 @@ export function EventDetailLines({
 
   return (
     <>
-      <div className='flex min-w-0 items-center gap-2'>
+      <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1'>
         <Badge variant='base' className={join(badge.className, 'shrink-0')}>
           {badge.emoji} {badge.label}
         </Badge>
         <span
-          className='text-muted-foreground shrink-0 text-sm whitespace-nowrap'
+          className='text-muted-foreground min-w-0 text-sm'
           title={formatEventTimeRange(trip, event, zoneStyle)}
         >
           {formatEventTimeRange(trip, event, zoneStyle)}

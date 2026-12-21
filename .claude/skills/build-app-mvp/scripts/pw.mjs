@@ -114,12 +114,30 @@ export async function findSpills(page) {
 }
 // Words that run sideways past the card, tile, pill or button drawn around them (or past the screen), anywhere on the page:
 // each line of text against its nearest ancestor with a border, a fill or a clipped edge. Skipped as deliberate: an ellipsis, a line clamp,
-// a sideways scroller (`overflow-x-auto|scroll`), and text wholly outside a clipped box (the next slide of a carousel).
-// It also lists a round mark (an avatar, an icon disc) that its row squeezed narrower than it is tall.
+// a scroller (`overflow-auto|scroll`, `overflow-x-*`), a box marked `data-clips-text`, and a carousel's next slide (a block
+// at least half as wide as the clipped box, wholly outside it); a smaller piece pushed wholly outside is listed.
+// It also lists a round mark (an avatar, an icon disc) that its row squeezed narrower than it is tall, and a corner icon drawn over a tile's words.
+// It scrolls the page through first, since a long list builds its rows only near the screen.
 // `findSpills` is the vertical check for dialogs. Run at 320, 360 and 390px; an empty list means every line fits
 // (a blank or locked-out page is an entry of its own; a page still loading is not, so wait for it).
 // `textScale` draws the words larger while it measures: a real phone's text runs wider than this browser's, so 1.15 is the default.
 export async function findTextOverflow(page, { textScale = 1.15 } = {}) {
+  await page.evaluate(async () => {
+    const isTall = (el) => el.scrollHeight > el.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(el).overflowY);
+    const scrollers = [document.scrollingElement, ...[...document.querySelectorAll('body *')].filter(isTall)];
+    await scrollers.reduce(async (before, el) => {
+      await before;
+      const start = el.scrollTop;
+      const steps = Math.min(40, Math.ceil(el.scrollHeight / Math.max(200, el.clientHeight * 0.8)));
+      await Array.from({ length: steps }, (_, i) => i + 1).reduce(async (last, i) => {
+        await last;
+        el.scrollTop = i * el.clientHeight * 0.8;
+        await new Promise((done) => setTimeout(done, 60));
+      }, Promise.resolve());
+      el.scrollTop = start;
+    }, Promise.resolve());
+    await new Promise((done) => setTimeout(done, 800));
+  });
   return page.evaluate((textScale) => {
     const shown = document.body.innerText.trim();
     if (shown.length < 20 || /you do not have access to this area/i.test(shown)) return [`nothing measured: the page shows "${shown.slice(0, 60)}"`];
@@ -128,11 +146,11 @@ export async function findTextOverflow(page, { textScale = 1.15 } = {}) {
       if (!el || el === document.documentElement) return { left: 0, right: document.documentElement.clientWidth, name: 'screen' };
       const style = getComputedStyle(el);
       if (style.visibility === 'hidden' || style.opacity === '0') return null;
-      if (style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none' || /(^|[\s:])overflow-x-(auto|scroll)/.test(el.getAttribute('class') ?? '') || /overflow-x:\s*(auto|scroll)/.test(el.getAttribute('style') ?? '')) return null;
+      if (style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none' || el.hasAttribute('data-clips-text') || /(^|[\s:])overflow-(x-)?(auto|scroll)/.test(el.getAttribute('class') ?? '') || /overflow-x:\s*(auto|scroll)/.test(el.getAttribute('style') ?? '')) return null;
       const isInline = style.display === 'inline';
       const isClipper = !isInline && style.overflowX !== 'visible' && el !== document.body;
       if (isClipper && el.clientWidth <= 2) return null;
-      if (isClipper || (!isInline && isPainted(style))) { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, isClipper, name: `${el.tagName.toLowerCase()}.${String(el.getAttribute('class') ?? '').split(/\s+/).slice(0, 4).join('.')}` }; }
+      if (isClipper || (!isInline && isPainted(style))) { const r = el.getBoundingClientRect(); return { el, left: r.left, right: r.right, isClipper, name: `${el.tagName.toLowerCase()}.${String(el.getAttribute('class') ?? '').split(/\s+/).slice(0, 4).join('.')}` }; }
       if (style.position === 'absolute' || style.position === 'fixed') return null;
       return findHolder(el.parentElement);
     };
@@ -140,7 +158,7 @@ export async function findTextOverflow(page, { textScale = 1.15 } = {}) {
     const texts = [];
     while (walker.nextNode()) {
       const node = walker.currentNode;
-      if (node.textContent.trim() && !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(node.parentElement.tagName)) texts.push(node);
+      if (node.textContent.trim() && node.parentElement.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(node.parentElement.tagName)) texts.push(node);
     }
     const holders = [...new Set(texts.map((node) => node.parentElement))].filter((el) => el instanceof HTMLElement);
     const sizes = holders.map((el) => [el, el.style.getPropertyValue('font-size'), el.style.getPropertyPriority('font-size'), parseFloat(getComputedStyle(el).fontSize)]);
@@ -151,9 +169,25 @@ export async function findTextOverflow(page, { textScale = 1.15 } = {}) {
       const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
       const holder = rects.length > 0 ? findHolder(node.parentElement) : null;
       if (!holder) return [];
-      const inView = holder.isClipper ? rects.filter((r) => r.left < holder.right && r.right > holder.left) : rects;
+      const isOutside = (r) => r.left >= holder.right || r.right <= holder.left;
+      const findSlide = (el, slide = null) => (!el || el === holder.el ? slide : findSlide(el.parentElement, isOutside(el.getBoundingClientRect()) ? el : slide));
+      const isNextSlide = holder.isClipper && (findSlide(node.parentElement)?.getBoundingClientRect().width ?? 0) >= (holder.right - holder.left) / 2;
+      const inView = isNextSlide ? rects.filter((r) => !isOutside(r)) : rects;
       const past = Math.max(...inView.map((r) => Math.max(r.right - holder.right, holder.left - r.left)));
       return past > 1 ? [`"${node.textContent.trim().slice(0, 50)}" runs ${Math.round(past)}px past ${holder.name}`] : [];
+    });
+    const covered = texts.flatMap((node) => {
+      const holder = findHolder(node.parentElement);
+      if (!holder?.el || holder.el.className?.includes?.('rounded-full')) return [];
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+      const icons = [...holder.el.querySelectorAll('button svg')].filter((svg) => {
+        const corner = svg.closest('.absolute');
+        return corner && !svg.closest('.fixed, .sticky') && corner !== holder.el && holder.el.contains(corner) && !corner.contains(node) && corner.getBoundingClientRect().width <= 48 && getComputedStyle(corner).position === 'absolute';
+      });
+      const over = Math.max(0, ...icons.flatMap((svg) => { const i = svg.getBoundingClientRect(); return rects.map((r) => (Math.min(r.bottom, i.bottom) - Math.max(r.top, i.top) > 2 ? Math.min(r.right, i.right) - Math.max(r.left, i.left) : 0)); }));
+      return over > 1 ? [`"${node.textContent.trim().slice(0, 50)}" runs ${Math.round(over)}px under a corner icon in ${holder.name}`] : [];
     });
     const squashed = [...document.querySelectorAll('[class*="rounded-full"]')].flatMap((el) => {
       const names = (el.getAttribute('class') ?? '').split(/\s+/);
@@ -162,6 +196,6 @@ export async function findTextOverflow(page, { textScale = 1.15 } = {}) {
       return isSquare && r.width > 0 && r.height - r.width > 1 ? [`"${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 50)}" circle squashed by ${Math.round(r.height - r.width)}px: ${names.slice(0, 5).join('.')}`] : [];
     });
     sizes.forEach(([el, size, priority]) => (size ? el.style.setProperty('font-size', size, priority) : el.style.removeProperty('font-size')));
-    return [...found, ...squashed];
+    return [...found, ...covered, ...squashed];
   }, textScale);
 }

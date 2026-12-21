@@ -93,6 +93,8 @@ const getValueSizeClass = (longest: number, narrowLongest = longest) =>
 
 // At 12px, 8 characters ("$12,345+") don't fit a three-across tile under 360px (7 in a day's drawer, 16px narrower than the Calendar): the total takes the whole row there and the other two share the next.
 const NARROW_FULL_ROW_LENGTH = 8;
+// The warning icon in the tile's corner takes the room of two more characters.
+const NARROW_FULL_ROW_LENGTH_WITH_ICON = 6;
 
 const getFigureLength = (tile: { value: string }) =>
   tile.value.startsWith('$') ? tile.value.length : 0;
@@ -142,7 +144,9 @@ function StatsTiles({
   const isTotalFullRowOnNarrow =
     tiles.length === 3 &&
     tiles[0].key === 'total' &&
-    tiles[0].value.length >= NARROW_FULL_ROW_LENGTH - (day ? 1 : 0);
+    getFigureLength(tiles[0]) >=
+      (isPartial ? NARROW_FULL_ROW_LENGTH_WITH_ICON : NARROW_FULL_ROW_LENGTH) -
+        (day ? 1 : 0);
   const narrowLongest = isTotalFullRowOnNarrow
     ? Math.max(...tiles.slice(1).map(getFigureLength))
     : longest;

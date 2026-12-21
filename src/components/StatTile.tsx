@@ -53,7 +53,7 @@ function StatTile({
       className={join(
         'border-border bg-card relative flex gap-3 rounded-2xl border px-3 py-3',
         isStacked
-          ? 'flex-col items-center text-center'
+          ? 'flex-col items-center text-center max-sm:px-1.5'
           : 'flex-wrap items-center',
         Boolean(icon) && !isStacked && 'content-center max-sm:gap-2',
         isGoalMet && 'border-success/40 bg-success/10',
@@ -91,7 +91,7 @@ function StatTile({
       <div
         className={join(
           'min-w-0',
-          // Sized by its longest word, so a figure too wide to sit beside the icon drops under it.
+          // Sized by its longest word, so words too wide to sit beside the icon drop under it together.
           isStacked ? 'w-full' : 'grow basis-[min-content]',
           onOpen &&
             'pointer-events-none relative [&_button]:pointer-events-auto',
@@ -118,7 +118,7 @@ function StatTile({
         >
           <span className='min-w-0 leading-tight wrap-break-word'>{label}</span>
           {help && (
-            <span className='absolute top-2 right-2 z-10 sm:relative sm:inset-auto'>
+            <span className='absolute top-2 right-1.5 z-10 sm:relative sm:inset-auto'>
               {help}
             </span>
           )}
