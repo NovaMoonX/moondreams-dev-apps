@@ -6,8 +6,14 @@ import { AIError } from 'firebase/ai';
 import { FileUp } from 'lucide-react';
 
 import { getAiReadFailureMessage } from '@/lib/firebase/aiFailure';
-import { airlinesQueryOptions, type AirlineOption } from '@/lib/airlines/airlinesQueries';
-import { airportsQueryOptions, type AirportOption } from '@/lib/airports/airportsQueries';
+import {
+  airlinesQueryOptions,
+  type AirlineOption,
+} from '@/lib/airlines/airlinesQueries';
+import {
+  airportsQueryOptions,
+  type AirportOption,
+} from '@/lib/airports/airportsQueries';
 import {
   extractBookingFromFile,
   type BookingKind,
@@ -26,7 +32,10 @@ interface UploadAutofillProps<T> {
   trip: TripSpace;
   /** What the person is holding, in their words: "flight confirmation". */
   noun: string;
-  convert: (extracted: ExtractedBooking, lookups: Lookups) => (Autofill<T> & { note?: string }) | null;
+  convert: (
+    extracted: ExtractedBooking,
+    lookups: Lookups,
+  ) => (Autofill<T> & { note?: string }) | null;
   onFilled: (result: Autofill<T>) => void;
 }
 
@@ -41,7 +50,13 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const toIsoDay = (epoch: number) => new Date(epoch).toISOString().slice(0, 10);
 
 /** Reads a photo, screenshot or PDF of a confirmation and fills the form around it. The person reviews and edits the fields themselves before saving. */
-function UploadAutofill<T>({ kind, trip, noun, convert, onFilled }: UploadAutofillProps<T>) {
+function UploadAutofill<T>({
+  kind,
+  trip,
+  noun,
+  convert,
+  onFilled,
+}: UploadAutofillProps<T>) {
   const queryClient = useQueryClient();
   const [state, setState] = useState<State>({ status: 'idle' });
   const inputRef = useRef<HTMLInputElement>(null);
@@ -49,31 +64,53 @@ function UploadAutofill<T>({ kind, trip, noun, convert, onFilled }: UploadAutofi
 
   const handleFile = async (file: File) => {
     if (file.size > MAX_FILE_BYTES) {
-      setState({ status: 'failed', message: 'That file is too big to read. Try a photo or a PDF under 10 MB.' });
+      setState({
+        status: 'failed',
+        message:
+          'That file is too big to read. Try a photo or a PDF under 10 MB.',
+      });
       setPickerKey((current) => current + 1);
       return;
     }
     setState({ status: 'reading', fileName: file.name });
     try {
       const [extracted, airports, airlines] = await Promise.all([
-        extractBookingFromFile(file, kind, { startDate: toIsoDay(trip.startDate), endDate: toIsoDay(trip.endDate) }),
+        extractBookingFromFile(file, kind, {
+          startDate: toIsoDay(trip.startDate),
+          endDate: toIsoDay(trip.endDate),
+        }),
         queryClient.fetchQuery(airportsQueryOptions()).catch(() => []),
         queryClient.fetchQuery(airlinesQueryOptions()).catch(() => []),
       ]);
       const result = convert(extracted, { airports, airlines });
       if (!result) {
-        setState({ status: 'failed', message: `We couldn't find a ${noun} in that file. Try a clearer photo or a PDF.` });
+        setState({
+          status: 'failed',
+          message: `We couldn't find a ${noun} in that file. Try a clearer photo or a PDF.`,
+        });
         setPickerKey((current) => current + 1);
         return;
       }
       onFilled(result);
       setPickerKey((current) => current + 1);
-      setState({ status: 'done', fileName: file.name, unread: result.unread, note: result.note ?? null });
+      setState({
+        status: 'done',
+        fileName: file.name,
+        unread: result.unread,
+        note: result.note ?? null,
+      });
     } catch (error) {
-      console.error('Reading the confirmation failed', error, error instanceof AIError ? error.customErrorData : null);
+      console.error(
+        'Reading the confirmation failed',
+        error,
+        error instanceof AIError ? error.customErrorData : null,
+      );
       setState({
         status: 'failed',
-        message: getAiReadFailureMessage(error, { subject: 'confirmation', fallback: 'fill it in below' }),
+        message: getAiReadFailureMessage(error, {
+          subject: 'confirmation',
+          fallback: 'fill it in below',
+        }),
       });
       setPickerKey((current) => current + 1);
     }
@@ -91,7 +128,8 @@ function UploadAutofill<T>({ kind, trip, noun, convert, onFilled }: UploadAutofi
         <div className='min-w-0 flex-1'>
           <p className='text-sm font-medium'>Have your {noun}?</p>
           <p className='text-muted-foreground text-xs'>
-            Add a photo, screenshot or PDF and an AI fills this in. It isn&apos;t saved.
+            Add a photo, screenshot or PDF and an AI fills this in. It
+            isn&apos;t saved.
           </p>
         </div>
         <Button
@@ -129,13 +167,19 @@ function UploadAutofill<T>({ kind, trip, noun, convert, onFilled }: UploadAutofi
       {state.status === 'done' && (
         <div className='space-y-0.5 text-sm' role='status'>
           <p>Filled in from {state.fileName}. Take a look before you save.</p>
-          {state.note && <p className='text-muted-foreground text-xs'>{state.note}</p>}
+          {state.note && (
+            <p className='text-muted-foreground text-xs'>{state.note}</p>
+          )}
           {state.unread.length > 0 && (
-            <p className='text-warning text-xs'>We couldn&apos;t read: {state.unread.join(', ')}. Add those below.</p>
+            <p className='text-warning text-xs'>
+              We couldn&apos;t read: {state.unread.join(', ')}. Add those below.
+            </p>
           )}
         </div>
       )}
-      {state.status === 'failed' && <p className='text-destructive text-sm break-words'>{state.message}</p>}
+      {state.status === 'failed' && (
+        <p className='text-destructive text-sm break-words'>{state.message}</p>
+      )}
     </div>
   );
 }

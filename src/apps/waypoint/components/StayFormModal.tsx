@@ -1,16 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import UploadAutofill from '@apps/waypoint/components/UploadAutofill';
-import { stayToFields, type StayFields } from '@apps/waypoint/utils/bookingImport';
-
 import {
-  Button,
-  Input,
-  Label,
-} from '@moondreamsdev/dreamer-ui/components';
+  stayToFields,
+  type StayFields,
+} from '@apps/waypoint/utils/bookingImport';
+
+import { Button, Input, Label } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
 import { Clock, Globe } from 'lucide-react';
 
-import AddFieldChips, { RemovableField } from '@/components/forms/AddFieldChips';
+import AddFieldChips, {
+  RemovableField,
+} from '@/components/forms/AddFieldChips';
 import LinkAttachField from '@/components/forms/LinkAttachField';
 import PlaceAutocompleteInput from '@/components/forms/PlaceAutocompleteInput';
 import TimezoneSelect from '@/components/forms/TimezoneSelect';
@@ -25,6 +26,7 @@ import {
   toLocalDateInputValue,
   toLocalTimeInputValue,
 } from '@/utils/dateInputUtils';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { getDayCount, getDayOptions } from '@/utils/dateRangeUtils';
 import { compareDayTime, shiftRangeEnd } from '@/utils/dayTimeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -36,8 +38,15 @@ import {
 import type { Stay, StayType, TripSpace } from '@apps/waypoint/types';
 import type { LinkPreview } from '@/lib/linkMetadata/types';
 import type { PlaceRef } from '@/lib/places/types';
-import type { PlaceSelectionBias, PlaceSelectionResult } from '@/lib/places/types';
-import { buildStayTimeFields, getStayTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
+import type {
+  PlaceSelectionBias,
+  PlaceSelectionResult,
+} from '@/lib/places/types';
+import {
+  buildStayTimeFields,
+  getStayTime,
+  isRelativeTrip,
+} from '@apps/waypoint/utils/tripTime';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark } from '@apps/waypoint/marks';
@@ -108,8 +117,13 @@ interface StayDraft {
 
 const DAY_MS = 86_400_000;
 
-function applyPrefill(trip: TripSpace, draft: StayDraft, prefill: StayPrefill): StayDraft {
-  const dateOf = (day: number) => toLocalDateInputValue(trip.startDate + day * DAY_MS);
+function applyPrefill(
+  trip: TripSpace,
+  draft: StayDraft,
+  prefill: StayPrefill,
+): StayDraft {
+  const dateOf = (day: number) =>
+    toLocalDateInputValue(trip.startDate + day * DAY_MS);
   return {
     ...draft,
     name: prefill.name,
@@ -129,8 +143,13 @@ function applyPrefill(trip: TripSpace, draft: StayDraft, prefill: StayPrefill): 
   };
 }
 
-function getInitialDraft(trip: TripSpace, stay?: Stay, prefill?: StayPrefill): StayDraft {
-  const relative = stay && isRelativeTrip(trip) ? getStayTime(trip, stay) : null;
+function getInitialDraft(
+  trip: TripSpace,
+  stay?: Stay,
+  prefill?: StayPrefill,
+): StayDraft {
+  const relative =
+    stay && isRelativeTrip(trip) ? getStayTime(trip, stay) : null;
   const lastDay = getDayCount(trip.startDate, trip.endDate) - 1;
   const isRelative = isRelativeTrip(trip);
   const draft: StayDraft = {
@@ -157,23 +176,37 @@ function getInitialDraft(trip: TripSpace, stay?: Stay, prefill?: StayPrefill): S
         : '11:00',
     checkInTimezone: stay?.checkInTimezone ?? '',
     checkInDay: relative ? (relative.checkIn.dayIndex ?? 0) : 0,
-    checkOutDay: relative ? (relative.checkOut.dayIndex ?? lastDay) : isRelative ? lastDay : 0,
+    checkOutDay: relative
+      ? (relative.checkOut.dayIndex ?? lastDay)
+      : isRelative
+        ? lastDay
+        : 0,
     plannedArrivalDay: relative ? (relative.plannedArrival.dayIndex ?? 0) : 0,
-    plannedDepartureDay: relative ? (relative.plannedDeparture.dayIndex ?? lastDay) : isRelative ? lastDay : 0,
-    plannedArrivalDate: toLocalDateInputValue(stay?.plannedArrivalAt ?? trip.startDate),
+    plannedDepartureDay: relative
+      ? (relative.plannedDeparture.dayIndex ?? lastDay)
+      : isRelative
+        ? lastDay
+        : 0,
+    plannedArrivalDate: toLocalDateInputValue(
+      stay?.plannedArrivalAt ?? trip.startDate,
+    ),
     plannedArrivalTime: relative
       ? (relative.plannedArrival.time ?? '15:00')
       : stay?.plannedArrivalAt
         ? new Date(stay.plannedArrivalAt).toTimeString().slice(0, 5)
         : '15:00',
-    plannedDepartureDate: toLocalDateInputValue(stay?.plannedDepartureAt ?? trip.endDate),
+    plannedDepartureDate: toLocalDateInputValue(
+      stay?.plannedDepartureAt ?? trip.endDate,
+    ),
     plannedDepartureTime: relative
       ? (relative.plannedDeparture.time ?? '11:00')
       : stay?.plannedDepartureAt
         ? new Date(stay.plannedDepartureAt).toTimeString().slice(0, 5)
         : '11:00',
   };
-  return stay === undefined && prefill !== undefined ? applyPrefill(trip, draft, prefill) : draft;
+  return stay === undefined && prefill !== undefined
+    ? applyPrefill(trip, draft, prefill)
+    : draft;
 }
 
 interface DayTimeFieldProps {
@@ -190,7 +223,12 @@ function DayTimeField({ trip, label, day, time, onChange }: DayTimeFieldProps) {
       <Label>{label}</Label>
       <div className='grid gap-3 sm:grid-cols-2'>
         <AppSelect
-          options={getDayOptions(trip.startDate, trip.endDate, day, MAX_DAYS_OUTSIDE_TRIP).map(({ value, label }) => ({ value, text: label }))}
+          options={getDayOptions(
+            trip.startDate,
+            trip.endDate,
+            day,
+            MAX_DAYS_OUTSIDE_TRIP,
+          ).map(({ value, label }) => ({ value, text: label }))}
           value={String(day)}
           onChange={(value) => onChange(Number(value), time)}
         />
@@ -220,29 +258,44 @@ export function StayFormModal({
   onClose,
 }: StayFormModalProps) {
   const hasEmoji = useWaypointOwnEmoji();
-  const [draft, setDraft] = useState(() => getInitialDraft(trip, stay, prefill));
+  const [openedDraft] = useState(() => getInitialDraft(trip, stay, prefill));
+  const [draft, setDraft] = useState(openedDraft);
   const [error, setError] = useState<string | null>(null);
+  const requestClose = useDiscardGuard({
+    isDirty:
+      JSON.stringify({ ...draft, linkPreview: null }) !==
+      JSON.stringify({ ...openedDraft, linkPreview: null }),
+    onClose,
+    isBusy: isSubmitting,
+  });
   const isRelative = isRelativeTrip(trip);
   const dayCount = getDayCount(trip.startDate, trip.endDate);
   const lastDayWithBuffer = dayCount + MAX_DAYS_OUTSIDE_TRIP - 1;
   const initiallyHasPlanned = Boolean(
     stay &&
-      (draft.plannedArrivalDay !== draft.checkInDay ||
-        draft.plannedArrivalTime !== draft.checkInTime ||
-        draft.plannedDepartureDay !== draft.checkOutDay ||
-        draft.plannedDepartureTime !== draft.checkOutTime ||
-        draft.plannedArrivalDate !== draft.checkInDate ||
-        draft.plannedDepartureDate !== draft.checkOutDate),
+    (draft.plannedArrivalDay !== draft.checkInDay ||
+      draft.plannedArrivalTime !== draft.checkInTime ||
+      draft.plannedDepartureDay !== draft.checkOutDay ||
+      draft.plannedDepartureTime !== draft.checkOutTime ||
+      draft.plannedArrivalDate !== draft.checkInDate ||
+      draft.plannedDepartureDate !== draft.checkOutDate),
   );
-  const [revealed, setRevealed] = useState<string[]>(() =>
-    [
-      ...(initiallyHasPlanned ? ['planned'] : []),
-      ...(stay?.linkUrl || stay?.confirmationCode || (!stay && prefill?.linkUrl) ? ['booking'] : []),
-      ...(stay?.checkInTimezone ? ['timezone'] : []),
-    ],
-  );
+  const [revealed, setRevealed] = useState<string[]>(() => [
+    ...(initiallyHasPlanned ? ['planned'] : []),
+    ...(stay?.linkUrl || stay?.confirmationCode || (!stay && prefill?.linkUrl)
+      ? ['booking']
+      : []),
+    ...(stay?.checkInTimezone ? ['timezone'] : []),
+  ]);
   const applyUpload = (fields: StayFields) => {
-    const uploaded = { ...fields, id: '', tripId: trip.id, createdBy: '', createdAt: 0, lastEditedAt: 0 } as Stay;
+    const uploaded = {
+      ...fields,
+      id: '',
+      tripId: trip.id,
+      createdBy: '',
+      createdAt: 0,
+      lastEditedAt: 0,
+    } as Stay;
     const next = getInitialDraft(trip, uploaded);
     const readAddress = Boolean(fields.address);
     setDraft((current) => ({
@@ -252,11 +305,19 @@ export function StayFormModal({
       address: readAddress ? next.address : current.address || next.address,
       ...(readAddress
         ? {}
-        : { latitude: current.latitude, longitude: current.longitude, place: current.place }),
+        : {
+            latitude: current.latitude,
+            longitude: current.longitude,
+            place: current.place,
+          }),
       linkUrl: current.linkUrl,
       linkPreview: current.linkPreview,
     }));
-    setRevealed((current) => (uploaded.confirmationCode && !current.includes('booking') ? [...current, 'booking'] : current));
+    setRevealed((current) =>
+      uploaded.confirmationCode && !current.includes('booking')
+        ? [...current, 'booking']
+        : current,
+    );
   };
   const updateDraft = (changes: Partial<StayDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
@@ -289,15 +350,28 @@ export function StayFormModal({
     newStartDate: string,
     newStartTime: string,
   ) => {
-    const oldStartAt = fromLocalDateAndTimeInputValues(oldStartDate, oldStartTime);
+    const oldStartAt = fromLocalDateAndTimeInputValues(
+      oldStartDate,
+      oldStartTime,
+    );
     const oldEndAt = fromLocalDateAndTimeInputValues(oldEndDate, oldEndTime);
-    const newStartAt = fromLocalDateAndTimeInputValues(newStartDate, newStartTime);
-    if (oldStartAt === undefined || oldEndAt === undefined || newStartAt === undefined) {
+    const newStartAt = fromLocalDateAndTimeInputValues(
+      newStartDate,
+      newStartTime,
+    );
+    if (
+      oldStartAt === undefined ||
+      oldEndAt === undefined ||
+      newStartAt === undefined
+    ) {
       return null;
     }
 
     const newEndAt = newStartAt + (oldEndAt - oldStartAt);
-    return { date: toLocalDateInputValue(newEndAt), time: toLocalTimeInputValue(newEndAt) };
+    return {
+      date: toLocalDateInputValue(newEndAt),
+      time: toLocalTimeInputValue(newEndAt),
+    };
   };
 
   // Moving a start carries its paired end along, keeping the length of the stay or plan.
@@ -310,7 +384,10 @@ export function StayFormModal({
       start,
       end,
       nextStart,
-      max: nextStart.day <= lastDayWithBuffer ? { day: lastDayWithBuffer, time: '23:59' } : undefined,
+      max:
+        nextStart.day <= lastDayWithBuffer
+          ? { day: lastDayWithBuffer, time: '23:59' }
+          : undefined,
     });
 
   const updateCheckIn = (day: number, time: string) => {
@@ -319,7 +396,12 @@ export function StayFormModal({
       { day: draft.checkOutDay, time: draft.checkOutTime },
       { day, time },
     );
-    updateDraft({ checkInDay: day, checkInTime: time, checkOutDay: end.day, checkOutTime: end.time });
+    updateDraft({
+      checkInDay: day,
+      checkInTime: time,
+      checkOutDay: end.day,
+      checkOutTime: end.time,
+    });
   };
 
   const updatePlannedArrival = (day: number, time: string) => {
@@ -337,10 +419,22 @@ export function StayFormModal({
   };
 
   const relativeTimeFields = () => {
-    const checkIn = { dayIndex: resolved.checkInDay, time: resolved.checkInTime };
-    const checkOut = { dayIndex: resolved.checkOutDay, time: resolved.checkOutTime };
-    const plannedArrival = { dayIndex: resolved.plannedArrivalDay, time: resolved.plannedArrivalTime };
-    const plannedDeparture = { dayIndex: resolved.plannedDepartureDay, time: resolved.plannedDepartureTime };
+    const checkIn = {
+      dayIndex: resolved.checkInDay,
+      time: resolved.checkInTime,
+    };
+    const checkOut = {
+      dayIndex: resolved.checkOutDay,
+      time: resolved.checkOutTime,
+    };
+    const plannedArrival = {
+      dayIndex: resolved.plannedArrivalDay,
+      time: resolved.plannedArrivalTime,
+    };
+    const plannedDeparture = {
+      dayIndex: resolved.plannedDepartureDay,
+      time: resolved.plannedDepartureTime,
+    };
     const isOrdered = (start: typeof checkIn, end: typeof checkIn) =>
       Boolean(start.time) &&
       Boolean(end.time) &&
@@ -348,17 +442,31 @@ export function StayFormModal({
         { day: end.dayIndex, time: end.time },
         { day: start.dayIndex, time: start.time },
       ) > 0;
-    if (!isOrdered(checkIn, checkOut) || !isOrdered(plannedArrival, plannedDeparture)) {
+    if (
+      !isOrdered(checkIn, checkOut) ||
+      !isOrdered(plannedArrival, plannedDeparture)
+    ) {
       return null;
     }
 
-    const result = buildStayTimeFields({ checkIn, checkOut, plannedArrival, plannedDeparture });
+    const result = buildStayTimeFields({
+      checkIn,
+      checkOut,
+      plannedArrival,
+      plannedDeparture,
+    });
     return result;
   };
   const relativeFields = isRelative ? relativeTimeFields() : null;
 
-  const draftCheckInAt = fromLocalDateAndTimeInputValues(resolved.checkInDate, resolved.checkInTime);
-  const draftCheckOutAt = fromLocalDateAndTimeInputValues(resolved.checkOutDate, resolved.checkOutTime);
+  const draftCheckInAt = fromLocalDateAndTimeInputValues(
+    resolved.checkInDate,
+    resolved.checkInTime,
+  );
+  const draftCheckOutAt = fromLocalDateAndTimeInputValues(
+    resolved.checkOutDate,
+    resolved.checkOutTime,
+  );
   const draftPlannedArrivalAt = fromLocalDateAndTimeInputValues(
     resolved.plannedArrivalDate,
     resolved.plannedArrivalTime,
@@ -421,8 +529,12 @@ export function StayFormModal({
         latitude: draft.latitude,
         longitude: draft.longitude,
         ...timeFields,
-        checkInTimezone: revealed.includes('timezone') ? draft.checkInTimezone : '',
-        confirmationCode: revealed.includes('booking') ? draft.confirmationCode : '',
+        checkInTimezone: revealed.includes('timezone')
+          ? draft.checkInTimezone
+          : '',
+        confirmationCode: revealed.includes('booking')
+          ? draft.confirmationCode
+          : '',
         notes: stay ? stay.notes : (prefill?.notes ?? null),
         place: draft.place,
         linkUrl: revealed.includes('booking') ? draft.linkUrl : '',
@@ -440,12 +552,29 @@ export function StayFormModal({
   };
 
   const chips = [
-    ...(isRelative ? [{ key: 'timezone', label: 'Time zone', icon: <Globe className='h-4 w-4' /> }] : []),
-    { key: 'planned', label: 'Planned arrival', icon: <Clock className='h-4 w-4' /> },
+    ...(isRelative
+      ? [
+          {
+            key: 'timezone',
+            label: 'Time zone',
+            icon: <Globe className='h-4 w-4' />,
+          },
+        ]
+      : []),
+    {
+      key: 'planned',
+      label: 'Planned arrival',
+      icon: <Clock className='h-4 w-4' />,
+    },
   ].filter((chip) => !revealed.includes(chip.key));
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title={title} wide='panel'>
+    <FormSheet
+      isOpen={isOpen}
+      onClose={requestClose}
+      title={title}
+      wide='panel'
+    >
       <div className='space-y-5'>
         {lead}
         {!stay && !prefill && isRelative && (
@@ -488,7 +617,9 @@ export function StayFormModal({
           <Input
             value={draft.address}
             placeholder='Address'
-            onChange={(event) => updateDraft({ address: event.target.value, ...UNLINKED_PLACE })}
+            onChange={(event) =>
+              updateDraft({ address: event.target.value, ...UNLINKED_PLACE })
+            }
           />
         </div>
 
@@ -507,7 +638,9 @@ export function StayFormModal({
               label='Check-out'
               day={draft.checkOutDay}
               time={draft.checkOutTime}
-              onChange={(day, time) => updateDraft({ checkOutDay: day, checkOutTime: time })}
+              onChange={(day, time) =>
+                updateDraft({ checkOutDay: day, checkOutTime: time })
+              }
             />
           </div>
         ) : (
@@ -531,7 +664,10 @@ export function StayFormModal({
                     checkInDate: date ?? '',
                     checkInTime: time ?? '',
                     ...(shiftedCheckOut
-                      ? { checkOutDate: shiftedCheckOut.date, checkOutTime: shiftedCheckOut.time }
+                      ? {
+                          checkOutDate: shiftedCheckOut.date,
+                          checkOutTime: shiftedCheckOut.time,
+                        }
                       : {}),
                   });
                 }}
@@ -544,7 +680,10 @@ export function StayFormModal({
                 value={`${draft.checkOutDate}T${draft.checkOutTime}`}
                 onChange={(event) => {
                   const [date, time] = event.target.value.split('T');
-                  updateDraft({ checkOutDate: date ?? '', checkOutTime: time ?? '' });
+                  updateDraft({
+                    checkOutDate: date ?? '',
+                    checkOutTime: time ?? '',
+                  });
                 }}
               />
             </div>
@@ -554,7 +693,10 @@ export function StayFormModal({
         <div className='space-y-3'>
           <div className='space-y-2'>
             <Label>
-              <WaypointMark mark={toMark('misc', 'BOOKED')} className='h-3.5 w-3.5'>
+              <WaypointMark
+                mark={toMark('misc', 'BOOKED')}
+                className='h-3.5 w-3.5'
+              >
                 Already booked?
               </WaypointMark>
             </Label>
@@ -565,7 +707,9 @@ export function StayFormModal({
                 { value: 'no', label: 'Not yet' },
               ]}
               value={revealed.includes('booking') ? 'yes' : 'no'}
-              onChange={(value) => (value === 'yes' ? reveal('booking') : hide('booking'))}
+              onChange={(value) =>
+                value === 'yes' ? reveal('booking') : hide('booking')
+              }
             />
           </div>
           {revealed.includes('booking') && (
@@ -575,7 +719,9 @@ export function StayFormModal({
                 <Input
                   value={draft.confirmationCode}
                   placeholder='XK7P2Q'
-                  onChange={(event) => updateDraft({ confirmationCode: event.target.value })}
+                  onChange={(event) =>
+                    updateDraft({ confirmationCode: event.target.value })
+                  }
                 />
               </div>
               <LinkAttachField
@@ -584,7 +730,9 @@ export function StayFormModal({
                 label='Listing or website link'
                 addLabel='+ Add listing or website link'
                 placeholder='https://www.airbnb.com/rooms/… or the property website'
-                onChange={(linkUrl, linkPreview) => updateDraft({ linkUrl, linkPreview })}
+                onChange={(linkUrl, linkPreview) =>
+                  updateDraft({ linkUrl, linkPreview })
+                }
                 currentTitle={draft.name}
                 onUseTitle={(title) => updateDraft({ name: title })}
               />
@@ -612,7 +760,10 @@ export function StayFormModal({
                   day={draft.plannedDepartureDay}
                   time={draft.plannedDepartureTime}
                   onChange={(day, time) =>
-                    updateDraft({ plannedDepartureDay: day, plannedDepartureTime: time })
+                    updateDraft({
+                      plannedDepartureDay: day,
+                      plannedDepartureTime: time,
+                    })
                   }
                 />
               </div>
@@ -656,7 +807,10 @@ export function StayFormModal({
                   value={`${draft.plannedDepartureDate}T${draft.plannedDepartureTime}`}
                   onChange={(event) => {
                     const [date, time] = event.target.value.split('T');
-                    updateDraft({ plannedDepartureDate: date ?? '', plannedDepartureTime: time ?? '' });
+                    updateDraft({
+                      plannedDepartureDate: date ?? '',
+                      plannedDepartureTime: time ?? '',
+                    });
                   }}
                 />
               </div>
@@ -671,7 +825,11 @@ export function StayFormModal({
             <TimezoneSelect
               pill
               value={effectiveTimezone}
-              onChange={(value) => updateDraft({ checkInTimezone: value === trip.timezone ? '' : value })}
+              onChange={(value) =>
+                updateDraft({
+                  checkInTimezone: value === trip.timezone ? '' : value,
+                })
+              }
             />
           </RemovableField>
         )}
@@ -683,34 +841,44 @@ export function StayFormModal({
           >
             <TimezoneSelect
               pill
-              value={draft.checkInTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone}
+              value={
+                draft.checkInTimezone ||
+                Intl.DateTimeFormat().resolvedOptions().timeZone
+              }
               onChange={(value) => updateDraft({ checkInTimezone: value })}
             />
           </RemovableField>
         )}
-        <AddFieldChips heading='Add to this stay' chips={chips} onAdd={reveal} />
+        <AddFieldChips
+          heading='Add to this stay'
+          chips={chips}
+          onAdd={reveal}
+        />
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           leftActions={
             stay &&
             onDelete && (
-              <DeleteIconButton onClick={() => void onDelete()} disabled={isSubmitting} />
+              <DeleteIconButton
+                onClick={() => void onDelete()}
+                disabled={isSubmitting}
+              />
             )
           }
           cancelAction={
-              <Button type='button' variant='secondary' onClick={onClose}>
-                Cancel
-              </Button>
+            <Button type='button' variant='secondary' onClick={requestClose}>
+              Cancel
+            </Button>
           }
           rightActions={
             <Button
-                type='button'
-                loading={isSubmitting}
-                disabled={isSubmitting || !isFormComplete}
-                onClick={() => void handleSubmit()}
-              >
-                {isSubmitting ? 'Saving…' : stay ? 'Save' : submitLabel}
-              </Button>
+              type='button'
+              loading={isSubmitting}
+              disabled={isSubmitting || !isFormComplete}
+              onClick={() => void handleSubmit()}
+            >
+              {isSubmitting ? 'Saving…' : stay ? 'Save' : submitLabel}
+            </Button>
           }
         />
       </div>

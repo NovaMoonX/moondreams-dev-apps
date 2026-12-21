@@ -9,6 +9,8 @@ export interface ListViewOptions {
   basis: NutritionBasis;
   /** The fridge and freezer line on recipe and meal rows; ingredient rows ignore it. */
   showStock: boolean;
+  /** Under the section order, a dish with several categories shows under each of them, not only the first on screen. */
+  showEverySection: boolean;
 }
 
 export const DEFAULT_LIST_VIEW_OPTIONS: ListViewOptions = {
@@ -16,6 +18,7 @@ export const DEFAULT_LIST_VIEW_OPTIONS: ListViewOptions = {
   showMacros: false,
   basis: 'PER_100G',
   showStock: true,
+  showEverySection: false,
 };
 
 type ListViewList = 'recipes' | 'ingredients' | 'calendar';
@@ -29,10 +32,8 @@ export const parseListViewOptions = (
     return null;
   }
 
-  const { showPrices, showMacros, basis, showStock } = stored as Record<
-    string,
-    unknown
-  >;
+  const { showPrices, showMacros, basis, showStock, showEverySection } =
+    stored as Record<string, unknown>;
   const options = {
     showPrices:
       typeof showPrices === 'boolean'
@@ -50,6 +51,10 @@ export const parseListViewOptions = (
       typeof showStock === 'boolean'
         ? showStock
         : DEFAULT_LIST_VIEW_OPTIONS.showStock,
+    showEverySection:
+      typeof showEverySection === 'boolean'
+        ? showEverySection
+        : DEFAULT_LIST_VIEW_OPTIONS.showEverySection,
   };
   return options;
 };
@@ -65,6 +70,8 @@ export const countCustomizedViewOptions = (
     list === 'ingredients' && options.basis !== DEFAULT_LIST_VIEW_OPTIONS.basis,
     list === 'recipes' &&
       options.showStock !== DEFAULT_LIST_VIEW_OPTIONS.showStock,
+    list === 'recipes' &&
+      options.showEverySection !== DEFAULT_LIST_VIEW_OPTIONS.showEverySection,
   ].filter(Boolean).length;
 
 /** How a list's rows look, remembered per person and per list in this browser. */

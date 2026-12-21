@@ -22,12 +22,13 @@ import {
 import { dayToUtcMidnight, getLocalMoment } from '../eatSoonDigest.js';
 import { CATALOG_NAMES } from './catalogNames.js';
 import { CATALOG_NUTRITION_IDS } from './catalogNutrition.js';
+import { withRealLineBreaks } from './assistantText.js';
 import { cleanGroupName } from './ingredientGroups.js';
 import {
   matchIngredientWithNote,
   suggestIngredients,
 } from './ingredientMatch.js';
-import { getStepAnchor, planTweakUndo } from './notes.js';
+import { getStepAnchor, planGoBack, planTweakUndo } from './notes.js';
 import { DISH_CATEGORIES } from './pinchConstants.js';
 import {
   MAX_IDEA_NOTE_LENGTH,
@@ -214,7 +215,10 @@ const roundAmount = (value: number) => Math.round(value * 100) / 100;
 const isValidAmount = (amount: number) =>
   Number.isFinite(amount) && amount > 0 && amount <= MAX_SHOPPING_AMOUNT;
 
-const clipText = (text: string, max: number) => text.trim().slice(0, max);
+const clipText = (text: string, max: number) =>
+  withRealLineBreaks(text).trim().slice(0, max);
+
+const clipLine = (text: string, max: number) => text.trim().slice(0, max);
 
 const toBy = (actor: ChangeActor): OutsideChange['by'] => ({
   kind: actor.kind === 'nomos' ? 'nomos' : 'assistant',
@@ -442,7 +446,7 @@ const lineShape = z.object({
     .max(MAX_NOTE_LENGTH)
     .nullish()
     .describe(
-      'A short note: a preparation such as "finely chopped", the cut, leanness or variety ("93% lean"), or the brand.',
+      'A short note: a preparation such as "finely chopped", the cut, leanness or variety ("93% lean"), or the brand. Real line breaks only, never a typed backslash and n.',
     ),
   group: z
     .string()
@@ -458,7 +462,13 @@ const lineShape = z.object({
 });
 
 const stepShape = z.object({
-  text: z.string().min(1).max(MAX_STEP_LENGTH),
+  text: z
+    .string()
+    .min(1)
+    .max(MAX_STEP_LENGTH)
+    .describe(
+      'One moment the cook acts on. Use real line breaks, never a typed backslash and n, between separate points.',
+    ),
   section: z
     .string()
     .max(80)
@@ -493,7 +503,7 @@ const joinNote = (noteWords: string[], note: string | null | undefined) => {
   const have = (note ?? '').toLowerCase();
   const added = noteWords.filter((word) => !have.includes(word));
   return (
-    clipText(
+    clipLine(
       [added.join(' '), (note ?? '').trim()].filter(Boolean).join(', '),
       MAX_NOTE_LENGTH,
     ) || null
@@ -557,7 +567,7 @@ const buildLines = (
         unit: amount === null ? 'EACH' : (readUnit(entry.unit) ?? 'EACH'),
         amountText:
           amount === null
-            ? clipText(entry.amountText ?? '', MAX_AMOUNT_TEXT_LENGTH).trim() ||
+            ? clipLine(entry.amountText ?? '', MAX_AMOUNT_TEXT_LENGTH).trim() ||
               null
             : null,
         note: joinNote(noteWords, entry.note),
@@ -655,7 +665,7 @@ const buildSteps = (
       message: `A recipe holds up to ${MAX_RECIPE_STEPS} steps.`,
     };
   }
-  const steps = input.map((step) => step.text.trim());
+  const steps = input.map((step) => withRealLineBreaks(step.text).trim());
   if (steps.some((step) => step === '')) {
     return { kind: 'refused', message: 'A step can not be empty.' };
   }
@@ -688,7 +698,9 @@ const recipeFields = {
     .string()
     .max(MAX_RECIPE_DESCRIPTION_LENGTH)
     .nullish()
-    .describe('One or two sentences about the dish; null or empty clears it.'),
+    .describe(
+      'One or two sentences about the dish; null or empty clears it. Use real line breaks, never a typed backslash and n, between separate points.',
+    ),
   ingredients: z
     .array(lineShape)
     .max(MAX_RECIPE_INGREDIENTS)
@@ -753,7 +765,7 @@ export const planAddedLinks = (
   if (bad !== undefined) {
     return {
       kind: 'refused',
-      message: `"${clipText(bad.url, 80)}" isn't a web address, so no link was added. Send each link on its own, starting with http:// or https://.`,
+      message: `"${clipLine(bad.url, 80)}" isn't a web address, so no link was added. Send each link on its own, starting with http:// or https://.`,
     };
   }
   const comparable = (url: string) =>
@@ -775,7 +787,7 @@ export const planAddedLinks = (
         asked === 'HOW_TO' &&
         state.links.some((link) => link.kind === 'HOW_TO');
       const label =
-        clipText(
+        clipLine(
           (entry.label ?? '').replace(/\s+/g, ' '),
           MAX_LINK_LABEL_LENGTH,
         ).trim() || null;
@@ -854,6 +866,13 @@ export const ADD_RECIPE_SHAPE = {
   description: recipeFields.description,
   ingredients: recipeFields.ingredients.optional(),
   steps: recipeFields.steps.optional(),
+  imageUrl: z
+    .string()
+    .max(MAX_LINK_URL_LENGTH)
+    .nullish()
+    .describe(
+      "An https address of the dish's photo from the page you read. Leave it out and Pinch looks for a photo by the title.",
+    ),
   categories: z
     .array(z.string().max(20))
     .max(DISH_CATEGORIES.length)
@@ -1165,7 +1184,7 @@ export const updateRecipe = async (
       ]),
     };
     const title = patchOf(input, 'title')
-      ? clipText(String(input.title), MAX_RECIPE_TITLE_LENGTH)
+      ? clipLine(String(input.title), MAX_RECIPE_TITLE_LENGTH)
       : null;
     if (title === '') return refused('The title can not be empty.');
     const after = {
@@ -1272,6 +1291,164 @@ export const updateRecipe = async (
   });
 };
 
+export const TAKE_BACK_CHANGE_SHAPE = {
+  recipeId: z
+    .string()
+    .min(1)
+    .max(128)
+    .describe(
+      'A recipe id exactly as pinch_read (action search_recipes) or pinch_read (action get_meal_plan) returned it.',
+    ),
+  changeId: z
+    .string()
+    .min(1)
+    .max(128)
+    .describe(
+      "A change id exactly as pinch_read (action get_recipe) returned it in the recipe's changes, one with canTakeBack true.",
+    ),
+  basedOn: z
+    .number()
+    .describe(
+      'Required: the version pinch_read (action get_recipe) returned. If the recipe was changed in Pinch since you read it, nothing is written and you are told to read it again.',
+    ),
+};
+
+const changeDayFormatter = (timeZone: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone,
+  });
+
+const toStableJson = (value: unknown): string =>
+  JSON.stringify(value, (_, inner: unknown) =>
+    inner !== null && typeof inner === 'object' && !Array.isArray(inner)
+      ? Object.fromEntries(
+          Object.entries(inner as Record<string, unknown>)
+            .filter(([, field]) => field !== undefined)
+            .sort(([a], [b]) => a.localeCompare(b)),
+        )
+      : inner,
+  );
+
+const NOT_IN_HISTORY =
+  "That change isn't in the recipe's history any more (it was already taken back, or removed). Read the recipe again with pinch_read (action get_recipe) to see its changes.";
+
+/** Puts a recipe back to how one recorded change found it, the way Pinch's Changes screen does, in one transaction that records the going back as a new change in the history (so it can be undone and nothing is erased) and files it for Undo in Pinch and Helm. */
+export const takeBackChange = async (
+  firestore: Firestore,
+  ctx: ChangeContext,
+  input: Record<string, unknown>,
+): Promise<AppActionResult> => {
+  const recipeId = typeof input.recipeId === 'string' ? input.recipeId : '';
+  const changeId = typeof input.changeId === 'string' ? input.changeId : '';
+  if (recipeId === '' || recipeId.includes('/')) {
+    return { status: 'notFound', message: NOT_FOUND_RECIPE };
+  }
+  if (changeId === '' || changeId.includes('/')) {
+    return refused(NOT_IN_HISTORY);
+  }
+  const recipeRef = ref(firestore, ctx.uid, 'recipes', recipeId);
+  return firestore.runTransaction(async (transaction) => {
+    const [found, journal] = await Promise.all([
+      readLiveRecipe(transaction, recipeRef),
+      transaction.get(
+        firestore
+          .collection(kitchenPath(ctx.uid, 'notes'))
+          .where('recipeId', '==', recipeId),
+      ),
+    ]);
+    if (!found) return { status: 'notFound', message: NOT_FOUND_RECIPE };
+    const entries = journal.docs.map((entry) => ({
+      ...(entry.data() as RecipeNote),
+      id: entry.id,
+    }));
+    const target = entries.find((entry) => entry.id === changeId) ?? null;
+    if (target === null || target.kind !== 'TWEAK') {
+      return refused(NOT_IN_HISTORY);
+    }
+    if (target.previous == null) {
+      return refused(
+        "That change was saved before Pinch kept what the recipe was, so it can't be taken back automatically. The person can edit the recipe in Pinch.",
+      );
+    }
+    const updatedAt = readNumber(found.recipe.updatedAt) ?? 0;
+    const basedOn = readNumber(input.basedOn);
+    if (basedOn === null) {
+      return refused(
+        'Taking a change back needs basedOn: the version pinch_read (action get_recipe) returned for this recipe. Read it first, then try again.',
+      );
+    }
+    if (basedOn !== updatedAt) {
+      return refused(
+        'This recipe was changed in Pinch since you read it, so nothing was written. Read it again with pinch_read (action get_recipe) and take the change back from what it says now.',
+      );
+    }
+    if (entries.length >= SOFT_MAX_RECIPE_NOTES) {
+      return refused(
+        `Pinch keeps up to ${SOFT_MAX_RECIPE_NOTES} entries in its recipe notes and history, and it is full, so this can't be recorded. The person can clear old notes in Pinch first.`,
+      );
+    }
+    const dayLabel = changeDayFormatter(ctx.timeZone).format(
+      new Date(target.createdAt),
+    );
+    const plan = planGoBack({
+      recipe: { ...found.recipe, id: found.id, updatedAt },
+      target,
+      seenUpdatedAt: updatedAt,
+      newId: randomUUID(),
+      dayLabel,
+      now: ctx.now,
+    });
+    if (plan.kind === 'REFUSE') return refused(plan.message);
+    if (
+      toStableJson(getRecipeSnapshot(found.recipe)) ===
+      toStableJson(plan.fields)
+    ) {
+      return refused(
+        'The recipe already reads the way it did before that change, so nothing was written.',
+      );
+    }
+    const entry: RecipeNote = { ...plan.entry, by: toBy(ctx.actor) };
+    const isNewest = !entries.some(
+      (other) =>
+        other.kind === 'TWEAK' &&
+        other.previous != null &&
+        other.createdAt > target.createdAt,
+    );
+    const record = changeRecord(ctx, {
+      kind: 'recipeUpdated',
+      title: plan.fields.title,
+      lines: entry.changes,
+      recipeId,
+      noteId: entry.id,
+    });
+    transaction.update(recipeRef, { ...plan.fields, updatedAt: ctx.now });
+    transaction.create(ref(firestore, ctx.uid, 'notes', entry.id), entry);
+    transaction.create(
+      ref(firestore, ctx.uid, 'outsideChanges', record.id),
+      record,
+    );
+    const isTitleShown = ctx.allowedCategories.has('recipes');
+    const isHistoryShown = ctx.allowedCategories.has('recipeNotes');
+    return ok(
+      toData(
+        `Took ${plan.fields.title} back to before the ${dayLabel} change.`,
+        [record],
+        {
+          summary: `Took ${isTitleShown ? plan.fields.title : 'the recipe'} back to before the ${dayLabel} change.`,
+          lines: [
+            ...(isHistoryShown && !isNewest
+              ? ['Edits made after that change went back as well.']
+              : []),
+            'Pinch recorded this as a new change, which the person can undo in Pinch.',
+          ],
+        },
+      ),
+    );
+  });
+};
+
 /** The person's source named for the assistant, or a new one to create with the recipe, so "Where it's from" names who added it. */
 const findAssistantSource = async (
   firestore: Firestore,
@@ -1317,7 +1494,7 @@ export const ADD_TIPS_SHAPE = {
           .min(1)
           .max(MAX_RECIPE_NOTE_LENGTH)
           .describe(
-            'One piece of advice for anyone cooking it, in plain words: "Rest the dough 10 minutes so it rolls thin".',
+            'One piece of advice for anyone cooking it, in plain words: "Rest the dough 10 minutes so it rolls thin". Use real line breaks, never a typed backslash and n, between separate points (a list, a shortcut versus an alternative).',
           ),
         step: z
           .number()
@@ -1427,12 +1604,38 @@ export const addTips = async (
   });
 };
 
+const isPublicHost = (host: string) =>
+  host.includes('.') &&
+  !host.startsWith('[') &&
+  !/^\d+(\.\d+)*$/.test(host) &&
+  !/\.(local|localhost|internal)$/.test(host) &&
+  host !== 'localhost';
+
+const readCoverUrl = (value: unknown) => {
+  const typed = typeof value === 'string' ? value.trim() : '';
+  const url = /^https:\/\//i.test(typed) ? toWebLink(typed) : null;
+  if (url === null || url.length > MAX_LINK_URL_LENGTH) return null;
+  try {
+    const parsed = new URL(url);
+    const isPlain =
+      parsed.protocol === 'https:' &&
+      parsed.username === '' &&
+      parsed.password === '' &&
+      (parsed.port === '' || parsed.port === '443') &&
+      isPublicHost(parsed.hostname.toLowerCase().replace(/\.+$/, ''));
+    return isPlain ? url : null;
+  } catch {
+    return null;
+  }
+};
+
 export const addRecipe = async (
   firestore: Firestore,
   ctx: ChangeContext,
   input: Record<string, unknown>,
+  findPhoto: (title: string) => Promise<string | null> = async () => null,
 ): Promise<AppActionResult> => {
-  const title = clipText(String(input.title ?? ''), MAX_RECIPE_TITLE_LENGTH);
+  const title = clipLine(String(input.title ?? ''), MAX_RECIPE_TITLE_LENGTH);
   if (title === '') return refused('The recipe needs a title.');
   const book = await readIngredientBook(firestore, ctx.uid);
   const lines = buildLines((input.ingredients ?? []) as LineInput[], book, []);
@@ -1446,7 +1649,10 @@ export const addRecipe = async (
     ctx.uid,
     input.collections,
   );
-  const assistantName = clipText(ctx.actor.name, MAX_SOURCE_LABEL_LENGTH);
+  const givenPhoto = readCoverUrl(input.imageUrl);
+  const foundPhoto = givenPhoto === null ? await findPhoto(title) : null;
+  const coverUrl = givenPhoto ?? foundPhoto;
+  const assistantName = clipLine(ctx.actor.name, MAX_SOURCE_LABEL_LENGTH);
   // A fallback name stands for no one the person would recognise as a source.
   const sourceLabel =
     ctx.actor.kind === 'outside' &&
@@ -1465,7 +1671,7 @@ export const addRecipe = async (
     prepMinutes: readNumber(input.prepMinutes),
     cookMinutes: readNumber(input.cookMinutes),
     coverPath: null,
-    coverUrl: null,
+    coverUrl,
     ingredients: lines.value.lines,
     steps: steps.value.steps,
     stepSections: steps.value.stepSections,
@@ -1493,6 +1699,8 @@ export const addRecipe = async (
       : null,
     sourceLabel === '' ? null : `Where it’s from: ${sourceLabel}`,
   ].filter((line): line is string => line !== null);
+  const photoLines =
+    foundPhoto === null ? [] : ['Photo picked from an image search'];
   const missedCategories = readMissedCategories(input.categories);
   const missedLine = [
     ...(missedCategories.length === 0
@@ -1513,6 +1721,7 @@ export const addRecipe = async (
       `Added the recipe ${title}`,
       `${countOf(lines.value.lines.length, 'ingredient')}, ${countOf(steps.value.steps.length, 'step')}`,
       ...placedLines,
+      ...photoLines,
       ...newIngredientsLines(lines.value.created),
     ],
     recipeId: id,
@@ -1564,6 +1773,7 @@ export const addRecipe = async (
       lines: [
         `${countOf(lines.value.lines.length, 'ingredient')}, ${countOf(steps.value.steps.length, 'step')}`,
         ...placedLines,
+        ...photoLines,
         ...missedLine,
         ...toIngredientReply(ctx, lines.value),
       ],
@@ -2116,7 +2326,9 @@ export const SAVE_IDEA_SHAPE = {
     .string()
     .max(MAX_IDEA_NOTE_LENGTH)
     .nullish()
-    .describe('Why it is worth trying, or what to remember about it.'),
+    .describe(
+      'Why it is worth trying, or what to remember about it. Use real line breaks, never a typed backslash and n, between separate points.',
+    ),
 };
 
 /** Saves a link or a written idea the way Pinch's own Ideas screen does: never changes or removes one, and refuses a link or title that is already saved. */
@@ -2125,7 +2337,7 @@ export const saveIdea = async (
   ctx: ChangeContext,
   input: Record<string, unknown>,
 ): Promise<AppActionResult> => {
-  const title = clipText(String(input.title ?? ''), MAX_IDEA_TITLE_LENGTH);
+  const title = clipLine(String(input.title ?? ''), MAX_IDEA_TITLE_LENGTH);
   if (title === '') return refused('The idea needs a title.');
   const note = readText(
     clipText(String(input.note ?? ''), MAX_IDEA_NOTE_LENGTH),
@@ -2166,7 +2378,7 @@ export const saveIdea = async (
       .find(Boolean) ?? null;
   const lines = [
     ...(host === null ? [] : [`From ${host}`]),
-    ...(firstLine === null ? [] : [clipText(firstLine, 100)]),
+    ...(firstLine === null ? [] : [clipLine(firstLine, 100)]),
   ];
   const record = changeRecord(ctx, {
     kind: 'ideaSaved',

@@ -489,6 +489,21 @@ export async function buildGroupDocs(
   return { groupId, header, version, change };
 }
 
+/** Writes a new, empty group and returns its id; the caller moves items into it. */
+export async function createGroup(
+  uid: string,
+  encryption: RunwayEncryption,
+  input: CreateGroupInput,
+): Promise<string> {
+  const docs = await buildGroupDocs(encryption, input, Date.now());
+  await runHeldTransaction(uid, async (transaction) => {
+    transaction.set(itemPath(uid, 'items', docs.groupId), docs.header);
+    transaction.set(itemPath(uid, 'versions', docs.version.id), docs.version);
+    transaction.set(itemPath(uid, 'changes', docs.change.id), docs.change);
+  });
+  return docs.groupId;
+}
+
 export interface CreateBillInput {
   bill: BillSealed;
   /** The first day this bill is in the plan. */
