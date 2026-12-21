@@ -36,10 +36,14 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: native/waybi/package-lock.json
+      # Two JDKs: 21 for the Firebase emulators (firebase-tools 15 needs Java 21 or newer), and 17, set last so it is the
+      # default, for the Android build.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: |
+            21
+            17
       - uses: gradle/actions/setup-gradle@v4
       - name: Let the emulator use KVM
         working-directory: .
@@ -65,9 +69,11 @@ jobs:
           EXPO_NO_TELEMETRY: '1'
       - name: Start the Firebase emulators and Metro
         run: |
-          (cd ../.. && npx --yes firebase-tools@15.27.0 emulators:start --only auth,firestore,database --project moondreams-dev-apps > "$RUNNER_TEMP/emulators.log" 2>&1 &)
+          (cd ../.. && JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" npx --yes firebase-tools@15.27.0 emulators:start --only auth,firestore,database --project moondreams-dev-apps > "$RUNNER_TEMP/emulators.log" 2>&1 &)
           EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true CI=1 npx expo start --dev-client --port 8081 > "$RUNNER_TEMP/metro.log" 2>&1 &
           for i in $(seq 1 90); do curl -sf http://127.0.0.1:9099/ >/dev/null && curl -sf http://127.0.0.1:8081/status >/dev/null && break; sleep 2; done
+          # Stop here, with the emulators' own log, when they didn't come up: the flows would only fail later at sign-in.
+          curl -sf http://127.0.0.1:9099/ >/dev/null || { echo "::error::The Firebase Auth emulator didn't start."; tail -n 60 "$RUNNER_TEMP/emulators.log"; exit 1; }
           curl -sf http://127.0.0.1:8081/status
           # Bundle once now, so the app's first open doesn't wait on it.
           curl -sf -o /dev/null "http://127.0.0.1:8081/index.bundle?platform=android&dev=true&minify=false" || echo "::warning::Metro's first bundle didn't finish; the app will ask again."
