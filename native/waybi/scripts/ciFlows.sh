@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Runs inside the Android emulator step of .github/workflows/mobile-qa.yml: installs the development build, points it
+# at Metro, and runs the Maestro smoke flow. Screenshots and the log land in .qa/ci/ for the run's artifact.
+# The app reaches the Firebase emulators at 10.0.2.2 (the runner) by itself (src/lib/firebase/emulators.ts).
+set -euo pipefail
+OUT=.qa/ci
+mkdir -p "$OUT"
+adb wait-for-device
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb reverse tcp:8081 tcp:8081
+cd .maestro/ci
+status=0
+maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
+cd ../..
+tail -n 60 "$OUT/maestro.log"
+# Each takeScreenshot lands beside the flow; gather them for the artifact.
+find .maestro -name '*.png' -exec mv {} "$OUT/" \; 2>/dev/null || true
+adb exec-out screencap -p > "$OUT/last-screen.png" || true
+exit "$status"

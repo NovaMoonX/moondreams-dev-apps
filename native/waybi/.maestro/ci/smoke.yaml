@@ -1,0 +1,10 @@
+# Waybi's phone checks on every PR (#1533, .github/workflows/mobile-qa.yml): a development build on the Android
+# emulator, against the Firebase emulators, with Metro serving the JavaScript. One flow, so the steps share the
+# signed-in app: sign in, every way of closing a question, two questions in a row, and the keyboard check.
+# Run it yourself the same way: npm run start:emulators, then maestro test .maestro/ci/smoke.yaml
+appId: dev.moondreams.waybi
+---
+- runFlow: open.yaml
+- runFlow: sign-in.yaml
+- runFlow: sheets.yaml
+- runFlow: ../keyboard.yaml

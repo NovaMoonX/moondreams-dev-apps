@@ -1,0 +1,15 @@
+# Opens the development build on Metro (adb reverse tcp:8081 tcp:8081) from a clean install.
+appId: dev.moondreams.waybi
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081
+# The development menu's first-run note can sit over the app.
+- tapOn:
+    text: Continue
+    optional: true
+- extendedWaitUntil:
+    visible: Get started
+    timeout: 180000
+- takeScreenshot: 01-welcome

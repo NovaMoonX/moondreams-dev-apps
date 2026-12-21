@@ -1,0 +1,15 @@
+# The intro's Skip reaches sign-in, and the test person (the Auth emulator only) lands on Home. A broken sign-in fails here.
+appId: dev.moondreams.waybi
+---
+- tapOn: Skip
+- extendedWaitUntil:
+    visible:
+      id: emulator-sign-in
+    timeout: 20000
+- takeScreenshot: 02-sign-in
+- tapOn:
+    id: emulator-sign-in
+- extendedWaitUntil:
+    visible: Your account
+    timeout: 30000
+- takeScreenshot: 03-home

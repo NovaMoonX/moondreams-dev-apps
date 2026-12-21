@@ -1,0 +1,107 @@
+name: Mobile phone checks
+# Waybi's Maestro flows on an Android emulator for every PR that changes the app or the shared components (#1533,
+# .claude/rules/waybi.md "How Waybi is checked"): a development build talks to the Firebase emulators, Metro serves
+# its JavaScript, and .maestro/ci/smoke.yaml signs in a test person, closes a question every way and types into a
+# field under the keyboard. Screenshots and the flow's log are attached to the run. iOS stays on the owner's Mac.
+on:
+  pull_request:
+    paths:
+      - 'native/waybi/**'
+      - 'packages/native-ui/**'
+      - '.github/workflows/mobile-qa.yml'
+      - '!**/*.md'
+      - '!native/waybi/BETA_UPDATE_NOTES.txt'
+permissions:
+  contents: read
+concurrency:
+  group: mobile-qa-${{ github.head_ref }}
+  cancel-in-progress: true
+env:
+  # The limit the check stays under: the job fails past it, and the summary reports the time each part took.
+  LIMIT_MINUTES: 40
+jobs:
+  waybi-android-flows:
+    # A fork's PR gets no secrets, so it can't build with the Firebase config.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: native/waybi
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: native/waybi/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Let the emulator use KVM
+        working-directory: .
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Firebase config files
+        env:
+          JSON_B64: ${{ secrets.WAYBI_GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          [ -n "$JSON_B64" ] || { echo "::error::The WAYBI_GOOGLE_SERVICES_JSON_B64 secret is missing (npm run release:setup in native/waybi)."; exit 1; }
+          echo "$JSON_B64" | base64 -d > google-services.json
+      - name: Install packages
+        run: |
+          npm ci
+      - name: Build the development app for Android
+        run: |
+          npx expo prebuild --platform android --no-install
+          (cd android && ./gradlew --console=plain :app:assembleDebug -PreactNativeArchitectures=x86_64)
+          echo "BUILT=$(date +%s)" >> "$GITHUB_ENV"
+        env:
+          EXPO_NO_TELEMETRY: '1'
+      - name: Start the Firebase emulators and Metro
+        run: |
+          (cd ../.. && npx --yes firebase-tools@15.27.0 emulators:start --only auth,firestore,database --project moondreams-dev-apps > "$RUNNER_TEMP/emulators.log" 2>&1 &)
+          EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true CI=1 npx expo start --dev-client --port 8081 > "$RUNNER_TEMP/metro.log" 2>&1 &
+          for i in $(seq 1 90); do curl -sf http://127.0.0.1:9099/ >/dev/null && curl -sf http://127.0.0.1:8081/status >/dev/null && break; sleep 2; done
+          curl -sf http://127.0.0.1:8081/status
+          # Bundle once now, so the app's first open doesn't wait on it.
+          curl -sf -o /dev/null "http://127.0.0.1:8081/index.bundle?platform=android&dev=true&minify=false" || echo "::warning::Metro's first bundle didn't finish; the app will ask again."
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Run the flows on the Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+          MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          working-directory: native/waybi
+          script: bash scripts/ciFlows.sh
+      - name: Time taken
+        if: always()
+        run: |
+          now=$(date +%s)
+          total=$(( (now - STARTED) / 60 )); build=$(( (${BUILT:-$now} - STARTED) / 60 )); flows=$(( (now - ${BUILT:-$now}) / 60 ))
+          echo "### Waybi phone checks: ${total} min (limit ${LIMIT_MINUTES})" >> "$GITHUB_STEP_SUMMARY"
+          echo "Build ${build} min, emulator and flows ${flows} min." >> "$GITHUB_STEP_SUMMARY"
+          [ "$total" -le "$LIMIT_MINUTES" ] || { echo "::error::The phone checks took ${total} minutes, over the ${LIMIT_MINUTES}-minute limit."; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: waybi-android-flows
+          path: |
+            native/waybi/.qa/ci/
+            ${{ runner.temp }}/metro.log
+            ${{ runner.temp }}/emulators.log
+          if-no-files-found: ignore
