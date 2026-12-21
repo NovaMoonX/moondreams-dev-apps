@@ -158,8 +158,7 @@ export default function ChecklistScreen({
   const isPrivate = (item: ChecklistItem) => privateIds.has(item.id);
   const canShare = hasTripRole(trip, currentUserId, ['ADMIN', 'EDITOR']);
   const canEditExisting = canEditExistingItem(trip, currentUserId);
-  const mayModify = (item: ChecklistItem) =>
-    isPrivate(item) || canEditExisting;
+  const mayModify = (item: ChecklistItem) => isPrivate(item) || canEditExisting;
   const mayToggle = (item: ChecklistItem) =>
     mayModify(item) || item.assignedToUids.includes(currentUserId);
   const isMine = (item: ChecklistItem) =>
@@ -187,7 +186,8 @@ export default function ChecklistScreen({
   );
   const hasMine = items.some(isMine) && !items.every(isMine);
   const pickedLabel = pick.startsWith(LABEL_PICK_PREFIX)
-    ? (savedLabels.find((label) => `${LABEL_PICK_PREFIX}${label}` === pick) ?? null)
+    ? (savedLabels.find((label) => `${LABEL_PICK_PREFIX}${label}` === pick) ??
+      null)
     : null;
   const isPickShown = () => {
     if (pick === 'ALL') return true;
@@ -200,7 +200,11 @@ export default function ChecklistScreen({
     CHECKLIST_CATEGORIES.find((category) => category === effectivePick) ?? null;
   const addPrefill = useMemo(() => {
     if (pickedLabel !== null) {
-      return { category: 'OTHER' as const, completeByDayIndex: null, savedLabel: pickedLabel };
+      return {
+        category: 'OTHER' as const,
+        completeByDayIndex: null,
+        savedLabel: pickedLabel,
+      };
     }
     return pickedCategory === null
       ? undefined
@@ -210,7 +214,10 @@ export default function ChecklistScreen({
     if (effectivePick === 'ALL') return true;
     if (effectivePick === 'MINE') return isMine(item);
     if (pickedLabel !== null) return labelOf(item) === pickedLabel;
-    return item.category === effectivePick && (effectivePick !== 'OTHER' || labelOf(item) === null);
+    return (
+      item.category === effectivePick &&
+      (effectivePick !== 'OTHER' || labelOf(item) === null)
+    );
   };
   const pickOptions: PillOption<ChecklistPick>[] = [
     ...(hasMine
@@ -237,7 +244,9 @@ export default function ChecklistScreen({
       value: `${LABEL_PICK_PREFIX}${label}` as const,
       label,
       ...getPillMark(toMark('checklist', 'OTHER'), hasEmoji),
-      detail: String(countOpen(searched.filter((item) => labelOf(item) === label))),
+      detail: String(
+        countOpen(searched.filter((item) => labelOf(item) === label)),
+      ),
     })),
     ...(presentCategories.includes('OTHER')
       ? [
@@ -279,7 +288,9 @@ export default function ChecklistScreen({
   const release = (itemId: string) => {
     window.clearTimeout(holdTimers.current.get(itemId));
     holdTimers.current.delete(itemId);
-    setHeldIds((current) => new Set([...current].filter((id) => id !== itemId)));
+    setHeldIds(
+      (current) => new Set([...current].filter((id) => id !== itemId)),
+    );
   };
 
   const clearTickToasts = (itemId: string | null) =>
@@ -361,7 +372,9 @@ export default function ChecklistScreen({
         savedLabels,
       );
       if (labelToSave !== null) {
-        await dispatch(saveChecklistLabel({ tripId: trip.id, label: labelToSave })).unwrap();
+        await dispatch(
+          saveChecklistLabel({ tripId: trip.id, label: labelToSave }),
+        ).unwrap();
       }
       setEditingId(null);
     } finally {
@@ -420,7 +433,8 @@ export default function ChecklistScreen({
         ? eventLine.isUrgent
         : due !== null &&
           (due.isOverdue || due.when === 'today' || due.when === 'tomorrow'));
-    const isWhoShown = isPrivate(item) || effectivePick !== 'MINE' || when === null;
+    const isWhoShown =
+      isPrivate(item) || effectivePick !== 'MINE' || when === null;
     return (
       <>
         {isPrivate(item) && (
@@ -429,11 +443,15 @@ export default function ChecklistScreen({
             Only you
           </span>
         )}
-        {!isPrivate(item) && isWhoShown && getWhoLabel(item, currentUserId, false, getName)}
+        {!isPrivate(item) &&
+          isWhoShown &&
+          getWhoLabel(item, currentUserId, false, getName)}
         {when !== null && (
           <>
             {isWhoShown && ' · '}
-            <span className={join(isUrgent && 'dark:text-warning text-amber-800')}>
+            <span
+              className={join(isUrgent && 'dark:text-warning text-amber-800')}
+            >
               {when}
             </span>
           </>
@@ -454,7 +472,7 @@ export default function ChecklistScreen({
         >
           {item.title}
         </span>
-        <span className='text-muted-foreground line-clamp-2 text-sm break-words font-normal'>
+        <span className='text-muted-foreground line-clamp-2 text-sm font-normal break-words'>
           {getMeta(item)}
         </span>
       </span>
@@ -480,7 +498,10 @@ export default function ChecklistScreen({
             }}
           >
             {words}
-            <ChevronRight className='text-muted-foreground size-4 shrink-0' aria-hidden='true' />
+            <ChevronRight
+              className='text-muted-foreground size-4 shrink-0'
+              aria-hidden='true'
+            />
           </Button>
         ) : (
           <div className='flex min-w-0 flex-1 py-2'>{words}</div>
@@ -584,7 +605,9 @@ export default function ChecklistScreen({
         label={labelSheetFor}
         savedLabels={savedLabels}
         sharedCount={
-          items.filter((item) => !isPrivate(item) && labelOf(item) === labelSheetFor).length
+          items.filter(
+            (item) => !isPrivate(item) && labelOf(item) === labelSheetFor,
+          ).length
         }
         onClose={() => setLabelSheetFor(null)}
         onRenamed={(to) => {
@@ -627,7 +650,9 @@ export default function ChecklistScreen({
                       uid: currentUserId,
                       items: values,
                       labelToSave:
-                        values[0] === undefined ? null : getLabelToSave(values[0], savedLabels),
+                        values[0] === undefined
+                          ? null
+                          : getLabelToSave(values[0], savedLabels),
                     }),
                   ).unwrap();
                   return created.map((item) => item.id);

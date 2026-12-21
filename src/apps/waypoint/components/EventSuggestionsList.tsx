@@ -10,11 +10,18 @@ import { useAppDispatch, useAppSelector } from '@/store';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { useSwapInWithUndo } from '@apps/waypoint/hooks/useSwapInWithUndo';
-import { deleteEventOption, voteOnOption } from '@apps/waypoint/store/actions/eventOptionActions';
+import {
+  deleteEventOption,
+  voteOnOption,
+} from '@apps/waypoint/store/actions/eventOptionActions';
 import { selectEventOptionViews } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { getOptionTimeLabel } from '@apps/waypoint/utils/optionTime';
-import { canDeleteOption, canSwapOption, isTripMember } from '@apps/waypoint/utils/roleGuards';
+import {
+  canDeleteOption,
+  canSwapOption,
+  isTripMember,
+} from '@apps/waypoint/utils/roleGuards';
 import type { OptionView } from '@apps/waypoint/utils/suggestionToOption';
 
 interface EventSuggestionsListProps {
@@ -49,18 +56,26 @@ function OptionRow({
   const isUpvoted = currentUserId in view.votes;
   const isOwn = view.createdBy === currentUserId;
   const timeLabel = getOptionTimeLabel(trip, event, view);
-  const authorName = useUserInfo([view.createdBy])?.map[view.createdBy]?.displayName || 'Someone';
+  const authorName =
+    useUserInfo([view.createdBy])?.map[view.createdBy]?.displayName ||
+    'Someone';
 
   const swapIn = useSwapInWithUndo(trip, event, currentUserId);
 
   const fail = (title: string, failure: unknown) => {
     console.error(failure);
-    addToast({ title, description: getErrorMessage(failure, 'Please try again.'), type: 'error' });
+    addToast({
+      title,
+      description: getErrorMessage(failure, 'Please try again.'),
+      type: 'error',
+    });
   };
 
   const handleVote = async () => {
     try {
-      await dispatch(voteOnOption({ uid: currentUserId, trip, event, target: view, views })).unwrap();
+      await dispatch(
+        voteOnOption({ uid: currentUserId, trip, event, target: view, views }),
+      ).unwrap();
     } catch (voteError) {
       fail('Unable to save your vote', voteError);
     }
@@ -95,7 +110,9 @@ function OptionRow({
     }
     setIsSubmitting(true);
     try {
-      await dispatch(deleteEventOption({ uid: currentUserId, trip, option: view })).unwrap();
+      await dispatch(
+        deleteEventOption({ uid: currentUserId, trip, option: view }),
+      ).unwrap();
     } catch (removeError) {
       fail('Unable to remove this option', removeError);
     } finally {
@@ -109,9 +126,14 @@ function OptionRow({
         <p className='text-sm font-medium'>{view.title}</p>
         <p className='text-muted-foreground text-xs'>
           {timeLabel ? `${timeLabel} · ` : ''}
-          {view.locationName ? `${view.locationName} · ` : ''}Added by {authorName}
+          {view.locationName ? `${view.locationName} · ` : ''}Added by{' '}
+          {authorName}
         </p>
-        {view.note && <p className='text-muted-foreground/70 mt-1 text-xs italic'>{view.note}</p>}
+        {view.note && (
+          <p className='text-muted-foreground/70 mt-1 text-xs italic'>
+            {view.note}
+          </p>
+        )}
       </div>
       <div className='flex shrink-0 items-center gap-1.5'>
         <Button
@@ -121,20 +143,42 @@ function OptionRow({
           aria-label={isUpvoted ? 'Remove upvote' : 'Upvote'}
           onClick={() => void handleVote()}
         >
-          <ThumbsUp className={join('h-3.5 w-3.5', isUpvoted && 'fill-current text-primary')} /> {voteCount}
+          <ThumbsUp
+            className={join(
+              'h-3.5 w-3.5',
+              isUpvoted && 'text-primary fill-current',
+            )}
+          />{' '}
+          {voteCount}
         </Button>
         {isOwn && (
-          <Button type='button' size='sm' variant='tertiary' onClick={() => onEdit(view)}>
+          <Button
+            type='button'
+            size='sm'
+            variant='tertiary'
+            onClick={() => onEdit(view)}
+          >
             Edit
           </Button>
         )}
         {canDeleteOption(trip, currentUserId, view) && (
-          <Button type='button' size='sm' variant='secondary' loading={isSubmitting} onClick={() => void handleRemove()}>
+          <Button
+            type='button'
+            size='sm'
+            variant='secondary'
+            loading={isSubmitting}
+            onClick={() => void handleRemove()}
+          >
             Remove
           </Button>
         )}
         {canSwapOption(trip, currentUserId) && (
-          <Button type='button' size='sm' loading={isSubmitting} onClick={() => void handleSwapIn()}>
+          <Button
+            type='button'
+            size='sm'
+            loading={isSubmitting}
+            onClick={() => void handleSwapIn()}
+          >
             Swap in
           </Button>
         )}
@@ -152,7 +196,11 @@ function EventSuggestionsList({
 }: EventSuggestionsListProps) {
   const views = useAppSelector(selectEventOptionViews(event.id), shallowEqual);
 
-  if (!isTripMember(trip, currentUserId) || event.isArchived || (views.length === 0 && !showSuggestAction)) {
+  if (
+    !isTripMember(trip, currentUserId) ||
+    event.isArchived ||
+    (views.length === 0 && !showSuggestAction)
+  ) {
     return null;
   }
 

@@ -18,8 +18,14 @@ import type { ReceiptReading } from '@/lib/receipts/receiptTypes';
 import { useAppDispatch } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
-import { getReceiptCategory, getReceiptDay } from '@apps/waypoint/utils/receiptReading';
-import { EACH_OWN, type PayerChoice } from '@apps/waypoint/utils/closeOutBatches';
+import {
+  getReceiptCategory,
+  getReceiptDay,
+} from '@apps/waypoint/utils/receiptReading';
+import {
+  EACH_OWN,
+  type PayerChoice,
+} from '@apps/waypoint/utils/closeOutBatches';
 import { createExpense } from '@apps/waypoint/store/actions/expenseActions';
 import type {
   ExpenseCategory,
@@ -194,7 +200,12 @@ function SplitStep({
       </section>
       <section className='space-y-2'>
         <SectionHeader title='Who paid?' />
-        <PayerPills label='Who paid' members={payerMembers} value={payer} onPick={setPayer} />
+        <PayerPills
+          label='Who paid'
+          members={payerMembers}
+          value={payer}
+          onPick={setPayer}
+        />
         {payer !== null && (
           <p className='text-base'>
             {payer === EACH_OWN

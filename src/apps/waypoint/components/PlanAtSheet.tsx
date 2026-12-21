@@ -259,7 +259,11 @@ function PlanAtSheet({ trip, marker, canRestore, onClose }: PlanAtSheetProps) {
       latestAt: null,
     });
     if (outcome.kind === 'failed') {
-      setRestore({ step: 'failed', message: outcome.message, raw: outcome.raw });
+      setRestore({
+        step: 'failed',
+        message: outcome.message,
+        raw: outcome.raw,
+      });
       return;
     }
     onClose();
@@ -268,7 +272,11 @@ function PlanAtSheet({ trip, marker, canRestore, onClose }: PlanAtSheetProps) {
       ? undefined
       : "Reminders didn't update yet. They catch up the next time this trip changes.";
     if (versionAt === null || batchAt === null) {
-      addToast({ title: `Restored ${marker.name}`, description, type: 'success' });
+      addToast({
+        title: `Restored ${marker.name}`,
+        description,
+        type: 'success',
+      });
       return;
     }
     const handleUndoRestore = async () => {
@@ -280,7 +288,11 @@ function PlanAtSheet({ trip, marker, canRestore, onClose }: PlanAtSheetProps) {
         latestAt: batchAt,
       });
       if (undone.kind === 'failed') {
-        addToast({ title: "Couldn't undo the restore", description: undone.message, type: 'error' });
+        addToast({
+          title: "Couldn't undo the restore",
+          description: undone.message,
+          type: 'error',
+        });
       }
     };
     addToast({
@@ -293,25 +305,36 @@ function PlanAtSheet({ trip, marker, canRestore, onClose }: PlanAtSheetProps) {
   };
 
   const checked =
-    restore.step === 'confirm' || restore.step === 'restoring' ? restore.result : null;
-  const effect = checked === null ? null : describeRestoreEffect(checked.counts);
-  const linked = checked === null ? null : describeRestoreLinked(checked.counts);
+    restore.step === 'confirm' || restore.step === 'restoring'
+      ? restore.result
+      : null;
+  const effect =
+    checked === null ? null : describeRestoreEffect(checked.counts);
+  const linked =
+    checked === null ? null : describeRestoreLinked(checked.counts);
 
   const footer = canRestore ? (
     <div className='space-y-2'>
       {checked !== null && (
         <div className='space-y-1.5 text-sm [overflow-wrap:anywhere]'>
           {effect === null ? (
-            <InlineNotice tone='info'>The plan already matches this version.</InlineNotice>
+            <InlineNotice tone='info'>
+              The plan already matches this version.
+            </InlineNotice>
           ) : (
             <p>
               {effect}{' '}
               <span className='text-muted-foreground'>
-                {[...describeRestoreKept(checked.counts), 'Today’s plan is saved first.'].join(' ')}
+                {[
+                  ...describeRestoreKept(checked.counts),
+                  'Today’s plan is saved first.',
+                ].join(' ')}
               </span>
             </p>
           )}
-          {linked !== null && <InlineNotice tone='warning'>{linked}</InlineNotice>}
+          {linked !== null && (
+            <InlineNotice tone='warning'>{linked}</InlineNotice>
+          )}
         </div>
       )}
       {restore.step === 'failed' && (
@@ -329,7 +352,9 @@ function PlanAtSheet({ trip, marker, canRestore, onClose }: PlanAtSheetProps) {
             disabled={restore.step === 'checking'}
             onClick={() => void handleCheck()}
           >
-            {restore.step === 'checking' ? 'Checking what changes…' : 'Restore this version'}
+            {restore.step === 'checking'
+              ? 'Checking what changes…'
+              : 'Restore this version'}
           </Button>
           <p className='text-muted-foreground text-sm'>{LEFT_ALONE}</p>
         </>

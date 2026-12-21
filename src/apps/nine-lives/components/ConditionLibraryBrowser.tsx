@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 
-import { Badge, Button, Input, Tabs } from '@moondreamsdev/dreamer-ui/components';
+import { Badge, Button, Tabs } from '@moondreamsdev/dreamer-ui/components';
 
 import type { ConditionCategory, LibraryCondition } from '../types';
 import { CONDITION_CATEGORIES, getConditionCategoryLabel } from '../utils/conditionCategories';
+import SearchInput from '@/components/SearchInput';
 
 interface ConditionLibraryBrowserProps {
   conditions: LibraryCondition[];
@@ -37,11 +38,10 @@ function ConditionLibraryBrowser({
 
   return (
     <div className='space-y-3'>
-      <Input
+      <SearchInput
         value={searchTerm}
-        onChange={(event) => setSearchTerm(event.target.value)}
+        onChange={setSearchTerm}
         placeholder='Search the condition library'
-        variant='outline'
       />
 
       <Tabs

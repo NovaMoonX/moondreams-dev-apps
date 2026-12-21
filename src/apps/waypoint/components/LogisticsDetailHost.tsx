@@ -22,11 +22,23 @@ function LogisticsDetailHost({ trip, handleRef }: LogisticsDetailHostProps) {
   const rentals = useAppSelector(selectRentals);
   useImperativeHandle(handleRef, () => ({ open: setEntry }), []);
 
-  const stay = entry?.subject.kind === 'STAY' ? stays.find((item) => item.id === entry.subject.id) : undefined;
-  const rental = entry?.subject.kind === 'RENTAL' ? rentals.find((item) => item.id === entry.subject.id) : undefined;
+  const stay =
+    entry?.subject.kind === 'STAY'
+      ? stays.find((item) => item.id === entry.subject.id)
+      : undefined;
+  const rental =
+    entry?.subject.kind === 'RENTAL'
+      ? rentals.find((item) => item.id === entry.subject.id)
+      : undefined;
   const subject = stay ? { stay } : rental ? { rental } : null;
 
-  return <LogisticsDetailSheet trip={trip} subject={subject} onClose={() => setEntry(null)} />;
+  return (
+    <LogisticsDetailSheet
+      trip={trip}
+      subject={subject}
+      onClose={() => setEntry(null)}
+    />
+  );
 }
 
 export default LogisticsDetailHost;

@@ -19,6 +19,7 @@ import {
   accessRequestsQueryOptions,
   isOnAccessList,
 } from '@lib/accessRequests/accessRequests';
+import { getPlatformLabel } from '@lib/app';
 import { getActiveSince } from '@lib/appUsage/appUsage';
 import type { AppUsage } from '@lib/appUsage/appUsage';
 import type { AppMetadata, UserProfile } from '@lib/types/appCatalog';
@@ -181,7 +182,8 @@ function DashboardNav({
     ].join(' · ');
   };
   const getAppSubtitle = (app: AppMetadata) => {
-    const meta = getAppMeta(app);
+    const platform = getPlatformLabel(app.id);
+    const meta = platform ? `${platform} · ${getAppMeta(app)}` : getAppMeta(app);
     if (!unsavedAppIds.includes(app.id)) return meta;
     const isMetaUsable =
       !isLoading && !isUsersError && !failedAppIds.includes(app.id);

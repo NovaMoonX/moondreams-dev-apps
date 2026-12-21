@@ -1,6 +1,11 @@
 import { useState } from 'react';
 
-import { Button, Tabs, TabsList, TabsTrigger } from '@moondreamsdev/dreamer-ui/components';
+import {
+  Button,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from '@moondreamsdev/dreamer-ui/components';
 
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useAppSelector } from '@/store';
@@ -9,7 +14,12 @@ import IdeaCard from '@apps/waypoint/components/IdeaCard';
 import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
 import { IDEA_TYPE_PLURAL_LABELS, IDEA_TYPES } from '@apps/waypoint/constants';
-import { filterIdeasByType, isIdeaOnItinerary, selectLiveItineraryIds, selectSortedIdeas } from '@apps/waypoint/store/selectors';
+import {
+  filterIdeasByType,
+  isIdeaOnItinerary,
+  selectLiveItineraryIds,
+  selectSortedIdeas,
+} from '@apps/waypoint/store/selectors';
 import type { IdeaType, TripSpace } from '@apps/waypoint/types';
 
 interface IdeasSectionProps {
@@ -23,9 +33,17 @@ interface IdeasSectionProps {
 
 const ALL_IDEAS = 'ALL';
 
-function IdeasSection({ trip, currentUserId, canAdd, initialIdeaType = null, onAdd }: IdeasSectionProps) {
+function IdeasSection({
+  trip,
+  currentUserId,
+  canAdd,
+  initialIdeaType = null,
+  onAdd,
+}: IdeasSectionProps) {
   const ideas = useAppSelector((state) => selectSortedIdeas(state, trip.id));
-  const liveIds = useAppSelector((state) => selectLiveItineraryIds(state, trip.id));
+  const liveIds = useAppSelector((state) =>
+    selectLiveItineraryIds(state, trip.id),
+  );
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const [filter, setFilter] = useState<string>(ALL_IDEAS);
   if (isEasierPlanning) {
@@ -41,13 +59,22 @@ function IdeasSection({ trip, currentUserId, canAdd, initialIdeaType = null, onA
   }
   const ideaType = IDEA_TYPES.find((type) => type === filter) ?? null;
   const visibleIdeas = filterIdeasByType(ideas, ideaType);
-  const undecided = visibleIdeas.filter((idea) => !isIdeaOnItinerary(idea, liveIds));
-  const onItinerary = visibleIdeas.filter((idea) => isIdeaOnItinerary(idea, liveIds));
+  const undecided = visibleIdeas.filter(
+    (idea) => !isIdeaOnItinerary(idea, liveIds),
+  );
+  const onItinerary = visibleIdeas.filter((idea) =>
+    isIdeaOnItinerary(idea, liveIds),
+  );
 
   const renderCards = (items: typeof visibleIdeas) => (
     <div className='space-y-3'>
       {items.map((idea) => (
-        <IdeaCard key={idea.id} trip={trip} idea={idea} currentUserId={currentUserId} />
+        <IdeaCard
+          key={idea.id}
+          trip={trip}
+          idea={idea}
+          currentUserId={currentUserId}
+        />
       ))}
     </div>
   );
@@ -63,7 +90,11 @@ function IdeasSection({ trip, currentUserId, canAdd, initialIdeaType = null, onA
         }
         action={
           canAdd && (
-            <Button type='button' className='shrink-0' onClick={() => onAdd(ideaType ?? 'RESTAURANT')}>
+            <Button
+              type='button'
+              className='shrink-0'
+              onClick={() => onAdd(ideaType ?? 'RESTAURANT')}
+            >
               Add
             </Button>
           )
