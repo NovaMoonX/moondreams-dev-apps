@@ -227,6 +227,8 @@ const PERSONAL_EXPENSE_FIELDS = {
   dayIndex: 'never',
   title: 'never',
   amount: 'never',
+  amountMin: 'never',
+  amountMax: 'never',
   currency: 'never',
   status: 'never',
   category: 'never',
