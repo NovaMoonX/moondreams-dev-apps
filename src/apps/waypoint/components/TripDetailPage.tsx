@@ -84,6 +84,7 @@ import RelatedFlowProvider from '@apps/waypoint/components/RelatedFlowProvider';
 import Subview from '@/components/Subview';
 import StaysSection from '@apps/waypoint/components/StaysSection';
 import TimelineSection from '@apps/waypoint/components/TimelineSection';
+import NeedsYou from '@apps/waypoint/components/NeedsYou';
 import TravelPrompts from '@apps/waypoint/components/TravelPrompts';
 import TripBottomNav from '@apps/waypoint/components/TripBottomNav';
 import StaysEntry from '@apps/waypoint/components/StaysEntry';
@@ -204,8 +205,13 @@ function TripDetailPage({
   const [checklistCategory, setChecklistCategory] = useState<
     ChecklistCategory | 'ALL'
   >('ALL');
+  const [sentToDo, setSentToDo] = useState<{
+    itemId: string;
+    at: number;
+  } | null>(null);
   const tabsAnchorRef = useRef<HTMLDivElement>(null);
   const setSectionTab = (value: string) => {
+    setSentToDo(null);
     if (value === 'checklist') {
       setChecklistCategory('ALL');
     }
@@ -810,10 +816,12 @@ function TripDetailPage({
     if (sectionTab === 'checklist')
       return (
         <ChecklistSection
+          key={sentToDo?.at ?? 0}
           trip={trip}
           currentUserId={currentUserId}
           categoryPick={checklistCategory}
           onCategoryPickChange={setChecklistCategory}
+          initialItemId={sentToDo?.itemId ?? null}
         />
       );
     return (
@@ -1099,20 +1107,34 @@ function TripDetailPage({
                 />
               </div>
             )}
-            {(hasAppNav ? sectionTab === '' : true) && (
+            {(hasAppNav ? sectionTab === '' : true) && isEasierPlanning && (
+              <div className='mt-5'>
+                <NeedsYou
+                  key={`${currentUserId}:${trip.id}`}
+                  trip={trip}
+                  currentUserId={currentUserId}
+                  onOpenTab={setSectionTab}
+                  onOpenToDo={(itemId) => {
+                    setSectionTab('checklist');
+                    setSentToDo({ itemId, at: Date.now() });
+                  }}
+                />
+              </div>
+            )}
+            {(hasAppNav ? sectionTab === '' : true) && !isEasierPlanning && (
               <div className='mt-5'>
                 <TravelPrompts trip={trip} currentUserId={currentUserId} />
               </div>
             )}
             {isIdeaBoardProminent && ideasOverview}
-            {(hasAppNav ? sectionTab === '' : true) && (
+            {(hasAppNav ? sectionTab === '' : true) && !isEasierPlanning && (
               <PackingSuggestionsEntry
                 key={`${currentUserId}:${trip.id}`}
                 trip={trip}
                 currentUserId={currentUserId}
               />
             )}
-            {(hasAppNav ? sectionTab === '' : true) && (
+            {(hasAppNav ? sectionTab === '' : true) && !isEasierPlanning && (
               <ChecklistOverview
                 trip={trip}
                 currentUserId={currentUserId}
@@ -1202,10 +1224,12 @@ function TripDetailPage({
               </TabsContent>
               <TabsContent value='checklist'>
                 <ChecklistSection
+                  key={sentToDo?.at ?? 0}
                   trip={trip}
                   currentUserId={currentUserId}
                   categoryPick={checklistCategory}
                   onCategoryPickChange={setChecklistCategory}
+                  initialItemId={sentToDo?.itemId ?? null}
                 />
               </TabsContent>
               <TabsContent value='ideas'>
