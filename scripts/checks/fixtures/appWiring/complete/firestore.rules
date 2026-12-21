@@ -1,0 +1,3 @@
+match /appConfig/{appId} {
+  allow read: if true;
+}

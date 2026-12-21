@@ -135,6 +135,7 @@ export async function convertItem(
             cents,
             note: null,
             isOutside: false,
+            route: null,
           } satisfies TransferSealed,
           encryption,
         )
@@ -305,6 +306,7 @@ export async function undoConvertItem(
             cents,
             note: null,
             isOutside: false,
+            route: null,
           } satisfies TransferSealed,
           encryption,
         )

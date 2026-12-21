@@ -10,6 +10,7 @@ import SettingsRow from '@/components/SettingsRow';
 import { SubviewHeader } from '@/components/Subview';
 import { useAccountSwitch } from '@/hooks/useAccountSwitch';
 import { useAuth } from '@/hooks/useAuth';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { resetFirestoreLocalData } from '@/lib/firebase/localData';
 import ChangePhotoModal from '@/ui/ChangePhotoModal';
 import DeviceAccountList from '@/ui/DeviceAccountList';
@@ -59,6 +60,9 @@ function Account() {
   const { confirm } = useActionModal();
   const { addToast } = useToast();
   const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const nameDialog = useSheetHistory(nameDraft !== null, () =>
+    setNameDraft(null),
+  );
   const [isPhotoOpen, setIsPhotoOpen] = useState(false);
 
   if (loading) return null;
@@ -196,8 +200,9 @@ function Account() {
       ) : null}
 
       <Modal
+        id={nameDialog.dialogId}
         isOpen={nameDraft !== null}
-        onClose={() => setNameDraft(null)}
+        onClose={nameDialog.onDialogClose}
         title='Change your name'
         actions={[
           {

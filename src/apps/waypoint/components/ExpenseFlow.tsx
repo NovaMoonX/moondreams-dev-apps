@@ -1435,7 +1435,11 @@ function ExpenseFlow({
     (step) => !(step.isPreAnswered === true && step.isAnswered),
   );
   const goBack = questions.back;
-  useBackStep(isOpen && !isEditing && goBack !== null, () => goBack?.());
+  // While asking, the flow's own steps take the gesture one question at a time; from the review only this one does.
+  useBackStep(
+    isOpen && !isEditing && questions.isReview && goBack !== null,
+    () => goBack?.(),
+  );
   const stepTotal = askedSteps.length + 1;
   const stepNumber = questions.hasReviewed
     ? stepTotal
