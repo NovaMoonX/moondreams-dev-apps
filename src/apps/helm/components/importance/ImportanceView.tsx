@@ -330,12 +330,15 @@ function ImportanceView({
   };
 
   const choose = (row: ImportanceRowView, choice: PlaceChoice) => {
+    if (choice.kind === 'open') {
+      afterBackLayersClose(() => open(row));
+      return;
+    }
     setOpenId(null);
     if (choice.kind === 'first') void placeFirstRow(row);
     else if (choice.kind === 'pickAbove') setPickingId(row.id);
     else if (choice.kind === 'canWait') void canWaitRow(row);
-    else if (choice.kind === 'out') void takeOutRow(row);
-    else afterBackLayersClose(() => open(row));
+    else void takeOutRow(row);
   };
 
   const clear = async () => {
@@ -498,10 +501,7 @@ function ImportanceView({
                     type='button'
                     variant='tertiary'
                     className='flex h-auto min-h-14 w-full min-w-0 items-center gap-3 rounded-none border-0 px-4 py-3 text-left focus-visible:-outline-offset-2'
-                    onClick={() => {
-                      setIsKeptOpen(false);
-                      afterBackLayersClose(() => open(entry));
-                    }}
+                    onClick={() => afterBackLayersClose(() => open(entry))}
                   >
                     <span className='min-w-0 flex-1'>
                       {record ? (

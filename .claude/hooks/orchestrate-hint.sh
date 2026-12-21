@@ -13,6 +13,8 @@ if [[ "$mode" == "plan" ]]; then
   exit 0
 fi
 
+echo "Miss review (pipeline.md \"Every round of the owner's feedback starts with a miss review\"): if this message corrects your work, reports a bug, points out a gap or asks for another round, first say how a step could have caught it without the owner (a reviewer check, a convention, a seed, a walked shape, a hook), make that change site-wide unless it only names one app's things, and end the reply with \"How we'll catch this next time\". The same holds for a bug you find yourself."
+
 issue_refs=$(echo "$prompt" | grep -oE '#[0-9]+' | sort -u | wc -l)
 if [[ "$issue_refs" -ge 2 ]] || echo "$prompt" | grep -qiE '\b(github issues|these issues|issues in order|issues [0-9]+)'; then
   echo "If this is large or multi-issue work (more than one issue, about 1,000+ lines, or planned in plan mode), load the orchestrate skill before starting and follow it."

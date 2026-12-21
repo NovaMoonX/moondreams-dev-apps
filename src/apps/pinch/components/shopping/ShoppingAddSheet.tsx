@@ -69,10 +69,13 @@ function ShoppingAddSheet({ uid, onClose }: ShoppingAddSheetProps) {
   } | null>(null);
   const [listOnlyWords, setListOnlyWords] = useState<string[]>([]);
   const [searchKey, setSearchKey] = useState(0);
+  const planCloseRef = useRef<(() => void) | null>(null);
+  const planLeaveRef = useRef<(() => void) | null>(null);
   const fieldRef = useRef<HTMLDivElement>(null);
 
   const hasPlan = [...plannedByDay.keys()].some((dayKey) => dayKey >= todayKey);
   const shownMode = hasPlan ? mode : 'one';
+  const requestClose = () => (planCloseRef.current ?? onClose)();
   const isReady = isLoaded && loadError === null;
   const getNote = () => {
     if (loadError !== null)
@@ -99,14 +102,19 @@ function ShoppingAddSheet({ uid, onClose }: ShoppingAddSheetProps) {
     return () => window.clearTimeout(timer);
   }, []);
 
+  const showOne = () => {
+    setMode('one');
+    window.setTimeout(
+      () => fieldRef.current?.querySelector('input')?.focus(),
+      0,
+    );
+  };
   const handleModeChange = (next: ShoppingAddMode) => {
-    setMode(next);
-    if (next === 'one') {
-      window.setTimeout(
-        () => fieldRef.current?.querySelector('input')?.focus(),
-        0,
-      );
+    if (next === 'plan') {
+      setMode('plan');
+      return;
     }
+    (planLeaveRef.current ?? showOne)();
   };
 
   const handlePick = async (ingredientId: string) => {
@@ -224,7 +232,7 @@ function ShoppingAddSheet({ uid, onClose }: ShoppingAddSheetProps) {
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title='Shopping list'>
+    <FormSheet isOpen onClose={requestClose} title='Shopping list'>
       <div className='space-y-4'>
         {hasPlan && (
           <PillGroup
@@ -247,6 +255,9 @@ function ShoppingAddSheet({ uid, onClose }: ShoppingAddSheetProps) {
               endKey: addDaysToKey(todayKey, PLAN_DAYS - 1),
             }}
             onClose={onClose}
+            closeRef={planCloseRef}
+            onLeave={showOne}
+            leaveRef={planLeaveRef}
             columnClassName='max-h-[max(22rem,calc(92dvh-19rem))]'
             hasViewAction={false}
           />

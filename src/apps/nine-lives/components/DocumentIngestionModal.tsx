@@ -6,7 +6,9 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Camera, FileUp, Trash2 } from 'lucide-react';
 import { shallowEqual } from 'react-redux';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useCanTakePhoto } from '@/hooks/useCanTakePhoto';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { openFileChooser } from '@/utils/fileUtils';
 import { shrinkDocumentPhoto } from '@/utils/imageCompression';
@@ -79,6 +81,21 @@ function DocumentIngestionModal({
     onClose();
   };
 
+  const requestClose = useDiscardGuard({
+    isDirty: isOpen && activeDraft === null && (file !== null || isPreparing),
+    isBusy: isSubmitting,
+    onClose: handleClose,
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(
+    isOpen && activeDraft === null,
+    requestClose,
+  );
+
+  const backToUpload = () => {
+    setFile(null);
+    setActiveDraftId(null);
+  };
+
   const handleResume = (draftId: string) => {
     setFile(null);
     setActiveDraftId(draftId);
@@ -135,13 +152,14 @@ function DocumentIngestionModal({
         file={file}
         intent={intent}
         onClose={handleClose}
+        onBack={backToUpload}
       />
     );
   }
 
   if (isSubmitting) {
     return (
-      <Modal isOpen={isOpen} onClose={() => undefined} title='Upload document' hideCloseButton>
+      <Modal id={dialogId} isOpen={isOpen} onClose={() => undefined} title='Upload document' hideCloseButton>
         <div className='flex flex-col items-center justify-center gap-4 py-10 text-center'>
           <div className='h-16 w-16 animate-spin rounded-full border-4 border-foreground/20 border-t-accent' />
           <p className='text-lg text-foreground/80'>Uploading and parsing your document…</p>
@@ -151,7 +169,7 @@ function DocumentIngestionModal({
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title='Upload document'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Upload document'>
       <div className='space-y-4'>
         <p className='text-muted-foreground text-sm'>
           Upload a vet PDF or photo and review the structured records it finds before saving.
@@ -197,7 +215,7 @@ function DocumentIngestionModal({
         {file && <p className='text-muted-foreground truncate text-sm'>{file.name}</p>}
         {error && <p className='text-sm text-red-500'>{error}</p>}
         <div className='flex justify-end gap-2'>
-          <Button type='button' variant='secondary' onClick={handleClose}>
+          <Button type='button' variant='secondary' onClick={requestClose}>
             Cancel
           </Button>
           <Button type='button' disabled={!file || isPreparing} onClick={() => void handleSubmit()}>
