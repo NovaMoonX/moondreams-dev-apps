@@ -15,6 +15,19 @@ export type WhatsNewRelease = {
 
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    version: '0.1.1',
+    date: '2026-12-21',
+    showModal: false,
+    entries: [
+      {
+        emoji: '🛠️',
+        title: 'Fixes',
+        description:
+          'Questions like "Sign out?" open every time, a way in you add shows on "Your account" right away, and a phone number finishes by itself when your phone reads the text.',
+      },
+    ],
+  },
+  {
     version: '0.1.0',
     date: '2026-12-20',
     showModal: false,
