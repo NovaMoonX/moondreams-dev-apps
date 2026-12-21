@@ -4,6 +4,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import { VersionLabel } from '@components/VersionLabel';
 import { useAuth } from '@hooks/useAuth';
+import SignedOutAccountList from '@/ui/SignedOutAccountList';
 
 interface AuthRequiredStateProps {
   title?: string;
@@ -16,7 +17,7 @@ function AuthRequiredState({
   message = 'Please sign in to continue.',
   className,
 }: AuthRequiredStateProps) {
-  const { signInWithGoogle } = useAuth();
+  const { signInWithGoogle, rememberedAccounts } = useAuth();
 
   return (
     <div className={join('page', 'pt-20', className)}>
@@ -26,10 +27,14 @@ function AuthRequiredState({
         </p>
         <h1 className='mt-3 text-2xl font-semibold'>Sign in required</h1>
         <p className='mt-3 text-muted-foreground text-sm'>{message}</p>
-        <Button onClick={signInWithGoogle} className='mt-4 gap-2'>
-          <Google className='size-4' />
-          Sign in with Google
-        </Button>
+        {rememberedAccounts.length > 0 ? (
+          <SignedOutAccountList className='mt-5' />
+        ) : (
+          <Button onClick={signInWithGoogle} className='mt-4 gap-2'>
+            <Google className='size-4' />
+            Sign in with Google
+          </Button>
+        )}
         <p className='text-foreground/50 mt-6 text-xs'><VersionLabel /></p>
       </div>
     </div>

@@ -417,8 +417,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
     };
     try {
       const signedInUser = await signingIn;
-      // A different account lands on Home from the auth listener, once any saved data is cleared.
-      if (signedInUser.uid === previousUid) stayAsBefore();
+      // A different account lands on Home from the auth listener, once any saved data is cleared;
+      // from signed out the listener sees no switch, so the flag is cleared here.
+      if (signedInUser.uid === previousUid || !previousUid) stayAsBefore();
     } catch (error) {
       stayAsBefore();
       const code = (error as { code?: string }).code ?? '';
@@ -481,7 +482,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       releaseFirestoreLocalData();
       await clearFirestoreLocalData();
     }
-    if (uid) await dropAccountSession(uid);
+    if (uid) {
+      forgetSavedAccount(uid);
+      await dropAccountSession(uid);
+    }
     await signOut(auth).catch((error) => console.error('Sign-out error:', error));
     if (options?.landingNote) keepSignOutNote(options.landingNote);
     window.location.href = '/';
