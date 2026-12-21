@@ -103,6 +103,8 @@ export interface ConnectorManifest {
   tools: AssistantToolManifest[];
   /** The person's everyday words for what this source holds, which open each of its tools; `[]` for a source with no actions. */
   askedAbout: string[];
+  /** Other names the person uses for the app or its assistant, which an outside assistant treats as the app; `[]` when it has none. */
+  alsoCalled: string[];
   /** The kinds of change an assistant may be allowed to make; `[]` for a source that takes none. */
   changes: ChangePermissionManifest[];
   capabilities: { read: true; write: boolean; backgroundSync: boolean };

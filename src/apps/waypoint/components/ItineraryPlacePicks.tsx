@@ -34,11 +34,20 @@ interface ItineraryPlacePicksProps {
 
 const normalize = (value: string) => value.trim().toLowerCase();
 
-const getPlaceKey = ({ address }: Pick<ItineraryPlace, 'address'>) => normalize(address);
+const getPlaceKey = ({ address }: Pick<ItineraryPlace, 'address'>) =>
+  normalize(address);
 
-const getEventPicks = (events: TimelineEvent[], excludeEventId?: string): ItineraryPick[] =>
+const getEventPicks = (
+  events: TimelineEvent[],
+  excludeEventId?: string,
+): ItineraryPick[] =>
   events
-    .filter((event) => !event.isArchived && event.id !== excludeEventId && event.address?.trim())
+    .filter(
+      (event) =>
+        !event.isArchived &&
+        event.id !== excludeEventId &&
+        event.address?.trim(),
+    )
     .map((event) => {
       const address = event.address?.trim() ?? '';
       return {
@@ -105,14 +114,22 @@ function getItineraryPicks(
   events: TimelineEvent[],
   excludeEventId?: string,
 ): ItineraryPick[] {
-  const picks = [...getStayPicks(stays), ...getRentalPicks(rentals), ...getEventPicks(events, excludeEventId)].reduce(
+  const picks = [
+    ...getStayPicks(stays),
+    ...getRentalPicks(rentals),
+    ...getEventPicks(events, excludeEventId),
+  ].reduce(
     (byKey, pick) => (byKey.has(pick.key) ? byKey : byKey.set(pick.key, pick)),
     new Map<string, ItineraryPick>(),
   );
   return Array.from(picks.values());
 }
 
-function ItineraryPlacePicks({ current, excludeEventId, onPick }: ItineraryPlacePicksProps) {
+function ItineraryPlacePicks({
+  current,
+  excludeEventId,
+  onPick,
+}: ItineraryPlacePicksProps) {
   const hasEmoji = useWaypointOwnEmoji();
   const stays = useAppSelector(selectStays);
   const rentals = useAppSelector(selectRentals);
@@ -122,7 +139,9 @@ function ItineraryPlacePicks({ current, excludeEventId, onPick }: ItineraryPlace
     [stays, rentals, events, excludeEventId],
   );
   const selected = picks.find(
-    (pick) => normalize(pick.address) === normalize(current.address) && normalize(pick.name) === normalize(current.name),
+    (pick) =>
+      normalize(pick.address) === normalize(current.address) &&
+      normalize(pick.name) === normalize(current.name),
   );
 
   if (picks.length === 0) {
@@ -131,10 +150,16 @@ function ItineraryPlacePicks({ current, excludeEventId, onPick }: ItineraryPlace
 
   return (
     <div className='mt-2 space-y-2'>
-      <p className='text-muted-foreground text-xs'>Or pick a place on your itinerary</p>
+      <p className='text-muted-foreground text-xs'>
+        Or pick a place on your itinerary
+      </p>
       <PillGroup
         label='Places on your itinerary'
-        options={picks.map((pick) => ({ value: pick.key, label: pick.label, ...getPillMark(pick.mark, hasEmoji) }))}
+        options={picks.map((pick) => ({
+          value: pick.key,
+          label: pick.label,
+          ...getPillMark(pick.mark, hasEmoji),
+        }))}
         value={selected?.key ?? null}
         onChange={(key) => {
           const pick = picks.find((candidate) => candidate.key === key);

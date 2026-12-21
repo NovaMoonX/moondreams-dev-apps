@@ -107,7 +107,7 @@ function DragTimeHandle({ event, onShift }: DragTimeHandleProps) {
         data-no-swipe=''
         aria-label='Drag to change time'
         title='Drag to change time'
-        className="text-muted-foreground relative ml-2 size-10 cursor-grab touch-none justify-center p-0 active:cursor-grabbing"
+        className='text-muted-foreground relative ml-2 size-10 cursor-grab touch-none justify-center p-0 active:cursor-grabbing'
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}

@@ -33,6 +33,8 @@ import {
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
+import { getRefillBelowCents } from '@apps/runway/engine/refill';
+import { selectRefillWaitingIds } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   fundingAtLevel,
   getExtras,
@@ -109,6 +111,7 @@ function EnvelopeTile({
       : null;
   const { isHidden } = useValuesHidden();
   const level = useAppSelector(selectLevel);
+  const waitingIds = useAppSelector(selectRefillWaitingIds);
   const { value, word } = describeEnvelopeFigure(level, cents);
   const extras = getExtras(envelope);
   const atLevel = fundingAtLevel(envelope, dial);
@@ -120,17 +123,34 @@ function EnvelopeTile({
   const whole = withExtras(envelope);
   const funding = describeFundingShort(whole);
   const isFull = !isHidden && isEnvelopeFull(envelope.maxCents, cents);
+  const isWaiting = !isHidden && waitingIds.has(itemId);
+  const isResting = isFull || isWaiting;
   const limitText = formatCents(envelope.maxCents ?? 0);
-  const helpNote = isFull
-    ? ITEM_SHEET_R2_WORDS.fullHelp(formatCents(cents), limitText)
-    : [
-        pairedNote,
-        envelope.maxCents === null
-          ? null
-          : `${ITEM_SHEET_R2_WORDS.stopsAt(limitText)}.`,
-      ]
-        .filter(Boolean)
-        .join(' ');
+  const refillCents = getRefillBelowCents(
+    envelope.maxCents,
+    envelope.refillBelow,
+  );
+  const refillText = refillCents === null ? null : formatCents(refillCents);
+  const helpNote = isWaiting
+    ? ITEM_SHEET_R2_WORDS.waitingHelp(formatCents(cents), refillText ?? '')
+    : isFull
+      ? refillText === null
+        ? ITEM_SHEET_R2_WORDS.fullHelp(formatCents(cents), limitText)
+        : ITEM_SHEET_R2_WORDS.fullRefillHelp(
+            formatCents(cents),
+            limitText,
+            refillText,
+          )
+      : [
+          pairedNote,
+          envelope.maxCents === null
+            ? null
+            : refillText === null
+              ? `${ITEM_SHEET_R2_WORDS.stopsAt(limitText)}.`
+              : `${ITEM_SHEET_R2_WORDS.stopsAtRefill(limitText, refillText)}.`,
+        ]
+          .filter(Boolean)
+          .join(' ');
   const emoji = useItemEmoji(envelope.emoji, envelope.groupId);
   const { amount } = counted;
   const eachTime = amount.kind === 'exact' ? formatCents(amount.cents) : null;
@@ -159,7 +179,7 @@ function EnvelopeTile({
     figureKind === 'monthly' && isPlanRow
       ? describeEnvelopeMonthly(counted, getIncomeDays(envelope.funding))
       : null;
-  const isFullMonth = isFull && figureKind === 'monthly';
+  const isFullMonth = isResting && figureKind === 'monthly';
   const rowFigure = isPlanRow
     ? isFullMonth
       ? formatCents(0)
@@ -167,9 +187,11 @@ function EnvelopeTile({
     : value;
   const planDetail = isFull
     ? ITEM_SHEET_R2_WORDS.fullAt(formatCentsShort(envelope.maxCents ?? 0))
-    : eachTime
-      ? `${monthly?.payment ?? describeCadenceLine(envelope.funding.cadence)}${describeExtras(leftOut, formatCentsShort)}`
-      : funding;
+    : isWaiting
+      ? ITEM_SHEET_R2_WORDS.waitingBelow(formatCentsShort(refillCents ?? 0))
+      : eachTime
+        ? `${monthly?.payment ?? describeCadenceLine(envelope.funding.cadence)}${describeExtras(leftOut, formatCentsShort)}`
+        : funding;
   const isHeldShown = isPlanRow && !isPlan && !isPart && !isHidden;
   const detailLead = isHeldShown
     ? {
@@ -179,7 +201,7 @@ function EnvelopeTile({
     : null;
   const getRowDetail = () => {
     if (isPlanRow) {
-      if (isFull) return planDetail;
+      if (isResting) return planDetail;
       if (!isHeldShown || leftOut.length === 0) return planDetail;
       return leftOut
         .map(
@@ -297,12 +319,19 @@ function EnvelopeTile({
                   formatCentsShort(envelope.maxCents ?? 0),
                 ),
               ]
-            : [
-                isPlan && eachTime
-                  ? partsText
-                  : PRIORITY_LABELS[envelope.priority],
-                isPlan && eachTime ? null : funding,
-              ]
+            : isWaiting
+              ? [
+                  PRIORITY_LABELS[envelope.priority],
+                  ITEM_SHEET_R2_WORDS.waitingBelow(
+                    formatCentsShort(refillCents ?? 0),
+                  ),
+                ]
+              : [
+                  isPlan && eachTime
+                    ? partsText
+                    : PRIORITY_LABELS[envelope.priority],
+                  isPlan && eachTime ? null : funding,
+                ]
           )
             .filter(Boolean)
             .join(' · ')}

@@ -7,6 +7,7 @@ import {
 
 import { Drawer as LibraryDrawer } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { useIsViewShown } from '@/hooks/useIsViewShown';
 
 type DrawerProps = Omit<
   ComponentProps<typeof LibraryDrawer>,
@@ -176,6 +177,7 @@ function Drawer({
   className,
   ...props
 }: DrawerProps) {
+  const isViewShown = useIsViewShown();
   const closeRef = useRef(onClose);
   useLayoutEffect(() => {
     closeRef.current = onClose;
@@ -186,6 +188,8 @@ function Drawer({
     return attachSwipe(surface, () => closeRef.current());
   }, []);
 
+  // A closed sheet leaves the page from an effect, which a hidden view never runs.
+  if (!isViewShown) return null;
   return (
     <LibraryDrawer
       {...props}

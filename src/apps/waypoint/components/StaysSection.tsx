@@ -7,7 +7,10 @@ import { updateStayNotes } from '@apps/waypoint/store/actions/stayActions';
 import { selectSortedStays } from '@apps/waypoint/store/selectors';
 import { useAppDispatch, useAppSelector } from '@/store';
 import type { TripSpace } from '@apps/waypoint/types';
-import { canCreateItem, canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
+import {
+  canCreateItem,
+  canEditExistingItem,
+} from '@apps/waypoint/utils/roleGuards';
 
 interface StaysSectionProps {
   trip: TripSpace;
@@ -41,7 +44,12 @@ export function StaysSection({ trip, currentUserId }: StaysSectionProps) {
               onEdit={openEditor}
               onSaveNotes={async (selectedStay, notes) => {
                 await dispatch(
-                  updateStayNotes({ uid: currentUserId, trip, stay: selectedStay, notes }),
+                  updateStayNotes({
+                    uid: currentUserId,
+                    trip,
+                    stay: selectedStay,
+                    notes,
+                  }),
                 ).unwrap();
               }}
             />

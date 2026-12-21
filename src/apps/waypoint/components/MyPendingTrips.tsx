@@ -24,7 +24,10 @@ function MyPendingTrips({ requests, loading }: MyPendingTripsProps) {
     queries: requests.map((request) => tripTitleQueryOptions(request.tripId)),
   });
   const tripTitles = Object.fromEntries(
-    requests.map((request, index) => [request.tripId, titleQueries[index]?.data ?? null]),
+    requests.map((request, index) => [
+      request.tripId,
+      titleQueries[index]?.data ?? null,
+    ]),
   );
 
   const handleCancel = async (request: TripJoinRequest) => {
@@ -73,10 +76,7 @@ function MyPendingTrips({ requests, loading }: MyPendingTripsProps) {
             const requestId = `${request.uid}_${request.tripId}`;
 
             return (
-              <li
-                key={requestId}
-                className='flex items-center gap-3 px-4 py-3'
-              >
+              <li key={requestId} className='flex items-center gap-3 px-4 py-3'>
                 <span
                   aria-hidden
                   className='bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-full'

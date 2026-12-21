@@ -13,6 +13,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
 import SummaryRow from '@/components/SummaryRow';
 import TickMark from '@/components/TickMark';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import ItemSearch from '@apps/pinch/components/plan/ItemSearch';
@@ -142,6 +143,13 @@ function PackageFormSheet({
   const [justAdded, setJustAdded] = useState<JustAdded | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const snapshot = JSON.stringify({ ingredientId, productId, values });
+  const [baseline, setBaseline] = useState(snapshot);
+  const requestClose = useDiscardGuard({
+    isDirty: snapshot !== baseline,
+    isBusy: isSubmitting,
+    onClose,
+  });
 
   const ingredient =
     ingredientId === null ? undefined : ingredientsById.get(ingredientId);
@@ -245,6 +253,13 @@ function PackageFormSheet({
         ].join(', '),
       });
       setValues((current) => ({ ...current, date: NO_DATE_ANSWER }));
+      setBaseline(
+        JSON.stringify({
+          ingredientId,
+          productId,
+          values: { ...values, date: NO_DATE_ANSWER },
+        }),
+      );
       setIsSubmitting(false);
     } catch (saveError) {
       setError(getErrorMessage(saveError, 'Unable to save this.'));
@@ -323,7 +338,7 @@ function PackageFormSheet({
   ];
 
   return (
-    <FormSheet isOpen onClose={onClose} title='Package'>
+    <FormSheet isOpen onClose={requestClose} title='Package'>
       <div className='grid gap-4'>
         {justAdded !== null && (
           <div
@@ -389,7 +404,7 @@ function PackageFormSheet({
                     <Button
                       type='button'
                       variant='secondary'
-                      onClick={onClose}
+                      onClick={requestClose}
                       disabled={isSubmitting}
                     >
                       {justAdded === null ? 'Cancel' : 'Done'}
