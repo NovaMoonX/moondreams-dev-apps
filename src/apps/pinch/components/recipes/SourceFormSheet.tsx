@@ -16,6 +16,7 @@ import Field from '@/components/forms/Field';
 import PhotoPicker from '@/components/forms/PhotoPicker';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useImageUpload } from '@/hooks/useImageUpload';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -64,6 +65,21 @@ function SourceFormSheet({
   const trimmed = label.trim();
   const duplicate = findSourceByLabel(sources, trimmed, source.id);
   const isFormComplete = trimmed !== '' && duplicate === null;
+  const isDirty =
+    trimmed !== source.label.trim() ||
+    upload.file !== null ||
+    upload.isPreparing ||
+    (isRemoved && source.imagePath !== null);
+  const requestClose = useDiscardGuard({
+    isDirty,
+    isBusy: isSubmitting,
+    onClose,
+  });
+  const requestShowRecipes = useDiscardGuard({
+    isDirty,
+    isBusy: isSubmitting,
+    onClose: onShowRecipes,
+  });
   const ownPhotoUrl =
     upload.previewUrl ??
     (isRemoved || source.imagePath === null ? null : ownUrl);
@@ -118,7 +134,7 @@ function SourceFormSheet({
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title='Source'>
+    <FormSheet isOpen onClose={requestClose} title='Source'>
       {recipeCount > 0 ? (
         <div className='mb-4'>
           <ActionRow
@@ -126,7 +142,7 @@ function SourceFormSheet({
             hasChevron
             icon='📖'
             label={`Show the ${recipesText} from ${source.label}`}
-            onClick={onShowRecipes}
+            onClick={requestShowRecipes}
           />
         </div>
       ) : (
@@ -232,7 +248,7 @@ function SourceFormSheet({
               <Button
                 type='button'
                 variant='secondary'
-                onClick={onClose}
+                onClick={requestClose}
                 disabled={isSubmitting}
               >
                 Cancel

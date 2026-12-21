@@ -8,14 +8,19 @@ interface EventWeatherChipProps {
   placeName?: string | null;
 }
 
-function EventWeatherChip({ weather, placeName = null }: EventWeatherChipProps) {
+function EventWeatherChip({
+  weather,
+  placeName = null,
+}: EventWeatherChipProps) {
   const condition = getWeatherCondition(weather.weatherCode);
   const { label } = condition;
   const hasRain = weather.precipChance !== null && weather.precipChance >= 30;
   const accessibleLabel = [
     label,
     weather.temp === null ? null : `${Math.round(weather.temp)} degrees`,
-    weather.precipChance === null ? null : `${weather.precipChance}% chance of precipitation`,
+    weather.precipChance === null
+      ? null
+      : `${weather.precipChance}% chance of precipitation`,
     placeName,
   ]
     .filter(Boolean)
@@ -28,10 +33,16 @@ function EventWeatherChip({ weather, placeName = null }: EventWeatherChipProps) 
       title={placeName ? `${label} in ${placeName}` : label}
       className='text-muted-foreground inline-flex min-w-0 items-center gap-1 text-xs'
     >
-      <WeatherEmoji condition={condition} className='text-sm leading-none' iconClassName='h-3.5 w-3.5' />
+      <WeatherEmoji
+        condition={condition}
+        className='text-sm leading-none'
+        iconClassName='h-3.5 w-3.5'
+      />
       {weather.temp === null ? label : `${Math.round(weather.temp)}°`}
       {hasRain && ` · ${weather.precipChance}%`}
-      {placeName && <span className='min-w-0 max-w-28 truncate'> · {placeName}</span>}
+      {placeName && (
+        <span className='max-w-28 min-w-0 truncate'> · {placeName}</span>
+      )}
     </span>
   );
 }

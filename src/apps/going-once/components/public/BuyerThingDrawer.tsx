@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { CalendarDays, Camera, ChevronRight, ExternalLink } from 'lucide-react';
@@ -47,6 +47,8 @@ function BuyerThingDrawer({
   onClose,
 }: BuyerThingDrawerProps) {
   const [isAsking, setIsAsking] = useState(false);
+  const interestCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (interestCloseRef.current ?? onClose)();
   const [footerNode, setFooterNode] = useState<HTMLElement | null>(null);
   const [refusal, setRefusal] = useState<'not_found' | 'not_available' | null>(
     null,
@@ -66,7 +68,7 @@ function BuyerThingDrawer({
   return (
     <DetailSheet
       isOpen
-      onClose={onClose}
+      onClose={requestClose}
       title={thing.title}
       viewKey={isAsking ? 'interest' : 'thing'}
       footer={
@@ -121,6 +123,8 @@ function BuyerThingDrawer({
           onDaysAnswered={onDaysAnswered}
           footerNode={footerNode}
           onBack={() => setIsAsking(false)}
+          onClose={onClose}
+          closeRef={interestCloseRef}
           onDone={onClose}
           onRefused={setRefusal}
         />

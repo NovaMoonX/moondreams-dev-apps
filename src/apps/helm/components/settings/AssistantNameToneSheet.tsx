@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -20,16 +21,17 @@ interface AssistantNameToneSheetProps {
 }
 
 interface AssistantFormProps {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
   onSaved: () => void;
 }
 
-function AssistantForm({
-  requestClose,
-  onDirtyChange,
-  onSaved,
-}: AssistantFormProps) {
+function AssistantForm({ closeRef, onSaved }: AssistantFormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty,
+    onClose: onSaved,
+    closeRef,
+  });
   const { user } = useAuth();
   const { addToast } = useToast();
   const fieldId = useId();
@@ -45,7 +47,7 @@ function AssistantForm({
 
   const change = (nextText: string) => {
     setText(nextText);
-    onDirtyChange(
+    setIsDirty(
       (readAssistantName(nextText) ?? DEFAULT_ASSISTANT_NAME) !== savedName,
     );
   };
@@ -125,26 +127,15 @@ function AssistantNameToneSheet({
   isOpen,
   onClose,
 }: AssistantNameToneSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const close = () => {
-    setIsDirty(false);
-    onClose();
-  };
-  const requestClose = useDiscardGuard({ isDirty, onClose: close });
+  const closeRef = useRef<(() => void) | null>(null);
 
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={requestClose}
+      onClose={() => (closeRef.current ?? onClose)()}
       title={HELM_COPY.assistantSheetTitle}
     >
-      {isOpen && (
-        <AssistantForm
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
-          onSaved={close}
-        />
-      )}
+      {isOpen && <AssistantForm closeRef={closeRef} onSaved={onClose} />}
     </FormSheet>
   );
 }

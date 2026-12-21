@@ -6,6 +6,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import BackLink from '@/components/BackLink';
 import DetailSheet from '@/components/DetailSheet';
 import { useAuth } from '@/hooks/useAuth';
+import { useBackStep } from '@/hooks/useBackHistory';
 import { useNow } from '@/hooks/useNow';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { store, useAppSelector } from '@/store';
@@ -106,6 +107,11 @@ function FactSheet({ factId, onClose }: FactSheetProps) {
       setIsSettling(false);
     },
   });
+  const requestStopCorrecting = useDiscardGuard({
+    isDirty,
+    onClose: () => setDraft(null),
+  });
+  useBackStep(draft !== null, requestStopCorrecting);
 
   const settle = (change: FactChange, title: string, isDone: () => void) => {
     if (change.kind === 'offline') {

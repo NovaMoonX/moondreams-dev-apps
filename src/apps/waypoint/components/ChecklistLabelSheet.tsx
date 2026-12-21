@@ -36,7 +36,9 @@ function ChecklistLabelSheet({
 }: ChecklistLabelSheetProps) {
   const { confirm } = useActionModal();
   const [name, setName] = useState(label ?? '');
-  const [error, setError] = useState<{ plain: string; raw: string } | null>(null);
+  const [error, setError] = useState<{ plain: string; raw: string } | null>(
+    null,
+  );
   const [isSaving, setIsSaving] = useState(false);
 
   if (label === null) {

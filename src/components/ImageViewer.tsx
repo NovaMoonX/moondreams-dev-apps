@@ -8,6 +8,7 @@ import { ChevronLeft, ChevronRight, Info, X } from 'lucide-react';
 import FallbackImage from '@/components/FallbackImage';
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useIsViewShown } from '@/hooks/useIsViewShown';
 
 export interface ViewerPicture {
   /** Null while the picture is still opening (a sealed one fetched as the person steps to it). */
@@ -122,6 +123,7 @@ function ImageViewer({
   onClose,
   label = 'Screenshots',
 }: ImageViewerProps) {
+  const isViewShown = useIsViewShown();
   const [index, setIndex] = useState(startIndex);
   const [pick, setPick] = useState({ slide: startIndex, picture: 0 });
   const [hiddenNotes, setHiddenNotes] = useState<number[]>([]);
@@ -261,7 +263,7 @@ function ImageViewer({
     return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [step, zoomByKey, onDialogClose]);
 
-  if (!slide) return null;
+  if (!slide || !isViewShown) return null;
   const isNoteHidden = hiddenNotes.includes(index);
   const shownPicture = pick.slide === index ? pick.picture : 0;
   const shown = isNarrow
