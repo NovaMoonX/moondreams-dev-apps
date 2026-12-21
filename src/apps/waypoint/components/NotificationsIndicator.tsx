@@ -484,9 +484,11 @@ function NotificationsIndicator({
                       <p className='text-sm font-medium'>
                         {announcement.title}
                       </p>
-                      <p className='text-muted-foreground text-xs whitespace-pre-line'>
-                        {announcement.body}
-                      </p>
+                      {announcement.body && (
+                        <p className='text-muted-foreground text-xs whitespace-pre-line'>
+                          {announcement.body}
+                        </p>
+                      )}
                       <p className='text-muted-foreground text-right text-xs'>
                         - {getActorName(announcement.createdBy)}
                       </p>
