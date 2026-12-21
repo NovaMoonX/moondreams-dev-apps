@@ -14,7 +14,10 @@ interface BackLayer {
   goBack: () => void;
 }
 
-const STEP_TIMEOUT_MS = 1000;
+export const STEP_TIMEOUT_MS = 1000;
+// A dialog's exit animation (Dreamer UI's modal fades for 150ms, a drawer slides for 300ms).
+const EXIT_MS = 200;
+const UNMOUNT_MS = 350;
 
 const layers: BackLayer[] = [];
 const waiting: BackLayer[] = [];
@@ -22,6 +25,10 @@ let lastSeq = 0;
 let steppedAt = 0;
 let isFlushQueued = false;
 let adoptUrl: string | null = null;
+let isAnsweringPop = false;
+let isLeavingStepOnPop = false;
+let returnArmedAt = 0;
+const RETURN_WINDOW_MS = 1500;
 // Marks the entries this page load kept, so one kept before a reload (an update's restart) never counts as dead.
 const LOAD_ID = generateUuid();
 
@@ -113,11 +120,19 @@ const leaveDeadEntry = (isClosing = false) => {
   window.history.back();
 };
 
+// A sheet's id sits inside its dialog; a popover's sits on the box that holds its trigger and its dialog.
+const findDialog = (dialogId: string) => {
+  const node = document.getElementById(dialogId);
+  const dialog =
+    node?.querySelector(':scope > [role="dialog"]') ??
+    node?.closest('[role="dialog"]') ??
+    null;
+  return dialog;
+};
+
 const getDialog = (layer: BackLayer | undefined) => {
   if (!layer?.dialogId) return null;
-  const dialog =
-    document.getElementById(layer.dialogId)?.closest('[role="dialog"]') ?? null;
-  return dialog;
+  return findDialog(layer.dialogId);
 };
 
 const closePopped = (popped: BackLayer[]) => {
@@ -133,11 +148,22 @@ const closePopped = (popped: BackLayer[]) => {
     );
     return;
   }
-  [...popped].reverse().every((layer) => {
-    flushSync(layer.goBack);
-    return !layers.includes(layer);
-  });
+  // A layer opened while one answers Back (a question before closing) waits, so its entry lands above the one given back.
+  isAnsweringPop = true;
+  try {
+    [...popped].reverse().every((layer) => {
+      flushSync(layer.goBack);
+      return !layers.includes(layer);
+    });
+  } finally {
+    isAnsweringPop = false;
+  }
   // A layer still open stepped back inside itself or asked first, so it gets its entry back.
+  // A layer that answered by stepping off an entry of its own (`stepBackFromLayer`) closes on the next pop, so its entry stays given back.
+  if (isLeavingStepOnPop) {
+    isLeavingStepOnPop = false;
+    return;
+  }
   popped.filter((layer) => layers.includes(layer)).forEach(writeEntry);
 };
 
@@ -191,19 +217,27 @@ if (typeof window !== 'undefined') {
 const queueFlush = () => {
   if (isFlushQueued) return;
   isFlushQueued = true;
+  // Stepping off the dead entry re-renders the route, which would freeze the closing dialog's fade.
   window.setTimeout(() => {
     isFlushQueued = false;
     leaveDeadEntry(true);
-  }, 0);
+  }, EXIT_MS);
 };
 
 const open = (layer: BackLayer) => {
   layers.push(layer);
-  if (isStepping()) {
+  if (isStepping() || isAnsweringPop) {
     waiting.push(layer);
     return;
   }
   writeEntry(layer);
+};
+
+// Dreamer UI's dialog unlocks the page as it unmounts, even with another dialog still open under it.
+const keepScrollLocked = () => {
+  if (document.querySelector('[role="dialog"][aria-modal="true"]') === null)
+    return;
+  document.body.style.overflow = 'hidden';
 };
 
 const close = (layer: BackLayer) => {
@@ -220,6 +254,7 @@ const close = (layer: BackLayer) => {
   const stillWaiting = waiting.filter((other) => !removed.includes(other));
   waiting.splice(0, waiting.length, ...stillWaiting);
   queueFlush();
+  if (layer.kind === 'dialog') window.setTimeout(keepScrollLocked, UNMOUNT_MS);
 };
 
 const useHistoryLayer = (
@@ -248,6 +283,24 @@ const useHistoryLayer = (
   }, [isOpen, kind, dialogId]);
 };
 
+const PUSH_SETTLE_MS = [0, 100];
+
+/** A pick that closes a layer and pushes an address in one tap: the push (React Router's or nuqs's, which may copy the entry's state) must not carry the closing layer's mark, or the new page would read as that layer's dead entry and be stepped off. Pass the layer entry's key and the history length from before the pick. */
+export function keepPushOffClosedLayer(key: unknown, lengthBefore: number) {
+  if (typeof key !== 'string') return;
+  const clean = () => {
+    const state = window.history.state as Record<string, unknown> | null;
+    if (state?.backLayerKey !== key) return;
+    if (window.history.length <= lengthBefore) return;
+    const { backLayerKey, backLayerSeq, ...entry } = state;
+    void backLayerKey;
+    void backLayerSeq;
+    window.history.replaceState(entry, '');
+  };
+  clean();
+  PUSH_SETTLE_MS.forEach((ms) => window.setTimeout(clean, ms));
+}
+
 /** Marks the current entry as a step this page load pushed, so Back may pop it; a mark an earlier load left never counts. */
 export function markHistoryStep(
   flag: string,
@@ -269,11 +322,74 @@ export function pushAddressStep(
     }
     address.searchParams.set(key, value);
   });
-  const { backLayerKey, backLayerSeq, ...entry } = window.history.state ?? {};
+  const { backLayerKey, backLayerSeq, returnTo, ...entry } =
+    window.history.state ?? {};
   void backLayerKey;
   void backLayerSeq;
+  void returnTo;
   window.history.pushState(entry, '', address);
   markHistoryStep(flag, entry);
+}
+
+/** Steps back over an entry a door pushed (`pushAddressStep`), from a layer's own close. Answering Back, the layer stays open until that step lands, so its entry is not written again. */
+export function stepBackFromLayer() {
+  if (isAnsweringPop) isLeavingStepOnPop = true;
+  armReturn();
+  window.history.back();
+}
+
+/** Answering Back, a layer whose screen closes by the address alone (Back already took its param off) keeps its entry given back while it unmounts. */
+export function closeLayerByAddress() {
+  if (isAnsweringPop) isLeavingStepOnPop = true;
+  armReturn();
+}
+
+type ReturnMark = { key: string; value: unknown; load: string };
+
+const readMark = (): ReturnMark | null => {
+  const mark = (window.history.state as { returnTo?: ReturnMark } | null)
+    ?.returnTo;
+  return mark && mark.load === LOAD_ID ? mark : null;
+};
+
+/** Notes on the current entry that `key`'s sheet was open as `value`, before a door pushes a screen over it, so Back to this entry reopens the sheet (`readReturn`). */
+function armReturn() {
+  if (!isSteppingBack) returnArmedAt = Date.now();
+}
+
+function dropReturnMark() {
+  const state = window.history.state as Record<string, unknown> | null;
+  if (!state || !('returnTo' in state)) return;
+  const { returnTo, ...entry } = state;
+  void returnTo;
+  window.history.replaceState(entry, '');
+}
+
+export function markReturn(key: string, value: unknown) {
+  const state = (window.history.state ?? {}) as Record<string, unknown>;
+  window.history.replaceState(
+    { ...state, returnTo: { key, value, load: LOAD_ID } },
+    '',
+  );
+}
+
+/** The sheet `key` was open as when a door left this entry, for the sheet's host to reopen it on Back; null when none was. */
+export function readReturn<T>(key: string): T | null {
+  if (typeof window === 'undefined') return null;
+  if (Date.now() - returnArmedAt > RETURN_WINDOW_MS) return null;
+  const mark = readMark();
+  return mark?.key === key ? (mark.value as T) : null;
+}
+
+/** Takes the note off once the host has reopened its sheet, so a later visit to this entry opens nothing. Call it in a layout effect, before the sheet's own entry is written over this one. */
+export function clearReturn(key: string) {
+  if (readMark()?.key !== key) return;
+  const { returnTo, ...entry } = window.history.state as Record<
+    string,
+    unknown
+  >;
+  void returnTo;
+  window.history.replaceState(entry, '');
 }
 
 /** Whether the current entry is a step this page load marked with `markHistoryStep`. */
@@ -321,6 +437,7 @@ export function afterBackLayersClose(action: () => void) {
     const isLayerEntry = readEntry().key !== null || readKeptFor() !== null;
     if ((!isLeavingDead && !isLayerEntry) || stepsLeft === 0) {
       isSteppingBack = false;
+      dropReturnMark();
       action();
       return;
     }
@@ -332,7 +449,10 @@ export function afterBackLayersClose(action: () => void) {
       window.removeEventListener('popstate', onPop);
       isSteppingBack = false;
       // A dead-entry step with nothing under it never lands; the sheets are closed all the same.
-      if (isLeavingDead) action();
+      if (isLeavingDead) {
+        dropReturnMark();
+        action();
+      }
     }, BACK_STEP_TIMEOUT_MS);
     window.addEventListener('popstate', onPop, { once: true });
     if (isLeavingDead) return;
@@ -372,8 +492,7 @@ export function useSheetHistory(isOpen: boolean, onClose: () => void) {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      const dialog =
-        document.getElementById(dialogId)?.closest('[role="dialog"]') ?? null;
+      const dialog = findDialog(dialogId);
       if (dialog === null || getDialogsAbove(dialog).length === 0) return;
       isEscapeForAboveRef.current = true;
       window.setTimeout(() => {

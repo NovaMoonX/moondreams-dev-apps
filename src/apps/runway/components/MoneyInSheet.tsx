@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, CalendarPlus, Undo2 } from 'lucide-react';
+import { CalendarPlus, Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
@@ -141,7 +141,7 @@ function MoneyInSheet({ purchase, onClose }: MoneyInSheetProps) {
         isGrouped
         isRoomy
         hasChevron
-        icon={<ArrowLeftRight />}
+        icon={<Undo2 />}
         label={NEEDS_HOME_WORDS.refundOtherRow}
         subtitle={NEEDS_HOME_WORDS.refundOtherRowSub}
         onClick={() => setForm('refund')}
@@ -155,7 +155,7 @@ function MoneyInSheet({ purchase, onClose }: MoneyInSheetProps) {
         isGrouped
         isRoomy
         hasChevron
-        icon={<ArrowLeftRight />}
+        icon={<Undo2 />}
         label={NEEDS_HOME_WORDS.putBackRow}
         subtitle={NEEDS_HOME_WORDS.putBackRowSub}
         onClick={() => setForm('refund')}
@@ -176,7 +176,7 @@ function MoneyInSheet({ purchase, onClose }: MoneyInSheetProps) {
       <ActionRow
         isGrouped
         isRoomy
-        icon={<ArrowLeftRight />}
+        icon={<Undo2 />}
         label={NEEDS_HOME_WORDS.refundRow}
         subtitle={NEEDS_HOME_WORDS.refundRowSub}
         onClick={() => setForm('refund')}

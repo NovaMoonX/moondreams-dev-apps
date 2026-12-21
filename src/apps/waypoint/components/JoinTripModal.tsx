@@ -1,12 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Modal } from '@moondreamsdev/dreamer-ui/components';
 import type { ModalProps } from '@moondreamsdev/dreamer-ui/components';
 
+import {
+  isHistoryStep,
+  markHistoryStep,
+  useSheetHistory,
+} from '@/hooks/useBackHistory';
 import { getErrorMessage } from '@/utils/errorUtils';
-import type { TripEmailInvite, TripJoinRequest, TripSpace, TripUidInvite } from '@apps/waypoint/types';
+import type {
+  TripEmailInvite,
+  TripJoinRequest,
+  TripSpace,
+  TripUidInvite,
+} from '@apps/waypoint/types';
 import EmailInviteJoinModal from '@apps/waypoint/components/EmailInviteJoinModal';
 import { useTripInvite } from '@apps/waypoint/hooks/useTripInvite';
+
+const JOIN_STEP = 'waypointJoinStep';
 
 interface JoinTripModalProps {
   inviteCode: string;
@@ -67,6 +79,15 @@ function JoinTripModal({
     }
   };
 
+  // Its own controls step back off the dialog's entry, and the back step lands here again to clear the code.
+  const close = () => {
+    if (isHistoryStep(JOIN_STEP)) {
+      window.history.back();
+      return;
+    }
+    onClose();
+  };
+
   const tripName = (
     <span className='text-foreground font-semibold'>
       {invite.title ?? 'this trip'}
@@ -75,7 +96,7 @@ function JoinTripModal({
   const closeAction = {
     label: 'Close',
     variant: 'secondary',
-    onClick: onClose,
+    onClick: close,
   } as const;
 
   const getView = (): {
@@ -172,6 +193,12 @@ function JoinTripModal({
     (!membership && (emailInvite || uidInvite)
       ? { emailInvite: emailInvite ?? null, uidInvite: uidInvite ?? null }
       : null);
+  const { dialogId, onDialogClose } = useSheetHistory(!shownInvites, close);
+
+  useEffect(() => {
+    markHistoryStep(JOIN_STEP);
+  }, []);
+
   if (shownInvites) {
     return (
       <EmailInviteJoinModal
@@ -180,7 +207,7 @@ function JoinTripModal({
         uid={uid}
         onJoined={() => setJoinedInvites(shownInvites)}
         onViewTrip={onViewTrip}
-        onClose={onClose}
+        onClose={close}
       />
     );
   }
@@ -188,7 +215,13 @@ function JoinTripModal({
   const { title, body, actions } = getView();
 
   return (
-    <Modal isOpen onClose={onClose} title={title} actions={actions}>
+    <Modal
+      id={dialogId}
+      isOpen
+      onClose={onDialogClose}
+      title={title}
+      actions={actions}
+    >
       {body}
     </Modal>
   );

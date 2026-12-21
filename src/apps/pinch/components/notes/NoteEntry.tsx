@@ -132,7 +132,7 @@ function NoteEntry({
         {isTweak && <ChangeList changes={note.changes ?? []} />}
         {text && <ClampedText text={text} />}
         {isChange && reason && (
-          <p className='text-muted-foreground text-sm wrap-break-word'>
+          <p className='text-muted-foreground text-sm wrap-break-word whitespace-pre-line'>
             Why: {reason}
           </p>
         )}
