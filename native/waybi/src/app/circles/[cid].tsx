@@ -5,7 +5,7 @@ import {
   useActionModal,
   useToast,
 } from '@moondreams/native-ui';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Share, Text, View } from 'react-native';
 
@@ -14,8 +14,10 @@ import {
   Avatar,
   BackButton,
   CodeBoxes,
+  goBack,
   GroupHeading,
   LevelOptions,
+  useAndroidBack,
 } from '@/circles/parts';
 import {
   formatCode,
@@ -23,6 +25,8 @@ import {
   type Invite,
   inviteFailure,
   leaveCircle,
+  OFFLINE_LINE,
+  OfflineError,
   peopleLine,
   setMyLevel,
   shareInvite,
@@ -42,16 +46,19 @@ export default function CircleScreen() {
   const { addToast } = useToast();
   const showError = useShowError();
   const leaving = useRef(false);
+  const [isLeaving, setIsLeaving] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const closeInvite = useCallback(() => setInviteOpen(false), []);
   const name = meta?.name ?? '';
   const mine = members?.find((member) => member.uid === uid);
+  const lastOne = members !== null && members.length <= 1;
+  useAndroidBack(goBack);
 
   // Removed from the circle, or it is gone: its reads are refused, and there is nothing left to show.
   useEffect(() => {
     if (!error || leaving.current) return;
     showError("You're no longer in this circle.", error);
-    router.back();
+    goBack();
   }, [error, showError]);
 
   const pick = (level: SharingLevel) =>
@@ -62,19 +69,28 @@ export default function CircleScreen() {
   const leave = async () => {
     const sure = await confirm({
       title: `Leave ${name}?`,
-      message: `Nobody in ${name} will see where you are, and you won't see them. You'll need a new invite to come back.`,
+      message: lastOne
+        ? `You're the only one in ${name}, so leaving removes it, along with its invite code.`
+        : `Nobody in ${name} will see where you are, and you won't see them. You'll need a new invite to come back.`,
       confirmText: 'Leave',
       destructive: true,
     });
     if (!sure) return;
     leaving.current = true;
+    setIsLeaving(true);
     try {
       await leaveCircle(uid, cid);
       addToast({ title: `You left ${name}`, type: 'success' });
-      router.back();
+      goBack();
     } catch (failure) {
       leaving.current = false;
-      showError(`Couldn't leave ${name}. Try again.`, failure);
+      setIsLeaving(false);
+      showError(
+        failure instanceof OfflineError
+          ? OFFLINE_LINE
+          : `Couldn't leave ${name}. Try again.`,
+        failure,
+      );
     }
   };
 
@@ -85,7 +101,7 @@ export default function CircleScreen() {
         <View className='gap-2'>
           <Button
             size='full'
-            disabled={!meta}
+            disabled={!meta || isLeaving}
             onPress={() => setInviteOpen(true)}
           >
             Invite people
@@ -93,7 +109,8 @@ export default function CircleScreen() {
           <Button
             variant='tertiary'
             className='w-full'
-            disabled={!meta}
+            disabled={!meta || isLeaving}
+            loading={isLeaving}
             onPress={leave}
           >
             {name ? `Leave ${name}` : 'Leave'}
@@ -111,7 +128,7 @@ export default function CircleScreen() {
         </Text>
         <Text className='text-muted-foreground font-sans text-sm'>
           {members
-            ? `${peopleLine(members, uid)} · everyone picks their own level`
+            ? `${peopleLine(members, uid)} · each person chooses what this circle sees of them`
             : ' '}
         </Text>
       </View>
@@ -143,6 +160,14 @@ export default function CircleScreen() {
     </Screen>
   );
 }
+
+/** "Friday, Dec 26": the last day a code works, in the phone's own time. */
+const untilDay = (expiresAt: number) =>
+  new Date(expiresAt).toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+  });
 
 function InviteSheet({
   isOpen,
@@ -188,7 +213,11 @@ function InviteSheet({
       isOpen={isOpen}
       onClose={onClose}
       title={`Invite people to ${name}`}
-      description='Send them the link, or read this code out. It works for a week.'
+      description={
+        invite
+          ? `Send them the link, or read this code out. It works until ${untilDay(invite.expiresAt)}.`
+          : 'Send them the link, or read this code out.'
+      }
       footer={
         <View className='gap-2'>
           <Button
@@ -215,7 +244,7 @@ function InviteSheet({
       }
     >
       <View className='py-2' testID='invite-sheet'>
-        <CodeBoxes code={invite?.code ?? ''} boxClassName='w-[42px]' />
+        <CodeBoxes code={invite?.code ?? ''} boxClassName='max-w-[42px]' />
       </View>
     </Sheet>
   );

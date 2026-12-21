@@ -1,6 +1,6 @@
 import { Button, Screen } from '@moondreams/native-ui';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Share, Text, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
@@ -12,6 +12,7 @@ import {
   Copy,
   GroupHeading,
   LevelChips,
+  useAndroidBack,
 } from '@/circles/parts';
 import {
   formatCode,
@@ -47,9 +48,16 @@ export default function Ready() {
     joined?: string;
   }>();
   const { user } = useAuth();
-  const { cids } = useMyCircleIds(user?.uid ?? null);
+  const showError = useShowError();
+  const { cids, error: listError } = useMyCircleIds(user?.uid ?? null);
   const circle = useCircle(cid);
   const name = circle.meta?.name ?? '';
+  const readError = circle.error ?? listError;
+
+  useEffect(() => {
+    if (readError)
+      showError("Couldn't read this circle. Try again.", readError);
+  }, [readError, showError]);
 
   const goOn = () => {
     const first = (cids?.length ?? 0) <= 1;
@@ -57,6 +65,14 @@ export default function Ready() {
     if (first && !user?.phoneNumber)
       router.push({ pathname: '/add-phone', params: { from: 'onboarding' } });
   };
+
+  // The step under this one made or joined the circle already; Back goes on to the circle rather than to it.
+  useAndroidBack(
+    useCallback(() => {
+      router.dismissTo('/');
+      router.push({ pathname: '/circles/[cid]', params: { cid } });
+    }, [cid]),
+  );
 
   return joined === '1' ? (
     <Joined
@@ -145,7 +161,7 @@ function Started({
         <Text className='font-sans-extrabold text-muted-foreground text-[13px]'>
           INVITE CODE
         </Text>
-        <CodeBoxes code={invite?.code ?? ''} boxClassName='w-[42px]' />
+        <CodeBoxes code={invite?.code ?? ''} boxClassName='max-w-[42px]' />
         {failed && invite === null ? (
           <Button
             size='sm'

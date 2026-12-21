@@ -77,7 +77,14 @@ export default function YourCircles() {
 }
 
 function CircleRow({ cid, uid }: { cid: string; uid: string }) {
-  const { meta, members } = useCircle(cid);
+  const { meta, members, error } = useCircle(cid);
+  const showError = useShowError();
+
+  useEffect(() => {
+    if (error)
+      showError("Couldn't read one of your circles. Try again.", error);
+  }, [error, showError]);
+
   const mine = members?.find((member) => member.uid === uid);
   const chip = LEVEL_CHOICES.find(
     (choice) => choice.level === mine?.level,

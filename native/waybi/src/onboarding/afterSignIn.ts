@@ -6,7 +6,7 @@ import { useMyCircleIds } from '@/data/circles';
 
 // The steps after sign-in. Someone with no circle is taken to **Start a circle or join one** when they land on Home;
 // an invite link opened before sign-in waits here and opens **Join with an invite** once they are in. "Maybe later"
-// holds for the rest of the app's run, so Home stays reachable without a circle.
+// holds for the rest of the app's run, so Home stays reachable without a circle; signing out clears both.
 
 let pendingInviteCode: string | null = null;
 let laterThisRun = false;
@@ -51,6 +51,18 @@ export function useAfterSignIn(showing: boolean) {
   const { cids } = useMyCircleIds(user?.uid ?? null);
   const pathname = usePathname();
   const sentFor = useRef<string | null>(null);
+  const signedInAs = useRef<string | null>(null);
+
+  // Signing out ends the run's choices: the next person on this phone gets the circle step, and no one's code waits.
+  useEffect(() => {
+    const uid = user?.uid ?? null;
+    if (signedInAs.current !== null && uid === null) {
+      laterThisRun = false;
+      pendingInviteCode = null;
+      sentFor.current = null;
+    }
+    signedInAs.current = uid;
+  }, [user]);
 
   useEffect(() => {
     if (!showing || !user || cids === null || pathname !== '/') return;

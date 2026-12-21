@@ -1,6 +1,7 @@
 import type { User } from '@react-native-firebase/auth';
 import {
   getDatabase,
+  onValue,
   push,
   ref,
   serverTimestamp,
@@ -71,22 +72,99 @@ export function memberName(user: User): string | null {
     : null;
 }
 
-/** Makes a circle with only the signed-in person in it, at the level they picked. Resolves to its id. */
-export async function createCircle(
+const CONNECT_WAIT_MS = 5_000;
+const WRITE_WAIT_MS = 15_000;
+
+/** A change that couldn't reach the database: nothing was sent, or what was sent wasn't confirmed in time. */
+export class OfflineError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'OfflineError';
+  }
+}
+
+export const OFFLINE_LINE =
+  "Couldn't reach Waybi. Check your connection and try again.";
+
+/**
+ * Resolves once the phone is connected to the database, or rejects after a few seconds. Offline, the database would
+ * queue a write and send it whenever the phone is back, long after the person was told it failed or gave up on it.
+ */
+function whenConnected(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const state = { settled: false, stop: () => {} };
+    const settle = (finish: () => void) => {
+      if (state.settled) return;
+      state.settled = true;
+      clearTimeout(timer);
+      state.stop();
+      finish();
+    };
+    const timer = setTimeout(
+      () =>
+        settle(() =>
+          reject(
+            new OfflineError(
+              `Not connected to the database after ${CONNECT_WAIT_MS / 1000} s`,
+            ),
+          ),
+        ),
+      CONNECT_WAIT_MS,
+    );
+    state.stop = onValue(ref(getDatabase(), '.info/connected'), (snapshot) => {
+      if (snapshot.val() === true) settle(resolve);
+    });
+    if (state.settled) state.stop();
+  });
+}
+
+/** `write`, or an `OfflineError` once it has gone unconfirmed for a while; the write itself still lands later. */
+const confirmedWithin = <T>(write: Promise<T>, what: string): Promise<T> =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () =>
+        reject(
+          new OfflineError(
+            `${what} wasn't confirmed within ${WRITE_WAIT_MS / 1000} s`,
+          ),
+        ),
+      WRITE_WAIT_MS,
+    );
+    write.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+
+/** A circle being made: its id, and the write that makes it, which the caller waits on with `confirmedWithin`. */
+export type CircleInTheMaking = { cid: string; written: Promise<void> };
+
+/**
+ * Starts making a circle with only the signed-in person in it, at the level they picked, once the phone is connected
+ * (offline it refuses, so nothing is queued to land later).
+ */
+export async function startCircle(
   user: User,
   name: string,
   level: SharingLevel,
   circleCount: number,
-): Promise<string> {
+): Promise<CircleInTheMaking> {
   if (circleCount >= MAX_CIRCLES_PER_PERSON)
     throw new Error(
       `Already in ${circleCount} circles; the most is ${MAX_CIRCLES_PER_PERSON}`,
     );
+  await whenConnected();
   const db = getDatabase();
   const cid = push(ref(db, 'waybi/circles')).key;
   if (!cid) throw new Error('The database gave no id for a new circle');
   const myName = memberName(user);
-  await update(ref(db, 'waybi'), {
+  const written = update(ref(db, 'waybi'), {
     [`circles/${cid}/meta`]: {
       name: name.trim().slice(0, CIRCLE_NAME_LIMIT),
       createdBy: user.uid,
@@ -99,19 +177,31 @@ export async function createCircle(
     },
     [`userCircles/${user.uid}/${cid}`]: true,
   });
-  return cid;
+  return { cid, written };
 }
+
+/** Waits for a circle's write, telling the person when it takes too long. */
+export const circleMade = ({ written }: CircleInTheMaking) =>
+  confirmedWithin(written, 'Making the circle');
 
 /** Changes what one circle sees of the signed-in person. */
 export const setMyLevel = (uid: string, cid: string, level: SharingLevel) =>
   update(ref(getDatabase(), `waybi/circles/${cid}/members/${uid}`), { level });
 
-/** Leaves a circle: the person's record and their own list entry go together, so nobody there sees them after. */
-export const leaveCircle = (uid: string, cid: string) =>
-  update(ref(getDatabase(), 'waybi'), {
-    [`circles/${cid}/members/${uid}`]: null,
-    [`userCircles/${uid}/${cid}`]: null,
-  });
+/**
+ * Leaves a circle: the person's record and their own list entry go together, so nobody there sees them after.
+ * Refused offline; a leave sent just before the connection dropped still finishes once it's back.
+ */
+export async function leaveCircle(uid: string, cid: string) {
+  await whenConnected();
+  await confirmedWithin(
+    update(ref(getDatabase(), 'waybi'), {
+      [`circles/${cid}/members/${uid}`]: null,
+      [`userCircles/${uid}/${cid}`]: null,
+    }),
+    'Leaving the circle',
+  );
+}
 
 /** A code as people read it: K7Q-4MD. */
 export const formatCode = (code: string) =>
@@ -123,6 +213,27 @@ export const cleanCode = (value: string) =>
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 6);
+
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const PASTED_CODE = [
+  /JOIN\/([A-Z0-9]{6})(?![A-Z0-9])/,
+  new RegExp(
+    `(?:^|[^A-Z0-9])([${CODE_CHARS}]{3}-[${CODE_CHARS}]{3})(?![A-Z0-9])`,
+  ),
+  new RegExp(
+    `(?:^|[^A-Z0-9])((?=[${CODE_CHARS}]*\\d)[${CODE_CHARS}]{6})(?![A-Z0-9])`,
+  ),
+];
+
+/** What was typed into the code field: the code inside a pasted message or link, or the characters typed. */
+export function codeFromText(value: string): string {
+  if (value.length <= 8) return cleanCode(value);
+  const upper = value.toUpperCase();
+  const found = PASTED_CODE.map((pattern) => pattern.exec(upper)?.[1]).find(
+    (match) => match !== undefined,
+  );
+  return cleanCode(found ?? value);
+}
 
 /** The link that opens **Join with an invite** with the code filled in. */
 export const inviteLink = (code: string) => `waybi://join/${code}`;
@@ -149,14 +260,22 @@ export const lookUpInvite = (code: string) =>
 export const joinWithInvite = (code: string) =>
   callFunction<InviteLook>('redeemWaybiInvite', { code });
 
-/** Opens the phone's share sheet with the link and the code, for someone without the app to read too. */
+/**
+ * Opens the phone's share sheet with the link and the code, for someone without the app to read too. It promises
+ * nothing about what they'll see: each person chooses that once they're in.
+ */
 export const shareInvite = (circleName: string, code: string) =>
   Share.share({
-    message: `Join ${circleName} on Waybi, so we can see where each other are. Open ${inviteLink(code)} on your phone, or type the code ${formatCode(code)} in Waybi.`,
+    message: `Join my circle "${circleName}" on Waybi. Open ${inviteLink(code)} on your phone, or type the code ${formatCode(code)} in Waybi.`,
   });
+
+/** A refusal the server gave a reason for (a wrong or ended code): trying the same again won't help. */
+export const isInviteRefusal = (error: unknown) =>
+  error instanceof CallableError && typeof error.details?.reason === 'string';
 
 /** The line shown when an invite can't be used, from the server's reason (never its message). */
 export function inviteFailure(error: unknown, fallback: string): string {
+  if (error instanceof OfflineError) return OFFLINE_LINE;
   if (!(error instanceof CallableError)) return fallback;
   switch (error.details?.reason) {
     case 'unknown':
@@ -181,7 +300,7 @@ export function inviteFailure(error: unknown, fallback: string): string {
     error.code === 'functions/unavailable' ||
     error.code === 'functions/deadline-exceeded'
   )
-    return "Couldn't reach Waybi. Check your connection and try again.";
+    return OFFLINE_LINE;
   return fallback;
 }
 

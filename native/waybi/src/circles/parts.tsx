@@ -1,7 +1,8 @@
-import { router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { cn } from '@moondreams/native-ui';
+import { router, useFocusEffect } from 'expo-router';
+import { ChevronLeft, ChevronRight, Plus, Ticket } from 'lucide-react-native';
+import { type ReactNode, useCallback } from 'react';
+import { BackHandler, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { formatCode, LEVEL_CHOICES } from '@/data/circles';
@@ -23,12 +24,37 @@ export function Copy({
 }) {
   return text.split(/\*\*(.+?)\*\*/).map((part, index) =>
     index % 2 === 1 ? (
-      <Text key={index} className={`font-sans-extrabold ${bold}`}>
+      <Text key={index} className={cn('font-sans-extrabold', bold)}>
         {part}
       </Text>
     ) : (
       part
     ),
+  );
+}
+
+/**
+ * Back from a step. A screen an invite link opened from a cold start has nothing under it, so Back goes Home there
+ * instead of doing nothing (or, on Android, closing the app).
+ */
+export function goBack() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/');
+}
+
+/** Android's Back button runs `onBack` while the screen is in front, instead of popping it. */
+export function useAndroidBack(onBack: () => void) {
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener(
+        'hardwareBackPress',
+        () => {
+          onBack();
+          return true;
+        },
+      );
+      return () => subscription.remove();
+    }, [onBack]),
   );
 }
 
@@ -39,18 +65,10 @@ export function BackButton({ onPress }: { onPress?: () => void }) {
     <Pressable
       accessibilityRole='button'
       accessibilityLabel='Back'
-      onPress={onPress ?? (() => router.back())}
+      onPress={onPress ?? goBack}
       className='bg-muted size-11 items-center justify-center rounded-full'
     >
-      <Svg width={22} height={22} viewBox='0 0 24 24' fill='none'>
-        <Path
-          d='M15 5l-7 7 7 7'
-          stroke={ink}
-          strokeWidth={2.5}
-          strokeLinecap='round'
-          strokeLinejoin='round'
-        />
-      </Svg>
+      <ChevronLeft size={22} color={ink} strokeWidth={2.5} />
     </Pressable>
   );
 }
@@ -71,6 +89,7 @@ export function ChoiceRow({
     useColor('secondary-foreground'),
     useColor('muted-foreground'),
   ];
+  const Icon = icon === 'plus' ? Plus : Ticket;
   return (
     <Pressable
       accessibilityRole='button'
@@ -79,31 +98,11 @@ export function ChoiceRow({
       className='bg-muted min-h-[76px] flex-row items-center gap-[14px] rounded-[20px] px-4 py-3'
     >
       <View className='bg-secondary size-[46px] items-center justify-center rounded-[14px]'>
-        <Svg width={24} height={24} viewBox='0 0 24 24' fill='none'>
-          {icon === 'plus' ? (
-            <Path
-              d='M12 5v14M5 12h14'
-              stroke={onTint}
-              strokeWidth={2.5}
-              strokeLinecap='round'
-            />
-          ) : (
-            <>
-              <Path
-                d='M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v8a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2z'
-                stroke={onTint}
-                strokeWidth={2}
-                strokeLinejoin='round'
-              />
-              <Path
-                d='M9 10h6M9 14h4'
-                stroke={onTint}
-                strokeWidth={2}
-                strokeLinecap='round'
-              />
-            </>
-          )}
-        </Svg>
+        <Icon
+          size={24}
+          color={onTint}
+          strokeWidth={icon === 'plus' ? 2.5 : 2}
+        />
       </View>
       <View className='min-w-0 flex-1'>
         <Text className='font-sans-extrabold text-foreground text-[17px]'>
@@ -111,14 +110,7 @@ export function ChoiceRow({
         </Text>
         <Text className='text-muted-foreground font-sans text-sm'>{line}</Text>
       </View>
-      <Svg width={16} height={16} viewBox='0 0 24 24' fill='none'>
-        <Path
-          d='M9 6l6 6-6 6'
-          stroke={muted}
-          strokeWidth={2.5}
-          strokeLinecap='round'
-        />
-      </Svg>
+      <ChevronRight size={16} color={muted} strokeWidth={2.5} />
     </Pressable>
   );
 }
@@ -179,7 +171,12 @@ export function LevelOptions({
                 {choice.title}
               </Text>
               <Text
-                className={`font-sans text-sm ${picked ? 'text-secondary-foreground' : 'text-muted-foreground'}`}
+                className={cn(
+                  'font-sans text-sm',
+                  picked
+                    ? 'text-secondary-foreground'
+                    : 'text-muted-foreground',
+                )}
               >
                 {body}
               </Text>
@@ -213,10 +210,18 @@ export function LevelChips({
             accessibilityState={{ checked: picked }}
             accessibilityLabel={choice.title}
             onPress={() => onChange(choice.level)}
-            className={`h-10 flex-1 items-center justify-center rounded-full ${picked ? 'bg-popover' : ''}`}
+            className={cn(
+              'min-h-11 flex-1 items-center justify-center rounded-full px-1',
+              picked && 'bg-popover',
+            )}
           >
             <Text
-              className={`text-[13px] ${picked ? 'font-sans-extrabold text-foreground' : 'font-sans-bold text-muted-foreground'}`}
+              className={cn(
+                'text-center text-[13px]',
+                picked
+                  ? 'font-sans-extrabold text-foreground'
+                  : 'font-sans-bold text-muted-foreground',
+              )}
             >
               {choice.chip}
             </Text>
@@ -227,38 +232,55 @@ export function LevelChips({
   );
 }
 
-/** A code in six boxes with a dash after the third; `active` outlines the box the next character goes in. */
+/**
+ * A code in six boxes with a dash after the third; `active` outlines the box the next character goes in. The boxes
+ * shrink with the width they're given, up to `boxClassName`'s max width, so the row fits the narrowest phones.
+ * `hidden` keeps it from screen readers where a field over it reads the code instead.
+ */
 export function CodeBoxes({
   code,
   active = null,
-  boxClassName = 'w-[46px]',
+  boxClassName = 'max-w-[46px]',
+  hidden = false,
 }: {
   code: string;
   active?: number | null;
   boxClassName?: string;
+  hidden?: boolean;
 }) {
   const box = (index: number) => (
     <View
       key={index}
-      className={`bg-muted h-[58px] items-center justify-center rounded-[14px] ${boxClassName} ${active === index ? 'border-primary border-2' : ''}`}
+      style={{ aspectRatio: 46 / 58 }}
+      className={cn(
+        'bg-muted min-w-0 flex-1 items-center justify-center rounded-[14px]',
+        boxClassName,
+        active === index && 'border-primary border-2',
+      )}
     >
-      <Text className='font-title text-foreground text-[26px]'>
+      <Text
+        className='font-title text-foreground text-[26px]'
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
         {code[index] ?? ''}
       </Text>
     </View>
   );
   return (
     <View
-      accessible
+      accessible={!hidden}
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
       accessibilityLabel={
         code.length > 0
           ? `Invite code ${formatCode(code)}`
           : 'Invite code, empty'
       }
-      className='flex-row items-center justify-center gap-[7px]'
+      className='w-full flex-row items-center justify-center gap-[7px]'
     >
       {[0, 1, 2].map(box)}
-      <View className='bg-muted-foreground h-[3px] w-3 rounded-sm' />
+      <View className='bg-muted-foreground h-[3px] w-3 shrink-0 rounded-sm' />
       {[3, 4, 5].map(box)}
     </View>
   );
@@ -279,7 +301,10 @@ export function Avatar({
 }) {
   return (
     <View
-      className={`bg-secondary items-center justify-center rounded-full ${size}`}
+      className={cn(
+        'bg-secondary items-center justify-center rounded-full',
+        size,
+      )}
     >
       <Text className='font-sans-extrabold text-secondary-foreground'>
         {children ?? initial(member)}

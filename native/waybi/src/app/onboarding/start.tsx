@@ -1,4 +1,10 @@
-import { Button, Input, Screen, useActionModal } from '@moondreams/native-ui';
+import {
+  Button,
+  cn,
+  Input,
+  Screen,
+  useActionModal,
+} from '@moondreams/native-ui';
 import { router, useNavigation, usePreventRemove } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -8,14 +14,20 @@ import { BackButton, GroupHeading, LevelOptions } from '@/circles/parts';
 import {
   CIRCLE_NAME_LIMIT,
   CIRCLE_NAME_SUGGESTIONS,
-  createCircle,
+  type CircleInTheMaking,
+  circleMade,
+  leaveCircle,
+  OFFLINE_LINE,
+  OfflineError,
+  startCircle,
   useMyCircleIds,
 } from '@/data/circles';
 import { MAX_CIRCLES_PER_PERSON, type SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 
 // The canvas's OnbStartCircle: name the circle (or pick a suggestion) and choose what it sees, then make it. Leaving
-// with a name typed asks first, since the name would be lost.
+// with a name typed asks first, since the name would be lost. Offline, making is refused before anything is sent; a
+// write sent just before the connection dropped is waited on again by the next tap, and undone after a Discard.
 export default function StartCircle() {
   const { user } = useAuth();
   const { cids } = useMyCircleIds(user?.uid ?? null);
@@ -26,6 +38,7 @@ export default function StartCircle() {
   const [busy, setBusy] = useState(false);
   const navigation = useNavigation();
   const made = useRef(false);
+  const inFlight = useRef<CircleInTheMaking | null>(null);
   const trimmed = name.trim();
 
   usePreventRemove(trimmed.length > 0, ({ data }) => {
@@ -37,7 +50,19 @@ export default function StartCircle() {
       cancelText: 'Keep editing',
       destructive: true,
     }).then((discard) => {
-      if (discard) navigation.dispatch(data.action);
+      if (!discard) return;
+      // A write still on its way lands later; leaving it at once lets the sharing sync remove the empty circle.
+      const pending = inFlight.current;
+      if (pending && user)
+        pending.written
+          .then(() => leaveCircle(user.uid, pending.cid))
+          .catch((error: unknown) =>
+            showError(
+              `Couldn't remove ${trimmed}. Leave it from "Your circles".`,
+              error,
+            ),
+          );
+      navigation.dispatch(data.action);
     });
   });
 
@@ -52,11 +77,24 @@ export default function StartCircle() {
     }
     setBusy(true);
     try {
-      const cid = await createCircle(user, trimmed, level, cids?.length ?? 0);
+      const making =
+        inFlight.current ??
+        (await startCircle(user, trimmed, level, cids?.length ?? 0));
+      inFlight.current = making;
+      await circleMade(making);
       made.current = true;
-      router.replace({ pathname: '/onboarding/ready', params: { cid } });
+      router.replace({
+        pathname: '/onboarding/ready',
+        params: { cid: making.cid },
+      });
     } catch (error) {
-      showError(`Couldn't make ${trimmed}. Try again.`, error);
+      showError(
+        error instanceof OfflineError
+          ? OFFLINE_LINE
+          : `Couldn't make ${trimmed}. Try again.`,
+        error,
+      );
+      if (!(error instanceof OfflineError)) inFlight.current = null;
       setBusy(false);
     }
   };
@@ -113,7 +151,10 @@ export default function StartCircle() {
               }
             >
               <Text
-                className={`font-sans-extrabold text-sm ${picked ? 'text-secondary-foreground' : 'text-foreground'}`}
+                className={cn(
+                  'font-sans-extrabold text-sm',
+                  picked ? 'text-secondary-foreground' : 'text-foreground',
+                )}
               >
                 {suggestion}
               </Text>
