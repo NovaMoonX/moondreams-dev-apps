@@ -8,13 +8,10 @@ import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch, useAppSelector } from '@/store';
-import {
-  formatCountdown,
-  formatDuration,
-} from '@/utils/formatUtils';
+import { formatCountdown, formatDuration } from '@/utils/formatUtils';
 import { getDisplayImage } from '@/utils/enrichmentUtils';
 import FallbackImage from '@/components/FallbackImage';
-import { EventDetailLines } from '@apps/waypoint/components/EventCard';
+import { EventDetailLines } from '@apps/waypoint/components/EventDetails';
 import MapNavigationButton from '@apps/waypoint/components/MapNavigationButton';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
@@ -24,7 +21,12 @@ import {
   selectUpNextEvent,
 } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
-import { formatEventArriveBy, formatEventStartTime, getEventArriveByMs, getEventTime } from '@apps/waypoint/utils/tripTime';
+import {
+  formatEventArriveBy,
+  formatEventStartTime,
+  getEventArriveByMs,
+  getEventTime,
+} from '@apps/waypoint/utils/tripTime';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 
 interface NowPillProps {
@@ -285,7 +287,10 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
               )}
               {details}
               <div className='flex items-center gap-2'>
-                <MapNavigationButton {...getEventNavigationLocation(openEvent)} variant='primary' />
+                <MapNavigationButton
+                  {...getEventNavigationLocation(openEvent)}
+                  variant='primary'
+                />
                 {openEvent.linkUrl && (
                   <Button
                     href={openEvent.linkUrl}

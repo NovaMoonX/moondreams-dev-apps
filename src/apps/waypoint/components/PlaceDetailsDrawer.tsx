@@ -52,6 +52,10 @@ interface PlaceDetailsDrawerProps {
   } | null;
   /** The note in the details: every way out of the drawer asks through it first. */
   noteLeaveRef?: RefObject<NoteLeave | null>;
+  /** Sits first in the body, above the photo. */
+  lead?: ReactNode;
+  /** The to-dos have their own block, so the row that links or adds one is left out. */
+  isTodoRowHidden?: boolean;
   children: ReactNode;
 }
 
@@ -73,6 +77,8 @@ export function PlaceDetailsDrawer({
   onMoveToDay,
   expenseTarget = null,
   noteLeaveRef,
+  lead = null,
+  isTodoRowHidden = false,
   children,
 }: PlaceDetailsDrawerProps) {
   const leaveThen = (then: () => void) => {
@@ -101,6 +107,7 @@ export function PlaceDetailsDrawer({
     expenseTarget !== null && canAddExpenses && !hasExpense && !isNoExpense;
   const canLinkTodo =
     expenseTarget !== null &&
+    !isTodoRowHidden &&
     canManageChecklist &&
     expenseTarget.getSubject().tracksTodos;
   const canNavigate = getMapNavigationUrl(location) !== null;
@@ -211,6 +218,7 @@ export function PlaceDetailsDrawer({
       footer={getFooter()}
     >
       <div className='space-y-4'>
+        {lead}
         {imageUrl && (
           <FallbackImage
             src={imageUrl}

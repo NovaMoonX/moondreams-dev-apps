@@ -407,7 +407,12 @@ export default function ChecklistSection({
                     item.completeByDayIndex,
                     now,
                   );
-                  const eventLine = getEventDueLine(item, eventsById, trip, now);
+                  const eventLine = getEventDueLine(
+                    item,
+                    eventsById,
+                    trip,
+                    now,
+                  );
                   const doneBy = item.markedCompletedByUid;
                   const status = item.isCompleted
                     ? doneBy === null

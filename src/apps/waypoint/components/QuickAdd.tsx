@@ -79,7 +79,12 @@ import type {
   TripSpace,
 } from '@apps/waypoint/types';
 import { formatPencilledIn } from '@apps/waypoint/utils/placeholders';
-import { checkTimeFit, getDayFitStops, getPastCheckNow, toFitStop } from '@apps/waypoint/utils/timeFit';
+import {
+  checkTimeFit,
+  getDayFitStops,
+  getPastCheckNow,
+  toFitStop,
+} from '@apps/waypoint/utils/timeFit';
 import { getEventTime } from '@apps/waypoint/utils/tripTime';
 import {
   readQuickAdd,
@@ -314,7 +319,13 @@ function Chip({
 }
 
 /** The amber lines for one previewed line at its read time, against what is already on that day. */
-function getLineFit(trip: TripSpace, events: TimelineEvent[], event: ReturnType<typeof buildEvent>, id: string, now: number) {
+function getLineFit(
+  trip: TripSpace,
+  events: TimelineEvent[],
+  event: ReturnType<typeof buildEvent>,
+  id: string,
+  now: number,
+) {
   const stop = toFitStop(trip, { ...event, id }, Object.keys(trip.members));
   if (stop === null) return [];
   const zone = getEventTime(trip, event).timezone;
@@ -924,7 +935,13 @@ export default function QuickAdd({
                   )}
                   {!view.isIdea && !line.isFlight && (
                     <FitWarnings
-                      lines={getLineFit(trip, events, buildEvent(view, currentUserId), view.key, now)}
+                      lines={getLineFit(
+                        trip,
+                        events,
+                        buildEvent(view, currentUserId),
+                        view.key,
+                        now,
+                      )}
                       isCompact
                     />
                   )}

@@ -35,8 +35,12 @@ const dismissedKey = (uid: string) => `waypoint.invitesDismissed.${uid}`;
 
 const readDismissed = (uid: string): string[] => {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(dismissedKey(uid)) ?? '[]');
-    return Array.isArray(stored) ? stored.filter((item): item is string => typeof item === 'string') : [];
+    const stored: unknown = JSON.parse(
+      localStorage.getItem(dismissedKey(uid)) ?? '[]',
+    );
+    return Array.isArray(stored)
+      ? stored.filter((item): item is string => typeof item === 'string')
+      : [];
   } catch {
     return [];
   }
@@ -51,27 +55,44 @@ const writeDismissed = (uid: string, tripIds: string[]) => {
 };
 
 /** Trips whose Admin already invited the signed-in person, by email or by name. Each opens once as a prompt to join (remembered per person), then stays one tap away behind an icon button. */
-function MyEmailInvites({ uid, invites: emailInvites, uidInvites, onViewTrip, isQuiet = false, focusTripId = null }: MyEmailInvitesProps) {
+function MyEmailInvites({
+  uid,
+  invites: emailInvites,
+  uidInvites,
+  onViewTrip,
+  isQuiet = false,
+  focusTripId = null,
+}: MyEmailInvitesProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const { confirm } = useActionModal();
   const [dismissed, setDismissed] = useState(() => readDismissed(uid));
   const [pinned, setPinned] = useState<TripInvite | null>(null);
-  const invites = Array.from(new Set([...emailInvites, ...uidInvites].map((invite) => invite.tripId))).map(
-    (tripId): TripInvite => ({
-      tripId,
-      emailInvite: emailInvites.find((invite) => invite.tripId === tripId) ?? null,
-      uidInvite: uidInvites.find((invite) => invite.tripId === tripId) ?? null,
-    }),
-  );
+  const invites = Array.from(
+    new Set([...emailInvites, ...uidInvites].map((invite) => invite.tripId)),
+  ).map((tripId): TripInvite => ({
+    tripId,
+    emailInvite:
+      emailInvites.find((invite) => invite.tripId === tripId) ?? null,
+    uidInvite: uidInvites.find((invite) => invite.tripId === tripId) ?? null,
+  }));
   const [skippedFocus, setSkippedFocus] = useState<string | null>(null);
-  const focused = invites.find((invite) => invite.tripId === focusTripId && invite.tripId !== skippedFocus);
-  const unseen = isQuiet ? undefined : invites.find((invite) => !dismissed.includes(invite.tripId));
+  const focused = invites.find(
+    (invite) => invite.tripId === focusTripId && invite.tripId !== skippedFocus,
+  );
+  const unseen = isQuiet
+    ? undefined
+    : invites.find((invite) => !dismissed.includes(invite.tripId));
   const shown = pinned ?? focused ?? unseen ?? null;
-  const { data: title } = useQuery({ ...tripTitleQueryOptions(shown?.tripId ?? ''), enabled: shown !== null });
+  const { data: title } = useQuery({
+    ...tripTitleQueryOptions(shown?.tripId ?? ''),
+    enabled: shown !== null,
+  });
 
   const close = () => {
-    const next = shown ? Array.from(new Set([...dismissed, shown.tripId])) : dismissed;
+    const next = shown
+      ? Array.from(new Set([...dismissed, shown.tripId]))
+      : dismissed;
     setPinned(null);
     setSkippedFocus(shown?.tripId ?? null);
     setDismissed(next);
@@ -91,10 +112,21 @@ function MyEmailInvites({ uid, invites: emailInvites, uidInvites, onViewTrip, is
     try {
       await Promise.all([
         ...(invite.emailInvite
-          ? [dispatch(declineEmailInvite({ tripId: invite.tripId, email: invite.emailInvite.email })).unwrap()]
+          ? [
+              dispatch(
+                declineEmailInvite({
+                  tripId: invite.tripId,
+                  email: invite.emailInvite.email,
+                }),
+              ).unwrap(),
+            ]
           : []),
         ...(invite.uidInvite
-          ? [dispatch(declineUidInvite({ tripId: invite.tripId, uid })).unwrap()]
+          ? [
+              dispatch(
+                declineUidInvite({ tripId: invite.tripId, uid }),
+              ).unwrap(),
+            ]
           : []),
       ]);
     } catch (error) {

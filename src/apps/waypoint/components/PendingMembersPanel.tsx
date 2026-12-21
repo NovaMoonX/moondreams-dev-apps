@@ -67,7 +67,10 @@ function PendingMembersPanel({ tripId }: PendingMembersPanelProps) {
     requests.find(
       (request) => `${request.uid}_${request.tripId}` === activeRequestId,
     ) ?? null;
-  const { dialogId, onDialogClose } = useSheetHistory(activeRequest !== null, () => setActiveRequestId(null));
+  const { dialogId, onDialogClose } = useSheetHistory(
+    activeRequest !== null,
+    () => setActiveRequestId(null),
+  );
 
   const handleApprove = async (request: TripJoinRequest) => {
     const requestId = `${request.uid}_${request.tripId}`;

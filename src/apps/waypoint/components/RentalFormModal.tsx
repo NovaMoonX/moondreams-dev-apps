@@ -423,7 +423,10 @@ export function RentalFormModal({
         <div className='space-y-3'>
           <div className='space-y-2'>
             <Label>
-              <WaypointMark mark={toMark('misc', 'CAR')} className='h-3.5 w-3.5'>
+              <WaypointMark
+                mark={toMark('misc', 'CAR')}
+                className='h-3.5 w-3.5'
+              >
                 Returning it somewhere else?
               </WaypointMark>
             </Label>
@@ -466,7 +469,10 @@ export function RentalFormModal({
         <div className='space-y-3'>
           <div className='space-y-2'>
             <Label>
-              <WaypointMark mark={toMark('misc', 'BOOKED')} className='h-3.5 w-3.5'>
+              <WaypointMark
+                mark={toMark('misc', 'BOOKED')}
+                className='h-3.5 w-3.5'
+              >
                 Already booked?
               </WaypointMark>
             </Label>

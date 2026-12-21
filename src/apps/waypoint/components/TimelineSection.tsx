@@ -19,6 +19,7 @@ import ActionChips from '@/components/ActionChips';
 import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import AppSelect from '@/components/AppSelect';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
@@ -74,6 +75,7 @@ import {
 } from '@apps/waypoint/utils/missingMeals';
 import SectionDivider from '@/components/SectionDivider';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import DayTodoNotice from '@apps/waypoint/components/DayTodoNotice';
 import QuickAdd from '@apps/waypoint/components/QuickAdd';
 import EmptyDayRow from '@apps/waypoint/components/EmptyDayRow';
 import FillDaySheet from '@apps/waypoint/components/FillDaySheet';
@@ -129,6 +131,14 @@ import {
   MAX_DAYS_OUTSIDE_TRIP,
   MEAL_TYPE_LABELS,
 } from '@apps/waypoint/constants';
+import {
+  selectOpenDueBeforeEvent,
+  type DueBeforeEventRow,
+} from '@apps/waypoint/store/dueBeforeEventSelectors';
+import {
+  getDayMarkTone,
+  type DayMarkTone,
+} from '@apps/waypoint/utils/eventTodoBlock';
 import type {
   EventType,
   MealType,
@@ -173,6 +183,7 @@ import {
 } from '@apps/waypoint/store/selectors';
 import type { Stay } from '@apps/waypoint/types';
 
+const NO_DUE_ROWS: DueBeforeEventRow[] = [];
 const OUTSIDE_TAB = 'outside';
 const EAGER_DAYS = 2;
 const NOT_PLANNING_TYPES: EventType[] = ['TRAVEL', 'ERRAND'];
@@ -333,6 +344,20 @@ export function TimelineSection({
   const now = useNow(60_000);
   const weather = useTripWeather(trip, events, now);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const dueRows = useAppSelector((state) =>
+    isEasierPlanning
+      ? selectOpenDueBeforeEvent(state, currentUserId, trip.id, now)
+      : NO_DUE_ROWS,
+  );
+  const dueDayRows = dueRows.map((row) => ({
+    dayIndex: row.eventDue.event.dayIndex,
+    dueAt: row.eventDue.dueAt,
+  }));
+  const todoTones = Object.fromEntries(
+    dayIndexes
+      .map((day) => [day, getDayMarkTone(dueDayRows, day, now)] as const)
+      .filter(([, tone]) => tone !== 'none'),
+  ) as Record<number, DayMarkTone>;
   const canPencilIn =
     isEasierPlanning && canAddOwnEvents && isRelativeTrip(trip);
   const selection = useSelection();
@@ -595,6 +620,8 @@ export function TimelineSection({
           showAttendees={showAttendees}
           weather={weather.getEvent(event.id)}
           weatherPlace={weather.getEventPlace(event.id)}
+          isEasierPlanning={isEasierPlanning}
+          now={now}
           onSuggest={
             isTripMember(trip, currentUserId) &&
             !event.isArchived &&
@@ -976,6 +1003,17 @@ export function TimelineSection({
     </Button>
   );
 
+  const renderDayTodoNotice = (dayIndex: number) =>
+    isEasierPlanning && needle === '' ? (
+      <DayTodoNotice
+        trip={trip}
+        dayIndex={dayIndex}
+        rows={dueRows}
+        currentUserId={currentUserId}
+        now={now}
+      />
+    ) : null;
+
   const renderDayWeather = (dayIndex: number, isMinimized: boolean) => {
     const forecast = weather.getDay(dayIndex);
     const also = weather.getAlso(dayIndex);
@@ -1189,6 +1227,7 @@ export function TimelineSection({
                 typeof bucket === 'number' && dayDetailRef.current?.open(bucket)
               }
             />
+            {typeof bucket === 'number' && renderDayTodoNotice(bucket)}
             {typeof bucket === 'number' && renderMissingMeals(bucket)}
             {typeof bucket === 'number' &&
               !compactAllDaysWeather &&
@@ -1383,6 +1422,7 @@ export function TimelineSection({
             startDate={trip.startDate}
             todayIndex={weather.todayIndex}
             selectedDayIndex={selectedDayIndex}
+            todoTones={todoTones}
             onSelectDay={(day) => {
               setWeatherDay(day);
               setIsWeatherOpen(true);
@@ -1432,6 +1472,25 @@ export function TimelineSection({
             {tabs.map((tab) => (
               <TabsTrigger key={tab.value} value={tab.value}>
                 {tab.label}
+                {todoTones[Number(tab.value)] !== undefined &&
+                  tab.value !== 'all' && (
+                    <>
+                      <span
+                        aria-hidden='true'
+                        className={join(
+                          'ml-1.5 inline-block size-1.5 rounded-full align-middle',
+                          todoTones[Number(tab.value)] === 'warning'
+                            ? 'dark:bg-warning bg-amber-800'
+                            : 'bg-muted-foreground',
+                        )}
+                      />
+                      <span className='sr-only'>
+                        {todoTones[Number(tab.value)] === 'warning'
+                          ? '(to-do due soon)'
+                          : '(to-do due)'}
+                      </span>
+                    </>
+                  )}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -1444,6 +1503,7 @@ export function TimelineSection({
               value={String(index)}
               className='space-y-2 pt-4'
             >
+              {renderDayTodoNotice(index)}
               {renderDayWeather(index, compactSingleDayWeather)}
               {renderStayBanners(index)}
               {index === todayDayIndex && canReplan && (

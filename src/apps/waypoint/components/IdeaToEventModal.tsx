@@ -9,7 +9,10 @@ import { getPlaceBiasFromItems } from '@/lib/places/placesApi';
 import type { PlaceSelectionResult } from '@/lib/places/types';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { useAppDispatch, useAppSelector } from '@/store';
-import { getEventSubject, isWorthFollowUp } from '@apps/waypoint/utils/relatedSubjects';
+import {
+  getEventSubject,
+  isWorthFollowUp,
+} from '@apps/waypoint/utils/relatedSubjects';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import EventFormModal, {
   type EventFormValues,
@@ -19,7 +22,10 @@ import EventFormModal, {
 import { TIME_BLOCK_START_TIMES } from '@apps/waypoint/constants';
 import { useSyncBookings } from '@apps/waypoint/hooks/useSyncBookings';
 import { convertIdeaToEvent } from '@apps/waypoint/store/actions/ideaActions';
-import { selectSortedTimelineEvents, selectStays } from '@apps/waypoint/store/selectors';
+import {
+  selectSortedTimelineEvents,
+  selectStays,
+} from '@apps/waypoint/store/selectors';
 import type { TripIdea, TripSpace } from '@apps/waypoint/types';
 import { ideaPlaceQueryOptions } from '@apps/waypoint/queries/ideaPlaceQueries';
 import { getIdeaTiming } from '@apps/waypoint/utils/ideaLabels';
@@ -49,14 +55,22 @@ function getPrefill(
     dayIndex: dayIndex ?? getIdeaTiming(trip, idea).days[0] ?? 0,
     time: (timeBlock && TIME_BLOCK_START_TIMES[timeBlock]) || '12:00',
   };
-  const cuisines = ideaDetails && 'cuisines' in ideaDetails ? ideaDetails.cuisines : [];
-  const settings = ideaDetails && 'settings' in ideaDetails ? ideaDetails.settings : [];
+  const cuisines =
+    ideaDetails && 'cuisines' in ideaDetails ? ideaDetails.cuisines : [];
+  const settings =
+    ideaDetails && 'settings' in ideaDetails ? ideaDetails.settings : [];
   return idea.ideaType === 'RESTAURANT'
     ? { ...base, eventType: 'DINING', cuisines, settings: [] }
     : { ...base, eventType: 'ACTIVITY', cuisines: [], settings };
 }
 
-function IdeaToEventModal({ trip, idea, currentUserId, dayIndex, onClose }: IdeaToEventModalProps) {
+function IdeaToEventModal({
+  trip,
+  idea,
+  currentUserId,
+  dayIndex,
+  onClose,
+}: IdeaToEventModalProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const { startFollowUp } = useRelatedFlow();
@@ -70,14 +84,24 @@ function IdeaToEventModal({ trip, idea, currentUserId, dayIndex, onClose }: Idea
     value: uid,
   }));
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [placeBias] = useState(() => getPlaceBiasFromItems([...stays, ...events]));
+  const [placeBias] = useState(() =>
+    getPlaceBiasFromItems([...stays, ...events]),
+  );
   const placeLookup = useQuery(ideaPlaceQueryOptions(idea.title, placeBias));
-  const { dialogId, onDialogClose } = useSheetHistory(placeLookup.isPending, onClose);
+  const { dialogId, onDialogClose } = useSheetHistory(
+    placeLookup.isPending,
+    onClose,
+  );
 
-  const handleSubmit = async (event: EventFormValues, options?: SubmitOptions) => {
+  const handleSubmit = async (
+    event: EventFormValues,
+    options?: SubmitOptions,
+  ) => {
     setIsSubmitting(true);
     try {
-      const created = await dispatch(convertIdeaToEvent({ uid: currentUserId, trip, idea, event })).unwrap();
+      const created = await dispatch(
+        convertIdeaToEvent({ uid: currentUserId, trip, idea, event }),
+      ).unwrap();
       addToast({ title: `${idea.title} is on the itinerary`, type: 'success' });
       const hasBookings = await syncBookings(created.id, options?.bookings);
       if (isWorthFollowUp(created)) {
