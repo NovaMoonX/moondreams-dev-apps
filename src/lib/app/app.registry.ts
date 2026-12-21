@@ -27,6 +27,8 @@ export type AppBrand = {
   muted: string;
   /** The display font: its family, its file under `public/fonts/`, the weight the name is set in and any variation settings. */
   font: { family: string; file: string; weight: number; variation: string | null };
+  /** The body font picked as a pair with the display font: paragraphs, rows, labels and figures while the app is open. */
+  body: { family: string; file: string };
   /** Which ground the banner is drawn on: the paper with the light mark, or the night with the dark mark. */
   banner: 'paper' | 'night';
   /** The dark background, text and credit colours, which a night banner uses. */
@@ -83,6 +85,7 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       ink: '#DC2626',
       muted: '#6B4A4A',
       font: { family: 'Righteous', file: 'righteous/righteous-latin-400-normal.woff2', weight: 400, variation: null },
+      body: { family: 'Plus Jakarta Sans', file: 'plus-jakarta-sans/plus-jakarta-sans-latin-wght-normal.woff2' },
       banner: 'night',
       night: { paper: '#1A0F10', ink: '#F87171', muted: '#B89A9A' },
     },
@@ -100,6 +103,7 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       ink: '#332219',
       muted: '#7A6A5E',
       font: { family: 'Fraunces', file: 'fraunces/fraunces-latin-soft-normal.woff2', weight: 600, variation: "'SOFT' 100" },
+      body: { family: 'Figtree', file: 'figtree/figtree-latin-wght-normal.woff2' },
       banner: 'paper',
       night: null,
     },
@@ -118,6 +122,7 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       ink: '#1D4371',
       muted: '#4A5A73',
       font: { family: 'Manrope', file: 'manrope/manrope-latin-wght-normal.woff2', weight: 700, variation: null },
+      body: { family: 'Inter', file: 'inter/inter-latin-wght-normal.woff2' },
       banner: 'night',
       night: { paper: '#0E1726', ink: '#E6EEF8', muted: '#9AA3B2' },
     },

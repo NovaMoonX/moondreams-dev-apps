@@ -12,6 +12,14 @@
   src: url('/fonts/manrope/manrope-latin-wght-normal.woff2') format('woff2');
 }
 
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/inter/inter-latin-wght-normal.woff2') format('woff2');
+}
+
 html.runway-theme {
   --color-background: oklch(0.99 0.003 250);
   --color-primary: oklch(0.38 0.09 255);
@@ -219,4 +227,10 @@ html.runway-theme .runway-fill-empty {
 /* The brand's display font (docs/conventions/brand.md): screen, section and sheet titles; small labels and body text keep the site's font. */
 html.runway-theme :is(h1, h2, h3):not(.uppercase, .text-xs, .text-sm) {
   font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* The brand's body font, paired with its display font (docs/conventions/brand.md): text, rows, labels and figures. */
+html.runway-theme {
+  --default-font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
