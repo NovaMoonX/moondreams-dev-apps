@@ -15,6 +15,7 @@ import { useEffect } from 'react';
 import { useCSSVariable } from 'uniwind';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
+import { DebugDetailsProvider } from '@/debug/DebugDetails';
 import { startAppCheck } from '@/lib/firebase/appCheck';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { useVersionGate } from '@/versionGate/versionGate';
@@ -40,8 +41,10 @@ export default function RootLayout() {
   return (
     <NativeUIProvider>
       <AuthProvider>
-        <StatusBar style='auto' />
-        <Routes />
+        <DebugDetailsProvider>
+          <StatusBar style='auto' />
+          <Routes />
+        </DebugDetailsProvider>
       </AuthProvider>
     </NativeUIProvider>
   );
