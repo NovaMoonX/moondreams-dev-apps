@@ -77,6 +77,15 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       'A personal companion for AMC Stubs A-List members that turns a calendar of movie nights into ticket savings, premium-format savings, and a clear answer on whether the membership is paying for itself.',
     createdAt: '2026-10-03',
     resumeParams: ['tab'],
+    brand: {
+      tagline: 'Is your A-List paying off?',
+      paper: '#FFF8F3',
+      ink: '#DC2626',
+      muted: '#6B4A4A',
+      font: { family: 'Righteous', file: 'righteous/righteous-latin-400-normal.woff2', weight: 400, variation: null },
+      banner: 'night',
+      night: { paper: '#1A0F10', ink: '#F87171', muted: '#B89A9A' },
+    },
   },
   {
     id: 'pinch',
