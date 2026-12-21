@@ -8,6 +8,7 @@ import Drawer from '@/components/Drawer';
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useIsViewShown } from '@/hooks/useIsViewShown';
 
 const SHORT_SCREEN_MAX_HEIGHT = 599;
 
@@ -37,7 +38,7 @@ const labelDialog = (heading: HTMLHeadingElement | null) => {
  * back gesture closes either. Short, fixed-size content is a plain `Modal`.
  */
 function DetailSheet({
-  isOpen,
+  isOpen: isAsked,
   onClose,
   title,
   children,
@@ -45,6 +46,8 @@ function DetailSheet({
   actions,
   viewKey,
 }: DetailSheetProps) {
+  const isViewShown = useIsViewShown();
+  const isOpen = isAsked && isViewShown;
   const { isBelow } = useMediaQuery();
   const isShort = useIsShortScreen(SHORT_SCREEN_MAX_HEIGHT);
   const isDrawer = isBelow('sm') || (isShort && isBelow('lg'));
@@ -161,6 +164,7 @@ function DetailSheet({
       title
     );
 
+  if (!isViewShown) return null;
   if (isDrawer) {
     return (
       <Drawer
