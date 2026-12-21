@@ -13,7 +13,7 @@ import { readPersonalAmount } from '@apps/waypoint/utils/personalAmount';
 import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
 import { getExpenseCloseDay, getLinkedDayIndex } from '@apps/waypoint/utils/expenseCloseOut';
 import { getExpenseLinkKey } from '@apps/waypoint/utils/relatedSubjects';
-import { getEventTime, getStayTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
+import { getEventSortTime, getEventTime, getStayTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import type {
   Announcement,
   EventStatus,
@@ -267,7 +267,7 @@ export const selectSortedTimelineEvents = createSelector(
       return events;
     }
 
-    const keyed = events.map((event) => ({ event, time: getEventTime(trip, event) }));
+    const keyed = events.map((event) => ({ event, time: getEventTime(trip, event), sortTime: getEventSortTime(trip, event) }));
     const sorted = keyed
       .sort((a, b) => {
         if (!isRelativeTrip(trip)) {
@@ -277,8 +277,8 @@ export const selectSortedTimelineEvents = createSelector(
           return Number(a.time.dayIndex === null) - Number(b.time.dayIndex === null);
         }
         return compareDayTime(
-          { day: a.time.dayIndex, time: a.time.startTime ?? '00:00' },
-          { day: b.time.dayIndex, time: b.time.startTime ?? '00:00' },
+          { day: a.time.dayIndex, time: a.sortTime ?? '00:00' },
+          { day: b.time.dayIndex, time: b.sortTime ?? '00:00' },
         );
       })
       .map(({ event }) => event);

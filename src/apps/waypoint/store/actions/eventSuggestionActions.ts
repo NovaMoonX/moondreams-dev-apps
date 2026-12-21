@@ -257,6 +257,7 @@ function getApprovedEventTimeFields(
       startAt: null,
       endAt: null,
       startTime: suggestion.suggestedStartTime,
+      partOfDay: null,
       endTime: suggestion.suggestedEndTime,
     };
   }
@@ -274,6 +275,7 @@ function getApprovedEventTimeFields(
     startAt,
     endAt: suggestion.suggestedEndAt,
     startTime: null,
+    partOfDay: null,
     endTime: null,
   };
 }

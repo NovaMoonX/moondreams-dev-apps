@@ -4,7 +4,7 @@ import type { RootState } from '@/store';
 import { getDayCount } from '@/utils/dateRangeUtils';
 import { selectTripById } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent } from '@apps/waypoint/types';
-import { getEventTime } from '@apps/waypoint/utils/tripTime';
+import { getEventSortTime, getEventTime } from '@apps/waypoint/utils/tripTime';
 
 const NONE: never[] = [];
 
@@ -42,12 +42,11 @@ export const selectTripSoFar = createSelector(
       .map((event) => ({
         event,
         time: getEventTime(trip, event),
+        sortTime: getEventSortTime(trip, event),
       }))
       .filter(({ time }) => time.dayIndex !== null)
       .sort((a, b) =>
-        (a.time.startTime ?? '99:99').localeCompare(
-          b.time.startTime ?? '99:99',
-        ),
+        (a.sortTime ?? '99:99').localeCompare(b.sortTime ?? '99:99'),
       );
     if (counted.length === 0) {
       return null;

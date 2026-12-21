@@ -9,7 +9,6 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch, useAppSelector } from '@/store';
 import {
-  formatClockTime,
   formatCountdown,
   formatDuration,
 } from '@/utils/formatUtils';
@@ -25,7 +24,7 @@ import {
   selectUpNextEvent,
 } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
-import { formatEventArriveBy, getEventArriveByMs, getEventTime } from '@apps/waypoint/utils/tripTime';
+import { formatEventArriveBy, formatEventStartTime, getEventArriveByMs, getEventTime } from '@apps/waypoint/utils/tripTime';
 
 interface NowPillProps {
   trip: TripSpace;
@@ -40,11 +39,11 @@ function getStatusLine(
   view: View,
   now: number,
 ) {
-  const { startTime, startMs, endMs } = getEventTime(trip, event);
+  const { startMs, endMs } = getEventTime(trip, event);
   if (view === 'now') {
     return endMs !== null ? `Now · ${formatDuration(endMs - now)} left` : 'Now';
   }
-  const when = startTime ? formatClockTime(startTime) : '';
+  const when = formatEventStartTime(trip, event);
   const arriveBy = formatEventArriveBy(trip, event);
   const arriveByMs = getEventArriveByMs(trip, event);
   if (arriveBy && arriveByMs !== null && arriveByMs - now >= 60_000) {
@@ -52,7 +51,7 @@ function getStatusLine(
   }
   return startMs !== null
     ? `Up next · ${when} · ${formatCountdown(startMs, now)}`
-    : `Up next · ${when}`;
+    : `Up next${when ? ` · ${when}` : ''}`;
 }
 
 /** What is happening and what comes after, kept in view while the rest of the trip is browsed. It changes minute to minute, so it never takes a place in the page: a floating pill on phones, a docked bar on tablets and a side card on wide screens. */
