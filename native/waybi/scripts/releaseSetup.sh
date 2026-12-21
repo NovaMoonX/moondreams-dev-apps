@@ -538,6 +538,23 @@ add_sha() { # app-id hash
   grep -q "$2" <<<"$have" && return 0
   run_quiet firebase apps:android:sha:create "$1" "$2" --project "$PROJECT" || return 1
 }
+# Play signs one install with a different key per Android version range (a quantum-ready one from API 37), so the
+# installed copy, read for each range, is the only complete list.
+signers_from_phone() { # firebase-app-id
+  local adb="${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb" apksigner serial apk hashes hash
+  apksigner="$(ls -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}"/build-tools/*/ 2>/dev/null | tail -n1)apksigner"
+  [[ -x "$adb" && -x "$apksigner" ]] || return 1
+  serial="$("$adb" devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1; exit}')"
+  [[ -n "$serial" ]] || { info "Plug in a phone with $APP installed from Play (USB debugging on) and this reads Play's keys from it."; return 1; }
+  apk="$("$adb" -s "$serial" shell pm path "$BUNDLE_ID" 2>/dev/null | grep base.apk | sed 's/^package://' | tr -d '\r')"
+  [[ -n "$apk" ]] || { info "The plugged-in phone doesn't have $APP yet: install it from Play's internal testing link first."; return 1; }
+  "$adb" -s "$serial" pull "$apk" "$WORK/installed.apk" >/dev/null 2>&1 || return 1
+  hashes="$( { "$apksigner" verify --print-certs --min-sdk-version 24 --max-sdk-version 36 "$WORK/installed.apk"; "$apksigner" verify --print-certs "$WORK/installed.apk"; } 2>/dev/null \
+    | grep -vE 'Source Stamp|PQC' | grep -oE 'certificate SHA-(1|256) digest: [0-9a-f]+' | awk '{print $NF}' | sort -u)"
+  [[ -n "$hashes" ]] || return 1
+  for hash in $hashes; do add_sha "$1" "$hash" || return 1; done
+  ok "Read Play's signing keys from the installed copy on $serial and put them on the Firebase app"
+}
 signing_keys_in_firebase() {
   local app sha1="" sha256="" hash
   app="$(firebase_android_app)"
@@ -546,11 +563,10 @@ signing_keys_in_firebase() {
     for hash in "$(cred androidSha1)" "$(cred androidSha256)"; do [[ -z "$hash" ]] || add_sha "$app" "$hash" || return 1; done
     ok "EAS's upload key is on the Firebase app (builds installed from EAS can sign in with Google)"
   fi
-  if [[ "$(firebase apps:android:sha:list "$app" --project "$PROJECT" 2>/dev/null | grep -cE 'SHA_(1|256)')" -ge 4 ]]; then
-    ok "The Firebase app already has four fingerprints (EAS's and Play's keys)"; return 0
-  fi
+  if signers_from_phone "$app"; then return 0; fi
   echo "   Play's own signing key, for installs from Play: Play Console → Waybi → Protected with Play → Play Store protection ⌄"
-  echo "   → Manage Play app signing → App signing key, the Classical key column → the copy icon on each fingerprint."
+  echo "   → Manage Play app signing. Two keys: App signing key (Classical key column) and the row under Previous app"
+  echo "   signing keys (⋮); phones up to Android 16 use the previous one. Paste each key's fingerprints in turn."
   ask_until sha1 "   Its SHA-1:" '([0-9A-Fa-f]{2}:){19}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{40}' "20 pairs like 4F:1A:…, or 40 hex characters"
   ask_until sha256 "   Its SHA-256:" '([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{64}' "32 pairs like 4F:1A:…, or 64 hex characters"
   for hash in "$sha1" "$sha256"; do
