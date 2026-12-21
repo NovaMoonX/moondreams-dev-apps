@@ -20,13 +20,41 @@ interface TripBottomNavProps {
 }
 
 // Stays, Rentals, Members, Checklist and Ideas live behind Overview, so it stays highlighted while on them.
-const NAV_ITEMS: { value: string; label: string; icon: ReactNode; matches: string[] }[] = [
-  { value: '', label: 'Overview', icon: <House className='h-5 w-5' />, matches: ['', 'stays', 'rentals', 'members', 'checklist', 'ideas'] },
-  { value: 'overview', label: 'Timeline', icon: <CalendarDays className='h-5 w-5' />, matches: ['overview'] },
-  { value: 'expenses', label: 'Expenses', icon: <Wallet className='h-5 w-5' />, matches: ['expenses'] },
+const NAV_ITEMS: {
+  value: string;
+  label: string;
+  icon: ReactNode;
+  matches: string[];
+}[] = [
+  {
+    value: '',
+    label: 'Overview',
+    icon: <House className='h-5 w-5' />,
+    matches: ['', 'stays', 'rentals', 'members', 'checklist', 'ideas'],
+  },
+  {
+    value: 'overview',
+    label: 'Timeline',
+    icon: <CalendarDays className='h-5 w-5' />,
+    matches: ['overview'],
+  },
+  {
+    value: 'expenses',
+    label: 'Expenses',
+    icon: <Wallet className='h-5 w-5' />,
+    matches: ['expenses'],
+  },
 ];
 
-function TripBottomNav({ trip, now, value, showProgress, strip, overdueCount, onChange }: TripBottomNavProps) {
+function TripBottomNav({
+  trip,
+  now,
+  value,
+  showProgress,
+  strip,
+  overdueCount,
+  onChange,
+}: TripBottomNavProps) {
   return (
     <nav
       aria-label='Trip sections'
@@ -43,7 +71,11 @@ function TripBottomNav({ trip, now, value, showProgress, strip, overdueCount, on
               <Button
                 type='button'
                 variant='tertiary'
-                aria-label={hasBadge ? `${item.label}, ${overdueCount} overdue` : item.label}
+                aria-label={
+                  hasBadge
+                    ? `${item.label}, ${overdueCount} overdue`
+                    : item.label
+                }
                 aria-current={isSelected ? 'page' : undefined}
                 onClick={() => onChange(item.value)}
                 className={join(
@@ -56,7 +88,7 @@ function TripBottomNav({ trip, now, value, showProgress, strip, overdueCount, on
                     {item.icon}
                     <span
                       aria-hidden='true'
-                      className='bg-amber-800 dark:bg-warning ring-background absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2'
+                      className='dark:bg-warning ring-background absolute -top-0.5 -right-0.5 size-2 rounded-full bg-amber-800 ring-2'
                     />
                   </span>
                 ) : (

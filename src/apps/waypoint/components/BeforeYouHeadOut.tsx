@@ -1,9 +1,25 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { Backpack, CloudLightning, CloudRain, House, Shirt, Sun, ThermometerSnowflake, Umbrella, type LucideIcon } from 'lucide-react';
+import {
+  Backpack,
+  CloudLightning,
+  CloudRain,
+  House,
+  Shirt,
+  Sun,
+  ThermometerSnowflake,
+  Umbrella,
+  type LucideIcon,
+} from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import DetailSheet from '@/components/DetailSheet';
@@ -16,12 +32,20 @@ import type { HeadsUp } from '@apps/waypoint/hooks/useHeadsUp';
 import { toggleChecklistItem } from '@apps/waypoint/store/actions/checklistActions';
 import type { TripSpace } from '@apps/waypoint/types';
 import { canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
-import { getHeadsUpMoreLabel, HEADS_UP_SHOWN, type HeadsUpKind, type HeadsUpLine } from '@apps/waypoint/utils/headsUp';
+import {
+  getHeadsUpMoreLabel,
+  HEADS_UP_SHOWN,
+  type HeadsUpKind,
+  type HeadsUpLine,
+} from '@apps/waypoint/utils/headsUp';
 
 const STRUCK_MS = 900;
 const WARNING_INK = 'dark:text-warning text-amber-800';
 
-const KIND_ICONS: Record<Exclude<HeadsUpKind, 'TODO_BEFORE_EVENT'>, LucideIcon> = {
+const KIND_ICONS: Record<
+  Exclude<HeadsUpKind, 'TODO_BEFORE_EVENT'>,
+  LucideIcon
+> = {
   NOT_BACK_AT_STAY: House,
   STORM: CloudLightning,
   RAIN: Umbrella,
@@ -67,20 +91,35 @@ function BeforeYouHeadOut({
     return null;
   }
 
-  const shown = [...held.filter((line) => !lines.some((live) => live.key === line.key)), ...lines];
+  const shown = [
+    ...held.filter((line) => !lines.some((live) => live.key === line.key)),
+    ...lines,
+  ];
   const heldKeys = new Set(held.map((line) => line.key));
-  const toDoCount = lines.filter((line) => line.kind === 'TODO_BEFORE_EVENT').length;
+  const toDoCount = lines.filter(
+    (line) => line.kind === 'TODO_BEFORE_EVENT',
+  ).length;
   const isWarning = weight.tone === 'WARNING';
   const isMuted = weight.tone === 'MUTED';
   const moreLabel = getHeadsUpMoreLabel(shown);
   const canEditAll = canEditExistingItem(trip, currentUserId);
   const mayTick = (line: HeadsUpLine) => {
     const row = headsUp.dueRows.find(({ item }) => item.id === line.todoId);
-    return canEditAll || (row?.item.assignedToUids.includes(currentUserId) ?? false);
+    return (
+      canEditAll || (row?.item.assignedToUids.includes(currentUserId) ?? false)
+    );
   };
 
   const setDone = (itemId: string, isCompleted: boolean) =>
-    dispatch(toggleChecklistItem({ tripId: trip.id, itemId, uid: currentUserId, isCompleted, isPrivate: false })).unwrap();
+    dispatch(
+      toggleChecklistItem({
+        tripId: trip.id,
+        itemId,
+        uid: currentUserId,
+        isCompleted,
+        isPrivate: false,
+      }),
+    ).unwrap();
 
   const release = (key: string) => {
     clearTimeout(timers.current.get(key));
@@ -94,7 +133,10 @@ function BeforeYouHeadOut({
       return;
     }
     setHeld((current) => [...current, line]);
-    timers.current.set(line.key, window.setTimeout(() => release(line.key), STRUCK_MS));
+    timers.current.set(
+      line.key,
+      window.setTimeout(() => release(line.key), STRUCK_MS),
+    );
     addToast({
       title: 'Done',
       description: line.title,
@@ -104,13 +146,21 @@ function BeforeYouHeadOut({
         label: 'Undo',
         onClick: () =>
           void setDone(itemId, false).catch((error) =>
-            addToast({ title: 'Unable to undo that', description: getErrorMessage(error, 'Please try again.'), type: 'error' }),
+            addToast({
+              title: 'Unable to undo that',
+              description: getErrorMessage(error, 'Please try again.'),
+              type: 'error',
+            }),
           ),
       },
     });
     void setDone(itemId, true).catch((error) => {
       release(line.key);
-      addToast({ title: 'Unable to update this to-do', description: getErrorMessage(error, 'Please try again.'), type: 'error' });
+      addToast({
+        title: 'Unable to update this to-do',
+        description: getErrorMessage(error, 'Please try again.'),
+        type: 'error',
+      });
     });
   };
 
@@ -119,7 +169,12 @@ function BeforeYouHeadOut({
       onOpenToDo(line.todoId);
       return;
     }
-    if (line.kind === 'COLD' || line.kind === 'HOT' || line.kind === 'ATTIRE' || line.kind === 'NOT_BACK_AT_STAY') {
+    if (
+      line.kind === 'COLD' ||
+      line.kind === 'HOT' ||
+      line.kind === 'ATTIRE' ||
+      line.kind === 'NOT_BACK_AT_STAY'
+    ) {
       if (line.eventId !== null) {
         onOpenEvent(line.eventId);
       }
@@ -159,12 +214,20 @@ function BeforeYouHeadOut({
           >
             <span className='min-w-0'>
               <span
-                className={join('line-clamp-2 text-sm font-medium text-pretty', isStruck && 'text-muted-foreground line-through')}
+                className={join(
+                  'line-clamp-2 text-sm font-medium text-pretty',
+                  isStruck && 'text-muted-foreground line-through',
+                )}
               >
                 {line.title}
               </span>
               {line.detail && (
-                <span className={join('block truncate text-xs', isStruck ? 'text-muted-foreground' : WARNING_INK)}>
+                <span
+                  className={join(
+                    'block truncate text-xs',
+                    isStruck ? 'text-muted-foreground' : WARNING_INK,
+                  )}
+                >
                   {line.detail}
                 </span>
               )}
@@ -199,11 +262,21 @@ function BeforeYouHeadOut({
             )}
           </span>
           <span className='min-w-0'>
-            <span className={join('line-clamp-2 text-sm font-medium text-pretty', line.isUrgent && WARNING_INK)}>
+            <span
+              className={join(
+                'line-clamp-2 text-sm font-medium text-pretty',
+                line.isUrgent && WARNING_INK,
+              )}
+            >
               {line.title}
             </span>
             {line.detail && (
-              <span className={join('block truncate text-xs', fromSheet ? 'text-muted-foreground' : detailInk)}>
+              <span
+                className={join(
+                  'block truncate text-xs',
+                  fromSheet ? 'text-muted-foreground' : detailInk,
+                )}
+              >
                 {line.detail}
               </span>
             )}
@@ -216,8 +289,9 @@ function BeforeYouHeadOut({
   const title = span.isTomorrow ? 'For tomorrow' : 'Before you head out';
   const help = (
     <HelpTip title={title}>
-      Your own plans, the to-dos due before them, what to wear to them and the hourly forecast while you&apos;re out. Other to-dos stay in For
-      you. Worked out on your phone, no AI.
+      Your own plans, the to-dos due before them, what to wear to them and the
+      hourly forecast while you&apos;re out. Other to-dos stay in For you.
+      Worked out on your phone, no AI.
     </HelpTip>
   );
 
@@ -227,7 +301,8 @@ function BeforeYouHeadOut({
       className={join(
         'transition-colors duration-[240ms]',
         isMuted ? 'bg-muted rounded-2xl p-4' : 'rounded-[20px] p-5',
-        isWarning && 'bg-(--waypoint-warning-tint) ring-1 ring-(--waypoint-warning-edge) ring-inset',
+        isWarning &&
+          'bg-(--waypoint-warning-tint) ring-1 ring-(--waypoint-warning-edge) ring-inset',
         weight.tone === 'SECONDARY' && 'bg-secondary text-secondary-foreground',
       )}
     >
@@ -244,30 +319,49 @@ function BeforeYouHeadOut({
           </span>
         )}
         <div className='min-w-0 flex-1'>
-          <h3 className={join('font-semibold', isMuted ? 'text-base' : 'text-base leading-6 min-[360px]:text-lg')}>
+          <h3
+            className={join(
+              'font-semibold',
+              isMuted ? 'text-base' : 'text-base leading-6 min-[360px]:text-lg',
+            )}
+          >
             {title}
           </h3>
           {toDoCount > 0 && (
-            <p className={join('text-sm font-medium', isMuted ? 'text-muted-foreground' : WARNING_INK)}>
+            <p
+              className={join(
+                'text-sm font-medium',
+                isMuted ? 'text-muted-foreground' : WARNING_INK,
+              )}
+            >
               {toDoCount} to do first
             </p>
           )}
         </div>
         {help}
       </div>
-      <ul className='mt-2'>{shown.slice(0, HEADS_UP_SHOWN).map((line) => renderLine(line))}</ul>
+      <ul className='mt-2'>
+        {shown.slice(0, HEADS_UP_SHOWN).map((line) => renderLine(line))}
+      </ul>
       {moreLabel && (
         <Button
           type='button'
           variant='tertiary'
           size='sm'
           onClick={() => setIsMoreOpen(true)}
-          className={join('mt-1 h-10 px-0! text-sm font-medium', isMuted ? 'ml-8' : 'ml-13')}
+          className={join(
+            'mt-1 h-10 px-0! text-sm font-medium',
+            isMuted ? 'ml-8' : 'ml-13',
+          )}
         >
           {moreLabel}
         </Button>
       )}
-      <DetailSheet isOpen={isMoreOpen} onClose={() => setIsMoreOpen(false)} title={title}>
+      <DetailSheet
+        isOpen={isMoreOpen}
+        onClose={() => setIsMoreOpen(false)}
+        title={title}
+      >
         <ul>{shown.map((line) => renderLine(line, true))}</ul>
       </DetailSheet>
     </section>

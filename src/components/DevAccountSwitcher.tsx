@@ -1,8 +1,8 @@
 import {
   Button,
-  DropdownMenu,
   DropdownMenuFactories,
 } from '@moondreamsdev/dreamer-ui/components';
+import DropdownMenu from '@/components/DropdownMenu';
 import { Check, ChevronDown } from '@moondreamsdev/dreamer-ui/symbols';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useEffect, useState } from 'react';

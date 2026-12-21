@@ -7,6 +7,7 @@ import ActionRow from '@/components/ActionRow';
 import BackHeading from '@/components/BackHeading';
 import DetailSheet from '@/components/DetailSheet';
 import SegmentedControl from '@/components/SegmentedControl';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import UserAvatar from '@/ui/UserAvatar';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
@@ -222,10 +223,12 @@ function ArrivalsSheet({
                     <Button
                       type='button'
                       variant='tertiary'
-                      onClick={() => {
-                        onClose();
-                        onOpenTravel?.(marker.travelInfoId);
-                      }}
+                      onClick={() =>
+                        afterBackLayersClose(() => {
+                          onClose();
+                          onOpenTravel?.(marker.travelInfoId);
+                        })
+                      }
                       className='h-auto min-h-16 w-full justify-start gap-3 rounded-none px-3 py-2 text-left'
                     >
                       {icon}
@@ -284,8 +287,10 @@ function ArrivalsSheet({
                     setIsPicking(true);
                     return;
                   }
-                  onClose();
-                  onAddTravelFor?.(only, direction);
+                  afterBackLayersClose(() => {
+                    onClose();
+                    onAddTravelFor?.(only, direction);
+                  });
                 }}
               />
             </div>
