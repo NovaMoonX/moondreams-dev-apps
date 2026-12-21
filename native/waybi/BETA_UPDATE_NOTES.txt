@@ -7,5 +7,6 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.2):
+- Tidier welcome drawings: on "Each circle sees only what you choose" the person now points at the card with a proper arm, and the other pictures no longer have things bumping into each other.
 
 Shipped over the air:

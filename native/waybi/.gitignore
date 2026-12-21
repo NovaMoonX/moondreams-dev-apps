@@ -22,3 +22,6 @@ GoogleService-Info*.plist
 
 # Release tools the EAS pre-install hook downloads (scripts/easPreInstall.sh).
 /.tools/
+
+# Scene drawings rendered by `npm run -s scenes:render` (scripts/renderScenes.mjs).
+/scene-renders/

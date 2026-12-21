@@ -24,7 +24,7 @@ export function PlacesScene() {
       <PlacePin c={c} x={266} y={90} label='Work' pillX={-28} pillWidth={56} labelX={0} />
       <PlacePin c={c} x={252} y={210} label='School' pillX={-33} pillWidth={66} labelX={0} />
       <PlacePin c={c} x={92} y={222} label='The good taco place' pillX={-35} pillWidth={138} labelX={34} />
-      <PipShapes transform='translate(145 112) scale(0.26)' />
+      <PipShapes transform='translate(145 104) scale(0.26)' />
     </SceneCard>
   );
 }

@@ -1,4 +1,4 @@
-import { Circle, Ellipse, Rect } from 'react-native-svg';
+import { Circle, Ellipse, Path, Rect } from 'react-native-svg';
 
 import { SKIN } from '@/theme/colors';
 
@@ -23,9 +23,10 @@ export function LevelsScene() {
       <Rect x={196} y={130} width={64} height={8} rx={4} fill={c.primary} />
       <Rect x={176} y={178} width={12} height={4} rx={2} fill={c.muted} />
       <Rect x={196} y={176} width={50} height={8} rx={4} fill={c.figSoft} />
-      <Person x={92} y={230} scale={1.05} body={c.primary} skin={SKIN.deep} fig={c.fig} />
-      {/* The arm reaching for the card. */}
-      <Rect x={104} y={128} width={40} height={10} rx={5} fill={c.primary} transform='rotate(-20 104 133)' />
+      <Person x={102} y={230} scale={1.05} body={c.primary} skin={SKIN.deep} fig={c.fig} />
+      {/* The arm: from inside the shoulder, about half a leg thick, its hand just touching the chosen row's edge. */}
+      <Path d='M110 150 L155.5 136' stroke={c.primary} strokeWidth={5.5} strokeLinecap='round' fill='none' />
+      <Circle cx={159.6} cy={134.8} r={3.2} fill={SKIN.deep} />
       <PipShapes transform='translate(250 8) scale(0.2)' />
     </SceneCard>
   );

@@ -19,7 +19,7 @@ export function WelcomeScene() {
         {/* Pip at 172 of the disc's 220. */}
         <PipShapes transform='translate(64 64) scale(0.86)' />
         <Pin x={46} y={92} scale={0.9} fill={c.primary} hole={c.sheet} />
-        <Pin x={268} y={196} scale={0.8} fill={c.icon} hole={c.sheet} />
+        <Pin x={278} y={198} scale={0.8} fill={c.icon} hole={c.sheet} />
         <Pin x={120} y={296} scale={0.6} fill={c.live} hole={c.sheet} />
         <Circle cx={262} cy={70} r={6} fill={c.icon} />
         <Circle cx={30} cy={190} r={5} fill={c.icon} />

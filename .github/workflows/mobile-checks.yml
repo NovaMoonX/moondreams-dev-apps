@@ -32,6 +32,13 @@ jobs:
       # The shared rules still catch hand-made keyboard and safe-area padding (native/eslint.native.cjs).
       - run: npm run lint:check
       - run: npm run react:check
+      # Draws every onboarding scene to PNG, light and dark, for the design review to read (scripts/renderScenes.mjs).
+      - run: npm run -s scenes:render
+      - uses: actions/upload-artifact@v4
+        with:
+          name: waybi-scenes
+          path: native/waybi/scene-renders
+          retention-days: 14
       # Bundles the JavaScript the way a build would (Metro, packages/, Uniwind's classes, one React) without the Android SDK.
       - run: npx expo export --platform android --output-dir "$RUNNER_TEMP/waybi-export"
         env:
