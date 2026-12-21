@@ -66,6 +66,8 @@ Pod::Spec.new do |s|
   s.static_framework = true
 
   s.dependency 'ExpoModulesCore'
+  # No Firebase dependency: uploads reach the Firebase SDK that React Native Firebase links into the app at run time
+  # (FirebaseBridge.swift), since linking it here too breaks React Native Firebase's own pods under Swift Package Manager.
 
   s.source_files = '*.swift'
   s.vendored_frameworks = 'WaybiTrackingCore.xcframework'
