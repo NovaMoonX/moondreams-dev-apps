@@ -17,7 +17,12 @@ import type {
 import { LOOKAHEAD_MONTHS } from './engineConstants.js';
 
 import { addUtcMonths, DAY_MS } from './dates.js';
-import { getGoalBalanceAt, getGoalCostId, type GoalCover } from './horizonGoal.js';
+import {
+  getEffectiveRest,
+  getGoalBalanceAt,
+  getGoalCostId,
+  type GoalCover,
+} from './horizonGoal.js';
 import { getIntervalMonths, occurrences } from './schedule.js';
 import { pick } from './stance.js';
 
@@ -520,7 +525,10 @@ export interface HorizonPlan {
 
 /** Walks the money over the unpaid payments in due order, ties by cost id with the linked goal's own cost first; the input order changes nothing. With a linked goal, each payment is covered first from what the goal is projected to hold on its due date (less what earlier payments took of it), then from the event's own money. */
 export function planHorizon(
-  item: Pick<HorizonSealed, 'rest'> & { costs: readonly HorizonCost[] },
+  item: Pick<HorizonSealed, 'rest'> & {
+    goalId?: string | null;
+    costs: readonly HorizonCost[];
+  },
   heldCents: Cents,
   payments: readonly CostPayment[],
   goal: GoalCover | null = null,
@@ -573,7 +581,7 @@ export function planHorizon(
   );
   const [first] = short;
   const shortfall: HorizonShortfall | null =
-    item.rest.kind === 'later' && first
+    getEffectiveRest(item).kind === 'later' && first
       ? {
           costId: first.costId,
           paymentCents: first.totalCents,

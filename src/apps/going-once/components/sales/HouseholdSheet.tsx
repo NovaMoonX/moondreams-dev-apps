@@ -29,12 +29,13 @@ interface HouseholdSheetProps {
 /** This sale's household answers in their own sheet: written on Done, only when they changed, and never touching the seller's defaults. */
 function HouseholdSheet({ saleId, value, onClose }: HouseholdSheetProps) {
   const { addToast } = useToast();
-  const [draft, setDraft] = useState(value ?? EMPTY_HOUSEHOLD);
+  const [opened] = useState(() => value);
+  const [draft, setDraft] = useState(opened ?? EMPTY_HOUSEHOLD);
   const [isSaving, setIsSaving] = useState(false);
   const [failure, setFailure] = useState<Error | null>(null);
   const isChanged = !isSameHousehold(draft, value);
   const requestClose = useDiscardGuard({
-    isDirty: isChanged,
+    isDirty: !isSameHousehold(draft, opened),
     isBusy: isSaving,
     onClose,
     title: 'Discard these changes?',

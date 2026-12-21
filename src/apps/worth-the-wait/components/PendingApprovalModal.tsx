@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import UserAvatar from '@/ui/UserAvatar';
 
 import { useAuth } from '@/hooks/useAuth';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import type { PendingMember, Space } from '../types';
 import { getPartnerUid } from '../utils/spaceHelpers';
@@ -26,6 +27,10 @@ function PendingApprovalModal({
   onClose,
 }: PendingApprovalModalProps) {
   const { user } = useAuth();
+  const { dialogId, onDialogClose } = useSheetHistory(
+    isOpen && onClose !== undefined,
+    onClose ?? (() => undefined),
+  );
   const partnerUid = getPartnerUid(space, user, pendingMember);
   const avatarUser = useUserInfo(partnerUid);
 
@@ -37,8 +42,9 @@ function PendingApprovalModal({
   const pendingUserEmail = pendingMember?.requesterEmail?.trim();
   return (
     <Modal
+      id={dialogId}
       isOpen={isOpen}
-      onClose={onClose ?? (() => undefined)}
+      onClose={onDialogClose}
       title='Pending approval'
     >
       <div className='space-y-4'>

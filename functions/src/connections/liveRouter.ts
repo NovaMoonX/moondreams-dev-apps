@@ -515,6 +515,8 @@ export interface SiteActionApp {
   about: string;
   /** The everyday words a person uses for what it holds. */
   askedAbout: string[];
+  /** Other names the person uses for the app or its assistant. */
+  alsoCalled: string[];
   /** The tools its actions are offered under, each a title in the person's words. */
   tools: { id: string; title: string }[];
   /** The person's words for each action, with what it needs on (share categories for a read, one change permission for a change) and whether that is on as the list is read; a call reads the grant again. */
@@ -564,6 +566,7 @@ export const listSiteActionApps = async (
         appId: readConnectorAppId(connectorId) ?? '',
         about: manifest.about,
         askedAbout: manifest.askedAbout,
+        alsoCalled: manifest.alsoCalled,
         tools: manifest.tools,
         actions: manifest.actions.flatMap((entry) =>
           actions?.[entry.id]

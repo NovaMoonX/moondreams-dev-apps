@@ -166,6 +166,7 @@ export function toPaymentChangeSealed(
       cents: paid.amountCents,
       note: null,
       isOutside: false,
+      route: null,
       undoText,
       isUndo,
       bill: {

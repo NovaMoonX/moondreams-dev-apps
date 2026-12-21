@@ -100,6 +100,27 @@ const describeMaxMove = (before: number | null, after: number | null): Part =>
         ? `Stops filling at ${formatCents(after)}`
         : ['Stops filling at', formatCents(before), formatCents(after)];
 
+const describeRefill = (value: EnvelopeSealed['refillBelow']) =>
+  value === null
+    ? 'right away'
+    : value.kind === 'percent'
+      ? `${value.percent}% of the limit`
+      : formatCents(value.cents);
+
+const describeRefillMove = (
+  before: EnvelopeSealed['refillBelow'],
+  after: EnvelopeSealed['refillBelow'],
+): Part =>
+  JSON.stringify(before) === JSON.stringify(after)
+    ? null
+    : after === null
+      ? 'Starts filling again right away'
+      : [
+          'Starts filling again below',
+          describeRefill(before),
+          describeRefill(after),
+        ];
+
 const pairingCount = (list: readonly unknown[]) =>
   list.length === 1 ? '1 funded' : `${list.length} funded`;
 
@@ -427,6 +448,10 @@ const getParts = (
             describeMaxMove(
               (goalBefore as EnvelopeSealed).maxCents ?? null,
               (goalAfter as EnvelopeSealed).maxCents ?? null,
+            ),
+            describeRefillMove(
+              (goalBefore as EnvelopeSealed).refillBelow ?? null,
+              (goalAfter as EnvelopeSealed).refillBelow ?? null,
             ),
           ]
         : []),

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -44,6 +44,11 @@ function TheatersSubview({ onClose }: TheatersSubviewProps) {
   const [isAdding, setIsAdding] = useState(false);
   const [linking, setLinking] = useState<TheatreSnapshot | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const nameBackRef = useRef<(() => void) | null>(null);
+  const nameCloseRef = useRef<(() => void) | null>(null);
+  const stopAdding = () => setIsAdding(false);
+  const requestStopAdding = () => (nameBackRef.current ?? stopAdding)();
+  const requestClose = () => (nameCloseRef.current ?? onClose)();
   const favoriteId = membership?.favoriteTheatreId ?? null;
 
   if (!user) {
@@ -162,7 +167,7 @@ function TheatersSubview({ onClose }: TheatersSubviewProps) {
   if (linking) {
     const taggedCount = showingCounts[linking.theatreId] ?? 0;
     return (
-      <Subview onClose={onClose}>
+      <Subview onClose={onClose} onBack={() => setLinking(null)}>
         <SubviewHeader
           title='Back to theaters'
           onBack={() => setLinking(null)}
@@ -193,16 +198,19 @@ function TheatersSubview({ onClose }: TheatersSubviewProps) {
 
   if (isAdding) {
     return (
-      <Subview onClose={onClose}>
-        <SubviewHeader
-          title='Back to theaters'
-          onBack={() => setIsAdding(false)}
-        />
+      <Subview onClose={requestClose} onBack={requestStopAdding}>
+        <SubviewHeader title='Back to theaters' onBack={requestStopAdding} />
         <TheaterPicker
           savedIds={theatres.map((theatre) => theatre.theatreId)}
           savedNames={theatres.map((theatre) => theatre.name)}
           isDisabled={isSaving}
           onAdd={handleAdd}
+          leave={{
+            onClose,
+            closeRef: nameCloseRef,
+            onBack: stopAdding,
+            backRef: nameBackRef,
+          }}
         />
       </Subview>
     );

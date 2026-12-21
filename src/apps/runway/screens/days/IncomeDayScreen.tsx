@@ -85,6 +85,7 @@ import {
   selectChangeableKey,
   selectDraft,
   selectDraftHeldByItem,
+  selectRefillWaitingIds,
   selectSettledKey,
   selectLinkedDeposit,
   selectHistoryListedDays,
@@ -148,6 +149,7 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
   const planVersions = useAppSelector((state) => state.runway.versions);
   const openDays = useAppSelector((state) => state.runway.days);
   const heldByItem = useAppSelector(selectDraftHeldByItem);
+  const waitingIds = useAppSelector(selectRefillWaitingIds);
   const settledKey = useAppSelector(selectSettledKey);
   const billProgress = useAppSelector(selectBillProgress);
   const listedDays = useAppSelector((state) => selectListedDays(state, today));
@@ -223,6 +225,7 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
       dayKey,
       today,
       heldByItem,
+      waitingIds,
       settledKey,
       billProgress,
       { isCached: false },

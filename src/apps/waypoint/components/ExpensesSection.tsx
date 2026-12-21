@@ -3,7 +3,6 @@ import { memo, useEffect, useMemo, useState, type CSSProperties, type ReactNode 
 import {
   Button,
   Clickable,
-  Input,
 } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -11,6 +10,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronRight, HandCoins, ListFilter, Lock, Receipt, Ticket, Users } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import AppToggle from '@/components/AppToggle';
 import HelpTip from '@/components/HelpTip';
 import LockedButton from '@/components/LockedButton';
@@ -302,6 +302,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   );
   const [totalsView, setTotalsView] = useState<ExpenseTotalsView>('per-person');
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
+  const { dialogId, onDialogClose } = useSheetHistory(isFilterDrawerOpen, () => setIsFilterDrawerOpen(false));
   const [dayFilter, setDayFilter] = useState<string[]>([]);
   const [payerFilter, setPayerFilter] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<ExpenseStatus[]>([]);
@@ -1622,13 +1623,11 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       </div>
       <div className='flex flex-wrap items-center gap-2'>
         <div className='w-full min-w-0 sm:w-auto sm:flex-1'>
-          <Input
-            type='search'
+          <SearchInput
             placeholder='Search expenses'
-            aria-label='Search expenses by title'
+            isCompact
             value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            className='h-10'
+            onChange={setSearchQuery}
           />
         </div>
         <AppSelect
@@ -1668,8 +1667,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         </div>
       )}
       <Drawer
+        id={dialogId}
         isOpen={isFilterDrawerOpen}
-        onClose={() => setIsFilterDrawerOpen(false)}
+        onClose={onDialogClose}
         title='Filters'
         footer={
           <div className='flex items-center justify-between gap-2'>
