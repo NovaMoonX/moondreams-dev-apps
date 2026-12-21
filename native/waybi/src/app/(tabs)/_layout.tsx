@@ -1,0 +1,87 @@
+import { Tabs } from 'expo-router/js-tabs';
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { useCSSVariable } from 'uniwind';
+
+// The signed-in home: Map, Places, History and Sharing, as the canvas board "Map home" draws the bar. The selected
+// tab's icon sits in a lavender pill. The bar keeps clear of the home indicator itself.
+
+type IconProps = { color: string };
+
+const MapIcon = ({ color }: IconProps) => (
+  <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinejoin='round'>
+    <Path d='M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z' />
+    <Path d='M9 4v14M15 6v14' />
+  </Svg>
+);
+const PlacesIcon = ({ color }: IconProps) => (
+  <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinejoin='round'>
+    <Path d='M12 21s-7-6-7-11a7 7 0 0114 0c0 5-7 11-7 11z' />
+    <Circle cx={12} cy={10} r={2.5} />
+  </Svg>
+);
+const HistoryIcon = ({ color }: IconProps) => (
+  <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinecap='round'>
+    <Circle cx={12} cy={12} r={9} />
+    <Path d='M12 7v5l3 2' />
+  </Svg>
+);
+const SharingIcon = ({ color }: IconProps) => (
+  <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinecap='round'>
+    <Circle cx={9} cy={8} r={3.5} />
+    <Path d='M2.5 19c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5' />
+    <Circle cx={17} cy={9} r={2.5} />
+    <Path d='M17 14c2.3 0 4 1.3 4.5 4' />
+  </Svg>
+);
+
+function TabIcon({ focused, children }: { focused: boolean; children: ReactNode }) {
+  return (
+    <View className={focused ? 'bg-secondary h-[30px] w-14 items-center justify-center rounded-full' : 'h-[30px] items-center justify-center'}>
+      {children}
+    </View>
+  );
+}
+
+export default function TabsLayout() {
+  const surface = String(useCSSVariable('--color-popover') ?? '');
+  const line = String(useCSSVariable('--color-border') ?? '');
+  const selected = String(useCSSVariable('--color-secondary-foreground') ?? '');
+  const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
+
+  const icon = (Drawn: (props: IconProps) => ReactNode) =>
+    function Icon({ focused }: { focused: boolean }) {
+      return (
+        <TabIcon focused={focused}>
+          <Drawn color={focused ? selected : muted} />
+        </TabIcon>
+      );
+    };
+
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: selected,
+        tabBarInactiveTintColor: muted,
+        tabBarStyle: { backgroundColor: surface, borderTopColor: line, borderTopWidth: 1, paddingTop: 8 },
+        tabBarLabelStyle: { fontFamily: 'Nunito_800ExtraBold', fontSize: 12 },
+      }}
+    >
+      <Tabs.Screen name='map' options={{ title: 'Map', tabBarIcon: icon(MapIcon), tabBarButtonTestID: 'tab-map' }} />
+      <Tabs.Screen
+        name='places'
+        options={{ title: 'Places', tabBarIcon: icon(PlacesIcon), tabBarButtonTestID: 'tab-places' }}
+      />
+      <Tabs.Screen
+        name='history'
+        options={{ title: 'History', tabBarIcon: icon(HistoryIcon), tabBarButtonTestID: 'tab-history' }}
+      />
+      <Tabs.Screen
+        name='sharing'
+        options={{ title: 'Sharing', tabBarIcon: icon(SharingIcon), tabBarButtonTestID: 'tab-sharing' }}
+      />
+    </Tabs>
+  );
+}

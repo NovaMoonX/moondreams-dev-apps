@@ -76,6 +76,7 @@ function Routes() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }}>
       <Stack.Protected guard={user !== null}>
         <Stack.Screen name='index' />
+        <Stack.Screen name='(tabs)' />
         <Stack.Screen name='account' />
         <Stack.Screen name='add-phone' />
         <Stack.Screen name='dev/components' />

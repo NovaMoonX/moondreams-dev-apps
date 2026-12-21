@@ -1,6 +1,6 @@
 # Waybi
 
-The location sharing app (working name), for iOS and Android. Sign-in with Apple or Google, then one screen for now: who is signed in, the Firebase project and the site's published version. Development builds also open the shared components and a keyboard check from there. Releases (PR builds, TestFlight, Play internal testing, over-the-air updates) follow `docs/conventions/mobile-release.md`, set up once with `npm run release:setup` here; the Maestro flows in CI follow in [#1533](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1533).
+The location sharing app (working name), for iOS and Android. Sign-in with Apple or Google, then four tabs: the map of your circle with how fresh each person's spot is (`src/app/(tabs)/map.tsx`, MapLibre on OpenStreetMap data: `docs/decisions/2026-12-21-waybi-map.md`), and Places, History and Sharing, which say what is coming. Sharing also holds **Your account**, the **Tracking test**, who is signed in, the Firebase project and the site's published version; development builds open the shared components and a keyboard check from there. Releases (PR builds, TestFlight, Play internal testing, over-the-air updates) follow `docs/conventions/mobile-release.md`, set up once with `npm run release:setup` here; the Maestro flows in CI follow in [#1533](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1533).
 
 - **Ids:** app id `waybi`, iOS bundle id and Android package `dev.moondreams.waybi` (permanent once the store records exist).
 - **Stack:** Expo SDK 58 with development builds (no Expo Go), expo-router (`src/app/`), React Native Firebase, the fingerprint runtime version (`fingerprint.config.js`), and `eas.json` profiles `development`, `preview`, `production` and `pr`.
@@ -30,8 +30,9 @@ Against the local emulators: start them from the repo root, then `npm run start:
 ```bash
 npm run typecheck
 npm run react:check       # one copy of React in this install
+npm run freshness:check   # how fresh a spot is, on a fixed clock (src/data/freshness.ts)
 ```
 
-On a PR, `Mobile checks` (`.github/workflows/mobile-checks.yml`) runs both and bundles the Android JavaScript.
+On a PR, `Mobile checks` (`.github/workflows/mobile-checks.yml`) runs them and bundles the Android JavaScript.
 
-Background tracking is the local Expo module [`modules/waybi-tracking/`](modules/waybi-tracking/README.md): its rules are a Kotlin Multiplatform core in `core/`, tested on its own with `gradle jvmTest` (also in `Mobile checks`), and its Android side runs them in a foreground service. `Mobile Android build` (`.github/workflows/mobile-android.yml`) compiles the module with the Android SDK on PRs that touch it. Home's **Tracking test** screen starts and stops it and shows its counters; the battery runs on real phones are written up in `docs/waybi/tracking-results.md`.
+Background tracking is the local Expo module [`modules/waybi-tracking/`](modules/waybi-tracking/README.md): its rules are a Kotlin Multiplatform core in `core/`, tested on its own with `gradle jvmTest` (also in `Mobile checks`), and its Android side runs them in a foreground service. `Mobile Android build` (`.github/workflows/mobile-android.yml`) compiles the module with the Android SDK on PRs that touch it. The **Tracking test** screen (from the **Sharing** tab) starts and stops it and shows its counters; the battery runs on real phones are written up in `docs/waybi/tracking-results.md`.
