@@ -1316,8 +1316,8 @@ Food & drink and Activity events get one optional pick: Casual, Smart casual, Dr
 
 ### Rentals
 
-- **Photo** (#184, kept by the owner): a real-world photo of that kind of car (not a white-background studio shot), picked from an image search by the vehicle's name as Pinch does for recipes, shown small on the rental's details and its pick-up row's details, so whoever picks it up knows what to look for. Optional; a rental with none shows no image slot.
-- **Mileage and gas.** "About 240 miles of driving · about $35 of gas", from the drive times on the rental's days. It asks once for the car's rough size (Small car, Car, SUV, Truck or van) and the gas price; "Add as an expected expense" fills a Gas expense with the range ±15%.
+- **Photo** (#184, kept by the owner): a real-world photo of that kind of car (not a white-background studio shot), one of a small licensed set by the car's size (Compact, Mid-size, Minivan, SUV, Pickup, Van), guessed from the vehicle's name or picked, shown small on the rental's details and its pick-up row's details, so whoever picks it up knows what to look for. Optional; a rental with none shows no image slot.
+- **Mileage and gas.** "About 240 miles of driving · about $35 of gas", from the drive times on the rental's days. It uses the size the rental flow already asked for, asks once for the gas price; "Add as an expected expense" fills a Gas expense with the range ±15%.
 
 ---
 
@@ -1549,8 +1549,8 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [ ] "How far is it from me?" (b, c)
 - [ ] Maps app choice (a)
 - [ ] What to wear, feeding packing and "Before you head out" (c)
-- [ ] Rental photo, a subtle real-world photo (b)
-- [ ] Rental mileage and gas estimate (b, c)
+- [x] Rental photo, a subtle real-world photo (b)
+- [ ] Rental mileage and gas estimate (b, c): the mileage allowance and gas policy are in; the estimate waits for drive times
 
 **Step 6: Wallet (Wallet gate)**
 - [ ] The card's contents as one set of fields per person: trip name and dates, your way there and home with flight number and times, tonight's stay with its tappable address, the rental, what's next for you, rest of today and tomorrow's first, the album, "Open in Waypoint"; never money, codes or others' private items (b, c)

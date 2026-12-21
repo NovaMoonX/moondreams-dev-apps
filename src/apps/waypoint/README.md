@@ -29,6 +29,7 @@ Built:
 - [x] Looking a flight up by its number, with its status on the day
 - [x] Joining someone's flight or car, changing just your own copy, and an Admin adding travel for someone
 - [x] Adding a stay or a rental one question at a time
+- [x] A photo of the kind of car for a rental, with its mileage allowance and gas policy
 
 Next:
 - [ ] Live travel status updates from members

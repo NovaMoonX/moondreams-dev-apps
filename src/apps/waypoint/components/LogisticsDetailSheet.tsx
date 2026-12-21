@@ -4,6 +4,7 @@ import DetailSheet from '@/components/DetailSheet';
 import ExternalLinkText from '@/components/ExternalLinkText';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
 import { formatClockTime } from '@/utils/formatUtils';
+import CarPhoto from '@apps/waypoint/components/CarPhoto';
 import LocationLink from '@apps/waypoint/components/LocationLink';
 import { openMapNavigation } from '@/utils/mapUrlUtils';
 import NoExpenseBadge from '@apps/waypoint/components/NoExpenseBadge';
@@ -13,6 +14,11 @@ import {
 } from '@apps/waypoint/utils/relatedSubjects';
 import { RENTAL_TYPE_LABELS, STAY_TYPE_LABELS } from '@apps/waypoint/constants';
 import type { Rental, Stay, TripSpace } from '@apps/waypoint/types';
+import {
+  FUEL_POLICY_LABELS,
+  formatCarLine,
+  formatMileage,
+} from '@apps/waypoint/utils/rentalCar';
 import {
   getRentalTimezoneLabel,
   getStayTime,
@@ -91,7 +97,12 @@ function getRentalLines(trip: TripSpace, rental: Rental): Line[] {
       label: 'Return',
       value: formatPoint(trip, rental.returnDayIndex, rental.returnTime),
     },
-    { label: 'Vehicle', value: rental.vehicle },
+    { label: 'Car', value: formatCarLine(rental) },
+    { label: 'Mileage', value: formatMileage(rental) },
+    {
+      label: 'Gas',
+      value: rental.fuelPolicy ? FUEL_POLICY_LABELS[rental.fuelPolicy] : null,
+    },
     { label: 'Time zone', value: getRentalTimezoneLabel(trip, rental, 'long') },
     { label: 'Confirmation', value: rental.confirmationCode },
   ]);
@@ -197,19 +208,29 @@ function LogisticsDetailSheet({
       }
     >
       <div className='space-y-4'>
-        <div className='flex flex-wrap items-center gap-2'>
-          <p className='text-muted-foreground text-sm'>{kindLabel}</p>
-          {stay && (
-            <NoExpenseBadge
-              getSubject={() => getStaySubject(trip, stay)}
-              isStatic
-            />
-          )}
-          {rental && (
-            <NoExpenseBadge
-              getSubject={() => getRentalSubject(rental)}
-              isStatic
-            />
+        <div className='flex items-start justify-between gap-3'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <p className='text-muted-foreground text-sm'>{kindLabel}</p>
+            {stay && (
+              <NoExpenseBadge
+                getSubject={() => getStaySubject(trip, stay)}
+                isStatic
+              />
+            )}
+            {rental && (
+              <NoExpenseBadge
+                getSubject={() => getRentalSubject(rental)}
+                isStatic
+              />
+            )}
+          </div>
+          {rental?.carSize && (
+            <figure className='flex shrink-0 flex-col items-center gap-1'>
+              <CarPhoto size={rental.carSize} />
+              <figcaption className='text-muted-foreground text-xs'>
+                Looks like this
+              </figcaption>
+            </figure>
           )}
         </div>
         {lines.length > 0 && (

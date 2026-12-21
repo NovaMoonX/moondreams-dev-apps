@@ -199,6 +199,15 @@ export interface Stay {
   lastEditedAt: number;
 }
 
+export type CarSize = 'COMPACT' | 'MIDSIZE' | 'MINIVAN' | 'SUV' | 'PICKUP' | 'VAN';
+
+/** How far the car may go: unlimited, a distance each day, or a distance for the whole rental. */
+export type MileageAllowance = 'UNLIMITED' | 'PER_DAY' | 'TOTAL';
+
+export type DistanceUnit = 'MI' | 'KM';
+
+export type FuelPolicy = 'FULL_TO_FULL' | 'SAME_LEVEL' | 'PREPAID';
+
 /** A vehicle (for now, a car) rented for part of the trip. Its pickup and return are trip-relative
  * times on every trip, absolute-model ones included, since those trips' dates never move. */
 export interface Rental {
@@ -209,6 +218,15 @@ export interface Rental {
   name: string;
   /** Free-text vehicle, e.g. "Toyota RAV4 or similar". */
   vehicle: string | null;
+  /** The car's size, picked or read from `vehicle`; it picks the photo the rental shows. `null` (or absent on older rentals) when nobody said. */
+  carSize: CarSize | null;
+  /** `null` (or absent on older rentals) when nobody said. */
+  mileageAllowance: MileageAllowance | null;
+  /** The distance allowed, in `mileageUnit`; set only for `PER_DAY` and `TOTAL`. */
+  mileageLimit: number | null;
+  mileageUnit: DistanceUnit | null;
+  /** How the gas tank is handled; `null` (or absent on older rentals) when nobody said. */
+  fuelPolicy: FuelPolicy | null;
   pickupAddress: string;
   pickupLatitude: number | null;
   pickupLongitude: number | null;
