@@ -42,6 +42,7 @@ export const GOOGLE_DRIVE_MANIFEST: ConnectorManifest = {
   actions: [],
   tools: [],
   askedAbout: [],
+  alsoCalled: [],
   changes: [],
   capabilities: { read: true, write: false, backgroundSync: false },
   connect: {

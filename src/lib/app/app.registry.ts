@@ -70,6 +70,16 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       'A collaborative trip planner for shared itineraries, live travel coordination, and the details that keep a journey running smoothly.',
     createdAt: '2026-09-15',
     resumeParams: ['trip', 'tab'],
+    brand: {
+      tagline: 'One plan for the whole trip.',
+      paper: '#F7FBFB',
+      ink: '#123A40',
+      muted: '#4D6A6E',
+      font: { family: 'Sora', file: 'sora/sora-latin-wght-normal.woff2', weight: 700, variation: null },
+      body: { family: 'Public Sans', file: 'public-sans/public-sans-latin-wght-normal.woff2' },
+      banner: 'paper',
+      night: { paper: '#0C1A1D', ink: '#D3EEF0', muted: '#93AEB2' },
+    },
   },
   {
     id: 'a-list',
@@ -139,6 +149,16 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       'Sell a lot of your things without answering every buyer yourself: add each thing once with photos and a price, bring in a co-seller you trust, and share one link that shows only what is still for sale.',
     createdAt: '2026-11-02',
     resumeParams: ['sale', 'tab'],
+    brand: {
+      tagline: "It's everything you're selling.",
+      paper: '#FBF8F2',
+      ink: '#1F4D3A',
+      muted: '#6A5F4E',
+      font: { family: 'Lilita One', file: 'lilita-one/lilita-one-latin-400-normal.woff2', weight: 400, variation: null },
+      body: { family: 'Rubik', file: 'rubik/rubik-latin-wght-normal.woff2' },
+      banner: 'paper',
+      night: { paper: '#14181A', ink: '#EAD6AE', muted: '#A99F8E' },
+    },
   },
   {
     id: 'helm',
