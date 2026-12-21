@@ -3,7 +3,7 @@
 # (.github/workflows/mobile-*.yml, docs/conventions/mobile-release.md). Each step checks the real state first and skips what
 # is done; a console step no command can read asks "already done?" once and remembers a yes. No secret is ever printed.
 #   npm run release:setup                  picks up what is still missing
-#   npm run release:setup -- --from 12     redoes step 12 onwards (a checked step is redone even when it looks done)
+#   npm run release:setup -- --from 12     redoes step 12 onwards (redone even when it looks done; earlier steps are only checked)
 #   npm run release:setup -- --restart     forgets every console step you confirmed and starts over
 #   npm run release:check                  read-only: what is missing, whether a release would get past its checks, and whether releases are on
 # Its last step turns the app's releases on (the WAYBI_RELEASES repository variable), only once everything else is in place;
@@ -17,6 +17,7 @@ APP_DIR="$ROOT/native/$APP"
 source scripts/lib/copyFields.sh
 source scripts/lib/setupState.sh
 source scripts/lib/firebaseLogin.sh
+source scripts/lib/gcloudLogin.sh
 
 PROJECT=moondreams-dev-apps
 REPO="${RELEASE_REPO:-NovaMoonX/moondreams-dev-apps}"
@@ -114,6 +115,9 @@ step() {
   echo "$n. $title"
   if (( ! FORCE || CHECK )) && "$detect"; then add DONE_LIST "$n. $title"; return 0; fi
   (( CHECK )) && return 0
+  if (( FROM > 0 && n < FROM )); then
+    info "Left for later: --from $FROM starts at step $FROM (npm run release:setup walks this one)."; add SKIPPED_LIST "$n. $title"; return 0
+  fi
   "$run" || status=$?
   case $status in
     0) PROBLEMS="$before"; add DONE_LIST "$n. $title (set up now)" ;;
@@ -164,14 +168,16 @@ if command -v firebase >/dev/null 2>&1; then
   if firebase projects:list --json >/dev/null 2>&1; then ok "firebase can reach your projects"
   else problem "the firebase CLI is signed out or expired" "firebase login --reauth"; fi
 else problem "the firebase CLI isn't installed" "npm install -g firebase-tools"; fi
-if command -v gcloud >/dev/null 2>&1 && gcloud auth print-access-token >/dev/null 2>&1; then HAVE_GCLOUD=1; ok "gcloud is signed in (used where it saves a console step)"
-else info "gcloud isn't installed or signed in: the steps that would use it give the console clicks instead."; fi
+if ! command -v gcloud >/dev/null 2>&1; then info "gcloud isn't installed: the IAM steps give the console clicks instead (or: brew install --cask google-cloud-sdk)."
+elif (( CHECK )) && ! gcloud auth print-access-token >/dev/null 2>&1; then problem "gcloud is signed out or expired, so the IAM steps can't be checked" "gcloud auth login"
+elif (( CHECK )) || require_gcloud_login; then HAVE_GCLOUD=1; ok "gcloud is signed in as $(gcloud config get-value account 2>/dev/null)"
+else problem "gcloud still isn't signed in: the IAM steps give the console clicks instead" "gcloud auth login"; fi
 if [[ ! -x "$TSX" ]]; then
   if (( CHECK )); then problem "The repo's packages aren't installed, so the access checks can't run" "npm ci (in the repo root)"
   else echo "   Installing the repo's packages (npm ci), which the checks use…"; (cd "$ROOT" && npm ci --silent); fi
 fi
-if [[ ! -d "$APP_DIR/node_modules" ]]; then
-  if (( CHECK )); then problem "native/$APP has no node_modules, so eas can't read its config" "cd native/$APP && npm ci"
+if ! (cd "$APP_DIR" && npm ls --depth=0 >/dev/null 2>&1); then
+  if (( CHECK )); then problem "native/$APP's packages are missing or out of date, so eas can't read its config" "cd native/$APP && npm ci"
   else echo "   Installing Waybi's packages (npm ci in native/$APP)…"; (cd "$APP_DIR" && npm ci --silent); fi
 fi
 (( CHECK )) || [[ -t 0 ]] || { echo "✗ Run this in a terminal, so you can paste values and confirm console steps." >&2; exit 1; }
@@ -232,9 +238,15 @@ expo_token_run() {
   local token=""
   echo "   Make an access token for GitHub Actions. A robot keeps working if your password changes:"
   open_url "https://expo.dev/accounts/$EXPO_ACCOUNT/settings/access-tokens"
-  echo "   Robot users → Add robot, then create its token:"
-  copy_each "Robot name" "github-actions" "Role" "Developer"
-  echo "   (An existing github-actions token from Angelia works too: it is the same Expo account.)"
+  local reuse=""
+  printf '   Is there already a github-actions robot on %s (Angelia made one)? [y/N] ' "$EXPO_ACCOUNT"; read -r reuse || true
+  if [[ "$reuse" =~ ^[Yy] ]]; then
+    echo "   Robot users → github-actions → Create token, named for this repo (Expo shows a token once, so each repo gets its own):"
+    copy_each "Token name" "moondreams-dev-apps"
+  else
+    echo "   Robot users → Add robot, then create its token:"
+    copy_each "Robot name" "github-actions" "Role" "Developer"
+  fi
   prompt_secret token "   Paste the token, or Enter to skip:"
   [[ -n "$token" ]] || return 2
   expo_token_works "$token" || { echo "✗ That token can't read $EXPO_FULL_NAME (mistyped, or another account). Nothing was saved." >&2; return 1; }
@@ -245,15 +257,19 @@ expo_token_run() {
 # ---------------------------------------------------------------- EAS credentials, read through the Expo API with a token
 
 CREDS=""; CREDS_READ=0
+expo_session() { node -e 'try{process.stdout.write(require(process.argv[1]).auth.sessionSecret||"")}catch{}' "$HOME/.expo/state.json"; }
 read_creds() {
+  local session=""
   CREDS=""; CREDS_READ=0
-  [[ -n "$EXPO_TOKEN_VALUE" && -x "$TSX" ]] || return 0
-  CREDS="$(EXPO_TOKEN="$EXPO_TOKEN_VALUE" release_tool checkAccess.ts expo --keys 2>/dev/null || true)"
+  [[ -x "$TSX" ]] || return 0
+  [[ -n "$EXPO_TOKEN_VALUE" ]] || session="$(expo_session)"
+  [[ -n "$EXPO_TOKEN_VALUE$session" ]] || return 0
+  CREDS="$(EXPO_TOKEN="$EXPO_TOKEN_VALUE" EXPO_SESSION="$session" release_tool checkAccess.ts expo --keys 2>/dev/null || true)"
   grep -q '^@token=ok' <<<"$CREDS" && CREDS_READ=1
   return 0
 }
 cred() { grep "^@$1=" <<<"$CREDS" | head -n1 | cut -d= -f2-; }
-creds_note() { info "Can't read the EAS credentials without a token: EXPO_TOKEN=<token> npm run release:check (or use the CI dry run)."; }
+creds_note() { info "Can't read the EAS credentials: sign in with eas login, or EXPO_TOKEN=<token> npm run release:check."; }
 
 # ---------------------------------------------------------------- 4. and 5. Firebase config files on EAS and GitHub
 
@@ -274,7 +290,7 @@ eas_env_run() {
   for pair in "${ENV_FILES[@]}"; do
     name="${pair%%:*}"; file="${pair#*:}"; force=()
     if grep -qx "$name" <<<"$names"; then (( FORCE )) || continue; force=(--force); fi
-    run_quiet eas_app env:create --environment production --name "$name" --type file --visibility sensitive --value "./$file" --non-interactive "${force[@]}" || return 1
+    run_quiet eas_app env:create --environment production --name "$name" --type file --visibility sensitive --value "./$file" --non-interactive ${force[@]+"${force[@]}"} || return 1
     ok "Uploaded native/$APP/$file as $name (production, sensitive)"
   done
 }
@@ -413,12 +429,20 @@ asc_key_done() {
 }
 asc_key_run() {
   local key_id="" issuer="" p8="" candidate=""
-  echo "   An App Store Connect API key (the Account Holder or an Admin makes it). The Apple team is Angelia's, so if you kept"
-  echo "   Angelia's AuthKey_….p8, use that key. Otherwise: Users and Access → Integrations → App Store Connect API → Team Keys → +"
+  local reuse="" newest=""
+  newest="$(ls -t "$HOME"/Downloads/AuthKey_*.p8 2>/dev/null | head -n1 || true)"
+  echo "   An App Store Connect API key. The Apple team is Angelia's, which already made one."
   open_url "https://appstoreconnect.apple.com/access/integrations/api"
-  copy_each "Name" "GitHub release" "Access" "App Manager"
-  echo "   → Generate → Download (the .p8 downloads only once). The Issuer ID is above the table; the Key ID is in the key's row."
-  wait_user "   Have the Key ID, Issuer ID and .p8 file?" || return 2
+  [[ -n "$newest" ]] && echo "   Found ${newest/#$HOME/~} (Key ID $(basename "$newest" .p8 | sed 's/^AuthKey_//'))."
+  printf '   Reuse Angelia'\''s key (you have its .p8)? [y/N] '; read -r reuse || true
+  if [[ "$reuse" =~ ^[Yy] ]]; then
+    echo "   The Issuer ID is above the keys table on that page; the Key ID is in the file name."
+  else
+    echo "   Users and Access → Integrations → App Store Connect API → Team Keys → +"
+    copy_each "Name" "GitHub release" "Access" "App Manager"
+    echo "   → Generate → Download (the .p8 downloads only once). The Issuer ID is above the table; the Key ID is in the key's row."
+    wait_user "   Have the Key ID, Issuer ID and .p8 file?" || return 2
+  fi
   ask_until key_id "   Key ID:" '[A-Z0-9]{10}' "a Key ID is 10 capital letters and digits, like 2X9R4HXF34"
   [[ -n "$key_id" ]] || return 2
   ask_until issuer "   Issuer ID:" '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' "an Issuer ID is 36 characters, like 69a6de70-1f2b-47e3-e053-5b8c7c11a4d1"
@@ -460,6 +484,8 @@ eas_asc_run() {
 
 testflight_clicks() {
   echo "   Optional while your testers are on Android: the release hands each build to this group and waits for Beta App Review."
+  echo "   Apple shows External Testing only once a build is in TestFlight (EAS's first submit also makes the internal"
+  echo "   group Team (Expo); don't make your own). No build there yet? Answer s and come back after the first release."
   open_url "https://appstoreconnect.apple.com/apps"
   echo "   Waybi → TestFlight → Test Information: fill Beta App Description, Feedback Email and contact details → Save."
   echo "   Then the + next to External Testing → create a group named exactly:"
@@ -478,8 +504,8 @@ testflight_run() { console_step 11 testflight_clicks; }
 play_app_clicks() {
   echo "   Play Console → Create app, with (the store name can change later; the package can't):"
   open_url "https://play.google.com/console"
-  copy_each "App name" "Waybi" "Default language" "English (United States) – en-US" "App or game" "App" "Free or paid" "Free"
-  echo "   Contact email: yours. If it asks for a package name: $BUNDLE_ID"
+  copy_each "App name" "Waybi" "Package name (permanent)" "$BUNDLE_ID" "Default language" "English (United States) – en-US" "App or game" "App" "Free or paid" "Free"
+  echo "   Contact email: yours."
   echo "   Read and tick the Developer Program Policies, US export laws and Play App Signing declarations → Create app."
   wait_user "   Created?" || return 2
 }
@@ -491,7 +517,7 @@ play_app_run() { console_step 12 play_app_clicks; }
 first_upload_clicks() {
   echo "   Google takes an app's first build by hand; after that the workflows submit on their own."
   echo "   (Expo's docs say eas submit can create the first internal release too. If Play later answers 'package not found', redo this: -- --from 13.)"
-  if ask_yes "   Build the first Android app bundle on EAS now (about 20 minutes)?"; then
+  if ask_yes_default "   Build the first Android app bundle on EAS now (about 20 minutes)?"; then
     eas_app build --platform android --profile production || { echo "✗ The build failed; its log is linked above." >&2; return 1; }
   else
     echo "   Or later: cd native/$APP && eas build --platform android --profile production"
@@ -499,10 +525,56 @@ first_upload_clicks() {
   echo "   Download the .aab from the build's page:"
   open_url "https://expo.dev/accounts/$EXPO_ACCOUNT/projects/$APP/builds"
   echo "   Play Console → Waybi → Test and release → Testing → Internal testing → Create new release"
-  echo "   → if asked, let Google manage the app signing key → Upload the .aab → Next → Save and publish (or Start rollout)."
-  echo "   Play may first ask for App content declarations (for Waybi: location permissions in the background and the location"
-  echo "   foreground service); answer them under App content: Waybi shares your location with people you pick, even when closed."
+  echo "   → Upload the .aab → Next → Save and publish (or Start rollout). Google manages the signing key on its own."
+  echo "   Internal testing skips Google's review, so Play doesn't ask about background location or the foreground service yet;"
+  echo "   it asks under App content before the first closed or production release."
   wait_user "   Is the release out to internal testing?" || return 2
+}
+# Google sign-in on Android only accepts an app whose signing key's fingerprint is on the Firebase app: Play re-signs
+# every install with its own key, and builds straight from EAS carry the upload keystore, so both go on.
+firebase_android_app() { firebase apps:list ANDROID --project "$PROJECT" --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{try{process.stdout.write((JSON.parse(s).result.find((a)=>a.packageName===process.argv[1])||{}).appId||"")}catch{}})' "$BUNDLE_ID"; }
+add_sha() { # app-id hash
+  local have; have="$(firebase apps:android:sha:list "$1" --project "$PROJECT" 2>/dev/null | tr 'A-F' 'a-f')"
+  grep -q "$2" <<<"$have" && return 0
+  run_quiet firebase apps:android:sha:create "$1" "$2" --project "$PROJECT" || return 1
+}
+# Play signs one install with a different key per Android version range (a quantum-ready one from API 37), so the
+# installed copy, read for each range, is the only complete list.
+signers_from_phone() { # firebase-app-id
+  local adb="${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb" apksigner serial apk hashes hash
+  apksigner="$(ls -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}"/build-tools/*/ 2>/dev/null | tail -n1)apksigner"
+  [[ -x "$adb" && -x "$apksigner" ]] || return 1
+  serial="$("$adb" devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1; exit}')"
+  [[ -n "$serial" ]] || { info "Plug in a phone with $APP installed from Play (USB debugging on) and this reads Play's keys from it."; return 1; }
+  apk="$("$adb" -s "$serial" shell pm path "$BUNDLE_ID" 2>/dev/null | grep base.apk | sed 's/^package://' | tr -d '\r')"
+  [[ -n "$apk" ]] || { info "The plugged-in phone doesn't have $APP yet: install it from Play's internal testing link first."; return 1; }
+  "$adb" -s "$serial" pull "$apk" "$WORK/installed.apk" >/dev/null 2>&1 || return 1
+  hashes="$( { "$apksigner" verify --print-certs --min-sdk-version 24 --max-sdk-version 36 "$WORK/installed.apk"; "$apksigner" verify --print-certs "$WORK/installed.apk"; } 2>/dev/null \
+    | grep -vE 'Source Stamp|PQC' | grep -oE 'certificate SHA-(1|256) digest: [0-9a-f]+' | awk '{print $NF}' | sort -u)"
+  [[ -n "$hashes" ]] || return 1
+  for hash in $hashes; do add_sha "$1" "$hash" || return 1; done
+  ok "Read Play's signing keys from the installed copy on $serial and put them on the Firebase app"
+}
+signing_keys_in_firebase() {
+  local app sha1="" sha256="" hash
+  app="$(firebase_android_app)"
+  [[ -n "$app" ]] || { echo "✗ Firebase has no Android app for $BUNDLE_ID." >&2; return 1; }
+  if (( CREDS_READ )); then
+    for hash in "$(cred androidSha1)" "$(cred androidSha256)"; do [[ -z "$hash" ]] || add_sha "$app" "$hash" || return 1; done
+    ok "EAS's upload key is on the Firebase app (builds installed from EAS can sign in with Google)"
+  fi
+  if signers_from_phone "$app"; then return 0; fi
+  echo "   Play's own signing key, for installs from Play: Play Console → Waybi → Protected with Play → Play Store protection ⌄"
+  echo "   → Manage Play app signing. Two keys: App signing key (Classical key column) and the row under Previous app"
+  echo "   signing keys (⋮); phones up to Android 16 use the previous one. Paste each key's fingerprints in turn."
+  ask_until sha1 "   Its SHA-1:" '([0-9A-Fa-f]{2}:){19}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{40}' "20 pairs like 4F:1A:…, or 40 hex characters"
+  ask_until sha256 "   Its SHA-256:" '([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{64}' "32 pairs like 4F:1A:…, or 64 hex characters"
+  for hash in "$sha1" "$sha256"; do
+    [[ -z "$hash" ]] && continue
+    add_sha "$app" "$(tr -d ':' <<<"$hash" | tr 'A-F' 'a-f')" || return 1
+  done
+  [[ -n "$sha1$sha256" ]] && ok "Play's signing key is on the Firebase app (installs from Play can sign in with Google)"
+  return 0
 }
 first_upload_done() { console_done 13 "The first build on Play's internal track"; }
 first_upload_run() { console_step 13 first_upload_clicks; }
@@ -535,6 +607,22 @@ eas_play_run() {
   if [[ -n "$(cred playKey)" ]]; then
     ok "EAS already submits to Google Play as $(cred playKey)"
     ask_yes "   Replace that key with another one?" || return 0
+  fi
+  if [[ -n "$(cred accountPlayKeys)" ]]; then
+    echo "   EAS already holds a Play key on $EXPO_ACCOUNT (another app's): $(cred accountPlayKeys)"
+    if ask_yes_default "   Use it for $APP too?"; then
+      echo "   Play Console → Users and permissions → that account → App permissions → Add app → Waybi → tick: Releases"
+      echo "   (Release apps to testing tracks; Manage testing tracks and edit tester lists), Draft apps, App access (view) → Apply → Save."
+      echo "   (Nothing to do there if it already has account-wide permissions.)"
+      open_url "https://play.google.com/console/users-and-permissions"
+      wait_user "   Done?" || return 2
+      echo "   In the menu: production → Google Service Account → Manage your Google Service Account Key for Play Store"
+      echo "   Submissions → Select an existing Google Service Account Key for Play Store Submissions → that key."
+      eas_app credentials --platform android || true
+      read_creds
+      (( CREDS_READ )) || return 2
+      eas_play_done; return
+    fi
   fi
   printf '   Already have a JSON key for a service account with Play access? Its path (Enter to make one): '; read -r key || true
   key="${key/#\~/$HOME}"
@@ -588,17 +676,17 @@ eas_play_run() {
 
 signing_clicks() {
   echo "   Google signs the Play build with its own key, so Firebase must know that key, or Google sign-in and App Check"
-  echo "   fail on the Play install. Play Console → Waybi → Test and release → App integrity → App signing:"
+  echo "   fail on the Play install."
   open_url "https://play.google.com/console"
-  echo "   copy the SHA-1 and the SHA-256 under \"App signing key certificate\"."
-  echo "   Firebase → Project settings → Your apps → Android $BUNDLE_ID → Add fingerprint: the SHA-1, Save; again with the SHA-256."
-  open_url "https://console.firebase.google.com/project/$PROJECT/settings/general"
-  echo "   Firebase → App Check → Apps → Android $BUNDLE_ID → Play Integrity → the SHA-256 → Save;"
+  signing_keys_in_firebase || return 1
+  echo "   Firebase → App Check → Apps → Android $BUNDLE_ID → Play Integrity → Save (it uses the SHA-256 just added);"
   echo "   iOS $BUNDLE_ID → App Attest → Save."
   open_url "https://console.firebase.google.com/project/$PROJECT/appcheck/apps"
-  echo "   Then download google-services.json again (it now carries the sign-in client for that key) to ~/Downloads."
   wait_user "   Done?" || return 2
-  (cd "$APP_DIR" && bash scripts/addFirebaseConfig.sh) || return 1
+  echo "   Updating google-services.json here, on EAS and on GitHub (it now carries the sign-in client for each key)…"
+  firebase apps:sdkconfig ANDROID "$(firebase_android_app)" --project "$PROJECT" 2>/dev/null >"$WORK/google-services.json" \
+    && node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' "$WORK/google-services.json" \
+    && cp "$WORK/google-services.json" "$APP_DIR/google-services.json" || { echo "✗ Couldn't download google-services.json from Firebase." >&2; return 1; }
   FORCE=1
   eas_env_run || return 1
   ci_files_run || return 1
@@ -644,7 +732,7 @@ preflight() {
 step 1 "Firebase config files here" files_here_done files_here_run
 step 2 "The EAS project ($EXPO_FULL_NAME)" eas_project_done eas_project_run
 step 3 "EXPO_TOKEN GitHub secret" expo_token_done expo_token_run
-if (( ! CHECK )) && [[ -z "$EXPO_TOKEN_VALUE" ]] && (( HAVE_EAS )); then
+if (( ! CHECK )) && [[ -z "$EXPO_TOKEN_VALUE" ]] && (( HAVE_EAS )) && [[ -z "$(expo_session)" ]]; then
   echo
   echo "The next checks read EAS's credentials with an Expo token for a moment (it isn't saved)."
   prompt_secret EXPO_TOKEN_VALUE "Paste one with access to $EXPO_FULL_NAME, or Enter to skip those checks:"
