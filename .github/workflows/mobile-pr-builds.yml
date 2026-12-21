@@ -1,16 +1,16 @@
 name: Mobile PR builds
 
 # EAS builds of each mobile app a PR touches, submitted to TestFlight and Play internal testing when they finish
-# (docs/conventions/mobile-release.md "Builds, testers and the update prompt"). They start when a ready PR is opened,
-# reopened or marked ready, not on every push; the owner adds the `eas-build` label to build again or build a draft, and
-# the label removes itself. When the PR has the `ota` label, the comment says whether it can ship over the air.
+# (docs/conventions/mobile-release.md "Builds, testers and the update prompt"). They start only when the owner adds the
+# `eas-build` label to a PR (ready or draft), and the label removes itself; opening a PR, marking it ready or pushing
+# builds nothing, so only releases reach the owner's phone on their own (owner, Dec 21). When the PR has the `ota` label, the comment says whether it can ship over the air.
 # Run it by hand with dry_run to check the token, What's new and the config without building.
 # An app builds only once its <APP>_RELEASES repository variable is on (its npm run release:setup sets it last); until
 # then its PRs get a notice and a green run. A dry run by hand works without it.
 # packages/ alone starts no builds: a change there reaches an app with the app's next own change or version bump.
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review, labeled]
+    types: [labeled]
     paths:
       - 'native/**'
       - '!**/*.md'
@@ -34,8 +34,7 @@ jobs:
   plan:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.action == 'labeled' && github.event.label.name == 'eas-build') ||
-      (github.event.action != 'labeled' && github.event.pull_request.draft == false)
+      (github.event.action == 'labeled' && github.event.label.name == 'eas-build')
     runs-on: ubuntu-latest
     outputs:
       apps: ${{ steps.apps.outputs.apps }}
@@ -194,7 +193,7 @@ jobs:
           ota_line="On merge this pools for the next version. To ship it over the air instead, the owner adds the \`ota\` label before merging."
           [ -s "$RUNNER_TEMP/ota-note.txt" ] && ota_line="$(cat "$RUNNER_TEMP/ota-note.txt")"
           # shellcheck disable=SC2016
-          body=$(printf '📦 **%s: EAS builds started for %s**\n\n- Android: %s/%s → Google Play internal testing when it finishes\n- %s\n\nBuilds start when the PR is opened or marked ready, not on every push. To build the latest push (or a draft), the owner adds the `eas-build` label; it removes itself.\n\n%s\n' \
+          body=$(printf '📦 **%s: EAS builds started for %s**\n\n- Android: %s/%s → Google Play internal testing when it finishes\n- %s\n\nBuilds start only when the owner adds the `eas-build` label (ready or draft); it removes itself, so add it again to build a later push.\n\n%s\n' \
             "$APP" "${HEAD_SHA:0:7}" "$base" "$ANDROID_ID" "$ios_line" "$ota_line")
           gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
 
