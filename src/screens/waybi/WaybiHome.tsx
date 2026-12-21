@@ -135,7 +135,7 @@ export default function WaybiHome() {
                 chose for each circle.
               </li>
               <li>
-                The path your day took is kept for 30 days, then it's gone.
+                Your circles see where you are now, never the path you took.
               </li>
               <li>No ads, and your location is never sold.</li>
               <li>Leave a circle or delete your account any time.</li>
