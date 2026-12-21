@@ -55,11 +55,10 @@ function Row({
 }
 
 export default function Account() {
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const { addToast } = useToast();
   const { confirm } = useActionModal();
   const showError = useShowError();
-  const [, setTick] = useState(0);
   const [busy, setBusy] = useState<'google' | 'apple' | 'email' | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
   const [email, setEmail] = useState('');
@@ -69,11 +68,15 @@ export default function Account() {
     useCallback(() => {
       const current = getAuth(getApp()).currentUser;
       if (current)
-        reload(current).then(
-          () => setTick((tick) => tick + 1),
-          () => undefined,
-        );
-    }, []),
+        reload(current).then(refresh, (error) => {
+          // Opening the email link changes the account's email, and Firebase then ends this sign-in: the layout
+          // takes them to sign-in, and this says why.
+          const code = (error as { code?: string }).code;
+          if (code === 'auth/user-token-expired' || code === 'auth/user-disabled' || code === 'auth/user-not-found') {
+            showError('Your account changed, so sign in again to carry on.', error);
+          }
+        });
+    }, [refresh, showError]),
   );
 
   if (!user) return null;
@@ -92,7 +95,7 @@ export default function Account() {
         title: `Added ${which === 'google' ? 'Google' : 'Apple'} to your account`,
         type: 'success',
       });
-      setTick((tick) => tick + 1);
+      refresh();
     } else if (!result.cancelled) showError(result.message, result.error);
   };
 

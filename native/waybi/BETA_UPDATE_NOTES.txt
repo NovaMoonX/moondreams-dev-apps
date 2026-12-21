@@ -1,14 +1,11 @@
 Beta update notes
 
-Current version: 0.1.0
+Current version: 0.1.1
 
 Each PR adds what changed for people here, short and warm. A PR labeled `ota` puts its bullets under "Shipped over the air" with
 its update number instead (people already have those, so the next What's new leaves them out). The PR that bumps the version
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
-Next version (0.1.0):
-- The first Waybi build for testers: sign in with Google, or with Apple if you signed up on an iPhone. Each button shows its own logo.
-- Your account: add Google, Apple or your phone number as ways to sign in, so you can always get back in.
-- A short welcome from Pip that explains circles, places and breaks before you sign in.
+Next version (0.1.2):
 
 Shipped over the air:

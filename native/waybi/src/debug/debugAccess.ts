@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp } from '@react-native-firebase/app';
 import { doc, getDoc, getFirestore } from '@react-native-firebase/firestore';
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 import { useAuth } from '@/auth/AuthProvider';
 
@@ -42,27 +42,31 @@ async function isListed(email: string): Promise<boolean> {
   }
 }
 
+function subscribe(onChange: () => void): () => void {
+  const listener = () => onChange();
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 /** Whether failures show their reason (code, message, trace) on this phone. */
 export function useCanSeeDebugDetails(): boolean {
   const { user } = useAuth();
-  const [canSee, setCanSee] = useState(() => __DEV__ || remembered === true);
+  // Read from the store on every render, so an answer stored between the first render and the subscription isn't
+  // missed (review of #1640).
+  const canSee = useSyncExternalStore(subscribe, () => __DEV__ || remembered === true);
 
+  const email = user?.email ?? null;
+  const emailVerified = user?.emailVerified ?? false;
   useEffect(() => {
-    const listener = (value: boolean) => setCanSee(__DEV__ || value);
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!user?.email) return;
-    if (user.emailVerified && user.email.toLowerCase() === ADMIN_EMAIL) {
+    if (!email) return;
+    if (emailVerified && email.toLowerCase() === ADMIN_EMAIL) {
       setRemembered(true);
       return;
     }
     let live = true;
-    isListed(user.email)
+    isListed(email)
       .then((listed) => {
         if (live) setRemembered(listed);
       })
@@ -70,7 +74,7 @@ export function useCanSeeDebugDetails(): boolean {
     return () => {
       live = false;
     };
-  }, [user]);
+  }, [email, emailVerified]);
 
   return canSee;
 }

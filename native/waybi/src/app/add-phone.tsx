@@ -17,19 +17,24 @@ import { useShowError } from '@/debug/DebugDetails';
 // (owner, Dec 21). Skippable: onboarding opens it after the first circle with `from=onboarding`, and "Your account"
 // keeps a reminder until a number is added. Once added, the number is also a way to sign in.
 export default function AddPhone() {
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const { addToast } = useToast();
   const showError = useShowError();
   const [busy, setBusy] = useState(false);
   const sent = useRef<CodeSent | null>(null);
 
-  const confirm = async (code: string) => {
-    if (!user || !sent.current) return;
+  const adding = useRef(false);
+  const confirm = async (code?: string, using: CodeSent | null = sent.current) => {
+    // Android can read the text while the person types it: add the number once.
+    if (!user || !using || adding.current) return;
+    adding.current = true;
     setBusy(true);
-    const result = await addPhone(user, sent.current, code);
+    const result = await addPhone(user, using, code);
     setBusy(false);
+    adding.current = false;
     if (result.ok) {
+      refresh();
       addToast({ title: 'Phone number added', type: 'success' });
       router.back();
     } else if (!result.cancelled) showError(result.message, result.error);
@@ -60,9 +65,15 @@ export default function AddPhone() {
         onSend={async (phone) => {
           setBusy(true);
           try {
-            sent.current = await sendPhoneCode(phone);
-            // Android sometimes reads the text by itself; then there's nothing to type.
-            if (sent.current.autoCode) await confirm(sent.current.autoCode);
+            // Android sometimes reads the text, or checks the number, by itself: then there's nothing to type.
+            sent.current = await sendPhoneCode(phone, (late) => {
+              sent.current = late;
+              void confirm(late.autoCode, late);
+            });
+            if (sent.current.verified) {
+              setBusy(false);
+              await confirm(sent.current.autoCode);
+            }
             return true;
           } catch (error) {
             showError(
@@ -74,7 +85,7 @@ export default function AddPhone() {
             setBusy(false);
           }
         }}
-        onConfirm={confirm}
+        onConfirm={(code) => confirm(code)}
       />
     </Screen>
   );

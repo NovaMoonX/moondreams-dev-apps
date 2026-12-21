@@ -90,7 +90,11 @@ export function DebugDetailsProvider({ children }: { children: ReactNode }) {
         isOpen={open !== null}
         onClose={() => setOpen(null)}
         title='What went wrong'
-        description='You see this because you are on the debug list.'
+        description={
+          __DEV__
+            ? 'You see this because this is a development build.'
+            : 'You see this because your email is on the "Debug details" list.'
+        }
         scroll
         footer={
           open ? (

@@ -27,6 +27,16 @@ export default function Components() {
     addToast(removed ? { title: 'Work removed', type: 'success' } : { title: 'Kept Work', type: 'info' });
   };
 
+  // Two questions at once: the second waits, then opens however the first was closed (a button, a drag, Back, a tap
+  // outside). The shared sheet missed this once (review of #1645); a Maestro flow taps it (#1533).
+  const askTwice = async () => {
+    const answers = await Promise.all([
+      confirm({ title: 'First question', message: 'Close this one any way you like.', confirmText: 'Yes' }),
+      confirm({ title: 'Second question', message: 'This one opens once the first has gone.', confirmText: 'Yes' }),
+    ]);
+    addToast({ title: `Answered ${answers.map((yes) => (yes ? 'yes' : 'no')).join(' and ')}`, type: 'info' });
+  };
+
   return (
     <Screen className='gap-6 pt-6'>
       <Text className='font-title text-foreground text-3xl'>Components</Text>
@@ -39,6 +49,9 @@ export default function Components() {
         <Button size='full' variant='tertiary'>Tertiary</Button>
         <Button size='full' variant='destructive' onPress={askToRemove}>
           Remove a place
+        </Button>
+        <Button size='full' variant='outline' onPress={askTwice}>
+          Ask two questions
         </Button>
         <Button size='full' loading>
           Saving

@@ -271,11 +271,14 @@ internal object TrackingController {
             counters.add("errors.permission")
             return false
         }
+        // Set before the call: attach() can run on the main thread before startForegroundService returns here, and a
+        // flag set afterwards would then stay on and hide a later missing service (review of #1644).
+        serviceStarting = true
         return try {
             ContextCompat.startForegroundService(context, Intent(context, TrackingService::class.java))
-            serviceStarting = true
             true
         } catch (e: Exception) {
+            serviceStarting = false
             // Android 12 and later refuse a foreground service started from the background.
             Log.w(TAG, "could not start the tracking service", e)
             counters.add("errors.serviceStart")
