@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
@@ -62,11 +63,17 @@ const birthdayOf = (
 };
 
 interface FormProps extends WhoKinSheetProps {
-  requestClose: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  closeRef: RefObject<(() => void) | null>;
 }
 
-function WhoKinForm({ who, onClose, requestClose, onDirtyChange }: FormProps) {
+function WhoKinForm({ who, onClose, closeRef }: FormProps) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({
+    isDirty,
+    onClose,
+    closeRef,
+    title: 'Discard your changes?',
+  });
   const { user } = useAuth();
   const { addToast } = useToast();
   const [kind, setKind] = useState<string>(who.kin?.kind ?? NOT_SET);
@@ -166,7 +173,7 @@ function WhoKinForm({ who, onClose, requestClose, onDirtyChange }: FormProps) {
           value={kind}
           onChange={(value) => {
             setKind(value);
-            onDirtyChange(true);
+            setIsDirty(true);
           }}
         />
       </div>
@@ -181,7 +188,7 @@ function WhoKinForm({ who, onClose, requestClose, onDirtyChange }: FormProps) {
             value={order}
             onChange={(value) => {
               setOrder(value);
-              onDirtyChange(true);
+              setIsDirty(true);
             }}
           />
         </div>
@@ -230,14 +237,8 @@ function WhoKinForm({ who, onClose, requestClose, onDirtyChange }: FormProps) {
 
 /** How someone is related to you, from the fixed family list, with older or younger where that means something. Clearing it is "Not set". */
 function WhoKinSheet({ isOpen, onClose, who }: WhoKinSheetProps) {
-  const [isDirty, setIsDirty] = useState(false);
-  const requestClose = useDiscardGuard({
-    isDirty,
-    onClose: () => {
-      setIsDirty(false);
-      onClose();
-    },
-  });
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
 
   return (
     <FormSheet
@@ -249,12 +250,8 @@ function WhoKinSheet({ isOpen, onClose, who }: WhoKinSheetProps) {
         <WhoKinForm
           who={who}
           isOpen={isOpen}
-          onClose={() => {
-            setIsDirty(false);
-            onClose();
-          }}
-          requestClose={requestClose}
-          onDirtyChange={setIsDirty}
+          onClose={onClose}
+          closeRef={closeRef}
         />
       )}
     </FormSheet>

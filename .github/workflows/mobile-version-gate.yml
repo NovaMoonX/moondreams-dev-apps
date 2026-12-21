@@ -1,0 +1,196 @@
+name: Mobile update prompt
+
+# Publishes each mobile app's update prompt (the version gate in Firestore appConfig/<app>) one platform at a time, once
+# that platform can install the released version (docs/conventions/mobile-release.md "Builds, testers and the update prompt"):
+#   - Android: the release run prompts it after the Play internal submission; this covers a run where that step failed.
+#   - iOS: once the release's own build (the "ios-build:" line of its <app>-mobile-v<version> tag, never a PR build of the
+#     same version) has finished processing, been handed to the external TestFlight group and been approved by Beta App Review.
+# Each platform is tagged <app>-mobile-gate-<ios|android>-v<version> when published, so later checks skip it.
+# An app is checked only once its <APP>_RELEASES repository variable is on (npm run release:setup sets it last); a dry run
+# by hand works without it.
+# The release run starts it with chain=1: it checks every 10 minutes for 5 hours, then starts itself again, up to 6 times.
+# The schedule is a backup that does one quick check per app. Run it by hand with force to publish both platforms now.
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'The mobile app (its folder under native/); empty checks every app'
+        type: string
+        default: ''
+      force:
+        description: 'Publish the prompt for both platforms now, without waiting for the iOS approval'
+        type: boolean
+        default: false
+      chain:
+        description: 'Poll for up to 5 hours, then start again (set by the release run; 0 = one quick check)'
+        type: number
+        default: 0
+      dry_run:
+        description: 'Dry run: say what would be published; write and tag nothing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  MAX_CHAIN: 6
+  POLL_MINUTES: 10
+  POLL_HOURS: 5
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.state.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: state
+        env:
+          INPUT_APP: ${{ inputs.app }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+          FORCE: ${{ inputs.force && 'true' || 'false' }}
+          REPO_VARS: ${{ toJSON(vars) }}
+        run: |
+          has() { git rev-parse -q --verify "refs/tags/$1" >/dev/null; }
+          all=$(for d in native/*/; do [ -f "$d/eas.json" ] && basename "$d"; done)
+          [ -z "$INPUT_APP" ] || grep -qx "$INPUT_APP" <<<"$all" || { echo "::error::No mobile app native/$INPUT_APP."; exit 1; }
+          : > "$RUNNER_TEMP/pending.jsonl"
+          for app in ${INPUT_APP:-$all}; do
+            prefix=$(tr 'a-z-' 'A-Z_' <<<"$app")
+            if [ "$(jq -r --arg name "${prefix}_RELEASES" '.[$name] // ""' <<<"$REPO_VARS")" != on ] && [ "$DRY_RUN" != true ]; then
+              if [ -n "$INPUT_APP" ]; then echo "::notice::$app releases aren't set up yet (the ${prefix}_RELEASES repository variable isn't on), so no prompt was checked or published. Run npm run release:setup in native/$app; it turns them on last."; fi
+              continue
+            fi
+            version=$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" "native/$app/app.config.js" | head -1 | grep -oE "[0-9.]+[0-9]")
+            release_tag="$app-mobile-v$version"
+            if ! has "$release_tag"; then echo "$app $version isn't released yet: nothing to do."; continue; fi
+            ios=false; android=false
+            has "$app-mobile-gate-ios-v$version" || ios=true
+            has "$app-mobile-gate-android-v$version" || android=true
+            # The release run writes the iOS build number into the annotated tag's message.
+            ios_build=$(git tag -l --format='%(contents)' "$release_tag" | sed -nE 's/^ios-build: *([0-9]+)$/\1/p' | head -1)
+            if [ "$ios" = true ] && [ -z "$ios_build" ] && [ "$FORCE" != true ]; then
+              echo "::warning::$release_tag has no \"ios-build: <number>\" line, so it's unclear which TestFlight build is the release; iOS users aren't prompted. Re-tag it with that line (git tag -a -f), or run this workflow with force once the right build is in the TestFlight group."
+              ios=false
+            fi
+            echo "$app $version waiting for the prompt: iOS $ios (build ${ios_build:-unknown}), Android $android"
+            if [ "$ios" = true ] || [ "$android" = true ]; then
+              jq -nc --arg app "$app" --arg prefix "$prefix" --arg version "$version" --arg ios_build "$ios_build" --argjson ios "$ios" --argjson android "$android" \
+                '{app: $app, prefix: $prefix, version: $version, ios_build: $ios_build, ios: $ios, android: $android}' >> "$RUNNER_TEMP/pending.jsonl"
+            fi
+          done
+          echo "apps=$(jq -sc . "$RUNNER_TEMP/pending.jsonl")" >> "$GITHUB_OUTPUT"
+
+  gate:
+    needs: plan
+    if: needs.plan.outputs.apps != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.apps) }}
+    concurrency:
+      group: mobile-version-gate-${{ matrix.app }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      APP: ${{ matrix.app }}
+      APP_VERSION: ${{ matrix.version }}
+      BUILD_NUMBER: ${{ matrix.ios_build }}
+      DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+      PREFIX: ${{ matrix.prefix }}
+      ASC_APP_ID: ${{ vars[format('{0}_ASC_APP_ID', matrix.prefix)] }}
+      ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+      ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+      ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+      TESTFLIGHT_EXTERNAL_GROUP: ${{ vars[format('{0}_TESTFLIGHT_GROUP', matrix.prefix)] || 'Family & Friends' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Write the Firebase service account
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MOONDREAMS_DEV_APPS }}
+        run: |
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/gcp-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp-sa.json" >> "$GITHUB_ENV"
+
+      - name: Prompt Android users (if the release run couldn't)
+        if: matrix.android
+        run: |
+          if [ "$DRY_RUN" = true ]; then echo "Dry run: would publish androidVersion $APP_VERSION to appConfig/$APP." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          PLATFORMS=android npx tsx scripts/native/release/publishGate.ts
+          git tag "$APP-mobile-gate-android-v$APP_VERSION" "refs/tags/$APP-mobile-v$APP_VERSION^{commit}"
+          git push origin "refs/tags/$APP-mobile-gate-android-v$APP_VERSION"
+          echo "Prompted $APP Android users to update to $APP_VERSION." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Wait until the TestFlight group can install it, then prompt iOS users
+        id: ios
+        if: matrix.ios
+        env:
+          FORCE: ${{ inputs.force }}
+          CHAIN: ${{ inputs.chain || 0 }}
+        run: |
+          publish_ios() {
+            if [ "$DRY_RUN" = true ]; then echo "Dry run: would publish iosVersion $APP_VERSION to appConfig/$APP." | tee -a "$GITHUB_STEP_SUMMARY"; echo "done=true" >> "$GITHUB_OUTPUT"; return; fi
+            PLATFORMS=ios npx tsx scripts/native/release/publishGate.ts
+            git tag "$APP-mobile-gate-ios-v$APP_VERSION" "refs/tags/$APP-mobile-v$APP_VERSION^{commit}"
+            git push origin "refs/tags/$APP-mobile-gate-ios-v$APP_VERSION"
+            echo "Prompted $APP iOS users to update to $APP_VERSION." >> "$GITHUB_STEP_SUMMARY"
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          }
+          if [ "$FORCE" = true ]; then echo "Forced by hand: not waiting for TestFlight."; publish_ios; exit 0; fi
+          if [ -z "$ASC_API_KEY_ID" ] || [ -z "$ASC_API_ISSUER_ID" ] || [ -z "$ASC_API_KEY_P8" ] || [ -z "$ASC_APP_ID" ]; then
+            echo "::error::TestFlight can't be checked without the App Store Connect key (ASC_API_* secrets) and ${PREFIX}_ASC_APP_ID (npm run release:setup in native/$APP). Once build $BUILD_NUMBER is in the TestFlight group, run this workflow by hand with force."
+            exit 1
+          fi
+          if [ "$CHAIN" -ge 1 ]; then deadline=$(( $(date +%s) + POLL_HOURS * 3600 )); else deadline=0; fi
+          # Each check: can the group install build BUILD_NUMBER yet? If not, hand it over (once it is processed) and wait.
+          distributed=false
+          while :; do
+            rc=0
+            npx tsx scripts/native/release/testflight.ts status || rc=$?
+            case $rc in
+              0) publish_ios; exit 0 ;;
+              3) ;;
+              *) echo "::warning::Couldn't check TestFlight (exit $rc); trying again." ;;
+            esac
+            if [ "$distributed" != true ] && [ "$DRY_RUN" != true ]; then
+              rc=0
+              npx tsx scripts/native/release/testflight.ts distribute || rc=$?
+              case $rc in
+                0) distributed=true ;;
+                3) echo "Build $BUILD_NUMBER is still processing in TestFlight." ;;
+                *) echo "::warning::Couldn't hand build $BUILD_NUMBER to \"$TESTFLIGHT_EXTERNAL_GROUP\" (exit $rc); trying again. Or add it in App Store Connect (TestFlight → the group → Builds → +)." ;;
+              esac
+            fi
+            [ "$(date +%s)" -lt "$deadline" ] || break
+            sleep $(( POLL_MINUTES * 60 ))
+          done
+          echo "$APP iOS users aren't prompted yet: the TestFlight group can't install $APP_VERSION yet."
+          echo "done=false" >> "$GITHUB_OUTPUT"
+
+      - name: Keep waiting (start this workflow again)
+        if: steps.ios.outputs.done == 'false' && inputs.chain >= 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHAIN: ${{ inputs.chain }}
+        run: |
+          if [ "$CHAIN" -ge "$MAX_CHAIN" ]; then
+            echo "::error::$APP $APP_VERSION still isn't approved for the TestFlight group after about $(( CHAIN * POLL_HOURS )) hours. Check it in App Store Connect → TestFlight; once approved, run this workflow by hand (or with force)."
+            exit 1
+          fi
+          gh workflow run mobile-version-gate.yml --ref main -f app="$APP" -f chain=$(( CHAIN + 1 ))
+          echo "Checking again in a new run (chain $(( CHAIN + 1 )) of $MAX_CHAIN)."

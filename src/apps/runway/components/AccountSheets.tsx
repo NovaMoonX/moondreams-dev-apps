@@ -1,20 +1,30 @@
+import { afterBackLayersClose, markReturn } from '@/hooks/useBackHistory';
 import AccountSheet from '@apps/runway/components/AccountSheet';
 import AccountForm from '@apps/runway/forms/AccountForm';
 import type { OpenAccount } from '@apps/runway/types';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 export type OpenedAccount = {
   accountId: string;
-  view: 'menu' | 'change' | 'balance';
+  view: 'menu' | 'change' | 'balance' | 'gap' | 'contents';
 };
 
 interface AccountSheetsProps {
   accounts: readonly OpenAccount[];
   open: OpenedAccount | null;
   onChange: (open: OpenedAccount | null) => void;
+  /** Names this host for `readReturn`, so a day opened from the sheet returns to it on Back. */
+  returnKey?: string;
 }
 
 /** The sheet an account opens and the form it leads to (Change the account), swapped in place; Cancel returns to the sheet. */
-function AccountSheets({ accounts, open, onChange }: AccountSheetsProps) {
+function AccountSheets({
+  accounts,
+  open,
+  onChange,
+  returnKey,
+}: AccountSheetsProps) {
+  const { openDayAbove } = useRunwayUrlState();
   const opened = accounts.find((account) => account.id === open?.accountId);
   if (!opened || !open) return null;
 
@@ -31,9 +41,19 @@ function AccountSheets({ accounts, open, onChange }: AccountSheetsProps) {
   return (
     <AccountSheet
       account={opened}
-      startView={open.view === 'balance' ? 'balance' : 'menu'}
+      startView={open.view}
       onClose={() => onChange(null)}
       onChange={() => onChange({ accountId: opened.id, view: 'change' })}
+      onLeaveForDay={
+        returnKey === undefined
+          ? undefined
+          : (dayKey, view) =>
+              afterBackLayersClose(() => {
+                const back: OpenedAccount = { accountId: opened.id, view };
+                markReturn(returnKey, back);
+                void openDayAbove(dayKey);
+              })
+      }
     />
   );
 }

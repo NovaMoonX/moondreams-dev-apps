@@ -1,10 +1,7 @@
 import { useState } from 'react';
 
-import {
-  Button,
-  Calendar,
-  Popover,
-} from '@moondreamsdev/dreamer-ui/components';
+import { Button, Calendar } from '@moondreamsdev/dreamer-ui/components';
+import Popover from '@/components/Popover';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { X } from 'lucide-react';
 

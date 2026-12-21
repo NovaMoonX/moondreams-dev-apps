@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { Popover } from '@moondreamsdev/dreamer-ui/components';
+import Popover from '@/components/Popover';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import DayPeek from '@apps/pinch/components/calendar/DayPeek';

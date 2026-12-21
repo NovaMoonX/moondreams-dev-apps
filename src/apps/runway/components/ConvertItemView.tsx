@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { Eye, Ruler, Scale } from 'lucide-react';
@@ -14,6 +14,7 @@ import { PillGroup } from '@/components/PillGroup';
 import RevealChip from '@/components/RevealChip';
 import SettingsRow from '@/components/SettingsRow';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
@@ -127,6 +128,8 @@ interface ConvertItemViewProps {
   onClose: () => void;
   /** Opens the view that sets what it holds, the fix for an item that is over. */
   onSetHeld: () => void;
+  /** Filled with this view's guarded close while it is open, for the sheet's own close. */
+  closeRef: RefObject<(() => void) | null>;
 }
 
 /** The view an item's sheet swaps in to make it another kind: what is asked (a goal's target, a bill's due date), what changes, and the shop rules that will need a new envelope. */
@@ -141,6 +144,7 @@ function ConvertItemView({
   onBack,
   onClose,
   onSetHeld,
+  closeRef,
 }: ConvertItemViewProps) {
   const { user } = useAuth();
   const { isHidden, toggle: showAmounts } = useValuesHidden();
@@ -161,8 +165,18 @@ function ConvertItemView({
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const isDirty =
+    amount !== null || date !== null || frequency !== 'monthly' || !isLimited;
+  const requestBack = useDiscardGuard({
+    isDirty,
+    isBusy: isSaving,
+    onClose: onBack,
+  });
+
+  useDiscardGuard({ isDirty, isBusy: isSaving, onClose, closeRef });
 
   const name = source.payload.name;
+
   const isFromEnvelope = source.kind === 'envelope';
   const asksAmount = !(source.kind === 'goal' && to === 'envelope');
   const goalTargetCents =
@@ -228,7 +242,9 @@ function ConvertItemView({
   const getDateBlocker = () => {
     if (!hasDate) return null;
     if (isDateRequired && dateValue === '') {
-      return to === 'bill' ? CONVERT_WORDS.needsDueDate : CONVERT_WORDS.needsDate;
+      return to === 'bill'
+        ? CONVERT_WORDS.needsDueDate
+        : CONVERT_WORDS.needsDate;
     }
     if (isDateBad) return FORM_FLOW_WORDS.pastDay;
     if (targetDate !== null && targetDate > lastDate) {
@@ -537,7 +553,7 @@ function ConvertItemView({
 
   return (
     <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={requestBack} />
       <ActionTitle>{action}</ActionTitle>
       {!isHidden && heldCents < 0 && (
         <ActionRow
@@ -555,9 +571,7 @@ function ConvertItemView({
           className='text-foreground! relative h-auto min-h-11 w-full justify-between rounded-2xl px-3! py-2 font-normal'
           onClick={showAmounts}
         >
-          <span>
-            {CONVERT_WORDS.showAmounts}
-          </span>
+          <span>{CONVERT_WORDS.showAmounts}</span>
           <Eye className='text-muted-foreground h-5 w-5' aria-hidden='true' />
         </Button>
       )}
@@ -594,7 +608,7 @@ function ConvertItemView({
           <Button
             type='button'
             variant='secondary'
-            onClick={onBack}
+            onClick={requestBack}
             disabled={isSaving}
           >
             Cancel
