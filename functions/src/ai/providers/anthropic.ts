@@ -13,7 +13,7 @@ import {
   addUsage,
   EMPTY_USAGE,
   getModelSpec,
-  type ModelUsage,
+  readApiUsage,
 } from '../models.js';
 
 type Message = Anthropic.Beta.Messages.BetaMessageParam;
@@ -24,13 +24,6 @@ const TURN_TIMEOUT_MS = 15_000;
 const MIN_TURN_MS = 5_000;
 const MAX_OUTPUT_TOKENS = 8_000;
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
-
-const toUsage = (usage: Anthropic.Beta.Messages.BetaUsage): ModelUsage => ({
-  inputTokens: usage.input_tokens,
-  outputTokens: usage.output_tokens,
-  cacheReadTokens: usage.cache_read_input_tokens ?? 0,
-  cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
-});
 
 const getErrorCode = (error: unknown) => {
   if (error instanceof Anthropic.APIConnectionTimeoutError) return 'timeout';
@@ -175,7 +168,7 @@ export function createAnthropicProvider(
           { timeout: Math.min(TURN_TIMEOUT_MS, timeLeft()), signal },
         );
         state.turns += 1;
-        const turnUsage = toUsage(response.usage);
+        const turnUsage = readApiUsage(response.usage);
         state.usage = addUsage(state.usage, turnUsage);
         await Promise.resolve(onUsage?.(turnUsage)).catch(() => undefined);
 
@@ -386,7 +379,7 @@ export function createAnthropicSearchProvider(
             signal,
           },
         );
-        state.usage = addUsage(state.usage, toUsage(response.usage));
+        state.usage = addUsage(state.usage, readApiUsage(response.usage));
         state.searches +=
           response.usage.server_tool_use?.web_search_requests ?? 0;
         if (response.stop_reason === 'refusal') return end('refused');
