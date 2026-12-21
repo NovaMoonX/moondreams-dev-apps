@@ -6,7 +6,8 @@
 #   npm run firebase:config -- <folder>     (look somewhere other than ~/Downloads)
 #
 # Takes the newest google-services*.json and GoogleService-Info*.plist there, so a browser's "(1)" or "(2)" suffix
-# is fine. EAS builds get the same files from file environment variables instead (#1529).
+# is fine. EAS builds get the same files from file environment variables, which scripts/easPreInstall.sh copies to
+# these same paths.
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"

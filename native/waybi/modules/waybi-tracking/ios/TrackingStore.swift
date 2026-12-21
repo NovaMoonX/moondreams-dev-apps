@@ -67,8 +67,88 @@ final class TrackingStore {
     keptSinceTrim += 1
     if keptSinceTrim >= 200 {
       keptSinceTrim = 0
-      exec("DELETE FROM points WHERE at <= (SELECT at FROM points ORDER BY at DESC LIMIT 1 OFFSET \(Self.maxPoints))")
+      trim()
     }
+  }
+
+  /// Uploaded points go after a week, and the store never holds more than 20,000 points: past that the oldest go
+  /// first, uploaded or not, so a phone that can't upload for weeks keeps its latest (as on Android).
+  private func trim() {
+    let weekAgo = Int64(Date().timeIntervalSince1970 * 1000) - 7 * 24 * 3600 * 1000
+    exec("DELETE FROM points WHERE uploaded = 1 AND at < \(weekAgo)")
+    exec("DELETE FROM points WHERE at <= (SELECT at FROM points ORDER BY at DESC LIMIT 1 OFFSET \(Self.maxPoints))")
+  }
+
+  /// The oldest points waiting to go up for [uid], as the database stores them (the reason included, for marking).
+  func waiting(uid: String, limit: Int) -> [(at: Int64, row: [String: Any])] {
+    var rows: [(at: Int64, row: [String: Any])] = []
+    var stmt: OpaquePointer?
+    let sql = "SELECT at, lat, lon, accuracy, speed, source, reason FROM points WHERE uploaded = 0 AND uid = ? ORDER BY at LIMIT ?"
+    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return rows }
+    defer { sqlite3_finalize(stmt) }
+    bindText(stmt, 1, uid)
+    sqlite3_bind_int(stmt, 2, Int32(limit))
+    while sqlite3_step(stmt) == SQLITE_ROW {
+      var row: [String: Any] = [
+        "lat": sqlite3_column_double(stmt, 1),
+        "lon": sqlite3_column_double(stmt, 2),
+        "accuracyM": sqlite3_column_double(stmt, 3),
+        "source": String(cString: sqlite3_column_text(stmt, 5)),
+        "reason": String(cString: sqlite3_column_text(stmt, 6)),
+      ]
+      if sqlite3_column_type(stmt, 4) != SQLITE_NULL { row["speedMps"] = sqlite3_column_double(stmt, 4) }
+      rows.append((sqlite3_column_int64(stmt, 0), row))
+    }
+    return rows
+  }
+
+  /// The newest point already uploaded for [uid], so the latest spot never moves back in time.
+  func newestUploadedAt(uid: String) -> Int64? {
+    var stmt: OpaquePointer?
+    guard sqlite3_prepare_v2(db, "SELECT MAX(at) FROM points WHERE uploaded = 1 AND uid = ?", -1, &stmt, nil) == SQLITE_OK else { return nil }
+    defer { sqlite3_finalize(stmt) }
+    bindText(stmt, 1, uid)
+    guard sqlite3_step(stmt) == SQLITE_ROW, sqlite3_column_type(stmt, 0) != SQLITE_NULL else { return nil }
+    return sqlite3_column_int64(stmt, 0)
+  }
+
+  /// Marks what went up. A point kept again while the upload ran (a trip's first point becoming its stop) has a
+  /// new reason, so it stays waiting and goes up next time.
+  func markUploaded(_ sent: [(at: Int64, reason: String)]) {
+    exec("BEGIN")
+    var stmt: OpaquePointer?
+    if sqlite3_prepare_v2(db, "UPDATE points SET uploaded = 1 WHERE at = ? AND reason = ?", -1, &stmt, nil) == SQLITE_OK {
+      for (at, reason) in sent {
+        sqlite3_reset(stmt)
+        sqlite3_bind_int64(stmt, 1, at)
+        bindText(stmt, 2, reason)
+        sqlite3_step(stmt)
+      }
+      sqlite3_finalize(stmt)
+    }
+    exec("COMMIT")
+  }
+
+  /// Gives points kept with no account (before Firebase was set up at launch) to [uid].
+  func adopt(uid: String) {
+    var stmt: OpaquePointer?
+    guard sqlite3_prepare_v2(db, "UPDATE points SET uid = ? WHERE uid IS NULL", -1, &stmt, nil) == SQLITE_OK else { return }
+    defer { sqlite3_finalize(stmt) }
+    bindText(stmt, 1, uid)
+    sqlite3_step(stmt)
+  }
+
+  /// Drops every point not kept under [uid] (another account's, or nobody's).
+  func keepOnly(uid: String?) {
+    guard let uid else {
+      exec("DELETE FROM points")
+      return
+    }
+    var stmt: OpaquePointer?
+    guard sqlite3_prepare_v2(db, "DELETE FROM points WHERE uid IS NULL OR uid != ?", -1, &stmt, nil) == SQLITE_OK else { return }
+    defer { sqlite3_finalize(stmt) }
+    bindText(stmt, 1, uid)
+    sqlite3_step(stmt)
   }
 
   private var keptSinceTrim = 0

@@ -13,6 +13,9 @@ export function mobileWiringProblems(id: string, root = '.'): string[] {
   const rulesPath = join(root, '.claude', 'rules', `${id}.md`);
   const rules = existsSync(rulesPath) ? readFileSync(rulesPath, 'utf8') : null;
   const appConfig = has('app.config.js') ? readFileSync(join(appDir, 'app.config.js'), 'utf8') : '';
+  const scripts = has('package.json') ? Object.keys(JSON.parse(readFileSync(join(appDir, 'package.json'), 'utf8')).scripts ?? {}) : [];
+  const rulesFile = join(root, 'firestore.rules');
+  const firestoreRules = existsSync(rulesFile) ? readFileSync(rulesFile, 'utf8') : '';
 
   return [
     has('package.json') ? null : `${id}: missing native/${id}/package.json (each mobile app installs on its own)`,
@@ -28,6 +31,13 @@ export function mobileWiringProblems(id: string, root = '.'): string[] {
     !has('app.config.js') || /runtimeVersion[\s\S]{0,40}fingerprint/.test(appConfig.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''))
       ? null
       : `${id}: native/${id}/app.config.js does not set runtimeVersion { policy: 'fingerprint' } (mobile-release.md)`,
+    ...['src/constants/version.ts', 'src/constants/whatsNew.ts', 'BETA_UPDATE_NOTES.txt'].map((file) =>
+      has(file) ? null : `${id}: missing native/${id}/${file} (the release run reads it, mobile-release.md)`,
+    ),
+    ...['release:setup', 'release:check'].map((script) =>
+      scripts.includes(script) ? null : `${id}: native/${id}/package.json has no ${script} script (the app's release setup)`,
+    ),
+    /match \/appConfig\/\{/.test(firestoreRules) ? null : `${id}: firestore.rules has no appConfig/{appId} rule, so the version gate can't be read`,
     // Tracked files only: the owner keeps local copies in the app folder to build on their machine, and git ignores them.
     trackedFirebaseConfig(appDir)
       ? `${id}: a Firebase config file is committed under native/${id}/; it comes from an EAS file variable`

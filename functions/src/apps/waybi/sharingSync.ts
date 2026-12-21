@@ -1,0 +1,331 @@
+import {
+  bestCircleGrant,
+  isSameGrant,
+  readAccessGrant,
+  readMemberRecord,
+  type AccessGrant,
+  type MemberRecord,
+} from './sharingGrants.js';
+
+/** The few Realtime Database calls the sync needs, so it runs the same against the Admin SDK and a test's map. */
+export type SharingStore = {
+  read: (path: string) => Promise<unknown>;
+  /** Writes `value` at `path`, or removes it when `value` is null. */
+  write: (path: string, value: unknown) => Promise<void>;
+  /**
+   * A Realtime Database transaction on `path`: `update` gets the value there and returns the new one (null removes
+   * it) or `undefined` to abort. It may be called more than once, first with a cached guess (often null), so it must
+   * be pure, and it never aborts on null: returning a value sends the guess to the server, which runs `update` again
+   * with the real value when they differ. Resolves to whether it committed.
+   */
+  transaction: (
+    path: string,
+    update: (current: unknown) => unknown,
+  ) => Promise<boolean>;
+};
+
+/** Where the sync reports what needs a look: ids and counts only, never a place. */
+export type SharingLog = {
+  warn: (event: string, fields: Record<string, string | number>) => void;
+};
+
+/** The most circles one person can be in; a join past it is undone by the sync. */
+export const MAX_CIRCLES_PER_PERSON = 20;
+/** The most people one circle can hold; a join past it is undone by the sync. */
+export const MAX_MEMBERS_PER_CIRCLE = 50;
+
+const SETTLE_ROUNDS = 3;
+
+const keysOf = (value: unknown) =>
+  typeof value === 'object' && value !== null ? Object.keys(value) : [];
+
+const childOf = (value: unknown, key: string): unknown =>
+  typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)[key]
+    : undefined;
+
+const tombstonePath = (cid: string) => `waybi/circleTombstones/${cid}`;
+
+/** What one pass of the sync reads: the circle written, the person, and every other circle the person is in. */
+type View = {
+  isMember: boolean;
+  indexed: boolean;
+  circleExists: boolean;
+  tombstoned: boolean;
+  /** Everyone left in the circle that was written. */
+  cidMembers: string[];
+  /** Each circle the person is in (the written one included), with its member records. */
+  rosters: Map<string, Map<string, MemberRecord>>;
+  /** Everyone the person's grants name, which a person who left must still settle with. */
+  granted: string[];
+  truncated: boolean;
+};
+
+const readRoster = (members: unknown) =>
+  new Map(
+    keysOf(members).flatMap((member) => {
+      const record = readMemberRecord(childOf(members, member));
+      return record ? [[member, record] as const] : [];
+    }),
+  );
+
+// Each member list is read once a pass; the written circle's also gives the person's own record.
+async function readView(
+  store: SharingStore,
+  cid: string,
+  uid: string,
+): Promise<View> {
+  const [circle, indexed, index, tombstone, grants] = await Promise.all([
+    store.read(`waybi/circles/${cid}`),
+    store.read(`waybi/userCircles/${uid}/${cid}`),
+    store.read(`waybi/userCircles/${uid}`),
+    store.read(tombstonePath(cid)),
+    store.read(`waybi/access/${uid}`),
+  ]);
+  const members = childOf(circle, 'members');
+  const roster = readRoster(members);
+  const others = keysOf(index)
+    .filter((other) => other !== cid)
+    .sort();
+  const kept = others.slice(0, MAX_CIRCLES_PER_PERSON);
+  const lists = await Promise.all(
+    kept.map((other) => store.read(`waybi/circles/${other}/members`)),
+  );
+  const rosters = new Map([[cid, roster]]);
+  kept.forEach((other, i) => rosters.set(other, readRoster(lists[i])));
+  return {
+    isMember: roster.has(uid),
+    indexed: indexed === true,
+    circleExists: circle !== null && circle !== undefined,
+    tombstoned: tombstone === true,
+    cidMembers: keysOf(members),
+    rosters,
+    granted: keysOf(grants),
+    truncated: others.length > kept.length,
+  };
+}
+
+/** Every pair this run settles, as `owner/viewer`, with the grant its circles back now (null for none). */
+function grantsFor(view: View, uid: string): Map<string, AccessGrant | null> {
+  const others = new Set([
+    ...view.cidMembers,
+    ...(view.isMember ? [] : view.granted),
+  ]);
+  others.delete(uid);
+  const grantFrom = (owner: string, viewer: string) =>
+    bestCircleGrant(
+      [...view.rosters].flatMap(([cid, roster]) => {
+        const record = roster.get(owner);
+        return record && roster.has(viewer) ? [{ cid, owner: record }] : [];
+      }),
+    );
+  const wanted = new Map<string, AccessGrant | null>();
+  [...others].sort().forEach((other) => {
+    wanted.set(`${uid}/${other}`, grantFrom(uid, other));
+    wanted.set(`${other}/${uid}`, grantFrom(other, uid));
+  });
+  return wanted;
+}
+
+// A pair one pass settles and the other doesn't counts as no grant, so a grant this run just removed (and so no
+// longer lists) doesn't read as a change.
+function sameGrants(
+  a: Map<string, AccessGrant | null>,
+  b: Map<string, AccessGrant | null>,
+) {
+  return [...new Set([...a.keys(), ...b.keys()])].every((pair) =>
+    isSameGrant(a.get(pair) ?? null, b.get(pair) ?? null),
+  );
+}
+
+/** Writes the grants that differ from what is stored now, and returns how many it wrote. */
+async function writeChanged(
+  store: SharingStore,
+  wanted: Map<string, AccessGrant | null>,
+): Promise<number> {
+  const pairs = [...wanted.keys()];
+  const stored = await Promise.all(
+    pairs.map((pair) => store.read(`waybi/access/${pair}`)),
+  );
+  const changed = pairs.filter(
+    (pair, i) =>
+      !isSameGrant(readAccessGrant(stored[i]), wanted.get(pair) ?? null),
+  );
+  await Promise.all(
+    changed.map((pair) =>
+      store.write(`waybi/access/${pair}`, wanted.get(pair) ?? null),
+    ),
+  );
+  return changed.length;
+}
+
+/**
+ * Removes a circle nobody is left in. The tombstone goes first, so no client can make a circle under the id again
+ * (the create rule refuses one), and the delete is a transaction that gives up when anyone is in the circle by then.
+ */
+async function removeEmptyCircle(
+  store: SharingStore,
+  cid: string,
+  tombstoned: boolean,
+) {
+  if (!tombstoned) await store.write(tombstonePath(cid), true);
+  await store.transaction(`waybi/circles/${cid}`, (current) =>
+    keysOf(childOf(current, 'members')).length === 0 ? null : undefined,
+  );
+}
+
+/**
+ * A join that takes the person past `MAX_CIRCLES_PER_PERSON` or the circle past `MAX_MEMBERS_PER_CIRCLE` is undone.
+ * The transaction removes only the record that was read (same `joinedAt`), and the removal's own run settles the rest.
+ */
+async function refuseJoinPastCaps(
+  store: SharingStore,
+  cid: string,
+  uid: string,
+  log: SharingLog,
+): Promise<boolean> {
+  const path = `waybi/circles/${cid}/members/${uid}`;
+  const [members, index] = await Promise.all([
+    store.read(`waybi/circles/${cid}/members`),
+    store.read(`waybi/userCircles/${uid}`),
+  ]);
+  const record = readMemberRecord(childOf(members, uid));
+  if (!record) return false;
+  const circles = keysOf(index).filter((other) => other !== cid).length + 1;
+  const memberCount = keysOf(members).length;
+  if (
+    circles <= MAX_CIRCLES_PER_PERSON &&
+    memberCount <= MAX_MEMBERS_PER_CIRCLE
+  )
+    return false;
+  await store.transaction(path, (current) =>
+    current === null || readMemberRecord(current)?.joinedAt === record.joinedAt
+      ? null
+      : undefined,
+  );
+  log.warn('waybi.sharing.joinPastCap', {
+    cid,
+    uid,
+    circles,
+    members: memberCount,
+  });
+  return true;
+}
+
+/** Thrown when a run's inputs kept moving for every pass, so the trigger's retry runs it again. */
+export class SharingNotSettled extends Error {
+  constructor() {
+    super('waybi sharing did not settle');
+    this.name = 'SharingNotSettled';
+  }
+}
+
+const quietLog: SharingLog = { warn: () => {} };
+
+/**
+ * After a member record changes (joined, left, removed, new level or break): keeps the person's circle list and the
+ * grants between them and everyone they share the circle with right in both directions, and removes a circle nobody
+ * is left in. Each pass reads the person's circles once, works every pair's grant out in memory, writes only the
+ * grants that changed, and reads again: when the result moved it runs another pass, and after `SETTLE_ROUNDS` it logs
+ * and throws so the trigger's retry runs it again. Every pass works from what is stored, so a retry or a rerun is
+ * safe. `joined` (the record is new) also checks the caps. Returns how many grants it wrote.
+ */
+export async function syncMember(
+  store: SharingStore,
+  cid: string,
+  uid: string,
+  {
+    joined = false,
+    log = quietLog,
+  }: { joined?: boolean; log?: SharingLog } = {},
+): Promise<number> {
+  if (joined && (await refuseJoinPastCaps(store, cid, uid, log))) return 0;
+  const settle = async (
+    view: View,
+    round: number,
+    written: number,
+  ): Promise<number> => {
+    if (view.indexed !== view.isMember)
+      await store.write(
+        `waybi/userCircles/${uid}/${cid}`,
+        view.isMember ? true : null,
+      );
+    if (view.cidMembers.length === 0 && (view.circleExists || !view.tombstoned))
+      await removeEmptyCircle(store, cid, view.tombstoned);
+    const wanted = grantsFor(view, uid);
+    const total = written + (await writeChanged(store, wanted));
+    const next = await readView(store, cid, uid);
+    const settled =
+      next.isMember === view.isMember &&
+      next.indexed === next.isMember &&
+      (next.cidMembers.length > 0 || !next.circleExists) &&
+      sameGrants(wanted, grantsFor(next, uid));
+    if (settled) {
+      if (next.truncated)
+        log.warn('waybi.sharing.circleListTruncated', {
+          uid,
+          kept: MAX_CIRCLES_PER_PERSON,
+        });
+      return total;
+    }
+    if (round >= SETTLE_ROUNDS) {
+      log.warn('waybi.sharing.notSettled', { cid, uid, rounds: round });
+      throw new SharingNotSettled();
+    }
+    return settle(next, round + 1, total);
+  };
+  return settle(await readView(store, cid, uid), 1, 0);
+}
+
+const untilOf = (value: unknown) => {
+  const until = childOf(value, 'until');
+  return typeof until === 'number' ? until : null;
+};
+
+/**
+ * Mirrors a direct share that hasn't ended into the viewer's own list (`waybi/directTo/{viewer}/{owner}`), so they
+ * can find it, reading the share again after writing so one ended mid-run is not brought back. Also removes the
+ * viewer's entries whose end time has passed, each in a transaction that gives up if the entry was renewed meanwhile.
+ * Returns whether it wrote.
+ */
+export async function syncDirectShare(
+  store: SharingStore,
+  owner: string,
+  viewer: string,
+  now: number,
+  log: SharingLog = quietLog,
+): Promise<boolean> {
+  const sharePath = `waybi/direct/${owner}/${viewer}`;
+  const path = `waybi/directTo/${viewer}/${owner}`;
+  const liveUntil = (value: unknown) => {
+    const until = untilOf(value);
+    return until !== null && until > now ? until : null;
+  };
+  const mirror = async (round: number, wrote: boolean): Promise<boolean> => {
+    const until = liveUntil(await store.read(sharePath));
+    const needsWrite = untilOf(await store.read(path)) !== until;
+    if (needsWrite) await store.write(path, until === null ? null : { until });
+    if (liveUntil(await store.read(sharePath)) === until)
+      return wrote || needsWrite;
+    if (round >= SETTLE_ROUNDS) {
+      log.warn('waybi.sharing.notSettled', { owner, viewer, rounds: round });
+      throw new SharingNotSettled();
+    }
+    return mirror(round + 1, wrote || needsWrite);
+  };
+  const wrote = await mirror(1, false);
+  const list = await store.read(`waybi/directTo/${viewer}`);
+  const ended = keysOf(list).filter((other) => {
+    const until = untilOf(childOf(list, other));
+    return until !== null && until <= now;
+  });
+  await Promise.all(
+    ended.map((other) =>
+      store.transaction(`waybi/directTo/${viewer}/${other}`, (current) => {
+        const until = untilOf(current);
+        return until === null || until <= now ? null : undefined;
+      }),
+    ),
+  );
+  return wrote || ended.length > 0;
+}

@@ -1,6 +1,6 @@
 # Waybi
 
-The location sharing app (working name), for iOS and Android. Sign-in with Apple or Google, then one screen for now: who is signed in, the Firebase project and the site's published version. Development builds also open the shared components and a keyboard check from there. Release builds and the Maestro flows in CI follow in [#1529](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1529) and [#1533](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1533).
+The location sharing app (working name), for iOS and Android. Sign-in with Apple or Google, then one screen for now: who is signed in, the Firebase project and the site's published version. Development builds also open the shared components and a keyboard check from there. Releases (PR builds, TestFlight, Play internal testing, over-the-air updates) follow `docs/conventions/mobile-release.md`, set up once with `npm run release:setup` here; the Maestro flows in CI follow in [#1533](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1533).
 
 - **Ids:** app id `waybi`, iOS bundle id and Android package `dev.moondreams.waybi` (permanent once the store records exist).
 - **Stack:** Expo SDK 58 with development builds (no Expo Go), expo-router (`src/app/`), React Native Firebase, the fingerprint runtime version (`fingerprint.config.js`), and `eas.json` profiles `development`, `preview`, `production` and `pr`.
@@ -16,7 +16,7 @@ nvm use        # or any Node 22
 npm ci
 ```
 
-A Firebase config file is needed to build: `google-services.json` (Android) and `GoogleService-Info.plist` (iOS) from the Firebase console, saved in this folder, where git ignores them. `npm run firebase:config` copies the newest of each from `~/Downloads` (a browser's `(1)` suffix is fine), checks they're for `dev.moondreams.waybi`, and checks git ignores them. EAS builds get them from file environment variables instead ([#1529](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1529)).
+A Firebase config file is needed to build: `google-services.json` (Android) and `GoogleService-Info.plist` (iOS) from the Firebase console, saved in this folder, where git ignores them. `npm run firebase:config` copies the newest of each from `~/Downloads` (a browser's `(1)` suffix is fine), checks they're for `dev.moondreams.waybi`, and checks git ignores them. EAS builds get them from file environment variables, which `npm run release:setup` uploads and the pre-install hook (`scripts/easPreInstall.sh`) copies to the same two paths, so the fingerprint matches everywhere.
 
 ```bash
 npx expo run:android      # Android emulator or a plugged-in phone
