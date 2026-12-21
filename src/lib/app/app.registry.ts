@@ -140,7 +140,7 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
     createdAt: '2026-11-02',
     resumeParams: ['sale', 'tab'],
     brand: {
-      tagline: 'Everything you sell, in one place.',
+      tagline: "It's everything you're selling.",
       paper: '#FBF8F2',
       ink: '#1F4D3A',
       muted: '#6A5F4E',
