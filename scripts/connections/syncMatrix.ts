@@ -519,6 +519,18 @@ const main = async () => {
   }
 
   {
+    const v1 = {
+      ...manifest,
+      categories: manifest.categories.map((category) =>
+        category.id === 'shoppingList'
+          ? {
+              ...category,
+              reads: category.reads.filter((read) => read.sinceVersion === 1),
+              scopeVersion: 1,
+            }
+          : category,
+      ),
+    };
     const fresh = buildNewGrant(
       {
         readerAppId: 'helm',
@@ -527,7 +539,7 @@ const main = async () => {
         categoryIds: ['shoppingList'],
         options: null,
       },
-      manifest,
+      v1,
       NOW,
     );
     assert.equal(fresh.categories.shoppingList.seenScopeVersion, 1);
@@ -539,8 +551,8 @@ const main = async () => {
       'a legacy grant reads its seen scope as null',
     );
     assert.equal(
-      applyCategoryChanges(fresh, {}, manifest, NOW, { shoppingList: 1 })
-        .shoppingList.seenScopeVersion,
+      applyCategoryChanges(fresh, {}, v1, NOW, { shoppingList: 1 }).shoppingList
+        .seenScopeVersion,
       1,
     );
     const request = (seenScopes: unknown) => () =>
@@ -552,11 +564,11 @@ const main = async () => {
     assert.throws(request({ shoppingList: 0 }), 'zero is refused');
     assert.throws(request({}), 'an empty map is refused');
     assert.throws(
-      () => assertSeenScopes(manifest, { shoppingList: 2 }),
+      () => assertSeenScopes(v1, { shoppingList: 2 }),
       'a version past the manifest is refused',
     );
     assert.throws(
-      () => assertSeenScopes(manifest, { nope: 1 }),
+      () => assertSeenScopes(v1, { nope: 1 }),
       'an unknown category is refused',
     );
     const partial = {
@@ -564,13 +576,13 @@ const main = async () => {
       categories: { shoppingList: fresh.categories.shoppingList },
     };
     assert.deepEqual(
-      applyCategoryChanges(partial, {}, manifest, NOW, { useSoon: 1 }).useSoon,
+      applyCategoryChanges(partial, {}, v1, NOW, { useSoon: 1 }).useSoon,
       { isOn: false, changedAt: NOW, seenScopeVersion: 1 },
       'seeing a category the grant never held records it, still off',
     );
     const shipped = {
-      ...manifest,
-      categories: manifest.categories.map((category) =>
+      ...v1,
+      categories: v1.categories.map((category) =>
         category.id === 'shoppingList'
           ? {
               ...category,
@@ -604,7 +616,17 @@ const main = async () => {
       'seeing it clears it',
     );
     assert.deepEqual(
-      readUnseenNews(manifest, {}, may2),
+      readUnseenNews(
+        {
+          ...v1,
+          categories: v1.categories.map((category) => ({
+            ...category,
+            reads: category.reads.map((read) => ({ ...read, addedOn: null })),
+          })),
+        },
+        {},
+        may2,
+      ),
       {},
       'reads there from the start are never new',
     );

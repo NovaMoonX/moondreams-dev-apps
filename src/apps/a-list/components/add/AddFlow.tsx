@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { Button, Form } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -12,6 +12,8 @@ import Pill from '@/components/Pill';
 import { SubviewHeader } from '@/components/Subview';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useAuth } from '@/hooks/useAuth';
+import { useBackStep } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch, useAppSelector, type RootState } from '@/store';
 import {
@@ -147,6 +149,9 @@ interface AddFlowProps {
   onBack?: () => void;
   /** Set when the flow is a screen of its own: it then draws its own header, whose back control steps back before it exits. */
   title?: string;
+  stepBackRef?: RefObject<(() => void) | null>;
+  /** Filled with the flow's own way out, which asks before dropping what was picked or typed, for the sheet's close and back gesture. */
+  closeRef?: RefObject<(() => void) | null>;
 }
 
 export function AddFlow({
@@ -155,6 +160,8 @@ export function AddFlow({
   initialSelection,
   onBack,
   title,
+  stepBackRef,
+  closeRef,
 }: AddFlowProps) {
   const { user } = useAuth();
   const dispatch = useAppDispatch();
@@ -203,6 +210,7 @@ export function AddFlow({
     date: overlay.destination === 'calendar' ? overlay.date : '',
     time: DEFAULT_SHOWTIME,
   });
+  const [openedShowtimeValues] = useState(showtimeValues);
   const [isSaving, setIsSaving] = useState(false);
   // Trailer picks show the moment they are tapped and save in the background, so the search stays free for the next one.
   const [pendingPicks, setPendingPicks] = useState<TrailerPick[]>([]);
@@ -346,6 +354,31 @@ export function AddFlow({
       popularPick.trailerUrl !== null);
   const isDeciding =
     hasFacts && overlay.destination === 'watchlist' && !wantsPickedFilm;
+  const isWatchlistChanged =
+    watchlistValues.priority !== INITIAL_WATCHLIST_DETAILS.priority ||
+    watchlistValues.preferredFormat !==
+      INITIAL_WATCHLIST_DETAILS.preferredFormat;
+  const isShowtimeChanged =
+    showtimeValues.date !== openedShowtimeValues.date ||
+    showtimeValues.time !== openedShowtimeValues.time ||
+    theatreChoice !== undefined ||
+    pickedShowtime !== null ||
+    ticketDraft !== null;
+  const isDetailsDirty =
+    selection !== null &&
+    ((selection.kind === 'known' && selection.isManual) ||
+      (!isDeciding && (isCalendar ? isShowtimeChanged : isWatchlistChanged)));
+  const isManualDirty =
+    selection === null &&
+    isAddingByTitle &&
+    (manualDraft.title.trim() !== '' || manualDraft.releaseDate !== '');
+  const isDirty = isDetailsDirty || isManualDirty;
+  const requestClose = useDiscardGuard({
+    isDirty,
+    onClose,
+    isBusy: isSaving,
+    title: 'Discard this movie?',
+  });
 
   const getDetailsLine = () => {
     if (selection?.kind === 'search' && details.isPending)
@@ -783,6 +816,19 @@ export function AddFlow({
     setError(null);
   };
 
+  const requestBack = useDiscardGuard({
+    isDirty: onBack
+      ? isDirty
+      : !wantsPickedFilm && !isCalendar && isWatchlistChanged,
+    onClose: handleBack,
+    isBusy: isSaving,
+    title: 'Discard this movie?',
+  });
+
+  useBackStep(selection !== null || isAddingByTitle, () =>
+    selection !== null ? requestBack() : setIsAddingByTitle(false),
+  );
+
   const getContent = () => {
     if (selection === null && isAddingByTitle) {
       return (
@@ -911,7 +957,7 @@ export function AddFlow({
             variant='link'
             size='sm'
             className='gap-1 px-0'
-            onClick={handleBack}
+            onClick={requestBack}
           >
             <ChevronLeft className='h-4 w-4' /> {getBackLabel()}
           </Button>
@@ -1111,7 +1157,7 @@ export function AddFlow({
                     rounded='full'
                     variant='secondary'
                     disabled={isSaving}
-                    onClick={onClose}
+                    onClick={requestClose}
                   >
                     Cancel
                   </Button>
@@ -1146,17 +1192,29 @@ export function AddFlow({
           (selection.kind === 'known' && selection.isManual) || wantsPickedFilm
             ? 'Back'
             : 'Back to results',
-        onClick: handleBack,
+        onClick: requestBack,
       };
     if (isAddingByTitle)
       return {
         label: 'Back to search',
         onClick: () => setIsAddingByTitle(false),
       };
-    return { label: title ?? '', onClick: onClose };
+    return { label: title ?? '', onClick: requestClose };
   };
 
   const header = getHeader();
+
+  useEffect(() => {
+    if (stepBackRef) stepBackRef.current = header.onClick;
+  });
+
+  useEffect(() => {
+    if (!closeRef) return;
+    closeRef.current = requestClose;
+    return () => {
+      closeRef.current = null;
+    };
+  });
 
   return (
     <>

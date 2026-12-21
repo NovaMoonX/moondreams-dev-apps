@@ -14,6 +14,7 @@ import ActionRow from '@/components/ActionRow';
 import Drawer from '@/components/Drawer';
 import SearchInput from '@/components/SearchInput';
 import Subview from '@/components/Subview';
+import { useSheetHistory } from '@/hooks/useBackHistory';
 import { formatDateShort } from '@/utils/formatUtils';
 import SourceRing from '@apps/helm/components/who/SourceRing';
 import { HELM_COPY } from '@apps/helm/constants';
@@ -125,10 +126,12 @@ function ImportancePlaceSheet({
   const isStillSaid =
     (isInOrder && row.position === 1) || row.group === 'canWait';
   const quote = row.place?.words ?? null;
+  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
   return (
     <Drawer
+      id={dialogId}
       isOpen
-      onClose={onClose}
+      onClose={onDialogClose}
       title={HELM_COPY.importancePlaceTitle(row.name)}
     >
       <div className='space-y-4 pb-4'>
