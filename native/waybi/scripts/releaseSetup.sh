@@ -232,9 +232,15 @@ expo_token_run() {
   local token=""
   echo "   Make an access token for GitHub Actions. A robot keeps working if your password changes:"
   open_url "https://expo.dev/accounts/$EXPO_ACCOUNT/settings/access-tokens"
-  echo "   Robot users → Add robot, then create its token:"
-  copy_each "Robot name" "github-actions" "Role" "Developer"
-  echo "   (An existing github-actions token from Angelia works too: it is the same Expo account.)"
+  local reuse=""
+  printf '   Is there already a github-actions robot on %s (Angelia made one)? [y/N] ' "$EXPO_ACCOUNT"; read -r reuse || true
+  if [[ "$reuse" =~ ^[Yy] ]]; then
+    echo "   Robot users → github-actions → Create token, named for this repo (Expo shows a token once, so each repo gets its own):"
+    copy_each "Token name" "moondreams-dev-apps"
+  else
+    echo "   Robot users → Add robot, then create its token:"
+    copy_each "Robot name" "github-actions" "Role" "Developer"
+  fi
   prompt_secret token "   Paste the token, or Enter to skip:"
   [[ -n "$token" ]] || return 2
   expo_token_works "$token" || { echo "✗ That token can't read $EXPO_FULL_NAME (mistyped, or another account). Nothing was saved." >&2; return 1; }
