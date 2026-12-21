@@ -43,7 +43,11 @@ export async function callFunction<T>(name: string, data: unknown): Promise<T> {
     throw new CallableError('functions/unauthenticated', 'Not signed in', null);
   const [idToken, appCheck] = await Promise.all([
     getIdToken(user),
-    appCheckToken(),
+    // The Functions emulator doesn't check App Check, and a debug token that isn't registered can't be exchanged.
+    appCheckToken().catch((error: unknown) => {
+      if (USE_FIREBASE_EMULATORS) return null;
+      throw error;
+    }),
   ]);
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
@@ -53,7 +57,7 @@ export async function callFunction<T>(name: string, data: unknown): Promise<T> {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
-        'X-Firebase-AppCheck': appCheck,
+        ...(appCheck ? { 'X-Firebase-AppCheck': appCheck } : {}),
       },
       body: JSON.stringify({ data }),
       signal: abort.signal,
