@@ -1,9 +1,36 @@
 import { dayInZone } from '@apps/runway/engine/dates';
+import { cleanBankName } from '@apps/runway/engine/openDocs';
 import type {
   Cents,
   OpenAccount,
   OpenAccountBalance,
 } from '@apps/runway/types';
+
+const toInstitutionKey = (name: string) =>
+  cleanBankName(name)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+
+/** Whether two accounts are at one institution, which is when a transfer between them can carry a memo code; an unnamed institution on either side is not the same. */
+export const isSameBank = (
+  a: Pick<OpenAccount, 'institution'> | undefined,
+  b: Pick<OpenAccount, 'institution'> | undefined,
+) => {
+  const key = toInstitutionKey(a?.institution ?? '');
+  return key !== '' && key === toInstitutionKey(b?.institution ?? '');
+};
+
+/** Whether two accounts, by id, are at one institution; an id not in the list is not. */
+export const areSameBank = (
+  accounts: readonly Pick<OpenAccount, 'id' | 'institution'>[],
+  fromId: string | null,
+  toId: string,
+) =>
+  fromId !== null &&
+  isSameBank(
+    accounts.find((account) => account.id === fromId),
+    accounts.find((account) => account.id === toId),
+  );
 
 /** Whether a linked account has a figure from its bank, which is then its balance. */
 export const hasBankBalance = (

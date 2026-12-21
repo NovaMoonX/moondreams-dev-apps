@@ -1,4 +1,4 @@
-import { Popover } from '@moondreamsdev/dreamer-ui/components';
+import Popover from '@/components/Popover';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import DayHoverCard from '@apps/a-list/components/calendar/DayHoverCard';
@@ -71,10 +71,7 @@ function PosterCell({
         </span>
       )}
       {isFriendDate ? (
-        <FriendDayNumber
-          day={date.getDate()}
-          count={friendCount}
-        />
+        <FriendDayNumber day={date.getDate()} count={friendCount} />
       ) : (
         <span
           className={join(

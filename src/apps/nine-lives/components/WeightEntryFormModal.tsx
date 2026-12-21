@@ -1,4 +1,8 @@
+import { useRef } from 'react';
+
 import { Modal } from '@moondreamsdev/dreamer-ui/components';
+
+import { useSheetHistory } from '@/hooks/useBackHistory';
 
 import type { WeightEntry } from '@apps/nine-lives/types';
 
@@ -30,8 +34,11 @@ function WeightEntryFormModal({
   onDelete,
   onClose,
 }: WeightEntryFormModalProps) {
+  const closeRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (closeRef.current ?? onClose)();
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`Weight entry${catName ? ` for ${catName}` : ''}`}>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title={`Weight entry${catName ? ` for ${catName}` : ''}`}>
       <WeightEntryFormFields
         householdId={householdId}
         catName={catName}
@@ -40,6 +47,8 @@ function WeightEntryFormModal({
         isSubmitting={isSubmitting}
         onSubmit={onSubmit}
         onDelete={onDelete}
+        onClose={onClose}
+        closeRef={closeRef}
       />
     </Modal>
   );

@@ -6,7 +6,8 @@ import {
   type KeyboardEvent,
 } from 'react';
 
-import { Button, Input, Popover } from '@moondreamsdev/dreamer-ui/components';
+import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
+import Popover from '@/components/Popover';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   ArrowDown,
