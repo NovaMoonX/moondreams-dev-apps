@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 
-import { Button, Calendar, Input } from '@moondreamsdev/dreamer-ui/components';
+import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronLeft } from 'lucide-react';
@@ -17,11 +17,7 @@ import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { getCityLabel } from '@/lib/cities/cityApi';
 import type { City } from '@/lib/cities/types';
 import { useAppDispatch } from '@/store';
-import {
-  fromDateInputValue,
-  toLocalDateInputValue,
-} from '@/utils/dateInputUtils';
-import { getDayCount } from '@/utils/dateRangeUtils';
+import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { toWebLink } from '@/utils/urlUtils';
 import DebugDetails from '@/components/DebugDetails';
@@ -34,11 +30,8 @@ import { usePeoplePicks } from '@apps/waypoint/hooks/usePeoplePicks';
 import InviteEmailsField from './InviteEmailsField';
 import { usePickerEntries } from '@apps/waypoint/hooks/usePickerEntries';
 import PeoplePicker from './PeoplePicker';
-
-interface DayRange {
-  startKey: string;
-  endKey: string;
-}
+import TripRangeCalendar from '@apps/waypoint/components/TripRangeCalendar';
+import { getRangeLine, type DayRange } from '@apps/waypoint/utils/dayRange';
 
 interface StartTripFlowProps {
   isOpen: boolean;
@@ -49,47 +42,6 @@ interface StartTripFlowProps {
 }
 
 const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-const dayFormatter = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short',
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC',
-});
-
-// The calendar's own selection is cleared: the cells draw the range this flow holds, which is still there when the person comes back to the question.
-const RANGE_STYLES = {
-  containerClassName: 'h-auto!',
-  cellClassName: 'p-0 hover:bg-transparent focus:bg-transparent',
-  selectedCellClassName: 'bg-transparent! text-foreground!',
-  rangeCellClassName: 'bg-transparent!',
-  rangeStartCellClassName: 'bg-transparent! text-foreground!',
-  rangeEndCellClassName: 'bg-transparent! text-foreground!',
-  todayCellClassName: 'border-0',
-};
-
-const toCellDate = (dayKey: string) => {
-  const [year, month, day] = dayKey.split('-').map(Number);
-  return new Date(year, month - 1, day);
-};
-
-const getCellDayKey = (date: Date) => toLocalDateInputValue(date.getTime());
-
-const formatDay = (dayKey: string) =>
-  dayFormatter.format(fromDateInputValue(dayKey) ?? 0);
-
-const getRangeLine = ({ startKey, endKey }: DayRange) => {
-  if (startKey === '') return 'Tap the first and last day';
-  if (endKey === '')
-    return 'Now tap the last day, or this day again for just one';
-  const start = fromDateInputValue(startKey) ?? 0;
-  const end = fromDateInputValue(endKey) ?? 0;
-  const count = getDayCount(start, end);
-  const days = `${count} ${count === 1 ? 'day' : 'days'}`;
-  return startKey === endKey
-    ? `${formatDay(startKey)} · ${days}`
-    : `${formatDay(startKey)} to ${formatDay(endKey)} · ${days}`;
-};
 
 const getDefaultTitle = (city: City | null) =>
   city ? `${city.name} trip` : 'My trip';
@@ -252,62 +204,15 @@ function StartTripFlow({
       isAnswered: hasRange,
       render: () => (
         <div className='space-y-4'>
-          <div className='space-y-3'>
-            <Calendar
-              mode='range'
-              size='auto'
-              className='mx-auto w-full max-w-sm'
-              initialDate={toCellDate(
-                range.startKey || getCellDayKey(new Date()),
-              )}
-              customStyles={RANGE_STYLES}
-              onRangeSelect={({ start, end }) =>
-                // The calendar reports a range from inside its own state update, so it is applied just after.
-                queueMicrotask(() => {
-                  setRange({
-                    startKey: start ? getCellDayKey(start) : '',
-                    endKey: end ? getCellDayKey(end) : '',
-                  });
-                  if (end) {
-                    requestAnimationFrame(() =>
-                      tentativeRowRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
-                    );
-                  }
-                })
-              }
-              renderCell={(date, _isSelected, _isDisabled, isToday) => {
-                const dayKey = getCellDayKey(date);
-                const isEnd =
-                  dayKey === range.startKey || dayKey === range.endKey;
-                const isInRange =
-                  range.endKey !== '' &&
-                  dayKey >= range.startKey &&
-                  dayKey <= range.endKey;
-                return (
-                  <span
-                    className={join(
-                      'flex h-9 w-full items-center justify-center rounded-md',
-                      isInRange && !isEnd && 'bg-primary/15',
-                      isEnd &&
-                        'bg-primary text-primary-foreground font-semibold',
-                      isToday && !isEnd && 'font-semibold',
-                    )}
-                  >
-                    {date.getDate()}
-                  </span>
-                );
-              }}
-            />
-            <p
-              className={join(
-                'text-sm',
-                hasRange ? 'font-medium' : 'text-muted-foreground',
-              )}
-              aria-live='polite'
-            >
-              {getRangeLine(range)}
-            </p>
-          </div>
+          <TripRangeCalendar
+            range={range}
+            onChange={setRange}
+            onComplete={() =>
+              requestAnimationFrame(() =>
+                tentativeRowRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
+              )
+            }
+          />
           <label
             ref={tentativeRowRef}
             className='border-border flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2'

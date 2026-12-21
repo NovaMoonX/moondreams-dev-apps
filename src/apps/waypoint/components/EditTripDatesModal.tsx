@@ -1,28 +1,25 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
-import {
-  Button,
-  Form,
-  FormFactories,
-  Label,
-  Modal,
-} from '@moondreamsdev/dreamer-ui/components';
+import { Button, Label } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { CalendarClock, MoveRight, Pin } from 'lucide-react';
 
-import DateRangeField, {
-  type DateRangeValue,
-} from '@/components/forms/DateRangeField';
-import { useSheetHistory } from '@/hooks/useBackHistory';
+import AppToggle from '@/components/AppToggle';
+import FormSheet from '@/components/FormSheet';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import TimezoneSelect from '@/components/forms/TimezoneSelect';
+import InlineNotice from '@/components/InlineNotice';
+import HelpTip from '@/components/HelpTip';
+import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAppSelector } from '@/store';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
-import { formatDateUTC } from '@/utils/formatUtils';
+import { formatDateShortUTC, formatDateUTC } from '@/utils/formatUtils';
 import { getDayCount } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 
-import HelpTip from '@/components/HelpTip';
-import ModalFooterActions from '@/components/ModalFooterActions';
-import { PillGroup } from '@/components/PillGroup';
+import TripRangeCalendar from '@apps/waypoint/components/TripRangeCalendar';
+import { hasFullRange, type DayRange } from '@apps/waypoint/utils/dayRange';
 import type { EditTripValues } from '@apps/waypoint/store/actions/tripActions';
 import {
   selectRentals,
@@ -33,14 +30,6 @@ import {
 import { MAX_DAYS_OUTSIDE_TRIP } from '@apps/waypoint/constants';
 import type { TripSpace } from '@apps/waypoint/types';
 import { getStayTime } from '@apps/waypoint/utils/tripTime';
-import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
-import { getPillMark, toMark } from '@apps/waypoint/marks';
-
-interface TripDatesFormData {
-  dates: DateRangeValue;
-  timezone: string;
-  keepOriginalDates: boolean;
-}
 
 interface EditTripDatesModalProps {
   isOpen: boolean;
@@ -48,6 +37,8 @@ interface EditTripDatesModalProps {
   isSubmitting?: boolean;
   onSubmit: (values: EditTripValues) => Promise<void> | void;
   onClose: () => void;
+  /** Saves "These dates might change" on its own; absent for anyone but an Admin with Easier planning. */
+  onSetTentative?: (areDatesTentative: boolean) => Promise<void>;
 }
 
 const DAY_MS = 86_400_000;
@@ -65,8 +56,6 @@ function describeShift(deltaDays: number) {
   return `${days} ${days === 1 ? 'day' : 'days'} ${deltaDays > 0 ? 'later' : 'earlier'}`;
 }
 
-const { custom } = FormFactories;
-
 function ChecklistHelp() {
   return (
     <HelpTip title='Checklist due dates' placement='top'>
@@ -78,38 +67,143 @@ function ChecklistHelp() {
   );
 }
 
+function TentativeRow({
+  trip,
+  startDate,
+  endDate,
+  onSetTentative,
+}: {
+  trip: TripSpace;
+  startDate: number;
+  endDate: number;
+  onSetTentative: (areDatesTentative: boolean) => Promise<void>;
+}) {
+  const { addToast } = useToast();
+  const [savingValue, setSavingValue] = useState<boolean | null>(null);
+  const isTentative = savingValue ?? trip.areDatesTentative === true;
+  const sample =
+    startDate === endDate
+      ? formatDateShortUTC(startDate)
+      : `${formatDateShortUTC(startDate)} to ${formatDateShortUTC(endDate)}`;
+
+  const flip = async (next: boolean) => {
+    setSavingValue(next);
+    try {
+      await onSetTentative(next);
+    } catch (flipError) {
+      addToast({
+        title: "Couldn't save that",
+        description: getErrorMessage(flipError, 'Please try again.'),
+        type: 'error',
+      });
+    } finally {
+      setSavingValue(null);
+    }
+  };
+
+  return (
+    <label className='border-border flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3'>
+      <CalendarClock
+        className='text-muted-foreground size-5 shrink-0'
+        aria-hidden='true'
+      />
+      <div className='min-w-0 flex-1'>
+        <p className='font-medium'>These dates might change</p>
+        <p className='text-muted-foreground truncate text-sm'>
+          {sample} · dates not final
+        </p>
+      </div>
+      <AppToggle
+        checked={isTentative}
+        disabled={savingValue !== null}
+        onCheckedChange={(next) => void flip(next)}
+      />
+    </label>
+  );
+}
+
+function PlansAnswer({
+  isKeeping,
+  moveLine,
+  keepLine,
+  onPick,
+}: {
+  isKeeping: boolean;
+  moveLine: string;
+  keepLine: string;
+  onPick: (isKeeping: boolean) => void;
+}) {
+  const cards = [
+    {
+      isKeep: false,
+      icon: <MoveRight className='size-6 shrink-0' aria-hidden='true' />,
+      title: 'Move them with the trip',
+      line: moveLine,
+    },
+    {
+      isKeep: true,
+      icon: <Pin className='size-6 shrink-0' aria-hidden='true' />,
+      title: 'Keep them on their dates',
+      line: keepLine,
+    },
+  ];
+  return (
+    <div
+      role='group'
+      aria-label='What happens to your plans'
+      className='grid gap-3'
+    >
+      {cards.map((card) => (
+        <Button
+          key={card.title}
+          type='button'
+          variant={isKeeping === card.isKeep ? 'secondary' : 'tertiary'}
+          aria-pressed={isKeeping === card.isKeep}
+          className={join(
+            'border-border h-auto min-h-22 w-full justify-start gap-4 rounded-2xl border p-4 text-left whitespace-normal !transition-none',
+            isKeeping === card.isKeep && 'border-primary',
+          )}
+          onClick={() => onPick(card.isKeep)}
+        >
+          {card.icon}
+          <span className='min-w-0'>
+            <span className='block font-semibold'>{card.title}</span>
+            <span className='text-muted-foreground block text-sm font-normal'>
+              {card.line}
+            </span>
+          </span>
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 function EditTripDatesModal({
   isOpen,
   trip,
   isSubmitting = false,
   onSubmit,
   onClose,
+  onSetTentative,
 }: EditTripDatesModalProps) {
-  const hasEmoji = useWaypointOwnEmoji();
-  const initialData = useMemo<TripDatesFormData>(
-    () => ({
-      dates: {
-        startDate: toDateInputValue(trip?.startDate),
-        endDate: toDateInputValue(trip?.endDate),
-      },
-      timezone: trip?.timezone ?? '',
-      keepOriginalDates: false,
-    }),
-    [trip?.startDate, trip?.endDate, trip?.timezone],
-  );
-  const [openedData] = useState(initialData);
-  const [formData, setFormData] = useState<TripDatesFormData>(initialData);
+  const [range, setRange] = useState<DayRange>({
+    startKey: toDateInputValue(trip?.startDate),
+    endKey: toDateInputValue(trip?.endDate),
+  });
+  const [timezone, setTimezone] = useState(trip?.timezone ?? '');
+  const [keepOriginalDates, setKeepOriginalDates] = useState(false);
+  const [openedRange] = useState(range);
+  const [openedTimezone] = useState(timezone);
   const [error, setError] = useState<string | null>(null);
   const requestClose = useDiscardGuard({
     isDirty:
-      formData.dates.startDate !== openedData.dates.startDate ||
-      formData.dates.endDate !== openedData.dates.endDate ||
-      formData.timezone !== openedData.timezone ||
-      formData.keepOriginalDates !== openedData.keepOriginalDates,
+      range.startKey !== openedRange.startKey ||
+      range.endKey !== openedRange.endKey ||
+      timezone !== openedTimezone ||
+      keepOriginalDates,
     onClose,
     isBusy: isSubmitting,
   });
-  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
   const events = useAppSelector(selectTimelineEvents);
   const stays = useAppSelector(selectStays);
   const rentals = useAppSelector(selectRentals);
@@ -118,11 +212,8 @@ function EditTripDatesModal({
     (state) => state.waypoint.checklist.items,
   );
 
-  const { startDate, endDate } = formData.dates;
-  const keepOriginalDates = formData.keepOriginalDates;
-
-  const newStartDate = fromDateInputValue(startDate);
-  const newEndDate = fromDateInputValue(endDate);
+  const newStartDate = fromDateInputValue(range.startKey);
+  const newEndDate = fromDateInputValue(range.endKey);
   const deltaDays =
     trip && newStartDate !== undefined
       ? Math.round((newStartDate - trip.startDate) / DAY_MS)
@@ -173,128 +264,29 @@ function EditTripDatesModal({
       isOutOfRange(expense.dayIndex),
     );
 
-    const result =
+    return (
       outOfRangeEvents.length +
       outOfRangeStays.length +
       outOfRangeRentals.length +
-      outOfRangeExpenses.length;
-    return result;
+      outOfRangeExpenses.length
+    );
   };
-  const outOfRangeCount = countItemsOutOfRange();
-  const oldStartLabel = trip ? formatDateUTC(trip.startDate) : '';
-
-  const fields = useMemo(
-    () => [
-      custom({
-        name: 'dates',
-        label: '',
-        renderComponent: (props) => (
-          <DateRangeField
-            value={props.value as DateRangeValue}
-            onChange={(value) => props.onValueChange(value)}
-            disabled={isSubmitting}
-          />
-        ),
-      }),
-      ...(showKeepOriginalOption ||
-      outOfRangeCount > 0 ||
-      (hasDatedChecklistItems && deltaDays !== 0)
-        ? [
-            custom({
-              name: 'keepOriginalDates',
-              label: '',
-              renderComponent: (props) => (
-                <div className='space-y-2'>
-                  {showKeepOriginalOption && (
-                    <div className='space-y-1.5'>
-                      <div className='flex items-center gap-1.5'>
-                        <Label>What happens to your plans?</Label>
-                        {hasDatedChecklistItems && <ChecklistHelp />}
-                      </div>
-                      <PillGroup
-                        label='What happens to your plans'
-                        options={[
-                          {
-                            value: 'move',
-                            label: 'They move with the trip',
-                            ...getPillMark(toMark('misc', 'MOVE'), hasEmoji),
-                          },
-                          {
-                            value: 'keep',
-                            label: 'They stay on their dates',
-                            ...getPillMark(toMark('misc', 'PIN'), hasEmoji),
-                          },
-                        ]}
-                        value={props.value ? 'keep' : 'move'}
-                        onChange={(value) =>
-                          props.onValueChange(value === 'keep')
-                        }
-                      />
-                      <p className='text-muted-foreground text-xs'>
-                        {props.value
-                          ? `Anything on ${oldStartLabel} stays on that date, which is ${describeOldStart(deltaDays)} of the new dates.`
-                          : `Everything slides ${describeShift(deltaDays)} with the trip and keeps its day number.`}
-                      </p>
-                    </div>
-                  )}
-                  {!showKeepOriginalOption &&
-                    hasDatedChecklistItems &&
-                    deltaDays !== 0 && (
-                      <div className='flex items-center gap-1.5'>
-                        <Label>Checklist due dates</Label>
-                        <ChecklistHelp />
-                      </div>
-                    )}
-                  {outOfRangeCount > 0 && (
-                    <p className='text-warning text-sm'>
-                      {outOfRangeCount === 1
-                        ? '1 item falls'
-                        : `${outOfRangeCount} items fall`}{' '}
-                      more than {MAX_DAYS_OUTSIDE_TRIP} days outside the new
-                      dates and will show under Outside trip dates.
-                    </p>
-                  )}
-                </div>
-              ),
-            }),
-          ]
-        : []),
-      custom({
-        name: 'timezone',
-        label: '',
-        renderComponent: (props) => (
-          <TimezoneSelect
-            pill
-            value={props.value as string}
-            onChange={(value) => props.onValueChange(value)}
-            disabled={isSubmitting}
-          />
-        ),
-      }),
-    ],
-    [
-      showKeepOriginalOption,
-      outOfRangeCount,
-      hasDatedChecklistItems,
-      deltaDays,
-      isSubmitting,
-      oldStartLabel,
-      hasEmoji,
-    ],
-  );
 
   if (!trip) {
     return null;
   }
 
-  const isFormComplete = newStartDate !== undefined && newEndDate !== undefined;
+  const outOfRangeCount = countItemsOutOfRange();
+  const oldStartLabel = formatDateUTC(trip.startDate);
+  const isFormComplete = hasFullRange(range);
+  const hasChanged =
+    newStartDate !== trip.startDate ||
+    newEndDate !== trip.endDate ||
+    timezone !== (trip.timezone ?? '');
 
-  const handleSubmit = async (data: TripDatesFormData) => {
-    const nextStartDate = fromDateInputValue(data.dates.startDate);
-    const nextEndDate = fromDateInputValue(data.dates.endDate);
-
-    if (nextStartDate === undefined || nextEndDate === undefined) {
-      setError('Enter both trip dates.');
+  const handleSubmit = async () => {
+    if (newStartDate === undefined || newEndDate === undefined) {
+      setError('Tap the first and last day.');
       return;
     }
 
@@ -302,14 +294,14 @@ function EditTripDatesModal({
     try {
       await onSubmit({
         title: trip.title,
-        startDate: nextStartDate,
-        endDate: nextEndDate,
+        startDate: newStartDate,
+        endDate: newEndDate,
         coverImageUrl: trip.coverImageUrl,
         coverImageFile: null,
         coverImageRemoved: false,
         defaultCurrency: trip.defaultCurrency,
-        timezone: data.timezone,
-        keepOriginalDates: isRebasing && data.keepOriginalDates,
+        timezone,
+        keepOriginalDates: isRebasing,
       });
     } catch (submitError) {
       setError(getErrorMessage(submitError, 'Unable to update the dates.'));
@@ -317,48 +309,75 @@ function EditTripDatesModal({
   };
 
   return (
-    <Modal
-      id={dialogId}
-      isOpen={isOpen}
-      onClose={onDialogClose}
-      title='Trip dates'
-    >
-      <Form
-        id='waypoint-trip-dates'
-        form={fields}
-        initialData={initialData}
-        columns={1}
-        onDataChange={(data) => setFormData(data as TripDatesFormData)}
-        onSubmit={(data) => {
-          void handleSubmit(data as TripDatesFormData);
-        }}
-        submitButton={
-          <div className='space-y-3'>
-            {error && <p className='text-destructive text-sm'>{error}</p>}
-            <ModalFooterActions
-              cancelAction={
-                <Button
-                  type='button'
-                  variant='secondary'
-                  onClick={requestClose}
-                >
-                  Cancel
-                </Button>
-              }
-              rightActions={
-                <Button
-                  type='submit'
-                  loading={isSubmitting}
-                  disabled={isSubmitting || !isFormComplete}
-                >
-                  {isSubmitting ? 'Saving…' : 'Save'}
-                </Button>
-              }
+    <FormSheet isOpen={isOpen} onClose={requestClose} title='Trip dates'>
+      <div className='space-y-5'>
+        <TripRangeCalendar range={range} onChange={setRange} />
+        <div className='flex flex-wrap items-center gap-2'>
+          <span className='text-muted-foreground text-sm'>Time zone</span>
+          <TimezoneSelect
+            pill
+            value={timezone}
+            onChange={setTimezone}
+            disabled={isSubmitting}
+          />
+        </div>
+        {onSetTentative && (
+          <TentativeRow
+            trip={trip}
+            startDate={newStartDate ?? trip.startDate}
+            endDate={newEndDate ?? trip.endDate}
+            onSetTentative={onSetTentative}
+          />
+        )}
+        {showKeepOriginalOption && (
+          <div className='space-y-2'>
+            <div className='flex items-center gap-1.5'>
+              <Label>What happens to your plans?</Label>
+              {hasDatedChecklistItems && <ChecklistHelp />}
+            </div>
+            <PlansAnswer
+              isKeeping={keepOriginalDates}
+              moveLine={`Everything slides ${describeShift(deltaDays)} and keeps its day number.`}
+              keepLine={`Anything on ${oldStartLabel} stays there, ${describeOldStart(deltaDays)} of the new dates.`}
+              onPick={setKeepOriginalDates}
             />
           </div>
-        }
-      />
-    </Modal>
+        )}
+        {!showKeepOriginalOption &&
+          hasDatedChecklistItems &&
+          deltaDays !== 0 && (
+            <div className='flex items-center gap-1.5'>
+              <Label>Checklist due dates</Label>
+              <ChecklistHelp />
+            </div>
+          )}
+        {outOfRangeCount > 0 && (
+          <InlineNotice tone='warning'>
+            {outOfRangeCount === 1 ? '1 plan' : `${outOfRangeCount} plans`} will
+            sit over {MAX_DAYS_OUTSIDE_TRIP} days outside the trip, under
+            Outside trip dates.
+          </InlineNotice>
+        )}
+        {error && <p className='text-destructive text-sm'>{error}</p>}
+        <ModalFooterActions
+          cancelAction={
+            <Button type='button' variant='secondary' onClick={requestClose}>
+              Cancel
+            </Button>
+          }
+          rightActions={
+            <Button
+              type='button'
+              loading={isSubmitting}
+              disabled={isSubmitting || !isFormComplete || !hasChanged}
+              onClick={() => void handleSubmit()}
+            >
+              {isSubmitting ? 'Saving…' : 'Save dates'}
+            </Button>
+          }
+        />
+      </div>
+    </FormSheet>
   );
 }
 

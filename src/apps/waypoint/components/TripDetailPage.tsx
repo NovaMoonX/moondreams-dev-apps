@@ -606,6 +606,10 @@ function TripDetailPage({
     }
   };
 
+  const saveDatesTentative = async (areDatesTentative: boolean) => {
+    await dispatch(setDatesTentative({ trip, areDatesTentative })).unwrap();
+  };
+
   const handleDatesAreSet = async () => {
     try {
       await dispatch(
@@ -786,7 +790,7 @@ function TripDetailPage({
     : null;
 
   const fieldActionItems = isSettingsScreen
-    ? [tripSettingsActionItem, datesAreSetActionItem]
+    ? [tripSettingsActionItem, canEditDates ? null : datesAreSetActionItem]
     : [datesAreSetActionItem, cityActionItem, mealsActionItem, coverActionItem];
   const actionItems = [
     ...fieldActionItems,
@@ -799,7 +803,7 @@ function TripDetailPage({
   ].filter((item): item is NonNullable<typeof item> => item !== null);
   const groupedEditActionItems = (
     isSettingsScreen
-      ? [tripSettingsActionItem, datesAreSetActionItem]
+      ? [tripSettingsActionItem, canEditDates ? null : datesAreSetActionItem]
       : [
           titleActionItem,
           datesActionItem,
@@ -1443,6 +1447,9 @@ function TripDetailPage({
         isSubmitting={isSubmittingTripEdit}
         onSubmit={handleEditTrip}
         onClose={() => setEditingField(null)}
+        onSetTentative={
+          isAdmin && isEasierPlanning ? saveDatesTentative : undefined
+        }
       />
       <EditTripCoverModal
         key={`cover-${editingField === 'cover' ? 'open' : 'closed'}`}
