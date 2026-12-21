@@ -30,14 +30,11 @@ const FONTS: Record<ArtFont, string> = {
 
 function useArtPalette(): ArtPalette {
   const values = useCSSVariable(VARIABLES);
-  return Object.fromEntries(
-    ROLES.map((role, index) => [role, String(values[index] ?? '')]),
-  ) as ArtPalette;
+  return Object.fromEntries(ROLES.map((role, index) => [role, String(values[index] ?? '')])) as ArtPalette;
 }
 
 function paint(value: Paint | undefined, palette: ArtPalette) {
-  if (value === undefined || value === 'none' || value.startsWith('#'))
-    return value;
+  if (value === undefined || value === 'none' || value.startsWith('#')) return value;
   return palette[value as ArtRole];
 }
 
@@ -54,28 +51,11 @@ function Shape({ node, palette }: { node: ArtNode; palette: ArtPalette }) {
   };
   switch (node.kind) {
     case 'rect':
-      return (
-        <Rect
-          {...shared}
-          x={node.x}
-          y={node.y}
-          width={node.width}
-          height={node.height}
-          rx={node.rx}
-        />
-      );
+      return <Rect {...shared} x={node.x} y={node.y} width={node.width} height={node.height} rx={node.rx} />;
     case 'circle':
       return <Circle {...shared} cx={node.cx} cy={node.cy} r={node.r} />;
     case 'ellipse':
-      return (
-        <Ellipse
-          {...shared}
-          cx={node.cx}
-          cy={node.cy}
-          rx={node.rx}
-          ry={node.ry}
-        />
-      );
+      return <Ellipse {...shared} cx={node.cx} cy={node.cy} rx={node.rx} ry={node.ry} />;
     case 'path':
       return <Path {...shared} d={node.d} />;
     case 'text':
@@ -112,15 +92,7 @@ function Shapes({ nodes, palette }: { nodes: ArtNode[]; palette: ArtPalette }) {
   );
 }
 
-function ArtSvg({
-  art,
-  palette,
-  label,
-}: {
-  art: Art;
-  palette: ArtPalette;
-  label?: string;
-}) {
+function ArtSvg({ art, palette, label }: { art: Art; palette: ArtPalette; label?: string }) {
   return (
     <Svg
       width='100%'
@@ -140,24 +112,13 @@ function ArtSvg({
  * its tinted rounded card; the welcome's Pip has its own disc. Decoration: hidden from screen readers, since the
  * screen's words say the same.
  */
-export function WaybiArt({
-  id,
-  className,
-}: {
-  id: WaybiArtId;
-  className?: string;
-}) {
+export function WaybiArt({ id, className }: { id: WaybiArtId; className?: string }) {
   const palette = useArtPalette();
   const art: Art = WAYBI_ART[id];
   const isCard = art.card !== 'none';
   return (
     <View
-      className={
-        className ??
-        (isCard
-          ? 'w-full overflow-hidden rounded-[28px]'
-          : 'w-full max-w-[300px] self-center')
-      }
+      className={className ?? (isCard ? 'w-full overflow-hidden rounded-[28px]' : 'w-full max-w-[300px] self-center')}
       style={{
         aspectRatio: art.width / art.height,
         backgroundColor: isCard ? palette[art.card as ArtRole] : undefined,
@@ -177,9 +138,7 @@ export function Pip({ size, label }: { size: number; label?: string }) {
     <View
       style={{ width: size, height: size }}
       accessibilityElementsHidden={label === undefined}
-      importantForAccessibility={
-        label === undefined ? 'no-hide-descendants' : 'yes'
-      }
+      importantForAccessibility={label === undefined ? 'no-hide-descendants' : 'yes'}
     >
       <ArtSvg art={PIP_ART} palette={palette} label={label} />
     </View>

@@ -3,9 +3,12 @@ import { Link } from 'react-router-dom';
 import { DocList, DocSection, WaybiDoc } from './WaybiDoc';
 import { WAYBI_POLICY_DATE, WAYBI_SUPPORT_EMAIL } from './waybiContent';
 
-// Waybi's privacy policy, the page Google Play and the App Store link to. Every line says what the app does in
-// code today or at the beta, never more: a change to what Waybi collects, keeps or sends changes this page and
-// WAYBI_POLICY_DATE in the same PR (docs/conventions/security-privacy.md, a privacy claim names what code enforces).
+// Waybi's privacy policy, the page Google Play and the App Store link to. Every line says what the app's code does
+// on main, never what is planned: a PR that changes what Waybi collects, keeps, shows or sends changes this page and
+// WAYBI_POLICY_DATE too (.claude/rules/waybi.md). Lines waiting on their PR: places and arrive and leave notes
+// (#1604), the map from OpenFreeMap (#1653: it gets the IP address and the map area on screen, never the location),
+// notifications through Firebase and Apple, day history kept 30 days (#1607, with the cleanup that deletes older
+// points), and Delete account (#1660, which this page and the deletion page already describe).
 
 const mail = (
   <a href={`mailto:${WAYBI_SUPPORT_EMAIL}`}>{WAYBI_SUPPORT_EMAIL}</a>
@@ -35,44 +38,42 @@ export default function WaybiPrivacy() {
             if you add one.
           </li>
           <li>
-            <strong>Where you are:</strong> your phone's location, including
-            while Waybi is in the background, so your circles stay up to date.
+            <strong>Where you are:</strong> your phone&apos;s location,
+            including while Waybi is in the background, with how accurate it is
+            and how fast you&apos;re going, so your circles stay up to date.
           </li>
           <li>
-            <strong>Your places:</strong> the spots you save, like{' '}
-            <strong>Home</strong> or <strong>Work</strong>, and when you arrive
-            at or leave them.
+            <strong>Whether you&apos;re moving:</strong> your phone&apos;s
+            motion sensors tell Waybi when you&apos;re still, so it can check
+            your location less often and save battery.
           </li>
           <li>
-            <strong>Your day:</strong> the path your day took, kept for 30 days
-            so you and the people you allow can look back.
+            <strong>Your path:</strong> each spot your phone sends is kept with
+            your account, and only you can see it.
           </li>
           <li>
             <strong>Your circles:</strong> who is in them, what each circle can
-            see, and any break you take.
-          </li>
-          <li>
-            <strong>About the app:</strong> the app's version, your phone's
-            type, and a check that each request comes from the real Waybi app.
+            see, any break you take, and anyone you share with one to one until
+            a time you set.
           </li>
         </DocList>
       </DocSection>
 
-      <DocSection title='Location access'>
+      <DocSection title='Location and motion access'>
         <p>
-          Waybi asks for your location when you set it up, and asks again before
-          it reads it in the background. It only shares your location with your
-          circles, and only as much as you chose for each one. You can turn
-          location off in your phone's settings at any time; your circles then
-          see when you were last seen.
+          Waybi asks before it reads your location, and asks again before it
+          reads it in the background. It asks before it uses your phone&apos;s
+          motion sensors too. You can turn either off in your phone&apos;s
+          settings at any time; your circles then see when you were last seen.
         </p>
       </DocSection>
 
       <DocSection title='Who can see what'>
         <p>
-          People in your circles see only what you picked for that circle: your
-          dot on the map, a note when you arrive at or leave a place, or
-          nothing. A share with one person ends at the time you set, at most 7
+          People in your circles see only what you picked for that circle: where
+          you are now, with how accurate it is, how fast you&apos;re going and
+          whether you&apos;re still, or nothing. Nobody but you sees the path
+          you took. A share with one person ends at the time you set, at most 7
           days later. A break, a change to what a circle sees, or leaving a
           circle takes effect right away.
         </p>
@@ -80,57 +81,49 @@ export default function WaybiPrivacy() {
 
       <DocSection title='How Waybi uses it'>
         <p>
-          To show your circles where you are, to send them the notes you
-          allowed, to keep your account working and safe, and to fix problems.
-          Waybi has no ads, and your location is never sold or used to build an
-          advertising profile.
+          To show your circles where you are, to keep your account working and
+          safe, and to fix problems. Waybi has no ads, and your location is
+          never sold or used to build an advertising profile.
         </p>
       </DocSection>
 
       <DocSection title='Services Waybi uses'>
         <DocList>
           <li>
-            <strong>Google Firebase</strong> stores your account, circles,
-            places and location, signs you in, sends the texts with your sign-in
-            codes and delivers notifications.{' '}
+            <strong>Google Firebase</strong> stores your account, circles and
+            location, signs you in and sends the texts with your sign-in codes.{' '}
             <a href='https://policies.google.com/privacy'>
-              Google's privacy policy
+              Google&apos;s privacy policy
             </a>
             .
           </li>
           <li>
             <strong>Google Sign-In and Sign in with Apple</strong> share your
-            name and email with Waybi when you choose them, and Apple delivers
-            notifications on iPhone.{' '}
+            name and email with Waybi when you choose them.{' '}
             <a href='https://www.apple.com/legal/privacy/'>
-              Apple's privacy policy
+              Apple&apos;s privacy policy
             </a>
             .
           </li>
           <li>
             <strong>Google Play Integrity and Apple App Attest</strong> check
-            that requests come from the real app.
+            that each request comes from the real Waybi app.
           </li>
           <li>
             <strong>Expo</strong> delivers app updates and receives your IP
             address and basic app details, never your account.{' '}
-            <a href='https://expo.dev/privacy'>Expo's privacy policy</a>.
-          </li>
-          <li>
-            <strong>OpenFreeMap</strong> draws the map during the beta. It
-            receives your IP address and the part of the map on your screen,
-            never your location.
+            <a href='https://expo.dev/privacy'>Expo&apos;s privacy policy</a>.
           </li>
         </DocList>
       </DocSection>
 
       <DocSection title='Keeping and deleting'>
         <p>
-          Your live spot is replaced each time it updates, and your day's path
-          is deleted after 30 days. Everything else is kept while your account
-          is open. You can delete your account in the app; within 14 days your
-          Waybi data and phone number are removed for good, and until then you
-          can cancel. See{' '}
+          Your current spot is replaced each time it updates. Everything else,
+          your path included, is kept while your account is open. When you
+          delete your account in the app, your circles stop seeing you right
+          away, and within 14 days your Waybi data and phone number are removed
+          for good. Until then you can cancel. See{' '}
           <Link to='/waybi/delete-account'>Delete your account</Link>.
         </p>
       </DocSection>

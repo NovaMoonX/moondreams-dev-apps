@@ -1,5 +1,6 @@
 import { Smartphone, Play } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
@@ -25,6 +26,14 @@ function StoreSoon({ store, Icon }: { store: string; Icon: typeof Play }) {
 }
 
 export default function WaybiHome() {
+  const { hash } = useLocation();
+  // The header's How it works and Get Waybi go to #how and #get; React Router changes the hash without scrolling.
+  useEffect(() => {
+    if (hash)
+      document
+        .getElementById(hash.slice(1))
+        ?.scrollIntoView({ block: 'start' });
+  }, [hash]);
   return (
     <WaybiLayout>
       <section className='mx-auto flex max-w-5xl flex-wrap items-center gap-12 px-5 pt-10 pb-16'>

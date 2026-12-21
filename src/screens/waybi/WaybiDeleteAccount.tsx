@@ -49,8 +49,7 @@ export default function WaybiDeleteAccount() {
       <DocSection title='What is deleted'>
         <DocList>
           <li>Your Waybi profile and your phone number</li>
-          <li>Your live spot and your day's path</li>
-          <li>Your places and their arrive and leave notes</li>
+          <li>Your current spot and the path you took</li>
           <li>Your circle memberships, and circles only you are in</li>
           <li>Shares you made with one person</li>
         </DocList>

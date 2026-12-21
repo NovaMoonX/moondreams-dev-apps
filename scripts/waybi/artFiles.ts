@@ -1,8 +1,4 @@
-import {
-  artToSvg,
-  PIP,
-  PIP_ART,
-} from '../../packages/shared/src/waybi/art/index.ts';
+import { artToSvg, PIP, PIP_ART } from '../../packages/shared/src/waybi/art/index.ts';
 
 // The image files drawn from Waybi's shared art (packages/shared/src/waybi/art): `npm run make:waybi-art` writes
 // them and `npm run check:waybi-art` fails when one has drifted from the drawings.

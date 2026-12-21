@@ -2,12 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import {
-  APP_REGISTRY,
-  getAppPlatforms,
-  MOBILE_APP_REGISTRY,
-  WEB_APP_REGISTRY,
-} from '../src/lib/app/app.registry.ts';
+import { APP_REGISTRY, getAppPlatforms, MOBILE_APP_REGISTRY, WEB_APP_REGISTRY } from '../src/lib/app/app.registry.ts';
 import { mobileWiringProblems } from './appWiring/mobileWiring.ts';
 
 // Fails the build when a registered app is missing the usage tracking that the admin dashboard
@@ -17,15 +12,10 @@ import { mobileWiringProblems } from './appWiring/mobileWiring.ts';
 
 const listFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory()
-      ? listFiles(join(dir, entry.name))
-      : [join(dir, entry.name)],
+    entry.isDirectory() ? listFiles(join(dir, entry.name)) : [join(dir, entry.name)],
   );
 
-const finderMap = readFileSync(
-  'functions/src/appUsage/registerAppUsage.ts',
-  'utf8',
-);
+const finderMap = readFileSync('functions/src/appUsage/registerAppUsage.ts', 'utf8');
 
 const problems = WEB_APP_REGISTRY.flatMap((app) => {
   const finderPath = `functions/src/apps/${app.id}/findFirstActivityAt.ts`;
@@ -35,18 +25,12 @@ const problems = WEB_APP_REGISTRY.flatMap((app) => {
     listFiles(appDir).some((file) =>
       readFileSync(file, 'utf8').includes(`useTrackAppUsage('${app.id}'`),
     );
-  const isRegisteredFinder = new RegExp(
-    `['"]?${app.id}['"]?\\s*:\\s*\\w+`,
-  ).test(finderMap);
+  const isRegisteredFinder = new RegExp(`['"]?${app.id}['"]?\\s*:\\s*\\w+`).test(finderMap);
 
   return [
     existsSync(finderPath) ? null : `${app.id}: missing ${finderPath}`,
-    isRegisteredFinder
-      ? null
-      : `${app.id}: not listed in FIRST_ACTIVITY_FINDERS (registerAppUsage.ts)`,
-    callsTracker
-      ? null
-      : `${app.id}: no useTrackAppUsage('${app.id}', …) call under ${appDir}/`,
+    isRegisteredFinder ? null : `${app.id}: not listed in FIRST_ACTIVITY_FINDERS (registerAppUsage.ts)`,
+    callsTracker ? null : `${app.id}: no useTrackAppUsage('${app.id}', …) call under ${appDir}/`,
   ].filter((problem): problem is string => problem !== null);
 });
 
@@ -77,9 +61,7 @@ const themeProblems = listFiles('src/apps')
       const missingLight = !sets(false, token);
       const missingDark = inEachBlock && hasDarkRule && !sets(true, token);
       return missingLight || missingDark
-        ? [
-            `${file}: does not set ${token} in its ${missingLight ? 'light' : 'dark'} block`,
-          ]
+        ? [`${file}: does not set ${token} in its ${missingLight ? 'light' : 'dark'} block`]
         : [];
     });
   });
@@ -89,35 +71,20 @@ problems.push(...themeProblems);
 // A link preview shows the app's banner, so each app's banner must exist, be its own image (a copied placeholder once
 // put Waypoint's banner on every Going Once link), and be the one the worker names for that app.
 const bannerPath = (id: string) => `public/banners/by-app/banner-${id}.png`;
-const bannerHashes = WEB_APP_REGISTRY.filter((app) =>
-  existsSync(bannerPath(app.id)),
-).map((app) => ({
+const bannerHashes = WEB_APP_REGISTRY.filter((app) => existsSync(bannerPath(app.id))).map((app) => ({
   id: app.id,
-  hash: createHash('sha256')
-    .update(readFileSync(bannerPath(app.id)))
-    .digest('hex'),
+  hash: createHash('sha256').update(readFileSync(bannerPath(app.id))).digest('hex'),
 }));
 type WorkerPage = { prefix: string };
-type WorkerApp = {
-  id: string;
-  name: string;
-  path: string;
-  description: string;
-  image: string;
-  pages?: WorkerPage[];
-};
+type WorkerApp = { id: string; name: string; path: string; description: string; image: string; pages?: WorkerPage[] };
 
 // The worker is plain JS with one default export, so its registry is read by running everything above that export.
 const workerSource = readFileSync('cloudflare-worker.js', 'utf8');
 const workerExportAt = workerSource.indexOf('export default');
 const readWorkerApps = (): WorkerApp[] => {
   try {
-    const apps: unknown = new Function(
-      `${workerSource.slice(0, workerExportAt)}\nreturn APP_REGISTRY;`,
-    )();
-    return workerExportAt > 0 && Array.isArray(apps)
-      ? (apps as WorkerApp[])
-      : [];
+    const apps: unknown = new Function(`${workerSource.slice(0, workerExportAt)}\nreturn APP_REGISTRY;`)();
+    return workerExportAt > 0 && Array.isArray(apps) ? (apps as WorkerApp[]) : [];
   } catch {
     return [];
   }
@@ -132,34 +99,18 @@ const workerById = new Map(workerApps.map((entry) => [entry.id, entry]));
 
 const bannerProblems = WEB_APP_REGISTRY.flatMap((app) => {
   const own = bannerHashes.find((banner) => banner.id === app.id);
-  const twin =
-    own &&
-    bannerHashes.find(
-      (banner) => banner.id !== app.id && banner.hash === own.hash,
-    );
+  const twin = own && bannerHashes.find((banner) => banner.id !== app.id && banner.hash === own.hash);
   const worker = workerById.get(app.id);
   return [
-    existsSync(`public/logos/by-app/logo-${app.id}.svg`)
-      ? null
-      : `${app.id}: missing public/logos/by-app/logo-${app.id}.svg`,
-    own
-      ? null
-      : `${app.id}: missing ${bannerPath(app.id)} (make one with npm run make:banner -- ${app.id})`,
-    twin
-      ? `${app.id}: ${bannerPath(app.id)} is the same image as ${bannerPath(twin.id)}`
-      : null,
-    worker === undefined
-      ? `${app.id}: no entry in cloudflare-worker.js APP_REGISTRY`
-      : null,
+    existsSync(`public/logos/by-app/logo-${app.id}.svg`) ? null : `${app.id}: missing public/logos/by-app/logo-${app.id}.svg`,
+    own ? null : `${app.id}: missing ${bannerPath(app.id)} (make one with npm run make:banner -- ${app.id})`,
+    twin ? `${app.id}: ${bannerPath(app.id)} is the same image as ${bannerPath(twin.id)}` : null,
+    worker === undefined ? `${app.id}: no entry in cloudflare-worker.js APP_REGISTRY` : null,
     worker && !worker.image.endsWith(`/banners/by-app/banner-${app.id}.png`)
       ? `${app.id}: cloudflare-worker.js previews it with ${worker.image}`
       : null,
-    worker && worker.path !== app.path
-      ? `${app.id}: cloudflare-worker.js path is ${worker.path}, the registry's ${app.path}`
-      : null,
-    worker && worker.name !== app.name
-      ? `${app.id}: cloudflare-worker.js name is "${worker.name}", the registry's "${app.name}"`
-      : null,
+    worker && worker.path !== app.path ? `${app.id}: cloudflare-worker.js path is ${worker.path}, the registry's ${app.path}` : null,
+    worker && worker.name !== app.name ? `${app.id}: cloudflare-worker.js name is "${worker.name}", the registry's "${app.name}"` : null,
     worker && worker.description !== app.description
       ? `${app.id}: cloudflare-worker.js description differs from the registry's`
       : null,
@@ -172,154 +123,80 @@ problems.push(...bannerProblems);
 // (docs/conventions/brand.md), so each file the brand names must be committed and its tagline kept short.
 const brandProblems = WEB_APP_REGISTRY.flatMap((app) =>
   app.brand
-    ? [
-        `public/logos/by-app/${app.id}/mark.svg`,
-        `public/logos/by-app/${app.id}/mark-dark.svg`,
-        `public/fonts/${app.brand.font.file}`,
-        `public/fonts/${app.brand.body.file}`,
-      ]
+    ? [`public/logos/by-app/${app.id}/mark.svg`, `public/logos/by-app/${app.id}/mark-dark.svg`, `public/fonts/${app.brand.font.file}`, `public/fonts/${app.brand.body.file}`]
         .filter((path) => !existsSync(path))
-        .map(
-          (path) =>
-            `${app.id}: its brand needs ${path} (docs/conventions/brand.md)`,
-        )
+        .map((path) => `${app.id}: its brand needs ${path} (docs/conventions/brand.md)`)
         .concat(
           app.brand.tagline.length > 36
-            ? [
-                `${app.id}: its tagline is ${app.brand.tagline.length} characters; brand.md allows 36`,
-              ]
+            ? [`${app.id}: its tagline is ${app.brand.tagline.length} characters; brand.md allows 36`]
             : [],
         )
-        .concat(
-          app.brand.banner === 'night' && !app.brand.night
-            ? [
-                `${app.id}: its banner is on night but its brand has no night colours`,
-              ]
-            : [],
-        )
+        .concat(app.brand.banner === 'night' && !app.brand.night ? [`${app.id}: its banner is on night but its brand has no night colours`] : [])
     : [],
 );
 problems.push(...brandProblems);
 
 // Every page an app has besides its root (a share link, a public page) gets its own link-preview text in the
 // worker, so a preview never falls back to the app's own description for a page that shows something else.
-const routesSource = readFileSync('src/routes/AppRoutes.tsx', 'utf8').replace(
-  /\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm,
-  '',
-);
-const routePaths = Array.from(
-  routesSource.matchAll(/\bpath:\s*(['"`])([^'"`]+)\1/g),
-  (match) => match[2],
-);
+const routesSource = readFileSync('src/routes/AppRoutes.tsx', 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+const routePaths = Array.from(routesSource.matchAll(/\bpath:\s*(['"`])([^'"`]+)\1/g), (match) => match[2]);
 const pagePrefixes = WEB_APP_REGISTRY.flatMap((app) =>
   routePaths
     .filter((path) => path.startsWith(`${app.id}/`))
     .map((path) => ({ app, prefix: `/${path.split(/(?=:)/)[0]}` })),
 );
 const sharePrefixes = Array.from(
-  readFileSync('src/ui/Layout.tsx', 'utf8')
-    .match(/PUBLIC_SHARE_PREFIXES = \[([^\]]*)\]/)?.[1]
-    .matchAll(/'([^']+)'/g) ?? [],
+  readFileSync('src/ui/Layout.tsx', 'utf8').match(/PUBLIC_SHARE_PREFIXES = \[([^\]]*)\]/)?.[1].matchAll(/'([^']+)'/g) ?? [],
   (match) => match[1],
 );
-const workerPrefixes = workerApps.flatMap((entry) =>
-  (entry.pages ?? []).map(({ prefix }) => ({ id: entry.id, prefix })),
-);
+const workerPrefixes = workerApps.flatMap((entry) => (entry.pages ?? []).map(({ prefix }) => ({ id: entry.id, prefix })));
 const readNothing = [
   routePaths.length === 0 ? 'no `path:` in src/routes/AppRoutes.tsx' : null,
   (routesSource.match(/\bpath:/g) ?? []).length !== routePaths.length
-    ? "src/routes/AppRoutes.tsx has a `path:` that is not a plain string; write each route's path as a literal so the worker check sees it"
+    ? 'src/routes/AppRoutes.tsx has a `path:` that is not a plain string; write each route\'s path as a literal so the worker check sees it'
     : null,
-  sharePrefixes.length === 0
-    ? 'no PUBLIC_SHARE_PREFIXES array in src/ui/Layout.tsx'
-    : null,
+  sharePrefixes.length === 0 ? 'no PUBLIC_SHARE_PREFIXES array in src/ui/Layout.tsx' : null,
   (routesSource.match(/children:/g) ?? []).length > 1
-    ? "src/routes/AppRoutes.tsx nests `children:` below the root; write an app route's full path (`app-id/s/:id`) so the worker check sees it"
+    ? 'src/routes/AppRoutes.tsx nests `children:` below the root; write an app route\'s full path (`app-id/s/:id`) so the worker check sees it'
     : null,
 ].filter((problem): problem is string => problem !== null);
-problems.push(
-  ...readNothing.map((problem) => `Route check read nothing: ${problem}`),
-);
+problems.push(...readNothing.map((problem) => `Route check read nothing: ${problem}`));
 
 // A phone-only app has no app pages on the site: a route or a src/apps folder for it would be a page nothing links
 // to. The one exception is its product page (`productPage`): exactly these three routes, drawn from
 // src/screens/<id>/, which the stores link to for the privacy policy and account deletion.
-const PRODUCT_PAGE_ROUTES = (id: string) => [
-  id,
-  `${id}/privacy`,
-  `${id}/delete-account`,
-];
-const mobileOnlyProblems = MOBILE_APP_REGISTRY.filter(
-  (app) => !getAppPlatforms(app).includes('web'),
-)
-  .flatMap((app) => [
-    ...routePaths
-      .filter((path) => path === app.id || path.startsWith(`${app.id}/`))
-      .filter(
-        (path) =>
-          !(app.productPage && PRODUCT_PAGE_ROUTES(app.id).includes(path)),
-      )
-      .map(
-        (path) =>
-          `${app.id}: is a phone-only app but src/routes/AppRoutes.tsx has a route ${path}`,
-      ),
-    ...(app.productPage
-      ? PRODUCT_PAGE_ROUTES(app.id)
+const PRODUCT_PAGE_ROUTES = (id: string) => [id, `${id}/privacy`, `${id}/delete-account`];
+const mobileOnlyProblems = MOBILE_APP_REGISTRY.filter((app) => !getAppPlatforms(app).includes('web')).flatMap((app) => [
+  ...routePaths
+    .filter((path) => path === app.id || path.startsWith(`${app.id}/`))
+    .filter((path) => !(app.productPage && PRODUCT_PAGE_ROUTES(app.id).includes(path)))
+    .map((path) => `${app.id}: is a phone-only app but src/routes/AppRoutes.tsx has a route ${path}`),
+  ...(app.productPage
+    ? [
+        ...PRODUCT_PAGE_ROUTES(app.id)
           .filter((path) => !routePaths.includes(path))
-          .map(
-            (path) =>
-              `${app.id}: has a product page but src/routes/AppRoutes.tsx has no route ${path}`,
-          )
-          .concat(
-            existsSync(`src/screens/${app.id}`)
-              ? []
-              : [`${app.id}: has a product page but no src/screens/${app.id}/`],
-          )
-          .concat(
-            app.path === `/${app.id}`
-              ? []
-              : [
-                  `${app.id}: its product page lives at /${app.id}, not ${app.path}`,
-                ],
-          )
-      : []),
-    existsSync(`src/apps/${app.id}`)
-      ? `${app.id}: is a phone-only app but has site code in src/apps/${app.id}/`
-      : null,
-  ])
-  .filter((problem): problem is string => problem !== null);
+          .map((path) => `${app.id}: has a product page but src/routes/AppRoutes.tsx has no route ${path}`),
+        existsSync(`src/screens/${app.id}`) ? null : `${app.id}: has a product page but no src/screens/${app.id}/`,
+        app.path === `/${app.id}` ? null : `${app.id}: its product page lives at /${app.id}, not ${app.path}`,
+      ]
+    : []),
+  existsSync(`src/apps/${app.id}`) ? `${app.id}: is a phone-only app but has site code in src/apps/${app.id}/` : null,
+]).filter((problem): problem is string => problem !== null);
 problems.push(...mobileOnlyProblems);
 
 const routeProblems = [
   ...pagePrefixes
-    .filter(
-      ({ app, prefix }) =>
-        !workerById.get(app.id)?.pages?.some((page) => page.prefix === prefix),
-    )
-    .map(
-      ({ app, prefix }) =>
-        `${app.id}: the route ${prefix}… has no pages entry in cloudflare-worker.js (its link preview and noindex)`,
-    ),
+    .filter(({ app, prefix }) => !workerById.get(app.id)?.pages?.some((page) => page.prefix === prefix))
+    .map(({ app, prefix }) => `${app.id}: the route ${prefix}… has no pages entry in cloudflare-worker.js (its link preview and noindex)`),
   ...workerPrefixes
-    .filter(
-      ({ prefix }) => !pagePrefixes.some((page) => page.prefix === prefix),
-    )
-    .map(
-      ({ id, prefix }) =>
-        `${id}: cloudflare-worker.js has a pages entry for ${prefix}, which no route in AppRoutes.tsx serves`,
-    ),
+    .filter(({ prefix }) => !pagePrefixes.some((page) => page.prefix === prefix))
+    .map(({ id, prefix }) => `${id}: cloudflare-worker.js has a pages entry for ${prefix}, which no route in AppRoutes.tsx serves`),
   ...workerApps
     .filter((entry) => !WEB_APP_REGISTRY.some((app) => app.id === entry.id))
-    .map(
-      (entry) =>
-        `cloudflare-worker.js lists ${entry.id}, which is not a site app in APP_REGISTRY`,
-    ),
+    .map((entry) => `cloudflare-worker.js lists ${entry.id}, which is not a site app in APP_REGISTRY`),
   ...sharePrefixes
     .filter((prefix) => !workerPrefixes.some((page) => page.prefix === prefix))
-    .map(
-      (prefix) =>
-        `Layout's PUBLIC_SHARE_PREFIXES has ${prefix}, which cloudflare-worker.js gives no pages entry`,
-    ),
+    .map((prefix) => `Layout's PUBLIC_SHARE_PREFIXES has ${prefix}, which cloudflare-worker.js gives no pages entry`),
 ];
 
 problems.push(...routeProblems);
@@ -344,19 +221,16 @@ type Lab = [number, number, number];
 const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 const readTokens = (css: string) =>
   new Map(
-    Array.from(
-      css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g),
-      (match): [string, string] => [match[1], match[2].trim()],
-    ),
+    Array.from(css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g), (match): [string, string] => [
+      match[1],
+      match[2].trim(),
+    ]),
   );
 const readBlocks = (css: string, selector: RegExp) =>
   new Map(
-    Array.from(
-      css.matchAll(
-        new RegExp(`(?:^|\\n)${selector.source}\\s*\\{([^}]*)\\}`, 'g'),
-      ),
-      (match) => [...readTokens(match[1])],
-    ).flat(),
+    Array.from(css.matchAll(new RegExp(`(?:^|\\n)${selector.source}\\s*\\{([^}]*)\\}`, 'g')), (match) => [
+      ...readTokens(match[1]),
+    ]).flat(),
   );
 
 const paletteFile = 'node_modules/tailwindcss/theme.css';
@@ -364,30 +238,19 @@ const palette = existsSync(paletteFile)
   ? readTokens(stripComments(readFileSync(paletteFile, 'utf8')))
   : new Map<string, string>();
 if (palette.size === 0) {
-  problems.push(
-    `${paletteFile} is missing or empty, so theme colors cannot be measured (run npm ci)`,
-  );
+  problems.push(`${paletteFile} is missing or empty, so theme colors cannot be measured (run npm ci)`);
 }
 
 // The site's own tokens, per mode: Dreamer UI's theme, then the app shell's background and foreground; dark sits on top of light.
-const siteCss = ['src/dreamer-ui.css', 'src/index.css'].map((file) =>
-  stripComments(readFileSync(file, 'utf8')),
-);
-const siteLight = new Map(
-  siteCss.flatMap((css) => [...readBlocks(css, /@theme [\w-]+/)]),
-);
-const siteDark = new Map([
-  ...siteLight,
-  ...siteCss.flatMap((css) => [...readBlocks(css, /\.dark/)]),
-]);
+const siteCss = ['src/dreamer-ui.css', 'src/index.css'].map((file) => stripComments(readFileSync(file, 'utf8')));
+const siteLight = new Map(siteCss.flatMap((css) => [...readBlocks(css, /@theme [\w-]+/)]));
+const siteDark = new Map([...siteLight, ...siteCss.flatMap((css) => [...readBlocks(css, /\.dark/)])]);
 
 const WHITE: Lab = [1, 0, 0];
 const BLACK: Lab = [0, 0, 0];
 
 const srgbToLab = (red: number, green: number, blue: number): Lab => {
-  const linear = [red, green, blue].map((c) =>
-    c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
-  );
+  const linear = [red, green, blue].map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   const [r, g, b] = linear;
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
@@ -400,28 +263,18 @@ const srgbToLab = (red: number, green: number, blue: number): Lab => {
 };
 
 const splitTopLevel = (value: string) =>
-  Array.from(value)
-    .reduce<{ parts: string[]; depth: number }>(
-      (state, char) => {
-        if (char === ',' && state.depth === 0)
-          return { ...state, parts: [...state.parts, ''] };
-        const depth = state.depth + (char === '(' ? 1 : char === ')' ? -1 : 0);
-        const parts = [
-          ...state.parts.slice(0, -1),
-          state.parts[state.parts.length - 1] + char,
-        ];
-        return { parts, depth };
-      },
-      { parts: [''], depth: 0 },
-    )
-    .parts.map((part) => part.trim());
+  Array.from(value).reduce<{ parts: string[]; depth: number }>(
+    (state, char) => {
+      if (char === ',' && state.depth === 0) return { ...state, parts: [...state.parts, ''] };
+      const depth = state.depth + (char === '(' ? 1 : char === ')' ? -1 : 0);
+      const parts = [...state.parts.slice(0, -1), state.parts[state.parts.length - 1] + char];
+      return { parts, depth };
+    },
+    { parts: [''], depth: 0 },
+  ).parts.map((part) => part.trim());
 
 /** An OKLab color from `oklch()`, hex, white, black, `var()` or an oklab `color-mix()`, or null when unreadable. */
-const readColor = (
-  value: string,
-  tokens: Map<string, string>,
-  depth = 0,
-): Lab | null => {
+const readColor = (value: string, tokens: Map<string, string>, depth = 0): Lab | null => {
   if (depth > 8) return null;
   const reference = value.match(/^var\((--[\w-]+)\)$/);
   if (reference) {
@@ -432,24 +285,15 @@ const readColor = (
   if (value === 'black') return BLACK;
   const hex = value.match(/^#([\da-f]{3}|[\da-f]{6})$/i);
   if (hex) {
-    const digits =
-      hex[1].length === 3 ? Array.from(hex[1], (c) => c + c).join('') : hex[1];
-    const [r, g, b] = [0, 2, 4].map(
-      (i) => Number.parseInt(digits.slice(i, i + 2), 16) / 255,
-    );
+    const digits = hex[1].length === 3 ? Array.from(hex[1], (c) => c + c).join('') : hex[1];
+    const [r, g, b] = [0, 2, 4].map((i) => Number.parseInt(digits.slice(i, i + 2), 16) / 255);
     return srgbToLab(r, g, b);
   }
-  const oklch = value.match(
-    /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+|none)/,
-  );
+  const oklch = value.match(/^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+|none)/);
   if (oklch) {
     const hue = ((oklch[4] === 'none' ? 0 : Number(oklch[4])) * Math.PI) / 180;
     const chroma = Number(oklch[3]);
-    return [
-      Number(oklch[1]) / (oklch[2] ? 100 : 1),
-      chroma * Math.cos(hue),
-      chroma * Math.sin(hue),
-    ];
+    return [Number(oklch[1]) / (oklch[2] ? 100 : 1), chroma * Math.cos(hue), chroma * Math.sin(hue)];
   }
   const mix = value.match(/^color-mix\((.*)\)$/s);
   if (!mix) return null;
@@ -457,22 +301,16 @@ const readColor = (
   if (space !== 'in oklab' || stops.length !== 2) return null;
   const parsed = stops.map((stop) => {
     const share = stop.match(/^(.*\S)\s+([\d.]+)%$/);
-    return {
-      color: readColor(share ? share[1] : stop, tokens, depth + 1),
-      share: share ? Number(share[2]) : null,
-    };
+    return { color: readColor(share ? share[1] : stop, tokens, depth + 1), share: share ? Number(share[2]) : null };
   });
   const [first, second] = parsed;
   if (!first.color || !second.color) return null;
-  const firstShare =
-    first.share ?? (second.share === null ? 50 : 100 - second.share);
+  const firstShare = first.share ?? (second.share === null ? 50 : 100 - second.share);
   const secondShare = second.share ?? 100 - firstShare;
   const total = firstShare + secondShare;
   if (total <= 0) return null;
   const [fa, fb] = [firstShare / total, secondShare / total];
-  return [0, 1, 2].map(
-    (i) => first.color![i] * fa + second.color![i] * fb,
-  ) as Lab;
+  return [0, 1, 2].map((i) => first.color![i] * fa + second.color![i] * fb) as Lab;
 };
 
 const getLuminance = ([lightness, a, b]: Lab) => {
@@ -498,19 +336,12 @@ const contrastProblems = listFiles('src/apps')
     const css = stripComments(readFileSync(file, 'utf8'));
     const rules = Array.from(
       css.matchAll(/html\.[\w-]+-theme(\.dark)?\s*\{([^}]*)\}/g),
-      (match) => ({
-        isDark: match[1] !== undefined,
-        tokens: readTokens(match[2]),
-      }),
+      (match) => ({ isDark: match[1] !== undefined, tokens: readTokens(match[2]) }),
     );
     return [false, true].flatMap((isDark) => {
       const own = new Map([
-        ...(isDark ? rules.filter((rule) => !rule.isDark) : []).flatMap(
-          (rule) => [...rule.tokens],
-        ),
-        ...rules
-          .filter((rule) => rule.isDark === isDark)
-          .flatMap((rule) => [...rule.tokens]),
+        ...(isDark ? rules.filter((rule) => !rule.isDark) : []).flatMap((rule) => [...rule.tokens]),
+        ...rules.filter((rule) => rule.isDark === isDark).flatMap((rule) => [...rule.tokens]),
       ]);
       // A dark block only overrides some tokens, so it sits on top of the light block and the site's own values.
       const tokens = new Map([...(isDark ? siteDark : siteLight), ...own]);
@@ -522,25 +353,19 @@ const contrastProblems = listFiles('src/apps')
           return value ? readColor(value, tokens) : null;
         });
         if (!fillColor || !textColor) {
-          return [
-            `${file}: cannot measure ${text} on ${fill} in ${mode} (a value this check cannot read)`,
-          ];
+          return [`${file}: cannot measure ${text} on ${fill} in ${mode} (a value this check cannot read)`];
         }
         const ratio = getContrast(fillColor, textColor);
         return ratio >= MIN_CONTRAST
           ? []
-          : [
-              `${file}: ${text} on ${fill} is ${ratio.toFixed(2)}:1 in ${mode} (needs ${MIN_CONTRAST}:1)`,
-            ];
+          : [`${file}: ${text} on ${fill} is ${ratio.toFixed(2)}:1 in ${mode} (needs ${MIN_CONTRAST}:1)`];
       });
     });
   });
 
 problems.push(...contrastProblems);
 
-problems.push(
-  ...MOBILE_APP_REGISTRY.flatMap((app) => mobileWiringProblems(app.id)),
-);
+problems.push(...MOBILE_APP_REGISTRY.flatMap((app) => mobileWiringProblems(app.id)));
 
 if (problems.length > 0) {
   console.error(

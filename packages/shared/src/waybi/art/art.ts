@@ -6,8 +6,7 @@ import type { Art } from './types';
 
 /** The welcome board: Pip on the dusk disc, with map pins and dots scattered around like confetti. */
 const welcome: Art = {
-  about:
-    'The welcome board: Pip on the dusk disc, with map pins and dots scattered around like confetti.',
+  about: 'The welcome board: Pip on the dusk disc, with map pins and dots scattered around like confetti.',
   width: 300,
   height: 300,
   card: 'none',
@@ -25,8 +24,7 @@ const welcome: Art = {
 
 /** Page 1, circles (unDraw "Friends"): two people in Us two, three in Family, Pip looking on from between them. */
 const circles: Art = {
-  about:
-    'Page 1, circles (unDraw "Friends"): two people in Us two, three in Family, Pip looking on from between them.',
+  about: 'Page 1, circles (unDraw "Friends"): two people in Us two, three in Family, Pip looking on from between them.',
   width: 342,
   height: 250,
   card: 'tint',
@@ -433,8 +431,7 @@ const breakScene: Art = {
 
 /** Start or join (unDraw "Invite"): two people with an invite code between them, Pip above. */
 const invite: Art = {
-  about:
-    'Start or join (unDraw "Invite"): two people with an invite code between them, Pip above.',
+  about: 'Start or join (unDraw "Invite"): two people with an invite code between them, Pip above.',
   width: 342,
   height: 200,
   card: 'tint',
@@ -511,8 +508,7 @@ const invite: Art = {
 
 /** You're in (unDraw "Celebration"): four people, Pip in the middle and confetti. */
 const celebrate: Art = {
-  about:
-    'You\'re in (unDraw "Celebration"): four people, Pip in the middle and confetti.',
+  about: 'You\'re in (unDraw "Celebration"): four people, Pip in the middle and confetti.',
   width: 342,
   height: 210,
   card: 'tint',
@@ -620,8 +616,7 @@ const mapGround = () =>
 
 /** Live: your dot moving on the map right now, with the path it just took behind it. */
 const levelLive: Art = {
-  about:
-    'Live: a green dot moving on the map with a dashed trail behind it and a "Live" pill, Pip in the corner.',
+  about: 'Live: a green dot moving on the map with a dashed trail behind it and a "Live" pill, Pip in the corner.',
   width: 342,
   height: 200,
   card: 'tint',
@@ -671,8 +666,7 @@ const levelLive: Art = {
 
 /** On the map: your dot where you were a few minutes ago, updated now and then. */
 const levelOnMap: Art = {
-  about:
-    'On the map: a plum dot resting on the map with a "5 min ago" pill, Pip in the corner.',
+  about: 'On the map: a plum dot resting on the map with a "5 min ago" pill, Pip in the corner.',
   width: 342,
   height: 200,
   card: 'tint',
@@ -712,8 +706,7 @@ const levelOnMap: Art = {
 
 /** Arrive & leave: no dot at all, just a note when you get to a saved place or leave it. */
 const levelArriveLeave: Art = {
-  about:
-    'Arrive & leave: a dashed path ending at the Home pin and a "Got home" note with a bell, Pip in the corner.',
+  about: 'Arrive & leave: a dashed path ending at the Home pin and a "Got home" note with a bell, Pip in the corner.',
   width: 342,
   height: 200,
   card: 'tint',
@@ -784,8 +777,7 @@ const levelArriveLeave: Art = {
 
 /** Nothing: the circle doesn't see where you are, only that you're in it. */
 const levelHidden: Art = {
-  about:
-    'Not shared: a quiet map with no dot and a card with a crossed-out eye, Pip in the corner.',
+  about: 'Not shared: a quiet map with no dot and a card with a crossed-out eye, Pip in the corner.',
   width: 342,
   height: 200,
   card: 'tint',
