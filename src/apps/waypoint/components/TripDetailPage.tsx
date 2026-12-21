@@ -80,6 +80,7 @@ import IdeaFormModal, {
 } from '@apps/waypoint/components/IdeaFormModal';
 import IdeasOverview from '@apps/waypoint/components/IdeasOverview';
 import IdeasSection from '@apps/waypoint/components/IdeasSection';
+import IdeasWaitingBlock from '@apps/waypoint/components/IdeasWaitingBlock';
 import HistoryScreen from '@apps/waypoint/components/HistoryScreen';
 import PrintPlanScreen from '@apps/waypoint/components/PrintPlanScreen';
 import MembersScreen from '@apps/waypoint/components/MembersScreen';
@@ -138,6 +139,7 @@ import type {
   TripCity,
   TripSpace,
 } from '@apps/waypoint/types';
+import { isTripIdeating } from '@apps/waypoint/utils/tripPhase';
 import {
   canAddIdea,
   hasTripRole,
@@ -252,8 +254,10 @@ function TripDetailPage({
     }
   }, [searchParams, setSearchParams]);
   const tabsAnchorRef = useRef<HTMLDivElement>(null);
+  const [ideasOpenType, setIdeasOpenType] = useState<IdeaType | null>(null);
   const setSectionTab = (value: string) => {
     setSentToDo(null);
+    if (value !== 'ideas') setIdeasOpenType(null);
     if (value === 'checklist') {
       setChecklistCategory('MINE');
     }
@@ -902,20 +906,25 @@ function TripDetailPage({
     </Button>
   );
 
-  const ideasOverview = (hasAppNav
-    ? sectionTab === ''
-    : isIdeaBoardProminent) && (
-    <div className='mt-5'>
-      <IdeasOverview
-        trip={trip}
-        currentUserId={currentUserId}
-        canAdd={canAddIdeas}
-        isProminent={isIdeaBoardProminent}
-        onOpen={() => setSectionTab('ideas')}
-        onAdd={setIdeaFormType}
-      />
-    </div>
-  );
+  const openIdeasOn = (ideaType: IdeaType | null) => {
+    setSectionTab('ideas');
+    setIdeasOpenType(ideaType);
+  };
+  const isIdeating = isEasierPlanning && isTripIdeating(trip, events, now);
+
+  const ideasOverview = !isEasierPlanning &&
+    (hasAppNav ? sectionTab === '' : isIdeaBoardProminent) && (
+      <div className='mt-5'>
+        <IdeasOverview
+          trip={trip}
+          currentUserId={currentUserId}
+          canAdd={canAddIdeas}
+          isProminent={isIdeaBoardProminent}
+          onOpen={() => setSectionTab('ideas')}
+          onAdd={setIdeaFormType}
+        />
+      </div>
+    );
 
   const renderMembers = () =>
     isEasierPlanning ? (
@@ -954,9 +963,11 @@ function TripDetailPage({
     if (sectionTab === 'checklist') return renderChecklist();
     return (
       <IdeasSection
+        key={ideasOpenType ?? 'ideas'}
         trip={trip}
         currentUserId={currentUserId}
         canAdd={canAddIdeas}
+        initialIdeaType={ideasOpenType}
         onAdd={setIdeaFormType}
       />
     );
@@ -1231,6 +1242,7 @@ function TripDetailPage({
                   onOpen={setSectionTab}
                   includeLogistics={isActive}
                   hasAlbumDoor={isEasierPlanning}
+                  hasIdeasDoor={isEasierPlanning}
                 />
               </div>
             )}
@@ -1274,14 +1286,23 @@ function TripDetailPage({
               isEasierPlanning &&
               !showProgress && (
                 <div className='mt-6'>
-                  <TripSoFar
-                    trip={trip}
-                    onOpenDay={handleViewDay}
-                    onSeeAll={() => {
-                      setSectionTab('overview');
-                      setDayTab('all');
-                    }}
-                  />
+                  {isIdeating ? (
+                    <IdeasWaitingBlock
+                      trip={trip}
+                      currentUserId={currentUserId}
+                      canAdd={canAddIdeas}
+                      onOpen={openIdeasOn}
+                    />
+                  ) : (
+                    <TripSoFar
+                      trip={trip}
+                      onOpenDay={handleViewDay}
+                      onSeeAll={() => {
+                        setSectionTab('overview');
+                        setDayTab('all');
+                      }}
+                    />
+                  )}
                 </div>
               )}
             {(hasAppNav ? sectionTab === '' : true) && !isEasierPlanning && (
@@ -1389,9 +1410,11 @@ function TripDetailPage({
               <TabsContent value='checklist'>{renderChecklist()}</TabsContent>
               <TabsContent value='ideas'>
                 <IdeasSection
+                  key={ideasOpenType ?? 'ideas'}
                   trip={trip}
                   currentUserId={currentUserId}
                   canAdd={canAddIdeas}
+                  initialIdeaType={ideasOpenType}
                   onAdd={setIdeaFormType}
                 />
               </TabsContent>

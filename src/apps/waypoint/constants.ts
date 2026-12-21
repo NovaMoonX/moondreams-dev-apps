@@ -333,6 +333,11 @@ export const IDEA_TYPE_PLURAL_LABELS: Record<IdeaType, string> = {
   ACTIVITY: 'Activities',
 };
 
+export const IDEA_GROUP_LABELS: Record<IdeaType, string> = {
+  RESTAURANT: 'Food & drink',
+  ACTIVITY: 'Activities',
+};
+
 export const IDEA_TYPE_EMOJIS: Record<IdeaType, string> = {
   RESTAURANT: '🍽️',
   ACTIVITY: '🎒',

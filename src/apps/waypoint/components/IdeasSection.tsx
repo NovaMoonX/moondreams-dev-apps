@@ -9,7 +9,7 @@ import {
 
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useAppSelector } from '@/store';
-import IdeaDropField from '@apps/waypoint/components/IdeaDropField';
+import IdeasByGroup from '@apps/waypoint/components/IdeasByGroup';
 import IdeaCard from '@apps/waypoint/components/IdeaCard';
 import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
@@ -26,6 +26,8 @@ interface IdeasSectionProps {
   trip: TripSpace;
   currentUserId: string;
   canAdd: boolean;
+  /** The group the door that opened Ideas named, under the easier-planning gate. */
+  initialIdeaType?: IdeaType | null;
   onAdd: (ideaType: IdeaType) => void;
 }
 
@@ -35,6 +37,7 @@ function IdeasSection({
   trip,
   currentUserId,
   canAdd,
+  initialIdeaType = null,
   onAdd,
 }: IdeasSectionProps) {
   const ideas = useAppSelector((state) => selectSortedIdeas(state, trip.id));
@@ -43,6 +46,17 @@ function IdeasSection({
   );
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const [filter, setFilter] = useState<string>(ALL_IDEAS);
+  if (isEasierPlanning) {
+    return (
+      <IdeasByGroup
+        trip={trip}
+        currentUserId={currentUserId}
+        canAdd={canAdd}
+        initialIdeaType={initialIdeaType}
+        onAdd={onAdd}
+      />
+    );
+  }
   const ideaType = IDEA_TYPES.find((type) => type === filter) ?? null;
   const visibleIdeas = filterIdeasByType(ideas, ideaType);
   const undecided = visibleIdeas.filter(
@@ -86,14 +100,6 @@ function IdeasSection({
           )
         }
       />
-      {isEasierPlanning && (
-        <IdeaDropField
-          trip={trip}
-          currentUserId={currentUserId}
-          canAdd={canAdd}
-          ideaType={ideaType}
-        />
-      )}
       <Tabs value={filter} onValueChange={setFilter} variant='pills'>
         <TabsList>
           <TabsTrigger value={ALL_IDEAS}>All</TabsTrigger>

@@ -1,16 +1,27 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { BedDouble, Car, Images, ListChecks, Users } from 'lucide-react';
+import {
+  BedDouble,
+  Car,
+  Images,
+  Lightbulb,
+  ListChecks,
+  Users,
+} from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { useAppSelector } from '@/store';
 
-import { selectPersonalChecklistItems } from '@apps/waypoint/store/selectors';
+import {
+  selectIdeasForMe,
+  selectPersonalChecklistItems,
+} from '@apps/waypoint/store/selectors';
 import AlbumSheet from '@apps/waypoint/components/AlbumSheet';
 import type { TripSpace } from '@apps/waypoint/types';
 import { isTripAdmin } from '@apps/waypoint/utils/roleGuards';
 
-export type TripEntryTab = 'members' | 'checklist' | 'stays' | 'rentals';
+export type TripEntryTab =
+  'members' | 'checklist' | 'stays' | 'rentals' | 'ideas';
 
 interface TripEntryPointsProps {
   trip: TripSpace;
@@ -19,6 +30,7 @@ interface TripEntryPointsProps {
   /** On a live trip where the group sleeps and drives is a glance away, so Stays and Rentals join the row. */
   includeLogistics?: boolean;
   hasAlbumDoor?: boolean;
+  hasIdeasDoor?: boolean;
 }
 
 function TripEntryPoints({
@@ -27,6 +39,7 @@ function TripEntryPoints({
   onOpen,
   includeLogistics = false,
   hasAlbumDoor = false,
+  hasIdeasDoor = false,
 }: TripEntryPointsProps) {
   const [isAlbumOpen, setIsAlbumOpen] = useState(false);
   const incompleteCount = useAppSelector(
@@ -44,6 +57,17 @@ function TripEntryPoints({
         ).length
       : 0,
   );
+
+  const ideasWaitingCount = useAppSelector((state) => {
+    const { RESTAURANT, ACTIVITY } = selectIdeasForMe(
+      state,
+      trip.id,
+      currentUserId,
+    );
+    return hasIdeasDoor
+      ? RESTAURANT.waiting.length + ACTIVITY.waiting.length
+      : 0;
+  });
 
   const pills: {
     tab: TripEntryTab | 'album';
@@ -76,6 +100,16 @@ function TripEntryPoints({
             label: 'Rentals',
             icon: <Car className='h-4 w-4' />,
             count: 0,
+          },
+        ]
+      : []),
+    ...(hasIdeasDoor
+      ? [
+          {
+            tab: 'ideas' as const,
+            label: 'Ideas',
+            icon: <Lightbulb className='h-4 w-4' />,
+            count: ideasWaitingCount,
           },
         ]
       : []),
