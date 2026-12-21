@@ -1514,7 +1514,7 @@ googleCards.forEach((entry) => {
   );
   assert.equal(object.header.defaultValue.value, entry.main.value);
   assert.equal(object.subheader.defaultValue.value, entry.main.label);
-  assert.equal(object.hexBackgroundColor, '#3E5F86');
+  assert.equal(object.hexBackgroundColor, '#2E3236');
   assert.ok(!('barcode' in object) && !('heroImage' in object));
   const dump = JSON.stringify(object);
   secretValues.forEach((secret) =>

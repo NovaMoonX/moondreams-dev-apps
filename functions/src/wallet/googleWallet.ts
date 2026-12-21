@@ -13,7 +13,7 @@ const SCOPES = [
   'https://www.googleapis.com/auth/cloud-platform',
 ];
 const CALL_TIMEOUT_MS = 8_000;
-const BACKGROUND_COLOR = '#3E5F86';
+const BACKGROUND_COLOR = '#2E3236';
 const LANGUAGE = 'en-US';
 const MAX_MODULES = 10;
 const LINK_LABEL = 'Open in Waypoint';
