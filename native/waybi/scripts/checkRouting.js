@@ -55,8 +55,16 @@ const problems = [
     .filter((guard) => !/redirectTo=/.test(guard))
     .map((guard) => `${guard} names no redirectTo, so Expo Router picks the fallback by route name length`),
   ...screenFiles(APP)
-    .filter((name) => !declared.includes(name))
-    .map((name) => `src/app/${name}.tsx isn't declared in _layout.tsx, so no guard keeps it from people who are signed out`),
+    // A file inside a folder with its own _layout.tsx (a group such as `(tabs)`) is covered by that folder's line.
+    .filter(
+      (name) =>
+        !declared.includes(name) &&
+        !declared.some((d) => name.startsWith(`${d}/`) && fs.existsSync(path.join(APP, d, '_layout.tsx'))),
+    )
+    .map(
+      (name) =>
+        `src/app/${name}.tsx isn't declared in _layout.tsx, so no guard keeps it from people who are signed out`,
+    ),
 ];
 
 if (problems.length > 0) {
