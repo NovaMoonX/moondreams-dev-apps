@@ -9,6 +9,8 @@ const TILES_URL = 'https://tiles.openfreemap.org/planet';
 const GLYPHS_URL =
   'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 export const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
+/** The first label layer in `mapStyle`: rings and areas drawn on top of the map go under it, so names stay readable. */
+export const FIRST_LABEL_LAYER = 'road-name';
 
 type MapColors = {
   land: string;

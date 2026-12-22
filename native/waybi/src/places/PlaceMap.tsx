@@ -10,7 +10,12 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
-import { COPYRIGHT_URL, MAP_CREDIT, useMapStyle } from '@/map/style';
+import {
+  COPYRIGHT_URL,
+  FIRST_LABEL_LAYER,
+  MAP_CREDIT,
+  useMapStyle,
+} from '@/map/style';
 
 import type { Spot } from './placeModel';
 
@@ -167,11 +172,13 @@ export function PlaceMap({
         <GeoJSONSource id='place-ring' data={ring}>
           <Layer
             type='fill'
+            beforeId={FIRST_LABEL_LAYER}
             id='place-ring-fill'
             paint={{ 'fill-color': primary, 'fill-opacity': 0.16 }}
           />
           <Layer
             type='line'
+            beforeId={FIRST_LABEL_LAYER}
             id='place-ring-line'
             paint={{ 'line-color': primary, 'line-width': 2.5 }}
           />

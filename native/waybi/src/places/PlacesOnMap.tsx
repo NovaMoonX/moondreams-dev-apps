@@ -8,6 +8,8 @@ import { useMemo } from 'react';
 import { View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { FIRST_LABEL_LAYER } from '@/map/style';
+
 import { PlaceIcon } from './parts';
 import { circlePolygon } from './PlaceMap';
 import type { VisiblePlace } from './placeModel';
@@ -50,11 +52,13 @@ export function PlacesOnMap({
       <GeoJSONSource id='map-places' data={rings}>
         <Layer
           type='fill'
+          beforeId={FIRST_LABEL_LAYER}
           id='map-places-fill'
           paint={{ 'fill-color': primary, 'fill-opacity': 0.1 }}
         />
         <Layer
           type='line'
+          beforeId={FIRST_LABEL_LAYER}
           id='map-places-line'
           paint={{
             'line-color': primary,

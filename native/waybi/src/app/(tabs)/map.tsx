@@ -271,7 +271,7 @@ export default function MapHome() {
   const [inviting, setInviting] = useState(false);
   const circle = circles.list.find(({ cid }) => cid === pickedCid) ?? circles.list[0] ?? null;
   const circleName = circle?.meta?.name ?? 'Your circle';
-  const { places } = usePlaces(uid ?? '');
+  const { places } = usePlaces(uid ?? '', { enabled: inFront });
 
   const others = useMemo(
     () => (circle?.members ?? []).filter((member) => member.uid !== uid).sort((a, b) => a.joinedAt - b.joinedAt),
