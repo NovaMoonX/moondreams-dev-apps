@@ -26,8 +26,8 @@ const { startRoute } = loadTs(path.join(ROOT, 'src/onboarding/startRoute.ts'));
 const CASES = [
   { name: 'a fresh install (nothing saved, signed out)', signedIn: false, introSeen: false, expected: 'welcome' },
   { name: 'signed out after the intro', signedIn: false, introSeen: true, expected: 'sign-in' },
-  { name: 'signed in, intro seen', signedIn: true, introSeen: true, expected: 'index' },
-  { name: 'signed in before the intro existed', signedIn: true, introSeen: false, expected: 'index' },
+  { name: 'signed in, intro seen', signedIn: true, introSeen: true, expected: '(tabs)' },
+  { name: 'signed in before the intro existed', signedIn: true, introSeen: false, expected: '(tabs)' },
 ];
 
 function screenFiles(dir, prefix = '') {
