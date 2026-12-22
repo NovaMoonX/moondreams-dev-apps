@@ -1,0 +1,214 @@
+import {
+  isSelfPaying,
+  type SelfPayingFacts,
+} from '@apps/runway/engine/autoPay';
+import type { BillPayment } from '@apps/runway/engine/demands';
+import { DAY_MS } from '@apps/runway/engine/dates';
+import type { CostPayment } from '@apps/runway/engine/horizon';
+import type {
+  HorizonCost,
+  HorizonSealed,
+  PaydayProgress,
+  RecordLine,
+} from '@apps/runway/types';
+
+export const PAYDAY_DONE_STEP = 4;
+const KEPT_DAYS = 60;
+const RESUME_DAYS = 14;
+const SOON_DAYS = 7;
+
+/** Each income day's step reached, never moved back; entries untouched for 60 days are dropped. */
+export function withPaydayStep(
+  progress: readonly PaydayProgress[],
+  dayKeys: readonly string[],
+  step: number,
+  now: number,
+): PaydayProgress[] {
+  const kept = progress.filter(
+    (entry) => entry.updatedAt > now - KEPT_DAYS * DAY_MS,
+  );
+  const changed = dayKeys.map((dayKey) => ({
+    dayKey,
+    step: Math.max(
+      step,
+      kept.find((entry) => entry.dayKey === dayKey)?.step ?? 0,
+    ),
+    updatedAt: now,
+  }));
+  return [
+    ...kept.filter((entry) => !dayKeys.includes(entry.dayKey)),
+    ...changed,
+  ];
+}
+
+/** The step a day's walk was left on (2 or 3); null when it never started or is done. */
+export const getLeftStep = (
+  progress: readonly PaydayProgress[] | null,
+  dayKey: string,
+) => {
+  const step = progress?.find((entry) => entry.dayKey === dayKey)?.step ?? null;
+  return step !== null && step < PAYDAY_DONE_STEP ? step : null;
+};
+
+/** The walk left half done most recently on a confirmed day, within two weeks. */
+export const getHalfDonePay = (
+  progress: readonly PaydayProgress[] | null,
+  confirmedKeys: ReadonlySet<string>,
+  now: number,
+) => {
+  const [latest] = (progress ?? [])
+    .filter(
+      (entry) =>
+        entry.step < PAYDAY_DONE_STEP &&
+        entry.updatedAt > now - RESUME_DAYS * DAY_MS &&
+        confirmedKeys.has(entry.dayKey),
+    )
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  return latest ? { dayKey: latest.dayKey, step: latest.step } : null;
+};
+
+export interface PaydayDay {
+  dayKey: string;
+  on: number;
+  lines: readonly RecordLine[];
+  doneLineIds: readonly string[];
+}
+
+export interface PaydayContext {
+  today: number;
+  /** Null when no pay is planned after this one. */
+  nextPayOn: number | null;
+  billIds: ReadonlySet<string>;
+  billPayments: Readonly<Record<string, readonly BillPayment[]>>;
+  selfPaying: Readonly<Record<string, SelfPayingFacts>>;
+  horizons: readonly {
+    item: { id: string };
+    version: { payload: HorizonSealed };
+  }[];
+  costPayments: Readonly<Record<string, readonly CostPayment[]>>;
+}
+
+export interface PaydayBillRow {
+  line: RecordLine;
+  payment: BillPayment | null;
+  isWaiting: boolean;
+  isAuto: boolean;
+  isAhead: boolean;
+}
+
+export interface PaydayCostRow {
+  line: RecordLine;
+  horizon: HorizonSealed;
+  cost: HorizonCost;
+  payment: CostPayment;
+}
+
+/** One confirmed day's rows for the walk: what to do today, what is coming before the next pay, and what comes later. */
+export function getPaydaySteps(day: PaydayDay, context: PaydayContext) {
+  const { today, nextPayOn } = context;
+  const bills: PaydayBillRow[] = day.lines
+    .filter((line) => context.billIds.has(line.itemId) && line.cents > 0)
+    .map((line) => {
+      const payment =
+        (context.billPayments[line.itemId] ?? []).find(
+          (entry) => entry.dueOn >= day.on,
+        ) ?? null;
+      const isWaiting =
+        payment !== null &&
+        payment.paid === null &&
+        payment.fundedCents < payment.totalCents;
+      const isAuto =
+        payment !== null &&
+        payment.paid === null &&
+        !isWaiting &&
+        context.selfPaying[line.itemId] !== undefined &&
+        isSelfPaying(context.selfPaying[line.itemId], payment.dueOn, today);
+      const isAhead =
+        payment !== null && !isWaiting && !isAuto && payment.dueOn > today;
+      return { line, payment, isWaiting, isAuto, isAhead };
+    });
+  const costs: PaydayCostRow[] = day.lines.flatMap((line) => {
+    const horizon = context.horizons.find(
+      ({ item }) => item.id === line.itemId,
+    );
+    const cost = horizon?.version.payload.costs.find(
+      ({ id }) => id === line.costId,
+    );
+    const payment = (context.costPayments[line.itemId] ?? []).find(
+      (entry) =>
+        entry.costId === line.costId &&
+        entry.dueOn >= day.on &&
+        !entry.paid?.isPart,
+    );
+    return horizon &&
+      cost &&
+      payment &&
+      !cost.isOutside &&
+      !cost.hasNoDate &&
+      !line.repaysFree &&
+      line.cents > 0
+      ? [{ line, horizon: horizon.version.payload, cost, payment }]
+      : [];
+  });
+  const isLater = (dueOn: number | undefined) =>
+    nextPayOn !== null && dueOn !== undefined && dueOn > nextPayOn;
+  const quiet = bills.filter(
+    (row) => row.isAhead || row.isAuto || row.isWaiting,
+  );
+  const aheadCosts = costs.filter((row) => row.payment.dueOn > today);
+  return {
+    today: {
+      bills: bills.filter((row) => !quiet.includes(row)),
+      costs: costs.filter((row) => !aheadCosts.includes(row)),
+    },
+    comingUp: {
+      bills: quiet.filter((row) => !isLater(row.payment?.dueOn)),
+      costs: aheadCosts.filter((row) => !isLater(row.payment.dueOn)),
+    },
+    later: {
+      bills: quiet.filter((row) => isLater(row.payment?.dueOn)),
+      costs: aheadCosts.filter((row) => isLater(row.payment.dueOn)),
+    },
+  };
+}
+
+export type LineNote = 'short' | 'completes' | 'dueSoon';
+
+/** Why a pay's line carries a note: it runs short, this pay finishes setting it aside, or it is due within a week. */
+export function getLineNote(
+  line: {
+    shortBy: number;
+    pairing: { state: string } | null;
+    cents: number;
+    bill: {
+      setAsideCents?: number;
+      totalCents: number;
+      dueOn: number;
+    } | null;
+  },
+  today: number,
+): LineNote | null {
+  if (line.shortBy > 0 || line.pairing?.state === 'held') return 'short';
+  if (!line.bill) return null;
+  const { setAsideCents = 0, totalCents, dueOn } = line.bill;
+  if (
+    setAsideCents > 0 &&
+    setAsideCents < totalCents &&
+    line.cents + setAsideCents >= totalCents
+  )
+    return 'completes';
+  return dueOn - today <= SOON_DAYS * DAY_MS ? 'dueSoon' : null;
+}
+
+let requestedWalk: string | null = null;
+
+export const requestPaydayWalk = (dayKey: string) => {
+  requestedWalk = dayKey;
+};
+
+export const isPaydayWalkRequested = (dayKey: string) =>
+  requestedWalk === dayKey;
+
+export const clearPaydayWalkRequest = () => {
+  requestedWalk = null;
+};

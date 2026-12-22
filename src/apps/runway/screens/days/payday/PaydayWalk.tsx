@@ -1,0 +1,299 @@
+import { useState } from 'react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
+
+import StepGuide from '@/components/StepGuide';
+import Subview from '@/components/Subview';
+import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
+import { useAppSelector } from '@/store';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCentsShort } from '@/utils/moneyUtils';
+import DueBillsCard from '@apps/runway/components/DueBillsCard';
+import { MaskedText } from '@apps/runway/components/MaskedText';
+import { PAYDAY_WORDS } from '@apps/runway/constants';
+import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
+import CorrectSheet from '@apps/runway/screens/days/CorrectSheet';
+import ComingExtras from '@apps/runway/screens/days/payday/ComingExtras';
+import PayAnswer from '@apps/runway/screens/days/payday/PayAnswer';
+import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
+import { savePaydayStep } from '@apps/runway/store/actions/planActions';
+import {
+  selectDraft,
+  selectEffectiveSplit,
+  selectIsDayCorrectable,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import { getLeftStep, PAYDAY_DONE_STEP } from '@apps/runway/utils/paydaySteps';
+import type { ListedDay } from '@apps/runway/engine/depositDays';
+
+const getPayName = (day: ListedDay) => day.sourceName ?? day.payLineName;
+
+/** One pay in step 1 once it is confirmed, with the way to change it. */
+function ConfirmedPay({ day }: { day: ListedDay }) {
+  const [isCorrecting, setIsCorrecting] = useState(false);
+  const record = useAppSelector((state) =>
+    selectEffectiveSplit(state, day.dayKey),
+  );
+  const isCorrectable = useAppSelector((state) =>
+    selectIsDayCorrectable(state, day.dayKey),
+  );
+  return (
+    <div className='border-border flex min-h-14 items-center gap-3 rounded-2xl border bg-(--color-card) px-3 py-2'>
+      <span className='min-w-0 flex-1'>
+        <span className='block font-medium break-words'>
+          {getPayName(day)}
+          {record && (
+            <MaskedText>{` · ${formatCentsShort(record.arrivedCents)}`}</MaskedText>
+          )}
+        </span>
+        <span className='text-muted-foreground block text-sm'>
+          {day.arrivedOn === null
+            ? PAYDAY_WORDS.confirmed
+            : PAYDAY_WORDS.cameIn(formatDateOrdinalUTC(day.arrivedOn))}
+        </span>
+      </span>
+      {isCorrectable && record && (
+        <Button
+          type='button'
+          variant='secondary'
+          size='sm'
+          className='min-h-10 shrink-0'
+          onClick={() => setIsCorrecting(true)}
+        >
+          {PAYDAY_WORDS.changeIt}
+        </Button>
+      )}
+      {isCorrecting && record && (
+        <CorrectSheet
+          key={record.recordId}
+          dayKey={day.dayKey}
+          base={record}
+          onClose={() => setIsCorrecting(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+interface PaydayWalkProps {
+  dayKey: string;
+  onClose: () => void;
+}
+
+/** A pay gone through in three short steps: what came in, what to do today, and what is coming up. */
+function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
+  const { user } = useAuth();
+  const { addToast } = useToast();
+  const { showOnPlan } = useRunwayUrlState();
+  const { today, days, nextPayOn } = usePayDays(dayKey);
+  const progress = useAppSelector(
+    (state) => state.runway.plan?.paydaySteps ?? null,
+  );
+  const open = days.filter((day) => day.status !== 'confirmed');
+  const current = open[0] ?? null;
+  const view = useAppSelector((state) =>
+    current ? selectDraft(state, current.dayKey, today) : null,
+  );
+  const lookahead = useDeferredLookahead(today, true);
+  // One string, so the store's answer compares equal until a line really changes.
+  const listedIds = useAppSelector((state) =>
+    days
+      .flatMap((day) =>
+        (selectEffectiveSplit(state, day.dayKey)?.lines ?? []).flatMap(
+          (line) => (line.cents > 0 ? [line.costId ?? line.itemId] : []),
+        ),
+      )
+      .join(),
+  );
+  const [chosenStep, setChosenStep] = useState<number | null>(null);
+  const left = getLeftStep(progress, dayKey);
+  const step = current ? 1 : (chosenStep ?? left ?? 1);
+
+  const keep = async (reached: number) => {
+    if (!user) return;
+    try {
+      await savePaydayStep(
+        user.uid,
+        await getRunwayEncryption(user.uid),
+        days.map((day) => day.dayKey),
+        reached,
+      );
+    } catch (saveError) {
+      console.error('Payday step did not save', saveError);
+      addToast({ title: PAYDAY_WORDS.notSaved, type: 'error' });
+    }
+  };
+  const goTo = (next: number) => {
+    setChosenStep(next);
+    void keep(next);
+  };
+  const leaveFor = (go: () => void) => {
+    onClose();
+    afterBackLayersClose(go);
+  };
+
+  const listed = new Set(listedIds.split(','));
+  const otherDue = lookahead && {
+    ...lookahead,
+    due: lookahead.due.filter((entry) => !listed.has(entry.billId)),
+    dueCosts: lookahead.dueCosts.filter((entry) => !listed.has(entry.costId)),
+  };
+  const confirmed = days.filter((day) => day.status === 'confirmed');
+
+  const renderStep = () => {
+    if (current) {
+      if (!view) {
+        return (
+          <p className='text-muted-foreground text-sm'>
+            {PAYDAY_WORDS.gettingIt}
+          </p>
+        );
+      }
+      return (
+        <PayAnswer
+          key={current.dayKey}
+          view={view}
+          today={today}
+          isLast={open.length === 1}
+          onConfirmed={() => {
+            if (open.length === 1) goTo(2);
+          }}
+          onExit={onClose}
+        >
+          {confirmed.map((day) => (
+            <ConfirmedPay key={day.dayKey} day={day} />
+          ))}
+        </PayAnswer>
+      );
+    }
+    if (step === 1) {
+      return (
+        <StepGuide
+          title={PAYDAY_WORDS.steps[0]}
+          primary={{ label: PAYDAY_WORDS.next(1), onClick: () => goTo(2) }}
+        >
+          <div className='space-y-2'>
+            {days.map((day) => (
+              <ConfirmedPay key={day.dayKey} day={day} />
+            ))}
+          </div>
+        </StepGuide>
+      );
+    }
+    if (step === 2) {
+      return (
+        <StepGuide
+          title={PAYDAY_WORDS.todayTitle}
+          primary={{ label: PAYDAY_WORDS.next(2), onClick: () => goTo(3) }}
+          onExit={onClose}
+          exitLabel={PAYDAY_WORDS.finishLater}
+        >
+          <div className='space-y-4'>
+            <div className='space-y-4'>
+              <p className='text-muted-foreground hidden text-sm only:block'>
+                {PAYDAY_WORDS.nothingToday}
+              </p>
+              {days.map((day) => (
+                <ChecklistScreen
+                  key={day.dayKey}
+                  day={day}
+                  part='todo'
+                  nextPayOn={nextPayOn}
+                />
+              ))}
+              <DueBillsCard
+                lookahead={otherDue}
+                today={today}
+                overflow='sheet'
+                onOpenBill={(itemId) =>
+                  leaveFor(() => void showOnPlan('bills', { itemId }))
+                }
+              />
+            </div>
+            <p className='text-muted-foreground text-sm'>
+              {PAYDAY_WORDS.todayNote}
+            </p>
+          </div>
+        </StepGuide>
+      );
+    }
+    return (
+      <StepGuide
+        title={PAYDAY_WORDS.comingTitle}
+        primary={{
+          label: PAYDAY_WORDS.next(3),
+          onClick: () => {
+            void keep(PAYDAY_DONE_STEP);
+            onClose();
+          },
+        }}
+        onExit={onClose}
+        exitLabel={PAYDAY_WORDS.finishLater}
+      >
+        <div className='space-y-4'>
+          <p className='text-muted-foreground text-sm'>
+            {PAYDAY_WORDS.comingLead}
+          </p>
+          <div className='space-y-4'>
+            <p className='text-muted-foreground hidden text-sm only:block'>
+              {PAYDAY_WORDS.nothingComing}
+            </p>
+            {days.map((day) => (
+              <ChecklistScreen
+                key={day.dayKey}
+                day={day}
+                part='coming'
+                nextPayOn={nextPayOn}
+              />
+            ))}
+            <ComingExtras
+              today={today}
+              nextPayOn={nextPayOn}
+              onOpenEvent={(itemId) =>
+                leaveFor(() => void showOnPlan('horizon', { itemId }))
+              }
+            />
+          </div>
+          <p className='text-muted-foreground text-sm'>
+            {PAYDAY_WORDS.comingNote}
+          </p>
+        </div>
+      </StepGuide>
+    );
+  };
+
+  return (
+    <Subview
+      title={PAYDAY_WORDS.payday}
+      overlay
+      onClose={onClose}
+      onBack={step > 1 ? () => setChosenStep(step - 1) : undefined}
+      headerAction={<ValuesEyeButton />}
+    >
+      <ol aria-label={PAYDAY_WORDS.stepsLabel} className='mb-4 flex gap-2'>
+        {PAYDAY_WORDS.steps.map((name, index) => (
+          <li
+            key={name}
+            aria-current={index + 1 === step ? 'step' : undefined}
+            className={join(
+              'flex-1 border-t-4 pt-1.5 text-xs whitespace-nowrap',
+              index + 1 <= step ? 'border-primary' : 'border-muted',
+              index + 1 === step ? 'font-semibold' : 'text-muted-foreground',
+            )}
+          >
+            {index + 1} {name}
+          </li>
+        ))}
+      </ol>
+      {renderStep()}
+    </Subview>
+  );
+}
+
+export default PaydayWalk;

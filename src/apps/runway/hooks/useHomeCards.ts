@@ -28,6 +28,7 @@ import {
   HOME_CARD_WORDS,
   LINK_WORDS,
 } from '@apps/runway/constants';
+import { getHalfDonePay } from '@apps/runway/utils/paydaySteps';
 import { getMinimumDue, getDueCards } from '@apps/runway/engine/cards';
 import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
@@ -213,6 +214,13 @@ export function useHomeCards() {
   const versions = useAppSelector((state) => state.runway.versions);
   const hasConfirmedDay = useAppSelector((state) =>
     state.runway.days.some((day) => day.status === 'confirmed'),
+  );
+  // One string, so the store's answer compares equal until a day is confirmed.
+  const confirmedDays = useAppSelector((state) =>
+    state.runway.days
+      .filter((day) => day.status === 'confirmed')
+      .map((day) => day.id)
+      .join(),
   );
   const backing = useAppSelector(selectDrawnBankBacking);
   const isBankReady = useAppSelector(
@@ -438,6 +446,11 @@ export function useHomeCards() {
         getCardPendingCents(pendingByCard, due.card.id, due.waitingCents),
       ),
     })),
+    halfPay: getHalfDonePay(
+      plan?.paydaySteps ?? null,
+      new Set(confirmedDays.split(',')),
+      now,
+    ),
     payMoves: getPayMoves(),
     cardMoves: getWaitingCardMoves(
       moveRows,

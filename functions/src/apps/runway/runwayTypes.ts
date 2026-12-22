@@ -88,6 +88,15 @@ export interface PlanSealedFields {
   closedCards: ClosedCard[] | null;
   /** Home sections whose content the person has been shown, so only content that appears later is new. Null until first recorded; a plan sealed before it existed lacks the key. */
   seenHomeSections: HomeSectionId[] | null;
+  /** How far the person got through each income day's three steps. Null until one is started; a plan sealed before it existed lacks the key. */
+  paydaySteps: PaydayProgress[] | null;
+}
+
+export interface PaydayProgress {
+  dayKey: string;
+  /** The step reached: 2 or 3, and 4 once done. */
+  step: number;
+  updatedAt: number;
 }
 
 export interface ClosedCard {

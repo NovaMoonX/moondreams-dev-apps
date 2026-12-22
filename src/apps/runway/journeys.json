@@ -22,14 +22,12 @@
         {
           "say": "Check your bank. One tap if it is all there.",
           "tap": "All of it is here",
-          "planned": "Step 1: your pay",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "From here it is the same as payday: today's to-dos, then what's coming up.",
           "tap": null,
-          "planned": "Step 2: today",
-          "issue": 1577
+          "screen": "PaydayWalk"
         }
       ]
     },
@@ -53,26 +51,22 @@
         {
           "say": "Three short steps, named at the top. First, the pay itself.",
           "tap": "All of it is here",
-          "planned": "Step 1: your pay",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "Step 2 is only what to do today. Tick what you have done. Anything left stays on Home.",
           "tap": "Tick the car insurance",
-          "planned": "Step 2: today",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "Car insurance is ticked. Moving savings can wait, and Home will keep a card for it.",
           "tap": "Next: coming up",
-          "planned": "Step 2: today",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "Step 3 is a short list of what this money is set aside for. Nothing to tick: each one stays on Home until it is paid or its day passes.",
           "tap": "Done",
-          "planned": "Step 3: coming up",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "Back on the pay, which now leads with what is still to do and what is coming up. Where it went is folded below.",
@@ -495,8 +489,7 @@
         {
           "say": "Less came in than planned.",
           "tap": "A different amount came in",
-          "planned": "Step 1: your pay",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "Type what came in.",
@@ -541,8 +534,7 @@
         {
           "say": "Then today's to-dos and what's coming up, the same as any payday.",
           "tap": null,
-          "planned": "Step 2: today",
-          "issue": 1577
+          "screen": "PaydayWalk"
         }
       ]
     },
@@ -945,8 +937,7 @@
         {
           "say": "Less came in than planned.",
           "tap": "A different amount came in",
-          "planned": "Step 1: your pay",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "Type what came in.",
@@ -973,8 +964,7 @@
         {
           "say": "Then today's to-dos and what's coming up, the same as any payday.",
           "tap": null,
-          "planned": "Step 2: today",
-          "issue": 1577
+          "screen": "PaydayWalk"
         }
       ]
     },
@@ -1253,8 +1243,7 @@
         {
           "say": "The bank says $2,100. No typing.",
           "tap": "Continue",
-          "planned": "Step 1: your pay",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "Fun money is picked for you. Everything else is your call.",
@@ -1271,8 +1260,7 @@
         {
           "say": "Then today's to-dos and what's coming up.",
           "tap": null,
-          "planned": "Step 2: today",
-          "issue": 1577
+          "screen": "PaydayWalk"
         }
       ]
     },

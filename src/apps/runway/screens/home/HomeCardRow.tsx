@@ -17,6 +17,7 @@ import HomeCard from '@apps/runway/screens/home/HomeCard';
 import HomeCardSheets from '@apps/runway/screens/home/HomeCardSheets';
 import WhyTheseCards from '@apps/runway/screens/home/WhyTheseCards';
 import type { HomeCardAction } from '@apps/runway/utils/homeCards';
+import { requestPaydayWalk } from '@apps/runway/utils/paydaySteps';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 const PLAN_SECTION_BY_DRAFT = {
@@ -136,6 +137,10 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
   const run = (action: HomeCardAction) => {
     const { door } = action;
     if (action.door === 'day') return void openDay(action.dayKey);
+    if (action.door === 'payday') {
+      requestPaydayWalk(action.dayKey);
+      return void openDay(action.dayKey);
+    }
     if (action.door === 'reconnect') {
       if (networkStatus === 'offline') {
         return void addToast({ title: HOME_CARD_WORDS.offline, type: 'info' });

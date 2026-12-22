@@ -63,6 +63,7 @@ export type HomeCardIcon =
 
 export type HomeCardAction =
   | { door: 'day'; dayKey: string }
+  | { door: 'payday'; dayKey: string }
   | { door: 'latePay'; dayKey: string; cardId: string }
   | { door: 'reconnect'; linkId: string; bank: string }
   | { door: 'billsDue' }
@@ -192,6 +193,7 @@ export interface HomeCardsInput {
     waitingCents: Cents;
     minimumCents: Cents | null;
   }[];
+  halfPay: { dayKey: string; step: number } | null;
   payMoves: {
     dayKey: string;
     on: number;
@@ -373,6 +375,24 @@ const describeAmount = ({ lowCents, highCents }: MoneyRange) =>
   lowCents === highCents
     ? formatCentsShort(lowCents)
     : `${formatCentsShort(lowCents)} to\u00A0${formatCentsShort(highCents)}`;
+
+const toHalfPayCards = ({ halfPay }: HomeCardsInput): HomeCard[] =>
+  halfPay
+    ? [
+        toCard({
+          id: `paydayHalf:${halfPay.dayKey}`,
+          kind: 'paydayHalf',
+          need: 'act',
+          rank: 24,
+          icon: 'pay',
+          tone: 'pay',
+          eyebrow: HOME_CARD_WORDS.payday,
+          title: HOME_CARD_WORDS.halfTitle(halfPay.step),
+          line: HOME_CARD_WORDS.halfLine,
+          action: { door: 'payday', dayKey: halfPay.dayKey },
+        }),
+      ]
+    : [];
 
 const toPayCards = (input: HomeCardsInput): HomeCard[] => {
   const { today, isHidden, openPays } = input;
@@ -570,30 +590,32 @@ const toCardDueCards = (input: HomeCardsInput): HomeCard[] =>
 
 const toTodoCards = (input: HomeCardsInput): HomeCard[] => {
   const { payMoves, cardMoves, isHidden } = input;
-  const pay: HomeCard[] = payMoves
-    ? [
-        toCard({
-          id: `payMoves:${payMoves.dayKey}`,
-          kind: 'payMoves',
-          need: 'act',
-          rank: 50,
-          icon: 'move',
-          eyebrow: HOME_CARD_WORDS.todoEyebrow(
-            formatDateOrdinalUTC(payMoves.on),
-          ),
-          title: HOME_CARD_WORDS.todoTitle(
-            payMoves.count,
-            isHidden ? null : formatCentsShort(payMoves.cents),
-            payMoves.isSavings,
-          ),
-          line:
-            payMoves.count === 1 && payMoves.toName !== null
-              ? HOME_CARD_WORDS.todoOneLine(payMoves.names, payMoves.toName)
-              : HOME_CARD_WORDS.todoLine,
-          action: { door: 'day', dayKey: payMoves.dayKey },
-        }),
-      ]
-    : [];
+  // The half-done walk's card already opens this pay's to-dos.
+  const pay: HomeCard[] =
+    payMoves && input.halfPay?.dayKey !== payMoves.dayKey
+      ? [
+          toCard({
+            id: `payMoves:${payMoves.dayKey}`,
+            kind: 'payMoves',
+            need: 'act',
+            rank: 50,
+            icon: 'move',
+            eyebrow: HOME_CARD_WORDS.todoEyebrow(
+              formatDateOrdinalUTC(payMoves.on),
+            ),
+            title: HOME_CARD_WORDS.todoTitle(
+              payMoves.count,
+              isHidden ? null : formatCentsShort(payMoves.cents),
+              payMoves.isSavings,
+            ),
+            line:
+              payMoves.count === 1 && payMoves.toName !== null
+                ? HOME_CARD_WORDS.todoOneLine(payMoves.names, payMoves.toName)
+                : HOME_CARD_WORDS.todoLine,
+            action: { door: 'day', dayKey: payMoves.dayKey },
+          }),
+        ]
+      : [];
   const [move] = cardMoves;
   const moves: HomeCard[] = move
     ? [
@@ -1056,6 +1078,7 @@ export function buildHomeCards(input: HomeCardsInput): {
   why: HomeCardReason[];
 } {
   const candidates = [
+    ...toHalfPayCards(input),
     ...toPayCards(input),
     ...toReconnectCards(input),
     ...toBillCards(input),

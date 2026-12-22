@@ -1,0 +1,281 @@
+import { useState } from 'react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+
+import AmountHero from '@/components/AmountHero';
+import FoldedDateField from '@/components/FoldedDateField';
+import InlineNotice from '@/components/InlineNotice';
+import RevealChip from '@/components/RevealChip';
+import StepGuide from '@/components/StepGuide';
+import { useAuth } from '@/hooks/useAuth';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { useAppSelector } from '@/store';
+import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
+import { getErrorMessage } from '@/utils/errorUtils';
+import {
+  centsToInputValue,
+  formatCents,
+  formatCentsShort,
+  parseMoneyToCents,
+} from '@/utils/moneyUtils';
+import { MaskedText } from '@apps/runway/components/MaskedText';
+import {
+  CONFIRM_WORDS,
+  DEPOSIT_WORDS,
+  PAYDAY_WORDS,
+} from '@apps/runway/constants';
+import { countUnresolvedHolds } from '@apps/runway/engine/confirm';
+import { effectiveStance } from '@apps/runway/engine/stance';
+import { describeDepositLinked } from '@apps/runway/engine/pairing';
+import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import ConfirmSheet from '@apps/runway/screens/days/ConfirmSheet';
+import { confirmDay } from '@apps/runway/store/actions/dayActions';
+import { unlinkDeposit } from '@apps/runway/store/actions/purchaseActions';
+import {
+  selectLinkedDeposit,
+  selectStance,
+  type DraftView,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import type { Cents } from '@apps/runway/types';
+import { formatRange } from '@apps/runway/utils/rangeText';
+
+interface PayAnswerProps {
+  view: DraftView;
+  today: number;
+  /** Whether this is the only or the last pay of the day still to answer. */
+  isLast: boolean;
+  onConfirmed: () => void;
+  onExit: () => void;
+  children: React.ReactNode;
+}
+
+/** Step 1 for one pay: what came in, confirmed here when it is what was planned or more. */
+function PayAnswer({
+  view,
+  today,
+  isLast,
+  onConfirmed,
+  onExit,
+  children,
+}: PayAnswerProps) {
+  const { user } = useAuth();
+  const { addToast } = useToast();
+  const { isHidden } = useValuesHidden();
+  const { day, draft } = view;
+  const deposit = useAppSelector((state) =>
+    selectLinkedDeposit(state, day.dayKey),
+  );
+  const planStance = useAppSelector(selectStance);
+  const isVarying = day.amount.lowCents !== day.amount.highCents;
+  const [isDifferent, setIsDifferent] = useState(false);
+  const [typed, setTyped] = useState<string | null>(null);
+  const [arrivedOn, setArrivedOn] = useState(toDateInputValue(today));
+  const [sheetCents, setSheetCents] = useState<Cents | null>(null);
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isAsking = isDifferent || isVarying || deposit !== null;
+  const bankText =
+    deposit === null ? '' : centsToInputValue(-deposit.amountCents);
+  const text = typed ?? bankText;
+  const arrivedCents = isAsking ? parseMoneyToCents(text) : draft.moneyCents;
+  const hasAmount = arrivedCents !== null && arrivedCents > 0;
+  const isLess = hasAmount && arrivedCents < draft.moneyCents;
+  const isMore = hasAmount && arrivedCents > draft.moneyCents;
+  const date = fromDateInputValue(arrivedOn) ?? null;
+  const hasHolds = countUnresolvedHolds(draft) > 0;
+  const money = (cents: Cents) => (isHidden ? null : formatCentsShort(cents));
+
+  const openSheet = () => {
+    setSheetCents(arrivedCents);
+    setIsSheetOpen(true);
+  };
+
+  const confirm = async () => {
+    if (!user || arrivedCents === null || date === null) return;
+    setError(null);
+    setIsSaving(true);
+    try {
+      const encryption = await getRunwayEncryption(user.uid);
+      await confirmDay(user.uid, encryption, {
+        day: {
+          payLineId: day.payLineId,
+          sourceId: day.sourceId,
+          expectedOn: day.on,
+        },
+        draft,
+        names: view.items,
+        stance: effectiveStance(planStance, day.stanceOverride),
+        fingerprint: view.fingerprint,
+        overrideFingerprint: view.overrideFingerprint,
+        arrivedOn: date,
+        arrivedCents,
+        note: null,
+        edits: {},
+        lineNotes: {},
+        coverCents: 0,
+      });
+      setIsSaving(false);
+      onConfirmed();
+    } catch (confirmError) {
+      setError(
+        !navigator.onLine
+          ? CONFIRM_WORDS.offline
+          : getErrorMessage(
+              confirmError,
+              'This did not confirm. Nothing was changed.',
+            ),
+      );
+      setIsSaving(false);
+    }
+  };
+
+  const notThis = async () => {
+    if (!user || !deposit) return;
+    try {
+      await unlinkDeposit(
+        user.uid,
+        await getRunwayEncryption(user.uid),
+        deposit,
+        describeDepositLinked(deposit, day.on, true),
+      );
+      setTyped(null);
+      addToast({ title: DEPOSIT_WORDS.unlinked, type: 'success' });
+    } catch (unlinkError) {
+      addToast({
+        title: PAYDAY_WORDS.notThisFailed,
+        description: getErrorMessage(unlinkError, DEPOSIT_WORDS.unlinkFailed),
+        type: 'error',
+      });
+    }
+  };
+
+  const getPrimary = () => {
+    const isDisabled = isSaving || hasHolds || date === null || date > today;
+    if (!isAsking)
+      return {
+        label: PAYDAY_WORDS.allHere(money(draft.moneyCents)),
+        onClick: () => void confirm(),
+        isDisabled,
+      };
+    if (isLess)
+      return { label: PAYDAY_WORDS.lessNext, onClick: openSheet, isDisabled };
+    return {
+      label: PAYDAY_WORDS.confirm(
+        arrivedCents === null ? null : money(arrivedCents),
+      ),
+      onClick: () => void confirm(),
+      isDisabled: isDisabled || !hasAmount,
+    };
+  };
+
+  const note = error ?? (hasHolds ? CONFIRM_WORDS.holds : null);
+
+  return (
+    <>
+      <StepGuide
+        title={
+          <MaskedText>
+            {PAYDAY_WORDS.payTitle(
+              formatCentsShort(draft.moneyCents),
+              day.sourceName ?? day.payLineName,
+            )}
+          </MaskedText>
+        }
+        primary={getPrimary()}
+        onExit={isLast ? undefined : onExit}
+      >
+        <div className='space-y-4'>
+          {children}
+          {isAsking ? (
+            <div className='space-y-3'>
+              <AmountHero
+                label={PAYDAY_WORDS.howMuch}
+                value={text}
+                onChange={setTyped}
+                focusOnOpen={isDifferent && typed === null}
+                disabled={isSaving}
+                hint={
+                  deposit !== null ? (
+                    PAYDAY_WORDS.fromBank
+                  ) : isVarying ? (
+                    <MaskedText>
+                      {PAYDAY_WORDS.usually(formatRange(day.amount))}
+                    </MaskedText>
+                  ) : undefined
+                }
+              />
+              {deposit !== null && (
+                <div className='flex justify-center'>
+                  <RevealChip onClick={() => void notThis()}>
+                    {PAYDAY_WORDS.notThis}
+                  </RevealChip>
+                </div>
+              )}
+              {isMore && (
+                <InlineNotice
+                  tone='success'
+                  title={
+                    isHidden ? undefined : (
+                      <MaskedText>
+                        {PAYDAY_WORDS.moreTitle(
+                          formatCents(arrivedCents - draft.moneyCents),
+                        )}
+                      </MaskedText>
+                    )
+                  }
+                >
+                  <p>{PAYDAY_WORDS.moreBody}</p>
+                  <Button
+                    type='button'
+                    variant='secondary'
+                    size='sm'
+                    className='mt-2 min-h-10'
+                    onClick={openSheet}
+                  >
+                    {PAYDAY_WORDS.placeIt}
+                  </Button>
+                </InlineNotice>
+              )}
+            </div>
+          ) : (
+            <Button
+              type='button'
+              variant='secondary'
+              className='min-h-11 w-full'
+              disabled={isSaving}
+              onClick={() => setIsDifferent(true)}
+            >
+              {PAYDAY_WORDS.different}
+            </Button>
+          )}
+          <FoldedDateField
+            label={PAYDAY_WORDS.arrivedOn}
+            value={arrivedOn}
+            onChange={setArrivedOn}
+            todayValue={toDateInputValue(today)}
+            max={toDateInputValue(today)}
+            disabled={isSaving}
+          />
+          {note && (
+            <p role='alert' className='text-sm'>
+              {note}
+            </p>
+          )}
+        </div>
+      </StepGuide>
+      {isSheetOpen && (
+        <ConfirmSheet
+          view={view}
+          stance={effectiveStance(planStance, day.stanceOverride)}
+          receivedCents={sheetCents}
+          onConfirmed={onConfirmed}
+          onClose={() => setIsSheetOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+export default PayAnswer;

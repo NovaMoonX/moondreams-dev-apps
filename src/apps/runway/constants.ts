@@ -1523,6 +1523,63 @@ export const PACE_STATE_LABELS: Record<(typeof PACE_STATES)[number], string> = {
   behind: 'Behind',
 };
 
+export const PAYDAY_WORDS = {
+  payday: 'Payday',
+  steps: ['Your pay', 'Today', 'Coming up'],
+  stepsLabel: 'The three steps',
+  go: 'Go through it · 3 short steps',
+  resume: 'Pick up where you left off',
+  payTitle: (amount: string, from: string) =>
+    `Your pay: ${amount} from ${from}`,
+  allHere: (amount: string | null) =>
+    amount === null ? 'All of it is here' : `All ${amount} is here`,
+  different: 'A different amount came in',
+  howMuch: 'How much came in?',
+  arrivedOn: 'Came in',
+  usually: (range: string) => `Usually ${range}.`,
+  fromBank: 'The amount your bank shows.',
+  notThis: 'This isn’t it',
+  notThisFailed: 'The deposit is still linked',
+  lessNext: 'See what to change',
+  confirm: (amount: string | null) =>
+    amount === null ? 'Confirm' : `Confirm ${amount}`,
+  placeIt: 'Place it myself',
+  moreTitle: (amount: string) => `${amount} more than planned`,
+  moreBody: 'The extra goes to Free to Spend unless you place it.',
+  cameIn: (date: string) => `Came in ${date}`,
+  confirmed: 'Confirmed',
+  changeIt: 'Change it',
+  next: (step: number) =>
+    step === 1 ? 'Next: today' : step === 2 ? 'Next: coming up' : 'Done',
+  finishLater: 'Finish later',
+  todayTitle: 'Today',
+  nothingToday: 'Nothing to do today.',
+  todayNote: 'Anything you don’t tick stays on Home until it’s done.',
+  comingTitle: 'Coming up',
+  comingLead: 'Set aside for before your next pay. Nothing to tick.',
+  comingNote: 'Home tells you on the day each one is due.',
+  nothingComing: 'Nothing else is due before your next pay.',
+  notSaved: 'Your place did not save',
+  stillToDo: 'Still to do',
+  whereItWent: 'Where it went',
+  afterNextPay: 'After your next pay',
+  cards: 'Card payments',
+  outside: 'Not covered yet',
+  notes: (count: number) => (count === 1 ? '1 note' : `${count} notes`),
+  freeRow: 'Free to Spend',
+  sinceLast: 'Since your last pay',
+  sinceLastSub: 'What you’ve spent, on Spend',
+  more: 'More for this pay',
+  changes: 'What changed since your last pay',
+  planChange: 'Plan a change to this pay',
+  already: 'It already came in',
+  weekly: (amount: string) => `About ${amount} a week to spend`,
+  weeklyHidden: 'What’s left to spend each week',
+  byWeek: 'Week by week',
+  week: (index: number) => `Week ${index}`,
+  gettingIt: 'Getting this pay.',
+} as const;
+
 export const CHECKLIST_WORDS = {
   title: 'Checklist',
   everything: 'Mark everything done',
@@ -2040,6 +2097,8 @@ export const HOME_CARD_WORDS = {
     return `Today · ${amount ?? 'your pay'}${source}`;
   },
   goThroughIt: 'Go through it',
+  halfTitle: (step: number) => `Step ${step} of 3`,
+  halfLine: 'Pick up where you left off',
   payHere: 'Your pay is here. Go through it',
   paydayIn: (days: number) =>
     days === 1 ? 'Payday tomorrow' : `Payday in ${days} days`,
@@ -2216,6 +2275,7 @@ export const HOME_CARD_DISMISSED_KEYS = {
 export const HOME_CARD_RULES = {
   paydayToday: 'A pay is dated today and not confirmed',
   payToConfirm: 'A past pay the bank already shows is not confirmed',
+  paydayHalf: 'A pay’s three steps were left before Done',
   payLate: 'A past pay is not confirmed, within the last two weeks',
   reconnect: 'A bank link needs attention',
   billDue: 'A bill or cost is due today or past due and not put off',

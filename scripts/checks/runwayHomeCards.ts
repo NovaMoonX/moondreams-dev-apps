@@ -39,6 +39,7 @@ const NOTHING: HomeCardsInput = {
   autoChecks: [],
   subscriptionTasks: [],
   dueCards: [],
+  halfPay: null,
   payMoves: null,
   cardMoves: [],
   emailConfirm: null,
@@ -467,5 +468,15 @@ assert.equal(isPlanCovered(CLEAR), true);
 for (const key of Object.keys(CLEAR)) {
   assert.equal(isPlanCovered({ ...CLEAR, [key]: [{}] }), false, key);
 }
+
+const half = build({
+  halfPay: { dayKey: 'pay_-1', step: 2 },
+  payMoves: { ...EVERY_ACT.payMoves!, dayKey: 'pay_-1' },
+}).cards;
+assert.deepEqual(
+  half.map((card) => [card.kind, card.title, card.line]),
+  [['paydayHalf', 'Step 2 of 3', 'Pick up where you left off']],
+);
+assert.deepEqual(half[0].action, { door: 'payday', dayKey: 'pay_-1' });
 
 console.log('Runway Home cards checks passed');
