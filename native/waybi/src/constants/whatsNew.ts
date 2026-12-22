@@ -15,6 +15,19 @@ export type WhatsNewRelease = {
 
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    version: '0.1.2',
+    date: '2026-12-22',
+    showModal: false,
+    entries: [
+      {
+        emoji: '🦉',
+        title: 'A proper welcome',
+        description:
+          "Opening Waybi for the first time starts with Pip's welcome, and signing back in by phone always lands on Home.",
+      },
+    ],
+  },
+  {
     version: '0.1.1',
     date: '2026-12-21',
     showModal: false,
