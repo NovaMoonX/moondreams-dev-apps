@@ -214,7 +214,7 @@ export function WorkedSum({
       row.kind !== 'unexplained' &&
       row.kind !== 'arriving' &&
       row.kind !== 'passing' &&
-      getBarCents(row) !== 0,
+      (getBarCents(row) !== 0 || (row.comingIn ?? []).length > 0),
   );
   const otherCents =
     (balanceCents ?? 0) -
@@ -224,7 +224,18 @@ export function WorkedSum({
     'border-border divide-border bg-card divide-y rounded-2xl border';
   const line =
     'flex min-h-12 items-center justify-between gap-3 px-3 py-2 text-sm';
-  const chevronRoom = operands.some((row) => getOpener(row) !== null) && (
+  const opensComing = operands.some((row) =>
+    (row.comingIn ?? []).some((entry) =>
+      rows.some(
+        (other) =>
+          other.kind === 'arriving' &&
+          other.route?.fromAccountId === entry.fromAccountId &&
+          getOpener(other) !== null,
+      ),
+    ),
+  );
+  const chevronRoom = (opensComing ||
+    operands.some((row) => getOpener(row) !== null)) && (
     <span className='size-4 shrink-0' aria-hidden='true' />
   );
   return (

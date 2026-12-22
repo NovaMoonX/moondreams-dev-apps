@@ -47,11 +47,10 @@ export const selectAccountGaps = createSelector(
         0,
       );
     const leftOf = (accountId: string): number | null => {
-      if (backing.isBacked)
-        return (
-          shares.accounts.find((entry) => entry.accountId === accountId)
-            ?.freeCents ?? null
-        );
+      const share = backing.isBacked
+        ? shares.accounts.find((entry) => entry.accountId === accountId)
+        : undefined;
+      if (share !== undefined) return share.freeCents;
       const unassigned = holdings[accountId]?.unassignedCents ?? null;
       if (unassigned === null) return null;
       return accountId === mainAccountId
