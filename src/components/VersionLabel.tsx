@@ -1,42 +1,29 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { useQuery } from '@tanstack/react-query';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect } from 'react';
 
-import { SITE_VERSION } from '@lib/app';
-import { updateToLatest } from '@lib/app/appUpdate';
-import { getVersionStatus, latestVersionQueryOptions } from '@lib/app/appVersionQueries';
+import { useAppUpdate } from '@hooks/useAppUpdate';
 import { useRestartApp } from '@hooks/useRestartApp';
-
-const subscribeToConnection = (listener: () => void) => {
-  window.addEventListener('online', listener);
-  window.addEventListener('offline', listener);
-  return () => {
-    window.removeEventListener('online', listener);
-    window.removeEventListener('offline', listener);
-  };
-};
+import { SITE_VERSION } from '@lib/app';
+import { checkForUpdate } from '@lib/app/appUpdate';
 
 export function VersionLabel() {
-  const { data: latest } = useQuery(latestVersionQueryOptions());
-  const isOnline = useSyncExternalStore(subscribeToConnection, () => navigator.onLine);
-  const [isUpdating, setIsUpdating] = useState(false);
-  const status = getVersionStatus(SITE_VERSION, latest ?? null);
-  const update = useRestartApp(
-    () => setIsUpdating(true),
-    async () => {
-      const isReloading = latest ? await updateToLatest(latest) : false;
-      if (!isReloading) setIsUpdating(false);
-    },
-  );
-  const canUpdate = status === 'outdated' && isOnline;
+  const { canUpdate, isUpdating, liveVersion } = useAppUpdate();
+  const update = useRestartApp();
+  const isNamed = liveVersion !== null && liveVersion !== SITE_VERSION;
+
+  useEffect(() => {
+    void checkForUpdate();
+  }, []);
 
   return (
     <>
       Version {SITE_VERSION}
-      {status === 'latest' && ' (latest)'}
+      {!canUpdate && liveVersion === SITE_VERSION && ' (latest)'}
       {canUpdate && (
         <span className='mt-2 flex flex-col items-center gap-2'>
-          <span>Version {latest} is out</span>
+          <span>
+            {isNamed ? `Version ${liveVersion} is out` : 'A new version is out'}
+          </span>
           <Button
             size='sm'
             variant='secondary'

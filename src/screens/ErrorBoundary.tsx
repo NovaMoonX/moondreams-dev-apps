@@ -6,8 +6,8 @@ import { Link, useLocation, useRouteError } from 'react-router-dom';
 
 import DebugDetails from '@components/DebugDetails';
 import { VersionLabel } from '@components/VersionLabel';
+import { useAppUpdate } from '@hooks/useAppUpdate';
 import { useRestartApp } from '@hooks/useRestartApp';
-import { useUpdateReady } from '@hooks/useUpdateReady';
 import Loading from '@ui/Loading';
 import { useCanSeeDebugDetails } from '@lib/debugProfiles/useCanSeeDebugDetails';
 import { getRegistryAppForPath } from '../lib/app/app.registry';
@@ -52,10 +52,10 @@ function useFileCheck(url: string | null, isEnabled: boolean) {
   return query.data ?? null;
 }
 
-function getLead(isChunkError: boolean, isUpdateReady: boolean) {
+function getLead(isChunkError: boolean, canUpdate: boolean) {
   if (isChunkError)
     return 'Part of this page didn’t load. Restart to fetch it fresh.';
-  if (isUpdateReady) return 'A new version is ready. Restart to load it.';
+  if (canUpdate) return 'A new version is ready. Restart to load it.';
   return 'We hit a snag loading this page. Head back home, or refresh to try again.';
 }
 
@@ -68,8 +68,8 @@ function ErrorScreen({ error }: { error: unknown }) {
     undefined,
     isChunkError ? () => restartWithFreshFiles(fileUrl) : undefined,
   );
-  const isUpdateReady = useUpdateReady();
-  const canRestart = isUpdateReady || isChunkError;
+  const { canUpdate, isUpdating } = useAppUpdate();
+  const canRestart = canUpdate || isChunkError;
   const { pathname } = useLocation();
   const showDetails = useCanSeeDebugDetails();
   const fileCheck = useFileCheck(fileUrl, showDetails);
@@ -106,13 +106,17 @@ function ErrorScreen({ error }: { error: unknown }) {
             Something went wrong
           </h1>
           <p className='text-muted-foreground mt-2 text-sm'>
-            {getLead(isChunkError, isUpdateReady)}
+            {getLead(isChunkError, canUpdate)}
           </p>
         </div>
 
         <div className='mt-6 flex flex-col gap-2 sm:flex-row-reverse sm:justify-center'>
           {canRestart && (
-            <Button className='w-full sm:w-auto' onClick={restart}>
+            <Button
+              className='w-full sm:w-auto'
+              loading={isUpdating}
+              onClick={restart}
+            >
               Restart
             </Button>
           )}

@@ -12,12 +12,12 @@ import {
 import { DevAccountSwitcher } from '@components/DevAccountSwitcher';
 import FallbackNotices from '@components/FallbackNotices';
 import { EmulatorStatus } from '@components/EmulatorStatus';
+import { useAppUpdate } from '@hooks/useAppUpdate';
 import { useAuth } from '@hooks/useAuth';
 import { useHideOnScroll } from '@hooks/useHideOnScroll';
 import { useNetworkStatus } from '@hooks/useNetworkStatus';
 import { useReminderToasts } from '@hooks/useReminderToasts';
 import { useSwipeRight } from '@hooks/useSwipeRight';
-import { useUpdateReady } from '@hooks/useUpdateReady';
 import PostLoginRedirectHandler from '@routes/PostLoginRedirectHandler';
 import AppNavPanel from '@ui/AppNavPanel';
 import AuthAvatar from '@ui/AuthAvatar';
@@ -114,10 +114,10 @@ function LocationSync() {
 
 function Layout() {
   const networkStatus = useNetworkStatus();
-  const isUpdateReady = useUpdateReady();
+  const { canUpdate } = useAppUpdate();
   const siteNotice = useSiteNotice();
   const isBannerVisible =
-    networkStatus !== null || isUpdateReady || siteNotice !== null;
+    networkStatus !== null || canUpdate || siteNotice !== null;
   const isHeaderHidden = useHideOnScroll();
   const { key: locationKey, pathname } = useLocation();
   const isSiteCanvas =

@@ -1,11 +1,12 @@
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
+import { reloadPage } from '@lib/app/appUpdate';
 import { hasUnsavedWork } from '@lib/app/unsavedWork';
 
-/** Reloads the page to load a new version (or runs `reload` in its place), first asking whether to throw away a form's typed work when one holds some; `onProceed` runs only once it is going ahead. */
+/** Reloads the page, into the newest version when one is out (or runs `reload` in its place), first asking whether to throw away a form's typed work when one holds some; `onProceed` runs only once it is going ahead. */
 export function useRestartApp(
   onProceed?: () => void,
-  reload: () => void | Promise<void> = () => window.location.reload(),
+  reload: () => void | Promise<void> = reloadPage,
 ) {
   const { confirm } = useActionModal();
 

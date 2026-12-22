@@ -1,6 +1,6 @@
 import { hasUnsavedWork } from './unsavedWork';
-import { updateToLatest } from './appUpdate';
-import { fetchLatestVersion, getVersionStatus, type VersionStatus } from './appVersionQueries';
+import { checkForUpdate, getUpdateState, updateToLatest } from './appUpdate';
+import { getVersionStatus, type VersionStatus } from './liveVersion';
 import { SITE_VERSION } from './app.constants';
 
 const TAPS_NEEDED = 8;
@@ -84,9 +84,9 @@ const openPanel = () => {
     updateButton.style.display = canUpdate ? '' : 'none';
   };
 
-  fetchLatestVersion()
-    .catch(() => null)
-    .then((remote) => {
+  void checkForUpdate()
+    .then(() => {
+      const remote = getUpdateState().liveVersion;
       if (!panel.isConnected) return;
       status.textContent = getStatusCopy(getVersionStatus(SITE_VERSION, remote), remote);
       showUpdate(remote);
@@ -99,7 +99,6 @@ const openPanel = () => {
       });
 
       updateButton.addEventListener('click', () => {
-        if (!remote) return;
         if (hasUnsavedWork() && !state.isConfirming) {
           state.isConfirming = true;
           status.textContent = 'Updating throws away what you typed. Save it first, or tap again to update anyway.';
@@ -108,11 +107,13 @@ const openPanel = () => {
         }
         updateButton.disabled = true;
         updateButton.textContent = 'Updating…';
-        void updateToLatest(remote).then((isReloading) => {
+        void updateToLatest().then((isReloading) => {
           if (isReloading) return;
           updateButton.disabled = false;
           updateButton.textContent = 'Update to the latest';
-          status.textContent = "You're offline. Update once you're back online.";
+          status.textContent = hasUnsavedWork()
+            ? 'Finish and save what you typed, then update.'
+            : "Couldn't reach the new version. Try again once you're back online.";
         });
       });
     });

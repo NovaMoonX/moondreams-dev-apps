@@ -14,11 +14,11 @@ import {
   useNetworkStatus,
   type NetworkBannerState,
 } from '@hooks/useNetworkStatus';
+import { useAppUpdate } from '@hooks/useAppUpdate';
 import { useRestartApp } from '@hooks/useRestartApp';
 import { getLastSiteNotice, useSiteNotice } from '@hooks/useSiteNotice';
-import { useUpdateReady } from '@hooks/useUpdateReady';
 
-type Variant = Exclude<NetworkBannerState, null> | 'notice' | 'update';
+type Variant = Exclude<NetworkBannerState, null> | 'notice' | 'update' | 'updating';
 
 const VARIANTS: Record<
   Variant,
@@ -56,17 +56,24 @@ const VARIANTS: Record<
     label: 'New version ready',
     className: 'bg-primary text-primary-foreground',
   },
+  updating: {
+    icon: LoaderCircle,
+    label: 'Updating…',
+    className: 'bg-primary text-primary-foreground',
+    spin: true,
+  },
 };
 
-/** The top strip: connection problems first, then a tappable restart prompt when an installed app has a newer version, otherwise a page's notice (`setSiteNotice`) with its action. Always mounted; visibility is a transform so sliding away never reflows or squishes the text. */
+/** The top strip: no connection first, then a tappable restart prompt when a newer version is out, then a slow connection, otherwise a page's notice (`setSiteNotice`) with its action. Always mounted; visibility is a transform so sliding away never reflows or squishes the text. */
 function OfflineBanner() {
   const networkStatus = useNetworkStatus();
-  const isUpdateReady = useUpdateReady();
+  const { canUpdate, isUpdating } = useAppUpdate();
   const restart = useRestartApp();
   const notice = useSiteNotice();
   const getStatus = (): Variant | null => {
+    // A slow connection only informs, so it never hides the update.
+    if (canUpdate) return isUpdating ? 'updating' : 'update';
     if (networkStatus) return networkStatus;
-    if (isUpdateReady) return 'update';
     return notice ? 'notice' : null;
   };
   const status = getStatus();
