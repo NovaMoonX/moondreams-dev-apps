@@ -74,6 +74,7 @@ import CardHistoryView from '@apps/runway/components/CardHistoryView';
 import CardMoveDoor from '@apps/runway/components/CardMoveDoor';
 import CardMoveView from '@apps/runway/components/CardMoveView';
 import StartedPaymentRows from '@apps/runway/components/StartedPaymentRows';
+import { selectStartedOut } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectBankDueByCard } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -93,7 +94,7 @@ interface CardSheetProps {
   onPay: () => void;
   onChange: () => void;
   /** The view it opens on: Home's card move row lands straight on the moves. */
-  startView?: 'menu' | 'moves';
+  startView?: 'menu' | 'moves' | 'history';
 }
 
 /** Bills past this many sit behind a quiet "Show more" row. */
@@ -239,6 +240,9 @@ function CardSheet({
   );
   const isDueFromBank = getBankDueDay(statement) !== null;
   const bankOwed = useAppSelector(selectBankOwedByCard)[card.id] ?? null;
+  const isHeldForPayment = useAppSelector(selectStartedOut).some(
+    (entry) => entry.cardId === card.id,
+  );
   const isDueShown = bankOwed === null || reserveCents > 0;
   const sharing = useBankSharing(card.id, card.linkId);
   const bankUpdated =
@@ -406,7 +410,7 @@ function CardSheet({
       ) : view === 'history' ? (
         <div className='space-y-4'>
           <BackHeading
-            onBack={() => setView('menu')}
+            onBack={startView === 'history' ? onClose : () => setView('menu')}
             title={CARD_WORDS.historyTitle}
           />
           <CardHistoryView
@@ -482,7 +486,11 @@ function CardSheet({
               : STARTED_PAYMENT_WORDS.action}
           </Button>
           {bankOwed !== null && (
-            <StartedPaymentRows waiting={bankOwed.waiting} today={today} />
+            <StartedPaymentRows
+              waiting={bankOwed.waiting}
+              landed={isHeldForPayment ? bankOwed.landedNotLeft : []}
+              today={today}
+            />
           )}
           <ActionGroup>
             <LinkToBankRow
