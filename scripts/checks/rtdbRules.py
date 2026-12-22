@@ -50,7 +50,7 @@ def seed_sharing(me, live, point, stream):
     seconds before the trigger catches up, and must never let a read through on its own."""
     s = {k: f'{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                    'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
-                                   'ownerLeft', 'direct', 'expired', 'stranger', 'leave')}
+                                   'ownerLeft', 'direct', 'expired', 'stranger', 'leave', 'breakOne')}
     c = {k: f'c-{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                      'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
                                      'ownerLeft', 'leave')}
@@ -84,6 +84,16 @@ def seed_sharing(me, live, point, stream):
         # Every grant also carries a stale Live part: only a circle still on Live, with no break, may honour it.
         grant = {'via': c[k], 'from': NOW + hour if k in ('onBreak', 'streamBreak', 'goLiveBreak') else 0}
         call('PUT', f'waybi/access/{s[k]}/{me}', {'stream': grant, 'goLive': {'via': c[k], 'from': 0}, 'spot': grant, 'places': grant}, 'owner')
+    # A break is per circle (#1599): this owner is on a break from one circle and still On the map in another they
+    # share with `me`, so the trigger points the grant at the other circle and the spot stays readable there.
+    for k, level in (('breakOne', member('live', breakUntil=NOW + hour)), ('breakOneOther', member('live'))):
+        c[k] = f'c-{k}-{NOW}'
+        call('PUT', f'waybi/circles/{c[k]}', {'meta': {'name': k, 'createdBy': me, 'createdAt': NOW},
+                                              'members': {s['breakOne']: level, me: member('live')}}, 'owner')
+        for uid in (s['breakOne'], me):
+            call('PUT', f'waybi/userCircles/{uid}/{c[k]}', True, 'owner')
+    other = {'via': c['breakOneOther'], 'from': 0}
+    call('PUT', f'waybi/access/{s["breakOne"]}/{me}', {'spot': other, 'places': other}, 'owner')
     call('PUT', f'waybi/direct/{s["direct"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
     call('PUT', f'waybi/direct/{s["expired"]}/{me}', {'until': NOW - 1000, 'createdAt': NOW - hour}, 'owner')
     call('PUT', f'waybi/directTo/{me}/{s["direct"]}', {'until': NOW + hour}, 'owner')
@@ -117,6 +127,7 @@ def sharing_cases(me, me_tok, sharing):
         ('sharing: circle member at Places only cannot read the spot (even with a stale Live grant)', 'GET', f'waybi/live/{s["places"]}', None, me_tok, 'deny'),
         ('sharing: circle member at Nothing cannot read the spot (even with a stale grant)', 'GET', f'waybi/live/{s["nothing"]}', None, me_tok, 'deny'),
         ('sharing: owner on a break from the circle cannot be read', 'GET', f'waybi/live/{s["onBreak"]}', None, me_tok, 'deny'),
+        ('sharing: a break from one circle leaves the spot readable through another circle', 'GET', f'waybi/live/{s["breakOne"]}', None, me_tok, 'allow'),
         ('sharing: owner whose break has ended is read again', 'GET', f'waybi/live/{s["breakOver"]}', None, me_tok, 'allow'),
         ('sharing: a direct share before its end reads the spot', 'GET', f'waybi/live/{s["direct"]}', None, me_tok, 'allow'),
         ('sharing: a direct share past its end cannot read', 'GET', f'waybi/live/{s["expired"]}', None, me_tok, 'deny'),
@@ -190,6 +201,8 @@ def sharing_cases(me, me_tok, sharing):
         ('circles: a member lists a circle they are not in', 'PUT', f'waybi/userCircles/{me}/{c["removedMe"]}', True, me_tok, 'deny'),
         ('circles: a member sets their own level to Places only', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'level': 'places'}, me_tok, 'allow'),
         ('circles: a member takes a timed break', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'breakUntil': NOW + hour}, me_tok, 'allow'),
+        ('circles: a member takes a break until they say they\'re back', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'breakUntil': 8_640_000_000_000_000}, me_tok, 'allow'),
+        ('circles: a member writes a break that has no end time', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'breakUntil': 0}, me_tok, 'deny'),
         ('circles: a member ends their break early', 'DELETE', f'waybi/circles/{c["live"]}/members/{me}/breakUntil', None, me_tok, 'allow'),
         ('circles: a member sets a level that doesn\'t exist', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'level': 'invisible'}, me_tok, 'deny'),
         ('circles: a member rewrites when they joined', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'joinedAt': 1}, me_tok, 'deny'),

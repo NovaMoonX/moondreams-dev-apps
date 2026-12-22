@@ -15,6 +15,7 @@
     "firebase:config": "bash scripts/addFirebaseConfig.sh",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
+    "levels:check": "node --experimental-strip-types --no-warnings scripts/checkLevels.mjs",
     "lint:check": "node scripts/checkLintRules.js",
     "packages:check": "expo install --check",
     "react:check": "node scripts/checkOneReact.js",

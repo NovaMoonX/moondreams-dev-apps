@@ -66,6 +66,8 @@ jobs:
       - run: npm run -s routing:check
       # Share end times and the "who sees you" list (src/data/shareTimes.ts).
       - run: npm run shares:check
+      # Break end times and what a circle sees of each member (src/data/breakTimes.ts).
+      - run: npm run levels:check
       # Bundles the JavaScript the way a build would (Metro, packages/, Uniwind's classes, one React) without the Android SDK.
       - run: npx expo export --platform android --output-dir "$RUNNER_TEMP/waybi-export"
         env:
