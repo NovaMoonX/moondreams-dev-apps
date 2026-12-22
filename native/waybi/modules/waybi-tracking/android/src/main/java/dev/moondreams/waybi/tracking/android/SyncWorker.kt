@@ -65,12 +65,14 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         // Catching up oldest first after days offline: the latest spot only ever moves forward.
         if (sentBefore == null || newestAt >= sentBefore) {
             val state = TrackingController.state
+            // This write replaces the whole spot, so the reason the app put on it while stopped goes up with it.
+            val stopped = TrackingController.stoppedReason()?.let { mapOf("stopped" to it) } ?: emptyMap()
             updates["waybi/live/$uid"] = newest.filterKeys { it != "reason" } + mapOf(
                 "atMs" to newestAt,
                 "mode" to state.mode.name,
                 "freshness" to state.freshness.name,
                 "updatedAt" to ServerValue.TIMESTAMP,
-            )
+            ) + stopped
         }
         val database = FirebaseDatabase.getInstance()
         try {

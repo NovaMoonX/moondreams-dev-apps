@@ -9,11 +9,13 @@ import { WAYBI_PRIVACY_PROMISE } from '@shared/waybi/copy';
 
 import { AppleLink, GoogleButton } from '@/auth/ProviderButtons';
 import {
+  signInAsTestPerson,
   signInWithApple,
   signInWithGoogle,
   type SignInResult,
 } from '@/auth/signIn';
 import { useShowError } from '@/debug/DebugDetails';
+import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 
 // The way in: Pip, the wordmark, one line on what Waybi is, then each provider's own button with its logo.
 // iOS: Apple's button and Google's side by side (Apple's rule 4.8 asks for Apple beside Google). Android: Google
@@ -78,6 +80,12 @@ export default function SignIn() {
               onPress={() => run('apple', signInWithApple)}
             />
           )}
+          {USE_FIREBASE_EMULATORS ? (
+            // Development builds on the local emulators only (never a release build): the Maestro flows sign in here.
+            <Button size='sm' variant='outline' testID='emulator-sign-in' disabled={busy !== null} onPress={() => run('google', signInAsTestPerson)}>
+              Sign in as a test person
+            </Button>
+          ) : null}
           <Button size='sm' variant='tertiary' disabled={busy !== null} onPress={() => router.push('/sign-in-phone')}>
             Use my phone number
           </Button>

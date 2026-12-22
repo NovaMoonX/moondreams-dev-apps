@@ -917,6 +917,25 @@ const levelHidden: Art = {
   ],
 };
 
+/** You're ready, after making a circle: Pip on a tinted disc with confetti around it (shown 220 × 180). */
+const readyPip: Art = {
+  about:
+    "You're ready, after making a circle: Pip on a tinted disc with confetti around it (shown 220 × 180).",
+  width: 220,
+  height: 180,
+  card: 'none',
+  nodes: [
+    { kind: 'circle', cx: 110, cy: 90, r: 80, fill: 'tint' },
+    pip('translate(48 21) scale(0.62)'),
+    { kind: 'rect', x: 20, y: 30, width: 10, height: 5, rx: 2, fill: 'primary', transform: 'rotate(-25 25 32)' },
+    { kind: 'rect', x: 190, y: 30, width: 10, height: 5, rx: 2, fill: 'live', transform: 'rotate(25 195 32)' },
+    { kind: 'circle', cx: 16, cy: 128, r: 4.5, fill: 'live' },
+    { kind: 'circle', cx: 204, cy: 128, r: 4.5, fill: 'icon' },
+    { kind: 'rect', x: 36, y: 158, width: 9, height: 5, rx: 2, fill: 'icon', transform: 'rotate(-15 40 160)' },
+    { kind: 'rect', x: 175, y: 158, width: 9, height: 5, rx: 2, fill: 'primary', transform: 'rotate(15 180 160)' },
+  ],
+};
+
 /** Every Waybi illustration, by id. The app and the web page draw only these (`npm run check:waybi-art`). */
 export const WAYBI_ART = {
   welcome,
@@ -926,6 +945,7 @@ export const WAYBI_ART = {
   break: breakScene,
   invite,
   celebrate,
+  readyPip,
   levelLive,
   levelOnMap,
   levelArriveLeave,
