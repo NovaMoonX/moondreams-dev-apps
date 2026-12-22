@@ -90,6 +90,7 @@ export function usePepper({
   const history = useRef<PepperLine[]>(initialHistory ?? []);
   const turn = useRef<Turn | null>(null);
   const lastKey = useRef(0);
+  const loggedContext = useRef({ standing: '', screen: '' });
   const warmedAt = useRef(0);
   const isWarming = useRef(false);
   const latest = useRef({
@@ -185,9 +186,28 @@ export function usePepper({
         standingChars: standing.length,
         screenChars: screen.length,
       });
+      const logged = loggedContext.current;
+      if (logged.standing !== standing) {
+        recordTurn('context', `standing context:\n${standing}`);
+      }
+      if (logged.screen !== screen) {
+        recordTurn('context', `screen context:\n${screen}`);
+      }
+      loggedContext.current = { standing, screen };
+      const traceCut = (received: string) =>
+        trace(
+          'routed',
+          turn.current === null
+            ? 'cut: cancelled before it finished'
+            : 'cut: a newer turn took over',
+          received === '' ? null : { received },
+        );
 
       const headers = await getSignedHeaders().catch(() => null);
-      if (!isCurrent()) return;
+      if (!isCurrent()) {
+        traceCut('');
+        return;
+      }
       if (headers === null) {
         trace('error', 'could not sign the request: no signed-in session');
         setStatus('failed');
@@ -270,6 +290,8 @@ export function usePepper({
         if (isCurrent()) {
           history.current = trimHistory(appendExchange(history.current, done));
           latest.current.onHistory?.(history.current);
+        } else {
+          traceCut(state.text);
         }
         trace('reply', done.assistant);
         latest.current.onReply?.(done.assistant, {
@@ -294,7 +316,10 @@ export function usePepper({
         }
         return;
       }
-      if (!isCurrent()) return;
+      if (!isCurrent()) {
+        traceCut(state.text);
+        return;
+      }
       turn.current = null;
       if (result.status === 'held') {
         trace('held', result.reason);

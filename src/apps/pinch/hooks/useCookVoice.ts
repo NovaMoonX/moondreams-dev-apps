@@ -1212,7 +1212,9 @@ export function useCookVoice({
     const fire = () => {
       window.clearTimeout(state.timeoutId);
       state.isArmed = false;
-      if (!isAlarmRinging) cue('start');
+      if (isAlarmRinging) return;
+      recordTurn('state', 'cue: start');
+      cue('start');
     };
     if (dictationKey === null) {
       window.clearTimeout(state.timeoutId);
@@ -1246,7 +1248,9 @@ export function useCookVoice({
       say,
       quiet,
       cue: (kind) => {
-        if (!isAlarmRinging) cue(kind);
+        if (isAlarmRinging) return;
+        recordTurn('state', `cue: ${kind}`);
+        cue(kind);
       },
     };
   });
@@ -1703,7 +1707,10 @@ export function useCookVoice({
     isExplainerOpen,
     closeExplainer: () => setIsExplainerOpen(false),
     isSheetOpen,
-    openSheet: () => setIsSheetOpen(true),
+    openSheet: () => {
+      recordTurn('action', 'tap: opened the voice sheet');
+      setIsSheetOpen(true);
+    },
     closeSheet: () => setIsSheetOpen(false),
     connect,
     connectPepper,

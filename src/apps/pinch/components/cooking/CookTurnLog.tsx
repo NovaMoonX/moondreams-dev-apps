@@ -1,12 +1,55 @@
+import { useEffect, useState } from 'react';
+
 import { ScrollText } from 'lucide-react';
 
 import BackLink from '@/components/BackLink';
+import DetailSheet from '@/components/DetailSheet';
 import EntryTile from '@/components/EntryTile';
 import TurnLogView from '@/components/TurnLogView';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useTurnLog } from '@/hooks/useTurnLog';
 import { useCanSeeDebugDetails } from '@/lib/debugProfiles/useCanSeeDebugDetails';
+import { claimTurnLog } from '@/lib/speech/turnLog';
 import type { CookVoice } from '@apps/pinch/hooks/useCookVoice';
+
+const LOG_TITLE = 'Pinch · Pepper cooking log';
+const FILE_LABEL = 'pepper-cooking';
+
+/** Settings' way into this tab's log once a cook is over; drawn only for debug viewers. */
+export function CookTurnLogSetting({ uid }: { uid: string }) {
+  const canSee = useCanSeeDebugDetails();
+  const count = useTurnLog().length;
+  const [isOpen, setIsOpen] = useState(false);
+  useEffect(() => {
+    claimTurnLog(uid);
+  }, [uid]);
+  if (!canSee) return null;
+  return (
+    <>
+      <EntryTile
+        icon={<ScrollText className='size-4' aria-hidden='true' />}
+        label='Pepper cooking log'
+        status={`${count} ${count === 1 ? 'event' : 'events'}`}
+        onClick={() => setIsOpen(true)}
+      />
+      <DetailSheet
+        isOpen={isOpen}
+        onClose={() => setIsOpen(false)}
+        title='Pepper cooking log'
+      >
+        <TurnLogView
+          title={LOG_TITLE}
+          fileLabel={FILE_LABEL}
+          expected={{
+            listening: 'nothing heard in this tab yet',
+            voice: 'nothing said in this tab yet',
+            answers: 'no answer in this tab yet',
+          }}
+        />
+      </DetailSheet>
+    </>
+  );
+}
 
 /** The voice sheet's way into the conversation log; drawn only for debug viewers. */
 export function CookTurnLogRow({ onOpen }: { onOpen: () => void }) {
@@ -42,7 +85,8 @@ export function CookTurnLogView({
     <div className='space-y-3'>
       <BackLink onBack={onBack} label='Back to voice control' />
       <TurnLogView
-        fileLabel='pepper-cooking'
+        title={LOG_TITLE}
+        fileLabel={FILE_LABEL}
         expected={{
           listening: 'the browser’s speech recognition (nothing heard yet)',
           voice: isPepperOn

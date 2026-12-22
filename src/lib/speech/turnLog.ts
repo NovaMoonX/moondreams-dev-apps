@@ -13,6 +13,8 @@ export type TurnLogKind =
   | 'routed'
   /** A question sent to the assistant. */
   | 'request'
+  /** The background the assistant was given with a question. */
+  | 'context'
   | 'latency'
   | 'note'
   /** The assistant's whole reply as the server returned it. */
@@ -46,29 +48,40 @@ export interface TurnLogEntry {
 
 const KEPT = 2000;
 const MAX_TEXT_CHARS = 1200;
+const MAX_CHARS_BY_KIND: Partial<Record<TurnLogKind, number>> = {
+  context: 12_000,
+};
 const KEY = 'speech:turn-log';
 const OWNER_KEY = 'speech:turn-log-owner';
 const DROPPED_KEY = 'speech:turn-log-dropped';
 const TAB_KEY = 'speech:tab-id';
 
-const KINDS: TurnLogKind[] = [
-  'session',
-  'state',
-  'partial',
-  'heard',
-  'routed',
-  'request',
-  'latency',
-  'note',
-  'reply',
-  'spoken',
-  'action',
-  'done',
-  'held',
-  'failed',
-  'error',
-  'browser',
-];
+const KIND_NOTES: Record<TurnLogKind, string> = {
+  session: 'a sitting began or ended',
+  state: 'how the conversation or screen changed',
+  partial: 'words still being heard',
+  heard: 'a finished phrase',
+  routed: 'what became of it',
+  request: 'a question sent to the assistant',
+  context: 'what the assistant was given',
+  latency: 'how long it took',
+  note: 'a side note',
+  reply: 'the assistant’s whole answer',
+  spoken: 'a line said aloud',
+  action: 'something done',
+  done: 'the end of an answer',
+  held: 'stopped by a limit',
+  failed: 'did not work',
+  error: 'went wrong',
+  browser: 'what the browser reported',
+};
+
+const KINDS = Object.keys(KIND_NOTES) as TurnLogKind[];
+
+/** One line saying what each kind of event is, for a log read away from the app. */
+export const TURN_LOG_LEGEND = `Kinds: ${Object.entries(KIND_NOTES)
+  .map(([kind, note]) => `${kind} = ${note}`)
+  .join('; ')}`;
 
 const isEntry = (value: unknown): value is TurnLogEntry => {
   if (typeof value !== 'object' || value === null) return false;
@@ -158,15 +171,15 @@ const save = () => {
 
 const notify = () => store.listeners.forEach((listener) => listener());
 
-const clip = (text: string) =>
-  text.length > MAX_TEXT_CHARS ? `${text.slice(0, MAX_TEXT_CHARS)}…` : text;
+const clip = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max)}…` : text;
 
-const clipValue = (value: TurnLogValue): TurnLogValue => {
-  if (typeof value === 'string') return clip(value);
-  if (Array.isArray(value)) return value.map(clipValue);
+const clipValue = (value: TurnLogValue, max: number): TurnLogValue => {
+  if (typeof value === 'string') return clip(value, max);
+  if (Array.isArray(value)) return value.map((inner) => clipValue(inner, max));
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(
-      Object.entries(value).map(([key, inner]) => [key, clipValue(inner)]),
+      Object.entries(value).map(([key, inner]) => [key, clipValue(inner, max)]),
     );
   }
   return value;
@@ -184,11 +197,12 @@ export const recordTurn = (
   data: TurnLogData | null = null,
 ) => {
   if (!store.isRecording) return;
+  const max = MAX_CHARS_BY_KIND[kind] ?? MAX_TEXT_CHARS;
   const entry: TurnLogEntry = {
     at: Date.now(),
     kind,
-    text: clip(text),
-    data: data === null ? null : (clipValue(data) as TurnLogData),
+    text: clip(text, max),
+    data: data === null ? null : (clipValue(data, max) as TurnLogData),
   };
   store.entries = [...store.entries, entry];
   if (store.entries.length > KEPT) dropOldest(store.entries.length - KEPT);
@@ -241,9 +255,10 @@ export const readTurnLogTab = () =>
 export const readTurnLogDropped = () => store.dropped;
 
 const formatClock = (ms: number) => {
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  const minutes = Math.floor(seconds / 60);
-  return `${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+  const tenths = Math.max(0, Math.round(ms / 100));
+  const minutes = Math.floor(tenths / 600);
+  const seconds = ((tenths % 600) / 10).toFixed(1);
+  return `${String(minutes).padStart(2, '0')}:${seconds.padStart(4, '0')}`;
 };
 
 const formatValue = (value: TurnLogValue): string => {
@@ -264,7 +279,7 @@ const formatData = (data: TurnLogData | null) =>
         .map(([key, value]) => `${key}: ${formatValue(value)}`)
         .join(', ')}]`;
 
-/** The log as plain text to paste: the `header` lines, then the events grouped by phrase heard (each `heard` starts a turn), one line per event with its time as mm:ss from the first event. */
+/** The log as plain text to paste: the `header` lines, then the events grouped by phrase heard (each `heard` starts a turn), one line per event with its time as mm:ss.t from the first event. */
 export const formatTurnLog = (
   entries: TurnLogEntry[],
   header: string[] = [],

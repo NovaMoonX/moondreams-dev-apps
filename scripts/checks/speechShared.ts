@@ -5081,10 +5081,10 @@ console.log('speechShared: voice provider checks passed');
   const text = formatTurnLog(readTurnLog());
   assert.match(
     text,
-    /══ Cooking Adobo chicken: started ══\n00:00 {2}session Cooking Adobo chicken: started {2}\[tab: /,
+    /══ Cooking Adobo chicken: started ══\n00:00\.\d {2}session Cooking Adobo chicken: started {2}\[tab: /,
     'a sitting opens its own section and names the tab',
   );
-  assert.match(text, /── Turn 1 ──\n00:00 {2}heard {3}“how long do I simmer it”/, 'turns still count from the first phrase heard');
+  assert.match(text, /── Turn 1 ──\n00:00\.\d {2}heard {3}“how long do I simmer it”/, 'turns still count from the first phrase heard');
   Array.from({ length: 2100 }, (_, index) => recordTurn('state', `tick ${index}`));
   assert.equal(readTurnLog().length, 2000, 'a long sitting keeps its latest 2000 events');
   assert.equal(readTurnLogDropped(), 104, 'the events let go are counted');

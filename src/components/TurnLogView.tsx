@@ -15,11 +15,14 @@ import {
   describeRunning,
   formatTurnLog,
   readTurnLogTab,
+  TURN_LOG_LEGEND,
   type TurnLogRunning,
 } from '@lib/speech/turnLog';
 import { shareOrDownloadFiles } from '@/utils/fileUtils';
 
 interface TurnLogViewProps {
+  /** The first line of the copy, saying what the log is of. */
+  title?: string;
   /** What the screen knows that the events don't say, one per line ("Sage: on"), shown under Running. */
   facts?: string[];
   /** What is expected to run, for before the events have said what did. */
@@ -34,6 +37,7 @@ const toFileStamp = (at: Date) =>
 
 /** The conversation log as the text that Copy puts on the clipboard and Download saves as a file, newest last, with Clear. Debug viewers only. */
 function TurnLogView({
+  title,
   facts = [],
   expected,
   fileLabel = 'conversation-log',
@@ -53,6 +57,9 @@ function TurnLogView({
   const tab = readTurnLogTab();
   const body = formatTurnLog(entries);
   const copyText = [
+    ...(title === undefined ? [] : [title]),
+    `Times are minutes:seconds from the first event, in this time zone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
+    TURN_LOG_LEGEND,
     `Version: ${SITE_VERSION}`,
     `Page: ${pathname}`,
     `Tab: ${tab}`,
