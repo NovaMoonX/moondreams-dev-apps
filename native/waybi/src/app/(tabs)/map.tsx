@@ -25,6 +25,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
+import { pinKey } from '@/map/pinKey';
 import { type Freshness, nextChangeAtMs, personFreshness, spotTimeMs } from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
 import {
@@ -583,7 +584,7 @@ export default function MapHome() {
             const spot = person.spot as LiveSpot;
             return (
               <ViewAnnotation
-                key={`${person.member.uid}${pinsKey}`}
+                key={pinKey({ uid: person.member.uid, scheme, freshness: person.freshness, name: person.name })}
                 id={person.member.uid}
                 lngLat={[spot.lon, spot.lat]}
                 onPress={() => goTo(spot)}
