@@ -90,9 +90,8 @@ export const byBiggest = (rows: ContentsRow[]) =>
   );
 
 const getPartLabel = (row: ContentsRow) =>
-  row.kind === 'unexplained'
-    ? ACCOUNT_WORDS.notExplainedShort
-    : (row.chip ?? row.name);
+  row.chip ??
+  (row.kind === 'unexplained' ? ACCOUNT_WORDS.notExplainedShort : row.name);
 
 /** Money on its way in, or waiting on money that is: listed apart, so the rows above it add up to the balance. */
 export const isOffBar = (row: ContentsRow) =>

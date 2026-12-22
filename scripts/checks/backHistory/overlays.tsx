@@ -6,10 +6,16 @@ import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
 import DropdownMenu from '@/components/DropdownMenu';
 import FormScreen from '@/components/FormScreen';
+import { KeptView } from '@/components/KeptViews';
 import Popover from '@/components/Popover';
 import QuestionFlow from '@/components/QuestionFlow';
 import { ActionModalProvider } from '@/contexts/ActionModalContext';
-import { afterBackLayersClose, useSheetHistory } from '@/hooks/useBackHistory';
+import {
+  afterBackLayersClose,
+  markReturn,
+  useReturnedSheet,
+  useSheetHistory,
+} from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 
@@ -263,6 +269,9 @@ function Page() {
       >
         Ask twice
       </button>
+      <button type='button' onClick={() => go('/o/kept')}>
+        Open the kept page
+      </button>
       {overlay === 'guarded' && <GuardedSheet onClose={close} />}
       {overlay === 'swaps' && (
         <SheetThatSwaps onClose={close} onSwap={() => setOverlay('second')} />
@@ -287,8 +296,53 @@ function Page() {
   );
 }
 
+const KEPT_KEY = 'kept-page';
+
+function KeptSheet({ onClose }: { onClose: () => void }) {
+  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
+  return (
+    <Modal id={dialogId} isOpen onClose={onDialogClose} title='Kept sheet'>
+      <button
+        type='button'
+        onClick={() =>
+          afterBackLayersClose(() => {
+            markReturn(KEPT_KEY, 'sheet');
+            go('/o/elsewhere');
+          })
+        }
+      >
+        Leave the kept page
+      </button>
+    </Modal>
+  );
+}
+
+// A page kept built while another covers it, like an app's tabs: it is shown again without being rebuilt.
+function KeptPage() {
+  const [open, setOpen] = useReturnedSheet<string>(KEPT_KEY);
+  return (
+    <>
+      <button type='button' onClick={() => setOpen('sheet')}>
+        Open kept sheet
+      </button>
+      {open !== null && <KeptSheet onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
 function Overlays() {
   const path = usePath();
+  return (
+    <>
+      <KeptView isShown={path === '/o/kept'}>
+        <KeptPage />
+      </KeptView>
+      {path !== '/o/kept' && <Screen path={path} />}
+    </>
+  );
+}
+
+function Screen({ path }: { path: string }) {
   if (path === '/o/home') {
     return (
       <button type='button' onClick={() => go('/o/overlays')}>

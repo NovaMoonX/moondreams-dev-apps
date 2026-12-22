@@ -5204,6 +5204,7 @@ export const ACCOUNT_WORDS = {
   whyHeld: 'Kept here because you chose this account for it.',
   whyCounted: 'No account holds it, so it counts in your main account.',
   whyFree: "What's left with no job yet.",
+  whyRest: 'What is left once every other row is counted.',
   whyNotExplained: "Money your plan doesn't account for.",
   whySmaller: 'The smaller amounts in here.',
   whyBelowZero:
@@ -5361,6 +5362,7 @@ export const ACCOUNT_WORDS = {
   partShareOf: (amount: string) => `part of ${amount}`,
   partMovedIn: 'Moved in',
   partMovedOut: 'Moved out',
+  partAlreadyMoved: 'Already moved',
   partMovedFrom: (account: string, day: string) => `From ${account} · ${day}`,
   partMovedTo: (account: string, day: string) => `To ${account} · ${day}`,
   partNoEnvelope: 'No envelope',

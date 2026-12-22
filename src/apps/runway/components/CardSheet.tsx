@@ -74,6 +74,7 @@ import CardHistoryView from '@apps/runway/components/CardHistoryView';
 import CardMoveDoor from '@apps/runway/components/CardMoveDoor';
 import CardMoveView from '@apps/runway/components/CardMoveView';
 import StartedPaymentRows from '@apps/runway/components/StartedPaymentRows';
+import { selectStartedOut } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectBankDueByCard } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -239,6 +240,9 @@ function CardSheet({
   );
   const isDueFromBank = getBankDueDay(statement) !== null;
   const bankOwed = useAppSelector(selectBankOwedByCard)[card.id] ?? null;
+  const isHeldForPayment = useAppSelector(selectStartedOut).some(
+    (entry) => entry.cardId === card.id,
+  );
   const isDueShown = bankOwed === null || reserveCents > 0;
   const sharing = useBankSharing(card.id, card.linkId);
   const bankUpdated =
@@ -484,7 +488,7 @@ function CardSheet({
           {bankOwed !== null && (
             <StartedPaymentRows
               waiting={bankOwed.waiting}
-              landed={bankOwed.landedNotLeft}
+              landed={isHeldForPayment ? bankOwed.landedNotLeft : []}
               today={today}
             />
           )}

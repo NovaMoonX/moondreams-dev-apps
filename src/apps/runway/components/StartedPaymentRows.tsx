@@ -6,6 +6,7 @@ import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import { useAuth } from '@/hooks/useAuth';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
@@ -16,8 +17,13 @@ import {
 } from '@apps/runway/engine/cards';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import { removeStartedPayment } from '@apps/runway/store/actions/cardActions';
+import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import {
+  removeStartedPayment,
+  restoreStartedPayment,
+} from '@apps/runway/store/actions/cardActions';
 import type { DateOnly, OpenStartedPayment } from '@apps/runway/types';
+import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 
 /** Halfway through the wait, a payment the bank hasn't shown says when Runway stops waiting for it. */
 const LATE_AFTER_DAYS = STARTED_PAYMENT_WINDOW_DAYS / 2;
@@ -62,6 +68,22 @@ function StartedPaymentRows({
       : STARTED_PAYMENT_WORDS.rowStarted(day);
   };
 
+  const undo = async (payment: OpenStartedPayment) => {
+    if (!user) return;
+    try {
+      const encryption = await getRunwayEncryption(user.uid);
+      await restoreStartedPayment(user.uid, encryption, payment);
+    } catch (error) {
+      addToast({
+        title: STARTED_PAYMENT_WORDS.failed,
+        description: isOfflineFailure(error)
+          ? CARD_WORDS.offline
+          : getErrorMessage(error, CARD_WORDS.failed),
+        type: 'error',
+      });
+    }
+  };
+
   const remove = async ({ payment, hasLanded }: Entry) => {
     if (!user) return;
     const amount = formatCents(payment.amountCents);
@@ -88,6 +110,8 @@ function StartedPaymentRows({
           ? STARTED_PAYMENT_WORDS.letGone
           : STARTED_PAYMENT_WORDS.removed,
         type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: { label: CARD_WORDS.undo, onClick: () => void undo(payment) },
       });
     } catch (error) {
       addToast({

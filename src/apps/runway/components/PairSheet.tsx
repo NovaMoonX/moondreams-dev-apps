@@ -3,6 +3,7 @@ import { Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
+import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
@@ -27,7 +28,9 @@ function PairSheet({
   const namesOf = usePairNames();
   const unpairPair = useUnpairAccounts();
   const [isBusy, setIsBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; raw: string } | null>(
+    null,
+  );
   const { title, text } = namesOf(pair);
 
   const unpair = async () => {
@@ -38,7 +41,10 @@ function PairSheet({
       await unpairPair(user.uid, pair);
       onClose();
     } catch (unpairError) {
-      setError(getErrorMessage(unpairError, PAIR_WORDS.unpairFailed));
+      setError({
+        text: getErrorMessage(unpairError, PAIR_WORDS.unpairFailed),
+        raw: String(unpairError),
+      });
       setIsBusy(false);
     }
   };
@@ -64,11 +70,12 @@ function PairSheet({
             isRoomy
             icon={<Undo2 />}
             label={PAIR_WORDS.unpair}
-            subtitle={error ?? PAIR_WORDS.unpairSub}
+            subtitle={error?.text ?? PAIR_WORDS.unpairSub}
             isDisabled={isBusy}
             onClick={() => void unpair()}
           />
         </ActionGroup>
+        {error !== null && <DebugDetails message={error.raw} />}
       </div>
     </FormSheet>
   );

@@ -162,8 +162,9 @@ function AccountRowBreakdown({
   ): Line => {
     const other = accountNameOf(part.otherAccountId);
     const day = formatDateOrdinalUTC(part.on);
-    const [name, detail] =
-      part.cents < 0
+    const [name, detail] = isOffBar(row)
+      ? [ACCOUNT_WORDS.partAlreadyMoved, day]
+      : part.cents < 0
         ? [ACCOUNT_WORDS.partMovedOut, ACCOUNT_WORDS.partMovedTo(other, day)]
         : [ACCOUNT_WORDS.partMovedIn, ACCOUNT_WORDS.partMovedFrom(other, day)];
     return {

@@ -147,12 +147,15 @@ interface AccountSheetProps {
   account: OpenAccount;
   /** Opens on the balance question, or on what is planned beyond the balance, instead of the menu. */
   startView?: 'menu' | 'balance' | 'gap' | 'contents';
+  /** The rows of that view to open on, outermost first. */
+  startRowIds?: readonly string[];
   onClose: () => void;
   onChange: () => void;
-  /** Opens a day over the screen and notes this sheet (in `view`), so Back from the day reopens it. Without it the sheet closes and the day replaces it. */
+  /** Opens a day over the screen and notes this sheet (in `view`, with `rowIds` open), so Back from the day reopens it. Without it the sheet closes and the day replaces it. */
   onLeaveForDay?: (
     dayKey: string,
     view: 'menu' | 'balance' | 'gap' | 'contents',
+    rowIds?: readonly string[],
   ) => void;
 }
 
@@ -160,6 +163,7 @@ interface AccountSheetProps {
 function AccountSheet({
   account,
   startView = 'menu',
+  startRowIds = [],
   onClose,
   onChange,
   onLeaveForDay,
@@ -243,8 +247,12 @@ function AccountSheet({
     ({ out, into }) => out.id === openPurchaseId || into.id === openPurchaseId,
   );
   const [openCard, setOpenCard] = useState<OpenedCard | null>(null);
-  const [gapRowId, setGapRowId] = useState<string | null>(null);
-  const [contentsRowIds, setContentsRowIds] = useState<readonly string[]>([]);
+  const [gapRowId, setGapRowId] = useState<string | null>(
+    startView === 'gap' ? (startRowIds[0] ?? null) : null,
+  );
+  const [contentsRowIds, setContentsRowIds] = useState<readonly string[]>(
+    startView === 'contents' ? startRowIds : [],
+  );
   const [error, setError] = useState<string | null>(null);
 
   const nameOf = (id: string) =>
@@ -605,7 +613,11 @@ function AccountSheet({
       setOpenCard({ cardId: door.cardId, view: 'moves' });
     else if (door.kind === 'payday') {
       if (onLeaveForDay) {
-        onLeaveForDay(door.dayKey, view === 'contents' ? 'contents' : 'menu');
+        if (view === 'contents')
+          onLeaveForDay(door.dayKey, 'contents', contentsRowIds);
+        else if (view === 'gap')
+          onLeaveForDay(door.dayKey, 'gap', gapRowId ? [gapRowId] : []);
+        else onLeaveForDay(door.dayKey, 'menu');
         return;
       }
       onClose();
@@ -853,6 +865,7 @@ function AccountSheet({
           {
             id: 'rest',
             name: ACCOUNT_WORDS.sumOther,
+            chip: ACCOUNT_WORDS.sumOther,
             emoji: null,
             cents: restCents,
             kind: 'unexplained',
