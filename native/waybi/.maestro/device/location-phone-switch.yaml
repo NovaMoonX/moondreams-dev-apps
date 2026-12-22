@@ -5,9 +5,10 @@
 appId: dev.moondreams.waybi
 ---
 - launchApp
+# A development build's cold start takes about 18 s to reach this screen (Mac check, Dec 21), so wait 30 s.
 - extendedWaitUntil:
     visible: Location is off for your whole phone.*
-    timeout: 15000
+    timeout: 30000
 - assertVisible: Your account
 - takeScreenshot: 20-phone-location-off
 - tapOn: Turn on location
