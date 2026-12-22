@@ -3,21 +3,36 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 
-import {
-  MAX_PLACE_RADIUS_M,
-  MIN_PLACE_RADIUS_M,
-  PLACE_SIZE_STOPS,
-  settleRadius,
-} from './placeModel';
+import { PLACE_SIZE_STOPS, settleRadius } from './placeModel';
 
 // How big a place is: a track from 100 to 500 m with the four labeled stops to tap (owner, Dec 21: "a slider with
-// labeled stops", any size in between). Dragging settles on a stop when it lands close to one.
+// labeled stops", any size in between). The stops sit evenly along the track, so their labels never crowd, and the
+// sizes between two stops spread evenly between them. Dragging settles on a stop when it lands close to one.
 
 const THUMB = 26;
-const STEP_M = 10;
-const SPAN = MAX_PLACE_RADIUS_M - MIN_PLACE_RADIUS_M;
+const STOPS = PLACE_SIZE_STOPS.map((stop) => stop.meters);
+const LAST = STOPS.length - 1;
 
-const shareOf = (meters: number) => (meters - MIN_PLACE_RADIUS_M) / SPAN;
+/** Where a size sits along the track, 0 to 1, with the stops evenly spaced. */
+function shareOf(meters: number): number {
+  const index = STOPS.findIndex((stop) => meters <= stop);
+  if (index <= 0) return index === 0 ? 0 : 1;
+  const low = STOPS[index - 1];
+  return (index - 1 + (meters - low) / (STOPS[index] - low)) / LAST;
+}
+
+/** The size at a share of the track. */
+function metersAt(share: number): number {
+  const along = Math.min(1, Math.max(0, share)) * LAST;
+  const index = Math.min(LAST - 1, Math.floor(along));
+  return STOPS[index] + (along - index) * (STOPS[index + 1] - STOPS[index]);
+}
+
+/** The next stop up or down from a size, for a screen reader's swipe, so every swipe changes the size. */
+const stepTo = (meters: number, up: boolean) =>
+  up
+    ? (STOPS.find((stop) => stop > meters) ?? STOPS[LAST])
+    : ([...STOPS].reverse().find((stop) => stop < meters) ?? STOPS[0]);
 
 export function SizeSlider({
   value,
@@ -27,27 +42,24 @@ export function SizeSlider({
   onChange: (meters: number) => void;
 }) {
   const [width, setWidth] = useState(0);
-  const valueAt = (x: number) => {
-    const share = Math.min(
-      1,
-      Math.max(0, (x - THUMB / 2) / Math.max(1, width - THUMB)),
-    );
-    return settleRadius(MIN_PLACE_RADIUS_M + share * SPAN);
-  };
-  // On the JS thread: each move sets the size, which redraws the map's circle anyway.
+  const usable = Math.max(1, width - THUMB);
+  const valueAt = (x: number) =>
+    settleRadius(metersAt((x - THUMB / 2) / usable));
+  // On the JS thread: a drag starts only once it moves sideways, so a page scroll that starts here still scrolls.
   const pan = usePanGesture({
     runOnJS: true,
-    minDistance: 0,
     activeOffsetX: [-4, 4],
-    onBegin: (event) => onChange(valueAt(event.x)),
+    failOffsetY: [-10, 10],
+    onActivate: (event) => onChange(valueAt(event.x)),
     onUpdate: (event) => onChange(valueAt(event.x)),
   });
-
-  const usable = Math.max(0, width - THUMB);
   const left = shareOf(value) * usable;
+  // Each label owns the stretch of track nearest its stop, so no two tap targets overlap.
+  const span = usable / LAST;
+  const centreOf = (index: number) => THUMB / 2 + index * span;
 
   return (
-    <View className='gap-1.5'>
+    <View className='gap-1'>
       <GestureDetector gesture={pan}>
         <View
           testID='place-size-slider'
@@ -58,16 +70,11 @@ export function SizeSlider({
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(event) =>
             onChange(
-              settleRadius(
-                value +
-                  (event.nativeEvent.actionName === 'increment'
-                    ? STEP_M
-                    : -STEP_M),
-              ),
+              stepTo(value, event.nativeEvent.actionName === 'increment'),
             )
           }
           onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-          className='h-10 justify-center'
+          className='h-11 justify-center'
         >
           <View
             className='bg-border absolute h-[5px] rounded-full'
@@ -77,11 +84,11 @@ export function SizeSlider({
             className='bg-primary absolute h-[5px] rounded-full'
             style={{ left: THUMB / 2, width: left }}
           />
-          {PLACE_SIZE_STOPS.map((stop) => (
+          {STOPS.map((meters) => (
             <View
-              key={stop.meters}
+              key={meters}
               className='bg-muted-foreground absolute size-[7px] rounded-full'
-              style={{ left: THUMB / 2 - 3.5 + shareOf(stop.meters) * usable }}
+              style={{ left: THUMB / 2 - 3.5 + shareOf(meters) * usable }}
             />
           ))}
           <View
@@ -90,33 +97,41 @@ export function SizeSlider({
           />
         </View>
       </GestureDetector>
-      <View className='h-5 flex-row'>
+      <View className='h-11'>
         {PLACE_SIZE_STOPS.map((stop, index) => {
           const isOn = stop.meters === value;
-          const isEnd = index === PLACE_SIZE_STOPS.length - 1;
+          const position =
+            index === 0
+              ? {
+                  left: 0,
+                  width: centreOf(0) + span / 2,
+                  alignItems: 'flex-start' as const,
+                }
+              : index === LAST
+                ? {
+                    right: 0,
+                    width: width - centreOf(LAST) + span / 2,
+                    alignItems: 'flex-end' as const,
+                  }
+                : {
+                    left: centreOf(index) - span / 2,
+                    width: span,
+                    alignItems: 'center' as const,
+                  };
           return (
             <Pressable
               key={stop.meters}
               accessibilityRole='button'
               accessibilityLabel={`${stop.label}, ${stop.meters} meters`}
               accessibilityState={{ selected: isOn }}
-              hitSlop={12}
               onPress={() => onChange(stop.meters)}
-              className='absolute'
-              style={
-                isEnd
-                  ? { right: 0 }
-                  : index === 0
-                    ? { left: 0 }
-                    : {
-                        left: THUMB / 2 + shareOf(stop.meters) * usable,
-                        transform: [{ translateX: index === 1 ? -14 : -44 }],
-                      }
-              }
+              className='absolute h-11 justify-center'
+              style={position}
             >
               <Text
+                numberOfLines={1}
                 className={cn(
-                  'font-sans-extrabold text-[11px]',
+                  'font-sans-extrabold text-xs',
                   isOn ? 'text-primary' : 'text-muted-foreground',
                 )}
               >

@@ -11,7 +11,7 @@ import { Text, View } from 'react-native';
 import { useAuth } from '@/auth/AuthProvider';
 import { BackButton, Copy, goBack, useAndroidBack } from '@/circles/parts';
 import { memberName, OFFLINE_LINE, OfflineError } from '@/data/circles';
-import { newPlaceId, savePlace } from '@/data/places';
+import { savePlace } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
 import { CircleSwitches } from '@/places/CircleSwitches';
 import { PLACE_KINDS, type PlaceKind } from '@/places/placeModel';
@@ -21,6 +21,7 @@ import { usePlaces } from '@/places/usePlaces';
 // place until the person picks (owner, Dec 21), and each switch says what turning it on means.
 
 type Params = {
+  pid: string;
   name: string;
   kind: string;
   lat: string;
@@ -62,7 +63,7 @@ export default function PlaceCircles() {
     try {
       await savePlace({
         uid,
-        pid: newPlaceId(),
+        pid: params.pid,
         fields: {
           name,
           kind: PLACE_KINDS.includes(params.kind as PlaceKind)
@@ -145,7 +146,7 @@ export default function PlaceCircles() {
         </Text>
         <Text className='text-muted-foreground font-sans text-sm'>
           <Copy
-            text={`People in a circle you pick see **${name}** on their map and can choose to hear when someone there gets to it or leaves. Nobody sees it until you pick.`}
+            text={`People in a circle you pick see **${name}** on their map and can choose to hear when someone in that circle gets there or leaves. Nobody sees it until you pick.`}
           />
         </Text>
       </View>
@@ -156,6 +157,7 @@ export default function PlaceCircles() {
         chosen={chosen}
         countIn={(cid) => (byCircle[cid] ?? []).length}
         disabled={isSaving}
+        emptyLine={`You're not in a circle yet. Once you are, you can add **${name}** to one from the place in **Places**.`}
         onChange={(cid, isOn) =>
           setChosen((all) =>
             isOn ? [...all, cid] : all.filter((each) => each !== cid),

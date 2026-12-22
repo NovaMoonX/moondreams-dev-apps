@@ -14,5 +14,7 @@ Next version (0.1.2):
 - Start a circle: give it a name, pick what it sees, then send your people the link or read them the six-character code.
 - Join a circle with an invite code, or just open the link on your phone. You pick what the circle sees once you're in.
 - "Your circles" on Home shows who's in each circle, lets you change what it sees and invite more people, or leave it.
+- Save your places, like Home and School: use where you are, search an address, or drop a pin, then pick how big each one is.
+- Add a place to your circles so they see it too. Nobody sees a place until you add it, and you can keep your own visits to any circle's place to yourself.
 
 Shipped over the air:

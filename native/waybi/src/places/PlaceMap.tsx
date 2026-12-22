@@ -78,6 +78,7 @@ export function PlaceMap({
   radiusM,
   height,
   onCenterChange,
+  startZoomedOut = false,
   testID,
 }: {
   center: Spot;
@@ -85,15 +86,18 @@ export function PlaceMap({
   height: number;
   /** Given, the map can be moved and a pin stays in the middle; the new centre comes back once the map settles. */
   onCenterChange?: (spot: Spot) => void;
+  /** Waybi has no spot for the person, so the map starts on the whole country until they search or zoom in. */
+  startZoomedOut?: boolean;
   testID?: string;
 }) {
   const style = useMapStyle();
   const primary = String(useCSSVariable('--color-primary') ?? '');
   const camera = useRef<CameraRef>(null);
   const [width, setWidth] = useState(0);
-  const [shown, setShown] = useState(center);
+  const [panned, setPanned] = useState<Spot | null>(null);
   const reported = useRef<Spot | null>(null);
   const isEditing = onCenterChange !== undefined;
+  const shown = isEditing && panned ? panned : center;
   const ring = useMemo(() => circlePolygon(shown, radiusM), [shown, radiusM]);
 
   // The size changed, or the place moved from outside (a search): zoom so the whole circle shows. A centre that came
@@ -106,13 +110,21 @@ export function PlaceMap({
       reported.current.lat === center.lat &&
       reported.current.lng === center.lng;
     if (fromPan && zoomedFor.current === radiusM) return;
-    zoomedFor.current = radiusM;
-    camera.current?.easeTo({
-      center: [center.lng, center.lat],
-      zoom: zoomFor(center, radiusM, width),
-      duration: 250,
-    });
-  }, [center, radiusM, width]);
+    if (startZoomedOut && zoomedFor.current === null && !fromPan) {
+      zoomedFor.current = radiusM;
+      return;
+    }
+    // A drag along the size slider changes the size many times a second; the camera follows once it pauses.
+    const timer = setTimeout(() => {
+      zoomedFor.current = radiusM;
+      camera.current?.easeTo({
+        center: [center.lng, center.lat],
+        zoom: zoomFor(center, radiusM, width),
+        duration: 250,
+      });
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [center, radiusM, width, startZoomedOut]);
 
   return (
     <View
@@ -135,12 +147,12 @@ export function PlaceMap({
         onRegionIsChanging={(event) => {
           if (!isEditing) return;
           const [lng, lat] = event.nativeEvent.center;
-          setShown({ lat, lng });
+          setPanned({ lat, lng });
         }}
         onRegionDidChange={(event) => {
           if (!isEditing || !event.nativeEvent.userInteraction) return;
           const [lng, lat] = event.nativeEvent.center;
-          setShown({ lat, lng });
+          setPanned({ lat, lng });
           reported.current = { lat, lng };
           onCenterChange({ lat, lng });
         }}
@@ -149,7 +161,7 @@ export function PlaceMap({
           ref={camera}
           initialViewState={{
             center: [center.lng, center.lat],
-            zoom: zoomFor(center, radiusM, 360),
+            zoom: startZoomedOut ? 3 : zoomFor(center, radiusM, 360),
           }}
         />
         <GeoJSONSource id='place-ring' data={ring}>

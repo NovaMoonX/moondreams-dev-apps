@@ -1,5 +1,7 @@
 import { Text, View } from 'react-native';
 
+import { Copy } from '@/circles/parts';
+
 import { Group, SwitchRow } from './parts';
 import { MAX_PLACES_PER_CIRCLE } from './placeModel';
 import type { PlaceCircle } from './usePlaces';
@@ -55,21 +57,23 @@ export function CircleSwitches({
   onChange,
   countIn,
   disabled = false,
+  emptyLine,
 }: {
   circles: PlaceCircle[];
   uid: string;
   placeName: string;
   chosen: string[];
-  onChange: (cid: string, isOn: boolean) => void;
+  onChange: (cid: string, isOn: boolean) => Promise<unknown> | void;
   /** How many places a circle already has, to keep it under the cap. */
   countIn: (cid: string) => number;
   disabled?: boolean;
+  /** What to say when the person isn't in a circle yet. */
+  emptyLine: string;
 }) {
   if (circles.length === 0)
     return (
       <Text className='text-muted-foreground font-sans text-base'>
-        You&apos;re not in a circle yet. Once you are, you can add this place to
-        it from here.
+        <Copy text={emptyLine} />
       </Text>
     );
   return (

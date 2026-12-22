@@ -7,7 +7,7 @@ import {
   House,
   MapPin,
 } from 'lucide-react-native';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
@@ -124,11 +124,19 @@ export function SwitchRow({
   title: string;
   line: string;
   value: boolean;
-  onChange: (value: boolean) => void;
+  /** May return the write; the switch shows the new value and holds still until it settles. */
+  onChange: (value: boolean) => Promise<unknown> | void;
   disabled?: boolean;
   isLast?: boolean;
   testID?: string;
 }) {
+  const [pending, setPending] = useState<boolean | null>(null);
+  const change = (next: boolean) => {
+    const write = onChange(next);
+    if (!write) return;
+    setPending(next);
+    write.finally(() => setPending(null));
+  };
   const [primary, off, thumb] = [
     useColor('primary'),
     useColor('border'),
@@ -152,9 +160,9 @@ export function SwitchRow({
       <Switch
         testID={testID}
         accessibilityLabel={title.replace(/\*\*/g, '')}
-        value={value}
-        onValueChange={onChange}
-        disabled={disabled}
+        value={pending ?? value}
+        onValueChange={change}
+        disabled={disabled || pending !== null}
         trackColor={{ false: off, true: primary }}
         thumbColor={thumb}
         ios_backgroundColor={off}

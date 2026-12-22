@@ -28,6 +28,17 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Clear the test data:** asks first; **Clear** empties the counters and says "Cleared the test data".
 - [ ] **Swipe Waybi away, then restart the phone:** tracking comes back on its own.
 
+## Places
+
+- [ ] **Places, then +, then Use where I am now:** your street shows under it; inside a place already saved, Waybi offers it first (**Open** it, or save another here). (Maestro covers the search path, `places.yaml`.)
+- [ ] **Search an address:** suggestions come after three letters, with "Search by Geoapify · © OpenStreetMap" under them; tapping one opens the pin with its name filled in.
+- [ ] **Drop a pin with no spot yet:** the map starts on the whole country and says to zoom in.
+- [ ] **Move the map under the pin, tap each size label, drag the slider:** the circle follows, the map zooms to keep it in view, and Back with changes asks **Keep editing** or **Discard** (the iPhone's edge swipe is off there).
+- [ ] **Which circles:** every circle starts off; turning one on says who will see the place; **Save place** shows it under **Yours**.
+- [ ] **A place from someone in your circle:** "Added by …", your **People can hear when I'm here** switch flips at once and stays, and only its maker can change it.
+- [ ] **Take your place out of a circle:** a toast with **Undo** puts it back.
+- [ ] **Remove a place:** asks first, then it's gone from Places and the screen goes back.
+
 ## After it's out
 
 - [ ] **Play's internal testing** shows the new version and it updates over the old one, keeping you signed in and the tracking counters.

@@ -37,6 +37,8 @@ export type PlacesView = {
   quiet: Record<string, string[]>;
   places: VisiblePlace[];
   myCircleIds: string[];
+  /** Circles whose members or places couldn't be read; they're left out until they can. */
+  failedCircleIds: string[];
 };
 
 /**
@@ -53,6 +55,8 @@ export function usePlaces(uid: string): PlacesView {
   const [metas, setMetas] = useState<Record<string, CircleMeta | null>>({});
   const [members, setMembers] = useState<Record<string, CircleMember[]>>({});
   const [byCircle, setByCircle] = useState<Record<string, CirclePlace[]>>({});
+  const [failed, setFailed] = useState<Record<string, true>>({});
+  const fail = (cid: string) => setFailed((all) => ({ ...all, [cid]: true }));
 
   useEffect(() => {
     if (circlesError) showError("Couldn't load your circles.", circlesError);
@@ -86,32 +90,37 @@ export function usePlaces(uid: string): PlacesView {
       watchCircleMembers(
         cid,
         (list) => setMembers((all) => ({ ...all, [cid]: list })),
-        (error) =>
-          showError("Couldn't load who's in one of your circles.", error),
+        (error) => {
+          fail(cid);
+          showError("Couldn't load who's in one of your circles.", error);
+        },
       ),
       watchCirclePlaces(
         cid,
         (list) => setByCircle((all) => ({ ...all, [cid]: list })),
-        (error) =>
-          showError("Couldn't load one of your circles' places.", error),
+        (error) => {
+          fail(cid);
+          showError("Couldn't load one of your circles' places.", error);
+        },
       ),
     ]);
     return () => stops.forEach((stop) => stop());
   }, [idsKey, showError]);
 
   const ids = useMemo(() => (idsKey === '' ? [] : idsKey.split(',')), [idsKey]);
+  const failedIds = ids.filter((cid) => failed[cid]);
   const ownList = own !== null && own.uid === uid ? own.list : null;
   const circles = useMemo(
     () =>
       ids
-        .filter((cid) => cid in members)
+        .filter((cid) => cid in members && cid in byCircle && !failed[cid])
         .map((cid) => ({
           cid,
           name: metas[cid]?.name ?? '',
           members: members[cid],
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [ids, metas, members],
+    [ids, metas, members, byCircle, failed],
   );
   const shared = useMemo(
     () =>
@@ -126,6 +135,10 @@ export function usePlaces(uid: string): PlacesView {
         uid,
         ownList ?? [],
         circles.map(({ cid }) => shared[cid] ?? []),
+        (cid) =>
+          (circles.find((circle) => circle.cid === cid)?.members ?? []).map(
+            (member) => member.uid,
+          ),
       ),
     [uid, ownList, circles, shared],
   );
@@ -133,12 +146,13 @@ export function usePlaces(uid: string): PlacesView {
     loaded:
       ownList !== null &&
       cids !== null &&
-      ids.every((cid) => cid in byCircle && cid in members),
+      ids.every((cid) => failed[cid] || (cid in byCircle && cid in members)),
     circles,
     own: ownList ?? [],
     byCircle: shared,
     quiet,
     places,
     myCircleIds: ids,
+    failedCircleIds: failedIds,
   };
 }

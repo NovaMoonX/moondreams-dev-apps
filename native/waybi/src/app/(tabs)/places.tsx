@@ -2,7 +2,7 @@ import { Button, cn, Input, Screen } from '@moondreams/native-ui';
 import { router } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
@@ -17,7 +17,9 @@ import { type PlaceCircle, usePlaces } from '@/places/usePlaces';
 // search and a chip for each circle appear once there's more than a screenful.
 
 const FOLD_AT = 3;
-const SEARCH_FROM = 7;
+/** A fold that would hide this few rows shows them instead. */
+const FOLD_HIDES_AT_LEAST = 4;
+const SEARCH_FROM = 8;
 
 type Filter = 'all' | 'mine' | string;
 
@@ -42,15 +44,19 @@ function Section({
   title,
   places,
   circles,
+  isFolding,
   testID,
 }: {
   title: string;
   places: VisiblePlace[];
   circles: PlaceCircle[];
+  /** False while a search is typed: every match shows. */
+  isFolding: boolean;
   testID: string;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const shown = isOpen ? places : places.slice(0, FOLD_AT);
+  const canFold = isFolding && places.length - FOLD_AT >= FOLD_HIDES_AT_LEAST;
+  const shown = canFold && !isOpen ? places.slice(0, FOLD_AT) : places;
   const hidden = places.length - shown.length;
   return (
     <View className='gap-1.5' testID={testID}>
@@ -73,15 +79,14 @@ function Section({
           />
         ))}
       </Group>
-      {hidden > 0 ? (
+      {canFold ? (
         <Pressable
           accessibilityRole='button'
-          onPress={() => setIsOpen(true)}
-          hitSlop={8}
-          className='self-start py-1 pl-1'
+          onPress={() => setIsOpen((open) => !open)}
+          className='min-h-11 justify-center self-start pl-1'
         >
           <Text className='font-sans-bold text-primary text-sm'>
-            {`Show ${hidden} more ${hidden === 1 ? 'place' : 'places'}`}
+            {isOpen ? 'Show fewer' : `Show ${hidden} more places`}
           </Text>
         </Pressable>
       ) : null}
@@ -104,7 +109,7 @@ function Chip({
       accessibilityState={{ selected: isOn }}
       onPress={onPress}
       className={cn(
-        'h-9 justify-center rounded-full px-3.5',
+        'h-11 max-w-[180px] justify-center rounded-full px-4',
         isOn ? 'bg-secondary' : 'border-border border',
       )}
     >
@@ -124,9 +129,19 @@ function Chip({
 export default function Places() {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
-  const { loaded, places, circles } = usePlaces(uid);
+  const { loaded, places, circles, failedCircleIds } = usePlaces(uid);
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
+  const [picked, setPicked] = useState<Filter>('all');
+  const hasFilters = places.length >= SEARCH_FROM;
+  // A chip that's gone (the list got short, or the person left that circle) stops filtering.
+  const filter =
+    hasFilters &&
+    (picked === 'all' ||
+      picked === 'mine' ||
+      circles.some((circle) => circle.cid === picked))
+      ? picked
+      : 'all';
+  const setFilter = setPicked;
   const onPrimary = String(useCSSVariable('--color-primary-foreground') ?? '');
 
   const matching = useMemo(() => {
@@ -147,19 +162,15 @@ export default function Places() {
     ),
   }));
   const isEmpty = loaded && places.length === 0;
+  const pickedCircle = circles.find((circle) => circle.cid === filter);
+  // A circle's chip shows everything that circle can see, the person's own places there included.
+  const inPicked = pickedCircle
+    ? matching.filter((place) => place.circleIds.includes(pickedCircle.cid))
+    : [];
+  const isSearching = query.trim() !== '';
 
   return (
-    <Screen
-      inTabs
-      className='gap-4 pt-6'
-      footer={
-        isEmpty ? null : (
-          <Button size='full' onPress={() => router.push('/places/add')}>
-            Add a place
-          </Button>
-        )
-      }
-    >
+    <Screen inTabs className='gap-4 pt-6'>
       <View className='flex-row items-start'>
         <View className='flex-1 gap-0.5'>
           <Text
@@ -183,7 +194,7 @@ export default function Places() {
         </Pressable>
       </View>
 
-      {places.length >= SEARCH_FROM ? (
+      {hasFilters ? (
         <View className='gap-2.5'>
           <Input
             value={query}
@@ -192,7 +203,11 @@ export default function Places() {
             returnKeyType='search'
             accessibilityLabel='Search your places'
           />
-          <View className='flex-row flex-wrap gap-2'>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerClassName='gap-2'
+          >
             <Chip
               label='All'
               isOn={filter === 'all'}
@@ -211,8 +226,21 @@ export default function Places() {
                 onPress={() => setFilter(circle.cid)}
               />
             ))}
-          </View>
+          </ScrollView>
         </View>
+      ) : null}
+
+      {!loaded ? (
+        <Text className='text-muted-foreground font-sans text-base'>
+          Loading your places…
+        </Text>
+      ) : null}
+      {failedCircleIds.length > 0 ? (
+        <Text className='text-muted-foreground font-sans text-sm'>
+          {failedCircleIds.length === 1
+            ? "One of your circles' places couldn't load, so they're not shown."
+            : `${failedCircleIds.length} of your circles' places couldn't load, so they're not shown.`}
+        </Text>
       ) : null}
 
       {isEmpty ? (
@@ -229,28 +257,53 @@ export default function Places() {
         </View>
       ) : null}
 
-      {(filter === 'all' || filter === 'mine') && mine.length > 0 ? (
-        <Section
-          title='Yours'
-          places={mine}
-          circles={circles}
-          testID='places-yours'
-        />
-      ) : null}
-      {groups
-        .filter(
-          ({ circle, places: list }) =>
-            list.length > 0 && (filter === 'all' || filter === circle.cid),
-        )
-        .map(({ circle, places: list }) => (
+      {pickedCircle ? (
+        inPicked.length > 0 ? (
           <Section
-            key={circle.cid}
-            title={`From ${circle.name}`}
-            places={list}
+            title={`In ${pickedCircle.name}`}
+            places={inPicked}
             circles={circles}
-            testID={`places-from-${circle.name}`}
+            isFolding={false}
+            testID={`places-in-${pickedCircle.name}`}
           />
-        ))}
+        ) : (
+          <Text className='text-muted-foreground font-sans text-base'>
+            <Copy
+              text={
+                isSearching
+                  ? `No place in **${pickedCircle.name}** matches "${query.trim()}".`
+                  : `No places in **${pickedCircle.name}** yet.`
+              }
+            />
+          </Text>
+        )
+      ) : (
+        <>
+          {mine.length > 0 ? (
+            <Section
+              title='Yours'
+              places={mine}
+              circles={circles}
+              isFolding={!isSearching}
+              testID='places-yours'
+            />
+          ) : null}
+          {filter === 'all'
+            ? groups
+                .filter(({ places: list }) => list.length > 0)
+                .map(({ circle, places: list }) => (
+                  <Section
+                    key={circle.cid}
+                    title={`From ${circle.name}`}
+                    places={list}
+                    circles={circles}
+                    isFolding={!isSearching}
+                    testID={`places-from-${circle.name}`}
+                  />
+                ))
+            : null}
+        </>
+      )}
       {loaded && places.length > 0 && matching.length === 0 ? (
         <Text className='text-muted-foreground font-sans text-base'>
           {`No place called "${query.trim()}".`}

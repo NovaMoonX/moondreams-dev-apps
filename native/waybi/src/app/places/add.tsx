@@ -90,6 +90,13 @@ type SearchState =
 function useAddressSearch(query: string, near: Spot | null): SearchState {
   const showError = useShowError();
   const [state, setState] = useState<SearchState>({ kind: 'idle' });
+  // Each kind of failure is told once while the screen is up; the line under the field says it each time.
+  const [told] = useState(() => new Set<string>());
+  const tell = (kind: string, line: string, error: unknown) => {
+    if (told.has(kind)) return;
+    told.add(kind);
+    showError(line, error);
+  };
   const typed = query.trim();
   useEffect(() => {
     if (typed.length < SEARCH_AFTER) return;
@@ -101,7 +108,8 @@ function useAddressSearch(query: string, near: Spot | null): SearchState {
           if (!current) return;
           if (answer.skipped !== null) {
             setState({ kind: 'failed', query: typed });
-            showError(
+            tell(
+              answer.skipped,
               "Address search isn't working right now. You can drop a pin instead.",
               new Error(`The search answered with nothing: ${answer.skipped}`),
             );
@@ -112,7 +120,8 @@ function useAddressSearch(query: string, near: Spot | null): SearchState {
         .catch((error: unknown) => {
           if (!current) return;
           setState({ kind: 'failed', query: typed });
-          showError(
+          tell(
+            'call',
             "Couldn't search for addresses. Check your connection, or drop a pin instead.",
             error,
           );
@@ -122,9 +131,9 @@ function useAddressSearch(query: string, near: Spot | null): SearchState {
       current = false;
       clearTimeout(timer);
     };
-    // `near` is rounded to about 11 km on the server, so a small move needn't search again.
+    // `near` is rounded to about 11 km on the server, so a small move needn't search again; `tell` only reports.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed, showError]);
+  }, [typed]);
   if (typed.length < SEARCH_AFTER) return { kind: 'idle' };
   return state.kind !== 'idle' && state.query === typed
     ? state
@@ -201,15 +210,20 @@ export default function AddPlace() {
       </View>
 
       {isFull ? (
-        <Text className='text-foreground font-sans text-base'>
-          {`You have ${MAX_OWN_PLACES} places, the most Waybi keeps for one person. Remove one to add another.`}
-        </Text>
+        <View className='gap-3'>
+          <Text className='text-foreground font-sans text-base'>
+            {`You have ${MAX_OWN_PLACES} places, the most Waybi keeps for one person. Remove one to add another.`}
+          </Text>
+          <Button variant='secondary' size='full' onPress={goBack}>
+            See your places
+          </Button>
+        </View>
       ) : (
         <>
           <Pressable
             testID='use-where-i-am'
             accessibilityRole='button'
-            disabled={!live}
+            disabled={!live || !loaded}
             onPress={useWhereIAm}
             className='bg-muted flex-row items-center gap-3 rounded-[20px] px-4 py-3.5'
           >
@@ -229,7 +243,7 @@ export default function AddPlace() {
               </Text>
             </View>
           </Pressable>
-          {live ? (
+          {live && now - live.atMs <= FRESH_MS ? (
             <Text className='text-muted-foreground -mt-2 text-center font-sans text-[13px]'>
               {`Your phone knows where you are to within about ${Math.max(5, Math.round(live.accuracyM))} m.`}
             </Text>
@@ -263,6 +277,11 @@ export default function AddPlace() {
             </View>
           ) : null}
 
+          {search.kind === 'failed' ? (
+            <Text className='text-muted-foreground font-sans text-sm'>
+              <Copy text="Search isn't working right now. You can **Drop a pin on the map instead**." />
+            </Text>
+          ) : null}
           {search.kind === 'searching' ? (
             <Text className='text-muted-foreground font-sans text-sm'>
               Searching…
@@ -288,6 +307,7 @@ export default function AddPlace() {
                         openEdit({
                           lat: String(found.lat),
                           lng: String(found.lng),
+                          name: found.name.slice(0, 40),
                         })
                       }
                     />
@@ -305,7 +325,11 @@ export default function AddPlace() {
             accessibilityRole='button'
             onPress={() => {
               const start = mySpot ?? NO_SPOT;
-              openEdit({ lat: String(start.lat), lng: String(start.lng) });
+              openEdit({
+                lat: String(start.lat),
+                lng: String(start.lng),
+                ...(mySpot ? {} : { noSpot: '1' }),
+              });
             }}
             className='flex-row items-center gap-3 py-1'
           >
@@ -337,7 +361,7 @@ export default function AddPlace() {
                   openPlace(first);
                 }}
               >
-                {first.isMine ? `Open ${first.name}` : `Use ${first.name}`}
+                {`Open ${first.name}`}
               </Button>
               <Button
                 variant='tertiary'
@@ -351,7 +375,9 @@ export default function AddPlace() {
                     });
                 }}
               >
-                Save my own place here
+                {first.isMine
+                  ? 'Save another place here'
+                  : 'Save my own place here'}
               </Button>
             </View>
           ) : null
@@ -380,7 +406,7 @@ export default function AddPlace() {
                   text={
                     first.isMine
                       ? "It's one of your places already."
-                      : `${first.addedByName ? `Added by ${first.addedByName}. ` : ''}It's under **From ${firstCircle}** in **Places**, so you can use it as it is.`
+                      : `${first.addedByName ? `Added by ${first.addedByName}. ` : ''}It's under **From ${firstCircle}** in **Places** already, so there's no need to save it again.`
                   }
                 />
               </Text>

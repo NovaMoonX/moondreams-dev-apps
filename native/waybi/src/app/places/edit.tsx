@@ -13,7 +13,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useAuth } from '@/auth/AuthProvider';
 import { BackButton, goBack, useAndroidBack } from '@/circles/parts';
 import { memberName, OFFLINE_LINE, OfflineError } from '@/data/circles';
-import { changeLeftPlace, savePlace } from '@/data/places';
+import { changeLeftPlace, newPlaceId, savePlace } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
 import { PlaceMap } from '@/places/PlaceMap';
 import {
@@ -42,6 +42,8 @@ type Params = {
   radiusM?: string;
   pid?: string;
   cid?: string;
+  /** Waybi had no spot for the person, so the pin starts on a map of the whole country. */
+  noSpot?: string;
 };
 
 const MAP_HEIGHT = 240;
@@ -53,7 +55,7 @@ export default function EditPlace() {
   const params = useLocalSearchParams<Params>();
   const { user } = useAuth();
   const uid = user?.uid ?? '';
-  const { own, myCircleIds, byCircle } = usePlaces(uid);
+  const { own, myCircleIds, byCircle, loaded } = usePlaces(uid);
   const { confirm } = useActionModal();
   const { addToast } = useToast();
   const showError = useShowError();
@@ -64,6 +66,9 @@ export default function EditPlace() {
     Number(params.radiusM) || DEFAULT_PLACE_RADIUS_M,
   );
   const [isSaving, setIsSaving] = useState(false);
+  // A new place's id is made once for the whole flow, so a save that's retried after timing out rewrites the same
+  // place instead of making a second one.
+  const [newPid] = useState(newPlaceId);
   const isNew = params.mode === 'new';
   const cleanName = cleanPlaceName(name);
   const isChanged =
@@ -90,7 +95,10 @@ export default function EditPlace() {
 
   const fields = () => ({
     name: cleanName ?? '',
-    kind: params.kind && !isNew ? asKind(params.kind) : kindForName(name),
+    kind:
+      params.kind && name === params.name
+        ? asKind(params.kind)
+        : kindForName(name),
     lat: center.lat,
     lng: center.lng,
     radiusM,
@@ -100,6 +108,7 @@ export default function EditPlace() {
     router.push({
       pathname: '/places/circles',
       params: {
+        pid: newPid,
         name: cleanName ?? '',
         kind: kindForName(name),
         lat: String(center.lat),
@@ -110,12 +119,19 @@ export default function EditPlace() {
 
   const save = async () => {
     if (!cleanName || !params.pid) return;
+    const place = own.find((each) => each.pid === params.pid);
+    if (params.mode === 'own' && !place) {
+      showError(
+        `Couldn't find ${params.name ?? 'this place'} to save it. It may have been removed.`,
+        new Error(`No own copy of ${params.pid} among ${own.length}`),
+      );
+      return;
+    }
     setIsSaving(true);
     try {
       if (params.mode === 'left' && params.cid) {
         await changeLeftPlace(uid, params.cid, params.pid, fields());
       } else {
-        const place = own.find((each) => each.pid === params.pid);
         await savePlace({
           uid,
           pid: params.pid,
@@ -147,12 +163,14 @@ export default function EditPlace() {
 
   return (
     <Screen
+      // The map takes drags; a page that scrolls would take them first on Android.
+      scroll={false}
       className='gap-4 pt-14'
       footer={
         <Button
           size='full'
           testID='place-next'
-          disabled={!cleanName || isSaving}
+          disabled={!cleanName || isSaving || (!isNew && !loaded)}
           loading={isSaving}
           onPress={isNew ? next : save}
         >
@@ -178,13 +196,16 @@ export default function EditPlace() {
           radiusM={radiusM}
           height={MAP_HEIGHT}
           onCenterChange={setCenter}
+          startZoomedOut={params.noSpot === '1'}
         />
         <View
           pointerEvents='none'
           className='bg-popover absolute top-2.5 right-2.5 left-2.5 rounded-xl px-3 py-1.5'
         >
           <Text className='text-muted-foreground font-sans text-xs'>
-            Move the map to put the pin on the spot.
+            {params.noSpot === '1'
+              ? 'Zoom in and move the map to put the pin on the spot.'
+              : 'Move the map to put the pin on the spot.'}
           </Text>
         </View>
       </View>
@@ -208,7 +229,7 @@ export default function EditPlace() {
                 accessibilityState={{ selected: isOn }}
                 onPress={() => setName(quick.name)}
                 className={cn(
-                  'h-9 justify-center rounded-full px-3.5',
+                  'h-11 justify-center rounded-full px-4',
                   isOn ? 'bg-secondary' : 'border-border border',
                 )}
               >
