@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 
 import {
-  byPlaceName,
+  byWording,
   LATE_AFTER_MS,
+  TOO_LATE_AFTER_MS,
   planVisitAlert,
   visitPush,
   type VisitAlertStore,
@@ -20,6 +21,7 @@ const check = async (name: string, fn: () => void | Promise<void>) => {
 
 const NOW = Date.UTC(2026, 11, 22, 23);
 const HOME = 'place-home-1';
+const ID = `${NOW - 60_000}-a-${HOME}`;
 
 type World = {
   circles: Record<
@@ -29,6 +31,9 @@ type World = {
   places: Record<string, Record<string, { name: string }>>;
   quiet?: string[];
   alerts?: Record<string, { arrive?: boolean; leave?: boolean }>;
+  /** The person's visits by id, as `waybi/visits/{uid}`. */
+  visits?: Record<string, Record<string, unknown>>;
+  zones?: Record<string, unknown>;
 };
 
 function store(w: World): VisitAlertStore {
@@ -42,6 +47,12 @@ function store(w: World): VisitAlertStore {
       (w.quiet ?? []).includes(`${uid}/${cid}/${pid}`),
     alertChoice: async (viewer, owner, pid) =>
       w.alerts?.[`${viewer}/${owner}/${pid}`] ?? null,
+    visitsAfter: async (uid, visitId) =>
+      Object.entries(w.visits?.[uid] ?? {})
+        .filter(([id]) => id > visitId)
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([, v]) => v),
+    zoneOf: async (uid) => w.zones?.[uid] ?? null,
   };
 }
 
@@ -59,14 +70,14 @@ const family = (): World => ({
     [`dad/kai/${HOME}`]: { arrive: true, leave: true },
   },
 });
-const arrived = { kind: 'arrived', atMs: NOW - 60_000, pid: HOME };
-const left = { kind: 'left', atMs: NOW - 60_000, pid: HOME };
+const arrived = { kind: 'arrived' as const, atMs: NOW - 60_000, pid: HOME };
+const left = { kind: 'left' as const, atMs: NOW - 60_000, pid: HOME };
 
 await check(
   'only people who asked hear, for the kind they asked for',
   async () => {
     assert.deepEqual(
-      await planVisitAlert(store(family()), 'kai', arrived, NOW),
+      await planVisitAlert(store(family()), 'kai', ID, arrived, NOW),
       {
         send: true,
         to: [
@@ -75,17 +86,20 @@ await check(
         ],
       },
     );
-    assert.deepEqual(await planVisitAlert(store(family()), 'kai', left, NOW), {
-      send: true,
-      to: [{ uid: 'dad', placeName: 'Home' }],
-    });
+    assert.deepEqual(
+      await planVisitAlert(store(family()), 'kai', ID, left, NOW),
+      {
+        send: true,
+        to: [{ uid: 'dad', placeName: 'Home' }],
+      },
+    );
   },
 );
 
 await check('nobody asked: nothing is sent', async () => {
   const w = family();
   w.alerts = {};
-  assert.deepEqual(await planVisitAlert(store(w), 'kai', arrived, NOW), {
+  assert.deepEqual(await planVisitAlert(store(w), 'kai', ID, arrived, NOW), {
     send: false,
     reason: 'nobodyAsked',
   });
@@ -97,19 +111,19 @@ await check(
     const onBreak = family();
     onBreak.circles.fam.kai = { level: 'places', breakUntil: NOW + 3_600_000 };
     assert.deepEqual(
-      await planVisitAlert(store(onBreak), 'kai', arrived, NOW),
+      await planVisitAlert(store(onBreak), 'kai', ID, arrived, NOW),
       { send: false, reason: 'noCircle' },
     );
     const ended = family();
     ended.circles.fam.kai = { level: 'places', breakUntil: arrived.atMs - 1 };
     assert.equal(
-      (await planVisitAlert(store(ended), 'kai', arrived, NOW)).send,
+      (await planVisitAlert(store(ended), 'kai', ID, arrived, NOW)).send,
       true,
     );
     const nothing = family();
     nothing.circles.fam.kai = { level: 'nothing' };
     assert.deepEqual(
-      await planVisitAlert(store(nothing), 'kai', arrived, NOW),
+      await planVisitAlert(store(nothing), 'kai', ID, arrived, NOW),
       { send: false, reason: 'noCircle' },
     );
   },
@@ -120,7 +134,7 @@ await check(
   async () => {
     const w = family();
     w.quiet = [`kai/fam/${HOME}`];
-    assert.deepEqual(await planVisitAlert(store(w), 'kai', arrived, NOW), {
+    assert.deepEqual(await planVisitAlert(store(w), 'kai', ID, arrived, NOW), {
       send: false,
       reason: 'noCircle',
     });
@@ -132,14 +146,17 @@ await check(
   async () => {
     const gone = family();
     gone.places = { fam: {} };
-    assert.deepEqual(await planVisitAlert(store(gone), 'kai', arrived, NOW), {
-      send: false,
-      reason: 'noCircle',
-    });
+    assert.deepEqual(
+      await planVisitAlert(store(gone), 'kai', ID, arrived, NOW),
+      {
+        send: false,
+        reason: 'noCircle',
+      },
+    );
     const leftCircle = family();
     delete leftCircle.circles.fam.kai;
     assert.deepEqual(
-      await planVisitAlert(store(leftCircle), 'kai', arrived, NOW),
+      await planVisitAlert(store(leftCircle), 'kai', ID, arrived, NOW),
       { send: false, reason: 'noCircle' },
     );
   },
@@ -150,20 +167,9 @@ await check(
   async () => {
     const w = family();
     delete w.circles.fam.dad;
-    assert.deepEqual(await planVisitAlert(store(w), 'kai', left, NOW), {
+    assert.deepEqual(await planVisitAlert(store(w), 'kai', ID, left, NOW), {
       send: false,
       reason: 'nobodyAsked',
-    });
-  },
-);
-
-await check(
-  'a visit more than 30 minutes late is kept but not pushed',
-  async () => {
-    const late = { ...arrived, atMs: NOW - LATE_AFTER_MS - 1 };
-    assert.deepEqual(await planVisitAlert(store(family()), 'kai', late, NOW), {
-      send: false,
-      reason: 'late',
     });
   },
 );
@@ -178,6 +184,7 @@ await check(
     const plan = await planVisitAlert(
       store(w),
       'kai',
+      ID,
       { ...arrived, cids: { fam: true } },
       NOW,
     );
@@ -189,7 +196,7 @@ await check('someone in two circles with the person hears once', async () => {
   const w = family();
   w.circles.home2 = { kai: { level: 'places' }, mom: { level: 'live' } };
   w.places.home2 = { [HOME]: { name: 'Home' } };
-  const plan = await planVisitAlert(store(w), 'kai', arrived, NOW);
+  const plan = await planVisitAlert(store(w), 'kai', ID, arrived, NOW);
   assert.ok(plan.send);
   assert.deepEqual(
     plan.send && plan.to.filter((v) => v.uid === 'mom').map((v) => v.uid),
@@ -202,6 +209,7 @@ await check('a broken visit sends nothing', async () => {
     await planVisitAlert(
       store(family()),
       'kai',
+      ID,
       { kind: 'here', atMs: NOW, pid: HOME },
       NOW,
     ),
@@ -242,11 +250,16 @@ await check(
     };
     w.places.friends = { [HOME]: { name: "Dr. Lee's clinic" } };
     w.alerts![`sam/kai/${HOME}`] = { arrive: true };
-    const plan = await planVisitAlert(store(w), 'kai', arrived, NOW);
+    const plan = await planVisitAlert(store(w), 'kai', ID, arrived, NOW);
     assert.ok(plan.send);
-    const names = plan.send ? byPlaceName(plan.to) : new Map();
-    assert.deepEqual(names.get('Home'), ['mom', 'dad']);
-    assert.deepEqual(names.get("Dr. Lee's clinic"), ['sam']);
+    const groups = plan.send ? byWording(plan.to) : [];
+    assert.deepEqual(
+      groups.map((g) => [g.placeName, g.uids]),
+      [
+        ["Dr. Lee's clinic", ['sam']],
+        ['Home', ['mom', 'dad']],
+      ],
+    );
   },
 );
 
@@ -255,7 +268,7 @@ await check(
   async () => {
     const w = family();
     w.circles.fam.kai = { level: 'places', breakUntil: NOW - 30_000 };
-    assert.deepEqual(await planVisitAlert(store(w), 'kai', arrived, NOW), {
+    assert.deepEqual(await planVisitAlert(store(w), 'kai', ID, arrived, NOW), {
       send: false,
       reason: 'noCircle',
     });
@@ -268,6 +281,7 @@ await check('a phone clock running fast still counts as on time', async () => {
       await planVisitAlert(
         store(family()),
         'kai',
+        ID,
         { ...arrived, atMs: NOW + 5 * 60_000 },
         NOW,
       )
@@ -287,14 +301,14 @@ await check(
       recordedAt: NOW,
     };
     assert.equal(
-      (await planVisitAlert(store(family()), 'kai', visit, NOW)).send,
+      (await planVisitAlert(store(family()), 'kai', ID, visit, NOW)).send,
       true,
     );
   },
 );
 
 await check(
-  'a visit that waited 40 minutes on the phone is late, whatever its clock says',
+  'a visit that waited 40 minutes on the phone is late, whatever its clock says, and says so',
   async () => {
     const visit = {
       ...arrived,
@@ -302,10 +316,193 @@ await check(
       sentAtMs: NOW + 5_000_000,
       recordedAt: NOW,
     };
-    assert.deepEqual(await planVisitAlert(store(family()), 'kai', visit, NOW), {
-      send: false,
-      reason: 'late',
+    const plan = await planVisitAlert(store(family()), 'kai', ID, visit, NOW);
+    assert.ok(plan.send && plan.to.every((v) => v.at === ' earlier'));
+  },
+);
+
+// Late visits (owner, Dec 22): under 30 minutes as is; 30 minutes to 3 hours with the time; past 3 hours, or once a
+// later visit to the same place is recorded, no alert.
+const ago = (ms: number) => ({ ...arrived, atMs: NOW - ms });
+const pt = { kai: 'America/Los_Angeles', mom: 'America/New_York' };
+
+await check('just under 30 minutes late: the alert as it is', async () => {
+  const plan = await planVisitAlert(
+    store(family()),
+    'kai',
+    ID,
+    ago(LATE_AFTER_MS - 1),
+    NOW,
+  );
+  assert.ok(plan.send && plan.to.every((v) => v.at === undefined));
+  assert.equal(
+    visitPush('Kai', 'kai', arrived, 'Home').title,
+    'Kai arrived at Home',
+  );
+});
+
+await check(
+  "exactly 30 minutes late: sent with the time, in each viewer's own zone",
+  async () => {
+    const w = family();
+    w.zones = pt;
+    const visit = ago(LATE_AFTER_MS);
+    const plan = await planVisitAlert(store(w), 'kai', ID, visit, NOW);
+    // NOW is 23:00 UTC; 30 minutes before is 5:30 PM in New York, 2:30 PM in Los Angeles.
+    assert.deepEqual(plan, {
+      send: true,
+      to: [
+        { uid: 'mom', placeName: 'Home', at: ' at 5:30 PM' },
+        { uid: 'dad', placeName: 'Home', at: ' at 2:30 PM' },
+      ],
     });
+    assert.equal(
+      visitPush('Kai', 'kai', visit, 'Home', ' at 6:30 PM').title,
+      'Kai arrived at Home at 6:30 PM',
+    );
+    assert.equal(
+      visitPush('Kai', 'kai', { ...visit, kind: 'left' }, 'Home', ' at 6:30 PM')
+        .title,
+      'Kai left Home at 6:30 PM',
+    );
+  },
+);
+
+await check(
+  'a viewer with no zone reads the person\'s zone; with neither, "earlier"',
+  async () => {
+    const w = family();
+    w.zones = { kai: 'America/Los_Angeles', mom: 'Not/AZone' };
+    const plan = await planVisitAlert(
+      store(w),
+      'kai',
+      ID,
+      ago(60 * 60_000),
+      NOW,
+    );
+    assert.ok(plan.send);
+    assert.deepEqual(plan.send && plan.to.map((v) => v.at), [
+      ' at 2:00 PM',
+      ' at 2:00 PM',
+    ]);
+    const none = await planVisitAlert(
+      store(family()),
+      'kai',
+      ID,
+      ago(60 * 60_000),
+      NOW,
+    );
+    assert.ok(none.send && none.to.every((v) => v.at === ' earlier'));
+    assert.equal(
+      visitPush('Kai', 'kai', { ...arrived, kind: 'left' }, 'Home', ' earlier')
+        .title,
+      'Kai left Home earlier',
+    );
+  },
+);
+
+await check(
+  'exactly 3 hours late still sends; a moment more does not',
+  async () => {
+    const w = family();
+    w.zones = pt;
+    const edge = await planVisitAlert(
+      store(w),
+      'kai',
+      ID,
+      ago(TOO_LATE_AFTER_MS),
+      NOW,
+    );
+    assert.ok(edge.send && edge.to[0].at === ' at 3:00 PM');
+    assert.deepEqual(
+      await planVisitAlert(
+        store(w),
+        'kai',
+        ID,
+        ago(TOO_LATE_AFTER_MS + 1),
+        NOW,
+      ),
+      { send: false, reason: 'tooLate' },
+    );
+  },
+);
+
+await check(
+  'a late visit already followed by a later one at the same place is not pushed',
+  async () => {
+    const atMs = NOW - 90 * 60_000;
+    const id = `${atMs}-a-${HOME}`;
+    const leftLater = family();
+    leftLater.visits = {
+      kai: {
+        [id]: { kind: 'arrived', atMs, pid: HOME },
+        [`${NOW - 20 * 60_000}-l-${HOME}`]: {
+          kind: 'left',
+          atMs: NOW - 20 * 60_000,
+          pid: HOME,
+        },
+      },
+    };
+    assert.deepEqual(
+      await planVisitAlert(store(leftLater), 'kai', id, ago(90 * 60_000), NOW),
+      { send: false, reason: 'superseded' },
+    );
+    // A later leave that came back too: the leave is superseded by arriving again.
+    const leaveId = `${atMs}-l-${HOME}`;
+    const back = family();
+    back.visits = {
+      kai: {
+        [leaveId]: { kind: 'left', atMs, pid: HOME },
+        [`${NOW - 10 * 60_000}-a-${HOME}`]: {
+          kind: 'arrived',
+          atMs: NOW - 10 * 60_000,
+          pid: HOME,
+        },
+      },
+    };
+    assert.deepEqual(
+      await planVisitAlert(store(back), 'kai', leaveId, { ...left, atMs }, NOW),
+      { send: false, reason: 'superseded' },
+    );
+    // Earlier visits, and later ones somewhere else, don't count.
+    const elsewhere = family();
+    elsewhere.visits = {
+      kai: {
+        [`${atMs - 60_000}-l-${HOME}`]: {
+          kind: 'left',
+          atMs: atMs - 60_000,
+          pid: HOME,
+        },
+        [id]: { kind: 'arrived', atMs, pid: HOME },
+        [`${NOW - 5 * 60_000}-a-place-work`]: {
+          kind: 'arrived',
+          atMs: NOW - 5 * 60_000,
+          pid: 'place-work',
+        },
+      },
+    };
+    assert.equal(
+      (await planVisitAlert(store(elsewhere), 'kai', id, ago(90 * 60_000), NOW))
+        .send,
+      true,
+    );
+  },
+);
+
+await check(
+  'viewers are grouped by place name and time, one push per wording',
+  () => {
+    assert.deepEqual(
+      byWording([
+        { uid: 'mom', placeName: 'Home', at: ' at 6:30 PM' },
+        { uid: 'dad', placeName: 'Home', at: ' at 3:30 PM' },
+        { uid: 'sis', placeName: 'Home', at: ' at 6:30 PM' },
+      ]),
+      [
+        { placeName: 'Home', at: ' at 6:30 PM', uids: ['mom', 'sis'] },
+        { placeName: 'Home', at: ' at 3:30 PM', uids: ['dad'] },
+      ],
+    );
   },
 );
 
