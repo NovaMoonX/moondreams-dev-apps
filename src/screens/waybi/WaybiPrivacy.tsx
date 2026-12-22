@@ -5,8 +5,10 @@ import { WAYBI_POLICY_DATE, WAYBI_SUPPORT_EMAIL } from './waybiContent';
 
 // Waybi's privacy policy, the page Google Play and the App Store link to. Every line says what the app's code does
 // on main, never what is planned: a PR that changes what Waybi collects, keeps, shows or sends changes this page and
-// WAYBI_POLICY_DATE too (.claude/rules/waybi.md). Lines waiting on their PR: places and arrive and leave notes
-// (#1604), the map from OpenFreeMap (#1653: it gets the IP address and the map area on screen, never the location),
+// WAYBI_POLICY_DATE too (.claude/rules/waybi.md). Places' data and address search (Geoapify, through our server,
+// with the typed text and an area rounded to about 11 km or a spot to about 110 m) are on main (#1685), and the Live
+// level's data (#1682), but no screen uses either yet, so their lines come with the screen PR. Lines waiting on their
+// PR: arrive and leave notes (#1604), the map from OpenFreeMap (#1653: it gets the IP address and the map area on screen, never the location),
 // notifications through Firebase and Apple, and Delete account (#1660, which this page and the deletion page already
 // describe). The 30-day path cleanup is on main (#1689, pruneWaybiPoints runs daily), so the path lines say 30 days.
 // Backups: Firestore daily, kept 14 days (owner, Dec 21); Realtime Database backups aren't on yet, and get a line when they are.
