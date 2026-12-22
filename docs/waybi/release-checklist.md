@@ -43,6 +43,10 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Map tab:** the picked circle's places (yours among them) show as rings with their picture in the middle; switching circles changes which circle's places show; tapping a picture opens the place.
 - [ ] **Leave a circle where you added a place (with someone else still in it):** the sheet names your places and asks **Keep them in …** or **Take them with me**; **Leave …** stays off until you pick. Taken places drop off the circle and stay under **Yours**; left ones stay for the others, and anyone there can change them.
 
+## Units and words on every screen
+
+- [ ] **Distances:** miles by default, kilometres when chosen in settings; close by, the smaller unit (feet, or metres in km mode). Minutes read "min", never a bare number or "m" (owner, Dec 22: "Is this 20 minutes or 20 miles? ... Design should've caught this").
+
 ## After it's out
 
 - [ ] **Play's internal testing** shows the new version and it updates over the old one, keeping you signed in and the tracking counters.
