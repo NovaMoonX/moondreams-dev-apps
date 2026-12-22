@@ -18,7 +18,7 @@ interface PushCapsuleProps {
 
 /** A quiet bar that offers to buzz this phone when someone is interested, asked on its own Turn on tap and never on load. It comes back on a later visit after Not now, up to three times in all, and draws nothing once the phone is reachable or the person turned this sale's push off. */
 function PushCapsule({ saleId, uid }: PushCapsuleProps) {
-  const { device, isDeviceMissing, isAsking, failure, turnOn } = useSalePush(
+  const { isDeviceMissing, stuckNote, isAsking, failure, turnOn } = useSalePush(
     uid,
     saleId,
   );
@@ -32,8 +32,6 @@ function PushCapsule({ saleId, uid }: PushCapsuleProps) {
   if (!isDeviceMissing || asks >= MAX_ASKS || dismissedThisVisit.has(uid))
     return null;
 
-  const isStuck = device === 'blocked' || device === 'unsupported';
-
   const dismiss = () => {
     dismissedThisVisit.add(uid);
     setAsks((count) => count + 1);
@@ -46,11 +44,9 @@ function PushCapsule({ saleId, uid }: PushCapsuleProps) {
           🔔
         </span>
         <p className='text-foreground min-w-0 flex-1 text-sm font-medium text-pretty'>
-          {isStuck
-            ? 'Pushes are blocked in this browser.'
-            : "Get a push when someone's interested"}
+          {stuckNote ?? "Get a push when someone's interested"}
         </p>
-        {!isStuck && (
+        {!stuckNote && (
           <Button
             type='button'
             variant='secondary'

@@ -15,11 +15,6 @@ const getHelperText = (isOff: boolean | null) => {
     : 'Just the thing, never who asked. Several close together come as one.';
 };
 
-const getDeviceNote = (device: 'blocked' | 'unsupported') =>
-  device === 'blocked'
-    ? "This device won't get them: allow notifications for this site in your browser's settings."
-    : "This browser can't show notifications.";
-
 interface PushSwitchProps {
   saleId: string;
   uid: string;
@@ -27,8 +22,15 @@ interface PushSwitchProps {
 
 /** The Sale tab's switch for this person's push when someone is interested; on until they turn it off, for this sale only. While it is on but this device can't be reached, it says so and offers the same Turn on as the Inbox's bar. */
 function PushSwitch({ saleId, uid }: PushSwitchProps) {
-  const { device, isOff, isDeviceMissing, isAsking, failure, turnOn } =
-    useSalePush(uid, saleId);
+  const {
+    device,
+    isOff,
+    isDeviceMissing,
+    stuckNote,
+    isAsking,
+    failure,
+    turnOn,
+  } = useSalePush(uid, saleId);
   const [error, setError] = useState<string | null>(null);
 
   const handleChange = async (isChecked: boolean) => {
@@ -43,11 +45,6 @@ function PushSwitch({ saleId, uid }: PushSwitchProps) {
       setError("We couldn't save that. Check your connection and try again.");
     }
   };
-
-  const note =
-    device === 'blocked' || device === 'unsupported'
-      ? getDeviceNote(device)
-      : null;
 
   return (
     <section
@@ -73,8 +70,8 @@ function PushSwitch({ saleId, uid }: PushSwitchProps) {
       <p className='text-muted-foreground text-sm text-pretty'>
         {getHelperText(isOff)}
       </p>
-      {note && <InlineNotice tone='warning'>{note}</InlineNotice>}
-      {isDeviceMissing && !note && (
+      {stuckNote && <InlineNotice tone='warning'>{stuckNote}</InlineNotice>}
+      {isDeviceMissing && !stuckNote && (
         <InlineNotice tone='warning'>
           <div className='flex items-center justify-between gap-3'>
             <p className='min-w-0 flex-1'>

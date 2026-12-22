@@ -4734,6 +4734,9 @@ export const HELM_COPY = {
     "Keeps things as they are. It won't ask for a while.",
   noticedOfferConfirmed: (date: string) =>
     `Okay, I'll leave it. I'll check again ${date}.`,
+  noticedCareChangeSubtitle: "Opens this habit's times for you to set.",
+  noticedOfferCareChanged: (date: string) =>
+    `Your new time is saved. I'll check again ${date}.`,
   noticedStateConfirmed: (date: string) => `Confirmed \u00b7 ${date}`,
   noticedConfirmedSentence: (date: string) => `You said it's right on ${date}.`,
   noticedStop: 'Stop suggesting that',
