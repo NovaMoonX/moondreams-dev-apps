@@ -1,9 +1,17 @@
 import BottomSheet, { BottomSheetFlatList } from '@gorhom/bottom-sheet';
-import { Camera, type CameraRef, Map, ViewAnnotation } from '@maplibre/maplibre-react-native';
+import {
+  Camera,
+  type CameraRef,
+  Layer,
+  type LayerSpecification,
+  Map,
+  type StyleSpecification,
+  ViewAnnotation,
+} from '@maplibre/maplibre-react-native';
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, BackHandler, Linking, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -22,6 +30,7 @@ import { watchPatiently } from '@/data/patientWatch';
 import {
   type CircleMember,
   type CircleMeta,
+  sharesSpot,
   watchCircleMembers,
   watchCircleMeta,
   watchMyCircleIds,
@@ -29,7 +38,6 @@ import {
 import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
-import { COPYRIGHT_URL, MAP_CREDIT, useMapStyle } from '@/map/style';
 import { Pip } from '@/onboarding/Pip';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
@@ -37,6 +45,9 @@ import { Pip } from '@/onboarding/Pip';
 // a spot shows next changes. Nothing here listens or ticks while the map is out of sight, since the tracking service
 // keeps the app running in the background. Tiles and attribution: docs/decisions/2026-12-21-waybi-map.md.
 
+const TILES_URL = 'https://tiles.openfreemap.org/planet';
+const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 const PERSON_ZOOM = 15;
 /** How long framing waits for a slow spot once the first has come in, before framing what it has. */
 const FRAME_WAIT_MS = 1500;
@@ -53,6 +64,97 @@ const RIDE_HEIGHT = 56;
 const TOP_CONTROLS_BOTTOM = 12 + 44 + 8;
 const TOP_SNAP = SNAPS.length - 1;
 const CREDIT_FADE = [TOP_CONTROLS_BOTTOM + RIDE_HEIGHT, TOP_CONTROLS_BOTTOM + RIDE_HEIGHT + 48];
+
+type MapColors = { land: string; water: string; park: string; road: string; label: string; halo: string; building: string };
+
+/** OpenStreetMap's data (OpenMapTiles layers, served by OpenFreeMap) in the canvas's calm map colours. */
+function mapLayers(c: MapColors): LayerSpecification[] {
+  const roadWidth = (base: number) =>
+    ['interpolate', ['exponential', 1.5], ['zoom'], 8, base * 0.3, 14, base * 2, 18, base * 10] as never;
+  return [
+      { id: 'land', type: 'background', paint: { 'background-color': c.land } },
+      {
+        id: 'park',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['in', ['get', 'class'], ['literal', ['grass', 'wood']]],
+        paint: { 'fill-color': c.park },
+      },
+      { id: 'parks', type: 'fill', source: 'openmaptiles', 'source-layer': 'park', paint: { 'fill-color': c.park } },
+      { id: 'water', type: 'fill', source: 'openmaptiles', 'source-layer': 'water', paint: { 'fill-color': c.water } },
+      {
+        id: 'waterway',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'waterway',
+        paint: { 'line-color': c.water, 'line-width': 2 },
+      },
+      {
+        id: 'building',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'building',
+        minzoom: 14,
+        paint: { 'fill-color': c.building },
+      },
+      {
+        id: 'minor-road',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        filter: ['in', ['get', 'class'], ['literal', ['minor', 'service', 'track']]],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': c.road, 'line-width': roadWidth(0.8) },
+      },
+      {
+        id: 'main-road',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']]],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': c.road, 'line-width': roadWidth(1.4) },
+      },
+      {
+        id: 'road-name',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'transportation_name',
+        minzoom: 14,
+        layout: {
+          'symbol-placement': 'line',
+          'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 11,
+        },
+        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
+      },
+      {
+        id: 'place-name',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'suburb', 'neighbourhood']]],
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['match', ['get', 'class'], ['city', 'town'], 14, 12] as never,
+        },
+        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
+      },
+  ];
+}
+
+/**
+ * The style the map loads once. A light/dark switch never sends a new one: on Android that rebuilds the style, and
+ * every pin (drawn into the style as a picture) is lost with it, since the pins only draw their picture again when
+ * their size changes. The colours follow the theme through `<Layer>` children with the same ids instead, which repaint
+ * the loaded layers in place (docs/decisions/2026-12-21-waybi-map.md, "Light and dark").
+ */
+function mapStyle(c: MapColors): StyleSpecification {
+  return { version: 8, glyphs: GLYPHS_URL, sources: { openmaptiles: { type: 'vector', url: TILES_URL } }, layers: mapLayers(c) };
+}
 
 /** Whether the map is in front of the person: its tab focused and the app not in the background. */
 function useInFront(): boolean {
@@ -278,7 +380,7 @@ export default function MapHome() {
   // else's spot isn't read here, even where another circle shares it. A spot is read again a few seconds after a
   // break ends.
   const seesSpot = (member: CircleMember) =>
-    member.level === 'live' && (member.breakUntil === null || member.breakUntil <= serverNow);
+    sharesSpot(member.level) && (member.breakUntil === null || member.breakUntil <= serverNow);
   const readsSpot = (member: CircleMember) =>
     seesSpot(member) && (member.breakUntil === null || member.breakUntil + BREAK_GRACE_MS <= serverNow);
   const watched = [...(uid ? [uid] : []), ...others.filter(readsSpot).map((member) => member.uid)];
@@ -318,8 +420,19 @@ export default function MapHome() {
   );
   useRedrawAfter(Number.isFinite(nextChange) ? nextChange - serverNow : null, inFront, nowMs, refreshNow);
 
-  const style = useMapStyle();
+  const land = String(useCSSVariable('--color-land') ?? '');
+  const water = String(useCSSVariable('--color-water') ?? '');
+  const park = String(useCSSVariable('--color-park') ?? '');
+  const road = String(useCSSVariable('--color-road') ?? '');
+  const building = String(useCSSVariable('--color-muted') ?? '');
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
+  const colors = useMemo(
+    () => ({ land, water, park, road, building, label: muted, halo: land }),
+    [land, water, park, road, building, muted],
+  );
+  const layers = useMemo(() => mapLayers(colors), [colors]);
+  const [style] = useState(() => mapStyle(colors));
+  const scheme = useColorScheme() ?? 'light';
   const surface = String(useCSSVariable('--color-popover') ?? '');
   const handle = String(useCSSVariable('--color-handle') ?? '');
   const ink = String(useCSSVariable('--color-foreground') ?? '');
@@ -424,10 +537,12 @@ export default function MapHome() {
     }, [sheetIndex]),
   );
 
-  // Android draws each pin into the map's style as a picture, and a new style (the phone switching light and dark)
-  // drops those pictures until the pins are added again; so they are added again once each style has loaded.
+  // Android draws each pin into the style as a picture of its view, taken again only when the view's size changes, so
+  // after a light/dark switch a pin would keep the other theme's colours: each pin is made again for the new theme.
+  // Development builds count the style loads for the Maestro theme-switch flow (.maestro/ci/map-theme.yaml): one load
+  // however often the theme switches, since a second one is what dropped the pins.
+  const pinsKey = `:${scheme}`;
   const [styleLoads, setStyleLoads] = useState(0);
-  const pinsKey = Platform.OS === 'android' ? `:${styleLoads}` : '';
 
   const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
   const hasCircle = circle !== null;
@@ -461,6 +576,9 @@ export default function MapHome() {
           onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
         >
           <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
+          {layers.map((layer) => (
+            <Layer key={layer.id} {...layer} />
+          ))}
           {pinned.map((person) => {
             const spot = person.spot as LiveSpot;
             return (
@@ -487,6 +605,11 @@ export default function MapHome() {
             </ViewAnnotation>
           ) : null}
         </Map>
+        {__DEV__ ? (
+          <Text testID='map-style-loads' style={styles.probe}>
+            {`style loads ${styleLoads}, ${scheme}`}
+          </Text>
+        ) : null}
 
         {hasCircle ? (
           <View className='absolute left-4 right-4 top-3 flex-row items-center justify-between'>
@@ -526,7 +649,7 @@ export default function MapHome() {
             onPress={() => Linking.openURL(COPYRIGHT_URL)}
             className='bg-popover rounded-full px-2 py-1'
           >
-            <Text className='font-sans text-muted-foreground text-[11px]'>{MAP_CREDIT}</Text>
+            <Text className='font-sans text-muted-foreground text-[11px]'>© OpenStreetMap · OpenMapTiles · OpenFreeMap</Text>
           </Pressable>
           <Pressable
             accessibilityRole='button'
@@ -650,6 +773,8 @@ export default function MapHome() {
 
 // Rounded 28pt at the top with the 40×5 handle and no shadow, as the shared Sheet draws it.
 const styles = StyleSheet.create({
+  // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
+  probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
   list: { paddingHorizontal: 20, paddingBottom: 24 },

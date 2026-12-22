@@ -37,5 +37,6 @@ module.exports = defineConfig([
       ],
     },
   },
-  { ignores: ['dist/*', 'ios/*', 'android/*', '.expo/*'] },
+  // Maestro's scripts run in its own JavaScript engine, with its globals (http, json, output and the flow's env).
+  { ignores: ['dist/*', 'ios/*', 'android/*', '.expo/*', '.maestro/**'] },
 ]);
