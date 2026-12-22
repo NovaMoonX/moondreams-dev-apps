@@ -3,7 +3,7 @@
 # and Ask to check in needs the Functions emulator, so neither is tapped. Ends on the map with the list folded.
 appId: dev.moondreams.waybi
 ---
-- runFlow: ../seed.yaml
+- runFlow: lib/start.yaml
 - tapOn:
     id: tab-map
 - extendedWaitUntil:
@@ -30,7 +30,7 @@ appId: dev.moondreams.waybi
 - assertVisible: Directions to Kai
 - assertVisible:
     id: person-ask-check-in
-- takeScreenshot: person-kai-${THEME}
+- takeScreenshot: person-kai
 - back
 - waitForAnimationToEnd
 
@@ -45,7 +45,7 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - assertNotVisible:
     id: person-directions
-- takeScreenshot: person-mom-break-${THEME}
+- takeScreenshot: person-mom-break
 - back
 - waitForAnimationToEnd
 
