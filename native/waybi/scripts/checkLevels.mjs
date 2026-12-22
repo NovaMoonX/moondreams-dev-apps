@@ -1,7 +1,5 @@
 // A circle's level and breaks on a fixed clock (src/data/breakTimes.ts, #1599). The app has no test runner, so this
 // runs the pure functions with Node's type stripping. Run: npm run -s levels:check
-// The clock-change checks need a zone that changes its clocks, whatever zone CI runs in.
-process.env.TZ = 'America/New_York';
 import assert from 'node:assert/strict';
 
 import {
@@ -12,6 +10,9 @@ import {
   memberShows,
   nextLocalMorning,
 } from '../src/data/breakTimes.ts';
+
+// The clock-change checks need a zone that changes its clocks, whatever zone CI runs in; Node reads TZ when it changes.
+process.env.TZ = 'America/New_York';
 
 const HOUR = 3_600_000;
 const at = (y, m, d, h, min = 0) => new Date(y, m, d, h, min).getTime();
