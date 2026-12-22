@@ -4928,7 +4928,7 @@ export const HELD_WORDS = {
 
 /** Round 7 package G9: while amounts are hidden, one neutral door stands in for the plan's warnings. */
 export const NEEDS_LOOK_WORDS = {
-  title: 'Needs a look',
+  title: 'Something needs a look',
   door: 'Show amounts to see it',
   short: 'Needs a look',
 } as const;
