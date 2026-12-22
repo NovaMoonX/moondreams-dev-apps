@@ -16,6 +16,12 @@ sleep 15
 cd .maestro/ci
 status=0
 maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
+# TRY ONLY (places lane): the same screens in dark mode, on from where smoke.yaml stopped.
+if [ "$status" -eq 0 ]; then
+  adb shell cmd uimode night yes || true
+  sleep 3
+  maestro test dark.yaml --test-output-dir "../../$OUT/dark" >> "../../$OUT/maestro.log" 2>&1 || status=$?
+fi
 cd ../..
 # The whole log goes in the job output too, since the run's artifact can be slow to reach.
 echo "::group::Maestro log"; cat "$OUT/maestro.log"; echo "::endgroup::"

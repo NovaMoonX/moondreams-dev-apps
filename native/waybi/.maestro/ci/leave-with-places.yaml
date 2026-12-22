@@ -1,0 +1,120 @@
+# Leaving a circle that has your places (#1695), run once signed in, after circles.yaml and places.yaml have run (needs
+# the Functions emulator for the circle's code): make Family, add Gym to Family, then leave Family. The question names
+# the place and offers to keep it in Family or take it; nothing is picked until a choice is tapped, and Take it with
+# me leaves Gym as yours alone. DRAFT: the circle picker's labels in the add-a-place flow are assumed; check them on
+# #1692 before this joins smoke.yaml.
+appId: dev.moondreams.waybi
+---
+# A circle to leave.
+- openLink: waybi://circles
+- extendedWaitUntil:
+    visible: "Start a circle.*"
+    timeout: 15000
+- tapOn: "Start a circle.*"
+- extendedWaitUntil:
+    visible: Name your circle
+    timeout: 5000
+- tapOn: Family
+- tapOn: Make circle
+- extendedWaitUntil:
+    visible: Family is ready
+    timeout: 20000
+- tapOn: Go to the map
+- runFlow:
+    when:
+      visible: Add your phone number
+    commands:
+      - tapOn: Not now
+
+# A place shared with it.
+- tapOn:
+    id: tab-places
+- tapOn:
+    id: add-place
+- tapOn:
+    id: place-search
+- inputText: Maple
+- extendedWaitUntil:
+    visible: Maple Avenue
+    timeout: 20000
+- hideKeyboard
+- tapOn: Maple Avenue
+- extendedWaitUntil:
+    visible: Name this place
+    timeout: 5000
+- tapOn: Gym
+- tapOn:
+    id: place-next
+- extendedWaitUntil:
+    visible: Add Gym to your circles\?
+    timeout: 5000
+- tapOn:
+    id: circle-switch-Family
+- takeScreenshot: leave-00-circle-picked
+- tapOn:
+    id: save-place
+- extendedWaitUntil:
+    visible: Gym is saved
+    timeout: 20000
+
+# On the map (#1696).
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: place-pin-Gym
+    timeout: 20000
+- takeScreenshot: places-map-01
+- tapOn:
+    id: place-pin-Gym
+- extendedWaitUntil:
+    visible: WHO HEARS WHEN YOU GET HERE OR LEAVE
+    timeout: 5000
+- takeScreenshot: places-map-02-place
+- back
+
+# Leave: the question waits for a choice.
+- openLink: waybi://circles
+- tapOn: "Family.*"
+- extendedWaitUntil:
+    visible: Leave Family
+    timeout: 10000
+- tapOn: Leave Family
+- extendedWaitUntil:
+    visible: Leave Family\?
+    timeout: 5000
+- assertVisible:
+    id: places-choice-leave
+- assertVisible:
+    id: places-choice-take
+- assertVisible:
+    id: leave-with-places
+    enabled: false
+- takeScreenshot: leave-01-question
+# Cancel clears it; opening again starts with nothing picked.
+- tapOn: Cancel
+- tapOn: Leave Family
+- assertVisible:
+    id: leave-with-places
+    enabled: false
+- tapOn:
+    id: places-choice-take
+- takeScreenshot: leave-02-take
+- tapOn:
+    id: leave-with-places
+- extendedWaitUntil:
+    visible: You left Family
+    timeout: 20000
+
+# Gym is still yours, now only yours.
+- tapOn:
+    id: tab-places
+- extendedWaitUntil:
+    visible: Gym
+    timeout: 10000
+- assertVisible: "Only you"
+- takeScreenshot: leave-03-places
