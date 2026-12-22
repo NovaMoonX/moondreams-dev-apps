@@ -55,10 +55,10 @@ class WaybiTrackingModule : Module() {
         AsyncFunction("setLive") { mode: String, untilMs: Double, pausedReason: String? ->
             TrackingController.init(context)
             val live = LiveMode.entries.firstOrNull { it.name == mode } ?: return@AsyncFunction
-            if (untilMs.isNaN()) return@AsyncFunction
-            LiveUploader.pausedReason = if (live == LiveMode.SLOWED) pausedReason else null
+            if (!untilMs.isFinite()) return@AsyncFunction
+            LiveUploader.setPausedReason(context, if (live == LiveMode.SLOWED) pausedReason else null)
+            // Turning Live off removes the record in TrackingController.commit, after any point already queued.
             TrackingController.send(Event.Live(TrackingController.now(), live, untilMs.toLong()))
-            if (live == LiveMode.OFF) LiveUploader.clear(context)
         }
 
         // For the test screen's demand runs until viewers send real demand windows (#1603).

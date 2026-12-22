@@ -1,7 +1,8 @@
 import Foundation
 
 /// Writes this person's Live record, `waybi/stream/{uid}`, as Android's `LiveUploader` does: straight from tracking
-/// when the core asks (its `live` command), never through the batched upload. One write is in flight at a time and
+/// when the core asks (its `live` command), never through the batched upload. TrackingController's commit removes the
+/// record whenever the core turns Live off. One write is in flight at a time and
 /// only the newest point waits behind it. Everything runs on the tracking queue.
 final class LiveUploader {
   private let queue: DispatchQueue
@@ -9,8 +10,14 @@ final class LiveUploader {
   private var inFlight = false
   private var waiting: (point: [String: Any], moving: Bool, uid: String)?
 
-  /// Why Live is slowed, as the app said (`battery` or `saver`), or nil while it runs at the Live pace.
-  var pausedReason: String?
+  private static let pausedKey = "waybi.live.pausedReason"
+
+  /// Why Live is slowed, as the app said (`battery` or `saver`), or nil while it runs at the Live pace. Saved, so it
+  /// outlives the app being closed while the core's restored state is still slowed.
+  var pausedReason: String? {
+    get { UserDefaults.standard.string(forKey: Self.pausedKey) }
+    set { UserDefaults.standard.set(newValue, forKey: Self.pausedKey) }
+  }
 
   init(queue: DispatchQueue, store: TrackingStore) {
     self.queue = queue

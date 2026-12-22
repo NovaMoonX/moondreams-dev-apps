@@ -51,10 +51,8 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
 
   /// From the app (src/live/liveState.ts): Live on, slowed or off until [untilMs]. Off also clears the record.
   func setLive(mode: String, untilMs: Int64, pausedReason: String?) {
-    queue.async {
-      self.liveUploader.pausedReason = mode == "SLOWED" ? pausedReason : nil
-      if mode == "OFF" { self.liveUploader.clear(uid: self.uid ?? FirebaseBridge.currentUid) }
-    }
+    // Turning Live off removes the record in commit, after any point already queued.
+    queue.async { self.liveUploader.pausedReason = mode == "SLOWED" ? pausedReason : nil }
     send(["type": "live", "mode": mode, "untilMs": untilMs])
   }
 
@@ -214,6 +212,10 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     store.state = next["state"] as? String
     if (before["profile"] as? String) != (next["profile"] as? String) { store.flush() }
     for c in (next["commands"] as? [[String: Any]]) ?? [] { run(c) }
+    // However Live ended (the app, its end time, Stop), its record goes, after any last point sent above. Signed
+    // out, uid is already nil and the record can't be removed any more (the app clears Live before signing out).
+    let liveBefore = (before["liveMode"] as? String) ?? "OFF"
+    if liveBefore != "OFF" && (next["liveMode"] as? String) == "OFF" { liveUploader.clear(uid: uid) }
   }
 
   private func run(_ c: [String: Any]) {

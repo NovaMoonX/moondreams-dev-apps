@@ -1,7 +1,7 @@
 package dev.moondreams.waybi.tracking.android
 
 import android.content.Context
-import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 import dev.moondreams.waybi.tracking.Point
@@ -9,58 +9,83 @@ import dev.moondreams.waybi.tracking.Point
 /**
  * Writes this person's Live record, `waybi/stream/{uid}`, straight from the tracking service when the core asks
  * (`Command.SendLive`), never through the batched upload. One write is in flight at a time and only the newest point
- * waits behind it, so a weak signal never builds a queue of old spots. The pause reason (low battery, Battery Saver)
- * comes from the app with the Live mode and goes beside the spot, so viewers always see why Live is slower.
+ * waits behind it, so a weak signal never builds a queue of old spots. Each point keeps the account it was taken
+ * under, so it never lands in another account's record. The pause reason (low battery, Battery Saver) comes from the
+ * app with the Live mode, is saved so it outlives the process, and goes beside the spot, so viewers always see why
+ * Live is slower. The record is removed by `TrackingController.commit` whenever the core turns Live off.
  */
 object LiveUploader {
+    private const val PREFS = "waybi.live"
+    private const val PAUSED = "pausedReason"
+
     private var inFlight = false
-    private var waiting: Pair<Point, Boolean>? = null
+    private var waiting: Triple<Point, Boolean, String>? = null
 
     /** Why Live is slowed, as the app said (`battery` or `saver`), or null while it runs at the Live pace. */
-    @Volatile var pausedReason: String? = null
+    fun setPausedReason(context: Context, reason: String?) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PAUSED, reason).apply()
+    }
+
+    private fun pausedReason(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PAUSED, null)
 
     @Synchronized
-    fun send(context: Context, point: Point, moving: Boolean) {
+    fun send(context: Context, point: Point, moving: Boolean, uid: String?) {
+        if (uid == null) {
+            TrackingController.counters.add("live.signedOut")
+            return
+        }
         if (inFlight) {
-            waiting = point to moving
+            waiting = Triple(point, moving, uid)
             TrackingController.counters.add("live.coalesced")
             return
         }
         inFlight = true
-        write(context, point, moving)
+        write(context, point, moving, uid)
     }
 
     /** Live ended: the record goes, so nothing stale is left for anyone the rules still let in. */
-    fun clear(context: Context) {
-        synchronized(this) { waiting = null }
-        FirebaseSetup.ensure(context)
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
-        FirebaseDatabase.getInstance().reference.child("waybi/stream/$uid").removeValue()
-            .addOnFailureListener { TrackingController.counters.add("live.clearFailed") }
+    @Synchronized
+    fun clear(context: Context, uid: String?) {
+        waiting = null
+        if (uid == null) return
+        try {
+            FirebaseSetup.ensure(context)
+            FirebaseDatabase.getInstance().reference.child("waybi/stream/$uid").removeValue()
+                .addOnFailureListener { TrackingController.counters.add("live.clearFailed") }
+        } catch (e: Exception) {
+            TrackingController.counters.add("live.clearFailed")
+        }
     }
 
-    private fun write(context: Context, point: Point, moving: Boolean) {
-        FirebaseSetup.ensure(context)
-        val uid = FirebaseAuth.getInstance().currentUser?.uid
-        if (uid == null) {
-            TrackingController.counters.add("live.signedOut")
+    private fun write(context: Context, point: Point, moving: Boolean, uid: String) {
+        try {
+            FirebaseSetup.ensure(context)
+            val record = buildMap<String, Any> {
+                put("lat", point.lat)
+                put("lon", point.lon)
+                put("accuracyM", point.accuracyM)
+                put("atMs", point.atMs)
+                point.speedMps?.let { put("speedMps", it) }
+                put("moving", moving)
+                pausedReason(context)?.let { put("paused", it) }
+                put("updatedAt", ServerValue.TIMESTAMP)
+            }
+            FirebaseDatabase.getInstance().reference.child("waybi/stream/$uid").setValue(record) { error, _ ->
+                TrackingController.counters.add(
+                    when (error?.code) {
+                        null -> "live.sent"
+                        // An upload timing out purges the SDK's queue, this write included.
+                        DatabaseError.WRITE_CANCELED -> "live.cancelled"
+                        else -> "live.refused"
+                    },
+                )
+                finished(context)
+            }
+        } catch (e: Exception) {
+            TrackingController.counters.add("live.refused")
             finished(context)
-            return
         }
-        val record = buildMap<String, Any> {
-            put("lat", point.lat)
-            put("lon", point.lon)
-            put("accuracyM", point.accuracyM)
-            put("atMs", point.atMs)
-            point.speedMps?.let { put("speedMps", it) }
-            put("moving", moving)
-            pausedReason?.let { put("paused", it) }
-            put("updatedAt", ServerValue.TIMESTAMP)
-        }
-        FirebaseDatabase.getInstance().reference.child("waybi/stream/$uid").setValue(record)
-            .addOnSuccessListener { TrackingController.counters.add("live.sent") }
-            .addOnFailureListener { TrackingController.counters.add("live.refused") }
-            .addOnCompleteListener { finished(context) }
     }
 
     @Synchronized
@@ -71,6 +96,6 @@ object LiveUploader {
             inFlight = false
             return
         }
-        write(context, next.first, next.second)
+        write(context, next.first, next.second, next.third)
     }
 }

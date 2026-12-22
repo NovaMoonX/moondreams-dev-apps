@@ -19,6 +19,7 @@ import com.google.android.gms.location.Priority
 import com.google.firebase.auth.FirebaseAuth
 import dev.moondreams.waybi.tracking.Command
 import dev.moondreams.waybi.tracking.Event
+import dev.moondreams.waybi.tracking.LiveMode
 import dev.moondreams.waybi.tracking.Mode
 import dev.moondreams.waybi.tracking.Point
 import dev.moondreams.waybi.tracking.Profile
@@ -99,7 +100,8 @@ internal object TrackingController {
                 prefs.edit().putString(LAST_UID, signedIn).apply()
                 if (signedIn == null && state.mode != Mode.STOPPED) {
                     val r = engine.process(state, Event.Stop(now()))
-                    commit(r.state, r.commands)
+                    // Signed out, the record can't be removed any more (the app clears Live before signing out).
+                    commit(r.state, r.commands, account = null)
                 }
                 store.keepOnly(signedIn)
                 counters.add(if (signedIn == null) "account.signedOut" else "account.signedIn")
@@ -262,7 +264,7 @@ internal object TrackingController {
 
     // ---- carrying out the core's commands ----------------------------------------------------
 
-    private fun commit(next: State, commands: List<Command>) {
+    private fun commit(next: State, commands: List<Command>, account: String? = uid) {
         val before = state
         state = next
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(STATE, StateCodec.encode(next)).apply()
@@ -278,6 +280,8 @@ internal object TrackingController {
                 counters.add("errors.command")
             }
         }
+        // However Live ended (the app, its end time, Stop), its record goes, after any last point sent above.
+        if (before.liveMode != LiveMode.OFF && next.liveMode == LiveMode.OFF) LiveUploader.clear(context, account)
     }
 
     private fun run(c: Command) {
@@ -318,7 +322,7 @@ internal object TrackingController {
             is Command.DiscardSample -> counters.add("discarded.${c.reason.name.lowercase()}")
             is Command.SendLive -> {
                 counters.add("live.${if (c.moving) "moving" else "still"}")
-                LiveUploader.send(context, c.point, c.moving)
+                LiveUploader.send(context, c.point, c.moving, uid)
             }
         }
     }
