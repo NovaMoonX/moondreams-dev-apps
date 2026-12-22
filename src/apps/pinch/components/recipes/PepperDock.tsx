@@ -66,6 +66,10 @@ interface PepperDockProps {
   look: PepperLook;
   /** What Pepper last did and the change finder, shown above the box. */
   above?: ReactNode;
+  /** The cloud may listen: its token comes with the cooking switch, and the person hasn't kept listening on the device. */
+  isCloudListeningAllowed: boolean;
+  /** The person turned on Keep listening on this device in cooking's Pepper sheet. */
+  isOnDeviceByChoice: boolean;
   /** Names in the recipe (its title, its ingredients) the speech listener is told to expect. */
   nameHints?: string[];
   /** Resolves once Pepper's answer is in the form; rejects when it could not be made. */
@@ -78,6 +82,8 @@ function PepperDock({
   isStartFocused,
   look,
   above,
+  isCloudListeningAllowed,
+  isOnDeviceByChoice,
   nameHints,
   onSend,
 }: PepperDockProps) {
@@ -150,7 +156,7 @@ function PepperDock({
   const dictation = useDictation({
     lang,
     identity: VOICE_IDENTITY,
-    cloudListening: { tokenSource, isAllowed: true },
+    cloudListening: { tokenSource, isAllowed: isCloudListeningAllowed },
     getNameHints:
       nameHints === undefined
         ? undefined
@@ -247,10 +253,11 @@ function PepperDock({
             </p>
             {dictation.canListen && (
               <p>
-                What you say goes to Deepgram to be turned into words, or to
-                your browser&rsquo;s own listening when that&rsquo;s slow.
-                Deepgram doesn&rsquo;t keep the sound or use it to train its
-                models.
+                {isCloudListeningAllowed
+                  ? 'What you say goes to Deepgram, our speech service, to be turned into words, or to your browser’s own listening when that’s slow. Deepgram is asked not to use the sound to train its models.'
+                  : isOnDeviceByChoice
+                    ? 'What you say is turned into words by your browser’s own listening, as Keep listening on this device in Pepper’s cooking sheet asks.'
+                    : 'What you say is turned into words by your browser’s own listening.'}
               </p>
             )}
             <p>Nothing is saved until you press Save.</p>

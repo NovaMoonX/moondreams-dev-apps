@@ -572,7 +572,7 @@ function ItemPayShareView({
         pendingRef.current = null;
         setSaved({ pending: withRule, isPartial: true });
         addToast({
-          title: PAY_SHARE_WORDS.itemKeepPartial(name),
+          title: PAY_SHARE_WORDS.itemKeepPartial,
           type: 'error',
           duration: UNDO_WINDOW_MS,
           action: {
@@ -582,7 +582,7 @@ function ItemPayShareView({
         });
         setFailure(clearError);
         setError(
-          `${PAY_SHARE_WORDS.itemKeepPartial(name)} ${getErrorMessage(clearError, '')}`.trim(),
+          `${PAY_SHARE_WORDS.itemKeepPartial} ${getErrorMessage(clearError, '')}`.trim(),
         );
       }
     });
@@ -634,9 +634,6 @@ function ItemPayShareView({
     return (
       <div className='flex flex-col gap-3'>
         <BackLink onBack={backToSheet} />
-        <p className='text-muted-foreground text-sm font-medium'>
-          {PAY_SHARE_WORDS.savedStatus}
-        </p>
         <ActionTitle>
           {mask(PAY_SHARE_WORDS.itemKeepTitle(formatCents(pending.cents)))}
         </ActionTitle>
@@ -737,7 +734,6 @@ function ItemPayShareView({
               ? PAY_SHARE_WORDS.backToPlan
               : PAY_SHARE_WORDS.itemBackToPlan(formatCents(planCents))
           }
-          subtitle={PAY_SHARE_WORDS.backToPlanSub}
           isDisabled={isSaving}
           onClick={() => void resetToPlan()}
         />

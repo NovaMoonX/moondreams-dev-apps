@@ -171,12 +171,29 @@ export function getFromWhenOptions({
   const now = { value: 'now' as const, label: CHANGE_WORDS.fromNow };
   const preset = days.find((day) => day.dayKey === presetDayKey) ?? null;
   if (preset === null) return [now];
+  const isRepeating = days.some(
+    (day) => day.payLineId === preset.payLineId && day.dayKey !== preset.dayKey,
+  );
   return [
     ...(preset.on > today
-      ? [{ value: 'fromDay' as const, label: CHANGE_WORDS.fromDay }]
+      ? [
+          {
+            value: 'fromDay' as const,
+            label: isRepeating
+              ? CHANGE_WORDS.fromDay
+              : CHANGE_WORDS.fromOneTime,
+          },
+        ]
       : []),
     ...(kind === 'envelope' || kind === 'goal'
-      ? [{ value: 'dayOnly' as const, label: CHANGE_WORDS.dayOnly }]
+      ? [
+          {
+            value: 'dayOnly' as const,
+            label: isRepeating
+              ? CHANGE_WORDS.dayOnly
+              : CHANGE_WORDS.oneTimeOnly,
+          },
+        ]
       : []),
     now,
   ];

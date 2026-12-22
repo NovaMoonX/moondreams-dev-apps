@@ -2,7 +2,11 @@ import { doc, collection } from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
 import { cancelReminder, scheduleReminder } from '@/lib/notifications/scheduleReminder';
-import { TRAILER_REMINDER_DELAY_MINUTES } from '@apps/a-list/constants';
+import {
+  LINK_ADD_PARAM,
+  LINK_ADD_TRAILERS,
+  TRAILER_REMINDER_DELAY_MINUTES,
+} from '@apps/a-list/constants';
 
 /** Whether a showing's trailer push is still ahead of us. */
 export function isTrailerReminderAhead(showtimeAt: number) {
@@ -43,7 +47,7 @@ export async function scheduleTrailerReminder({
       scheduledFor: showtimeAt + TRAILER_REMINDER_DELAY_MINUTES * 60_000,
       createdBy: uid,
       relatedEntityPath: `apps/a-list/memberships/${uid}/viewings/${viewingId}`,
-      link: '/a-list?tab=watchlist',
+      link: `/a-list?tab=watchlist&${LINK_ADD_PARAM}=${LINK_ADD_TRAILERS}`,
     });
   } catch {
     // Stored id then points at nothing, and cancelling it later is just as quiet.

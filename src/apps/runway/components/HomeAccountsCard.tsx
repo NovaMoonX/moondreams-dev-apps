@@ -17,13 +17,13 @@ import { HOME_ACCOUNTS_WORDS } from '@apps/runway/constants';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { setAccountsPrompt } from '@apps/runway/store/actions/planActions';
 import {
-  selectAccountHoldings,
   selectAccounts,
   selectIsAccountsLoaded,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly } from '@apps/runway/types';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import { selectAccountGaps } from '@apps/runway/store/selectors/accountGapSelectors';
 
 interface HomeAccountsCardProps {
   today: DateOnly;
@@ -37,9 +37,7 @@ function HomeAccountsCard({ today }: HomeAccountsCardProps) {
   const { openMoreEntry } = useRunwayUrlState();
   const isLoaded = useAppSelector(selectIsAccountsLoaded);
   const accounts = useAppSelector(selectAccounts);
-  const holdings = useAppSelector((state) =>
-    selectAccountHoldings(state, today),
-  );
+  const gaps = useAppSelector((state) => selectAccountGaps(state, today));
   const mainAccountId = useAppSelector(selectMainAccountId);
   const choice = useAppSelector((state) => state.runway.plan?.accountsPrompt);
   const [open, setOpen] = useState<OpenedAccount | null>(() =>
@@ -108,7 +106,7 @@ function HomeAccountsCard({ today }: HomeAccountsCardProps) {
           <AccountRow
             key={account.id}
             account={account}
-            unassignedCents={holdings[account.id]?.unassignedCents ?? null}
+            gapCents={gaps[account.id] ?? 0}
             isMain={account.id === mainAccountId}
             onOpen={() => setOpen({ accountId: account.id, view: 'menu' })}
           />

@@ -2,6 +2,8 @@
 # Read-only checks for an over-the-air update of one mobile app (docs/conventions/mobile-release.md "What can't go over the air").
 #   bash scripts/native/release/releaseOta.sh <app> --check   is this checkout's native fingerprint a finished production build's, on both platforms?
 #                                                              exit 0 yes, 10 no (needs a version bump), 2 couldn't tell
+#     A store build made on GitHub's runners isn't listed on EAS, so its release tag records the fingerprint
+#     ("fingerprint-<platform>: <hash>" in the <app>-mobile-v<version> tag's message); either record counts.
 #   bash scripts/native/release/releaseOta.sh <app> --next    prints the next update number of the app's version (from its <app>-mobile-v<version>-ota.<N> tags)
 set -Eeuo pipefail
 APP="${1:-}"
@@ -35,6 +37,17 @@ builds_for() { # platform [fingerprint]
     | json 'j.map((b)=>[b.appBuildVersion,b.appVersion,(b.fingerprint&&b.fingerprint.hash)||"",String(b.completedAt||b.createdAt).slice(0,10),b.id].join("|")).join("\n")'; } 2>/dev/null
 }
 
+# The release tag of a build made on GitHub's runners, as "tag|date", when its message records this fingerprint.
+tagged_build() { # platform fingerprint
+  local tag date
+  while IFS='|' read -r tag date; do
+    [[ "$tag" =~ ^$APP-mobile-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+    if grep -qx "fingerprint-$1: $2" <<<"$(git -C "$ROOT" tag -l --format='%(contents)' "$tag")"; then echo "$tag|$date"; return 0; fi
+  done < <(git -C "$ROOT" for-each-ref "refs/tags/$APP-mobile-v*" --sort=-creatordate --format='%(refname:short)|%(creatordate:short)')
+  return 0
+}
+
+git -C "$ROOT" fetch --tags --force --quiet 2>/dev/null || echo "::warning::Couldn't fetch tags, so a build made on GitHub's runners may be missed." >&2
 changed=0
 for platform in ios android; do
   hash="$("${EAS[@]}" fingerprint:generate --platform "$platform" --environment production --json --non-interactive 2>/dev/null | json 'j.hash' || true)"
@@ -43,6 +56,12 @@ for platform in ios android; do
   if [[ -n "$match" ]]; then
     IFS='|' read -r number version _ date id <<<"$match"
     echo "✓ $platform  ${hash:0:7}  matches production build $number (v$version, $date): an update reaches it  $BUILDS_URL/$id"
+    continue
+  fi
+  tagged="$(tagged_build "$platform" "$hash")"
+  if [[ -n "$tagged" ]]; then
+    IFS='|' read -r tag date <<<"$tagged"
+    echo "✓ $platform  ${hash:0:7}  matches the store build released as $tag ($date, built on GitHub's runners): an update reaches it"
     continue
   fi
   changed=1
