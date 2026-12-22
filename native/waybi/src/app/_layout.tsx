@@ -80,6 +80,7 @@ function Routes() {
         <Stack.Screen name='add-phone' />
         <Stack.Screen name='dev/components' />
         <Stack.Screen name='dev/keyboard' />
+        <Stack.Screen name='dev/visits' />
       </Stack.Protected>
       <Stack.Protected guard={user === null}>
         {/* First of the group, so a phone that hasn't seen the intro opens on it. Once it's seen (Skip, the last

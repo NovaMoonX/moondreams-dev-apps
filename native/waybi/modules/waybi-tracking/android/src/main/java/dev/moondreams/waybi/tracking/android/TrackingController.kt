@@ -131,6 +131,8 @@ internal object TrackingController {
      */
     fun resumeIfTracking(appContext: Context) {
         init(appContext)
+        // Visits recorded before a restart, or before the process was swiped away, go as soon as there's a connection.
+        GeofenceController.sendLaterIfWaiting(context)
         if (state.mode == Mode.STOPPED) return
         // Geofences need no service: after a restart they go back up even if Android refuses the service just then.
         GeofenceController.resume(context)

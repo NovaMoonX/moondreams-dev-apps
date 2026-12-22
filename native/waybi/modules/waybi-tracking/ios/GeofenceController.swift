@@ -1,5 +1,7 @@
 import CoreLocation
 import Foundation
+import Network
+import UIKit
 import WaybiTrackingCore
 
 /// Arriving at and leaving places on iOS (#1605), like Android's `GeofenceController`: the core's place watch runs
@@ -42,10 +44,37 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
     set { UserDefaults.standard.set(newValue, forKey: Self.activeKey) }
   }
 
+  /// Back online: visits that waited for the network go at once, not with the next fix (owner, Dec 22, late alerts).
+  private let network = NWPathMonitor()
+  private var online = true
+  /// Keeps the app running in the background while visit writes are under way, so iOS doesn't suspend it mid-write.
+  private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+
   private override init() {
     super.init()
     saved = state
     placesKnown = saved != nil
+    network.pathUpdateHandler = { [weak self] path in
+      guard let self else { return }
+      let nowOnline = path.status == .satisfied
+      let cameBack = nowOnline && !self.online
+      self.online = nowOnline
+      if cameBack { self.sendWaiting() }
+    }
+    network.start(queue: queue)
+  }
+
+  /// Development builds only: a visit as if the core had confirmed it, recorded and sent the usual way.
+  func recordTestVisit(placeId: String, kind: String) {
+    queue.async {
+      self.record(["placeId": placeId, "kind": kind, "atMs": NSNumber(value: Self.now()), "reportTo": [String]()])
+    }
+  }
+
+  /// Sends visits still waiting: when the app's Firebase setup finishes in this launch (a region wake included) and
+  /// when Waybi comes to the front.
+  func sendSoon() {
+    queue.async { self.sendWaiting() }
   }
 
   /// Called during launch when iOS relaunched the app for a location event (a region crossing among them): the
@@ -251,10 +280,12 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
       }
       guard !sending.contains(upload.id) else { continue }
       sending.insert(upload.id)
+      holdBackgroundTime()
       let sent = FirebaseBridge.update([upload.path: upload.record]) { [weak self] error in
         self?.queue.async {
           guard let self else { return }
           self.sending.remove(upload.id)
+          if self.sending.isEmpty { self.releaseBackgroundTime() }
           let refused = error.map { $0.code == 1 || $0.localizedDescription.localizedCaseInsensitiveContains("permission") } ?? false
           if error == nil || refused {
             TrackingController.shared.count(error == nil ? "visits.sent" : "visits.refused")
@@ -264,8 +295,30 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
           }
         }
       }
-      if !sent { sending.remove(upload.id) }
+      if !sent {
+        sending.remove(upload.id)
+        if sending.isEmpty { releaseBackgroundTime() }
+      }
     }
+  }
+
+  private func holdBackgroundTime() {
+    DispatchQueue.main.async {
+      guard self.backgroundTask == .invalid else { return }
+      self.backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "waybi-visits") { [weak self] in
+        self?.endBackgroundTimeOnMain()
+      }
+    }
+  }
+
+  private func releaseBackgroundTime() {
+    DispatchQueue.main.async { self.endBackgroundTimeOnMain() }
+  }
+
+  private func endBackgroundTimeOnMain() {
+    guard backgroundTask != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(backgroundTask)
+    backgroundTask = .invalid
   }
 
   private func markSent(_ text: String) {

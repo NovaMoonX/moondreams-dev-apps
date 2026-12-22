@@ -1,0 +1,27 @@
+# Late alerts (owner, Dec 22): an arrival recorded with no connection reaches the server within a minute of the phone
+# coming back online, without waiting for a location fix. Run once signed in (sign-in.yaml), on the development build:
+# waybi://dev/visits records a test arrival with the phone in airplane mode, then the connection comes back.
+appId: dev.moondreams.waybi
+---
+- openLink: waybi://dev/visits
+- extendedWaitUntil:
+    visible: Visits check
+    timeout: 15000
+- setAirplaneMode: enabled
+- tapOn:
+    id: record-test-visit
+- extendedWaitUntil:
+    visible: 'Waiting to send: 1'
+    timeout: 10000
+- takeScreenshot: visits-01-offline
+# Still waiting after a while offline: nothing pretends it went.
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible: 'Waiting to send: 1'
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    visible: 'Waiting to send: 0'
+    timeout: 60000
+- takeScreenshot: visits-02-sent
+- runScript: visits-on-server.js
+- assertTrue: ${output.visitOnServer === true}
