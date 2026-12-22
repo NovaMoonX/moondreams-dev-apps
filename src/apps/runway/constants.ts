@@ -1245,10 +1245,8 @@ export const COVER_FROM_WORDS = {
 } as const;
 
 export const MISSED_PAY_WORDS = {
-  title: (day: string, isOneTime: boolean) =>
-    `Without the ${day} ${isOneTime ? 'money' : 'pay'}`,
-  skippedTitle: (day: string, isOneTime: boolean) =>
-    `${day} ${isOneTime ? 'money' : 'pay'} skipped`,
+  title: (isOneTime: boolean) => `Without this ${isOneTime ? 'money' : 'pay'}`,
+  skippedTitle: (day: string) => `${day} skipped`,
   lead: (until: string | null, isSkipped: boolean) => {
     const when = until === null ? '' : ` until your next pay on ${until}`;
     return isSkipped

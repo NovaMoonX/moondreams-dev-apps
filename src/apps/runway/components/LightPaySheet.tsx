@@ -417,7 +417,7 @@ function LightPaySheet({
             </h3>
             <ValuesEyeButton />
           </div>
-          {need > 0 && need < short && (
+          {!isHidden && need > 0 && need < short && (
             <p className='text-sm'>
               <MaskedText>
                 {LIGHT_PAY_WORDS.partSpare(formatCentsShort(need))}

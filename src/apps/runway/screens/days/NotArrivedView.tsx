@@ -342,8 +342,8 @@ function NotArrivedView({
     );
 
   const title = isSkipped
-    ? MISSED_PAY_WORDS.skippedTitle(dayText, isOneTime)
-    : MISSED_PAY_WORDS.title(dayText, isOneTime);
+    ? MISSED_PAY_WORDS.skippedTitle(dayText)
+    : MISSED_PAY_WORDS.title(isOneTime);
 
   return (
     <Subview overlay={isOverlay} title={title} onClose={requestClose}>
