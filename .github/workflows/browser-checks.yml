@@ -7,6 +7,7 @@ on:
       - 'scripts/checks/backHistory.ts'
       - 'scripts/checks/backHistory/**'
       - 'scripts/checks/staleChunk.ts'
+      - 'scripts/checks/appUpdate.ts'
       - 'scripts/checks/swipeRows.ts'
       - 'scripts/checks/swipeRows/**'
       - 'scripts/checks/sidePull.ts'
@@ -38,6 +39,8 @@ jobs:
           if [ -n "$callers" ] || git diff "$BASE"...HEAD -- '*.ts' '*.tsx' | grep -qE '^[-+].*(afterBackLayersClose|keepEntryFor|keptFor|useSheetHistory|useBackStep|usePageHistory)'; then history=true; fi
           stale=false
           if echo "$changed" | grep -qE '^(src/screens/ErrorBoundary\.tsx|src/lib/app/|src/main\.tsx|src/App\.tsx|src/routes/|vite\.config\.ts|firebase\.json|package(-lock)?\.json|scripts/checks/staleChunk\.ts|\.github/workflows/browser-checks\.yml)'; then stale=true; fi
+          update=false
+          if echo "$changed" | grep -qE '^(src/lib/app/(appUpdate|liveVersion|unsavedWork)\.ts|src/hooks/(useAppUpdate|useRestartApp)\.ts|src/components/VersionLabel\.tsx|src/ui/(OfflineBanner|Layout)\.tsx|src/contexts/NetworkStatusContext\.tsx|src/main\.tsx|vite\.config\.ts|firebase\.json|package(-lock)?\.json|scripts/checks/appUpdate\.ts|\.github/workflows/browser-checks\.yml)'; then update=true; fi
           swipe=false
           if echo "$changed" | grep -qE '^(src/components/(SnapCarousel|PhotoStrip|ImageViewer|SwipeArea|SwipeViews)\.tsx|src/index\.css|scripts/checks/swipeRows|\.github/workflows/browser-checks\.yml)'; then swipe=true; fi
           pull=false
@@ -45,15 +48,16 @@ jobs:
           echo "history=$history" >> "$GITHUB_OUTPUT"
           echo "stale=$stale" >> "$GITHUB_OUTPUT"
           echo "swipe=$swipe" >> "$GITHUB_OUTPUT"
+          echo "update=$update" >> "$GITHUB_OUTPUT"
           echo "pull=$pull" >> "$GITHUB_OUTPUT"
-          echo "back-history: $history, stale-chunk: $stale, swipe-rows: $swipe, side-pull: $pull" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "back-history: $history, stale-chunk: $stale, swipe-rows: $swipe, app-update: $update, side-pull: $pull" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v4
-        if: steps.pick.outputs.history == 'true' || steps.pick.outputs.stale == 'true' || steps.pick.outputs.swipe == 'true' || steps.pick.outputs.pull == 'true'
+        if: steps.pick.outputs.history == 'true' || steps.pick.outputs.stale == 'true' || steps.pick.outputs.swipe == 'true' || steps.pick.outputs.update == 'true' || steps.pick.outputs.pull == 'true'
         with:
           node-version: 22
           cache: npm
       - name: Install dependencies and Chromium
-        if: steps.pick.outputs.history == 'true' || steps.pick.outputs.stale == 'true' || steps.pick.outputs.swipe == 'true' || steps.pick.outputs.pull == 'true'
+        if: steps.pick.outputs.history == 'true' || steps.pick.outputs.stale == 'true' || steps.pick.outputs.swipe == 'true' || steps.pick.outputs.update == 'true' || steps.pick.outputs.pull == 'true'
         run: |
           npm ci
           npm install --no-save playwright@1.63.0
@@ -63,6 +67,8 @@ jobs:
         if: steps.pick.outputs.history == 'true'
       - run: npm run check:stale-chunk
         if: steps.pick.outputs.stale == 'true'
+      - run: npm run check:app-update
+        if: steps.pick.outputs.update == 'true'
       - run: npm run check:swipe-rows
         if: steps.pick.outputs.swipe == 'true'
       - run: npm run check:side-pull
