@@ -38,14 +38,18 @@ type Member = { level: Level; breakUntil: number | null; goLive: { until: number
 
 /**
  * What the rest of a circle sees of one member now, as the rules decide it: a break shows "Taking a break" with no
- * spot whatever the level (a Go Live included); Nothing shows nothing, even with a Go Live running; otherwise a
- * running Go Live is Live, and the level stands.
+ * spot whatever the level (a Go Live included); Nothing shows nothing, even with a Go Live running; Live, or a running
+ * Go Live from On the map, is `live` (the Live record and the latest spot both read); a running Go Live from Arrive &
+ * leave is `goLive` (the Live record at `waybi/stream` reads, but the latest spot at `waybi/live` doesn't, since that
+ * needs On the map or Live); otherwise the level stands.
  */
-export type Shows = 'onBreak' | 'live' | 'spot' | 'places' | 'nothing';
+export type Shows = 'onBreak' | 'live' | 'goLive' | 'spot' | 'places' | 'nothing';
 export function memberShows(m: Member, nowMs: number): Shows {
   if (onBreak(m.breakUntil, nowMs)) return 'onBreak';
   if (m.level === 'nothing') return 'nothing';
-  if (m.level === 'stream' || (m.goLive !== null && m.goLive.until > nowMs)) return 'live';
+  const goingLive = m.goLive !== null && m.goLive.until > nowMs;
+  if (m.level === 'stream' || (goingLive && m.level === 'live')) return 'live';
+  if (goingLive) return 'goLive';
   return m.level === 'live' ? 'spot' : 'places';
 }
 

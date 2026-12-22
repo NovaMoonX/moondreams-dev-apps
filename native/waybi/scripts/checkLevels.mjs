@@ -1,5 +1,7 @@
 // A circle's level and breaks on a fixed clock (src/data/breakTimes.ts, #1599). The app has no test runner, so this
 // runs the pure functions with Node's type stripping. Run: npm run -s levels:check
+// The clock-change checks need a zone that changes its clocks, whatever zone CI runs in.
+process.env.TZ = 'America/New_York';
 import assert from 'node:assert/strict';
 
 import {
@@ -64,7 +66,8 @@ check('a break shows Taking a break with no spot, whatever the level, and lifts 
 });
 
 check('a Go Live is Live until it ends, but never on Nothing', () => {
-  assert.equal(memberShows(m('places', { goLive: { until: NOW + HOUR } }), NOW), 'live');
+  assert.equal(memberShows(m('places', { goLive: { until: NOW + HOUR } }), NOW), 'goLive');
+  assert.equal(memberShows(m('live', { goLive: { until: NOW + HOUR } }), NOW), 'live');
   assert.equal(memberShows(m('places', { goLive: { until: NOW + HOUR } }), NOW + HOUR), 'places');
   assert.equal(memberShows(m('nothing', { goLive: { until: NOW + HOUR } }), NOW), 'nothing');
 });
