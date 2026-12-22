@@ -8,7 +8,7 @@ import {
   isLiveWanted,
   nextLiveChangeAtMs,
   readLiveState,
-} from '../src/live/liveState.ts';
+ callChanged, LIVE_LEASE_MS, LIVE_RENEW_MS, nextLookAtMs, planLiveCall } from '../src/live/liveState.ts';
 import { sharerPausedLine, slowedExplainer, viewerPausedLine } from '../src/live/liveCopy.ts';
 
 const NOW = Date.UTC(2026, 11, 22, 15, 0, 0);
@@ -91,6 +91,32 @@ const cases = [
     assert.match(slowedExplainer('you', 'android'), /every few minutes instead of every few seconds/);
     assert.match(slowedExplainer('you', 'ios'), /Low Power Mode/);
     assert.match(slowedExplainer('you', 'android'), /25%/);
+  }],
+  ['the app tells tracking Live is on for a circle on Live, with a lease it renews', () => {
+    const plan = planLiveCall(inputs({ myCircles: [circle('stream')], batteryPct: null }));
+    assert.deepEqual(plan.call, { mode: 'ON', untilMs: NOW + LIVE_LEASE_MS, pausedReason: null });
+    assert.equal(nextLookAtMs(inputs({ myCircles: [circle('stream')] })), NOW + LIVE_RENEW_MS);
+  }],
+  ['the lease ends when a Go Live ends, and the app looks again then', () => {
+    const end = NOW + 2 * 60 * 1000;
+    const plan = planLiveCall(inputs({ myCircles: [circle('places', { goLive: goLive(end) })] }));
+    assert.equal(plan.call.mode, 'ON');
+    assert.equal(plan.call.untilMs, end);
+    assert.equal(nextLookAtMs(inputs({ myCircles: [circle('places', { goLive: goLive(end) })] })), end);
+  }],
+  ['On the map, Hidden and a break tell tracking Live is off', () => {
+    for (const myCircles of [[circle('live')], [circle('nothing')], [circle('stream', { breakUntil: NOW + HOUR })]]) {
+      assert.equal(planLiveCall(inputs({ myCircles })).call.mode, 'OFF');
+    }
+  }],
+  ['the app calls tracking again only for a new mode, reason or lease', () => {
+    const on = planLiveCall(inputs({ myCircles: [circle('stream')] })).call;
+    const off = planLiveCall(inputs()).call;
+    assert.equal(callChanged(null, off), true);
+    assert.equal(callChanged(off, { ...off, untilMs: off.untilMs + 5 }), false);
+    assert.equal(callChanged(on, on), false);
+    assert.equal(callChanged(on, { ...on, untilMs: on.untilMs + LIVE_RENEW_MS }), true);
+    assert.equal(callChanged(on, off), true);
   }],
 ];
 

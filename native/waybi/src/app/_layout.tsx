@@ -16,6 +16,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
+import { useLiveDriver } from '@/live/useLiveDriver';
 import { startAppCheck } from '@/lib/firebase/appCheck';
 import { markIntroSeen, useIntroSeen } from '@/onboarding/introSeen';
 import { startRoute } from '@/onboarding/startRoute';
@@ -57,6 +58,8 @@ export default function RootLayout() {
 // screen.
 function Routes() {
   const { user, checking } = useAuth();
+  // Live sending follows the person's own sharing wherever they are in the app, not only on the map.
+  useLiveDriver(user?.uid ?? null);
   const introSeen = useIntroSeen();
   const gate = useVersionGate();
   const background = String(useCSSVariable('--color-background') ?? '');
