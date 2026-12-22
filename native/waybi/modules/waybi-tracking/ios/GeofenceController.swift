@@ -1,0 +1,225 @@
+import CoreLocation
+import Foundation
+import WaybiTrackingCore
+
+/// Arriving at and leaving places on iOS (#1605), like Android's `GeofenceController`: the core's place watch runs
+/// on its own queue, beside tracking. Regions come from Core Location (20 at most per app, so the core picks the
+/// nearest 19 and a ring); fixes come from `TrackingController`. Visits are kept on the phone with the account signed
+/// in at the time (the newest 200), for the app to read. Regions go while tracking is off.
+final class GeofenceController: NSObject, CLLocationManagerDelegate {
+  static let shared = GeofenceController()
+
+  private static let limit = 20
+  private static let ringId = "waybi.ring"
+  private static let stateKey = "waybi.places.state"
+  private static let visitsKey = "waybi.places.visits"
+  private static let activeKey = "waybi.places.active"
+  private static let maxVisits = 200
+
+  private let queue = DispatchQueue(label: "dev.moondreams.waybi.places")
+  private let engine = PlacesJson()
+  private var wake: DispatchSourceTimer?
+  private var placesKnown = false
+
+  // Core Location lives on the main thread. A manager of its own, so region events never mix with tracking's.
+  private lazy var location: CLLocationManager = {
+    let m = CLLocationManager()
+    m.delegate = self
+    return m
+  }()
+
+  private var state: String? {
+    get { UserDefaults.standard.string(forKey: Self.stateKey) }
+    set { UserDefaults.standard.set(newValue, forKey: Self.stateKey) }
+  }
+
+  /// Whether tracking runs, so regions should be up. On the queue.
+  private var active: Bool {
+    get { UserDefaults.standard.bool(forKey: Self.activeKey) }
+    set { UserDefaults.standard.set(newValue, forKey: Self.activeKey) }
+  }
+
+  private override init() {
+    super.init()
+    placesKnown = state != nil
+  }
+
+  /// Called during launch when iOS relaunched the app for a location event (a region crossing among them): the
+  /// manager and its delegate must exist before launch ends for that event to be delivered.
+  func prepareForLocationLaunch() {
+    DispatchQueue.main.async { _ = self.location }
+  }
+
+  // MARK: What the app and tracking call
+
+  /// The places to watch, as JSON from the app (`src/places/watchList.ts`).
+  func setPlaces(json: String) {
+    queue.async {
+      self.placesKnown = true
+      self.process("{\"type\":\"places\",\"nowMs\":\(Self.now()),\"limit\":\(Self.limit),\"places\":\(json)}")
+    }
+  }
+
+  /// Every fix tracking gets, as the dictionary it sends its own core.
+  func fix(_ sample: [String: Any]) {
+    guard let atMs = sample["atMs"], let lat = sample["lat"], let lon = sample["lon"], let accuracy = sample["accuracyM"] else { return }
+    queue.async {
+      guard self.placesKnown else { return }
+      self.process("{\"type\":\"fix\",\"nowMs\":\(Self.now()),\"atMs\":\(atMs),\"lat\":\(lat),\"lon\":\(lon),\"accuracyM\":\(accuracy)}")
+    }
+  }
+
+  /// Tracking started or resumed at launch: put the regions back and ask for the wake again.
+  func resume() {
+    queue.async {
+      self.active = true
+      guard self.placesKnown else { return }
+      self.commit { try self.engine.restore(savedState: self.state, nowMs: Self.now()) }
+    }
+  }
+
+  /// Tracking stopped: take the regions down and keep what the watch knows.
+  func pause() {
+    queue.async {
+      self.active = false
+      self.wake?.cancel()
+      self.wake = nil
+      DispatchQueue.main.async { self.stopAll() }
+    }
+  }
+
+  func visits(limit: Int) -> [String] {
+    queue.sync {
+      let all = UserDefaults.standard.stringArray(forKey: Self.visitsKey) ?? []
+      return Array(all.suffix(limit).reversed())
+    }
+  }
+
+  /// Signing out or as someone else: the last account's visits go, as its points do.
+  func clearVisits() {
+    queue.async { UserDefaults.standard.removeObject(forKey: Self.visitsKey) }
+  }
+
+  // MARK: Region events
+
+  func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
+    crossed(region, entered: true)
+  }
+
+  func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
+    crossed(region, entered: false)
+  }
+
+  func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?, withError error: Error) {
+    TrackingController.shared.count("errors.geofenceRegister")
+  }
+
+  private func crossed(_ region: CLRegion, entered: Bool) {
+    let id = region.identifier
+    let now = Self.now()
+    queue.async {
+      if id == Self.ringId {
+        if !entered { self.process("{\"type\":\"leftRing\",\"nowMs\":\(now)}") }
+        return
+      }
+      TrackingController.shared.count(entered ? "geofence.enter" : "geofence.exit")
+      guard let data = try? JSONSerialization.data(withJSONObject: [
+        "type": "fence", "nowMs": now, "placeId": id, "entered": entered, "atMs": now,
+      ]), let json = String(data: data, encoding: .utf8) else { return }
+      self.process(json)
+    }
+    // A crossing is backed by a fix, never by the region alone: ask for one.
+    DispatchQueue.main.async { TrackingController.shared.requestFix() }
+  }
+
+  // MARK: Carrying out the core's commands (on the queue)
+
+  private func process(_ eventJson: String) {
+    commit { try self.engine.process(savedState: self.state, eventJson: eventJson) }
+  }
+
+  private func commit(_ body: () throws -> String) {
+    guard let text = try? body(), let data = text.data(using: .utf8),
+          let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let next = reply["state"] as? String else {
+      TrackingController.shared.count("errors.placeCore")
+      return
+    }
+    state = next
+    for c in (reply["commands"] as? [[String: Any]]) ?? [] { run(c) }
+  }
+
+  private func run(_ c: [String: Any]) {
+    switch c["type"] as? String {
+    case "fences":
+      let places = (c["places"] as? [[String: Any]]) ?? []
+      let ring = c["ring"] as? [String: Any]
+      let on = active
+      DispatchQueue.main.async { self.register(places: places, ring: ring, on: on) }
+    case "visit":
+      if let visit = c["visit"] as? [String: Any] { record(visit) }
+    case "wake":
+      scheduleWake(atMs: (c["atMs"] as? NSNumber)?.doubleValue)
+    default: break
+    }
+  }
+
+  private func stopAll() {
+    for region in location.monitoredRegions { location.stopMonitoring(for: region) }
+  }
+
+  /// On the main thread: replaces every region with these.
+  private func register(places: [[String: Any]], ring: [String: Any]?, on: Bool) {
+    stopAll()
+    guard on, CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return }
+    guard location.authorizationStatus == .authorizedAlways else {
+      TrackingController.shared.count("errors.permission")
+      return
+    }
+    func region(_ o: [String: Any], id: String, exitOnly: Bool) -> CLCircularRegion? {
+      guard let lat = o["lat"] as? Double, let lon = o["lon"] as? Double, let radius = o["radiusM"] as? Double else { return nil }
+      let r = CLCircularRegion(
+        center: CLLocationCoordinate2D(latitude: lat, longitude: lon),
+        radius: min(radius, location.maximumRegionMonitoringDistance),
+        identifier: id
+      )
+      r.notifyOnEntry = !exitOnly
+      r.notifyOnExit = true
+      return r
+    }
+    let regions = places.compactMap { p in (p["id"] as? String).flatMap { region(p, id: $0, exitOnly: false) } }
+      + [ring.flatMap { region($0, id: Self.ringId, exitOnly: true) }].compactMap { $0 }
+    // iOS doesn't say a region was entered when it goes up with the phone already inside: as wanted, since the
+    // first fix says where the phone is.
+    regions.forEach { location.startMonitoring(for: $0) }
+    TrackingController.shared.count("geofence.registered", by: regions.count)
+  }
+
+  private func record(_ visit: [String: Any]) {
+    guard let uid = FirebaseBridge.currentUid else {
+      TrackingController.shared.count("visits.signedOut")
+      return
+    }
+    var v = visit
+    v["uid"] = uid
+    guard let data = try? JSONSerialization.data(withJSONObject: v), let text = String(data: data, encoding: .utf8) else { return }
+    var all = UserDefaults.standard.stringArray(forKey: Self.visitsKey) ?? []
+    all.append(text)
+    UserDefaults.standard.set(Array(all.suffix(Self.maxVisits)), forKey: Self.visitsKey)
+    TrackingController.shared.count("visits.\(((visit["kind"] as? String) ?? "").lowercased())")
+  }
+
+  /// Fires only while the app runs, as tracking's own wake; every fix also confirms what is due.
+  private func scheduleWake(atMs: Double?) {
+    wake?.cancel()
+    wake = nil
+    guard let atMs else { return }
+    let timer = DispatchSource.makeTimerSource(queue: queue)
+    timer.schedule(wallDeadline: .now() + max(0, (atMs - Double(Self.now())) / 1000))
+    timer.setEventHandler { [weak self] in self?.process("{\"type\":\"tick\",\"nowMs\":\(Self.now())}") }
+    timer.resume()
+    wake = timer
+  }
+
+  private static func now() -> Int64 { TrackingController.now() }
+}

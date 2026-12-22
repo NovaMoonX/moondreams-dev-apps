@@ -33,6 +33,25 @@ export interface TrackingStatus {
   counters: Record<string, number>;
 }
 
+/** One place for the phone to watch (#1605), as `src/places/watchList.ts` picks them. */
+export interface WatchedPlaceInput {
+  id: string;
+  lat: number;
+  lon: number;
+  radiusM: number;
+  /** The circles that hear about arriving and leaving; empty for the person's own day only. */
+  reportTo: string[];
+}
+
+/** An arrival or departure the phone confirmed, kept on the phone with the account signed in at the time. */
+export interface PlaceVisit {
+  placeId: string;
+  kind: 'ARRIVE' | 'LEAVE';
+  atMs: number;
+  reportTo: string[];
+  uid: string;
+}
+
 interface NativeTracking {
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -45,6 +64,8 @@ interface NativeTracking {
     emulatorPort: number | null,
     debugAppCheck: boolean,
   ): void;
+  setWatchedPlaces?(placesJson: string): void;
+  getVisits?(limit: number): string[];
   /** iOS only: asks for When In Use, then Always, as iOS requires. */
   requestPermission?(): Promise<'granted' | 'foreground-only' | 'denied'>;
 }
@@ -93,3 +114,18 @@ export function configureTrackingUploads(options: {
 
 /** Deletes the phone's kept points and counters, to start a test run clean. */
 export const clearTrackingData = () => need().clearData();
+
+/**
+ * The places to watch for arriving and leaving (#1605): the whole list each time it changes. The phone registers
+ * geofences for them (on an iPhone, the nearest 19) while tracking runs. Does nothing where tracking isn't available.
+ */
+export function setWatchedPlaces(places: WatchedPlaceInput[]) {
+  native?.setWatchedPlaces?.(JSON.stringify(places));
+}
+
+/** The newest visits the phone confirmed, newest first. */
+export function getPlaceVisits(limit = 50): PlaceVisit[] {
+  return (native?.getVisits?.(limit) ?? []).map(
+    (text) => JSON.parse(text) as PlaceVisit,
+  );
+}

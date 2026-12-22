@@ -72,10 +72,21 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
 
   func start() {
     send(["type": "start"])
+    GeofenceController.shared.resume() // #1605: places are watched while tracking runs
   }
 
   func stop() {
     send(["type": "stop"])
+    GeofenceController.shared.pause()
+  }
+
+  /// For the place watch (#1605): a counter on tracking's own queue, and one fresh fix to back a region crossing.
+  func count(_ name: String, by: Int = 1) {
+    queue.async { self.store.count(name, by: Double(by)) }
+  }
+
+  func requestFix() {
+    DispatchQueue.main.async { self.location.requestLocation() }
   }
 
   /// At launch (also when iOS relaunched the app for a significant change or a visit): carry on if tracking was on.
@@ -85,6 +96,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
       guard (self.reply["mode"] as? String) != "STOPPED" else { return }
       self.store.count("resumes.launch")
       self.commit(self.call { try self.engine.restore(savedState: self.store.state, nowMs: Self.now()) })
+      GeofenceController.shared.resume()
     }
   }
 
@@ -190,6 +202,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
       commit(call { try engine.process(savedState: store.state, eventJson: "{\"type\":\"stop\",\"nowMs\":\(Self.now())}") })
     }
     store.keepOnly(uid: signedIn)
+    GeofenceController.shared.clearVisits()
     store.count(signedIn == nil ? "account.signedOut" : "account.signedIn")
     // A backoff for the last account says nothing about this one.
     uploader.reset()
@@ -299,7 +312,9 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     for l in locations where l.horizontalAccuracy >= 0 {
       queue.async { self.store.count("samples.requested") }
-      send(Self.sample(l, source: "FUSED"))
+      let sample = Self.sample(l, source: "FUSED")
+      send(sample)
+      GeofenceController.shared.fix(sample)
     }
   }
 

@@ -102,6 +102,7 @@ internal object TrackingController {
                     commit(r.state, r.commands)
                 }
                 store.keepOnly(signedIn)
+                GeofenceController.clearVisits(context)
                 counters.add(if (signedIn == null) "account.signedOut" else "account.signedIn")
                 if (signedIn != null) SyncWorker.Scheduler.request(context, dev.moondreams.waybi.tracking.SyncUrgency.NOW)
             }
@@ -114,11 +115,13 @@ internal object TrackingController {
         init(appContext)
         if (!startService(needBackground = false)) return
         send(Event.Start(now()))
+        GeofenceController.resume(context) // #1605: places are watched while tracking runs
     }
 
     fun stop(appContext: Context) {
         init(appContext)
         send(Event.Stop(now()))
+        GeofenceController.pause(context)
     }
 
     /**
@@ -131,6 +134,7 @@ internal object TrackingController {
         if (state.mode == Mode.STOPPED) return
         if (service == null && !startService(needBackground = true)) return
         restoreState()
+        GeofenceController.resume(context)
     }
 
     /** The system restarted the service itself: the state picks up, without starting it again. */
@@ -210,6 +214,7 @@ internal object TrackingController {
             source = source,
         )
         send(Event.Sample(now, point))
+        GeofenceController.fix(context, now, point)
     }
 
     /** Fixes from the fallback request: dropped once the service is back, since it has its own. */
