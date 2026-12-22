@@ -9,7 +9,7 @@ appId: dev.moondreams.waybi
 - takeScreenshot: 02-sign-in
 - tapOn:
     id: emulator-sign-in
-# With the map and circles in, someone in no circle lands on Start a circle or join one; before them, on Home.
+# Home, or, once circles are in (#1656), the start-or-join step that someone in no circle lands on.
 - extendedWaitUntil:
     visible: Your account|Start a circle or join one
     timeout: 30000

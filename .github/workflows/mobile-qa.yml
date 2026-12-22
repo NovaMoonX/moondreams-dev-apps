@@ -7,6 +7,14 @@ name: Mobile phone checks
 # passing result (the changes job below says whether the app changed; the phone checks are skipped when it didn't).
 on:
   pull_request:
+  # Pushes to main only build the app, so setup-gradle saves the Gradle cache that pull requests restore (it saves
+  # only from main); the emulator, the flows and the PR comment are for pull requests.
+  push:
+    branches: [main]
+    paths:
+      - 'native/waybi/**'
+      - 'packages/native-ui/**'
+      - '.github/workflows/mobile-qa.yml'
 # Read only. The one step that writes (screenshots and the PR comment) is its own job, so no install script, Gradle
 # plugin or installer in the phone-check job can read a token that writes.
 permissions:
@@ -48,7 +56,7 @@ jobs:
   waybi-android-flows:
     needs: changes
     # A fork's PR gets no secrets, so it can't build with the Firebase config.
-    if: needs.changes.outputs.app == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    if: needs.changes.outputs.app == 'true' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
     outputs:
       outcome: ${{ steps.flows.outcome }}
     runs-on: ubuntu-latest
@@ -80,6 +88,12 @@ jobs:
             21
             17
       - uses: gradle/actions/setup-gradle@v4
+      - name: Gradle waits out repository rate limits
+        run: |
+          home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$home"
+          printf '%s\n' systemProp.org.gradle.internal.repository.max.tentatives=6 \
+            systemProp.org.gradle.internal.repository.initial.backoff=2000 >> "$home/gradle.properties"
       - name: Let the emulator use KVM
         working-directory: .
         run: |
@@ -101,12 +115,15 @@ jobs:
           # Gradle's plugin and Maven downloads sometimes fail to resolve on the runner (foojay plugin, kotlin-gradle-plugin;
           # seen on several Waybi PRs Dec 21-22). Build again, once, only when the failure is a download that didn't resolve.
           build() { (cd android && ./gradlew --console=plain :app:assembleDebug -PreactNativeArchitectures=x86_64) 2>&1 | tee "$RUNNER_TEMP/gradle.log"; return "${PIPESTATUS[0]}"; }
-          if ! build; then
-            grep -qiE "could not resolve|was not found in any of the following sources|Could not GET|Read timed out" "$RUNNER_TEMP/gradle.log" || exit 1
-            echo "::warning::Gradle couldn't download a dependency; building again once."
-            sleep 20
-            build
-          fi
+          # Maven Central's 429s last minutes on a busy runner pool (the map's plugins hit it twice in 20 s), so wait 1, then
+          # 3 minutes between tries; what was downloaded stays cached, so each try asks for less.
+          for wait in 60 180 0; do
+            build && break
+            grep -qiE "could not resolve|was not found in any of the following sources|Could not GET|Read timed out|429" "$RUNNER_TEMP/gradle.log" || exit 1
+            [ "$wait" -gt 0 ] || { echo "::error::Gradle couldn't download its dependencies after three tries (Maven Central rate limits)."; exit 1; }
+            echo "::warning::Gradle couldn't download a dependency; building again in ${wait} seconds."
+            sleep "$wait"
+          done
           echo "BUILT=$(date +%s)" >> "$GITHUB_ENV"
         env:
           EXPO_NO_TELEMETRY: '1'
@@ -119,6 +136,7 @@ jobs:
           npm --prefix functions run build
           npx --yes tsx@4 scripts/appKeys/pinDevKeyrings.ts
       - name: Start the Firebase emulators and Metro
+        if: github.event_name == 'pull_request'
         run: |
           (cd ../.. && JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" npx --yes firebase-tools@15.27.0 emulators:start --only auth,firestore,database,functions --project moondreams-dev-apps > "$RUNNER_TEMP/emulators.log" 2>&1 &)
           EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true CI=1 npx expo start --dev-client --port 8081 > "$RUNNER_TEMP/metro.log" 2>&1 &
@@ -137,11 +155,13 @@ jobs:
           # Bundle once now, so the app's first open doesn't wait on it.
           curl -sf -o /dev/null "http://127.0.0.1:8081/index.bundle?platform=android&dev=true&minify=false" || echo "::warning::Metro's first bundle didn't finish; the app will ask again."
       - name: Install Maestro
+        if: github.event_name == 'pull_request'
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           "$HOME/.maestro/bin/maestro" --version
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Run the flows on the Android emulator
+        if: github.event_name == 'pull_request'
         id: flows
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -189,7 +209,7 @@ jobs:
   # It runs nothing from the app's dependencies.
   publish:
     needs: waybi-android-flows
-    if: always() && !cancelled() && needs.waybi-android-flows.result != 'skipped'
+    if: always() && !cancelled() && github.event_name == 'pull_request' && needs.waybi-android-flows.result != 'skipped'
     runs-on: ubuntu-latest
     permissions:
       contents: write
