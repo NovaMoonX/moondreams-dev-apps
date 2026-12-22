@@ -30,6 +30,7 @@ import AppInfoDrawer from './home/AppInfoDrawer';
 import AppTile from './home/AppTile';
 import RequestableApps from './home/RequestableApps';
 import StoreApps from './home/StoreApps';
+import SignedOutAccountList from '@/ui/SignedOutAccountList';
 
 function Home() {
   const { user } = useAuth();
@@ -119,6 +120,7 @@ function Home() {
               {signOutNote}
             </InlineNotice>
           ) : null}
+          <SignedOutAccountList className='mx-auto max-w-2xl text-left' />
         </main>
 
         {loading ? (
