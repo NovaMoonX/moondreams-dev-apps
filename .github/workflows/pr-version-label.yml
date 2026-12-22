@@ -4,6 +4,11 @@ on:
     types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review]
 permissions:
   pull-requests: read
+# A newer push to the same PR replaces this run, so superseded runs don't hold machines other PRs are waiting on.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   version-label:
     runs-on: ubuntu-latest

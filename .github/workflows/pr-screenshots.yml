@@ -9,6 +9,11 @@ on:
       - '.github/workflows/mobile-*.yml'
 permissions:
   contents: read
+# A newer push to the same PR replaces this run, so superseded runs don't hold machines other PRs are waiting on.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   screenshots:
     runs-on: ubuntu-latest
