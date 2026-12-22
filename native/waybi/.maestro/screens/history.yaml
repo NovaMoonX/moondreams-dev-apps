@@ -4,8 +4,8 @@
 # the next screen flow starts.
 appId: dev.moondreams.waybi
 ---
-- runFlow: ../seed.yaml
-- runScript: ../seed-history.js
+- runFlow: lib/start.yaml
+- runScript: lib/60-history.js
 - tapOn:
     id: tab-history
 - extendedWaitUntil:
@@ -18,12 +18,12 @@ appId: dev.moondreams.waybi
 - assertVisible:
     id: history-day-picker
 - assertVisible: Here now
-- takeScreenshot: history-today-${THEME}
+- takeScreenshot: history-today
 - tapOn: Yesterday
 - extendedWaitUntil:
     visible: Unnamed spot
     timeout: 10000
-- takeScreenshot: history-yesterday-${THEME}
+- takeScreenshot: history-yesterday
 - tapOn:
     id: tab-map
 - extendedWaitUntil:

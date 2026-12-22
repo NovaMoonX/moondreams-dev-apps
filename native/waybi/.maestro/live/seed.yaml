@@ -1,4 +1,0 @@
-# The shared data for the screen flows (seed.js): two circles, Kai, Mom and Sam, their spots and a one-to-one share.
-appId: dev.moondreams.waybi
----
-- runScript: seed.js
