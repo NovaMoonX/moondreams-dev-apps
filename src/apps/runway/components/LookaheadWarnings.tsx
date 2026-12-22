@@ -420,9 +420,7 @@ function LookaheadWarnings({
                   isOpen={isAllShown}
                   onClick={() => setIsAllShown((current) => !current)}
                 >
-                  {isAllShown
-                    ? 'Show fewer'
-                    : `Show ${rows.length - FIX_ROWS_SHOWN} more`}
+                  {isAllShown ? 'Show fewer' : `Show all ${rows.length}`}
                 </ShowMoreButton>
               </li>
             )}

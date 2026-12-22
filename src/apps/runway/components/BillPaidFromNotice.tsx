@@ -158,7 +158,7 @@ function BillPaidFromNotice({
         bill.name,
         pins,
       ).catch((partial: unknown) => {
-        tell(PAID_FROM_WORDS.pinsLeft(bill.name), partial);
+        tell(PAID_FROM_WORDS.pinsLeft, partial);
         return partial instanceof PinsPartlyCleared ? partial.cleared : [];
       });
       const undo = async () => {

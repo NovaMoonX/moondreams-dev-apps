@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { isCardFeeGroup } from '@apps/runway/engine/cardFees';
-import { Receipt, X } from 'lucide-react';
+import { Loader, Receipt, X } from 'lucide-react';
 
 import EmptyCard from '@/components/EmptyCard';
 import InlineNotice from '@/components/InlineNotice';
@@ -75,7 +75,6 @@ import {
 import { getCardNamer } from '@apps/runway/engine/pairing';
 
 const ROWS_PER_CHUNK = 12;
-const TIP_MIN_ROWS = 3;
 const ESTIMATED_ROW_HEIGHT = 69;
 
 /** The figure a bill's row leads with (a usual month, or the payment when it has no regular beat), so rows sort by what they show. */
@@ -236,9 +235,6 @@ function BillsScreen() {
               (entry) => entry.groupId === figures.id && isLater(entry),
             ))),
     );
-  const isShowingTip =
-    bills.length >= TIP_MIN_ROWS &&
-    figuresByGroup.every(({ bills: inGroup }) => inGroup.length === 0);
   const ungrouped = visible.filter(
     (entry) => entry.groupId === null && !isLater(entry),
   );
@@ -275,36 +271,30 @@ function BillsScreen() {
             estimatedHeight={chunk.length * ESTIMATED_ROW_HEIGHT}
           >
             <ul className='divide-border divide-y'>
-              {chunk.map(
-                ({ item, payload, payment, groupId, startsOn, comingLine }) => (
-                  <BillRow
-                    key={item.id}
-                    hasKeptInMark
-                    itemId={item.id}
-                    bill={payload}
-                    payment={payment}
-                    startsOn={startsOn}
-                    comingLine={comingLine}
-                    planStance={stance}
-                    today={today}
-                    onOpen={() => setOpenBillId(item.id)}
-                    select={
-                      isSelecting
-                        ? {
-                            checked: selection.ids.has(item.id),
-                            onChange: () => selection.toggle([item.id]),
-                          }
-                        : undefined
-                    }
-                    onHold={() => selection.begin([item.id])}
-                    isFaded={!isCountedAt(payload.priority, dial)}
-                    isOutsideTotal={
-                      groupId !== null &&
-                      payload.timing.schedule.kind === 'once'
-                    }
-                  />
-                ),
-              )}
+              {chunk.map(({ item, payload, payment, startsOn, comingLine }) => (
+                <BillRow
+                  key={item.id}
+                  hasKeptInMark
+                  itemId={item.id}
+                  bill={payload}
+                  payment={payment}
+                  startsOn={startsOn}
+                  comingLine={comingLine}
+                  planStance={stance}
+                  today={today}
+                  onOpen={() => setOpenBillId(item.id)}
+                  select={
+                    isSelecting
+                      ? {
+                          checked: selection.ids.has(item.id),
+                          onChange: () => selection.toggle([item.id]),
+                        }
+                      : undefined
+                  }
+                  onHold={() => selection.begin([item.id])}
+                  isFaded={!isCountedAt(payload.priority, dial)}
+                />
+              ))}
             </ul>
           </LazyMount>
         </div>
@@ -315,14 +305,17 @@ function BillsScreen() {
   const getBody = () => {
     if (!isLoaded) {
       return (
-        <p className='text-muted-foreground text-sm'>Getting your bills.</p>
+        <Loader
+          className='text-muted-foreground h-5 w-5 animate-spin'
+          role='status'
+          aria-label='Loading'
+        />
       );
     }
     if (bills.length === 0) {
       return (
         <EmptyCard icon={<Receipt className='h-5 w-5' />}>
-          A bill has an exact amount and a due date. Add one and it is set aside
-          a little at a time from the income days before it is due.
+          Bills set money aside before they are due.
         </EmptyCard>
       );
     }
@@ -357,9 +350,6 @@ function BillsScreen() {
                   {undated.length === 1
                     ? BILL_WORDS.undatedOne(undated[0].payload.name)
                     : BILL_WORDS.undatedMany(undated.length)}
-                </p>
-                <p className='text-muted-foreground text-sm'>
-                  {BILL_WORDS.undatedOnlyHint}
                 </p>
               </div>
               <RevealChip
@@ -432,9 +422,6 @@ function BillsScreen() {
               </div>
             )}
           </>
-        )}
-        {isShowingTip && !isSelecting && (
-          <p className='text-muted-foreground text-sm'>{GROUP_WORDS.setTip}</p>
         )}
       </div>
     );
