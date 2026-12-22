@@ -11,9 +11,7 @@ import { AppState } from 'react-native';
 export function phoneTimeZone(): string | null {
   try {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    return typeof zone === 'string' && /^[A-Za-z0-9_+/-]{1,64}$/.test(zone)
-      ? zone
-      : null;
+    return typeof zone === 'string' && /^[A-Za-z0-9_+/-]{1,64}$/.test(zone) ? zone : null;
   } catch {
     return null;
   }
@@ -28,15 +26,10 @@ export function useRememberTimeZone(uid: string | null): void {
       const zone = phoneTimeZone();
       if (zone === null || zone === written.current) return;
       written.current = zone;
-      set(ref(getDatabase(), `waybi/history/${uid}/zone`), zone).catch(
-        (error) => {
-          written.current = null;
-          console.warn(
-            'Could not save the time zone for day history; trying again next time Waybi opens',
-            error,
-          );
-        },
-      );
+      set(ref(getDatabase(), `waybi/history/${uid}/zone`), zone).catch((error) => {
+        written.current = null;
+        console.warn('Could not save the time zone for day history; trying again next time Waybi opens', error);
+      });
     };
     write();
     const sub = AppState.addEventListener('change', (state) => {
