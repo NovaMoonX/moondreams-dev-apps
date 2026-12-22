@@ -127,7 +127,7 @@ export function GroupHeading({ children }: { children: string }) {
   );
 }
 
-/** The three choices of what a circle sees, as radio rows with a line under each. */
+/** The choices of what a circle sees, as radio rows with a line under each. */
 export function LevelOptions({
   value,
   onChange,
