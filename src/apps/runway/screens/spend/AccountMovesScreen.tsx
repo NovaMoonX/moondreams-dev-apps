@@ -9,9 +9,7 @@ import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
 import Subview from '@/components/Subview';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
-import { useAuth } from '@/hooks/useAuth';
 import { useAppSelector } from '@/store';
-import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import BankBadge from '@apps/runway/components/BankBadge';
@@ -19,6 +17,7 @@ import HopRoute from '@apps/runway/components/HopRoute';
 import MoveMoneySheet from '@apps/runway/components/MoveMoneySheet';
 import ItemRow from '@apps/runway/components/ItemRow';
 import LeaveOutRow from '@apps/runway/components/LeaveOutRow';
+import PairSheet from '@apps/runway/components/PairSheet';
 import PairOffer from '@apps/runway/components/PairOffer';
 import SheetHead from '@apps/runway/components/SheetHead';
 import {
@@ -33,97 +32,17 @@ import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectHolderMoveTodos } from '@apps/runway/store/selectors/holderMoveSelectors';
-import { useUnpairAccounts } from '@apps/runway/hooks/useBankMatch';
+import { usePairNames } from '@apps/runway/hooks/usePairNames';
 import {
   selectAccountPairs,
   selectAllCards,
   selectWaitingBankMoves,
-  type AccountPairEntry,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenAccount, OpenPurchase } from '@apps/runway/types';
 import { getCardNamer, getPairSideName } from '@apps/runway/engine/pairing';
 
 interface AccountMovesScreenProps {
   onClose: () => void;
-}
-
-const useNames = () => {
-  const accounts = useAppSelector((state) => state.runway.accounts);
-  const cardNameOf = getCardNamer(useAppSelector(selectAllCards));
-  return ({ out, into, kind }: AccountPairEntry) => {
-    const from = getPairSideName(out, accounts, cardNameOf);
-    const to = getPairSideName(into, accounts, cardNameOf);
-    return {
-      from,
-      to,
-      title:
-        kind === 'cardPayment'
-          ? PAIR_WORDS.cardPaymentRow(to)
-          : PAIR_WORDS.rowName(from, to),
-      text:
-        kind === 'cardPayment'
-          ? PAIR_WORDS.sheetCardPayment(from, to)
-          : PAIR_WORDS.sheetTransfer(from, to),
-    };
-  };
-};
-
-function PairSheet({
-  pair,
-  onClose,
-}: {
-  pair: AccountPairEntry;
-  onClose: () => void;
-}) {
-  const { user } = useAuth();
-  const namesOf = useNames();
-  const unpairPair = useUnpairAccounts();
-  const [isBusy, setIsBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { title, text } = namesOf(pair);
-
-  const unpair = async () => {
-    if (!user || isBusy) return;
-    setIsBusy(true);
-    setError(null);
-    try {
-      await unpairPair(user.uid, pair);
-      onClose();
-    } catch (unpairError) {
-      setError(getErrorMessage(unpairError, PAIR_WORDS.unpairFailed));
-      setIsBusy(false);
-    }
-  };
-
-  return (
-    <FormSheet
-      isOpen
-      isDrawerWhenShort
-      onClose={onClose}
-      title={title}
-      actions={<ValuesEyeButton />}
-    >
-      <div className='space-y-4 pb-4'>
-        <SheetHead
-          label={PAIR_WORDS.screenTitle}
-          figure={formatCents(pair.out.amountCents)}
-          fact={formatDateOrdinalUTC(pair.out.date)}
-        />
-        <p className='text-muted-foreground text-sm'>{text}</p>
-        <ActionGroup isRoomy>
-          <ActionRow
-            isGrouped
-            isRoomy
-            icon={<Undo2 />}
-            label={PAIR_WORDS.unpair}
-            subtitle={error ?? PAIR_WORDS.unpairSub}
-            isDisabled={isBusy}
-            onClick={() => void unpair()}
-          />
-        </ActionGroup>
-      </div>
-    </FormSheet>
-  );
 }
 
 const useTodoNames = () => {
@@ -437,7 +356,7 @@ function AccountMovesScreen({ onClose }: AccountMovesScreenProps) {
   const waiting = useAppSelector(selectWaitingBankMoves);
   const todos = useAppSelector(selectHolderMoveTodos);
   const [isMoving, setIsMoving] = useState(false);
-  const namesOf = useNames();
+  const namesOf = usePairNames();
   const sideName = useSideName();
   const [openId, setOpenId] = useState<string | null>(null);
   const [waitingId, setWaitingId] = useState<string | null>(null);
@@ -456,9 +375,6 @@ function AccountMovesScreen({ onClose }: AccountMovesScreenProps) {
         {waiting.length > 0 && (
           <div className='space-y-2'>
             <SectionDivider label={PAIR_WORDS.waitingTitle} />
-            <p className='text-muted-foreground text-sm'>
-              {PAIR_WORDS.waitingIntro}
-            </p>
             <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
               {waiting.map((purchase) => {
                 const title = getMoveTitle(purchase);
@@ -494,9 +410,6 @@ function AccountMovesScreen({ onClose }: AccountMovesScreenProps) {
           )
         ) : (
           <>
-            <p className='text-muted-foreground text-sm'>
-              {PAIR_WORDS.screenIntro}
-            </p>
             <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
               {pairs.map((pair) => {
                 const { from, title } = namesOf(pair);

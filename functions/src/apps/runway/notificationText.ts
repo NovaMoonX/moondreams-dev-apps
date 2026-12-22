@@ -6,7 +6,7 @@ export const NEEDS_HOME_PATH = '/runway?view=needsHome';
 export const needsHomeBody = (count: number) =>
   count === 1 ? '1 purchase needs a home' : `${count} purchases need a home`;
 
-export const ALERTS_PATH = '/runway';
+export const ALERTS_PATH = '/runway?tab=home';
 export const FREE_TO_SPEND_PATH = '/runway?view=freeToSpend';
 export const envelopePath = (itemId: string) =>
   `/runway?openEnvelope=${encodeURIComponent(itemId)}`;

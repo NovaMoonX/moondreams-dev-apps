@@ -16,7 +16,7 @@ nvm use        # or any Node 22
 npm ci
 ```
 
-A Firebase config file is needed to build: `google-services.json` (Android) and `GoogleService-Info.plist` (iOS) from the Firebase console, saved in this folder, where git ignores them. `npm run firebase:config` copies the newest of each from `~/Downloads` (a browser's `(1)` suffix is fine), checks they're for `dev.moondreams.waybi`, and checks git ignores them. EAS builds get them from file environment variables, which `npm run release:setup` uploads and the pre-install hook (`scripts/easPreInstall.sh`) copies to the same two paths, so the fingerprint matches everywhere.
+A Firebase config file is needed to build: `google-services.json` (Android) and `GoogleService-Info.plist` (iOS) from the Firebase console, saved in this folder, where git ignores them. `npm run firebase:config` copies the newest of each from `~/Downloads` (a browser's `(1)` suffix is fine), checks they're for `dev.moondreams.waybi`, and checks git ignores them. Store builds on GitHub's runners (`eas build --local`) get them from the repository's secrets, and Expo cloud builds from file environment variables, which `npm run release:setup` uploads; either way the pre-install hook (`scripts/easPreInstall.sh`) copies them to the same two paths, so the fingerprint matches everywhere.
 
 ```bash
 npx expo run:android      # Android emulator or a plugged-in phone
