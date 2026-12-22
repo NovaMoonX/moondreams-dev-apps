@@ -4,6 +4,7 @@ import { ListChecks, ListPlus, Mail } from 'lucide-react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
+import FoldedSection from '@/components/FoldedSection';
 import HelpTip from '@/components/HelpTip';
 import SectionDivider from '@/components/SectionDivider';
 import SelectionBar from '@/components/SelectionBar';
@@ -613,15 +614,13 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
               </div>
             )}
             {!selection.isActive && moves.length > 0 && (
-              <div className='space-y-2'>
-                <SectionDivider
-                  label={NEEDS_HOME_WORDS.movesHeading}
-                  trailing={
-                    <HelpTip title={NEEDS_HOME_WORDS.movesHeading}>
-                      <p>{NEEDS_HOME_WORDS.movesHelp}</p>
-                    </HelpTip>
-                  }
-                />
+              <FoldedSection
+                label={NEEDS_HOME_WORDS.movesHeading}
+                count={moves.length}
+              >
+                <p className='text-muted-foreground text-sm'>
+                  {NEEDS_HOME_WORDS.movesHelp}
+                </p>
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                   {moves.map((move) => (
                     <NeedsHomeRow
@@ -638,7 +637,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
                     />
                   ))}
                 </ul>
-              </div>
+              </FoldedSection>
             )}
             {!selection.isActive && moneyIn.length > 0 && (
               <div className='space-y-2'>

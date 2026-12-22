@@ -24,10 +24,12 @@ interface PairOfferProps {
   onDone: () => void;
   /** What to ask instead (the envelope or the pay), shown at once when nothing is offered and otherwise behind the button that says it is not a move or card payment. */
   children: ReactNode;
+  /** Shown under the offer while it is the question. */
+  after?: ReactNode;
 }
 
 /** The purchases a waiting one may be the other side of as a move between the person's own accounts: tapping one pairs them, and neither counts as spending or income. While any are offered it is the only question; the usual one waits behind a quiet row. */
-function PairOffer({ purchase, onDone, children }: PairOfferProps) {
+function PairOffer({ purchase, onDone, children, after }: PairOfferProps) {
   const { user } = useAuth();
   const waitingList = useAppSelector((state) => state.runway.needsHome);
   const lost = useAppSelector(selectLostPairs);
@@ -149,6 +151,7 @@ function PairOffer({ purchase, onDone, children }: PairOfferProps) {
       >
         {isCardOffer ? PAIR_WORDS.notCardPayment : PAIR_WORDS.unpair}
       </Button>
+      {after}
     </div>
   );
 }

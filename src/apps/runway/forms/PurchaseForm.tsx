@@ -344,6 +344,7 @@ interface PurchaseFormProps {
   heldReceiptCount?: number;
   /** Money in the bank balance already counts (a waiting bank refund), so Free to Spend is no place for it to go back to. */
   isCountedAlready?: boolean;
+  startAt?: 'split' | 'group';
   /** On a refund being placed: the purchase it starts as a refund of, which the person can still change. */
   presetOriginalId?: string | null;
   /** A picture shared to the app, with what was already read from it: applied on open as if the person had picked it under Read a receipt, read again only when no reading came with it. */
@@ -376,6 +377,7 @@ function PurchaseFormBody({
   isCountedAlready: isCountedProp = false,
   presetOriginalId = null,
   presetReceipt = null,
+  startAt,
 }: PurchaseFormProps & StartOverProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -455,6 +457,9 @@ function PurchaseFormBody({
     editing !== undefined &&
     editing.amountCents > 0 &&
     editingChosen.length > 1;
+  const isSplitOpened =
+    startAt === 'split' && !startsSplit && editingChosen.length === 1;
+  const openedSplitId = isSplitOpened ? editingChosen[0].envelopeId : null;
   const getStartReturnTo = () => {
     if (isCountedAlready) return '';
     if (!editing || editing.amountCents >= 0) return FREE_VALUE;
@@ -466,12 +471,14 @@ function PurchaseFormBody({
         ? (editingChosen[0]?.envelopeId ?? null)
         : presetEnvelopeId,
     isRefund: editing !== undefined && editing.amountCents < 0,
-    isSplit: startsSplit,
+    isSplit: startsSplit || startAt === 'split',
     splitIds: startsSplit
       ? editingChosen.flatMap((line) =>
           line.envelopeId === null ? [] : [line.envelopeId],
         )
-      : [],
+      : openedSplitId !== null
+        ? [openedSplitId]
+        : [],
     shares: startsSplit
       ? Object.fromEntries(
           editingChosen.flatMap((line) =>
@@ -480,7 +487,9 @@ function PurchaseFormBody({
               : [[line.envelopeId, (line.cents / 100).toFixed(2)]],
           ),
         )
-      : ({} as Record<string, string>),
+      : openedSplitId !== null
+        ? { [openedSplitId]: (editingChosen[0].cents / 100).toFixed(2) }
+        : ({} as Record<string, string>),
     originalId: editing?.refundOfId ?? presetOriginalId,
     returnTo: getStartReturnTo(),
     paidByChoice: editing ? (editing.paidByCardId ?? null) : undefined,
@@ -543,7 +552,7 @@ function PurchaseFormBody({
   );
   const [view, setView] = useState<
     'form' | 'split' | 'original' | 'envelopes' | 'read'
-  >('form');
+  >(startAt === 'split' ? 'split' : 'form');
   const [reopenAfter, setReopenAfter] = useState<string | null>(null);
   const [envelopeSearch, setEnvelopeSearch] = useState('');
   const [isRefund, setIsRefund] = useState(
@@ -586,7 +595,9 @@ function PurchaseFormBody({
   } | null>(null);
   const [usualNotesSeen] = useState(readUsualNotesSeen);
   const [originQuery, setOriginQuery] = useState('');
-  const [openExtra, setOpenExtra] = useState<ExtraKey | null>(null);
+  const [openExtra, setOpenExtra] = useState<ExtraKey | null>(
+    startAt === 'group' ? 'group' : null,
+  );
   const [pickedReceipts, setPickedReceipts] = useState<PickedReceipt[] | null>(
     null,
   );

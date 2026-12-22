@@ -1,17 +1,16 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import {
   ArrowLeftRight,
-  CircleAlert,
   Layers,
   Repeat,
   ShoppingBag,
   Wallet,
 } from 'lucide-react';
 
-import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { join } from '@moondreamsdev/dreamer-ui/utils';
-
+import ActionGroup from '@/components/ActionGroup';
+import ActionRow from '@/components/ActionRow';
 import EmptyCard from '@/components/EmptyCard';
+import FormSheet from '@/components/FormSheet';
 import FloatingAction from '@/components/FloatingAction';
 import HelpTip from '@/components/HelpTip';
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
@@ -24,7 +23,9 @@ import SectionHeader from '@/components/SectionHeader';
 import ScopeChip from '@/components/ScopeChip';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import { useAppSelector } from '@/store';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
+import SpendWaitingCard from '@apps/runway/components/SpendWaitingCard';
 import PurchaseRow from '@apps/runway/components/PurchaseRow';
 import {
   DEFAULT_SPEND_PERIOD,
@@ -103,6 +104,7 @@ const getSourceId = (purchase: OpenPurchase) =>
   purchase.paidByCardId ?? purchase.accountId ?? CASH_SOURCE;
 
 const DOLLAR = 100;
+const DAY_MS = 86_400_000;
 /** The amount slider's top end: the largest amount in view, up to the next whole dollar. */
 const getAmountTop = (purchases: readonly OpenPurchase[]) =>
   Math.max(
@@ -121,81 +123,14 @@ const monthFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 });
 
-/** Groups newest-first purchases under the month they happened in. */
-const groupByMonth = (purchases: readonly OpenPurchase[]) =>
+const groupByDay = (purchases: readonly OpenPurchase[]) =>
   purchases.reduce<{ label: string; rows: OpenPurchase[] }[]>((groups, row) => {
-    const label = monthFormat.format(row.date);
+    const label = formatDateOrdinalUTC(row.date);
     const last = groups.at(-1);
     return last && last.label === label
       ? [...groups.slice(0, -1), { label, rows: [...last.rows, row] }]
       : [...groups, { label, rows: [row] }];
   }, []);
-
-interface DoorButtonProps {
-  icon: ReactNode;
-  label: string;
-  count: number;
-  /** How many of them need the person, drawn in place of the count. */
-  attention: number;
-  attentionLabel: string;
-  /** Below 360px a half door shows this instead of its label. */
-  narrowLabel: string;
-  isHalf: boolean;
-  onClick: () => void;
-}
-
-/** A thin door above the purchase list: its icon and name, then how many it holds. */
-function DoorButton({
-  icon,
-  label,
-  narrowLabel,
-  count,
-  attention,
-  attentionLabel,
-  isHalf,
-  onClick,
-}: DoorButtonProps) {
-  return (
-    <Button
-      type='button'
-      variant='tertiary'
-      onClick={onClick}
-      className={join(
-        'border-border text-foreground! h-10 min-w-0 flex-1 justify-between! rounded-xl border text-sm font-normal',
-        isHalf ? 'gap-1.5 px-2.5!' : 'gap-2 px-3!',
-      )}
-    >
-      <span className='text-muted-foreground flex min-w-0 items-center gap-2'>
-        {icon}
-        <span
-          className={join(
-            'text-foreground truncate',
-            isHalf && 'max-[359px]:hidden',
-          )}
-        >
-          {label}
-        </span>
-        {isHalf && (
-          <span className='text-foreground truncate min-[360px]:hidden'>
-            {narrowLabel}
-          </span>
-        )}
-        {attention > 0 && <span className='sr-only'>, {attentionLabel}</span>}
-      </span>
-      {attention > 0 ? (
-        <span
-          aria-hidden='true'
-          className='flex items-center gap-1 font-medium text-(--runway-warning-ink)'
-        >
-          <CircleAlert className='text-warning h-3.5 w-3.5' />
-          {attention}
-        </span>
-      ) : (
-        <span className='text-muted-foreground'>{count}</span>
-      )}
-    </Button>
-  );
-}
 
 /** The purchases of the period in view, newest first. Search covers that period. */
 function SpendScreen() {
@@ -280,25 +215,10 @@ function SpendScreen() {
           ? [
               {
                 id: 'groups',
-                icon: <Layers className='h-4 w-4' aria-hidden='true' />,
+                icon: <Layers />,
                 label: SPEND_WORDS.groups,
-                shortLabel: SPEND_WORDS.groups,
-                narrowLabel: SPEND_WORDS.groups,
-                count: expenseCount,
+                subtitle: String(expenseCount),
                 onClick: openGroups,
-              },
-            ]
-          : []),
-        ...(pairCount > 0
-          ? [
-              {
-                id: 'accountMoves',
-                icon: <ArrowLeftRight className='h-4 w-4' aria-hidden='true' />,
-                label: PAIR_WORDS.doorTitle,
-                shortLabel: PAIR_WORDS.doorShort,
-                narrowLabel: PAIR_WORDS.doorNarrow,
-                count: pairCount,
-                onClick: () => openView('accountMoves'),
               },
             ]
           : []),
@@ -306,14 +226,26 @@ function SpendScreen() {
           ? [
               {
                 id: 'rules',
-                icon: <Repeat className='h-4 w-4' aria-hidden='true' />,
+                icon: <Repeat />,
                 label: RULE_WORDS.doorLabel,
-                shortLabel: RULE_WORDS.doorLabel,
-                narrowLabel: RULE_WORDS.doorLabel,
-                count: ruleCount,
-                attention: homelessCount,
-                attentionLabel: RULE_WORDS.doorNeedsHome(homelessCount),
+                subtitle:
+                  homelessCount > 0
+                    ? RULE_WORDS.doorNeedsHome(homelessCount)
+                    : ruleCount > 0
+                      ? String(ruleCount)
+                      : undefined,
                 onClick: () => openView('rules'),
+              },
+            ]
+          : []),
+        ...(pairCount > 0
+          ? [
+              {
+                id: 'accountMoves',
+                icon: <ArrowLeftRight />,
+                label: PAIR_WORDS.doorTitle,
+                subtitle: String(pairCount),
+                onClick: () => openView('accountMoves'),
               },
             ]
           : []),
@@ -327,6 +259,7 @@ function SpendScreen() {
   const [shown, setShown] = useState(SPEND_PAGE_SIZE);
   const [formKey, setFormKey] = useState<number | null>(null);
   const [amountDraft, setAmountDraft] = useState<AmountEnds | null>(null);
+  const [isDoorsOpen, setIsDoorsOpen] = useState(false);
 
   const nameOf = (envelopeId: string) =>
     looks.get(envelopeId)?.name ?? 'An envelope';
@@ -484,10 +417,10 @@ function SpendScreen() {
     filterId === null &&
     !isAmountOn;
   const visible = matches.slice(0, shown);
-  const groups = groupByMonth(visible);
+  const groups = groupByDay(visible);
   const isRecent = spendPeriod === DEFAULT_SPEND_PERIOD;
   const currentMonth = toMonthKey(today);
-  const startMonth = toMonthKey(startDate ?? today - 365 * 86_400_000);
+  const startMonth = toMonthKey(startDate ?? today - 365 * DAY_MS);
   const isQuickPeriod = (SPEND_PERIODS as readonly string[]).includes(
     spendPeriod,
   );
@@ -668,6 +601,14 @@ function SpendScreen() {
       </ScopeChip>
     ) : null;
 
+  const getPeriodLine = () =>
+    range.to > today
+      ? SPEND_WORDS.since(formatDateOrdinalUTC(range.from))
+      : SPEND_WORDS.span(
+          formatDateOrdinalUTC(range.from),
+          formatDateOrdinalUTC(range.to - DAY_MS),
+        );
+
   const getBody = () => {
     if (periodFailedFor === range.key && !isPeriodReady) {
       return (
@@ -690,24 +631,26 @@ function SpendScreen() {
     }
     return (
       <div className='space-y-4'>
-        <div className='space-y-3'>
-          <div>
-            <p className='text-muted-foreground text-xs'>
-              {kindId === 'moneyIn' && SPEND_FILTER_WORDS.cameIn}
-              {kindId === 'refunds' && SPEND_FILTER_WORDS.cameBack}
-              {kindId !== 'moneyIn' &&
-                kindId !== 'refunds' &&
-                SPEND_PERIOD_WORDS.total}
-            </p>
-            <p className='text-3xl font-semibold tracking-tight tabular-nums'>
-              <SensitiveValue>
-                {kindId === 'moneyIn' || kindId === 'refunds'
-                  ? `+${formatCents(getInTotal(ofKind))}`
-                  : formatCents(total)}
-              </SensitiveValue>
-            </p>
-          </div>
+        <div>
+          <p className='text-muted-foreground text-xs'>
+            {kindId === 'moneyIn' && SPEND_FILTER_WORDS.cameIn}
+            {kindId === 'refunds' && SPEND_FILTER_WORDS.cameBack}
+            {kindId !== 'moneyIn' &&
+              kindId !== 'refunds' &&
+              SPEND_PERIOD_WORDS.total}
+          </p>
+          <p className='text-3xl font-semibold tracking-tight tabular-nums'>
+            <SensitiveValue>
+              {kindId === 'moneyIn' || kindId === 'refunds'
+                ? `+${formatCents(getInTotal(ofKind))}`
+                : formatCents(total)}
+            </SensitiveValue>
+          </p>
+          <p className='text-muted-foreground text-sm'>{getPeriodLine()}</p>
         </div>
+        {isTrackingLevel(level) && (
+          <SpendWaitingCard homelessCount={homelessCount} />
+        )}
         {hasBar && (
           <FilterBar
             query={query}
@@ -795,27 +738,17 @@ function SpendScreen() {
         )}
         {hasBar && <PaydayCodeLookup query={query} />}
         {doors.length > 0 && (
-          <div className='space-y-2'>
-            {Array.from({ length: Math.ceil(doors.length / 2) }, (_, row) =>
-              doors.slice(row * 2, row * 2 + 2),
-            ).map((row) => (
-              <div key={row[0].id} className='flex gap-2'>
-                {row.map((door) => (
-                  <DoorButton
-                    key={door.id}
-                    icon={door.icon}
-                    label={row.length > 1 ? door.shortLabel : door.label}
-                    narrowLabel={door.narrowLabel}
-                    count={door.count}
-                    attention={door.attention ?? 0}
-                    attentionLabel={door.attentionLabel ?? ''}
-                    isHalf={row.length > 1}
-                    onClick={door.onClick}
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
+          <ActionRow
+            hasChevron
+            icon={<Layers />}
+            label={SPEND_WORDS.doors}
+            subtitle={
+              homelessCount > 0 && isTrackingLevel(level)
+                ? RULE_WORDS.doorNeedsHome(homelessCount)
+                : undefined
+            }
+            onClick={() => setIsDoorsOpen(true)}
+          />
         )}
         {showOnItsWay && (
           <div className='space-y-2'>
@@ -868,6 +801,7 @@ function SpendScreen() {
                     looks={looks}
                     paidWith={paidWithOf(purchase)}
                     emptyWhere={getEmptyWhere(purchase)}
+                    isGlance
                     onOpen={() => openPurchase(purchase.id)}
                   />
                 ))}
@@ -896,6 +830,34 @@ function SpendScreen() {
         icon={<ShoppingBag className='h-5 w-5' aria-hidden='true' />}
         onClick={() => setFormKey((current) => (current ?? 0) + 1)}
       />
+      {isDoorsOpen && (
+        <FormSheet
+          isOpen
+          isDrawerWhenShort
+          onClose={() => setIsDoorsOpen(false)}
+          title={SPEND_WORDS.doors}
+        >
+          <div className='pb-4'>
+            <ActionGroup isRoomy>
+              {doors.map((door) => (
+                <ActionRow
+                  key={door.id}
+                  isGrouped
+                  isRoomy
+                  hasChevron
+                  icon={door.icon}
+                  label={door.label}
+                  subtitle={door.subtitle}
+                  onClick={() => {
+                    setIsDoorsOpen(false);
+                    door.onClick();
+                  }}
+                />
+              ))}
+            </ActionGroup>
+          </div>
+        </FormSheet>
+      )}
       {isGroupsOpen && <GroupsScreen onClose={closeGroups} />}
       {openedDeposit !== null && (
         <MoneyInSheet

@@ -1293,34 +1293,87 @@
       "issue": 1588,
       "steps": [
         {
-          "say": "A to-do card on Home says two purchases need a place.",
+          "say": "A card on Spend, or Needs a home on Home, says how many purchases wait to be placed.",
           "tap": "2 purchases to place",
-          "screen": "HomeScreen"
+          "screen": "SpendScreen"
         },
         {
-          "say": "Amazon, with Fun money suggested. Pick once, and always if you like.",
-          "tap": "Put it in the envelope",
-          "screen": "NeedsHomeScreen"
+          "say": "One purchase at a time. An envelope is picked already only when a rule or your history says so, with the reason under it.",
+          "tap": "Put it in Fun money",
+          "screen": "PlaceSheet"
         },
         {
-          "say": "The sheet stays open and moves on to Venmo. Pick its envelope.",
+          "say": "The sheet stays open and moves on to the next one. Skip leaves it waiting.",
           "tap": "Dining",
-          "screen": "NeedsHomeScreen"
+          "screen": "PlaceSheet"
         },
         {
-          "say": "Place it.",
-          "tap": "Put it in the envelope",
-          "screen": "NeedsHomeScreen"
+          "say": "Turn on Always put Venmo here if it should happen on its own from now on, then place it.",
+          "tap": "Put it in Dining",
+          "screen": "PlaceSheet"
         },
         {
           "say": "All placed. Done closes the sheet.",
-          "tap": "Back",
-          "screen": "NeedsHomeScreen"
+          "tap": "Done",
+          "screen": "PlaceSheet"
         },
         {
-          "say": "The card is gone from Home.",
+          "say": "The card is gone.",
           "tap": null,
-          "screen": "HomeScreen"
+          "screen": "SpendScreen"
+        }
+      ]
+    },
+    {
+      "id": "twice",
+      "name": "A purchase in twice",
+      "person": "The owner, who tracks",
+      "levels": ["link"],
+      "issue": 1588,
+      "steps": [
+        {
+          "say": "Spend says one purchase may be in twice.",
+          "tap": "1 may be in twice",
+          "screen": "SpendScreen"
+        },
+        {
+          "say": "The sheet asks first: did you already add this? Tap the one you typed to keep it once.",
+          "tap": "The purchase you typed",
+          "screen": "PlaceSheet"
+        },
+        {
+          "say": "Kept once, with an Undo, and on to the next.",
+          "tap": "Done",
+          "screen": "PlaceSheet"
+        }
+      ]
+    },
+    {
+      "id": "rule",
+      "name": "Write a rule",
+      "person": "The owner, who tracks",
+      "levels": ["track", "link"],
+      "issue": 1588,
+      "steps": [
+        {
+          "say": "Groups, rules and moves opens from Spend.",
+          "tap": "Groups, rules and moves",
+          "screen": "SpendScreen"
+        },
+        {
+          "say": "Rules, listed under the envelope each one sends to.",
+          "tap": "Rules",
+          "screen": "SpendScreen"
+        },
+        {
+          "say": "New rule. Pick a store you buy from.",
+          "tap": "New rule",
+          "screen": "RulesScreen"
+        },
+        {
+          "say": "Pick its envelope and save.",
+          "tap": "Save",
+          "screen": "AddRuleSheet"
         }
       ]
     }

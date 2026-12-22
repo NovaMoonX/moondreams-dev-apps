@@ -2093,6 +2093,17 @@ export const RECEIPT_MAX_DIMENSION = 2400;
 
 export const SPEND_WORDS = {
   title: 'Purchases',
+  since: (day: string) => `Since ${day}`,
+  span: (from: string, to: string) => `${from} to ${to}`,
+  doors: 'Groups, rules and moves',
+  moreLabel: 'More',
+  moreSub: 'Change, rules and remove',
+  inEnvelope: (name: string) => `In ${name}`,
+  splitAcross: (count: number) => `Split across ${count} envelopes`,
+  changeEnvelope: 'Change the envelope',
+  splitTile: 'Split',
+  receiptTile: 'Receipt',
+  groupTile: 'Group',
   bankName: (name: string) => `On your statement as ${name}`,
   newPurchase: 'Add a purchase',
   envelopeAdd: 'Add a purchase',
@@ -2128,7 +2139,6 @@ export const SPEND_WORDS = {
   newGroup: 'New group',
   groupLabel: 'Which group?',
   goneGroup: 'a removed group',
-  partOfGroup: 'Part of',
   groupHead: 'Group',
   groups: 'Groups',
   groupsSearch: 'Search groups',
@@ -2170,7 +2180,6 @@ export const SPEND_WORDS = {
   showAllItems: 'Show all',
   showFewerItems: 'Show fewer',
   purchaseActionsCaption: 'This purchase',
-  addReceiptSub: 'Photo or screenshot',
   receiptPhotos: (count: number) =>
     count === 1 ? '1 photo' : `${count} photos`,
   chooseReceipts: 'Choose photos',
@@ -6084,6 +6093,51 @@ export const NEEDS_HOME_WORDS = {
     `${count} of ${total} purchases were put back. The rest changed elsewhere and were left alone.`,
 } as const;
 
+export const PLACE_WORDS = {
+  title: (at: number, total: number) => `${at} of ${total} to place`,
+  doneTitle: 'Placing purchases',
+  fact: (source: string, day: string) => `${source} · ${day}`,
+  fromBank: 'From your bank',
+  lastTime: (merchant: string) => `You put ${merchant} here before.`,
+  yourRule: (merchant: string) => `Your rule sends ${merchant} here.`,
+  always: (merchant: string) => `Always put ${merchant} here`,
+  alwaysSub: 'You can change it later',
+  put: (envelope: string) => `Put it in ${envelope}`,
+  pick: 'Pick an envelope',
+  another: 'Another envelope',
+  skip: 'Skip for now',
+  skipShort: 'Skip',
+  skipRest: ' for now',
+  seeAll: 'See them all',
+  seeAllSub: 'Pick them from a list instead',
+  more: 'More',
+  moreSub: 'Keep it in Free to Spend, split it',
+  moreBillSub: 'It’s a bill, keep it in Free to Spend, split it',
+  splitSub: 'Across envelopes, or change its details',
+  ruleFailed: 'Placed, but the rule did not save.',
+  allPlaced: 'All placed',
+  allPlacedSub: (count: number) =>
+    count === 1
+      ? 'It’s sorted.'
+      : count === 2
+        ? 'Both purchases are sorted.'
+        : `All ${count} purchases are sorted.`,
+  stillWaiting: (count: number) => `${count} still waiting`,
+  stillWaitingSub: 'Each one stays in Free to Spend until you place it.',
+  done: 'Done',
+  cardPlace: (count: number) =>
+    `${count} ${count === 1 ? 'purchase' : 'purchases'} to place`,
+  cardTwice: (count: number) => `${count} may be in twice`,
+  cardOther: (count: number) =>
+    `${count} ${count === 1 ? 'transfer or deposit' : 'transfers and deposits'} to check`,
+  cardAlso: (parts: readonly string[]) => parts.join(' · '),
+  whyTitle: 'Why this envelope is first',
+  whyRule: 'Your rules are checked first, then past purchases from the store.',
+  whyHeld: 'Your rule sends it here',
+  whyUsed: (rank: number) => `Used before for this store, number ${rank}`,
+  whyNoUse: 'Not used for this store',
+} as const;
+
 export const DEPOSIT_WORDS = {
   whichTitle: 'Which pay is this?',
   dayRow: (differs: string | null) =>
@@ -6142,8 +6196,6 @@ export const PAIR_WORDS = {
   lost: 'Its other side changed or is gone, so it is waiting again. Pair it again or say what it is.',
   doorTitle: 'Account moves',
   screenTitle: 'Account moves',
-  doorShort: 'Account moves',
-  doorNarrow: 'Moves',
   empty: 'Nothing paired.',
   paymentMissing:
     'The card payment this was paired with is gone, so nothing was changed.',
@@ -6445,8 +6497,8 @@ const ruleCount = (count: number) =>
 
 export const RULE_WORDS = {
   title: 'Rules',
-  add: 'Add a rule',
-  pickTitle: 'Add a rule',
+  add: 'New rule',
+  pickTitle: 'New rule',
   pickCard: 'Everything on a card',
   pickCardSub: 'One envelope for all of a card',
   pickKind: 'A kind of purchase',
@@ -6549,6 +6601,7 @@ export const RULE_WORDS = {
   changeChanged: (sentence: string) => `Rule changed: ${sentence}.`,
   changeRemoved: (sentence: string) => `Rule removed: ${sentence}.`,
   homeHeading: 'Needs a new envelope',
+  asksHeading: 'Asks each time',
   goalNow: (name: string) => `${name} is a goal now, so this rule is paused`,
   billNow: (name: string) => `${name} is a bill now, so this rule is paused`,
   eventNow: (name: string) => `${name} is an event now, so this rule is paused`,

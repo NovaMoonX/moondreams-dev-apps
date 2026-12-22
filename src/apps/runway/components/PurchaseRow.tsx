@@ -6,7 +6,11 @@ import { useAppSelector } from '@/store';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatCents } from '@/utils/moneyUtils';
 import { EMAIL_WORDS } from '@apps/runway/components/emailWords';
-import { ITEM_VIEW_WORDS, PURCHASE_COST_WORDS } from '@apps/runway/constants';
+import {
+  ITEM_VIEW_WORDS,
+  NEEDS_HOME_WORDS,
+  PURCHASE_COST_WORDS,
+} from '@apps/runway/constants';
 import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { useNotSharedWait } from '@apps/runway/hooks/useNotSharedWait';
@@ -29,6 +33,7 @@ interface PurchaseRowProps {
   paidWith?: string | null;
   /** What a row with no envelopes says instead of "Not counted". */
   emptyWhere?: string;
+  isGlance?: boolean;
   /** Only the day and the card or account: the screen's own title says the rest. */
   isBrief?: boolean;
   /** What it did to one envelope (minus out, plus back), shown in place of the whole purchase. */
@@ -53,6 +58,7 @@ function PurchaseRow({
   paidWith = null,
   emptyWhere,
   isBrief = false,
+  isGlance = false,
   shareCents = null,
   figureWord = null,
   isFigureWordOver = false,
@@ -108,13 +114,15 @@ function PurchaseRow({
           ].filter((fact): fact is string => Boolean(fact))
         : getPurchaseFacts(purchase, shortEnvelopes, isHidden, emptyWhere);
   const detail = [
-    date,
-    ...(paidWith ? [paidWith] : []),
+    ...(isGlance ? [] : [date, ...(paidWith ? [paidWith] : [])]),
     ...facts,
     ...(level === 'link' &&
     purchase.source === 'manual' &&
     (purchase.costRef ?? null) !== null
       ? [PURCHASE_COST_WORDS.waitingMark]
+      : []),
+    ...(isGlance && purchase.status === 'pending'
+      ? [NEEDS_HOME_WORDS.pending]
       : []),
     ...extraFacts,
   ].join(' · ');

@@ -1,13 +1,17 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
+import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { LayoutGrid } from 'lucide-react';
 
+import AppToggle from '@/components/AppToggle';
+import { PillGroup } from '@/components/PillGroup';
 import CoverShortfallSheet, {
   type CoverChoice,
 } from '@apps/runway/components/CoverShortfallSheet';
 import ChargeCostPickSheet from '@apps/runway/components/ChargeCostPickSheet';
 import EnvelopePickSheet from '@apps/runway/components/EnvelopePickSheet';
+import ModalFooterActions from '@/components/ModalFooterActions';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { useAuth } from '@/hooks/useAuth';
@@ -17,7 +21,9 @@ import { formatCents } from '@/utils/moneyUtils';
 import {
   COVER_WORDS,
   NEEDS_HOME_WORDS,
+  PLACE_WORDS,
   PURCHASE_COST_WORDS,
+  RULE_WORDS,
   SPEND_WORDS,
 } from '@apps/runway/constants';
 import { splitAtShortfall } from '@apps/runway/engine/spill';
@@ -30,7 +36,9 @@ import {
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useShortfallMove } from '@apps/runway/hooks/useShortfallMove';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import { toMerchantKey } from '@apps/runway/engine/rules';
+import { toMerchantKey, wouldRulePlace } from '@apps/runway/engine/rules';
+import { useRuleNames } from '@apps/runway/hooks/useRuleNames';
+import { createRule, deleteRule } from '@apps/runway/store/actions/ruleActions';
 import { canOfferRule } from '@apps/runway/engine/matching';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -48,6 +56,7 @@ import {
   selectEnvelopes,
   selectHorizonItems,
   selectItemLooks,
+  selectRules,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
@@ -57,7 +66,7 @@ import {
 } from '@apps/runway/store/selectors/spillSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectLedgerOnlyBalances } from '@apps/runway/store/selectors/balanceSelectors';
-import type { OpenPurchase, PurchaseLine } from '@apps/runway/types';
+import type { OpenPurchase, OpenRule, PurchaseLine } from '@apps/runway/types';
 import { rankLikelyEnvelopes } from '@apps/runway/utils/likelyEnvelopes';
 import { isRuleDeclined } from '@apps/runway/utils/ruleDeclined';
 import {
@@ -69,6 +78,8 @@ import {
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 const LIKELY_SHOWN = 3;
+const CHIPS_SHOWN = 4;
+const ANOTHER = 'another';
 
 interface NeedsHomeAssignProps {
   purchase: OpenPurchase;
@@ -77,6 +88,8 @@ interface NeedsHomeAssignProps {
   onSuggestRule?: (placed: OpenPurchase) => void;
   /** Offers only this envelope, for a sheet that already knows where the purchase goes. */
   envelopeId?: string;
+  /** One purchase at a time: the pick waits for the footer's button, with `more` above it. */
+  step?: { onSkip: () => void; more: ReactNode };
 }
 
 /** The likeliest envelopes for an unplaced purchase, then every envelope; never a split. */
@@ -85,6 +98,7 @@ function NeedsHomeAssign({
   onDone,
   onSuggestRule,
   envelopeId: onlyEnvelopeId,
+  step,
 }: NeedsHomeAssignProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -98,6 +112,11 @@ function NeedsHomeAssign({
   const [error, setError] = useState<string | null>(null);
   const [isPicking, setIsPicking] = useState(false);
   const [costFor, setCostFor] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
+  const [isAlways, setIsAlways] = useState(false);
+  const rules = useAppSelector(selectRules);
+  const level = useAppSelector(selectLevel);
+  const { describe } = useRuleNames();
   const [asking, setAsking] = useState<{
     envelopeId: string;
     effect: PickEffect;
@@ -152,6 +171,59 @@ function NeedsHomeAssign({
           envelopes.map(({ item }) => item.id),
           LIKELY_SHOWN,
         );
+
+  const merchantKey = toMerchantKey(purchase.merchant);
+  const merchantName = purchase.merchant?.trim() ?? '';
+  const heldRule =
+    step === undefined
+      ? null
+      : wouldRulePlace(
+          purchase,
+          rules,
+          new Set(envelopes.map(({ item }) => item.id)),
+          new Set(),
+        );
+  const suggested = heldRule?.target ?? likely[0] ?? null;
+  const picked = chosen === undefined ? suggested : chosen;
+  const canAlways =
+    step !== undefined &&
+    isTrackingLevel(level) &&
+    canOfferRule(purchase) &&
+    merchantKey !== null &&
+    heldRule?.target !== picked &&
+    !rules.some((rule) => rule.merchantKey === merchantKey) &&
+    (purchase.costRef ?? null) === null &&
+    picked !== null &&
+    envelopes.some(({ item }) => item.id === picked);
+
+  const makeRule = async (uid: string, envelopeId: string) => {
+    const input = {
+      merchantKey,
+      merchantName,
+      category: null,
+      cardId: null,
+      target: envelopeId,
+    };
+    const made = await createRule(
+      uid,
+      await getRunwayEncryption(uid),
+      input,
+      RULE_WORDS.changeMade(describe(input)),
+    ).catch(() => null);
+    if (made === null) {
+      addToast({ title: PLACE_WORDS.ruleFailed, type: 'warning' });
+    }
+    return made;
+  };
+
+  const removeRule = async (uid: string, made: OpenRule) => {
+    await deleteRule(
+      uid,
+      await getRunwayEncryption(uid),
+      made,
+      RULE_WORDS.changeRemoved(describe(made)),
+    ).catch(() => addToast({ title: RULE_WORDS.removeFailed, type: 'error' }));
+  };
 
   const putBack = async (uid: string, sent: OpenPurchase) => {
     try {
@@ -304,6 +376,10 @@ function NeedsHomeAssign({
         describePurchaseAssigned(purchase, lines, nameOf),
       );
       const placed = { ...purchase, lines, needsHome: false, updatedAt };
+      const made =
+        canAlways && isAlways && envelopeId === picked
+          ? await makeRule(user.uid, envelopeId)
+          : null;
       setAsking(null);
       addToast({
         title: moved
@@ -319,12 +395,13 @@ function NeedsHomeAssign({
         action: {
           label: NEEDS_HOME_WORDS.undo,
           onClick: () =>
-            void putBack(user.uid, placed).then((isBack) =>
-              isBack && moved ? moved.takeBack() : null,
-            ),
+            void putBack(user.uid, placed).then(async (isBack) => {
+              if (!isBack) return;
+              if (made) await removeRule(user.uid, made);
+              if (moved) await moved.takeBack();
+            }),
         },
       });
-      const merchantKey = toMerchantKey(purchase.merchant);
       const hasRule = store
         .getState()
         .runway.rules.some((rule) => rule.merchantKey === merchantKey);
@@ -385,14 +462,119 @@ function NeedsHomeAssign({
     purchase.status !== 'pending' &&
     (purchase.billRef ?? null) === null &&
     (purchase.costRef ?? null) === null;
-  if (envelopes.length === 0) return null;
+  if (envelopes.length === 0 && step === undefined) return null;
   const otherEnvelopeLabel = canOfferHorizon
     ? NEEDS_HOME_WORDS.otherEnvelopeHorizon
     : NEEDS_HOME_WORDS.otherEnvelope;
   const otherLabel =
     likely.length === 0 ? NEEDS_HOME_WORDS.chooseEnvelope : otherEnvelopeLabel;
-  return (
-    <div className='space-y-2'>
+  const chipIds = [
+    ...new Set([...likely, ...envelopes.map(({ item }) => item.id)]),
+  ].slice(0, CHIPS_SHOWN);
+  const chips = [
+    ...chipIds,
+    ...(picked !== null && !chipIds.includes(picked) ? [picked] : []),
+  ];
+  const getReason = () => {
+    if (chosen !== undefined) return null;
+    if (heldRule !== null) return PLACE_WORDS.yourRule(merchantName);
+    return likely.length > 0 ? PLACE_WORDS.lastTime(merchantName) : null;
+  };
+  const reason = getReason();
+  const pickedEffect = picked === null ? null : effectOf(picked);
+  const pickedDetail =
+    pickedEffect === null
+      ? null
+      : describePickDetail(pickedEffect, nameOf, isHidden);
+
+  const renderStep = () => (
+    <div className='space-y-3'>
+      {envelopes.length > 0 && (
+        <p className='text-sm font-medium'>{NEEDS_HOME_WORDS.whichTitle}</p>
+      )}
+      <PillGroup
+        label={NEEDS_HOME_WORDS.whichTitle}
+        options={[
+          ...chips.map((id) => ({
+            value: id,
+            label: nameOf(id),
+            emoji: looks.get(id)?.emoji ?? undefined,
+          })),
+          ...(chips.length < envelopes.length || canOfferHorizon
+            ? [{ value: ANOTHER, label: PLACE_WORDS.another }]
+            : []),
+        ]}
+        value={picked}
+        onChange={(value) => {
+          if (value === ANOTHER) setIsPicking(true);
+          else setChosen(value);
+        }}
+      />
+      {reason !== null && (
+        <p className='text-muted-foreground text-sm'>{reason}</p>
+      )}
+      {pickedEffect !== null && picked !== null && !isHidden && (
+        <p className='text-muted-foreground text-sm tabular-nums'>
+          {mask(
+            [
+              `${nameOf(picked)} ${describePickEffect(pickedEffect).text}`,
+              ...(pickedDetail === null ? [] : [pickedDetail]),
+            ].join(' · '),
+          )}
+        </p>
+      )}
+      {canAlways && (
+        <div className='border-border bg-card flex items-center justify-between gap-3 rounded-2xl border p-3'>
+          <span className='min-w-0'>
+            <span className='block text-sm font-medium break-words'>
+              {PLACE_WORDS.always(merchantName)}
+            </span>
+            <span className='text-muted-foreground block text-xs'>
+              {PLACE_WORDS.alwaysSub}
+            </span>
+          </span>
+          <AppToggle
+            checked={isAlways}
+            onCheckedChange={setIsAlways}
+            aria-label={PLACE_WORDS.always(merchantName)}
+          />
+        </div>
+      )}
+      {error && asking === null && (
+        <p className='text-destructive text-sm' role='alert'>
+          {error}
+        </p>
+      )}
+      {step?.more}
+      <ModalFooterActions
+        cancelAction={
+          <Button type='button' variant='tertiary' onClick={step?.onSkip}>
+            <span>
+              {PLACE_WORDS.skipShort}
+              <span className='max-[359px]:sr-only'>
+                {PLACE_WORDS.skipRest}
+              </span>
+            </span>
+          </Button>
+        }
+        rightActions={
+          <Button
+            type='button'
+            loading={busyId !== null}
+            disabled={picked === null || busyId !== null}
+            onClick={() => picked !== null && send(picked)}
+          >
+            {picked === null
+              ? PLACE_WORDS.pick
+              : PLACE_WORDS.put(nameOf(picked))}
+          </Button>
+        }
+      />
+    </div>
+  );
+
+  const renderList = () => (
+    <>
       {onlyEnvelopeId === undefined && (
         <p className='text-sm font-medium'>{NEEDS_HOME_WORDS.whichTitle}</p>
       )}
@@ -435,6 +617,12 @@ function NeedsHomeAssign({
           {error}
         </p>
       )}
+    </>
+  );
+
+  return (
+    <div className='space-y-2'>
+      {step === undefined ? renderList() : renderStep()}
       {isPicking && (
         <EnvelopePickSheet
           subtitle={NEEDS_HOME_WORDS.pickFor(
@@ -454,7 +642,8 @@ function NeedsHomeAssign({
           }
           onPick={(envelopeId) => {
             setIsPicking(false);
-            send(envelopeId);
+            if (step === undefined) send(envelopeId);
+            else setChosen(envelopeId);
           }}
           onClose={() => setIsPicking(false)}
         />
