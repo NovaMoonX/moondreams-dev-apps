@@ -289,7 +289,7 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
     let id = "\(atMs)-\(arrived ? "a" : "l")-\(pid)"
     var record: [String: Any] = ["kind": arrived ? "arrived" : "left", "atMs": atMs, "pid": pid, "recordedAt": timestamp]
     let cids = (visit["reportTo"] as? [String]) ?? []
-    if !cids.isEmpty { record["cids"] = Dictionary(uniqueKeysWithValues: cids.map { ($0, true) }) }
+    if !cids.isEmpty { record["cids"] = Dictionary(cids.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) }
     return (id, "waybi/visits/\(uid)/\(id)", record)
   }
 
