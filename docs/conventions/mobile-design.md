@@ -26,6 +26,7 @@ Misalignment is what people notice first, so it is measured, never eyeballed. "L
 ## Fit
 
 - **Narrowest phone first, longest real content.** Every changed screen is checked at 375pt (iPhone SE) and on a mid-size Android phone with the longest names and texts the seed has. Nothing clips, overlaps or scrolls sideways; a name that truncates is one tap from its full text, and a tag beside a name lets the name shrink (`flexShrink: 1`, `numberOfLines={1}`).
+- **Screens are checked at 16:9 as well as tall phones.** A 1080×1920 phone (`adb shell wm size 1080x1920`, `wm density 480`) is about 640dp tall, a fifth shorter than the tall phones the boards are drawn on, so a screen with a pinned footer shrinks its drawing or scrolls before any words slip under the buttons; a "visible" check doesn't see words covered by the footer, so the screenshot is read for it (owner, Waybi welcome: the line under the title sat under **Get started**).
 - **Large text doesn't break the layout.** At the largest Dynamic Type and Android font scale, text wraps and rows grow instead of clipping, and tap targets stay reachable. A sheet's only action is pinned in its footer while the body scrolls.
 - **A row of choices fits its container.** Chips, tabs and pickers are sized to the measured width: shrink to a floor, then show fewer rather than scroll with the last item half hidden.
 - **A scrolling list in a sheet shows that it scrolls**: its height is not a whole number of rows, so a part row peeks out.

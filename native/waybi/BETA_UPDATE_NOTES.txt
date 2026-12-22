@@ -11,5 +11,6 @@ Next version (0.1.2):
 - Each person shows how long ago their spot came in ("Just now", "4 min ago"), and fades once it's getting old.
 - Switch circles from the top of the map, and see who's taking a break.
 - Places, History and Sharing have their own tabs, with more coming. Your account and the tracking test are under Sharing.
+- Opening Waybi for the first time starts with Pip's welcome, and on shorter phones the welcome's words no longer hide behind the buttons.
 
 Shipped over the air:
