@@ -304,7 +304,6 @@ function ChangeSheetView({
           hasChevron
           icon={<CalendarPlus />}
           label={isOpenHolder ? COMING_WORDS.changeEvent : COMING_WORDS.tie}
-          subtitle={isOpenHolder ? undefined : COMING_WORDS.tieSub}
           isDisabled={isBusy}
           onClick={() => setIsPicking(true)}
         />
@@ -357,7 +356,6 @@ function ChangeSheetView({
             isDestructive
             icon={<XCircle />}
             label={COMING_WORDS.cancel}
-            subtitle={COMING_WORDS.cancelSub}
             isDisabled={isBusy}
             onClick={() => void askCancel()}
           />

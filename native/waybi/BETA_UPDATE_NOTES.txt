@@ -9,5 +9,6 @@ boils "Next version" down into that version's entry in src/constants/whatsNew.ts
 Next version (0.1.2):
 - If your phone stops Waybi's location service, Waybi keeps updating your spot in the background instead of going quiet until you open it.
 - Where you stop after a trip now always reaches the people you share with, even if your signal drops just then.
+- Opening Waybi for the first time starts with Pip's welcome, and on shorter phones the welcome's words no longer hide behind the buttons.
 
 Shipped over the air:

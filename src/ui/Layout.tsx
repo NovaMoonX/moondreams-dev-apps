@@ -12,12 +12,12 @@ import {
 import { DevAccountSwitcher } from '@components/DevAccountSwitcher';
 import FallbackNotices from '@components/FallbackNotices';
 import { EmulatorStatus } from '@components/EmulatorStatus';
+import { useAppUpdate } from '@hooks/useAppUpdate';
 import { useAuth } from '@hooks/useAuth';
 import { useHideOnScroll } from '@hooks/useHideOnScroll';
 import { useNetworkStatus } from '@hooks/useNetworkStatus';
+import { usePushMessages } from '@hooks/usePushMessages';
 import { useReminderToasts } from '@hooks/useReminderToasts';
-import { useSwipeRight } from '@hooks/useSwipeRight';
-import { useUpdateReady } from '@hooks/useUpdateReady';
 import PostLoginRedirectHandler from '@routes/PostLoginRedirectHandler';
 import AppNavPanel from '@ui/AppNavPanel';
 import AuthAvatar from '@ui/AuthAvatar';
@@ -114,10 +114,10 @@ function LocationSync() {
 
 function Layout() {
   const networkStatus = useNetworkStatus();
-  const isUpdateReady = useUpdateReady();
+  const { canUpdate } = useAppUpdate();
   const siteNotice = useSiteNotice();
   const isBannerVisible =
-    networkStatus !== null || isUpdateReady || siteNotice !== null;
+    networkStatus !== null || canUpdate || siteNotice !== null;
   const isHeaderHidden = useHideOnScroll();
   const { key: locationKey, pathname } = useLocation();
   const isSiteCanvas =
@@ -131,7 +131,6 @@ function Layout() {
   const [navOpenKey, setNavOpenKey] = useState<string | null>(null);
   // Tied to the location it was opened on, so Back or any navigation closes it.
   const isNavOpen = navOpenKey === locationKey;
-  const swipeToOpen = useSwipeRight(() => setNavOpenKey(locationKey));
 
   useLayoutEffect(() => {
     document.documentElement.dataset.siteHeader = isHeaderHidden
@@ -144,6 +143,7 @@ function Layout() {
     };
   }, [isHeaderHidden, isBannerVisible]);
   useReminderToasts();
+  usePushMessages();
 
   useEffect(() => {
     console.log(`MoonDreams Dev Apps v${SITE_VERSION}`);
@@ -171,7 +171,6 @@ function Layout() {
             isHeaderHidden &&
               (isBannerVisible ? 'max-md:-top-7' : 'max-md:-top-16'),
           )}
-          {...swipeToOpen}
         >
           <div className='pointer-events-auto flex min-w-20 flex-1 basis-0 items-center justify-start gap-1.5'>
             <AppNavPanel

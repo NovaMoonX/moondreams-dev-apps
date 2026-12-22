@@ -4,9 +4,12 @@
 Reads are denied at the root (database.rules.json), so every path is private until its own rule opens it.
 Today only `appVersion` (the site's version check, read before sign-in), `status/$uid` (presence) and Waybi's paths
 are open: `waybi/live/$uid` (a person's latest spot: the owner, a viewer of an unexpired direct share, or a circle
-member the owner shares Live with and isn't on a break from), `waybi/points/$uid` (the owner only), circles and their
+member the owner shares On the map or Live with and isn't on a break from), `waybi/stream/$uid` (the Live record:
+the same, but only through a circle the owner keeps on Live), `waybi/points/$uid` (the owner only), circles and their
 members, each person's circle list, direct shares, and the function-written `waybi/access` and `waybi/directTo`
-(`waybi/circleTombstones` has no client read or write: it retires a removed circle's id).
+(`waybi/circleTombstones` has no client read or write: it retires a removed circle's id), and places: each
+person's own (`waybi/userPlaces/$uid`), a circle's (`waybi/circlePlaces/$cid`, its members; changed by its maker, or by
+anyone there once the maker has left it with the circle) and each member's quiet switches (`waybi/placeQuiet/$uid`).
 Run by `npm run check:rtdb-rules`, which starts the database emulator with this repo's rules. The emulator accepts
 unsigned tokens, so each caller is a token made here rather than an Auth emulator account.
 """
@@ -42,17 +45,28 @@ def token(uid):
     return f"{b64({'alg': 'none', 'typ': 'JWT'})}.{b64(claims)}."
 
 
-def seed_sharing(me, live, point):
+def seed_sharing(me, live, point, stream):
     """Waybi's sharing: one owner per situation, each sharing (or not) with `me`, seeded as the Admin SDK
     writes it: membership by the invite callable, `access` by the sharing trigger. A stale `access` node stands for the
     seconds before the trigger catches up, and must never let a read through on its own."""
-    s = {k: f'{k}-{NOW}' for k in ('live', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe', 'ownerLeft',
-                                   'direct', 'expired', 'stranger')}
-    c = {k: f'c-{k}-{NOW}' for k in ('live', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe', 'ownerLeft')}
+    s = {k: f'{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
+                                   'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
+                                   'ownerLeft', 'direct', 'expired', 'stranger')}
+    c = {k: f'c-{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
+                                     'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
+                                     'ownerLeft')}
     hour = 3600000
     member = lambda level, **extra: {'joinedAt': NOW, 'level': level, **extra}
     rosters = {
         'live': {s['live']: member('live'), me: member('live')},
+        'stream': {s['stream']: member('stream'), me: member('live')},
+        'streamBreak': {s['streamBreak']: member('stream', breakUntil=NOW + hour), me: member('live')},
+        # Go Live for a while, from Arrive & leave: running, ended, from Nothing, and during a break.
+        'goLive': {s['goLive']: member('places', goLive={'until': NOW + hour, 'startedAt': NOW, 'note': 'Hike'}), me: member('live')},
+        'goLiveOver': {s['goLiveOver']: member('places', goLive={'until': NOW - 1000, 'startedAt': NOW - hour}), me: member('live')},
+        'goLiveNothing': {s['goLiveNothing']: member('nothing', goLive={'until': NOW + hour, 'startedAt': NOW}), me: member('live')},
+        'goLiveBreak': {s['goLiveBreak']: member('live', breakUntil=NOW + hour, goLive={'until': NOW + hour, 'startedAt': NOW}), me: member('live')},
+        'goLiveBreakOver': {s['goLiveBreakOver']: member('live', breakUntil=NOW - 60000, goLive={'until': NOW + hour, 'startedAt': NOW - hour}), me: member('live')},
         'places': {s['places']: member('places'), me: member('live')},
         'nothing': {s['nothing']: member('nothing'), me: member('live')},
         'onBreak': {s['onBreak']: member('live', breakUntil=NOW + hour), me: member('live')},
@@ -66,8 +80,9 @@ def seed_sharing(me, live, point):
             call('PUT', f'waybi/userCircles/{uid}/{c[k]}', True, 'owner')
         # Each of these owners once shared Live with `me`, so each grant still points at the circle: the ones who have
         # since moved to Places only or Nothing, left, or removed `me` hold a stale grant the rule must see through.
-        grant = {'via': c[k], 'from': NOW + hour if k == 'onBreak' else 0}
-        call('PUT', f'waybi/access/{s[k]}/{me}', {'spot': grant, 'places': grant}, 'owner')
+        # Every grant also carries a stale Live part: only a circle still on Live, with no break, may honour it.
+        grant = {'via': c[k], 'from': NOW + hour if k in ('onBreak', 'streamBreak', 'goLiveBreak') else 0}
+        call('PUT', f'waybi/access/{s[k]}/{me}', {'stream': grant, 'goLive': {'via': c[k], 'from': 0}, 'spot': grant, 'places': grant}, 'owner')
     call('PUT', f'waybi/direct/{s["direct"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
     call('PUT', f'waybi/direct/{s["expired"]}/{me}', {'until': NOW - 1000, 'createdAt': NOW - hour}, 'owner')
     call('PUT', f'waybi/directTo/{me}/{s["direct"]}', {'until': NOW + hour}, 'owner')
@@ -76,6 +91,7 @@ def seed_sharing(me, live, point):
     call('PUT', f'waybi/circleTombstones/{c["removed"]}', True, 'owner')
     for uid in s.values():
         call('PUT', f'waybi/live/{uid}', live, 'owner')
+        call('PUT', f'waybi/stream/{uid}', stream, 'owner')
         call('PUT', f'waybi/points/{uid}/{NOW}', point, 'owner')
     return {'s': s, 'c': c}
 
@@ -103,6 +119,39 @@ def sharing_cases(me, me_tok, sharing):
         ('sharing: cannot read an owner who left the circle while a stale grant remains', 'GET', f'waybi/live/{s["ownerLeft"]}', None, me_tok, 'deny'),
         ('sharing: a stranger cannot read a shared spot', 'GET', f'waybi/live/{s["live"]}', None, tok['stranger'], 'deny'),
         ('sharing: signed out cannot read a shared spot', 'GET', f'waybi/live/{s["live"]}', None, None, 'deny'),
+        # Live: the owner's `waybi/stream` record, read only through a circle still on Live or a running direct share.
+        ('live: circle member reads the Live record of someone on Live', 'GET', f'waybi/stream/{s["stream"]}', None, me_tok, 'allow'),
+        ('live: circle member reads the spot of someone on Live', 'GET', f'waybi/live/{s["stream"]}', None, me_tok, 'allow'),
+        ('live: someone On the map cannot be read Live (even with a stale Live grant)', 'GET', f'waybi/stream/{s["live"]}', None, me_tok, 'deny'),
+        ('live: Arrive & leave cannot be read Live', 'GET', f'waybi/stream/{s["places"]}', None, me_tok, 'deny'),
+        ('live: Nothing cannot be read Live', 'GET', f'waybi/stream/{s["nothing"]}', None, me_tok, 'deny'),
+        ('live: someone on Live taking a break cannot be read Live', 'GET', f'waybi/stream/{s["streamBreak"]}', None, me_tok, 'deny'),
+        ('live: someone on Live taking a break hides the spot too', 'GET', f'waybi/live/{s["streamBreak"]}', None, me_tok, 'deny'),
+        ('live: a removed member cannot read Live', 'GET', f'waybi/stream/{s["removedMe"]}', None, me_tok, 'deny'),
+        ('live: an owner who left cannot be read Live', 'GET', f'waybi/stream/{s["ownerLeft"]}', None, me_tok, 'deny'),
+        ('live: a direct share before its end reads Live', 'GET', f'waybi/stream/{s["direct"]}', None, me_tok, 'allow'),
+        ('live: a direct share past its end cannot read Live', 'GET', f'waybi/stream/{s["expired"]}', None, me_tok, 'deny'),
+        ('live: a stranger cannot read Live', 'GET', f'waybi/stream/{s["stream"]}', None, tok['stranger'], 'deny'),
+        ('live: signed out cannot read Live', 'GET', f'waybi/stream/{s["stream"]}', None, None, 'deny'),
+        ('live: a member reads every Live record', 'GET', 'waybi/stream', None, me_tok, 'deny'),
+        ('go live: a circle member reads the Live record during a Go Live from Arrive & leave', 'GET', f'waybi/stream/{s["goLive"]}', None, me_tok, 'allow'),
+        ('go live: a circle member reads the Go Live note', 'GET', f'waybi/circles/{c["goLive"]}/members', None, me_tok, 'allow'),
+        ('go live: a stranger cannot read the Go Live note', 'GET', f'waybi/circles/{c["goLive"]}/members', None, tok['stranger'], 'deny'),
+        ('go live: an ended Go Live cannot be read Live, with no cleanup run', 'GET', f'waybi/stream/{s["goLiveOver"]}', None, me_tok, 'deny'),
+        ('go live: a Go Live never reaches a circle set to Nothing', 'GET', f'waybi/stream/{s["goLiveNothing"]}', None, me_tok, 'deny'),
+        ('go live: a Go Live never reaches a circle on a break', 'GET', f'waybi/stream/{s["goLiveBreak"]}', None, me_tok, 'deny'),
+        ('go live: a Go Live is read again once a break inside it ends', 'GET', f'waybi/stream/{s["goLiveBreakOver"]}', None, me_tok, 'allow'),
+        ('go live: a Go Live grant alone never reads a circle on On the map as Live once it ends', 'GET', f'waybi/stream/{s["live"]}', None, me_tok, 'deny'),
+        ('go live: a Go Live gives no On the map spot to Arrive & leave', 'GET', f'waybi/live/{s["goLive"]}', None, me_tok, 'deny'),
+        ('go live: a member starts a Go Live for an hour with a note', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}/goLive', {'until': NOW + hour, 'startedAt': sv, 'note': 'Out until midnight'}, me_tok, 'allow'),
+        ('go live: a member stops their Go Live', 'DELETE', f'waybi/circles/{c["live"]}/members/{me}/goLive', None, me_tok, 'allow'),
+        ('go live: a member starts a Go Live for more than a day', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}/goLive', {'until': NOW + 25 * hour, 'startedAt': sv}, me_tok, 'deny'),
+        ('go live: a member starts a Go Live that already ended', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}/goLive', {'until': NOW - 1000, 'startedAt': sv}, me_tok, 'deny'),
+        ('go live: a note longer than 80 characters', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}/goLive', {'until': NOW + hour, 'startedAt': sv, 'note': 'x' * 81}, me_tok, 'deny'),
+        ('go live: a member starts a Go Live for someone else', 'PATCH', f'waybi/circles/{c["goLive"]}/members/{s["goLive"]}/goLive', {'until': NOW + hour, 'startedAt': sv}, me_tok, 'deny'),
+        ('go live: a member changes their level while a Go Live runs', 'PATCH', f'waybi/circles/{c["goLive"]}/members/{s["goLive"]}', {'level': 'live'}, tok['goLive'], 'allow'),
+        ('live: a member sets their own level to Live', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'level': 'stream'}, me_tok, 'allow'),
+        ('live: a member sets their own level back to On the map', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'level': 'live'}, me_tok, 'allow'),
         ('sharing: kept points stay the owner\'s alone, even for a Live viewer', 'GET', f'waybi/points/{s["live"]}', None, me_tok, 'deny'),
         ('sharing: a direct viewer cannot read kept points', 'GET', f'waybi/points/{s["direct"]}', None, me_tok, 'deny'),
         # The derived grants: only the sharing function writes them.
@@ -159,6 +208,8 @@ def sharing_cases(me, me_tok, sharing):
         ('circles: someone writes a tombstone over another person\'s circle', 'PUT', f'waybi/circleTombstones/{c["live"]}', True, me_tok, 'deny'),
         # Direct shares: the owner's own, for a set time.
         ('direct: an owner shares with one person for two hours', 'PUT', f'waybi/direct/{me}/{s["stranger"]}', {'until': NOW + 2 * hour, 'createdAt': sv}, me_tok, 'allow'),
+        ('direct: an owner Goes Live with one person, with a note', 'PUT', f'waybi/direct/{me}/{s["stranger"]}', {'until': NOW + 2 * hour, 'createdAt': sv, 'note': 'Going on a hike'}, me_tok, 'allow'),
+        ('direct: a note longer than 80 characters', 'PUT', f'waybi/direct/{me}/{s["stranger"]}', {'until': NOW + 2 * hour, 'createdAt': sv, 'note': 'x' * 81}, me_tok, 'deny'),
         ('direct: the viewer reads the share', 'GET', f'waybi/direct/{me}/{s["stranger"]}', None, tok['stranger'], 'allow'),
         ('direct: the viewer reads the owner\'s spot', 'GET', f'waybi/live/{me}', None, tok['stranger'], 'allow'),
         ('direct: someone else reads the share', 'GET', f'waybi/direct/{me}/{s["stranger"]}', None, tok['live'], 'deny'),
@@ -180,6 +231,88 @@ def sharing_cases(me, me_tok, sharing):
     ]
 
 
+def seed_places(me):
+    """Waybi's places: a circle `me` shares with its maker, one whose maker has left it there, and one `me` isn't in."""
+    u = {k: f'{k}-{NOW}' for k in ('mom', 'gone', 'outsider')}
+    c = {k: f'c-places-{k}-{NOW}' for k in ('family', 'other')}
+    p = {k: f'place-{k}-{NOW}' for k in ('mom', 'left', 'other', 'mine')}
+    member = {'joinedAt': NOW, 'level': 'live'}
+    rosters = {'family': {me: member, u['mom']: member}, 'other': {u['mom']: member}}
+    for k, roster in rosters.items():
+        call('PUT', f'waybi/circles/{c[k]}', {'meta': {'name': k, 'createdBy': u['mom'], 'createdAt': NOW}, 'members': roster}, 'owner')
+        for uid in roster:
+            call('PUT', f'waybi/userCircles/{uid}/{c[k]}', True, 'owner')
+    place = lambda maker, name: {'name': name, 'kind': 'school', 'lat': 40.7, 'lng': -74.0, 'radiusM': 150, 'createdBy': maker,
+                                 'addedByName': name, 'createdAt': NOW, 'updatedAt': NOW, 'updatedBy': maker}
+    call('PUT', f'waybi/circlePlaces/{c["family"]}/{p["mom"]}', place(u['mom'], 'School'), 'owner')
+    call('PUT', f'waybi/circlePlaces/{c["family"]}/{p["left"]}', place(u['gone'], 'Trailhead'), 'owner')
+    call('PUT', f'waybi/circlePlaces/{c["other"]}/{p["other"]}', place(u['mom'], 'Office'), 'owner')
+    mom_own = {k: v for k, v in place(u['mom'], 'School').items() if k not in ('createdBy', 'addedByName', 'updatedBy')}
+    call('PUT', f'waybi/userPlaces/{u["mom"]}/{p["mom"]}', {**mom_own, 'circles': {c['family']: True}}, 'owner')
+    return {'u': u, 'c': c, 'p': p}
+
+
+def places_cases(me, me_tok, places):
+    u, c, p = places['u'], places['c'], places['p']
+    tok = {k: token(uid) for k, uid in u.items()}
+    sv = {'.sv': 'timestamp'}
+    fam, other = c['family'], c['other']
+    own = {'name': 'Gym', 'kind': 'gym', 'lat': 40.71, 'lng': -74.01, 'radiusM': 150, 'createdAt': sv, 'updatedAt': sv}
+    shared = {**{k: v for k, v in own.items()}, 'createdBy': me, 'addedByName': 'Nova', 'updatedBy': me}
+    mine = p['mine']
+    edit = lambda who: {'name': 'Renamed', 'updatedAt': sv, 'updatedBy': who}
+    return [
+        # Who reads a circle's places, and a person's own.
+        ('places: a member reads the circle\'s places', 'GET', f'waybi/circlePlaces/{fam}', None, me_tok, 'allow'),
+        ('places: someone outside the circle reads its places', 'GET', f'waybi/circlePlaces/{fam}', None, tok['outsider'], 'deny'),
+        ('places: signed out reads a circle\'s places', 'GET', f'waybi/circlePlaces/{fam}', None, None, 'deny'),
+        ('places: a member reads the places of a circle they aren\'t in', 'GET', f'waybi/circlePlaces/{other}', None, me_tok, 'deny'),
+        ('places: someone reads every circle\'s places', 'GET', 'waybi/circlePlaces', None, me_tok, 'deny'),
+        ('places: the maker reads their own places', 'GET', f'waybi/userPlaces/{u["mom"]}', None, tok['mom'], 'allow'),
+        ('places: a circle member reads the maker\'s own list (places not added anywhere)', 'GET', f'waybi/userPlaces/{u["mom"]}', None, me_tok, 'deny'),
+        # Adding a place: the person's own copy and a circle's copy in one update.
+        ('places: someone saves a place only they see', 'PUT', f'waybi/userPlaces/{me}/{mine}', own, me_tok, 'allow'),
+        ('places: someone adds their place to a circle (both copies together)', 'PATCH', 'waybi',
+         {f'userPlaces/{me}/{mine}/circles/{fam}': True, f'userPlaces/{me}/{mine}/updatedAt': sv, f'circlePlaces/{fam}/{mine}': shared}, me_tok, 'allow'),
+        ('places: someone writes a circle copy with no copy of their own listing that circle', 'PUT', f'waybi/circlePlaces/{fam}/{p["other"]}', shared, me_tok, 'deny'),
+        ('places: someone lists their place in a circle they aren\'t in', 'PUT', f'waybi/userPlaces/{me}/{mine}/circles/{other}', True, me_tok, 'deny'),
+        ('places: someone adds a place to a circle they aren\'t in', 'PUT', f'waybi/circlePlaces/{other}/{mine}', shared, me_tok, 'deny'),
+        ('places: someone adds a place in another member\'s name', 'PUT', f'waybi/circlePlaces/{fam}/{mine}x1', {**shared, 'createdBy': u['mom']}, me_tok, 'deny'),
+        ('places: someone saves a place smaller than 100 m', 'PUT', f'waybi/userPlaces/{me}/{mine}x2', {**own, 'radiusM': 50}, me_tok, 'deny'),
+        ('places: someone saves a place larger than 500 m', 'PUT', f'waybi/userPlaces/{me}/{mine}x3', {**own, 'radiusM': 600}, me_tok, 'deny'),
+        ('places: someone saves a place with a 41-letter name', 'PUT', f'waybi/userPlaces/{me}/{mine}x4', {**own, 'name': 'x' * 41}, me_tok, 'deny'),
+        ('places: someone saves a place with an extra field', 'PUT', f'waybi/userPlaces/{me}/{mine}x5', {**own, 'note': 'x'}, me_tok, 'deny'),
+        ('places: someone saves a place under an id that isn\'t one', 'PUT', f'waybi/userPlaces/{me}/x', own, me_tok, 'deny'),
+        ('places: someone writes into another person\'s own places', 'PUT', f'waybi/userPlaces/{u["mom"]}/{mine}', own, me_tok, 'deny'),
+        ('places: someone adds a circle place with a made-up update time', 'PUT', f'waybi/circlePlaces/{fam}/{mine}x6', {**shared, 'updatedAt': 1}, me_tok, 'deny'),
+        # Changing a circle place: its maker, while they are in the circle.
+        ('places: a member renames another member\'s place', 'PATCH', f'waybi/circlePlaces/{fam}/{p["mom"]}', edit(me), me_tok, 'deny'),
+        ('places: a member removes another member\'s place from the circle', 'DELETE', f'waybi/circlePlaces/{fam}/{p["mom"]}', None, me_tok, 'deny'),
+        ('places: the maker renames their place in the circle', 'PATCH', f'waybi/circlePlaces/{fam}/{p["mom"]}', edit(u['mom']), tok['mom'], 'allow'),
+        ('places: the maker signs an edit as someone else', 'PATCH', f'waybi/circlePlaces/{fam}/{p["mom"]}', edit(me), tok['mom'], 'deny'),
+        ('places: the maker hands their place to another member', 'PATCH', f'waybi/circlePlaces/{fam}/{p["mom"]}', {**edit(u['mom']), 'createdBy': me}, tok['mom'], 'deny'),
+        ('places: the maker changes the name shown as who added it', 'PATCH', f'waybi/circlePlaces/{fam}/{p["mom"]}', {**edit(u['mom']), 'addedByName': 'Someone'}, tok['mom'], 'deny'),
+        ('places: a member resizes a place its maker left with the circle', 'PATCH', f'waybi/circlePlaces/{fam}/{p["left"]}', {'radiusM': 300, 'updatedAt': sv, 'updatedBy': me}, me_tok, 'allow'),
+        ('places: someone outside the circle changes a place left with it', 'PATCH', f'waybi/circlePlaces/{fam}/{p["left"]}', {'radiusM': 300, 'updatedAt': sv, 'updatedBy': u['outsider']}, tok['outsider'], 'deny'),
+        # Each member's own "People can hear when I'm here" switch.
+        ('places: a member turns off people hearing when they\'re at a place', 'PUT', f'waybi/placeQuiet/{me}/{fam}/{p["mom"]}', True, me_tok, 'allow'),
+        ('places: a member reads their own switches', 'GET', f'waybi/placeQuiet/{me}', None, me_tok, 'allow'),
+        ('places: a member reads another member\'s switches', 'GET', f'waybi/placeQuiet/{me}', None, tok['mom'], 'deny'),
+        ('places: a member sets another member\'s switch', 'PUT', f'waybi/placeQuiet/{u["mom"]}/{fam}/{p["mom"]}', True, me_tok, 'deny'),
+        ('places: a member sets a switch for a place the circle doesn\'t have', 'PUT', f'waybi/placeQuiet/{me}/{fam}/place-missing-{NOW}', True, me_tok, 'deny'),
+        ('places: someone sets a switch in a circle they aren\'t in', 'PUT', f'waybi/placeQuiet/{me}/{other}/{p["other"]}', True, me_tok, 'deny'),
+        ('places: a member writes something other than on into a switch', 'PUT', f'waybi/placeQuiet/{me}/{fam}/{p["mom"]}', 'off', me_tok, 'deny'),
+        ('places: a member removes a place its maker left with the circle', 'DELETE', f'waybi/circlePlaces/{fam}/{p["left"]}', None, me_tok, 'allow'),
+        # Leaving and taking your places: membership, the circle's copies and your switches go in one update.
+        ('places: a member leaves and takes their places with them', 'PATCH', 'waybi',
+         {f'circles/{fam}/members/{me}': None, f'userCircles/{me}/{fam}': None, f'circlePlaces/{fam}/{mine}': None,
+          f'userPlaces/{me}/{mine}/circles/{fam}': None, f'placeQuiet/{me}/{fam}': None}, me_tok, 'allow'),
+        ('places: after leaving, the person reads the circle\'s places', 'GET', f'waybi/circlePlaces/{fam}', None, me_tok, 'deny'),
+        ('places: after leaving, the person adds a place to the circle again', 'PUT', f'waybi/circlePlaces/{fam}/{mine}', shared, me_tok, 'deny'),
+        ('places: someone still in the circle reads the places left there', 'GET', f'waybi/circlePlaces/{fam}/{p["mom"]}', None, tok['mom'], 'allow'),
+    ]
+
+
 def main():
     me, other = f'me-{NOW}', f'other-{NOW}'
     me_tok, other_tok = token(me), token(other)
@@ -198,7 +331,10 @@ def main():
     point = {'lat': 40.7, 'lon': -74.0, 'accuracyM': 12, 'speedMps': 1.4, 'source': 'FUSED', 'reason': 'MOVING'}
     call('PUT', f'waybi/live/{other}', live, 'owner')
     call('PUT', f'waybi/points/{other}/{at}', point, 'owner')
-    sharing = seed_sharing(me, live, point)
+    stream = {'lat': 40.7, 'lon': -74.0, 'accuracyM': 8, 'atMs': NOW, 'speedMps': 3.1, 'headingDeg': 90,
+              'batteryPct': 64, 'moving': True, 'updatedAt': {'.sv': 'timestamp'}}
+    sharing = seed_sharing(me, live, point, stream)
+    places = seed_places(me)
     # (case, method, path, body, token, expected)
     cases = [
         ('signed out reads appVersion', 'GET', 'appVersion', None, None, 'allow'),
@@ -241,8 +377,18 @@ def main():
         ('waybi writes a point under a key that is not a time', 'PUT', f'waybi/points/{me}/abc', point, me_tok, 'deny'),
         # A phone whose clock runs fast still uploads: its fix times come from its own clock.
         ('waybi writes a latest spot measured by a clock an hour fast', 'PUT', f'waybi/live/{me}', {**live, 'atMs': NOW + 3600000}, me_tok, 'allow'),
+        ('waybi writes own Live record', 'PUT', f'waybi/stream/{me}', stream, me_tok, 'allow'),
+        ('waybi writes own Live record, paused for low battery', 'PUT', f'waybi/stream/{me}', {**stream, 'paused': 'battery'}, me_tok, 'allow'),
+        ('waybi writes a Live record that is only a pause, before any fix', 'PUT', f'waybi/stream/{me}', {'paused': 'locationOff', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
+        ('waybi writes a Live record with neither a fix nor a pause', 'PUT', f'waybi/stream/{me}', {'batteryPct': 50, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi writes a Live record paused for a reason that isn\'t one', 'PUT', f'waybi/stream/{me}', {**stream, 'paused': 'tired'}, me_tok, 'deny'),
+        ('waybi writes a Live record with a battery past 100', 'PUT', f'waybi/stream/{me}', {**stream, 'batteryPct': 101}, me_tok, 'deny'),
+        ('waybi writes a Live record with an extra field', 'PUT', f'waybi/stream/{me}', {**stream, 'note': 'x'}, me_tok, 'deny'),
+        ('waybi writes a Live record with a made-up update time', 'PUT', f'waybi/stream/{me}', {**stream, 'updatedAt': 1}, me_tok, 'deny'),
+        ('waybi writes another member\'s Live record', 'PUT', f'waybi/stream/{other}', stream, me_tok, 'deny'),
+        ('waybi reads own Live record', 'GET', f'waybi/stream/{me}', None, me_tok, 'allow'),
         ('waybi writes a point with no reason', 'PUT', f'waybi/points/{me}/{at}', {k: v for k, v in point.items() if k != 'reason'}, me_tok, 'deny'),
-    ] + sharing_cases(me, me_tok, sharing)
+    ] + sharing_cases(me, me_tok, sharing) + places_cases(me, me_tok, places)
 
     failures = 0
     checked = 0

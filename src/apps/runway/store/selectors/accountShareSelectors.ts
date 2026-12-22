@@ -7,11 +7,13 @@ import { resolveAllHorizonItems } from '@apps/runway/engine/figures';
 import {
   selectLedgerBalances,
   selectCashPosition,
+  selectStartedOut,
 } from '@apps/runway/store/selectors/balanceSelectors';
 import {
   selectAllPurchases,
   selectTwinnedEmailIds,
 } from '@apps/runway/store/selectors/emailSelectors';
+import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectHolderClaimedPurchaseIds } from '@apps/runway/store/selectors/holderMoveSelectors';
 import { selectMainAccountId } from '@apps/runway/store/selectors/runwaySelectors';
@@ -30,6 +32,8 @@ export const selectAccountShares = createSelector(
     selectAllPurchases,
     selectTwinnedEmailIds,
     selectHolderClaimedPurchaseIds,
+    selectBankOwedByCard,
+    selectStartedOut,
     () => todayAsUtcDate(),
   ],
   (
@@ -44,6 +48,8 @@ export const selectAccountShares = createSelector(
     purchases,
     twinnedEmailIds,
     claimedPurchaseIds,
+    bankOwed,
+    startedOut,
     today,
   ) =>
     getAccountShares({
@@ -88,5 +94,22 @@ export const selectAccountShares = createSelector(
       purchases,
       twinnedEmailIds,
       claimedPurchaseIds,
+      startedOut,
+      startedPayments: Object.entries(bankOwed).flatMap(([cardId, owed]) =>
+        [
+          ...owed.landedNotLeft,
+          ...owed.waiting
+            .filter((entry) => !entry.hasLeft && !entry.hasOtherLanded)
+            .map((entry) => entry.payment),
+        ].map((payment) => ({
+          cardId,
+          cents: payment.amountCents,
+          on: payment.startedOn,
+        })),
+      ),
+      leftPurchaseIds: new Set(
+        Object.values(bankOwed).flatMap((owed) => owed.leftPurchaseIds),
+      ),
+      today,
     }),
 );
