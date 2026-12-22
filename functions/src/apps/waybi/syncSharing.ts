@@ -3,8 +3,11 @@ import type { Reference } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
+import { recordBreak } from './breakIntervals.js';
+import { readMemberRecord } from './sharingGrants.js';
 import {
   syncDirectShare,
+  syncHistoryOff,
   syncMember,
   type SharingLog,
   type SharingStore,
@@ -47,14 +50,36 @@ export const syncWaybiCircleMember = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/circles/{cid}/members/{uid}' },
   async (event) => {
     const { cid, uid } = event.params;
-    const written = await syncMember(
+    const store = rtdbStore(event.data.after.ref.root);
+    const written = await syncMember(store, cid, uid, {
+      joined: !event.data.before.exists() && event.data.after.exists(),
+      log: sharingLog,
+    });
+    if (written > 0) logger.info('waybi.sharing.grantsWritten', { written });
+    // The break as the record holds it now (none once it is removed), kept for the day history others read.
+    const breakUntil = (value: unknown) =>
+      readMemberRecord(value)?.breakUntil ?? null;
+    const before = breakUntil(event.data.before.val());
+    const after = breakUntil(event.data.after.val());
+    if (before !== after || after !== null)
+      await recordBreak(
+        store,
+        uid,
+        cid,
+        after,
+        Date.parse(event.time) || Date.now(),
+      );
+  },
+);
+
+/** Points each grant's day history part at a circle the owner still lets see their day, after a switch changes. */
+export const syncWaybiHistoryOff = onValueWritten(
+  { ...TRIGGER_OPTIONS, ref: '/waybi/historyOff/{uid}' },
+  async (event) => {
+    const written = await syncHistoryOff(
       rtdbStore(event.data.after.ref.root),
-      cid,
-      uid,
-      {
-        joined: !event.data.before.exists() && event.data.after.exists(),
-        log: sharingLog,
-      },
+      event.params.uid,
+      sharingLog,
     );
     if (written > 0) logger.info('waybi.sharing.grantsWritten', { written });
   },
