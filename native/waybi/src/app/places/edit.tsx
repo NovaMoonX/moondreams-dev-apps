@@ -15,8 +15,8 @@ import { BackButton, goBack, useAndroidBack } from '@/circles/parts';
 import { memberName, OFFLINE_LINE, OfflineError } from '@/data/circles';
 import { changeLeftPlace, newPlaceId, savePlace } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
-import { formatDistance } from '@/lib/distance';
-import { useDistanceUnit } from '@/lib/distanceUnit';
+import { formatDistance } from '@/lib/units';
+import { useUnits } from '@/lib/useUnits';
 import { PlaceMap } from '@/places/PlaceMap';
 import {
   cleanPlaceName,
@@ -64,7 +64,7 @@ export default function EditPlace() {
   const start: Spot = { lat: Number(params.lat), lng: Number(params.lng) };
   const [center, setCenter] = useState<Spot>(start);
   const [name, setName] = useState(params.name ?? '');
-  const unit = useDistanceUnit();
+  const unit = useUnits();
   const startRadius = Number(params.radiusM) || defaultRadius(unit);
   const [radiusM, setRadiusM] = useState(startRadius);
   const [isSaving, setIsSaving] = useState(false);
@@ -258,8 +258,8 @@ export default function EditPlace() {
           </Text>
           <Text className='text-muted-foreground font-sans text-sm'>
             {label
-              ? `${label}, ${formatDistance(radiusM, unit)}`
-              : formatDistance(radiusM, unit)}
+              ? `${label}, ${formatDistance(radiusM, unit) ?? ''}`
+              : (formatDistance(radiusM, unit) ?? '')}
           </Text>
         </View>
         <SizeSlider value={radiusM} unit={unit} onChange={setRadiusM} />

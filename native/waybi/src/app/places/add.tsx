@@ -16,8 +16,8 @@ import {
 import { type FoundAddress, searchAddresses, streetAt } from '@/data/places';
 import { type LiveSpot, watchLiveSpot } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
-import { formatDistance } from '@/lib/distance';
-import { useDistanceUnit } from '@/lib/distanceUnit';
+import { formatAccuracy } from '@/lib/units';
+import { useUnits } from '@/lib/useUnits';
 import { Pip } from '@/onboarding/Pip';
 import { Group, PlaceRow } from '@/places/parts';
 import {
@@ -165,7 +165,7 @@ export default function AddPlace() {
   const search = useAddressSearch(query, mySpot);
   const [here, setHere] = useState<VisiblePlace[] | null>(null);
   const [now] = useState(() => Date.now());
-  const unit = useDistanceUnit();
+  const unit = useUnits();
   const ink = String(useCSSVariable('--color-secondary-foreground') ?? '');
   useAndroidBack(goBack);
 
@@ -248,7 +248,7 @@ export default function AddPlace() {
           </Pressable>
           {live && now - live.atMs <= FRESH_MS ? (
             <Text className='text-muted-foreground -mt-2 text-center font-sans text-[13px]'>
-              {`Your phone knows where you are to within about ${formatDistance(Math.max(5, live.accuracyM), unit)}.`}
+              {`Your phone knows where you are to within ${(formatAccuracy(live.accuracyM, unit) ?? '').replace(/^About /, 'about ')}.`}
             </Text>
           ) : null}
 
