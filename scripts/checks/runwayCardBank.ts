@@ -68,6 +68,7 @@ const started = (
       pendingCents: 3_000,
       waiting: [],
       landedNotLeft: [],
+      leftPurchaseIds: [],
       heldCents: 53_000,
     },
     'pending charges count net of pending credits; posted ones are already in the bank figure',
@@ -91,7 +92,6 @@ const started = (
     {
       payment: base.started[0],
       hasLeft: false,
-      leftPurchaseId: null,
       hasOtherLanded: false,
     },
   ]);
@@ -210,6 +210,7 @@ const started = (
       pendingCents: 0,
       waiting: [],
       landedNotLeft: [],
+      leftPurchaseIds: [],
       heldCents: 30_000,
     },
     'a note the card never shows within two weeks is no longer waited for, so it never holds Free to Spend up for good',

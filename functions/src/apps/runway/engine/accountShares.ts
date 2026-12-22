@@ -321,7 +321,7 @@ const spendMoves = (
             (a, b) =>
               Number(b.isExact) - Number(a.isExact) ||
               Number(b.isRecent) - Number(a.isRecent) ||
-              (a.isRecent && !a.isExact ? a.on - b.on : b.on - a.on) ||
+              (a.isRecent ? a.on - b.on : b.on - a.on) ||
               a.id.localeCompare(b.id),
           )
           .reduce(
@@ -475,20 +475,42 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
     purchase.pairKind === 'cardPayment' ||
     purchase.category === CARD_PAYMENT_CATEGORY ||
     input.leftPurchaseIds?.has(purchase.id) === true;
-  // Until a card shows the payment it still asks for the money, so what was moved for it still answers that.
-  const isOnItsWay = (purchase: SharePurchase) =>
-    purchase.pairKind !== 'cardPayment' &&
-    input.leftPurchaseIds?.has(purchase.id) !== true &&
-    purchase.date > input.today - STARTED_PAYMENT_WINDOW_DAYS * DAY_MS &&
-    !input.purchases.some(
-      (credit) =>
-        (credit.paidByCardId ?? null) !== null &&
-        credit.amountCents === -purchase.amountCents &&
-        Math.abs(credit.date - purchase.date) <=
-          STARTED_PAYMENT_WINDOW_DAYS * DAY_MS,
-    );
   const cardPayments = outOfAccounts.filter(isCardPayment);
-  const onItsWay = cardPayments.filter(isOnItsWay);
+  // Until a card shows the payment it still asks for the money, so what was moved for it still answers that. A refund of the same amount is not the payment, and one credit answers for one payment.
+  const { onItsWay } = cardPayments
+    .filter(
+      (purchase) =>
+        purchase.pairKind !== 'cardPayment' &&
+        input.leftPurchaseIds?.has(purchase.id) !== true &&
+        purchase.date > input.today - STARTED_PAYMENT_WINDOW_DAYS * DAY_MS,
+    )
+    .sort((a, b) => a.date - b.date || a.id.localeCompare(b.id))
+    .reduce<{ credits: SharePurchase[]; onItsWay: SharePurchase[] }>(
+      (acc, purchase) => {
+        const shown = acc.credits.find(
+          (credit) =>
+            credit.amountCents === -purchase.amountCents &&
+            Math.abs(credit.date - purchase.date) <=
+              STARTED_PAYMENT_WINDOW_DAYS * DAY_MS,
+        );
+        return shown === undefined
+          ? { ...acc, onItsWay: [...acc.onItsWay, purchase] }
+          : {
+              ...acc,
+              credits: acc.credits.filter((credit) => credit !== shown),
+            };
+      },
+      {
+        credits: input.purchases.filter(
+          (credit) =>
+            (credit.paidByCardId ?? null) !== null &&
+            credit.amountCents < 0 &&
+            credit.category === CARD_PAYMENT_CATEGORY &&
+            (credit.pairedWithId ?? null) === null,
+        ),
+        onItsWay: [],
+      },
+    );
   const paidOut = cardPayments
     .filter((purchase) => !onItsWay.includes(purchase))
     .map((purchase) => ({
@@ -561,19 +583,6 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
         move.toAccountId === accountId && (leftByMove.get(move.id) ?? 0) > 0,
     );
     if (into.length === 0) return;
-    const since = Math.min(...into.map((move) => move.on));
-    const tookCents = sum(
-      outOfAccounts
-        .filter(
-          (purchase) =>
-            purchase.accountId === accountId &&
-            purchase.source === 'link' &&
-            purchase.status !== 'pending' &&
-            purchase.date >= since &&
-            !isCardPayment(purchase),
-        )
-        .map((purchase) => purchase.amountCents),
-    );
     const placedCents =
       sum(
         itemRows
@@ -587,10 +596,30 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
             .map((line) => line.cents),
         ),
       );
-    const stillCents = sum(into.map((move) => leftByMove.get(move.id) ?? 0));
+    // Day by day, so a bill takes only what had arrived by then.
+    const stillCents = [
+      ...into.map((move) => ({
+        on: move.on,
+        cents: leftByMove.get(move.id) ?? 0,
+      })),
+      ...outOfAccounts
+        .filter(
+          (purchase) =>
+            purchase.accountId === accountId &&
+            purchase.source === 'link' &&
+            purchase.status !== 'pending' &&
+            !isCardPayment(purchase),
+        )
+        .map((purchase) => ({
+          on: purchase.date,
+          cents: -purchase.amountCents,
+        })),
+    ]
+      .sort((a, b) => a.on - b.on || b.cents - a.cents)
+      .reduce((left, entry) => Math.max(0, left + entry.cents), 0);
     roomByAccount.set(
       accountId,
-      Math.min(room, Math.max(0, room - placedCents, stillCents - tookCents)),
+      Math.min(room, Math.max(0, room - placedCents, stillCents)),
     );
   });
   const cardResults = owing.flatMap(({ cardId, walked }) => {

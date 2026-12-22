@@ -956,11 +956,11 @@ const sinceCharges = [
             createdAt: 1,
           },
           hasLeft,
-          leftPurchaseId: null,
           hasOtherLanded: false,
         },
       ],
       landedNotLeft: [],
+      leftPurchaseIds: [],
     },
   });
   const cards = [{ id: 'other', payFromAccountId: 'b' }];
@@ -1047,6 +1047,13 @@ const sinceCharges = [
     pay('p2', day(18), 'b', 20_000),
   ]);
   assert.equal(needCents(lumped.shares, 'card'), 0, 'one move, two payments');
+
+  const sameEachTime = one(30_000, [
+    ...move('old', day(1), 'a', 'b', 30_000),
+    ...move('next', day(15), 'a', 'b', 30_000),
+    pay('p', day(16), 'b', 30_000),
+  ]);
+  assert.equal(needCents(sameEachTime.shares, 'card'), 0, 'the same amount');
 }
 
 // A payment the account shows and no card does yet leaves the card asking, so what was moved for it still answers that.
@@ -1063,7 +1070,22 @@ const sinceCharges = [
       ],
     });
   assert.equal(needCents(run(setup([], day(10))).shares, 'card'), 0);
-  const credit = charge('cr', day(11), 'card', [], { amountCents: -50_000 });
+  const refund = charge('cr', day(11), 'card', [], { amountCents: -50_000 });
+  assert.equal(
+    needCents(run(setup([refund], day(12))).shares, 'card'),
+    0,
+    'a refund of the same amount is not the payment',
+  );
+  const credit = {
+    ...refund,
+    category: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT',
+  };
+  const twin = pay('p2', day(9), 'b', 50_000);
+  assert.equal(
+    needCents(run(setup([credit, twin], day(12))).shares, 'card'),
+    50_000,
+    'one credit answers for one payment',
+  );
   assert.equal(
     needCents(run(setup([credit], day(12))).shares, 'card'),
     50_000,
@@ -1101,6 +1123,29 @@ const sinceCharges = [
     short.byId.b.cardMoney.reduce((sum, money) => sum + money.cents, 0),
     9_000,
   );
+}
+
+// A bill takes what had arrived by its day, never a later move for a card, however old an unused one is.
+{
+  const { byId, shares } = run(
+    leanSetup(50_000, {
+      accounts: [
+        account('a', 200_000),
+        account('b', 50_000, { holds: ['rent'] }),
+      ],
+      assigned: { rent: 150_000 },
+      items: [item('rent', 'bill')],
+      reserve: { card: 50_000 },
+      purchases: [
+        charge('c', day(1), 'card', [['food', 50_000]]),
+        ...move('old', day(2), 'a', 'b', 10_000),
+        pay('rent-out', day(5), 'b', 150_000, { category: 'RENT' }),
+        ...move('new', day(8), 'a', 'b', 50_000),
+      ],
+    }),
+  );
+  assert.equal(byId.b.cardMoney[0].cents, 50_000);
+  assert.equal(needCents(shares, 'card'), 0);
 }
 
 // A started payment matched on both sides, on one side only, or paid as another amount.
@@ -1142,10 +1187,19 @@ const sinceCharges = [
     pay('debit', day(10), 'b', cents, { source: 'link' });
   assert.deepEqual(outFor(30_000, [credit(40_000)]), [40_000], 'all of it');
   assert.deepEqual(outFor(30_000, [credit(40_000), debit(40_000)]), []);
+  assert.deepEqual(
+    owedFor(30_000, [credit(40_000), debit(40_000)]).card.leftPurchaseIds,
+    ['debit'],
+  );
+  assert.deepEqual(
+    outFor(70_000, [{ ...credit(40_000), category: null }]),
+    [],
+    'a refund of the same amount is not the payment',
+  );
   assert.deepEqual(outFor(0, [credit(38_000), debit(38_000)]), []);
   assert.deepEqual(outFor(70_000, []), [], 'the card still holds it back');
   assert.equal(
-    owedFor(70_000, [debit(40_000)]).card.waiting[0].leftPurchaseId,
+    owedFor(70_000, [debit(40_000)]).card.leftPurchaseIds[0],
     'debit',
   );
   assert.deepEqual(

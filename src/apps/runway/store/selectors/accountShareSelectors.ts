@@ -108,9 +108,7 @@ export const selectAccountShares = createSelector(
         })),
       ),
       leftPurchaseIds: new Set(
-        Object.values(bankOwed).flatMap((owed) =>
-          owed.waiting.flatMap((entry) => entry.leftPurchaseId ?? []),
-        ),
+        Object.values(bankOwed).flatMap((owed) => owed.leftPurchaseIds),
       ),
       today,
     }),
