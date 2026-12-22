@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Archive, History, Pencil } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -17,7 +17,7 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import {
   formatDateOrdinal,
   formatDateOrdinalUTC,
-  formatRelativeDayUTC,
+  formatNearDayUTC,
 } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import {
@@ -34,7 +34,7 @@ import {
 import ItemRow from '@apps/runway/components/ItemRow';
 import LinkToBankRow from '@apps/runway/components/LinkToBankRow';
 import CardStatementSection from '@apps/runway/components/CardStatementSection';
-import { getBankDueDay } from '@apps/runway/engine/cards';
+import { getBankDueDay, getMinimumDue } from '@apps/runway/engine/cards';
 import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { useLinkedFact } from '@apps/runway/hooks/useLinkedFact';
 import { getCardOwnName } from '@apps/runway/utils/bankSharing';
@@ -71,6 +71,8 @@ import type { OpenCard } from '@apps/runway/types';
 import HelpTip from '@/components/HelpTip';
 import { useNow } from '@/hooks/useNow';
 import CardHistoryView from '@apps/runway/components/CardHistoryView';
+import CardMoveDoor from '@apps/runway/components/CardMoveDoor';
+import CardMoveView from '@apps/runway/components/CardMoveView';
 import StartedPaymentRows from '@apps/runway/components/StartedPaymentRows';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectBankDueByCard } from '@apps/runway/store/selectors/cardStatementSelectors';
@@ -78,7 +80,9 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
 import {
   describeCardDue,
+  isCardDueSoon,
   getCardDueNow,
+  getMinimumDueOn,
   getCardName,
 } from '@apps/runway/utils/cardText';
 import { getLinkedStatement } from '@apps/runway/engine/moveTick';
@@ -88,6 +92,8 @@ interface CardSheetProps {
   onClose: () => void;
   onPay: () => void;
   onChange: () => void;
+  /** The view it opens on: Home's card move row lands straight on the moves. */
+  startView?: 'menu' | 'moves';
 }
 
 /** Bills past this many sit behind a quiet "Show more" row. */
@@ -123,15 +129,12 @@ function CardBills({ cardId, today, onClose }: CardBillsProps) {
             payment === null
               ? AUTO_PAY_WORDS.cardBillNoDue
               : AUTO_PAY_WORDS.cardBillLine(
-                  formatRelativeDayUTC(
-                    payment.dueOn,
-                    today,
-                    formatDateOrdinalUTC,
-                  ),
+                  formatNearDayUTC(payment.dueOn, today, formatDateOrdinalUTC),
                 );
           return (
             <ItemRow
               key={item.id}
+              logoItemId={item.id}
               name={version.payload.name}
               emoji={emojiOf(version.payload.emoji, version.payload.groupId)}
               detail={due}
@@ -162,6 +165,7 @@ function CardSheet({
   onClose,
   onPay,
   onChange,
+  startView = 'menu',
 }: CardSheetProps) {
   const { user } = useAuth();
   const { confirm } = useActionModal();
@@ -178,10 +182,12 @@ function CardSheet({
   const reserveCents = balances.reserveByCard[card.id] ?? 0;
   const now = useNow(60_000);
   const today = todayAsUtcDate(now);
-  const [view, setView] = useState<'menu' | 'history' | 'purchase' | 'archive'>(
-    'menu',
-  );
+  const [view, setView] = useState<
+    'menu' | 'history' | 'purchase' | 'archive' | 'moves'
+  >(startView);
   const [heldChoice, setHeldChoice] = useState<HeldChoice | null>(null);
+  const moveCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (moveCloseRef.current ?? onClose)();
   const fee = card.annualFee ?? null;
   const isFeeOpen = useAppSelector((state) =>
     fee === null ? false : isFeeBillLive(state, fee.billId),
@@ -240,6 +246,21 @@ function CardSheet({
       ? null
       : describeBankUpdated(bank.asOf, now);
   const fromAt = bank?.asOf ?? sharing.sharing?.seenAt ?? null;
+  const isDueWarning =
+    reserveCents >= 0 &&
+    isDueShown &&
+    isCardDueSoon(card, reserveCents, today, due);
+  const dueSourceHelp =
+    isDueFromBank && isDueShown && reserveCents >= 0
+      ? {
+          title: CARD_WORDS.dueFromBankTitle,
+          body: (
+            <p>
+              {CARD_WORDS.dueFromBankBody(bankName || LINK_WORDS.fallbackBank)}
+            </p>
+          ),
+        }
+      : null;
   const notSharedFact =
     sharing.isNotShared && fromAt !== null
       ? LINK_WORDS.lastUpdated(formatDateOrdinal(fromAt))
@@ -323,11 +344,30 @@ function CardSheet({
     <FormSheet
       isOpen
       isDrawerWhenShort
-      onClose={onClose}
+      onClose={requestClose}
       title={name}
       actions={<ValuesEyeButton />}
     >
-      {view === 'archive' ? (
+      {view === 'moves' && due !== null ? (
+        <CardMoveView
+          cardId={card.id}
+          dueOn={due.dueOn}
+          today={today}
+          minimumCents={getMinimumDue(
+            statement,
+            getMinimumDueOn(card, due, today),
+          )}
+          statementCents={
+            statement?.dueOn === due.dueOn &&
+            (statement.statementCents ?? 0) > 0
+              ? statement.statementCents
+              : null
+          }
+          onBack={startView === 'moves' ? onClose : () => setView('menu')}
+          onClose={onClose}
+          closeRef={moveCloseRef}
+        />
+      ) : view === 'archive' ? (
         <div className='space-y-4'>
           <BackLink onBack={() => setView('menu')} />
           <ActionTitle>{CARD_FEE_WORDS.archiveTitle(name)}</ActionTitle>
@@ -388,23 +428,30 @@ function CardSheet({
             fact={[
               reserveCents < 0
                 ? mask(CARD_WORDS.paidAhead(formatCents(-reserveCents)))
-                : isDueShown
+                : isDueShown && !isDueWarning
                   ? describeCardDue(card, today, due)
                   : null,
               pendingCents > 0
                 ? CARD_WORDS.pendingAmount(formatCents(pendingCents))
                 : null,
-              notSharedFact ?? bankUpdated?.text ?? linkedFact,
+              notSharedFact ??
+                bankUpdated?.text.replace(/ /g, '\u00a0') ??
+                linkedFact,
             ]
               .filter(Boolean)
               .join(' \u00b7 ')}
             isFactFresh={bankUpdated?.isFresh ?? false}
-            secondFact={
-              isDueFromBank && isDueShown
-                ? CARD_WORDS.dueFromBank(bankName || LINK_WORDS.fallbackBank)
-                : null
-            }
+            factHelp={isDueWarning ? null : dueSourceHelp}
+            warning={isDueWarning ? describeCardDue(card, today, due) : null}
+            warningHelp={dueSourceHelp}
           />
+          {due !== null && (
+            <CardMoveDoor
+              cardId={card.id}
+              dueOn={due.dueOn}
+              onOpen={() => setView('moves')}
+            />
+          )}
           {card.linkId !== null && sharing.isNotShared && (
             <NotSharedNotice
               kind='card'

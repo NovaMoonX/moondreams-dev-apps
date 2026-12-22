@@ -1,6 +1,12 @@
 import PutOffRow from '@apps/runway/components/PutOffRow';
 import { canPutOff } from '@apps/runway/utils/putOff';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import {
   Archive,
   Bell,
@@ -38,6 +44,7 @@ import {
 
 import ActionTiles, { type ActionTile } from '@/components/ActionTiles';
 import ChoiceTilesSheet from '@/components/ChoiceTilesSheet';
+import BankDot from '@apps/runway/components/BankDot';
 import FromSpendView from '@apps/runway/components/FromSpendView';
 import { useFromSpendCandidates } from '@apps/runway/hooks/useFromSpendCandidates';
 
@@ -74,6 +81,7 @@ import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
+import AddHereDoor from '@apps/runway/components/AddHereDoor';
 import AccountPicker from '@apps/runway/components/AccountPicker';
 import ChangeSteps from '@apps/runway/components/ChangeSteps';
 import HorizonPlanView from '@apps/runway/components/HorizonPlanView';
@@ -95,7 +103,11 @@ import ConvertItemView, {
 } from '@apps/runway/components/ConvertItemView';
 import ConvertLockRow from '@apps/runway/components/ConvertLockRow';
 import MoveLeftoverView from '@apps/runway/components/MoveLeftoverView';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import NextFillRow from '@apps/runway/components/NextFillRow';
+import BillFillRow from '@apps/runway/components/BillFillRow';
+import BillFillView from '@apps/runway/components/BillFillView';
+import { getBillFill } from '@apps/runway/utils/billFill';
 import SetHeldView from '@apps/runway/components/SetHeldView';
 import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
 import ItemHistoryView from '@apps/runway/components/ItemHistoryView';
@@ -295,6 +307,7 @@ type View =
   | 'convert'
   | 'setHeld'
   | 'setAside'
+  | 'fill'
   | 'heldIn'
   | 'spill'
   | 'charge'
@@ -310,6 +323,23 @@ type View =
   | 'more'
   | 'fromSpend';
 type Phase = 'sheet' | 'change' | 'purchase' | 'purchaseDetail' | 'funds';
+
+interface DayActionControls {
+  onBack: () => void;
+  onClose: () => void;
+  openChange: (step: string) => void;
+  /** For the view's own guard to fill while it holds typed work, so the sheet's close asks first. */
+  closeRef: RefObject<(() => void) | null>;
+}
+
+function DayActionView({
+  render,
+  ...controls
+}: DayActionControls & {
+  render: (controls: DayActionControls) => ReactNode;
+}) {
+  return render(controls);
+}
 
 export interface ItemSheetProps {
   itemId: string;
@@ -338,13 +368,9 @@ export interface ItemSheetProps {
     label: string;
     subtitle?: string;
     icon?: ReactNode;
-    /** Opens somewhere else instead of a view, closing this sheet first. */
+    /** Opens another sheet over this one instead of a view, so Back from it returns here. */
     onOpen?: () => void;
-    renderView?: (controls: {
-      onBack: () => void;
-      onClose: () => void;
-      openChange: (step: string) => void;
-    }) => ReactNode;
+    renderView?: (controls: DayActionControls) => ReactNode;
   };
   /** An optional extra's own action row, opening the change at that question. */
   maxAction?: {
@@ -379,10 +405,16 @@ export interface ItemSheetProps {
   onUndone?: () => void;
   /** The income day whose screen opened it; a change then starts from that day. */
   presetDayKey?: string;
+  /** The income day whose sheet this one was opened over; doors to that same day are left out. */
+  fromDayKey?: string;
   /** False where the item cannot be changed from here (an income day that has passed). */
   canChange?: boolean;
   /** Rows that belong to where the sheet was opened (a held line's choices), first. */
   extra?: ReactNode;
+  /** A row that opens the whole item from a sheet opened on one of its income days. */
+  seeAction?: { label: string; subtitle?: string; onOpen: () => void };
+  /** Draws a Back chip above the head, for a sheet opened over another one. */
+  onBack?: () => void;
 }
 
 const isScheduled = (
@@ -454,6 +486,7 @@ const VIEW_NOTES: Record<View, string> = {
   convert: '',
   setHeld: '',
   setAside: '',
+  fill: '',
   heldIn: '',
   spill: '',
   alerts: '',
@@ -495,8 +528,11 @@ function ItemSheet({
   onMarked,
   onUndone,
   presetDayKey,
+  fromDayKey,
   canChange = true,
   extra,
+  seeAction,
+  onBack: onBackToCaller,
 }: ItemSheetProps) {
   const { user } = useAuth();
   const level = useAppSelector(selectLevel);
@@ -518,6 +554,7 @@ function ItemSheet({
   const [placed, setPlaced] = useState<OpenPurchase | null>(null);
   const [spillIds, setSpillIds] = useState<string[]>([]);
   const [isPickingSpill, setIsPickingSpill] = useState(false);
+  const viewCloseRef = useRef<(() => void) | null>(null);
   const [selectedSpillId, setSelectedSpillId] = useState<string | null>(null);
   const assignedByItem = useAppSelector(
     (state) => selectBalances(state).assignedByItem,
@@ -537,6 +574,7 @@ function ItemSheet({
   const header = useAppSelector(
     (state) => state.runway.items.find((item) => item.id === itemId) ?? null,
   );
+  const [reopenChangeId, setReopenChangeId] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>(
     startsAtStep === undefined || startsAtStep === 'end' ? 'sheet' : 'change',
   );
@@ -606,6 +644,7 @@ function ItemSheet({
   const [isAskingPaid, setIsAskingPaid] = useState(false);
   const [isStartOpen, setIsStartOpen] = useState(false);
   const [isFromMore, setIsFromMore] = useState(false);
+  const [cameFrom, setCameFrom] = useState<View[]>([]);
   const [isChoosingAdd, setIsChoosingAdd] = useState(false);
   const [isChoosingKept, setIsChoosingKept] = useState(false);
   const isKeptInAsked = useIsKeptInAsked(itemId);
@@ -664,6 +703,7 @@ function ItemSheet({
   const isAutopayBill = useIsSelfPaying(itemId, null, today);
   const billSetAsideCents = payment?.fundedCents ?? Math.max(0, heldCents);
   const billCover = useAppSelector(selectBillCover);
+  const billLookahead = useDeferredLookahead(today, kind === 'bill');
   const billCoveredCents =
     payment === null || payment === undefined
       ? 0
@@ -688,6 +728,27 @@ function ItemSheet({
       ? getBillCardName(versions, allCards, itemId, payment.dueOn)
       : null;
   const itemKind: ItemKind = version.kind ?? kind;
+  const billFill =
+    itemKind === 'bill' &&
+    payment &&
+    billLookahead !== null &&
+    (payload as BillSealed).timing.schedule.anchor !== null
+      ? getBillFill(
+          payment,
+          billCover?.payments.find(
+            (entry) => entry.billId === itemId && entry.dueOn === payment.dueOn,
+          ) ?? null,
+          today,
+          Object.fromEntries(
+            billLookahead.steps.map((step) => [
+              step.dayKey,
+              step.lines
+                .filter((line) => line.itemId === itemId)
+                .reduce((sum, line) => sum + line.cents, 0),
+            ]),
+          ),
+        )
+      : null;
   const endedAt = header?.endedAt ?? null;
 
   const goal = itemKind === 'goal' ? (payload as GoalSealed) : null;
@@ -857,17 +918,31 @@ function ItemSheet({
     ),
   ];
 
-  const goTo = (nextView: View) => {
+  const showView = (nextView: View) => {
     setError(null);
     setReason('');
     setIsReasonOpen(false);
     setHeldChoice(null);
     setEventId(presetEventId ?? null);
     setPauseDate(toDateInputValue(today));
+    if (nextView !== 'history') setReopenChangeId(null);
     setView(nextView);
+  };
+  const goTo = (nextView: View) => {
+    showView(nextView);
+    setCameFrom([]);
     if (nextView === 'menu' || nextView === 'more') setIsFromMore(false);
   };
-  const goBack = () => goTo(isFromMore ? 'more' : 'menu');
+  const goOn = (nextView: View) => {
+    showView(nextView);
+    setCameFrom((views) => [...views, view]);
+  };
+  const goBack = () => {
+    const previous = cameFrom.at(-1);
+    if (previous === undefined) return goTo(isFromMore ? 'more' : 'menu');
+    showView(previous);
+    setCameFrom(cameFrom.slice(0, -1));
+  };
   const openFromMore = (nextView: View) => {
     goTo(nextView);
     setIsFromMore(true);
@@ -1618,7 +1693,16 @@ function ItemSheet({
           <ActionRow
             isGrouped
             hasChevron
-            icon={keptInAccount && !isKeptInAsked ? <Landmark /> : <Wallet />}
+            icon={
+              keptInAccount && !isKeptInAsked ? (
+                <BankDot
+                  name={keptInAccount.institution}
+                  linkId={keptInAccount.linkId}
+                />
+              ) : (
+                <Wallet />
+              )
+            }
             label={
               keptInAccount && !isKeptInAsked
                 ? ACCOUNT_WORDS.keptIn(keptInAccount.name)
@@ -1822,10 +1906,13 @@ function ItemSheet({
     if (paid.needsAmount || due.fundedCents >= due.totalCents) return undefined;
     const dueCoveredCents = getCoveredCents(billCover, itemId, due.dueOn);
     if (due.fundedCents + dueCoveredCents >= due.totalCents) return undefined;
+    const fromFree = formatCentsShort(
+      due.totalCents - due.fundedCents - dueCoveredCents,
+    );
     return mask(
-      ITEM_SHEET_R2_WORDS.paidFromFreeText(
-        formatCentsShort(due.totalCents - due.fundedCents - dueCoveredCents),
-      ),
+      due.dueOn > today
+        ? ITEM_SHEET_R2_WORDS.paidTodayFromFreeText(fromFree)
+        : ITEM_SHEET_R2_WORDS.paidFromFreeText(fromFree),
     );
   };
   const forget = async () => {
@@ -1912,6 +1999,7 @@ function ItemSheet({
       : null;
   const menu = (
     <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
+      {onBackToCaller && <BackLink onBack={onBackToCaller} />}
       <SheetHead
         label={figureLabel ?? ownHero.label}
         figure={figure ?? ownHero.figure}
@@ -1928,6 +2016,7 @@ function ItemSheet({
           today={today}
           heldCents={heldCents}
           hasDoor={presetDayKey === undefined}
+          exceptDayKey={fromDayKey}
           canCover={canChange && hasStarted && isArchivable}
           stopAtCents={
             envelope !== null &&
@@ -1944,6 +2033,9 @@ function ItemSheet({
               : null
           }
         />
+      )}
+      {billFill !== null && (
+        <BillFillRow fill={billFill} onOpen={() => goTo('fill')} />
       )}
       {isTrackEnvelope && (
         <Button
@@ -2057,7 +2149,6 @@ function ItemSheet({
             subtitle={dayAction.subtitle}
             onClick={() => {
               if (!dayAction.onOpen) return goTo('dayAction');
-              onClose();
               dayAction.onOpen();
             }}
           />
@@ -2079,6 +2170,16 @@ function ItemSheet({
             icon={<CalendarPlus />}
             label={COMING_WORDS.planChange}
             onClick={() => goTo('planChoice')}
+          />
+        )}
+        {seeAction && (
+          <ActionRow
+            isGrouped
+            hasChevron
+            icon={<FolderOpen />}
+            label={seeAction.label}
+            subtitle={seeAction.subtitle}
+            onClick={seeAction.onOpen}
           />
         )}
         {canChange && linkAction && (
@@ -2536,13 +2637,16 @@ function ItemSheet({
       ) : view === 'history' ? (
         <ItemHistoryView
           itemId={itemId}
-          onOpenPurchase={(id) => {
+          onOpenPurchase={(id, fromChangeId) => {
+            setReopenChangeId(fromChangeId ?? null);
             setPurchaseId(id);
             setPhase('purchaseDetail');
           }}
+          reopenChangeId={reopenChangeId}
+          onReopenDone={() => setReopenChangeId(null)}
           onPickCharge={(dueOn) => {
             setChargeDueOn(dueOn);
-            goTo('charge');
+            goOn('charge');
           }}
         />
       ) : view === 'check' ? (
@@ -2853,7 +2957,8 @@ function ItemSheet({
         today={today}
         onBack={goBack}
         onClose={onClose}
-        onSetHeld={() => goTo('setHeld')}
+        onSetHeld={() => goOn('setHeld')}
+        closeRef={viewCloseRef}
       />
     ) : null;
 
@@ -2872,17 +2977,39 @@ function ItemSheet({
               spareCents: holderSpareCents,
             }
       }
+      accountId={keptInAccount?.id ?? null}
       today={today}
       onBack={goBack}
     />
   );
 
+  const billFillView = billFill ? (
+    <BillFillView
+      fill={billFill}
+      exceptDayKey={fromDayKey}
+      onBack={goBack}
+      onSetAside={
+        canChange && payment?.paid === null
+          ? () => (hasStarted ? goOn('setAside') : setIsStartOpen(true))
+          : undefined
+      }
+    />
+  ) : null;
   const billSetAsideView = (
     <SetHeldView
       itemId={itemId}
       kind='bill'
       name={payload.name}
       heldCents={billSetAsideCents}
+      paymentCents={payment?.totalCents ?? null}
+      progressNote={
+        payment
+          ? BILL_SET_ASIDE_WORDS.dueNote(
+              formatCents(payment.totalCents),
+              formatDateOrdinalUTC(payment.dueOn),
+            )
+          : null
+      }
       coverNote={
         payment && billCoveredCents > 0
           ? BILL_SET_ASIDE_WORDS.coverNote(
@@ -2891,7 +3018,16 @@ function ItemSheet({
             )
           : null
       }
-      account={null}
+      account={
+        holder === null
+          ? null
+          : {
+              name: holder.name,
+              isCounted: holder.countedTowardTotal,
+              spareCents: holderSpareCents,
+            }
+      }
+      accountId={keptInAccount?.id ?? null}
       today={today}
       onBack={goBack}
     />
@@ -2952,6 +3088,10 @@ function ItemSheet({
         none={{ value: NO_ACCOUNT, label: ACCOUNT_WORDS.notInAccount }}
         value={accountChoice}
         onChange={setAccountChoice}
+      />
+      <AddHereDoor
+        kinds={['account']}
+        onAdded={({ id }) => setAccountChoice(id)}
       />
       <ModalFooterActions
         note={error}
@@ -3163,7 +3303,7 @@ function ItemSheet({
     <FormSheet
       isOpen
       isDrawerWhenShort
-      onClose={onClose}
+      onClose={() => (viewCloseRef.current ?? onClose)()}
       title={payload.name}
       actions={<ValuesEyeButton />}
     >
@@ -3173,53 +3313,57 @@ function ItemSheet({
           view === 'history' ||
           view === 'balance' ||
           view === 'purchases' ||
-          view === 'check'
-            ? browse
-            : view === 'charge' && chargeView
-              ? chargeView
-              : view === 'group'
-                ? groupView
-                : view === 'alerts'
-                  ? alertsView
-                  : view === 'spill'
-                    ? spillView
-                    : view === 'convert' && convertView
-                      ? convertView
-                      : view === 'move'
-                        ? moveView
-                        : view === 'setHeld'
-                          ? setHeldView
-                          : view === 'setAside'
-                            ? billSetAsideView
-                            : view === 'heldIn'
-                              ? heldInView
-                              : view === 'horizonPlan'
-                                ? horizonPlanView
-                                : view === 'planChoice'
-                                  ? planChoiceView
-                                  : view === 'comingList'
-                                    ? comingListView
-                                    : view === 'changeSheet' && changeSheetView
-                                      ? changeSheetView
-                                      : view === 'horizonLink' &&
-                                          horizonLinkView
-                                        ? horizonLinkView
-                                        : view === 'payItems' && payItemsView
-                                          ? payItemsView
-                                          : view === 'pins'
-                                            ? pinsView
-                                            : view === 'more'
-                                              ? moreView
-                                              : view === 'fromSpend'
-                                                ? fromSpendView
-                                                : view === 'dayAction' &&
-                                                    dayAction?.renderView
-                                                  ? dayAction.renderView({
-                                                      onBack: goBack,
-                                                      onClose,
-                                                      openChange,
-                                                    })
-                                                  : action
+          view === 'check' ? (
+            browse
+          ) : view === 'charge' && chargeView ? (
+            chargeView
+          ) : view === 'group' ? (
+            groupView
+          ) : view === 'alerts' ? (
+            alertsView
+          ) : view === 'spill' ? (
+            spillView
+          ) : view === 'convert' && convertView ? (
+            convertView
+          ) : view === 'move' ? (
+            moveView
+          ) : view === 'setHeld' ? (
+            setHeldView
+          ) : view === 'setAside' ? (
+            billSetAsideView
+          ) : view === 'fill' && billFillView ? (
+            billFillView
+          ) : view === 'heldIn' ? (
+            heldInView
+          ) : view === 'horizonPlan' ? (
+            horizonPlanView
+          ) : view === 'planChoice' ? (
+            planChoiceView
+          ) : view === 'comingList' ? (
+            comingListView
+          ) : view === 'changeSheet' && changeSheetView ? (
+            changeSheetView
+          ) : view === 'horizonLink' && horizonLinkView ? (
+            horizonLinkView
+          ) : view === 'payItems' && payItemsView ? (
+            payItemsView
+          ) : view === 'pins' ? (
+            pinsView
+          ) : view === 'more' ? (
+            moreView
+          ) : view === 'fromSpend' ? (
+            fromSpendView
+          ) : view === 'dayAction' && dayAction?.renderView ? (
+            <DayActionView
+              render={dayAction.renderView}
+              onBack={goBack}
+              onClose={onClose}
+              openChange={openChange}
+              closeRef={viewCloseRef}
+            />
+          ) : (
+            action
+          )
         }
       >
         {menu}

@@ -9,6 +9,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
 import {
   formatDateOrdinalUTC,
+  formatNearDayUTC,
   formatRelativeDayUTC,
 } from '@/utils/formatUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -49,6 +50,8 @@ function PutOffRow({ billId, dueOn, today }: PutOffRowProps) {
   );
   const describe = (on: DateOnly) =>
     formatRelativeDayUTC(on, today, formatDateOrdinalUTC);
+  const describeNear = (on: DateOnly) =>
+    formatNearDayUTC(on, today, formatDateOrdinalUTC);
   const id = toBillReminderId(billId, dueOn);
 
   const write = async (remindOn: DateOnly | null) => {
@@ -113,7 +116,7 @@ function PutOffRow({ billId, dueOn, today }: PutOffRowProps) {
     if (putOffUntil === null) return PUT_OFF_WORDS.row;
     return putOffUntil >= dueOn
       ? PUT_OFF_WORDS.rowWaiting
-      : PUT_OFF_WORDS.rowPutOff(describe(putOffUntil));
+      : PUT_OFF_WORDS.rowPutOff(describeNear(putOffUntil));
   };
 
   return (

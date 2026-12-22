@@ -284,7 +284,7 @@ export const DEFAULT_CURRENCY_CODE = 'USD';
 export const BILL_COVER_DAYS = 30;
 
 /** The version of the figures the engine works out; a stored snapshot from another version is never shown. */
-export const ENGINE_VERSION = 5;
+export const ENGINE_VERSION = 7;
 
 /** The collections under a plan that the figures read; a write to any other never makes stored figures stale. */
 export const FIGURE_INPUT_COLLECTIONS: readonly string[] = [
@@ -512,3 +512,6 @@ export const PAIR_ENGINE_WORDS = {
 
 /** How many days ahead Home warns that a card with money waiting is due. */
 export const CARD_DUE_WARN_DAYS = 7;
+
+/** How many days ahead a card with money owed reads in warning ink on its row and sheet. */
+export const CARD_DUE_SOON_DAYS = 3;

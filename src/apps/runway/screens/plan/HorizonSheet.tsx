@@ -3,18 +3,21 @@ import {
   Ban,
   HandCoins,
   History,
+  Landmark,
   Pencil,
   RotateCcw,
   Shuffle,
   Target,
   Unlink,
   Unlock,
+  Wallet,
 } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionGroup from '@/components/ActionGroup';
+import ChoiceTilesSheet from '@/components/ChoiceTilesSheet';
 import ActionRow from '@/components/ActionRow';
 import BackHeading from '@/components/BackHeading';
 import FormSheet from '@/components/FormSheet';
@@ -68,6 +71,7 @@ import {
   COST_PAID_WORDS,
   FIX_WORDS,
   HORIZON_END_WORDS,
+  ACCOUNT_WORDS,
   HORIZON_PLAN_WORDS,
   HORIZON_WORDS,
   ITEM_SHEET_WORDS,
@@ -98,6 +102,16 @@ import {
   type EventConvertBlock,
 } from '@apps/runway/engine/convertItem';
 import type { HorizonShort } from '@apps/runway/engine/lookahead';
+import AccountSheets, {
+  type OpenedAccount,
+} from '@apps/runway/components/AccountSheets';
+import BankDot from '@apps/runway/components/BankDot';
+import HorizonHeldInView from '@apps/runway/components/HorizonHeldInView';
+import {
+  getHolderById,
+  getKeptInAccountId,
+} from '@apps/runway/engine/accounts';
+import { getEffectiveRest } from '@apps/runway/engine/horizonGoal';
 import { getRangeEnd } from '@apps/runway/engine/stance';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
@@ -113,11 +127,13 @@ import {
 } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectGoalCovers } from '@apps/runway/store/selectors/overviewSelectors';
 import {
+  selectAccounts,
   selectAllCards,
   selectAllHorizonItems,
   selectComingDays,
   selectEnvelopes,
   selectGoals,
+  selectMainAccountId,
   selectCostPaid,
   selectCostPayments,
   selectItemEnds,
@@ -193,6 +209,8 @@ function HorizonSheet({
   const { isHidden } = useValuesHidden();
   const { showOnPlan } = useRunwayUrlState();
   const [isTakingFromPays, setIsTakingFromPays] = useState(false);
+  const viewCloseRef = useRef<(() => void) | null>(null);
+  const requestClose = () => (viewCloseRef.current ?? onClose)();
   const { user } = useAuth();
   const { addToast } = useToast();
   const mask = useMaskedText();
@@ -206,7 +224,14 @@ function HorizonSheet({
     | 'bringBack'
     | 'planChange'
     | 'convert'
+    | 'heldIn'
   >('main');
+  const [isChoosingKept, setIsChoosingKept] = useState(false);
+  const [openedAccount, setOpenedAccount] = useState<OpenedAccount | null>(
+    null,
+  );
+  const openAccounts = useAppSelector(selectAccounts);
+  const mainAccountId = useAppSelector(selectMainAccountId);
   const [unlinkId, setUnlinkId] = useState<string | null>(null);
   const [creating, setCreating] = useState<{
     kind: NewKind;
@@ -352,7 +377,7 @@ function HorizonSheet({
       return HORIZON_WORDS.costSetAsidePart(
         formatCentsShort(cover.coveredCents),
       );
-    const { rest } = horizon;
+    const rest = getEffectiveRest(horizon);
     if (rest.kind === 'pays') return HORIZON_WORDS.costFromPays;
     if (rest.kind !== 'onePay') return null;
     const picked = comingDays.find(({ dayKey }) => dayKey === rest.dayKey);
@@ -713,6 +738,30 @@ function HorizonSheet({
     </div>
   );
   const isChangesOnly = horizon.costs.length === 0;
+  const holderId = getHolderById(openAccounts)[itemId] ?? null;
+  const keptInAccount =
+    openAccounts.find(
+      (account) =>
+        account.id === getKeptInAccountId(itemId, openAccounts, mainAccountId),
+    ) ?? null;
+  const isKeptInShown =
+    !isDone &&
+    !isChangesOnly &&
+    (horizon.goalId === null ||
+      holderId !== null ||
+      isHidden ||
+      (balances.assignedByItem[itemId] ?? 0) > 0) &&
+    openAccounts.length > 0;
+  const getKeptInSubtitle = () => {
+    if (keptInAccount === null) return ACCOUNT_WORDS.keptInNoneSub;
+    if (holderId !== null)
+      return ACCOUNT_WORDS.keptInSetAside(
+        mask(formatCents(Math.max(0, balances.assignedByItem[itemId] ?? 0))),
+      );
+    return openAccounts.length >= 2
+      ? ACCOUNT_WORDS.keptInForNow(keptInAccount.name)
+      : ACCOUNT_WORDS.keptInMain;
+  };
   const changesBlock =
     linkLines.length === 0 && horizon.state !== 'open' ? null : (
       <div className='space-y-2'>
@@ -814,7 +863,7 @@ function HorizonSheet({
     <FormSheet
       isOpen
       isDrawerWhenShort
-      onClose={onClose}
+      onClose={requestClose}
       title={horizon.name}
       actions={<ValuesEyeButton />}
     >
@@ -835,6 +884,7 @@ function HorizonSheet({
           stance={stance}
           onBack={() => setView('main')}
           onClose={onClose}
+          closeRef={viewCloseRef}
         />
       ) : view === 'bringBack' ? (
         <HorizonBringBackView
@@ -866,6 +916,8 @@ function HorizonSheet({
           today={today}
           onBack={() => setView('main')}
           onDone={() => setView('main')}
+          onClose={onClose}
+          closeRef={viewCloseRef}
         />
       ) : view === 'convert' ? (
         <ConvertItemView
@@ -883,6 +935,13 @@ function HorizonSheet({
           onBack={() => setView('main')}
           onClose={onClose}
           onSetHeld={() => setView('main')}
+          closeRef={viewCloseRef}
+        />
+      ) : view === 'heldIn' ? (
+        <HorizonHeldInView
+          itemId={itemId}
+          name={horizon.name}
+          onBack={() => setView('main')}
         />
       ) : view === 'history' ? (
         <div className='flex flex-1 flex-col gap-4'>
@@ -903,6 +962,8 @@ function HorizonSheet({
           reasonChips={CHANGE_REASON_CHIPS.horizon}
           onBack={() => setCostEdit(null)}
           onDone={() => setCostEdit(null)}
+          onClose={onClose}
+          closeRef={viewCloseRef}
         />
       ) : openCost ? (
         <CostSheet
@@ -921,11 +982,10 @@ function HorizonSheet({
             setCostEdit(null);
           }}
           onChange={() => setCostEdit('form')}
-          onCallOff={() => {
-            setCostId(null);
-            setView('callOff');
-          }}
+          onCallOff={() => setView('callOff')}
           onBringBack={() => setView('bringBack')}
+          onClose={onClose}
+          closeRef={viewCloseRef}
         />
       ) : addState !== null ? (
         <HorizonChangeView
@@ -942,6 +1002,8 @@ function HorizonSheet({
           reasonChips={CHANGE_REASON_CHIPS.horizon}
           onBack={() => setAddState(null)}
           onDone={() => setAddState(null)}
+          onClose={onClose}
+          closeRef={viewCloseRef}
         />
       ) : isTakingFromPays ? (
         <TakeFromPaysView
@@ -957,6 +1019,8 @@ function HorizonSheet({
           today={today}
           initialCents={putting.initialCents}
           onBack={() => setPutting(null)}
+          onClose={onClose}
+          closeRef={viewCloseRef}
         />
       ) : isDone ? (
         <div className='flex flex-1 flex-col gap-4'>
@@ -1119,7 +1183,7 @@ function HorizonSheet({
                 >
                   {HORIZON_WORDS.putMore}
                 </Button>
-                {horizon.rest.kind === 'later' && (
+                {getEffectiveRest(horizon).kind === 'later' && (
                   <Button
                     type='button'
                     variant='tertiary'
@@ -1248,6 +1312,34 @@ function HorizonSheet({
                 onClick={() => setPutting({ initialCents: null })}
               />
             )}
+            {isKeptInShown && (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={
+                  keptInAccount ? (
+                    <BankDot
+                      name={keptInAccount.institution}
+                      linkId={keptInAccount.linkId}
+                    />
+                  ) : (
+                    <Wallet />
+                  )
+                }
+                label={
+                  keptInAccount
+                    ? ACCOUNT_WORDS.keptIn(keptInAccount.name)
+                    : ACCOUNT_WORDS.keptInLabel
+                }
+                subtitle={getKeptInSubtitle()}
+                onClick={
+                  keptInAccount === null || holderId === null
+                    ? () => setView('heldIn')
+                    : () => setIsChoosingKept(true)
+                }
+              />
+            )}
             <ActionRow
               isGrouped
               isRoomy
@@ -1321,6 +1413,39 @@ function HorizonSheet({
           )}
         </div>
       )}
+      {isChoosingKept && keptInAccount && (
+        <ChoiceTilesSheet
+          title={ACCOUNT_WORDS.keptInChoiceTitle(horizon.name)}
+          onClose={() => setIsChoosingKept(false)}
+          choices={[
+            {
+              key: 'see',
+              icon: <Landmark />,
+              label: ACCOUNT_WORDS.keptInSee(keptInAccount.name),
+              subtitle: ACCOUNT_WORDS.keptInSeeSub,
+              onPick: () => {
+                setIsChoosingKept(false);
+                setOpenedAccount({ accountId: keptInAccount.id, view: 'menu' });
+              },
+            },
+            {
+              key: 'choose',
+              icon: <Wallet />,
+              label: ACCOUNT_WORDS.keptInChoose,
+              subtitle: ACCOUNT_WORDS.keptInChooseSub,
+              onPick: () => {
+                setIsChoosingKept(false);
+                setView('heldIn');
+              },
+            },
+          ]}
+        />
+      )}
+      <AccountSheets
+        accounts={openAccounts}
+        open={openedAccount}
+        onChange={setOpenedAccount}
+      />
       {unlinking && (
         <FormSheet
           isOpen

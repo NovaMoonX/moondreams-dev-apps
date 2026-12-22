@@ -4,16 +4,16 @@ import type { FoundVideo } from './types.js';
 
 // Field names are from YouTube's public reference; nothing here has run against the live service.
 const SEARCH_ENDPOINT = 'https://www.googleapis.com/youtube/v3/search';
-const VIDEOS_ENDPOINT = 'https://www.googleapis.com/youtube/v3/videos';
+export const VIDEOS_ENDPOINT = 'https://www.googleapis.com/youtube/v3/videos';
 const MAX_BYTES = 256 * 1024;
 const CANDIDATES = 6;
 const TEXT_CAP = 120;
-const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+export const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const toText = (value: unknown) =>
+export const toText = (value: unknown) =>
   typeof value === 'string'
     ? value
         .replace(/[\p{Cc}\s]+/gu, ' ')
@@ -43,7 +43,7 @@ const parse = (text: string): unknown => {
   }
 };
 
-const request = async (
+export const request = async (
   fetch: FetchLike,
   url: string,
   key: string,

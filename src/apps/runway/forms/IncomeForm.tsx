@@ -11,6 +11,7 @@ import ValuesEyeButton from '@/components/ValuesEyeButton';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
 import ChoiceCards from '@apps/runway/components/ChoiceCards';
+import AddHereDoor from '@apps/runway/components/AddHereDoor';
 import AccountPicker from '@apps/runway/components/AccountPicker';
 import QuestionFlow from '@/components/QuestionFlow';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
@@ -595,16 +596,25 @@ function IncomeFormBody({
             isAnswered: true,
             isPreAnswered: true,
             render: ({ moveOn }: QuestionControls) => (
-              <AccountPicker
-                label={ACCOUNT_WORDS.landsInLabel}
-                accounts={openAccounts}
-                none={{ value: '', label: ACCOUNT_WORDS.landsInNone }}
-                value={accountId ?? ''}
-                onChange={(value) => {
-                  set({ accountId: value === '' ? null : value });
-                  moveOn();
-                }}
-              />
+              <div className='space-y-3'>
+                <AccountPicker
+                  label={ACCOUNT_WORDS.landsInLabel}
+                  accounts={openAccounts}
+                  none={{ value: '', label: ACCOUNT_WORDS.landsInNone }}
+                  value={accountId ?? ''}
+                  onChange={(value) => {
+                    set({ accountId: value === '' ? null : value });
+                    moveOn();
+                  }}
+                />
+                <AddHereDoor
+                  kinds={['account']}
+                  onAdded={({ id }) => {
+                    set({ accountId: id });
+                    moveOn();
+                  }}
+                />
+              </div>
             ),
           },
         ];

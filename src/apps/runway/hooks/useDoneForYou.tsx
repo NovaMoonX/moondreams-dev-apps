@@ -57,6 +57,7 @@ import { getPlacedOver } from '@apps/runway/store/selectors/spillSelectors';
 import {
   selectBillPayments,
   selectIsRulesLoaded,
+  selectItemLogos,
   selectItemLooks,
   selectRules,
   selectSorting,
@@ -411,13 +412,14 @@ export function useDoneForYou() {
   const isRulesLoaded = useAppSelector(selectIsRulesLoaded);
   const planItems = useAppSelector((state) => state.runway.items);
   const looks = useAppSelector(selectItemLooks);
+  const itemLogos = useAppSelector(selectItemLogos);
   useAppSelector(selectLedgerOnlyBalances);
   const { isHidden, toggle: toggleHidden } = useValuesHidden();
   const [cover, setCover] = useState<{
     purchaseId: string;
     entryId: string;
   } | null>(null);
-  const { leaveViewForTab, openPurchase, openView, closeView, showOnPlan } =
+  const { showPurchaseOnSpend, openView, closeView, showOnPlan } =
     useRunwayUrlState();
   const known = toKnown({
     purchases,
@@ -446,11 +448,7 @@ export function useDoneForYou() {
               unavailable: hasPurchase
                 ? undefined
                 : DONE_FOR_YOU_WORDS.purchaseGone,
-              onSelect: () => {
-                void leaveViewForTab('spend').then(() =>
-                  openPurchase(purchaseId),
-                );
-              },
+              onSelect: () => void showPurchaseOnSpend(purchaseId),
             },
           ];
     const getItemDoor = (
@@ -505,7 +503,8 @@ export function useDoneForYou() {
                   : undefined,
               onSelect: () => {
                 const { ruleId } = subject;
-                void openView('rules').then(() => setOpenRuleRequest(ruleId));
+                setOpenRuleRequest(ruleId);
+                void openView('rules');
               },
             },
           ];
@@ -600,7 +599,7 @@ export function useDoneForYou() {
       undoLabel: entry.undo === null ? null : getUndoLabel(entry.undo, sorting),
       undoneAt: entry.undoneAt,
       doors: getDoors(entry),
-      ...getDoneForYouLook(entry.kind, entry.subject),
+      ...getDoneForYouLook(entry.kind, entry.subject, itemLogos),
     };
   });
   const hasUnseen = live.some(

@@ -469,6 +469,9 @@ function DeviceStart() {
             initial:
               entries.bills.find((entry) => entry.id === id)?.value ?? null,
             onSave: (value) => saveDraftEntry('bills', value, id),
+            takenNames: entries.bills
+              .filter((entry) => entry.id !== id)
+              .map((entry) => entry.value.name),
           }}
           onClose={close}
         />
@@ -484,6 +487,9 @@ function DeviceStart() {
             initial:
               entries.envelopes.find((entry) => entry.id === id)?.value ?? null,
             onSave: (value) => saveDraftEntry('envelopes', value, id),
+            takenNames: entries.envelopes
+              .filter((entry) => entry.id !== id)
+              .map((entry) => entry.value.name),
             sources: draftSources,
           }}
           onClose={close}
@@ -499,6 +505,9 @@ function DeviceStart() {
           initial:
             entries.goals.find((entry) => entry.id === id)?.value ?? null,
           onSave: (value) => saveDraftEntry('goals', value, id),
+          takenNames: entries.goals
+            .filter((entry) => entry.id !== id)
+            .map((entry) => entry.value.name),
           sources: draftSources,
         }}
         onClose={close}

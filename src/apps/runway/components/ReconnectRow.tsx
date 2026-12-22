@@ -3,6 +3,7 @@ import { Landmark } from 'lucide-react';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import ActionRow from '@/components/ActionRow';
+import BankDot from '@apps/runway/components/BankDot';
 import { LINK_WORDS } from '@apps/runway/constants';
 
 interface ReconnectRowProps {
@@ -35,7 +36,13 @@ function ReconnectRow({
     >
       <ActionRow
         isGrouped
-        icon={<Landmark className='text-(--runway-warning-ink)' />}
+        icon={
+          <BankDot
+            name={bank}
+            linkId={linkId}
+            fallback={<Landmark className='text-(--runway-warning-ink)' />}
+          />
+        }
         label={
           busyId === linkId
             ? LINK_WORDS.refreshing

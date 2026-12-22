@@ -169,6 +169,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
     const line = correctedLines.find((entry) => entry.lineId === lineId);
     return {
       lineId,
+      itemId: line?.itemId ?? null,
       name:
         line === undefined || line.name === ''
           ? DRAFT_WORDS.billFallback
@@ -437,6 +438,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
             onOpen={setEditingLineId}
             items={visibleLines.map((line) => ({
               id: line.lineId,
+              itemId: line.itemId,
               name: line.name === '' ? DRAFT_WORDS.billFallback : line.name,
               emoji: emojiOf(line.emoji, line.itemId),
               cents:
@@ -520,6 +522,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                         <ItemBadge
                           name={change.name}
                           emoji={emojiOf(change.emoji, change.itemId)}
+                          itemId={change.itemId}
                         />
                       }
                       before={formatCents(change.beforeCents)}

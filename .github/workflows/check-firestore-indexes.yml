@@ -15,6 +15,9 @@ on:
       - '.firebaserc'
       - 'scripts/checks/**'
       - 'scripts/ownerInbox/**'
+      - 'scripts/native/expoBuildBudget.ts'
+      - 'scripts/native/expoProjects.json'
+      - 'native/*/eas-project.json'
       - 'scripts/seeds/**'
       - 'docs/conventions/pipeline.md'
       - '.claude/settings.json'
@@ -37,9 +40,12 @@ jobs:
       - run: npm run check:serving
       - run: npm run check:gates
       - run: npm run check:pipeline-map
+      - run: npm run check:ai-prices
       - run: npm run check:pipeline-answers
       - run: npm run check:owner-inbox
+      - run: npm run check:expo-build-budget
       - run: npm run check:z-layers
+      - run: npm run check:back-layers
       - run: npm run check:undo-window
       - run: npm run check:device-writes
       # The deploy opens callables by reading this list; a line it can't read stops the deploy after the functions are out.
@@ -72,6 +78,7 @@ jobs:
       - run: npm run check:going-once-push
       - run: npm run check:going-once-finish
       - run: npm run check:a-list-email
+      - run: npm run check:waybi-sharing
   check_shared:
     runs-on: ubuntu-latest
     steps:
@@ -84,6 +91,7 @@ jobs:
       - run: npm run check:option-match
       - run: npm run check:held-writes
       - run: npm run check:runway-purchase-holds
+      - run: npm run check:runway-quick-picks
       - run: npm run check:project-writes
       - run: npm run check:helm-held-lists
       - run: npm run check:pinch-held-lists
@@ -106,6 +114,7 @@ jobs:
       - run: npm run check:runway-server-parity
       - run: npm run check:runway-rework
       - run: npm run check:runway-alert-engine
+      - run: TSX_TSCONFIG_PATH=./tsconfig.app.json npx tsx scripts/checks/runwayBankLogo.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json npx tsx scripts/checks/runwayItemLogos.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json npx tsx scripts/checks/runwayPurchaseBrands.ts
       - run: npm run check:helm-undo
       - run: npm run check:helm-mcp
       - run: npm run check:batch-jobs

@@ -276,12 +276,50 @@ export const PINCH_SHARES: SourceShares = {
           ],
           scopeVersion: 1,
         },
+        {
+          id: 'recipeNotes',
+          kind: 'artifact',
+          label: 'Notes, tips and changes',
+          meaning:
+            'What the person wrote on their recipes, including notes written after a cook: notes, tips (each with the step it is about), the changes they plan and the history of edits (when, who, and a line on what changed). Lists are newest first.',
+          detail:
+            "Each recipe's notes, tips, planned changes and history of edits",
+          mode: 'live',
+          isOnAtConnect: false,
+          addedInVersion: 5,
+          reads: [
+            {
+              label:
+                'Your notes and tips on each recipe, and the day each was written',
+              sinceVersion: 1,
+              addedOn: '2026-12-20',
+            },
+            {
+              label: 'Which step a tip or note is about',
+              sinceVersion: 1,
+              addedOn: '2026-12-20',
+            },
+            {
+              label: 'Changes you plan to make, and why',
+              sinceVersion: 1,
+              addedOn: '2026-12-20',
+            },
+            {
+              label:
+                'The history of edits: when, who made each, and a line on what it changed',
+              sinceVersion: 1,
+              addedOn: '2026-12-20',
+            },
+          ],
+          scopeVersion: 1,
+        },
       ],
       never: [
-        'Recipe notes and links',
+        'the pages your recipe links open',
+        "a recipe's earlier versions in full",
         'prices and costs',
         'nutrition',
-        'how a cook turned out',
+        'ratings and photos of a cook',
       ],
       actions: [
         {
@@ -305,7 +343,12 @@ export const PINCH_SHARES: SourceShares = {
         {
           id: 'get_recipe',
           kind: 'read',
-          categories: ['recipes', 'recipeIngredients', 'fullRecipes'],
+          categories: [
+            'recipes',
+            'recipeIngredients',
+            'fullRecipes',
+            'recipeNotes',
+          ],
           permission: null,
           label: 'Open one recipe',
           tool: 'read',
@@ -392,15 +435,37 @@ export const PINCH_SHARES: SourceShares = {
           tool: 'add',
           changesExisting: false,
         },
-      ],
-      tools: [
-        { id: 'read', title: 'Read Pinch' },
-        { id: 'save', title: 'Add or edit a recipe' },
         {
-          id: 'add',
-          title: 'Plan a meal, or add groceries, ideas or nutrition',
+          id: 'add_tips',
+          kind: 'change',
+          categories: [],
+          permission: 'editRecipes',
+          label: 'Add tips to a recipe',
+          tool: 'add',
+          changesExisting: false,
+        },
+        {
+          id: 'take_back_change',
+          kind: 'change',
+          categories: [],
+          permission: 'editRecipes',
+          label: 'Undo: take a recipe back to before one of its changes',
+          tool: 'save',
+          changesExisting: true,
         },
       ],
+      tools: [
+        {
+          id: 'read',
+          title: 'Read Pinch: recipes, meal plan, shopping list, kitchen',
+        },
+        { id: 'save', title: 'Add, edit or undo a change to a recipe' },
+        {
+          id: 'add',
+          title: 'Plan a meal, add groceries, recipe ideas or tips',
+        },
+      ],
+      alsoCalled: ['Pepper'],
       askedAbout: [
         'meals',
         'meal plan',
@@ -415,13 +480,16 @@ export const PINCH_SHARES: SourceShares = {
         'food to use up',
         'recipe ideas',
         'nutrition',
+        'undo a change to a recipe',
+        'what was changed in a recipe',
+        'recipe notes, tips and changes',
       ],
       changes: [
         {
           id: 'editRecipes',
           label: 'Edit recipes',
           meaning:
-            "Change a recipe's name, servings, times, description, ingredients or steps, adding an ingredient it needs that you don't have, and add links such as a how-to video. It never removes a link.",
+            "Change a recipe's name, servings, times, description, ingredients or steps, adding an ingredient it needs that you don't have, and add links such as a how-to video and tips. It never deletes a tip. It can also take a recipe back to before one of its changes. That undoes any later edit too, and the going back is itself a change you can undo.",
         },
         {
           id: 'addRecipes',

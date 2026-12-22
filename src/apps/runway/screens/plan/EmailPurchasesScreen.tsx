@@ -136,7 +136,12 @@ function EventRows({ events, onOpen }: EventRowsProps) {
             key={event.id}
             name={subject}
             nameNode={<MaskedText>{rawSubject}</MaskedText>}
-            leading={<EmailRowBadge icon={OUTCOME_BADGES[event.outcome]} />}
+            leading={
+              <SenderBadge
+                logo={event.senderLogo ?? null}
+                icon={OUTCOME_BADGES[event.outcome]}
+              />
+            }
             detail={detail}
             isPrivate={false}
             ariaLabel={`${subject}, ${detail}. Open`}
@@ -150,12 +155,12 @@ function EventRows({ events, onOpen }: EventRowsProps) {
 
 function SenderBadge({
   logo,
-  kind,
+  icon,
 }: {
   logo: string | null;
-  kind: EmailSender['kind'];
+  icon: LucideIcon;
 }) {
-  const badge = <EmailRowBadge icon={KIND_BADGES[kind]} />;
+  const badge = <EmailRowBadge icon={icon} />;
   if (logo === null) return badge;
   return (
     // Logos are drawn for a white ground, so the tile stays white in dark mode as a bank app's would.
@@ -194,7 +199,9 @@ function SenderRows({ senders, onOpen }: SenderRowsProps) {
               sender.name ?? <EmailAddressText address={sender.address} />
             }
             nameLines={3}
-            leading={<SenderBadge logo={sender.logo} kind={sender.kind} />}
+            leading={
+              <SenderBadge logo={sender.logo} icon={KIND_BADGES[sender.kind]} />
+            }
             detail={detail}
             isPrivate={false}
             ariaLabel={`${sender.name ?? sender.address}, ${detail}. Open`}

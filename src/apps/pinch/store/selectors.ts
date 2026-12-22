@@ -45,7 +45,7 @@ import {
 import { getCollectionCounts } from '@apps/pinch/utils/collections';
 import { sortFavoritesFirst } from '@apps/pinch/utils/favorites';
 import { getShareKey, getShareStatus } from '@apps/pinch/utils/sharing';
-import { getRecipeSource } from '@apps/pinch/utils/sources';
+import { getRecipeSource, getSourceSites } from '@apps/pinch/utils/sources';
 
 const selectRecords = (state: RootState) => state.pinch.ingredients.records;
 const selectFamilyItems = (state: RootState) => state.pinch.families.items;
@@ -220,6 +220,11 @@ export const selectSources = createSelector([selectSourceItems], (sources) =>
 export const selectSourcesById = createSelector(
   [selectSources],
   (sources) => new Map(sources.map((source) => [source.id, source])),
+);
+
+export const selectSourceSites = createSelector(
+  [selectRecipes, selectSources],
+  getSourceSites,
 );
 
 export const selectSourcesLoadError = (state: RootState) =>
@@ -655,6 +660,11 @@ export const selectPinchSettings = createSelector(
 /** Set when the settings document couldn't be read; the defaults then stand in for choices the person made, so Settings draws nothing to change. */
 export const selectPinchSettingsLoadError = (state: RootState) =>
   state.pinch.pinchSettings.loadError;
+
+/** The settings document has been read, so its values are the person's own and not stand-in defaults. */
+export const selectArePinchSettingsRead = (state: RootState) =>
+  state.pinch.pinchSettings.isLoaded &&
+  state.pinch.pinchSettings.loadError === null;
 
 /** Set when the kitchen document (the four nutrition switches) couldn't be read; the all-off defaults then stand in for choices the person made. */
 export const selectNutritionLoadError = (state: RootState) =>

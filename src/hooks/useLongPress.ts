@@ -35,14 +35,19 @@ function swallowReleaseClick() {
 function guardPageUntilRelease(pointerId: number, didHold: () => boolean) {
   releaseGuard?.();
   const root = document.documentElement;
+  // A phone fires its own long-press menu after ours, at whatever row now sits under the finger.
+  const blockMenu = (event: Event) => {
+    event.preventDefault();
+    if (didHold()) event.stopPropagation();
+  };
   root.setAttribute(HOLDING_ATTRIBUTE, '');
   document.addEventListener('selectstart', preventDefault, true);
-  document.addEventListener('contextmenu', preventDefault, true);
+  document.addEventListener('contextmenu', blockMenu, true);
 
   const release = (isLifted = false) => {
     root.removeAttribute(HOLDING_ATTRIBUTE);
     document.removeEventListener('selectstart', preventDefault, true);
-    document.removeEventListener('contextmenu', preventDefault, true);
+    document.removeEventListener('contextmenu', blockMenu, true);
     window.removeEventListener('pointerup', onPointerEnd, true);
     window.removeEventListener('pointercancel', onPointerEnd, true);
     if (didHold()) {

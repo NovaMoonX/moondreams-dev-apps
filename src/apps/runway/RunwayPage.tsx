@@ -1,11 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { History, Loader, LockKeyhole, WifiOff } from 'lucide-react';
+import {
+  History,
+  Loader,
+  LockKeyhole,
+  SlidersHorizontal,
+  WifiOff,
+} from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import EmptyCard from '@/components/EmptyCard';
+import KeptViews, { KeptView } from '@/components/KeptViews';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useDoneForYouToast } from '@/hooks/useDoneForYouToast';
 import { useNow } from '@/hooks/useNow';
@@ -18,11 +25,14 @@ import { useLoadFeatureGates } from '@/hooks/useFeatureGates';
 import { useTrackAppUsage } from '@/hooks/useTrackAppUsage';
 import DoneForYouButton from '@/components/DoneForYouButton';
 import DoneForYouSheet from '@/components/DoneForYouSheet';
+import HeaderIconButton from '@/components/HeaderIconButton';
+import CustomizeHomeSheet from '@apps/runway/components/CustomizeHomeSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import ValuesHiddenProvider from '@/components/ValuesHiddenProvider';
 import Loading from '@/ui/Loading';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { useDoneForYou } from '@apps/runway/hooks/useDoneForYou';
+import { useKeepRefillMarks } from '@apps/runway/hooks/useKeepRefillMarks';
 import {
   pruneDoneForYou,
   setDoneForYouSeen,
@@ -38,6 +48,7 @@ import FreeToSpendScreen from '@apps/runway/screens/home/FreeToSpendScreen';
 import DraftHandoff from '@apps/runway/screens/start/DraftHandoff';
 import SignedOutLanding from '@apps/runway/screens/start/SignedOutLanding';
 import SetupLanding from '@apps/runway/screens/start/SetupLanding';
+import SharedReceiptScreen from '@apps/runway/screens/spend/SharedReceiptScreen';
 import StartingOutScreen from '@apps/runway/screens/start/StartingOutScreen';
 import { useStartDraft } from '@apps/runway/utils/startDraft';
 import HomeScreen from '@apps/runway/screens/home/HomeScreen';
@@ -54,16 +65,22 @@ import PrioritiesScreen from '@apps/runway/screens/plan/PrioritiesScreen';
 import PlanScreen from '@apps/runway/screens/plan/PlanScreen';
 import { useRunwayTheme } from '@apps/runway/useRunwayTheme';
 import { getDayKeyMonth } from '@apps/runway/utils/historyWindow';
-import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import RunwayUrlStateProvider from '@apps/runway/RunwayUrlStateProvider';
+import {
+  useRunwayActiveTab,
+  useRunwayUrlState,
+} from '@apps/runway/useRunwayUrlState';
 import { leaveAfterSubviewCloses } from '@apps/runway/utils/leaveAfterClose';
 import {
   ALERT_WORDS,
   DONE_FOR_YOU_WORDS,
   HISTORY_WORDS,
+  HOME_SECTIONS_WORDS,
   RUNWAY_TAB_LABELS,
   TRUSTED_BROWSER_WORDS,
   EMAIL_PURCHASES_GATE_ID,
   PLAN_MORE_LABEL,
+  RUNWAY_TABS,
 } from '@apps/runway/constants';
 import { runwayKeyStore } from '@apps/runway/queries/runwayKeyQueries';
 import { canKeepDeviceSecrets } from '@/lib/security';
@@ -81,6 +98,7 @@ import {
   selectAllCards,
   selectBills,
   selectEnvelopes,
+  selectHasIncome,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { setKeyStatus } from '@apps/runway/store/runwaySlice';
 import { useClosings } from '@apps/runway/hooks/useClosings';
@@ -110,6 +128,8 @@ function getFailedWords(isOffline: boolean, isTrusted: boolean) {
 }
 const RESTORE_FRAMES = 40;
 
+const PLAN_LEVEL_TABS = RUNWAY_TABS.filter((tab) => tab !== 'spend');
+
 const getScreen = (tab: RunwayTab) => {
   if (tab === 'days') return <DaysScreen />;
   if (tab === 'spend') return <SpendScreen />;
@@ -135,6 +155,10 @@ function RunwayTabs({
   const hasPurchases = useAppSelector(
     (state) => selectSpendPurchases(state).length > 0,
   );
+  const today = todayAsUtcDate(useNow(60_000));
+  const hasIncome = useAppSelector((state) => selectHasIncome(state, today));
+  const isPlanLevel = useAppSelector((state) => selectLevel(state) === 'plan');
+  const [isCustomizing, setIsCustomizing] = useState(false);
   const hasFigures = activeTab === 'spend' ? hasPurchases : hasItems;
 
   useLayoutEffect(() => {
@@ -190,6 +214,15 @@ function RunwayTabs({
           </h1>
           <div className='flex shrink-0 items-center gap-3'>
             {activeTab === 'plan' && <PriorityDial />}
+            {activeTab === 'home' && hasIncome && (
+              <HeaderIconButton
+                label={HOME_SECTIONS_WORDS.title}
+                onClick={() => setIsCustomizing(true)}
+                icon={
+                  <SlidersHorizontal className='size-4' aria-hidden='true' />
+                }
+              />
+            )}
             {activeTab === 'home' && (
               <DoneForYouButton
                 hasUnseen={hasUnseenDoneForYou}
@@ -200,8 +233,15 @@ function RunwayTabs({
             {hasFigures && <ValuesEyeButton />}
           </div>
         </div>
-        {getScreen(activeTab)}
+        <KeptViews
+          views={isPlanLevel ? PLAN_LEVEL_TABS : RUNWAY_TABS}
+          activeView={activeTab}
+          render={getScreen}
+        />
       </div>
+      {isCustomizing && (
+        <CustomizeHomeSheet onClose={() => setIsCustomizing(false)} />
+      )}
       <RunwayBottomNav value={activeTab} onChange={handleChange} />
     </div>
   );
@@ -215,8 +255,8 @@ function RunwayContent() {
       enabled: canKeepDeviceSecrets() && user !== null,
     }).data ?? false;
   useClearPriorityDialOnLeave();
+  const requestedTab = useRunwayActiveTab();
   const {
-    activeTab: requestedTab,
     showTab,
     openDayKey,
     closeDay,
@@ -239,6 +279,9 @@ function RunwayContent() {
     openBillId,
     clearOpenBill,
     showPlanSection,
+    sharedId,
+    closeShared,
+    showPurchaseOnSpend,
   } = useRunwayUrlState();
   const today = todayAsUtcDate(useNow(60_000));
   const isPlanItemsLoaded = useAppSelector(selectIsPlanItemsLoaded);
@@ -394,6 +437,7 @@ function RunwayContent() {
   useLoadFeatureGates('runway', user?.uid ?? null);
   useRunwaySync(user?.uid ?? null, attempt);
   useSyncOnReturn();
+  useKeepRefillMarks();
   useFreshListenersOnReturn(useIsGateOpen('runway', EMAIL_PURCHASES_GATE_ID));
   const doneForYou = useDoneForYou();
   const [isDoneForYouOpen, setIsDoneForYouOpen] = useState(false);
@@ -696,19 +740,50 @@ function RunwayContent() {
       return <SetupLanding isStarted={setupState === 'started'} />;
     }
 
-    return (
-      <RunwayTabs
-        activeTab={activeTab}
-        onChange={showTab}
-        hasUnseenDoneForYou={doneForYou.hasUnseen}
-        onOpenDoneForYou={openDoneForYou}
-      />
-    );
+    if (sharedId !== null) {
+      return (
+        <SharedReceiptScreen
+          sharedId={sharedId}
+          onClose={closeShared}
+          onAttached={async (purchaseId) => {
+            await closeShared();
+            await showPurchaseOnSpend(purchaseId);
+          }}
+        />
+      );
+    }
+
+    return null;
   };
+  const shownView = getView();
+  // The tabs stay built under a screen opened over them, so closing it shows the tab at once instead of rebuilding it.
+  const canKeepTabs =
+    !loading &&
+    user !== null &&
+    keyStatus === 'ready' &&
+    isPlanLoaded &&
+    isPlanItemsLoaded &&
+    !trustHint.isHolding &&
+    historyStatus !== 'failed' &&
+    !(historyStatus === 'building' && !isHistoryShown) &&
+    startDraft === null &&
+    setupState === 'ready';
 
   return (
     <>
-      <Fragment key={isScrambled ? 'made-up' : 'real'}>{getView()}</Fragment>
+      <Fragment key={isScrambled ? 'made-up' : 'real'}>
+        {canKeepTabs && (
+          <KeptView isShown={shownView === null}>
+            <RunwayTabs
+              activeTab={activeTab}
+              onChange={showTab}
+              hasUnseenDoneForYou={doneForYou.hasUnseen}
+              onOpenDoneForYou={openDoneForYou}
+            />
+          </KeptView>
+        )}
+        {shownView}
+      </Fragment>
       <DoneForYouSheet
         key={returnId ?? 'list'}
         startId={returnId}
@@ -731,7 +806,9 @@ function RunwayContent() {
 function RunwayPage() {
   return (
     <ValuesHiddenProvider scopeId='runway'>
-      <RunwayContent />
+      <RunwayUrlStateProvider>
+        <RunwayContent />
+      </RunwayUrlStateProvider>
     </ValuesHiddenProvider>
   );
 }

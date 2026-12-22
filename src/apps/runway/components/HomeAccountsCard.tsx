@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useLayoutEffect } from 'react';
 import { Landmark } from 'lucide-react';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
+import { clearReturn, readReturn } from '@/hooks/useBackHistory';
 import FeatureOffer from '@/components/FeatureOffer';
 import SectionHeader from '@/components/SectionHeader';
 import ShowMoreButton from '@/components/ShowMoreButton';
@@ -13,45 +14,37 @@ import AccountSheets, {
   type OpenedAccount,
 } from '@apps/runway/components/AccountSheets';
 import { HOME_ACCOUNTS_WORDS } from '@apps/runway/constants';
-import { getListedCards } from '@apps/runway/engine/moveTick';
-import HomeCards from '@apps/runway/screens/home/HomeCards';
-import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
-import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { setAccountsPrompt } from '@apps/runway/store/actions/planActions';
 import {
-  selectAccountHoldings,
   selectAccounts,
-  selectAllCards,
   selectIsAccountsLoaded,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly } from '@apps/runway/types';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import { selectAccountGaps } from '@apps/runway/store/selectors/accountGapSelectors';
 
 interface HomeAccountsCardProps {
   today: DateOnly;
 }
 
-/** Home's money places: one row per open account with its balance and how fresh it is, then, from Track, the cards under a divider in the same section; with no accounts, the cards on their own and an offer to add accounts that folds to one line once put off. */
+const RETURN_KEY = 'runway-home-account';
+/** Home's accounts: one row per open account with its balance and how fresh it is, and a door to manage them; with none, an offer to add accounts that folds to one line once put off. */
 function HomeAccountsCard({ today }: HomeAccountsCardProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const { openMoreEntry } = useRunwayUrlState();
   const isLoaded = useAppSelector(selectIsAccountsLoaded);
   const accounts = useAppSelector(selectAccounts);
-  const holdings = useAppSelector((state) =>
-    selectAccountHoldings(state, today),
-  );
+  const gaps = useAppSelector((state) => selectAccountGaps(state, today));
   const mainAccountId = useAppSelector(selectMainAccountId);
   const choice = useAppSelector((state) => state.runway.plan?.accountsPrompt);
-  const [open, setOpen] = useState<OpenedAccount | null>(null);
+  const [open, setOpen] = useState<OpenedAccount | null>(() =>
+    readReturn<OpenedAccount>(RETURN_KEY),
+  );
+  useLayoutEffect(() => clearReturn(RETURN_KEY), []);
   const [isBusy, setIsBusy] = useState(false);
-  const isTrack = useAppSelector(selectLevel) !== 'plan';
-  const allCards = useAppSelector(selectAllCards);
-  const { reserveByCard } = useAppSelector(selectBalances);
-  const hasCards =
-    isTrack && getListedCards(allCards, reserveByCard).length > 0;
 
   if (!isLoaded) return null;
 
@@ -77,41 +70,34 @@ function HomeAccountsCard({ today }: HomeAccountsCardProps) {
       }
     };
     return (
-      <>
-        {hasCards && <HomeCards today={today} />}
-        <FeatureOffer
-          title={HOME_ACCOUNTS_WORDS.offerTitle}
-          body={HOME_ACCOUNTS_WORDS.offerBody}
-          actionLabel={HOME_ACCOUNTS_WORDS.offerAction}
-          laterLabel={HOME_ACCOUNTS_WORDS.offerLater}
-          isBusy={isBusy}
-          onAction={() => openMoreEntry('accounts')}
-          onLater={() => void putOff()}
-          folded={{
-            isFolded: choice != null,
-            icon: <Landmark />,
-            label: HOME_ACCOUNTS_WORDS.offerRow,
-            subtitle: HOME_ACCOUNTS_WORDS.offerRowSub,
-          }}
-        />
-      </>
+      <FeatureOffer
+        title={HOME_ACCOUNTS_WORDS.offerTitle}
+        body={HOME_ACCOUNTS_WORDS.offerBody}
+        actionLabel={HOME_ACCOUNTS_WORDS.offerAction}
+        laterLabel={HOME_ACCOUNTS_WORDS.offerLater}
+        isBusy={isBusy}
+        onAction={() => openMoreEntry('accounts')}
+        onLater={() => void putOff()}
+        folded={{
+          isFolded: choice != null,
+          icon: <Landmark />,
+          label: HOME_ACCOUNTS_WORDS.offerRow,
+          subtitle: HOME_ACCOUNTS_WORDS.offerRowSub,
+        }}
+      />
     );
   }
 
   return (
     <div className='space-y-2'>
       <SectionHeader
-        title={
-          hasCards
-            ? HOME_ACCOUNTS_WORDS.titleWithCards
-            : HOME_ACCOUNTS_WORDS.title
-        }
+        title={HOME_ACCOUNTS_WORDS.title}
         action={
           <ShowMoreButton
             isHeaderAction
             onClick={() => openMoreEntry('accounts')}
           >
-            {HOME_ACCOUNTS_WORDS.seeAll}
+            {HOME_ACCOUNTS_WORDS.manage}
           </ShowMoreButton>
         }
       />
@@ -120,14 +106,18 @@ function HomeAccountsCard({ today }: HomeAccountsCardProps) {
           <AccountRow
             key={account.id}
             account={account}
-            unassignedCents={holdings[account.id]?.unassignedCents ?? null}
+            gapCents={gaps[account.id] ?? 0}
             isMain={account.id === mainAccountId}
             onOpen={() => setOpen({ accountId: account.id, view: 'menu' })}
           />
         ))}
       </ul>
-      {hasCards && <HomeCards today={today} isInline />}
-      <AccountSheets accounts={accounts} open={open} onChange={setOpen} />
+      <AccountSheets
+        accounts={accounts}
+        open={open}
+        onChange={setOpen}
+        returnKey={RETURN_KEY}
+      />
     </div>
   );
 }

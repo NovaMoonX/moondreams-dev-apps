@@ -6,6 +6,7 @@ import { Lock } from 'lucide-react';
 import ActionRow from '@/components/ActionRow';
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { CONVERT_WORDS } from '@apps/runway/constants';
+import { useIsViewShown } from '@/hooks/useIsViewShown';
 
 interface ConvertLockRowProps {
   label: string;
@@ -23,7 +24,9 @@ function ConvertLockRow({
   onFix,
   isRoomy = false,
 }: ConvertLockRowProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isAsked, setIsOpen] = useState(false);
+  const isViewShown = useIsViewShown();
+  const isOpen = isAsked && isViewShown;
   const { dialogId, onDialogClose } = useSheetHistory(isOpen, () =>
     setIsOpen(false),
   );
@@ -39,19 +42,21 @@ function ConvertLockRow({
         hasChevron={onFix !== undefined}
         onClick={onFix ?? (() => setIsOpen(true))}
       />
-      <Modal
-        id={dialogId}
-        isOpen={isOpen}
-        onClose={onDialogClose}
-        title={CONVERT_WORDS.lockedTitle}
-      >
-        <div className='space-y-4'>
-          <p className='text-muted-foreground text-sm'>{reason}</p>
-          <div className='flex justify-end gap-2'>
-            <Button onClick={onDialogClose}>Got it</Button>
+      {isViewShown && (
+        <Modal
+          id={dialogId}
+          isOpen={isOpen}
+          onClose={onDialogClose}
+          title={CONVERT_WORDS.lockedTitle}
+        >
+          <div className='space-y-4'>
+            <p className='text-muted-foreground text-sm'>{reason}</p>
+            <div className='flex justify-end gap-2'>
+              <Button onClick={onDialogClose}>Got it</Button>
+            </div>
           </div>
-        </div>
-      </Modal>
+        </Modal>
+      )}
     </>
   );
 }

@@ -16,7 +16,7 @@ A collection of beta apps built to fit whatever felt useful, fun, or simply inte
 - 🔨 **Going Once** — Sell a lot of your things without answering every buyer yourself: add each thing once with photos and a price, bring in a co-seller you trust, and share one link that shows only what is still for sale.
 - 🧭 **Helm** — A private companion for your whole life that you mostly talk to: tell its assistant what is on your mind and it keeps your tasks, people, places and notes in order, shows where each thing came from, and never changes anything without an Undo.
 
-On a phone, Home shows your apps like a home screen; press and hold one to read about it or star it, and starred apps come first on Home and in the menu. Apps you don't have yet but can ask for are listed under "Ask for access". Your avatar opens an account card, like Google's: switch to another account you've used on this device in one tap (no Google sign-in unless you signed out of it), add one or sign out (switching and signing out both take you back to Home, in every open tab); "Manage your account" opens your account page (name, photo, the accounts on this device, and resetting this device's saved data). The header's menu (the hamburger, top left) slides in every app you can open, and apps that keep their place in the URL (A-List's tabs, Waypoint's trips) reopen where you last left them. Swipe right on the header to open it and left to close.
+On a phone, Home shows your apps like a home screen; press and hold one to read about it or star it, and starred apps come first on Home and in the menu. Apps you don't have yet but can ask for are listed under "Ask for access". Your avatar opens an account card, like Google's: switch to another account you've used on this device in one tap, add one or sign out (signing out takes that account off this device's list; switching and signing out both take you back to Home, in every open tab, where a signed-out Home or app page lists the accounts still on this device to continue as in one tap); "Manage your account" opens your account page (name, photo, the accounts on this device, and resetting this device's saved data). The header's menu (the hamburger, top left) slides in every app you can open, and apps that keep their place in the URL (A-List's tabs, Waypoint's trips) reopen where you last left them. Swipe right on the header to open it and left to close.
 
 ## Quick start
 
@@ -168,6 +168,22 @@ Despite that, there is only **one Workbox service worker** for the whole origin 
 ## Troubleshooting
 
 Problems we've hit before, so we don't hit them again.
+
+### Signing out just reloads the page and leaves you signed in
+
+Symptom: on a phone (an Android with two accounts on it), Sign out on the account card reloaded the page and the same account was still signed in; it worked on a fast computer. Cause: sign-out clears Firestore's saved copy and then tells the other tabs to reload, but a `BroadcastChannel` message also reaches other channels of that name in the sending tab, and the tab's own "another tab reset its data" listener reloaded it while sign-out was still ending the account's kept session, before `signOut` ran. On a slow phone the reload won the race; on a fast desktop `signOut` usually did. Fix: `src/lib/firebase/localData.ts` sends and listens on one channel object, which never hears its own post. Tell it apart: reproduce with Playwright at CPU ×6 against the emulators; the main session's `firebase:authUser` entry in IndexedDB is still there after the reload.
+
+### A mobile iOS store build fails with "Runtime version mismatch" in Configure expo-updates
+
+Symptom: in the release run, Android builds and iOS fails. EAS says "Unknown error. See logs of the Configure expo-updates build phase", and that phase prints two different runtime versions with a fingerprint diff. Cause (Waybi 0.1.0, Dec 21): `pod install` builds `WaybiTrackingCore.xcframework` into `modules/waybi-tracking/ios`, a folder the fingerprint hashes, so EAS's fingerprint differed from the runner's. Fix: `native/waybi/fingerprint.config.js` ignores the built framework. An `ios` entry with a null hash in the same diff is harmless: it doesn't change the hash. To tell it apart, a diff entry for anything other than `ios` or `android` is a file a build step wrote; ignore it there. Check locally with `createFingerprintAsync` from `@expo/fingerprint` before and after creating that file.
+
+### Every deploy fails with "Quota exceeded for total allowable CPU per project per region"
+
+Symptom: the merge deploy says "Deploy complete!" for the functions, then the step that opens callables (`fb:invoker -- --all`) fails for a few functions with this `gcloud run services update` error, so Hosting never deploys and merged work isn't live. Cause (likely, not confirmed from the console): 64 of 120 functions set no `maxInstances`, so each claimed Cloud Run's default of 100 copies at 1 CPU against the region's CPU quota (`run.googleapis.com/cpu_allocation`, which also caps the max instances a revision may pick), and new revisions were refused once those claims filled it. Fix: `functions/src/globalOptions.ts` caps every function at 10 unless it sets its own; if it comes back, look for a function that dropped its cap, or raise the quota under IAM & Admin > Quotas & System Limits. Tell it apart: a real outage of a function shows in its own logs, while this error appears only on a revision update and names the quota.
+
+### A-List: an AMC cancellation email leaves the showing on the calendar ("…wasn't on your calendar, so nothing changed")
+
+Symptom: a forwarded "Your A-List Reservation Cancelation" email shows 🔍 "Couldn't find … on your calendar" while the showing is plainly there, and its "View the email" showed only CSS (`body, p{margin:0; …}`). Cause (confirmed against the real email, now the `cancellation-refund-details` fixture, which both readers read correctly): the showing was saved before showings carried an AMC confirmation number, so its document has no `amcConfirmation` key. The server cast each document straight to its type, the missing key read as `undefined`, and the guard "a showing holding another confirmation is never taken" (`undefined !== null`) refused it before the title, theater and time were compared. The CSS was AMC's plain-text part starting with its style sheet, of which only 300 characters were kept. Fix: the server's reader and the app's listener fill the email fields with `null` when a showing lacks them, the guard reads `?? null`, `check:a-list-email` covers a showing without the key, and the event keeps the showings it weighed with why each lost; the kept text drops style rules and keeps 1,200 characters, and a cancellation that left its likely showing planned is flagged until it is taken off. To tell it apart: the email's Behind the scenes sheet (debug viewers) lists each nearby showing with its verdict; "Holds another confirmation (#undefined)" was this bug, a real number there means the showing came from another reservation, "Another theater" or "Starts N min apart" is a different cause, and an empty list means the showing was more than 12 hours away. Emails that came in before the fix stay as they are: take the showing off from the email's sheet, where it is offered.
 
 ### Debug viewers see "no snapshot after a restart" (listener catch-up) right after a change
 
@@ -371,8 +387,22 @@ The project's consent screen (Google Cloud console, Google Auth Platform, Audien
 - **How to tell it apart from a data or rules problem:** a rules denial shows an error screen, not an empty one. Compare the SDK against a plain `fetch` to `https://firestore.googleapis.com/v1/projects/<project>/databases/(default)/documents/<path>` with `Authorization: Bearer <ID token>`: if REST finds the doc and the SDK does not, the problem is the device's SDK state, not the account or rules. Check the same account on another device first.
 - **Don't re-run setup to "fix" it.** Setup writes the membership again; the update rule should reject it for an existing doc, but a missing-looking doc invites a second membership.
 
+### A door to a record on another tab shows that tab for a moment, then lands back where it started
+
+- **Symptom:** in Runway, "Open the purchase" in Done for you (and in an emailed purchase's sheet) switched to Spend, showed a spinner and a flash of the chart, and never opened the purchase. It happened on a phone; a desktop browser usually recovered.
+- **Cause:** the door made two URL updates in a row, first the tab, then the purchase. nuqs applies its updates inside a React transition, so a render could land between them that still read the old tab, unmount Spend and the purchase sheet, and leave a dead Back entry that the next update then raced. A slower device hits it more often.
+- **Fix:** the tab and the record are written in one update (`showPurchaseOnSpend` in `useRunwayUrlState`). When the tab needs its own Back entry, it is pushed by hand first, so the record's entry sits above it and Back closes the record before leaving the tab.
+- **How to tell it apart:** log the tab on each render. If a render shows the old tab between the two writes and no code set it back, it is this race, not a closed layer or a missing record.
+
 ## Tech Stack
 
 - [React](https://react.dev/)
 - [TailwindCSS](https://tailwindcss.com/)
 - [Dreamer UI](https://www.npmjs.com/package/@moondreamsdev/dreamer-ui)
+
+### Runway's evening push says purchases need a home, and Needs a home is empty
+
+- **Symptom:** the push said "6 purchases need a home"; opening Runway showed none waiting.
+- **Cause:** the push did its own count on the server, a rough copy of the screen's rules. It counted every waiting charge it could open, including card payments and transfers between the person's own accounts that the bank names as such (the screen puts those under Account moves), and it read lost pairs, history duplicates, refunds and pay-day offers differently. We could not see the owner's real purchases, so which of these made the 6 is not confirmed; bank-named card payments are the likeliest.
+- **Fix:** the list Needs a home draws is one pure function (`listNeedsHome` in `src/apps/runway/engine/needsHomeList.ts`) that the phone and the server both call. Each server run stores its row count at `apps/runway/server/{uid}/figures/needsHome`, and the push sends that number.
+- **How to tell it apart:** the push sends a stored count only when its `computedAt` equals the rework's `lastRunAt` and the plan's midnight hasn't passed, so a count from a failed or older run is never sent. If the push and the screen disagree again, compare the doc's `computedAt` with the newest purchase's `createdAt`. A purchase newer than the run is still being checked against the rules (the screen's "Checking N purchases" line), and the next run settles it. A count that stays wrong after a run means the screen added a filter outside `listNeedsHome`.

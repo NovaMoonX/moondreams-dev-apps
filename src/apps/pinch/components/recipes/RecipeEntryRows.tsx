@@ -15,6 +15,7 @@ import {
   isDoneChange,
   isOpenChange,
   resolveNoteStep,
+  getMadeByName,
 } from '@apps/pinch/utils/notes';
 
 const NO_NOTES: RecipeNote[] = [];
@@ -134,6 +135,7 @@ function RecipeEntryRows({ recipeId, onOpen }: RecipeEntryRowsProps) {
                 : `Step ${step + 1}`;
             const where = isDoneChange(note) ? `${place} · Done` : place;
             const when = kind === 'NOTE' ? formatDateShort(note.createdAt) : '';
+            const madeBy = kind === 'TIP' ? getMadeByName(note.by) : null;
             return (
               <li
                 key={note.id}
@@ -142,7 +144,13 @@ function RecipeEntryRows({ recipeId, onOpen }: RecipeEntryRowsProps) {
                 <Button
                   type='button'
                   variant='tertiary'
-                  aria-label={[text.one, where, when, note.text]
+                  aria-label={[
+                    text.one,
+                    where,
+                    when,
+                    note.text,
+                    madeBy === null ? '' : `From ${madeBy}`,
+                  ]
                     .filter(Boolean)
                     .join(', ')}
                   className='text-foreground! h-auto w-full flex-col items-start justify-start gap-1.5 rounded-2xl px-3 py-3 text-left font-normal whitespace-normal'
@@ -155,11 +163,16 @@ function RecipeEntryRows({ recipeId, onOpen }: RecipeEntryRowsProps) {
                       {when !== '' && <span>{when}</span>}
                     </span>
                   )}
-                  <span className='line-clamp-4 w-full text-sm wrap-break-word'>
+                  <span className='line-clamp-4 w-full text-sm wrap-break-word whitespace-pre-line'>
                     {note.text}
                   </span>
+                  {madeBy !== null && (
+                    <span className='text-muted-foreground w-full text-xs'>
+                      From {madeBy}
+                    </span>
+                  )}
                   {isChange && (note.reason ?? '') !== '' && (
-                    <span className='text-muted-foreground line-clamp-2 w-full text-xs wrap-break-word'>
+                    <span className='text-muted-foreground line-clamp-2 w-full text-xs wrap-break-word whitespace-pre-line'>
                       Why: {note.reason}
                     </span>
                   )}

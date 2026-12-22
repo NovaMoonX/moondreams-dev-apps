@@ -6,6 +6,7 @@ import {
   parseAsStringLiteral,
   useQueryState,
 } from 'nuqs';
+import { SHARED_PARAM } from '@/lib/sharedFiles';
 import { createContext, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -14,6 +15,9 @@ import {
   keepEntryFor,
   leaveEntryToReopen,
   markHistoryStep,
+  pushAddressStep,
+  stepBackFromLayer,
+  closeLayerByAddress,
 } from '@/hooks/useBackHistory';
 
 import {
@@ -45,9 +49,10 @@ import type { MoreEntry, PlanSection, RunwayTab } from '@apps/runway/types';
 /** True inside a view drawn only as a preview (the next Plan view under a swiping finger), which must never act on what the URL asks for. */
 export const RunwayPreviewContext = createContext(false);
 
-/** Runway's open tab and income day, kept in the URL so a reload and a return from another app land on the same tab. */
-export function useRunwayUrlState() {
-  const isPreview = useContext(RunwayPreviewContext);
+const DAY_DOOR_STEP = 'runwayDayDoor';
+
+/** Runway's open tab and income day, kept in the URL so a reload and a return from another app land on the same tab. Read once for all of Runway by `RunwayUrlStateProvider`; screens read it through `useRunwayUrlState`. */
+export function useRunwayUrlSource() {
   const navigate = useNavigate();
   const [requestedTab, setRequestedTab] = useQueryState(
     'tab',
@@ -141,6 +146,12 @@ export function useRunwayUrlState() {
     setRequestedPurchase(purchaseId, { history: 'replace' });
   const closePurchase = () =>
     setRequestedPurchase(null, { history: 'replace' });
+
+  const [requestedShared, setRequestedShared] = useQueryState(
+    SHARED_PARAM,
+    parseAsString,
+  );
+  const closeShared = () => setRequestedShared(null, { history: 'replace' });
 
   const [requestedCheckEnvelope, setRequestedCheckEnvelope] = useQueryState(
     'checkEnvelope',
@@ -296,8 +307,14 @@ export function useRunwayUrlState() {
     void backLayerSeq;
     markHistoryStep('runwayTabStep', entry);
   };
-  const showTab = async (tab: RunwayTab) => {
-    if (tab === activeTab) return;
+  const showTab = (tab: RunwayTab) => goToTab(tab, null);
+  // What a door opens on the tab is written in the tab's own update: a separate update can render the
+  // old tab between the two and unmount it as it opens.
+  const goToTab = async (tab: RunwayTab, openOnTab: (() => void) | null) => {
+    if (tab === activeTab) {
+      openOnTab?.();
+      return;
+    }
     if (requestedFixes !== null) closeFixes();
     if (requestedAdd !== null) clearAdd();
     if (requestedOpenItem !== null) closeOpenItem();
@@ -311,11 +328,20 @@ export function useRunwayUrlState() {
       await setRequestedTab(null, { history: 'replace' });
       return;
     }
-    if (activeTab === DEFAULT_RUNWAY_TAB) {
-      await setRequestedTab(tab, { history: 'push' });
-      markTabStep();
+    const entryMode = activeTab === DEFAULT_RUNWAY_TAB ? 'push' : 'replace';
+    if (openOnTab === null) {
+      await setRequestedTab(tab, { history: entryMode });
+      if (entryMode === 'push') markTabStep();
       return;
     }
+    // The closes queued above are left off the entry Back returns to.
+    if (entryMode === 'push') {
+      pushAddressStep(
+        { tab, fixes: null, add: null, undatedBills: null, allDue: null },
+        'runwayTabStep',
+      );
+    }
+    openOnTab();
     await setRequestedTab(tab, { history: 'replace' });
   };
 
@@ -378,11 +404,13 @@ export function useRunwayUrlState() {
     // Unconditional: run after a sheet's back steps, this render's `requestedDay` can predate the address.
     await setRequestedDay(null, { history: 'replace' });
     await showPlanSection(section);
-    await showTab('plan');
     if (target === 'undatedBills') {
-      await setRequestedUndatedBills(true, { history: 'replace' });
+      await goToTab('plan', () => {
+        void setRequestedUndatedBills(true, { history: 'replace' });
+      });
       return;
     }
+    await showTab('plan');
     revealItem(target.itemId);
     await openItemAt(
       target.itemId,
@@ -394,7 +422,25 @@ export function useRunwayUrlState() {
 
   const openDay = (dayKey: string) =>
     setRequestedDay(dayKey, { history: 'replace' });
-  const closeDay = () => setRequestedDay(null, { history: 'replace' });
+  /** Opens a day over the screen a sheet left, on an entry of its own, so Back returns to the screen and the sheet it noted (`markReturn`). */
+  const openDayAbove = async (dayKey: string) => {
+    pushAddressStep({ day: dayKey }, DAY_DOOR_STEP);
+    // The day's own layer takes this entry, so one Back returns to the screen under it.
+    leaveEntryToReopen('day');
+    await setRequestedDay(dayKey, { history: 'replace' });
+  };
+  const closeDay = () => {
+    if (isHistoryStep(DAY_DOOR_STEP)) {
+      stepBackFromLayer();
+      return;
+    }
+    // Back already took the day off the address; writing it again would bring the stale day back for a moment.
+    if (!new URLSearchParams(window.location.search).has('day')) {
+      closeLayerByAddress();
+      return;
+    }
+    return setRequestedDay(null, { history: 'replace' });
+  };
 
   const openMoreEntry = (entry: MoreEntry) =>
     setRequestedMore(entry, { history: 'replace' });
@@ -424,11 +470,12 @@ export function useRunwayUrlState() {
     tab: RunwayTab,
     section?: PlanSection,
     spendKind?: (typeof SPEND_KINDS)[number],
+    openOnTab: (() => void) | null = null,
   ) => {
     if (requestedView === null) {
       if (section) showPlanSection(section);
       if (spendKind) showSpendKind(spendKind);
-      return showTab(tab);
+      return goToTab(tab, openOnTab);
     }
     const push = { history: 'push' } as const;
     leaveEntryToReopen('view');
@@ -444,6 +491,7 @@ export function useRunwayUrlState() {
       setRequestedAllDue,
       setRequestedPurchase,
     ].forEach((clear) => void clear(null, push));
+    openOnTab?.();
     if (section) {
       void setRequestedSection(
         section === DEFAULT_PLAN_SECTION ? null : section,
@@ -473,6 +521,11 @@ export function useRunwayUrlState() {
     setStartMethod: (method: (typeof START_METHODS)[number] | null) =>
       setRequestedMethod(method, { history: 'replace' }),
     leaveViewForTab,
+    /** Opens a purchase on Spend from anywhere, in the same update that shows the tab. */
+    showPurchaseOnSpend: (purchaseId: string) =>
+      leaveViewForTab('spend', undefined, undefined, () => {
+        void setRequestedPurchase(purchaseId, { history: 'replace' });
+      }),
     showTab,
     showSpend,
     spendEnvelope: requestedSpendEnvelope,
@@ -495,6 +548,8 @@ export function useRunwayUrlState() {
     closeHeldView,
     openPurchase,
     closePurchase,
+    sharedId: requestedShared,
+    closeShared,
     showSpendEnvelope,
     showSpendKind,
     showSpendFrom,
@@ -503,6 +558,7 @@ export function useRunwayUrlState() {
     showPlanSection,
     openDayKey: requestedDay,
     openDay,
+    openDayAbove,
     closeDay,
     settingsView: requestedSettingsView,
     openSettingsView,
@@ -550,6 +606,30 @@ export function useRunwayUrlState() {
     setLogPage,
     setLogItem,
   };
+  return state;
+}
+
+export type RunwayUrlState = Omit<
+  ReturnType<typeof useRunwayUrlSource>,
+  'activeTab'
+>;
+
+export const RunwayUrlStateContext = createContext<RunwayUrlState | null>(null);
+
+export const RunwayActiveTabContext =
+  createContext<RunwayTab>(DEFAULT_RUNWAY_TAB);
+
+/** The open tab, apart from the rest of the address so a tab tap re-renders only what draws the tabs. */
+export function useRunwayActiveTab(): RunwayTab {
+  return useContext(RunwayActiveTabContext);
+}
+
+export function useRunwayUrlState(): RunwayUrlState {
+  const isPreview = useContext(RunwayPreviewContext);
+  const state = useContext(RunwayUrlStateContext);
+  if (state === null) {
+    throw new Error('useRunwayUrlState needs RunwayUrlStateProvider above it');
+  }
   if (!isPreview) return state;
   return {
     ...state,

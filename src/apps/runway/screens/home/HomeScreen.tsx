@@ -1,5 +1,10 @@
-import { useState } from 'react';
-import { ChevronRight, Home, ShoppingBag } from 'lucide-react';
+import { Fragment, useState, type ReactNode } from 'react';
+import {
+  ChevronRight,
+  Home,
+  ShoppingBag,
+  SlidersHorizontal,
+} from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -14,9 +19,19 @@ import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { HoldsThroughLine } from '@apps/runway/components/CoverageHeadline';
 import { useAutoChecks } from '@apps/runway/hooks/useAutoPay';
+import CardMoveHomeRows from '@apps/runway/components/CardMoveHomeRows';
+import type { OpenedCard } from '@apps/runway/components/CardSheets';
 import DueBillsCard from '@apps/runway/components/DueBillsCard';
 import ReconnectLinkRows from '@apps/runway/components/ReconnectLinkRows';
+import HomeCards from '@apps/runway/screens/home/HomeCards';
+import { useHomeSections } from '@apps/runway/hooks/useHomeSections';
 import HomeAccountsCard from '@apps/runway/components/HomeAccountsCard';
+import { getWaitingCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
+import {
+  selectCardMoveRows,
+  selectCardMovesSaved,
+  selectLandedMoveIds,
+} from '@apps/runway/store/selectors/cardMoveSelectors';
 import HoldsPromptRow from '@apps/runway/components/HoldsPromptRow';
 import BankBackedRow from '@apps/runway/components/BankBackedRow';
 import EmailOverdueRow from '@apps/runway/components/EmailOverdueRow';
@@ -24,6 +39,8 @@ import NeedsHomeDoor from '@apps/runway/components/NeedsHomeDoor';
 import LevelGate from '@apps/runway/components/LevelGate';
 import EnvelopeTile from '@apps/runway/components/EnvelopeTile';
 import HomePinsList from '@apps/runway/components/HomePinsList';
+import CustomizeHomeSheet from '@apps/runway/components/CustomizeHomeSheet';
+import type { HomeSectionId } from '@apps/runway/types';
 import { useNotSharedFixes } from '@apps/runway/hooks/useNotSharedFixes';
 import { useHomePins } from '@apps/runway/hooks/useHomePins';
 import { orderHomeTiles } from '@apps/runway/utils/homePins';
@@ -33,6 +50,7 @@ import MoneyCard from '@apps/runway/components/MoneyCard';
 import {
   CARD_DUE_WARN_DAYS,
   HOME_PIN_WORDS,
+  HOME_SECTIONS_WORDS,
   HOME_TILE_COUNT,
   HOME_WORDS,
   SPEND_WORDS,
@@ -45,6 +63,8 @@ import { getDueCards } from '@apps/runway/engine/cards';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import DraftPickUpRow from '@apps/runway/components/DraftPickUpRow';
 import HorizonNudge from '@apps/runway/components/HorizonNudge';
+import MainAccountNudge from '@apps/runway/components/MainAccountNudge';
+import { useMainAccountAsk } from '@apps/runway/hooks/useMainAccountAsk';
 import PrioritiesNudge from '@apps/runway/components/PrioritiesNudge';
 import RulesNeedHomeRow from '@apps/runway/components/RulesNeedHomeRow';
 import TrackInviteCard from '@apps/runway/components/TrackInviteCard';
@@ -84,6 +104,7 @@ import { getListedCards } from '@apps/runway/engine/moveTick';
 function HomeScreen() {
   const today = todayAsUtcDate(useNow(60_000));
   const uid = useAuth().user?.uid ?? null;
+  const mainAsk = useMainAccountAsk();
   const isItemsLoaded = useAppSelector(selectIsPlanItemsLoaded);
   const isDaysLoaded = useAppSelector(selectIsDaysLoaded);
   const isLedgerReady = useAppSelector(selectIsLedgerReady);
@@ -126,8 +147,17 @@ function HomeScreen() {
     (state) => state.runway.plan?.startDate ?? 0,
   );
   const { pins } = useHomePins(today);
+  const { sections } = useHomeSections();
+  const [isCustomizing, setIsCustomizing] = useState(false);
+  const isAllHidden = sections.every(
+    (entry) => !entry.isShown || (entry.id === 'cards' && !isTrack),
+  );
   const [isAddingPurchase, setIsAddingPurchase] = useState(false);
   const [isArranging, setIsArranging] = useState(false);
+  const [movedCard, setMovedCard] = useState<OpenedCard | null>(null);
+  const moveRows = useAppSelector(selectCardMoveRows);
+  const savedMoves = useAppSelector(selectCardMovesSaved);
+  const landedMoves = useAppSelector(selectLandedMoveIds);
   const { openView, openDay, showTab, showPlanSection } = useRunwayUrlState();
 
   if (!isLoaded) {
@@ -169,6 +199,12 @@ function HomeScreen() {
           bankDue,
         )
       : [];
+  const waitingMoves = getWaitingCardMoves(
+    moveRows,
+    savedMoves,
+    landedMoves,
+    dueCards,
+  );
   const hasRanges = rangeSides.income || rangeSides.expense;
   const isSettled = isLedgerReady && lookahead !== null;
   const hasWarnings =
@@ -190,55 +226,13 @@ function HomeScreen() {
     checks.length > 0 ||
     subscriptionTasks.length > 0;
   const hasRulesRow = isLink && rulesNeedingHome.length > 0 && !isQuietSlotHeld;
+  const isMainAskShown = mainAsk.isAsked && !isQuietSlotHeld && !hasRulesRow;
 
-  return (
-    <div className='space-y-6'>
-      <div className='space-y-2'>
-        <div ref={warningSlotRef} style={{ minHeight: warningSlotHeight }}>
-          {hasWarnings ? (
-            <LookaheadWarnings
-              lookahead={lookahead}
-              dueCards={dueCards}
-              moves={homeMoves}
-            />
-          ) : lookahead ? (
-            <HoldsThroughLine lookahead={lookahead} today={today} />
-          ) : (
-            <div className='min-h-10' aria-hidden='true' />
-          )}
-        </div>
-        <MoneyCard
-          today={today}
-          lookahead={lookahead}
-          rangeNote={hasRanges ? describeRangeBasis(stance, rangeSides) : null}
-          onOpen={() => openView('freeToSpend')}
-        />
-      </div>
-      <BankBackedRow />
-      {isLedgerReady && (
-        <>
-          <ReconnectLinkRows />
-          <HoldsPromptRow />
-          {!hasWarnings && <EmailOverdueRow />}
-          <LevelGate level='track'>
-            <NeedsHomeDoor />
-          </LevelGate>
-          <DueBillsCard lookahead={lookahead} today={today} overflow='door' />
-          {!isAddingPurchase && (
-            <DraftPickUpRow
-              isTrack={isTrack}
-              onPickUpPurchase={() => setIsAddingPurchase(true)}
-            />
-          )}
-          {hasRulesRow && <RulesNeedHomeRow rules={rulesNeedingHome} />}
-          <PrioritiesNudge
-            isHeldBack={isQuietSlotHeld || hasRulesRow}
-            otherwise={<HorizonNudge otherwise={<TrackInviteCard />} />}
-          />
-          <HomeAccountsCard today={today} />
-        </>
-      )}
-      {isSettled && envelopes.length > 0 && (
+  const sectionNodes: Record<HomeSectionId, ReactNode> = {
+    accounts: isLedgerReady ? <HomeAccountsCard today={today} /> : null,
+    cards: isLedgerReady && isTrack ? <HomeCards today={today} /> : null,
+    envelopes:
+      isSettled && envelopes.length > 0 ? (
         <div className='space-y-2'>
           <SectionHeader
             title={HOME_WORDS.envelopes}
@@ -282,6 +276,104 @@ function HomeScreen() {
             </Button>
           )}
         </div>
+      ) : null,
+    nextIncome:
+      isSettled && nextDay ? (
+        <div className='space-y-2'>
+          <SectionHeader title={HOME_WORDS.nextIncome} />
+          <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+            <IncomeDayCard
+              day={nextDay}
+              onOpen={() => openDay(nextDay.dayKey)}
+            />
+          </ul>
+        </div>
+      ) : null,
+  };
+
+  return (
+    <div className='space-y-6'>
+      <div className='space-y-2'>
+        <div ref={warningSlotRef} style={{ minHeight: warningSlotHeight }}>
+          {hasWarnings ? (
+            <LookaheadWarnings
+              lookahead={lookahead}
+              dueCards={dueCards}
+              moves={homeMoves}
+            />
+          ) : lookahead ? (
+            <HoldsThroughLine lookahead={lookahead} today={today} />
+          ) : (
+            <div className='min-h-10' aria-hidden='true' />
+          )}
+        </div>
+        <MoneyCard
+          today={today}
+          lookahead={lookahead}
+          rangeNote={hasRanges ? describeRangeBasis(stance, rangeSides) : null}
+          onOpen={() => openView('freeToSpend')}
+        />
+      </div>
+      <BankBackedRow />
+      {isLedgerReady && (
+        <>
+          <ReconnectLinkRows />
+          <CardMoveHomeRows
+            waiting={waitingMoves}
+            openedCard={movedCard}
+            onOpenedChange={setMovedCard}
+          />
+          <HoldsPromptRow
+            isHeldBack={isMainAskShown || waitingMoves.length > 0}
+          />
+          {!hasWarnings && <EmailOverdueRow />}
+          <LevelGate level='track'>
+            <NeedsHomeDoor />
+          </LevelGate>
+          <DueBillsCard lookahead={lookahead} today={today} overflow='door' />
+          {!isAddingPurchase && (
+            <DraftPickUpRow
+              isTrack={isTrack}
+              onPickUpPurchase={() => setIsAddingPurchase(true)}
+            />
+          )}
+          {hasRulesRow && <RulesNeedHomeRow rules={rulesNeedingHome} />}
+          <MainAccountNudge
+            isAsked={mainAsk.isAsked}
+            onDismiss={mainAsk.dismiss}
+            isHeldBack={isQuietSlotHeld || hasRulesRow}
+            otherwise={
+              <PrioritiesNudge
+                isHeldBack={isQuietSlotHeld || hasRulesRow}
+                otherwise={<HorizonNudge otherwise={<TrackInviteCard />} />}
+              />
+            }
+          />
+        </>
+      )}
+      {sections.map((entry) =>
+        entry.isShown ? (
+          <Fragment key={entry.id}>{sectionNodes[entry.id]}</Fragment>
+        ) : null,
+      )}
+      {isAllHidden && (
+        <EmptyCard
+          icon={<SlidersHorizontal className='h-5 w-5' />}
+          action={
+            <Button
+              variant='secondary'
+              size='sm'
+              onClick={() => setIsCustomizing(true)}
+            >
+              {HOME_SECTIONS_WORDS.emptyAction}
+            </Button>
+          }
+        >
+          {HOME_SECTIONS_WORDS.empty}
+        </EmptyCard>
+      )}
+      {isCustomizing && (
+        <CustomizeHomeSheet onClose={() => setIsCustomizing(false)} />
       )}
       {isArranging && (
         <FormSheet
@@ -292,17 +384,6 @@ function HomeScreen() {
         >
           <HomePinsList today={today} />
         </FormSheet>
-      )}
-      {isSettled && nextDay && (
-        <div className='space-y-2'>
-          <SectionHeader title={HOME_WORDS.nextIncome} />
-          <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-            <IncomeDayCard
-              day={nextDay}
-              onOpen={() => openDay(nextDay.dayKey)}
-            />
-          </ul>
-        </div>
       )}
       {isSettled && envelopes.length > 0 && (
         <LevelGate level='track'>

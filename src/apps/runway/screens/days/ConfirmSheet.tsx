@@ -399,6 +399,7 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
       id={cutsId}
       suggested={suggested.map(({ line, from, to }) => ({
         lineId: line.lineId,
+        itemId: line.itemId,
         name: getLineTitle(line) || 'Bill',
         emoji: emojiOf(line.emoji, line.itemId),
         fromCents: from,
@@ -606,6 +607,7 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
               const original = lines[index];
               return {
                 id: line.lineId,
+                itemId: original.itemId,
                 name: getLineTitle(original) || 'Bill',
                 emoji: emojiOf(original.emoji, original.itemId),
                 value: Object.hasOwn(lineInputs, line.lineId)

@@ -10,6 +10,7 @@ import {
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import EmptyCard from '@/components/EmptyCard';
+import NewGroupRow from '@apps/runway/components/NewGroupRow';
 import StoppedHoldingList from '@apps/runway/components/StoppedHoldingList';
 import FloatingAction from '@/components/FloatingAction';
 import SearchInput from '@/components/SearchInput';
@@ -17,7 +18,7 @@ import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
@@ -190,7 +191,9 @@ function GoalsScreen() {
   const getStartsLine = (id: string) => {
     const startsOn = startsOnById.get(id) ?? null;
     return startsOn !== null && startsOn > today
-      ? BILL_WORDS.startsOn(formatDateOrdinalUTC(startsOn))
+      ? BILL_WORDS.startsOn(
+          formatNearDayUTC(startsOn, today, formatDateOrdinalUTC),
+        )
       : null;
   };
 
@@ -377,6 +380,9 @@ function GoalsScreen() {
       )}
       {isLoaded && behindGoals.length === 0 && !isSelecting && <HorizonNudge />}
       {getBody()}
+      {isLoaded && !isSelecting && goals.length >= 2 && (
+        <NewGroupRow view='goals' />
+      )}
       {isLoaded && !isSelecting && (
         <StoppedHoldingList kind='goal' today={today} />
       )}

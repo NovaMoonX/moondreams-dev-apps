@@ -4635,12 +4635,29 @@ assert.deepEqual(
       showMacros: true,
       basis: 'PER_100G',
       showStock: true,
+      showEverySection: false,
     },
     false,
     true,
     null,
   ],
   'stock lines start shown, and a choice stored before the option existed reads as shown',
+);
+assert.deepEqual(
+  [
+    DEFAULT_LIST_VIEW_OPTIONS.showEverySection,
+    parseListViewOptions({ showEverySection: true })?.showEverySection,
+    countCustomizedViewOptions(
+      { ...DEFAULT_LIST_VIEW_OPTIONS, showEverySection: true },
+      'recipes',
+    ),
+    countCustomizedViewOptions(
+      { ...DEFAULT_LIST_VIEW_OPTIONS, showEverySection: true },
+      'ingredients',
+    ),
+  ],
+  [false, true, 1, 0],
+  'a dish sits under one section until the person asks for every section, and only the recipe lists count the choice',
 );
 assert.deepEqual(
   [
@@ -7182,7 +7199,18 @@ const r2Ingredients = new Map(
   ].map((entry) => [entry.id, entry]),
 );
 const r2Sources = new Map([
-  ['se', { id: 'se', label: 'Serious Eats', createdAt: 0, updatedAt: 0 }],
+  [
+    'se',
+    {
+      id: 'se',
+      label: 'Serious Eats',
+      imagePath: null,
+      channelImageUrl: null,
+      channelCheckedAt: null,
+      createdAt: 0,
+      updatedAt: 0,
+    },
+  ],
 ]);
 const r2Recipe = (
   id: string,
@@ -10889,7 +10917,9 @@ assert.equal(
       calendarStats: false,
       defaultTab: 'recipes',
       voice: {
+        cloudListenSeenAt: null,
         hasAgreed: null,
+        isDeviceListening: null,
         isReadingAloud: null,
         isReadingNotes: null,
         isWaiting: null,
@@ -10906,6 +10936,7 @@ assert.equal(
       },
       updatedAt: 1000,
       lastDigestDay: null,
+      assistantSourcesFilledAt: null,
     },
     'a first change writes the whole document, the defaults under it',
   );
@@ -11069,7 +11100,9 @@ assert.equal(
   assert.deepEqual(
     stgWithDefaults(olderDocument)?.voice,
     {
+      cloudListenSeenAt: null,
       hasAgreed: null,
+      isDeviceListening: null,
       isReadingAloud: null,
       isReadingNotes: null,
       isWaiting: null,
@@ -11084,7 +11117,9 @@ assert.equal(
     ],
     [
       {
+        cloudListenSeenAt: null,
         hasAgreed: null,
+        isDeviceListening: null,
         isReadingAloud: null,
         isReadingNotes: null,
         isWaiting: true,

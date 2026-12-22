@@ -44,7 +44,12 @@ function SubscriptionTaskRow({ task, emoji }: SubscriptionTaskRowProps) {
 
   return (
     <>
-      <ItemRow name={title} emoji={emoji} onOpen={() => setIsOpen(true)} />
+      <ItemRow
+        logoItemId={task.billId}
+        name={title}
+        emoji={emoji}
+        onOpen={() => setIsOpen(true)}
+      />
       {isOpen && (
         <FormSheet
           isOpen

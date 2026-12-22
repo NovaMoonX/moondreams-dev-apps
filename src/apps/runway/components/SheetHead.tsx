@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { TriangleAlert } from 'lucide-react';
 
 import HelpTip from '@/components/HelpTip';
 import { MaskedText } from '@apps/runway/components/MaskedText';
@@ -14,6 +15,12 @@ interface SheetHeadProps {
   suffix?: string;
   /** The one short fact under the figure. */
   fact?: string | null;
+  /** A caveat about the fact (where a date comes from), behind a help icon at its end. */
+  factHelp?: { title: string; body: ReactNode } | null;
+  /** A close deadline ("Due tomorrow"), drawn as the card's own warning band at its foot, never mixed with status. */
+  warning?: string | null;
+  /** A caveat about the warning, behind a help icon at its end. */
+  warningHelp?: { title: string; body: ReactNode } | null;
   /** A small dot before the fact: the bank updated this figure a moment ago. */
   isFactFresh?: boolean;
   /** A second muted line under the fact, for a detail that only some records carry. */
@@ -34,6 +41,9 @@ function SheetHead({
   suffix,
   fact,
   isFactFresh = false,
+  factHelp,
+  warning,
+  warningHelp,
   secondFact,
   help,
   helpTitle,
@@ -41,7 +51,7 @@ function SheetHead({
   isFigureMuted = false,
 }: SheetHeadProps) {
   return (
-    <div className='border-border bg-accent rounded-2xl border p-4 [@media(max-height:599px)]:p-3'>
+    <div className='border-border bg-accent overflow-hidden rounded-2xl border p-4 [@media(max-height:599px)]:p-3'>
       <div
         className={join(
           'flex min-h-6 items-center gap-1',
@@ -71,7 +81,7 @@ function SheetHead({
         </p>
       </div>
       {figure && (
-        <p className='break-words'>
+        <p className='mt-1 break-words'>
           <span
             className={join(
               'text-4xl font-semibold tracking-tight tabular-nums [@media(max-height:599px)]:text-3xl',
@@ -92,8 +102,8 @@ function SheetHead({
         </p>
       )}
       {fact && (
-        <p className='text-muted-foreground text-sm break-words'>
-          <span className='line-clamp-3'>
+        <p className='text-muted-foreground mt-1.5 flex items-start gap-1 text-sm break-words'>
+          <span className='line-clamp-3 min-w-0'>
             {isFactFresh && (
               <span
                 className='bg-success mr-1.5 inline-block size-1.5 rounded-full align-middle'
@@ -102,14 +112,30 @@ function SheetHead({
             )}
             <MaskedText>{fact}</MaskedText>
           </span>
+          {factHelp && (
+            <span className='inline-flex shrink-0'>
+              <HelpTip title={factHelp.title}>{factHelp.body}</HelpTip>
+            </span>
+          )}
         </p>
       )}
       {secondFact && (
-        <p className='text-muted-foreground text-sm break-words'>
+        <p className='text-muted-foreground mt-0.5 text-sm break-words'>
           <span className='line-clamp-2'>
             <MaskedText>{secondFact}</MaskedText>
           </span>
         </p>
+      )}
+      {warning && (
+        <div className='-mx-4 mt-4 -mb-4 flex items-center gap-2 rounded-b-2xl border-t border-(--runway-warning-edge) bg-(--runway-warning-soft) px-4 py-2.5 text-sm font-medium text-(--runway-warning-ink) [@media(max-height:599px)]:-mx-3 [@media(max-height:599px)]:mt-3 [@media(max-height:599px)]:-mb-3 [@media(max-height:599px)]:px-3'>
+          <TriangleAlert className='h-4 w-4 shrink-0' aria-hidden='true' />
+          <span className='min-w-0 break-words'>{warning}</span>
+          {warningHelp && (
+            <span className='inline-flex shrink-0 [&_button]:text-current'>
+              <HelpTip title={warningHelp.title}>{warningHelp.body}</HelpTip>
+            </span>
+          )}
+        </div>
       )}
     </div>
   );

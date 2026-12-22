@@ -1,0 +1,110 @@
+name: Mobile PR builds
+
+# Store builds of each mobile app a PR touches, made on GitHub's own runners (mobile-pr-builds-app.yml; Expo's cloud only
+# as a guarded backup) and submitted to TestFlight and Play internal testing when they finish
+# (docs/conventions/mobile-release.md "Builds, testers and the update prompt"). They start only when the owner adds the
+# `eas-build` label to a PR (ready or draft), and the label removes itself; opening a PR, marking it ready or pushing
+# builds nothing, so only releases reach the owner's phone on their own (owner, Dec 21). When the PR has the `ota` label, the comment says whether it can ship over the air.
+# Run it by hand with dry_run to check the token, What's new and the config without building, or with build_only to
+# build a branch on the runners and submit nothing (it still takes a build number from EAS's counter).
+# An app builds only once its <APP>_RELEASES repository variable is on (its npm run release:setup sets it last); until
+# then its PRs get a notice and a green run. A dry run by hand works without it.
+# packages/ alone starts no builds: a change there reaches an app with the app's next own change or version bump.
+on:
+  pull_request:
+    types: [labeled]
+    paths:
+      - 'native/**'
+      - '!**/*.md'
+      - '!native/*/BETA_UPDATE_NOTES.txt'
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'The mobile app (its folder under native/)'
+        type: string
+        default: waybi
+      dry_run:
+        description: "Dry run: check the token, What's new and the build config; start no builds"
+        type: boolean
+        default: false
+      build_only:
+        description: "Build only: build on GitHub's runners and submit nothing, with no Expo cloud backup"
+        type: boolean
+        default: false
+      platform:
+        description: 'Which platforms to build'
+        type: choice
+        options: [all, android, ios]
+        default: all
+
+permissions:
+  contents: read
+  pull-requests: write
+  # Only to tell the owner inbox issue when Expo's cloud backup is refused or running low on a run with no PR.
+  issues: write
+
+jobs:
+  plan:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'eas-build')
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.apps.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_APP: ${{ inputs.app }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO_VARS: ${{ toJSON(vars) }}
+        run: |
+          all=$(for d in native/*/; do [ -f "$d/eas.json" ] && basename "$d"; done)
+          if [ -z "$PR_NUMBER" ]; then
+            grep -qx "$INPUT_APP" <<<"$all" || { echo "::error::No mobile app native/$INPUT_APP."; exit 1; }
+            picked="$INPUT_APP"
+          else
+            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename' | grep -v -e '\.md$' -e '/BETA_UPDATE_NOTES\.txt$' || true)
+            picked=$(for app in $all; do grep -q "^native/$app/" <<<"$files" && echo "$app"; done || true)
+          fi
+          ready=""
+          for app in $picked; do
+            prefix=$(tr 'a-z-' 'A-Z_' <<<"$app")
+            if [ "$(jq -r --arg name "${prefix}_RELEASES" '.[$name] // ""' <<<"$REPO_VARS")" = on ] || [ "$DRY_RUN" = true ]; then ready="$ready $app"
+            else echo "::notice::$app releases aren't set up yet (the ${prefix}_RELEASES repository variable isn't on), so no builds were started. Run npm run release:setup in native/$app; it turns them on last."; fi
+          done
+          apps=$(for app in $ready; do echo "$app"; done | jq -Rnc '[inputs | select(length > 0) | {app: ., prefix: (ascii_upcase | gsub("-"; "_"))}]')
+          echo "Apps: $apps"
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
+
+  builds:
+    needs: plan
+    if: needs.plan.outputs.apps != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.apps) }}
+    concurrency:
+      group: mobile-pr-builds-${{ matrix.app }}-${{ github.event.pull_request.number || github.ref }}${{ inputs.dry_run && '-dry-run' || '' }}
+      cancel-in-progress: false
+    uses: ./.github/workflows/mobile-pr-builds-app.yml
+    with:
+      app: ${{ matrix.app }}
+      prefix: ${{ matrix.prefix }}
+      dry_run: ${{ inputs.dry_run == true }}
+      build_only: ${{ inputs.build_only == true }}
+      platform: ${{ inputs.platform || 'all' }}
+    secrets: inherit
+
+  # Right away, not after the builds, so the owner can label a later push while these still build (it waits its turn).
+  remove-label:
+    needs: plan
+    if: always() && github.event.action == 'labeled' && github.event.label.name == 'eas-build'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label eas-build || echo "::warning::Couldn't remove the eas-build label; remove it by hand before adding it again."

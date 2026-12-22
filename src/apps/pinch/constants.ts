@@ -980,12 +980,16 @@ export const COOK_WAKE_SPELLINGS = [
 ];
 /** How long a command window stays open after the last thing it understood. */
 export const COOK_WINDOW_MS = 10_000;
-/** Waiting turns itself off after this long without the phrase, not counting the time a timer runs or the grace after one rings. */
-export const COOK_WAKE_IDLE_MS = 10 * 60_000;
+/** Waiting turns itself off after this long without activity (a step change or anything the app handled), not counting the time a timer runs or the grace after one rings. */
+export const COOK_WAKE_IDLE_MS = 20 * 60_000;
 /** The wait stays paused this long after a timer rings, so the person tending it is not cut off. */
 export const COOK_WAKE_TIMER_GRACE_MS = 2 * 60_000;
-/** Waiting for the phrase never lasts longer than this, whatever the timers do. */
-export const COOK_WAKE_MAX_MS = 60 * 60_000;
+/** A window stays open at least this long after the last words heard while someone is still talking. */
+export const COOK_TALKING_HOLD_MS = 2_000;
+/** The most that hold adds past the window's own end, so endless room noise never keeps it open. */
+export const COOK_TALKING_HOLD_MAX_MS = 8_000;
+/** A cloud turn waits this long through a pause mid-question, since the service itself says when a turn ends. */
+export const COOK_CLOUD_PAUSE_MS = 5_000;
 /** "Keep listening" runs to a fixed deadline; commands don't extend it. */
 export const COOK_LOCK_MS = 15 * 60_000;
 
@@ -1030,6 +1034,12 @@ export const OUTSIDE_CHANGES_WORDS = {
   shoppingAdded: (title: string) => `Added ${title} to your list`,
   ideaSaved: (title: string) => `Saved ${title} as an idea`,
   nutritionFilled: (title: string) => `Filled in nutrition for ${title}`,
+  tipsAdded: (title: string) => `Added tips to ${title}`,
+  undoTipsAdded: (count: number) =>
+    count === 1 ? 'Undo and remove the tip' : 'Undo and remove the tips',
+  tipCount: (count: number) => `${count} tips`,
+  tipsChangedAfter:
+    "A tip was changed or removed after this, so it can't be taken back here.",
   undoIdeaSaved: 'Undo and remove the idea',
   undoNutritionFilled: 'Undo and take the nutrition off',
   ideaChangedAfter:

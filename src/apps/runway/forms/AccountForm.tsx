@@ -92,6 +92,7 @@ interface AccountFormProps {
   onClose: () => void;
   /** Where Cancel and Discard go, when that is not where a save goes. */
   onCancel?: () => void;
+  onAdded?: (id: string) => void;
   /** The account being changed. */
   editing?: OpenAccount;
 }
@@ -180,6 +181,7 @@ function AccountFormBody({
   isOpen,
   onClose,
   onCancel,
+  onAdded,
   editing,
   onStartOver,
 }: AccountFormProps & StartOverProps) {
@@ -556,8 +558,9 @@ function AccountFormBody({
         onClose();
         return;
       }
-      await createAccount(user.uid, encryption, sealed);
+      const id = await createAccount(user.uid, encryption, sealed);
       addToast({ title: ACCOUNT_WORDS.added(name), type: 'success' });
+      onAdded?.(id);
       onClose();
     } catch (saveError) {
       if (isMounted.current) {

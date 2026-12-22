@@ -17,6 +17,8 @@ interface ChoiceCardsProps<T extends string> {
   /** Null until the person taps one; nothing is chosen for them. */
   value: T | null;
   onChange: (value: T) => void;
+  /** One card per row at every width, for answers whose lines are long. */
+  isStacked?: boolean;
 }
 
 /** Answers to one question, centred, two side by side (an odd last one across the full width; one per row below 360px), each with a line saying what it does. */
@@ -24,9 +26,15 @@ function ChoiceCards<T extends string>({
   options,
   value,
   onChange,
+  isStacked = false,
 }: ChoiceCardsProps<T>) {
   return (
-    <div className='grid grid-cols-2 gap-2 max-[359px]:grid-cols-1'>
+    <div
+      className={join(
+        'grid gap-2',
+        isStacked ? 'grid-cols-1' : 'grid-cols-2 max-[359px]:grid-cols-1',
+      )}
+    >
       {options.map((option, index) => {
         const isChosen = value === option.value;
         return (
@@ -36,7 +44,8 @@ function ChoiceCards<T extends string>({
             variant='tertiary'
             aria-pressed={isChosen}
             className={join(
-              index === options.length - 1 &&
+              !isStacked &&
+                index === options.length - 1 &&
                 options.length % 2 === 1 &&
                 'col-span-2 max-[359px]:col-span-1',
               'text-foreground! border-border relative h-auto w-full flex-col items-center justify-center gap-0 rounded-2xl border py-2! text-center font-normal whitespace-normal',

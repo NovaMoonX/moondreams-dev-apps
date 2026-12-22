@@ -37,6 +37,8 @@ export const DEFAULT_PINCH_SETTINGS: PinchSettings = {
     isReadingAloud: null,
     isReadingNotes: null,
     isWaiting: null,
+    isDeviceListening: null,
+    cloudListenSeenAt: null,
     look: DEFAULT_PEPPER_LOOK,
   },
   units: AS_WRITTEN_UNITS,
@@ -50,6 +52,7 @@ export const DEFAULT_PINCH_SETTINGS: PinchSettings = {
   },
   updatedAt: 0,
   lastDigestDay: null,
+  assistantSourcesFilledAt: null,
 };
 
 /** What a reminder kind a stored document predates reads as: off, since the morning note's query finds a person only by a stored `true`, so a switch drawn on there would promise a note that never comes. */
@@ -115,6 +118,7 @@ export interface PinchSettingsPatch {
   voice?: Partial<PinchVoiceSettings>;
   units?: Partial<PinchUnitSettings>;
   reminders?: Partial<PinchReminderSettings>;
+  assistantSourcesFilledAt?: number;
 }
 
 /** The whole document for a person's first change: the defaults with their change on top, and the morning note in the zone of the device that made it (a note with no zone goes out at UTC). */
@@ -168,6 +172,14 @@ export const getSettingsUpdates = (
   ...Object.entries(patch.reminders ?? {}).flatMap(([key, value]) =>
     value === undefined ? [] : [{ path: ['reminders', key], value }],
   ),
+  ...(patch.assistantSourcesFilledAt === undefined
+    ? []
+    : [
+        {
+          path: ['assistantSourcesFilledAt'],
+          value: patch.assistantSourcesFilledAt,
+        },
+      ]),
   { path: ['updatedAt'], value: now },
 ];
 

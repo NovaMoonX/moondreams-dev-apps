@@ -67,6 +67,7 @@ function LeftOutBillRow({
   return (
     <>
       <ItemRow
+        logoItemId={billId}
         name={bill.name}
         emoji={emoji}
         detail={detail}
@@ -82,8 +83,9 @@ function LeftOutBillRow({
           today={today}
           dayAction={{
             label: PAY_SHARE_WORDS.whyNothing,
-            renderView: ({ onBack, onClose, openChange }) => (
+            renderView: ({ onBack, onClose, openChange, closeRef }) => (
               <BillShareView
+                closeRef={closeRef}
                 billId={billId}
                 dayKey={dayKey}
                 currentCents={0}

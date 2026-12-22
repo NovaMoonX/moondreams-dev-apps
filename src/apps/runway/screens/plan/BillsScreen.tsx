@@ -4,6 +4,7 @@ import { Loader, Receipt, X } from 'lucide-react';
 
 import EmptyCard from '@/components/EmptyCard';
 import InlineNotice from '@/components/InlineNotice';
+import NewGroupRow from '@apps/runway/components/NewGroupRow';
 import StoppedHoldingList from '@apps/runway/components/StoppedHoldingList';
 import FloatingAction from '@/components/FloatingAction';
 import LazyMount from '@/components/LazyMount';
@@ -458,6 +459,9 @@ function BillsScreen() {
         />
       )}
       {getBody()}
+      {isLoaded && !isSelecting && !isNarrowed && bills.length >= 2 && (
+        <NewGroupRow view='bills' />
+      )}
       {isLoaded && !isSelecting && (
         <StoppedHoldingList kind='bill' today={today} />
       )}

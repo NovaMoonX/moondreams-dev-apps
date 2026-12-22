@@ -26,6 +26,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { clearFormDraft } from '@lib/app/formDrafts';
 import { store, useAppSelector } from '@/store';
 import { getEventLink } from '@apps/runway/utils/eventLink';
+import { getOpenQuickPicks } from '@apps/runway/utils/quickPicks';
+import AddHereDoor from '@apps/runway/components/AddHereDoor';
 import AccountPicker from '@apps/runway/components/AccountPicker';
 import { setAccountHolds } from '@apps/runway/store/actions/accountActions';
 import {
@@ -43,6 +45,8 @@ import {
   ACCOUNT_WORDS,
   CHANGE_WORDS,
   ENVELOPE_QUICK_PICKS,
+  QUICK_PICK_COUNT,
+  QUICK_PICK_FILLER_WORDS,
   FORM_DRAFT_PREFIX,
   FORM_FLOW_WORDS,
   HOLDS_PROMPT_WORDS,
@@ -60,6 +64,7 @@ import {
   fundingFieldChecks,
   isNullableOneOf,
   isNullableText,
+  isOneOf,
   isPickOrCreate,
   isText,
   readDraftFields,
@@ -114,7 +119,12 @@ import type {
   EnvelopeSealed,
   FundingRule,
   Priority,
+  RefillBelow,
 } from '@apps/runway/types';
+import {
+  getRefillBelowCents,
+  isRefillPercent,
+} from '@apps/runway/engine/refill';
 import { maskSummaries } from '@apps/runway/utils/maskSummaries';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
@@ -130,6 +140,9 @@ interface EnvelopeFormData extends FundingFormData, ExtrasFormData {
   group: { choice: string; newText: string };
   /** Dollars as typed; empty for no limit. */
   max: string;
+  /** Where filling starts again once it is full, in dollars or whole percents of the limit as typed; empty starts again right away. */
+  refill: string;
+  refillMode: (typeof REFILL_MODES)[number]['value'];
   /** The open account whose money waits here, asked only when an envelope is added; null is not chosen. */
   keptInAccountId: string | null;
 }
@@ -139,6 +152,8 @@ const parseEnvelopeDraftFields = (stored: unknown) =>
     withDraftDefaults(withExtrasDefault(stored), {
       pay: null,
       keptInAccountId: null,
+      refill: '',
+      refillMode: 'exact',
     }),
     {
       ...fundingFieldChecks,
@@ -147,10 +162,60 @@ const parseEnvelopeDraftFields = (stored: unknown) =>
       emoji: isNullableText,
       group: isPickOrCreate,
       max: isText,
+      refill: isText,
+      refillMode: isOneOf(['exact', 'percent'] as const),
       keptInAccountId: isNullableText,
       extras: isExtrasAnswer,
     },
   );
+
+const REFILL_MODES = [
+  { value: 'exact', label: 'An amount', linkLabel: FORM_FLOW_WORDS.exactLink },
+  {
+    value: 'percent',
+    label: 'A % of the limit',
+    linkLabel: FORM_FLOW_WORDS.refillPercentLink,
+  },
+] as const;
+
+/** The start-again level the form describes; null for none, undefined while it can't be read. */
+const getRefillBelow = (
+  data: Pick<EnvelopeFormData, 'refill' | 'refillMode'>,
+): RefillBelow | null | undefined => {
+  const text = data.refill.trim();
+  if (text === '') return null;
+  if (data.refillMode === 'percent') {
+    const percent = Number(text);
+    return isRefillPercent(percent) ? { kind: 'percent', percent } : undefined;
+  }
+  const cents = parseMoneyToCents(text);
+  return cents !== null && cents > 0 ? { kind: 'cents', cents } : undefined;
+};
+
+const describeRefillAnswer = (
+  refillBelow: RefillBelow | null,
+  maxCents: number | null,
+) => {
+  if (refillBelow === null) return FORM_FLOW_WORDS.refillRightAway;
+  if (refillBelow.kind === 'cents') return formatCents(refillBelow.cents);
+  const cents = getRefillBelowCents(maxCents, refillBelow);
+  return cents === null
+    ? FORM_FLOW_WORDS.refillPercentSummary(refillBelow.percent)
+    : FORM_FLOW_WORDS.refillPercentAmount(
+        refillBelow.percent,
+        formatCents(cents),
+      );
+};
+
+const toRefillForm = (refillBelow: RefillBelow | null) =>
+  refillBelow === null
+    ? { refill: '', refillMode: 'exact' as const }
+    : refillBelow.kind === 'percent'
+      ? { refill: String(refillBelow.percent), refillMode: 'percent' as const }
+      : {
+          refill: centsToInputValue(refillBelow.cents),
+          refillMode: 'exact' as const,
+        };
 
 const parseEnvelopeDraft = (stored: unknown) =>
   readKeptWithChange(stored, parseEnvelopeDraftFields);
@@ -193,7 +258,8 @@ export type EnvelopeStepId =
   | 'extras'
   | 'keptIn'
   | 'emoji'
-  | 'max';
+  | 'max'
+  | 'refill';
 
 const priorityOptions = PRIORITIES.map((value) => ({
   value,
@@ -207,6 +273,7 @@ const EMPTY_ENVELOPE: EnvelopeSealed = {
   orderIndex: 0,
   groupId: null,
   maxCents: null,
+  refillBelow: null,
   spillTo: [],
   funding: {
     amount: { kind: 'exact', cents: 0 },
@@ -221,6 +288,7 @@ const getEditingData = (payload: EnvelopeSealed): EnvelopeFormData => ({
   emoji: payload.emoji,
   group: { choice: payload.groupId ?? '', newText: '' },
   max: centsToInputValue(payload.maxCents),
+  ...toRefillForm(payload.refillBelow),
   keptInAccountId: null,
   ...toExtrasForm(payload),
 });
@@ -232,9 +300,17 @@ const INITIAL_DATA: EnvelopeFormData = {
   emoji: null,
   group: { choice: '', newText: '' },
   max: '',
+  refill: '',
+  refillMode: 'exact',
   keptInAccountId: null,
   ...INITIAL_EXTRAS_FORM,
 };
+
+/** A start-again level means something only under a limit, for an envelope that gets a set amount. */
+const hasRefillStep = (data: EnvelopeFormData) =>
+  (parseMoneyToCents(data.max) ?? 0) > 0 &&
+  data.often !== 'none' &&
+  !(data.often === 'paycheck' && data.mode === 'rest');
 
 const getBlocker = (data: EnvelopeFormData, hasDays: boolean) => {
   if (data.group.choice === NEW_CHOICE && data.group.newText.trim() === '')
@@ -243,6 +319,18 @@ const getBlocker = (data: EnvelopeFormData, hasDays: boolean) => {
   if (data.priority === null) return 'Pick how much it matters.';
   if (data.max.trim() !== '' && !(parseMoneyToCents(data.max) ?? 0))
     return FORM_FLOW_WORDS.badAmount;
+  if (hasRefillStep(data)) {
+    const refillBelow = getRefillBelow(data);
+    if (refillBelow === undefined)
+      return data.refillMode === 'percent'
+        ? FORM_FLOW_WORDS.badRefillPercent
+        : FORM_FLOW_WORDS.badAmount;
+    if (
+      refillBelow?.kind === 'cents' &&
+      refillBelow.cents >= (parseMoneyToCents(data.max) ?? 0)
+    )
+      return FORM_FLOW_WORDS.refillTooHigh;
+  }
   return getFundingBlocker(data, hasDays);
 };
 
@@ -273,6 +361,20 @@ function EnvelopeFormBody({
   const bills = useAppSelector((state) => selectBills(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const groups = useAppSelector((state) => selectGroups(state, today));
+  const takenNames = draft?.takenNames?.join('\n') ?? '';
+  const quickPicks = useMemo(
+    () =>
+      getOpenQuickPicks(
+        ENVELOPE_QUICK_PICKS,
+        [
+          ...envelopes.map(({ version }) => version.payload.name),
+          ...(takenNames ? takenNames.split('\n') : []),
+        ],
+        QUICK_PICK_FILLER_WORDS.envelope,
+        QUICK_PICK_COUNT.envelope,
+      ),
+    [envelopes, takenNames],
+  );
   const groupChoices = getGroupChoices(
     groups.map(({ item, version }) => ({
       id: item.id,
@@ -358,6 +460,9 @@ function EnvelopeFormBody({
     getAmountTitle: (unit) => `How much does it get ${unit}?`,
   });
   const maxCents = parseMoneyToCents(formData.max);
+  const refillBelow = getRefillBelow(formData) ?? null;
+  const { isHidden } = useValuesHidden();
+  const mask = useMaskedText();
   const steps: QuestionStep[] = [
     {
       id: 'name',
@@ -370,7 +475,7 @@ function EnvelopeFormBody({
           <Input
             variant='outline'
             aria-label={FORM_FLOW_WORDS.name}
-            placeholder='Groceries'
+            placeholder={quickPicks[0]?.name ?? 'Groceries'}
             maxLength={MAX_NAME_LENGTH}
             value={formData.name}
             onChange={(event) => set({ name: event.target.value })}
@@ -378,11 +483,13 @@ function EnvelopeFormBody({
           {!editing && (
             <SuggestionChips
               label={FORM_FLOW_WORDS.commonEnvelopes}
-              suggestions={ENVELOPE_QUICK_PICKS.map(
+              help={FORM_FLOW_WORDS.quickPicksHelp}
+              emptyNote={FORM_FLOW_WORDS.quickPicksEmpty}
+              suggestions={quickPicks.map(
                 (pick) => `${pick.emoji} ${pick.name}`,
               )}
               onPick={(label) => {
-                const found = ENVELOPE_QUICK_PICKS.find(
+                const found = quickPicks.find(
                   (pick) => `${pick.emoji} ${pick.name}` === label,
                 );
                 if (found) set({ name: found.name, emoji: found.emoji });
@@ -491,6 +598,13 @@ function EnvelopeFormBody({
                     moveOn();
                   }}
                 />
+                <AddHereDoor
+                  kinds={['account']}
+                  onAdded={({ id }) => {
+                    set({ keptInAccountId: id });
+                    moveOn();
+                  }}
+                />
               </div>
             ),
           } satisfies QuestionStep,
@@ -531,17 +645,66 @@ function EnvelopeFormBody({
             onChange={(max) => set({ max })}
           />
           {formData.max !== '' && (
-            <RevealChip onClick={() => set({ max: '' })}>
+            <RevealChip onClick={() => set({ max: '', refill: '' })}>
               {FORM_FLOW_WORDS.clearMax}
             </RevealChip>
           )}
         </div>
       ),
     },
+    ...(hasRefillStep(formData)
+      ? [
+          {
+            id: 'refill',
+            title: FORM_FLOW_WORDS.refillTitle,
+            summaryLabel: FORM_FLOW_WORDS.refill,
+            summaryValue: describeRefillAnswer(refillBelow, maxCents),
+            isAnswered: true,
+            isPreAnswered: true,
+            render: () => (
+              <div className='space-y-3'>
+                <AmountField
+                  isHero
+                  emptyText={FORM_FLOW_WORDS.refillRightAway}
+                  label={FORM_FLOW_WORDS.refill}
+                  mode={formData.refillMode}
+                  modes={REFILL_MODES}
+                  onModeChange={(mode) =>
+                    set({
+                      refillMode: mode === 'percent' ? 'percent' : 'exact',
+                      refill: '',
+                    })
+                  }
+                  percentOfLabel={FORM_FLOW_WORDS.refillPercentOf}
+                  value={formData.refill}
+                  onChange={(refill) => set({ refill })}
+                  hint={
+                    refillBelow?.kind === 'percent' &&
+                    getRefillBelowCents(maxCents, refillBelow) !== null
+                      ? mask(
+                          FORM_FLOW_WORDS.refillHintAmount(
+                            formatCents(
+                              getRefillBelowCents(maxCents, refillBelow) ?? 0,
+                            ),
+                          ),
+                        )
+                      : FORM_FLOW_WORDS.refillHint
+                  }
+                />
+                {formData.refill !== '' && (
+                  <div className='flex justify-center'>
+                    <RevealChip onClick={() => set({ refill: '' })}>
+                      {FORM_FLOW_WORDS.clearRefill}
+                    </RevealChip>
+                  </div>
+                )}
+              </div>
+            ),
+          } satisfies QuestionStep,
+        ]
+      : []),
   ];
   const [isAll, setIsAll] = useState(false);
-  const { isHidden } = useValuesHidden();
-  const mask = useMaskedText();
   const maskNote = (note: string | null | undefined) =>
     note ? mask(note) : null;
   const questions = useQuestionFlow({
@@ -580,6 +743,7 @@ function EnvelopeFormBody({
       orderIndex,
       groupId: draft ? null : (groupId ?? (newGroup ? NEW_GROUP_ID : null)),
       maxCents: parseMoneyToCents(data.max) || null,
+      refillBelow: hasRefillStep(data) ? (getRefillBelow(data) ?? null) : null,
       spillTo: editing?.payload.spillTo ?? [],
       funding,
       ...(extras === null && editing?.payload.extras === undefined

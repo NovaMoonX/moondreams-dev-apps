@@ -291,7 +291,7 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
                     <BankLogo
                       link={link}
                       name={link.institutionName}
-                      className='border-border size-10 rounded-full border bg-white object-contain p-1.5'
+                      className='border-border size-10 rounded-full border p-1.5'
                       fallback={<Landmark />}
                     />
                   }

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 
-import { Button, Popover } from '@moondreamsdev/dreamer-ui/components';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import Popover from '@/components/Popover';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Eye } from 'lucide-react';
 
@@ -31,14 +32,16 @@ export function ViewOptionSwitch({
   isDisabled = false,
 }: ViewOptionSwitchProps) {
   return (
-    <label
-      className={join(
-        'flex items-start justify-between gap-4 py-3',
-        isDisabled && 'opacity-60',
-      )}
-    >
+    <label className='flex items-start justify-between gap-4 py-3'>
       <span className='min-w-0'>
-        <span className='block text-sm font-medium'>{label}</span>
+        <span
+          className={join(
+            'block text-sm font-medium',
+            isDisabled && 'opacity-60',
+          )}
+        >
+          {label}
+        </span>
         {description && (
           <span className='text-muted-foreground block text-xs'>
             {description}
@@ -50,7 +53,7 @@ export function ViewOptionSwitch({
         checked={checked}
         disabled={isDisabled}
         onCheckedChange={onCheckedChange}
-        className='mt-0.5 shrink-0'
+        className={join('mt-0.5 shrink-0', isDisabled && 'opacity-60')}
       />
     </label>
   );

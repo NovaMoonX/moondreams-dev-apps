@@ -9,7 +9,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { getCardName } from '@apps/runway/utils/cardText';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import ItemRow, { type ItemRowReorder } from '@apps/runway/components/ItemRow';
 import { useItemEmoji } from '@apps/runway/hooks/useItemEmoji';
@@ -87,6 +87,10 @@ interface BillSheetProps {
   presetEventId?: string;
   /** An action that opens first for a change that belongs to an income day. */
   dayAction?: ItemSheetProps['dayAction'];
+  /** Draws a Back chip when the sheet was opened over another one. */
+  onBack?: () => void;
+  /** The income day the sheet was opened over. */
+  fromDayKey?: string;
   onClose: () => void;
 }
 
@@ -99,7 +103,9 @@ const getDueLine = (
 ) => {
   if (isUndated) return BILL_WORDS.needsDueDate;
   if (startsOn !== null && startsOn > today)
-    return BILL_WORDS.startsOn(formatDateOrdinalUTC(startsOn));
+    return BILL_WORDS.startsOn(
+      formatNearDayUTC(startsOn, today, formatDateOrdinalUTC),
+    );
   if (!payment) return 'No payment left';
   const date = describeDueDay(schedule, payment.dueOn, today);
   if (payment.paid)
@@ -116,7 +122,7 @@ const useReadiness = (billId: string, payment: BillPayment | null) => {
         ) ?? null),
   );
   return payment === null
-    ? { lead: null, line: null }
+    ? { lead: null }
     : describeBillReadiness(payment, cover);
 };
 
@@ -191,6 +197,7 @@ function BillRow({
 
   return (
     <ItemRow
+      logoItemId={billId ?? itemId}
       name={bill.name}
       nameMark={isMarked && <KeptInMark />}
       emoji={emoji}
@@ -225,6 +232,8 @@ export function BillSheet({
   startsAtStep,
   presetEventId,
   dayAction,
+  onBack,
+  fromDayKey,
   onClose,
 }: BillSheetProps) {
   const [pickedStep, setPickedStep] = useState<string | null>(null);
@@ -248,7 +257,6 @@ export function BillSheet({
       .map((cost) => ({ item: version.payload.name, cost: cost.name })),
   )[0];
   const isSelfPaying = useIsSelfPaying(billId, payment?.dueOn ?? null, today);
-  const readiness = useReadiness(billId, payment);
   const stance = effectiveStance(planStance, bill.stanceOverride);
   const amount = formatCents(
     payment && !payment.paid
@@ -262,7 +270,9 @@ export function BillSheet({
   const getDueFact = () => {
     if (isUndated) return null;
     if (payment?.paid)
-      return `${payment.paid.paidOn < payment.payOn ? 'paid ahead' : 'paid'}\u00a0${formatDateOrdinalUTC(payment.paid.paidOn)}`;
+      return payment.paid.paidOn < payment.payOn
+        ? `paid ahead\u00a0${formatDateOrdinalUTC(payment.paid.paidOn)}`
+        : `paid\u00a0${formatNearDayUTC(payment.paid.paidOn, today, formatDateOrdinalUTC)}`;
     if (payment)
       return `due\u00a0${describeDueDay(schedule, payment.dueOn, today)}`;
     return 'No payment left';
@@ -326,14 +336,7 @@ export function BillSheet({
       figure={amount}
       fact={fact}
       secondFact={
-        [
-          readiness.line,
-          isSelfPaying && !hasChargedToRow
-            ? AUTO_PAY_WORDS.paysItselfLine
-            : null,
-        ]
-          .filter(Boolean)
-          .join(' · ') || null
+        isSelfPaying && !hasChargedToRow ? AUTO_PAY_WORDS.paysItselfLine : null
       }
       help={rangeText}
       quickChange={
@@ -365,6 +368,8 @@ export function BillSheet({
           : undefined
       }
       dayAction={dayAction}
+      onBack={onBack}
+      fromDayKey={fromDayKey}
       key={pickedStep ?? 'sheet'}
       startsAtStep={pickedStep ?? startsAtStep}
       presetEventId={presetEventId}

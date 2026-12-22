@@ -1,7 +1,9 @@
 import { useAuth } from '@/hooks/useAuth';
 import {
   forgetSealedObject,
+  type SealedObject,
   useSealedObjectUrl,
+  useSealedObjectUrls,
 } from '@/hooks/useSealedObjectUrl';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { openBytes } from '@apps/runway/security';
@@ -28,4 +30,24 @@ export function useReceiptImageUrl(
       openBytes(bytes, nonce, await getRunwayEncryption(uid ?? '')),
     isEnabled: isEnabled && uid !== null,
   });
+}
+
+/** Object URLs for every receipt on a purchase, keyed by receipt id, for the full-screen viewer that steps through them; they open in the order given, and not at all while `isEnabled` is false (amounts hidden). */
+export function useReceiptImageUrls(
+  images: OpenReceiptImage[],
+  isEnabled: boolean,
+) {
+  const { user } = useAuth();
+  const uid = user?.uid ?? null;
+  const objects: SealedObject[] = uid
+    ? images.map((image) => ({
+        id: image.id,
+        path: getReceiptObjectPath(uid, image.purchaseId, image.id),
+        nonce: image.nonce,
+        contentType: image.contentType,
+        open: async (bytes, nonce) =>
+          openBytes(bytes, nonce, await getRunwayEncryption(uid)),
+      }))
+    : [];
+  return useSealedObjectUrls(objects, isEnabled && uid !== null);
 }

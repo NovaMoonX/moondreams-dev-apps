@@ -23,6 +23,20 @@ import type {
   STANCES,
 } from './engine/engineConstants.js';
 
+export const HOME_SECTION_IDS = [
+  'accounts',
+  'cards',
+  'envelopes',
+  'nextIncome',
+] as const;
+
+export type HomeSectionId = (typeof HOME_SECTION_IDS)[number];
+
+export interface HomeSectionSetting {
+  id: HomeSectionId;
+  isShown: boolean;
+}
+
 export type RunwayTab = 'home' | 'days' | 'spend' | 'plan';
 
 export type PlanSection = (typeof PLAN_SECTIONS)[number];
@@ -58,10 +72,53 @@ export interface PlanSealedFields {
   horizonNudgeDismissed: Record<string, number> | null;
   /** Envelope ids pinned to Home's first tiles, in the person's order. Null until one is pinned; a plan sealed before it existed lacks the key. */
   homePins: string[] | null;
+  /** Home's sections in the person's order, each shown or hidden. Null until they customize Home (the default order, all shown); a plan sealed before it existed lacks the key. */
+  homeSections: HomeSectionSetting[] | null;
   /** IANA zone of the person's device, which the server reads a day's start in; the phone writes it when it differs. Null until then; a plan sealed before it existed lacks the key. */
   timeZone: string | null;
   /** How the person moves money between their own accounts, one entry per route; used only to write a payday's transfer list, never to move money. Null until one is added; a plan sealed before it existed lacks the key. */
   moneyRoutes: MoneyRoute[] | null;
+  /** The card payment moves the person recorded, and the due days they said were enough for now; kept with the plan so every device agrees. Null until one is recorded; a plan sealed before it existed lacks the key. */
+  cardMoves: CardMovesSealed | null;
+  /** Envelope id to the last day it was seen at its limit and what it held then, for the envelopes with a start-again level; lets a wait that began before the loaded window survive. Null until one is seen full; a plan sealed before it existed lacks the key. */
+  refillMarks: Record<string, RefillMark> | null;
+}
+
+export interface RefillMark {
+  on: DateOnly;
+  heldCents: Cents;
+}
+
+/** A change to the plan's kept start-again marks: marks to set, the ones to set even over a newer day, and envelopes that no longer have a level. */
+export interface RefillMarkPatch {
+  set: Record<string, RefillMark>;
+  replace: string[];
+  drop: string[];
+}
+
+/** Money the person moved from one account to a card's pay-from account for one due day; recorded by them, never made by Runway. */
+export interface CardMoveRecord {
+  id: string;
+  cardId: string;
+  /** The card's due day the move was for. */
+  dueOn: DateOnly;
+  fromAccountId: string;
+  toAccountId: string;
+  cents: Cents;
+  /** The day it was moved, date-only. */
+  movedOn: DateOnly;
+  createdAt: number;
+}
+
+/** A card's due day the person said needs no more asking about on Home. */
+export interface CardMoveDone {
+  cardId: string;
+  dueOn: DateOnly;
+}
+
+export interface CardMovesSealed {
+  records: CardMoveRecord[];
+  done: CardMoveDone[];
 }
 
 /** Money moves from one of the person's accounts to another. */
@@ -293,7 +350,8 @@ export interface MoveNotesSealed {
 
 /** What a transfer on a pay's checklist was when it was ticked, so its code still explains itself after the plan changes. */
 export interface MoveNote {
-  code: string;
+  /** Null for a transfer between two banks, which takes no memo. */
+  code: string | null;
   fromAccountId: string | null;
   toAccountId: string;
   fromName: string | null;
@@ -455,6 +513,10 @@ export interface PriorityExtra {
   orderIndex: number;
 }
 
+/** The level an envelope at its limit must fall below before pays fill it again: an amount, or a whole-number share of the limit. */
+export type RefillBelow =
+  { kind: 'cents'; cents: Cents } | { kind: 'percent'; percent: number };
+
 export interface EnvelopeSealed {
   name: string;
   emoji: string | null;
@@ -464,6 +526,8 @@ export interface EnvelopeSealed {
   funding: FundingRule;
   /** The most it should hold; it gets nothing more once it does. A version written before the max reads as null. */
   maxCents: Cents | null;
+  /** Where filling starts again once it has reached `maxCents`; null starts again as soon as it holds less. A version written before it reads as null. */
+  refillBelow: RefillBelow | null;
   /** The group that lists this envelope; a version written before envelopes had groups reads as null. */
   groupId: string | null;
   /** The envelopes that pay, in order, when a purchase runs this one out; a version written before it reads as none. */
@@ -674,6 +738,16 @@ export interface MatchSealed {
   merchantKeys: string[];
   /** The card or account a matched charge was on, as `card:<id>` or `account:<id>`, newest first; missing on one written before reads as none. */
   sourceKeys?: string[];
+  /** An https logo a matched charge carried, kept so the bill wears it when its charges are out of the window; missing on one written before reads as none. */
+  logo?: string | null;
+  /** The website of a matched charge's merchant, a logo is found by it when `logo` is none; missing reads as none. */
+  domain?: string | null;
+}
+
+/** The logo and website a bill kept from its matched charges. */
+export interface MatchBrand {
+  logo: string | null;
+  domain: string | null;
 }
 
 /** A credit card: the reserve it shows is what has been charged to it and not yet paid off. `archivedAt` hides it from new charges. */
@@ -736,7 +810,7 @@ export interface AccountSealed {
   balanceCents: Cents | null;
   /** The day that balance was given (date-only). */
   balanceOn: DateOnly | null;
-  /** The goals, envelopes and bills whose set-aside money sits in it; an id is held by one account at most. */
+  /** The goals, envelopes, bills and Horizon events (not tied to a goal) whose set-aside money sits in it; an id is held by one account at most. */
   holds: string[];
   /** The yearly rate the account earns, in basis points; null for none, and always null off a checking, savings or cash management account. A version written before it reads as null. */
   apyBps: number | null;
@@ -1079,6 +1153,8 @@ export interface ChangeMove {
   note: string | null;
   /** The money came from, or went to, outside the plan: money on hand changed by the same amount. */
   isOutside: boolean;
+  /** Missing on an older entry, which reads as null. */
+  route: MoveRoute | null;
   /** The sentence that says what taking it back restores, for the confirm, the toast and the log. */
   undoText: string;
   isUndo: boolean;
@@ -1247,6 +1323,13 @@ export interface TransferSealed {
   note: string | null;
   /** Money from outside the plan into an item, or out of it: money on hand changes by `cents` too. Missing on a move written before it existed, which reads as false. */
   isOutside: boolean;
+  /** Missing on an older move, which reads as null. */
+  route: MoveRoute | null;
+}
+
+export interface MoveRoute {
+  fromAccountId: string;
+  toAccountId: string;
 }
 
 export type CardPaymentCovers = 'full' | 'minimum' | 'part';
@@ -1317,6 +1400,8 @@ export interface PurchaseSealed {
   merchant: string | null;
   /** An https link to the merchant's logo the bank sent; null on a purchase typed by hand and on one synced before logos were kept (read as null). */
   merchantLogo?: string | null;
+  /** The merchant's website (a bare hostname) the server worked out for a synced charge, which finds a logo the bank sent none of; null on a purchase typed by hand and on one synced before it was kept (read as null). */
+  merchantDomain?: string | null;
   /** The bank's own description of a synced charge when it differs from the merchant ("AMZN Mktp US*2K4"); null or missing otherwise. */
   bankName?: string | null;
   /** The bank's detailed kind of place (`FOOD_AND_DRINK_RESTAURANT`); null on a purchase typed by hand and on one saved before it was read (read as null). */
@@ -1735,6 +1820,8 @@ export interface DoneForYouSubject {
   purchaseId: string | null;
   merchant: string | null;
   merchantLogo: string | null;
+  /** The merchant's website, which finds a logo when the bank sent none; missing on an entry written before it was kept (read as null). */
+  merchantDomain?: string | null;
   amountCents: Cents | null;
   ruleId: string | null;
   billId: string | null;
@@ -1848,6 +1935,9 @@ export interface ChargeMatchResult {
   /** The bill's remembered cards and accounts before and after; missing on a result written before they were learned. */
   sourcesBefore?: string[] | null;
   sourcesAfter?: string[] | null;
+  /** The bill's kept logo and website before and after, so an Undo takes back a logo the match taught; missing on a result written before they were kept. */
+  brandBefore?: MatchBrand | null;
+  brandAfter?: MatchBrand | null;
 }
 
 export interface MergedPurchase {

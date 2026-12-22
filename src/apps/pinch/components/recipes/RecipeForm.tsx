@@ -83,6 +83,7 @@ import RecipeSteps from '@apps/pinch/components/recipes/RecipeSteps';
 import StepSectionsReview from '@apps/pinch/components/recipes/StepSectionsReview';
 import ActionRow from '@/components/ActionRow';
 import RecipeWhyStep from '@apps/pinch/components/recipes/RecipeWhyStep';
+import SourceMark from '@apps/pinch/components/shared/SourceMark';
 import {
   MAX_RECIPE_NOTE_LENGTH,
   MAX_RECIPE_DESCRIPTION_LENGTH,
@@ -120,6 +121,7 @@ import {
   selectCollectionsById,
   selectIsCollectionsReady,
   selectNotesByRecipe,
+  selectArePinchSettingsRead,
   selectPinchSettings,
   selectRecipesById,
   selectShareBySource,
@@ -461,6 +463,8 @@ function RecipeForm({
   const [formKey, setFormKey] = useState(0);
   const isPepperOn =
     useIsGateOpen('pinch', 'pepper-edits') && recipeId !== null;
+  const isCookPepperOn = useIsGateOpen('pinch', 'pepper');
+  const areSettingsRead = useAppSelector(selectArePinchSettingsRead);
   const [pepper, setPepper] = useState<{
     rounds: {
       previousData: RecipeFormData;
@@ -618,10 +622,7 @@ function RecipeForm({
     storageUrl: existingCoverUrl,
   });
   const canSuggestPhotos =
-    recipe === null ||
-    !hasCover(recipe) ||
-    isCoverRemoved ||
-    webCover !== null;
+    recipe === null || !hasCover(recipe) || isCoverRemoved || webCover !== null;
   const prep = parseMinutes(formData.basics.prep);
   const cook = parseMinutes(formData.basics.cook);
   const isFormComplete =
@@ -784,7 +785,11 @@ function RecipeForm({
             sourceCounts.bySource.has(source.id) ||
             source.id === initialData.sourceChoice.choice,
         )
-        .map((source) => ({ value: source.id, label: source.label })),
+        .map((source) => ({
+          value: source.id,
+          label: source.label,
+          icon: <SourceMark source={source} size={20} />,
+        })),
     [sources, sourceCounts, initialData.sourceChoice.choice],
   );
 
@@ -1584,6 +1589,14 @@ function RecipeForm({
       rounds={pepper.sent}
       isStartFocused={autoFocusPepper && pepper.sent === 0}
       look={voiceSettings.look}
+      isCloudListeningAllowed={
+        isCookPepperOn &&
+        areSettingsRead &&
+        voiceSettings.isDeviceListening !== true
+      }
+      isOnDeviceByChoice={
+        isCookPepperOn && voiceSettings.isDeviceListening === true
+      }
       onSend={sendToPepper}
       above={
         <>

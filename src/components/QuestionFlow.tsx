@@ -6,6 +6,7 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SummaryRow from '@/components/SummaryRow';
 import { canFocusFieldOnOpen, runWhenDrawerSettled } from '@/utils/focusUtils';
+import { useBackStep } from '@/hooks/useBackHistory';
 import type { QuestionFlowState, QuestionStep } from '@/hooks/useQuestionFlow';
 
 const FIRST_FOCUS_DELAY_MS = 500;
@@ -46,6 +47,11 @@ const getRowName = (step: QuestionStep) => {
   const result = `${step.summaryLabel}, ${value || 'not answered yet'}, change`;
   return result;
 };
+
+function QuestionBackStep({ onBack }: { onBack: () => void }) {
+  useBackStep(true, onBack);
+  return null;
+}
 
 interface QuestionSheetProps {
   step: QuestionStep;
@@ -117,6 +123,9 @@ function QuestionFlow({
     hasReviewed,
     reopenedId,
     close,
+    movedOn,
+    stepBackTo,
+    isReopenedWhileAsking,
   } = flow;
   const open = hasReviewed ? null : asked;
   const reopened = hasReviewed
@@ -206,6 +215,12 @@ function QuestionFlow({
 
   return (
     <div ref={rootRef} className='space-y-5'>
+      {movedOn.map((id) => (
+        <QuestionBackStep key={id} onBack={() => stepBackTo(id)} />
+      ))}
+      {isReopenedWhileAsking && (
+        <QuestionBackStep key={`reopened-${reopenedId}`} onBack={close} />
+      )}
       {renderAnswered ? renderAnswered(before, reopen) : rows(before)}
       {open && (
         <div

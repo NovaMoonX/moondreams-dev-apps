@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button, Calendar } from '@moondreamsdev/dreamer-ui/components';
 
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import {
@@ -33,12 +35,18 @@ interface ShareCreateFormProps {
   /** Resolves true once the link exists; the form stays as typed when it fails. */
   onCreate: (range: DayKeyRange | null, hasPin: boolean) => Promise<boolean>;
   onCancel: () => void;
+  onClose: () => void;
+  backRef: RefObject<(() => void) | null>;
+  closeRef: RefObject<(() => void) | null>;
   isDisabled: boolean;
 }
 
 function ShareCreateForm({
   onCreate,
   onCancel,
+  onClose,
+  backRef,
+  closeRef,
   isDisabled,
 }: ShareCreateFormProps) {
   const now = useNow();
@@ -48,6 +56,23 @@ function ShareCreateForm({
   const [custom, setCustom] = useState<DayKeyRange>({
     startKey: '',
     endKey: '',
+  });
+  const isDirty =
+    kind !== 'LIVE' || hasPin || custom.startKey !== '' || custom.endKey !== '';
+
+  const requestCancel = useDiscardGuard({
+    isDirty,
+    onClose: onCancel,
+    isBusy: isDisabled,
+    title: 'Discard this link?',
+    closeRef: backRef,
+  });
+  useDiscardGuard({
+    isDirty,
+    onClose,
+    isBusy: isDisabled,
+    title: 'Discard this link?',
+    closeRef,
   });
 
   const isLive = kind === 'LIVE';
@@ -191,7 +216,7 @@ function ShareCreateForm({
             variant='secondary'
             rounded='full'
             disabled={isDisabled}
-            onClick={onCancel}
+            onClick={requestCancel}
           >
             Cancel
           </Button>

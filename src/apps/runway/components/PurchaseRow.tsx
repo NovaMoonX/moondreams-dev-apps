@@ -1,16 +1,18 @@
+import type { ReactNode } from 'react';
 import { Mail } from 'lucide-react';
 
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import FallbackImage from '@/components/FallbackImage';
 import { useAppSelector } from '@/store';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatCents } from '@/utils/moneyUtils';
 import { EMAIL_WORDS } from '@apps/runway/components/emailWords';
 import { ITEM_VIEW_WORDS, PURCHASE_COST_WORDS } from '@apps/runway/constants';
-import ItemBadge from '@apps/runway/components/ItemBadge';
+import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { useNotSharedWait } from '@apps/runway/hooks/useNotSharedWait';
 import { useWaitingBank } from '@apps/runway/hooks/useEmailPurchases';
+import { borrowPurchaseBrand } from '@apps/runway/engine/purchaseBrands';
+import { selectSyncedBrandsByKey } from '@apps/runway/store/selectors/runwaySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import {
@@ -38,6 +40,8 @@ interface PurchaseRowProps {
   subjectId?: string | null;
   /** Facts added after the day ("By your rule"). */
   extraFacts?: readonly string[];
+  /** Replaces the merchant's mark (a transfer's icon). */
+  leading?: ReactNode;
   /** Opens the purchase; a row without it draws no chevron. */
   onOpen?: () => void;
 }
@@ -54,10 +58,15 @@ function PurchaseRow({
   isFigureWordOver = false,
   extraFacts = [],
   subjectId = null,
+  leading,
   onOpen,
 }: PurchaseRowProps) {
   const { isHidden } = useValuesHidden();
   const bank = useWaitingBank(purchase);
+  const brand = borrowPurchaseBrand(
+    purchase,
+    useAppSelector(selectSyncedBrandsByKey),
+  );
   const notSharedName = useNotSharedWait(purchase);
   const level = useAppSelector(selectLevel);
   const nameOf = (envelopeId: string) =>
@@ -118,9 +127,6 @@ function PurchaseRow({
         ? `+${formatCents(-purchase.amountCents)}`
         : formatCents(purchase.amountCents);
 
-  const badge = (
-    <ItemBadge name={lead?.name ?? title} emoji={lead?.emoji ?? null} />
-  );
   return (
     <ItemRow
       name={title}
@@ -136,16 +142,13 @@ function PurchaseRow({
         )
       }
       leading={
-        purchase.merchantLogo ? (
-          <FallbackImage
-            src={purchase.merchantLogo}
-            alt=''
-            aria-hidden='true'
-            className='border-border size-10 shrink-0 rounded-xl border bg-white object-contain p-1'
-            fallback={badge}
+        leading ?? (
+          <PurchaseMark
+            logo={brand?.logo ?? null}
+            domain={brand?.domain ?? null}
+            name={lead?.name ?? title}
+            emoji={lead?.emoji ?? null}
           />
-        ) : (
-          badge
         )
       }
       detail={detail}

@@ -1,0 +1,55 @@
+{
+  "name": "01-start-first-fix",
+  "description": "Starting tracking settles into the low-power profile; the first fix is kept and uploaded straight away.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      },
+      "note": "tracking starts",
+      "expect": {
+        "mode": "STATIONARY",
+        "exactly": [
+          {
+            "type": "profile",
+            "profile": "LOW_POWER",
+            "interval": 300
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 5,
+        "north": 0,
+        "east": 0,
+        "accuracy": 12
+      },
+      "note": "first fix",
+      "expect": {
+        "mode": "STATIONARY",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "START",
+            "at": 5
+          },
+          {
+            "type": "sync",
+            "urgency": "NOW"
+          },
+          {
+            "type": "freshness",
+            "status": "FRESH"
+          },
+          {
+            "type": "wake",
+            "at": 1205
+          }
+        ]
+      }
+    }
+  ]
+}

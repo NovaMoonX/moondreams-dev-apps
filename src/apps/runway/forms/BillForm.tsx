@@ -29,6 +29,7 @@ import { clearFormDraft } from '@lib/app/formDrafts';
 import { useStore } from 'react-redux';
 import { useAppSelector, type RootState } from '@/store';
 import { getEventLink } from '@apps/runway/utils/eventLink';
+import { getOpenQuickPicks } from '@apps/runway/utils/quickPicks';
 import { selectAllHorizonItems } from '@apps/runway/store/selectors/runwaySelectors';
 import { generateUuid } from '@/utils/idUtils';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
@@ -45,6 +46,8 @@ import {
   BILL_PAID_FROMS,
   CHANGE_WORDS,
   BILL_QUICK_PICKS,
+  QUICK_PICK_COUNT,
+  QUICK_PICK_FILLER_WORDS,
   ACCOUNT_WORDS,
   HOLDS_PROMPT_WORDS,
   AUTO_PAY_WORDS,
@@ -150,6 +153,9 @@ import { Landmark } from 'lucide-react';
 import AccountPicker, {
   BankChoiceList,
 } from '@apps/runway/components/AccountPicker';
+import AddHereDoor, {
+  type AddedRecord,
+} from '@apps/runway/components/AddHereDoor';
 import { setAccountHolds } from '@apps/runway/store/actions/accountActions';
 import { toAccountChoice, toCardChoice } from '@apps/runway/utils/accountText';
 import {
@@ -700,6 +706,20 @@ function BillFormBody({
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const groups = useAppSelector((state) => selectGroups(state, today));
+  const takenNames = draft?.takenNames?.join('\n') ?? '';
+  const quickPicks = useMemo(
+    () =>
+      getOpenQuickPicks(
+        BILL_QUICK_PICKS,
+        [
+          ...bills.map(({ version }) => version.payload.name),
+          ...(takenNames ? takenNames.split('\n') : []),
+        ],
+        QUICK_PICK_FILLER_WORDS.bill,
+        QUICK_PICK_COUNT.bill,
+      ),
+    [bills, takenNames],
+  );
   const groupChoices = getGroupChoices(
     groups.map(({ item, version }) => ({
       id: item.id,
@@ -998,14 +1018,31 @@ function BillFormBody({
         : (shownAccounts.find((account) => account.id === id)?.name ??
           noPayWayLabel);
 
-  const isKeptInAsked =
+  const asksKeptIn = (accountCount: number) =>
     editing === undefined &&
     draft === undefined &&
     fromCost === undefined &&
-    openAccounts.length >= 2;
+    accountCount >= 2;
+  const isKeptInAsked = asksKeptIn(openAccounts.length);
   const keptInAccount =
     openAccounts.find((account) => account.id === formData.keptInAccountId) ??
     null;
+
+  const choosePayWay = (value: string, isCard: boolean, isAccount: boolean) =>
+    set({
+      ...(isTracking ? { paidByCardId: isCard ? value : null } : {}),
+      ...(shownAccounts.length > 0 || isAccount
+        ? { accountId: isAccount ? value : null }
+        : {}),
+      ...(asksKeptIn(selectAccounts(store.getState()).length) && !isKeptInChosen
+        ? { keptInAccountId: isAccount ? value : null }
+        : {}),
+    });
+  const fitsPayWay = ({ kind, id }: AddedRecord) =>
+    kind === 'card' ||
+    getPullAccounts(selectAccounts(store.getState())).some(
+      (account) => account.id === id,
+    );
 
   const startMin = editing ? undefined : toDateInputValue(today);
   const dayOptions = dueDays.map((day) => ({
@@ -1133,7 +1170,9 @@ function BillFormBody({
           <Input
             variant='outline'
             aria-label={FORM_FLOW_WORDS.name}
-            placeholder={noun === 'bill' ? 'Rent' : 'Vet visit'}
+            placeholder={
+              noun === 'bill' ? (quickPicks[0]?.name ?? 'Rent') : 'Vet visit'
+            }
             maxLength={MAX_NAME_LENGTH}
             value={formData.name}
             onChange={(event) => set({ name: event.target.value })}
@@ -1141,9 +1180,11 @@ function BillFormBody({
           {noun === 'bill' && !editing && (
             <SuggestionChips
               label={FORM_FLOW_WORDS.commonBills}
-              suggestions={BILL_QUICK_PICKS.map(toPickLabel)}
+              help={FORM_FLOW_WORDS.quickPicksHelp}
+              emptyNote={FORM_FLOW_WORDS.quickPicksEmpty}
+              suggestions={quickPicks.map(toPickLabel)}
               onPick={(pick) => {
-                const found = BILL_QUICK_PICKS.find(
+                const found = quickPicks.find(
                   (entry) => toPickLabel(entry) === pick,
                 );
                 if (!found) return;
@@ -1627,31 +1668,21 @@ function BillFormBody({
                     ]}
                     value={payWay}
                     onChange={(value) => {
-                      const isCard = shownCards.some(
-                        (card) => card.id === value,
+                      choosePayWay(
+                        value,
+                        shownCards.some((card) => card.id === value),
+                        shownAccounts.some((account) => account.id === value),
                       );
-                      const isAccount = shownAccounts.some(
-                        (account) => account.id === value,
-                      );
-                      set({
-                        ...(isTracking
-                          ? { paidByCardId: isCard ? value : null }
-                          : {}),
-                        ...(shownAccounts.length > 0
-                          ? { accountId: isAccount ? value : null }
-                          : {}),
-                        ...(isKeptInAsked && !isKeptInChosen
-                          ? {
-                              keptInAccountId:
-                                isAccount &&
-                                openAccounts.some(
-                                  (account) => account.id === value,
-                                )
-                                  ? value
-                                  : null,
-                            }
-                          : {}),
-                      });
+                      if (!isTracking) moveOn();
+                    }}
+                  />
+                )}
+                {!isFeeBill && (
+                  <AddHereDoor
+                    kinds={isTracking ? ['card', 'account'] : ['account']}
+                    fits={fitsPayWay}
+                    onAdded={({ kind, id }) => {
+                      choosePayWay(id, kind === 'card', kind === 'account');
                       if (!isTracking) moveOn();
                     }}
                   />
@@ -1707,6 +1738,14 @@ function BillFormBody({
                         ? value
                         : null,
                     });
+                    moveOn();
+                  }}
+                />
+                <AddHereDoor
+                  kinds={['account']}
+                  onAdded={({ id }) => {
+                    setIsKeptInChosen(true);
+                    set({ keptInAccountId: id });
                     moveOn();
                   }}
                 />

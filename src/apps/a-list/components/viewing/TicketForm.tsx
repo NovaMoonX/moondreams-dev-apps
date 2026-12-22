@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import type { RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import DeleteIconButton from '@/components/DeleteIconButton';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import TicketFields from '@apps/a-list/components/viewing/TicketFields';
 import { useTicketSuggestion } from '@apps/a-list/hooks/useTicketSuggestion';
 import type { PurchasePlan, TheatreSnapshot, Ticket } from '@apps/a-list/types';
@@ -21,6 +23,9 @@ interface TicketFormProps {
   theatre: TheatreSnapshot | null;
   isSaving: boolean;
   onCancel: () => void;
+  onClose: () => void;
+  cancelRef: RefObject<(() => void) | null>;
+  closeRef: RefObject<(() => void) | null>;
   onSave: (ticket: Ticket) => void;
   onClear: () => void;
 }
@@ -31,14 +36,26 @@ function TicketForm({
   theatre,
   isSaving,
   onCancel,
+  onClose,
+  cancelRef,
+  closeRef,
   onSave,
   onClear,
 }: TicketFormProps) {
-  const [draft, setDraft] = useState<TicketDraft>(() =>
+  const [openedDraft] = useState<TicketDraft>(() =>
     ticket || !purchase
       ? getInitialTicketDraft(ticket)
       : getPurchaseTicketDraft(purchase),
   );
+  const [draft, setDraft] = useState<TicketDraft>(openedDraft);
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(openedDraft);
+  const requestCancel = useDiscardGuard({
+    isDirty,
+    onClose: onCancel,
+    isBusy: isSaving,
+    closeRef: cancelRef,
+  });
+  useDiscardGuard({ isDirty, onClose, isBusy: isSaving, closeRef });
   const suggestion = useTicketSuggestion(
     theatre?.theatreId ?? null,
     draft.format,
@@ -64,7 +81,7 @@ function TicketForm({
               type='button'
               variant='secondary'
               disabled={isSaving}
-              onClick={onCancel}
+              onClick={requestCancel}
             >
               Cancel
             </Button>

@@ -17,6 +17,10 @@ import {
 } from '@apps/runway/engine/mergeMatch';
 import { isCardFeeBill } from '@apps/runway/engine/cardFees';
 import { toItemLooks } from '@apps/runway/engine/itemLooks';
+import { getItemLogos, getPurchaseBrands } from '@apps/runway/engine/itemLogos';
+import { brandLogoUrl } from '@/utils/brandLogoUtils';
+import { getSyncedBrandsByKey } from '@apps/runway/engine/purchaseBrands';
+import { getBankLogoSrc } from '@apps/runway/utils/bankLogo';
 import { getTwinMergingIds } from '@apps/runway/engine/emailTwins';
 import {
   selectAllPurchases,
@@ -43,6 +47,17 @@ import {
   makeIsLinkHistory,
 } from '@apps/runway/engine/linkHistory';
 import {
+  findLostDeposits,
+  findMoneyInAsks,
+  findPendingHolds,
+  getDayKeyDate,
+  getDepositsByDay,
+  isQuietBySorting,
+  listNeedsHome,
+  toNeedsHomeSections,
+  type NeedsHomeMove,
+} from '@apps/runway/engine/needsHomeList';
+import {
   getAccountHoldings,
   getHolderById,
   getMainAccountId,
@@ -50,7 +65,10 @@ import {
   keepPullAccountId,
 } from '@apps/runway/engine/accounts';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
-import { selectLedgerOnlyBalances as selectBalances } from '@apps/runway/store/selectors/balanceSelectors';
+import {
+  selectBalanceInputs,
+  selectLedgerOnlyBalances as selectBalances,
+} from '@apps/runway/store/selectors/balanceSelectors';
 import { deriveHeldByItem } from '@apps/runway/engine/closings';
 import {
   selectClosingBase,
@@ -90,8 +108,21 @@ import {
 import { capEnding } from '@apps/runway/engine/endings';
 import { getGoalStretches } from '@apps/runway/engine/goalTimeline';
 import { findReturning } from '@apps/runway/engine/stretch';
+import {
+  getLatestRefillMark,
+  getRefillBelowCents,
+  getRefillWaitingIds,
+  isStillWaiting,
+  readRefillMark,
+  type RefillEnvelope,
+} from '@apps/runway/engine/refill';
+import { collectItemMoney } from '@apps/runway/engine/itemMoney';
 import { resolve, resolveCurrentOrNext } from '@apps/runway/engine/resolve';
-import { getGoalCover, type GoalCover } from '@apps/runway/engine/horizonGoal';
+import {
+  getEffectiveRest,
+  getGoalCover,
+  type GoalCover,
+} from '@apps/runway/engine/horizonGoal';
 import { effectiveStance, pick, readStance } from '@apps/runway/engine/stance';
 import { LOOKAHEAD_MONTHS, PRIORITIES } from '@apps/runway/constants';
 import { addUtcMonths, DAY_MS } from '@apps/runway/engine/dates';
@@ -105,18 +136,17 @@ import {
 } from '@apps/runway/engine/depositDays';
 import {
   findAccountPairs,
-  findDepositDays,
   findLostPairs,
-  findPendingMoveHolds,
-  findRefundOriginal,
   isBankMove,
 } from '@apps/runway/engine/matching';
 import { needsNewHome } from '@apps/runway/engine/rules';
 import { getOpenRoutes } from '@apps/runway/engine/routes';
 import { readHomePins } from '@apps/runway/utils/homePins';
+import { readHomeSections } from '@apps/runway/utils/homeSections';
 import type {
   BillFundedBy,
   BillVersion,
+  Cents,
   DateOnly,
   DayOverrideSealed,
   OpenDay,
@@ -128,7 +158,6 @@ import type {
   FundingRule,
   GoalSealed,
   OpenPurchase,
-  SortingState,
   PurchasePairKind,
   GoalVersion,
   GroupVersion,
@@ -137,6 +166,7 @@ import type {
   OpenVersion,
   PayLineVersion,
   PlanItemDoc,
+  RefillMarkPatch,
   SourceVersion,
   Stance,
 } from '@apps/runway/types';
@@ -462,16 +492,6 @@ export const selectIsHistoryReady = (state: RootState, key: string) => {
   );
 };
 
-/** The date a day key names (its `yyyymmdd` stamp), as UTC midnight. */
-const getDayKeyDate = (dayKey: string) => {
-  const stamp = dayKey.slice(-8);
-  return Date.UTC(
-    Number(stamp.slice(0, 4)),
-    Number(stamp.slice(4, 6)) - 1,
-    Number(stamp.slice(6, 8)),
-  );
-};
-
 /** True when the key names a day before the recent window, which is read on demand and only looked at. */
 export const selectIsDayOlderThanRecent = (
   state: RootState,
@@ -516,6 +536,17 @@ export const selectHomePins = createSelector(
       saved,
       envelopes.map(({ item }) => item.id),
     ),
+);
+
+/** Home's sections in the person's order, with each one's switch, as the person last set them. */
+export const selectHomeSections = createSelector(
+  [
+    (state: RootState) =>
+      state.runway.heldHomeSections?.sections ??
+      state.runway.plan?.homeSections ??
+      null,
+  ],
+  readHomeSections,
 );
 
 export type { ResolvedBill };
@@ -838,6 +869,7 @@ export function computeDraftView(
   dayKey: string,
   today: number,
   heldByItem: Record<string, number>,
+  waitingIds: ReadonlySet<string>,
   settledKey: string,
   billProgress: Record<string, BillProgressInput>,
   options: DraftViewOptions = {},
@@ -966,7 +998,9 @@ export function computeDraftView(
             hashProgress(billProgress[item.id]),
           ]),
           resolved.map(({ item, version }) =>
-            version.payload.maxCents === null ? 0 : (heldByItem[item.id] ?? 0),
+            version.payload.maxCents === null
+              ? 0
+              : [heldByItem[item.id] ?? 0, waitingIds.has(item.id)],
           ),
           [...returning].sort(),
           hashText(priorDays.map((entry) => entry.dayKey).join(',')),
@@ -1017,6 +1051,12 @@ export function computeDraftView(
       fundingRuns: getFundingRunsOf(versions, item.id),
       maxCents: payload.maxCents,
       heldCents: heldByItem[item.id] ?? 0,
+      isWaiting: isStillWaiting(
+        waitingIds.has(item.id),
+        payload.maxCents,
+        payload.refillBelow,
+        heldByItem[item.id] ?? 0,
+      ),
     };
   });
   const fixedByBill = getFixedByBill(openDays);
@@ -1045,7 +1085,7 @@ export function computeDraftView(
     createdAt: item.createdAt,
     priority: version.payload.priority,
     orderIndex: version.payload.orderIndex,
-    rest: version.payload.rest,
+    rest: getEffectiveRest(version.payload),
     costs: version.payload.costs,
     state: version.payload.state,
     heldCents: heldByItem[item.id] ?? 0,
@@ -1216,6 +1256,124 @@ export const selectDraftHeldByItem = createSelector(
   }),
 );
 
+const NO_WAITING: ReadonlySet<string> = new Set();
+
+type RefillCandidate = Omit<RefillEnvelope, 'movedCents'> & {
+  entries: readonly { on: DateOnly; cents: Cents }[];
+};
+
+const NO_REFILL_ENVELOPES: readonly RefillCandidate[] = [];
+
+const selectRefillEnvelopes = createSelector(
+  [
+    selectItems,
+    selectVersions,
+    selectBalanceInputs,
+    selectDraftHeldByItem,
+    (state: RootState) => state.runway.plan?.refillMarks ?? null,
+    () => todayAsUtcDate(),
+  ],
+  (
+    items,
+    versions,
+    inputs,
+    held,
+    refillMarks,
+    today,
+  ): readonly RefillCandidate[] => {
+    const envelopes = resolve(
+      items.filter((item) => item.kind === 'envelope'),
+      versions.filter(isEnvelope),
+      today,
+    ).filter(({ version }) => version.payload.refillBelow !== null);
+    if (envelopes.length === 0) return NO_REFILL_ENVELOPES;
+    return envelopes.map(({ item, version }) => ({
+      itemId: item.id,
+      maxCents: version.payload.maxCents,
+      refillBelow: version.payload.refillBelow,
+      heldCents: held[item.id] ?? 0,
+      entries: collectItemMoney(item.id, inputs).map(({ on, cents }) => ({
+        on,
+        cents,
+      })),
+      refillMark: refillMarks?.[item.id] ?? null,
+    }));
+  },
+);
+
+/** The envelopes holding at least their start-again level but less than their limit that wait for spending to bring them under it, as of today. */
+export const selectRefillWaitingIds = createSelector(
+  [selectRefillEnvelopes],
+  (envelopes): ReadonlySet<string> =>
+    envelopes.length === 0
+      ? NO_WAITING
+      : getRefillWaitingIds(
+          envelopes.map(({ entries, ...envelope }) => ({
+            ...envelope,
+            movedCents: entries.map((entry) => entry.cents),
+          })),
+        ),
+);
+
+/**
+ * What to change in the plan's kept start-again marks: the days envelopes with a level were last seen
+ * at their limit or under it, where that differs from what is kept; null when nothing has changed.
+ */
+export const selectRefillMarkPatch = createSelector(
+  [
+    selectRefillEnvelopes,
+    selectItems,
+    (state: RootState) => state.runway.plan?.refillMarks ?? null,
+    () => todayAsUtcDate(),
+  ],
+  (envelopes, items, kept, today): RefillMarkPatch | null => {
+    const changes = envelopes.flatMap(
+      ({ itemId, maxCents, refillBelow, heldCents, entries, refillMark }) => {
+        const below = getRefillBelowCents(maxCents, refillBelow);
+        if (maxCents === null || below === null) return [];
+        const seen = getLatestRefillMark(
+          maxCents,
+          below,
+          heldCents,
+          entries,
+          today,
+        );
+        if (seen === null) return [];
+        // Only a change of state is written, so a full envelope is not saved again each day.
+        const keptState = readRefillMark(refillMark, maxCents, below);
+        const isChanged =
+          keptState === null ||
+          (seen.on >= (refillMark?.on ?? seen.on) &&
+            keptState !== readRefillMark(seen, maxCents, below));
+        if (!isChanged) return [];
+        // A kept mark that reads neither way at today's limit is replaced even by an older day.
+        return [
+          {
+            itemId,
+            seen,
+            isReplacing: refillMark !== null && keptState === null,
+          },
+        ];
+      },
+    );
+    const withLevel = new Set(envelopes.map((envelope) => envelope.itemId));
+    const known = new Set(items.map((item) => item.id));
+    const drop = Object.keys(kept ?? {}).filter(
+      (id) => known.has(id) && !withLevel.has(id),
+    );
+    if (changes.length === 0 && drop.length === 0) return null;
+    return {
+      set: Object.fromEntries(
+        changes.map(({ itemId, seen }) => [itemId, seen]),
+      ),
+      replace: changes
+        .filter((change) => change.isReplacing)
+        .map((change) => change.itemId),
+      drop,
+    };
+  },
+);
+
 /**
  * The draft for one coming income day, computed from the plan and never stored. Drafts are kept by a
  * hash of the resolved versions and held against the versions array itself, so an unrelated change
@@ -1230,6 +1388,7 @@ export const selectDraft = createSelector(
     selectDayKey,
     selectToday,
     selectDraftHeldByItem,
+    selectRefillWaitingIds,
     selectSettledKey,
     selectBillProgress,
   ],
@@ -1371,6 +1530,12 @@ const selectKnownPurchases = createSelector(
   },
 );
 
+/** The newest synced charge with a logo or website, by merchant key, for a purchase read from email to borrow from. */
+export const selectSyncedBrandsByKey = createSelector(
+  [selectKnownPurchases],
+  (purchases) => getSyncedBrandsByKey(purchases),
+);
+
 /** The recent window's purchases and those of the period Spend is showing, newest day first and, within a day, the last one added first. A card payment or move the bank flagged waits under Account moves instead. */
 export const selectSpendPurchases = createSelector(
   [selectKnownPurchases],
@@ -1391,26 +1556,7 @@ export const selectSpendPurchases = createSelector(
 /** Posted money in held by a pending money out that may be its other side, by the money in's id → the pending purchase. */
 const selectPendingHolds = createSelector(
   [selectKnownPurchases, (state: RootState) => state.runway.needsHome],
-  (purchases, waiting) => {
-    const known = new Set(purchases.map((purchase) => purchase.id));
-    const all = [
-      ...purchases,
-      ...waiting.filter((purchase) => !known.has(purchase.id)),
-    ];
-    const byId = new Map(all.map((purchase) => [purchase.id, purchase]));
-    const { offers } = findAccountPairs(waiting, true);
-    const result = new Map(
-      [...findPendingMoveHolds(all)].flatMap(
-        ([inId, outId]): [string, OpenPurchase][] => {
-          const out = byId.get(outId);
-          return out === undefined || (offers.get(inId)?.length ?? 0) > 0
-            ? []
-            : [[inId, out]];
-        },
-      ),
-    );
-    return result;
-  },
+  findPendingHolds,
 );
 
 const isPendingMoneyIn = (purchase: OpenPurchase) =>
@@ -1494,16 +1640,7 @@ export const selectWaitingBankMoves = createSelector(
 );
 
 /** The deposit linked to each income day, by the day's key; when two devices linked two, the lower id holds the day. */
-const selectDepositsByDay = createSelector([selectPurchases], (purchases) => {
-  const result = purchases.reduce((byDay, purchase) => {
-    if (purchase.incomeDayId === null) return byDay;
-    const held = byDay.get(purchase.incomeDayId);
-    return held !== undefined && held.id < purchase.id
-      ? byDay
-      : byDay.set(purchase.incomeDayId, purchase);
-  }, new Map<string, OpenPurchase>());
-  return result;
-});
+const selectDepositsByDay = createSelector([selectPurchases], getDepositsByDay);
 
 export const selectLinkedDeposit = (state: RootState, dayKey: string) =>
   selectDepositsByDay(state).get(dayKey) ?? null;
@@ -1519,7 +1656,6 @@ export const selectLostDeposits = createSelector(
   [
     selectPurchases,
     selectListedDays,
-    selectDepositsByDay,
     (state: RootState) => state.runway.days,
     (state: RootState) => state.runway.daysFrom,
     selectIsDaysLoaded,
@@ -1528,26 +1664,22 @@ export const selectLostDeposits = createSelector(
   (
     purchases,
     listed,
-    byDay,
     days,
     daysFrom,
     isDaysLoaded,
     isPlanLoaded,
-  ): OpenPurchase[] => {
-    if (!isDaysLoaded || !isPlanLoaded || daysFrom === null) return [];
-    const known = new Set([
-      ...listed.open.map((day) => day.dayKey),
-      ...listed.confirmed.map((day) => day.dayKey),
-      ...days.map((day) => day.id),
-    ]);
-    const result = purchases.filter(
-      ({ id, incomeDayId }) =>
-        incomeDayId !== null &&
-        (byDay.get(incomeDayId)?.id !== id ||
-          (!known.has(incomeDayId) && getDayKeyDate(incomeDayId) >= daysFrom)),
-    );
-    return result;
-  },
+  ): OpenPurchase[] =>
+    !isDaysLoaded || !isPlanLoaded || daysFrom === null
+      ? []
+      : findLostDeposits(
+          purchases,
+          new Set([
+            ...listed.open.map((day) => day.dayKey),
+            ...listed.confirmed.map((day) => day.dayKey),
+            ...days.map((day) => day.id),
+          ]),
+          daysFrom,
+        ),
 );
 
 /** Tells a bank purchase its link brought in as history (dated before the bank was linked) from one that came after. */
@@ -1694,14 +1826,7 @@ export const selectIsSortingPaused = (state: RootState) =>
 export const selectSorting = (state: RootState) =>
   state.runway.plan?.sorting ?? null;
 
-/** Whether "Sort new charges later" keeps a charge out of Needs a home (paused, or made before sorting began); the list adds its own exceptions for pairs and lost links. */
-export const isQuietBySorting = (
-  purchase: Pick<OpenPurchase, 'amountCents' | 'createdAt'>,
-  sorting: SortingState | null,
-) =>
-  sorting !== null &&
-  purchase.amountCents > 0 &&
-  (sorting.isPaused || purchase.createdAt < sorting.from);
+export { isQuietBySorting };
 
 /** Bank and email charges the server's sort has not had its pass over yet (made after its last run), kept out of Needs a home so nothing asks for what a rule is about to do; one waits at most `SORT_WAIT_MS` (the cutoff moves past it), then shows whatever the server did. */
 export const selectAwaitingSortIds = createSelector(
@@ -1733,7 +1858,7 @@ const selectAskableWaiting = createSelector(
       : waiting.filter((purchase) => !awaiting.has(purchase.id)),
 );
 
-/** The money in Needs a home has a question for: a pairing or pay link it lost, a move or a pay day it may be, or a refund of a purchase that went to an envelope or goal (`findRefundOriginal`). At Link the rest, a card refund of a Free to Spend purchase included, is already in Free to Spend through the balance, so it never waits; it is found under Spend's Money in and its Refunds. Money in still pending, and a posted side held by a pending money out, never asks: it is on its way. */
+/** The money in Needs a home has a question for (`findMoneyInAsks`). At Link the rest, a card refund of a Free to Spend purchase included, is already in Free to Spend through the balance, so it never waits; it is found under Spend's Money in and its Refunds. */
 const makeMoneyInAsks = (selectList: (state: RootState) => OpenPurchase[]) =>
   createSelector(
     [
@@ -1744,54 +1869,15 @@ const makeMoneyInAsks = (selectList: (state: RootState) => OpenPurchase[]) =>
       selectPurchases,
       selectPendingHolds,
     ],
-    (waitingList, lostDeposits, lostPairs, days, purchases, holds) => {
-      const lost = [
-        ...lostDeposits.map((entry) => ({
-          ...entry,
-          needsHome: true,
-          incomeDayId: null,
-        })),
-        ...lostPairs.map((entry) => ({
-          ...entry,
-          needsHome: true,
-          pairedWithId: null,
-          pairKind: null,
-        })),
-      ];
-      const waiting = [
-        ...waitingList,
-        ...lost.filter(
-          (entry, index) =>
-            !waitingList.some((other) => other.id === entry.id) &&
-            lost.findIndex((other) => other.id === entry.id) === index,
-        ),
-      ];
-      const { offers } = findAccountPairs(waiting, true);
-      const byId = new Map(waiting.map((purchase) => [purchase.id, purchase]));
-      // A move the bank flagged waits under Account moves and offers this side there.
-      const mayPair = (id: string) =>
-        (offers.get(id) ?? []).some(({ otherId }) => {
-          const other = byId.get(otherId);
-          return other !== undefined && !isBankMove(other);
-        });
-      const deposits = findDepositDays(waiting, days, purchases);
-      const result = new Set(
-        waiting
-          .filter(
-            (purchase) =>
-              purchase.amountCents < 0 &&
-              (lost.some((entry) => entry.id === purchase.id) ||
-                (purchase.status !== 'pending' &&
-                  !holds.has(purchase.id) &&
-                  (mayPair(purchase.id) ||
-                    findRefundOriginal(purchase, purchases) !== null ||
-                    deposits.offers.has(purchase.id) ||
-                    deposits.clear.has(purchase.id)))),
-          )
-          .map((purchase) => purchase.id),
-      );
-      return result;
-    },
+    (waiting, lostDeposits, lostPairs, depositDays, purchases, holds) =>
+      findMoneyInAsks({
+        waiting,
+        lostDeposits,
+        lostPairs,
+        depositDays,
+        purchases,
+        holds,
+      }),
   );
 
 export const selectMoneyInAsks = makeMoneyInAsks(selectWaitingList);
@@ -1814,7 +1900,7 @@ const makeNeedsHome = (
       selectIsLinkHistory,
     ],
     (
-      waitingList,
+      waiting,
       lostDeposits,
       lostPairs,
       historyPurchases,
@@ -1823,52 +1909,18 @@ const makeNeedsHome = (
       moneyInAsks,
       merging,
       isLinkHistory,
-    ) => {
-      const lost = [...lostDeposits, ...lostPairs];
-      const waiting = [
-        ...waitingList.filter(
-          (purchase) => !merging.has(purchase.id) || isLinkHistory(purchase),
-        ),
-        ...lost.filter(
-          (entry, index) =>
-            !waitingList.some((other) => other.id === entry.id) &&
-            lost.findIndex((other) => other.id === entry.id) === index,
-        ),
-      ];
-      const sorted = [...waiting].sort(
-        (a, b) =>
-          b.date - a.date ||
-          b.createdAt - a.createdAt ||
-          (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-      );
-      const sortable = sorted.filter((purchase) => !isBankMove(purchase));
-      const alwaysShown = new Set(lost.map((entry) => entry.id));
-      const pairs = sorting === null ? null : findAccountPairs(sorted, true);
-      const isQuiet = (purchase: OpenPurchase) =>
-        isQuietBySorting(purchase, sorting) &&
-        !alwaysShown.has(purchase.id) &&
-        !(pairs?.offers.has(purchase.id) || pairs?.clear.has(purchase.id));
-      const spending = sortable.filter(
-        (purchase) => purchase.amountCents >= 0 && !isQuiet(purchase),
-      );
-      const moneyIn = sortable.filter(
-        (purchase) => purchase.amountCents < 0 && moneyInAsks.has(purchase.id),
-      );
-      const listed = new Set(sorted.map((purchase) => purchase.id));
-      const maybeTwice = historyPurchases
-        .filter(
-          (purchase) =>
-            duplicates.offers.has(purchase.id) && !listed.has(purchase.id),
-        )
-        .sort(
-          (a, b) =>
-            b.date - a.date ||
-            b.createdAt - a.createdAt ||
-            (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-        );
-      const result = { spending, moneyIn, maybeTwice };
-      return result;
-    },
+    ) =>
+      listNeedsHome({
+        waiting,
+        lostDeposits,
+        lostPairs,
+        historyPurchases,
+        duplicates,
+        sorting,
+        moneyInAsks,
+        merging,
+        isLinkHistory,
+      }),
   );
 
 /** What waits in Needs a home, newest day first: charges to send to an envelope, money in set apart under its own heading when there is something to ask (`selectMoneyInAsks`), and history the person placed by hand that may be counted twice. A card payment or move the bank flagged waits under Account moves instead. A charge the server's sort has not seen yet waits out of it (`selectAwaitingSortIds`). */
@@ -1889,66 +1941,12 @@ export const selectAwaitingSortCount = createSelector(
       .length,
 );
 
-export interface NeedsHomeMove {
-  /** The money out; the row opens it. */
-  purchase: OpenPurchase;
-  /** The money in each offered pairing would use, nearest day first. */
-  others: { purchase: OpenPurchase; kind: PurchasePairKind }[];
-  /** Whether either side has more than one candidate, so no account or card name tells the row apart. */
-  isAmbiguous: boolean;
-}
+export type { NeedsHomeMove };
 
-/** `selectNeedsHome` split for the screen, quickest first: moves and card payments (one per money out that has an offer), the money in nothing offers, history that may be in twice, and the remaining charges. Nothing is in two sections. */
+/** `selectNeedsHome` split for the screen (`toNeedsHomeSections`). */
 export const selectNeedsHomeSections = createSelector(
   [selectNeedsHome],
-  ({ spending, moneyIn, maybeTwice }) => {
-    const all = [...spending, ...moneyIn];
-    const { offers } = findAccountPairs(
-      all.map((purchase) => ({
-        ...purchase,
-        needsHome: true,
-        pairedWithId: null,
-        pairKind: null,
-      })),
-      true,
-    );
-    const byId = new Map(all.map((purchase) => [purchase.id, purchase]));
-    const moves = spending.flatMap((purchase): NeedsHomeMove[] => {
-      const others = (offers.get(purchase.id) ?? []).flatMap(
-        ({ otherId, kind }) => {
-          const other = byId.get(otherId);
-          return other ? [{ purchase: other, kind }] : [];
-        },
-      );
-      return others.length === 0
-        ? []
-        : [
-            {
-              purchase,
-              others,
-              isAmbiguous:
-                others.length > 1 ||
-                others.some(
-                  (entry) => (offers.get(entry.purchase.id) ?? []).length > 1,
-                ),
-            },
-          ];
-    });
-    const inMoves = new Set(
-      moves.flatMap(({ others }) => others.map((entry) => entry.purchase.id)),
-    );
-    const movedIds = new Set([
-      ...moves.map(({ purchase }) => purchase.id),
-      ...inMoves,
-    ]);
-    const result = {
-      moves,
-      moneyIn: moneyIn.filter((purchase) => !inMoves.has(purchase.id)),
-      maybeTwice,
-      charges: spending.filter((purchase) => !movedIds.has(purchase.id)),
-    };
-    return result;
-  },
+  toNeedsHomeSections,
 );
 
 export const selectIsNeedsHomeLoaded = (state: RootState) =>
@@ -2052,6 +2050,49 @@ export const selectPayerMemories = createSelector(
 /** The cards that can take a new charge, oldest first. */
 export const selectCards = createSelector([selectAllCards], (cards) =>
   cards.filter((card) => card.archivedAt === null),
+);
+
+/** The logo or website each bill and horizon cost's charges carry, by item id. */
+export const selectItemPurchaseBrands = createSelector(
+  [
+    selectVersions,
+    selectKnownPurchases,
+    (state: RootState) => state.runway.matchKeys,
+  ],
+  (versions, purchases, matchKeys) =>
+    getPurchaseBrands(versions, purchases, matchKeys),
+);
+
+const selectCardBankLogos = createSelector(
+  [selectAllCards, (state: RootState) => state.runway.links],
+  (cards, links) =>
+    new Map(
+      cards.flatMap((card) => {
+        const src = getBankLogoSrc(
+          links.find((link) => link.id === card.linkId) ?? null,
+          card.issuer,
+        );
+        return src === null ? [] : [[card.id, src] as const];
+      }),
+    ),
+);
+
+/** The logo a bill or horizon cost wears in place of its first letter, by item id; an item with an emoji of its own, an envelope and a goal are absent. */
+export const selectItemLogos = createSelector(
+  [
+    selectVersions,
+    (state: RootState) => state.runway.matchBrands,
+    selectItemPurchaseBrands,
+    selectCardBankLogos,
+  ],
+  (versions, matchBrands, purchaseBrands, cardLogos) =>
+    getItemLogos({
+      versions,
+      matchBrands,
+      purchaseBrands,
+      cardLogos,
+      getDomainLogo: brandLogoUrl,
+    }),
 );
 
 const selectAccountList = (state: RootState) => state.runway.accounts;
@@ -2159,11 +2200,18 @@ export const selectChargedToAskedIds = createSelector(
 
 /** Each open account with what its open goals, envelopes and bills hold on `on`, keyed by account id. An archived or ended item holds nothing. */
 export const selectAccountHoldings = createSelector(
-  [selectAccounts, selectBalances, selectGoals, selectEnvelopes, selectBills],
-  (accounts, balances, goals, envelopes, bills) => {
+  [
+    selectAccounts,
+    selectBalances,
+    selectGoals,
+    selectEnvelopes,
+    selectBills,
+    selectOpenHorizonItems,
+  ],
+  (accounts, balances, goals, envelopes, bills, events) => {
     const holderById = getHolderById(accounts);
     const openIds = new Set(
-      [...goals, ...envelopes, ...bills].map(({ item }) => item.id),
+      [...goals, ...envelopes, ...bills, ...events].map(({ item }) => item.id),
     );
     return Object.fromEntries(
       accounts.map((account) => [

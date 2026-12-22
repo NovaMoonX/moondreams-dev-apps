@@ -8,6 +8,7 @@ import DateInput from '@/components/DateInput';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
+import AddHereDoor from '@apps/runway/components/AddHereDoor';
 import AccountPicker from '@apps/runway/components/AccountPicker';
 import DraftRestoredNotice from '@/components/DraftRestoredNotice';
 import QuestionFlow from '@/components/QuestionFlow';
@@ -131,6 +132,7 @@ interface CardFormProps {
   onClose: () => void;
   /** Where Cancel and Discard go, when that is not where a save goes. */
   onCancel?: () => void;
+  onAdded?: (id: string) => void;
   /** The card being changed. */
   editing?: OpenCard;
 }
@@ -226,6 +228,7 @@ function CardFormBody({
   isOpen,
   onClose,
   onCancel,
+  onAdded,
   editing,
   onStartOver,
 }: CardFormProps & StartOverProps) {
@@ -623,21 +626,36 @@ function CardFormBody({
             isAnswered: true,
             isPreAnswered: true,
             render: ({ moveOn }: QuestionControls) => (
-              <AccountPicker
-                label={CARD_WORDS.payFromLabel}
-                accounts={pullAccounts}
-                none={{
-                  value: NO_ACCOUNT_VALUE,
-                  label: CARD_WORDS.payFromNone,
-                }}
-                value={payFromAccountId ?? NO_ACCOUNT_VALUE}
-                onChange={(value) => {
-                  set({
-                    payFromAccountId: value === NO_ACCOUNT_VALUE ? null : value,
-                  });
-                  moveOn();
-                }}
-              />
+              <div className='space-y-3'>
+                <AccountPicker
+                  label={CARD_WORDS.payFromLabel}
+                  accounts={pullAccounts}
+                  none={{
+                    value: NO_ACCOUNT_VALUE,
+                    label: CARD_WORDS.payFromNone,
+                  }}
+                  value={payFromAccountId ?? NO_ACCOUNT_VALUE}
+                  onChange={(value) => {
+                    set({
+                      payFromAccountId:
+                        value === NO_ACCOUNT_VALUE ? null : value,
+                    });
+                    moveOn();
+                  }}
+                />
+                <AddHereDoor
+                  kinds={['account']}
+                  fits={({ id }) =>
+                    getPullAccounts(selectAccounts(store.getState())).some(
+                      (account) => account.id === id,
+                    )
+                  }
+                  onAdded={({ id }) => {
+                    set({ payFromAccountId: id });
+                    moveOn();
+                  }}
+                />
+              </div>
             ),
           } satisfies QuestionStep,
         ]
@@ -799,6 +817,7 @@ function CardFormBody({
         ),
         type: 'success',
       });
+      onAdded?.(id);
       onClose();
     } catch (saveError) {
       if (isMounted.current) {

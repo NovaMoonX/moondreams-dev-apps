@@ -1,13 +1,11 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowUpToLine, CalendarDays, Hourglass, Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import {
-  formatDateOrdinalUTC,
-  formatRelativeDayUTC,
-} from '@/utils/formatUtils';
+import { useAppSelector } from '@/store';
+import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import { describeRange } from '@apps/runway/utils/rangeText';
 import ItemRow from '@apps/runway/components/ItemRow';
@@ -27,7 +25,16 @@ import {
   NEEDS_LOOK_WORDS,
   PAY_SHARE_WORDS,
   PRIORITY_LABELS,
+  SEE_ITEM_WORDS,
 } from '@apps/runway/constants';
+import { BillSheet } from '@apps/runway/components/BillRow';
+import { resolveCurrentOrNext } from '@apps/runway/engine/resolve';
+import {
+  selectBillPayments,
+  selectStance,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import type { BillPayment } from '@apps/runway/engine/demands';
+import type { BillVersion } from '@apps/runway/types';
 import { usePaidFromAction } from '@apps/runway/hooks/usePaidFromAction';
 import { useRecordedEmoji } from '@apps/runway/hooks/useItemEmoji';
 import type { HoldChoice, ItemKind } from '@apps/runway/types';
@@ -94,10 +101,15 @@ function DraftLine({
   onOpenFunds,
 }: DraftLineProps) {
   const [isOwnOpen, setIsOwnOpen] = useState(false);
+  const [isSeeingItem, setIsSeeingItem] = useState(false);
   const { isHidden } = useValuesHidden();
   const emoji = useRecordedEmoji(null, line.itemId);
   const isOpen = isOpenProp ?? isOwnOpen;
   const setIsOpen = onOpenChange ?? setIsOwnOpen;
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    return () => setIsSeeingItem(false);
+  }, [isOpen]);
   const reason = describeLineReason(line, sourceNames, name, daySourceId);
   const tieNote = describeTieBreak(line);
   const isShort = line.shortBy > 0;
@@ -145,7 +157,7 @@ function DraftLine({
   const getBillShareShort = () => {
     if (!line.bill) return null;
     const { setAsideCents = 0, totalCents, dueOn } = line.bill;
-    const due = formatRelativeDayUTC(dueOn, today, formatDateOrdinalUTC);
+    const due = formatNearDayUTC(dueOn, today, formatDateOrdinalUTC);
     if (setAsideCents >= totalCents)
       return PAY_SHARE_WORDS.restSetAside(formatCentsShort(line.cents), due);
     if (setAsideCents > 0 && line.cents + setAsideCents >= totalCents)
@@ -304,12 +316,21 @@ function DraftLine({
               : undefined,
           canChange,
           extra,
+          seeAction:
+            kind === 'bill' || kind === 'envelope' || kind === 'goal'
+              ? {
+                  label: SEE_ITEM_WORDS.label(itemName || name),
+                  subtitle: SEE_ITEM_WORDS.sub,
+                  onOpen: () => setIsSeeingItem(true),
+                }
+              : undefined,
           onClose: () => setIsOpen(false),
         };
 
   return (
     <>
       <ItemRow
+        logoItemId={line.itemId}
         name={name}
         emoji={emoji}
         detail={detail.text}
@@ -332,16 +353,35 @@ function DraftLine({
           onClose={() => setIsOpen(false)}
         />
       )}
-      {isOpen && !line.cost && sheetProps !== null && kind === 'bill' && (
-        <BillLineSheet
-          line={line}
-          name={name}
-          dayKey={dayKey}
-          sheetProps={sheetProps}
-          onOpenFunds={onOpenFunds}
-        />
-      )}
       {isOpen &&
+        isSeeingItem &&
+        !line.cost &&
+        sheetProps !== null &&
+        (kind === 'bill' || kind === 'envelope' || kind === 'goal') && (
+          <SeenItemSheet
+            itemId={line.itemId}
+            kind={kind}
+            today={today}
+            fromDayKey={dayKey}
+            onBack={() => setIsSeeingItem(false)}
+            onClose={() => setIsSeeingItem(false)}
+          />
+        )}
+      {isOpen &&
+        !isSeeingItem &&
+        !line.cost &&
+        sheetProps !== null &&
+        kind === 'bill' && (
+          <BillLineSheet
+            line={line}
+            name={name}
+            dayKey={dayKey}
+            sheetProps={sheetProps}
+            onOpenFunds={onOpenFunds}
+          />
+        )}
+      {isOpen &&
+        !isSeeingItem &&
         !line.cost &&
         sheetProps !== null &&
         (kind === 'envelope' || kind === 'goal') && (
@@ -361,6 +401,71 @@ function DraftLine({
         kind !== 'envelope' &&
         kind !== 'goal' && <ItemSheet {...sheetProps} />}
     </>
+  );
+}
+
+interface SeenItemSheetProps {
+  itemId: string;
+  kind: 'bill' | 'envelope' | 'goal';
+  today: number;
+  fromDayKey?: string;
+  /** The bill payment the opener was showing; else the next one from today. */
+  payment?: BillPayment | null;
+  onBack: () => void;
+  onClose: () => void;
+}
+
+/** The item's own sheet, as Plan opens it, over the sheet that opened it; Back returns to that sheet. */
+export function SeenItemSheet({
+  itemId,
+  kind,
+  today,
+  fromDayKey,
+  payment: openerPayment,
+  onBack,
+  onClose,
+}: SeenItemSheetProps) {
+  const stance = useAppSelector(selectStance);
+  const nextPayment = useAppSelector(
+    (state) =>
+      selectBillPayments(state, today)[itemId]?.find(
+        (entry) => entry.dueOn >= today,
+      ) ?? null,
+  );
+  const bill = useAppSelector((state) =>
+    kind === 'bill'
+      ? resolveCurrentOrNext(
+          state.runway.versions.filter(
+            (version): version is BillVersion => version.kind === 'bill',
+          ),
+          itemId,
+          today,
+        )?.payload
+      : undefined,
+  );
+  if (kind !== 'bill')
+    return (
+      <ItemSheet
+        itemId={itemId}
+        kind={kind}
+        today={today}
+        fromDayKey={fromDayKey}
+        onBack={onBack}
+        onClose={onClose}
+      />
+    );
+  if (!bill) return null;
+  return (
+    <BillSheet
+      billId={itemId}
+      bill={bill}
+      payment={openerPayment ?? nextPayment}
+      planStance={stance}
+      today={today}
+      fromDayKey={fromDayKey}
+      onBack={onBack}
+      onClose={onClose}
+    />
   );
 }
 
@@ -396,8 +501,9 @@ function BillLineSheet({
           : line.bill
             ? {
                 label: PAY_SHARE_WORDS.action,
-                renderView: ({ onBack, onClose, openChange }) => (
+                renderView: ({ onBack, onClose, openChange, closeRef }) => (
                   <BillShareView
+                    closeRef={closeRef}
                     billId={line.itemId}
                     dayKey={dayKey}
                     currentCents={line.demandCents}
@@ -452,8 +558,9 @@ function ItemLineSheet({
       dayAction={{
         label: PAY_SHARE_WORDS.action,
         icon: <CalendarDays />,
-        renderView: ({ onBack, onClose }) => (
+        renderView: ({ onBack, onClose, closeRef }) => (
           <ItemPayShareView
+            closeRef={closeRef}
             itemId={line.itemId}
             kind={kind}
             dayKey={dayKey}

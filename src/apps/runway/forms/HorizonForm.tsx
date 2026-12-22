@@ -286,8 +286,9 @@ function HorizonForm({
     (day) => day.dayKey === formData.restDayKey,
   );
   const hasCosts = costs.length > 0;
+  const isGoalSeed = seed?.kind === 'goal';
   const getRest = (): HorizonRest | null => {
-    if (!hasCosts) return { kind: 'later' };
+    if (!hasCosts || isGoalSeed) return { kind: 'later' };
     if (formData.rest === 'onePay')
       return pickedDay ? { kind: 'onePay', dayKey: pickedDay.dayKey } : null;
     return formData.rest === null ? null : { kind: formData.rest };
@@ -322,9 +323,12 @@ function HorizonForm({
         ? (dateBlocker ?? FORM_FLOW_WORDS.pastDay)
         : hasCosts && putBlocker !== null
           ? putBlocker
-          : hasCosts && formData.rest === null
+          : hasCosts && !isGoalSeed && formData.rest === null
             ? HORIZON_WORDS.needsRest
-            : hasCosts && formData.rest === 'onePay' && pickedDay === undefined
+            : hasCosts &&
+                !isGoalSeed &&
+                formData.rest === 'onePay' &&
+                pickedDay === undefined
               ? HORIZON_WORDS.needsPay
               : null;
 
@@ -702,6 +706,7 @@ function HorizonForm({
   const steps = allSteps.filter(
     ({ id }) =>
       (hasCosts || (id !== 'put' && id !== 'rest')) &&
+      (!isGoalSeed || id !== 'rest') &&
       (envelopeSeed === null || id !== 'put'),
   );
   const questions = useQuestionFlow({ steps: maskSummaries(steps, isHidden) });
@@ -725,6 +730,7 @@ function HorizonForm({
             fromId: envelopeSeed.envelopeId,
             cents: envelopeSeed.heldCents,
             leftCents: envelopeSeed.heldCents,
+            route: null,
             summary: `${HORIZON_PLAN_WORDS.envelopeMoved(
               envelopeSeed.name,
               formatCents(envelopeSeed.heldCents),
@@ -750,6 +756,7 @@ function HorizonForm({
               fromId: formData.putFrom === 'place' ? (place?.id ?? null) : null,
               cents: putCents,
               leftCents: putLeftCents === Infinity ? 0 : putLeftCents,
+              route: null,
               summary: HORIZON_WORDS.putAdded(
                 formatCents(putCents),
                 putFromName,
@@ -805,6 +812,7 @@ function HorizonForm({
               cents: toward.cents,
               note: null,
               isOutside: false,
+              route: null,
               undoText: toward.undoText,
             },
           },

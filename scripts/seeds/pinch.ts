@@ -83,7 +83,7 @@ const outsideChange = (
   ...change,
 });
 
-// What Gemini did through Helm: a recipe edit, a planned dinner and a line added to the list.
+// What Gemini did through Helm: a recipe edit, a planned dinner, a line added to the list and a recipe it added.
 const SEED_OUTSIDE_CHANGES = [
   outsideChange({
     id: 'seed-pinch-outside-1',
@@ -109,6 +109,15 @@ const SEED_OUTSIDE_CHANGES = [
     shoppingItemId: 'cat-garlic__EACH',
     addedAmount: 2,
     minutesAgo: 26 * 60,
+  }),
+  // Added before an assistant's recipe got it as its source, so the app's one-time fill names Gemini as the nachos' source.
+  outsideChange({
+    id: 'seed-pinch-outside-4',
+    kind: 'recipeAdded',
+    title: 'Game night nachos',
+    lines: ['6 servings'],
+    recipeId: 'seed-pinch-recipe-nachos',
+    minutesAgo: 3 * 24 * 60,
   }),
 ];
 
@@ -309,7 +318,7 @@ const SEED_STEP_NOTES = [
     id: 'seed-pinch-tip-adobo-lid',
     recipeId: 'seed-pinch-recipe-adobo',
     kind: 'TIP',
-    text: 'Leave the lid a little open so it simmers without boiling over.',
+    text: 'Leave the lid a little open so it simmers without boiling over.\nIf it still bubbles up, turn the heat down a notch.',
     changes: [],
     cookId: null,
     stepIndex: 1,
@@ -981,7 +990,7 @@ const SEED_RECIPES = [
         'Warm it in a covered pan over low heat with a splash of water, about 10 minutes.',
       tip: 'Keep the sauce with the chicken. It thickens in the fridge, so loosen it with a little water.',
     },
-    // The other recipes have no `links` key, the shape from before links.
+    // The rice links its original page too (so Serious Eats shows its logo); the other recipes have no `links` key, the shape from before links.
     links: [
       {
         id: 'seed-pinch-link-adobo-video',
@@ -1028,6 +1037,14 @@ const SEED_RECIPES = [
       'Fold in the cilantro, lime juice, salt and olive oil.',
     ],
     care: { fridgeDays: 3, freezerDays: null, reheat: null, tip: null },
+    links: [
+      {
+        id: 'seed-pinch-link-rice-original',
+        kind: 'ORIGINAL',
+        label: null,
+        url: 'https://www.seriouseats.com/cilantro-lime-rice',
+      },
+    ],
     nutritionOverride: null,
     source: 'MANUAL',
     sourceId: 'seed-pinch-source-serious-eats',

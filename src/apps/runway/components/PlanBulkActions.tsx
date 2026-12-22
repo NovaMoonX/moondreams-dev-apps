@@ -5,14 +5,17 @@ import {
   CreditCard,
   Equal,
   FolderInput,
+  FolderMinus,
+  FolderPlus,
   Landmark,
   Layers,
   Wallet,
 } from 'lucide-react';
-import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionRow from '@/components/ActionRow';
+import BackLink from '@/components/BackLink';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
@@ -28,6 +31,7 @@ import Pill from '@/components/Pill';
 import SectionHeader from '@/components/SectionHeader';
 import SelectionBar from '@/components/SelectionBar';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { store, useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
 import ChoiceCard from '@apps/runway/components/ChoiceCard';
@@ -41,13 +45,16 @@ import {
   BILL_PAY_WORDS,
   FORM_FLOW_WORDS,
   HELD_WORDS,
+  MAX_NAME_LENGTH,
   PAID_FROM_WORDS,
   PLAN_SELECT_WORDS,
   PRIORITIES,
   PRIORITY_LABELS,
 } from '@apps/runway/constants';
+import AddHereDoor from '@apps/runway/components/AddHereDoor';
 import { getPullAccounts } from '@apps/runway/engine/accounts';
 import { getBillPins } from '@apps/runway/engine/billShare';
+import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { HeldChoice } from '@apps/runway/engine/endings';
 import { isTrackingLevel } from '@apps/runway/engine/level';
@@ -57,7 +64,15 @@ import {
   usePlanBulk,
   type BulkPlan,
 } from '@apps/runway/hooks/usePlanBulk';
-import { isCardFeeBill, isCardFeeGroup } from '@apps/runway/engine/cardFees';
+import {
+  useMoveIntoGroup,
+  type MoveTarget,
+} from '@apps/runway/hooks/useMoveIntoGroup';
+import {
+  getGroupChoices,
+  resolveGroupRename,
+} from '@apps/runway/utils/groupChoice';
+import { isCardFeeBill } from '@apps/runway/engine/cardFees';
 import { canPayOnSchedule } from '@apps/runway/engine/schedule';
 import type { SelectView } from '@apps/runway/hooks/usePlanSelection';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -73,6 +88,7 @@ import {
   selectHeldByItem,
   selectPurposeEmojis,
   selectResolvedPlan,
+  selectRefillWaitingIds,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type {
   BillFundedBy,
@@ -86,12 +102,20 @@ import { getCardName } from '@apps/runway/utils/cardText';
 import { planGroupPriority } from '@apps/runway/utils/groupPriority';
 import { getPayOptions } from '@apps/runway/utils/payFrom';
 import { formatRange } from '@apps/runway/utils/rangeText';
+import { toMonthlyRange } from '@apps/runway/engine/groups';
+import { isSavingFor } from '@apps/runway/engine/pace';
+import { fundingAtLevel } from '@apps/runway/engine/parts';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   useGoalsMonthly,
+  useNotBegunIds,
   usePlanTotals,
 } from '@apps/runway/hooks/useGroupFigures';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import { usePriorityDial } from '@apps/runway/hooks/usePriorityDial';
+import {
+  isCountedAt,
+  usePriorityDial,
+} from '@apps/runway/hooks/usePriorityDial';
 
 type MemberPayload = BillSealed | EnvelopeSealed | GoalSealed;
 type Sheet =
@@ -111,6 +135,30 @@ const canPayOnDay = (payload: MemberPayload) =>
 const isFeeBill = (payload: MemberPayload) =>
   'timing' in payload && isCardFeeBill(payload);
 
+/** Whether an item adds to a usual month at the dial, as the selection's total counts it: a bill paid once or with no fixed beat, an envelope with no fixed amount at the dial, and a goal not being saved for or already reached, and an envelope at its limit or waiting to fall below its start-again level add nothing. */
+const isInMonthly = (
+  payload: MemberPayload,
+  dial: Priority,
+  heldCents: number,
+  isWaiting: boolean,
+) => {
+  if ('timing' in payload)
+    return (
+      isCountedAt(payload.priority, dial) &&
+      toMonthlyRange(payload.amount, payload.timing.schedule) !== null
+    );
+  if ('targetCents' in payload)
+    return (
+      isCountedAt(payload.priority, dial) &&
+      isSavingFor(payload) &&
+      heldCents < payload.targetCents
+    );
+  return (
+    fundingAtLevel(payload, dial)?.amount.kind === 'exact' &&
+    !isEnvelopeFull(payload.maxCents, heldCents, isWaiting)
+  );
+};
+
 export interface TickedItem {
   itemId: string;
   name: string;
@@ -129,6 +177,7 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const bulk = usePlanBulk(view);
+  const mover = useMoveIntoGroup(view);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [isArchiving, setIsArchiving] = useState(false);
   const archivingRef = useRef(false);
@@ -161,11 +210,29 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
       : view === 'envelopes'
         ? totals.envelopes.total
         : goalsMonthly;
+  const assignedByItem = useAppSelector(selectBalances).assignedByItem;
+  const waitingIds = useAppSelector(selectRefillWaitingIds);
+  const notBegun = useNotBegunIds(today);
+  const notCounted = ticked.filter(
+    ({ itemId, payload }) =>
+      notBegun.has(itemId) ||
+      !isInMonthly(
+        payload,
+        dial,
+        Math.max(0, assignedByItem[itemId] ?? 0),
+        waitingIds.has(itemId),
+      ),
+  ).length;
   const { isHidden } = useValuesHidden();
   const selectedNote = isHidden
-    ? PLAN_SELECT_WORDS.selectedMonthly(count, noun, MASK)
+    ? PLAN_SELECT_WORDS.selectedMonthly(count, noun, MASK, 0)
     : mask(
-        PLAN_SELECT_WORDS.selectedMonthly(count, noun, formatRange(monthly)),
+        PLAN_SELECT_WORDS.selectedMonthly(
+          count,
+          noun,
+          formatRange(monthly),
+          notCounted,
+        ),
       );
 
   const close = () => setSheet(null);
@@ -205,6 +272,26 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
   const applyToChangeable = (
     change: (payload: MemberPayload) => MemberPayload,
   ) => bulk.plan(changeable, change);
+
+  const moveToGroup = async (
+    target: MoveTarget,
+    title: (count: number) => string,
+  ) => {
+    const result = await mover.move(changeable, target, title);
+    if (result === null) return;
+    if (result.isNothing) {
+      addToast({ title: PLAN_SELECT_WORDS.nothingChanges, type: 'info' });
+      close();
+      return;
+    }
+    close();
+    onSaved(
+      ticked
+        .map(({ itemId }) => itemId)
+        .filter((id) => !result.failed.includes(id)),
+      result.failed,
+    );
+  };
 
   const archive = async (heldChoice: HeldChoice | null) => {
     if (!user || archivingRef.current) return;
@@ -288,11 +375,6 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
       icon: <Layers />,
       label: PLAN_SELECT_WORDS.priority,
     },
-    {
-      key: 'group' as const,
-      icon: <FolderInput />,
-      label: PLAN_SELECT_WORDS.group,
-    },
   ];
 
   return (
@@ -306,6 +388,14 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
               : selectedNote
         }
         actions={[
+          {
+            key: 'group',
+            label: PLAN_SELECT_WORDS.group,
+            icon: <FolderInput className='h-4 w-4' aria-hidden='true' />,
+            isDisabled:
+              changeable.length === 0 || bulk.isWriting || mover.isBusy,
+            onClick: () => setSheet('group'),
+          },
           {
             key: 'archive',
             label: PLAN_SELECT_WORDS.archive,
@@ -434,13 +524,15 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
       {sheet === 'group' && (
         <GroupPickSheet
           feeNote={feeNote}
-          onClose={backToMenu}
-          onPick={(groupId) =>
-            void save(
-              applyToChangeable((payload) => ({
-                ...payload,
-                groupId,
-              })),
+          ticked={changeable}
+          noun={noun}
+          isSaving={mover.isBusy}
+          onClose={close}
+          onMove={(target, name) =>
+            void moveToGroup(target, (done) =>
+              name === null
+                ? PLAN_SELECT_WORDS.groupTakenOut(done, noun)
+                : PLAN_SELECT_WORDS.groupMoved(done, noun, name),
             )
           }
         />
@@ -738,6 +830,16 @@ function PaidWithBody({
           onChange={setPayWay}
         />
       )}
+      <AddHereDoor
+        kinds={isTracking ? ['card', 'account'] : ['account']}
+        fits={({ kind, id }) =>
+          kind === 'card' ||
+          getPullAccounts(selectAccounts(store.getState())).some(
+            (account) => account.id === id,
+          )
+        }
+        onAdded={({ id }) => setPayWay(id)}
+      />
       {isTracking && (
         <PillGroup
           label={AUTO_PAY_WORDS.formToggle}
@@ -860,47 +962,167 @@ function PrioritySheet({
 
 function GroupPickSheet({
   feeNote,
+  ticked,
+  noun,
+  isSaving,
   onClose,
-  onPick,
+  onMove,
 }: {
   feeNote: ReactNode;
+  ticked: readonly TickedItem[];
+  noun: readonly [string, string];
+  isSaving: boolean;
   onClose: () => void;
-  onPick: (groupId: string | null) => void;
+  onMove: (target: MoveTarget, name: string | null) => void;
 }) {
   const today = todayAsUtcDate();
   const groups = useAppSelector((state) => selectGroups(state, today));
   const emojis = useAppSelector(selectPurposeEmojis);
+  const allNames = groups.map(({ item, version }) => ({
+    id: item.id,
+    name: version.payload.name,
+  }));
+  const choices = getGroupChoices(allNames);
+  const [isNaming, setIsNaming] = useState(choices.length === 0);
+  const [name, setName] = useState('');
+  const typed = name.trim();
+  const resolved = resolveGroupRename(typed, '', allNames);
+  const requestClose = useDiscardGuard({
+    isDirty: typed !== '',
+    isBusy: isSaving,
+    onClose,
+  });
+  const requestBack = useDiscardGuard({
+    isDirty: typed !== '',
+    isBusy: isSaving,
+    onClose: () => {
+      setName('');
+      setIsNaming(false);
+    },
+  });
+  const blocker =
+    typed === ''
+      ? PLAN_SELECT_WORDS.groupNameNeeded
+      : resolved.kind === 'taken'
+        ? PLAN_SELECT_WORDS.groupNameTaken(resolved.name)
+        : null;
+  const isAnyGrouped = ticked.some(({ payload }) => payload.groupId !== null);
+  const choiceIds = new Set(choices.map(({ id }) => id));
+
+  if (isNaming) {
+    return (
+      <FormSheet
+        isOpen
+        isDrawerWhenShort
+        onClose={requestClose}
+        title={PLAN_SELECT_WORDS.groupNew}
+      >
+        <div className='space-y-4'>
+          {choices.length > 0 && <BackLink onBack={requestBack} />}
+          <h3 className='text-2xl font-semibold'>
+            {PLAN_SELECT_WORDS.groupNewTitle}
+          </h3>
+          <Input
+            variant='outline'
+            aria-label={PLAN_SELECT_WORDS.groupNameLabel}
+            placeholder={PLAN_SELECT_WORDS.groupNamePlaceholder}
+            maxLength={MAX_NAME_LENGTH}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <ModalFooterActions
+            note={blocker}
+            cancelAction={
+              choices.length === 0 ? (
+                <Button
+                  type='button'
+                  variant='secondary'
+                  onClick={requestClose}
+                >
+                  Cancel
+                </Button>
+              ) : undefined
+            }
+            rightActions={
+              <Button
+                type='button'
+                disabled={blocker !== null}
+                loading={isSaving}
+                onClick={() =>
+                  onMove({ newName: resolved.name }, resolved.name)
+                }
+              >
+                {typed === '' || resolved.name.length > 12
+                  ? PLAN_SELECT_WORDS.groupMoveOnly(ticked.length, noun)
+                  : PLAN_SELECT_WORDS.groupMove(
+                      ticked.length,
+                      noun,
+                      resolved.name,
+                    )}
+              </Button>
+            }
+          />
+        </div>
+      </FormSheet>
+    );
+  }
 
   return (
-    <SmallSheet
-      title={PLAN_SELECT_WORDS.groupTitle}
-      sheetTitle={PLAN_SELECT_WORDS.group}
+    <FormSheet
+      isOpen
+      isDrawerWhenShort
       onClose={onClose}
+      title={PLAN_SELECT_WORDS.groupTitle}
     >
-      {feeNote}
-      <ul className='border-border divide-border bg-card mb-4 max-h-[max(14rem,calc(92dvh-15rem))] divide-y overflow-y-auto rounded-2xl border'>
-        {groups
-          .filter(({ item }) => !isCardFeeGroup(item.id))
-          .map(({ item, version }) => (
-            <ItemRow
-              key={item.id}
-              name={version.payload.name}
-              emoji={emojis.get(item.id) ?? null}
-              isPrivate={false}
-              ariaLabel={version.payload.name}
-              isAction
-              onOpen={() => onPick(item.id)}
-            />
-          ))}
-        <ItemRow
-          name={PLAN_SELECT_WORDS.noGroup}
-          isPrivate={false}
-          ariaLabel={PLAN_SELECT_WORDS.noGroup}
-          isAction
-          onOpen={() => onPick(null)}
+      <div className='space-y-4'>
+        {feeNote}
+        <ul className='border-border divide-border bg-card max-h-[max(14rem,calc(92dvh-23rem))] divide-y overflow-y-auto rounded-2xl border'>
+          {groups
+            .filter(({ item }) => choiceIds.has(item.id))
+            .map(({ item, version }) => {
+              const isAllHere = ticked.every(
+                ({ payload }) => payload.groupId === item.id,
+              );
+              return (
+                <ItemRow
+                  key={item.id}
+                  name={version.payload.name}
+                  emoji={emojis.get(item.id) ?? null}
+                  detail={isAllHere ? PLAN_SELECT_WORDS.groupAllHere : null}
+                  isPrivate={false}
+                  ariaLabel={version.payload.name}
+                  isAction
+                  onOpen={
+                    isAllHere
+                      ? undefined
+                      : () => onMove({ groupId: item.id }, version.payload.name)
+                  }
+                />
+              );
+            })}
+        </ul>
+        <ActionRow
+          isRoomy
+          icon={<FolderPlus />}
+          label={PLAN_SELECT_WORDS.groupNew}
+          subtitle={PLAN_SELECT_WORDS.groupNewSub}
+          hasChevron
+          onClick={() => setIsNaming(true)}
         />
-      </ul>
-    </SmallSheet>
+        {isAnyGrouped && (
+          <Button
+            type='button'
+            variant='secondary'
+            className='w-full'
+            loading={isSaving}
+            onClick={() => onMove({ groupId: null }, null)}
+          >
+            <FolderMinus className='mr-2 size-4' />
+            {PLAN_SELECT_WORDS.groupTakeOut}
+          </Button>
+        )}
+      </div>
+    </FormSheet>
   );
 }
 

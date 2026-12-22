@@ -7,6 +7,8 @@ on:
       - 'scripts/checks/backHistory.ts'
       - 'scripts/checks/backHistory/**'
       - 'scripts/checks/staleChunk.ts'
+      - 'scripts/checks/swipeRows.ts'
+      - 'scripts/checks/swipeRows/**'
       - 'vite.config.ts'
       - 'firebase.json'
       - 'package.json'
@@ -26,24 +28,27 @@ jobs:
         run: |
           changed=$(git diff --name-only "$BASE"...HEAD)
           history=false
-          if echo "$changed" | grep -qE '^(src/hooks/useBackHistory\.ts|scripts/checks/backHistory|\.github/workflows/browser-checks\.yml)'; then history=true; fi
+          if echo "$changed" | grep -qE '^(src/hooks/useBackHistory\.ts|src/hooks/useDiscardGuard\.ts|src/contexts/ActionModalContext\.tsx|src/components/FormScreen\.tsx|src/components/QuestionFlow\.tsx|src/hooks/useQuestionFlow\.ts|src/utils/dialogUtils\.ts|src/hooks/useSubviewHistory\.ts|src/hooks/useLeaveFlowGuard\.ts|scripts/checks/backHistory|\.github/workflows/browser-checks\.yml)'; then history=true; fi
           # A changed file that calls the history helpers or writes a kept mark, or a line that adds or removes such a call, can break a door.
           # Listed first so a failing diff stops the step; only grep's "no match" is let through.
           git diff -z --name-only --diff-filter=d "$BASE"...HEAD -- '*.ts' '*.tsx' > "$RUNNER_TEMP/changed-code"
-          callers=$(xargs -0 -r grep -lE 'afterBackLayersClose|keepEntryFor|keptFor' < "$RUNNER_TEMP/changed-code" || true)
-          if [ -n "$callers" ] || git diff "$BASE"...HEAD -- '*.ts' '*.tsx' | grep -qE '^[-+].*(afterBackLayersClose|keepEntryFor|keptFor)'; then history=true; fi
+          callers=$(xargs -0 -r grep -lE 'afterBackLayersClose|keepEntryFor|keptFor|useSheetHistory|useBackStep|usePageHistory' < "$RUNNER_TEMP/changed-code" || true)
+          if [ -n "$callers" ] || git diff "$BASE"...HEAD -- '*.ts' '*.tsx' | grep -qE '^[-+].*(afterBackLayersClose|keepEntryFor|keptFor|useSheetHistory|useBackStep|usePageHistory)'; then history=true; fi
           stale=false
           if echo "$changed" | grep -qE '^(src/screens/ErrorBoundary\.tsx|src/lib/app/|src/main\.tsx|src/App\.tsx|src/routes/|vite\.config\.ts|firebase\.json|package(-lock)?\.json|scripts/checks/staleChunk\.ts|\.github/workflows/browser-checks\.yml)'; then stale=true; fi
+          swipe=false
+          if echo "$changed" | grep -qE '^(src/components/(SnapCarousel|PhotoStrip|ImageViewer|SwipeArea|SwipeViews)\.tsx|src/index\.css|scripts/checks/swipeRows|\.github/workflows/browser-checks\.yml)'; then swipe=true; fi
           echo "history=$history" >> "$GITHUB_OUTPUT"
           echo "stale=$stale" >> "$GITHUB_OUTPUT"
-          echo "back-history: $history, stale-chunk: $stale" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "swipe=$swipe" >> "$GITHUB_OUTPUT"
+          echo "back-history: $history, stale-chunk: $stale, swipe-rows: $swipe" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v4
-        if: steps.pick.outputs.history == 'true' || steps.pick.outputs.stale == 'true'
+        if: steps.pick.outputs.history == 'true' || steps.pick.outputs.stale == 'true' || steps.pick.outputs.swipe == 'true'
         with:
           node-version: 22
           cache: npm
       - name: Install dependencies and Chromium
-        if: steps.pick.outputs.history == 'true' || steps.pick.outputs.stale == 'true'
+        if: steps.pick.outputs.history == 'true' || steps.pick.outputs.stale == 'true' || steps.pick.outputs.swipe == 'true'
         run: |
           npm ci
           npm install --no-save playwright@1.63.0
@@ -53,3 +58,5 @@ jobs:
         if: steps.pick.outputs.history == 'true'
       - run: npm run check:stale-chunk
         if: steps.pick.outputs.stale == 'true'
+      - run: npm run check:swipe-rows
+        if: steps.pick.outputs.swipe == 'true'
