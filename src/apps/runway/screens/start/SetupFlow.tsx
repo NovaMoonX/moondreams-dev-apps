@@ -487,7 +487,8 @@ function SetupView({
           )}
           <div
             className={join(
-              'flex shrink-0 items-center justify-end gap-3',
+              'flex shrink-0 items-center gap-3',
+              isLocked && step !== 'track' ? 'justify-start' : 'justify-end',
               onClosePreview ? 'w-28' : 'w-18',
             )}
           >

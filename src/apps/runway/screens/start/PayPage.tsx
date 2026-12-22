@@ -103,11 +103,9 @@ function PayPage({ answers, onChange, onNext }: PayPageProps) {
         </>
       }
     >
-      {!isMonthly && (
-        <p className='text-muted-foreground -mt-2 text-sm'>
-          {SETUP_FLOW_WORDS.takeHome}
-        </p>
-      )}
+      <p className='text-muted-foreground -mt-2 text-sm'>
+        {SETUP_FLOW_WORDS.takeHome}
+      </p>
       <div
         onKeyDown={(event) => {
           if (event.key === 'Enter' && blocker === null) onNext();

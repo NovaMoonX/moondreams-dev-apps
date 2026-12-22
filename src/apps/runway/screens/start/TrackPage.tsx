@@ -122,6 +122,11 @@ function TrackPage({ onPreview, onHome }: TrackPageProps) {
                   {SETUP_FLOW_WORDS.wasBefore(figure.was)}
                 </SensitiveValue>
               </p>
+              {figure.key === 'free' && (
+                <p className='text-muted-foreground text-sm text-pretty'>
+                  {SETUP_FLOW_WORDS.freeIsToday}
+                </p>
+              )}
             </li>
           ))}
         </ul>

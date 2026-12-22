@@ -4,8 +4,6 @@ import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronDown } from 'lucide-react';
 
-import CantFindItButton from '@/components/CantFindItButton';
-
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import { PRIORITY_LABELS, SETUP_FLOW_WORDS } from '@apps/runway/constants';
 import {
@@ -90,9 +88,14 @@ function PriorityLane({
           </Button>
         ))}
         {draft === null ? (
-          <CantFindItButton onClick={() => setDraft('')}>
+          <Button
+            type='button'
+            variant='secondary'
+            className={join(CHIP, 'text-primary! border-primary/40')}
+            onClick={() => setDraft('')}
+          >
             {SETUP_FLOW_WORDS.addOwn}
-          </CantFindItButton>
+          </Button>
         ) : (
           <form
             className='flex w-full items-center gap-2'

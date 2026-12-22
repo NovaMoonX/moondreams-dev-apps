@@ -2233,6 +2233,8 @@ export const SETUP_FLOW_WORDS = {
   added: 'Added. Here\u2019s where you stand.',
   addedFree: 'It’s counted against your Free to Spend.',
   wasBefore: (amount: string) => `${amount} before this`,
+  freeIsToday:
+    'This is the money in your account today. Your next pay adds to it.',
   addAnother: 'Add another',
   debugCaption: 'For debugging',
   walkRow: 'Walk the new setup',

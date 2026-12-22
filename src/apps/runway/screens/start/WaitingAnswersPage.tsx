@@ -16,7 +16,12 @@ function WaitingAnswersPage({ waiting }: { waiting: SetupWaiting }) {
               <Button type='button' size='lg' onClick={waiting.take}>
                 {SETUP_FLOW_WORDS.waitingTake}
               </Button>
-              <Button type='button' variant='tertiary' onClick={waiting.drop}>
+              <Button
+                type='button'
+                variant='tertiary'
+                className='text-primary! min-h-10 font-medium'
+                onClick={waiting.drop}
+              >
                 {SETUP_FLOW_WORDS.waitingDrop}
               </Button>
             </>
