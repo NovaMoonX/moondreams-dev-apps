@@ -11,7 +11,7 @@ A lane's thread is its Claude Duet thread, and the coordinator is the channel se
 | build | `lane:build` | `cmsg_01MBGmdcHP6UxaDpHw43gVv2MD32K5xmEDeNNRSvo8ssG5` | Issues #1595, #1597, #1600, #1601. PRs #1653 map, #1654 asks, #1655 and #1656 circles, #1657 logos, #1660 delete account, #1661 welcome fix, #1662 intro art, #1666 Gradle, #1669 store labels and Open in maps, #1671 update screen, #1672 battery log, #1681 field fixes, #1649 and #1650 release setup, #1663 web page (built in the web page thread, merged by build) |
 | ci | `lane:ci` | `cmsg_01MBGmdcHP6UxaDpHw43gVv2Jb2ws1uiGhs2zphz82pajt` | Issue #1533, PR #1652 |
 | places | `lane:places` | `cmsg_01MBGmdcHP6UxaDpHw43gVv2Eg317a9YGLsZ9c6xgUFhtG` | Issue #1604, PR #1685 |
-| live | `lane:live` | `cmsg_01MBGmdcHP6UxaDpHw43gVv245E7Md7QqysCvYHdFgSo5U` | Issues #1673 to #1679, PRs #1680 and #1682 |
+| live | `lane:live` | `cmsg_01MBGmdcHP6UxaDpHw43gVv245E7Md7QqysCvYHdFgSo5U` | Issues #1673 to #1679, PRs #1680, #1682 and #1686 |
 
 A new issue or PR takes its lane's label when it is opened. Never add or remove `eas-build`: that label is the owner's, and it starts a build for her phone.
 
