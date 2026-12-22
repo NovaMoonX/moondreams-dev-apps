@@ -21,7 +21,14 @@ const historyStore = (root: Reference): HistoryStore => ({
     return typeof v === 'number' ? v : null;
   },
   writeCursor: async (uid, atMs) => {
-    await root.child(`waybi/meta/historyCursor/${uid}`).set(atMs);
+    await root
+      .child(`waybi/meta/historyCursor/${uid}`)
+      .transaction(
+        (now: unknown) =>
+          typeof now === 'number' && now >= atMs ? undefined : atMs,
+        undefined,
+        false,
+      );
   },
   firstPointAfter: async (uid, afterMs) => {
     // Point keys are 13-digit milliseconds, so key order is time order.
@@ -52,12 +59,26 @@ const historyStore = (root: Reference): HistoryStore => ({
     return out;
   },
   writeDay: async (uid, key, day) => {
-    await root.child(`waybi/history/${uid}/days/${key}`).set(day);
+    await root
+      .child(`waybi/history/${uid}/days/${key}`)
+      .transaction(
+        (now: { zone?: unknown; throughKey?: unknown } | null) =>
+          now !== null &&
+          now.zone === day.zone &&
+          typeof now.throughKey === 'number' &&
+          now.throughKey > day.throughKey
+            ? undefined
+            : day,
+        undefined,
+        false,
+      );
   },
-  dayKeys: async (uid) => {
+  dayKeysBefore: async (uid, beforeKey) => {
+    // Only the days past keeping are downloaded, not the 30 kept ones.
     const snap = await root
       .child(`waybi/history/${uid}/days`)
       .orderByKey()
+      .endBefore(beforeKey)
       .get();
     const keys: string[] = [];
     snap.forEach((child) => {
@@ -87,7 +108,6 @@ async function run(root: Reference, uid: string): Promise<void> {
     logger.info('waybi.history.updated', {
       days: r.days.length,
       removed: r.removed.length,
-      capped: r.capped,
     });
   }
 }

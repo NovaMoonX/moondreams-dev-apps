@@ -15,8 +15,6 @@ import {
 } from './dayHistory.js';
 
 export const HISTORY_DAYS_KEPT = 30;
-/** At most this many days are worked out in one run, so catching up after weeks offline stays inside the timeout. */
-export const MAX_DAYS_PER_RUN = HISTORY_DAYS_KEPT + 1;
 export const DEFAULT_ZONE = 'UTC';
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
@@ -24,8 +22,13 @@ const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 export type StoredDay = {
   zone: string;
   entries: DayEntry[];
-  /** When this was worked out: a stop with `toMs: null` was still going then. */
+  /**
+   * When this was worked out. A stop with `toMs: null` was still going then, and a day stays as it was until a newer
+   * point arrives, so readers judge "here now" against this time.
+   */
   computedAt: number;
+  /** The newest point key this day was worked out from: an older run never overwrites a newer one. */
+  throughKey: number;
 };
 
 export type RawPoint = { lat?: unknown; lon?: unknown; reason?: unknown };
@@ -35,6 +38,7 @@ export type HistoryStore = {
   readZone(uid: string): Promise<string | null>;
   /** The newest point key already worked into a day, or null. */
   readCursor(uid: string): Promise<number | null>;
+  /** Moves the cursor forward only (concurrent runs). */
   writeCursor(uid: string, atMs: number): Promise<void>;
   /** The oldest kept point after `afterMs`, or null. */
   firstPointAfter(uid: string, afterMs: number): Promise<number | null>;
@@ -44,8 +48,10 @@ export type HistoryStore = {
     fromMs: number,
     toMs: number,
   ): Promise<Array<[number, RawPoint]>>;
+  /** Writes the day unless one in the same zone was worked out from newer points (concurrent runs). */
   writeDay(uid: string, key: string, day: StoredDay): Promise<void>;
-  dayKeys(uid: string): Promise<string[]>;
+  /** Day keys before `beforeKey` only, so a run never downloads the days it keeps. */
+  dayKeysBefore(uid: string, beforeKey: string): Promise<string[]>;
   removeDay(uid: string, key: string): Promise<void>;
 };
 
@@ -103,13 +109,23 @@ function offsetMs(ms: number, zone: string): number {
   return asUtc - Math.floor(ms / 1000) * 1000;
 }
 
-/** When local midnight starts `key` in `zone`. Two passes settle a DST change near midnight. */
+/**
+ * When local midnight starts `key` in `zone`. Both guesses are tried and the earliest that falls on `key` wins, so a
+ * zone whose DST change is at midnight itself (Santiago, Havana: the day starts at 01:00) still gets the right start.
+ */
 export function dayStartMs(key: string, zone: string): number {
   const [y, m, d] = key.split('-').map(Number);
   const local = Date.UTC(y, m - 1, d);
-  let guess = local - offsetMs(local, zone);
-  guess = local - offsetMs(guess, zone);
-  return guess;
+  const g1 = local - offsetMs(local, zone);
+  const g2 = local - offsetMs(g1, zone);
+  const onDay = [g1, g2].filter(
+    (g) => dayKey(g, zone) === key && dayKey(g - 1, zone) !== key,
+  );
+  if (onDay.length > 0) return Math.min(...onDay);
+  // A skipped midnight: the day starts at the first local moment on it, found within the hour after the guesses.
+  let t = Math.min(g1, g2);
+  while (dayKey(t, zone) !== key) t += 60_000;
+  return t;
 }
 
 export function nextDayKey(key: string): string {
@@ -145,7 +161,7 @@ export function toKept(raw: Array<[number, RawPoint]>): KeptPoint[] {
   return out;
 }
 
-export type HistoryRun = { days: string[]; removed: string[]; capped: boolean };
+export type HistoryRun = { days: string[]; removed: string[] };
 
 /**
  * Works out every day that has points newer than the cursor, from that day through today, then removes days older
@@ -162,18 +178,14 @@ export async function updateHistory(
   const cursor = await store.readCursor(uid);
   const first = await store.firstPointAfter(uid, cursor ?? -1);
   const days: string[] = [];
-  let capped = false;
   if (first !== null) {
     // From the day of the last point already worked in: that day may have ended "here now", and the days since may
     // have no points at all (phone off), so each is worked out again up to today.
     let key = dayKey(cursor !== null && cursor < first ? cursor : first, zone);
     if (key < oldestKept) key = oldestKept;
-    // Points keyed in the future (a wrong phone clock) are never chased past today.
+    // Points keyed in the future (a wrong phone clock) are never chased past today. At most 31 days, since the start
+    // is never before the oldest day kept.
     while (key <= today) {
-      if (days.length === MAX_DAYS_PER_RUN) {
-        capped = true;
-        break;
-      }
       days.push(key);
       key = nextDayKey(key);
     }
@@ -183,18 +195,26 @@ export async function updateHistory(
       const [start, end] = dayBounds(key, zone);
       // The point before the day tells readDay where they were at midnight.
       const raw = await store.pointsBetween(uid, start - GAP_MS, end - 1);
-      for (const [at] of raw) if (at > seen) seen = at;
+      let throughKey = -1;
+      for (const [at] of raw) if (at > throughKey) throughKey = at;
+      if (throughKey > seen) seen = throughKey;
       const entries = readDay(toKept(raw), start, end, nowMs);
-      await store.writeDay(uid, key, { zone, entries, computedAt: nowMs });
+      await store.writeDay(uid, key, {
+        zone,
+        entries,
+        computedAt: nowMs,
+        throughKey,
+      });
     }
     if (seen > (cursor ?? -1)) await store.writeCursor(uid, seen);
   }
   const removed: string[] = [];
-  for (const key of await store.dayKeys(uid)) {
+  // Only this function writes days (rules), so every key is a day: the pattern is a guard.
+  for (const key of await store.dayKeysBefore(uid, oldestKept)) {
     if (!DAY_KEY.test(key) || key < oldestKept) {
       await store.removeDay(uid, key);
       removed.push(key);
     }
   }
-  return { days, removed, capped };
+  return { days, removed };
 }

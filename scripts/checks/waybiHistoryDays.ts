@@ -37,7 +37,7 @@ function memory(zone: string | null) {
     readZone: async () => zone,
     readCursor: async () => cursor,
     writeCursor: async (_u, at) => {
-      cursor = at;
+      if (cursor === null || at > cursor) cursor = at;
     },
     firstPointAfter: async (_u, after) => {
       const keys = [...points.keys()]
@@ -52,9 +52,13 @@ function memory(zone: string | null) {
         .sort((a, b) => a[0] - b[0]);
     },
     writeDay: async (_u, key, day) => {
+      const now = days.get(key);
+      if (now && now.zone === day.zone && now.throughKey > day.throughKey)
+        return;
       days.set(key, day);
     },
-    dayKeys: async () => [...days.keys()].sort(),
+    dayKeysBefore: async (_u, before) =>
+      [...days.keys()].filter((k) => k < before).sort(),
     removeDay: async (_u, key) => {
       days.delete(key);
     },
@@ -122,6 +126,21 @@ await check(
     ]);
     const [s, e] = dayBounds('2026-03-08', NY);
     assert.equal(e - s, 23 * HOUR);
+    // Zones whose DST change is at midnight itself: the day starts at 01:00 local.
+    for (const [zone, key] of [
+      ['America/Santiago', '2026-09-06'],
+      ['America/Havana', '2026-03-08'],
+    ] as const) {
+      const [start, end] = dayBounds(key, zone);
+      assert.equal(dayKey(start, zone), key, zone);
+      assert.notEqual(dayKey(start - 1, zone), key, zone);
+      assert.equal(end - start, 23 * HOUR, zone);
+      const [, prevEnd] = dayBounds(
+        new Date(Date.parse(key) - DAY).toISOString().slice(0, 10),
+        zone,
+      );
+      assert.equal(prevEnd, start, zone);
+    }
     const [s2, e2] = dayBounds('2026-11-01', NY);
     assert.equal(e2 - s2, 25 * HOUR);
     assert.deepEqual(dayBounds('2026-12-22', 'Asia/Kolkata'), [
@@ -223,10 +242,20 @@ await check(
     const run = await updateHistory(db.store, 'kai', now);
     assert.equal(run.days[0], dayKey(now - 30 * DAY, NY));
     assert.equal(run.days.at(-1), '2026-12-22');
-    db.days.set('2026-11-01', { zone: NY, entries: [], computedAt: 0 });
-    db.days.set('not-a-day', { zone: NY, entries: [], computedAt: 0 });
+    db.days.set('2026-11-01', {
+      zone: NY,
+      entries: [],
+      computedAt: 0,
+      throughKey: 0,
+    });
+    db.days.set('1999-bad', {
+      zone: NY,
+      entries: [],
+      computedAt: 0,
+      throughKey: 0,
+    });
     const again = await updateHistory(db.store, 'kai', now);
-    assert.deepEqual(again.removed, ['2026-11-01', 'not-a-day']);
+    assert.deepEqual(again.removed, ['1999-bad', '2026-11-01']);
     assert.ok(db.days.size <= 31);
   },
 );
@@ -258,6 +287,26 @@ await check(
     const run = await updateHistory(db.store, 'kai', midnight + 3 * HOUR + MIN);
     assert.deepEqual(run.days, ['2026-12-22']);
     assert.equal(db.days.get('2026-12-22')!.entries.length > 0, true);
+  },
+);
+
+await check(
+  'an older run never overwrites a day worked out from newer points',
+  async () => {
+    const db = memory(NY);
+    const midnight = Date.UTC(2026, 11, 22, 5);
+    workday(db, midnight);
+    await updateHistory(db.store, 'kai', midnight + 17 * HOUR);
+    const full = db.days.get('2026-12-22')!;
+    await db.store.writeDay('kai', '2026-12-22', {
+      zone: NY,
+      entries: [],
+      computedAt: 1,
+      throughKey: midnight,
+    });
+    assert.equal(db.days.get('2026-12-22'), full);
+    await db.store.writeCursor('kai', midnight);
+    assert.equal(db.cursor, Math.max(...db.points.keys()));
   },
 );
 
