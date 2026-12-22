@@ -116,6 +116,9 @@ function getQueryKey(user: User | null, isAdmin: boolean) {
   return `${user?.uid ?? 'anon'}:${isAdmin}`;
 }
 
+// The device's saved copy answers first and may be empty, so the server gets this long before the list counts as unread.
+const UNREAD_WAIT_MS = 5_000;
+
 export function AppCatalogProvider({ children }: PropsWithChildren) {
   const { user, isAdmin, loading: isAuthLoading } = useAuth();
   const [allApps, setAllApps] = useState<AppMetadata[]>([]);
@@ -124,6 +127,7 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
   const uid = user?.uid ?? null;
   const starredUid = starred?.uid ?? null;
   const [isListUnread, setIsListUnread] = useState(false);
+  const [waitedQueryKey, setWaitedQueryKey] = useState<string | null>(null);
   const starredAppIds = useMemo(
     () => (starred !== null && starred.uid === uid ? starred.ids : []),
     [starred, uid],
@@ -137,10 +141,12 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
     user === null && window.location.pathname.startsWith('/runway');
   // Stars set the order, so the list waits for them rather than reshuffling once they arrive.
   const isStarredPending = user !== null && starredUid !== user.uid;
+  const isServerPending =
+    isListUnread && allApps.length === 0 && waitedQueryKey !== queryKey;
   // Before the sign-in is known, a signed-out visitor's list would show and then be swapped for the person's own.
   const loading =
     isAuthLoading ||
-    (!isSkipped && (resolvedQueryKey !== queryKey || isStarredPending));
+    (!isSkipped && (resolvedQueryKey !== queryKey || isStarredPending || isServerPending));
 
   useEffect(() => {
     if (isSkipped) return;
@@ -148,6 +154,10 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
     const queries = buildAppQueries(user, isAdmin);
     const appMap = new Map<string, AppMetadata>();
     let isActive = true;
+    const waitTimer = window.setTimeout(
+      () => setWaitedQueryKey(currentQueryKey),
+      navigator.onLine ? UNREAD_WAIT_MS : 0,
+    );
 
     const resolvedQueryIndexes = new Set<number>();
     const unreadQueryIndexes = new Set<number>();
@@ -198,6 +208,7 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
 
     return () => {
       isActive = false;
+      window.clearTimeout(waitTimer);
       unsubscribers.forEach((unsubscribe) => unsubscribe());
     };
   }, [isAdmin, user, isSkipped]);

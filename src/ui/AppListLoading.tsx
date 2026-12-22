@@ -141,6 +141,9 @@ export function AppListReveal({
         role='status'
         aria-label='Loading your apps'
         className={join('app-list-loading', className)}
+        onAnimationStart={(event) => {
+          if (event.animationName === 'app-list-in') setCanFade(true);
+        }}
       >
         {loading}
       </div>
