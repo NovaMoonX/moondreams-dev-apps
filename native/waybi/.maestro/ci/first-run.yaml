@@ -1,0 +1,32 @@
+# A fresh install opens on Pip's welcome, never on sign-in, and the welcome's words sit above its buttons. A fresh
+# start once opened on sign-in (Expo Router fell back to the shortest route name), and on a 16:9 phone the line under
+# the title slid under Get started. Run it on a tall emulator and again at 16:9:
+#   adb shell wm size 1080x1920 && adb shell wm density 480   (put back with: adb shell wm size reset && adb shell wm density reset)
+# Run: npm run start:emulators, then maestro test .maestro/ci/first-run.yaml
+appId: dev.moondreams.waybi
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible: Get started
+    timeout: 180000
+- tapOn:
+    text: Continue
+    optional: true
+- assertNotVisible: Keep an eye out for your people, privately.
+- assertVisible: Welcome to Waybi
+- assertVisible:
+    id: welcome-line
+    above:
+      text: Get started
+- assertVisible: I already have an account
+- takeScreenshot: first-run-welcome
