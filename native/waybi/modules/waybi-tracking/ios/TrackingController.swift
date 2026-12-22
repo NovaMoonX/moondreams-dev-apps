@@ -47,6 +47,17 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     }
   )
 
+  private lazy var liveUploader = LiveUploader(queue: queue, store: store)
+
+  /// From the app (src/live/liveState.ts): Live on, slowed or off until [untilMs]. Off also clears the record.
+  func setLive(mode: String, untilMs: Int64, pausedReason: String?) {
+    queue.async {
+      self.liveUploader.pausedReason = mode == "SLOWED" ? pausedReason : nil
+      if mode == "OFF" { self.liveUploader.clear(uid: self.uid ?? FirebaseBridge.currentUid) }
+    }
+    send(["type": "live", "mode": mode, "untilMs": untilMs])
+  }
+
   private override init() {
     super.init()
     // Before any event can be queued, so no queue is needed here.
@@ -223,6 +234,10 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     case "wake": scheduleWake(atMs: (c["atMs"] as? NSNumber)?.doubleValue)
     case "demand": store.count(c["untilMs"] is NSNull ? "demand.ended" : "demand.applied")
     case "discard": store.count("discarded.\(((c["reason"] as? String) ?? "").lowercased())")
+    case "live":
+      let moving = (c["moving"] as? Bool) ?? false
+      store.count(moving ? "live.moving" : "live.still")
+      if let point = c["point"] as? [String: Any] { liveUploader.send(point: point, moving: moving, uid: uid) }
     default: break
     }
   }
