@@ -717,7 +717,7 @@ export function applyStop(
   };
 }
 
-/** "It's right" on a statement with nothing to change: the pattern keeps its state and count, is not asked again, and the date is kept for its read-back; `today` is date-only. */
+/** "It's right" on a statement with nothing to change: the pattern keeps its state and count, waits like a no and is asked again only on evidence after now, and the date is kept for its read-back; `today` is date-only. */
 export function applyConfirm(
   pattern: Pick<Pattern, 'declineCount' | 'history'>,
   input: { now: number; today: number },

@@ -19,6 +19,7 @@
     "packages:check": "expo install --check",
     "react:check": "node scripts/checkOneReact.js",
     "tracking:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/checkTrackingRun.mjs",
+    "routing:check": "node scripts/checkRouting.js",
     "build:dev:android": "eas build --profile development --platform android",
     "build:dev:ios": "eas build --profile development --platform ios",
     "release:setup": "bash scripts/releaseSetup.sh",
