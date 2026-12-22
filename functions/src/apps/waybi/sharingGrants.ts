@@ -17,6 +17,8 @@ export type MemberRecord = {
   joinedAt: number;
   level: SharingLevel;
   breakUntil: number | null;
+  /** When a Go Live with this circle ends: Live for a while, whatever the level, unless it is Nothing. */
+  goLiveUntil: number | null;
 };
 
 /** One kind of grant: the circle it comes from, and when it starts (a break's end, else 0). */
@@ -41,7 +43,18 @@ export function readMemberRecord(value: unknown): MemberRecord | null {
     typeof record.breakUntil === 'number' && record.breakUntil > 0
       ? record.breakUntil
       : null;
-  return { joinedAt: record.joinedAt, level: record.level, breakUntil };
+  const goLive = record.goLive;
+  const until =
+    typeof goLive === 'object' && goLive !== null
+      ? (goLive as Record<string, unknown>).until
+      : null;
+  const goLiveUntil = typeof until === 'number' && until > 0 ? until : null;
+  return {
+    joinedAt: record.joinedAt,
+    level: record.level,
+    breakUntil,
+    goLiveUntil,
+  };
 }
 
 /** A stored grant, or null; anything it can't read is dropped so a recompute replaces it. */
@@ -78,11 +91,18 @@ const pickBest = (candidates: Grant[]): Grant | undefined =>
   )[0];
 
 /**
- * The best grant across every circle two people share: Live from any circle where the owner shares Live, a spot from
- * any where they share Live or On the map, places from any where they share anything, each starting when that
- * circle's break ends. Null when none does.
+ * The best grant across every circle two people share: Live from any circle where the owner shares Live or is in a
+ * running Go Live (never one set to Nothing), a spot from any where they share Live or On the map, places from any
+ * where they share anything, each starting when that circle's break ends. Null when none does.
+ *
+ * Live prefers a circle that is on Live with no break running, since it never ends; then the Go Live that runs
+ * longest, which stops when it ends; then a circle on Live whose break ends first. The rules re-check whichever is
+ * picked, so a stale pick only refuses, and the phone clears a finished Go Live, which runs this again.
  */
-export function bestCircleGrant(shared: SharedCircle[]): AccessGrant | null {
+export function bestCircleGrant(
+  shared: SharedCircle[],
+  nowMs: number = Date.now(),
+): AccessGrant | null {
   const toGrant = ({ cid, owner }: SharedCircle): Grant => ({
     via: cid,
     from: owner.breakUntil ?? 0,
@@ -92,10 +112,39 @@ export function bestCircleGrant(shared: SharedCircle[]): AccessGrant | null {
       shared.filter(({ owner }) => levels.includes(owner.level)).map(toGrant),
     );
   return withParts(
-    from(['stream']),
+    liveGrant(shared, nowMs, toGrant),
     from(['stream', 'live']),
     from(['stream', 'live', 'places']),
   );
+}
+
+function liveGrant(
+  shared: SharedCircle[],
+  nowMs: number,
+  toGrant: (circle: SharedCircle) => Grant,
+): Grant | undefined {
+  const onLive = shared.filter(({ owner }) => owner.level === 'stream');
+  const runningNow = pickBest(
+    onLive.map(toGrant).filter((grant) => grant.from <= nowMs),
+  );
+  if (runningNow) return runningNow;
+  const goLive = shared
+    .filter(
+      ({ owner }) =>
+        owner.level !== 'nothing' &&
+        owner.goLiveUntil !== null &&
+        owner.goLiveUntil > nowMs &&
+        (owner.breakUntil ?? 0) <= nowMs,
+    )
+    .sort((a, b) =>
+      a.owner.goLiveUntil === b.owner.goLiveUntil
+        ? a.cid < b.cid
+          ? -1
+          : 1
+        : (b.owner.goLiveUntil ?? 0) - (a.owner.goLiveUntil ?? 0),
+    )[0];
+  if (goLive) return { via: goLive.cid, from: 0 };
+  return pickBest(onLive.map(toGrant));
 }
 
 const sameGrantPart = (a: Grant | undefined, b: Grant | undefined) =>

@@ -32,3 +32,7 @@ A viewer's Live read can be refused for a moment after the owner moves one circl
 
 
 When Go Live (#1678) lands, its own record lets the people it names read `waybi/stream` until it ends. If many viewers keep the map open on a moving Live sharer, check download costs against the estimate in the write-up (about 0.5 to 1 MB per viewer per hour of moving).
+
+## Changes
+
+- **Dec 22, Go Live ([#1678](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1678)).** Go Live with a circle is a `goLive` (`until` at most 24 hours out, `startedAt`, an optional `note` of 80 characters) on the person's own member record in that circle, so the note is readable by that circle's members only and the member sync reruns when it starts or stops. The Live rule lets a circle's members read `waybi/stream` while `goLive/until` is after `now`, on any level but Nothing, never during a break; the spot rule is unchanged, so Go Live from Arrive & leave shows Live and nothing older. Go Live with one person is a direct share (already Live and timed) with a `note`. `bestCircleGrant` points Live at a circle on Live with no break first (it never ends), then the longest running Go Live, then a circle on Live whose break ends first; because a Go Live ends with no write, the phone removes its `goLive` when it ends, which reruns the sync. Weighed and dropped: a separate `waybi/goLive/{uid}` record, since a rule can't loop over the circles it names to find the reader's.
