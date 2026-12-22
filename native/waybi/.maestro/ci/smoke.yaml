@@ -9,11 +9,5 @@ appId: dev.moondreams.waybi
       visible: Start a circle or join one
     commands:
       - tapOn: Maybe later
-# TRY ONLY: the Expo dev menu can open over the app on the emulator (CI lane is fixing it for good).
-- runFlow:
-    when:
-      visible: Toggle performance monitor
-    commands:
-      - pressKey: back
 - runFlow: places.yaml
 - runFlow: your-places.yaml
