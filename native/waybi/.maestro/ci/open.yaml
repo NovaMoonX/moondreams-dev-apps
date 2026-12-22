@@ -44,3 +44,9 @@ appId: dev.moondreams.waybi
     visible: Get started
     timeout: 20000
 - takeScreenshot: 01-welcome
+# The CI build keeps the dev menu from opening at launch (scripts/ciDevMenu.sh); if it is up anyway, close it (#1716).
+- runFlow:
+    when:
+      visible: Toggle performance monitor
+    commands:
+      - back
