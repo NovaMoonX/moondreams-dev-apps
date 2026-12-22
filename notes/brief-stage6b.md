@@ -1,0 +1,31 @@
+# Stage 6B: Ask Runway and morning recap screens (build brief)
+
+Worktree: /home/user/moondreams-dev-apps/.claude/worktrees/stage6 (branch stage-6, Home already merged in). Vite port 5185. Shots: scratchpad/s6b/shots. Scratchpad: /tmp/claude-0/s/357688886555/scratchpad.
+Never commit, push, reseed the emulators or run Prettier on Markdown. Never touch other worktrees.
+Read first: CLAUDE.md, .claude/rules/runway.md, docs/conventions/{design-ux,forms-crud,product,data-contracts,state-data,security-privacy,debug,validation}.md, docs/on-device-text.md, scratchpad/stage6-design.md, src/apps/runway/ask/types.ts and recap/types.ts, and issues #1589 and #1683 (`gh api repos/novamoonx/moondreams-dev-apps/issues/<n> -q .body`).
+Pictures: docs/redesigns/runway/screens/ask-{in-header,first-time,answer,on-payday}.png. Colours come from the app's tokens (runway.css), never from the picture.
+
+The logic is built and checked: `useAskFacts`, `routeQuestion`, `suggestQuestions`, `topic.answer`, `buildRoutePrompt/readRoute`, `buildAnswerPrompt/acceptAnswer`, `buildRecap/buildSnapshot/keepSnapshots`, `useOnDeviceText`, `OnDeviceModelRow`. Use it; never work out a figure in a screen. If a function is missing something, add it there with a check.
+
+## Ask Runway
+1. `AskFace`: the round face (two eyes on the brand's ink-to-green gradient), sizes sm/md/lg, eyes blink once on open (none under reduced motion).
+2. `AskButton` in the header of Home, Days, Plan, Spend (face and "Ask"; face only below 360px or beside a Back button) and the payday page (face only). 40px hit area. A dot until Ask is first opened, kept in the cloud beside the app's other seen marks. It must not push the title to two lines at 320, 360, 390.
+3. First open: the explaining sheet, as `ask-first-time.png`. When a model fits this device and is available: its real size and Download / Not now. When none is available or fits: no size line and no Download; one primary "Start asking". Either way it opens once; "Not now" still leads to Ask, which works without a download.
+4. Ask sheet: "Looking at: Home", up to 3 suggested questions, the question on the right, the answer below in larger text with its door ("See Free to Spend"), a new question replaces the pair (the last three pairs stay above, this visit only, never stored). Text box at the foot with Send; no field takes focus on open on a touch screen. Working state: the face's `WorkingRing` only if it lasts over 300ms. Nothing-matched state: one line and three questions. Footnote: "Answers come from your plan on this phone. It can explain, but it can't change anything." The "On this phone · offline" chip from the picture reads "On this phone".
+5. The prepared sentence shows at once; the model only routes a typed question nothing matched and, when ready, words the answer. A model reply that `acceptAnswer` refuses is never shown. Never swap text the person is already reading: if the model isn't done in 1.5s keep the prepared sentence.
+6. Amounts hidden: sentences that hold amounts are masked with the repo's masking, `ValuesEyeButton` on the sheet; short/over answers become the neutral line. Suggestions never give an amount away.
+7. Home card "Ask Runway about your money" (know, once, dismissable) through `buildHomeCards`; Settings row under Ask Runway: status, size, download, cancel, remove, version by device (`OnDeviceModelRow` for each version that fits), its licence.
+8. Debug viewers (`BehindTheScenesRow` on the sheet): facts with sources, the matched topic and score, prompt, raw model text, accepted or why not, Copy report.
+
+## Morning recap
+1. A `FormSheet`-like full-height screen on phones (modal from sm) that opens by itself when `buildRecap().isShown`: "Good morning, <first name>" (no name if it holds @), the date, then Needs you (up to 4 rows, each opening its door), Your numbers (Free to Spend as the hero, All your money and next pay beside it as small tiles with their change), Since yesterday (up to 4 lines), one primary "Start the day" that closes it. All on one 390x844 screen with 4+3+4 at typical name lengths; it scrolls on smaller phones with the primary pinned. Quiet morning: the one line and the numbers. No graph.
+2. It waits for other opening sheets (`LandingNotice`, "While you were away") and folds Home's while-you-were-away into itself rather than showing both: say how you did it.
+3. Data: a sealed plan field for snapshots (last 8 days) and `recapSeenOn`, required keys, `null`-safe for old plans, rules checked (do they need a change? state it), written once per loaded open and only when it changed, declared in deviceWrites.ts, never written while made-up amounts are on or for a viewer of another plan. `recapSeenOn` is written when it shows, so another device doesn't show it again.
+4. Settings switch "Morning recap" (AppToggle) with one line; the recap's foot has a quiet "Turn off morning recaps". A "See this morning's recap" row on Home until noon after it closes only if Home already has a quiet place for it; otherwise leave it out and say so.
+5. States: loading (never opens until loaded), offline (cached figures, "As of 7:40 AM"), hidden amounts, long names, Plan level (no purchases, banks, cards words), everything quiet, seven things waiting.
+6. Debug viewers: why it did or didn't open today, what was compared.
+
+## Also
+Docs: UX.md, PRODUCT.md, TECHNICAL.md (model table: size, licence, device support; "no request leaves the device"), JOURNEYS.md and journeys.json steps flipped from planned to screen, the engine's data-shape doc, NOMOS.md if it exists. Copy: no model names outside Settings' version row; no "+" in buttons; sentence case; "$X short".
+How it is checked: at 390x844 light and dark at Plan, Track, Link; 320 and 1280 once; an empty plan; amounts hidden; offline. Use throwaway accounts or read only on the seeded ones (`scratchpad/lead/h.mjs` makes one and moves the clock). Run typecheck, eslint on changed files, prettier on changed code, and check:{runway-ask,runway-recap,runway-home-cards,on-device-text,journeys,back-layers,device-writes}.
+Report: files and what each does, old → new for anything moved, choices you made with the other option, what you could not check, shot paths. Short.
