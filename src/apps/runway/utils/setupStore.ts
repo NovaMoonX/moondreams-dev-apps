@@ -27,6 +27,7 @@ import {
   EMPTY_SETUP_ANSWERS,
   SETUP_STORAGE_KEY,
   fromPlanIncomes,
+  keepCommitMarks,
   parseSetupAnswers,
   readDeviceSetup,
   type SetupAnswers,
@@ -51,6 +52,11 @@ const held = new Map<string, SetupAnswers>();
 const flights = new Map<string, Promise<boolean>>();
 /** The signed-out answers when the browser refuses storage. */
 const memory: { current: string | null } = { current: null };
+/** Started marks this tab took back, so an older saved copy can't put one on again. */
+const withdrawn = new Set<number>();
+
+export const withdrawSetupMark = (commitStartedAt: number) =>
+  withdrawn.add(commitStartedAt);
 
 const announce = () => {
   version.current += 1;
@@ -160,7 +166,9 @@ const readLocal = (uid: string): SetupAnswers | null => {
 const writePending = async (uid: string, savedAt: number): Promise<void> => {
   const value = readLocal(uid);
   if (value === null || value.savedAt <= savedAt) return;
-  await setSetupAnswers(uid, await getRunwayEncryption(uid), value);
+  await setSetupAnswers(uid, await getRunwayEncryption(uid), (saved) =>
+    keepCommitMarks(value, parseSetupAnswers(saved, null), withdrawn),
+  );
   return writePending(uid, value.savedAt);
 };
 
@@ -299,7 +307,7 @@ export function useSetupAnswers(): {
     if (!isReady) return EMPTY_SETUP_ANSWERS;
     if (uid === null) return device ?? EMPTY_SETUP_ANSWERS;
     if (isAdopting) return offered;
-    if (isAhead) return local;
+    if (isAhead) return keepCommitMarks(local, remote, withdrawn);
     return remote ?? local ?? seeded ?? EMPTY_SETUP_ANSWERS;
   };
   const answers = getAnswers();
@@ -357,7 +365,10 @@ export function useSetupAnswers(): {
           savedAt: offered.savedAt,
           hasOwn,
           take: () => void saveSignedInSetup(uid!, offered),
-          drop: clearDevice,
+          drop: () => {
+            takeSetupSignIn();
+            clearDevice();
+          },
         };
 
   return { answers, save, clear, status: getStatus(), waiting };

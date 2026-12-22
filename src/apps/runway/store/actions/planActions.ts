@@ -328,14 +328,19 @@ export async function setPlanTimeZone(
   await patchSealedFields(uid, encryption, { timeZone }, false);
 }
 
-/** Saves the first-run setup's answers. */
+/** Saves the first-run setup's answers, built over what the plan holds at the moment of writing. */
 export async function setSetupAnswers(
   uid: string,
   encryption: RunwayEncryption,
-  setup: SetupAnswers,
+  toSetup: (saved: unknown) => SetupAnswers,
 ) {
   // Unstamped: no figure is worked out from them, so a save never voids the server's.
-  await patchSealedFields(uid, encryption, { setup }, false);
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({ setup: toSetup(current.setup) }),
+    false,
+  );
 }
 
 /** Stops asking about Horizon for one goal at its current target date; a changed date asks again. Reads the plan fresh so another goal's answer is kept. */

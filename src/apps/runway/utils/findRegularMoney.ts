@@ -332,7 +332,10 @@ const mergeBill = (answers: SetupAnswers, bill: FoundBill): SetupAnswers => {
       pick.id === own.id
         ? {
             ...pick,
-            cents: pick.cents ?? bill.cents,
+            // The bank's figure is what leaves each month.
+            ...(pick.cents === null
+              ? { cents: bill.cents, per: 'month' as const }
+              : {}),
             ...(isDue ? { dueOn: bill.dueOn, dueDay: bill.dueDay } : {}),
           }
         : pick,

@@ -19,7 +19,10 @@ import {
 } from '@apps/runway/store/actions/draftActions';
 import { archiveItem } from '@apps/runway/store/actions/itemActions';
 import { syncLinks } from '@apps/runway/store/actions/linkActions';
-import { recordStart } from '@apps/runway/store/actions/moveActions';
+import {
+  recordHolding,
+  recordStart,
+} from '@apps/runway/store/actions/moveActions';
 import {
   ensurePlan,
   moveToLink,
@@ -39,11 +42,16 @@ import {
   type SetupAnswers,
 } from '@apps/runway/utils/setupAnswers';
 import {
-  findReplacedSources,
+  getCarriedCents,
+  planSetupWrites,
   toDrafts,
+  type HeldItem,
   type PlanSource,
 } from '@apps/runway/utils/setupPlan';
-import { saveSignedInSetup } from '@apps/runway/utils/setupStore';
+import {
+  saveSignedInSetup,
+  withdrawSetupMark,
+} from '@apps/runway/utils/setupStore';
 import { START_DRAFT_VERSION } from '@apps/runway/utils/startDraft';
 import type {
   DateOnly,
@@ -122,17 +130,26 @@ const readPlanSources = (today: DateOnly): PlanSource[] =>
     }),
   );
 
-/** Archives each income's pay lines before it, so one cut short is still found and finished next time. */
-const archiveSources = async (
+const toHeldItems = (
+  list: {
+    item: { id: string };
+    version: { payload: { name: string; startingCents?: number | null } };
+  }[],
+): HeldItem[] =>
+  list.map(({ item, version }) => ({
+    id: item.id,
+    name: version.payload.name,
+    startingCents: version.payload.startingCents ?? null,
+  }));
+
+/** In the order given, each income's lines before it, so one cut short is still found and finished next time. */
+const archiveEntries = async (
   uid: string,
   encryption: RunwayEncryption,
-  sources: PlanSource[],
+  entries: { itemId: string; name: string }[],
   today: DateOnly,
   onWrite: () => void,
 ) => {
-  const entries = sources.flatMap(({ id, name, lines }) =>
-    [...lines.map((line) => line.id), id].map((itemId) => ({ itemId, name })),
-  );
   for (const { itemId, name } of entries) {
     await archiveItem(
       uid,
@@ -142,6 +159,16 @@ const archiveSources = async (
     );
     onWrite();
   }
+};
+
+const readStartedIds = async (uid: string) => {
+  const found = await getDocsFromServer(
+    query(
+      collection(db, 'apps', 'runway', 'plans', uid, 'moves'),
+      where('kind', '==', 'start'),
+    ),
+  );
+  return new Set<string>(found.docs.map((entry) => entry.get('refId')));
 };
 
 const hasStartMoney = async (uid: string, startDate: DateOnly) => {
@@ -187,31 +214,19 @@ export async function commitSetup(
   if (isPayHalfTyped(answers)) throw new Error('The pay is not typed yet.');
   const drafts = toDrafts(answers, today);
   const existing = readExistingNames(today);
-  const carried = [...drafts.envelopes, ...drafts.goals].reduce(
-    (sum, { value }) => sum + (value.startingCents ?? 0),
-    0,
-  );
   // The money entry is the account's total, so it is never less than what is already set aside in it.
   const moneyCents =
     answers.heldCents === null || hasBankMoney(answers)
       ? null
-      : Math.max(answers.heldCents, carried);
+      : Math.max(answers.heldCents, getCarriedCents(drafts));
   const holdings =
     moneyCents === null
       ? []
       : [{ holding: 'money' as const, refId: null, amountCents: moneyCents }];
   const sources = readPlanSources(today);
-  const isIncomeOnly = [
-    existing.bills,
-    existing.envelopes,
-    existing.goals,
-  ].every((names) => names.length === 0);
-  const replaced = isIncomeOnly
-    ? findReplacedSources(sources, drafts, today)
-    : [];
-  const keptSources = sources
-    .filter(({ id }) => !replaced.some((source) => source.id === id))
-    .map(({ name }) => name);
+  const state = store.getState();
+  const envelopes = toHeldItems(selectEnvelopes(state, today));
+  const goals = toHeldItems(selectGoals(state, today));
   const marked = {
     ...answers,
     commitStartedAt: answers.commitStartedAt ?? Date.now(),
@@ -248,9 +263,39 @@ export async function commitSetup(
       );
     }
 
-    await archiveSources(uid, encryption, replaced, today, () => {
+    const isRetry = answers.commitStartedAt !== null;
+    const writes = planSetupWrites(
+      drafts,
+      {
+        sources,
+        bills: existing.bills,
+        envelopes,
+        goals,
+        startedIds:
+          isRetry && startDate !== null ? await readStartedIds(uid) : new Set(),
+        isRetry,
+      },
+      today,
+    );
+    await archiveEntries(uid, encryption, writes.archive, today, () => {
       hasArchived = true;
     });
+
+    const unrecorded: string[] = [];
+    if (startDate !== null) {
+      for (const { name, ...holding } of writes.missingHoldings) {
+        const isRecorded = await recordHolding(
+          uid,
+          encryption,
+          startDate,
+          holding,
+        ).catch((error) => {
+          console.error(error);
+          return false;
+        });
+        if (!isRecorded) unrecorded.push(name);
+      }
+    }
 
     const result = await commitStartDraft(
       uid,
@@ -261,7 +306,7 @@ export async function commitSetup(
         step: 'done',
         ...drafts,
       },
-      { ...existing, sources: keptSources, startDate },
+      { ...existing, sources: writes.keptSources, startDate },
       today,
     );
     reached.added = result.added;
@@ -277,7 +322,7 @@ export async function commitSetup(
       added: result.added,
       skipped: result.skipped,
       level: reached.level,
-      unrecordedHoldings: result.unrecordedHoldings,
+      unrecordedHoldings: [...unrecorded, ...result.unrecordedHoldings],
     };
   } catch (error) {
     if (error instanceof DraftPartialWrite) reached.added = error.result.added;
@@ -288,6 +333,8 @@ export async function commitSetup(
       reached.level === getLevel(plan.trackingPeriods ?? []);
     if (isUntouched) {
       // Puts the mark back as it was: only a first try that wrote nothing is left unstarted.
+      if (answers.commitStartedAt === null)
+        withdrawSetupMark(marked.commitStartedAt);
       await waitForSave(saveSignedInSetup(uid, answers));
       throw error;
     }

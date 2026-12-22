@@ -22,6 +22,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useBackStep } from '@/hooks/useBackHistory';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import {
+  getValuesHiddenKey,
   hasValuesChoice,
   ValuesHiddenKeyContext,
 } from '@/hooks/useValuesHidden';
@@ -105,7 +106,8 @@ function SetupView({
   const isGatesRead = useAppSelector(
     (state) =>
       state.user.currentUser?.uid === uid &&
-      state.featureGates.byApp.runway !== undefined,
+      state.featureGates.byApp.runway !== undefined &&
+      !state.featureGates.hasFailedByApp.runway,
   );
   const [isLinkLost, setIsLinkLost] = useState(false);
   const { confirm } = useActionModal();
@@ -410,7 +412,7 @@ function SetupView({
               isBusy: isSaving,
               onClick: () => void commit(),
             }}
-            onOpenPick={openPick}
+            onOpenPick={isLocked ? null : openPick}
             onAddPay={() =>
               moveTo(answers.payKind === null ? 'payKind' : 'pay')
             }
@@ -528,12 +530,27 @@ function SetupView({
   );
 }
 
+const isHiddenSignedOut = () =>
+  ['runway-setup', 'runway'].some((scopeId) => {
+    try {
+      const key = getValuesHiddenKey(scopeId, null);
+      const stored = window.localStorage.getItem(key);
+      return stored !== null && stored !== 'shown';
+    } catch {
+      return false;
+    }
+  });
+
 /** The person is typing these amounts, so they show unless the eye was already used here; the setup's own choice never opens the rest of the app. */
 function SetupAmounts({ children }: { children: ReactNode }) {
   const appKey = useContext(ValuesHiddenKeyContext);
   if (hasValuesChoice(appKey)) return children;
   return (
-    <ValuesHiddenProvider scopeId='runway-setup' isShownAtFirst>
+    <ValuesHiddenProvider
+      scopeId='runway-setup'
+      // Amounts hidden before signing in stay hidden under the account's own key.
+      isShownAtFirst={!isHiddenSignedOut()}
+    >
       {children}
     </ValuesHiddenProvider>
   );

@@ -18,6 +18,7 @@ import {
   getSection,
   getSetupSteps,
   isStepAnswered,
+  keepCommitMarks,
   parseSetupAnswers,
   readDeviceSetup,
   removePick,
@@ -40,12 +41,15 @@ import {
   findReplacedSources,
   getLeftOut,
   mapDraftSource,
+  planSetupWrites,
   previewFirstPaycheck,
   toBillDueOn,
   toDrafts,
-  toNewEntries,
   toPaySchedule,
+  toStartHoldingCents,
+  type HeldItem,
   type PlanSource,
+  type SetupDrafts,
 } from '@apps/runway/utils/setupPlan';
 import {
   START_DRAFT_VERSION,
@@ -345,14 +349,19 @@ assert.equal(readDeviceSetup(null, null, today), null);
 /** The draft of a payday from documents numbered the way `commitSetup` writes them, over the incomes the plan already has. */
 const afterCommit = (answers: SetupAnswers, planSources: PlanSource[] = []) => {
   const drafts = toDrafts(answers, today);
-  const replaced = findReplacedSources(planSources, drafts, today);
-  const kept = planSources.filter((source) => !replaced.includes(source));
-  const fresh = toNewEntries(drafts, {
-    sources: kept.map((source) => source.name),
-    bills: [],
-    envelopes: [],
-    goals: [],
-  });
+  const { fresh, keptSources } = planSetupWrites(
+    drafts,
+    {
+      sources: planSources,
+      bills: [],
+      envelopes: [],
+      goals: [],
+      startedIds: new Set(),
+      isRetry: false,
+    },
+    today,
+  );
+  const kept = planSources.filter(({ name }) => keptSources.includes(name));
   const items: PlanItemDoc[] = [];
   const versions: OpenVersion[] = [];
   const write = (
@@ -1025,5 +1034,157 @@ const halfTyped = setPay(
 assert.ok(!isStepAnswered('pay', halfTyped));
 assert.equal(getResumeStep(halfTyped, open), 'pay');
 assert.deepEqual(toDrafts(halfTyped, today).incomes, []);
+
+// Money typed covers a shortfall only after what is set aside and every bill due before payday.
+const coveredBy = (answers: SetupAnswers, heldCents: number) =>
+  previewFirstPaycheck(setHeld(answers, heldCents), today)!.isShortCovered;
+const beforePay = 29167 + 5000;
+assert.equal(coveredBy(short, beforePay), true);
+assert.equal(coveredBy(short, beforePay - 1), false);
+assert.equal(
+  coveredBy({ ...short, level: 'link', payAccountId: 'a' }, 1_000_000),
+  false,
+);
+const weeklyBill = withCarried(short, {
+  incomes: [],
+  bills: [
+    {
+      id: 'w1',
+      value: {
+        ...budget.bills[0].value,
+        name: 'Lessons',
+        amount: { lowCents: 4000, highCents: 4000 },
+        timing: {
+          kind: 'date',
+          schedule: toPaySchedule('weekly', day('2026-12-23')),
+        },
+      },
+    },
+  ],
+  envelopes: [],
+  goals: [{ ...budget.goals[0], id: 'w2' }],
+});
+const weekly = previewFirstPaycheck(weeklyBill, today)!;
+const weeklyShort = weekly.shortfalls.reduce(
+  (sum, entry) => sum + entry.shortCents,
+  0,
+);
+// Lessons fall due twice before the 1st, and the goal already holds 5000 of the money typed.
+const needed = weeklyShort + 2 * 4000 + 5000 + 5000;
+assert.equal(coveredBy(weeklyBill, needed), true);
+assert.equal(coveredBy(weeklyBill, needed - 1), false);
+
+// The bank's monthly figure fills a typed pick as each month, not each paycheck.
+const typedEnvelope = applyFoundMoney(
+  add(base({ level: 'link' }), 'Netflix', 'want', 'envelope', {}),
+  found,
+  'checking',
+  today,
+);
+assert.deepEqual(
+  [typedEnvelope.picks[0].cents, typedEnvelope.picks[0].per],
+  [1599, 'month'],
+);
+
+// A newer edit from another device never unstarts a save.
+const savedMarks = { ...short, commitStartedAt: 5, committedAt: 9 };
+const merged = keepCommitMarks(short, savedMarks);
+assert.deepEqual([merged.commitStartedAt, merged.committedAt], [5, 9]);
+assert.equal(keepCommitMarks(short, null), short);
+assert.equal(
+  keepCommitMarks(short, { ...short, commitStartedAt: 5 }, new Set([5]))
+    .commitStartedAt,
+  null,
+);
+
+// A save cut anywhere and run again ends with every item once and its money once.
+interface World {
+  sources: PlanSource[];
+  bills: string[];
+  envelopes: HeldItem[];
+  goals: HeldItem[];
+  startedIds: string[];
+}
+
+const toWrites = (world: World, drafts: SetupDrafts, isRetry: boolean) => {
+  const { archive, fresh, missingHoldings } = planSetupWrites(
+    drafts,
+    { ...world, startedIds: new Set(world.startedIds), isRetry },
+    today,
+  );
+  const holdings = missingHoldings.map(({ refId }) => () => {
+    world.startedIds.push(refId);
+  });
+  const items = (['envelopes', 'goals'] as const).flatMap((list) =>
+    fresh[list].flatMap(({ value }) => {
+      const id = `${list}-${value.name}`;
+      const isByMove = toStartHoldingCents(value, today) > 0;
+      const create = () => {
+        world[list].push({ id, name: value.name, startingCents: null });
+      };
+      return isByMove
+        ? [create, () => void world.startedIds.push(id)]
+        : [create];
+    }),
+  );
+  return [
+    ...archive.map(({ itemId }) => () => {
+      world.sources = world.sources
+        .filter(({ id }) => id !== itemId)
+        .map((source) => ({
+          ...source,
+          lines: source.lines.filter(({ id }) => id !== itemId),
+        }));
+    }),
+    ...holdings,
+    ...fresh.incomes.map(({ id, value }) => () => {
+      world.sources.push({
+        id: `s-${id}`,
+        name: value.sourceName,
+        lines: [{ id, ...value }],
+      });
+    }),
+    ...fresh.bills.map(({ value }) => () => {
+      world.bills.push(value.name);
+    }),
+    ...items,
+  ];
+};
+
+const holding = withCarried(base({ way: 'budget', level: 'track' }), {
+  ...budget,
+  envelopes: [
+    {
+      id: 'e1',
+      value: {
+        ...weeklyEnvelope.carried.envelopes[0].value,
+        startingCents: 2000,
+      },
+    },
+  ],
+});
+const holdingDrafts = toDrafts(holding, today);
+const emptyWorld = (): World => ({
+  sources: [changedPay],
+  bills: [],
+  envelopes: [],
+  goals: [],
+  startedIds: [],
+});
+const writeCount = toWrites(emptyWorld(), holdingDrafts, false).length;
+assert.ok(writeCount >= 7);
+Array.from({ length: writeCount + 1 }, (_, cut) => cut).forEach((cut) => {
+  const world = emptyWorld();
+  toWrites(world, holdingDrafts, false)
+    .slice(0, cut)
+    .forEach((write) => write());
+  toWrites(world, holdingDrafts, true).forEach((write) => write());
+  assert.deepEqual(world.startedIds.sort(), ['envelopes-Gas', 'goals-Trip']);
+  assert.deepEqual(world.bills, ['Rent']);
+  assert.deepEqual(
+    world.sources.map(({ name }) => name),
+    ['Cafe'],
+  );
+});
 
 console.log('runwaySetup: ok');

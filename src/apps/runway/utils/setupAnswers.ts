@@ -616,6 +616,23 @@ export const withCarried = (
   return { ...answers, ...pay, carried, picks: [...kept, ...added] };
 };
 
+/** `next` with any save mark the plan already has, so a newer edit from another device never unstarts it. */
+export const keepCommitMarks = (
+  next: SetupAnswers,
+  saved: SetupAnswers | null,
+  withdrawn: ReadonlySet<number> = new Set(),
+): SetupAnswers => {
+  const savedStart = saved?.commitStartedAt ?? null;
+  const commitStartedAt =
+    next.commitStartedAt ??
+    (savedStart !== null && withdrawn.has(savedStart) ? null : savedStart);
+  const committedAt = next.committedAt ?? saved?.committedAt ?? null;
+  return commitStartedAt === next.commitStartedAt &&
+    committedAt === next.committedAt
+    ? next
+    : { ...next, commitStartedAt, committedAt };
+};
+
 /** A kept draft from the old Starting out, as answers. */
 export const fromStartDraft = (draft: StartDraft): SetupAnswers => ({
   ...withCarried(

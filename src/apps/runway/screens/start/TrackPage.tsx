@@ -28,6 +28,7 @@ function TrackPage({ onPreview, onHome }: TrackPageProps) {
   const [isAdding, setIsAdding] = useState(false);
   const [addedId, setAddedId] = useState<string | null>(null);
   const [before, setBefore] = useState<Balances | null>(null);
+  const [pending, setPending] = useState<Balances | null>(null);
   const today = todayAsUtcDate();
   const purchase = useAppSelector((state) =>
     state.runway.purchases.find(({ id }) => id === addedId),
@@ -69,7 +70,7 @@ function TrackPage({ onPreview, onHome }: TrackPageProps) {
   });
   const open = () => {
     if (onPreview) return onPreview();
-    setBefore(balances);
+    setPending(balances);
     setIsAdding(true);
   };
 
@@ -131,7 +132,9 @@ function TrackPage({ onPreview, onHome }: TrackPageProps) {
           startsFromFree={isEveryEnvelopeEmpty}
           onClose={(savedId) => {
             setIsAdding(false);
-            if (savedId) setAddedId(savedId);
+            if (!savedId) return;
+            setBefore(pending);
+            setAddedId(savedId);
           }}
         />
       )}

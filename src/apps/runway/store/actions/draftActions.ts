@@ -12,7 +12,11 @@ import {
 import { recordHolding } from '@apps/runway/store/actions/moveActions';
 import { resolveGroupChoice } from '@apps/runway/utils/groupChoice';
 import { isCardFeeGroup } from '@apps/runway/engine/cardFees';
-import { mapDraftSource, toNewEntries } from '@apps/runway/utils/setupPlan';
+import {
+  mapDraftSource,
+  toNewEntries,
+  toStartHoldingCents,
+} from '@apps/runway/utils/setupPlan';
 import type { StartDraft } from '@apps/runway/utils/startDraft';
 import type { Priority, RunwayEncryption } from '@apps/runway/types';
 
@@ -130,7 +134,7 @@ export async function commitStartDraft(
     }
     for (const { id, value, forName, forEmoji } of fresh.envelopes) {
       const { groupId, newGroup } = toGroup(forName, forEmoji);
-      const startingCents = value.startingCents ?? 0;
+      const heldCents = toStartHoldingCents(value, existing.startDate);
       const created = await createEnvelope(uid, encryption, {
         startDate: today,
         envelope: {
@@ -143,7 +147,7 @@ export async function commitStartDraft(
         newGroup,
       });
       rememberGroup(newGroup, created.groupId);
-      if (existing.startDate !== null && startingCents > 0) {
+      if (existing.startDate !== null && heldCents > 0) {
         const isRecorded = await recordHolding(
           uid,
           encryption,
@@ -151,7 +155,7 @@ export async function commitStartDraft(
           {
             holding: 'envelope',
             refId: created.envelopeId,
-            amountCents: startingCents,
+            amountCents: heldCents,
           },
         ).catch((error) => {
           console.error(error);
@@ -163,7 +167,7 @@ export async function commitStartDraft(
       result.addedIds.push(id);
     }
     for (const { id, value } of fresh.goals) {
-      const startingCents = value.startingCents ?? 0;
+      const heldCents = toStartHoldingCents(value, existing.startDate);
       const hasStartDay = existing.startDate !== null;
       const { goalId } = await createGoal(uid, encryption, {
         startDate: today,
@@ -174,7 +178,7 @@ export async function commitStartDraft(
           ...(hasStartDay ? { startingCents: undefined } : {}),
         },
       });
-      if (existing.startDate !== null && startingCents > 0) {
+      if (existing.startDate !== null && heldCents > 0) {
         const isRecorded = await recordHolding(
           uid,
           encryption,
@@ -182,7 +186,7 @@ export async function commitStartDraft(
           {
             holding: 'goal',
             refId: goalId,
-            amountCents: startingCents,
+            amountCents: heldCents,
           },
         ).catch((error) => {
           console.error(error);

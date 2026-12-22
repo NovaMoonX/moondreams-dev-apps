@@ -1,12 +1,14 @@
 import { DEFAULT_PAY_LINE_NAME, PRIORITIES } from '@apps/runway/constants';
-import { daysInUtcMonth } from '@apps/runway/engine/dates';
+import { DAY_MS, daysInUtcMonth } from '@apps/runway/engine/dates';
 import { buildComingDays } from '@apps/runway/engine/comingDays';
 import { ENVELOPE_ORDER_STEP } from '@apps/runway/engine/engineConstants';
 import { allocate } from '@apps/runway/engine/money';
+import { occurrences } from '@apps/runway/engine/schedule';
 import { rollForward } from '@apps/runway/lib/budgetDraft';
 import type { CreateIncomeInput } from '@apps/runway/store/actions/itemActions';
 import { computeDraftView } from '@apps/runway/store/selectors/runwaySelectors';
 import {
+  hasBankMoney,
   isPickReady,
   toNameKey,
   toPer,
@@ -436,6 +438,103 @@ export const findReplacedSources = (
 const recordsHoldings = ({ heldCents, level }: SetupAnswers) =>
   heldCents !== null || level === 'track' || level === 'link';
 
+export const getCarriedCents = ({ envelopes, goals }: SetupDrafts): Cents =>
+  [...envelopes, ...goals].reduce(
+    (sum, { value }) => sum + (value.startingCents ?? 0),
+    0,
+  );
+
+/** What a new envelope or goal holds as a `start` move: with a starting day its own payload can't carry it. */
+export const toStartHoldingCents = (
+  { startingCents }: { startingCents?: Cents | null },
+  startDate: DateOnly | null,
+): Cents => (startDate === null ? 0 : (startingCents ?? 0));
+
+export interface HeldItem {
+  id: string;
+  name: string;
+  startingCents: Cents | null;
+}
+
+export interface SetupPlanState {
+  sources: PlanSource[];
+  bills: string[];
+  envelopes: HeldItem[];
+  goals: HeldItem[];
+  startedIds: ReadonlySet<string>;
+  isRetry: boolean;
+}
+
+/** What saving the drafts still has to do to a plan in this state: incomes to archive (each one's lines first), entries to write, and holdings an earlier try wrote the item for but not the money. */
+export function planSetupWrites(
+  drafts: SetupDrafts,
+  state: SetupPlanState,
+  today: DateOnly,
+) {
+  const isIncomeOnly = [state.bills, state.envelopes, state.goals].every(
+    (list) => list.length === 0,
+  );
+  const replaced = isIncomeOnly
+    ? findReplacedSources(state.sources, drafts, today)
+    : [];
+  const archive = replaced.flatMap(({ id, name, lines }) =>
+    [...lines.map((line) => line.id), id].map((itemId) => ({ itemId, name })),
+  );
+  const keptSources = state.sources
+    .filter((source) => !replaced.includes(source))
+    .map(({ name }) => name);
+  const fresh = toNewEntries(drafts, {
+    sources: keptSources,
+    bills: state.bills,
+    envelopes: state.envelopes.map(({ name }) => name),
+    goals: state.goals.map(({ name }) => name),
+  });
+  const toMissing = (
+    holding: 'envelope' | 'goal',
+    list: { value: { name: string; startingCents?: Cents | null } }[],
+    held: HeldItem[],
+  ) =>
+    list.flatMap(({ value }) => {
+      const found = held.find(
+        (item) => toNameKey(item.name) === toNameKey(value.name),
+      );
+      const amountCents = value.startingCents ?? 0;
+      return found &&
+        amountCents > 0 &&
+        (found.startingCents ?? 0) <= 0 &&
+        !state.startedIds.has(found.id)
+        ? [{ holding, refId: found.id, amountCents, name: value.name }]
+        : [];
+    });
+  const missingHoldings = state.isRetry
+    ? [
+        ...toMissing('envelope', drafts.envelopes, state.envelopes),
+        ...toMissing('goal', drafts.goals, state.goals),
+      ]
+    : [];
+  return { archive, keptSources, fresh, missingHoldings };
+}
+
+/** Whether the money typed pays what falls short and every bill due before payday. A linked bank replaces the typed figure, so it promises nothing there. */
+const isShortCovered = (
+  answers: SetupAnswers,
+  drafts: SetupDrafts,
+  shortCents: Cents,
+  payOn: DateOnly,
+  today: DateOnly,
+) => {
+  if (answers.heldCents === null || hasBankMoney(answers)) return false;
+  const dueCents = drafts.bills.reduce(
+    (sum, { value }) =>
+      sum +
+      value.amount.highCents *
+        occurrences(value.timing.schedule, value.ending, today, payOn - DAY_MS)
+          .length,
+    0,
+  );
+  return answers.heldCents - getCarriedCents(drafts) - dueCents >= shortCents;
+};
+
 /** The picks the plan would not get yet: skipped, or still missing an answer. */
 export const getLeftOut = (
   answers: SetupAnswers,
@@ -464,6 +563,7 @@ export interface PaycheckPreview {
   parts: Record<Priority | 'free', Cents>;
   rows: PaycheckRow[];
   shortfalls: { pickId: string; name: string; shortCents: Cents }[];
+  isShortCovered: boolean;
   /** Bills due before this payday, which no pay covers. */
   dueBeforePayday: {
     pickId: string;
@@ -648,6 +748,13 @@ export function previewFirstPaycheck(
         drafts.envelopes.some(({ id }) => id === row.pickId),
     )
     .reduce((sum, row) => sum + row.cents, 0);
+  const shortfalls = rows
+    .filter((row) => row.cents < row.wantedCents)
+    .map((row) => ({
+      pickId: row.pickId,
+      name: row.name,
+      shortCents: row.wantedCents - row.cents,
+    }));
   const weekKeys = Array.from({ length: WEEKS }, (_, index) => `${index}`);
   return {
     payOn: first.on,
@@ -655,13 +762,14 @@ export function previewFirstPaycheck(
     isRange: first.amount.lowCents !== first.amount.highCents,
     parts,
     rows,
-    shortfalls: rows
-      .filter((row) => row.cents < row.wantedCents)
-      .map((row) => ({
-        pickId: row.pickId,
-        name: row.name,
-        shortCents: row.wantedCents - row.cents,
-      })),
+    shortfalls,
+    isShortCovered: isShortCovered(
+      answers,
+      drafts,
+      shortfalls.reduce((sum, entry) => sum + entry.shortCents, 0),
+      first.on,
+      today,
+    ),
     dueBeforePayday: drafts.bills.flatMap(({ id, value }) => {
       const dueOn = value.timing.schedule.anchor;
       return dueOn !== null && dueOn < first.on

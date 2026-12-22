@@ -48,7 +48,8 @@ interface PaycheckPageProps {
   today: DateOnly;
   primary: { label: string; isBusy: boolean; onClick: () => void };
   notice: string | null;
-  onOpenPick: (pick: SetupPick) => void;
+  /** Null once the answers can't be changed, so rows are plain. */
+  onOpenPick: ((pick: SetupPick) => void) | null;
   onAddPay: () => void;
 }
 
@@ -70,7 +71,7 @@ function PaycheckPage({
   const [isLeftOutOpen, setIsLeftOutOpen] = useState(false);
   const openPick = (id: string) => {
     const pick = answers.picks.find((entry) => entry.id === id);
-    if (pick) onOpenPick(pick);
+    if (pick) onOpenPick?.(pick);
   };
 
   if (!preview) {
@@ -94,13 +95,6 @@ function PaycheckPage({
     (sum, entry) => sum + entry.shortCents,
     0,
   );
-  const dueFirstCents = preview.dueBeforePayday.reduce(
-    (sum, entry) => sum + entry.cents,
-    0,
-  );
-  const isCovered =
-    answers.heldCents !== null &&
-    answers.heldCents - dueFirstCents >= shortCents;
   const isShortListed = shortfalls.length === 1 || isShortOpen;
   const shownLeftOut = isLeftOutOpen
     ? leftOut
@@ -198,6 +192,20 @@ function PaycheckPage({
               </Button>
             )}
             {isShortListed &&
+              !onOpenPick &&
+              shortfalls.map((entry) => (
+                <p
+                  key={entry.pickId}
+                  className='flex min-h-11 items-center px-4 py-2 wrap-anywhere'
+                >
+                  {SETUP_FLOW_WORDS.short(
+                    formatCentsShort(entry.shortCents),
+                    entry.name,
+                  )}
+                </p>
+              ))}
+            {isShortListed &&
+              onOpenPick &&
               shortfalls.map((entry) => (
                 <Button
                   key={entry.pickId}
@@ -220,7 +228,7 @@ function PaycheckPage({
               ))}
           </div>
           <p className='text-muted-foreground text-sm text-pretty'>
-            {isCovered
+            {preview.isShortCovered
               ? SETUP_FLOW_WORDS.shortCovered
               : SETUP_FLOW_WORDS.shortNext}
           </p>
@@ -264,19 +272,30 @@ function PaycheckPage({
                 <ul className='pb-2'>
                   {rows.map((row) => (
                     <li key={row.pickId}>
-                      <Button
-                        type='button'
-                        variant='tertiary'
-                        className='text-foreground! h-auto min-h-10 w-full justify-between gap-3 rounded-none py-1.5 pr-10 pl-15 text-left font-normal whitespace-normal'
-                        onClick={() => openPick(row.pickId)}
-                      >
-                        <span className='min-w-0 flex-1 wrap-anywhere'>
-                          {row.name}
-                        </span>
-                        <SensitiveValue className='text-muted-foreground shrink-0 tabular-nums'>
-                          {formatCentsShort(row.cents)}
-                        </SensitiveValue>
-                      </Button>
+                      {!onOpenPick ? (
+                        <div className='flex min-h-10 items-center justify-between gap-3 py-1.5 pr-10 pl-15'>
+                          <span className='min-w-0 flex-1 wrap-anywhere'>
+                            {row.name}
+                          </span>
+                          <SensitiveValue className='text-muted-foreground shrink-0 tabular-nums'>
+                            {formatCentsShort(row.cents)}
+                          </SensitiveValue>
+                        </div>
+                      ) : (
+                        <Button
+                          type='button'
+                          variant='tertiary'
+                          className='text-foreground! h-auto min-h-10 w-full justify-between gap-3 rounded-none py-1.5 pr-10 pl-15 text-left font-normal whitespace-normal'
+                          onClick={() => openPick(row.pickId)}
+                        >
+                          <span className='min-w-0 flex-1 wrap-anywhere'>
+                            {row.name}
+                          </span>
+                          <SensitiveValue className='text-muted-foreground shrink-0 tabular-nums'>
+                            {formatCentsShort(row.cents)}
+                          </SensitiveValue>
+                        </Button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -321,20 +340,26 @@ function PaycheckPage({
           <ul className='border-border bg-card divide-border divide-y overflow-hidden rounded-2xl border'>
             {shownLeftOut.map((pick) => (
               <li key={pick.id}>
-                <Button
-                  type='button'
-                  variant='tertiary'
-                  className='text-foreground! h-auto min-h-11 w-full justify-between gap-3 rounded-none px-4 py-2 text-left font-normal whitespace-normal'
-                  onClick={() => onOpenPick(pick)}
-                >
-                  <span className='min-w-0 flex-1 wrap-anywhere'>
+                {!onOpenPick ? (
+                  <p className='flex min-h-11 items-center px-4 py-2 wrap-anywhere'>
                     {pick.name}
-                  </span>
-                  <ChevronRight
-                    className='text-muted-foreground size-4 shrink-0'
-                    aria-hidden='true'
-                  />
-                </Button>
+                  </p>
+                ) : (
+                  <Button
+                    type='button'
+                    variant='tertiary'
+                    className='text-foreground! h-auto min-h-11 w-full justify-between gap-3 rounded-none px-4 py-2 text-left font-normal whitespace-normal'
+                    onClick={() => onOpenPick(pick)}
+                  >
+                    <span className='min-w-0 flex-1 wrap-anywhere'>
+                      {pick.name}
+                    </span>
+                    <ChevronRight
+                      className='text-muted-foreground size-4 shrink-0'
+                      aria-hidden='true'
+                    />
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
