@@ -166,6 +166,29 @@ html.runway-theme.dark {
   --runway-warning-ink: var(--color-amber-300);
 }
 
+/* The four marks: each an ink and a soft tint of its own hue, from the Lift-off navy and lift green. */
+html.runway-theme {
+  --runway-must-ink: #1d4371;
+  --runway-must-tint: #d9eafc;
+  --runway-should-ink: #1c6b4c;
+  --runway-should-tint: #ddf2e8;
+  --runway-want-ink: #5b44a8;
+  --runway-want-tint: #ece7fa;
+  --runway-free-ink: #9c4310;
+  --runway-free-tint: #ffeadb;
+}
+
+html.runway-theme.dark {
+  --runway-must-ink: #b7d2f3;
+  --runway-must-tint: #1c3354;
+  --runway-should-ink: #6fd3a6;
+  --runway-should-tint: #14362a;
+  --runway-want-ink: #c5b6ff;
+  --runway-want-tint: #2d2852;
+  --runway-free-ink: #ffb78a;
+  --runway-free-tint: #43281a;
+}
+
 /* A bank that came back: its check pops in once. */
 @keyframes runway-pop {
   0% {
