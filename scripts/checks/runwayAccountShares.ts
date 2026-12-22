@@ -9,7 +9,10 @@ import {
   type WaitingMoveInput,
 } from '../../src/apps/runway/engine/accountShares.ts';
 import { splitPassing } from '../../src/apps/runway/utils/accountContents.ts';
-import { getCashPosition } from '../../src/apps/runway/engine/cash.ts';
+import {
+  getCashPosition,
+  getStartedOut,
+} from '../../src/apps/runway/engine/cash.ts';
 import type { OpenAccount } from '../../src/apps/runway/types.ts';
 
 const day = (d: number) => Date.UTC(2026, 11, d);
@@ -108,6 +111,7 @@ interface Setup {
   covered?: Record<string, number>;
   waiting?: WaitingMoveInput[];
   started?: AccountSharesInput['startedPayments'];
+  startedOut?: AccountSharesInput['startedOut'];
 }
 
 const withoutParts = (money: readonly CardMoneyHere[]) =>
@@ -148,6 +152,7 @@ const run = (setup: Setup) => {
       .filter((entry) => entry.kind === 'envelope')
       .map((entry) => entry.id),
     purchases: setup.purchases ?? [],
+    startedOut: setup.startedOut,
   });
   const input: AccountSharesInput = {
     accounts: setup.accounts,
@@ -166,6 +171,7 @@ const run = (setup: Setup) => {
     purchases: setup.purchases ?? [],
     waitingMoves: setup.waiting,
     startedPayments: setup.started,
+    startedOut: setup.startedOut,
   };
   const shares = getAccountShares(input);
   const free =
@@ -915,6 +921,73 @@ const sinceCharges = [
   );
   assert.deepEqual(dropped.byId.b.cardMoney, []);
   assert.equal(needCents(dropped.shares, 'card'), 40_000);
+}
+
+// A started payment its card no longer asks for is still leaving the account it is paid from, so that money is not free there.
+{
+  const linked = (id: string, extra: Partial<OpenAccount> = {}) =>
+    account(id, 19_000, { linkId: 'link', ...extra });
+  const owed = (heldCents: number, hasLeft = false) => ({
+    other: {
+      postedCents: heldCents,
+      pendingCents: 0,
+      heldCents,
+      waiting: [
+        {
+          payment: {
+            id: 's',
+            cardId: 'other',
+            amountCents: 19_000,
+            startedOn: day(9),
+            createdAt: 1,
+          },
+          hasLeft,
+        },
+      ],
+    },
+  });
+  const cards = [{ id: 'other', payFromAccountId: 'b' }];
+  const accounts = [linked('a'), linked('b')];
+  assert.deepEqual(getStartedOut(owed(0), cards, accounts), [
+    { cardId: 'other', accountId: 'b', cents: 19_000 },
+  ]);
+  assert.deepEqual(
+    getStartedOut(owed(5_000), cards, accounts),
+    [{ cardId: 'other', accountId: 'b', cents: 14_000 }],
+    'only what the card does not hold back itself',
+  );
+  assert.deepEqual(getStartedOut(owed(19_000), cards, accounts), []);
+  assert.deepEqual(
+    getStartedOut(owed(0, true), cards, accounts),
+    [],
+    'money that has left is already out of the balance',
+  );
+  assert.deepEqual(
+    getStartedOut(owed(0), cards, [linked('a'), account('b', 19_000)]),
+    [],
+    'a typed balance never shows a payment leave, so it is not waited for',
+  );
+  assert.deepEqual(
+    getStartedOut(owed(0), cards, [
+      linked('a'),
+      linked('b', { countedTowardTotal: false }),
+    ]),
+    [],
+  );
+
+  const { byId, shares } = run({
+    accounts,
+    main: 'a',
+    assigned: {},
+    items: [],
+    cards,
+    started: [{ cardId: 'other', cents: 19_000, on: day(9) }],
+    startedOut: getStartedOut(owed(0), cards, accounts),
+  });
+  assert.equal(byId.b.freeCents, 0);
+  assert.deepEqual(byId.b.startedOut, [{ cardId: 'other', cents: 19_000 }]);
+  assert.equal(byId.a.freeCents, 19_000);
+  assert.equal(shares.freeCents, 19_000);
 }
 
 console.log('runwayAccountShares: ok');

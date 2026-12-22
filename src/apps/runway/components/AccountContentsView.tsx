@@ -4,7 +4,6 @@ import {
   ArrowDown,
   ChevronRight,
   CircleHelp,
-  ArrowLeftRight,
   Clock,
   CreditCard,
   ListChecks,
@@ -25,8 +24,7 @@ import { formatCents } from '@/utils/moneyUtils';
 import BankBadge from '@apps/runway/components/BankBadge';
 import BankLogo from '@apps/runway/components/BankLogo';
 import ItemBadge from '@apps/runway/components/ItemBadge';
-import { isOwnMoveKind } from '@apps/runway/engine/matching';
-import PurchaseRow from '@apps/runway/components/PurchaseRow';
+import IconTile from '@apps/runway/components/IconTile';
 import SheetHead from '@apps/runway/components/SheetHead';
 import {
   ACCOUNT_MOVE_WORDS,
@@ -40,7 +38,6 @@ import {
   BELOW_ID,
   SMALLER_ID,
 } from '@apps/runway/utils/accountContents';
-import type { OpenPurchase } from '@apps/runway/types';
 import type {
   ContentsKind,
   ContentsRow,
@@ -53,10 +50,14 @@ const WHY: Record<ContentsKind, string> = {
   unexplained: ACCOUNT_WORDS.whyNotExplained,
   card: ACCOUNT_WORDS.whyCardMoney,
   pending: ACCOUNT_WORDS.whyPending,
+  started: ACCOUNT_WORDS.startedOutHelp,
   waiting: ACCOUNT_WORDS.whyWaiting,
   arriving: ACCOUNT_WORDS.whyComing,
   passing: ACCOUNT_WORDS.whyPassing,
 };
+
+const scrollToTop = (node: HTMLDivElement | null) =>
+  node?.scrollIntoView({ block: 'start' });
 
 const getBarCents = (row: ContentsRow) => row.barCents ?? row.cents;
 
@@ -107,21 +108,10 @@ function WaitingMark({
   );
 }
 
-function IconTile({ children }: { children: ReactNode }) {
-  return (
-    <span
-      className='border-border bg-accent text-foreground grid size-10 shrink-0 place-items-center rounded-xl border [&_svg]:size-5'
-      aria-hidden='true'
-    >
-      {children}
-    </span>
-  );
-}
-
 /** The mark a row leads with, the same in the list and in a worked sum. */
 function RowMark({ row }: { row: ContentsRow }) {
   if (row.route !== undefined) return <WaitingMark route={row.route} />;
-  if (row.kind === 'card' && row.card !== undefined) {
+  if (row.card !== undefined) {
     return <BankBadge name={row.card.issuer} linkId={row.card.linkId} />;
   }
   if (row.kind === 'free') {
@@ -182,9 +172,6 @@ function RowFrame({
     </Button>
   );
 }
-
-const isTransfer = (purchase: OpenPurchase) =>
-  isOwnMoveKind(purchase) || purchase.pairedWithId !== null;
 
 const CHEVRON = (
   <ChevronRight
@@ -351,10 +338,11 @@ interface AccountContentsViewProps {
   rows: ContentsRow[];
   balanceCents: number | null;
   warning: ReactNode;
-  /** The pending charges behind the Pending row. */
-  pendingPurchases: OpenPurchase[];
-  looks: ReadonlyMap<string, { name: string; emoji: string | null }>;
-  onOpenPurchase: (purchaseId: string) => void;
+  /** What a card's or the pending amount is made of, with the way back to this view. */
+  renderBreakdown: (
+    row: ContentsRow,
+    back: { title: string; onBack: () => void },
+  ) => ReactNode;
   onOpenCard: (cardId: string) => void;
   /** What a tap on a held or counted item does, or null when it has nowhere to open. */
   getItemOpener: (itemId: string) => (() => void) | null;
@@ -367,9 +355,7 @@ function AccountContentsView({
   rows,
   balanceCents,
   warning,
-  pendingPurchases,
-  looks,
-  onOpenPurchase,
+  renderBreakdown,
   onOpenCard,
   getItemOpener,
   onBack,
@@ -379,8 +365,9 @@ function AccountContentsView({
   const isUnscaled = isHidden || isScrambled;
   const [search, setSearch] = useState('');
   const [pickedId, setPickedId] = useState<string | null>(null);
-  const [openedId, setOpenedId] = useState<string | null>(null);
-  const opened = rows.find((row) => row.id === openedId) ?? null;
+  const [openedIds, setOpenedIds] = useState<readonly string[]>([]);
+  const opened = rows.find((row) => row.id === openedIds.at(-1)) ?? null;
+  const goBack = () => setOpenedIds((ids) => ids.slice(0, -1));
   const entries = getContentsParts(rows, isUnscaled);
   const selected = entries.find((entry) => entry.part.id === pickedId) ?? null;
   const searchKey = search.trim().toLocaleLowerCase();
@@ -403,10 +390,10 @@ function AccountContentsView({
           : WHY[selected.rows[0].kind];
 
   const getOpener = (row: ContentsRow) =>
-    row.kind === 'card' && row.card !== undefined
-      ? () => onOpenCard(row.card?.id ?? '')
-      : row.kind === 'pending' || row.kind === 'free'
-        ? () => setOpenedId(row.id)
+    row.kind === 'card' || row.kind === 'pending' || row.kind === 'free'
+      ? () => setOpenedIds((ids) => [...ids, row.id])
+      : row.kind === 'started'
+        ? () => onOpenCard(row.card?.id ?? '')
         : row.kind === 'held' || row.kind === 'counted'
           ? getItemOpener(row.id)
           : row.kind === 'waiting' ||
@@ -415,53 +402,27 @@ function AccountContentsView({
             ? (row.open ?? null)
             : null;
 
-  if (
-    opened !== null &&
-    (opened.kind === 'pending' || opened.kind === 'free')
-  ) {
-    const head = (
-      <>
-        <BackHeading
-          onBack={() => setOpenedId(null)}
-          title={ACCOUNT_WORDS.holdsTitle}
-        />
-        <SheetHead label={opened.name} figure={formatSigned(opened.cents)} />
-      </>
-    );
-    if (opened.kind === 'pending') {
-      return (
-        <div className='space-y-4'>
-          {head}
-          {pendingPurchases.length === 0 ? (
-            <p className='text-muted-foreground text-sm'>
-              {ACCOUNT_WORDS.pendingNone}
-            </p>
-          ) : (
-            <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-              {pendingPurchases.map((purchase) => (
-                <PurchaseRow
-                  key={purchase.id}
-                  purchase={purchase}
-                  looks={looks}
-                  isBrief
-                  leading={
-                    isTransfer(purchase) ? (
-                      <IconTile>
-                        <ArrowLeftRight />
-                      </IconTile>
-                    ) : undefined
-                  }
-                  onOpen={() => onOpenPurchase(purchase.id)}
-                />
-              ))}
-            </ul>
-          )}
-        </div>
-      );
-    }
+  if (opened !== null && opened.kind !== 'free') {
+    return renderBreakdown(opened, {
+      title:
+        openedIds.length > 1
+          ? ACCOUNT_WORDS.sumResult
+          : ACCOUNT_WORDS.holdsTitle,
+      onBack: goBack,
+    });
+  }
+  if (opened !== null) {
     return (
-      <div className='space-y-4'>
-        {head}
+      <div className='scroll-mt-4 space-y-4' ref={scrollToTop}>
+        <BackHeading
+          onBack={goBack}
+          backLabel={ACCOUNT_WORDS.holdsTitle}
+          title={opened.name}
+        />
+        <SheetHead
+          label={ACCOUNT_WORDS.inThisAccount}
+          figure={formatSigned(opened.cents)}
+        />
         <WorkedSum
           rows={rows.filter((row) => row.kind !== 'free')}
           balanceCents={balanceCents}

@@ -1,7 +1,10 @@
 import type { SegmentedBarPart } from '@/components/SegmentedBar';
 import { formatCents } from '@/utils/moneyUtils';
 import { ACCOUNT_WORDS } from '@apps/runway/constants';
-import type { WaitingMove } from '@apps/runway/engine/accountShares';
+import type {
+  CardMoneyPart,
+  WaitingMove,
+} from '@apps/runway/engine/accountShares';
 
 const MAX_PARTS = 6;
 export const SMALLER_ID = 'smaller';
@@ -14,6 +17,7 @@ export type ContentsKind =
   | 'unexplained'
   | 'card'
   | 'pending'
+  | 'started'
   | 'waiting'
   | 'arriving'
   | 'passing';
@@ -26,8 +30,10 @@ export interface ContentsRow {
   kind: ContentsKind;
   /** A line under the name, for rows that say what their money is for. */
   detail?: string | null;
-  /** The card a 'card' row stands for, so it leads with its bank's logo and opens its sheet. */
+  /** The card a 'card' or 'started' row is for, so it leads with its bank's logo. */
   card?: { id: string; issuer: string; linkId: string | null };
+  /** What a 'card' row's money is made of, adding up to `cents`. */
+  parts?: readonly CardMoneyPart[];
   chip?: string;
   code?: string | null;
   route?: {

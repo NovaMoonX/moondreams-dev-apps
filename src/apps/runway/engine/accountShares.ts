@@ -4,7 +4,7 @@ import {
   resolvePayFromAccountId,
 } from '@apps/runway/engine/accounts';
 import { CARD_PAYMENT_CATEGORY } from '@apps/runway/engine/cards';
-import type { CashAccount } from '@apps/runway/engine/cash';
+import type { CashAccount, StartedOut } from '@apps/runway/engine/cash';
 import type {
   Cents,
   DateOnly,
@@ -63,6 +63,8 @@ export interface AccountSharesInput {
     cents: Cents;
     on: DateOnly;
   }[];
+  /** Started payments' money still in an account though the card no longer asks for it, the same list the cash position takes off. */
+  startedOut?: readonly StartedOut[];
 }
 
 export type WaitingDoor =
@@ -137,6 +139,8 @@ export interface AccountShare {
   pendingCents: Cents;
   /** The charges that make up `pendingCents`, one per purchase. */
   pending: ShareItem[];
+  /** Card payments the person started that have not left this account yet and that no card money here covers. */
+  startedOut: { cardId: string; cents: Cents }[];
   /** Negative when more is placed here than it holds. Counts what waits to leave as taken and what is on its way in as already here. */
   freeCents: Cents | null;
   waitingOut: WaitingMove[];
@@ -712,6 +716,9 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
     }));
     const pending = pendingByAccount.get(cash.id) ?? [];
     const pendingCents = sum(pending.map((entry) => entry.cents));
+    const startedOut = (input.startedOut ?? [])
+      .filter((entry) => entry.accountId === cash.id)
+      .map(({ cardId, cents }) => ({ cardId, cents }));
     const heldItems = mine
       .filter((item) => item.isHeld)
       .map(({ id, cents }) => ({ id, cents }));
@@ -721,7 +728,8 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
     const placedCents =
       sum([...heldItems, ...countedItems].map((item) => item.cents)) +
       sum(cardMoney.map((entry) => entry.cents)) +
-      pendingCents;
+      pendingCents +
+      sum(startedOut.map((entry) => entry.cents));
     return {
       accountId: cash.id,
       balanceCents: cash.cents,
@@ -730,6 +738,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       cardMoney,
       pendingCents,
       pending,
+      startedOut,
       freeCents: cash.cents === null ? null : cash.cents - placedCents,
       waitingOut: [],
       waitingIn: [],

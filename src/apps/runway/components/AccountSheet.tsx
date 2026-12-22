@@ -98,12 +98,14 @@ import {
   setAccountHolds,
   setMainAccount,
 } from '@apps/runway/store/actions/accountActions';
+import AccountRowBreakdown from '@apps/runway/components/AccountRowBreakdown';
 import CardSheets from '@apps/runway/components/CardSheets';
 import type { OpenedCard } from '@apps/runway/components/CardSheets';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
 import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { selectCardMoveRows } from '@apps/runway/store/selectors/cardMoveSelectors';
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
+import { selectStoppedHolding } from '@apps/runway/store/selectors/stoppedSelectors';
 import { selectBankBacking } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectAccountGaps } from '@apps/runway/store/selectors/accountGapSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
@@ -171,6 +173,15 @@ function AccountSheet({
   const events = useAppSelector((state) =>
     selectOpenHorizonItems(state, today),
   );
+  const stoppedEnvelopes = useAppSelector((state) =>
+    selectStoppedHolding(state, today, 'envelope'),
+  );
+  const stoppedBills = useAppSelector((state) =>
+    selectStoppedHolding(state, today, 'bill'),
+  );
+  const stoppedGoals = useAppSelector((state) =>
+    selectStoppedHolding(state, today, 'goal'),
+  );
   const isBacked = useAppSelector(selectBankBacking).isBacked;
   const shares = useAppSelector((state) =>
     selectAccountSharesWaiting(state, today),
@@ -201,7 +212,6 @@ function AccountSheet({
   const [holdsFrom, setHoldsFrom] = useState<'menu' | 'contents' | 'gap'>(
     'menu',
   );
-  const [contentsFrom, setContentsFrom] = useState<'menu' | 'gap'>('menu');
   const [balanceFrom, setBalanceFrom] = useState<'menu' | 'gap' | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [isLinking, setIsLinking] = useState(false);
@@ -219,6 +229,7 @@ function AccountSheet({
   const cardNameOf = getCardNamer(allCards);
   const allPurchases = useAppSelector(selectAllPurchases);
   const [openCard, setOpenCard] = useState<OpenedCard | null>(null);
+  const [gapRowId, setGapRowId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const nameOf = (id: string) =>
@@ -326,10 +337,6 @@ function AccountSheet({
   const goTo = (next: typeof view) => {
     setError(null);
     setView(next);
-  };
-  const openContents = (from: 'menu' | 'gap') => {
-    setContentsFrom(from);
-    goTo('contents');
   };
   const openBalance = (from: 'menu' | 'gap') => {
     setBalanceFrom(from);
@@ -565,6 +572,11 @@ function AccountSheet({
             emoji: looks.get(line.id)?.emoji ?? null,
             cents: line.cents,
             kind,
+            detail: [
+              ...stoppedEnvelopes,
+              ...stoppedBills,
+              ...stoppedGoals,
+            ].find((row) => row.itemId === line.id)?.fact,
           },
         ];
   const cardOf = (cardId: string) => {
@@ -750,6 +762,7 @@ function AccountSheet({
           cents: entry.cents,
           kind: 'card',
           card: cardOf(entry.cardId),
+          parts: entry.parts,
           code: movesTo === undefined ? null : cardCodeOf(entry.cardId),
           detail:
             movesTo === undefined
@@ -769,6 +782,15 @@ function AccountSheet({
             },
           ]
         : []),
+      ...own.startedOut.map((entry) => ({
+        id: `started-${entry.cardId}`,
+        name: ACCOUNT_WORDS.startedOut(cardNameOf(entry.cardId)),
+        emoji: null,
+        cents: entry.cents,
+        kind: 'started' as const,
+        card: cardOf(entry.cardId),
+        detail: ACCOUNT_WORDS.startedOutSub,
+      })),
       ...(own.freeCents !== null && (own.freeCents >= 0 || isUnscaled)
         ? [
             {
@@ -929,14 +951,18 @@ function AccountSheet({
   };
 
   const getItemOpener = (itemId: string) => {
+    const idsOf = (list: readonly { item: { id: string } }[]) =>
+      list.map(({ item }) => item.id);
+    const stoppedIdsOf = (list: readonly { itemId: string }[]) =>
+      list.map((row) => row.itemId);
     const section = (
       [
-        ['goals', goals],
-        ['horizon', events],
-        ['envelopes', envelopes],
-        ['bills', bills],
+        ['goals', [...idsOf(goals), ...stoppedIdsOf(stoppedGoals)]],
+        ['horizon', idsOf(events)],
+        ['envelopes', [...idsOf(envelopes), ...stoppedIdsOf(stoppedEnvelopes)]],
+        ['bills', [...idsOf(bills), ...stoppedIdsOf(stoppedBills)]],
       ] as const
-    ).find(([, list]) => list.some(({ item }) => item.id === itemId));
+    ).find(([, ids]) => ids.includes(itemId));
     if (section === undefined) return null;
     return () => {
       onClose();
@@ -944,16 +970,44 @@ function AccountSheet({
     };
   };
   const getRowOpener = (row: ContentsRow): (() => void) | null => {
-    if (row.kind === 'card' && row.card !== undefined) {
+    if (row.kind === 'started' && row.card !== undefined) {
       const cardId = row.card.id;
       return () => setOpenCard({ cardId, view: 'menu' });
+    }
+    if (row.kind === 'card' || row.kind === 'pending') {
+      return () => setGapRowId(row.id);
     }
     if (row.kind === 'held' || row.kind === 'counted') {
       return getItemOpener(row.id);
     }
-    if (row.kind === 'pending') return () => openContents('gap');
     return row.open ?? null;
   };
+
+  const pendingIds = new Set((share?.pending ?? []).map((entry) => entry.id));
+  const renderBreakdown = (
+    row: ContentsRow,
+    back: { title: string; onBack: () => void },
+  ) => (
+    <AccountRowBreakdown
+      key={row.id}
+      row={row}
+      backTitle={back.title}
+      holds={account.holds}
+      isMain={isMain}
+      purchases={allPurchases}
+      pendingIds={pendingIds}
+      looks={looks}
+      accountNameOf={accountNameOf}
+      cardNameOf={cardNameOf}
+      onOpenPurchase={(purchaseId) => {
+        onClose();
+        afterBackLayersClose(() => void showPurchaseOnSpend(purchaseId));
+      }}
+      onOpenCard={(cardId) => setOpenCard({ cardId, view: 'menu' })}
+      onBack={back.onBack}
+    />
+  );
+  const gapRow = allContentsRows.find((row) => row.id === gapRowId);
 
   const getBody = () => {
     if (view === 'balance' && !isBankBalance) {
@@ -1001,6 +1055,12 @@ function AccountSheet({
           />
         </div>
       );
+    }
+    if (view === 'gap' && gapRow !== undefined) {
+      return renderBreakdown(gapRow, {
+        title: ACCOUNT_WORDS.gapTitle,
+        onBack: () => setGapRowId(null),
+      });
     }
     if (view === 'gap' && gapCents > 0) {
       return (
@@ -1094,17 +1154,10 @@ function AccountSheet({
               {unplacedNotice}
             </>
           }
-          pendingPurchases={allPurchases.filter((purchase) =>
-            (share?.pending ?? []).some((entry) => entry.id === purchase.id),
-          )}
-          looks={looks}
-          onOpenPurchase={(purchaseId) => {
-            onClose();
-            afterBackLayersClose(() => void showPurchaseOnSpend(purchaseId));
-          }}
+          renderBreakdown={renderBreakdown}
           onOpenCard={(cardId) => setOpenCard({ cardId, view: 'menu' })}
           getItemOpener={getItemOpener}
-          onBack={() => goTo(contentsFrom)}
+          onBack={() => goTo('menu')}
           onChooseHolds={() => openHolds('contents')}
         />
       );
@@ -1318,7 +1371,7 @@ function AccountSheet({
               type='button'
               variant='tertiary'
               className='text-foreground! h-auto min-h-11 w-full justify-start gap-3 rounded-none py-2 text-left'
-              onClick={() => openContents('menu')}
+              onClick={() => goTo('contents')}
             >
               <span className='grid w-5 shrink-0 place-items-center [&_svg]:size-4'>
                 <Layers aria-hidden='true' />

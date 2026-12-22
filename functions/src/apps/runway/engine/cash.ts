@@ -1,10 +1,15 @@
 // Generated from src/apps/runway/engine/cash.ts by scripts/checks/serverCopies.ts. Do not edit; run npm run connections:vendor.
-import { getHolderById } from './accounts.js';
+import {
+  getHolderById,
+  resolvePayFromAccountId,
+} from './accounts.js';
 import type { Balances } from './balances.js';
+import type { BankOwed } from './cards.js';
 import type {
   Cents,
   DateOnly,
   OpenAccount,
+  OpenCard,
   OpenPurchase,
 } from '../runwayTypes.js';
 
@@ -31,7 +36,41 @@ export interface CashPositionInput {
   > & { id?: string; emailWaiting?: boolean | null })[];
   /** Emailed purchases whose bank charge is already here (`findEmailTwins`): the charge counts, so the emailed one does not. */
   twinnedEmailIds?: ReadonlySet<string>;
+  /** Money for a started card payment that is still in an account though the card no longer asks for it (`getStartedOut`). */
+  startedOut?: readonly StartedOut[];
 }
+
+/** A started card payment's money that its account still holds and its card's figure no longer covers. */
+export interface StartedOut {
+  cardId: string;
+  accountId: string;
+  cents: Cents;
+}
+
+/** What started payments still have to take out of the linked accounts that count, beyond what each card already holds back: a card's bank often lowers its balance days before the account shows the money leaving, and until then it is not free. */
+export const getStartedOut = (
+  bankOwed: Readonly<Record<string, BankOwed>>,
+  cards: readonly Pick<OpenCard, 'id' | 'payFromAccountId'>[],
+  accounts: readonly OpenAccount[],
+): StartedOut[] =>
+  Object.entries(bankOwed).flatMap(([cardId, owed]) => {
+    const accountId = resolvePayFromAccountId(
+      cards.find((card) => card.id === cardId)?.payFromAccountId,
+      accounts,
+    );
+    const account = accounts.find((entry) => entry.id === accountId);
+    const stillHereCents = owed.waiting
+      .filter((entry) => !entry.hasLeft)
+      .reduce((sum, entry) => sum + entry.payment.amountCents, 0);
+    const cents = stillHereCents - Math.max(0, owed.heldCents);
+    return account !== undefined &&
+      account.linkId !== null &&
+      account.archivedAt === null &&
+      account.countedTowardTotal &&
+      cents > 0
+      ? [{ cardId, accountId: account.id, cents }]
+      : [];
+  });
 
 export interface CashAccount {
   id: string;
@@ -53,6 +92,8 @@ export interface CashPosition {
   horizonCents: Cents;
   cardsCents: Cents;
   pendingCents: Cents;
+  /** Card payments the person started that have not left an account yet. */
+  startedOutCents: Cents;
   committedCents: Cents;
   envelopesCents: Cents;
   freeCents: Cents | null;
@@ -113,13 +154,17 @@ export function getCashPosition(input: CashPositionInput): CashPosition {
     )
     .reduce((sum, purchase) => sum + purchase.amountCents, 0);
 
+  const startedOutCents = (input.startedOut ?? [])
+    .filter((entry) => countedIds.has(entry.accountId))
+    .reduce((sum, entry) => sum + entry.cents, 0);
   const { balances } = input;
   const committedCents =
     balances.assignedToBillsCents +
     goalsCents +
     balances.assignedToHorizonCents +
     balances.assignedToCardsCents +
-    pendingCents;
+    pendingCents +
+    startedOutCents;
   const free =
     cashCents === null ? null : cashCents - committedCents - envelopesCents;
   return {
@@ -133,6 +178,7 @@ export function getCashPosition(input: CashPositionInput): CashPosition {
     horizonCents: balances.assignedToHorizonCents,
     cardsCents: balances.assignedToCardsCents,
     pendingCents,
+    startedOutCents,
     committedCents,
     envelopesCents,
     freeCents: free === null ? null : Math.max(0, free),

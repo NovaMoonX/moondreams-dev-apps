@@ -7,6 +7,7 @@ import { resolveAllHorizonItems } from '@apps/runway/engine/figures';
 import {
   selectLedgerBalances,
   selectCashPosition,
+  selectStartedOut,
 } from '@apps/runway/store/selectors/balanceSelectors';
 import {
   selectAllPurchases,
@@ -32,6 +33,7 @@ export const selectAccountShares = createSelector(
     selectTwinnedEmailIds,
     selectHolderClaimedPurchaseIds,
     selectBankOwedByCard,
+    selectStartedOut,
     () => todayAsUtcDate(),
   ],
   (
@@ -47,6 +49,7 @@ export const selectAccountShares = createSelector(
     twinnedEmailIds,
     claimedPurchaseIds,
     bankOwed,
+    startedOut,
     today,
   ) =>
     getAccountShares({
@@ -91,6 +94,7 @@ export const selectAccountShares = createSelector(
       purchases,
       twinnedEmailIds,
       claimedPurchaseIds,
+      startedOut,
       startedPayments: Object.entries(bankOwed).flatMap(([cardId, owed]) =>
         owed.waiting
           .filter((entry) => !entry.hasLeft)

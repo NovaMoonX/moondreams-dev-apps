@@ -14,6 +14,8 @@ When money for something changes accounts (an envelope topped up from another ac
 
 - **Payday transfers** follow the same rule: a hop between two accounts at one bank has a code; a hop to another bank has none and is ticked by its route and the day's window. When a payday sends money A → B → another bank, B shows both: "Coming from A" and "Waiting to move to" the last account, so you can see what the money passing through B is for.
 - **Card payments.** Money owed on a card waits where each charge's envelope is kept, then moves to the account the card is paid from. Those moves are on the card's sheet ("Move money for this card") and the payday checklist, and the money's row in What's in here says where it moves to; the account the card is paid from shows it as "Coming from". When both accounts are at one bank each route carries a memo code, which your bank's transfer shows back to Runway so it can mark the move reached; between banks there is no code.
+- **Money moved for a card is used up by the payment.** A transfer into the account a card is paid from counts there for that card's older charges until a payment to the card leaves the account. The payment uses up the latest moves before it first, so once it has left, new charges wait where their envelope is kept, not in the account you pay from.
+- **A card payment you started counts until it leaves.** Some cards drop their balance before the payment has left your account. What the card no longer holds is kept back as "Payment to X on its way" on the account it leaves, and lowers Free to Spend, until the bank shows it or 14 days pass. A typed balance is left alone, since it never shows a payment leaving.
 
 ## Per level
 
