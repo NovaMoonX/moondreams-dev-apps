@@ -1,11 +1,17 @@
-import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { useNavigate } from 'react-router-dom';
+
+import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import PushOptInRow from '@/components/PushOptInRow';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
+import { asksBeforeLeaving } from '@/lib/app/unsavedWork';
 import { useAppDispatch } from '@/store';
 import { getDeviceTimeZone } from '@/utils/timezoneUtils';
 import { useAListOverlay } from '@apps/a-list/hooks/useAListOverlay';
 import { updateMembership } from '@apps/a-list/store/actions/membershipActions';
 import type { MembershipProfile } from '@apps/a-list/types';
+
+const SETTINGS_PATH = '/a-list?view=settings';
 
 interface OpeningAlertsOptInProps {
   membership: MembershipProfile;
@@ -21,7 +27,9 @@ function OpeningAlertsOptIn({
   canDecline = false,
 }: OpeningAlertsOptInProps) {
   const dispatch = useAppDispatch();
-  const { addToast } = useToast();
+  const navigate = useNavigate();
+  const { addToast, removeToast } = useToast();
+  const { confirm } = useActionModal();
   const { openOverlay } = useAListOverlay();
   const isOn = membership.openingAlerts?.isOn === true;
 
@@ -47,17 +55,36 @@ function OpeningAlertsOptIn({
     }
   };
 
-  const decline = () => {
-    void save(false);
-    addToast({
+  // The message outlasts the Watchlist, so its button can be tapped in another app or over typed work.
+  const showSettings = async () => {
+    if (asksBeforeLeaving()) {
+      const isLeaving = await confirm({
+        title: 'Open Membership?',
+        message: 'It closes what you were working on here.',
+        confirmText: 'Open it',
+        cancelText: 'Keep working',
+      });
+      if (isLeaving) window.location.assign(SETTINGS_PATH);
+      return;
+    }
+    if (window.location.pathname === '/a-list') {
+      openOverlay({ kind: 'membership' });
+      return;
+    }
+    afterBackLayersClose(() => void navigate(SETTINGS_PATH));
+  };
+
+  const decline = async () => {
+    const toastId = addToast({
       title: 'Okay, we won’t notify you',
       description: 'Turn it on any time in Membership, under Notifications.',
       action: {
         label: 'Show me',
-        onClick: () => openOverlay({ kind: 'membership' }),
+        onClick: () => void showSettings(),
       },
       duration: 10000,
     });
+    if (!(await save(false))) removeToast(toastId);
   };
 
   return (
@@ -81,7 +108,7 @@ function OpeningAlertsOptIn({
       doneText='You’re set. We’ll tell you on a Thursday when something on your watchlist is about to open.'
       isSettingOn={isOn}
       onTurnedOn={() => save(true)}
-      onDecline={canDecline ? decline : undefined}
+      onDecline={canDecline ? () => void decline() : undefined}
     />
   );
 }
