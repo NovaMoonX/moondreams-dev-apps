@@ -38,9 +38,10 @@ export const CIRCLE_NAME_SUGGESTIONS = [
 export const CIRCLE_NAME_LIMIT = 60;
 
 /**
- * The three choices for what a circle sees, never the level's own name. The words match the shared Waybi copy in
- * #1735 (packages/shared/src/waybi/copy, WAYBI_LEVELS) word for word: once that merges, read them from there instead
- * of keeping this copy. Nothing says what the person keeps, seeing their people (owner, Dec 21).
+ * The three choices for what a circle sees, never the level's own name. The titles and lines match the shared Waybi copy
+ * in #1735 (packages/shared/src/waybi/copy, WAYBI_LEVELS): once that merges, read them from there instead of keeping
+ * this copy. The last choice is named Hidden, since it says what the person is (owner, Dec 22), and its line says what
+ * they keep, seeing their people (owner, Dec 21).
  */
 export const LEVEL_CHOICES: readonly {
   level: SharingLevel;
@@ -64,7 +65,7 @@ export const LEVEL_CHOICES: readonly {
     level: 'nothing',
     title: "They don't see where you are",
     body: 'You still see where your family or friends are, and your own spot stays with you.',
-    chip: 'Nothing',
+    chip: 'Hidden',
   },
 ];
 
