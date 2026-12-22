@@ -1,3 +1,5 @@
+import type { SharingLevel } from '@/data/sharing';
+
 import type { CirclePlace, OwnPlace } from './placeModel';
 
 // Which places this phone watches for arriving and leaving (#1605), as plain data the tracking code can register as
@@ -7,8 +9,8 @@ import type { CirclePlace, OwnPlace } from './placeModel';
 /** What the person shares with one circle, as far as places go. */
 export type CircleSharing = {
   cid: string;
-  /** Live and On the map both include arriving and leaving; Nothing doesn't. */
-  level: 'live' | 'places' | 'nothing';
+  /** Live (`stream`), On the map (`live`) and Arrive & leave (`places`) all include arriving and leaving; Nothing doesn't. */
+  level: SharingLevel;
   /** While a break runs, the circle hears nothing. */
   breakUntil: number | null;
 };

@@ -58,6 +58,7 @@ const sharing = (
 check(
   'a circle hears arriving and leaving unless it sees Nothing or is on a break',
   () => {
+    assert.equal(circleHears(sharing('a', 'stream'), NOW), true);
     assert.equal(circleHears(sharing('a', 'live'), NOW), true);
     assert.equal(circleHears(sharing('a', 'places'), NOW), true);
     assert.equal(circleHears(sharing('a', 'nothing'), NOW), false);
