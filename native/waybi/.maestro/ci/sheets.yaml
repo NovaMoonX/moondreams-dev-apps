@@ -4,10 +4,7 @@
 # and "not visible" could never pass (run 8 of #1652).
 appId: dev.moondreams.waybi
 ---
-- tapOn: Your account
-- extendedWaitUntil:
-    visible: Sign out
-    timeout: 10000
+- runFlow: to-account.yaml
 
 # Closed by dragging it down.
 - tapOn: Sign out
