@@ -65,6 +65,19 @@ fi
 if [ ${#screens[@]} -gt 0 ]; then
   mapfile -t screens < <(printf '%s\n' "${screens[@]}" | sort -u)
 fi
+# What's on screen, as text, for the job output: a failed step names only the line it stopped at.
+on_screen() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml \
+    | grep -o 'text="[^"]*"\|content-desc="[^"]*"\|resource-id="[^"]*"' | grep -v '=""' | head -80
+}
+# The emulators keep each flow's data for the next on purpose: the dark run signs in as someone already in the light
+# run's circles, which is how a blank screen after sign-in for someone in a circle was caught (#1720, #1723).
+# home runs first in both modes whenever any screens flow runs: light then dark back to back from the same start, so a
+# flow that leaks state into the next shows up there first, named, with what was on screen.
+if [ ${#screens[@]} -gt 0 ] && [ -e .maestro/screens/home.yaml ]; then
+  rest=(); for n in "${screens[@]}"; do [ "$n" = home ] || rest+=("$n"); done
+  screens=(home "${rest[@]}")
+fi
 if [ ${#screens[@]} -gt 0 ]; then
   mkdir -p "$OUT/screens"
   for mode in light dark; do
@@ -81,6 +94,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         echo "::error::The screens flow $name failed with the phone $mode."
         echo "\`$name\` failed with the phone $mode." >> "$OUT/screens/failures.txt"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$mode.png"
+        echo "::group::On screen when $name stopped ($mode)"; on_screen; echo "::endgroup::"
       fi
       # Its screenshots, named for the flow and the mode; Maestro's own failure shots stay in the run's files.
       while IFS= read -r shot; do
@@ -103,6 +117,7 @@ if [ ${#screens[@]} -gt 0 ]; then
           echo "::error::$name lost what it checks when the phone switched from $mode to $other with the screen open (a bug people would see)."
           echo "\`$name\` lost what it checks when the phone switched from $mode to $other with the screen open: a bug people would see." >> "$OUT/screens/failures.txt"
           adb exec-out screencap -p > "$OUT/screens/${name}--after-switch-stopped--$mode.png"
+          echo "::group::On screen when $name stopped after the switch ($mode)"; on_screen; echo "::endgroup::"
         fi
         # Pictures taken after the switch keep the theme they started in, with after-switch in their name.
         while IFS= read -r shot; do
