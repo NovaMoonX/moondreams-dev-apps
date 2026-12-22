@@ -1,6 +1,20 @@
 import { Button, Screen } from '@moondreams/native-ui';
-import { type ComponentRef, type ComponentType, type ReactNode, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, type LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import {
+  type ComponentRef,
+  type ComponentType,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import {
+  AccessibilityInfo,
+  BackHandler,
+  type LayoutChangeEvent,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
@@ -20,11 +34,20 @@ import { markIntroSeen } from '@/onboarding/introSeen';
 // starting or joining a circle, the join code, the ready screens) attach in the signed-in group once circles are
 // built; this intro only explains.
 
-type Page = { title: string; body: string; art: WaybiArtId; extra?: ComponentType };
+type Page = {
+  title: string;
+  body: string;
+  art: WaybiArtId;
+  extra?: ComponentType;
+};
 
 // The welcome drawing is the canvas's 300 × 300 board; a page's card is its 342 × 250 board at the screen's width.
 const WELCOME_ART = { ratio: 1, maxWidth: 300, minHeight: 140 };
-const PAGE_ART = { ratio: 342 / 250, maxWidth: Number.POSITIVE_INFINITY, minHeight: 120 };
+const PAGE_ART = {
+  ratio: 342 / 250,
+  maxWidth: Number.POSITIVE_INFINITY,
+  minHeight: 120,
+};
 
 const PAGES: Page[] = [
   {
@@ -58,18 +81,22 @@ export default function Welcome() {
 
   // Android's Back steps back through the pages; on the welcome it leaves the app as usual.
   useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (step === 0) return false;
-      setStep(step - 1);
-      return true;
-    });
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        if (step === 0) return false;
+        setStep(step - 1);
+        return true;
+      },
+    );
     return () => subscription.remove();
   }, [step]);
 
   // A screen reader starts each new page at its title, as it would on a new screen.
   useEffect(() => {
     if (!moved.current) return;
-    if (title.current) AccessibilityInfo.sendAccessibilityEvent(title.current, 'focus');
+    if (title.current)
+      AccessibilityInfo.sendAccessibilityEvent(title.current, 'focus');
   }, [step]);
 
   const go = (next: number) => {
@@ -111,7 +138,8 @@ export default function Welcome() {
                 testID='welcome-line'
                 className='text-muted-foreground text-center font-sans text-[17px] leading-[25px]'
               >
-                Hi, I&apos;m Pip. I help you and your people know where each other are, only when you want.
+                Hi, I&apos;m Pip. I help you and your people know where each
+                other are, only when you want.
               </Text>
             </View>
           </View>
@@ -136,8 +164,15 @@ export default function Welcome() {
       }
     >
       <View className='h-11 flex-row justify-end'>
-        <Button size='sm' variant='tertiary' accessibilityLabel='Skip' onPress={toSignIn}>
-          <Text className='font-sans-extrabold text-muted-foreground text-[15px]'>Skip</Text>
+        <Button
+          size='sm'
+          variant='tertiary'
+          accessibilityLabel='Skip'
+          onPress={toSignIn}
+        >
+          <Text className='font-sans-extrabold text-muted-foreground text-[15px]'>
+            Skip
+          </Text>
         </Button>
       </View>
       <Fade step={step}>
@@ -167,7 +202,11 @@ export default function Welcome() {
 // Each step fades in; with Reduce motion on, it just appears.
 function Fade({ step, children }: { step: number; children: ReactNode }) {
   return (
-    <Animated.View key={step} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} style={styles.fill}>
+    <Animated.View
+      key={step}
+      entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)}
+      style={styles.fill}
+    >
       {children}
     </Animated.View>
   );
@@ -186,10 +225,16 @@ function FitArt({
   minHeight: number;
   children: ReactNode;
 }) {
-  const [space, setSpace] = useState<{ width: number; height: number } | null>(null);
+  const [space, setSpace] = useState<{ width: number; height: number } | null>(
+    null,
+  );
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
-    setSpace((last) => (last?.width === width && last.height === height ? last : { width, height }));
+    setSpace((last) =>
+      last?.width === width && last.height === height
+        ? last
+        : { width, height },
+    );
   };
   const fullWidth = space ? Math.min(space.width, maxWidth) : 0;
   const width = space ? Math.min(fullWidth, space.height * ratio) : 0;
@@ -197,7 +242,11 @@ function FitArt({
     <View
       onLayout={onLayout}
       className='items-center justify-center'
-      style={{ flex: 1, minHeight, maxHeight: space ? Math.max(minHeight, fullWidth / ratio) : undefined }}
+      style={{
+        flex: 1,
+        minHeight,
+        maxHeight: space ? Math.max(minHeight, fullWidth / ratio) : undefined,
+      }}
     >
       {width > 0 ? <View style={{ width }}>{children}</View> : null}
     </View>
@@ -207,7 +256,13 @@ function FitArt({
 const styles = StyleSheet.create({ fill: { flex: 1 } });
 
 // Copy with **names** of other parts of the app in bold, in the ink colour, as the canvas sets them.
-function Copy({ text, bold = 'text-foreground' }: { text: string; bold?: string }) {
+function Copy({
+  text,
+  bold = 'text-foreground',
+}: {
+  text: string;
+  bold?: string;
+}) {
   return text.split(/\*\*(.+?)\*\*/).map((part, index) =>
     index % 2 === 1 ? (
       <Text key={index} className={`font-sans-extrabold ${bold}`}>
@@ -229,7 +284,11 @@ function PageDots({ current, total }: { current: number; total: number }) {
       {Array.from({ length: total }, (_, index) => (
         <View
           key={index}
-          className={index + 1 === current ? 'bg-primary h-2 w-[22px] rounded-full' : 'bg-dot size-2 rounded-full'}
+          className={
+            index + 1 === current
+              ? 'bg-primary h-2 w-[22px] rounded-full'
+              : 'bg-dot size-2 rounded-full'
+          }
         />
       ))}
     </View>
@@ -238,22 +297,42 @@ function PageDots({ current, total }: { current: number; total: number }) {
 
 // Page 3's two examples: one circle watching the dot, the other hearing about arrivals (the second shown picked).
 function LevelRows() {
-  const [live, onTint] = useCSSVariable(['--color-live', '--color-secondary-foreground']).map((value) =>
-    String(value ?? ''),
-  );
+  const [live, onTint] = useCSSVariable([
+    '--color-live',
+    '--color-secondary-foreground',
+  ]).map((value) => String(value ?? ''));
   return (
     <View className='gap-2'>
       <View className='bg-muted flex-row items-center gap-3 rounded-2xl px-4 py-3'>
-        <Svg width={22} height={22} viewBox='0 0 24 24' accessibilityElementsHidden importantForAccessibility='no'>
+        <Svg
+          width={22}
+          height={22}
+          viewBox='0 0 24 24'
+          accessibilityElementsHidden
+          importantForAccessibility='no'
+        >
           <Circle cx={12} cy={12} r={4} fill={live} />
-          <Circle cx={12} cy={12} r={8.5} fill='none' stroke={live} strokeWidth={2.2} />
+          <Circle
+            cx={12}
+            cy={12}
+            r={8.5}
+            fill='none'
+            stroke={live}
+            strokeWidth={2.2}
+          />
         </Svg>
         <Text className='font-sans-bold text-foreground flex-1 text-[15px]'>
           <Copy text='**Us two** sees your dot on the map' />
         </Text>
       </View>
       <View className='bg-secondary border-primary flex-row items-center gap-3 rounded-2xl border-2 px-[14px] py-2.5'>
-        <Svg width={22} height={22} viewBox='0 0 24 24' accessibilityElementsHidden importantForAccessibility='no'>
+        <Svg
+          width={22}
+          height={22}
+          viewBox='0 0 24 24'
+          accessibilityElementsHidden
+          importantForAccessibility='no'
+        >
           <Path
             d='M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z'
             fill='none'
@@ -262,10 +341,19 @@ function LevelRows() {
             strokeLinecap='round'
             strokeLinejoin='round'
           />
-          <Path d='M10 20.5a2 2 0 0 0 4 0' fill='none' stroke={onTint} strokeWidth={2} strokeLinecap='round' />
+          <Path
+            d='M10 20.5a2 2 0 0 0 4 0'
+            fill='none'
+            stroke={onTint}
+            strokeWidth={2}
+            strokeLinecap='round'
+          />
         </Svg>
         <Text className='font-sans-bold text-secondary-foreground flex-1 text-[15px]'>
-          <Copy text='**Family** hears when you get home' bold='text-secondary-foreground' />
+          <Copy
+            text='**Family** hears when you get home'
+            bold='text-secondary-foreground'
+          />
         </Text>
       </View>
     </View>
