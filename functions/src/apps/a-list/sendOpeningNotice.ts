@@ -216,19 +216,32 @@ const claimWeek = (
     return true;
   });
 
-/** Asks for each movie once a run, however many people have it on their list; a failed ask is forgotten, so the next person's own allowance gets a try. */
+const MAX_FAILED_ASKS = 5;
+
+/** Asks for each movie once a run, however many people have it on their list. A failed ask speaks only for its asker: anyone waiting on it asks with their own allowance, until enough have failed to say the service is down. */
 const shareLookups = (
   lookUp: OpeningNoticeDeps['lookUp'],
 ): OpeningNoticeDeps['lookUp'] => {
   const asked = new Map<string, ReturnType<OpeningNoticeDeps['lookUp']>>();
-  return (uid, movieKey) => {
+  const failures = new Map<string, number>();
+  const share: OpeningNoticeDeps['lookUp'] = (uid, movieKey) => {
     const known = asked.get(movieKey);
-    if (known) return known;
+    if (known) {
+      return known.catch((error) => {
+        if ((failures.get(movieKey) ?? 0) >= MAX_FAILED_ASKS) throw error;
+        return share(uid, movieKey);
+      });
+    }
     const lookup = lookUp(uid, movieKey);
     asked.set(movieKey, lookup);
-    lookup.catch(() => asked.delete(movieKey));
+    lookup.catch(() => {
+      const count = (failures.get(movieKey) ?? 0) + 1;
+      failures.set(movieKey, count);
+      if (count < MAX_FAILED_ASKS) asked.delete(movieKey);
+    });
     return lookup;
   };
+  return share;
 };
 
 const getOutcome = (result: BudgetedPushResult): NoticeOutcome => {

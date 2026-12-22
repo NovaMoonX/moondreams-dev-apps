@@ -135,6 +135,13 @@ export async function sendPushReport(
     await removeDeadTokens(firestore, dead);
   }
 
+  const refusals = responses.flatMap(({ error }) =>
+    error && !DEAD_TOKEN_CODES.includes(error.code) ? [error.code] : [],
+  );
+  if (refusals.length > 0) {
+    logger.warn('Push not accepted for some devices', { codes: refusals });
+  }
+
   const isFailure =
     dead.length < devices.length &&
     devices.every(

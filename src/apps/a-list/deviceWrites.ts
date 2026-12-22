@@ -20,7 +20,7 @@ export const DEVICE_WRITES: {
   {
     file: 'hooks/useOpeningAlertsZone.ts',
     hook: 'useOpeningAlertsZone',
-    write: 'updateMembership',
+    write: 'updateOpeningAlertsZone',
     reason: 'device fact: the time zone this device is in',
   },
 ];

@@ -98,7 +98,7 @@ const SHARERS = Array.from({ length: 12 }, (_, index) => `sharer-${index}`);
 await Promise.all(
   SHARERS.map((uid) => addMember(uid, NEW_YORK, { 'tmdb-9': '2027-02-05' })),
 );
-// More holders than one batch: a failure in the first is asked again, and the last holder's try works.
+// The first two holders' own lookups fail while the others wait: only those two go without.
 const LATE = Array.from({ length: 24 }, (_, index) => `late-${index}`);
 await Promise.all(
   LATE.map((uid) => addMember(uid, NEW_YORK, { 'tmdb-10': '2026-12-31' })),
@@ -110,7 +110,7 @@ const asked: string[] = [];
 const getTold = () =>
   sent
     .map(({ uid }) => uid)
-    .filter((uid) => !LATE.includes(uid))
+    .filter((uid) => !uid.includes('late-'))
     .sort();
 const deps: Parameters<typeof runOpeningNotice>[1] = {
   send: async (notice) => {
@@ -135,7 +135,9 @@ const deps: Parameters<typeof runOpeningNotice>[1] = {
   lookUp: async (uid, movieKey) => {
     asked.push(movieKey);
     if (movieKey === 'tmdb-10') {
-      if (uid !== 'late-9') throw new Error('this person used their lookups');
+      const turn = asked.filter((key) => key === movieKey).length;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      if (turn <= 2) throw new Error(`${uid} used their lookups`);
       return {
         title: movieKey,
         releaseDate: day('2027-03-05'),
@@ -169,18 +171,20 @@ const readRecord = async (uid: string) =>
 
 await runOpeningNotice(functionsDb, deps, NOW - 24 * HOUR);
 assert.deepEqual(asked, []);
-// Two overlapping runs, then a later one in the same hour: one notification each.
-await Promise.all([
-  runOpeningNotice(functionsDb, deps, NOW),
-  runOpeningNotice(functionsDb, deps, NOW),
-]);
-await runOpeningNotice(functionsDb, deps, NOW + 30 * 60_000);
+await runOpeningNotice(functionsDb, deps, NOW);
 assert.deepEqual(getTold(), ['mixed', 'one']);
 
-assert.ok(asked.filter((key) => key === 'tmdb-9').length <= 2);
+const countAsks = (movieKey: string) =>
+  asked.filter((key) => key === movieKey).length;
+assert.equal(countAsks('tmdb-9'), 1);
 assert.equal((await readRecord('sharer-11'))?.outcome, 'nothing');
-assert.equal((await readRecord('late-9'))?.outcome, 'nothing');
-assert.equal((await readRecord('late-0'))?.outcome, 'sent');
+const lateRecords = await Promise.all(LATE.map(readRecord));
+assert.equal(countAsks('tmdb-10'), 3);
+assert.equal(lateRecords.filter((late) => late?.failedLookups === 1).length, 2);
+assert.equal(
+  lateRecords.filter((late) => late?.outcome === 'nothing').length,
+  LATE.length - 2,
+);
 assert.equal((await readRecord('refused'))?.outcome, 'failed');
 assert.equal((await readRecord('no-count'))?.outcome, 'failed');
 assert.equal((await readRecord('gone-device'))?.outcome, 'noDevice');
@@ -220,6 +224,36 @@ const refreshed = await members
   .get();
 assert.equal(refreshed.get('movie.releaseDate'), day('2027-01-08'));
 
+// Two overlapping runs, then a later one in the same hour: one notification.
+await addMember('twice', NEW_YORK, { 'manual-1': '2026-12-25' });
+await Promise.all([
+  runOpeningNotice(functionsDb, deps, NOW),
+  runOpeningNotice(functionsDb, deps, NOW),
+]);
+await runOpeningNotice(functionsDb, deps, NOW + 30 * 60_000);
+assert.deepEqual(getTold(), ['mixed', 'one', 'twice']);
+
+// A service that is down is given up on, not asked once per holder.
+const downAsks: string[] = [];
+await Promise.all(
+  LATE.map((uid) =>
+    addMember(`down-${uid}`, NEW_YORK, { 'tmdb-11': '2026-12-31' }),
+  ),
+);
+await runOpeningNotice(
+  functionsDb,
+  {
+    send: deps.send,
+    lookUp: async (_, movieKey) => {
+      downAsks.push(movieKey);
+      throw new Error('movie service down');
+    },
+  },
+  NOW,
+);
+assert.equal(downAsks.filter((key) => key === 'tmdb-11').length, 5);
+assert.equal((await readRecord('down-late-9'))?.outcome, 'sent');
+
 assert.equal((await readRecord('nothing'))?.outcome, 'nothing');
 assert.equal((await readRecord('broken'))?.outcome, 'failed');
 assert.equal((await readRecord('capped'))?.outcome, 'held');
@@ -230,7 +264,7 @@ assert.equal(await readRecord('unanswered'), undefined);
 
 // Los Angeles gets its own Thursday morning, and nobody else a second one; the next week starts over.
 await runOpeningNotice(functionsDb, deps, NOW + 3 * HOUR);
-assert.deepEqual(getTold(), ['mixed', 'one', 'west']);
+assert.deepEqual(getTold(), ['mixed', 'one', 'twice', 'west']);
 await runOpeningNotice(functionsDb, deps, NOW + 7 * 24 * HOUR);
 assert.equal((await readRecord('one'))?.outcome, 'nothing');
 assert.equal((await readRecord('one'))?.week, '2027-01-01');
