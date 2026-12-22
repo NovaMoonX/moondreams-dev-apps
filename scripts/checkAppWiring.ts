@@ -188,7 +188,7 @@ const routeProblems = [
 
 problems.push(...routeProblems);
 
-// Text on a themed fill must stay readable in light and dark. The top strip (OfflineBanner: offline, slow, "New version ready · Restart")
+// Text on a themed fill must stay readable in light and dark. The top strip (OfflineBanner: offline, slow, "New version ready · Update")
 // is `primary` with `primary-foreground`, and its button is that pair swapped, so one ratio covers both. A pair the theme sets
 // but this script cannot measure is a failure, never a skip, or the check would pass by reading nothing.
 const MIN_CONTRAST = 4.5;
