@@ -30,10 +30,13 @@ async function check(title: string, run: () => void | Promise<void>) {
   passed += 1;
 }
 
+type SharedCircleArg = Parameters<typeof bestCircleGrant>[0][number];
+
 const member = (
   level: MemberRecord['level'],
   breakUntil: number | null = null,
-): MemberRecord => ({ joinedAt: 1, level, breakUntil });
+  goLiveUntil: number | null = null,
+): MemberRecord => ({ joinedAt: 1, level, breakUntil, goLiveUntil });
 
 /** A tree of plain objects behind the store's two calls; `onWrite` lets a check change data mid-run. */
 function memoryStore(
@@ -167,6 +170,66 @@ await check('A change only to Live is a different grant', () => {
   const live = bestCircleGrant([{ cid: 'c1', owner: member('stream') }]);
   assert.ok(!isSameGrant(onTheMap, live));
   assert.deepEqual(readAccessGrant(live), live);
+});
+
+await check('Go Live points apart from Live, on any level but Nothing', () => {
+  const now = 1_000_000;
+  const grant = (owner: MemberRecord) =>
+    bestCircleGrant([{ cid: 'c1', owner }], now);
+  assert.deepEqual(grant(member('places', null, now + 5_000)), {
+    goLive: { via: 'c1', from: 0 },
+    places: { via: 'c1', from: 0 },
+  });
+  assert.equal(grant(member('nothing', null, now + 5_000)), null);
+  assert.equal(grant(member('live', null, now - 1))?.goLive, undefined);
+  assert.deepEqual(grant(member('live', now + 9_000, now + 5_000))?.goLive, {
+    via: 'c1',
+    from: 0,
+  });
+});
+
+await check('A Go Live never moves the open-ended Live grant', () => {
+  const now = 1_000_000;
+  const grant = bestCircleGrant(
+    [
+      { cid: 'a', owner: member('stream', now + 9_000) },
+      { cid: 'b', owner: member('live', null, now + 5_000) },
+    ],
+    now,
+  );
+  assert.deepEqual(grant?.stream, { via: 'a', from: now + 9_000 });
+  assert.deepEqual(grant?.goLive, { via: 'b', from: 0 });
+});
+
+await check('A Go Live not on a break wins, then the longest', () => {
+  const now = 1_000_000;
+  const pick = (circles: SharedCircleArg[]) =>
+    bestCircleGrant(circles, now)?.goLive?.via;
+  assert.equal(
+    pick([
+      { cid: 'a', owner: member('live', now + 1_000, now + 9_000) },
+      { cid: 'b', owner: member('live', null, now + 5_000) },
+    ]),
+    'b',
+  );
+  assert.equal(
+    pick([
+      { cid: 'a', owner: member('live', null, now + 9_000) },
+      { cid: 'b', owner: member('live', null, now + 5_000) },
+    ]),
+    'a',
+  );
+});
+
+await check('A Go Live record is read with its end time', () => {
+  assert.deepEqual(
+    readMemberRecord({
+      joinedAt: 1,
+      level: 'live',
+      goLive: { until: 7_000, startedAt: 1, note: 'Hike' },
+    }),
+    member('live', null, 7_000),
+  );
 });
 
 await check('Places only grants places and no spot', () => {

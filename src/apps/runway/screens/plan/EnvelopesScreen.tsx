@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Wallet } from 'lucide-react';
+import { Loader, Wallet } from 'lucide-react';
 
 import EmptyCard from '@/components/EmptyCard';
 import NewGroupRow from '@apps/runway/components/NewGroupRow';
@@ -49,8 +49,6 @@ import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors'
 import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
-
-const TIP_MIN_ROWS = 3;
 
 function EnvelopesScreen() {
   const today = todayAsUtcDate(useNow(60_000));
@@ -146,9 +144,6 @@ function EnvelopesScreen() {
       (row.version.payload.groupId === null ||
         !groupIds.has(row.version.payload.groupId)),
   );
-  const isShowingTip =
-    envelopes.length >= TIP_MIN_ROWS &&
-    figuresByGroup.every(({ envelopes: inGroup }) => inGroup.length === 0);
 
   const getList = (rows: typeof envelopes) => (
     <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
@@ -181,14 +176,17 @@ function EnvelopesScreen() {
   const getBody = () => {
     if (!isLoaded) {
       return (
-        <p className='text-muted-foreground text-sm'>Getting your envelopes.</p>
+        <Loader
+          className='text-muted-foreground h-5 w-5 animate-spin'
+          role='status'
+          aria-label='Loading'
+        />
       );
     }
     if (envelopes.length === 0) {
       return (
         <EmptyCard icon={<Wallet className='h-5 w-5' />}>
-          An envelope is spending with no due date, like groceries or gas. Add
-          one and say how often it gets money.
+          Envelopes hold money for groceries, gas and the like.
         </EmptyCard>
       );
     }
@@ -253,9 +251,6 @@ function EnvelopesScreen() {
               </div>
             )}
           </>
-        )}
-        {isShowingTip && !isSelecting && (
-          <p className='text-muted-foreground text-sm'>{GROUP_WORDS.setTip}</p>
         )}
       </div>
     );
