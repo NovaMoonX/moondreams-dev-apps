@@ -93,7 +93,7 @@ interface CardSheetProps {
   onPay: () => void;
   onChange: () => void;
   /** The view it opens on: Home's card move row lands straight on the moves. */
-  startView?: 'menu' | 'moves';
+  startView?: 'menu' | 'moves' | 'history';
 }
 
 /** Bills past this many sit behind a quiet "Show more" row. */
@@ -406,7 +406,7 @@ function CardSheet({
       ) : view === 'history' ? (
         <div className='space-y-4'>
           <BackHeading
-            onBack={() => setView('menu')}
+            onBack={startView === 'history' ? onClose : () => setView('menu')}
             title={CARD_WORDS.historyTitle}
           />
           <CardHistoryView

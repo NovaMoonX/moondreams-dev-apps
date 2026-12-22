@@ -49,20 +49,24 @@ export interface ContentsRow {
   open?: (() => void) | null;
 }
 
-const getBarCents = (row: ContentsRow) => row.barCents ?? row.cents;
+/** What of a row's money is in the balance now. */
+export const getBarCents = (row: ContentsRow) => row.barCents ?? row.cents;
 
 export const formatSigned = (cents: number) =>
   cents < 0 ? `−${formatCents(-cents)}` : formatCents(cents);
 
 export const byBiggest = (rows: ContentsRow[]) =>
-  [...rows].sort((a, b) => b.cents - a.cents);
+  [...rows].sort(
+    (a, b) => getBarCents(b) - getBarCents(a) || b.cents - a.cents,
+  );
 
 const getPartLabel = (row: ContentsRow) =>
   row.kind === 'unexplained'
     ? ACCOUNT_WORDS.notExplainedShort
     : (row.chip ?? row.name);
 
-const isOffBar = (row: ContentsRow) =>
+/** Money on its way in, or waiting on money that is: listed apart, so the rows above it add up to the balance. */
+export const isOffBar = (row: ContentsRow) =>
   (row.kind === 'passing' ||
     row.kind === 'waiting' ||
     row.kind === 'arriving') &&

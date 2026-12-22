@@ -8,6 +8,8 @@ import BackHeading from '@/components/BackHeading';
 import LazyMount from '@/components/LazyMount';
 import SearchInput from '@/components/SearchInput';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCents } from '@/utils/moneyUtils';
+import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import IconTile from '@apps/runway/components/IconTile';
 import ItemRow from '@apps/runway/components/ItemRow';
@@ -23,11 +25,9 @@ import { getPurchaseTitle } from '@apps/runway/utils/purchaseText';
 
 const CHUNK = 12;
 const ROW_HEIGHT = 57;
+const VERY_SHORT_SCREEN_MAX_HEIGHT = 499;
 const LIST =
-  'border-border divide-border bg-card divide-y overflow-hidden rounded-2xl border';
-
-const scrollToTop = (node: HTMLDivElement | null) =>
-  node?.scrollIntoView({ block: 'start' });
+  'border-border divide-border bg-card divide-y overflow-hidden rounded-2xl border [&_button:focus-visible]:-outline-offset-2';
 
 const isTransfer = (purchase: OpenPurchase) =>
   isOwnMoveKind(purchase) || purchase.pairedWithId !== null;
@@ -57,7 +57,7 @@ interface AccountRowBreakdownProps {
   accountNameOf: (accountId: string) => string;
   cardNameOf: (cardId: string) => string;
   onOpenPurchase: (purchaseId: string) => void;
-  onOpenCard: (cardId: string) => void;
+  onOpenCard: (cardId: string, view: 'menu' | 'history') => void;
   onBack: () => void;
 }
 
@@ -77,6 +77,7 @@ function AccountRowBreakdown({
   onBack,
 }: AccountRowBreakdownProps) {
   const { isHidden } = useValuesHidden();
+  const isVeryShort = useIsShortScreen(VERY_SHORT_SCREEN_MAX_HEIGHT);
   const [search, setSearch] = useState('');
   const byId = new Map(purchases.map((purchase) => [purchase.id, purchase]));
   const nameOf = (itemId: string) => looks.get(itemId)?.name ?? '';
@@ -99,6 +100,7 @@ function AccountRowBreakdown({
               name={ACCOUNT_WORDS.partCharge}
               detail={envelope}
               figure={formatSigned(part.cents)}
+              hasChevronRoom
             />
           ),
         }
@@ -111,7 +113,16 @@ function AccountRowBreakdown({
               looks={looks}
               isBrief
               shareCents={-part.cents}
-              extraFacts={envelope === '' ? [] : [envelope]}
+              extraFacts={[
+                ...(envelope === '' ? [] : [envelope]),
+                ...(Math.abs(part.cents) < Math.abs(purchase.amountCents)
+                  ? [
+                      ACCOUNT_WORDS.partShareOf(
+                        formatCents(Math.abs(purchase.amountCents)),
+                      ),
+                    ]
+                  : []),
+              ]}
               onOpen={() => onOpenPurchase(purchase.id)}
             />
           ),
@@ -121,13 +132,14 @@ function AccountRowBreakdown({
     part: Extract<CardMoneyPart, { kind: 'moved' }>,
   ): Line => {
     const other = accountNameOf(part.otherAccountId);
-    const name =
+    const day = formatDateOrdinalUTC(part.on);
+    const [name, detail] =
       part.cents < 0
-        ? ACCOUNT_WORDS.partMovedTo(other)
-        : ACCOUNT_WORDS.partMovedFrom(other);
+        ? [ACCOUNT_WORDS.partMovedOut, ACCOUNT_WORDS.partMovedTo(other, day)]
+        : [ACCOUNT_WORDS.partMovedIn, ACCOUNT_WORDS.partMovedFrom(other, day)];
     return {
       key: `${part.purchaseId}-${part.cents < 0}`,
-      searchText: name,
+      searchText: `${name} ${detail}`,
       node: (
         <ItemRow
           name={name}
@@ -136,7 +148,7 @@ function AccountRowBreakdown({
               <ArrowLeftRight />
             </IconTile>
           }
-          detail={formatDateOrdinalUTC(part.on)}
+          detail={detail}
           figure={formatSigned(part.cents)}
           onOpen={() => onOpenPurchase(part.purchaseId)}
         />
@@ -144,6 +156,7 @@ function AccountRowBreakdown({
     };
   };
 
+  const card = row.kind === 'card' ? row.card : undefined;
   const parts = row.parts ?? [];
   const charges = parts.filter((part) => part.kind === 'charge');
   const isChosen = (itemId: string | null) =>
@@ -212,6 +225,12 @@ function AccountRowBreakdown({
                       </IconTile>
                     }
                     figure={formatSigned(part.cents)}
+                    hasChevronRoom
+                    onOpen={
+                      card === undefined
+                        ? undefined
+                        : () => onOpenCard(card.id, 'history')
+                    }
                   />
                 ),
               })),
@@ -228,20 +247,21 @@ function AccountRowBreakdown({
       ),
     }))
     .filter((group) => group.lines.length > 0);
-  const card = row.kind === 'card' ? row.card : undefined;
 
   return (
-    <div className='scroll-mt-4 space-y-4' ref={scrollToTop}>
+    <div className='space-y-4 max-sm:min-h-[calc(92dvh-10rem)]'>
       <BackHeading onBack={onBack} backLabel={backTitle} title={row.name} />
       <SheetHead
         label={ACCOUNT_WORDS.inThisAccount}
         figure={formatSigned(row.cents)}
+        isLabelDroppedWhenShort
       />
       {lineCount >= RUNWAY_SEARCH_THRESHOLD && (
         <SearchInput
           value={search}
           onChange={setSearch}
           placeholder={ACCOUNT_WORDS.partsSearch}
+          isCompact={isVeryShort}
         />
       )}
       {lineCount === 0 && row.kind === 'pending' && (
@@ -289,7 +309,7 @@ function AccountRowBreakdown({
             hasChevron
             icon={<CreditCard />}
             label={ACCOUNT_WORDS.partsSeeCard(cardNameOf(card.id))}
-            onClick={() => onOpenCard(card.id)}
+            onClick={() => onOpenCard(card.id, 'menu')}
           />
         </ActionGroup>
       )}
