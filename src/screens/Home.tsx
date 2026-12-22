@@ -20,6 +20,7 @@ import {
   APP_TITLE,
   DEFAULT_APP_SORT,
   getAppResumePath,
+  fitAppListShape,
   readAppListShape,
   readAppOpenTimes,
   sortApps,
@@ -40,7 +41,7 @@ import RequestableApps from './home/RequestableApps';
 import SignedOutAccountList from '@/ui/SignedOutAccountList';
 
 function Home() {
-  const { user } = useAuth();
+  const { user, loading: isAuthLoading } = useAuth();
   const {
     apps: catalogApps,
     requestableApps,
@@ -68,7 +69,11 @@ function Home() {
   const infoApp = apps.find((app) => app.id === infoAppId) ?? null;
   const starredApps = apps.filter((app) => starredAppIds.includes(app.id));
   const otherApps = apps.filter((app) => !starredAppIds.includes(app.id));
-  const [shape] = useState(readAppListShape);
+  const [lastShape] = useState(readAppListShape);
+  const shape = fitAppListShape(
+    lastShape,
+    isAuthLoading ? null : user !== null,
+  );
   const counts = loading
     ? shape
     : {
@@ -88,6 +93,16 @@ function Home() {
     `home:apps-height:${isGrid ? 'grid' : 'cards'}`,
     !loading,
   );
+
+  const getEmptyNote = () => {
+    if (!user) {
+      return 'No apps generally available. Please sign in to see apps available for your account.';
+    }
+    return requestableApps.length > 0
+      ? 'No apps on your account yet. Ask for one below.'
+      : 'No apps available for your account.';
+  };
+  const emptyNote = getEmptyNote();
 
   // Starring only matters once there is something to put first.
   const isHintShown =
@@ -145,7 +160,7 @@ function Home() {
           loading ? (
             <AppListReveal
               isLoading
-              loading={<AppNoteLoading />}
+              loading={<AppNoteLoading note={emptyNote} />}
               className='mx-auto mt-12 max-w-2xl'
             >
               {null}
@@ -158,11 +173,7 @@ function Home() {
                   'text-foreground/70 text-center text-sm',
                 )}
               >
-                {user
-                  ? requestableApps.length > 0
-                    ? 'No apps on your account yet. Ask for one below.'
-                    : 'No apps available for your account.'
-                  : 'No apps generally available. Please sign in to see apps available for your account.'}
+                {emptyNote}
               </div>
               {requestablePerson !== null && requestableApps.length > 0 ? (
                 <RequestableApps
@@ -231,7 +242,7 @@ function Home() {
                         aria-label={group.label ?? 'Apps'}
                         className={join(
                           CARD_CLASS,
-                          'grid grid-cols-3 gap-x-2 gap-y-5 px-3 py-5 min-[360px]:grid-cols-4',
+                          'grid grid-cols-3 gap-x-2 gap-y-4 px-3 py-5 min-[360px]:grid-cols-4',
                         )}
                       >
                         {group.apps.map((app) => (

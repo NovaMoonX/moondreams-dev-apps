@@ -6,7 +6,7 @@ export interface AppListShape {
 }
 
 const KEY = 'home:app-list-shape';
-const FIRST_VISIT: AppListShape = { starred: 0, others: 8, isSignedIn: false };
+const USUAL_COUNT = 8;
 
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' &&
@@ -14,23 +14,41 @@ const isCount = (value: unknown): value is number =>
   value >= 0 &&
   value <= 50;
 
-export function readAppListShape(): AppListShape {
+export function readAppListShape(): AppListShape | null {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (typeof stored !== 'object' || stored === null) return FIRST_VISIT;
+    if (typeof stored !== 'object' || stored === null) return null;
     const { starred, others, isSignedIn } = stored as Partial<AppListShape>;
     return isCount(starred) && isCount(others)
       ? { starred, others, isSignedIn: isSignedIn === true }
-      : FIRST_VISIT;
+      : null;
   } catch {
-    return FIRST_VISIT;
+    return null;
   }
+}
+
+/** The shape to draw now: the last one while the sign-in is unknown (`null`) or still the same, else a usual list for someone signed in and none for a visitor. */
+export function fitAppListShape(
+  last: AppListShape | null,
+  isSignedIn: boolean | null,
+): AppListShape {
+  if (
+    last !== null &&
+    (isSignedIn === null || last.isSignedIn === isSignedIn)
+  ) {
+    return last;
+  }
+  return {
+    starred: 0,
+    others: isSignedIn === false ? 0 : USUAL_COUNT,
+    isSignedIn: isSignedIn === true,
+  };
 }
 
 export function keepAppListShape(shape: AppListShape) {
   try {
     localStorage.setItem(KEY, JSON.stringify(shape));
   } catch {
-    // Private browsing can refuse storage; the next loading state is then drawn at its first-visit size.
+    // Private browsing can refuse storage; the next loading state is then drawn at the usual size.
   }
 }

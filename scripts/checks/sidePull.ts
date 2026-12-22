@@ -465,6 +465,23 @@ const scenarios: Record<string, () => Promise<void>> = {
       true,
     );
     await session.context.close();
+
+    // A loading screen can give way to its page between the finger landing and its first move.
+    const early = await open();
+    const landing = await spot(early, 'fleeting');
+    await touch(early, 'touchStart', [landing]);
+    await early.page.evaluate(() =>
+      window.dispatchEvent(new Event('drop-row')),
+    );
+    await slideTo(early, landing, { x: 280, y: landing.y }, 200);
+    await touch(early, 'touchEnd');
+    await early.page.waitForTimeout(450);
+    expect(
+      'a pull whose row left before it moved opens',
+      (await read(early)).isOpen,
+      true,
+    );
+    await early.context.close();
   },
   'less motion': async () => {
     const session = await open({ reducedMotion: 'reduce' });

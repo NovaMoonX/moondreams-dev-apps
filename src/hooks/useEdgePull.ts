@@ -98,7 +98,7 @@ export function useEdgePull(options: EdgePullOptions) {
     const forget = () => {
       const { gesture } = state;
       state.gesture = null;
-      if (gesture?.isPulling) watch(gesture.target, false);
+      if (gesture) watch(gesture.target, false);
       return gesture?.isPulling ?? false;
     };
 
@@ -109,7 +109,6 @@ export function useEdgePull(options: EdgePullOptions) {
     const takeHold = (gesture: Gesture, x: number) => {
       gesture.isPulling = true;
       gesture.x = x;
-      watch(gesture.target, true);
       // Whatever was following this finger (a swipe between views, a press and hold) lets go.
       if (gesture.pointerId !== null) {
         gesture.target.dispatchEvent(
@@ -158,6 +157,7 @@ export function useEdgePull(options: EdgePullOptions) {
         pointerId: state.pointerId,
         isPulling: false,
       };
+      watch(target, true);
     };
 
     const onMove = (event: TouchEvent) => {
@@ -177,7 +177,7 @@ export function useEdgePull(options: EdgePullOptions) {
           event.timeStamp - gesture.startedAt < MAX_REST_MS &&
           !isPageBusy();
         if (!isPull) {
-          state.gesture = null;
+          forget();
           return;
         }
         event.preventDefault();

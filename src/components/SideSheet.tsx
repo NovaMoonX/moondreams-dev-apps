@@ -38,7 +38,8 @@ interface SideSheetProps {
   /** Lets a pull from the screen's left edge draw the sheet out under the finger; called once the pull is let go far or fast enough to open it. */
   onOpen?: () => void;
   title: string;
-  children: ReactNode;
+  /** A function child gets `close`, for a row that only closes the sheet; one that opens a page goes through `afterBackLayersClose`. */
+  children: ReactNode | ((close: () => void) => ReactNode);
   footer?: ReactNode;
 }
 
@@ -140,6 +141,16 @@ interface SideSheetPanelProps extends Omit<SideSheetProps, 'onOpen'> {
   onBack: () => void;
 }
 
+function SheetBody({
+  body,
+  close,
+}: {
+  body: SideSheetProps['children'];
+  close: () => void;
+}) {
+  return typeof body === 'function' ? body(close) : body;
+}
+
 function SideSheetPanel({
   isOpen,
   onClose,
@@ -156,7 +167,16 @@ function SideSheetPanel({
   const closeTimerRef = useRef<number | null>(null);
   const isPlacedRef = useRef(false);
   const slideRef = useRef(slide);
-  const { dialogId } = useSheetHistory(isOpen, onBack);
+  const keepOpen = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = null;
+  };
+  const { dialogId } = useSheetHistory(isOpen, () => {
+    keepOpen();
+    onBack();
+  });
 
   useLayoutEffect(() => {
     slideRef.current = slide;
@@ -285,10 +305,7 @@ function SideSheetPanel({
     if (Math.abs(dx) < SLOP_PX || Math.abs(dx) < Math.abs(dy) * AXIS_RATIO) {
       return;
     }
-    if (closeTimerRef.current !== null) {
-      window.clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
+    keepOpen();
     drag.from = slide.hold();
     slide.place(drag.from, drag.startedAt);
     drag.startX += Math.sign(dx) * Math.min(Math.abs(dx), MAX_SLOP_PX);
@@ -361,7 +378,7 @@ function SideSheetPanel({
           </Button>
         </div>
         <div className='min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-y-contain px-4 pb-4 pl-[max(1rem,env(safe-area-inset-left))]'>
-          {children}
+          <SheetBody body={children} close={() => close()} />
         </div>
         {footer && (
           <div className='border-border shrink-0 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]'>

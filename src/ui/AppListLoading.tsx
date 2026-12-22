@@ -27,17 +27,17 @@ export function AppTilesLoading({ count }: { count: number }) {
     <div
       className={join(
         CARD_CLASS,
-        'grid grid-cols-3 gap-x-2 gap-y-5 px-3 py-5 min-[360px]:grid-cols-4',
+        'grid grid-cols-3 gap-x-2 gap-y-4 px-3 py-5 min-[360px]:grid-cols-4',
       )}
     >
       {range(count).map((at) => (
         <div key={at} className='flex flex-col items-center gap-1.5 p-1'>
           <Piece step={at} className='size-14 rounded-2xl!' />
-          <span className='flex h-[15px] items-center'>
+          <span className='flex h-[30px]'>
             <Piece
               step={at}
               className={join(
-                'h-2.5 rounded-full!',
+                'mt-[2.5px] h-2.5 rounded-full!',
                 NAME_WIDTHS[at % NAME_WIDTHS.length],
               )}
             />
@@ -81,11 +81,16 @@ export function AppCardsLoading({ count }: { count: number }) {
   );
 }
 
-/** The one card Home shows someone with no apps, before that is known for sure. */
-export function AppNoteLoading() {
+/** The one card Home shows someone with no apps, before that is known for sure; the unseen `note` gives it its height. */
+export function AppNoteLoading({ note }: { note: string }) {
   return (
-    <div className={join(CARD_CLASS, 'flex h-14 items-center justify-center')}>
-      <Piece step={0} className='h-3 w-3/5 rounded-full!' />
+    <div className={join(CARD_CLASS, 'relative text-center text-sm')}>
+      <span aria-hidden='true' className='invisible'>
+        {note}
+      </span>
+      <div className='absolute inset-0 grid place-items-center'>
+        <Piece step={0} className='h-3 w-3/5 rounded-full!' />
+      </div>
     </div>
   );
 }
@@ -95,15 +100,17 @@ export function AppRowsLoading({ count }: { count: number }) {
   return (
     <div className='divide-border/60 divide-y'>
       {range(count).map((at) => (
-        <div key={at} className='flex h-14 items-center gap-3 px-2'>
-          <Piece step={at} className='size-10 shrink-0 rounded-xl!' />
-          <Piece
-            step={at}
-            className={join(
-              'h-3.5 rounded-full!',
-              ROW_WIDTHS[at % ROW_WIDTHS.length],
-            )}
-          />
+        <div key={at}>
+          <div className='flex h-14 items-center gap-3 px-2'>
+            <Piece step={at} className='size-10 shrink-0 rounded-xl!' />
+            <Piece
+              step={at}
+              className={join(
+                'h-3.5 rounded-full!',
+                ROW_WIDTHS[at % ROW_WIDTHS.length],
+              )}
+            />
+          </div>
         </div>
       ))}
     </div>
@@ -130,6 +137,7 @@ export function AppListReveal({
   if (isLoading) {
     return (
       <div
+        key='loading'
         role='status'
         aria-label='Loading your apps'
         className={join('app-list-loading', className)}
@@ -140,7 +148,11 @@ export function AppListReveal({
   }
 
   return (
-    <div className={join(wasLoading && 'app-list-shown', className)}>
+    // Its own element, or the browser takes the fade for the one already played.
+    <div
+      key='shown'
+      className={join(wasLoading && 'app-list-shown', className)}
+    >
       {children}
     </div>
   );

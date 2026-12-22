@@ -561,12 +561,18 @@ button[class*='transition-all'] {
 .app-list-loading {
   animation: app-list-in 240ms ease-out 140ms backwards;
 }
-.app-list-shown {
-  animation: app-list-in 220ms ease-out;
+/* Only what the list holds fades, from half there, so its card never blinks out between the two. */
+@keyframes app-list-settle {
+  from {
+    opacity: 0.35;
+  }
+}
+.app-list-shown > * > * {
+  animation: app-list-settle 260ms ease-out;
 }
 @media (prefers-reduced-motion: reduce) {
   .app-list-loading,
-  .app-list-shown {
+  .app-list-shown > * > * {
     animation: none;
   }
 }
