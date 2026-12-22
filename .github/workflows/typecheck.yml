@@ -27,3 +27,4 @@ jobs:
       # Scripts import from functions/src, which needs its own packages to typecheck.
       - run: npm ci --prefix functions
       - run: npm run typecheck
+      - run: npm run check:journeys
