@@ -576,7 +576,7 @@ assert.deepEqual(
         : (heard?.kind ?? null);
     },
   ),
-  [null, null, 'rice', 'fried', 'ANSWER'],
+  [null, null, 'rice', 'fried', 'TIMER_ANSWER'],
   'a word both offered names share picks neither; a whole name or a part only one holds picks it',
 );
 ['add a dish', 'add another dish', 'add one more dish'].forEach((phrase) =>
