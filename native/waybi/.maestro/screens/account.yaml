@@ -1,0 +1,41 @@
+# Your account, the standard way to picture it for any PR that changes it: the top of the screen, then each section
+# further down. The Distances choice (#1731) is picked both ways, with a picture of each, and put back to miles.
+# Sections a branch doesn't have yet are skipped, so this flow works before and after they land.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible: Your account
+    timeout: 20000
+- tapOn: Your account
+- extendedWaitUntil:
+    visible: Sign out
+    timeout: 20000
+- takeScreenshot: 01-top
+# Distances: Miles and feet is the default.
+- scrollUntilVisible:
+    element:
+      text: Kilometers and meters
+    direction: DOWN
+    timeout: 15000
+    optional: true
+- runFlow:
+    when:
+      visible: Kilometers and meters
+    commands:
+      - assertVisible:
+          text: Miles and feet
+          checked: true
+      - takeScreenshot: 02-distances-miles
+      - tapOn: Kilometers and meters
+      - assertVisible:
+          text: Kilometers and meters
+          checked: true
+      - assertVisible:
+          text: Miles and feet
+          checked: false
+      - takeScreenshot: 03-distances-kilometers
+      - tapOn: Miles and feet
+      - assertVisible:
+          text: Miles and feet
+          checked: true

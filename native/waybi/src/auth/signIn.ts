@@ -16,6 +16,8 @@ import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
 
+import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
+
 import {
   type CodeSent,
   dropPendingLink,
@@ -118,6 +120,24 @@ export async function signInWithApple(): Promise<SignInResult> {
     }
     if (code === 'auth/operation-not-allowed') return failed("Apple sign-in isn't ready yet. Use Google for now.", error);
     return failed("Couldn't sign in with Apple. Try again.", error);
+  }
+}
+
+/**
+ * The local emulators only: signs in a test person with no Google account on the device. The Auth emulator takes an
+ * unsigned token of plain claims in place of Google's, so the Maestro flows in CI (#1533) and a development build on
+ * `npm run start:emulators` get past sign-in. Refused everywhere else.
+ */
+export async function signInAsTestPerson(): Promise<SignInResult> {
+  if (!USE_FIREBASE_EMULATORS) {
+    return failed('Test sign-in only works on the local emulators.', new Error('signInAsTestPerson outside the emulators'));
+  }
+  try {
+    const claims = JSON.stringify({ sub: 'waybi-test-person', email: 'test.person@example.com', email_verified: true, name: 'Test Person' });
+    await signInWithCredential(getAuth(getApp()), GoogleAuthProvider.credential(claims));
+    return { ok: true };
+  } catch (error) {
+    return failed("Couldn't sign in the test person. Is the Auth emulator running?", error);
   }
 }
 

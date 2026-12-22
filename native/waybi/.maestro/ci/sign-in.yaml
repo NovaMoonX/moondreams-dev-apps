@@ -1,0 +1,16 @@
+# The welcome's "I already have an account" reaches sign-in, and the test person (the Auth emulator only) lands on Home. A broken sign-in fails here.
+appId: dev.moondreams.waybi
+---
+- tapOn: I already have an account
+- extendedWaitUntil:
+    visible:
+      id: emulator-sign-in
+    timeout: 20000
+- takeScreenshot: 02-sign-in
+- tapOn:
+    id: emulator-sign-in
+# Home, or, once circles are in (#1656), the start-or-join step that someone in no circle lands on.
+- extendedWaitUntil:
+    visible: Your account|Start a circle or join one
+    timeout: 30000
+- takeScreenshot: 03-home

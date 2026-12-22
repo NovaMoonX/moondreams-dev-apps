@@ -1,0 +1,33 @@
+# Screens in light and dark
+
+A flow here gets its screen photographed on the CI emulator in light and dark, with the pictures side by side in the
+**Phone checks on an Android emulator** comment on the PR. Use it to show a screen for review.
+
+1. Add `native/waybi/.maestro/screens/<screen>.yaml`, named for the screen (`places-tab.yaml`).
+2. Start it with `- runFlow: lib/start.yaml` (a fresh install, signed in as the test person, the made-up data
+   loaded, on Home), go to the screen, and take a `takeScreenshot` with a short name for each state worth seeing
+   (`01-family`, `02-on-a-break`).
+3. Push. The PR's run photographs every flow here that the PR adds or changes, once with the phone light and once dark.
+   To run every flow here, add the `all-screens` label and push again.
+
+Rules:
+- Text selectors are patterns, as in `.maestro/ci`: escape `?`, `(`, `)`, `+` and `*` with a backslash, unquoted or in
+  single quotes, and quote `"Yes"` and `"No"`. `scripts/maestroLint.sh` checks this before the build.
+- **Made-up data:** `lib/start.yaml` loads `lib/seed.yaml`: two circles (Family and Friends), Kai, Mom on a break
+  from Family, Sam, their spots near Brooklyn and a one-to-one share with Sam (`lib/10-people-circles-spots.js`).
+  Data your screen needs beyond that goes in a new seed file `lib/NN-what.js`, listed in `lib/seed.yaml`, written in
+  the shape the app and the database rules expect. Only made-up names and places; the emulators start empty on every
+  run.
+- **Theme switch with the screen open:** add `<screen>.after-theme.yaml` beside the flow. The flow is left on its
+  screen, the phone switches theme (light to dark, and dark to light), and this file checks what must still be there
+  (a map's pins by their names, like `Kai` and `You`, and the screen's key words) without restarting the app, and
+  takes its pictures. Every screen with a map has one (#1653: pins vanished on a theme switch). A failure there is a bug
+  people would see, and the PR comment says so.
+- Only the `.yaml` files directly in this folder are screens flows; `lib/` holds what they share.
+- A failing screens flow fails the check, with a picture of where it stopped.
+- To check behaviour on every PR, put the steps in `.maestro/ci/smoke.yaml` instead; this folder is for pictures.
+
+Standard flows to reuse when a PR changes these screens (add the `all-screens` label, or touch the flow):
+- `home.yaml`: Home, signed in, with the made-up data.
+- `account.yaml`: **Your account**, top and each section below it; the Distances choice pictured both ways.
+- `sign-in.yaml`: sign-in before the test person is signed in.
