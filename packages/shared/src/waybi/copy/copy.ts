@@ -1,10 +1,10 @@
-import type { WaybiArtId } from '../art';
-
-// Every piece of Waybi's words that shows in more than one place lives here once: the app, the web page
-// (apps.moondreams.dev/waybi) and the store listings read it from this file, and `npm run check:waybi-copy` fails
-// when a copy of any of it turns up anywhere else (owner, Dec 22: "ensure no drifting ... of any of our assets, key
-// copy"). Words follow the owner's copy rules: what a person experiences, never a setting's name, and the names of
-// other parts of the app in **bold**.
+// Waybi's key words, the ones that must read the same everywhere: the brand (name, tagline, subheadline), the
+// support address and page links, the privacy promise, the sharing levels' names, the button names the deletion
+// page's steps point to, and the store listing text. The app, the web page (apps.moondreams.dev/waybi) and the
+// store listings read them from here, and `npm run check:waybi-copy` fails when one is written out anywhere else.
+// Explaining words (the intro's pages, a level's longer description) are each place's own and may differ, since
+// the web page has more room (owner, Dec 22: "all of that exact copy doesn't need to be the same. We're thinking
+// about key assets like the brand, the tagline, the images, any documents").
 
 /** A run of text with **bold** names of other parts of the app. */
 export type RichText = string;
@@ -46,53 +46,13 @@ export const WAYBI_APP_LABELS = {
   cancelDeletion: 'Cancel deletion',
 } as const;
 
-/**
- * The intro's four pages, shown in the app before sign-in and as "How Waybi works" on the web page. One wording for
- * both: a name from inside the app comes with what it means (docs/conventions/product.md), so **Us two** says who
- * it could be (owner, Dec 21).
- */
-export const WAYBI_INTRO: {
-  id: 'circles' | 'places' | 'levels' | 'break';
-  art: WaybiArtId;
-  title: string;
-  body: RichText;
-}[] = [
-  {
-    id: 'circles',
-    art: 'circles',
-    title: 'Share with the people you choose',
-    body: 'Make a circle for each group in your life. **Us two** could be you and your partner, and **Family** your parents and siblings. Only people in your circles can see you, and you decide who joins.',
-  },
-  {
-    id: 'places',
-    art: 'places',
-    title: 'Save the places that matter',
-    body: 'Add spots like **Home**, **Work** and **School**, or even **The good taco place**. Your circles can get a note when you arrive or leave, so no one has to text you "are you home yet?"',
-  },
-  {
-    id: 'levels',
-    art: 'levels',
-    title: 'Each circle sees only what you choose',
-    body: '**Us two** can see your dot on the map, while **Family** just gets a note when you get home. You can change it any time.',
-  },
-  {
-    id: 'break',
-    art: 'break',
-    title: 'Take a break when you need one',
-    body: "Need some space? Pause one circle for a while. They'll see **Taking a break** instead of where you are, and your other circles carry on as usual.",
-  },
-];
 
-/** The two example rows under the intro's levels page. */
-export const WAYBI_LEVEL_EXAMPLES = {
-  onMap: '**Us two** sees your dot on the map',
-  arriveLeave: '**Family** hears when you get home',
-} as const;
 
 /**
- * What a circle can see. `title` is the choice as circle settings and the web page word it (Live has none yet, since it isn't built), `chip` its short name,
- * `body` the line under it on the web page, and `store` its bullet in the store listings. Sharing nothing always says
- * what you still get (owner, Dec 21, `.claude/rules/waybi.md` "Sharing nothing still shows what you get").
+ * The sharing levels: `chip` is the level's name wherever the app, the web page or the store listings name it, and
+ * `store` its bullet in the store listings. The stored level for Hidden is still `nothing` (`database.rules.json`),
+ * as Live's is `stream`. Hidden always says what you still get (owner, Dec 21, `.claude/rules/waybi.md` "Hidden still
+ * shows what you get"); the owner picked Hidden over Nothing on Dec 22 because it names your own status.
  */
 export const WAYBI_LEVELS = {
   live: {
@@ -102,31 +62,18 @@ export const WAYBI_LEVELS = {
   },
   onMap: {
     chip: 'On the map',
-    title: 'They see you on the map',
-    body: 'Your dot shows where you are, updated every few minutes.',
     store: 'On the map: they see where you are, updated every few minutes.',
   },
   arriveLeave: {
     chip: 'Arrive & leave',
-    title: 'They hear when you come and go',
-    body: 'No dot, just a note when you get to one of your places or leave it.',
     store:
       "Arrive & leave: they hear when you get to or leave a place you've saved, like home, school or work, without seeing where you are in between.",
   },
   nothing: {
-    chip: 'Nothing',
-    title: "They don't see where you are",
-    body: 'You still see where your family or friends are, and your own spot stays with you.',
+    chip: 'Hidden',
     store:
-      "Nothing: you still see where your family or friends are, and they don't see where you are. You stay close without sharing your own location.",
+      "Hidden: you still see where your family or friends are, and they don't see where you are. You stay close without sharing your own location.",
   },
 } as const;
 
 export type WaybiLevel = keyof typeof WAYBI_LEVELS;
-
-/** The levels the web page shows today, in order. Live gets a title and a line here once it ships. */
-export const WAYBI_LEVELS_SHOWN = ['onMap', 'arriveLeave', 'nothing'] as const satisfies readonly WaybiLevel[];
-
-/** The intro line above the levels on the web page. */
-export const WAYBI_LEVELS_INTRO: RichText =
-  'You pick one of these for each circle, and you can change it any time. Your partner in **Us two** could see your dot on the map, while **Family** just hears when you get home.';

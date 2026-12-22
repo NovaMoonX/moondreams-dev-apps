@@ -37,7 +37,7 @@ export const WAYBI_STORE_LISTING = {
     WAYBI_PRIVACY_PROMISE,
   ].join('\n\n'),
   appStoreSubtitle: 'Location sharing, your way',
-  appStorePromotionalText: `${WAYBI_TAGLINE} Pick what each circle sees, from Live to Nothing, and still see your people on one map.`,
+  appStorePromotionalText: `${WAYBI_TAGLINE} Pick what each circle sees, from Live to Hidden, and still see your people on one map.`,
   appStoreKeywords:
     'family,locator,circle,map,friends,partner,home,arrive,leave,safety,live,find,check in,places,privacy',
   contactEmail: WAYBI_SUPPORT_EMAIL,

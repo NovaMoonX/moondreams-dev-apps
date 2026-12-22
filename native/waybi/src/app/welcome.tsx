@@ -6,7 +6,6 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
 import type { WaybiArtId } from '@shared/waybi/art';
-import { WAYBI_INTRO, WAYBI_LEVEL_EXAMPLES } from '@shared/waybi/copy';
 
 import { WaybiArt } from '@/art/WaybiArt';
 import { markIntroSeen } from '@/onboarding/introSeen';
@@ -27,13 +26,29 @@ type Page = { title: string; body: string; art: WaybiArtId; extra?: ComponentTyp
 const WELCOME_ART = { ratio: 1, maxWidth: 300, minHeight: 140 };
 const PAGE_ART = { ratio: 342 / 250, maxWidth: Number.POSITIVE_INFINITY, minHeight: 120 };
 
-// The pages' words come from the shared copy, which the web page's "How Waybi works" reads too.
-const PAGES: Page[] = WAYBI_INTRO.map(({ id, art, title, body }) => ({
-  title,
-  body,
-  art,
-  extra: id === 'levels' ? LevelRows : undefined,
-}));
+const PAGES: Page[] = [
+  {
+    title: 'Share with the people you choose',
+    body: 'Make a circle for each group in your life, like **Us two** or **Family**. Only people in your circles can see you.',
+    art: 'circles',
+  },
+  {
+    title: 'Save the places that matter',
+    body: 'Add spots like **Home**, **Work** and **School**, or even **The good taco place**. Your circles can get a note when you arrive or leave, so no one has to text you "are you home yet?"',
+    art: 'places',
+  },
+  {
+    title: 'Each circle sees only what you choose',
+    body: '**Us two** can see your dot on the map, while **Family** just gets a note when you get home. You can change it any time.',
+    art: 'levels',
+    extra: LevelRows,
+  },
+  {
+    title: 'Take a break when you need one',
+    body: "Need some space? Pause one circle for a while. They'll see **Taking a break** instead of where you are, and your other circles carry on as usual.",
+    art: 'break',
+  },
+];
 
 // The welcome is step 0; pages are steps 1 to 4.
 export default function Welcome() {
@@ -234,7 +249,7 @@ function LevelRows() {
           <Circle cx={12} cy={12} r={8.5} fill='none' stroke={live} strokeWidth={2.2} />
         </Svg>
         <Text className='font-sans-bold text-foreground flex-1 text-[15px]'>
-          <Copy text={WAYBI_LEVEL_EXAMPLES.onMap} />
+          <Copy text='**Us two** sees your dot on the map' />
         </Text>
       </View>
       <View className='bg-secondary border-primary flex-row items-center gap-3 rounded-2xl border-2 px-[14px] py-2.5'>
@@ -250,7 +265,7 @@ function LevelRows() {
           <Path d='M10 20.5a2 2 0 0 0 4 0' fill='none' stroke={onTint} strokeWidth={2} strokeLinecap='round' />
         </Svg>
         <Text className='font-sans-bold text-secondary-foreground flex-1 text-[15px]'>
-          <Copy text={WAYBI_LEVEL_EXAMPLES.arriveLeave} bold='text-secondary-foreground' />
+          <Copy text='**Family** hears when you get home' bold='text-secondary-foreground' />
         </Text>
       </View>
     </View>

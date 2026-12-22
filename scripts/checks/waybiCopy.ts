@@ -70,15 +70,11 @@ export function sentences(texts: string[]): string[] {
 }
 
 /**
- * Short pieces that still count: the titles people see (a level's title such as "They see you on the map") and
- * the exact links and address, which a copy would break when they change.
+ * Short pieces that still count: the exact links and address, which a copy would break when they change. (A level's
+ * one-word name such as Hidden isn't checked: the word turns up in other sentences.)
  */
 export function exactPieces(): string[] {
-  const titles = [
-    ...copy.WAYBI_INTRO.map((page) => page.title),
-    ...Object.values(copy.WAYBI_LEVELS).flatMap((level) => ('title' in level ? [level.title] : [])),
-  ];
-  return [...titles, ...Object.values(copy.WAYBI_URLS), copy.WAYBI_SUPPORT_EMAIL].map(plain);
+  return [...Object.values(copy.WAYBI_URLS), copy.WAYBI_SUPPORT_EMAIL].map(plain);
 }
 
 /** The shared sentences a file's text writes out again. */
@@ -98,14 +94,16 @@ function walk(path: string): string[] {
 
 function selfTest(shared: string[]): string[] {
   const problems: string[] = [];
-  const sample = `const t = '${copy.WAYBI_INTRO[0].body.replace(/'/g, "\\'")}';`;
-  if (copiesIn(sample, shared).length === 0) problems.push('self-test: a copied intro line was not found');
-  if (copiesIn("import { WAYBI_INTRO } from '@shared/waybi/copy';", shared).length > 0)
+  const sample = `const t = '${copy.WAYBI_SUBHEADLINE.replace(/'/g, "\\'")}';`;
+  if (copiesIn(sample, shared).length === 0) problems.push('self-test: a copied subheadline was not found');
+  if (copiesIn("import { WAYBI_SUBHEADLINE } from '@shared/waybi/copy';", shared).length > 0)
     problems.push('self-test: an import was taken for a copy');
-  if (copiesIn("const t = 'Only people in your circles can see you, and you decide who joins.';", shared).length === 0)
+  if (copiesIn("const t = 'Each circle sees as much as you choose: your dot on the map, a note when you arrive or leave, or a pause while you take a break.';", shared).length === 0)
     problems.push('self-test: a copied sentence on its own was not found');
-  if (copiesIn('<h3>They don&apos;t see where you are</h3>', shared).length === 0)
-    problems.push('self-test: a level title written with an entity was not found');
+  if (copiesIn('<p>Only the people you add to a circle can see where you are.</p>', shared).length === 0)
+    problems.push('self-test: a copied privacy promise in markup was not found');
+  if (copiesIn('<p>Hidden: you still see where your family or friends are, and they don&apos;t see where you are.</p>', shared).length === 0)
+    problems.push('self-test: a store line written with an entity was not found');
   if (copiesIn("<a href='https://apps.moondreams.dev/waybi/privacy'>", shared).length === 0)
     problems.push('self-test: a written-out page link was not found');
   return problems;
