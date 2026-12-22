@@ -34,7 +34,6 @@ interface ComingExtrasProps {
   onOpenEvent: (itemId: string) => void;
 }
 
-/** What else falls due before the next pay: card payments, and events whose money runs short. */
 function ComingExtras({ today, nextPayOn, onOpenEvent }: ComingExtrasProps) {
   const { isHidden } = useValuesHidden();
   const [openCard, setOpenCard] = useState<OpenedCard | null>(null);

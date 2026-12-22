@@ -59,6 +59,7 @@ import {
 } from '@apps/runway/store/actions/dayActions';
 import ConfirmedDayView from '@apps/runway/screens/days/ConfirmedDayView';
 import PayBar from '@apps/runway/screens/days/payday/PayBar';
+import PayDebug from '@apps/runway/screens/days/payday/PayDebug';
 import PaydayWalk from '@apps/runway/screens/days/payday/PaydayWalk';
 import PriorityGroup from '@apps/runway/screens/days/payday/PriorityGroup';
 import WeeklyShare from '@apps/runway/screens/days/payday/WeeklyShare';
@@ -730,6 +731,7 @@ function DraftDay({ dayKey, onClose, onWalk }: DraftDayProps) {
             />
           )}
           <UnlinkDepositRow dayKey={dayKey} dayOn={day.on} />
+          <PayDebug dayKey={dayKey} />
         </ActionGroup>
         {(isNear || error) && (
           <div className='bg-background border-border sticky bottom-0 z-10 -mx-(--subview-pad) -mb-(--subview-pad) border-t px-(--subview-pad) pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]'>

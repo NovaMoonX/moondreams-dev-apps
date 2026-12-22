@@ -1566,7 +1566,6 @@ export const PAYDAY_WORDS = {
   cards: 'Card payments',
   outside: 'Not covered yet',
   notes: (count: number) => (count === 1 ? '1 note' : `${count} notes`),
-  freeRow: 'Free to Spend',
   sinceLast: 'Since your last pay',
   sinceLastSub: 'What you’ve spent, on Spend',
   more: 'More for this pay',
@@ -1589,8 +1588,6 @@ export const CHECKLIST_WORDS = {
   costsGroup: 'Costs to pay',
   allBillsPaid: 'All bills paid',
   allBillsPaidAction: 'Mark all bills paid',
-  waitingGroup: 'Waiting for more money',
-  nothingToDo: 'Nothing to do now',
   markPaid: 'Mark paid',
   undoPaid: 'Undo',
   tickFailed: 'That tick did not save. Try again.',
@@ -4382,9 +4379,6 @@ export const PLAN_CHANGE_WORDS = {
   starts: (name: string) => `${name} starts`,
   returns: (name: string) => `${name} returns`,
   changes: (name: string) => `${name} changes`,
-  noticeLead: 'Different this time',
-  notice: (names: string) => `Different this time: ${names}`,
-  more: (count: number) => `and ${count} more`,
   viewTitle: 'Different this time',
 } as const;
 

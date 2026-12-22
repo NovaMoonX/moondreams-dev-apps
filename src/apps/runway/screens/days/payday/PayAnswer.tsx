@@ -50,7 +50,6 @@ interface PayAnswerProps {
   children: React.ReactNode;
 }
 
-/** Step 1 for one pay: what came in, confirmed here when it is what was planned or more. */
 function PayAnswer({
   view,
   today,

@@ -34,6 +34,7 @@ import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
 import CorrectSheet from '@apps/runway/screens/days/CorrectSheet';
 import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
+import PayDebug from '@apps/runway/screens/days/payday/PayDebug';
 import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
 import WeeklyShare from '@apps/runway/screens/days/payday/WeeklyShare';
 import { getLeftStep } from '@apps/runway/utils/paydaySteps';
@@ -187,6 +188,7 @@ function ConfirmedDayView({ day, onClose, onWalk }: ConfirmedDayViewProps) {
             />
           )}
           <UnlinkDepositRow dayKey={day.dayKey} dayOn={day.on} />
+          <PayDebug dayKey={day.dayKey} />
         </ActionGroup>
         {isCorrectable && leftStep !== null && (
           <div className='bg-background border-border sticky bottom-0 z-10 -mx-(--subview-pad) -mb-(--subview-pad) border-t px-(--subview-pad) pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]'>

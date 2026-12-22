@@ -34,7 +34,6 @@ import type { ListedDay } from '@apps/runway/engine/depositDays';
 
 const getPayName = (day: ListedDay) => day.sourceName ?? day.payLineName;
 
-/** One pay in step 1 once it is confirmed, with the way to change it. */
 function ConfirmedPay({ day }: { day: ListedDay }) {
   const [isCorrecting, setIsCorrecting] = useState(false);
   const record = useAppSelector((state) =>
@@ -86,7 +85,6 @@ interface PaydayWalkProps {
   onClose: () => void;
 }
 
-/** A pay gone through in three short steps: what came in, what to do today, and what is coming up. */
 function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -195,7 +193,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
           exitLabel={PAYDAY_WORDS.finishLater}
         >
           <div className='space-y-4'>
-            <div className='space-y-4'>
+            <div className='peer space-y-4'>
               <p className='text-muted-foreground hidden text-sm only:block'>
                 {PAYDAY_WORDS.nothingToday}
               </p>
@@ -216,7 +214,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
                 }
               />
             </div>
-            <p className='text-muted-foreground text-sm'>
+            <p className='text-muted-foreground hidden text-sm peer-has-[>:not(p)]:block'>
               {PAYDAY_WORDS.todayNote}
             </p>
           </div>
@@ -236,11 +234,8 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
         onExit={onClose}
         exitLabel={PAYDAY_WORDS.finishLater}
       >
-        <div className='space-y-4'>
-          <p className='text-muted-foreground text-sm'>
-            {PAYDAY_WORDS.comingLead}
-          </p>
-          <div className='space-y-4'>
+        <div className='flex flex-col gap-4'>
+          <div className='peer order-2 space-y-4'>
             <p className='text-muted-foreground hidden text-sm only:block'>
               {PAYDAY_WORDS.nothingComing}
             </p>
@@ -260,7 +255,10 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
               }
             />
           </div>
-          <p className='text-muted-foreground text-sm'>
+          <p className='text-muted-foreground order-1 hidden text-sm peer-has-[>:not(p)]:block'>
+            {PAYDAY_WORDS.comingLead}
+          </p>
+          <p className='text-muted-foreground order-3 hidden text-sm peer-has-[>:not(p)]:block'>
             {PAYDAY_WORDS.comingNote}
           </p>
         </div>
