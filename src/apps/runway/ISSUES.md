@@ -16,6 +16,62 @@ Conventions that apply to every issue:
 - **Succession** is in Beyond and is due before anyone else's plan is held.
 
 
+## Redesign (milestone "Redesign Runway")
+
+Approved and not built yet. These are filed issues, so their numbers are GitHub's, and the specs live in them. Entries further down that say Plan > More describe today, until #1573 moves those behind the gear. Build in stage order; onboarding (stage 1) and Home (stage 2) go live together. The drawings are in [docs/redesigns/runway/](../../../docs/redesigns/runway/README.md) and the journeys in [JOURNEYS.md](JOURNEYS.md).
+
+**Stage 0, groundwork**
+
+- [#1570](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1570) Rewrite the docs for the redesign
+- [#1571](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1571) Journeys kept by level and checked
+- [#1572](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1572) Warmer words and one set of priority marks
+
+**Stage 1, onboarding**
+
+- [#1586](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1586) Starting out: two ways in, plain pay questions, priorities first, the first paycheck in four parts
+- [#1587](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1587) Work out pay from your hours (the setup calculator)
+
+**Stage 2, Home**
+
+- [#1573](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1573) Settings and Accounts from every header, Customize Home with a New dot
+- [#1574](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1574) Home's cards: one row, what needs you first
+- [#1575](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1575) The top of Home and a friendlier Free to Spend page
+- [#1576](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1576) Payday on Home: two days ahead, on the day, when late
+
+**Stage 3, days and payday**
+
+- [#1577](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1577) Payday in three short steps
+- [#1578](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1578) A note on the item itself
+- [#1582](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1582) Set the amounts yourself
+- [#1583](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1583) A missed pay: what's covered and what needs money
+- [#1585](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1585) Days lists your earlier pays
+
+**Stage 4, Plan**
+
+- [#1579](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1579) Plan opens by priority
+- [#1580](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1580) Quick sheets and full edit pages
+- [#1581](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1581) A change says exactly what gives
+- [#1584](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1584) Shortfalls show where you will look
+- [#1587](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1587) By the hour in Income (the rest of it)
+
+**Stage 5, Spend and what the walkthrough does not draw**
+
+- [#1588](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1588) Purchases to place: the sheet stays open
+
+Also stage 5 ([#1684](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1684)): card details and statements, the account sheet, moving money, money routes, rules, groups, receipts, purchase detail, notifications, email purchases and bank reconnect.
+
+**Stage 6**
+
+- [#1589](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1589) Ask Runway
+
+A morning recap ([#1683](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1683)) belongs to stage 6 too.
+
+**Older issues these build on**
+
+- [#432](https://github.com/NovaMoonX/moondreams-dev-apps/issues/432) Hourly income: #1587's By the hour in Income builds on it.
+- [#440](https://github.com/NovaMoonX/moondreams-dev-apps/issues/440) Cover it, choose what gives: #1582's Set the amounts page is the one it uses.
+- [#606](https://github.com/NovaMoonX/moondreams-dev-apps/issues/606) Something came up: it takes money from coming pays, and uses #1582's page too.
+
 ## MVP
 
 ### Issue 1: Register Runway, make it reachable, and count its usage

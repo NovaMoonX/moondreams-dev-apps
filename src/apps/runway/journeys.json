@@ -1,0 +1,1435 @@
+{
+  "app": "runway",
+  "levels": [
+    "plan",
+    "track",
+    "link"
+  ],
+  "journeys": [
+    {
+      "id": "coming",
+      "name": "Payday's coming",
+      "person": "The owner's brother, who plans paycheck to paycheck",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1576,
+      "steps": [
+        {
+          "say": "Two days before payday, a card on Home mentions it, after anything that needs you. It has a close button, since there is nothing to do yet.",
+          "tap": "The pay",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "A look at what this pay will do. Car insurance has its note right on its row. If the pay comes early, you can go through it now.",
+          "tap": "Go through it",
+          "screen": "IncomeDayScreen"
+        },
+        {
+          "say": "Check your bank. One tap if it is all there.",
+          "tap": "All of it is here",
+          "planned": "Step 1: your pay",
+          "issue": 1577
+        },
+        {
+          "say": "From here it is the same as payday: today's to-dos, then what's coming up.",
+          "tap": null,
+          "planned": "Step 2: today",
+          "issue": 1577
+        }
+      ]
+    },
+    {
+      "id": "payday",
+      "name": "Payday",
+      "person": "The owner's brother, who plans paycheck to paycheck",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1577,
+      "steps": [
+        {
+          "say": "On payday, the first card on Home says so. Every card is the same size.",
+          "tap": "The pay",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "The plan for this pay. Essentials open by themselves because car insurance has a note: it is due Jan 5, and this pay finishes setting it aside.",
+          "tap": "Go through it",
+          "screen": "IncomeDayScreen"
+        },
+        {
+          "say": "Three short steps, named at the top. First, the pay itself.",
+          "tap": "All of it is here",
+          "planned": "Step 1: your pay",
+          "issue": 1577
+        },
+        {
+          "say": "Step 2 is only what to do today. Tick what you have done. Anything left stays on Home.",
+          "tap": "Tick the car insurance",
+          "planned": "Step 2: today",
+          "issue": 1577
+        },
+        {
+          "say": "Car insurance is ticked. Moving savings can wait, and Home will keep a card for it.",
+          "tap": "Next: coming up",
+          "planned": "Step 2: today",
+          "issue": 1577
+        },
+        {
+          "say": "Step 3 is a short list of what this money is set aside for. Nothing to tick: each one stays on Home until it is paid or its day passes.",
+          "tap": "Done",
+          "planned": "Step 3: coming up",
+          "issue": 1577
+        },
+        {
+          "say": "Back on the pay, which now leads with what is still to do and what is coming up. Where it went is folded below.",
+          "tap": "Back",
+          "screen": "IncomeDayScreen"
+        },
+        {
+          "say": "Home now opens on what is still to do: moving your savings. Done takes the card away, and the next one slides in.",
+          "tap": "Done on the savings card",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "Next is Moving, which is coming up short. Cards that need you come first. Heads-ups like the phone bill come after, each with a close button.",
+          "tap": "Days tab",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "Days shows what is coming, then your earlier pays and how each went.",
+          "tap": null,
+          "screen": "DaysScreen"
+        }
+      ]
+    },
+    {
+      "id": "missed",
+      "name": "Pay didn't show up",
+      "person": "The owner's brother, who plans paycheck to paycheck",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1583,
+      "steps": [
+        {
+          "say": "The pay is a day late. Home says so kindly, with no red.",
+          "tap": "The late pay card",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "Three plain answers.",
+          "tap": "It's not coming this time",
+          "planned": "Pay not here yet",
+          "issue": 1576
+        },
+        {
+          "say": "What is already covered, what needs money before the next pay, and where it could come from. Nothing is picked for you.",
+          "tap": "Free to Spend",
+          "planned": "Without this pay",
+          "issue": 1583
+        },
+        {
+          "say": "Free to Spend covers most of it. Pick where the rest comes from.",
+          "tap": "Emergency fund",
+          "planned": "Without this pay",
+          "issue": 1583
+        },
+        {
+          "say": "Covered. The note under it says how February's rent catches up.",
+          "tap": "Plan around it",
+          "planned": "Without this pay",
+          "issue": 1583
+        },
+        {
+          "say": "Home says you are covered until Jan 16.",
+          "tap": null,
+          "screen": "HomeScreen"
+        }
+      ]
+    },
+    {
+      "id": "rent",
+      "name": "Rent goes up",
+      "person": "The owner, who tracks",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1581,
+      "steps": [
+        {
+          "say": "Plan opens by priority. Rent is a Must.",
+          "tap": "Rent",
+          "screen": "PlanScreen"
+        },
+        {
+          "say": "Quick changes for Rent. The amount is the first one. Edit, top left, has everything else.",
+          "tap": "Amount",
+          "screen": "ItemSheet"
+        },
+        {
+          "say": "Type the new amount.",
+          "tap": "The new amount",
+          "screen": "QuickChange"
+        },
+        {
+          "say": "Pick when it starts.",
+          "tap": "From January",
+          "screen": "QuickChange"
+        },
+        {
+          "say": "Then see what it changes.",
+          "tap": "See what it changes",
+          "screen": "QuickChange"
+        },
+        {
+          "say": "Exactly what gives: Fun money, from $42 to $17 each pay, on every coming pay. You can pick something else.",
+          "tap": "Apply",
+          "screen": "ChangeSheetView"
+        },
+        {
+          "say": "Rent reads $1,300 and History says when it changed.",
+          "tap": null,
+          "screen": "ItemSheet"
+        }
+      ]
+    },
+    {
+      "id": "paydown",
+      "name": "Pay goes down",
+      "person": "The owner's brother, who plans paycheck to paycheck",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1581,
+      "steps": [
+        {
+          "say": "Your Jan 16 pay is going to be smaller.",
+          "tap": "The Jan 16 pay",
+          "screen": "DaysScreen"
+        },
+        {
+          "say": "Any coming pay can change from its own page.",
+          "tap": "Change this pay",
+          "screen": "IncomeDayScreen"
+        },
+        {
+          "say": "Type the new amount.",
+          "tap": "The new amount",
+          "screen": "ChangeSheetView"
+        },
+        {
+          "say": "Just this paycheck, or from this paycheck on.",
+          "tap": "From this paycheck on",
+          "screen": "ChangeSheetView"
+        },
+        {
+          "say": "Then see what changes.",
+          "tap": "See what changes",
+          "screen": "ChangeSheetView"
+        },
+        {
+          "say": "Each tier says what happens, by name. Vacation falls behind, so it asks you, with nothing picked.",
+          "tap": "Let Vacation wait",
+          "planned": "A smaller pay",
+          "issue": 1581
+        },
+        {
+          "say": "Vacation will wait until September.",
+          "tap": "Apply",
+          "planned": "A smaller pay",
+          "issue": 1581
+        },
+        {
+          "say": "The pay page says what the new amount means.",
+          "tap": null,
+          "screen": "IncomeDayScreen"
+        }
+      ]
+    },
+    {
+      "id": "billshort",
+      "name": "Not enough for a bill",
+      "person": "The owner's brother, who plans paycheck to paycheck",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1582,
+      "steps": [
+        {
+          "say": "This time the Jan 16 pay is only $1,000.",
+          "tap": "The Jan 16 pay",
+          "screen": "DaysScreen"
+        },
+        {
+          "say": "Change it from its page.",
+          "tap": "Change this pay",
+          "screen": "IncomeDayScreen"
+        },
+        {
+          "say": "Type what it will be.",
+          "tap": "The new amount",
+          "screen": "ChangeSheetView"
+        },
+        {
+          "say": "Just this paycheck.",
+          "tap": "Just this paycheck",
+          "screen": "ChangeSheetView"
+        },
+        {
+          "say": "See what changes.",
+          "tap": "See what changes",
+          "screen": "ChangeSheetView"
+        },
+        {
+          "say": "Two bills are short, named with amounts. Savings and the fun stuff pause. You pick how to cover the rest.",
+          "tap": "Free to Spend",
+          "planned": "Not enough for a bill",
+          "issue": 1582
+        },
+        {
+          "say": "Free to Spend covers it.",
+          "tap": "Apply",
+          "planned": "Not enough for a bill",
+          "issue": 1582
+        },
+        {
+          "say": "Every bill is covered this pay.",
+          "tap": null,
+          "screen": "IncomeDayScreen"
+        }
+      ]
+    },
+    {
+      "id": "horizon",
+      "name": "A big cost comes up short",
+      "person": "The owner's brother, who plans paycheck to paycheck",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1584,
+      "steps": [
+        {
+          "say": "A warning: Moving is $230 short. It needs you, so it sits ahead of anything you only need to know. The card opens it, and the Plan tab has a dot too.",
+          "tap": "Plan tab",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "In Plan, the Horizon pill carries the same dot.",
+          "tap": "Horizon",
+          "screen": "PlanScreen"
+        },
+        {
+          "say": "Moving says $230 short on its own row, before you open it.",
+          "tap": "Moving",
+          "screen": "HorizonScreen"
+        },
+        {
+          "say": "Each cost, what is set aside, and two ways to close the gap.",
+          "tap": "Cover it",
+          "screen": "HorizonSheet"
+        },
+        {
+          "say": "Wants are picked first, just this once. The last $30 is yours to pick, or set the amounts yourself.",
+          "tap": "Free to Spend",
+          "planned": "Cover an event",
+          "issue": 1582
+        },
+        {
+          "say": "Covered.",
+          "tap": "Cover it",
+          "planned": "Cover an event",
+          "issue": 1582
+        },
+        {
+          "say": "Moving reads covered, and the dots and the Home card are gone.",
+          "tap": null,
+          "screen": "HorizonSheet"
+        }
+      ]
+    },
+    {
+      "id": "over",
+      "name": "Plan asks more than pay",
+      "person": "Someone paid once a month",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1574,
+      "steps": [
+        {
+          "say": "This one uses a bigger sample plan, where Wants are $320 a pay. A card on Home names the gap gently and offers to help.",
+          "tap": "The plan asks more than pay card",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "One bar for the gap and three places to look, in priority order.",
+          "tap": "Give Wants a break",
+          "planned": "Find some room",
+          "issue": 1574
+        },
+        {
+          "say": "Wants take a break. Most of the gap is gone.",
+          "tap": "Start Vacation later",
+          "planned": "Find some room",
+          "issue": 1574
+        },
+        {
+          "say": "Vacation starts later. Only $10 left, and Free to Spend covers it.",
+          "tap": "Use this",
+          "planned": "Find some room",
+          "issue": 1574
+        },
+        {
+          "say": "The plan fits. The card says paused Wants can come back any time, and it can be closed.",
+          "tap": null,
+          "screen": "HomeScreen"
+        }
+      ]
+    },
+    {
+      "id": "env",
+      "name": "Change what an envelope gets",
+      "person": "The owner, who tracks",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1581,
+      "steps": [
+        {
+          "say": "Tap an envelope on Home.",
+          "tap": "Dining",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "The sheet holds quick changes. Close is top right, Edit is top left.",
+          "tap": "How much it gets",
+          "screen": "ItemSheet"
+        },
+        {
+          "say": "Type the new amount.",
+          "tap": "The new amount",
+          "screen": "QuickChange"
+        },
+        {
+          "say": "See what it changes.",
+          "tap": "See what it changes",
+          "screen": "QuickChange"
+        },
+        {
+          "say": "The extra $20 comes from Fun money, named with before and after.",
+          "tap": "Save",
+          "screen": "ChangeSheetView"
+        },
+        {
+          "say": "Saved. Back returns to Home.",
+          "tap": null,
+          "screen": "ItemSheet"
+        }
+      ]
+    },
+    {
+      "id": "cover",
+      "name": "Cover a bill your way",
+      "person": "The owner's brother, who plans paycheck to paycheck",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1582,
+      "steps": [
+        {
+          "say": "This time the Jan 16 pay is only $1,000.",
+          "tap": "The Jan 16 pay",
+          "screen": "DaysScreen"
+        },
+        {
+          "say": "Change it from its page.",
+          "tap": "Change this pay",
+          "screen": "IncomeDayScreen"
+        },
+        {
+          "say": "Type what it will be.",
+          "tap": "The new amount",
+          "screen": "ChangeSheetView"
+        },
+        {
+          "say": "Just this paycheck.",
+          "tap": "Just this paycheck",
+          "screen": "ChangeSheetView"
+        },
+        {
+          "say": "See what changes.",
+          "tap": "See what changes",
+          "screen": "ChangeSheetView"
+        },
+        {
+          "say": "$60 to cover. Pick whole places, or set the amounts yourself.",
+          "tap": "Set the amounts yourself",
+          "planned": "Not enough for a bill",
+          "issue": 1582
+        },
+        {
+          "say": "One slider for each place. Tap an amount to type it. Free to Spend: $40.",
+          "tap": "Free to Spend amount",
+          "planned": "Set the amounts",
+          "issue": 1582
+        },
+        {
+          "say": "Emergency fund: $20.",
+          "tap": "Emergency fund amount",
+          "planned": "Set the amounts",
+          "issue": 1582
+        },
+        {
+          "say": "All $60 is found.",
+          "tap": "Use these amounts",
+          "planned": "Set the amounts",
+          "issue": 1582
+        },
+        {
+          "say": "Your amounts show on the page, with a way to change them.",
+          "tap": "Apply",
+          "planned": "Not enough for a bill",
+          "issue": 1582
+        },
+        {
+          "say": "Every bill is covered this pay.",
+          "tap": null,
+          "screen": "IncomeDayScreen"
+        }
+      ]
+    },
+    {
+      "id": "adjust",
+      "name": "Split a light pay your way",
+      "person": "The owner's brother, who plans paycheck to paycheck",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1582,
+      "steps": [
+        {
+          "say": "Open today's pay.",
+          "tap": "The pay",
+          "screen": "DaysScreen"
+        },
+        {
+          "say": "Go through it.",
+          "tap": "Go through it",
+          "screen": "IncomeDayScreen"
+        },
+        {
+          "say": "Less came in than planned.",
+          "tap": "A different amount came in",
+          "planned": "Step 1: your pay",
+          "issue": 1577
+        },
+        {
+          "say": "Type what came in.",
+          "tap": "What came in",
+          "screen": "ConfirmSheet"
+        },
+        {
+          "say": "Continue.",
+          "tap": "Continue",
+          "screen": "ConfirmSheet"
+        },
+        {
+          "say": "Fun money is picked for you. To split it yourself, open Set the amounts yourself.",
+          "tap": "Set the amounts yourself",
+          "planned": "A lighter pay",
+          "issue": 1577
+        },
+        {
+          "say": "One slider for each Want and Free to Spend, starting from the suggestion. Tap an amount to type it. Fun money: $20.",
+          "tap": "Fun money amount",
+          "planned": "Set the amounts",
+          "issue": 1582
+        },
+        {
+          "say": "Dining: $13.",
+          "tap": "Dining amount",
+          "planned": "Set the amounts",
+          "issue": 1582
+        },
+        {
+          "say": "$7 to go. Streaming covers it.",
+          "tap": "Streaming amount",
+          "planned": "Set the amounts",
+          "issue": 1582
+        },
+        {
+          "say": "All $40 is found. Back to the suggested amounts is one tap if you change your mind.",
+          "tap": "Use these amounts",
+          "planned": "Set the amounts",
+          "issue": 1582
+        },
+        {
+          "say": "Then today's to-dos and what's coming up, the same as any payday.",
+          "tap": null,
+          "planned": "Step 2: today",
+          "issue": 1577
+        }
+      ]
+    },
+    {
+      "id": "edit",
+      "name": "Edit an envelope",
+      "person": "The owner, who tracks",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1580,
+      "steps": [
+        {
+          "say": "Tap an envelope on Home.",
+          "tap": "Dining",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "Edit sits top left, and again at the bottom of the sheet.",
+          "tap": "Edit",
+          "screen": "ItemSheet"
+        },
+        {
+          "say": "A full page, because there is more than one thing to change. The emoji is on top.",
+          "tap": "Change the emoji",
+          "planned": "Edit an envelope",
+          "issue": 1580
+        },
+        {
+          "say": "Pick one.",
+          "tap": "Pizza",
+          "planned": "Pick an emoji",
+          "issue": 1580
+        },
+        {
+          "say": "Done goes back to the edit page.",
+          "tap": "Back",
+          "planned": "Pick an emoji",
+          "issue": 1580
+        },
+        {
+          "say": "Now a stop limit, so Dining stops filling once it holds enough.",
+          "tap": "Stop limit",
+          "planned": "Edit an envelope",
+          "issue": 1580
+        },
+        {
+          "say": "Type the limit.",
+          "tap": "The limit",
+          "planned": "Edit an envelope",
+          "issue": 1580
+        },
+        {
+          "say": "The note says what happens at the limit. Save.",
+          "tap": "Save",
+          "planned": "Edit an envelope",
+          "issue": 1580
+        },
+        {
+          "say": "The sheet shows the new emoji and its limit under the amount.",
+          "tap": null,
+          "screen": "ItemSheet"
+        }
+      ]
+    },
+    {
+      "id": "envdel",
+      "name": "Delete an envelope",
+      "person": "The owner, who tracks",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1580,
+      "steps": [
+        {
+          "say": "Tap an envelope on Home.",
+          "tap": "Dining",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "Delete lives on the edit page, not in the sheet.",
+          "tap": "Edit",
+          "screen": "ItemSheet"
+        },
+        {
+          "say": "It is last, in red.",
+          "tap": "Delete",
+          "planned": "Edit an envelope",
+          "issue": 1580
+        },
+        {
+          "say": "Its own page says where its money goes each pay.",
+          "tap": "Delete envelope",
+          "planned": "Delete an envelope",
+          "issue": 1580
+        },
+        {
+          "say": "Gone from Home, and Free to Spend is higher.",
+          "tap": null,
+          "screen": "HomeScreen"
+        }
+      ]
+    },
+    {
+      "id": "goaledit",
+      "name": "Change a goal's date",
+      "person": "Someone paid once a month",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1580,
+      "steps": [
+        {
+          "say": "Goals sit in Plan.",
+          "tap": "Vacation",
+          "screen": "PlanScreen"
+        },
+        {
+          "say": "Progress first. Edit for the rest.",
+          "tap": "Edit",
+          "screen": "ItemSheet"
+        },
+        {
+          "say": "The date has a No date choice right under it.",
+          "tap": "No date",
+          "planned": "Edit a goal",
+          "issue": 1580
+        },
+        {
+          "say": "The note says what No date means. Save.",
+          "tap": "Save",
+          "planned": "Edit a goal",
+          "issue": 1580
+        },
+        {
+          "say": "It reads no date.",
+          "tap": null,
+          "screen": "ItemSheet"
+        }
+      ]
+    },
+    {
+      "id": "cards",
+      "name": "Home cards and notices",
+      "person": "The owner, who tracks",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1574,
+      "steps": [
+        {
+          "say": "Cards that need you come first, like Moving here. Then ones you only need to know about, each with a close button. Tap a dot or swipe.",
+          "tap": "Next card",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "A one-time notice: Ask Runway is new. Open it, or close the card.",
+          "tap": "Close the card",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "It is gone, and the next card slides into its place: a setup step.",
+          "tap": "Turn on",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "Reminders are on, and that card is gone too.",
+          "tap": null,
+          "screen": "HomeScreen"
+        }
+      ]
+    },
+    {
+      "id": "ask",
+      "name": "Ask Runway a question",
+      "person": "The owner, who tracks",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1589,
+      "steps": [
+        {
+          "say": "Ask sits in the top bar of every main screen, with its own small face so it reads as someone to ask. A dot marks it until you open it.",
+          "tap": "Ask in the header",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "The first time, it says plainly what it is: on your phone only, no internet, answers only, and how much space it takes.",
+          "tap": "Download",
+          "planned": "Ask Runway",
+          "issue": 1589
+        },
+        {
+          "say": "It knows you are on Home. Try a question.",
+          "tap": "A suggested question",
+          "planned": "Ask Runway",
+          "issue": 1589
+        },
+        {
+          "say": "The answer comes from your plan on the phone. It can explain, but it can't change anything.",
+          "tap": "Back",
+          "planned": "Ask Runway",
+          "issue": 1589
+        },
+        {
+          "say": "Now open a payday.",
+          "tap": "The pay",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "Ask is in this top bar too.",
+          "tap": "Ask in the header",
+          "screen": "IncomeDayScreen"
+        },
+        {
+          "say": "Here it offers questions about this pay.",
+          "tap": null,
+          "planned": "Ask Runway",
+          "issue": 1589
+        }
+      ]
+    },
+    {
+      "id": "hours",
+      "name": "Pay by the hour",
+      "person": "The owner's brother, who plans paycheck to paycheck",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1587,
+      "steps": [
+        {
+          "say": "Pay lives in Plan, under Income.",
+          "tap": "Income",
+          "screen": "PlanScreen"
+        },
+        {
+          "say": "Each source of pay.",
+          "tap": "The Acme pay",
+          "screen": "IncomeScreen"
+        },
+        {
+          "say": "Pick By the hour.",
+          "tap": "By the hour",
+          "screen": "IncomeForm"
+        },
+        {
+          "say": "Your rate.",
+          "tap": "Hourly rate",
+          "screen": "IncomeForm"
+        },
+        {
+          "say": "Fewest hours in a paycheck.",
+          "tap": "Fewest hours",
+          "screen": "IncomeForm"
+        },
+        {
+          "say": "And the most.",
+          "tap": "Most hours",
+          "screen": "IncomeForm"
+        },
+        {
+          "say": "How much reaches your bank. The range works itself out.",
+          "tap": "About 80%",
+          "screen": "IncomeForm"
+        },
+        {
+          "say": "It starts from a paycheck, a date or today. Save.",
+          "tap": "Save",
+          "screen": "IncomeForm"
+        },
+        {
+          "say": "Acme now reads as hourly, with its range.",
+          "tap": null,
+          "screen": "IncomeScreen"
+        }
+      ]
+    },
+    {
+      "id": "start-f",
+      "name": "Start from your budget",
+      "person": "The owner's brother, who plans paycheck to paycheck",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1586,
+      "steps": [
+        {
+          "say": "Bringing your budget is offered right on the welcome screen.",
+          "tap": "Start from your budget",
+          "screen": "StartFlow"
+        },
+        {
+          "say": "The same files as today: up to 5, CSV, TSV, text, Markdown or PDF. Or paste text.",
+          "tap": "Choose files",
+          "screen": "BudgetStart"
+        },
+        {
+          "say": "Two files picked.",
+          "tap": "Read my budget",
+          "screen": "BudgetStart"
+        },
+        {
+          "say": "What the files gave, grouped. The files disagree on rent, so it asks once.",
+          "tap": "Rent is $1,300",
+          "screen": "BudgetStart"
+        },
+        {
+          "say": "Add these.",
+          "tap": "Add these",
+          "screen": "BudgetStart"
+        },
+        {
+          "say": "Then how you will use Runway.",
+          "tap": "Continue",
+          "planned": "How you'll use it",
+          "issue": 1586
+        },
+        {
+          "say": "Pay is known, so it skips to what comes first.",
+          "tap": null,
+          "planned": "What comes first",
+          "issue": 1586
+        }
+      ]
+    },
+    {
+      "id": "custom",
+      "name": "Customize Home",
+      "person": "The owner, who tracks",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1573,
+      "steps": [
+        {
+          "say": "The dot on Customize Home means something new can show here.",
+          "tap": "Customize Home",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "Envelopes are on by default. Turn on Accounts.",
+          "tap": "Accounts",
+          "screen": "CustomizeHomeSheet"
+        },
+        {
+          "say": "Done.",
+          "tap": "Back",
+          "screen": "CustomizeHomeSheet"
+        },
+        {
+          "say": "Accounts now shows on Home, and the dot is gone.",
+          "tap": null,
+          "screen": "HomeScreen"
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "name": "Find Accounts and Settings",
+      "person": "Someone paid once a month",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1573,
+      "steps": [
+        {
+          "say": "The gear sits in every tab's header, below the Moondreams bar with its avatar.",
+          "tap": "The gear",
+          "screen": "PlanScreen"
+        },
+        {
+          "say": "Accounts, what comes first and History lead.",
+          "tap": "Accounts",
+          "screen": "SettingsScreen"
+        },
+        {
+          "say": "Accounts. Home's All your money also opens this.",
+          "tap": null,
+          "screen": "AccountsScreen"
+        }
+      ]
+    },
+    {
+      "id": "buy",
+      "name": "Check before buying",
+      "person": "The owner, who tracks",
+      "levels": [
+        "plan",
+        "track",
+        "link"
+      ],
+      "issue": 1575,
+      "steps": [
+        {
+          "say": "Free to Spend sits at the top of Home.",
+          "tap": "Free to Spend",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "The amount and a friendly sentence. The sum is folded away.",
+          "tap": null,
+          "screen": "FreeToSpendScreen"
+        }
+      ]
+    },
+    {
+      "id": "light",
+      "name": "Pay came in light",
+      "person": "The owner's brother, who plans paycheck to paycheck",
+      "levels": [
+        "plan",
+        "track"
+      ],
+      "issue": 1577,
+      "steps": [
+        {
+          "say": "Open today's pay.",
+          "tap": "The pay",
+          "screen": "DaysScreen"
+        },
+        {
+          "say": "Go through it.",
+          "tap": "Go through it",
+          "screen": "IncomeDayScreen"
+        },
+        {
+          "say": "Less came in than planned.",
+          "tap": "A different amount came in",
+          "planned": "Step 1: your pay",
+          "issue": 1577
+        },
+        {
+          "say": "Type what came in.",
+          "tap": "What came in",
+          "screen": "ConfirmSheet"
+        },
+        {
+          "say": "Continue.",
+          "tap": "Continue",
+          "screen": "ConfirmSheet"
+        },
+        {
+          "say": "Fun money is picked for you, with its before and after. Everything else is your call.",
+          "tap": "Dining",
+          "planned": "A lighter pay",
+          "issue": 1577
+        },
+        {
+          "say": "Now Fun money and Dining share the $40.",
+          "tap": "Use this",
+          "planned": "A lighter pay",
+          "issue": 1577
+        },
+        {
+          "say": "Then today's to-dos and what's coming up, the same as any payday.",
+          "tap": null,
+          "planned": "Step 2: today",
+          "issue": 1577
+        }
+      ]
+    },
+    {
+      "id": "start-r",
+      "name": "Start: pay that changes",
+      "person": "The owner's brother, who plans paycheck to paycheck",
+      "levels": [
+        "plan",
+        "track"
+      ],
+      "issue": 1586,
+      "steps": [
+        {
+          "say": "A warm welcome, and two ways in, side by side.",
+          "tap": "Answer a few questions",
+          "screen": "StartFlow"
+        },
+        {
+          "say": "Pick how to use it.",
+          "tap": "Continue",
+          "planned": "How you'll use it",
+          "issue": 1586
+        },
+        {
+          "say": "Plain choices instead of a pay form.",
+          "tap": "It changes",
+          "planned": "How you get paid",
+          "issue": 1586
+        },
+        {
+          "say": "A low and a high paycheck. Just below, a clock row helps if you are not sure.",
+          "tap": "Work it out from your rate and hours",
+          "planned": "Pay that changes",
+          "issue": 1586
+        },
+        {
+          "say": "Your hourly rate.",
+          "tap": "Hourly rate",
+          "planned": "Work it out from your hours",
+          "issue": 1587
+        },
+        {
+          "say": "The fewest hours you might work in one paycheck.",
+          "tap": "Fewest hours",
+          "planned": "Work it out from your hours",
+          "issue": 1587
+        },
+        {
+          "say": "And the most.",
+          "tap": "Most hours",
+          "planned": "Work it out from your hours",
+          "issue": 1587
+        },
+        {
+          "say": "How much reaches your bank after taxes and benefits.",
+          "tap": "About 85%",
+          "planned": "Work it out from your hours",
+          "issue": 1587
+        },
+        {
+          "say": "About $1,360 to $1,955 a paycheck.",
+          "tap": "Use this range",
+          "planned": "Work it out from your hours",
+          "issue": 1587
+        },
+        {
+          "say": "Both filled in. Runway plans on the low one.",
+          "tap": "Continue",
+          "planned": "Pay that changes",
+          "issue": 1586
+        },
+        {
+          "say": "What comes first, before any numbers.",
+          "tap": "Continue",
+          "planned": "What comes first",
+          "issue": 1586
+        },
+        {
+          "say": "The first paycheck in four parts.",
+          "tap": "Finish",
+          "planned": "Your first paycheck",
+          "issue": 1586
+        },
+        {
+          "say": "Home, with a real plan from the first session.",
+          "tap": null,
+          "screen": "HomeScreen"
+        }
+      ]
+    },
+    {
+      "id": "start-m",
+      "name": "Start: paid monthly",
+      "person": "Someone paid once a month",
+      "levels": [
+        "plan",
+        "track"
+      ],
+      "issue": 1586,
+      "steps": [
+        {
+          "say": "Once a month is its own choice.",
+          "tap": "Once a month",
+          "planned": "How you get paid",
+          "issue": 1586
+        },
+        {
+          "say": "Type the monthly pay.",
+          "tap": "Monthly pay",
+          "planned": "Paid once a month",
+          "issue": 1586
+        },
+        {
+          "say": "Pick the day it lands.",
+          "tap": "The last day",
+          "planned": "Paid once a month",
+          "issue": 1586
+        },
+        {
+          "say": "The month shows as four weeks, so Runway helps between paydays.",
+          "tap": "Continue",
+          "planned": "Paid once a month",
+          "issue": 1586
+        },
+        {
+          "say": "Priorities next.",
+          "tap": "Continue",
+          "planned": "What comes first",
+          "issue": 1586
+        },
+        {
+          "say": "The month, planned.",
+          "tap": null,
+          "planned": "Your first paycheck",
+          "issue": 1586
+        }
+      ]
+    },
+    {
+      "id": "first",
+      "name": "Your first purchase",
+      "person": "Someone paid once a month",
+      "levels": [
+        "track"
+      ],
+      "issue": 1586,
+      "steps": [
+        {
+          "say": "The first plan is done.",
+          "tap": "Finish",
+          "planned": "Your first paycheck",
+          "issue": 1586
+        },
+        {
+          "say": "Tracking is introduced before it is asked for.",
+          "tap": "Add your first purchase",
+          "planned": "Tracking, introduced",
+          "issue": 1586
+        },
+        {
+          "say": "Type the amount.",
+          "tap": "The amount",
+          "planned": "Your first purchase",
+          "issue": 1586
+        },
+        {
+          "say": "Pick the envelope.",
+          "tap": "Dining",
+          "planned": "Your first purchase",
+          "issue": 1586
+        },
+        {
+          "say": "Save it.",
+          "tap": "Save",
+          "planned": "Your first purchase",
+          "issue": 1586
+        },
+        {
+          "say": "What is left, and a way to add another.",
+          "tap": "Go to Home",
+          "planned": "Your first purchase",
+          "issue": 1586
+        },
+        {
+          "say": "Home, with the purchase counted.",
+          "tap": null,
+          "screen": "HomeScreen"
+        }
+      ]
+    },
+    {
+      "id": "purchase",
+      "name": "Add a purchase",
+      "person": "Someone paid once a month",
+      "levels": [
+        "track"
+      ],
+      "issue": null,
+      "steps": [
+        {
+          "say": "Purchases by day.",
+          "tap": "Add a purchase",
+          "screen": "SpendScreen"
+        },
+        {
+          "say": "Type the amount.",
+          "tap": "The amount",
+          "screen": "PurchaseForm"
+        },
+        {
+          "say": "Pick the envelope. What is left shows before you save.",
+          "tap": "Dining",
+          "screen": "PurchaseForm"
+        },
+        {
+          "say": "Save.",
+          "tap": "Save",
+          "screen": "PurchaseForm"
+        },
+        {
+          "say": "Saved, with Add another right there.",
+          "tap": "Back",
+          "screen": "PurchaseForm"
+        },
+        {
+          "say": "Back on Spend, with the purchase listed.",
+          "tap": null,
+          "screen": "SpendScreen"
+        }
+      ]
+    },
+    {
+      "id": "start-l",
+      "name": "Start with your bank",
+      "person": "The owner, who tracks",
+      "levels": [
+        "link"
+      ],
+      "issue": 1586,
+      "steps": [
+        {
+          "say": "A warm welcome with the four marks.",
+          "tap": "Answer a few questions",
+          "screen": "StartFlow"
+        },
+        {
+          "say": "Link is picked, so the bank comes next.",
+          "tap": "Link your bank",
+          "planned": "How you'll use it",
+          "issue": 1586
+        },
+        {
+          "say": "Pay and bills are found for you.",
+          "tap": "Continue",
+          "screen": "LinkBankScreen"
+        },
+        {
+          "say": "What comes first.",
+          "tap": "Continue",
+          "planned": "What comes first",
+          "issue": 1586
+        },
+        {
+          "say": "The first paycheck in four parts.",
+          "tap": "Finish",
+          "planned": "Your first paycheck",
+          "issue": 1586
+        },
+        {
+          "say": "Home, with a real plan.",
+          "tap": null,
+          "screen": "HomeScreen"
+        }
+      ]
+    },
+    {
+      "id": "light-l",
+      "name": "Pay came in light",
+      "person": "The owner, who tracks",
+      "levels": [
+        "link"
+      ],
+      "issue": 1577,
+      "steps": [
+        {
+          "say": "Your bank shows the pay, a little lighter.",
+          "tap": "The pay",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "Go through it.",
+          "tap": "Go through it",
+          "screen": "IncomeDayScreen"
+        },
+        {
+          "say": "The bank says $2,100. No typing.",
+          "tap": "Continue",
+          "planned": "Step 1: your pay",
+          "issue": 1577
+        },
+        {
+          "say": "Fun money is picked for you. Everything else is your call.",
+          "tap": "Dining",
+          "planned": "A lighter pay",
+          "issue": 1577
+        },
+        {
+          "say": "Fun money and Dining share it.",
+          "tap": "Use this",
+          "planned": "A lighter pay",
+          "issue": 1577
+        },
+        {
+          "say": "Then today's to-dos and what's coming up.",
+          "tap": null,
+          "planned": "Step 2: today",
+          "issue": 1577
+        }
+      ]
+    },
+    {
+      "id": "sort",
+      "name": "Place purchases",
+      "person": "The owner, who tracks",
+      "levels": [
+        "link"
+      ],
+      "issue": 1588,
+      "steps": [
+        {
+          "say": "A to-do card on Home says two purchases need a place.",
+          "tap": "2 purchases to place",
+          "screen": "HomeScreen"
+        },
+        {
+          "say": "Amazon, with Fun money suggested. Pick once, and always if you like.",
+          "tap": "Put it in the envelope",
+          "screen": "NeedsHomeScreen"
+        },
+        {
+          "say": "The sheet stays open and moves on to Venmo. Pick its envelope.",
+          "tap": "Dining",
+          "screen": "NeedsHomeScreen"
+        },
+        {
+          "say": "Place it.",
+          "tap": "Put it in the envelope",
+          "screen": "NeedsHomeScreen"
+        },
+        {
+          "say": "All placed. Done closes the sheet.",
+          "tap": "Back",
+          "screen": "NeedsHomeScreen"
+        },
+        {
+          "say": "The card is gone from Home.",
+          "tap": null,
+          "screen": "HomeScreen"
+        }
+      ]
+    }
+  ]
+}
