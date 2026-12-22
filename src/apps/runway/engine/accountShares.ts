@@ -3,6 +3,7 @@ import {
   getKeptInAccountId,
   resolvePayFromAccountId,
 } from '@apps/runway/engine/accounts';
+import { CARD_PAYMENT_CATEGORY } from '@apps/runway/engine/cards';
 import type { CashAccount } from '@apps/runway/engine/cash';
 import type {
   Cents,
@@ -33,6 +34,7 @@ export type SharePurchase = Pick<
 > & {
   createdAt?: number;
   paidByCardId?: string | null;
+  category?: string | null;
   emailWaiting?: boolean | null;
 };
 
@@ -55,6 +57,12 @@ export interface AccountSharesInput {
   /** Purchases a move between two accounts already holds as its bank transfer; such a pair is not counted as moving a card's money. */
   claimedPurchaseIds?: ReadonlySet<string>;
   waitingMoves?: readonly WaitingMoveInput[];
+  /** Card payments the person started that no account shows leaving yet: what was moved for one is not there for another card. */
+  startedPayments?: readonly {
+    cardId: string;
+    cents: Cents;
+    on: DateOnly;
+  }[];
 }
 
 export type WaitingDoor =
@@ -89,9 +97,29 @@ export interface ShareItem {
   cents: Cents;
 }
 
+/** One reason a card's money is in an account; a transfer that took money out of it is negative. */
+export type CardMoneyPart =
+  | {
+      kind: 'charge';
+      purchaseId: string;
+      itemId: string | null;
+      cents: Cents;
+    }
+  | {
+      kind: 'moved';
+      /** The bank transfer's side that left the other account. */
+      purchaseId: string;
+      otherAccountId: string;
+      on: DateOnly;
+      cents: Cents;
+    }
+  | { kind: 'unexplained'; cents: Cents };
+
 export interface CardMoneyHere {
   cardId: string;
   cents: Cents;
+  /** What `cents` is made of; the parts always add up to it. */
+  parts: CardMoneyPart[];
   /** The items whose charges it is; empty for money no charge explains. */
   itemIds: string[];
 }
@@ -183,7 +211,12 @@ const walkCharges = (
   owedCents: Cents,
   charges: readonly SharePurchase[],
 ): {
-  lines: { itemId: string; cents: Cents; date: DateOnly }[];
+  lines: {
+    purchaseId: string;
+    itemId: string;
+    cents: Cents;
+    date: DateOnly;
+  }[];
   leftCents: Cents;
   oldestOn: DateOnly | null;
 } => {
@@ -195,6 +228,7 @@ const walkCharges = (
   );
   const flat = ordered.flatMap((purchase) =>
     purchase.lines.map((line) => ({
+      purchaseId: purchase.id,
       itemId: line.envelopeId ?? NO_ITEM,
       cents: line.cents,
       date: purchase.date,
@@ -219,6 +253,80 @@ const walkCharges = (
   );
   return walked;
 };
+
+const mergeParts = (parts: readonly CardMoneyPart[]) =>
+  [
+    ...groupBy(parts, (part) =>
+      part.kind === 'charge'
+        ? `charge|${part.purchaseId}|${part.itemId ?? ''}`
+        : part.kind === 'moved'
+          ? `moved|${part.purchaseId}|${part.cents < 0}`
+          : part.kind,
+    ).values(),
+  ]
+    .map((list) => ({ ...list[0], cents: sum(list.map((one) => one.cents)) }))
+    .filter((part) => part.cents !== 0);
+
+interface PairedMove {
+  id: string;
+  fromAccountId: string;
+  toAccountId: string;
+  cents: Cents;
+  on: DateOnly;
+}
+
+/** What is left of each transfer once the card payments that left its account have used it up, each payment taking the latest transfer on or before its day first; what a payment still to leave takes is kept for its own card. */
+const spendMoves = (
+  moves: readonly PairedMove[],
+  payments: readonly {
+    accountId: string;
+    cents: Cents;
+    on: DateOnly;
+    forCardId: string | null;
+  }[],
+) =>
+  [...payments]
+    .sort((a, b) => a.on - b.on)
+    .reduce<{
+      left: Map<string, Cents>;
+      kept: { cardId: string; moveId: string; cents: Cents }[];
+    }>(
+      (state, payment) =>
+        moves
+          .filter(
+            (move) =>
+              move.toAccountId === payment.accountId && move.on <= payment.on,
+          )
+          .sort((a, b) => b.on - a.on || a.id.localeCompare(b.id))
+          .reduce(
+            (inner, move) => {
+              const has = inner.left.get(move.id) ?? 0;
+              const cents = Math.min(has, inner.unpaid);
+              return cents <= 0
+                ? inner
+                : {
+                    unpaid: inner.unpaid - cents,
+                    left: new Map(inner.left).set(move.id, has - cents),
+                    kept:
+                      payment.forCardId === null
+                        ? inner.kept
+                        : [
+                            ...inner.kept,
+                            {
+                              cardId: payment.forCardId,
+                              moveId: move.id,
+                              cents,
+                            },
+                          ],
+                  };
+            },
+            { ...state, unpaid: payment.cents },
+          ),
+      {
+        left: new Map(moves.map((move) => [move.id, move.cents])),
+        kept: [],
+      },
+    );
 
 /** Where every counted account's balance goes: what it holds, the card money waiting in it and its own share of Free to Spend, so the shares add up to the cash position's free figure. */
 export function getAccountShares(input: AccountSharesInput): AccountShares {
@@ -288,7 +396,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       new Map<string, ShareItem[]>(),
     );
 
-  const pairedMoves = input.purchases.flatMap((into) => {
+  const pairedMoves = input.purchases.flatMap((into): PairedMove[] => {
     const out = input.purchases.find(
       (purchase) => purchase.id === into.pairedWithId,
     );
@@ -312,7 +420,74 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
         ]
       : [];
   });
-  const usedByMove = new Map<string, Cents>();
+  const payFromOf = (cardId: string) =>
+    resolvePayFromAccountId(
+      input.cards.find((entry) => entry.id === cardId)?.payFromAccountId ??
+        null,
+      input.accounts,
+    );
+  const started = (input.startedPayments ?? []).flatMap((payment) => {
+    const accountId = payFromOf(payment.cardId);
+    return accountId === null
+      ? []
+      : [
+          {
+            accountId,
+            cents: payment.cents,
+            on: payment.on,
+            forCardId: payment.cardId,
+          },
+        ];
+  });
+  const paidOut = input.purchases.flatMap((purchase) =>
+    purchase.amountCents > 0 &&
+    purchase.accountId !== null &&
+    (purchase.paidByCardId ?? null) === null &&
+    (purchase.pairKind === 'cardPayment' ||
+      purchase.category === CARD_PAYMENT_CATEGORY)
+      ? [
+          {
+            accountId: purchase.accountId,
+            cents: purchase.amountCents,
+            on: purchase.date,
+            forCardId: null,
+          },
+        ]
+      : [],
+  );
+  const spent = spendMoves(pairedMoves, [...paidOut, ...started]);
+  const leftByMove = new Map(spent.left);
+  // Moved money can't be more than the account still holds, whatever took the rest.
+  const roomByAccount = new Map(
+    input.cashAccounts.flatMap((cash) =>
+      cash.cents === null
+        ? []
+        : [
+            [
+              cash.id,
+              Math.max(
+                0,
+                cash.cents -
+                  sum(
+                    (pendingByAccount.get(cash.id) ?? []).map(
+                      (entry) => entry.cents,
+                    ),
+                  ),
+              ),
+            ] as const,
+          ],
+    ),
+  );
+  const roomByCard = started.reduce((byCard, payment) => {
+    const room = roomByAccount.get(payment.accountId);
+    if (room === undefined) return byCard;
+    const cents = Math.min(room, payment.cents);
+    roomByAccount.set(payment.accountId, room - cents);
+    return byCard.set(
+      payment.forCardId,
+      (byCard.get(payment.forCardId) ?? 0) + cents,
+    );
+  }, new Map<string, Cents>());
 
   const twinned = input.twinnedEmailIds ?? new Set<string>();
   const cardIds = [
@@ -324,11 +499,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
   const cardResults = cardIds.flatMap((cardId) => {
     const owedCents = Math.max(0, input.reserveByCard[cardId] ?? 0);
     if (owedCents === 0) return [];
-    const card = input.cards.find((entry) => entry.id === cardId);
-    const payFromId = resolvePayFromAccountId(
-      card?.payFromAccountId ?? null,
-      input.accounts,
-    );
+    const payFromId = payFromOf(cardId);
     const charges = input.purchases.filter(
       (purchase) =>
         (purchase.paidByCardId ?? null) === cardId &&
@@ -352,35 +523,86 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
           ]
         : [];
     const rows = [...walkedRows, ...leftRows];
+    const ownLeft = new Map(
+      [
+        ...groupBy(
+          spent.kept.filter((entry) => entry.cardId === cardId),
+          (entry) => entry.moveId,
+        ),
+      ].map(([moveId, list]) => [
+        moveId,
+        sum(list.map((entry) => entry.cents)),
+      ]),
+    );
+    const movedParts: { accountId: string; part: CardMoneyPart }[] = [];
     const movedRows =
       payFromId === null || walked.oldestOn === null
         ? []
         : toTotals(rows).flatMap((total) => {
-            if (
-              total.accountId === null ||
-              total.accountId === payFromId ||
-              total.cents <= 0
-            ) {
+            const fromId = total.accountId;
+            if (fromId === null || fromId === payFromId || total.cents <= 0) {
               return [];
             }
-            const available = pairedMoves.filter(
-              (move) =>
-                move.fromAccountId === total.accountId &&
-                move.toAccountId === payFromId &&
-                move.on >= (walked.oldestOn ?? 0),
-            );
-            const takes = available.reduce<{ id: string; cents: Cents }[]>(
-              (list, move) => {
+            const takes = pairedMoves
+              .filter(
+                (move) =>
+                  move.fromAccountId === fromId &&
+                  move.toAccountId === payFromId,
+              )
+              .reduce<{ move: PairedMove; cents: Cents }[]>((list, move) => {
                 const wanted =
                   total.cents - sum(list.map((entry) => entry.cents));
-                const free = move.cents - (usedByMove.get(move.id) ?? 0);
-                const cents = Math.max(0, Math.min(wanted, free));
-                return cents === 0 ? list : [...list, { id: move.id, cents }];
-              },
-              [],
-            );
-            takes.forEach(({ id, cents }) =>
-              usedByMove.set(id, (usedByMove.get(id) ?? 0) + cents),
+                const own = ownLeft.get(move.id) ?? 0;
+                const shared =
+                  move.on >= (walked.oldestOn ?? 0)
+                    ? (leftByMove.get(move.id) ?? 0)
+                    : 0;
+                const ownRoom = roomByCard.get(cardId) ?? 0;
+                const room = roomByAccount.get(payFromId);
+                const cents = Math.max(
+                  0,
+                  Math.min(
+                    wanted,
+                    own + shared,
+                    room === undefined ? Infinity : ownRoom + room,
+                  ),
+                );
+                if (cents === 0) return list;
+                const fromOwn = Math.min(cents, own);
+                const fromOwnRoom = Math.min(cents, ownRoom);
+                ownLeft.set(move.id, own - fromOwn);
+                leftByMove.set(
+                  move.id,
+                  (leftByMove.get(move.id) ?? 0) - (cents - fromOwn),
+                );
+                roomByCard.set(cardId, ownRoom - fromOwnRoom);
+                if (room !== undefined) {
+                  roomByAccount.set(payFromId, room - (cents - fromOwnRoom));
+                }
+                return [...list, { move, cents }];
+              }, []);
+            movedParts.push(
+              ...takes.flatMap(({ move, cents }) => {
+                const shape = {
+                  kind: 'moved' as const,
+                  purchaseId: move.id,
+                  on: move.on,
+                };
+                return [
+                  {
+                    accountId: fromId,
+                    part: {
+                      ...shape,
+                      otherAccountId: payFromId,
+                      cents: -cents,
+                    },
+                  },
+                  {
+                    accountId: payFromId,
+                    part: { ...shape, otherAccountId: fromId, cents },
+                  },
+                ];
+              }),
             );
             const movedCents = sum(takes.map((entry) => entry.cents));
             return total.byItem
@@ -411,6 +633,22 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
               ).rows;
           });
     const finalTotals = toTotals([...rows, ...movedRows]);
+    const parts = [
+      ...walked.lines.map((line) => ({
+        accountId: toShareAccount(keptIn(line.itemId)),
+        part: {
+          kind: 'charge' as const,
+          purchaseId: line.purchaseId,
+          itemId: line.itemId === NO_ITEM ? null : line.itemId,
+          cents: line.cents,
+        },
+      })),
+      ...leftRows.map((row) => ({
+        accountId: row.accountId,
+        part: { kind: 'unexplained' as const, cents: row.cents },
+      })),
+      ...movedParts,
+    ];
     const transfers = finalTotals.flatMap((total): CardTransfer[] =>
       payFromId === null ||
       total.accountId === null ||
@@ -436,6 +674,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
         cardId,
         payFromId,
         totals: finalTotals,
+        parts,
         transfers: transfers.sort(
           (a, b) =>
             a.fromAccountId.localeCompare(b.fromAccountId) || b.cents - a.cents,
@@ -449,6 +688,9 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       cardId: result.cardId,
       shareAccountId: toShareAccount(total.accountId),
       cents: total.cents,
+      parts: result.parts
+        .filter((entry) => entry.accountId === total.accountId)
+        .map((entry) => entry.part),
       itemIds: total.byItem
         .filter((entry) => entry.itemId !== NO_ITEM)
         .map((entry) => entry.itemId),
@@ -465,6 +707,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
     ].map(([cardId, list]): CardMoneyHere => ({
       cardId,
       cents: sum(list.map((row) => row.cents)),
+      parts: mergeParts(list.flatMap((row) => row.parts)),
       itemIds: [...new Set(list.flatMap((row) => row.itemIds))],
     }));
     const pending = pendingByAccount.get(cash.id) ?? [];

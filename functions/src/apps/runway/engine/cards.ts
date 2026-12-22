@@ -360,7 +360,8 @@ export function getUsualCardId(
 const STARTED_PAYMENT_LEAD_DAYS = 3;
 /** How long after a started payment's day either side of it may still turn up; after that it is no longer waited for. */
 export const STARTED_PAYMENT_WINDOW_DAYS = 14;
-const CARD_PAYMENT_CATEGORY = 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT';
+/** The bank's category for a payment to a card. */
+export const CARD_PAYMENT_CATEGORY = 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT';
 
 export const isStillWaitedFor = (
   payment: OpenStartedPayment,
