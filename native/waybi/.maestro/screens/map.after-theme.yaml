@@ -1,0 +1,16 @@
+# The map after the phone switches theme with it open (#1653: Android pins vanished): the pins and the circle are
+# still there, by their names. Runs on the screen map.yaml left, without restarting the app.
+appId: dev.moondreams.waybi
+---
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 10000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 10000
+# Your own pin: whether the map shows one ("You") is an open question for the owner (Dec 22), so it is not checked yet.
+- assertVisible: Mom
+- assertVisible:
+    id: circle-switcher
+- takeScreenshot: 01-family
