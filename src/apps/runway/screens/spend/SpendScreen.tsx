@@ -215,6 +215,7 @@ function SpendScreen() {
           ? [
               {
                 id: 'groups',
+                short: 'groups',
                 icon: <Layers />,
                 label: SPEND_WORDS.groups,
                 subtitle: String(expenseCount),
@@ -226,6 +227,7 @@ function SpendScreen() {
           ? [
               {
                 id: 'rules',
+                short: 'rules',
                 icon: <Repeat />,
                 label: RULE_WORDS.doorLabel,
                 subtitle:
@@ -242,6 +244,7 @@ function SpendScreen() {
           ? [
               {
                 id: 'accountMoves',
+                short: 'moves',
                 icon: <ArrowLeftRight />,
                 label: PAIR_WORDS.doorTitle,
                 subtitle: String(pairCount),
@@ -250,6 +253,8 @@ function SpendScreen() {
             ]
           : []),
       ];
+  const doorsLabel = SPEND_WORDS.doors(doors.map((door) => door.short));
+  const [onlyDoor] = doors.length === 1 ? doors : [];
   const total = purchases
     .filter(isCounted)
     .reduce((sum, purchase) => sum + purchase.amountCents, 0);
@@ -740,14 +745,16 @@ function SpendScreen() {
         {doors.length > 0 && (
           <ActionRow
             hasChevron
-            icon={<Layers />}
-            label={SPEND_WORDS.doors}
+            icon={onlyDoor?.icon ?? <Layers />}
+            label={onlyDoor?.label ?? doorsLabel}
             subtitle={
-              homelessCount > 0 && isTrackingLevel(level)
-                ? RULE_WORDS.doorNeedsHome(homelessCount)
-                : undefined
+              onlyDoor !== undefined
+                ? onlyDoor.subtitle
+                : homelessCount > 0 && isTrackingLevel(level)
+                  ? RULE_WORDS.doorNeedsHome(homelessCount)
+                  : undefined
             }
-            onClick={() => setIsDoorsOpen(true)}
+            onClick={onlyDoor?.onClick ?? (() => setIsDoorsOpen(true))}
           />
         )}
         {showOnItsWay && (
@@ -835,7 +842,7 @@ function SpendScreen() {
           isOpen
           isDrawerWhenShort
           onClose={() => setIsDoorsOpen(false)}
-          title={SPEND_WORDS.doors}
+          title={doorsLabel}
         >
           <div className='pb-4'>
             <ActionGroup isRoomy>

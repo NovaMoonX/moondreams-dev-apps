@@ -90,6 +90,8 @@ import {
   setAccountHolds,
   setMainAccount,
 } from '@apps/runway/store/actions/accountActions';
+import { selectBankBacking } from '@apps/runway/store/selectors/balanceSelectors';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectAccountGaps } from '@apps/runway/store/selectors/accountGapSelectors';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
 import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
@@ -106,6 +108,7 @@ import type { OpenAccount } from '@apps/runway/types';
 import {
   formatSigned,
   getContentsParts,
+  getMoveInNeed,
 } from '@apps/runway/utils/accountContents';
 import type { ContentsRow } from '@apps/runway/utils/accountContents';
 import { formatApy } from '@apps/runway/utils/accountText';
@@ -147,6 +150,10 @@ function AccountSheet({
   const openAccounts = useAppSelector(selectAccounts);
   const itemNames = useAppSelector(selectItemNames);
   const gaps = useAppSelector((state) => selectAccountGaps(state, today));
+  const level = useAppSelector(selectLevel);
+  const isGapNetted = useAppSelector(
+    (state) => selectBankBacking(state).isBacked,
+  );
   const mainAccountId = useAppSelector(selectMainAccountId);
   const isMain = mainAccountId === account.id;
   const isBankBalance = useAppSelector((state) =>
@@ -560,19 +567,33 @@ function AccountSheet({
     });
   };
 
+  const history = useAccountMoveEntries(account.id);
+  const onWayCents = history.todos
+    .filter(
+      (todo) => todo.route.toAccountId === account.id && todo.reached === null,
+    )
+    .reduce((sum, todo) => sum + todo.cents, 0);
   const hasGapWarning = gapCents > 0 && !isGapAccepted;
   const isBelowZero = (account.balanceCents ?? 0) < 0;
-  const getShortCents = () => {
-    if (isHidden) return null;
-    if (isBelowZero) return -(account.balanceCents ?? 0);
-    return hasGapWarning ? gapCents : null;
-  };
-  const shortCents = getShortCents();
+  const need = getMoveInNeed({
+    level,
+    balanceCents: account.balanceCents ?? 0,
+    gapCents: hasGapWarning ? gapCents : 0,
+    isGapNetted,
+    onWayCents,
+  });
+  const shortCents = isHidden ? null : need.shortCents;
   const getHeadWarning = () => {
-    if (shortCents === null) return null;
-    return isBelowZero
-      ? ACCOUNT_WORDS.belowZeroBand
-      : ACCOUNT_WORDS.morePlannedThanBalance(formatCents(shortCents));
+    if (isHidden) return null;
+    if (need.isCovered && onWayCents > 0) {
+      return (isBelowZero ? ACCOUNT_WORDS.belowZeroOnWay : ACCOUNT_WORDS.onWay)(
+        formatCents(onWayCents),
+      );
+    }
+    if (isBelowZero) return ACCOUNT_WORDS.belowZeroBand;
+    return hasGapWarning
+      ? ACCOUNT_WORDS.morePlannedThanBalance(formatCents(gapCents))
+      : null;
   };
   const headWarning = getHeadWarning();
   const getBalanceFigure = () => {
@@ -590,7 +611,9 @@ function AccountSheet({
   const moving = waitingRows.length > 0 ? waitingRows : passingRows;
   const [biggest] = [...moving].sort((a, b) => b.cents - a.cents);
   const movingCents = moving.reduce((sum, row) => sum + row.cents, 0);
-  const toMove = biggest?.open
+  const openMoving =
+    moving.length > 1 ? () => openContents('menu') : biggest?.open;
+  const toMove = openMoving
     ? {
         title: (waitingRows.length > 0
           ? ACCOUNT_WORDS.frontToMove
@@ -608,10 +631,9 @@ function AccountSheet({
                 .filter(Boolean)
                 .join(', ')
             : joinNames(moving.map((row) => row.chip ?? row.name)),
-        open: biggest.open,
+        open: openMoving,
       }
     : null;
-  const history = useAccountMoveEntries(account.id);
   const hasHistory =
     history.pairs.length + history.waiting.length + history.todos.length > 0;
   const link = useAppSelector(
@@ -858,12 +880,14 @@ function AccountSheet({
         label: ACCOUNT_WORDS.history,
         onClick: () => goTo('history'),
       },
-      canRefresh && {
-        key: 'refresh',
-        icon: <RefreshCw />,
-        label: isRefreshing ? LINK_WORDS.refreshing : ACCOUNT_WORDS.refresh,
-        onClick: () => void refresh(),
-      },
+      // The bank line under the tiles refreshes too, so it gives way to Update on a typed balance.
+      canRefresh &&
+        (isBankBalance || bankLine === null) && {
+          key: 'refresh',
+          icon: <RefreshCw />,
+          label: isRefreshing ? LINK_WORDS.refreshing : ACCOUNT_WORDS.refresh,
+          onClick: () => void refresh(),
+        },
       !isBankBalance && {
         key: 'balance',
         icon: <Wallet />,
@@ -943,14 +967,16 @@ function AccountSheet({
             />
           </ActionGroup>
         )}
-        {!hasGapWarning && shortCents === null && toMove !== null && (
-          <AccountActCard
-            title={toMove.title}
-            detail={toMove.detail}
-            action={ACCOUNT_WORDS.moveIt}
-            onAct={toMove.open}
-          />
-        )}
+        {(!hasGapWarning || (!isHidden && need.isCovered)) &&
+          shortCents === null &&
+          toMove !== null && (
+            <AccountActCard
+              title={toMove.title}
+              detail={toMove.detail}
+              action={ACCOUNT_WORDS.moveIt}
+              onAct={toMove.open}
+            />
+          )}
         {isMainOffered && <ActionGroup>{mainRow}</ActionGroup>}
         {hasContents ? (
           <div className='border-border bg-card space-y-2 rounded-2xl border p-3'>
@@ -1059,7 +1085,7 @@ function AccountSheet({
         <MoveMoneySheet
           fromAccountId={moveWay === 'out' ? account.id : null}
           toAccountId={moveWay === 'in' ? account.id : null}
-          startCents={moveWay === 'in' ? shortCents : null}
+          startCents={moveWay === 'in' && !isUnscaled ? shortCents : null}
           onClose={() => setMoveWay(null)}
         />
       )}

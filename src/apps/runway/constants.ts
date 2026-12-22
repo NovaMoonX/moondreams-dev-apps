@@ -2095,7 +2095,10 @@ export const SPEND_WORDS = {
   title: 'Purchases',
   since: (day: string) => `Since ${day}`,
   span: (from: string, to: string) => `${from} to ${to}`,
-  doors: 'Groups, rules and moves',
+  doors: (names: readonly string[]) => {
+    const joined = joinNames(names);
+    return joined.charAt(0).toUpperCase() + joined.slice(1);
+  },
   moreLabel: 'More',
   moreSub: 'Change, rules and remove',
   inEnvelope: (name: string) => `In ${name}`,
@@ -5156,6 +5159,9 @@ export const ACCOUNT_WORDS = {
     `${amount} for ${names} isn't kept in any account until you choose a main account.`,
   morePlannedThanBalance: (amount: string) =>
     `${amount} more is set aside here than it holds.`,
+  onWay: (amount: string) => `A move of ${amount} is on its way.`,
+  belowZeroOnWay: (amount: string) =>
+    `Below zero. A move of ${amount} is on its way.`,
   gapTitle: 'Why it’s short',
   gapResult: 'Short',
   sumComingIn: 'On its way in',
@@ -5221,7 +5227,6 @@ export const ACCOUNT_WORDS = {
   stillPending: (amount: string) => `${amount}\u00a0still pending`,
   contentsSearch: 'Search what is in here',
   contentsNoMatch: 'Nothing in here matches that.',
-  contentsBalance: 'Balance',
   notExplainedShort: 'Not explained',
   smaller: (count: number) => `${count} smaller`,
   belowZero: (count: number) => `${count} below zero`,
@@ -5241,7 +5246,6 @@ export const ACCOUNT_WORDS = {
   chooseHoldsSearch: 'Search goals, envelopes and bills',
   chooseHoldsNoMatch: 'Nothing by that name.',
   updateBalance: 'Update the balance',
-  updateBalanceSub: 'What the account holds today',
   balanceTitle: 'What does it hold today?',
   balanceLabel: 'Balance',
   change: 'Change the account',
@@ -5468,8 +5472,6 @@ export const CARD_MOVE_WORDS = {
   otherCharges: 'other charges',
   doorTitle: 'Move money for this card',
   doorLabel: 'Move money',
-  doorSub: (amount: string, accounts: number) =>
-    accounts === 1 ? `${amount} waiting` : `${amount} in ${accounts} accounts`,
   viewIntro:
     'Runway moves nothing. Move it in your bank, then record what you moved. You can do it in more than one go.',
   toMove: (amount: string) => `${amount} to move`,
@@ -5516,8 +5518,6 @@ export const CARD_MOVE_WORDS = {
   namesAndMore: (names: readonly string[], more: number) =>
     `${names.join(', ')} and ${more} more`,
   openLabel: (card: string) => `Open ${card}`,
-  doorNote: 'To do',
-  doorAllMoved: (amount: string) => `Moved ${amount} · nothing left`,
 } as const;
 
 export const CARD_WORDS = {
@@ -6181,6 +6181,12 @@ export const PLACE_WORDS = {
         : `All ${count} purchases are sorted.`,
   stillWaiting: (count: number) => `${count} still waiting`,
   stillWaitingSub: 'Each one stays in Free to Spend until you place it.',
+  stillWaitingAnySub: 'They’ll be here when you want to sort them.',
+  otherLeft: (count: number) =>
+    `${count} ${count === 1 ? 'transfer or deposit' : 'transfers and deposits'} left to check.`,
+  seeRest: 'See the rest',
+  gone: 'This one is already sorted.',
+  nextOne: 'Next one',
   done: 'Done',
   cardPlace: (count: number) =>
     `${count} ${count === 1 ? 'purchase' : 'purchases'} to place`,
@@ -6587,8 +6593,6 @@ export const RULE_WORDS = {
   empty: 'No rules yet. Make one from a purchase with “Always do this”.',
   emptyAdd: 'No rules yet. A rule sends a store’s purchases to an envelope.',
   loading: 'Getting your rules.',
-  anyCard: 'Any card',
-  removedCard: 'A card that was removed',
   search: 'Search rules',
   noMatch: 'No rule matches that.',
   alwaysDo: 'Always do this',
@@ -7093,10 +7097,8 @@ export const MOVE_MONEY_WORDS = {
   fromTitle: 'Where from?',
   fromLabel: 'From',
   toTitle: 'Where to?',
-  toLabel: 'To',
   amountTitle: 'How much?',
   amountLabel: 'Amount to move',
-  amountSummary: 'Amount',
   freeIn: (account: string) => `Free to Spend in ${account}`,
   setAsideFor: (bill: string) => `Set aside for ${bill}`,
   left: (amount: string) => `${amount} left`,

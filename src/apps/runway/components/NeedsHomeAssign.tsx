@@ -84,6 +84,7 @@ const ANOTHER = 'another';
 interface NeedsHomeAssignProps {
   purchase: OpenPurchase;
   onDone: () => void;
+  onStart?: () => void;
   /** Called with the purchase as sent when the sheet should stay open to offer a rule for it (the third time in a row); then `onDone` is not called. */
   onSuggestRule?: (placed: OpenPurchase) => void;
   /** Offers only this envelope, for a sheet that already knows where the purchase goes. */
@@ -96,6 +97,7 @@ interface NeedsHomeAssignProps {
 function NeedsHomeAssign({
   purchase,
   onDone,
+  onStart,
   onSuggestRule,
   envelopeId: onlyEnvelopeId,
   step,
@@ -291,6 +293,7 @@ function NeedsHomeAssign({
 
   const sendNewCost = async (itemId: string) => {
     if (busyId !== null) return;
+    onStart?.();
     setBusyId(itemId);
     setError(null);
     const isSent = await sendAsNewCost(
@@ -306,6 +309,7 @@ function NeedsHomeAssign({
 
   const sendCharge = async (target: CostTarget) => {
     if (busyId !== null) return;
+    onStart?.();
     setBusyId(target.itemId);
     setError(null);
     const isSent = await sendToCost(purchase, target);
@@ -365,6 +369,7 @@ function NeedsHomeAssign({
     moved: { takeBack: () => Promise<unknown>; cents: number } | null,
   ) => {
     if (!user || busyId !== null) return;
+    onStart?.();
     setBusyId(envelopeId);
     setError(null);
     try {

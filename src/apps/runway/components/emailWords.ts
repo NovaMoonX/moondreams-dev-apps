@@ -104,7 +104,6 @@ export const EMAIL_WORDS = {
   seeAll: 'See all',
   searchEmails: 'Search emails',
   searchFilters: 'Search filters',
-  openPurchase: 'Open the purchase',
   readOnPattern: 'Read from a known layout',
   fromEmail: 'From email',
   fromSender: 'From this sender',

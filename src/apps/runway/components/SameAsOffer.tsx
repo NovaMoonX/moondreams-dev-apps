@@ -25,6 +25,7 @@ interface SameAsChoicesProps {
   title: string;
   toRow: (entry: OpenPurchase) => { name: string; detail: string };
   onDone: () => void;
+  onStart?: () => void;
   onDeclined?: () => void;
 }
 
@@ -35,6 +36,7 @@ export function SameAsChoices({
   title,
   toRow,
   onDone,
+  onStart,
   onDeclined,
 }: SameAsChoicesProps) {
   const { user } = useAuth();
@@ -45,6 +47,7 @@ export function SameAsChoices({
 
   const pick = async (typed: OpenPurchase) => {
     if (!user || busyId !== null) return;
+    onStart?.();
     setBusyId(typed.id);
     setError(null);
     try {
@@ -58,6 +61,7 @@ export function SameAsChoices({
 
   const decline = async () => {
     if (!user || busyId !== null) return;
+    onStart?.();
     setBusyId('none');
     setError(null);
     try {
@@ -131,11 +135,17 @@ export function SameAsChoices({
 interface SameAsOfferProps {
   purchase: OpenPurchase;
   onDone: () => void;
+  onStart?: () => void;
   onDeclined?: () => void;
 }
 
 /** The purchases typed by hand that a waiting bank charge (or a history one the person placed) may be. */
-function SameAsOffer({ purchase, onDone, onDeclined }: SameAsOfferProps) {
+function SameAsOffer({
+  purchase,
+  onDone,
+  onStart,
+  onDeclined,
+}: SameAsOfferProps) {
   const offered = useSameAsOffered(purchase);
   const looks = useAppSelector(selectItemLooks);
 
@@ -160,6 +170,7 @@ function SameAsOffer({ purchase, onDone, onDeclined }: SameAsOfferProps) {
       title={NEEDS_HOME_WORDS.sameTitle}
       toRow={toRow}
       onDone={onDone}
+      onStart={onStart}
       onDeclined={onDeclined}
     />
   );

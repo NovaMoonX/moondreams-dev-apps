@@ -51,6 +51,7 @@ const getWords = (purchase: OpenPurchase, isKeepFree: boolean) => {
 interface LeaveOutRowProps {
   purchase: OpenPurchase;
   onDone: () => void;
+  onStart?: () => void;
   /** Keeps a charge or refund counted in Free to Spend with no envelope, instead of marking it as no spending or income. */
   isKeepFree?: boolean;
   /** The row's own words where the usual ones would not fit the question asked. */
@@ -62,6 +63,7 @@ interface LeaveOutRowProps {
 function LeaveOutRow({
   purchase,
   onDone,
+  onStart,
   isKeepFree = false,
   label,
   subtitle,
@@ -74,6 +76,7 @@ function LeaveOutRow({
 
   const leaveOut = async () => {
     if (!user || isBusy) return;
+    onStart?.();
     setIsBusy(true);
     setError(null);
     try {

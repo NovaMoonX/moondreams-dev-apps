@@ -811,7 +811,15 @@ function PurchaseScreen({
   const isEmail = purchase.source === 'email';
   const isReceiptFull = receipts.length >= MAX_RECEIPTS_PER_PURCHASE;
   const addReceiptPhoto = () => {
-    if (!isReceiptsLoaded || isAddingReceipt) return;
+    if (isAddingReceipt) return;
+    if (!isReceiptsLoaded) {
+      addToast(
+        receiptsResult.status === 'failed'
+          ? { title: SPEND_WORDS.receiptsLoadFailed, type: 'warning' }
+          : { title: SPEND_WORDS.receiptOpening, type: 'info' },
+      );
+      return;
+    }
     if (isReceiptFull) {
       addToast({
         title: SPEND_WORDS.receiptLimit(MAX_RECEIPTS_PER_PURCHASE),

@@ -2,6 +2,7 @@ import type { SegmentedBarPart } from '@/components/SegmentedBar';
 import { formatCents } from '@/utils/moneyUtils';
 import { ACCOUNT_WORDS } from '@apps/runway/constants';
 import type { WaitingMove } from '@apps/runway/engine/accountShares';
+import type { Cents, Level } from '@apps/runway/types';
 
 const MAX_PARTS = 6;
 export const SMALLER_ID = 'smaller';
@@ -204,3 +205,30 @@ export const getContentsParts = (rows: ContentsRow[], isHidden: boolean) => {
         ];
   return [...keptParts, ...foldedParts, ...belowParts];
 };
+
+/** What still has to come into an account that is below zero or holds less than the plan counts: the larger shortfall, less moves recorded into it that have not arrived. `shortCents` is null when nothing is left to move. */
+export function getMoveInNeed({
+  level,
+  balanceCents,
+  gapCents,
+  isGapNetted,
+  onWayCents,
+}: {
+  level: Level;
+  balanceCents: Cents;
+  /** 0 when there is none, or the person said to use the balance. */
+  gapCents: Cents;
+  /** The gap already has waiting moves taken off (Free to Spend from the bank). */
+  isGapNetted: boolean;
+  onWayCents: Cents;
+}): { shortCents: Cents | null; isCovered: boolean } {
+  const belowCents = Math.max(0, -balanceCents);
+  const gapLeft = gapCents > 0 ? gapCents - (isGapNetted ? 0 : onWayCents) : 0;
+  const belowLeft = belowCents > 0 ? belowCents - onWayCents : 0;
+  const leftCents = Math.max(gapLeft, belowLeft, 0);
+  // A move recorded at Plan writes nothing, so none is offered there.
+  return {
+    shortCents: level === 'plan' || leftCents === 0 ? null : leftCents,
+    isCovered: (gapCents > 0 || belowCents > 0) && leftCents === 0,
+  };
+}

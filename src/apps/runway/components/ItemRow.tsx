@@ -466,7 +466,7 @@ function ItemRow({
     return (
       <li
         data-item-id={itemId}
-        className='flex min-h-16 items-start gap-3 p-3'
+        className='flex min-h-16 items-start gap-3 p-3 max-[359px]:gap-2 max-[359px]:px-2'
         aria-label={ariaLabel}
       >
         {badge}

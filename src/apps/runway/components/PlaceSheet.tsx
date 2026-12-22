@@ -30,7 +30,8 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { wouldRulePlace } from '@apps/runway/engine/rules';
 import { useBillChoices } from '@apps/runway/hooks/useAutoPay';
 import { useSameAsOffered } from '@apps/runway/hooks/useSameAsOffered';
-import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
+import PurchaseForm from '@apps/runway/forms/PurchaseForm';
+import { useReceiptImages } from '@apps/runway/hooks/useReceiptImages';
 import {
   selectEnvelopes,
   selectItemLooks,
@@ -59,21 +60,28 @@ function PlaceSheet({ onClose, onSeeAll }: PlaceSheetProps) {
   );
   const [queue] = useState(() => getPlaceable(sections));
   const [at, setAt] = useState(0);
-  const [skipped, setSkipped] = useState(0);
   const live = getPlaceable(sections);
   const current = queue[at];
   const purchase = current
     ? (live.find((entry) => entry.id === current.id) ?? current)
     : null;
 
-  const advance = () => setAt((index) => index + 1);
-  const skip = () => {
-    setSkipped((count) => count + 1);
-    advance();
+  const findNext = (entries: readonly OpenPurchase[]) => {
+    const waiting = new Set(entries.map((entry) => entry.id));
+    const next = queue.findIndex(
+      (entry, index) => index > at && waiting.has(entry.id),
+    );
+    return next === -1 ? queue.length : next;
   };
+  // Read at the moment of moving on, so one just placed or placed elsewhere is never offered.
+  const advance = () =>
+    setAt(
+      findNext(getPlaceable(selectNeedsHomeSections(store.getState(), today))),
+    );
 
   if (purchase === null) {
-    const placed = queue.length - skipped;
+    const otherCount = sections.moves.length + sections.moneyIn.length;
+    const hasDouble = live.some((entry) => !entry.needsHome);
     return (
       <FormSheet
         isOpen
@@ -90,18 +98,29 @@ function PlaceSheet({ onClose, onSeeAll }: PlaceSheetProps) {
           </span>
           <div className='space-y-1' role='status'>
             <p className='text-2xl font-semibold'>
-              {skipped === 0
+              {live.length === 0
                 ? PLACE_WORDS.allPlaced
-                : PLACE_WORDS.stillWaiting(skipped)}
+                : PLACE_WORDS.stillWaiting(live.length)}
             </p>
             <p className='text-muted-foreground text-sm'>
-              {skipped === 0
-                ? PLACE_WORDS.allPlacedSub(placed)
-                : PLACE_WORDS.stillWaitingSub}
+              {live.length === 0
+                ? PLACE_WORDS.allPlacedSub(queue.length)
+                : hasDouble
+                  ? PLACE_WORDS.stillWaitingAnySub
+                  : PLACE_WORDS.stillWaitingSub}
             </p>
+            {otherCount > 0 && (
+              <p className='text-muted-foreground text-sm'>
+                {PLACE_WORDS.otherLeft(otherCount)}
+              </p>
+            )}
           </div>
-          <Button type='button' className='w-full' onClick={onClose}>
-            {PLACE_WORDS.done}
+          <Button
+            type='button'
+            className='w-full'
+            onClick={otherCount > 0 ? onSeeAll : onClose}
+          >
+            {otherCount > 0 ? PLACE_WORDS.seeRest : PLACE_WORDS.done}
           </Button>
         </div>
       </FormSheet>
@@ -113,8 +132,9 @@ function PlaceSheet({ onClose, onSeeAll }: PlaceSheetProps) {
       key={purchase.id}
       purchase={purchase}
       title={PLACE_WORDS.title(at + 1, queue.length)}
+      isWaiting={live.some((entry) => entry.id === purchase.id)}
+      hasNext={findNext(live) < queue.length}
       onDone={advance}
-      onSkip={skip}
       onClose={onClose}
       onSeeAll={onSeeAll}
     />
@@ -124,8 +144,9 @@ function PlaceSheet({ onClose, onSeeAll }: PlaceSheetProps) {
 interface PlaceStepProps {
   purchase: OpenPurchase;
   title: string;
+  isWaiting: boolean;
+  hasNext: boolean;
   onDone: () => void;
-  onSkip: () => void;
   onClose: () => void;
   onSeeAll: () => void;
 }
@@ -133,8 +154,9 @@ interface PlaceStepProps {
 function PlaceStep({
   purchase,
   title,
+  isWaiting,
+  hasNext,
   onDone,
-  onSkip,
   onClose,
   onSeeAll,
 }: PlaceStepProps) {
@@ -146,6 +168,10 @@ function PlaceStep({
   const { isHidden } = useValuesHidden();
   const [view, setView] = useState<'place' | 'more' | 'bill' | 'why'>('place');
   const [isOpened, setIsOpened] = useState(false);
+  // A write made here takes the purchase off the list before it moves on, which is not "placed elsewhere".
+  const [hasStarted, setHasStarted] = useState(false);
+  const start = () => setHasStarted(true);
+  const receipts = useReceiptImages(purchase.id);
   const nameOf = (envelopeId: string) =>
     looks.get(envelopeId)?.name ?? 'An envelope';
   const name = getPurchaseTitle(purchase, nameOf, isHidden);
@@ -158,7 +184,7 @@ function PlaceStep({
   const day = formatDateOrdinalUTC(purchase.date);
   const canBeBill = purchase.needsHome && billChoices.length > 0;
 
-  // Placed from the full purchase sheet: move on once it is no longer waiting.
+  // Placed from its form: move on once it is no longer waiting.
   const closePurchase = () => {
     setIsOpened(false);
     const state = store.getState();
@@ -184,7 +210,7 @@ function PlaceStep({
         type='button'
         variant='tertiary'
         className='w-full'
-        onClick={onSkip}
+        onClick={onDone}
       >
         {PLACE_WORDS.skip}
       </Button>
@@ -198,6 +224,7 @@ function PlaceStep({
         <>
           <SameAsOffer
             purchase={purchase}
+            onStart={start}
             onDone={onDone}
             onDeclined={onDone}
           />
@@ -208,17 +235,23 @@ function PlaceStep({
     if (offered.length > 0) {
       return (
         <>
-          <SameAsOffer purchase={purchase} onDone={onDone} />
+          <SameAsOffer purchase={purchase} onStart={start} onDone={onDone} />
           {skipAndMore}
         </>
       );
     }
     return (
-      <PairOffer purchase={purchase} onDone={onDone} after={skipAndMore}>
+      <PairOffer
+        purchase={purchase}
+        onStart={start}
+        onDone={onDone}
+        after={skipAndMore}
+      >
         <NeedsHomeAssign
           purchase={purchase}
+          onStart={start}
           onDone={onDone}
-          step={{ onSkip, more }}
+          step={{ onSkip: onDone, more }}
         />
       </PairOffer>
     );
@@ -234,16 +267,26 @@ function PlaceStep({
         actions={<ValuesEyeButton />}
       >
         <div className='space-y-4 pb-4'>
-          {view === 'place' && (
-            <>
-              <SheetHead
-                label={name}
-                figure={formatCents(purchase.amountCents)}
-                fact={PLACE_WORDS.fact(source, day)}
-              />
-              {getQuestion()}
-            </>
-          )}
+          {/* Kept mounted while another view shows, so the picked envelope and switch stay. */}
+          <div className='space-y-4' hidden={view !== 'place'}>
+            <SheetHead
+              label={name}
+              figure={formatCents(purchase.amountCents)}
+              fact={PLACE_WORDS.fact(source, day)}
+            />
+            {isWaiting || hasStarted || isOpened ? (
+              getQuestion()
+            ) : (
+              <>
+                <p className='text-center text-sm font-medium' role='status'>
+                  {PLACE_WORDS.gone}
+                </p>
+                <Button type='button' className='w-full' onClick={onDone}>
+                  {hasNext ? PLACE_WORDS.nextOne : PLACE_WORDS.done}
+                </Button>
+              </>
+            )}
+          </div>
           {view === 'more' && (
             <>
               <BackHeading
@@ -263,7 +306,12 @@ function PlaceStep({
                   />
                 )}
                 {purchase.needsHome && purchase.amountCents > 0 && (
-                  <LeaveOutRow isKeepFree purchase={purchase} onDone={onDone} />
+                  <LeaveOutRow
+                    isKeepFree
+                    purchase={purchase}
+                    onStart={start}
+                    onDone={onDone}
+                  />
                 )}
                 <ActionRow
                   isGrouped
@@ -291,6 +339,7 @@ function PlaceStep({
             <BillPickView
               purchase={purchase}
               onBack={() => setView('more')}
+              onStart={start}
               onDone={onDone}
             />
           )}
@@ -306,11 +355,15 @@ function PlaceStep({
         </div>
       </FormSheet>
       {isOpened && (
-        <PurchaseScreen
-          purchaseId={purchase.id}
-          fallback={purchase}
+        <PurchaseForm
+          isOpen
+          editing={purchase}
+          isCountedAlready={purchase.needsHome}
+          heldReceiptCount={
+            receipts.status === 'loaded' ? receipts.images.length : 0
+          }
           onClose={closePurchase}
-          hasGroupLink={false}
+          onCancel={closePurchase}
         />
       )}
     </>

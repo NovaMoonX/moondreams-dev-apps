@@ -178,7 +178,8 @@ export const describeCardEntry = (
   if (cents >= 0) {
     return { name: null, detail: CARD_WORDS.historyCharged(day) };
   }
-  return isOwnMoveKind(purchase)
+  return isOwnMoveKind(purchase) ||
+    (purchase.category ?? '').startsWith('LOAN_PAYMENTS_')
     ? { name: CARD_WORDS.historyPayment, detail: day }
     : { name: null, detail: CARD_WORDS.historyRefunded(day) };
 };

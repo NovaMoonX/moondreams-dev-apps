@@ -519,6 +519,10 @@ const started = (
     name: 'Payment',
     detail: 'Dec 22nd',
   });
+  assert.deepEqual(
+    describeCardEntry(entry('LOAN_PAYMENTS_OTHER_PAYMENT'), -2_500, 'Dec 20th'),
+    { name: 'Payment', detail: 'Dec 20th' },
+  );
   assert.deepEqual(describeCardEntry(entry(null), -1_850, 'Dec 21st'), {
     name: null,
     detail: 'Dec 21st · Refunded to the card',
