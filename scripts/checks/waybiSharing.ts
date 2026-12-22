@@ -130,11 +130,43 @@ const seed = (circles: Record<string, Record<string, MemberRecord>>) => {
   };
 };
 
-await check('Live in one circle grants the spot and places', () => {
+await check('On the map in one circle grants the spot and places', () => {
   assert.deepEqual(bestCircleGrant([{ cid: 'c1', owner: member('live') }]), {
     spot: { via: 'c1', from: 0 },
     places: { via: 'c1', from: 0 },
   });
+});
+
+await check('Live in one circle grants Live, the spot and places', () => {
+  assert.deepEqual(bestCircleGrant([{ cid: 'c1', owner: member('stream') }]), {
+    stream: { via: 'c1', from: 0 },
+    spot: { via: 'c1', from: 0 },
+    places: { via: 'c1', from: 0 },
+  });
+});
+
+await check(
+  'Live comes only from a circle on Live, the spot from either',
+  () => {
+    assert.deepEqual(
+      bestCircleGrant([
+        { cid: 'a', owner: member('stream', 5_000) },
+        { cid: 'b', owner: member('live') },
+      ]),
+      {
+        stream: { via: 'a', from: 5_000 },
+        spot: { via: 'b', from: 0 },
+        places: { via: 'b', from: 0 },
+      },
+    );
+  },
+);
+
+await check('A change only to Live is a different grant', () => {
+  const onTheMap = bestCircleGrant([{ cid: 'c1', owner: member('live') }]);
+  const live = bestCircleGrant([{ cid: 'c1', owner: member('stream') }]);
+  assert.ok(!isSameGrant(onTheMap, live));
+  assert.deepEqual(readAccessGrant(live), live);
 });
 
 await check('Places only grants places and no spot', () => {

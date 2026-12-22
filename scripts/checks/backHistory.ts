@@ -112,6 +112,9 @@ const restartAfterLongSession: Step = async (page) => {
   await page.reload();
   await page.waitForTimeout(600);
 };
+const waitForOutsideAsk: Step = async (page) => {
+  await page.waitForTimeout(1_500);
+};
 const reload: Step = async (page) => {
   await page.reload();
   await page.waitForTimeout(600);
@@ -524,6 +527,21 @@ const overlayJourneys: {
     name: 'guarded sheet discarded, Back leaves the page',
     steps: [tap('Open guarded sheet'), back, tap('Discard'), back],
     isRight: ({ path }) => path === '/o/home',
+  },
+  {
+    name: 'guarded sheet, an outside question over its own, then Escape asks again',
+    steps: [
+      tap('Open guarded sheet'),
+      tap('Notification soon'),
+      escape,
+      waitForOutsideAsk,
+      tap('Stay'),
+      escape,
+    ],
+    isRight: ({ text }) =>
+      text.includes('Typed work') &&
+      text.includes('Discard what you typed?') &&
+      !text.includes('Open the news?'),
   },
   {
     name: 'wide-screen form, Back closes it',

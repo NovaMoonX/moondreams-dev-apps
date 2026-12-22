@@ -6,6 +6,7 @@ import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import {
   Archive,
   ArchiveRestore,
+  CalendarCheck,
   CalendarPlus,
   Pencil,
   Trash2,
@@ -17,7 +18,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import { generateUuid } from '@/utils';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useAuth } from '@/hooks/useAuth';
-import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -33,6 +34,7 @@ import { AddFlow } from '@apps/a-list/components/add/AddFlow';
 import FormatBadge from '@apps/a-list/components/shared/FormatBadge';
 import PosterCover from '@apps/a-list/components/shared/PosterCover';
 import PriorityBadge from '@apps/a-list/components/shared/PriorityBadge';
+import { ViewingPanel } from '@apps/a-list/components/viewing/ViewingDrawer';
 import WatchlistDetailsFields, {
   type WatchlistDetailsValues,
 } from '@apps/a-list/components/watchlist/WatchlistDetailsFields';
@@ -48,19 +50,25 @@ import {
   updateWatchlistItem,
 } from '@apps/a-list/store/actions/watchlistActions';
 import { selectWatchlistRows } from '@apps/a-list/store/selectors';
+import { getMovedNote } from '@apps/a-list/utils/linkedNote';
 import { getReleaseLabel } from '@apps/a-list/utils/releaseLabel';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 const undoneToasts = new Set<string>();
 
-type DrawerView = 'details' | 'addToCalendar' | 'edit' | 'archive';
+type DrawerView = 'details' | 'addToCalendar' | 'edit' | 'archive' | 'plan';
 
 interface WatchlistItemDrawerProps {
   movieKey: string;
+  linkedWeek?: string | null;
   onClose: () => void;
 }
 
-function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
+function WatchlistItemDrawer({
+  movieKey,
+  linkedWeek = null,
+  onClose,
+}: WatchlistItemDrawerProps) {
   const { user } = useAuth();
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
@@ -79,6 +87,7 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
   );
   const [openedEditValues, setOpenedEditValues] =
     useState<WatchlistDetailsValues | null>(null);
+  const [planId, setPlanId] = useState<string | null>(null);
   const [archiveReason, setArchiveReason] = useState<string | null>(null);
   const [customReason, setCustomReason] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -119,9 +128,18 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
     title: 'Discard your changes?',
   });
   const addCloseRef = useRef<(() => void) | null>(null);
-  const { dialogId, onDialogClose } = useSheetHistory(user !== null, () =>
-    (addCloseRef.current ?? requestClose)(),
-  );
+  const planCloseRef = useRef<(() => void) | null>(null);
+  const showDetails = () => showView('details');
+  // The plan's forms have one guarded way out, shared by Back and by closing the sheet.
+  const isSteppingBackRef = useRef(false);
+  const { dialogId, onDialogClose } = useSheetHistory(user !== null, () => {
+    isSteppingBackRef.current = false;
+    (addCloseRef.current ?? planCloseRef.current ?? requestClose)();
+  });
+  useBackStep(view === 'plan', () => {
+    isSteppingBackRef.current = true;
+    (planCloseRef.current ?? showDetails)();
+  });
 
   if (!user) {
     return null;
@@ -142,7 +160,7 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
     );
   }
 
-  const { item } = row;
+  const { item, nextPlannedId } = row;
   const todayKey = toLocalDateInputValue(now);
   const todayDay = fromDateInputValue(todayKey) ?? 0;
   const releaseKey =
@@ -313,6 +331,21 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
       );
     }
 
+    if (view === 'plan' && planId !== null) {
+      return (
+        <ViewingPanel
+          viewingId={planId}
+          onClose={showDetails}
+          onBack={showDetails}
+          backLabel='Back to movie'
+          onCloseDrawer={() =>
+            isSteppingBackRef.current ? showDetails() : onClose()
+          }
+          closeRef={planCloseRef}
+        />
+      );
+    }
+
     if (view === 'archive') {
       return (
         <div className='space-y-4'>
@@ -430,11 +463,15 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
       );
     }
 
+    const movedNote = getMovedNote(item.movie.releaseDate, linkedWeek);
     const detailLines = [
+      ...(movedNote === null ? [] : [{ emoji: '🎬', parts: [movedNote] }]),
       {
-        emoji: '🎬',
+        emoji: movedNote === null ? '🎬' : '⏱️',
         parts: [
-          getReleaseLabel(item.movie.releaseDate, todayDay),
+          movedNote === null
+            ? getReleaseLabel(item.movie.releaseDate, todayDay)
+            : null,
           item.movie.runtimeMinutes === null
             ? null
             : formatDuration(item.movie.runtimeMinutes * 60_000),
@@ -463,7 +500,7 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
               count: row.seenCount > 1 ? `×${row.seenCount}` : null,
             },
           ]),
-    ];
+    ].filter((line) => line.parts.length > 0);
 
     return (
       <div className='space-y-5'>
@@ -515,6 +552,19 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
           </div>
         </div>
         <div className='bg-muted/50 divide-border divide-y overflow-hidden rounded-2xl'>
+          {nextPlannedId !== null && (
+            <Button
+              type='button'
+              variant='tertiary'
+              className='w-full justify-start gap-2 rounded-none'
+              onClick={() => {
+                setPlanId(nextPlannedId);
+                showView('plan');
+              }}
+            >
+              <CalendarCheck className='h-4 w-4' /> See your plan
+            </Button>
+          )}
           <Button
             type='button'
             variant='tertiary'
