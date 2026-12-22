@@ -23,10 +23,10 @@ import kotlinx.serialization.json.put
  *
  * Event: `{"type": "sample", "nowMs": 1, "atMs": 1, "lat": 0.0, "lon": 0.0, "accuracyM": 10.0,
  * "speedMps": 1.2, "source": "GPS"}`; other types `start`, `stop`, `tick`, `activity` (`activity`,
- * `confidence`), `demand` (`untilMs`), `connectivity` (`online`), `synced` (`count`, optional), `live` (`mode`: OFF, ON, SLOWED).
+ * `confidence`), `demand` (`untilMs`), `connectivity` (`online`), `synced` (`count`, optional), `live` (`mode`: OFF, ON, SLOWED; `untilMs`, renewed by the app while it holds).
  *
  * Reply: `{"state": "<saved state>", "mode": "MOVING", "profile": "BALANCED", "intervalMs": 10000,
- * "freshness": "FRESH", "demandUntilMs": null, "wakeAtMs": 1, "lastPoint": {...} | null,
+ * "freshness": "FRESH", "demandUntilMs": null, "wakeAtMs": 1, "liveMode": "OFF", "lastPoint": {...} | null,
  * "commands": [{"type": "profile", "profile": "BALANCED", "intervalMs": 10000}, {"type": "persist",
  * "reason": "MOVING", "point": {...}}, {"type": "sync", "urgency": "SOON"}, {"type": "freshness",
  * "status": "FRESH"}, {"type": "wake", "atMs": 1 | null}, {"type": "demand", "untilMs": 1 | null},
@@ -70,7 +70,7 @@ class JsonEngine {
             "demand" -> Event.Demand(now, o.getValue("untilMs").jsonPrimitive.long)
             "connectivity" -> Event.Connectivity(now, o.getValue("online").jsonPrimitive.content == "true")
             "synced" -> Event.Synced(now, (o["count"] as? JsonPrimitive)?.intOrNull)
-            "live" -> Event.Live(now, LiveMode.valueOf(o.getValue("mode").jsonPrimitive.content))
+            "live" -> Event.Live(now, LiveMode.valueOf(o.getValue("mode").jsonPrimitive.content), o.getValue("untilMs").jsonPrimitive.long)
             else -> error("unknown event type $type")
         }
     }

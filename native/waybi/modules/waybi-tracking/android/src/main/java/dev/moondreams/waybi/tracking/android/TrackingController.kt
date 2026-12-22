@@ -316,6 +316,8 @@ internal object TrackingController {
             is Command.ScheduleWake -> scheduleWake(c.atMs)
             is Command.ApplyDemandWindow -> counters.add(if (c.expiresAtMs == null) "demand.ended" else "demand.applied")
             is Command.DiscardSample -> counters.add("discarded.${c.reason.name.lowercase()}")
+            // Live uploads to waybi/stream come with the adapters step (#1674); until then, count what the core asked for.
+            is Command.SendLive -> counters.add("live.${if (c.moving) "moving" else "still"}")
         }
     }
 

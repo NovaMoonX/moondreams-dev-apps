@@ -68,8 +68,12 @@ sealed interface Event {
     data class Demand(override val nowMs: Long, val untilMs: Long) : Event
     data class Connectivity(override val nowMs: Long, val online: Boolean) : Event
 
-    /** The app's answer to whether this phone should be sending Live; the core decides the pace from it. */
-    data class Live(override val nowMs: Long, val mode: LiveMode) : Event
+    /**
+     * The app's answer to whether this phone should be sending Live, good until [untilMs]: the app renews it while it
+     * holds, and the core turns Live off by itself when it runs out, so a share that ended while the app was closed,
+     * or a restart, never leaves Live running.
+     */
+    data class Live(override val nowMs: Long, val mode: LiveMode, val untilMs: Long) : Event
 
     /** The adapter uploaded [count] points (null: every point kept so far). */
     data class Synced(override val nowMs: Long, val count: Int? = null) : Event
@@ -128,6 +132,7 @@ data class State(
     val freshness: Freshness = Freshness.NO_FIX,
     val unsynced: Int = 0,
     val liveMode: LiveMode = LiveMode.OFF,
+    val liveUntilMs: Long? = null,
     /** The last point sent to the Live record, and when (the event's clock), while Live is on or slowed. */
     val liveSent: Point? = null,
     val liveSentMs: Long? = null,

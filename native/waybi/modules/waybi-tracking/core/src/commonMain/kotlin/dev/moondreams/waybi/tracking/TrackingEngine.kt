@@ -65,21 +65,28 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         if (state.mode == Mode.STOPPED) return state
         if (state.unsynced > 0) out += Command.ScheduleSync(SyncUrgency.SOON)
         val s = if (state.demandUntilMs != null) endDemand(state.copy(demandUntilMs = min(state.demandUntilMs, now)), now, out) else state
-        return s.copy(mode = Mode.STOPPED, pending = emptyList(), confirmingSinceMs = null, stillCenter = null, stillSinceMs = null, liveSent = null, liveSentMs = null)
+        return s.copy(mode = Mode.STOPPED, pending = emptyList(), confirmingSinceMs = null, stillCenter = null, stillSinceMs = null, liveMode = LiveMode.OFF, liveUntilMs = null, liveSent = null, liveSentMs = null)
     }
 
     private fun live(state: State, event: Event.Live, out: MutableList<Command>): State {
-        if (event.mode == state.liveMode) return state
-        if (event.mode == LiveMode.OFF) return state.copy(liveMode = LiveMode.OFF, liveSent = null, liveSentMs = null)
-        val s = state.copy(liveMode = event.mode)
+        if (event.mode == LiveMode.OFF || event.untilMs <= event.nowMs) return liveOff(state)
+        val s = state.copy(liveMode = event.mode, liveUntilMs = event.untilMs)
+        if (event.mode == state.liveMode) return s
         // Turning Live on (or slowing it) sends where the phone is now, so viewers see it at once.
         val last = s.lastAccepted
-        return if (s.mode == Mode.STOPPED || last == null) s else sendLive(s, last, event.nowMs, out)
+        if (s.mode == Mode.STOPPED || last == null || s.liveSent?.atMs == last.atMs) return s
+        return sendLive(s, last, liveMoving(s, last), event.nowMs, out)
     }
 
-    /** Moving for Live's pace: by the core's own mode or a reported speed, never by the activity guess alone. */
-    private fun liveMoving(s: State, p: Point) =
-        s.mode == Mode.CONFIRMING || s.mode == Mode.MOVING || (p.speedMps ?: 0.0) >= config.minMovingSpeedMps
+    private fun liveOff(s: State) = s.copy(liveMode = LiveMode.OFF, liveUntilMs = null, liveSent = null, liveSentMs = null)
+
+    private fun reportsSpeed(p: Point) = (p.speedMps ?: 0.0) >= config.minMovingSpeedMps
+
+    /**
+     * Moving for Live's pace: a trip the core has confirmed, or a reported speed. A departure still being confirmed
+     * counts only with a speed, so a drifted fix while sitting still is never sent as a move.
+     */
+    private fun liveMoving(s: State, p: Point) = s.mode == Mode.MOVING || reportsSpeed(p)
 
     private fun liveGapMs(s: State, moving: Boolean) = when {
         s.liveMode == LiveMode.SLOWED -> config.liveSlowedSendMs
@@ -87,20 +94,22 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         else -> config.liveStillSendMs
     }
 
-    private fun sendLive(s: State, p: Point, nowMs: Long, out: MutableList<Command>): State {
-        out += Command.SendLive(p, liveMoving(s, p))
+    private fun sendLive(s: State, p: Point, moving: Boolean, nowMs: Long, out: MutableList<Command>): State {
+        out += Command.SendLive(p, moving)
         return s.copy(liveSent = p, liveSentMs = nowMs)
     }
 
     private fun maybeSendLive(s: State, p: Point, nowMs: Long, out: MutableList<Command>): State {
         if (s.liveMode == LiveMode.OFF || s.mode == Mode.STOPPED) return s
+        // A fix taken while a departure is being confirmed may be drift: it waits for the trip, or for a speed.
+        if (s.mode == Mode.CONFIRMING && !reportsSpeed(p)) return s
+        val moving = liveMoving(s, p)
         val sentAt = s.liveSentMs
         val sent = s.liveSent
-        if (sentAt == null || sent == null) return sendLive(s, p, nowMs, out)
+        if (sentAt == null || sent == null) return sendLive(s, p, moving, nowMs, out)
         if (sent.atMs == p.atMs) return s
-        val moving = liveMoving(s, p)
         val farEnough = s.liveMode == LiveMode.ON && moving && distanceM(sent, p) >= config.liveSendDistanceM
-        return if (farEnough || nowMs - sentAt >= liveGapMs(s, moving)) sendLive(s, p, nowMs, out) else s
+        return if (farEnough || nowMs - sentAt >= liveGapMs(s, moving)) sendLive(s, p, moving, nowMs, out) else s
     }
 
     /** A still phone has no new fix to send, so its last one goes again: viewers see "Still here, checked just now". */
@@ -108,7 +117,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         if (s.liveMode == LiveMode.OFF || s.mode != Mode.STATIONARY) return s
         val sentAt = s.liveSentMs ?: return s
         val last = s.lastAccepted ?: return s
-        return if (nowMs - sentAt >= liveGapMs(s, false)) sendLive(s, last, nowMs, out) else s
+        return if (nowMs - sentAt >= liveGapMs(s, false)) sendLive(s, last, false, nowMs, out) else s
     }
 
     private fun sample(state: State, event: Event.Sample, out: MutableList<Command>): State {
@@ -126,7 +135,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         if (s.anchor == null) {
             // First fix since starting: it becomes the anchor and goes up straight away.
             s = s.copy(anchor = p)
-            return persist(s, p, PersistReason.START, out)
+            return maybeSendLive(persist(s, p, PersistReason.START, out), p, event.nowMs, out)
         }
 
         s = when (s.mode) {
@@ -221,6 +230,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         }
         if (s.mode == Mode.MOVING) s = maybeStop(s, nowMs, out)
         if (s.demandUntilMs != null && nowMs >= s.demandUntilMs) s = endDemand(s, nowMs, out)
+        if (s.liveUntilMs != null && nowMs >= s.liveUntilMs) s = liveOff(s)
         return stillHere(s, nowMs, out)
     }
 
@@ -352,8 +362,13 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
     private fun reconcile(s: State, nowMs: Long, out: MutableList<Command>): State {
         val (profile, interval) = when {
             s.mode == Mode.STOPPED -> Profile.OFF to 0L
-            s.liveMode == LiveMode.ON && s.mode != Mode.STATIONARY -> Profile.HIGH_ACCURACY to config.liveSampleIntervalMs
+            // Live's 1 s high accuracy only on a confirmed trip, or a departure that reports a speed; drift doesn't buy it.
+            s.liveMode == LiveMode.ON && (s.mode == Mode.MOVING || s.mode == Mode.CONFIRMING && s.lastAccepted?.let { reportsSpeed(it) } == true) ->
+                Profile.HIGH_ACCURACY to config.liveSampleIntervalMs
             inDemand(s, nowMs) -> Profile.HIGH_ACCURACY to config.demandIntervalMs
+            // Still but reporting a speed: look sooner, so walking out of a cafe reaches the Live pace quickly.
+            s.liveMode == LiveMode.ON && s.mode == Mode.STATIONARY && s.lastAccepted?.let { reportsSpeed(it) } == true ->
+                Profile.BALANCED to config.confirmingIntervalMs
             s.liveMode == LiveMode.ON && s.mode == Mode.STATIONARY -> Profile.LOW_POWER to config.liveStillIntervalMs
             s.mode == Mode.STATIONARY -> Profile.LOW_POWER to config.stationaryIntervalMs
             s.mode == Mode.CONFIRMING -> Profile.BALANCED to config.confirmingIntervalMs
@@ -388,6 +403,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
             }
             next.demandUntilMs?.let { add(it) }
             if (next.liveMode != LiveMode.OFF && next.mode == Mode.STATIONARY) next.liveSentMs?.let { add(it + liveGapMs(next, false)) }
+            next.liveUntilMs?.let { add(it) }
             if (next.freshness != Freshness.STALE) next.lastAccepted?.let { add(it.atMs + config.staleAfterMs) }
         }.filter { it > nowMs }
         val wake = deadlines.minOrNull()

@@ -91,18 +91,17 @@
         "at": 320,
         "mode": "on"
       },
-      "note": "the battery is back: Live pace again",
+      "note": "the battery is back: Live pace again, with no second send of the same spot",
       "expect": {
         "commands": [
-          {
-            "type": "live",
-            "at": 310
-          },
           {
             "type": "profile",
             "profile": "HIGH_ACCURACY",
             "interval": 1
           }
+        ],
+        "absent": [
+          "live"
         ]
       }
     }

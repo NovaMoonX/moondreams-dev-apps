@@ -71,7 +71,7 @@ object FixtureRunner {
         "demand" to setOf("until"),
         "connectivity" to setOf("online"),
         "synced" to setOf("count"),
-        "live" to setOf("mode"),
+        "live" to setOf("mode", "until"),
     )
 
     private fun strict(where: String, o: JsonObject, allowed: Set<String>) {
@@ -110,7 +110,7 @@ object FixtureRunner {
             "demand" -> Event.Demand(now, ms(o.getValue("until")))
             "connectivity" -> Event.Connectivity(now, o.getValue("online").jsonPrimitive.booleanOrNull!!)
             "synced" -> Event.Synced(now, o["count"]?.jsonPrimitive?.int)
-            "live" -> Event.Live(now, LiveMode.valueOf(o.getValue("mode").jsonPrimitive.content.uppercase()))
+            "live" -> Event.Live(now, LiveMode.valueOf(o.getValue("mode").jsonPrimitive.content.uppercase()), o["until"]?.let { ms(it) } ?: Long.MAX_VALUE)
             else -> error("unknown event type $type")
         }
     }
