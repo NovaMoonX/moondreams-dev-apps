@@ -15,10 +15,12 @@ import { BackButton, goBack, useAndroidBack } from '@/circles/parts';
 import { memberName, OFFLINE_LINE, OfflineError } from '@/data/circles';
 import { changeLeftPlace, newPlaceId, savePlace } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
+import { formatDistance } from '@/lib/distance';
+import { useDistanceUnit } from '@/lib/distanceUnit';
 import { PlaceMap } from '@/places/PlaceMap';
 import {
   cleanPlaceName,
-  DEFAULT_PLACE_RADIUS_M,
+  defaultRadius,
   kindForName,
   PLACE_KINDS,
   type PlaceKind,
@@ -62,9 +64,9 @@ export default function EditPlace() {
   const start: Spot = { lat: Number(params.lat), lng: Number(params.lng) };
   const [center, setCenter] = useState<Spot>(start);
   const [name, setName] = useState(params.name ?? '');
-  const [radiusM, setRadiusM] = useState(
-    Number(params.radiusM) || DEFAULT_PLACE_RADIUS_M,
-  );
+  const unit = useDistanceUnit();
+  const startRadius = Number(params.radiusM) || defaultRadius(unit);
+  const [radiusM, setRadiusM] = useState(startRadius);
   const [isSaving, setIsSaving] = useState(false);
   // A new place's id is made once for the whole flow, so a save that's retried after timing out rewrites the same
   // place instead of making a second one.
@@ -75,7 +77,7 @@ export default function EditPlace() {
     center.lat !== start.lat ||
     center.lng !== start.lng ||
     name !== (params.name ?? '') ||
-    radiusM !== (Number(params.radiusM) || DEFAULT_PLACE_RADIUS_M);
+    radiusM !== startRadius;
 
   // Leaving with changes asks first (owner, Dec 18: a flow that could lose work asks to confirm).
   const leave = useCallback(async () => {
@@ -255,10 +257,12 @@ export default function EditPlace() {
             How big is this place?
           </Text>
           <Text className='text-muted-foreground font-sans text-sm'>
-            {label ? `${label}, ${radiusM} m` : `${radiusM} m`}
+            {label
+              ? `${label}, ${formatDistance(radiusM, unit)}`
+              : formatDistance(radiusM, unit)}
           </Text>
         </View>
-        <SizeSlider value={radiusM} onChange={setRadiusM} />
+        <SizeSlider value={radiusM} unit={unit} onChange={setRadiusM} />
         <Text className='text-muted-foreground font-sans text-[13px]'>
           Tap a size or slide in between. You count as here once you&apos;re
           inside the circle.
