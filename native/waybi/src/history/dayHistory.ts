@@ -2,9 +2,11 @@
 // copy of the rule the history screen reads (#1607; canvas board "History": "Drove 18 min · 6.2 mi", "Here now").
 // Pure, with no imports, so scripts/checkDayHistory.mjs runs it on a fixed clock.
 //
-// The tracking core keeps a point when tracking starts, every 15 minutes while still (a heartbeat), along a trip
-// (MOVING, every 25 m or minute) and when a trip ends (STOP, dated to when the phone got there). So a trip is a run
-// of MOVING points, and a stop is where the phone was between trips.
+// How the tracking core keeps points (modules/waybi-tracking/core): START when tracking starts, a HEARTBEAT every
+// 15 minutes while still, MOVING along a trip (every 25 m or minute) and STOP when a trip ends. A STOP is dated back
+// to when the phone got there, which is only known 3 minutes later, so MOVING points can follow it inside the same
+// 60 m circle: those belong to the stop. A STOP with no trip before it is a short walk the core noticed late.
+// Nothing is kept while tracking is off, so a long silence is shown as not known, never as being somewhere.
 
 export type PointReason = 'START' | 'HEARTBEAT' | 'MOVING' | 'STOP' | 'DEMAND';
 
@@ -20,7 +22,7 @@ export type Stop = {
   lat: number;
   lon: number;
   fromMs: number;
-  /** When they left, or null while they are still there ("Here now"). */
+  /** When they left, or null while they are there now ("Here now"). */
   toMs: number | null;
 };
 
@@ -29,20 +31,34 @@ export type Trip = {
   fromMs: number;
   toMs: number;
   distanceM: number;
-  /** Still going: the last point was on the move and nothing has ended the trip yet. */
+  /** Still going: on the move now, with a point in the last few minutes. */
   ongoing: boolean;
 };
 
-export type DayEntry = Stop | Trip;
+/** Time with no points (tracking off, the phone off or out of signal): where they were isn't known. */
+export type Unknown = { kind: 'unknown'; fromMs: number; toMs: number };
+
+export type DayEntry = Stop | Trip | Unknown;
 
 /** A stop shorter than this, between two trips, is a pause (a light, a queue) and joins the trips into one. */
 export const MIN_STOP_MS = 3 * 60 * 1000;
+/** Points within this of a stop are still that stop (the core's stop circle). */
+export const STOP_RADIUS_M = 60;
+/** A still point this far from the stop means they moved (the core's leave radius). */
+export const LEAVE_RADIUS_M = 100;
+/** No point for this long (two heartbeats) and the time between isn't known. */
+export const GAP_MS = 30 * 60 * 1000;
+/** A trip with no point for this long is no longer ongoing (the core's silence rule). */
+export const MOVING_SILENCE_MS = 10 * 60 * 1000;
 
 const EARTH_M = 6_371_000;
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
 /** Distance between two points in metres (haversine). */
-export function distanceM(a: KeptPoint, b: KeptPoint): number {
+export function distanceM(
+  a: { lat: number; lon: number },
+  b: { lat: number; lon: number },
+): number {
   const dLat = rad(b.lat - a.lat);
   const dLon = rad(b.lon - a.lon);
   const h =
@@ -51,28 +67,102 @@ export function distanceM(a: KeptPoint, b: KeptPoint): number {
   return 2 * EARTH_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-type Run = { moving: boolean; points: KeptPoint[] };
+// While walking the points: the entry being built, with its last point, and the finished ones.
+type Open =
+  | { kind: 'stop'; place: KeptPoint; fromMs: number; last: KeptPoint }
+  | { kind: 'trip'; fromMs: number; distanceM: number; last: KeptPoint };
+type Walk = { done: DayEntry[]; open: Open | null };
 
-// Consecutive points split into runs on the move and runs in one place.
-const toRuns = (points: KeptPoint[]): Run[] =>
-  points.reduce<Run[]>((runs, point) => {
-    const moving = point.reason === 'MOVING';
-    const last = runs[runs.length - 1];
-    return last && last.moving === moving
-      ? [...runs.slice(0, -1), { moving, points: [...last.points, point] }]
-      : [...runs, { moving, points: [point] }];
+const openFor = (p: KeptPoint): Open =>
+  p.reason === 'MOVING'
+    ? { kind: 'trip', fromMs: p.atMs, distanceM: 0, last: p }
+    : { kind: 'stop', place: p, fromMs: p.atMs, last: p };
+
+const close = (open: Open, toMs: number): DayEntry =>
+  open.kind === 'stop'
+    ? {
+        kind: 'stop',
+        lat: open.place.lat,
+        lon: open.place.lon,
+        fromMs: open.fromMs,
+        toMs,
+      }
+    : {
+        kind: 'trip',
+        fromMs: open.fromMs,
+        toMs,
+        distanceM: open.distanceM,
+        ongoing: false,
+      };
+
+function step(walk: Walk, p: KeptPoint): Walk {
+  const { done, open } = walk;
+  if (open === null) return { done, open: openFor(p) };
+  // A long silence: what happened between isn't known.
+  if (p.atMs - open.last.atMs > GAP_MS) {
+    done.push(close(open, open.last.atMs), {
+      kind: 'unknown',
+      fromMs: open.last.atMs,
+      toMs: p.atMs,
+    });
+    return { done, open: openFor(p) };
+  }
+  if (open.kind === 'trip') {
+    const distance = open.distanceM + distanceM(open.last, p);
+    if (p.reason === 'MOVING')
+      return { done, open: { ...open, distanceM: distance, last: p } };
+    // A STOP ends the trip where they got there; any other still point means the trip ended unrecorded there.
+    done.push(close({ ...open, distanceM: distance }, p.atMs));
+    return { done, open: { kind: 'stop', place: p, fromMs: p.atMs, last: p } };
+  }
+  const away = distanceM(open.place, p);
+  if (p.reason === 'MOVING') {
+    if (away <= STOP_RADIUS_M) return { done, open: { ...open, last: p } };
+    done.push(close(open, p.atMs));
+    return {
+      done,
+      open: { kind: 'trip', fromMs: p.atMs, distanceM: away, last: p },
+    };
+  }
+  // A STOP or a fresh START somewhere else: they moved without a recorded trip (a short walk, tracking restarted).
+  const movedElsewhere =
+    (p.reason === 'STOP' || p.reason === 'START' || away > LEAVE_RADIUS_M) &&
+    away > STOP_RADIUS_M;
+  if (movedElsewhere) {
+    done.push(close(open, p.atMs));
+    return { done, open: { kind: 'stop', place: p, fromMs: p.atMs, last: p } };
+  }
+  return { done, open: { ...open, last: p } };
+}
+
+// A short stop between two trips (a red light, a drive-through) is part of one trip, so the day reads as it felt.
+const joinShortStops = (entries: DayEntry[]): DayEntry[] =>
+  entries.reduce<DayEntry[]>((out, entry) => {
+    const prev = out[out.length - 1];
+    const prevPrev = out[out.length - 2];
+    if (
+      entry.kind !== 'trip' ||
+      prev?.kind !== 'stop' ||
+      prev.toMs === null ||
+      prev.toMs - prev.fromMs >= MIN_STOP_MS ||
+      prevPrev?.kind !== 'trip'
+    )
+      return [...out, entry];
+    const joined: Trip = {
+      kind: 'trip',
+      fromMs: prevPrev.fromMs,
+      toMs: entry.toMs,
+      distanceM: prevPrev.distanceM + entry.distanceM,
+      ongoing: entry.ongoing,
+    };
+    return [...out.slice(0, -2), joined];
   }, []);
 
-const pathM = (points: KeptPoint[]) =>
-  points
-    .slice(1)
-    .reduce((sum, point, i) => sum + distanceM(points[i], point), 0);
-
 /**
- * The day's stops and trips from `dayStartMs` to `dayEndMs` (the person's own midnights), oldest first, for a day
- * that ends at `nowMs` or earlier. A trip runs from the stop it left to the STOP point that ended it; a short stop
- * between two trips joins them; a trip still on the move at `nowMs` is ongoing, and the last stop of today is
- * "Here now". Points outside the day are ignored, except the last one before it, which says where the day began.
+ * The day's stops, trips and unknown stretches from `dayStartMs` to `dayEndMs` (the person's own midnights), oldest
+ * first, as of `nowMs`. The caller passes the day's points and the one point before the day, which says where the day
+ * began if it is recent (a heartbeat before midnight); an older one is ignored. Today's last stop is "Here now" only
+ * while its points are recent, and a trip is ongoing only while points keep coming.
  */
 export function readDay(
   allPoints: KeptPoint[],
@@ -82,73 +172,49 @@ export function readDay(
 ): DayEntry[] {
   const sorted = [...allPoints].sort((a, b) => a.atMs - b.atMs);
   const before = sorted.filter((p) => p.atMs < dayStartMs).slice(-1);
-  const inDay = sorted.filter((p) => p.atMs >= dayStartMs && p.atMs < dayEndMs);
-  // Where they were at midnight, moved to the day's start so the day opens there.
-  const atStart = before.map((p): KeptPoint => ({ ...p, atMs: dayStartMs }));
-  const points = [...atStart, ...inDay];
-  if (points.length === 0) return [];
+  const recentBefore = before
+    .filter((p) => dayStartMs - p.atMs <= GAP_MS)
+    .map((p): KeptPoint => ({ ...p, atMs: dayStartMs }));
+  const points = [
+    ...recentBefore,
+    ...sorted.filter((p) => p.atMs >= dayStartMs && p.atMs < dayEndMs),
+  ];
+  const { done, open } = points.reduce<Walk>(step, { done: [], open: null });
+  if (open === null) return [];
   const end = Math.min(nowMs, dayEndMs);
   const isToday = nowMs < dayEndMs;
-
-  const entries = toRuns(points).flatMap((run, i, runs): DayEntry[] => {
-    const next = runs[i + 1];
-    if (run.moving) {
-      const stop = next?.points[0];
-      const path = stop ? [...run.points, stop] : run.points;
-      const prevStill = runs[i - 1]?.points.at(-1);
-      return [
-        {
-          kind: 'trip',
-          fromMs: run.points[0].atMs,
-          toMs: stop ? stop.atMs : run.points[run.points.length - 1].atMs,
-          distanceM: pathM(prevStill ? [prevStill, ...path] : path),
-          ongoing: !stop && isToday,
-        },
-      ];
-    }
-    const at = run.points.find((p) => p.reason === 'STOP') ?? run.points[0];
-    const leftAt = next?.points[0].atMs ?? null;
-    return [
-      {
-        kind: 'stop',
-        lat: at.lat,
-        lon: at.lon,
-        fromMs: (at.reason === 'STOP' ? at : run.points[0]).atMs,
-        toMs: leftAt ?? (isToday ? null : end),
-      },
-    ];
-  });
-  return joinShortStops(entries);
+  const silentMs = end - open.last.atMs;
+  const recent =
+    open.kind === 'trip' ? silentMs < MOVING_SILENCE_MS : silentMs <= GAP_MS;
+  const last: DayEntry[] =
+    recent && isToday
+      ? [
+          open.kind === 'trip'
+            ? { ...(close(open, open.last.atMs) as Trip), ongoing: true }
+            : { ...(close(open, 0) as Stop), toMs: null },
+        ]
+      : recent
+        ? [close(open, end)]
+        : [
+            close(open, open.last.atMs),
+            { kind: 'unknown', fromMs: open.last.atMs, toMs: end },
+          ];
+  return joinShortStops([...done, ...last]);
 }
 
-// A short stop between two trips (a red light, a drive-through) is part of one trip, so the day reads as it felt.
-function joinShortStops(entries: DayEntry[]): DayEntry[] {
-  return entries.reduce<DayEntry[]>((out, entry) => {
-    const prev = out[out.length - 1];
-    const prevPrev = out[out.length - 2];
-    const isShortStopBetweenTrips =
-      entry.kind === 'trip' &&
-      prev?.kind === 'stop' &&
-      prev.toMs !== null &&
-      prev.toMs - prev.fromMs < MIN_STOP_MS &&
-      prevPrev?.kind === 'trip';
-    if (!isShortStopBetweenTrips) return [...out, entry];
-    const first = prevPrev as Trip;
-    const joined: Trip = {
-      kind: 'trip',
-      fromMs: first.fromMs,
-      toMs: entry.toMs,
-      distanceM: first.distanceM + entry.distanceM,
-      ongoing: entry.ongoing,
-    };
-    return [...out.slice(0, -2), joined];
-  }, []);
-}
-
-/** "Drove 18 min · 6.2 mi" style parts: how long, in minutes (at least 1), and how far, in miles to one decimal. */
-export function tripSummary(trip: Trip): { minutes: number; miles: number } {
+/**
+ * A trip's line: minutes (at least 1), miles to one decimal, and whether it reads as a walk or a drive from its average
+ * speed (kept points carry no activity), so a walk is never "Drove".
+ */
+export function tripSummary(trip: Trip): {
+  minutes: number;
+  miles: number;
+  mode: 'walked' | 'drove';
+} {
+  const ms = Math.max(1, trip.toMs - trip.fromMs);
   return {
-    minutes: Math.max(1, Math.round((trip.toMs - trip.fromMs) / 60_000)),
+    minutes: Math.max(1, Math.round(ms / 60_000)),
     miles: Math.round((trip.distanceM / 1609.344) * 10) / 10,
+    mode: trip.distanceM / (ms / 1000) < 2.5 ? 'walked' : 'drove',
   };
 }
