@@ -268,6 +268,7 @@ import type {
   OpenVersion,
   Pairing,
   PayLineSealed,
+  Priority,
   RunwayEncryption,
 } from '@apps/runway/types';
 import {
@@ -355,6 +356,8 @@ export interface ItemSheetProps {
   figureSuffix?: string;
   /** The one short fact under the figure. */
   fact?: string | null;
+  /** The priority `fact` leads with, when it isn't the item's own. */
+  factPriority?: Priority;
   /** A second muted line under the fact. */
   secondFact?: string | null;
   /** Takes the place of the "Balance over time" row's title when the goal has a pace to tell. */
@@ -513,6 +516,7 @@ function ItemSheet({
   figure,
   figureSuffix,
   fact,
+  factPriority,
   secondFact,
   balanceTitle,
   help,
@@ -1815,6 +1819,7 @@ function ItemSheet({
     label: string;
     figure?: string;
     fact?: string;
+    priority?: Priority;
   } => {
     if (itemKind === 'payLine') {
       const pay = payload as PayLineSealed;
@@ -1844,6 +1849,7 @@ function ItemSheet({
           ),
         ),
         fact: PRIORITY_LABELS[bill.priority],
+        priority: bill.priority,
       };
     }
     if (itemKind === 'envelope' || itemKind === 'goal') {
@@ -1852,6 +1858,7 @@ function ItemSheet({
         label: ITEM_SHEET_R2_WORDS.eachTime,
         figure: getChangeFigure(version)?.text,
         fact: PRIORITY_LABELS[own.priority],
+        priority: own.priority,
       };
     }
     return { label: 'Income source' };
@@ -2005,6 +2012,7 @@ function ItemSheet({
         figure={figure ?? ownHero.figure}
         suffix={figureSuffix}
         fact={fact ?? ownHero.fact}
+        priority={factPriority ?? ownHero.priority}
         secondFact={secondFact}
         help={help}
       />

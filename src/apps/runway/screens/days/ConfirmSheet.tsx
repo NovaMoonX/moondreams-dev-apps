@@ -27,6 +27,7 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import {
   centsToInputValue,
   formatCents,
+  formatCentsShort,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
@@ -145,6 +146,7 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
   );
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retypeCount, setRetypeCount] = useState(0);
 
   useEffect(() => {
     isMounted.current = true;
@@ -156,6 +158,8 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
   const arrivedCents = parseMoneyToCents(formData.amount);
   const hasAmount = arrivedCents !== null && arrivedCents > 0;
   const arrivedOn = fromDateInputValue(formData.arrivedOn) ?? null;
+  const plannedText = mask(formatCentsShort(draft.moneyCents));
+  const isAllHere = !isVarying && arrivedCents === draft.moneyCents;
   const difference =
     arrivedCents === null ? 0 : arrivedCents - draft.moneyCents;
   const lines = toRecordLines(draft, view.items);
@@ -417,6 +421,18 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
     <div className='space-y-5'>
       <div className='space-y-3'>
         <AmountHero
+          key={retypeCount}
+          focusOnOpen={retypeCount > 0}
+          ways={
+            isAllHere && retypeCount === 0
+              ? [
+                  {
+                    label: CONFIRM_WORDS.different,
+                    onClick: () => setRetypeCount((count) => count + 1),
+                  },
+                ]
+              : []
+          }
           label={CONFIRM_WORDS.amount}
           value={formData.amount}
           onChange={setAmount}
@@ -513,7 +529,9 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
             disabled={isSaving || blocker !== null}
             onClick={() => void handleConfirm()}
           >
-            {CONFIRM_WORDS.confirm}
+            {isAllHere
+              ? CONFIRM_WORDS.allHere(plannedText)
+              : CONFIRM_WORDS.confirm}
           </Button>
         }
       />
@@ -524,7 +542,10 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
     <FormSheet
       isOpen
       onClose={requestClose}
-      title={CONFIRM_WORDS.sheetTitle}
+      title={CONFIRM_WORDS.sheetTitle(
+        isVarying ? null : plannedText,
+        day.sourceName,
+      )}
       actions={<ValuesEyeButton />}
     >
       {isChoosing && (

@@ -1073,6 +1073,16 @@ export const PRIORITY_LABELS: Record<(typeof PRIORITIES)[number], string> = {
   want: 'Want',
 };
 
+export const PRIORITY_MEANINGS: Record<
+  (typeof PRIORITIES)[number] | 'free',
+  string
+> = {
+  must: 'The essentials',
+  should: 'For future you',
+  want: 'The fun stuff',
+  free: 'All yours',
+};
+
 export const PRIORITY_DIAL_WORDS = {
   label: 'Which priorities the total counts',
   options: {
@@ -1107,7 +1117,7 @@ export const PRIORITIES_NUDGE_WORDS = {
 
 export const MAIN_NUDGE_WORDS = {
   title: 'Choose your main account',
-  whySplit: 'Your pays land in more than one account',
+  whySplit: 'Your pay goes into more than one account',
   whyNone: 'So Runway knows where your pay comes in',
   dismiss: "Don't ask again",
 } as const;
@@ -1191,12 +1201,20 @@ export const CONFIRM_WORDS = {
     'The amount that arrived differed from what was expected.',
   hiddenLineDiffered: (name: string) => `${name} changed on this day.`,
   action: 'Confirm money arrived',
-  sheetTitle: 'Money arrived',
-  amount: 'Amount that arrived',
+  sheetTitle: (amount: string | null, from: string | null) =>
+    [
+      amount === null ? 'Your pay' : `Your pay: ${amount}`,
+      from === null ? null : `from ${from}`,
+    ]
+      .filter(Boolean)
+      .join(' '),
+  amount: 'How much came in?',
+  allHere: (amount: string) => `All ${amount} is here`,
+  different: 'A different amount came in',
   date: 'Arrived on',
   note: 'Add a note',
   notePlaceholder: 'Overtime, a bonus from the quarter',
-  needsAmount: 'Enter the amount that arrived.',
+  needsAmount: 'Enter how much came in.',
   needsDate: 'Pick the date it arrived.',
   holds: 'Choose for each item that is short first.',
   linesTakeTooMuch:
@@ -1281,8 +1299,8 @@ export const CHANGE_WORDS = {
   saveWithNote: 'Save',
   unchanged: 'Make a change to continue.',
   change: 'Change',
-  fromDay: 'From this day on',
-  dayOnly: 'Just this day',
+  fromDay: 'From this paycheck on',
+  dayOnly: 'Just this paycheck',
   stretch: 'For a while',
   dayPick: 'Which income day',
   stretchStartHeading: 'Starts',
@@ -1765,7 +1783,7 @@ export const PAY_SHARE_WORDS = {
       : `The ${date} pay now puts in the rest of ${name}, ${cents}.`,
   payRow: (name: string, date: string) => `${name}, ${date} pay`,
   short: (name: string, short: string, dueOn: string) =>
-    `${name} would be ${short} short on ${dueOn}`,
+    `${name} would be ${short} short on ${dueOn}. Put in more to cover it.`,
   capped: (name: string, needs: string, set: string, max: string) =>
     set === ''
       ? `${name} needs ${needs}, so ${max} is the most this pay can put in.`
@@ -1786,7 +1804,7 @@ export const PAY_SHARE_WORDS = {
   keepYes: (pay: string) => `Yes, always from ${pay}`,
   keepYesBody: (name: string, pay: string, total: string, each: string) =>
     `From now on ${name} comes only from ${pay} (${total} ${each}).`,
-  keepJustOnce: 'Just this time',
+  keepJustOnce: 'Just this paycheck',
   keepJustOnceBody: (date: string, later: string) =>
     `Only ${date} changes; ${later}.`,
   laterSpread: 'other months keep spreading it',
@@ -1860,7 +1878,7 @@ export const PAY_SHARE_WORDS = {
   itemExtrasFolded: (name: string) =>
     `${name}'s extras are counted in this one figure.`,
   itemKeepTitle: (cents: string) => `Keep ${cents} for every pay?`,
-  itemKeepYes: 'Yes, from now on',
+  itemKeepYes: 'From this paycheck on',
   itemKeepYesBody: (name: string, cents: string) =>
     `${name} gets ${cents} from every pay it comes out of.`,
   itemKeepJustOnceBody: (date: string) =>
@@ -3527,7 +3545,7 @@ export const FORM_FLOW_WORDS = {
   endQuestion: 'Which end should the plan count on?',
   endHelpTitle: 'Planning at one end',
   endHelp: (end: string) =>
-    `Planning at ${end} means the plan counts on that amount only. If the real amount is better, the difference shows up as extra when it lands.`,
+    `Planning at ${end} means the plan counts on that amount only. If the real amount is better, the difference shows up as extra when it comes in.`,
   endSameAsPlan: 'like your plan',
   commonBills: 'Common bills',
   commonEnvelopes: 'Common envelopes',
@@ -3547,7 +3565,7 @@ export const FORM_FLOW_WORDS = {
     `${amount} each income day reaches it by ${date}.`,
   sourceTitle: 'Where does it come from?',
   source: 'From',
-  takeHomeTitle: 'How much lands?',
+  takeHomeTitle: 'How much do you take home?',
   takeHome: 'Take-home pay',
   expectedIncomeTitle: 'How much is coming?',
   scheduleTitle: 'When is the next one?',
@@ -4791,7 +4809,8 @@ export const PAIRING_STOP_WORDS = {
 export const CONFIRM_FLOW_WORDS = {
   lessTitle: (amount: string) => `${amount} less than planned`,
   lessFromLeft: 'It comes out of what is left.',
-  lessGap: (gap: string) => `Items fall ${gap} short.`,
+  lessGap: (gap: string) =>
+    `Items are ${gap} short of plan. Cover it below, or they get less this time.`,
   lessNothingLeft: 'Nothing was left from this day to take it.',
   moreTitle: (amount: string) => `${amount} more than planned`,
   moreBody: 'Added to Free\u00a0to\u00a0spend.',
@@ -4863,7 +4882,8 @@ export const CORRECT_COVER_WORDS = {
   coverNoneHidden:
     'Free\u00a0to\u00a0spend has nothing to cover the difference, so some items get less this time.',
   shortTitle: (amount: string) => `${amount} short`,
-  shortBody: 'The items on this day would get more than arrived.',
+  shortBody:
+    'The items on this day would get more than arrived. Choose what covers it below.',
   shortBeyondCover: (covered: string) =>
     `That is beyond the ${covered} this day already covers from Free\u00a0to\u00a0spend.`,
   needsCuts: 'Give items less',
@@ -4970,7 +4990,8 @@ export const PRIORITIES_WORDS = {
   title: 'Priorities',
   allCovered: 'Every coming pay covers everything',
   noIncome: 'No income is coming, so nothing is being funded yet',
-  shortOn: (day: string) => `The plan leaves items short on ${day}`,
+  shortOn: (day: string) =>
+    `Some items come up short on ${day}. Move what matters most up to pay it first.`,
   cutLine: (day: string) => `${day} pay ends here`,
   shortWord: (short: string) => `${short} short`,
   shortWordTitle: 'What short means here',
@@ -5117,7 +5138,8 @@ export const ACCOUNT_WORDS = {
   notExplained: 'Not explained by your plan',
   unplaced: (amount: string, names: string) =>
     `${amount} for ${names} isn't kept in any account until you choose a main account.`,
-  morePlannedThanBalance: (amount: string) => `${amount} short of the plan`,
+  morePlannedThanBalance: (amount: string) =>
+    `Your plan keeps ${amount} more here than the balance. Tap to see the fixes.`,
   gapTitle: 'Why it’s short',
   gapResult: 'Short',
   sumComingIn: 'On its way in',
@@ -5227,8 +5249,8 @@ export const ACCOUNT_WORDS = {
   payFromTitle: 'Which account does it come out of?',
   payFromLabel: 'Comes out of',
   payFromNone: 'Not chosen yet',
-  landsInTitle: 'Which account does it land in?',
-  landsInLabel: 'Lands in',
+  landsInTitle: 'Which account does it go into?',
+  landsInLabel: 'Goes into',
   landsInNone: 'Not chosen yet',
   changeAdded: (name: string) => `Added the account ${name}`,
   changeChanged: (name: string, what: string) =>
