@@ -70,7 +70,7 @@ export function decide(
   }
   const used = Math.max(...read.map((r) => r.used ?? 0));
   const left = limit - used;
-  const counted = read.map((r) => r.source).join(' and ');
+  const counted = read.map((r) => `${r.source}: ${r.used}`).join('; ');
   const stopsAt = limit - budget.refuseWhenFewerLeftThan + 1;
   if (left < budget.refuseWhenFewerLeftThan) {
     return {
@@ -79,7 +79,10 @@ export function decide(
       used,
       limit,
       left,
-      note: `${used} of ${limit} ${label} Expo cloud builds are used this month (${counted}), so the cloud backup is off until ${resetsOn}; the last ${Math.max(left, 0)} are kept for you to start by hand. Builds on GitHub's machines aren't affected.`,
+      note:
+        left > 0
+          ? `${used} of ${limit} ${label} Expo cloud builds are used this month (${counted}), so the cloud backup is off until ${resetsOn}, keeping the last ${left} for you to start by hand. Builds on GitHub's machines aren't affected.`
+          : `${used} of ${limit} ${label} Expo cloud builds are used this month (${counted}), so none are left until ${resetsOn}. Builds on GitHub's machines aren't affected.`,
     };
   }
   const warn = used >= budget.warnAtUsed;
