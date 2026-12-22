@@ -10917,7 +10917,9 @@ assert.equal(
       calendarStats: false,
       defaultTab: 'recipes',
       voice: {
+        cloudListenSeenAt: null,
         hasAgreed: null,
+        isDeviceListening: null,
         isReadingAloud: null,
         isReadingNotes: null,
         isWaiting: null,
@@ -11098,7 +11100,9 @@ assert.equal(
   assert.deepEqual(
     stgWithDefaults(olderDocument)?.voice,
     {
+      cloudListenSeenAt: null,
       hasAgreed: null,
+      isDeviceListening: null,
       isReadingAloud: null,
       isReadingNotes: null,
       isWaiting: null,
@@ -11113,7 +11117,9 @@ assert.equal(
     ],
     [
       {
+        cloudListenSeenAt: null,
         hasAgreed: null,
+        isDeviceListening: null,
         isReadingAloud: null,
         isReadingNotes: null,
         isWaiting: true,

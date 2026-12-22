@@ -15,6 +15,9 @@ on:
       - '.firebaserc'
       - 'scripts/checks/**'
       - 'scripts/ownerInbox/**'
+      - 'scripts/native/expoBuildBudget.ts'
+      - 'scripts/native/expoProjects.json'
+      - 'native/*/eas-project.json'
       - 'scripts/seeds/**'
       - 'docs/conventions/pipeline.md'
       - '.claude/settings.json'
@@ -40,6 +43,7 @@ jobs:
       - run: npm run check:ai-prices
       - run: npm run check:pipeline-answers
       - run: npm run check:owner-inbox
+      - run: npm run check:expo-build-budget
       - run: npm run check:z-layers
       - run: npm run check:back-layers
       - run: npm run check:undo-window
@@ -75,6 +79,7 @@ jobs:
       - run: npm run check:going-once-finish
       - run: npm run check:a-list-email
       - run: npm run check:waybi-sharing
+      - run: npm run check:waybi-retention
   check_shared:
     runs-on: ubuntu-latest
     steps:
