@@ -398,8 +398,10 @@ jobs:
   build-ios:
     needs: prepare
     if: needs.prepare.outputs.mode == 'build' && !inputs.dry_run
-    # The image Mobile iOS build (mobile-ios.yml) builds the app on, with its default Xcode, fastlane and CocoaPods.
-    runs-on: macos-latest
+    # The image Mobile iOS build (mobile-ios.yml) builds the app on, with its default Xcode, fastlane and CocoaPods. GitHub's
+    # arm64 macOS runners are sometimes short (a job not picked up fails with "not acquired"): re-run it, or point the
+    # MOBILE_IOS_RUNNER repository variable at another macOS image.
+    runs-on: ${{ vars.MOBILE_IOS_RUNNER || 'macos-latest' }}
     timeout-minutes: 180
     outputs:
       source: ${{ steps.build.outputs.source }}
