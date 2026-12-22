@@ -62,6 +62,7 @@ done
 
 imgs=""
 screens_table=""
+any_dark=false
 if [ ${#shots[@]} -gt 0 ]; then
   if SHA="$(publish_shots | tail -n1)" && [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
     base="https://raw.githubusercontent.com/$SLUG/$SHA/pr-$PR/flows-$RUN_ID"
@@ -72,7 +73,7 @@ if [ ${#shots[@]} -gt 0 ]; then
           key="${n%--light.png}"
           dark="$key--dark.png"
           darkcell="(no dark picture)"
-          for m in "${names[@]}"; do [ "$m" = "$dark" ] && darkcell="<img alt=\"$key dark\" src=\"$base/$dark\" width=\"260\">"; done
+          for m in "${names[@]}"; do [ "$m" = "$dark" ] && darkcell="<img alt=\"$key dark\" src=\"$base/$dark\" width=\"260\">" && any_dark=true; done
           screens_table+="| \`${key//--/ · }\` | <img alt=\"$key light\" src=\"$base/$n\" width=\"260\"> | $darkcell |"$'\n' ;;
         */screens/*--dark.png) ;;
         *) imgs+="<img alt=\"${n%.png}\" src=\"$base/$n\" width=\"220\"> " ;;
@@ -103,13 +104,22 @@ if [ -s "$OUT/screens/failures.txt" ]; then
 **Screens flows that failed:**
 $(sed 's/^/- /' "$OUT/screens/failures.txt")"
 fi
-if [ -n "$screens_table" ]; then
+if [ -n "$screens_table" ] && [ "$any_dark" = true ]; then
   body+="
 
 #### Screens, light and dark
 | Screen | Light | Dark |
 |---|---|---|
 $screens_table"
+elif [ -n "$screens_table" ]; then
+  # Light only (dark pictures come with the dark-screens label): one column, without the empty dark cells.
+  body+="
+
+#### Screens
+| Screen | Light |
+|---|---|
+$(printf '%s' "$screens_table" | sed 's/ | (no dark picture) |$/ |/')
+"
 fi
 
 # The run's own summary page always gets the same result and screenshots: it needs no API call, so it still shows
