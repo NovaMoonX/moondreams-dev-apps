@@ -28,6 +28,10 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Clear the test data:** asks first; **Clear** empties the counters and says "Cleared the test data".
 - [ ] **Swipe Waybi away, then restart the phone:** tracking comes back on its own.
 
+## Units and words on every screen
+
+- [ ] **Distances:** miles by default, kilometres when chosen in settings; close by, the smaller unit (feet, or metres in km mode). Minutes read "min", never a bare number or "m" (owner, Dec 22: "Is this 20 minutes or 20 miles? ... Design should've caught this").
+
 ## After it's out
 
 - [ ] **Play's internal testing** shows the new version and it updates over the old one, keeping you signed in and the tracking counters.
