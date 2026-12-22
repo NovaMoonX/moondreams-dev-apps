@@ -1201,15 +1201,14 @@ export const CONFIRM_WORDS = {
     'The amount that arrived differed from what was expected.',
   hiddenLineDiffered: (name: string) => `${name} changed on this day.`,
   action: 'Confirm money arrived',
-  sheetTitle: (amount: string | null, from: string | null) =>
-    [
-      amount === null ? 'Your pay' : `Your pay: ${amount}`,
-      from === null ? null : `from ${from}`,
-    ]
-      .filter(Boolean)
-      .join(' '),
+  sheetTitle: (amount: string | null, isOneTime: boolean) => {
+    const what = isOneTime ? 'Money in' : 'Your pay';
+    return amount === null ? what : `${what}: ${amount}`;
+  },
+  from: (name: string) => `From ${name}`,
   amount: 'How much came in?',
-  allHere: (amount: string) => `All ${amount} is here`,
+  allHere: (amount: string | null) =>
+    amount === null ? 'It’s all here' : `All ${amount} is here`,
   different: 'A different amount came in',
   date: 'Arrived on',
   note: 'Add a note',
@@ -1880,7 +1879,7 @@ export const PAY_SHARE_WORDS = {
   itemExtrasFolded: (name: string) =>
     `${name}'s extras are counted in this one figure.`,
   itemKeepTitle: (cents: string) => `Keep ${cents} for every pay?`,
-  itemKeepYes: 'From this paycheck on',
+  itemKeepYes: 'Yes, for every pay',
   itemKeepYesBody: (name: string, cents: string) =>
     `${name} gets ${cents} from every pay it comes out of.`,
   itemKeepJustOnceBody: (date: string) =>
@@ -4812,8 +4811,8 @@ export const PAIRING_STOP_WORDS = {
 export const CONFIRM_FLOW_WORDS = {
   lessTitle: (amount: string) => `${amount} less than planned`,
   lessFromLeft: 'It comes out of what is left.',
-  lessGap: (gap: string) =>
-    `Items are ${gap} short of plan. Cover it below, or they get less this time.`,
+  lessGap: (gap: string, canCover: boolean) =>
+    `Items are under plan by ${gap}.${canCover ? ' Cover it below, or they get less this time.' : ''}`,
   lessNothingLeft: 'Nothing was left from this day to take it.',
   moreTitle: (amount: string) => `${amount} more than planned`,
   moreBody: 'Added to Free\u00a0to\u00a0spend.',
@@ -5142,7 +5141,7 @@ export const ACCOUNT_WORDS = {
   unplaced: (amount: string, names: string) =>
     `${amount} for ${names} isn't kept in any account until you choose a main account.`,
   morePlannedThanBalance: (amount: string) =>
-    `Your plan keeps ${amount} more here than the balance. Tap to see the fixes.`,
+    `Your plan keeps ${amount} more here than the balance.`,
   gapTitle: 'Why it’s short',
   gapResult: 'Short',
   sumComingIn: 'On its way in',

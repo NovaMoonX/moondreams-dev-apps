@@ -27,7 +27,7 @@ import {
   Pause,
   Pencil,
   Pin,
-  PiggyBank,
+  Coins,
   PinOff,
   Play,
   Plus,
@@ -356,7 +356,7 @@ export interface ItemSheetProps {
   figureSuffix?: string;
   /** The one short fact under the figure. */
   fact?: string | null;
-  /** The priority `fact` leads with, when it isn't the item's own. */
+  /** The priority `fact` leads with, so its mark is drawn before it. */
   factPriority?: Priority;
   /** A second muted line under the fact. */
   secondFact?: string | null;
@@ -1951,7 +1951,7 @@ function ItemSheet({
       payment !== null &&
       payment.paid === null && {
         key: 'setAside',
-        icon: <PiggyBank />,
+        icon: <Coins />,
         label: ITEM_TILE_WORDS.setAside,
         onClick: () => (hasStarted ? goTo('setAside') : setIsStartOpen(true)),
       },
@@ -2012,7 +2012,7 @@ function ItemSheet({
         figure={figure ?? ownHero.figure}
         suffix={figureSuffix}
         fact={fact ?? ownHero.fact}
-        priority={factPriority ?? ownHero.priority}
+        priority={factPriority ?? (fact ? undefined : ownHero.priority)}
         secondFact={secondFact}
         help={help}
       />
@@ -2397,7 +2397,7 @@ function ItemSheet({
           <ActionRow
             isGrouped
             hasChevron
-            icon={<PiggyBank />}
+            icon={<Coins />}
             label={FORM_FLOW_WORDS.useLabel}
             subtitle={
               onceUse.isKeptFree
