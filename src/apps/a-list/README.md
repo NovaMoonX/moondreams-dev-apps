@@ -36,5 +36,6 @@ Next:
 
 - [PRODUCT.md](PRODUCT.md): the full product doc (story, how each part works in detail, build plan)
 - [UX.md](UX.md): screens and journeys
+- [how-it-works/](how-it-works/README.md): in plain words, how each A-List process works (the openings notification), for reading without the code
 - [TECHNICAL.md](TECHNICAL.md): data model, rules, architecture
 - [ISSUES.md](ISSUES.md): known issues and open work

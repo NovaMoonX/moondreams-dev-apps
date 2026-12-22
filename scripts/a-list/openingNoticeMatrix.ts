@@ -82,18 +82,28 @@ await addMember('off', { isOn: false, timeZone: 'America/New_York' }, {
 await addMember('unanswered', null, { 'manual-1': '2026-12-25' });
 await addMember('broken', NEW_YORK, { 'manual-1': '2026-12-25' });
 await addMember('capped', NEW_YORK, { 'manual-1': '2026-12-25' });
+await addMember('refused', NEW_YORK, { 'manual-1': '2026-12-25' });
+// The same movie on many lists is asked for once a run.
+const SHARERS = Array.from({ length: 12 }, (_, index) => `sharer-${index}`);
+await Promise.all(
+  SHARERS.map((uid) => addMember(uid, NEW_YORK, { 'tmdb-9': '2027-02-05' })),
+);
 await addMember('no-device', NEW_YORK, { 'manual-1': '2026-12-25' });
 
 const sent: OpeningNotice[] = [];
+const asked: string[] = [];
 const deps: Parameters<typeof runOpeningNotice>[1] = {
   send: async (notice) => {
     if (notice.uid === 'broken') throw new Error('push service down');
-    if (notice.uid === 'capped') return { devices: 0, quiet: 0, capped: 1 };
-    if (notice.uid === 'no-device') return { devices: 0, quiet: 0, capped: 0 };
+    if (notice.uid === 'capped') return { devices: 0, isFailure: false, quiet: 0, capped: 1 };
+    if (notice.uid === 'no-device') return { devices: 0, isFailure: false, quiet: 0, capped: 0 };
+    if (notice.uid === 'refused')
+      return { devices: 1, isFailure: true, quiet: 0, capped: 0 };
     sent.push(notice);
-    return { devices: 1, quiet: 0, capped: 0 };
+    return { devices: 1, isFailure: false, quiet: 0, capped: 0 };
   },
   lookUp: async (_uid, movieKey) => {
+    asked.push(movieKey);
     if (movieKey === 'tmdb-6') throw new Error('movie service down');
     const moved: Record<string, string> = {
       'tmdb-1': '2026-12-25',
@@ -101,6 +111,7 @@ const deps: Parameters<typeof runOpeningNotice>[1] = {
       'tmdb-3': '2026-12-25',
       'tmdb-4': '2026-12-25',
       'tmdb-5': '2027-01-08',
+      'tmdb-9': '2027-02-05',
     };
     return {
       title: movieKey,
@@ -116,6 +127,8 @@ const readRecord = async (uid: string) =>
     await members.doc(uid).collection('openingNotices').doc('latest').get()
   ).data() as OpeningNoticeRecord | undefined;
 
+await runOpeningNotice(functionsDb, deps, NOW - 24 * HOUR);
+assert.deepEqual(asked, []);
 // Two overlapping runs, then a later one in the same hour: one notification each.
 await Promise.all([
   runOpeningNotice(functionsDb, deps, NOW),
@@ -123,6 +136,10 @@ await Promise.all([
 ]);
 await runOpeningNotice(functionsDb, deps, NOW + 30 * 60_000);
 assert.deepEqual(sent.map(({ uid }) => uid).sort(), ['mixed', 'one']);
+
+assert.ok(asked.filter((key) => key === 'tmdb-9').length <= 2);
+assert.equal((await readRecord('sharer-11'))?.outcome, 'nothing');
+assert.equal((await readRecord('refused'))?.outcome, 'failed');
 
 const mixed = sent.find(({ uid }) => uid === 'mixed');
 assert.equal(mixed?.title, 'Opening soon');

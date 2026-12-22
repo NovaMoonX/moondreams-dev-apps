@@ -3,7 +3,7 @@ import type { Messaging } from 'firebase-admin/messaging';
 
 import { getLocalClock } from './localClock.js';
 import { decidePush, readPushCount } from './pushBudget.js';
-import { sendPushToUsers, type PushContent } from './sendPush.js';
+import { sendPushReport, type PushContent } from './sendPush.js';
 
 export interface BudgetedPush {
   /** The app's id; the count is kept per app and never shared with another. */
@@ -17,6 +17,8 @@ export interface BudgetedPush {
 
 export interface BudgetedPushResult {
   devices: number;
+  /** Every good device refused it, so nothing reached the person. */
+  isFailure: boolean;
   quiet: number;
   capped: number;
 }
@@ -45,9 +47,12 @@ export async function sendBudgetedPush(
   // A count that couldn't be read never silences everyone else's push; that one person is skipped.
   const verdicts = settled.map((result) => (result.status === 'fulfilled' ? result.value : 'capped'));
   const allowed = uids.filter((_, index) => verdicts[index] === 'send');
-  const devices = allowed.length > 0 ? await sendPushToUsers(firestore, messaging, allowed, content) : 0;
+  const report =
+    allowed.length > 0
+      ? await sendPushReport(firestore, messaging, allowed, content)
+      : { devices: 0, isFailure: false };
   return {
-    devices,
+    ...report,
     quiet: verdicts.filter((verdict) => verdict === 'quiet').length,
     capped: verdicts.filter((verdict) => verdict === 'capped').length,
   };

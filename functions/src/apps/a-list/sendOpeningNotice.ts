@@ -32,6 +32,7 @@ if (getApps().length === 0) {
 
 const APP_ID = 'a-list';
 const LOOKUP_BATCH = 5;
+const MEMBER_BATCH = 10;
 const KEYS_PER_QUERY = 30;
 
 export type NoticeOutcome =
@@ -93,7 +94,7 @@ async function refreshMovies(
 ) {
   const asked = pickLookups(movies, week).filter((movie) => {
     const provider = resolveMovieKey(movie.movieKey)?.provider;
-    // A limited provider is asked only about the week itself, so the notice never spends the person's searches.
+    // A limited provider is asked only about the week itself, so the notice spends as few of the person's searches as it can.
     return (
       provider !== undefined &&
       (!provider.isBudgeted || isInWeek(movie.releaseDate, week))
@@ -199,8 +200,21 @@ const claimWeek = (
     return true;
   });
 
+/** Asks for each movie once a run, however many people have it on their list. */
+const shareLookups = (
+  lookUp: OpeningNoticeDeps['lookUp'],
+): OpeningNoticeDeps['lookUp'] => {
+  const asked = new Map<string, ReturnType<OpeningNoticeDeps['lookUp']>>();
+  return (uid, movieKey) => {
+    const shared = asked.get(movieKey) ?? lookUp(uid, movieKey);
+    asked.set(movieKey, shared);
+    return shared;
+  };
+};
+
 const getOutcome = (result: BudgetedPushResult): NoticeOutcome => {
   if (result.quiet + result.capped > 0) return 'held';
+  if (result.isFailure) return 'failed';
   return result.devices > 0 ? 'sent' : 'noDevice';
 };
 
@@ -293,20 +307,26 @@ export async function runOpeningNotice(
     .collection(`apps/${APP_ID}/memberships`)
     .where('openingAlerts.isOn', '==', true)
     .get();
-  const outcomes = await Promise.all(
-    members.docs.map(async (member) => {
-      const zone =
-        (member.get('openingAlerts.timeZone') as string | undefined) ?? null;
-      try {
-        return await noticeOnePerson(firestore, member.id, zone, now, deps);
-      } catch (error) {
-        logger.error('A-List opening notice failed for one person', {
-          uid: member.id,
-          error: error instanceof Error ? error.message : String(error),
-        });
-        return 'failed' as const;
-      }
-    }),
+  const shared = { ...deps, lookUp: shareLookups(deps.lookUp) };
+  const noticeMember = async (member: (typeof members.docs)[number]) => {
+    const zone =
+      (member.get('openingAlerts.timeZone') as string | undefined) ?? null;
+    try {
+      return await noticeOnePerson(firestore, member.id, zone, now, shared);
+    } catch (error) {
+      logger.error('A-List opening notice failed for one person', {
+        uid: member.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return 'failed' as const;
+    }
+  };
+  const outcomes = await toBatches(members.docs, MEMBER_BATCH).reduce(
+    async (previous, batch) => [
+      ...(await previous),
+      ...(await Promise.all(batch.map(noticeMember))),
+    ],
+    Promise.resolve([] as Awaited<ReturnType<typeof noticeMember>>[]),
   );
   const count = (outcome: NoticeOutcome) =>
     outcomes.filter((entry) => entry === outcome).length;
@@ -320,7 +340,9 @@ export async function runOpeningNotice(
 
 export const sendOpeningNotice = onSchedule(
   {
-    schedule: 'every 30 minutes',
+    // Thursday 10 AM falls between Wednesday 20:00 and Thursday 23:00 UTC, whatever the zone.
+    schedule: '*/30 * * * 3,4',
+    timeZone: 'Etc/UTC',
     timeoutSeconds: 300,
     secrets: [OMDB_API_KEY, TMDB_API_KEY],
   },
