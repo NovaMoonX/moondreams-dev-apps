@@ -1,17 +1,18 @@
-import {
-  Button,
-  Label,
-  Screen,
-  useToast,
-} from '@moondreams/native-ui';
+import { Button, Label, Screen, useToast } from '@moondreams/native-ui';
+import * as Application from 'expo-application';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, PermissionsAndroid, Platform, Text, View } from 'react-native';
 
 import {
+  type BatteryReading,
   clearTrackingData,
+  getBatteryLog,
   getRecentPoints,
   getTrackingStatus,
   isTrackingAvailable,
+  markBattery,
   requestIosLocationPermission,
   setTrackingDemand,
   startTracking,
@@ -19,13 +20,29 @@ import {
   type TrackedPoint,
   type TrackingStatus,
 } from '../../modules/waybi-tracking';
+import { APP_VERSION } from '@/constants/version';
 import { useShowError } from '@/debug/DebugDetails';
+import {
+  type BatteryDrain,
+  batteryDrain,
+  buildRunExport,
+  formatDuration,
+  runRates,
+  type Trip,
+  type TripMark,
+  tripDiff,
+} from '@/tracking/runLog';
+import { loadTrips, saveTrips } from '@/tracking/trips';
 
 // The tracking prototype's test screen (#1595, doc v0.4 §15): start and stop, where tracking stands, the counters
 // the battery runs compare with Life360, and the latest kept points. It reads the native side every two seconds
 // while it's open; nothing reaches JavaScript while the app is closed. The real location ask comes in #1600.
 
 const REFRESH_MS = 2_000;
+// The battery log changes every 15 minutes at most, so it's read less often than the status.
+const LOG_REFRESH_MS = 30_000;
+const LOG_ROWS_FOR_RATES = 3_000;
+const POINTS_FOR_TRIPS = 500;
 
 /** Asks for what background tracking needs, in the order Android requires: location, then "all the time". */
 async function askForPermissions(): Promise<
@@ -63,6 +80,66 @@ function ago(ms: number | null | undefined, now: number) {
   return `${(s / 3600).toFixed(1)} h ago`;
 }
 
+const clock = (ms: number) =>
+  new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+const mAh = (uah: number) => `${Math.round(uah / 1000).toLocaleString()} mAh`;
+
+function describeBattery(b: BatteryReading | null | undefined) {
+  if (!b) return 'not read on this phone';
+  const counter = b.chargeUah != null ? `, ${mAh(b.chargeUah)}` : '';
+  return `${Math.round(b.levelPct)}%${counter}, ${b.charging ? `charging${b.plugged ? ` (${b.plugged})` : ''}` : 'on battery'}`;
+}
+
+const perHour = (value: number | null, digits = 1) =>
+  value == null ? 'needs 10 min' : `${value.toFixed(digits)}/h`;
+
+function describeDrain(drain: BatteryDrain | null) {
+  if (!drain) return 'clear the test data to start';
+  if (drain.chargingNow) return 'charging now';
+  if (drain.pctPerHour == null) return 'needs 10 min on battery';
+  const counter =
+    drain.uahPerHour == null ? '' : `, ${mAh(drain.uahPerHour)}/h`;
+  const span =
+    drain.fromMs != null && drain.toMs != null
+      ? ` over ${formatDuration(drain.toMs - drain.fromMs)}`
+      : '';
+  return `${drain.pctPerHour.toFixed(2)}%/h${counter}${span}${drain.chargedInBetween ? ' since unplugged' : ''}`;
+}
+
+/** A trip's start or end: the counters and the battery right now, the battery also written to the log. */
+async function markNow(reason: 'trip-start' | 'trip-end'): Promise<TripMark> {
+  const battery = await markBattery(reason);
+  const status = getTrackingStatus();
+  return {
+    atMs: Date.now(),
+    counters: status.counters,
+    countersSinceMs: status.countersSinceMs ?? null,
+    battery: battery ?? status.battery ?? null,
+  };
+}
+
+function tripSummary(trip: Trip, points: TrackedPoint[], now: number) {
+  if (!trip.end) return `Running for ${formatDuration(now - trip.start.atMs)}`;
+  const d = tripDiff(trip.start, trip.end, points);
+  const distance =
+    d.distanceM == null
+      ? 'distance not known'
+      : `${(d.distanceM / 1000).toFixed(2)} km`;
+  const counted = d.clearedDuring
+    ? 'counters cleared during the trip'
+    : `${d.pointsKept} points kept, ${d.requested} fixes asked, ${(d.highAccuracyMin ?? 0).toFixed(1)} min high accuracy`;
+  const battery = d.chargedDuring
+    ? 'charged during the trip'
+    : [
+        d.batteryPct == null ? null : `${d.batteryPct.toFixed(0)}%`,
+        d.batteryUah == null ? null : mAh(d.batteryUah),
+      ]
+        .filter(Boolean)
+        .join(', ') || 'battery not read';
+  return `${formatDuration(d.durationMs)} · ${distance} · ${counted} · battery used ${battery}`;
+}
+
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <View className='flex-row justify-between gap-4 py-1'>
@@ -84,6 +161,11 @@ export default function TrackingTest() {
     readAt: number;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [batteryLog, setBatteryLog] = useState<BatteryReading[]>([]);
+  const [trips, setTrips] = useState<Trip[]>([]);
+  const [tripPoints, setTripPoints] = useState<TrackedPoint[]>([]);
+  const [tripBusy, setTripBusy] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const refresh = useCallback(() => {
     if (!isTrackingAvailable) return;
@@ -94,18 +176,46 @@ export default function TrackingTest() {
     });
   }, []);
 
+  const refreshLog = useCallback(() => {
+    if (!isTrackingAvailable) return;
+    const since =
+      getTrackingStatus().countersSinceMs ?? Date.now() - 7 * 24 * 3_600_000;
+    setBatteryLog(getBatteryLog(since, LOG_ROWS_FOR_RATES));
+    setTripPoints(getRecentPoints(POINTS_FOR_TRIPS));
+  }, []);
+
   useEffect(() => {
-    const first = setTimeout(refresh, 0);
+    const first = setTimeout(() => {
+      refresh();
+      refreshLog();
+    }, 0);
     const timer = setInterval(refresh, REFRESH_MS);
+    const logTimer = setInterval(refreshLog, LOG_REFRESH_MS);
     return () => {
       clearTimeout(first);
       clearInterval(timer);
+      clearInterval(logTimer);
     };
-  }, [refresh]);
+  }, [refresh, refreshLog]);
+
+  useEffect(() => {
+    let live = true;
+    loadTrips()
+      .then((saved) => {
+        if (live) setTrips(saved);
+      })
+      .catch((error) =>
+        showError("Couldn't read the trips kept on this phone.", error),
+      );
+    return () => {
+      live = false;
+    };
+  }, [showError]);
 
   const status = snapshot?.status ?? null;
   const points = snapshot?.points ?? [];
   const readAt = snapshot?.readAt ?? 0;
+  const activeTrip = trips[0]?.end === null ? trips[0] : null;
 
   if (!isTrackingAvailable) {
     return (
@@ -164,13 +274,104 @@ export default function TrackingTest() {
     refresh();
   };
 
+  const startTrip = async () => {
+    setTripBusy(true);
+    try {
+      const start = await markNow('trip-start');
+      const next = [{ id: String(start.atMs), start, end: null }, ...trips];
+      await saveTrips(next);
+      setTrips(next);
+      addToast({
+        title: 'Trip started. Tap End trip when you arrive.',
+        type: 'success',
+      });
+    } catch (error) {
+      showError("Couldn't start the trip. Try again.", error);
+    } finally {
+      setTripBusy(false);
+      refreshLog();
+    }
+  };
+
+  const endTrip = async () => {
+    if (!activeTrip) return;
+    setTripBusy(true);
+    try {
+      const end = await markNow('trip-end');
+      const next = trips.map((t) =>
+        t.id === activeTrip.id ? { ...t, end } : t,
+      );
+      await saveTrips(next);
+      setTrips(next);
+      setTripPoints(getRecentPoints(POINTS_FOR_TRIPS));
+      addToast({
+        title: 'Trip ended. Tap Share the run log to send it.',
+        type: 'success',
+      });
+    } catch (error) {
+      showError("Couldn't end the trip. Try again.", error);
+    } finally {
+      setTripBusy(false);
+      refreshLog();
+    }
+  };
+
+  const shareLog = async () => {
+    setSharing(true);
+    try {
+      if (!(await Sharing.isAvailableAsync()))
+        throw new Error(
+          'Sharing.isAvailableAsync() said no share sheet is available',
+        );
+      const now = Date.now();
+      const current = getTrackingStatus();
+      const since = current.countersSinceMs ?? now - 7 * 24 * 3_600_000;
+      const file = buildRunExport({
+        exportedAtMs: now,
+        app: {
+          version: APP_VERSION,
+          build: Application.nativeBuildVersion,
+          platform: `${Platform.OS} ${String(Platform.Version)}`,
+        },
+        status: {
+          mode: current.mode,
+          profile: current.profile,
+          freshness: current.freshness,
+          keptPoints: current.keptPoints,
+          waitingPoints: current.waitingPoints,
+          counters: current.counters,
+          countersSinceMs: current.countersSinceMs ?? null,
+          battery: current.battery ?? null,
+        },
+        batteryLog: getBatteryLog(since, LOG_ROWS_FOR_RATES),
+        trips,
+        points: getRecentPoints(POINTS_FOR_TRIPS),
+      });
+      const stamp = new Date(now)
+        .toISOString()
+        .slice(0, 16)
+        .replace(/[:T]/g, '-');
+      const out = new File(Paths.cache, `waybi-run-${stamp}.json`);
+      out.create({ overwrite: true });
+      await out.write(JSON.stringify(file, null, 1));
+      await Sharing.shareAsync(out.uri, {
+        mimeType: 'application/json',
+        dialogTitle: 'Share the run log',
+      });
+    } catch (error) {
+      showError("Couldn't share the run log. Try again.", error);
+    } finally {
+      setSharing(false);
+    }
+  };
+
   const clear = async () => {
     // The system's own dialog, not the shared confirm sheet: on the owner's OnePlus 12 the sheet never opened from
     // this screen (Dec 21), and this test tool must always work.
     const yes = await new Promise<boolean>((resolve) =>
       Alert.alert(
         'Clear the test data?',
-        'Deletes the points kept on this phone and resets the counters, to start a run fresh.',
+        'Deletes the points kept on this phone and resets the counters, to start a run fresh. The battery log and trips stay.',
         [
           { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
           { text: 'Clear', style: 'destructive', onPress: () => resolve(true) },
@@ -186,12 +387,25 @@ export default function TrackingTest() {
       showError("Couldn't clear the test data. Try again.", error);
     }
     refresh();
+    refreshLog();
   };
 
   const counters = Object.entries(status?.counters ?? {}).sort(([a], [b]) =>
     a.localeCompare(b),
   );
   const last = status?.lastPoint;
+  const since = status?.countersSinceMs ?? null;
+  const rates =
+    since == null || !status ? null : runRates(status.counters, since, readAt);
+  // The live reading is the newest point of the drain, so it's current between the log's rows.
+  const drain =
+    since == null
+      ? null
+      : batteryDrain(
+          status?.battery ? [status.battery, ...batteryLog] : batteryLog,
+          since,
+        );
+  const drainText = describeDrain(drain);
 
   return (
     <Screen
@@ -209,6 +423,95 @@ export default function TrackingTest() {
       }
     >
       <Text className='font-title text-foreground text-3xl'>Tracking test</Text>
+
+      <View>
+        <Label description="Worked out on the phone, so a run never depends on the phone's own battery page refreshing.">
+          Since the last clear
+        </Label>
+        <Row
+          label='Counting for'
+          value={
+            since == null
+              ? 'not known: clear the test data to start'
+              : `${formatDuration(readAt - since)} (from ${clock(since)})`
+          }
+        />
+        <Row label='Battery now' value={describeBattery(status?.battery)} />
+        <Row label='Battery used' value={drainText} />
+        <Row label='Points kept' value={perHour(rates?.keptPerHour ?? null)} />
+        <Row
+          label='Fixes asked for'
+          value={perHour(rates?.requestedPerHour ?? null)}
+        />
+        <Row
+          label='Free fixes from other apps'
+          value={perHour(rates?.passivePerHour ?? null)}
+        />
+      </View>
+
+      <View className='gap-2'>
+        <Label
+          description={
+            activeTrip
+              ? `Started ${clock(activeTrip.start.atMs)}. Tap End trip as soon as you arrive.`
+              : 'Tap Start trip before you set off, and End trip when you arrive.'
+          }
+        >
+          Trip
+        </Label>
+        {activeTrip ? (
+          <Button
+            size='full'
+            variant='secondary'
+            loading={tripBusy}
+            onPress={endTrip}
+          >
+            End trip
+          </Button>
+        ) : (
+          <Button
+            size='full'
+            variant='secondary'
+            loading={tripBusy}
+            disabled={!tracking}
+            onPress={startTrip}
+          >
+            {tracking ? 'Start trip' : 'Start tracking to time a trip'}
+          </Button>
+        )}
+        {trips.slice(0, 3).map((trip) => (
+          <View key={trip.id} className='gap-0.5 py-1'>
+            <Text className='font-sans-semibold text-foreground text-sm'>
+              {new Date(trip.start.atMs).toLocaleDateString([], {
+                month: 'short',
+                day: 'numeric',
+              })}
+              , {clock(trip.start.atMs)}
+              {trip.end ? ` to ${clock(trip.end.atMs)}` : ''}
+            </Text>
+            <Text
+              className='text-muted-foreground font-sans text-sm'
+              selectable
+            >
+              {tripSummary(trip, tripPoints, readAt)}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      <View className='gap-2'>
+        <Label description='Sends one file with the counters, the battery log, every trip and the latest 500 points: their times and accuracies, with spots rounded to about 100 m.'>
+          Run log
+        </Label>
+        <Button
+          size='full'
+          variant='secondary'
+          loading={sharing}
+          onPress={shareLog}
+        >
+          Share the run log
+        </Button>
+      </View>
 
       <View>
         <Label>Where tracking stands</Label>
@@ -266,6 +569,29 @@ export default function TrackingTest() {
             Look 5 min
           </Button>
         </View>
+      </View>
+
+      <View>
+        <Label description='Written about every 15 minutes while tracking, and whenever tracking changes pace. The last few:'>
+          Battery log
+        </Label>
+        {batteryLog.length === 0 ? (
+          <Text className='text-muted-foreground font-sans text-sm'>
+            {Platform.OS === 'ios'
+              ? 'Not kept on iPhone yet.'
+              : 'Nothing logged since the last clear yet.'}
+          </Text>
+        ) : (
+          batteryLog
+            .slice(0, 6)
+            .map((b) => (
+              <Row
+                key={`${b.atMs}-${b.reason ?? ''}`}
+                label={`${clock(b.atMs)} · ${b.reason ?? ''}${b.mode ? ` · ${b.mode.toLowerCase()}` : ''}`}
+                value={describeBattery(b)}
+              />
+            ))
+        )}
       </View>
 
       <View>

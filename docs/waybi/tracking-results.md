@@ -4,11 +4,23 @@ The tracking prototype's real-phone results ([#1595](https://github.com/NovaMoon
 
 ## How to run one
 
+**Every run starts with Start trip and ends with End trip and Share the run log; never rely on the phone's battery page refreshing.** On Dec 21 the OnePlus battery page showed the same figures for 20 minutes and the start of the trip had no screenshot, so the run couldn't be measured (`/mnt/project-files/waybi/field/2026-12-21-walk-drive.md`). The test screen now keeps its own battery log (the level, the charge counter in mAh and whether it's charging, about every 15 minutes while tracking and at every change of pace) and works out the rates itself.
+
 1. Install Waybi from Play's internal testing link (or build it from the Mac: `cd native/waybi && npm ci && npx expo run:android --device`). Leave both Waybi and Life360 on the phone's default battery setting (Smart mode on a OnePlus): that is what people will have. If a run shows Waybi being stopped (its tracking notification gone, `errors.*` or `resumes.*` climbing), set both to allow background activity and repeat that scenario.
-2. Sign in, open **Tracking test** from Home, tap **Clear the test data**, then **Start tracking**. Allow location "all the time", notifications and physical activity.
-3. Note the battery level, the time and whether Life360 is running.
-4. Do the scenario below, then open **Tracking test** again and copy the counters. Settings > Battery > App battery usage gives each app's share.
-5. Add a row to the tables here (or tell Claude the numbers and it fills them in).
+2. Sign in, open **Tracking test** from Home, tap **Clear the test data**, then **Start tracking**. Allow location "all the time", notifications and physical activity. A long run (a day with Life360 off) starts here: **Since the last clear** counts from this moment.
+3. For each trip (a walk, a drive, an errand): open **Tracking test** and tap **Start trip** before you set off. When you arrive, open it again and tap **End trip** straight away. The trip's row shows how long it took, the distance, the points kept, the minutes at high accuracy and the battery it used.
+4. Leave the screen closed in between: it reads the phone every 2 seconds while it's open, which costs battery of its own.
+5. At the end of the run (or the end of the day), open **Tracking test**, tap **Share the run log** and send the file to the chat. It holds the counters, the battery log, every trip and the latest 500 points (their times and accuracies, spots rounded to about 100 m). A screenshot of **Since the last clear** is a backup, not the record.
+6. Settings > Battery > App battery usage still gives each app's share against Life360; take that screenshot after the phone has refreshed it (pull down or reopen the page), and note its time.
+7. Add a row to the tables here (or send Claude the file and it fills them in).
+
+### Exact steps for Dec 22 (Life360 location off for 24 hours)
+
+1. 9:30 AM: in Life360, turn location sharing off.
+2. In Waybi, Home > **Tracking test** > **Clear the test data** > **Clear**. If tracking isn't on, tap **Start tracking**.
+3. Check **Since the last clear** reads "Counting for 0 s" and **Battery now** shows a level and mAh. Close the screen.
+4. Before every trip, **Tracking test** > **Start trip**; on arrival, **End trip**.
+5. Dec 23, 9:30 AM: **Tracking test** > **Share the run log** > send the file to the chat. Then take the battery page screenshots, and turn Life360's location back on.
 
 ## Scenarios
 
@@ -32,6 +44,15 @@ The tracking prototype's real-phone results ([#1595](https://github.com/NovaMoon
 - `wakes`, `activity.updates`, `resumes.*`: how often the phone was woken.
 - `errors.*`: anything that went wrong, such as a missing permission or Android refusing to restart the service.
 - JavaScript wakeups from tracking are zero by design: the app reads these counters only while it's open.
+- `profileMs.*` on the screen and in the shared file include the time at the current effort level so far; before Dec 22 they counted only up to the last change.
+- `errors.batteryLog`: the battery couldn't be read or written to the log.
+
+## What the battery log and rates mean
+
+- **Battery used** is worked out over the newest stretch on battery power since the last clear: a charge restarts it ("since unplugged"), and it waits for 10 minutes of readings. The level is whole percents, so short runs read best in mAh (the charge counter, where the phone keeps one).
+- **Points kept**, **Fixes asked for** and **Free fixes from other apps** are per hour since the last clear.
+- Rows are written only when the tracking service already runs (a fix, a wake, the activity sensor), so the log adds no wakeups of its own; a quiet phone can go a little past 15 minutes between rows. The log keeps 7 days and at most 3,000 rows, and **Clear the test data** keeps it (a `clear` row marks the new start).
+- iPhone keeps no battery log yet.
 
 ## Results
 

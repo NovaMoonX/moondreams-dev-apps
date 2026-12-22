@@ -1,0 +1,250 @@
+// Replays the tracking test screen's run math (src/tracking/runLog.ts): battery drain across charges, rates since the
+// last clear, a trip's difference and what the shared file keeps of a spot. Run: npm run tracking:check
+import assert from 'node:assert/strict';
+
+import {
+  batteryDrain,
+  buildRunExport,
+  formatDuration,
+  pathDistanceM,
+  runRates,
+  tripDiff,
+} from '../src/tracking/runLog.ts';
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const T0 = Date.UTC(2026, 11, 22, 14, 30);
+
+let passed = 0;
+function check(title, run) {
+  try {
+    run();
+  } catch (error) {
+    console.error(`FAILED: ${title}`);
+    throw error;
+  }
+  passed += 1;
+}
+
+const row = (atMs, levelPct, chargeUah, charging = false) => ({
+  atMs,
+  levelPct,
+  chargeUah,
+  charging,
+});
+
+check('drain over two hours on battery', () => {
+  const d = batteryDrain(
+    [row(T0 + 2 * HOUR, 96, 4_700_000), row(T0, 100, 5_000_000)],
+    T0,
+  );
+  assert.equal(d.chargingNow, false);
+  assert.equal(d.chargedInBetween, false);
+  assert.equal(d.pctPerHour, 2);
+  assert.equal(d.uahUsed, 300_000);
+  assert.equal(d.uahPerHour, 150_000);
+});
+
+check('a charge restarts the drain at the last reading on the charger', () => {
+  const d = batteryDrain(
+    [
+      row(T0, 50, 2_500_000),
+      row(T0 + HOUR, 80, 4_000_000, true),
+      row(T0 + 2 * HOUR, 79, 3_950_000),
+      row(T0 + 3 * HOUR, 78, 3_900_000),
+    ],
+    T0,
+  );
+  assert.equal(d.chargedInBetween, true);
+  assert.equal(d.fromMs, T0 + 2 * HOUR);
+  assert.equal(d.pctPerHour, 1);
+  assert.equal(d.uahPerHour, 50_000);
+});
+
+check('on a charger now: no drain', () => {
+  const d = batteryDrain([row(T0, 50, 1), row(T0 + HOUR, 60, 2, true)], T0);
+  assert.equal(d.chargingNow, true);
+  assert.equal(d.pctPerHour, null);
+});
+
+check(
+  'readings before the clear are ignored, and a short stretch gives no rate',
+  () => {
+    const d = batteryDrain(
+      [
+        row(T0 - HOUR, 100, 5_000_000),
+        row(T0, 90, 4_500_000),
+        row(T0 + 5 * MIN, 90, 4_490_000),
+      ],
+      T0,
+    );
+    assert.equal(d.fromMs, T0);
+    assert.equal(d.pctPerHour, null);
+    assert.equal(batteryDrain([], T0).pctPerHour, null);
+  },
+);
+
+check('no charge counter: the level rate stands alone', () => {
+  const d = batteryDrain([row(T0, 80, null), row(T0 + HOUR, 79, null)], T0);
+  assert.equal(d.pctPerHour, 1);
+  assert.equal(d.uahPerHour, null);
+});
+
+check('rates since the clear add every kept reason', () => {
+  const r = runRates(
+    {
+      'kept.moving': 10,
+      'kept.stop': 2,
+      'kept.heartbeat': 8,
+      'samples.requested': 40,
+      'samples.passive': 6,
+    },
+    T0,
+    T0 + 2 * HOUR,
+  );
+  assert.equal(r.keptPerHour, 10);
+  assert.equal(r.requestedPerHour, 20);
+  assert.equal(r.passivePerHour, 3);
+  assert.equal(
+    runRates({ 'kept.moving': 3 }, T0, T0 + 2 * MIN).keptPerHour,
+    null,
+  );
+});
+
+// A drive east along a parallel: 0.01° of longitude at 40°N is about 852 m.
+const pts = [0, 1, 2, 3].map((i) => ({
+  atMs: T0 + i * MIN,
+  lat: 40,
+  lon: -74 + i * 0.01,
+  accuracyM: 10,
+}));
+
+check(
+  'distance follows the path and skips poor fixes and points outside the trip',
+  () => {
+    const d = pathDistanceM(
+      [
+        ...pts,
+        { atMs: T0 + 90_000, lat: 41, lon: -74, accuracyM: 900 },
+        { atMs: T0 + 10 * MIN, lat: 45, lon: -74, accuracyM: 5 },
+      ],
+      T0,
+      T0 + 3 * MIN,
+    );
+    assert.ok(Math.abs(d - 3 * 852) < 10, `got ${d}`);
+    assert.equal(pathDistanceM(pts.slice(0, 1), T0, T0 + HOUR), null);
+  },
+);
+
+const mark = (atMs, counters, battery, since = T0 - HOUR) => ({
+  atMs,
+  counters,
+  countersSinceMs: since,
+  battery,
+});
+
+check('a trip diff counts what changed in between', () => {
+  const start = mark(
+    T0,
+    {
+      'kept.moving': 5,
+      'profileMs.high_accuracy': 60_000,
+      'samples.requested': 10,
+    },
+    row(T0, 80, 4_000_000),
+  );
+  const end = mark(
+    T0 + 18 * MIN,
+    {
+      'kept.moving': 50,
+      'kept.stop': 1,
+      'profileMs.high_accuracy': 4 * MIN,
+      'profileMs.balanced': 2 * MIN,
+      'samples.requested': 70,
+    },
+    row(T0 + 18 * MIN, 78, 3_920_000),
+  );
+  const d = tripDiff(start, end, pts);
+  assert.equal(d.durationMs, 18 * MIN);
+  assert.equal(d.pointsKept, 46);
+  assert.equal(d.requested, 60);
+  assert.equal(d.highAccuracyMin, 3);
+  assert.equal(d.balancedMin, 2);
+  assert.equal(d.batteryPct, 2);
+  assert.equal(d.batteryUah, 80_000);
+  assert.equal(d.chargedDuring, false);
+  assert.ok(d.distanceM > 2_500);
+});
+
+check('a clear or a charge during the trip is flagged, not counted', () => {
+  const start = mark(T0, { 'kept.moving': 50 }, row(T0, 80, 1, false));
+  const end = mark(
+    T0 + HOUR,
+    { 'kept.moving': 3 },
+    row(T0 + HOUR, 85, 2, true),
+    T0 + 30 * MIN,
+  );
+  const d = tripDiff(start, end, []);
+  assert.equal(d.clearedDuring, true);
+  assert.equal(d.pointsKept, null);
+  assert.equal(d.chargedDuring, true);
+  assert.equal(d.distanceM, null);
+  assert.equal(
+    tripDiff(mark(T0, {}, null), mark(T0 + MIN, {}, null), []).batteryPct,
+    null,
+  );
+});
+
+check('durations read plainly', () => {
+  assert.equal(formatDuration(40_000), '40 s');
+  assert.equal(formatDuration(6 * MIN), '6 min');
+  assert.equal(formatDuration(2 * HOUR + 5 * MIN), '2 h 05 min');
+});
+
+check(
+  'the shared file rounds spots to 3 decimals and keeps times and accuracies',
+  () => {
+    const file = buildRunExport({
+      exportedAtMs: T0 + 2 * HOUR,
+      app: { version: '0.1.2', build: '9', platform: 'android' },
+      status: {
+        mode: 'STATIONARY',
+        profile: 'LOW_POWER',
+        freshness: 'FRESH',
+        keptPoints: 4,
+        waitingPoints: 0,
+        counters: { 'kept.moving': 4 },
+        countersSinceMs: T0,
+        battery: row(T0 + 2 * HOUR, 90, 4_500_000),
+      },
+      batteryLog: [row(T0 + HOUR, 95, 4_750_000), row(T0, 100, 5_000_000)],
+      trips: [{ id: 't1', start: mark(T0, {}, null, T0), end: null }],
+      points: [
+        {
+          atMs: T0,
+          lat: 40.712_776,
+          lon: -74.005_974,
+          accuracyM: 7.6,
+          source: 'GPS',
+          reason: 'MOVING',
+          uploaded: true,
+        },
+      ],
+    });
+    assert.deepEqual(
+      [file.points[0].lat, file.points[0].lon, file.points[0].accuracyM],
+      [40.713, -74.006, 8],
+    );
+    assert.equal(file.points[0].at, new Date(T0).toISOString());
+    assert.equal(file.batteryLog[0].atMs, T0);
+    assert.equal(file.rates.battery.pctPerHour, 5);
+    assert.equal(file.trips[0].diff, null);
+    const text = JSON.stringify(file);
+    assert.ok(
+      !text.includes('40.7127'),
+      'an unrounded latitude reached the file',
+    );
+  },
+);
+
+console.log(`tracking run math: ${passed} checks passed`);
