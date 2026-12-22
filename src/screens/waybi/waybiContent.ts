@@ -61,6 +61,7 @@ export const LEVELS: { art: WaybiArtId; title: string; body: string }[] = [
   {
     art: 'levelHidden',
     title: "They don't see where you are",
-    body: "They know you're in the circle, and nothing more.",
+    // Owner, Dec 21: sharing nothing must still say what it gives you, or the level misses the point.
+    body: 'You still see where your family or friends are, and your own spot stays with you.',
   },
 ];
