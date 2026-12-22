@@ -73,6 +73,7 @@ A change to any of these needs a heads-up through the coordinator before the edi
 - **Sharing data model:** `native/waybi/src/data/sharing.ts` on the app; `functions/src/apps/waybi/sharingGrants.ts`, `sharingSync.ts` and `syncSharing.ts` on the server; `database.rules.json`; and their checks, `scripts/checks/rtdbRules.py` (the rules matrix) and `scripts/checks/waybiSharing.ts`.
 - **Navigation and routing:** `native/waybi/src/app/_layout.tsx` (the root layout and its signed-in group), `native/waybi/src/app/(tabs)/_layout.tsx`, `native/waybi/src/app/index.tsx`, `native/waybi/src/app/+native-intent.tsx`.
 - **Also touched by every lane:** `native/waybi/package.json` and its lock file, `packages/native-ui/`, and `.github/workflows/mobile-checks.yml`. Add to them in small steps and merge main in before you push, so the conflicts stay small.
+- Every new per-person node in database.rules.json is added to the deletion job's list in the same PR (the deletion check fails otherwise).
 
 ## How the lanes work
 
