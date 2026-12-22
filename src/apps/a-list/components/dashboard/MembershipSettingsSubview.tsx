@@ -14,6 +14,7 @@ import { useAppDispatch, useAppSelector } from '@/store';
 import { formatDateUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { FriendsCalendarsSheet } from '@apps/a-list/components/friends/FriendsCalendarsSheet';
+import OpeningAlertsSheet from '@apps/a-list/components/alerts/OpeningAlertsSheet';
 import EmailTicketsRow from '@apps/a-list/components/email/EmailTicketsRow';
 import {
   CostSheet,
@@ -36,7 +37,13 @@ import { joinNames } from '@apps/a-list/utils/friendShowings';
 import { getTicketPriceKind } from '@apps/a-list/utils/ticketPrice';
 
 type SettingsSheetName =
-  'cost' | 'start' | 'ticketPrice' | 'releases' | 'goals' | 'friends';
+  | 'cost'
+  | 'start'
+  | 'ticketPrice'
+  | 'releases'
+  | 'openingAlerts'
+  | 'goals'
+  | 'friends';
 
 function getCostSummary(membership: MembershipProfile) {
   const base = `${formatCents(membership.monthlyCostCents)} a month`;
@@ -143,6 +150,17 @@ function MembershipSettingsSubview({
             />
           )}
         </SettingsGroup>
+        <SettingsGroup title='Notifications'>
+          <SettingsRow
+            icon='📣'
+            title='Opening soon'
+            description={
+              membership.openingAlerts?.isOn ? 'Thursday mornings' : 'Off'
+            }
+            hasChevron
+            onClick={() => setOpenSheet('openingAlerts')}
+          />
+        </SettingsGroup>
         <SettingsGroup title='Shared with you'>
           <SettingsRow
             icon='👯'
@@ -231,10 +249,13 @@ function MembershipSettingsSubview({
             <p className='text-muted-foreground text-sm text-pretty'>
               {isReleasesShown
                 ? 'The day a movie on your watchlist opens gets a dashed gold outline, until you plan it.'
-                : 'Your calendar shows only what you’ve planned. The Watchlist still shows what opens this week.'}
+                : 'Your calendar shows only what you’ve planned. The Watchlist still shows what’s opening soon.'}
             </p>
           </div>
         </FormSheet>
+      )}
+      {openSheet === 'openingAlerts' && (
+        <OpeningAlertsSheet {...sheetProps} onSave={save} />
       )}
       {openSheet === 'friends' && (
         <FriendsCalendarsSheet uid={membership.uid} onClose={closeSheet} />

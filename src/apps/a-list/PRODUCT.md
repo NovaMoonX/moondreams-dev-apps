@@ -55,6 +55,7 @@ Generic trackers log what you watched; this one logs what it *cost* and what the
 - [x] Rewatches: Every viewing is its own entry, so the same movie can appear many times.
 - [x] Watchlist: Search and add movies with release date, preferred format, priority (Must See / Want to See / If I Have Time), seen status, and date watched or planned.
 - [x] Opening Tab: The watchlist opens on a tab of movies releasing in the next seven days, with a count so they can't be missed.
+- [x] Opening Notification: Off until you turn it on from the Watchlist. On Thursday morning it names the movies on your list opening in the seven days from Friday that you haven't seen or planned, and stays quiet when there are none. Tapping it opens the movie, or just those movies when there are several, as they are now: planned, seen, or moved to another day.
 - [x] Mark as Paid: Format, ticket price, standard-format price for premium showings, the convenience fee you skipped (filled in from past tickets at that theater and format, with past fees as one-tap chips) and the tax amount (filled in from your usual rate at that theater), all in dollars as on the AMC receipt.
 - [x] Edit & Remove Viewings: Fix a price, format, date or fee, or delete a viewing; the calendar, watchlist and savings update to match.
 - [x] Mark as Seen: A prompt after a planned movie ends that updates the watchlist and takes an optional star rating.

@@ -46,6 +46,7 @@ export const completeSetup = createAsyncThunk<
       favoriteTheatreId: draft.favoriteTheatreId ?? null,
       ticketPriceKind: 'ADULT',
       showReleasesOnCalendar: true,
+      openingAlerts: null,
       setupCompletedAt: now,
       createdAt: now,
       lastEditedAt: now,
@@ -82,6 +83,7 @@ export type MembershipEditableFields = Pick<
   | 'monthlyGoal'
   | 'ticketPriceKind'
   | 'showReleasesOnCalendar'
+  | 'openingAlerts'
 >;
 
 interface UpdateMembershipInput {

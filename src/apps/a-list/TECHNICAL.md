@@ -95,6 +95,7 @@ interface MembershipProfile {
   monthlyGoal: number | null;
   ticketPriceKind: 'ADULT' | 'SENIOR' | 'CHILD' | null; // which AMC list price showtimes show; null reads as ADULT; older documents lack the key
   favoriteTheatreId: string | null; // the theater new showings default to; one pointer, so there can never be two favorites. Documents written before theaters existed lack the key (readers use `?? null`)
+  openingAlerts: { isOn: boolean; timeZone: string | null } | null; // the Thursday openings notification; null = never answered (the Watchlist offers it). Older documents lack the key
   setupCompletedAt: number; // instant; its presence is what "Setup is done" means. Immutable
   createdAt: number;
   lastEditedAt: number;
@@ -908,6 +909,16 @@ Pickers treat an archived movie as new (`selectActiveWatchlistItems`), and addin
 Archiving sits behind the `archive` feature switch (`ARCHIVE_GATE_ID`, on for everyone by default). For someone kept out, `selectWatchlistItems` reads every item with `archivedAt` and `archiveReason` as `null`, so an archived movie is back on the list, in the pickers and on the calendar, and the drawer offers no Archive; the stored fields are left as they are, so letting them back in shows it archived again, unless they planned a showing for it or added it again, which clears the archive as it does for anyone. A-List reads its switches once per page load and waits for that read before drawing, so a kept-out person never sees archived movies flash in, and an admin's change reaches them only when they refresh. Release days on the calendar sit behind the `calendar-releases` switch (`CALENDAR_RELEASES_GATE_ID`, on for everyone by default): kept out, `selectOpeningsByDay` is empty and Membership settings hide the "Show release days" question; their stored `showReleasesOnCalendar` is left as it is. Membership settings end with `GatesClosedNote`.
 
 AMC's `ticketPrices[].price` already includes that entry's `tax`, so the server stores the price before tax as `price - tax` (verified once against amctheatres.com's ticket step; an entry with no `tax` keeps its `price` unchanged, since there is no way to tell). AMC's `estimatedFees` (a $1.50 convenience fee on the checked showing) differs from the $2.69 fee amctheatres.com charged, so the fee stays the member's to enter.
+
+## The openings notification
+
+`sendOpeningNotice` (`functions/src/apps/a-list/`, every 30 minutes) reads memberships with `openingAlerts.isOn` and acts for a member in the 10 AM hour of their Thursday (`openingAlerts.timeZone`, kept current by `useOpeningAlertsZone`; UTC when there is none).
+
+- **Which movies** (`openingNotice.ts`, pure): release day in the seven days from Friday, not archived, no `SEEN` viewing, no `PLANNED` viewing still ahead. Dates near the window are asked for again first (`movieLookup.ts`, shared with `getMovie`), and a changed one is saved to the watchlist item; a failed lookup keeps the stored date. A provider with a daily limit is asked only about movies already inside the week.
+- **Once a week:** `memberships/{uid}/openingNotices/latest` (`OpeningNoticeRecord`) is written in a transaction before the push, so overlapping runs send one and a failed send skips the week rather than doubling it. It also holds the outcome and each movie's verdict for the debug view. Members can read it, never write or delete it.
+- **Sending** is `sendBudgetedPush` with `isShownInPage`.
+- **The link** is `/a-list?tab=watchlist&movies=<keys>&week=<that Friday>` (`utils/openingLink.ts` reads it). The app takes it off the address when the member leaves the narrowed list, and handles the same link again on a second tap. `?add=trailers` opens Trailer picks for the trailers push.
+- **Checks:** `check:a-list` runs the pure rules; `check:a-list-notice-runs` runs the job against the Firestore emulator (overlaps, zones, failures).
 
 ## AMC emails
 

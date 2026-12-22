@@ -787,6 +787,15 @@ _"Grouping: none" means one flat form — still Dreamer UI's `Form`, just withou
 - **Discount days:** a showing AMC marks as a discount day is listed at the regular price and may be charged less at checkout, so the showtimes, the welcome-back question and the ticket form each show one quiet line after an info icon, "Discount day: you may pay less", that opens the details. The copy never names the days or the size of the discount, since AMC sets and changes both (it added Wednesdays in 2025) and only its flag is read.
 - **Tax from AMC:** when AMC lists the tax on a showing and it disagrees with the member's usual rate, both show as named chips under Tax ("Usual 8.25% · $1.07" and "AMC · $1.20") with a line asking for the one on the checkout; the field starts with the usual rate, or with AMC's at a theater where the member has kept AMC's more often.
 
+## The openings notification
+
+- **Turning it on:** a one-line row on the Watchlist, "Hear when movies on your list open", with Turn on. Its sheet says when it comes and what it leaves out, then asks the browser. Not now saves "no" and the row never returns; Membership settings' "Opening soon" row (On, Off, or off on this device) is the way back.
+- **Words:** one opening day says it, "Opening Friday" over "Movie A and Movie B". Several days say "Opening soon" over "Movie A, Movie B". Two names at most, then "and N more".
+- **The tap:** one movie opens its sheet over the Watchlist. Several open the Watchlist showing only those, under "‹ Whole watchlist" and "From your notification"; each opens its sheet, and Back returns to them. A row says what is true now ("Planned Jan 15", "Moved to Jan 1"), and a last line counts the ones no longer on the list.
+- **Already here:** with the site in front it arrives as a toast with the same tap. If something is half typed, the tap asks first instead of closing it.
+- **Without it:** the Watchlist's Opening filter and "Opening soon" group hold the same movies.
+- **Debug viewers** see Behind the scenes in the settings sheet: whether the last one went out and why, and every movie it weighed.
+
 ## Tickets from your AMC emails
 
 For members the `amc-emails` switch is on for. Membership settings gets one row, "Tickets from your AMC emails", whose line says where they are ("Not set up yet", "No emails yet", "Working · last email 2 hours ago"); it opens a full-page subview (`EmailTicketsSubview`) and nothing shows while the switch is closed.

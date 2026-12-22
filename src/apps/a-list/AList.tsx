@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -31,6 +31,9 @@ import {
   A_LIST_TABS,
   DEFAULT_A_LIST_TAB,
   EMAIL_TICKETS_GATE_ID,
+  LINK_ADD_PARAM,
+  LINK_ADD_TRAILERS,
+  LINK_WEEK_PARAM,
 } from '@apps/a-list/constants';
 import { AListOverlayContext } from '@apps/a-list/hooks/useAListOverlay';
 import EmailTicketsSubview from '@apps/a-list/components/email/EmailTicketsSubview';
@@ -39,15 +42,21 @@ import { useTrackAppUsage } from '@/hooks/useTrackAppUsage';
 import { useAListEmailSync } from '@apps/a-list/hooks/useAListEmailSync';
 import { useAListSync } from '@apps/a-list/hooks/useAListSync';
 import { useAListTheme } from '@apps/a-list/hooks/useAListTheme';
+import { useOpeningAlertsZone } from '@apps/a-list/hooks/useOpeningAlertsZone';
 import { useRefreshUnreleasedMovies } from '@apps/a-list/hooks/useRefreshUnreleasedMovies';
 import {
   selectIsAListLoaded,
   selectMembership,
   selectAListLoadError,
   selectViewingById,
+  selectWatchlistItems,
 } from '@apps/a-list/store/selectors';
 import type { AListOverlay, AListTab } from '@apps/a-list/types';
 import { getDayKey } from '@apps/a-list/utils/dayKeys';
+import {
+  getAddressWithoutLink,
+  getLinkedMovieKeys,
+} from '@apps/a-list/utils/openingLink';
 
 // Page-sized screens live in the URL so a reload lands on them; drawers and the add flow stay in memory.
 const A_LIST_URL_VIEWS = [
@@ -102,27 +111,47 @@ function AList() {
     parseAsStringLiteral(A_LIST_URL_VIEWS),
   );
   const linkedViewingId = searchParams.get('viewing');
+  const linkedMovieKeys = getLinkedMovieKeys(searchParams);
+  const onlyLinkedMovieKey =
+    linkedMovieKeys.length === 1 ? linkedMovieKeys[0] : null;
   const isLinkedViewingKnown = useAppSelector(
     (state) =>
       linkedViewingId !== null &&
       selectViewingById(state, linkedViewingId) !== null,
   );
-  const [takenLinkId, setTakenLinkId] = useState<string | null>(null);
-  if (
-    isLinkedViewingKnown &&
-    linkedViewingId !== null &&
-    linkedViewingId !== takenLinkId
-  ) {
-    setTakenLinkId(linkedViewingId);
-    setHeldOverlay({ kind: 'viewing', id: linkedViewingId });
+  const isLinkedMovieKnown = useAppSelector(
+    (state) =>
+      onlyLinkedMovieKey !== null &&
+      selectWatchlistItems(state).some(
+        (item) => item.movieKey === onlyLinkedMovieKey,
+      ),
+  );
+  const isMember = useAppSelector((state) => selectMembership(state) !== null);
+  const getLinkedOverlay = (): AListOverlay | null => {
+    if (linkedViewingId !== null && isLinkedViewingKnown)
+      return { kind: 'viewing', id: linkedViewingId };
+    if (onlyLinkedMovieKey !== null && isLinkedMovieKnown)
+      return { kind: 'watchlistItem', movieKey: onlyLinkedMovieKey };
+    if (isMember && searchParams.get(LINK_ADD_PARAM) === LINK_ADD_TRAILERS)
+      return { kind: 'add', destination: 'watchlist', mode: 'quick' };
+    return null;
+  };
+  const linkedOverlay = getLinkedOverlay();
+  const hasLinkedOverlay = linkedOverlay !== null;
+  // Keyed by the visit, not the record, so a second tap on the same notification opens it again.
+  const { key: visitKey } = useLocation();
+  const [takenVisitKey, setTakenVisitKey] = useState<string | null>(null);
+  if (linkedOverlay !== null && visitKey !== takenVisitKey) {
+    setTakenVisitKey(visitKey);
+    setHeldOverlay(linkedOverlay);
   }
-  // A shared link's showing is taken off the address before its drawer opens, so Back from the drawer never lands on an entry that reopens it.
+  // What a link opens is taken off the address before it opens, so Back from it never lands on an entry that reopens it.
   useLayoutEffect(() => {
-    if (linkedViewingId === null || !isLinkedViewingKnown) return;
-    const url = new URL(window.location.href);
+    if (!hasLinkedOverlay) return;
+    const url = getAddressWithoutLink();
     url.searchParams.delete('viewing');
     window.history.replaceState(window.history.state, '', url);
-  }, [linkedViewingId, isLinkedViewingKnown]);
+  }, [visitKey, hasLinkedOverlay]);
   // Ephemeral: a reload simply lands on the empty calendar, whose nudge offers the same thing.
   const [isPastOfferOpen, setIsPastOfferOpen] = useState(false);
   const [isSetupDismissed, setIsSetupDismissed] = useState(false);
@@ -139,6 +168,7 @@ function AList() {
     isEmailGateOpen && isLoaded && !loadError && membership !== null,
   );
   useTrackAppUsage('a-list', user?.uid ?? null);
+  useOpeningAlertsZone(membership);
   useRefreshUnreleasedMovies(
     user?.uid ?? null,
     isLoaded && !loadError && membership !== null,
@@ -150,7 +180,7 @@ function AList() {
 
   const setActiveTab = (tab: AListTab) => {
     // The router's copy lags the shallow writes that open and close overlays.
-    const nextSearchParams = new URLSearchParams(window.location.search);
+    const nextSearchParams = getAddressWithoutLink().searchParams;
     if (tab === DEFAULT_A_LIST_TAB) {
       nextSearchParams.delete('tab');
     } else {
@@ -239,7 +269,20 @@ function AList() {
   const getScreen = () => {
     if (activeTab === 'dashboard')
       return <DashboardScreen membership={membership} />;
-    if (activeTab === 'watchlist') return <WatchlistScreen />;
+    if (activeTab === 'watchlist') {
+      return (
+        <WatchlistScreen
+          membership={membership}
+          linkedMovieKeys={visitKey === takenVisitKey ? [] : linkedMovieKeys}
+          linkedWeek={searchParams.get(LINK_WEEK_PARAM)}
+          onClearLink={() =>
+            setSearchParams(getAddressWithoutLink().searchParams, {
+              replace: true,
+            })
+          }
+        />
+      );
+    }
     return <CalendarScreen />;
   };
 

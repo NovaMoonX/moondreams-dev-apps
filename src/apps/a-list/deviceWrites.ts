@@ -15,6 +15,12 @@ export const DEVICE_WRITES: {
     hook: 'useRefreshUnreleasedMovies',
     write: 'refreshWatchlistMovie',
     reason:
-      'known gap: unreleased watchlist movies are only re-read from the movie service when the app is opened, so a changed release date shows late',
+      'known gap: unreleased watchlist movies are only re-read from the movie service when the app is opened, so a changed release date shows late; the server re-reads them on Thursdays for members with the opening notification on',
+  },
+  {
+    file: 'hooks/useOpeningAlertsZone.ts',
+    hook: 'useOpeningAlertsZone',
+    write: 'updateMembership',
+    reason: 'device fact: the time zone this device is in',
   },
 ];

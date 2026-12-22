@@ -37,6 +37,8 @@ interface PushOptInRowProps {
   isSettingOn: boolean;
   /** Called once this device can be reached; saves the app's own setting and says whether it saved. */
   onTurnedOn: () => Promise<boolean>;
+  /** Not now becomes an answer rather than a close: the app saves that the person doesn't want this and stops offering it. */
+  onDecline?: () => void;
   isCompact?: boolean;
   /** Draws the row as a warning-toned footer line for the inside of a card (a hairline above it, no tinted box), with a solid Turn on. */
   isInCard?: boolean;
@@ -55,6 +57,7 @@ function PushOptInRow({
   unsupportedNote,
   isSettingOn,
   onTurnedOn,
+  onDecline,
   isCompact = true,
   isInCard = false,
   actionLabel = 'Turn on',
@@ -160,7 +163,14 @@ function PushOptInRow({
               note={shownNote}
               cancelAction={
                 isDone ? undefined : (
-                  <Button type='button' variant='secondary' onClick={close}>
+                  <Button
+                    type='button'
+                    variant='secondary'
+                    onClick={() => {
+                      close();
+                      if (!isStuck) onDecline?.();
+                    }}
+                  >
                     {isStuck ? 'Close' : 'Not now'}
                   </Button>
                 )

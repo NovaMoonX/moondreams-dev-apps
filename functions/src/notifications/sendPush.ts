@@ -31,6 +31,8 @@ export interface PushContent {
   body: string;
   /** Absolute, on the app's own origin: what a tap opens. */
   url: string;
+  /** Shows it in the page when the site is in front, where the browser shows no notification; for a push with no other sign on screen. */
+  isShownInPage?: boolean;
 }
 
 /** The error codes with which FCM says a device token will never work again: the app was removed, the browser's permission was withdrawn or the token was replaced. */
@@ -119,6 +121,7 @@ export async function sendPushReport(
   const { responses } = await messaging.sendEachForMulticast({
     tokens: devices.map((device) => device.token),
     notification: { title: content.title, body: content.body },
+    ...(content.isShownInPage ? { data: { showInPage: 'true' } } : {}),
     webpush: { fcmOptions: { link: content.url } },
   });
   const dead = getDeadTokens(devices, responses);

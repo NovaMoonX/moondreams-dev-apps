@@ -18,10 +18,41 @@ export interface MembershipProfile {
   ticketPriceKind: TicketPriceKind | null;
   /** Whether watchlist movies show on the calendar on the day they open; null means yes. Documents written before it existed lack the key. */
   showReleasesOnCalendar: boolean | null;
+  /** The Thursday notification about watchlist movies about to open; null until the member answers the offer. Documents written before it existed lack the key. */
+  openingAlerts: OpeningAlerts | null;
   /** Immutable; its presence is what "Setup is done" means. */
   setupCompletedAt: number;
   createdAt: number;
   lastEditedAt: number;
+}
+
+export interface OpeningAlerts {
+  isOn: boolean;
+  /** IANA zone whose Thursday morning it goes out in; null reads as UTC. */
+  timeZone: string | null;
+}
+
+/** Written only by the `sendOpeningNotice` function: what its last run decided, for debug viewers. */
+export interface OpeningNoticeRecord {
+  /** The Friday the seven days start on, "YYYY-MM-DD". */
+  week: string;
+  zone: string | null;
+  decidedAt: number;
+  outcome: 'nothing' | 'sending' | 'sent' | 'noDevice' | 'held' | 'failed';
+  title: string | null;
+  body: string | null;
+  link: string | null;
+  movies: {
+    movieKey: string;
+    title: string;
+    /** Date-only (UTC midnight). */
+    releaseDate: number | null;
+    /** Date-only: the watchlist's date before that run asked for it again. */
+    previousReleaseDate: number | null;
+    verdict: 'told' | 'archived' | 'seen' | 'planned' | 'movedOut';
+  }[];
+  otherCount: number;
+  failedLookups: number;
 }
 
 export type TicketPriceKind = 'ADULT' | 'SENIOR' | 'CHILD';

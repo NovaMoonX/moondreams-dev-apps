@@ -18,9 +18,16 @@ interface WatchlistRowProps {
   todayDay: number;
   /** Set when the Opening filter is on: days until the release. */
   daysUntil?: number;
+  /** Said instead of the release line, for a row shown for another reason. */
+  note?: string | null;
 }
 
-function WatchlistRow({ row, todayDay, daysUntil }: WatchlistRowProps) {
+function WatchlistRow({
+  row,
+  todayDay,
+  daysUntil,
+  note = null,
+}: WatchlistRowProps) {
   const { item, isSeen, seenCount, nextPlannedAt, lastWatchedAt } = row;
   const { movie } = item;
   const hasTopBadge = !isSeen && !row.isArchived && item.priority !== 'IF_I_HAVE_TIME';
@@ -54,7 +61,7 @@ function WatchlistRow({ row, todayDay, daysUntil }: WatchlistRowProps) {
         <p className='text-muted-foreground line-clamp-2 text-xs break-words'>
           {row.isArchived
             ? ['Archived', item.archiveReason].filter(Boolean).join(' · ')
-            : getReleaseText()}
+            : (note ?? getReleaseText())}
         </p>
         {(item.preferredFormat !== null || lastWatchedAt !== null) && (
           <div className='flex flex-wrap items-center gap-1.5'>

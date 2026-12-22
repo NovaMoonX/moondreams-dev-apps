@@ -18,6 +18,7 @@ Built:
 - [x] Membership setup, backfilling past movies, and weekly and monthly watch goals
 - [x] Poster calendar with day details and counters at the top
 - [x] Watchlist with search, priorities, formats and an Opening tab for new releases
+- [x] An optional Thursday notification when movies on your watchlist are about to open
 - [x] Marking viewings paid, editing them, and marking them seen with a rating
 - [x] Saved AMC theaters, trailer picks around a showing, and a prototype for finding showtimes and buying tickets
 - [x] Savings summary, break-even status and a what-if projection
