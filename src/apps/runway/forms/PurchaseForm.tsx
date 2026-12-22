@@ -2340,9 +2340,6 @@ function PurchaseFormBody({
                       isEmpty: pickedReceipts.length === 0,
                       render: () => (
                         <div className='space-y-3'>
-                          <p className='text-muted-foreground text-xs'>
-                            {SPEND_WORDS.receiptHelp}
-                          </p>
                           {canTakePhoto && pickedReceipts.length === 0 && (
                             <CameraTile
                               title={SPEND_WORDS.takeReceiptPhoto}
