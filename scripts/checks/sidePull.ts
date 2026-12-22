@@ -397,6 +397,28 @@ const scenarios: Record<string, () => Promise<void>> = {
       await pull(session, await spot(session, row), 260);
       expect(`a drag on ${row}`, (await read(session)).isOpen, false);
     }
+    // Emulated or not, a browser can hand the field a touch that landed in the margin beside it.
+    await session.page.evaluate(() => {
+      const row = document.querySelector<HTMLElement>('[data-row="field"]');
+      if (row) row.style.paddingLeft = '16px';
+      row?.addEventListener(
+        'touchstart',
+        (event) =>
+          row.setAttribute('data-hit', (event.target as Element).tagName),
+        { capture: true },
+      );
+    });
+    await pull(session, await spot(session, 'field', 12), 260);
+    expect(
+      'a pull beside a field lands on the field',
+      await session.page.evaluate(() =>
+        document.querySelector('[data-row="field"]')?.getAttribute('data-hit'),
+      ),
+      'INPUT',
+    );
+    expect('and still opens', (await read(session)).isOpen, true);
+    await session.page.keyboard.press('Escape');
+    await session.page.waitForTimeout(450);
 
     const middle = await spot(session, 'views', 120);
     await pull(session, middle, 220);

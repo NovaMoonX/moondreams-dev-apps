@@ -1,3 +1,5 @@
+import { readRememberedAccounts } from '@/lib/auth/rememberedAccounts';
+
 /** How the person's app list last looked on this device, so its loading state can be drawn at the size the list will be. Counts only. */
 export interface AppListShape {
   starred: number;
@@ -27,7 +29,7 @@ export function readAppListShape(): AppListShape | null {
   }
 }
 
-/** The shape to draw now: the last one while the sign-in is unknown (`null`) or still the same, else a usual list for someone signed in and none for a visitor. */
+/** The shape to draw now: the last one while the sign-in is unknown (`null`) or still the same, else a usual list for someone signed in and none for a visitor, whom a device with no account yet is taken for. */
 export function fitAppListShape(
   last: AppListShape | null,
   isSignedIn: boolean | null,
@@ -38,9 +40,11 @@ export function fitAppListShape(
   ) {
     return last;
   }
+  const isVisitor =
+    isSignedIn === null ? readRememberedAccounts().length === 0 : !isSignedIn;
   return {
     starred: 0,
-    others: isSignedIn === false ? 0 : USUAL_COUNT,
+    others: isVisitor ? 0 : USUAL_COUNT,
     isSignedIn: isSignedIn === true,
   };
 }

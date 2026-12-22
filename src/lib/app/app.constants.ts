@@ -10,3 +10,6 @@ export const ADMIN_NAME = 'Nova';
 // Site-wide version, shared across every app. The merge workflow works it out and injects it at build time; local builds read 'dev'.
 export const SITE_VERSION =
   typeof __SITE_VERSION__ === 'string' ? __SITE_VERSION__ : 'dev';
+
+export const APPS_UNREAD_NOTE =
+  'Couldn’t load your apps. They’ll show here once the connection is back.';

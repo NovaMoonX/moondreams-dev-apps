@@ -15,6 +15,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { clearSignOutNote, readSignOutNote } from '@/lib/auth/signOutNote';
 import { useAppCatalog } from '@hooks/useAppCatalog';
 import {
+  APPS_UNREAD_NOTE,
   APP_DESCRIPTION,
   APP_SORT_OPTIONS,
   APP_TITLE,
@@ -46,6 +47,7 @@ function Home() {
     apps: catalogApps,
     requestableApps,
     loading,
+    isListUnread,
     starredAppIds,
     setAppStarred,
   } = useAppCatalog();
@@ -95,6 +97,7 @@ function Home() {
   );
 
   const getEmptyNote = () => {
+    if (isListUnread) return APPS_UNREAD_NOTE;
     if (!user) {
       return 'No apps generally available. Please sign in to see apps available for your account.';
     }

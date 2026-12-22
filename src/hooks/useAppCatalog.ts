@@ -12,6 +12,8 @@ export type AppCatalogContextValue = {
   allApps: AppMetadata[];
   appPathMap: Record<string, AppMetadata>;
   loading: boolean;
+  /** The connection failed before the list could be read, so an empty `apps` says nothing about what this person has. */
+  isListUnread: boolean;
   updateAppMetadata: (appId: string, payload: Partial<AppMetadata>) => Promise<void>;
 };
 

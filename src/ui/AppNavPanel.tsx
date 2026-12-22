@@ -13,6 +13,7 @@ import { useAppSort } from '@hooks/useAppSort';
 import { useAuth } from '@hooks/useAuth';
 import { afterBackLayersClose } from '@hooks/useBackHistory';
 import {
+  APPS_UNREAD_NOTE,
   fitAppListShape,
   getAppResumePath,
   readAppListShape,
@@ -100,7 +101,7 @@ function AppRows({ apps, currentAppId, here, goTo, close }: AppRowsProps) {
 function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
-  const { apps, loading } = useAppCatalog();
+  const { apps, loading, isListUnread } = useAppCatalog();
   const { user, loading: isAuthLoading } = useAuth();
   const [lastShape] = useState(readAppListShape);
   const shape = fitAppListShape(
@@ -111,6 +112,7 @@ function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
   const isHome = pathname === '/';
   const expectedCount = shape.starred + shape.others;
   const isListShown = loading ? expectedCount > 0 : apps.length > 0;
+  const isUnreadShown = !loading && isListUnread && apps.length === 0;
   const currentApp =
     apps.find(
       (app) => pathname === app.path || pathname.startsWith(`${app.path}/`),
@@ -171,6 +173,11 @@ function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
                 </Button>
               </li>
             </ul>
+            {isUnreadShown && (
+              <p className='text-muted-foreground px-2 text-sm'>
+                {APPS_UNREAD_NOTE}
+              </p>
+            )}
             {isListShown && (
               <div className='space-y-1'>
                 <h3 className='text-foreground px-2 text-base font-semibold'>

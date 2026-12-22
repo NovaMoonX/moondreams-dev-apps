@@ -12,12 +12,15 @@ const MAX_REST_MS = 400;
 const ZOOMED_SCALE = 1.05;
 const OPEN_POPUP =
   '[aria-haspopup][aria-expanded="true"], [role="listbox"], [role="menu"]';
-const OWN_DRAG =
-  'input, textarea, select, [contenteditable="true"], [role="slider"]';
+const SLIDER = 'input[type="range"], [role="slider"]';
+const FIELD = 'input, textarea, select, [contenteditable="true"]';
 
 /** Whether something under the finger already answers a drag to the right: a field, a slider, a map or handle that takes every touch, a `data-no-swipe` block, or a sideways row scrolled away from its start. A row still at its start has nowhere to go, so it gives the drag up. */
-const hasOwnDrag = (target: Element) => {
-  if (target.closest(OWN_DRAG) !== null) return true;
+const hasOwnDrag = (target: Element, x: number) => {
+  if (target.closest(SLIDER) !== null) return true;
+  // A browser can hand a field a touch that landed in the margin beside it.
+  const field = target.closest(FIELD);
+  if (field !== null && x >= field.getBoundingClientRect().left) return true;
   const climb = (element: Element | null): boolean => {
     if (element === null) return false;
     const { overflowX, touchAction } = getComputedStyle(element);
@@ -144,7 +147,7 @@ export function useEdgePull(options: EdgePullOptions) {
         touch.clientX > EDGE_PX ||
         !(target instanceof Element) ||
         isPageBusy() ||
-        hasOwnDrag(target)
+        hasOwnDrag(target, touch.clientX)
       ) {
         return;
       }

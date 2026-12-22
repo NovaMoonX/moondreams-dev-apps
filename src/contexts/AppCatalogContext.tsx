@@ -14,7 +14,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
 
@@ -124,7 +123,7 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
   const [starred, setStarred] = useState<{ uid: string; ids: string[] } | null>(null);
   const uid = user?.uid ?? null;
   const starredUid = starred?.uid ?? null;
-  const isListUnsureRef = useRef(false);
+  const [isListUnread, setIsListUnread] = useState(false);
   const starredAppIds = useMemo(
     () => (starred !== null && starred.uid === uid ? starred.ids : []),
     [starred, uid],
@@ -149,12 +148,15 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
     const queries = buildAppQueries(user, isAdmin);
     const appMap = new Map<string, AppMetadata>();
     let isActive = true;
-    isListUnsureRef.current = false;
 
     const resolvedQueryIndexes = new Set<number>();
-    function markQueryResolved(index: number) {
+    const unreadQueryIndexes = new Set<number>();
+    function markQueryResolved(index: number, isUnread: boolean) {
       resolvedQueryIndexes.add(index);
+      if (isUnread) unreadQueryIndexes.add(index);
+      else unreadQueryIndexes.delete(index);
       if (isActive && resolvedQueryIndexes.size === queries.length) {
+        setIsListUnread(unreadQueryIndexes.size > 0);
         setResolvedQueryKey(currentQueryKey);
       }
     }
@@ -162,10 +164,9 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
     const unsubscribers = queries.map((queryRef, index) =>
       onSnapshot(
         queryRef,
+        // Without these, a list that was empty offline is never confirmed as empty once back online.
+        { includeMetadataChanges: true },
         (snapshot) => {
-          if (isActive && snapshot.empty && snapshot.metadata.fromCache) {
-            isListUnsureRef.current = true;
-          }
           snapshot.docs.forEach((docSnapshot) => {
             const app = normalizeAppMetadata(
               docSnapshot.id,
@@ -180,14 +181,16 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
 
           const nextApps = Array.from(appMap.values())
           setAllApps(nextApps);
-          markQueryResolved(index);
+          markQueryResolved(
+            index,
+            snapshot.empty && snapshot.metadata.fromCache,
+          );
         },
         (error) => {
           console.error('Failed to load app catalog:', error);
           // One refused query keeps what the others found, so a person's own apps never vanish with it.
           if (isActive) {
-            isListUnsureRef.current = true;
-            markQueryResolved(index);
+            markQueryResolved(index, error.code !== 'permission-denied');
           }
         },
       ),
@@ -266,11 +269,10 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
   const isSignedIn = user !== null;
   useEffect(() => {
     if (loading || isSkipped) return;
-    // The rules refuse a visitor the list, so an empty one is their real answer.
-    if (isSignedIn && apps.length === 0 && isListUnsureRef.current) return;
+    if (apps.length === 0 && isListUnread) return;
     const starred = apps.filter((app) => starredAppIds.includes(app.id)).length;
     keepAppListShape({ starred, others: apps.length - starred, isSignedIn });
-  }, [loading, isSkipped, apps, starredAppIds, isSignedIn]);
+  }, [loading, isSkipped, apps, starredAppIds, isSignedIn, isListUnread]);
 
   const [listings, setListings] = useState<{ uid: string; items: AppListing[] } | null>(null);
   const isListingReader = uid !== null && !canSeeAllApps(isAdmin);
@@ -331,9 +333,10 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
       allApps,
       appPathMap,
       loading,
+      isListUnread,
       updateAppMetadata,
     }),
-    [apps, requestableApps, starredAppIds, setAppStarred, allApps, appPathMap, loading, updateAppMetadata],
+    [apps, requestableApps, starredAppIds, setAppStarred, allApps, appPathMap, loading, isListUnread, updateAppMetadata],
   );
 
   return (
