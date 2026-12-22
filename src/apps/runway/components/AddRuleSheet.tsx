@@ -343,14 +343,16 @@ function AddRuleSheet({
             hasChevron
             onClick={() => onViewChange('cards')}
           />
-          <ActionRow
-            isGrouped
-            icon={<Shapes />}
-            label={RULE_WORDS.pickKind}
-            subtitle={RULE_WORDS.pickKindSub}
-            hasChevron
-            onClick={() => onViewChange('kinds')}
-          />
+          {kinds.length > 0 && (
+            <ActionRow
+              isGrouped
+              icon={<Shapes />}
+              label={RULE_WORDS.pickKind}
+              subtitle={RULE_WORDS.pickKindSub}
+              hasChevron
+              onClick={() => onViewChange('kinds')}
+            />
+          )}
         </ActionGroup>
         <SectionDivider label={RULE_WORDS.stores} />
         {renderStores()}

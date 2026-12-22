@@ -40,7 +40,10 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import { rankLikelyEnvelopes } from '@apps/runway/utils/likelyEnvelopes';
-import { getPurchaseTitle } from '@apps/runway/utils/purchaseText';
+import {
+  getPaidWithName,
+  getPurchaseTitle,
+} from '@apps/runway/utils/purchaseText';
 
 const getPlaceable = (sections: ReturnType<typeof selectNeedsHomeSections>) => [
   ...sections.charges,
@@ -176,8 +179,7 @@ function PlaceStep({
     looks.get(envelopeId)?.name ?? 'An envelope';
   const name = getPurchaseTitle(purchase, nameOf, isHidden);
   const source =
-    cards.find((card) => card.id === purchase.paidByCardId)?.name ??
-    accounts.find((account) => account.id === purchase.accountId)?.name ??
+    getPaidWithName(purchase, cards, accounts) ??
     (purchase.source === 'email'
       ? EMAIL_WORDS.fromEmail
       : PLACE_WORDS.fromBank);
