@@ -4,7 +4,8 @@
 Reads are denied at the root (database.rules.json), so every path is private until its own rule opens it.
 Today only `appVersion` (the site's version check, read before sign-in), `status/$uid` (presence) and Waybi's paths
 are open: `waybi/live/$uid` (a person's latest spot: the owner, a viewer of an unexpired direct share, or a circle
-member the owner shares Live with and isn't on a break from), `waybi/points/$uid` (the owner only), circles and their
+member the owner shares On the map or Live with and isn't on a break from), `waybi/stream/$uid` (the Live record:
+the same, but only through a circle the owner keeps on Live), `waybi/points/$uid` (the owner only), circles and their
 members, each person's circle list, direct shares, and the function-written `waybi/access` and `waybi/directTo`
 (`waybi/circleTombstones` has no client read or write: it retires a removed circle's id).
 Run by `npm run check:rtdb-rules`, which starts the database emulator with this repo's rules. The emulator accepts
@@ -42,17 +43,20 @@ def token(uid):
     return f"{b64({'alg': 'none', 'typ': 'JWT'})}.{b64(claims)}."
 
 
-def seed_sharing(me, live, point):
+def seed_sharing(me, live, point, stream):
     """Waybi's sharing: one owner per situation, each sharing (or not) with `me`, seeded as the Admin SDK
     writes it: membership by the invite callable, `access` by the sharing trigger. A stale `access` node stands for the
     seconds before the trigger catches up, and must never let a read through on its own."""
-    s = {k: f'{k}-{NOW}' for k in ('live', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe', 'ownerLeft',
-                                   'direct', 'expired', 'stranger')}
-    c = {k: f'c-{k}-{NOW}' for k in ('live', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe', 'ownerLeft')}
+    s = {k: f'{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'places', 'nothing', 'onBreak', 'breakOver',
+                                   'removedMe', 'ownerLeft', 'direct', 'expired', 'stranger')}
+    c = {k: f'c-{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'places', 'nothing', 'onBreak', 'breakOver',
+                                     'removedMe', 'ownerLeft')}
     hour = 3600000
     member = lambda level, **extra: {'joinedAt': NOW, 'level': level, **extra}
     rosters = {
         'live': {s['live']: member('live'), me: member('live')},
+        'stream': {s['stream']: member('stream'), me: member('live')},
+        'streamBreak': {s['streamBreak']: member('stream', breakUntil=NOW + hour), me: member('live')},
         'places': {s['places']: member('places'), me: member('live')},
         'nothing': {s['nothing']: member('nothing'), me: member('live')},
         'onBreak': {s['onBreak']: member('live', breakUntil=NOW + hour), me: member('live')},
@@ -66,8 +70,9 @@ def seed_sharing(me, live, point):
             call('PUT', f'waybi/userCircles/{uid}/{c[k]}', True, 'owner')
         # Each of these owners once shared Live with `me`, so each grant still points at the circle: the ones who have
         # since moved to Places only or Nothing, left, or removed `me` hold a stale grant the rule must see through.
-        grant = {'via': c[k], 'from': NOW + hour if k == 'onBreak' else 0}
-        call('PUT', f'waybi/access/{s[k]}/{me}', {'spot': grant, 'places': grant}, 'owner')
+        # Every grant also carries a stale Live part: only a circle still on Live, with no break, may honour it.
+        grant = {'via': c[k], 'from': NOW + hour if k in ('onBreak', 'streamBreak') else 0}
+        call('PUT', f'waybi/access/{s[k]}/{me}', {'stream': grant, 'spot': grant, 'places': grant}, 'owner')
     call('PUT', f'waybi/direct/{s["direct"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
     call('PUT', f'waybi/direct/{s["expired"]}/{me}', {'until': NOW - 1000, 'createdAt': NOW - hour}, 'owner')
     call('PUT', f'waybi/directTo/{me}/{s["direct"]}', {'until': NOW + hour}, 'owner')
@@ -76,6 +81,7 @@ def seed_sharing(me, live, point):
     call('PUT', f'waybi/circleTombstones/{c["removed"]}', True, 'owner')
     for uid in s.values():
         call('PUT', f'waybi/live/{uid}', live, 'owner')
+        call('PUT', f'waybi/stream/{uid}', stream, 'owner')
         call('PUT', f'waybi/points/{uid}/{NOW}', point, 'owner')
     return {'s': s, 'c': c}
 
@@ -103,6 +109,23 @@ def sharing_cases(me, me_tok, sharing):
         ('sharing: cannot read an owner who left the circle while a stale grant remains', 'GET', f'waybi/live/{s["ownerLeft"]}', None, me_tok, 'deny'),
         ('sharing: a stranger cannot read a shared spot', 'GET', f'waybi/live/{s["live"]}', None, tok['stranger'], 'deny'),
         ('sharing: signed out cannot read a shared spot', 'GET', f'waybi/live/{s["live"]}', None, None, 'deny'),
+        # Live: the owner's `waybi/stream` record, read only through a circle still on Live or a running direct share.
+        ('live: circle member reads the Live record of someone on Live', 'GET', f'waybi/stream/{s["stream"]}', None, me_tok, 'allow'),
+        ('live: circle member reads the spot of someone on Live', 'GET', f'waybi/live/{s["stream"]}', None, me_tok, 'allow'),
+        ('live: someone On the map cannot be read Live (even with a stale Live grant)', 'GET', f'waybi/stream/{s["live"]}', None, me_tok, 'deny'),
+        ('live: Arrive & leave cannot be read Live', 'GET', f'waybi/stream/{s["places"]}', None, me_tok, 'deny'),
+        ('live: Nothing cannot be read Live', 'GET', f'waybi/stream/{s["nothing"]}', None, me_tok, 'deny'),
+        ('live: someone on Live taking a break cannot be read Live', 'GET', f'waybi/stream/{s["streamBreak"]}', None, me_tok, 'deny'),
+        ('live: someone on Live taking a break hides the spot too', 'GET', f'waybi/live/{s["streamBreak"]}', None, me_tok, 'deny'),
+        ('live: a removed member cannot read Live', 'GET', f'waybi/stream/{s["removedMe"]}', None, me_tok, 'deny'),
+        ('live: an owner who left cannot be read Live', 'GET', f'waybi/stream/{s["ownerLeft"]}', None, me_tok, 'deny'),
+        ('live: a direct share before its end reads Live', 'GET', f'waybi/stream/{s["direct"]}', None, me_tok, 'allow'),
+        ('live: a direct share past its end cannot read Live', 'GET', f'waybi/stream/{s["expired"]}', None, me_tok, 'deny'),
+        ('live: a stranger cannot read Live', 'GET', f'waybi/stream/{s["stream"]}', None, tok['stranger'], 'deny'),
+        ('live: signed out cannot read Live', 'GET', f'waybi/stream/{s["stream"]}', None, None, 'deny'),
+        ('live: a member reads every Live record', 'GET', 'waybi/stream', None, me_tok, 'deny'),
+        ('live: a member sets their own level to Live', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'level': 'stream'}, me_tok, 'allow'),
+        ('live: a member sets their own level back to On the map', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'level': 'live'}, me_tok, 'allow'),
         ('sharing: kept points stay the owner\'s alone, even for a Live viewer', 'GET', f'waybi/points/{s["live"]}', None, me_tok, 'deny'),
         ('sharing: a direct viewer cannot read kept points', 'GET', f'waybi/points/{s["direct"]}', None, me_tok, 'deny'),
         # The derived grants: only the sharing function writes them.
@@ -198,7 +221,9 @@ def main():
     point = {'lat': 40.7, 'lon': -74.0, 'accuracyM': 12, 'speedMps': 1.4, 'source': 'FUSED', 'reason': 'MOVING'}
     call('PUT', f'waybi/live/{other}', live, 'owner')
     call('PUT', f'waybi/points/{other}/{at}', point, 'owner')
-    sharing = seed_sharing(me, live, point)
+    stream = {'lat': 40.7, 'lon': -74.0, 'accuracyM': 8, 'atMs': NOW, 'speedMps': 3.1, 'headingDeg': 90,
+              'batteryPct': 64, 'moving': True, 'updatedAt': {'.sv': 'timestamp'}}
+    sharing = seed_sharing(me, live, point, stream)
     # (case, method, path, body, token, expected)
     cases = [
         ('signed out reads appVersion', 'GET', 'appVersion', None, None, 'allow'),
@@ -241,6 +266,16 @@ def main():
         ('waybi writes a point under a key that is not a time', 'PUT', f'waybi/points/{me}/abc', point, me_tok, 'deny'),
         # A phone whose clock runs fast still uploads: its fix times come from its own clock.
         ('waybi writes a latest spot measured by a clock an hour fast', 'PUT', f'waybi/live/{me}', {**live, 'atMs': NOW + 3600000}, me_tok, 'allow'),
+        ('waybi writes own Live record', 'PUT', f'waybi/stream/{me}', stream, me_tok, 'allow'),
+        ('waybi writes own Live record, paused for low battery', 'PUT', f'waybi/stream/{me}', {**stream, 'paused': 'battery'}, me_tok, 'allow'),
+        ('waybi writes a Live record that is only a pause, before any fix', 'PUT', f'waybi/stream/{me}', {'paused': 'locationOff', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
+        ('waybi writes a Live record with neither a fix nor a pause', 'PUT', f'waybi/stream/{me}', {'batteryPct': 50, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi writes a Live record paused for a reason that isn\'t one', 'PUT', f'waybi/stream/{me}', {**stream, 'paused': 'tired'}, me_tok, 'deny'),
+        ('waybi writes a Live record with a battery past 100', 'PUT', f'waybi/stream/{me}', {**stream, 'batteryPct': 101}, me_tok, 'deny'),
+        ('waybi writes a Live record with an extra field', 'PUT', f'waybi/stream/{me}', {**stream, 'note': 'x'}, me_tok, 'deny'),
+        ('waybi writes a Live record with a made-up update time', 'PUT', f'waybi/stream/{me}', {**stream, 'updatedAt': 1}, me_tok, 'deny'),
+        ('waybi writes another member\'s Live record', 'PUT', f'waybi/stream/{other}', stream, me_tok, 'deny'),
+        ('waybi reads own Live record', 'GET', f'waybi/stream/{me}', None, me_tok, 'allow'),
         ('waybi writes a point with no reason', 'PUT', f'waybi/points/{me}/{at}', {k: v for k, v in point.items() if k != 'reason'}, me_tok, 'deny'),
     ] + sharing_cases(me, me_tok, sharing)
 
