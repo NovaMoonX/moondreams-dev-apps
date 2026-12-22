@@ -26,7 +26,7 @@ appId: dev.moondreams.waybi
 - tapOn: Friends
 - back
 - extendedWaitUntil:
-    visible: Leave without making the circle?
+    visible: Leave without making the circle\?
     timeout: 5000
 - tapOn: Discard
 - extendedWaitUntil:
