@@ -4,5 +4,10 @@ appId: dev.moondreams.waybi
 - runFlow: open.yaml
 - runFlow: welcome.yaml
 - runFlow: sign-in.yaml
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
 - runFlow: places.yaml
 - runFlow: your-places.yaml
