@@ -29,6 +29,13 @@ Every change names the person it serves and is walked as that person. Each perso
 - **Level.** Plan only. He never logs a purchase.
 - **Never wants to see.** Purchases, cards, receipts, or a figure that depends on a purchase being logged.
 
+### Someone paid once a month
+
+- **Situation.** Works for a school or a city, paid once a month, and the money has to last all four weeks.
+- **Journey they repeat.** Plan the month on payday, then see each week what is still to do and what is left, so the last week is not the tight one.
+- **Level.** Track (Plan works too).
+- **Never wants to see.** A month that only makes sense on payday, or a screen that assumes pay comes every two weeks.
+
 ### Someone paying off card debt (future, not built)
 
 - **Situation.** Carries a balance on a card. That debt is a loan with a balance, a rate and a payoff date, as "Rates and Scheduled Increases, In Detail" describes.
@@ -519,11 +526,24 @@ A store's order page or a receipt photo has what a bank charge doesn't: what was
 - **Precise.** Amounts are exact, dates are exact, and a figure that is a guess, a range or an estimate is labeled as one.
 - **Reliable.** The same screen gives the same answer every time. Nothing changes until you confirm it, and when data is late or missing, Runway says so instead of filling the gap.
 - **Traceable.** Any number can be explained, any draft line says why it is there, and any past decision can be looked up.
+- **Calm and warm.** No exclamation marks and no blame ([#1572](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1572), coming; some of today's words are older).
 - **Matter-of-fact.** It reports what happened and what it affects ("Dining is $18 over. It would take $18 from Everyday spending."). No scoring, no streaks, no scolding, and no cheerleading either.
 - **Plain and restrained.** Friendly enough to be easy, never cutesy.
 - **A one-minute payday.** Open the app when money arrives, read the draft, change what is wrong, confirm.
 - **Phone first.** Every screen is built for a thumb.
 - **Useful before it is connected.** The first session ends with a plan for your next income day, with no sign-up beyond an account.
+
+### The redesign's principles
+
+Approved and coming; each part arrives with its issue in "The Build Plan".
+
+- **Lead with what needs you.** Home starts with what to act on, then what is only good to know.
+- **One decision per screen.** The bigger picture is one tap away.
+- **Fewer numbers on each screen.** The sum behind a figure is folded until asked for.
+- **Priorities are the spine.** Must, Should, Want and Free to Spend each wear the same mark everywhere: a house, a piggy bank, a smiley and a sun, in the Runway brand's colours (these replace the walkthrough's).
+- **Teach while setting up.** What has to be paid first is shown before any numbers.
+- **Nothing is picked for you** where it reaches your savings or goals.
+- **Every pull from another place lets you set the amounts.**
 
 ## How Runway Works
 
@@ -602,6 +622,18 @@ Every change says from when and shows, before it saves, which coming income days
 ## The Build Plan
 
 **Where it stands.** The Core MVP below is built. What it does not do yet, so the descriptions above are not read as promises for it: adding an income source, bill, envelope or goal saves at once and shows its effect only when it is changed later (the proposals with Apply and Not now come with Cover it and Put it to work); "Add expected money" is the add form for an income or an expense; bills repeat weekly, every other week or monthly; hourly pay, what-ifs, accounts, importing and linking are in Next Steps; and Days lists every month back to the plan's start ("Earlier months"), where a day older than the recent window opens to look up and is not corrected. Spend reaches the same way: its "Older months" period lists and edits purchases back to the month the plan started. The rest of what is built, and its limits, is under "How Runway Works" above.
+
+### The redesign (coming)
+
+The "Redesign Runway" milestone, in build order. Nothing here is built yet; [JOURNEYS.md](JOURNEYS.md) walks each journey and [docs/redesigns/runway/](../../../docs/redesigns/runway/README.md) draws it. Onboarding (stage 1) and Home (stage 2) go live together.
+
+- [ ] Stage 0, groundwork: docs ([#1570](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1570)), journeys kept by level and checked ([#1571](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1571)), warmer words and one set of priority marks ([#1572](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1572))
+- [ ] Stage 1, onboarding: starting out ([#1586](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1586)) and the hours calculator in setup (part of [#1587](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1587))
+- [ ] Stage 2, Home: header, Settings and Customize Home ([#1573](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1573)), one row of cards ([#1574](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1574)), the top of Home ([#1575](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1575)), payday on Home ([#1576](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1576))
+- [ ] Stage 3, days and payday: three steps ([#1577](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1577)), notes on the item ([#1578](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1578)), set the amounts ([#1582](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1582)), a missed pay ([#1583](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1583)), earlier pays ([#1585](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1585))
+- [ ] Stage 4, Plan: by priority ([#1579](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1579)), sheets and edit pages ([#1580](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1580)), what a change gives ([#1581](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1581)), shortfalls you can't miss ([#1584](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1584)), pay by the hour in Income (rest of [#1587](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1587))
+- [ ] Stage 5, Spend and everything the walkthrough does not draw: purchases to place ([#1588](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1588)), card details and statements, the account sheet, moving money, money routes, rules, groups, receipts, purchase detail, notifications, email purchases, bank reconnect ([#1684](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1684))
+- [ ] Stage 6: Ask Runway ([#1589](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1589)) and a morning recap ([#1683](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1683))
 
 ### Core MVP
 
