@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useId, useRef } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { flushSync } from 'react-dom';
 
 import { getDialogsAbove } from '@/utils/dialogUtils';
@@ -352,7 +359,7 @@ const readMark = (): ReturnMark | null => {
   return mark && mark.load === LOAD_ID ? mark : null;
 };
 
-/** Notes on the current entry that `key`'s sheet was open as `value`, before a door pushes a screen over it, so Back to this entry reopens the sheet (`readReturn`). */
+/** Notes on the current entry that `key`'s sheet was open as `value`, before a door pushes a screen over it, so Back to this entry reopens the sheet (`useReturnedSheet`). */
 function armReturn() {
   if (!isSteppingBack) returnArmedAt = Date.now();
 }
@@ -374,15 +381,14 @@ export function markReturn(key: string, value: unknown) {
 }
 
 /** The sheet `key` was open as when a door left this entry, for the sheet's host to reopen it on Back; null when none was. */
-export function readReturn<T>(key: string): T | null {
+function readReturn<T>(key: string): T | null {
   if (typeof window === 'undefined') return null;
   if (Date.now() - returnArmedAt > RETURN_WINDOW_MS) return null;
   const mark = readMark();
   return mark?.key === key ? (mark.value as T) : null;
 }
 
-/** Takes the note off once the host has reopened its sheet, so a later visit to this entry opens nothing. Call it in a layout effect, before the sheet's own entry is written over this one. */
-export function clearReturn(key: string) {
+const clearReturn = (key: string) => {
   if (readMark()?.key !== key) return;
   const { returnTo, ...entry } = window.history.state as Record<
     string,
@@ -390,6 +396,18 @@ export function clearReturn(key: string) {
   >;
   void returnTo;
   window.history.replaceState(entry, '');
+};
+
+/** What a host has open, starting from the sheet `markReturn` noted under `key` when Back returns to it. */
+export function useReturnedSheet<T>(key: string) {
+  const [open, setOpen] = useState<T | null>(() => readReturn<T>(key));
+  // A kept view (`KeptViews`) is shown again without being rebuilt, so the note is read here too, not only when the state is made.
+  useLayoutEffect(() => {
+    const returned = readReturn<T>(key);
+    clearReturn(key);
+    if (returned !== null) queueMicrotask(() => setOpen(returned));
+  }, [key]);
+  return [open, setOpen] as const;
 }
 
 /** Whether the current entry is a step this page load marked with `markHistoryStep`. */
