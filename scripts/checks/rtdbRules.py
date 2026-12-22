@@ -378,6 +378,17 @@ def main():
         ('waybi alerts: a choice that is not yes or no', 'PUT', f'waybi/alertsFor/{me}/{other}/place-home-1', {'arrive': 'yes', 'leave': False, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
         ('waybi alerts: turns alerts off', 'DELETE', f'waybi/alertsFor/{me}/{other}/place-home-1', None, me_tok, 'allow'),
         ('waybi devices: reads who owns an install', 'GET', 'waybi/meta/deviceOwners/install-abc123', None, me_tok, 'deny'),
+        # Day history (#1607): worked out by a function; the owner sets their time zone and reads their own days.
+        ('waybi history: sets own time zone', 'PUT', f'waybi/history/{me}/zone', 'America/New_York', me_tok, 'allow'),
+        ('waybi history: sets a zone with a plus sign', 'PUT', f'waybi/history/{me}/zone', 'Etc/GMT+5', me_tok, 'allow'),
+        ('waybi history: a zone that is not a name', 'PUT', f'waybi/history/{me}/zone', 'New York; rm', me_tok, 'deny'),
+        ('waybi history: a zone that is a number', 'PUT', f'waybi/history/{me}/zone', 5, me_tok, 'deny'),
+        ('waybi history: sets another person\'s zone', 'PUT', f'waybi/history/{other}/zone', 'UTC', me_tok, 'deny'),
+        ('waybi history: reads own days', 'GET', f'waybi/history/{me}/days', None, me_tok, 'allow'),
+        ('waybi history: reads another person\'s days', 'GET', f'waybi/history/{other}/days', None, me_tok, 'deny'),
+        ('waybi history: writes own days', 'PUT', f'waybi/history/{me}/days/2026-12-22', {'zone': 'UTC', 'entries': [], 'computedAt': NOW}, me_tok, 'deny'),
+        ('waybi history: writes something else under own history', 'PUT', f'waybi/history/{me}/note', 'x', me_tok, 'deny'),
+        ('waybi history: reads the history cursor', 'GET', f'waybi/meta/historyCursor/{me}', None, me_tok, 'deny'),
     ] + sharing_cases(me, me_tok, sharing)
 
     failures = 0
