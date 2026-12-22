@@ -65,12 +65,35 @@ fi
 if [ ${#screens[@]} -gt 0 ]; then
   mapfile -t screens < <(printf '%s\n' "${screens[@]}" | sort -u)
 fi
+# What's on screen, as text, for the job output: a failed step names only the line it stopped at.
+on_screen() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml \
+    | grep -o 'text="[^"]*"\|content-desc="[^"]*"\|resource-id="[^"]*"' | grep -v '=""' | head -80
+}
+# Every screens flow starts from the same empty emulators, so the dark run sees what the light run saw: the test person
+# kept the light run's circles before this, and sign-in landed somewhere the dark run didn't expect (#1727, #1720, #1723).
+# lib/start.yaml then signs in and loads the made-up data again.
+PROJECT=moondreams-dev-apps
+reset_data() {
+  curl -sf -X DELETE "http://127.0.0.1:8080/emulator/v1/projects/$PROJECT/databases/(default)/documents" >/dev/null \
+    && curl -sf -X DELETE "http://127.0.0.1:9099/emulator/v1/projects/$PROJECT/accounts" >/dev/null \
+    && curl -sf -X PUT -H 'Authorization: Bearer owner' -d '{}' \
+      "http://127.0.0.1:9000/.json?ns=$PROJECT-default-rtdb" >/dev/null \
+    || echo "::warning::Couldn't empty the Firebase emulators before a screens flow; it may start from an earlier flow's data."
+}
+# home runs first in both modes whenever any screens flow runs: light then dark back to back from the same start, so a
+# flow that leaks state into the next shows up there first, named, with what was on screen.
+if [ ${#screens[@]} -gt 0 ] && [ -e .maestro/screens/home.yaml ]; then
+  rest=(); for n in "${screens[@]}"; do [ "$n" = home ] || rest+=("$n"); done
+  screens=(home "${rest[@]}")
+fi
 if [ ${#screens[@]} -gt 0 ]; then
   mkdir -p "$OUT/screens"
   for mode in light dark; do
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
     for name in "${screens[@]}"; do
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
+      reset_data
       echo "::group::Screens: $name ($mode)"
       (cd .maestro/screens && maestro test "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
@@ -81,6 +104,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         echo "::error::The screens flow $name failed with the phone $mode."
         echo "\`$name\` failed with the phone $mode." >> "$OUT/screens/failures.txt"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$mode.png"
+        echo "::group::On screen when $name stopped ($mode)"; on_screen; echo "::endgroup::"
       fi
       # Its screenshots, named for the flow and the mode; Maestro's own failure shots stay in the run's files.
       while IFS= read -r shot; do
@@ -103,6 +127,7 @@ if [ ${#screens[@]} -gt 0 ]; then
           echo "::error::$name lost what it checks when the phone switched from $mode to $other with the screen open (a bug people would see)."
           echo "\`$name\` lost what it checks when the phone switched from $mode to $other with the screen open: a bug people would see." >> "$OUT/screens/failures.txt"
           adb exec-out screencap -p > "$OUT/screens/${name}--after-switch-stopped--$mode.png"
+          echo "::group::On screen when $name stopped after the switch ($mode)"; on_screen; echo "::endgroup::"
         fi
         # Pictures taken after the switch keep the theme they started in, with after-switch in their name.
         while IFS= read -r shot; do
