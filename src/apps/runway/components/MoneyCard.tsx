@@ -30,6 +30,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly } from '@apps/runway/types';
 import { getPaySplit } from '@apps/runway/utils/homeCards';
+import { useSkippedPicks } from '@apps/runway/hooks/useSkippedPicks';
 import {
   describeFreeToSpend,
   getMoneySentence,
@@ -42,9 +43,12 @@ interface MoneyCardProps {
   today: DateOnly;
   /** What a range in the plan's pay or bills means for the figure, when one drives it. */
   rangeNote: string | null;
+  /** The plan has nothing short or undated. */
+  isPlanCovered: boolean;
 }
 
-function MoneyCard({ today, rangeNote }: MoneyCardProps) {
+function MoneyCard({ today, rangeNote, isPlanCovered }: MoneyCardProps) {
+  const isAllCovered = useSkippedPicks(today).length === 0 && isPlanCovered;
   const balances = useAppSelector(selectBalances);
   const isPlan = useAppSelector((state) => selectLevel(state) === 'plan');
   const [isOther, setIsOther] = useLocalStoragePreference(OTHER_KEY, false);
@@ -72,7 +76,9 @@ function MoneyCard({ today, rangeNote }: MoneyCardProps) {
           onOpen={() => openView('freeToSpend')}
         />
         <p className='text-muted-foreground text-sm text-pretty'>
-          <SensitiveText text={getMoneySentence(figure, nextDate, isHidden)} />
+          <SensitiveText
+            text={getMoneySentence(figure, nextDate, isHidden, isAllCovered)}
+          />
           {rangeNote !== null && !isHidden && (
             <span className='ml-1 inline-block align-middle'>
               <HelpTip title={MONEY_CARD_WORDS.free}>{rangeNote}</HelpTip>

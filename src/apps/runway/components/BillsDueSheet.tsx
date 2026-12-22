@@ -6,7 +6,7 @@ import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { BillSheet } from '@apps/runway/components/BillRow';
 import DueBillsCard from '@apps/runway/components/DueBillsCard';
-import { DUE_WORDS } from '@apps/runway/constants';
+import { AUTO_PAY_WORDS, DUE_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useDueCount } from '@apps/runway/hooks/useDueCount';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
@@ -27,6 +27,9 @@ function BillsDueSheet({ onClose }: { onClose: () => void }) {
   const [openBillId, setOpenBillId] = useState<string | null>(null);
   const openBill = bills.find(({ item }) => item.id === openBillId) ?? null;
   const hadRows = useRef(false);
+  const isAnyDue =
+    lookahead === null ||
+    lookahead.due.length + lookahead.dueCosts.length > 0;
 
   useEffect(() => {
     if (lookahead === null) return;
@@ -39,7 +42,7 @@ function BillsDueSheet({ onClose }: { onClose: () => void }) {
       <DetailSheet
         isOpen={openBill === null}
         onClose={onClose}
-        title={DUE_WORDS.title}
+        title={isAnyDue ? DUE_WORDS.title : AUTO_PAY_WORDS.checksHeading}
         actions={<ValuesEyeButton />}
       >
         <DueBillsCard

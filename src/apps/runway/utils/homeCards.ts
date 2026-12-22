@@ -21,6 +21,7 @@ import type {
 import { DAY_MS } from '@apps/runway/engine/dates';
 import type {
   HorizonShort,
+  Lookahead,
   LookaheadProblem,
 } from '@apps/runway/engine/lookahead';
 import type {
@@ -72,6 +73,7 @@ export type HomeCardAction =
   | { door: 'emailOverdue' }
   | { door: 'needsHome' }
   | { door: 'fixes' }
+  | { door: 'freeToSpend' }
   | {
       door: 'cover';
       itemId: string;
@@ -261,6 +263,13 @@ export function getPaySplit(
     shortCents: Math.max(0, -freeCents),
   };
 }
+
+/** Nothing in the plan runs short or lacks a date; false until the walk is ready, so no line promises too early. */
+export const isPlanCovered = (lookahead: Lookahead | null) =>
+  lookahead !== null &&
+  lookahead.problems.length === 0 &&
+  lookahead.undated.length === 0 &&
+  lookahead.horizonShort.length === 0;
 
 /** The plan's shortfalls gathered to one line per item, soonest first. */
 export function groupShortsByItem(
@@ -492,7 +501,7 @@ const toBillCards = (input: HomeCardsInput): HomeCard[] => {
           id: `autoCheck:${check.billId}:${check.dueOn}`,
           kind: 'autoCheck',
           need: 'act',
-          rank: 32,
+          rank: 46,
           icon: 'bill',
           eyebrow: HOME_CARD_WORDS.checkEyebrow,
           title: HOME_CARD_WORDS.checkTitle(
@@ -511,7 +520,7 @@ const toBillCards = (input: HomeCardsInput): HomeCard[] => {
           id: `cancelled:${task.eventId}`,
           kind: 'cancelled',
           need: 'act',
-          rank: 34,
+          rank: 48,
           icon: 'bill',
           eyebrow: HOME_CARD_WORDS.billsEyebrow,
           title: HOME_CARD_WORDS.cancelledTitle(
@@ -539,7 +548,7 @@ const toCardDueCards = (input: HomeCardsInput): HomeCard[] =>
       id: `${kind}:${due.cardId}:${due.dueOn}`,
       kind,
       need: isSoon ? 'act' : 'know',
-      rank: isSoon ? 40 : 105,
+      rank: due.isPastDue ? 28 : isSoon ? 31 : 105,
       icon: 'card',
       tone: due.isPastDue ? 'warning' : 'plain',
       eyebrow: HOME_CARD_WORDS.cardEyebrow,
@@ -716,8 +725,9 @@ const toFixRows = (input: HomeCardsInput, shorts: ShortItem[]): FixRow[] => {
 const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
   const shorts = groupShortsByItem(input.problems);
   const rows = toFixRows(input, shorts);
-  const isGivingAway =
-    input.isHidden && rows.length + input.horizonShort.length > 0;
+  const overCents = Math.max(0, -(input.freeCents ?? 0));
+  const isFixable = rows.length + input.horizonShort.length > 0;
+  const isGivingAway = input.isHidden && (isFixable || overCents > 0);
   const base = {
     need: 'act',
     icon: 'warning',
@@ -730,19 +740,35 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
         ...base,
         id: 'fix',
         kind: 'fix',
-        rank: 80,
+        rank: 37,
         eyebrow: HOME_CARD_WORDS.fixEyebrow,
         title: NEEDS_LOOK_WORDS.title,
         line: NEEDS_LOOK_WORDS.door,
+        action: { door: isFixable ? 'fixes' : 'freeToSpend' },
       }),
     ];
   }
+  const over: HomeCard[] =
+    overCents > 0
+      ? [
+          toCard({
+            ...base,
+            id: 'over',
+            kind: 'over',
+            rank: 33,
+            eyebrow: HOME_CARD_WORDS.overEyebrow,
+            title: HOME_CARD_WORDS.overTitle(formatCentsShort(overCents)),
+            line: HOME_CARD_WORDS.overLine,
+            action: { door: 'freeToSpend' },
+          }),
+        ]
+      : [];
   const horizon = input.horizonShort.map((short) =>
     toCard({
       ...base,
       id: `horizonShort:${short.itemId}:${short.dueOn}`,
       kind: 'horizonShort',
-      rank: 90,
+      rank: 40,
       icon: 'horizon',
       eyebrow: HOME_CARD_WORDS.horizonEyebrow,
       title:
@@ -761,7 +787,7 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
     }),
   );
   const [first] = rows;
-  if (!first) return horizon;
+  if (!first) return [...over, ...horizon];
   const nextPay = input.openPays.find((pay) => pay.on >= input.today);
   const covered = shorts.find(
     (short) =>
@@ -777,7 +803,7 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
     ...base,
     id: 'fix',
     kind: 'fix',
-    rank: 80,
+    rank: 37,
     eyebrow: lead.eyebrow,
     title:
       covered || isOne ? lead.title : HOME_CARD_WORDS.fixTitle(rows.length),
@@ -799,7 +825,7 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
       : { door: 'fixes' },
     otherAction: covered ? { door: 'fixes' } : null,
   });
-  return [fix, ...horizon];
+  return [...over, fix, ...horizon];
 };
 
 const toKnowCards = (input: HomeCardsInput): HomeCard[] => {
@@ -820,7 +846,7 @@ const toKnowCards = (input: HomeCardsInput): HomeCard[] => {
             kind: 'skipped',
             need: 'know',
             // Before anything is confirmed, finishing setup is the next step, so it leads the warnings.
-            rank: input.hasConfirmedPay ? 110 : 75,
+            rank: input.hasConfirmedPay ? 110 : 35,
             icon: 'new',
             eyebrow: HOME_CARD_WORDS.skippedEyebrow,
             title: HOME_CARD_WORDS.skippedTitle(

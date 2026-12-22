@@ -153,13 +153,17 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
     if (door === 'needsHome') return void openView('needsHome');
     if (door === 'rules') return void openView('rules');
     if (door === 'fixes') return void openFixes();
+    if (door === 'freeToSpend') return void openView('freeToSpend');
     if (action.door === 'horizonShort') {
       return void showOnPlan('horizon', { itemId: action.itemId });
     }
     if (door === 'spend') return void showTab('spend');
     if (door === 'doneForYou') return onOpenDoneForYou();
     if (door === 'priorities') return void openMoreEntry('priorities');
-    if (door === 'settings') return void openMoreEntry('settings');
+    if (door === 'settings') {
+      if (networkStatus !== 'offline') void close('settingsMoved');
+      return void openMoreEntry('settings');
+    }
     if (action.door === 'draft' && action.kind !== 'purchase') {
       const { kind } = action;
       if (kind === 'expense' || kind === 'expectedIncome') {
@@ -183,12 +187,12 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
     void close(id);
   };
 
-  const closeCard = (id: string) => {
+  const closeCard = (id: string, title: string = HOME_CARD_WORDS.closed) => {
     dismiss(id);
     // Closing is a write the server must take, so offline nothing closed and there is nothing to undo.
     if (networkStatus === 'offline') return;
     addToast({
-      title: HOME_CARD_WORDS.closed,
+      title,
       type: 'success',
       duration: UNDO_WINDOW_MS,
       action: {
@@ -270,6 +274,7 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
         onRun={run}
         onChange={setOpen}
         onDismiss={dismiss}
+        onAskLater={(id) => closeCard(id, HOME_CARD_WORDS.lateAsked)}
       />
       {isWhyOpen && (
         <WhyTheseCards why={why} onClose={() => setIsWhyOpen(false)} />

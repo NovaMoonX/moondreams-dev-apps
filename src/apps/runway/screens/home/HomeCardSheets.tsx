@@ -356,6 +356,8 @@ interface HomeCardSheetsProps {
   onRun: (action: HomeCardAction) => void;
   onChange: (open: HomeCardAction | null) => void;
   onDismiss: (cardId: string) => void;
+  /** Puts a card away for today, with an Undo. */
+  onAskLater: (cardId: string) => void;
 }
 
 function HomeCardSheets({
@@ -364,6 +366,7 @@ function HomeCardSheets({
   onRun,
   onChange,
   onDismiss,
+  onAskLater,
 }: HomeCardSheetsProps) {
   const cards = useAppSelector(selectAllCards);
   const [moved, setMoved] = useState<OpenedCard | null>(null);
@@ -389,7 +392,7 @@ function HomeCardSheets({
           dayKey={open.dayKey}
           onClose={close}
           onRunningLate={() => {
-            onDismiss(open.cardId);
+            onAskLater(open.cardId);
             close();
           }}
         />

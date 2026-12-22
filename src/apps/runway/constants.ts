@@ -2004,7 +2004,8 @@ export const MONEY_CARD_WORDS = {
   free: 'Free to Spend',
   thisPay: 'This pay',
   all: 'All your money',
-  until: (date: string) =>
+  until: (date: string) => `Yours to enjoy until ${date}.`,
+  untilCovered: (date: string) =>
     `Yours to enjoy until ${date}. Bills, savings and the fun stuff are already taken care of.`,
   zero: (date: string | null) =>
     date === null
@@ -2109,6 +2110,11 @@ export const HOME_CARD_WORDS = {
     `${name} is short on ${count} paydays`,
   shortTimesLine: (amount: string, date: string) =>
     `First ${amount} on ${date}`,
+  overEyebrow: 'Free to Spend',
+  overTitle: (amount: string) => `You’re ${amount} past what’s free`,
+  overLine: 'See where it went',
+  overBack: 'Take some back',
+  overBackSub: 'From an envelope or a goal',
   coverLine: 'Cover it from Free to Spend',
   coverMore: (line: string, count: number) => `${line} · ${count} more to fix`,
   horizonEyebrow: 'Looking ahead',
@@ -2184,8 +2190,9 @@ export const HOME_CARD_WORDS = {
   lateOtherAccountSub: 'Find the deposit on the pay’s page',
   lateRunning: 'It’s running late',
   lateRunningSub: 'We’ll check again tomorrow',
+  lateAsked: 'We’ll ask again tomorrow',
   lateNever: 'It’s not coming this time',
-  lateNeverSub: 'We’ll show you what’s covered',
+  lateNeverSub: 'Take it off your plan',
   customize: 'Customize Home',
   addPick: (name: string) => `Add ${name}`,
   offline: 'Connect to the internet to do this.',
@@ -2212,6 +2219,7 @@ export const HOME_CARD_RULES = {
   cardMoves: 'A card due soon still has moves to make',
   emailConfirm: 'A forwarding confirmation the server could not accept',
   emailOverdue: 'Emailed purchases the bank has not shown in time',
+  over: 'More is set aside or spent than there is',
   fix: 'The plan runs short, or something else in Things to fix',
   horizonShort: 'A Horizon cost due soon is not covered',
   purchasesToPlace: 'Purchases in Needs a home (Track and Link)',

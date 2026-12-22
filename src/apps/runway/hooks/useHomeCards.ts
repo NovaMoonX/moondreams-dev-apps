@@ -111,8 +111,8 @@ import {
 import { getCardName, getMinimumDueOn } from '@apps/runway/utils/cardText';
 import { getLinkedStatement } from '@apps/runway/engine/moveTick';
 import { getHomeHorizonShort } from '@apps/runway/utils/lookaheadText';
-import { parseSetupAnswers, toNameKey } from '@apps/runway/utils/setupAnswers';
-import { getLeftOut } from '@apps/runway/utils/setupPlan';
+import { useSkippedPicks } from '@apps/runway/hooks/useSkippedPicks';
+import { parseSetupAnswers } from '@apps/runway/utils/setupAnswers';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 
 const HOLD_TIMEOUT_MS = 15_000;
@@ -142,6 +142,7 @@ export function useHomeCards() {
   const { isHidden } = useValuesHidden();
 
   const plan = useAppSelector((state) => state.runway.plan);
+  const skippedPicks = useSkippedPicks(today);
   const level = useAppSelector(selectLevel);
   const isLedgerReady = useAppSelector(selectIsLedgerReady);
   const isItemsLoaded = useAppSelector(selectIsPlanItemsLoaded);
@@ -370,15 +371,6 @@ export function useHomeCards() {
     planned.length >= 3 &&
     planned.every(({ version }) => version.payload.priority === 'should');
   const answers = parseSetupAnswers(plan?.setup ?? null, null);
-  const plannedNames = new Set(
-    planned.map(({ version }) => toNameKey(version.payload.name)),
-  );
-  const skippedPicks =
-    answers === null || answers.committedAt === null
-      ? []
-      : getLeftOut(answers, today).filter(
-          (pick) => pick.isSkipped && !plannedNames.has(toNameKey(pick.name)),
-        );
   const draftKind =
     keptDrafts
       .split('\n')
@@ -400,7 +392,7 @@ export function useHomeCards() {
     today,
     isHidden,
     level,
-    freeCents: balances.freeToSpendCents,
+    freeCents: balances.hasMoney ? balances.freeToSpendCents : null,
     hasConfirmedPay: listed.confirmed.length > 0,
     openPays: listed.open
       .filter(

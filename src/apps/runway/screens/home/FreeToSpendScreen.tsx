@@ -10,6 +10,7 @@ import {
   Clock,
   Info,
   Landmark,
+  Undo2,
   Wallet,
   WalletCards,
 } from 'lucide-react';
@@ -40,6 +41,7 @@ import {
   CHECK_WORDS,
   ENVELOPE_SPEND_WORDS,
   FREE_SUM_WORDS,
+  HOME_CARD_WORDS,
   HOME_WORDS,
   MONEY_CARD_WORDS,
 } from '@apps/runway/constants';
@@ -63,6 +65,8 @@ import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getFreeToSpendFigure } from '@apps/runway/engine/balances';
 import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
 import MoneyChart from '@apps/runway/components/MoneyChart';
+import { useSkippedPicks } from '@apps/runway/hooks/useSkippedPicks';
+import { isPlanCovered } from '@apps/runway/utils/homeCards';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { canChangeStart } from '@apps/runway/utils/startingCorrection';
@@ -169,6 +173,16 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
   const figure = getFreeToSpendFigure(balances);
   const today = todayAsUtcDate(now);
   const lookahead = useDeferredLookahead(today, isLedgerReady);
+  const isAllCovered =
+    useSkippedPicks(today).length === 0 && isPlanCovered(lookahead);
+  const takeBackView =
+    figure.kind !== 'over'
+      ? null
+      : balances.assignedToEnvelopesCents > 0
+        ? 'heldEnvelopes'
+        : balances.assignedToGoalsCents > 0
+          ? 'heldGoals'
+          : null;
   const nextPayOn = useAppSelector(
     (state) =>
       selectListedDays(state, today).open.find(
@@ -354,6 +368,7 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                   figure,
                   nextPayOn === null ? null : formatDateOrdinalUTC(nextPayOn),
                   isHidden,
+                  isAllCovered,
                 )}
               />
             </p>
@@ -478,6 +493,17 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
             <MoneyChart today={today} lookahead={lookahead} />
           )}
           <ActionGroup isRoomy>
+            {takeBackView !== null && !isHidden && (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<Undo2 />}
+                label={HOME_CARD_WORDS.overBack}
+                subtitle={HOME_CARD_WORDS.overBackSub}
+                onClick={() => openHeldView(takeBackView)}
+              />
+            )}
             {isStartOpen && !isBankBacked && (
               <ActionRow
                 isGrouped

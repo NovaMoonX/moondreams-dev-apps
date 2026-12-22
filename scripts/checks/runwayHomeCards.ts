@@ -157,10 +157,10 @@ assert.deepEqual(
     'payLate',
     'billDue',
     'cardDue',
-    'payMoves',
-    'emailConfirm',
     'fix',
     'horizonShort',
+    'payMoves',
+    'emailConfirm',
     'purchasesToPlace',
   ],
 );
@@ -318,6 +318,35 @@ assert.equal(
     (card) => card.kind === 'fix',
   )?.action.door,
   'fixes',
+);
+
+// What a miss costs the most leads: past due, then short, before anything routine.
+const [due] = EVERY_ACT.dueCards ?? [];
+assert.ok(due);
+const urgent = kinds({
+  problems: [short('g', 'Gym', 30)],
+  freeCents: -4_000,
+  dueCards: [due, { ...due, cardId: 'late', isPastDue: true }],
+  dueBills: EVERY_ACT.dueBills,
+  payMoves: EVERY_ACT.payMoves,
+});
+assert.deepEqual(urgent, [
+  'cardDue',
+  'billDue',
+  'cardDue',
+  'over',
+  'fix',
+  'payMoves',
+]);
+assert.match(textOf({ freeCents: -4_000 }), /\$40 past what’s free/);
+const hiddenOver = build({ freeCents: -4_000, isHidden: true }).cards;
+assert.deepEqual(
+  hiddenOver.map(({ kind, action }) => [kind, action.door]),
+  [['fix', 'freeToSpend']],
+);
+assert.doesNotMatch(
+  textOf({ freeCents: -4_000, isHidden: true }),
+  /\$|short|past/,
 );
 
 const NOW = day(0);

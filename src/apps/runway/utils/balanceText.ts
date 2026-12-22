@@ -20,11 +20,12 @@ export function describeFreeToSpend(figure: FreeToSpendFigure) {
   return { label: HOME_WORDS.freeToSpend, value: formatCents(figure.cents) };
 }
 
-/** The line under Free to Spend, on Home's card and its page; `nextDate` is the next pay's day in words, null when none is planned. While amounts are hidden, being over is only "Something needs a look". */
+/** The line under Free to Spend, on Home's card and its page; `nextDate` is the next pay's day in words, null when none is planned. It says the rest is taken care of only when `isAllCovered`: nothing in the plan is short, undated or skipped. While amounts are hidden, being over is only "Something needs a look", and the line never tells covered from short. */
 export function getMoneySentence(
   figure: FreeToSpendFigure,
   nextDate: string | null,
   isHidden: boolean,
+  isAllCovered: boolean,
 ) {
   if (figure.kind === 'unknown') return MONEY_CARD_WORDS.unknown;
   if (figure.kind === 'over') {
@@ -33,7 +34,8 @@ export function getMoneySentence(
       : MONEY_CARD_WORDS.over(formatCents(figure.cents), nextDate);
   }
   if (figure.cents === 0) return MONEY_CARD_WORDS.zero(nextDate);
-  return nextDate === null
-    ? MONEY_CARD_WORDS.noNextPay
+  if (nextDate === null) return MONEY_CARD_WORDS.noNextPay;
+  return isAllCovered && !isHidden
+    ? MONEY_CARD_WORDS.untilCovered(nextDate)
     : MONEY_CARD_WORDS.until(nextDate);
 }
