@@ -21,21 +21,37 @@ const CURSOR_PATH = 'waybi/meta/prunePointsCursor';
 // The Admin SDK has no shallow read, so the owners come from the REST API's `shallow=true`, which returns only the
 // keys of `waybi/points`: everyone with kept points, including someone whose live spot is gone.
 async function shallowKeys(root: Reference, path: string): Promise<string[]> {
-  const credential = getApp().options.credential;
-  if (!credential) throw new Error('waybi prune: no Admin credential');
-  const { access_token: token } = await credential.getAccessToken();
-  // `root.toString()` is the database's URL, with `?ns=` on the emulator; keep that and swap in the path.
   const url = new URL(root.toString());
   url.pathname = `/${path}.json`;
   url.searchParams.set('shallow', 'true');
+  const emulator = Boolean(process.env.FIREBASE_DATABASE_EMULATOR_HOST);
+  // On the emulator `root.toString()` drops the `?ns=` that picks the database, and the emulator then answers for
+  // an empty one, so the run would find nobody; the namespace comes from the configured URL, as the SDK's does.
+  if (emulator) url.searchParams.set('ns', emulatorNamespace());
   const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${await accessToken(emulator)}` },
   });
   if (!response.ok)
     throw new Error(`waybi prune: shallow read answered ${response.status}`);
   return Object.keys(
     ((await response.json()) as Record<string, unknown> | null) ?? {},
   );
+}
+
+const emulatorNamespace = () => {
+  const { databaseURL, projectId } = getApp().options;
+  if (!databaseURL)
+    return `${projectId ?? process.env.GCLOUD_PROJECT}-default-rtdb`;
+  const configured = new URL(databaseURL);
+  return configured.searchParams.get('ns') ?? configured.hostname.split('.')[0];
+};
+
+// The emulator takes `owner` as the admin, like the SDK's own emulator connection.
+async function accessToken(emulator: boolean): Promise<string> {
+  if (emulator) return 'owner';
+  const credential = getApp().options.credential;
+  if (!credential) throw new Error('waybi prune: no Admin credential');
+  return (await credential.getAccessToken()).access_token;
 }
 
 // Keys from `forEach`, not from `val()`, so a point's body isn't read and a list of keys is never turned into an array.
