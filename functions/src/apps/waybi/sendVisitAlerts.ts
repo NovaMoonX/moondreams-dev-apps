@@ -5,6 +5,7 @@ import { logger } from 'firebase-functions';
 import { onValueCreated } from 'firebase-functions/v2/database';
 
 import {
+  byPlaceName,
   planVisitAlert,
   readVisit,
   visitPush,
@@ -38,8 +39,12 @@ const visitStore = (root: Reference): VisitAlertStore => ({
 
 async function personName(uid: string): Promise<string> {
   try {
-    return (await getAuth().getUser(uid)).displayName?.split(' ')[0] ?? '';
-  } catch {
+    const name =
+      (await getAuth().getUser(uid)).displayName?.split(' ')[0] ?? '';
+    if (!name) logger.info('waybi.visitAlert.noName');
+    return name;
+  } catch (error) {
+    logger.warn('waybi.visitAlert.nameFailed', { error: String(error) });
     return '';
   }
 }
@@ -57,21 +62,50 @@ export const sendWaybiVisitAlerts = onValueCreated(
     ref: '/waybi/visits/{uid}/{visitId}',
   },
   async (event) => {
-    const { uid } = event.params;
+    const { uid, visitId } = event.params;
     const root = event.data.ref.root;
     const raw = event.data.val();
     const plan = await planVisitAlert(visitStore(root), uid, raw, Date.now());
     if (!plan.send) {
-      logger.info('waybi.visitAlert.skipped', { reason: plan.reason });
+      logger.info('waybi.visitAlert.skipped', { reason: plan.reason, visitId });
       return;
     }
     const visit = readVisit(raw);
     if (!visit) return;
-    const result = await pushToWaybi(
-      root,
-      plan.to,
-      visitPush(await personName(uid), uid, visit, plan.placeName),
+    // An event can be delivered twice; only the run that claims the visit first sends. Only functions read this.
+    let first = false;
+    await root
+      .child(`waybi/meta/visitAlertsSent/${uid}/${visitId}`)
+      .transaction(
+        (now: unknown) => {
+          first = now === null;
+          return now === null ? Date.now() : now;
+        },
+        undefined,
+        false,
+      );
+    if (!first) {
+      logger.info('waybi.visitAlert.duplicate', { visitId });
+      return;
+    }
+    const name = await personName(uid);
+    const results = await Promise.all(
+      [...byPlaceName(plan.to)].map(([placeName, uids]) =>
+        pushToWaybi(root, uids, visitPush(name, uid, visit, placeName)),
+      ),
     );
-    logger.info('waybi.visitAlert.sent', { people: plan.to.length, ...result });
+    const total = results.reduce(
+      (t, r) => ({
+        sent: t.sent + r.sent,
+        failed: t.failed + r.failed,
+        removed: t.removed + r.removed,
+      }),
+      { sent: 0, failed: 0, removed: 0 },
+    );
+    logger.info('waybi.visitAlert.sent', {
+      visitId,
+      people: plan.to.length,
+      ...total,
+    });
   },
 );

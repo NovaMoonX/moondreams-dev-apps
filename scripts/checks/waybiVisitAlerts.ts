@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import {
+  byPlaceName,
   LATE_AFTER_MS,
   planVisitAlert,
   visitPush,
@@ -68,14 +69,15 @@ await check(
       await planVisitAlert(store(family()), 'kai', arrived, NOW),
       {
         send: true,
-        to: ['mom', 'dad'],
-        placeName: 'Home',
+        to: [
+          { uid: 'mom', placeName: 'Home' },
+          { uid: 'dad', placeName: 'Home' },
+        ],
       },
     );
     assert.deepEqual(await planVisitAlert(store(family()), 'kai', left, NOW), {
       send: true,
-      to: ['dad'],
-      placeName: 'Home',
+      to: [{ uid: 'dad', placeName: 'Home' }],
     });
   },
 );
@@ -99,7 +101,7 @@ await check(
       { send: false, reason: 'noCircle' },
     );
     const ended = family();
-    ended.circles.fam.kai = { level: 'places', breakUntil: NOW - 1 };
+    ended.circles.fam.kai = { level: 'places', breakUntil: arrived.atMs - 1 };
     assert.equal(
       (await planVisitAlert(store(ended), 'kai', arrived, NOW)).send,
       true,
@@ -179,7 +181,7 @@ await check(
       { ...arrived, cids: { fam: true } },
       NOW,
     );
-    assert.ok(plan.send && plan.to.includes('sam'));
+    assert.ok(plan.send && plan.to.some((v) => v.uid === 'sam'));
   },
 );
 
@@ -189,7 +191,10 @@ await check('someone in two circles with the person hears once', async () => {
   w.places.home2 = { [HOME]: { name: 'Home' } };
   const plan = await planVisitAlert(store(w), 'kai', arrived, NOW);
   assert.ok(plan.send);
-  assert.deepEqual(plan.send && plan.to.filter((v) => v === 'mom'), ['mom']);
+  assert.deepEqual(
+    plan.send && plan.to.filter((v) => v.uid === 'mom').map((v) => v.uid),
+    ['mom'],
+  );
 });
 
 await check('a broken visit sends nothing', async () => {
@@ -226,5 +231,49 @@ await check(
     );
   },
 );
+
+await check(
+  "each person reads the place by their own circle's name for it",
+  async () => {
+    const w = family();
+    w.circles = {
+      friends: { kai: { level: 'places' }, sam: { level: 'live' } },
+      ...w.circles,
+    };
+    w.places.friends = { [HOME]: { name: "Dr. Lee's clinic" } };
+    w.alerts![`sam/kai/${HOME}`] = { arrive: true };
+    const plan = await planVisitAlert(store(w), 'kai', arrived, NOW);
+    assert.ok(plan.send);
+    const names = plan.send ? byPlaceName(plan.to) : new Map();
+    assert.deepEqual(names.get('Home'), ['mom', 'dad']);
+    assert.deepEqual(names.get("Dr. Lee's clinic"), ['sam']);
+  },
+);
+
+await check(
+  'a visit made during a break that has since ended stays quiet',
+  async () => {
+    const w = family();
+    w.circles.fam.kai = { level: 'places', breakUntil: NOW - 30_000 };
+    assert.deepEqual(await planVisitAlert(store(w), 'kai', arrived, NOW), {
+      send: false,
+      reason: 'noCircle',
+    });
+  },
+);
+
+await check('a phone clock running fast still counts as on time', async () => {
+  assert.equal(
+    (
+      await planVisitAlert(
+        store(family()),
+        'kai',
+        { ...arrived, atMs: NOW + 5 * 60_000 },
+        NOW,
+      )
+    ).send,
+    true,
+  );
+});
 
 console.log(`waybi visit alert checks passed (${passed})`);

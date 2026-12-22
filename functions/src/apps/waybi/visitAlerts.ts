@@ -45,7 +45,7 @@ export type VisitAlertStore = {
 
 export type VisitAlertPlan =
   | { send: false; reason: 'late' | 'bad' | 'noCircle' | 'nobodyAsked' }
-  | { send: true; to: string[]; placeName: string };
+  | { send: true; to: Array<{ uid: string; placeName: string }> };
 
 export function readVisit(value: unknown): Visit | null {
   const v = value as Partial<Visit> | null;
@@ -75,7 +75,11 @@ async function circleHears(
   if (!place || !member || quiet) return null;
   if (typeof member.level !== 'string' || !HEARS_VISITS.has(member.level))
     return null;
-  if (typeof member.breakUntil === 'number' && member.breakUntil > nowMs)
+  // A break running when they got there, or now, keeps it quiet: a late upload never leaks a visit made on a break.
+  if (
+    typeof member.breakUntil === 'number' &&
+    member.breakUntil > Math.min(visit.atMs, nowMs)
+  )
     return null;
   return {
     cid,
@@ -94,7 +98,9 @@ export async function planVisitAlert(
 ): Promise<VisitAlertPlan> {
   const visit = readVisit(raw);
   if (!visit) return { send: false, reason: 'bad' };
-  if (nowMs - visit.atMs > LATE_AFTER_MS)
+  // A phone clock running fast makes the age negative: counted as just now. (A slow clock can make a visit look late;
+  // the phone's own send time would fix that, asked of the places lane.)
+  if (Math.max(0, nowMs - visit.atMs) > LATE_AFTER_MS)
     return { send: false, reason: 'late' };
   const circles = await store.circlesOf(uid);
   const hearing = (
@@ -103,22 +109,40 @@ export async function planVisitAlert(
     )
   ).filter((c): c is { cid: string; placeName: string } => c !== null);
   if (hearing.length === 0) return { send: false, reason: 'noCircle' };
-  const viewers = [
-    ...new Set(
-      (await Promise.all(hearing.map((c) => store.memberIds(c.cid)))).flat(),
-    ),
-  ].filter((v) => v !== uid);
+  // Each viewer reads the place by the name a circle they're in gives it, never another circle's name for it.
+  const members = await Promise.all(
+    hearing.map(async (c) => ({ ...c, ids: await store.memberIds(c.cid) })),
+  );
+  const nameFor = new Map<string, string>();
+  members.forEach(({ ids, placeName }) =>
+    ids.forEach((v) => {
+      if (v !== uid && !nameFor.has(v)) nameFor.set(v, placeName);
+    }),
+  );
   const asked = await Promise.all(
-    viewers.map(async (v) =>
+    [...nameFor].map(async ([v, placeName]) =>
       wantsAlert(await store.alertChoice(v, uid, visit.pid), visit.kind)
-        ? v
+        ? { uid: v, placeName }
         : null,
     ),
   );
-  const to = asked.filter((v): v is string => v !== null);
+  const to = asked.filter(
+    (v): v is { uid: string; placeName: string } => v !== null,
+  );
   return to.length === 0
     ? { send: false, reason: 'nobodyAsked' }
-    : { send: true, to, placeName: hearing[0].placeName };
+    : { send: true, to };
+}
+
+/** People grouped by the name they know the place by, one push per name. */
+export function byPlaceName(
+  to: Array<{ uid: string; placeName: string }>,
+): Map<string, string[]> {
+  return to.reduce(
+    (m, { uid, placeName }) =>
+      m.set(placeName, [...(m.get(placeName) ?? []), uid]),
+    new Map<string, string[]>(),
+  );
 }
 
 /** The words of the push: "Kai arrived at Home" / "Kai left Home", with the time in the person's words left to the app. */
