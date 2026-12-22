@@ -56,9 +56,7 @@ function GroupTotalHelp({
               </dd>
             </div>
           </dl>
-        ) : (
-          <p>{GROUP_WORDS.onlyKind(only.kind, only.name)}</p>
-        ))}
+        ) : null)}
       <p>{GROUP_WORDS.basis}</p>
       {hasRange && (
         <p>
