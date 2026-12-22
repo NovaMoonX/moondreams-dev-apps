@@ -1,17 +1,7 @@
-import { useState } from 'react';
-
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
-import { turnOnDevicePush } from '@/lib/notifications/devicePush';
-import { getTurnOnFailureText } from '@/lib/notifications/deviceText';
-import {
-  devicePushQueryOptions,
-  notificationsQueryKeys,
-} from '@/lib/notifications/notificationsQueries';
-import { useAppSelector } from '@/store';
-import { selectIsInquiryPushOff } from '@apps/going-once/store/selectors';
+import { useSalePush } from '@apps/going-once/hooks/useSalePush';
 
 const MAX_ASKS = 3;
 const NO_ASKS = 0;
@@ -28,23 +18,19 @@ interface PushCapsuleProps {
 
 /** A quiet bar that offers to buzz this phone when someone is interested, asked on its own Turn on tap and never on load. It comes back on a later visit after Not now, up to three times in all, and draws nothing once the phone is reachable or the person turned this sale's push off. */
 function PushCapsule({ saleId, uid }: PushCapsuleProps) {
-  const queryClient = useQueryClient();
-  const device = useQuery(devicePushQueryOptions(uid)).data ?? null;
-  const isPushOff = useAppSelector((state) =>
-    selectIsInquiryPushOff(state, saleId),
+  const { device, isDeviceMissing, isAsking, failure, turnOn } = useSalePush(
+    uid,
+    saleId,
   );
   const [asks, setAsks] = useLocalStorageState(
     `going-once:${uid}:push-asks`,
     NO_ASKS,
     parseAsks,
   );
-  const [isAsking, setIsAsking] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
 
+  // Not now puts off only this bar: the Sale tab's switch keeps the same Turn on for as long as the device is missing.
   if (
-    device === null ||
-    device === 'on' ||
-    isPushOff !== false ||
+    !isDeviceMissing ||
     asks >= MAX_ASKS ||
     dismissedThisVisit.has(uid)
   )
@@ -55,22 +41,6 @@ function PushCapsule({ saleId, uid }: PushCapsuleProps) {
   const dismiss = () => {
     dismissedThisVisit.add(uid);
     setAsks((count) => count + 1);
-  };
-
-  const turnOn = async () => {
-    setFailure(null);
-    setIsAsking(true);
-    try {
-      const result = await turnOnDevicePush(uid);
-      if (result === 'dismissed')
-        setFailure('Nothing changed. Tap Turn on when you are ready.');
-      else if (result !== 'on') setFailure(getTurnOnFailureText(result));
-    } finally {
-      setIsAsking(false);
-      await queryClient.invalidateQueries({
-        queryKey: notificationsQueryKeys.device(uid),
-      });
-    }
   };
 
   return (

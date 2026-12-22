@@ -1,18 +1,12 @@
 import { useState } from 'react';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { BellRing } from 'lucide-react';
 
 import AppToggle from '@/components/AppToggle';
 import InlineNotice from '@/components/InlineNotice';
-import { turnOnDevicePush } from '@/lib/notifications/devicePush';
-import {
-  devicePushQueryOptions,
-  notificationsQueryKeys,
-} from '@/lib/notifications/notificationsQueries';
-import { useAppSelector } from '@/store';
+import { useSalePush } from '@apps/going-once/hooks/useSalePush';
 import { setInquiryPush } from '@apps/going-once/store/actions/peopleActions';
-import { selectIsInquiryPushOff } from '@apps/going-once/store/selectors';
 
 const getHelperText = (isOff: boolean | null) => {
   if (isOff === null) return 'Checking your push setting…';
@@ -31,30 +25,22 @@ interface PushSwitchProps {
   uid: string;
 }
 
-/** The Sale tab's switch for this person's push when someone is interested; on until they turn it off, for this sale only. Turning it on asks the browser on that tap when this phone has not been asked. */
+/** The Sale tab's switch for this person's push when someone is interested; on until they turn it off, for this sale only. While it is on but this device can't be reached, it says so and offers the same Turn on as the Inbox's bar. */
 function PushSwitch({ saleId, uid }: PushSwitchProps) {
-  const queryClient = useQueryClient();
-  const device = useQuery(devicePushQueryOptions(uid)).data ?? null;
-  const isOff = useAppSelector((state) =>
-    selectIsInquiryPushOff(state, saleId),
-  );
+  const { device, isOff, isDeviceMissing, isAsking, failure, turnOn } =
+    useSalePush(uid, saleId);
   const [error, setError] = useState<string | null>(null);
 
   const handleChange = async (isChecked: boolean) => {
     setError(null);
     // The browser only shows its prompt for a call made in the tap itself, so it starts before the first await.
-    const asking = isChecked && device === 'off' ? turnOnDevicePush(uid) : null;
+    const asking = isChecked && device === 'off' ? turnOn() : null;
     const [saved] = await Promise.allSettled([
       setInquiryPush(uid, saleId, isChecked),
       asking,
     ]);
     if (saved.status === 'rejected') {
       setError("We couldn't save that. Check your connection and try again.");
-    }
-    if (asking) {
-      await queryClient.invalidateQueries({
-        queryKey: notificationsQueryKeys.device(uid),
-      });
     }
   };
 
@@ -88,6 +74,26 @@ function PushSwitch({ saleId, uid }: PushSwitchProps) {
         {getHelperText(isOff)}
       </p>
       {note && <InlineNotice tone='warning'>{note}</InlineNotice>}
+      {isDeviceMissing && !note && (
+        <InlineNotice tone='warning'>
+          <div className='flex items-center justify-between gap-3'>
+            <p className='min-w-0 flex-1'>
+              {failure ?? "This device isn't getting them yet."}
+            </p>
+            <Button
+              type='button'
+              variant='secondary'
+              size='sm'
+              rounded='full'
+              className="border-foreground/30 bg-background relative h-8 shrink-0 px-3 font-medium after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
+              loading={isAsking}
+              onClick={() => void turnOn()}
+            >
+              Turn on
+            </Button>
+          </div>
+        </InlineNotice>
+      )}
       {error && (
         <p role='alert' className='text-destructive text-sm'>
           {error}

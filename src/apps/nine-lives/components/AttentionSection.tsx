@@ -554,17 +554,15 @@ function AttentionSection({ householdId }: AttentionSectionProps) {
                         {renderClinicInfo(row, 'popover')}
                       </div>
                     </div>
-                    {row.dueLabel.startsWith('Today') && (
-                      <Button
-                        type='button'
-                        variant='link'
-                        size='sm'
-                        onClick={row.onAction}
-                        className='mt-3 px-0'
-                      >
-                        {row.actionLabel}
-                      </Button>
-                    )}
+                    <Button
+                      type='button'
+                      variant='link'
+                      size='sm'
+                      onClick={row.onAction}
+                      className='mt-3 px-0'
+                    >
+                      {row.actionLabel}
+                    </Button>
                   </div>
                 ) : (
                   <div
@@ -588,17 +586,15 @@ function AttentionSection({ householdId }: AttentionSectionProps) {
                           )}
                         </div>
                       </div>
-                      {row.dueLabel.startsWith('Today') && (
-                        <Button
-                          type='button'
-                          variant='link'
-                          size='sm'
-                          onClick={row.onAction}
-                          className='shrink-0'
-                        >
-                          {row.actionLabel}
-                        </Button>
-                      )}
+                      <Button
+                        type='button'
+                        variant='link'
+                        size='sm'
+                        onClick={row.onAction}
+                        className='shrink-0'
+                      >
+                        {row.actionLabel}
+                      </Button>
                     </div>
                   </div>
                 ),
