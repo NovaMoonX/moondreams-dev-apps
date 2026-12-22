@@ -5,7 +5,8 @@ import WaybiTrackingCore
 /// Arriving at and leaving places on iOS (#1605), like Android's `GeofenceController`: the core's place watch runs
 /// on its own queue, beside tracking. Regions come from Core Location (20 at most per app, so the core picks the
 /// nearest 19 and a ring); fixes come from `TrackingController`. Visits are kept on the phone with the account signed
-/// in at the time (the newest 200), for the app to read. Regions go while tracking is off.
+/// in at the time (the newest 200), for the app to read, and each is sent once to `waybi/visits/{uid}/{visitId}`,
+/// where the alerts read it (see `VisitUpload` on Android for the record). Regions go while tracking is off.
 final class GeofenceController: NSObject, CLLocationManagerDelegate {
   static let shared = GeofenceController()
 
@@ -68,6 +69,11 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
   func fix(_ sample: [String: Any]) {
     guard let atMs = sample["atMs"], let lat = sample["lat"], let lon = sample["lon"], let accuracy = sample["accuracyM"] else { return }
     queue.async {
+      // Visits that couldn't go yet (Firebase not set up at launch, or offline) are tried again, once a minute at most.
+      if Self.now() - self.lastSendTry >= 60_000 {
+        self.lastSendTry = Self.now()
+        self.sendWaiting()
+      }
       guard self.placesKnown else { return }
       self.process("{\"type\":\"fix\",\"nowMs\":\(Self.now()),\"atMs\":\(atMs),\"lat\":\(lat),\"lon\":\(lon),\"accuracyM\":\(accuracy)}")
     }
@@ -77,6 +83,7 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
   func resume() {
     queue.async {
       self.active = true
+      self.sendWaiting()
       guard self.placesKnown else { return }
       self.commit { try self.engine.restore(savedState: self.state, nowMs: Self.now()) }
     }
@@ -216,11 +223,74 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
     }
     var v = visit
     v["uid"] = uid
+    v["sent"] = false
     guard let data = try? JSONSerialization.data(withJSONObject: v), let text = String(data: data, encoding: .utf8) else { return }
     var all = UserDefaults.standard.stringArray(forKey: Self.visitsKey) ?? []
     all.append(text)
     UserDefaults.standard.set(Array(all.suffix(Self.maxVisits)), forKey: Self.visitsKey)
     TrackingController.shared.count("visits.\(((visit["kind"] as? String) ?? "").lowercased())")
+    sendWaiting()
+  }
+
+  /// Visit ids whose write is under way, so a second ask doesn't send the same visit beside it. On the queue.
+  private var sending = Set<String>()
+  private var lastSendTry: Int64 = 0
+
+  /// Sends each visit kept for the signed-in account that hasn't gone yet, one write each. The rules take a visit
+  /// once, so a refusal counts as sent. Waits until the app's Firebase setup is done, as uploads do. On the queue.
+  private func sendWaiting() {
+    guard Uploader.firebaseConfigured, FirebaseBridge.isConfigured, let uid = FirebaseBridge.currentUid else { return }
+    let all = UserDefaults.standard.stringArray(forKey: Self.visitsKey) ?? []
+    for text in all {
+      guard let data = text.data(using: .utf8),
+            let v = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            (v["uid"] as? String) == uid, (v["sent"] as? Bool) == false else { continue }
+      guard let upload = Self.upload(uid: uid, visit: v, timestamp: FirebaseBridge.serverTimestamp) else {
+        markSent(text)
+        continue
+      }
+      guard !sending.contains(upload.id) else { continue }
+      sending.insert(upload.id)
+      let sent = FirebaseBridge.update([upload.path: upload.record]) { [weak self] error in
+        self?.queue.async {
+          guard let self else { return }
+          self.sending.remove(upload.id)
+          let refused = error.map { $0.code == 1 || $0.localizedDescription.localizedCaseInsensitiveContains("permission") } ?? false
+          if error == nil || refused {
+            TrackingController.shared.count(error == nil ? "visits.sent" : "visits.refused")
+            self.markSent(text)
+          } else {
+            TrackingController.shared.count("visits.sendFailed")
+          }
+        }
+      }
+      if !sent { sending.remove(upload.id) }
+    }
+  }
+
+  private func markSent(_ text: String) {
+    var all = UserDefaults.standard.stringArray(forKey: Self.visitsKey) ?? []
+    guard let i = all.firstIndex(of: text), let data = text.data(using: .utf8),
+          var v = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+    v["sent"] = true
+    guard let next = try? JSONSerialization.data(withJSONObject: v), let nextText = String(data: next, encoding: .utf8) else { return }
+    all[i] = nextText
+    UserDefaults.standard.set(all, forKey: Self.visitsKey)
+  }
+
+  /// `waybi/visits/{uid}/{atMs}-{a|l}-{pid}`: `kind`, `atMs`, `pid`, `cids` (a hint the alert checks again) and the
+  /// server's `recordedAt`. Nil for a visit the rules would refuse whatever happens.
+  static func upload(uid: String, visit: [String: Any], timestamp: Any) -> (id: String, path: String, record: [String: Any])? {
+    guard let atMs = (visit["atMs"] as? NSNumber)?.int64Value, (1_000_000_000_000...9_999_999_999_999).contains(atMs),
+          let placeId = visit["placeId"] as? String else { return nil }
+    let pid = String(placeId.split(separator: "/").last ?? "")
+    guard pid.range(of: "^[A-Za-z0-9_-]{8,64}$", options: .regularExpression) != nil else { return nil }
+    let arrived = (visit["kind"] as? String) == "ARRIVE"
+    let id = "\(atMs)-\(arrived ? "a" : "l")-\(pid)"
+    var record: [String: Any] = ["kind": arrived ? "arrived" : "left", "atMs": atMs, "pid": pid, "recordedAt": timestamp]
+    let cids = (visit["reportTo"] as? [String]) ?? []
+    if !cids.isEmpty { record["cids"] = Dictionary(uniqueKeysWithValues: cids.map { ($0, true) }) }
+    return (id, "waybi/visits/\(uid)/\(id)", record)
   }
 
   /// Fires only while the app runs, as tracking's own wake; every fix also confirms what is due.

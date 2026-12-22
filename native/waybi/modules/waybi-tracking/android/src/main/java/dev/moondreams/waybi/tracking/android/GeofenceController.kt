@@ -26,7 +26,8 @@ import java.util.concurrent.Executors
 /**
  * Arriving at and leaving places on Android (#1605): runs the core's [PlaceWatch] on its own thread, beside tracking.
  * Geofences come from Play services; fixes come from [TrackingController.sample]. Visits are kept on the phone with the
- * account signed in at the time (the newest [MAX_VISITS]), for the app to read; sending them on is a later step.
+ * account signed in at the time (the newest [MAX_VISITS]), for the app to read, and each is sent once to
+ * `waybi/visits/{uid}/{visitId}` ([VisitUpload]), where the alerts read it.
  * Fences go while tracking is off, since a crossing needs fixes to back it.
  */
 @SuppressLint("StaticFieldLeak") // Holds the application context only.
@@ -71,6 +72,11 @@ internal object GeofenceController {
     /** Every fix tracking gets, on tracking's own clock. */
     fun fix(appContext: Context, nowMs: Long, point: Point) {
         init(appContext)
+        // Visits that couldn't go yet (offline, or the process ended mid-write) are tried again, once a minute at most.
+        if (nowMs - lastSendTry >= 60_000) {
+            lastSendTry = nowMs
+            thread.execute { sendWaiting() }
+        }
         if (state.places.isEmpty()) return
         send(PlaceEvent.Fix(nowMs, point))
     }
@@ -82,6 +88,7 @@ internal object GeofenceController {
             prefs().edit().putBoolean(ACTIVE, true).apply()
             val r = PlaceWatch.restore(state, now())
             commit(r.state, r.commands)
+            sendWaiting()
         }
     }
 
@@ -237,11 +244,62 @@ internal object GeofenceController {
             return
         }
         val all = JSONArray(prefs().getString(VISITS, "[]"))
-        all.put(org.json.JSONObject(PlacesCodec.encodeVisit(visit)).put("uid", uid).toString())
+        all.put(org.json.JSONObject(PlacesCodec.encodeVisit(visit)).put("uid", uid).put("sent", false).toString())
         val kept = JSONArray()
         (maxOf(0, all.length() - MAX_VISITS) until all.length()).forEach { kept.put(all.getString(it)) }
         prefs().edit().putString(VISITS, kept.toString()).apply()
         TrackingController.counters.add("visits.${visit.kind.name.lowercase()}")
+        sendWaiting()
+    }
+
+    // Visit ids whose write is under way in this process, so a second ask doesn't send the same visit beside it.
+    private val sending = mutableSetOf<String>()
+
+    @Volatile private var lastSendTry = 0L
+
+    /**
+     * Sends each visit kept for the signed-in account that hasn't gone yet, one write each. The rules take a visit
+     * once: a refusal means it is already there (or never can be), so it counts as sent either way. A write that
+     * can't reach the server waits in the SDK; if the process ends first, the next ask sends it again. On the thread.
+     */
+    private fun sendWaiting() {
+        val uid = TrackingController.uid ?: return
+        val all = JSONArray(prefs().getString(VISITS, "[]"))
+        val waiting = (0 until all.length()).map { org.json.JSONObject(all.getString(it)) }
+            .filter { it.optString("uid") == uid && !it.optBoolean("sent", true) }
+        if (waiting.isEmpty()) return
+        FirebaseSetup.ensure(context)
+        val root = com.google.firebase.database.FirebaseDatabase.getInstance().reference
+        waiting.forEach { v ->
+            val upload = VisitUpload.of(uid, v) ?: return@forEach markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
+            if (!sending.add(upload.id)) return@forEach
+            root.child(upload.path).setValue(upload.record).addOnCompleteListener { task ->
+                thread.execute {
+                    sending.remove(upload.id)
+                    val refused = task.exception?.let {
+                        it is com.google.firebase.database.DatabaseException ||
+                            it.message?.contains("Permission denied", ignoreCase = true) == true
+                    } ?: false
+                    if (task.isSuccessful || refused) {
+                        TrackingController.counters.add(if (task.isSuccessful) "visits.sent" else "visits.refused")
+                        markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
+                    } else {
+                        TrackingController.counters.add("visits.sendFailed")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun markSent(atMs: Long, placeId: String, kind: String) {
+        val all = JSONArray(prefs().getString(VISITS, "[]"))
+        val next = JSONArray()
+        (0 until all.length()).forEach { i ->
+            val v = org.json.JSONObject(all.getString(i))
+            if (v.optLong("atMs") == atMs && v.optString("placeId") == placeId && v.optString("kind") == kind) v.put("sent", true)
+            next.put(v.toString())
+        }
+        prefs().edit().putString(VISITS, next.toString()).apply()
     }
 
     private fun scheduleWake(atMs: Long?) {
