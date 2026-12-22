@@ -258,6 +258,11 @@ export async function updateToLatest(): Promise<UpdateProblem | null> {
     isReady: false,
     detail: toDetail(error),
   }));
+  // First, since a refresh that can't reach the new version still reloads.
+  if (!hadUnsavedWork && hasUnsavedWork()) {
+    setState({ isUpdating: false, problem: 'typing' });
+    return 'typing';
+  }
   if (!isReady || !navigator.onLine) {
     reportFallback({
       key: 'app-update',
@@ -265,14 +270,13 @@ export async function updateToLatest(): Promise<UpdateProblem | null> {
       wanted: `version ${state.liveVersion ?? 'newest'}`,
       used: `version ${SITE_VERSION}, still open`,
       reason: "the newest version couldn't be fetched",
-      cause: { stage: 'fetching the live page', detail },
+      cause: {
+        stage: isReady ? 'going offline before the reload' : 'fetching the live page',
+        detail,
+      },
     });
     setState({ isUpdating: false, problem: 'unreachable' });
     return 'unreachable';
-  }
-  if (!hadUnsavedWork && hasUnsavedWork()) {
-    setState({ isUpdating: false, problem: 'typing' });
-    return 'typing';
   }
   window.location.reload();
   return null;

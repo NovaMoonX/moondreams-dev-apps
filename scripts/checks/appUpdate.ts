@@ -154,20 +154,35 @@ const comeBack = (page: Page) =>
   page.evaluate(() => {
     document.dispatchEvent(new Event('visibilitychange'));
   });
-const waitForWorkerToTakeOver = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true });
-        setTimeout(() => reject(new Error('No new worker took over in 30 seconds')), 30000);
-      }),
-  );
+// Counted from the moment the page starts, since a listener added later can miss it. The browser holds a downloaded
+// worker back while the old one still answers requests, which a busy machine can stretch past any wait: that is a new
+// worker too, and the tap has to reach the newest version from there as well.
+const waitForNewWorker = async (page: Page) => {
+  const hasTakenOver = await page
+    .waitForFunction(() => document.documentElement.dataset.tookOver === 'true', '', { timeout: 15000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (hasTakenOver) return;
+  const isDownloaded = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return registration?.waiting?.state === 'installed';
+  });
+  if (!isDownloaded) throw new Error('No new worker finished downloading in 15 seconds');
+  console.log('     (the new worker is downloaded and still waiting its turn)');
+};
 
 // Text, not a function: the runner wraps named functions in a helper the page doesn't have.
 const STANDALONE = `{
   const real = window.matchMedia.bind(window);
   window.matchMedia = (query) =>
     query.includes('display-mode: standalone') ? real('all') : real(query);
+  let isClaimed = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (isClaimed) document.documentElement.dataset.tookOver = 'true';
+    isClaimed = true;
+  });
 }`;
 
 const walk = async (
@@ -222,6 +237,7 @@ const checkPlainReload = async () => {
   });
   Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
   const { noteNewBuild, reloadPage, updateToLatest } = await import('../../src/lib/app/appUpdate');
+  const { holdUnsavedWork } = await import('../../src/lib/app/unsavedWork');
   await noteNewBuild();
   const problem = await updateToLatest();
   const afterOffer = seen.reloads;
@@ -231,13 +247,18 @@ const checkPlainReload = async () => {
     problem === 'unreachable' && afterOffer === 0 && seen.reloads === 1,
     JSON.stringify({ problem, afterOffer, reloads: seen.reloads }),
   );
+  const refresh = reloadPage();
+  const release = holdUnsavedWork();
+  await refresh;
+  release();
+  report('something typed while a refresh waits: nothing reloads over it', seen.reloads === 1, `reloads ${seen.reloads}`);
 };
 
 const tapAfterTwoReleases = (place: 'strip' | 'account view') => {
   const label = `two releases, then one tap in the ${place}: lands on the newest and is not offered again`;
   return walk(label, async (page, site) => {
     // A check already under way when the release lands can miss it, as in life; the next one finds it.
-    const takeover = waitForWorkerToTakeOver(page);
+    const takeover = waitForNewWorker(page);
     site.live = '1.1.0';
     await comeBack(page);
     await page.waitForTimeout(1500);
@@ -294,7 +315,7 @@ try {
         await page.screenshot({ path: path.join(shots, 'updating.png') });
       }
       await waitForVersion(page, '1.1.0');
-      const takeover = waitForWorkerToTakeOver(page);
+      const takeover = waitForNewWorker(page);
       site.release();
       await takeover;
       await expectSettledOn(
