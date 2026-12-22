@@ -2,9 +2,9 @@ import { useState } from 'react';
 
 import {
   Button,
-  DropdownMenu,
   DropdownMenuFactories,
 } from '@moondreamsdev/dreamer-ui/components';
+import DropdownMenu from '@/components/DropdownMenu';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ArrowUpDown, Check } from 'lucide-react';
 

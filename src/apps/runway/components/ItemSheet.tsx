@@ -1,6 +1,12 @@
 import PutOffRow from '@apps/runway/components/PutOffRow';
 import { canPutOff } from '@apps/runway/utils/putOff';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import {
   Archive,
   Bell,
@@ -319,6 +325,23 @@ type View =
   | 'fromSpend';
 type Phase = 'sheet' | 'change' | 'purchase' | 'purchaseDetail' | 'funds';
 
+interface DayActionControls {
+  onBack: () => void;
+  onClose: () => void;
+  openChange: (step: string) => void;
+  /** For the view's own guard to fill while it holds typed work, so the sheet's close asks first. */
+  closeRef: RefObject<(() => void) | null>;
+}
+
+function DayActionView({
+  render,
+  ...controls
+}: DayActionControls & {
+  render: (controls: DayActionControls) => ReactNode;
+}) {
+  return render(controls);
+}
+
 export interface ItemSheetProps {
   itemId: string;
   /** The kind the row knows, until the item's own version is read. */
@@ -346,13 +369,9 @@ export interface ItemSheetProps {
     label: string;
     subtitle?: string;
     icon?: ReactNode;
-    /** Opens somewhere else instead of a view, closing this sheet first. */
+    /** Opens another sheet over this one instead of a view, so Back from it returns here. */
     onOpen?: () => void;
-    renderView?: (controls: {
-      onBack: () => void;
-      onClose: () => void;
-      openChange: (step: string) => void;
-    }) => ReactNode;
+    renderView?: (controls: DayActionControls) => ReactNode;
   };
   /** An optional extra's own action row, opening the change at that question. */
   maxAction?: {
@@ -536,6 +555,7 @@ function ItemSheet({
   const [placed, setPlaced] = useState<OpenPurchase | null>(null);
   const [spillIds, setSpillIds] = useState<string[]>([]);
   const [isPickingSpill, setIsPickingSpill] = useState(false);
+  const viewCloseRef = useRef<(() => void) | null>(null);
   const [selectedSpillId, setSelectedSpillId] = useState<string | null>(null);
   const assignedByItem = useAppSelector(
     (state) => selectBalances(state).assignedByItem,
@@ -555,6 +575,7 @@ function ItemSheet({
   const header = useAppSelector(
     (state) => state.runway.items.find((item) => item.id === itemId) ?? null,
   );
+  const [reopenChangeId, setReopenChangeId] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>(
     startsAtStep === undefined || startsAtStep === 'end' ? 'sheet' : 'change',
   );
@@ -624,6 +645,7 @@ function ItemSheet({
   const [isAskingPaid, setIsAskingPaid] = useState(false);
   const [isStartOpen, setIsStartOpen] = useState(false);
   const [isFromMore, setIsFromMore] = useState(false);
+  const [cameFrom, setCameFrom] = useState<View[]>([]);
   const [isChoosingAdd, setIsChoosingAdd] = useState(false);
   const [isChoosingKept, setIsChoosingKept] = useState(false);
   const isKeptInAsked = useIsKeptInAsked(itemId);
@@ -897,17 +919,31 @@ function ItemSheet({
     ),
   ];
 
-  const goTo = (nextView: View) => {
+  const showView = (nextView: View) => {
     setError(null);
     setReason('');
     setIsReasonOpen(false);
     setHeldChoice(null);
     setEventId(presetEventId ?? null);
     setPauseDate(toDateInputValue(today));
+    if (nextView !== 'history') setReopenChangeId(null);
     setView(nextView);
+  };
+  const goTo = (nextView: View) => {
+    showView(nextView);
+    setCameFrom([]);
     if (nextView === 'menu' || nextView === 'more') setIsFromMore(false);
   };
-  const goBack = () => goTo(isFromMore ? 'more' : 'menu');
+  const goOn = (nextView: View) => {
+    showView(nextView);
+    setCameFrom((views) => [...views, view]);
+  };
+  const goBack = () => {
+    const previous = cameFrom.at(-1);
+    if (previous === undefined) return goTo(isFromMore ? 'more' : 'menu');
+    showView(previous);
+    setCameFrom(cameFrom.slice(0, -1));
+  };
   const openFromMore = (nextView: View) => {
     goTo(nextView);
     setIsFromMore(true);
@@ -2126,7 +2162,6 @@ function ItemSheet({
             subtitle={dayAction.subtitle}
             onClick={() => {
               if (!dayAction.onOpen) return goTo('dayAction');
-              onClose();
               dayAction.onOpen();
             }}
           />
@@ -2647,13 +2682,16 @@ function ItemSheet({
       ) : view === 'history' ? (
         <ItemHistoryView
           itemId={itemId}
-          onOpenPurchase={(id) => {
+          onOpenPurchase={(id, fromChangeId) => {
+            setReopenChangeId(fromChangeId ?? null);
             setPurchaseId(id);
             setPhase('purchaseDetail');
           }}
+          reopenChangeId={reopenChangeId}
+          onReopenDone={() => setReopenChangeId(null)}
           onPickCharge={(dueOn) => {
             setChargeDueOn(dueOn);
-            goTo('charge');
+            goOn('charge');
           }}
         />
       ) : view === 'check' ? (
@@ -2964,7 +3002,8 @@ function ItemSheet({
         today={today}
         onBack={goBack}
         onClose={onClose}
-        onSetHeld={() => goTo('setHeld')}
+        onSetHeld={() => goOn('setHeld')}
+        closeRef={viewCloseRef}
       />
     ) : null;
 
@@ -2996,7 +3035,7 @@ function ItemSheet({
       onBack={goBack}
       onSetAside={
         canChange && payment?.paid === null
-          ? () => (hasStarted ? goTo('setAside') : setIsStartOpen(true))
+          ? () => (hasStarted ? goOn('setAside') : setIsStartOpen(true))
           : undefined
       }
     />
@@ -3309,7 +3348,7 @@ function ItemSheet({
     <FormSheet
       isOpen
       isDrawerWhenShort
-      onClose={onClose}
+      onClose={() => (viewCloseRef.current ?? onClose)()}
       title={payload.name}
       actions={<ValuesEyeButton />}
     >
@@ -3319,56 +3358,57 @@ function ItemSheet({
           view === 'history' ||
           view === 'balance' ||
           view === 'purchases' ||
-          view === 'check'
-            ? browse
-            : view === 'charge' && chargeView
-              ? chargeView
-              : view === 'group'
-                ? groupView
-                : view === 'alerts'
-                  ? alertsView
-                  : view === 'spill'
-                    ? spillView
-                    : view === 'convert' && convertView
-                      ? convertView
-                      : view === 'move'
-                        ? moveView
-                        : view === 'setHeld'
-                          ? setHeldView
-                          : view === 'setAside'
-                            ? billSetAsideView
-                            : view === 'fill' && billFillView
-                              ? billFillView
-                              : view === 'heldIn'
-                                ? heldInView
-                                : view === 'horizonPlan'
-                                  ? horizonPlanView
-                                  : view === 'planChoice'
-                                    ? planChoiceView
-                                    : view === 'comingList'
-                                      ? comingListView
-                                      : view === 'changeSheet' &&
-                                          changeSheetView
-                                        ? changeSheetView
-                                        : view === 'horizonLink' &&
-                                            horizonLinkView
-                                          ? horizonLinkView
-                                          : view === 'payItems' && payItemsView
-                                            ? payItemsView
-                                            : view === 'pins'
-                                              ? pinsView
-                                              : view === 'more'
-                                                ? moreView
-                                                : view === 'fromSpend'
-                                                  ? fromSpendView
-                                                  : view === 'dayAction' &&
-                                                      dayAction?.renderView
-                                                    ? dayAction.renderView({
-                                                        onBack: goBack,
-                                                        onClose,
-                                                        openChange,
-                                                      })
-                                                    : action
+          view === 'check' ? (
+            browse
+          ) : view === 'charge' && chargeView ? (
+            chargeView
+          ) : view === 'group' ? (
+            groupView
+          ) : view === 'alerts' ? (
+            alertsView
+          ) : view === 'spill' ? (
+            spillView
+          ) : view === 'convert' && convertView ? (
+            convertView
+          ) : view === 'move' ? (
+            moveView
+          ) : view === 'setHeld' ? (
+            setHeldView
+          ) : view === 'setAside' ? (
+            billSetAsideView
+          ) : view === 'fill' && billFillView ? (
+            billFillView
+          ) : view === 'heldIn' ? (
+            heldInView
+          ) : view === 'horizonPlan' ? (
+            horizonPlanView
+          ) : view === 'planChoice' ? (
+            planChoiceView
+          ) : view === 'comingList' ? (
+            comingListView
+          ) : view === 'changeSheet' && changeSheetView ? (
+            changeSheetView
+          ) : view === 'horizonLink' && horizonLinkView ? (
+            horizonLinkView
+          ) : view === 'payItems' && payItemsView ? (
+            payItemsView
+          ) : view === 'pins' ? (
+            pinsView
+          ) : view === 'more' ? (
+            moreView
+          ) : view === 'fromSpend' ? (
+            fromSpendView
+          ) : view === 'dayAction' && dayAction?.renderView ? (
+            <DayActionView
+              render={dayAction.renderView}
+              onBack={goBack}
+              onClose={onClose}
+              openChange={openChange}
+              closeRef={viewCloseRef}
+            />
+          ) : (
+            action
+          )
         }
       >
         {menu}

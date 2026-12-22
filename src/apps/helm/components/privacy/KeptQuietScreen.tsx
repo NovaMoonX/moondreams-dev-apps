@@ -13,6 +13,8 @@ import ActionRow from '@/components/ActionRow';
 import DateInput from '@/components/DateInput';
 import FormSheet from '@/components/FormSheet';
 import Subview from '@/components/Subview';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useAppSelector } from '@/store';
 import { formatDateShortUTC } from '@/utils/formatUtils';
 import SearchSheets from '@apps/helm/components/search/SearchSheets';
@@ -118,6 +120,12 @@ function QuietItemSheet({
   const [isChanging, setIsChanging] = useState(false);
   const [day, setDay] = useState(item.until ?? '');
   const isDayUsable = day !== '' && day >= today;
+  const requestClose = useDiscardGuard({
+    isDirty: isChanging && day !== (item.until ?? ''),
+    isBusy: isWriting,
+    onClose,
+    title: 'Discard your changes?',
+  });
 
   const stop = async () => {
     if (await write(false, null, HELM_COPY.quietOffToast(item.title)))
@@ -135,7 +143,12 @@ function QuietItemSheet({
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title={item.title} isDrawerWhenShort>
+    <FormSheet
+      isOpen
+      onClose={requestClose}
+      title={item.title}
+      isDrawerWhenShort
+    >
       <div className='flex flex-col gap-3'>
         <p className='text-muted-foreground text-[13px] text-pretty'>
           {HELM_COPY.quietSheetLead}
@@ -247,12 +260,11 @@ function KeptQuietScreen({ onClose }: { onClose: () => void }) {
   const open = items.find((item) => item.key === openKey) ?? null;
 
   const openRecord = (item: QuietItem) => {
-    setOpenKey(null);
     if (item.kind === 'project') {
-      onClose();
-      void showView('project', item.id);
+      afterBackLayersClose(() => void showView('project', item.id));
       return;
     }
+    setOpenKey(null);
     setShown({ kind: item.kind, id: item.id });
   };
 

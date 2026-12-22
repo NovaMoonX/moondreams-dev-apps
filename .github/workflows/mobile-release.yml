@@ -1,0 +1,98 @@
+name: Mobile release
+
+# What a merge to main ships for each mobile app it touches (docs/conventions/mobile-release.md "The model"); each app's
+# run is mobile-release-app.yml, which builds on GitHub's own runners (Expo's cloud only as a guarded backup):
+#   - a version with no <app>-mobile-v<version> tag: a release. Builds both platforms, submits to TestFlight and Play
+#     internal testing, tags it (the tag's message records the iOS build number), prompts Android and starts
+#     mobile-version-gate.yml, which waits for TestFlight, hands that build to the external group and prompts iOS;
+#   - else, when any merge to the app since its last update or release has the `ota` label (or publish_ota is set): an
+#     over-the-air update tagged <app>-mobile-v<version>-ota.<N>, refused when the native fingerprint matches no store build;
+#   - else the changes pool for the next version.
+# Every merge since the last tag is read, not only this run's, since the concurrency group can cancel a pending run.
+# The backend deploys from firebase-hosting-merge.yml; a build or update waits for that run on the same commit.
+# An app ships only once its <APP>_RELEASES repository variable is on (npm run release:setup sets it last); until then a
+# merge notes it and ends green. A dry run by hand works without it. packages/ alone ships nothing: a change there reaches
+# an app with the app's next own change or version bump.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - '!**/*.md'
+      - '!native/*/BETA_UPDATE_NOTES.txt'
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'The mobile app (its folder under native/)'
+        type: string
+        default: waybi
+      dry_run:
+        description: 'Dry run: check versions, secrets and access and print what a merge would do; build, submit, publish and tag nothing'
+        type: boolean
+        default: false
+      publish_ota:
+        description: 'Publish main as an over-the-air update, as if a merged PR had the ota label (the version must be released; fails when native code changed)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: read
+  actions: write
+  # Only to tell the owner inbox issue when Expo's cloud backup is refused or running low.
+  issues: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.apps.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: apps
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_APP: ${{ inputs.app }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+          BEFORE: ${{ github.event.before }}
+          REPO_VARS: ${{ toJSON(vars) }}
+        run: |
+          all=$(for d in native/*/; do [ -f "$d/eas.json" ] && basename "$d"; done)
+          if [ "$EVENT" = workflow_dispatch ]; then
+            grep -qx "$INPUT_APP" <<<"$all" || { echo "::error::No mobile app native/$INPUT_APP (apps: $(tr '\n' ' ' <<<"$all"))."; exit 1; }
+            picked="$INPUT_APP"
+          elif ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            picked="$all"
+          else
+            files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -v -e '\.md$' -e '/BETA_UPDATE_NOTES\.txt$' || true)
+            picked=$(for app in $all; do grep -q "^native/$app/" <<<"$files" && echo "$app"; done || true)
+          fi
+          ready=""
+          for app in $picked; do
+            prefix=$(tr 'a-z-' 'A-Z_' <<<"$app")
+            if [ "$(jq -r --arg name "${prefix}_RELEASES" '.[$name] // ""' <<<"$REPO_VARS")" = on ] || [ "$DRY_RUN" = true ]; then ready="$ready $app"
+            else echo "::notice::$app releases aren't set up yet (the ${prefix}_RELEASES repository variable isn't on), so nothing was built, published or tagged. Run npm run release:setup in native/$app; it turns them on last."; fi
+          done
+          apps=$(for app in $ready; do echo "$app"; done | jq -Rnc '[inputs | select(length > 0) | {app: ., prefix: (ascii_upcase | gsub("-"; "_"))}]')
+          echo "Apps: $apps"
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: plan
+    if: needs.plan.outputs.apps != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.apps) }}
+    concurrency:
+      group: mobile-release-${{ matrix.app }}${{ inputs.dry_run && '-dry-run' || '' }}
+      cancel-in-progress: false
+    uses: ./.github/workflows/mobile-release-app.yml
+    with:
+      app: ${{ matrix.app }}
+      prefix: ${{ matrix.prefix }}
+      dry_run: ${{ inputs.dry_run == true }}
+      publish_ota: ${{ inputs.publish_ota == true }}
+    secrets: inherit

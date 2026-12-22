@@ -1,0 +1,85 @@
+import { Button, Form, FormFactories, Input, Label, Screen, Textarea, useActionModal, useToast } from '@moondreams/native-ui';
+import { Redirect } from 'expo-router';
+import { useState } from 'react';
+import { Text, View } from 'react-native';
+
+// A development screen (waybi://dev/components) showing every shared piece in Waybi's look, for the PR's light and
+// dark screenshots and for trying them with a screen reader. Release builds send it home.
+
+const PLACE_FORM = [
+  FormFactories.input({ name: 'name', label: 'Place name', placeholder: 'Grandma\'s house', required: true }),
+  FormFactories.textarea({ name: 'note', label: 'Note for your circle', placeholder: 'Ring the side door', characterLimit: 120 }),
+];
+
+export default function Components() {
+  const { addToast } = useToast();
+  const { confirm } = useActionModal();
+  const [about, setAbout] = useState('');
+  if (!__DEV__) return <Redirect href='/' />;
+
+  const askToRemove = async () => {
+    const removed = await confirm({
+      title: 'Remove Work?',
+      message: 'Your circles stop hearing when you arrive or leave.',
+      confirmText: 'Remove',
+      destructive: true,
+    });
+    addToast(removed ? { title: 'Work removed', type: 'success' } : { title: 'Kept Work', type: 'info' });
+  };
+
+  // Two questions at once: the second waits, then opens however the first was closed (a button, a drag, Back, a tap
+  // outside). The shared sheet missed this once (review of #1645); a Maestro flow taps it (#1533).
+  const askTwice = async () => {
+    const answers = await Promise.all([
+      confirm({ title: 'First question', message: 'Close this one any way you like.', confirmText: 'Yes' }),
+      confirm({ title: 'Second question', message: 'This one opens once the first has gone.', confirmText: 'Yes' }),
+    ]);
+    addToast({ title: `Answered ${answers.map((yes) => (yes ? 'yes' : 'no')).join(' and ')}`, type: 'info' });
+  };
+
+  return (
+    <Screen className='gap-6 pt-6'>
+      <Text className='font-title text-foreground text-3xl'>Components</Text>
+
+      <View className='gap-3'>
+        <Label>Buttons</Label>
+        <Button size='full'>Primary</Button>
+        <Button size='full' variant='secondary'>Secondary</Button>
+        <Button size='full' variant='outline'>Outline</Button>
+        <Button size='full' variant='tertiary'>Tertiary</Button>
+        <Button size='full' variant='destructive' onPress={askToRemove}>
+          Remove a place
+        </Button>
+        <Button size='full' variant='outline' onPress={askTwice}>
+          Ask two questions
+        </Button>
+        <Button size='full' loading>
+          Saving
+        </Button>
+        <Button size='full' disabled>
+          Disabled
+        </Button>
+      </View>
+
+      <View className='gap-4'>
+        <Input label='Email' type='email' placeholder='you@example.com' description='Where your circle invites go.' />
+        <Input label='Password' type='password' placeholder='At least 12 characters' required />
+        <Input label='Phone' type='tel' variant='solid' placeholder='Optional' errorMessage='That number is too short.' />
+        <Textarea label='About you' value={about} onChangeText={setAbout} characterLimit={80} placeholder='A line your circle sees' />
+      </View>
+
+      <View className='gap-3'>
+        <Label description='Required fields show what is missing when you send.'>A form</Label>
+        <Form
+          form={PLACE_FORM}
+          submitButton='Save place'
+          onSubmit={(data) => addToast({ title: `Saved ${String(data.name)}`, type: 'success', action: { label: 'Undo', onClick: () => {} } })}
+        />
+      </View>
+
+      <Button size='full' variant='secondary' onPress={() => addToast({ title: 'Heads up', description: 'Toasts sit under the status bar.' })}>
+        Show a toast
+      </Button>
+    </Screen>
+  );
+}

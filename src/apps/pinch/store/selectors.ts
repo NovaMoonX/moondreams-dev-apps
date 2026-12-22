@@ -661,6 +661,11 @@ export const selectPinchSettings = createSelector(
 export const selectPinchSettingsLoadError = (state: RootState) =>
   state.pinch.pinchSettings.loadError;
 
+/** The settings document has been read, so its values are the person's own and not stand-in defaults. */
+export const selectArePinchSettingsRead = (state: RootState) =>
+  state.pinch.pinchSettings.isLoaded &&
+  state.pinch.pinchSettings.loadError === null;
+
 /** Set when the kitchen document (the four nutrition switches) couldn't be read; the all-off defaults then stand in for choices the person made. */
 export const selectNutritionLoadError = (state: RootState) =>
   state.pinch.settings.loadError;

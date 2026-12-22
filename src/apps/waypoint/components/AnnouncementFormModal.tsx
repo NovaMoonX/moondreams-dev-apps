@@ -13,6 +13,8 @@ import {
   toLocalDateInputValue,
   toLocalTimeInputValue,
 } from '@/utils/dateInputUtils';
+import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { getErrorMessage } from '@/utils/errorUtils';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
@@ -47,9 +49,15 @@ interface AnnouncementFormModalProps {
 
 const { custom, input, textarea } = FormFactories;
 
-const SEVERITY_EMOJIS: Record<AnnouncementSeverity, string> = { INFO: '💬', HEADS_UP: '👀', URGENT: '🚨' };
+const SEVERITY_EMOJIS: Record<AnnouncementSeverity, string> = {
+  INFO: '💬',
+  HEADS_UP: '👀',
+  URGENT: '🚨',
+};
 
-const severityOptions = (Object.keys(ANNOUNCEMENT_SEVERITY_LABELS) as AnnouncementSeverity[]).map((value) => ({
+const severityOptions = (
+  Object.keys(ANNOUNCEMENT_SEVERITY_LABELS) as AnnouncementSeverity[]
+).map((value) => ({
   value,
   label: ANNOUNCEMENT_SEVERITY_LABELS[value],
   emoji: SEVERITY_EMOJIS[value],
@@ -63,7 +71,9 @@ const INITIAL_DATA: AnnouncementFormData = {
 };
 
 function getExpiresAt(expiry: AnnouncementExpiry) {
-  return expiry.enabled ? fromLocalDateAndTimeInputValues(expiry.date, expiry.time) : null;
+  return expiry.enabled
+    ? fromLocalDateAndTimeInputValues(expiry.date, expiry.time)
+    : null;
 }
 
 function AnnouncementFormModal({
@@ -74,6 +84,16 @@ function AnnouncementFormModal({
 }: AnnouncementFormModalProps) {
   const [formData, setFormData] = useState<AnnouncementFormData>(INITIAL_DATA);
   const [error, setError] = useState<string | null>(null);
+  const requestClose = useDiscardGuard({
+    isDirty:
+      formData.severity !== INITIAL_DATA.severity ||
+      formData.title.trim() !== '' ||
+      formData.body.trim() !== '' ||
+      formData.expiry.enabled,
+    onClose,
+    isBusy: isSubmitting,
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
 
   const isFormComplete =
     formData.title.trim() !== '' &&
@@ -130,7 +150,10 @@ function AnnouncementFormModal({
                   variant='outline'
                   value={expiry.date}
                   onChange={(changeEvent) =>
-                    props.onValueChange({ ...expiry, date: changeEvent.target.value })
+                    props.onValueChange({
+                      ...expiry,
+                      date: changeEvent.target.value,
+                    })
                   }
                 />
                 <Input
@@ -138,7 +161,10 @@ function AnnouncementFormModal({
                   variant='outline'
                   value={expiry.time}
                   onChange={(changeEvent) =>
-                    props.onValueChange({ ...expiry, time: changeEvent.target.value })
+                    props.onValueChange({
+                      ...expiry,
+                      time: changeEvent.target.value,
+                    })
                   }
                 />
               </div>
@@ -175,12 +201,19 @@ function AnnouncementFormModal({
         expiresAt,
       });
     } catch (submitError) {
-      setError(getErrorMessage(submitError, 'Unable to post this announcement.'));
+      setError(
+        getErrorMessage(submitError, 'Unable to post this announcement.'),
+      );
     }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Announcement'>
+    <Modal
+      id={dialogId}
+      isOpen={isOpen}
+      onClose={onDialogClose}
+      title='Announcement'
+    >
       <Form
         id='waypoint-announcement'
         form={fields}
@@ -193,18 +226,23 @@ function AnnouncementFormModal({
         submitButton={
           <ModalFooterActions
             cancelAction={
-                <Button type='button' variant='secondary' onClick={onClose} disabled={isSubmitting}>
-                  Cancel
-                </Button>
+              <Button
+                type='button'
+                variant='secondary'
+                onClick={requestClose}
+                disabled={isSubmitting}
+              >
+                Cancel
+              </Button>
             }
             rightActions={
               <Button
-                  type='submit'
-                  loading={isSubmitting}
-                  disabled={isSubmitting || !isFormComplete}
-                >
-                  Post
-                </Button>
+                type='submit'
+                loading={isSubmitting}
+                disabled={isSubmitting || !isFormComplete}
+              >
+                Post
+              </Button>
             }
           />
         }

@@ -2663,8 +2663,8 @@ export const BUDGET_WORDS = {
     `${count} ${count === 1 ? 'needs' : 'need'} a look`,
   openToChange: 'Check or change it',
   removeOne: 'Remove',
-  changeFor: "Change what it's for",
-  forSomethingElse: "It's for something else",
+  changeFor: 'Change its group',
+  forSomethingElse: 'It goes in a new group',
   changePayer: 'Change who pays it',
   forActions: (name: string) => `Change ${name}`,
   takeOut: 'Take these out',
@@ -3512,6 +3512,13 @@ export const CONVERT_WORDS = {
   failed: 'This did not save. Nothing was changed.',
 } as const;
 
+export const AVAILABLE_WORDS = {
+  hidden: 'Show amounts',
+  available: (amount: string) => `${amount} available`,
+  upTo: (amount: string) => `Up to ${amount}`,
+  allOf: (amount: string) => `Use all ${amount}`,
+} as const;
+
 export const SET_HELD_WORDS = {
   toZero: 'Set it to $0',
   title: (name: string) => `What ${name} holds now`,
@@ -3680,15 +3687,15 @@ export const FORM_FLOW_WORDS = {
   name: 'Name',
   priorityTitle: 'How much does it matter?',
   priority: 'How much it matters',
-  groupTitle: "What's it for?",
+  groupTitle: 'Which group?',
   groupHelp:
     "Tie together the bills, envelopes and goals that look after the same thing, like Pets or Home, to see what it costs you each month. It doesn't change how anything is funded.",
-  group: 'For',
-  noGroup: 'Nothing set',
-  newGroup: 'Something else',
+  group: 'Group',
+  noGroup: 'Not in a group',
+  newGroup: 'New group',
   newGroupPlaceholder: 'Like Pets or Home',
-  clearGroup: 'Nothing',
-  nameGroup: "Name what it's for, or choose Nothing.",
+  clearGroup: 'Not in a group',
+  nameGroup: 'Name the group, or choose Not in a group.',
   emojiTitle: 'Pick an emoji, if you like',
   emoji: 'Emoji',
   noEmoji: 'None',
@@ -3710,6 +3717,21 @@ export const FORM_FLOW_WORDS = {
     'Paid after everything above it, so a short income day trims it first.',
   noMax: 'No limit',
   clearMax: 'Remove the limit',
+  refillTitle: 'Start filling again below',
+  refill: 'Start filling again below',
+  refillHint:
+    'Once it reaches its limit, pays skip it until it falls under this.',
+  refillHintAmount: (amount: string) =>
+    `That is ${amount}. Once it reaches its limit, pays skip it until it falls under this.`,
+  refillRightAway: 'Right away',
+  refillPercentLink: 'A % of the limit',
+  refillPercentOf: 'of the limit',
+  refillPercentSummary: (percent: number) => `${percent}% of the limit`,
+  refillPercentAmount: (percent: number, amount: string) =>
+    `${percent}% of the limit, ${amount}`,
+  clearRefill: 'Start again right away',
+  badRefillPercent: 'Use a whole percent from 1 to 99.',
+  refillTooHigh: 'Make it lower than where it stops filling.',
   billAmountTitle: 'How much is it?',
   expenseAmountTitle: 'How much will it be?',
   amount: 'Amount',
@@ -3976,6 +3998,13 @@ export const ITEM_SHEET_R2_WORDS = {
   stopsAt: (amount: string) => `Stops filling at ${amount}`,
   fullStopsAt: (amount: string) => `Full · stops at ${amount}`,
   fullAt: (amount: string) => `Full\u00a0at\u00a0${amount}`,
+  waitingBelow: (amount: string) => `Waiting\u00a0· fills below\u00a0${amount}`,
+  stopsAtRefill: (limit: string, refill: string) =>
+    `Stops filling at ${limit}, starts again below ${refill}`,
+  waitingHelp: (held: string, refill: string) =>
+    `Waiting: it holds ${held}, so nothing goes in until spending brings it under ${refill}.`,
+  fullRefillHelp: (held: string, limit: string, refill: string) =>
+    `Full: it holds ${held} and stops at ${limit}, so nothing goes in until spending brings it under ${refill}.`,
   fullHelp: (held: string, limit: string) =>
     `Full: it holds ${held} and stops at ${limit}, so nothing goes in until spending brings it under.`,
   removeLimit: 'Remove limit',
@@ -4737,7 +4766,7 @@ export const GROUP_WORDS = {
   goalsCompleted: 'Completed',
   envelopesIdle: 'Nothing going in',
   setTip:
-    'Tip: say what a bill, envelope or goal is for, like Pets, to see what it costs each month.',
+    'Tip: put bills, envelopes and goals in a group, like Pets, to see what it costs each month.',
   perMonth: (amount: string) => `${amount} a month`,
   saved: 'saved',
   goalsHelpTitle: 'What your goals add up to',
@@ -4820,7 +4849,7 @@ export const GROUP_WORDS = {
   archived: (name: string, bills: number, envelopes: number, goals: number) =>
     bills + envelopes + goals === 0
       ? `Stopped using ${name}.`
-      : `Stopped using ${name}. Its ${countMembers(bills, envelopes, goals)} now have nothing set.`,
+      : `Stopped using ${name}. Its ${countMembers(bills, envelopes, goals)} are now out of a group.`,
   archivedToast: (name: string) => `Stopped using ${name}`,
   addBill: (name: string) => `Add a bill for ${name}`,
   addEnvelope: (name: string) => `Add an envelope for ${name}`,
@@ -4828,10 +4857,10 @@ export const GROUP_WORDS = {
   billsHeading: 'Bills',
   envelopesHeading: 'Envelopes',
   goalsHeading: 'Goals',
-  changeLabel: 'For',
-  inGroup: 'For',
-  none: 'Nothing',
-  unset: 'Nothing set',
+  changeLabel: 'Group',
+  inGroup: 'Group',
+  none: 'Not in a group',
+  unset: 'Not in a group',
   oneTimeNote: 'Not in monthly total',
   noBills: 'Nothing here yet',
   noSetMonthly: 'No set amount a month',
@@ -4840,10 +4869,10 @@ export const GROUP_WORDS = {
   oneTimeDue: (date: string) => `due\u00a0${date}`,
   oneTimeCount: (count: number) => `in ${count} one-time bills`,
   oneTimeLabel: 'Together, one-time',
-  moved: (item: string, name: string) => `${item} is now for ${name}`,
-  movedOut: (item: string, name: string) => `${item} is no longer for ${name}`,
-  movedClear: (item: string) => `${item} is for nothing now`,
-  willBe: (name: string) => `It will be for ${name}.`,
+  moved: (item: string, name: string) => `${item} is now in ${name}`,
+  movedOut: (item: string, name: string) => `${item} is out of ${name}`,
+  movedClear: (item: string) => `${item} is not in a group`,
+  willBe: (name: string) => `A new group, ${name}, will be made.`,
   plusOneTime: (amount: string, count: number, due: string | null) =>
     count === 1 && due !== null
       ? `Plus ${amount} due\u00a0${due}`
@@ -6954,12 +6983,57 @@ const listNames = (names: readonly string[]) =>
     ? names.join(', ').replace(/, ([^,]*)$/, ' and $1')
     : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
 
+export const GROUP_MEMBERS_WORDS = {
+  addExisting: 'Add ones you already have',
+  addExistingSub: 'Bills, envelopes and goals in your plan',
+  pickTitle: (name: string) => `What goes in ${name}?`,
+  search: 'Search your plan',
+  noMatch: 'Nothing matches that.',
+  headings: {
+    bill: 'Bills',
+    envelope: 'Envelopes',
+    goal: 'Goals',
+  } as const,
+  inGroup: (name: string) => `Now in ${name}`,
+  nothingToAdd: 'Everything in your plan is already in this group.',
+  pickToContinue: 'Pick what goes in.',
+  add: (count: number, name: string) => `Add ${count} to ${name}`,
+  added: (count: number, name: string) =>
+    `Added ${count} ${count === 1 ? 'item' : 'items'} to ${name}`,
+  startRow: {
+    bills: {
+      label: 'New group',
+      sub: 'Put bills under one name',
+    },
+    envelopes: {
+      label: 'New group',
+      sub: 'Put envelopes under one name',
+    },
+    goals: {
+      label: 'New group',
+      sub: 'Put goals under one name',
+    },
+  } as const,
+  startTitle: 'New group',
+  nameLabel: 'What is the group called?',
+  namePlaceholder: 'Like Pets or Home',
+  nameNeeded: 'Name the group to continue.',
+  discardTitle: 'Discard your changes?',
+  make: (name: string) =>
+    name === '' || name.length > 16 ? 'Make the group' : `Make ${name}`,
+  addTo: (name: string) => `Add to ${name}`,
+  leftEmpty: (name: string) =>
+    `${name} was left in your plan with nothing in it. You can archive it from its sheet.`,
+  failed: 'That did not save. Nothing was changed.',
+} as const;
+
 /** Picking several bills, envelopes or goals in one Plan view and changing them together. */
 export const PLAN_SELECT_WORDS = {
   noun: {
     bills: ['bill', 'bills'],
     envelopes: ['envelope', 'envelopes'],
     goals: ['goal', 'goals'],
+    mixed: ['item', 'items'],
   } as const,
   tick: (name: string) => `Select ${name}`,
   count: (count: number, noun: readonly [string, string]) =>
@@ -6995,8 +7069,7 @@ export const PLAN_SELECT_WORDS = {
   paidWithSub: "Card or account, and whether they're on autopay",
   priority: 'Priority',
   prioritySub: 'Must, Should or Want',
-  group: 'Move to a group',
-  groupSub: 'Or take them out of their group',
+  group: 'Group',
   payOnTitle: 'When do you pay them?',
   payOnSkipped: (names: readonly string[]) =>
     `${listNames(names)} ${names.length === 1 ? 'keeps its' : 'keep their'} own pay day.`,
@@ -7018,7 +7091,24 @@ export const PLAN_SELECT_WORDS = {
   priorityFolds: (names: readonly string[]) =>
     `${listNames(names)} ${names.length === 1 ? 'has' : 'have'} an extra at another level. ${names.length === 1 ? 'It becomes' : 'Each becomes'} one amount at this level.`,
   groupTitle: 'Which group?',
-  noGroup: 'No group',
+  groupAllHere: 'All here',
+  groupNew: 'New group',
+  groupNewSub: 'Name it and move them in',
+  groupNewTitle: 'What is the group called?',
+  groupNameLabel: 'Group name',
+  groupNamePlaceholder: 'Like Pets or Home',
+  groupNameTaken: (name: string) =>
+    `You already have ${name}. Pick it from the list instead.`,
+  groupNameNeeded: 'Name the group to continue.',
+  groupMove: (count: number, noun: readonly [string, string], name: string) =>
+    `Move ${count} ${count === 1 ? noun[0] : noun[1]} to ${name}`,
+  groupMoved: (count: number, noun: readonly [string, string], name: string) =>
+    `Moved ${count} ${count === 1 ? noun[0] : noun[1]} to ${name}`,
+  groupMoveOnly: (count: number, noun: readonly [string, string]) =>
+    `Move ${count} ${count === 1 ? noun[0] : noun[1]}`,
+  groupTakeOut: 'Take them out of their group',
+  groupTakenOut: (count: number, noun: readonly [string, string]) =>
+    `Took ${count} ${count === 1 ? noun[0] : noun[1]} out of their group`,
   save: 'Save',
   nothingChanges: 'They already read that way.',
   summary: (name: string, change: string, from: string) =>
@@ -7267,7 +7357,6 @@ export const MOVE_MONEY_WORDS = {
   needTo: 'Pick where it goes.',
   needAmount: 'Enter how much to move.',
   tooMuch: (name: string) => `That is more than ${name} has.`,
-  canMove: (name: string, amount: string) => `${name} has ${amount} to move.`,
   showToCheck: (name: string) => `Show amounts to check what ${name} has.`,
   reviewHeading: 'What changes',
   codeHeading: 'Memo code',

@@ -28,6 +28,7 @@ import MicrophoneAccess from '@/components/MicrophoneAccess';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { NaturalVoiceOption } from '@/components/NaturalVoiceOption';
 import { PillGroup } from '@/components/PillGroup';
+import LandingNotice from '@/components/LandingNotice';
 import { ViewOptionSwitch } from '@/components/ViewOptions';
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
@@ -37,7 +38,6 @@ import { formatClock } from '@/utils/durationUtils';
 import {
   COOK_LOCK_MS,
   COOK_WAKE_IDLE_MS,
-  COOK_WAKE_MAX_MS,
   COOK_WAKE_PHRASE,
   COOK_WAKE_TIMER_GRACE_MS,
   COOK_WINDOW_MS,
@@ -58,7 +58,6 @@ const WINDOW_SECONDS = COOK_WINDOW_MS / 1000;
 const WAIT_MINUTES = COOK_WAKE_IDLE_MS / 60_000;
 const LOCK_MINUTES = COOK_LOCK_MS / 60_000;
 const TIMER_GRACE_MINUTES = COOK_WAKE_TIMER_GRACE_MS / 60_000;
-const MAX_WAIT_MINUTES = COOK_WAKE_MAX_MS / 60_000;
 
 /** Why voice control stopped by itself: one line for the footer, and the whole cause with what to do for the explainer that a tap on the mic opens (none where a tap simply starts it again). */
 const STOP_TEXT: Record<VoiceStop, { line: string; detail: string | null }> = {
@@ -127,8 +126,14 @@ const LISTEN_ROWS: ListenRow[] = [
 /** What a way of listening means for the mic, in one sentence under the choice: the two that keep it open say who hears the room. */
 const LISTEN_NOTES: Record<ListenChoice, string> = {
   TAP: `It closes by itself after ${WINDOW_SECONDS} quiet seconds.`,
-  WAKE: `It starts waiting when cooking opens, once your browser has allowed the microphone. While it waits, the mic is on and your browser’s speech service hears the room. It turns off after ${WAIT_MINUTES} quiet minutes.`,
+  WAKE: `It starts waiting when cooking opens, once your browser has allowed the microphone. While it waits, the mic is on and your browser’s speech service hears the room. It keeps waiting while you cook and turns off after ${WAIT_MINUTES} quiet minutes.`,
   LOCK: `The mic is on and your browser’s speech service hears the room until the ${LOCK_MINUTES} minutes are up.`,
+};
+
+const DEVICE_LISTENING_TEXT = {
+  label: 'Keep listening on this device',
+  off: 'When Pepper waits for you to ask something (after “Hey Pepper” on its own, a tap, or a question of its own), what you say goes to Deepgram, our speech service, which hears kitchen noise better. The rest stays with your browser.',
+  on: 'Only your browser listens: Chrome sends the audio to Google, Safari to Apple, Edge to Microsoft. Pepper may mishear more over kitchen noise.',
 };
 
 const LISTEN_PILLS: { value: VoiceMode; label: string }[] = [
@@ -525,7 +530,13 @@ function CookVoiceSheet({
             ] as [string, string][],
           },
         ]),
-    { label: 'Voice control', rows: [['stop listening', 'Turns it off']] },
+    {
+      label: 'Voice control',
+      rows: [
+        ['stop listening', 'Stops listening for now'],
+        ['turn off voice', 'Turns it off'],
+      ],
+    },
   ];
 
   return (
@@ -571,7 +582,22 @@ function CookVoiceSheet({
         <p className='text-muted-foreground text-xs'>
           {LISTEN_NOTES[selected]}
         </p>
+        {voice.listeningNote !== null && (
+          <p className='text-muted-foreground text-xs'>{voice.listeningNote}</p>
+        )}
         <div className='border-border grid border-t [@media(max-height:500px)]:grid-cols-2 [@media(max-height:500px)]:gap-x-6'>
+          {isPepperOn && (
+            <ViewOptionSwitch
+              label={DEVICE_LISTENING_TEXT.label}
+              description={
+                voice.isDeviceListening
+                  ? DEVICE_LISTENING_TEXT.on
+                  : DEVICE_LISTENING_TEXT.off
+              }
+              checked={voice.isDeviceListening}
+              onCheckedChange={voice.setIsDeviceListening}
+            />
+          )}
           <ViewOptionSwitch
             label='Read steps aloud'
             description={
@@ -691,6 +717,11 @@ function CookVoiceSheet({
   );
 }
 
+/** Listening for a command right now, so a tap opens the voice options; in any other state a tap listens. */
+const isTakingCommands = (voice: CookVoice) =>
+  voice.status === 'listening' &&
+  (voice.phase === 'WINDOW' || voice.phase === 'LOCKED');
+
 const getChipLabel = (voice: CookVoice): ReactNode => {
   if (voice.status === 'starting') return 'Starting…';
   if (voice.status === 'speaking') return 'Reading';
@@ -712,7 +743,7 @@ const getChipLabel = (voice: CookVoice): ReactNode => {
   return 'Listening';
 };
 
-/** The state the mic is in, as a chip that opens the voice sheet: a steady dot while it waits for the phrase, a pulsing one with a bar that empties while a command window is open, a lock and the time left while it is kept open. */
+/** The state the mic is in, as a chip that listens on a tap (and opens the voice sheet once it is listening): a steady dot while it waits for the phrase, a pulsing one with a bar that empties while a command window is open, a lock and the time left while it is kept open. */
 function StatusChip({ voice }: { voice: CookVoice }) {
   const { phase } = voice;
   const isWindowRunning = phase === 'WINDOW' && voice.status === 'listening';
@@ -733,7 +764,7 @@ function StatusChip({ voice }: { voice: CookVoice }) {
           ? 'border border-[var(--pinch-drizzle)]! bg-[var(--pinch-drizzle-soft)]!'
           : 'border-border border',
       )}
-      onClick={voice.openSheet}
+      onClick={isTakingCommands(voice) ? voice.openSheet : voice.listenNow}
     >
       {isWindowRunning && (
         <span
@@ -794,7 +825,7 @@ const WIDEST_ORB_WORD = [
   'Pepper',
 ].reduce((widest, word) => (word.length > widest.length ? word : widest));
 
-/** Pepper's pill at the end of the title row, in the mic's place: resting while the voice is off (a tap turns it on, with the first-time explainer), and where Pepper is once it is on (a tap opens the voice sheet). A phone sees the disc alone. */
+/** Pepper's pill at the end of the title row, in the mic's place: resting while the voice is off (a tap turns it on, with the first-time explainer), and where Pepper is once it is on (a tap listens, cutting what it says; once it is listening, a tap opens the voice sheet). A phone sees the disc alone. */
 export function PepperHeaderOrb({
   voice,
   state,
@@ -806,6 +837,10 @@ export function PepperHeaderOrb({
     if (state === 'off') return 'Pepper';
     return voice.status === 'starting' ? 'Starting…' : ORB_WORDS[state];
   };
+  const getActionHint = () => {
+    if (voice.isElsewhere) return 'Tap to listen here.';
+    return isTakingCommands(voice) ? 'Tap for voice options.' : 'Tap to talk.';
+  };
   return (
     <AssistantOrb
       state={state}
@@ -813,13 +848,19 @@ export function PepperHeaderOrb({
       word={getWord()}
       reserveWord={WIDEST_ORB_WORD}
       name='Pepper'
-      actionHint={voice.isOn ? 'Tap for voice options.' : 'Tap to talk.'}
+      actionHint={getActionHint()}
       avatar={
         voice.look === 'ORB' ? undefined : <PepperFace look={voice.look} />
       }
       size='sm'
       className='shrink-0'
-      onClick={voice.isOn ? voice.openSheet : voice.toggle}
+      onClick={
+        !voice.isOn
+          ? voice.toggle
+          : isTakingCommands(voice)
+            ? voice.openSheet
+            : voice.listenNow
+      }
     />
   );
 }
@@ -869,6 +910,7 @@ export function CookVoiceLine({
     message !== null && (message.tone === 'HEARD' || message.tone === 'MISSED');
   const getText = () => {
     if (message !== null) return message.text;
+    if (voice.isElsewhere) return 'Listening in your other tab';
     if (status === 'starting') return 'Allow the microphone if asked.';
     if (status === 'speaking') {
       const lead = isPepperOn ? 'Pepper is talking' : 'Reading aloud';
@@ -886,6 +928,9 @@ export function CookVoiceLine({
       );
     }
     if (isAnswerShown) return 'Say “repeat that” or “close that”';
+    if (voice.isListeningNoteNew && voice.listeningNote !== null) {
+      return voice.listeningNote;
+    }
     return (
       <>
         <span className='text-xs sm:hidden'>
@@ -953,6 +998,54 @@ interface CookVoiceExplainerProps {
   ingredientExample: string;
 }
 
+const CLOUD_NOTICE_TEXT = {
+  title: 'Pepper hears you more clearly now',
+  intro:
+    'When Pepper waits for you to ask something (after “Hey Pepper” on its own, a tap, or a question of its own), what you say now goes to Deepgram, our speech service, which copes better with music and kitchen noise.',
+  introOnDevice: 'Pepper keeps listening with your browser, as before.',
+  privacy:
+    'Deepgram is asked not to use the sound to train its models, and Pinch keeps no audio.',
+  keepOff: 'Keep every word with your browser, as before.',
+  gotIt: 'Got it',
+  failed: 'That didn’t save. Check your connection and try again.',
+};
+
+/** Tells someone who turned voice on before Pepper listened in the cloud that it now does, once, with the switch that keeps it on the device. */
+export function CookCloudListenNotice({ voice }: { voice: CookVoice }) {
+  return (
+    <LandingNotice
+      isDue={voice.isCloudListenNoticeDue}
+      onSeen={voice.markCloudListenSeen}
+      title={CLOUD_NOTICE_TEXT.title}
+      confirmLabel={CLOUD_NOTICE_TEXT.gotIt}
+      failedMessage={CLOUD_NOTICE_TEXT.failed}
+    >
+      <div className='space-y-3 text-sm'>
+        <p>
+          {voice.isDeviceListening
+            ? CLOUD_NOTICE_TEXT.introOnDevice
+            : CLOUD_NOTICE_TEXT.intro}
+        </p>
+        {!voice.isDeviceListening && (
+          <p className='text-muted-foreground'>{CLOUD_NOTICE_TEXT.privacy}</p>
+        )}
+        <div className='border-border border-t'>
+          <ViewOptionSwitch
+            label={DEVICE_LISTENING_TEXT.label}
+            description={
+              voice.isDeviceListening
+                ? DEVICE_LISTENING_TEXT.on
+                : CLOUD_NOTICE_TEXT.keepOff
+            }
+            checked={voice.isDeviceListening}
+            onCheckedChange={voice.setIsDeviceListening}
+          />
+        </div>
+      </div>
+    </LandingNotice>
+  );
+}
+
 /** What voice control does and who hears it, before the browser asks for the microphone the first time, and again (with what went wrong) after it stopped by itself: the two things that matter first, how it listens, and the rest under How it works. */
 export function CookVoiceExplainer({
   voice,
@@ -961,6 +1054,7 @@ export function CookVoiceExplainer({
   const [isDetailShown, setIsDetailShown] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   useFocusOnOpen(voice.isExplainerOpen, cancelRef);
+  const isPepperOn = useIsGateOpen('pinch', 'pepper');
   const { dialogId, onDialogClose } = useSheetHistory(
     voice.isExplainerOpen,
     () => {
@@ -1004,8 +1098,11 @@ export function CookVoiceExplainer({
         )}
         {isBlocked && <MicrophoneAccess />}
         <p>
-          Your browser asks first, its speech service hears you, and Pinch keeps
-          nothing.
+          {voice.isCloudListening
+            ? 'Your browser asks first. When Pepper waits for you to ask something, what you say goes to our speech service; the rest stays with your browser. Pinch keeps no audio.'
+            : 'Your browser asks first, its speech service hears you, and Pinch keeps no audio.'}
+          {isPepperOn &&
+            ' Your conversation with Pepper stays in this browser until the cook ends (12 hours at most).'}
         </p>
         <div className='space-y-2'>
           <p className='text-muted-foreground text-xs'>How should it listen?</p>
@@ -1026,19 +1123,37 @@ export function CookVoiceExplainer({
         />
         {isDetailShown && (
           <ul className='marker:text-muted-foreground list-disc space-y-1.5 pl-4'>
-            <li>
-              Chrome sends the audio to Google, Safari to Apple, Edge to
-              Microsoft.
-            </li>
+            {voice.isCloudListening ? (
+              <>
+                <li>
+                  When Pepper waits for you to ask something (after “Hey Pepper”
+                  on its own, a tap, or a question of its own), what you say
+                  goes to Deepgram, our speech service, to be turned into words.
+                  Deepgram is asked not to use the sound to train its models.
+                  The rest, “{COOK_WAKE_PHRASE}” included, stays with your
+                  browser: Chrome sends that audio to Google, Safari to Apple,
+                  Edge to Microsoft.
+                </li>
+                <li>
+                  To keep every word with your browser, turn on “
+                  {DEVICE_LISTENING_TEXT.label}” in Pepper’s sheet.
+                </li>
+              </>
+            ) : (
+              <li>
+                Chrome sends the audio to Google, Safari to Apple, Edge to
+                Microsoft.
+              </li>
+            )}
             <li>It hears everyone nearby, not only you.</li>
             <li>
               “{COOK_WAKE_PHRASE}” keeps the mic on while it waits, so the
               speech service hears the room until you turn it off. It listens
               only while this screen is open and awake. Pinch acts only after
-              the phrase, and the mic turns off after {WAIT_MINUTES} quiet
-              minutes. It waits while a timer runs and for {TIMER_GRACE_MINUTES}{' '}
-              minutes after one rings, and never past {MAX_WAIT_MINUTES}{' '}
-              minutes.
+              the phrase. It keeps waiting while you cook (each step, and each
+              time you talk to it, starts the count again) and turns off after{' '}
+              {WAIT_MINUTES} quiet minutes. It also waits while a timer runs and
+              for {TIMER_GRACE_MINUTES} minutes after one rings.
             </li>
             <li>
               Once it is on, the chip above the buttons can keep it listening

@@ -97,6 +97,8 @@ const PINCH_VOICE_SETTINGS_FIELDS = {
   isReadingAloud: 'notUseful',
   isReadingNotes: 'notUseful',
   isWaiting: 'notUseful',
+  isDeviceListening: 'notUseful',
+  cloudListenSeenAt: 'notUseful',
   look: 'notUseful',
 } satisfies Record<keyof PinchVoiceSettings, ShareDecision>;
 
@@ -305,20 +307,20 @@ const PACKAGE_FIELDS = {
 } satisfies Record<keyof Package, ShareDecision>;
 
 const RECIPE_NOTE_FIELDS = {
-  id: 'never',
-  recipeId: 'never',
-  kind: 'never',
-  text: 'never',
-  changes: 'never',
+  id: 'shared',
+  recipeId: 'filter',
+  kind: 'filter',
+  text: 'shared',
+  changes: 'shared',
   cookId: 'never',
-  stepIndex: 'never',
-  stepText: 'never',
-  reason: 'never',
+  stepIndex: 'shared',
+  stepText: 'shared',
+  reason: 'shared',
   previous: 'never',
-  by: 'never',
-  resolvedAt: 'never',
+  by: 'shared',
+  resolvedAt: 'shared',
   resolvedBy: 'never',
-  createdAt: 'never',
+  createdAt: 'shared',
   updatedAt: 'never',
 } satisfies Record<keyof RecipeNote, ShareDecision>;
 
@@ -453,5 +455,6 @@ export const NOT_STORED: Record<string, string> = {
   CopyPinchShareCoverRequest: 'callable request',
   CopyPinchShareCoverResult: 'callable result',
   PinchOutsideChange: 'written by the server for the owner only, never shared',
-  RecipeNoteBy: 'nested inside RecipeNote.by, which is never shared',
+  RecipeNoteBy:
+    "nested inside RecipeNote.by, which is shared as who made an edit (the person or an assistant's name)",
 };

@@ -1,0 +1,58 @@
+{
+  "name": "04-confirm-window-runs-out",
+  "description": "A single sample outside, then silence: the departure is not confirmed and the phone settles back when the window ends.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 60,
+        "north": 150,
+        "east": 0,
+        "accuracy": 10
+      },
+      "note": "one sample outside",
+      "expect": {
+        "mode": "CONFIRMING",
+        "commands": [
+          {
+            "type": "wake",
+            "at": 240
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 240
+      },
+      "note": "confirm window over",
+      "expect": {
+        "mode": "STATIONARY",
+        "commands": [
+          {
+            "type": "profile",
+            "profile": "LOW_POWER",
+            "interval": 300
+          }
+        ],
+        "absent": ["persist"]
+      }
+    }
+  ]
+}

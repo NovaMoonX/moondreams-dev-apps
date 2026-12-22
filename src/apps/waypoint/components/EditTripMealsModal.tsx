@@ -2,6 +2,8 @@ import { useState } from 'react';
 
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import AppToggle from '@/components/AppToggle';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { MultiPillGroup } from '@/components/PillGroup';
@@ -39,11 +41,19 @@ function EditTripMealsModal({
   onClose,
 }: EditTripMealsModalProps) {
   const saved = getWatchedMeals(trip);
-  const [isOn, setIsOn] = useState(saved.length > 0);
-  const [meals, setMeals] = useState<MealType[]>(sortMeals(saved));
+  const [openedMeals] = useState(() => sortMeals(saved));
+  const [isOn, setIsOn] = useState(openedMeals.length > 0);
+  const [meals, setMeals] = useState<MealType[]>(openedMeals);
   const [error, setError] = useState<string | null>(null);
   const next = isOn ? meals : [];
   const hasChanged = next.join() !== sortMeals(saved).join();
+  const requestClose = useDiscardGuard({
+    isDirty: next.join() !== openedMeals.join(),
+    onClose,
+    isBusy: isSubmitting,
+    title: 'Discard your changes?',
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
 
   const handleSubmit = async () => {
     setError(null);
@@ -55,7 +65,12 @@ function EditTripMealsModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Meals to plan'>
+    <Modal
+      id={dialogId}
+      isOpen={isOpen}
+      onClose={onDialogClose}
+      title='Meals to plan'
+    >
       <div className='space-y-4'>
         <div className='flex items-center justify-between gap-3'>
           <span className='text-sm'>Point out days missing a meal</span>
@@ -85,7 +100,7 @@ function EditTripMealsModal({
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           cancelAction={
-            <Button type='button' variant='secondary' onClick={onClose}>
+            <Button type='button' variant='secondary' onClick={requestClose}>
               Cancel
             </Button>
           }

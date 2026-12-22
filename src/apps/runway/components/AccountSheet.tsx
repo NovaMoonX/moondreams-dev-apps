@@ -15,6 +15,7 @@ import {
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import AppCheckbox from '@/components/AppCheckbox';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionGroup from '@/components/ActionGroup';
@@ -132,10 +133,15 @@ import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 interface AccountSheetProps {
   account: OpenAccount;
-  /** Opens on the balance question instead of the menu. */
-  startView?: 'menu' | 'balance';
+  /** Opens on the balance question, or on what is planned beyond the balance, instead of the menu. */
+  startView?: 'menu' | 'balance' | 'gap' | 'contents';
   onClose: () => void;
   onChange: () => void;
+  /** Opens a day over the screen and notes this sheet (in `view`), so Back from the day reopens it. Without it the sheet closes and the day replaces it. */
+  onLeaveForDay?: (
+    dayKey: string,
+    view: 'menu' | 'balance' | 'gap' | 'contents',
+  ) => void;
 }
 
 /** What an account row opens: what it holds as the figure, then updating the balance, choosing what it holds, changing it and archiving it. */
@@ -144,6 +150,7 @@ function AccountSheet({
   startView = 'menu',
   onClose,
   onChange,
+  onLeaveForDay,
 }: AccountSheetProps) {
   const { user } = useAuth();
   const { confirm } = useActionModal();
@@ -180,17 +187,19 @@ function AccountSheet({
     'menu' | 'balance' | 'holds' | 'contents' | 'gap'
   >(startView);
   // An old figure saved untouched would read as checked today and shrink a move to nothing.
-  const [balanceText, setBalanceText] = useState(() =>
+  const [startBalanceText] = useState(() =>
     startView === 'balance' && account.balanceOn !== today
       ? ''
       : centsToInputValue(account.balanceCents),
   );
+  const [balanceText, setBalanceText] = useState(startBalanceText);
   const [picked, setPicked] = useState<ReadonlySet<string>>(
     () => new Set(account.holds),
   );
   const [holdsFrom, setHoldsFrom] = useState<'menu' | 'contents' | 'gap'>(
     'menu',
   );
+  const [balanceFrom, setBalanceFrom] = useState<'menu' | 'gap' | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [isLinking, setIsLinking] = useState(false);
   const [isShowingMoves, setIsShowingMoves] = useState(false);
@@ -315,6 +324,29 @@ function AccountSheet({
     setError(null);
     setView(next);
   };
+  const openBalance = (from: 'menu' | 'gap') => {
+    setBalanceFrom(from);
+    goTo('balance');
+  };
+  const isBalanceDirty =
+    view === 'balance' &&
+    balanceText !== centsToInputValue(account.balanceCents) &&
+    balanceText !== startBalanceText;
+  const closeAsking = useDiscardGuard({
+    isDirty: isBalanceDirty,
+    isBusy,
+    onClose,
+  });
+  const backAsking = useDiscardGuard({
+    isDirty: isBalanceDirty,
+    isBusy,
+    onClose: () => {
+      if (isBalanceDirty) setBalanceText(startBalanceText);
+      goTo(balanceFrom ?? 'menu');
+    },
+  });
+  const leaveBalance = () =>
+    balanceFrom === null ? closeAsking() : backAsking();
 
   const run = async (
     work: (uid: string) => Promise<void>,
@@ -538,6 +570,10 @@ function AccountSheet({
     if (door.kind === 'card')
       setOpenCard({ cardId: door.cardId, view: 'moves' });
     else if (door.kind === 'payday') {
+      if (onLeaveForDay) {
+        onLeaveForDay(door.dayKey, view === 'contents' ? 'contents' : 'menu');
+        return;
+      }
       onClose();
       openDay(door.dayKey);
     } else {
@@ -897,7 +933,10 @@ function AccountSheet({
     if (view === 'balance' && !isBankBalance) {
       return (
         <div className='space-y-4'>
-          {viewTitle(ACCOUNT_WORDS.balanceTitle)}
+          <BackHeading
+            onBack={leaveBalance}
+            title={ACCOUNT_WORDS.balanceTitle}
+          />
           <AmountHero
             label={ACCOUNT_WORDS.balanceLabel}
             value={balanceText}
@@ -917,7 +956,7 @@ function AccountSheet({
               <Button
                 type='button'
                 variant='secondary'
-                onClick={() => goTo(holdsFrom)}
+                onClick={leaveBalance}
                 disabled={isBusy}
               >
                 Cancel
@@ -961,6 +1000,10 @@ function AccountSheet({
                   label={ACCOUNT_WORDS.gapMoves}
                   subtitle={ACCOUNT_WORDS.gapMovesSub}
                   onClick={() => {
+                    if (onLeaveForDay) {
+                      onLeaveForDay(gapMoveDay, 'gap');
+                      return;
+                    }
                     onClose();
                     openDay(gapMoveDay);
                   }}
@@ -979,7 +1022,7 @@ function AccountSheet({
                           formatDateOrdinalUTC(account.balanceOn),
                         )
                   }
-                  onClick={() => goTo('balance')}
+                  onClick={() => openBalance('gap')}
                 />
               )}
               <ActionRow
@@ -1302,7 +1345,7 @@ function AccountSheet({
               icon={<Wallet />}
               label={ACCOUNT_WORDS.updateBalance}
               subtitle={ACCOUNT_WORDS.updateBalanceSub}
-              onClick={() => goTo('balance')}
+              onClick={() => openBalance('menu')}
             />
           )}
           <LinkToBankRow
@@ -1369,7 +1412,7 @@ function AccountSheet({
     <FormSheet
       isOpen
       isDrawerWhenShort
-      onClose={onClose}
+      onClose={closeAsking}
       title={account.name}
       actions={<ValuesEyeButton />}
     >

@@ -1,8 +1,15 @@
 import { useMemo, useState } from 'react';
 
-import { Button, Form, FormFactories, Modal } from '@moondreamsdev/dreamer-ui/components';
+import {
+  Button,
+  Form,
+  FormFactories,
+  Modal,
+} from '@moondreamsdev/dreamer-ui/components';
 import type { FormField } from '@moondreamsdev/dreamer-ui/components';
 
+import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { PillGroup } from '@/components/PillGroup';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import type { TripExpense, TripSpace } from '@apps/waypoint/types';
@@ -64,14 +71,32 @@ function MarkExpensePaidModal({
   // A paid expense is usually a known amount by now, so converting the range to one is the
   // default path — "keep the estimate" is the opt-out, not the other way around.
   const [keepAsRange, setKeepAsRange] = useState(false);
+  const [openedData] = useState(initialData);
   const [formData, setFormData] = useState(initialData);
   const [error, setError] = useState<string | null>(null);
-  const memberLabel = (uid: string) => memberInfo?.map[uid]?.displayName || 'Trip member';
-  const earlyPayers = Object.entries(expense ? getEarlyPayments(expense) : {}).filter(([, payment]) => !payment.isReturned);
-  const earlyPaidElsewhere = earlyPayers.filter(([, payment]) => payment.toUid !== (formData.payerUid || null));
+  const requestClose = useDiscardGuard({
+    isDirty:
+      isOpen &&
+      (formData.payerUid !== openedData.payerUid ||
+        formData.paidAmount.trim() !== '' ||
+        keepAsRange),
+    onClose,
+    isBusy: isSubmitting,
+  });
+  const { dialogId, onDialogClose } = useSheetHistory(isOpen, requestClose);
+  const memberLabel = (uid: string) =>
+    memberInfo?.map[uid]?.displayName || 'Trip member';
+  const earlyPayers = Object.entries(
+    expense ? getEarlyPayments(expense) : {},
+  ).filter(([, payment]) => !payment.isReturned);
+  const earlyPaidElsewhere = earlyPayers.filter(
+    ([, payment]) => payment.toUid !== (formData.payerUid || null),
+  );
   const parsedAmount = Number(formData.paidAmount.trim());
   const isValidAmount =
-    formData.paidAmount.trim() !== '' && Number.isFinite(parsedAmount) && parsedAmount >= 0;
+    formData.paidAmount.trim() !== '' &&
+    Number.isFinite(parsedAmount) &&
+    parsedAmount >= 0;
   const isFormComplete = !isRange || keepAsRange || isValidAmount;
 
   const fields = useMemo(() => {
@@ -102,7 +127,9 @@ function MarkExpensePaidModal({
           name: 'paidAmount',
           label: isPerPerson ? 'What each person paid' : 'What the group paid',
           type: 'number',
-          placeholder: keepAsRange ? 'Leave blank to keep the estimated range' : '0.00',
+          placeholder: keepAsRange
+            ? 'Leave blank to keep the estimated range'
+            : '0.00',
           variant: 'outline',
         }),
       );
@@ -113,7 +140,9 @@ function MarkExpensePaidModal({
 
   const handleSubmit = async (data: MarkExpensePaidFormData) => {
     if (!isFormComplete) {
-      setError('Enter the amount paid, or choose to keep this as an estimated range.');
+      setError(
+        'Enter the amount paid, or choose to keep this as an estimated range.',
+      );
       return;
     }
 
@@ -121,12 +150,13 @@ function MarkExpensePaidModal({
     await onSubmit({
       payerUid: data.payerUid === PAID_BY_EACH_PERSON ? null : data.payerUid,
       paidAmount: isRange && keepAsRange && isValidAmount ? parsedAmount : null,
-      knownAmount: isRange && !keepAsRange && isValidAmount ? parsedAmount : null,
+      knownAmount:
+        isRange && !keepAsRange && isValidAmount ? parsedAmount : null,
     });
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Paid'>
+    <Modal id={dialogId} isOpen={isOpen} onClose={onDialogClose} title='Paid'>
       {isRange && (
         <p className='text-muted-foreground mb-4 text-sm'>
           {expense?.title} was estimated as a range.{' '}
@@ -139,7 +169,12 @@ function MarkExpensePaidModal({
       )}
       {earlyPayers.length > 0 && (
         <p className='bg-muted/50 mb-4 rounded-lg p-3 text-sm'>
-          {earlyPayers.map(([uid, payment]) => `${memberLabel(uid)} already sent ${memberLabel(payment.toUid)} money for this.`).join(' ')}{' '}
+          {earlyPayers
+            .map(
+              ([uid, payment]) =>
+                `${memberLabel(uid)} already sent ${memberLabel(payment.toUid)} money for this.`,
+            )
+            .join(' ')}{' '}
           {earlyPaidElsewhere.length === 0
             ? 'It will be counted toward their share.'
             : `If ${memberLabel(earlyPaidElsewhere[0][1].toUid)} isn't who paid, they'll still owe it back.`}
@@ -163,20 +198,30 @@ function MarkExpensePaidModal({
                 className='h-auto p-0'
                 onClick={() => setKeepAsRange((current) => !current)}
               >
-                {keepAsRange ? 'Enter a known amount instead' : 'Keep as an estimated range instead'}
+                {keepAsRange
+                  ? 'Enter a known amount instead'
+                  : 'Keep as an estimated range instead'}
               </Button>
             )}
-            {formData.payerUid !== PAID_BY_EACH_PERSON && formData.payerUid !== currentUserId && (
-              <p className='text-muted-foreground text-sm'>
-                Once it&apos;s marked paid by {memberLabel(formData.payerUid)}, only they can change or delete it.
-              </p>
+            {formData.payerUid !== PAID_BY_EACH_PERSON &&
+              formData.payerUid !== currentUserId && (
+                <p className='text-muted-foreground text-sm'>
+                  Once it&apos;s marked paid by {memberLabel(formData.payerUid)}
+                  , only they can change or delete it.
+                </p>
+              )}
+            {(error ?? submitError) && (
+              <p className='text-destructive text-sm'>{error ?? submitError}</p>
             )}
-            {(error ?? submitError) && <p className='text-destructive text-sm'>{error ?? submitError}</p>}
             <div className='flex justify-end gap-2'>
-              <Button type='button' variant='secondary' onClick={onClose}>
+              <Button type='button' variant='secondary' onClick={requestClose}>
                 Cancel
               </Button>
-              <Button type='submit' loading={isSubmitting} disabled={isSubmitting || !isFormComplete}>
+              <Button
+                type='submit'
+                loading={isSubmitting}
+                disabled={isSubmitting || !isFormComplete}
+              >
                 {isSubmitting ? 'Marking…' : 'Mark paid'}
               </Button>
             </div>

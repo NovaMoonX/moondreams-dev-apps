@@ -2,6 +2,7 @@ import type { ShareDecision } from '@/lib/connections/fieldDecisions';
 import type {
   PlanSealedFields,
   MoneyRoute,
+  RefillMark,
   HoldsPromptChoice,
   PlanNotify,
   HomeSectionSetting,
@@ -125,12 +126,18 @@ const PLAN_SEALED_FIELDS_FIELDS = {
   timeZone: 'notUseful',
   moneyRoutes: 'notUseful',
   cardMoves: 'notUseful',
+  refillMarks: 'notUseful',
 } satisfies Record<keyof PlanSealedFields, ShareDecision>;
 
 const MONEY_ROUTE_FIELDS = {
   fromAccountId: 'notUseful',
   toAccountId: 'notUseful',
 } satisfies Record<keyof MoneyRoute, ShareDecision>;
+
+const REFILL_MARK_FIELDS = {
+  on: 'notUseful',
+  heldCents: 'notUseful',
+} satisfies Record<keyof RefillMark, ShareDecision>;
 
 const HOLDS_PROMPT_CHOICE_FIELDS = {
   askAfter: 'notUseful',
@@ -370,6 +377,7 @@ const ENVELOPE_SEALED_FIELDS = {
   orderIndex: 'notUseful',
   funding: 'notUseful',
   maxCents: 'never',
+  refillBelow: 'never',
   groupId: 'notUseful',
   spillTo: 'notUseful',
   startingCents: 'never',
@@ -1088,6 +1096,7 @@ const CLOSING_DOC_FIELDS = {
 export const SHARE_FIELDS = {
   PlanSealedFields: PLAN_SEALED_FIELDS_FIELDS,
   MoneyRoute: MONEY_ROUTE_FIELDS,
+  RefillMark: REFILL_MARK_FIELDS,
   HoldsPromptChoice: HOLDS_PROMPT_CHOICE_FIELDS,
   PlanNotify: PLAN_NOTIFY_FIELDS,
   HomeSectionSetting: HOME_SECTION_SETTING_FIELDS,
@@ -1199,6 +1208,7 @@ export const SHARE_FIELDS = {
 
 /** Exported types that are not stored, so have no fields to decide. */
 export const NOT_STORED: Record<string, string> = {
+  RefillMarkPatch: 'a change to the kept refillMarks, built on the device and merged into the plan',
   MatchBrand: 'opened view of the logo and website kept in MatchSealed',
   OpenPlan: 'decrypted view of PlanDoc',
   OpenAccount: 'decrypted view of AccountDoc',

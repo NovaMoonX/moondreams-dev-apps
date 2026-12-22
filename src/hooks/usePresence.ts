@@ -3,12 +3,9 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { AppId } from '@/lib/types/appCatalog';
 import { realtimeDb } from '@lib/firebase/config';
+import type { PresenceStatus } from '@shared/presence';
 
-export type PresenceStatus = {
-  state: 'online' | 'offline';
-  currentLocation: string | null;
-  lastChanges: number | null;
-};
+export type { PresenceStatus };
 
 export type PresenceEntry = PresenceStatus & {
   userId: string;
