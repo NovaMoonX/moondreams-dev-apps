@@ -17,5 +17,6 @@ Next version (0.1.2):
 - Save your places, like Home and School: use where you are, search an address, or drop a pin, then pick how big each one is.
 - Add a place to your circles so they see it too. Nobody sees a place until you add it, and you can keep your own visits to any circle's place to yourself.
 - Leaving a circle asks what happens to the places you added there: leave them for the others, or take them with you.
+- Opening Waybi for the first time starts with Pip's welcome, and on shorter phones the welcome's words no longer hide behind the buttons.
 
 Shipped over the air:
