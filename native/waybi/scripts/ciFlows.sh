@@ -89,7 +89,11 @@ if [ ${#screens[@]} -gt 0 ] && [ -e .maestro/screens/home.yaml ]; then
 fi
 if [ ${#screens[@]} -gt 0 ]; then
   mkdir -p "$OUT/screens"
-  for mode in light dark; do
+  # Light only, by the owner's rule for every app (Dec 22): dark is established, so a PR asks for dark pictures with the
+  # dark-screens label only when it adds a new kind of element or changes dark mode itself. The theme-switch check
+  # below still runs on every map screen; its pictures stay in the run's files, not on the PR.
+  modes=(light); [ "${DARK_SCREENS:-false}" = true ] && modes=(light dark)
+  for mode in "${modes[@]}"; do
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
     for name in "${screens[@]}"; do
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
@@ -129,8 +133,9 @@ if [ ${#screens[@]} -gt 0 ]; then
           echo "::group::On screen when $name stopped after the switch ($mode)"; on_screen; echo "::endgroup::"
         fi
         # Pictures taken after the switch keep the theme they started in, with after-switch in their name.
+        mkdir -p "$OUT/screens/theme-switch"
         while IFS= read -r shot; do
-          mv "$shot" "$OUT/screens/${name}--after-switch-$(basename "$shot" .png)--$mode.png"
+          mv "$shot" "$OUT/screens/theme-switch/${name}--after-switch-$(basename "$shot" .png)--$mode.png"
         done < <(flow_shots .maestro/screens "$runout/after-theme")
         adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
         sleep 2
