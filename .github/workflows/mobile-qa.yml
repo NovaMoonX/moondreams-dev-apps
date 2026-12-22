@@ -25,11 +25,16 @@ jobs:
       pull-requests: read
     outputs:
       app: ${{ steps.filter.outputs.app }}
+      screens: ${{ steps.filter.outputs.screens_files }}
     steps:
       - uses: dorny/paths-filter@v3
         id: filter
         with:
+          # The screens flows this PR adds or changes run in light and dark (native/waybi/.maestro/screens/README.md).
+          list-files: shell
           filters: |
+            screens:
+              - added|modified: 'native/waybi/.maestro/screens/*.yaml'
             app:
               - 'native/waybi/**'
               - 'packages/native-ui/**'
@@ -140,6 +145,8 @@ jobs:
         id: flows
         uses: reactivecircus/android-emulator-runner@v2
         env:
+          SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
+          ALL_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') }}
           MAESTRO_CLI_NO_ANALYTICS: '1'
           MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
         with:

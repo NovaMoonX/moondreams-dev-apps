@@ -18,7 +18,9 @@ BOT_MAIL='41898282+github-actions[bot]@users.noreply.github.com'
 shots=()
 # Maestro keeps the flows' screenshots in its dated folder under .qa/ci; gather them all, oldest first.
 if [ -d "$OUT" ]; then
-  while IFS= read -r f; do shots+=("$f"); done < <(find "$OUT" -name '*.png' -printf '%T@ %p\n' | sort -n | cut -d' ' -f2-)
+  while IFS= read -r f; do shots+=("$f"); done < <(find "$OUT" -path "$OUT/screens" -prune -o -name '*.png' -printf '%T@ %p\n' | sort -n | cut -d' ' -f2-)
+  # Screens flows' pictures (.maestro/screens): <flow>--<shot>--light.png and --dark.png, in name order.
+  while IFS= read -r f; do shots+=("$f"); done < <(find "$OUT/screens" -maxdepth 1 -name '*--*--*.png' 2>/dev/null | sort)
 fi
 
 # Commits the screenshots on top of the branch as it is now, and pushes; on a race with another run, starts again
@@ -54,14 +56,26 @@ publish_shots() {
 # Plain file names, so each raw link works as written (Maestro's failure shot has an emoji and spaces in its name).
 names=()
 for f in "${shots[@]}"; do
-  names+=("$(basename "$f" .png | tr -d '\n' | tr -c 'A-Za-z0-9._-' '-' | cut -c1-40).png")
+  names+=("$(basename "$f" .png | tr -d '\n' | tr -c 'A-Za-z0-9._-' '-' | cut -c1-90).png")
 done
 
 imgs=""
+screens_table=""
 if [ ${#shots[@]} -gt 0 ]; then
   if SHA="$(publish_shots | tail -n1)" && [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
-    for n in "${names[@]}"; do
-      imgs+="<img alt=\"${n%.png}\" src=\"https://raw.githubusercontent.com/$SLUG/$SHA/pr-$PR/flows-$RUN_ID/$n\" width=\"220\"> "
+    base="https://raw.githubusercontent.com/$SLUG/$SHA/pr-$PR/flows-$RUN_ID"
+    for i in "${!shots[@]}"; do
+      n="${names[$i]}"
+      case "${shots[$i]}" in
+        */screens/*--light.png)
+          key="${n%--light.png}"
+          dark="$key--dark.png"
+          darkcell="(no dark picture)"
+          for m in "${names[@]}"; do [ "$m" = "$dark" ] && darkcell="<img alt=\"$key dark\" src=\"$base/$dark\" width=\"260\">"; done
+          screens_table+="| \`${key//--/ · }\` | <img alt=\"$key light\" src=\"$base/$n\" width=\"260\"> | $darkcell |"$'\n' ;;
+        */screens/*--dark.png) ;;
+        *) imgs+="<img alt=\"${n%.png}\" src=\"$base/$n\" width=\"220\"> " ;;
+      esac
     done
   else
     imgs="(The screenshots couldn't be saved; they are in the run's files.)"
@@ -82,6 +96,14 @@ $head
 Commit \`${HEAD_SHA:0:7}\` · [run and its files]($RUN_URL)
 
 $imgs"
+if [ -n "$screens_table" ]; then
+  body+="
+
+#### Screens, light and dark
+| Screen | Light | Dark |
+|---|---|---|
+$screens_table"
+fi
 
 # The run's own summary page always gets the same result and screenshots: it needs no API call, so it still shows
 # them when the repo's hourly API allowance is used up (it was, on #1709's first green run).

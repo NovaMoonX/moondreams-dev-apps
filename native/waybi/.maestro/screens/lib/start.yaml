@@ -1,0 +1,6 @@
+# The start of a screens flow: a fresh install, signed in as the test person, the made-up data loaded, on Home.
+# Use it as the first step: - runFlow: lib/start.yaml
+appId: dev.moondreams.waybi
+---
+- runFlow: ../../ci/signed-in.yaml
+- runFlow: seed.yaml
