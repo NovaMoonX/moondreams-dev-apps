@@ -65,7 +65,7 @@ export function CircleSeesLabel({ me, nowMs }: { me: CircleMember; nowMs: number
           : `Break until ${shortClock(me.breakUntil!, nowMs)}`}
       </Quiet>
     );
-  if (shows === 'nothing') return <Quiet>Nothing</Quiet>;
+  if (shows === 'nothing') return <Quiet>Hidden</Quiet>;
   if (shows === 'live' || shows === 'goLive')
     return <Dot live>{goLiveEnds && me.level !== 'stream' ? `Live until ${clockAt(goLiveEnds, nowMs)}` : 'Live'}</Dot>;
   if (shows === 'spot') return <Dot live={false}>On the map</Dot>;
