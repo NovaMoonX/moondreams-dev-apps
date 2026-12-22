@@ -1,10 +1,12 @@
 name: Mobile PR builds
 
-# EAS builds of each mobile app a PR touches, submitted to TestFlight and Play internal testing when they finish
+# Store builds of each mobile app a PR touches, made on GitHub's own runners (mobile-pr-builds-app.yml; Expo's cloud only
+# as a guarded backup) and submitted to TestFlight and Play internal testing when they finish
 # (docs/conventions/mobile-release.md "Builds, testers and the update prompt"). They start only when the owner adds the
 # `eas-build` label to a PR (ready or draft), and the label removes itself; opening a PR, marking it ready or pushing
 # builds nothing, so only releases reach the owner's phone on their own (owner, Dec 21). When the PR has the `ota` label, the comment says whether it can ship over the air.
-# Run it by hand with dry_run to check the token, What's new and the config without building.
+# Run it by hand with dry_run to check the token, What's new and the config without building, or with build_only to
+# build a branch on the runners and submit nothing (it still takes a build number from EAS's counter).
 # An app builds only once its <APP>_RELEASES repository variable is on (its npm run release:setup sets it last); until
 # then its PRs get a notice and a green run. A dry run by hand works without it.
 # packages/ alone starts no builds: a change there reaches an app with the app's next own change or version bump.
@@ -25,10 +27,21 @@ on:
         description: "Dry run: check the token, What's new and the build config; start no builds"
         type: boolean
         default: false
+      build_only:
+        description: "Build only: build on GitHub's runners and submit nothing, with no Expo cloud backup"
+        type: boolean
+        default: false
+      platform:
+        description: 'Which platforms to build'
+        type: choice
+        options: [all, android, ios]
+        default: all
 
 permissions:
   contents: read
   pull-requests: write
+  # Only to tell the owner inbox issue when Expo's cloud backup is refused or running low on a run with no PR.
+  issues: write
 
 jobs:
   plan:
@@ -66,7 +79,7 @@ jobs:
           echo "Apps: $apps"
           echo "apps=$apps" >> "$GITHUB_OUTPUT"
 
-  eas-build:
+  builds:
     needs: plan
     if: needs.plan.outputs.apps != '[]'
     strategy:
@@ -74,131 +87,20 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.apps) }}
     concurrency:
-      group: mobile-pr-builds-${{ matrix.app }}-${{ github.event.pull_request.number || github.ref }}
+      group: mobile-pr-builds-${{ matrix.app }}-${{ github.event.pull_request.number || github.ref }}${{ inputs.dry_run && '-dry-run' || '' }}
       cancel-in-progress: false
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      APP: ${{ matrix.app }}
-      PREFIX: ${{ matrix.prefix }}
-      DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
-      ASC_APP_ID: ${{ vars[format('{0}_ASC_APP_ID', matrix.prefix)] }}
-    defaults:
-      run:
-        working-directory: native/${{ matrix.app }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+    uses: ./.github/workflows/mobile-pr-builds-app.yml
+    with:
+      app: ${{ matrix.app }}
+      prefix: ${{ matrix.prefix }}
+      dry_run: ${{ inputs.dry_run == true }}
+      build_only: ${{ inputs.build_only == true }}
+      platform: ${{ inputs.platform || 'all' }}
+    secrets: inherit
 
-      - name: Check the Expo token is set
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: '[ -n "$EXPO_TOKEN" ] || { echo "::error::Add the EXPO_TOKEN repository secret: npm run release:setup in native/$APP."; exit 1; }'
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            native/${{ matrix.app }}/package-lock.json
-
-      # EAS reads app.config.js and its plugins, which need the app's packages; the What's new check runs with the root's tsx.
-      # Both installs run before the Expo token is in the job's environment, so no package's install script can read it.
-      - run: npm ci
-      - working-directory: .
-        run: npm ci --ignore-scripts --no-audit --no-fund
-
-      - uses: expo/expo-github-action@v8
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-
-      - name: Check What's new has an entry for the app version
-        working-directory: .
-        run: npx tsx scripts/native/release/checkWhatsNew.ts
-
-      - name: Point iOS submissions at the App Store Connect app
-        if: env.ASC_APP_ID != ''
-        run: node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
-
-      - name: Write the Firebase app config files
-        env:
-          PLIST_B64: ${{ secrets[format('{0}_GOOGLE_SERVICE_INFO_PLIST_B64', matrix.prefix)] }}
-          JSON_B64: ${{ secrets[format('{0}_GOOGLE_SERVICES_JSON_B64', matrix.prefix)] }}
-        run: |
-          [ -n "$PLIST_B64" ] && [ -n "$JSON_B64" ] || { echo "::error::Add the ${PREFIX}_GOOGLE_SERVICE_INFO_PLIST_B64 and ${PREFIX}_GOOGLE_SERVICES_JSON_B64 secrets (npm run release:setup in native/$APP)."; exit 1; }
-          echo "$PLIST_B64" | base64 -d > GoogleService-Info.plist
-          echo "$JSON_B64" | base64 -d > google-services.json
-
-      - name: Check the build config resolves (dry run)
-        if: inputs.dry_run
-        run: |
-          eas whoami
-          eas config --platform ios --profile pr --non-interactive --json > /dev/null
-          eas config --platform android --profile pr --non-interactive --json > /dev/null
-          echo "✓ Dry run: the token works and the pr profile resolves on both platforms; no builds were started." | tee -a "$GITHUB_STEP_SUMMARY"
-
-      # Android always submits to Play internal testing; iOS submits to TestFlight once the <APP>_ASC_APP_ID variable is set.
-      - name: Start the builds (they submit to the stores when done)
-        id: builds
-        if: ${{ !inputs.dry_run }}
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          message="PR #${PR_NUMBER:-manual}: ${PR_TITLE:-$GITHUB_REF_NAME}"
-          ios_submit=(); [ -n "$ASC_APP_ID" ] && ios_submit=(--auto-submit)
-          eas build --platform android --profile pr --non-interactive --no-wait --json --auto-submit --message "$message" > "$RUNNER_TEMP/android.json"
-          eas build --platform ios --profile pr --non-interactive --no-wait --json "${ios_submit[@]}" --message "$message" > "$RUNNER_TEMP/ios.json"
-          {
-            echo "android_id=$(node -p "require(process.argv[1])[0].id" "$RUNNER_TEMP/android.json")"
-            echo "ios_id=$(node -p "require(process.argv[1])[0].id" "$RUNNER_TEMP/ios.json")"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Check whether the ota label can ship
-        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ota') }}
-        continue-on-error: true
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: |
-          note="$RUNNER_TEMP/ota-note.txt"
-          version=$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" app.config.js | head -1 | grep -oE "[0-9.]+[0-9]")
-          git fetch --tags --force --quiet
-          if ! git rev-parse -q --verify "refs/tags/$APP-mobile-v$version" >/dev/null; then
-            echo "This PR has the \`ota\` label, but $APP $version is a new version, so merging it is a release (store builds), not an over-the-air update." > "$note"
-            exit 0
-          fi
-          rc=0
-          bash ../../scripts/native/release/releaseOta.sh "$APP" --check || rc=$?
-          case "$rc" in
-            0) echo "This PR has the \`ota\` label and its native code matches a store build: on merge it ships over the air, with any JavaScript merged since the last update." > "$note" ;;
-            10) echo "This PR has the \`ota\` label, but native code changed since the last store build, so the release run would refuse it: bump the version to release it instead." > "$note" ;;
-            *) echo "This PR has the \`ota\` label; the native fingerprint couldn't be compared just now, and the release run checks it again on merge." > "$note" ;;
-          esac
-
-      - name: Comment the build links on the PR
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          ANDROID_ID: ${{ steps.builds.outputs.android_id }}
-          IOS_ID: ${{ steps.builds.outputs.ios_id }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          base="https://expo.dev/accounts/novamoon/projects/$APP/builds"
-          ios_line="iOS: $base/$IOS_ID → TestFlight when it finishes"
-          [ -n "$ASC_APP_ID" ] || ios_line="iOS: $base/$IOS_ID (build only until the ${PREFIX}_ASC_APP_ID variable is set)"
-          ota_line="On merge this pools for the next version. To ship it over the air instead, the owner adds the \`ota\` label before merging."
-          [ -s "$RUNNER_TEMP/ota-note.txt" ] && ota_line="$(cat "$RUNNER_TEMP/ota-note.txt")"
-          # shellcheck disable=SC2016
-          body=$(printf '📦 **%s: EAS builds started for %s**\n\n- Android: %s/%s → Google Play internal testing when it finishes\n- %s\n\nBuilds start only when the owner adds the `eas-build` label (ready or draft); it removes itself, so add it again to build a later push.\n\n%s\n' \
-            "$APP" "${HEAD_SHA:0:7}" "$base" "$ANDROID_ID" "$ios_line" "$ota_line")
-          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
-
+  # Right away, not after the builds, so the owner can label a later push while these still build (it waits its turn).
   remove-label:
-    needs: [plan, eas-build]
+    needs: plan
     if: always() && github.event.action == 'labeled' && github.event.label.name == 'eas-build'
     runs-on: ubuntu-latest
     steps:
