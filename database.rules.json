@@ -77,6 +77,21 @@
           }
         }
       },
+      "history": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "zone": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_+\\/-]{1,64}$/)"
+          },
+          "days": {
+            ".write": false
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
       "circles": {
         "$cid": {
           "meta": {
