@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   type AccountPort,
@@ -7,6 +8,9 @@ import {
   type DeletionStore,
   DELETION_DELAY_MS,
   deleteDueAccounts,
+  PERSON_DOCUMENT_COLLECTIONS,
+  PERSON_NODES,
+  PERSON_NODES_HANDLED_APART,
   requestDeletion,
 } from '../../functions/src/apps/waybi/accountDeletion.ts';
 import { syncMember } from '../../functions/src/apps/waybi/sharingSync.ts';
@@ -17,6 +21,11 @@ import {
   isRecheckDue,
   RECHECK_EVERY_MS,
 } from '../../native/waybi/src/account/accountGone.ts';
+import {
+  missing,
+  personCollectionsInFirestoreRules,
+  personNodesInDatabaseRules,
+} from './waybiPersonNodes.ts';
 
 // Waybi's account deletion: the request and cancel callables' logic and the hourly sweep, run against an in-memory
 // database and a pretend sign-in service.
@@ -92,6 +101,7 @@ function memoryStore(tree: Record<string, unknown> = {}) {
 function memoryAccount(siteUsers: string[] = []) {
   const deleted: string[] = [];
   const phonesRemoved: string[] = [];
+  const documentsDeleted: string[] = [];
   const state = { fail: 0 };
   const account: AccountPort = {
     usesOtherApps: async (uid) => siteUsers.includes(uid),
@@ -107,8 +117,11 @@ function memoryAccount(siteUsers: string[] = []) {
     removePhone: async (uid) => {
       phonesRemoved.push(uid);
     },
+    deleteDocument: async (path) => {
+      documentsDeleted.push(path);
+    },
   };
-  return { account, deleted, phonesRemoved, state };
+  return { account, deleted, phonesRemoved, documentsDeleted, state };
 }
 
 function memoryLog() {
@@ -171,6 +184,13 @@ async function seedWorld() {
         gone: { b: { until: 50 * DAY } },
       },
       inviteMisses: { gone: { count: 2 } },
+      // One record in every other per-person node, so a node dropped from the list is caught here too.
+      ...Object.fromEntries(
+        PERSON_NODES.filter(
+          (node) =>
+            !['live', 'points', 'userCircles', 'inviteMisses'].includes(node),
+        ).map((node) => [node, { gone: { kept: true }, a: { kept: true } }]),
+      ),
     },
   });
   await syncMember(db.store, 'family', 'gone');
@@ -238,7 +258,8 @@ await check(
   'A due account loses everything, and the people it shared with keep each other',
   async () => {
     const db = await seedWorld();
-    const { account, deleted, phonesRemoved } = memoryAccount();
+    const { account, deleted, phonesRemoved, documentsDeleted } =
+      memoryAccount();
     const { log, lines } = memoryLog();
     await requestDeletion(db.store, 'gone', 1_000);
     const counts = await deleteDueAccounts(
@@ -250,17 +271,18 @@ await check(
     assert.deepEqual(counts, { due: 1, deleted: 1, failed: 0 });
     assert.deepEqual(deleted, ['gone']);
     assert.deepEqual(phonesRemoved, []);
-    // Every path under their own id.
-    [
-      'live',
-      'points',
-      'userCircles',
-      'direct',
-      'directTo',
-      'access',
-      'inviteMisses',
-      'deletions',
-    ].forEach((root) => assert.equal(db.get(`waybi/${root}/gone`), null, root));
+    // Every path under their own id; the others' records in the same nodes stay.
+    [...PERSON_NODES, ...PERSON_NODES_HANDLED_APART].forEach((root) =>
+      assert.equal(db.get(`waybi/${root}/gone`), null, root),
+    );
+    PERSON_NODES.filter(
+      (node) => !['points', 'inviteMisses'].includes(node),
+    ).forEach((root) => assert.notEqual(db.get(`waybi/${root}/a`), null, root));
+    // Their Waybi documents in Firestore go too; the site's users/{uid} is never touched.
+    assert.deepEqual(documentsDeleted.sort(), [
+      'apps/waybi/accessRequests/gone',
+      'apps/waybi/usage/gone',
+    ]);
     // Their circle with nobody left is removed the way leaving removes it, and its id retired.
     assert.equal(db.get('waybi/circles/solo'), null);
     assert.equal(db.get('waybi/circleTombstones/solo'), true);
@@ -378,33 +400,126 @@ await check(
 
 // The phone's side (native/waybi/src/account/accountGone.ts): an open app finds out its account was deleted, rather
 // than showing Home as signed in for up to an hour (Mac check of #1660).
-await check('the phone signs out when a reload says the account is gone or turned off, and only then', () => {
-  assert.equal(isAccountGoneCode('auth/user-not-found'), true);
-  assert.equal(isAccountGoneCode('auth/user-disabled'), true);
-  assert.equal(isAccountGoneCode('auth/network-request-failed'), false);
-  assert.equal(isAccountGoneCode('auth/user-token-expired'), false);
-  assert.equal(isAccountGoneCode(undefined), false);
-});
+await check(
+  'the phone signs out when a reload says the account is gone or turned off, and only then',
+  () => {
+    assert.equal(isAccountGoneCode('auth/user-not-found'), true);
+    assert.equal(isAccountGoneCode('auth/user-disabled'), true);
+    assert.equal(isAccountGoneCode('auth/network-request-failed'), false);
+    assert.equal(isAccountGoneCode('auth/user-token-expired'), false);
+    assert.equal(isAccountGoneCode(undefined), false);
+  },
+);
 
-await check('the phone asks on start and on a return, at most once a minute', () => {
-  const now = 10 * DAY;
-  assert.equal(isRecheckDue(null, now), true);
-  assert.equal(isRecheckDue(now - RECHECK_EVERY_MS + 1, now), false);
-  assert.equal(isRecheckDue(now - RECHECK_EVERY_MS, now), true);
-});
+await check(
+  'the phone asks on start and on a return, at most once a minute',
+  () => {
+    const now = 10 * DAY;
+    assert.equal(isRecheckDue(null, now), true);
+    assert.equal(isRecheckDue(now - RECHECK_EVERY_MS + 1, now), false);
+    assert.equal(isRecheckDue(now - RECHECK_EVERY_MS, now), true);
+  },
+);
 
-await check('a request the sweep took signs the phone out; a cancelled one does not', () => {
-  const now = 20 * DAY;
-  const due = { deleteAt: now - 1000, startedAt: null };
-  const started = { deleteAt: now - 1000, startedAt: now - 500 };
-  const waiting = { deleteAt: now + DAY, startedAt: null };
-  assert.equal(deletionRan(due, null, now, null), true, 'gone after its day');
-  assert.equal(deletionRan(started, null, now, now - 10), true, 'gone once started, even right after a cancel tap');
-  assert.equal(deletionRan(waiting, null, now, null), false, 'gone before its day is a cancel');
-  assert.equal(deletionRan(due, null, now, now - 10), false, 'gone just after a cancel tap here is that cancel');
-  assert.equal(deletionRan(due, null, now, now - CANCEL_GRACE_MS - 1), true, 'an old cancel tap is not this one');
-  assert.equal(deletionRan(due, due, now, null), false, 'still there');
-  assert.equal(deletionRan(null, null, now, null), false, 'never seen one');
-});
+await check(
+  'a request the sweep took signs the phone out; a cancelled one does not',
+  () => {
+    const now = 20 * DAY;
+    const due = { deleteAt: now - 1000, startedAt: null };
+    const started = { deleteAt: now - 1000, startedAt: now - 500 };
+    const waiting = { deleteAt: now + DAY, startedAt: null };
+    assert.equal(deletionRan(due, null, now, null), true, 'gone after its day');
+    assert.equal(
+      deletionRan(started, null, now, now - 10),
+      true,
+      'gone once started, even right after a cancel tap',
+    );
+    assert.equal(
+      deletionRan(waiting, null, now, null),
+      false,
+      'gone before its day is a cancel',
+    );
+    assert.equal(
+      deletionRan(due, null, now, now - 10),
+      false,
+      'gone just after a cancel tap here is that cancel',
+    );
+    assert.equal(
+      deletionRan(due, null, now, now - CANCEL_GRACE_MS - 1),
+      true,
+      'an old cancel tap is not this one',
+    );
+    assert.equal(deletionRan(due, due, now, null), false, 'still there');
+    assert.equal(deletionRan(null, null, now, null), false, 'never seen one');
+  },
+);
+
+// Every per-person node in the rules is on the deletion job's lists, so a lane adding one can't forget it.
+const listedNodes = [...PERSON_NODES, ...PERSON_NODES_HANDLED_APART];
+const fixture = (name: string) =>
+  readFileSync(
+    new URL(`./fixtures/waybiDeletion/${name}`, import.meta.url),
+    'utf8',
+  );
+
+await check(
+  'every waybi/<node>/$uid in database.rules.json is deleted with the account',
+  () => {
+    const rules = JSON.parse(
+      readFileSync(
+        new URL('../../database.rules.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    const unlisted = missing(personNodesInDatabaseRules(rules), listedNodes);
+    assert.deepEqual(
+      unlisted,
+      [],
+      `add ${unlisted.join(', ')} to PERSON_NODES in functions/src/apps/waybi/accountDeletion.ts`,
+    );
+  },
+);
+
+await check(
+  'every /apps/waybi/<collection>/{uid} in firestore.rules is deleted with the account',
+  () => {
+    const rules = readFileSync(
+      new URL('../../firestore.rules', import.meta.url),
+      'utf8',
+    );
+    const unlisted = missing(
+      personCollectionsInFirestoreRules(rules),
+      PERSON_DOCUMENT_COLLECTIONS,
+    );
+    assert.deepEqual(
+      unlisted,
+      [],
+      `add ${unlisted.join(', ')} to PERSON_DOCUMENT_COLLECTIONS in functions/src/apps/waybi/accountDeletion.ts`,
+    );
+  },
+);
+
+await check(
+  'the rules scan catches a new per-person node the lists miss',
+  () => {
+    const rules = JSON.parse(fixture('database.rules.with-new-node.json'));
+    assert.deepEqual(personNodesInDatabaseRules(rules), [
+      'deletions',
+      'live',
+      'notesForLater',
+    ]);
+    assert.deepEqual(missing(personNodesInDatabaseRules(rules), listedNodes), [
+      'notesForLater',
+    ]);
+    const firestore = fixture('firestore.rules.with-new-collection');
+    assert.deepEqual(
+      missing(
+        personCollectionsInFirestoreRules(firestore),
+        PERSON_DOCUMENT_COLLECTIONS,
+      ),
+      ['savedSearches'],
+    );
+  },
+);
 
 console.log(`waybi deletion checks passed (${passed})`);

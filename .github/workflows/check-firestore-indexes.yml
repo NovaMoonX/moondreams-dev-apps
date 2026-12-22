@@ -6,6 +6,7 @@ on:
       - 'functions/src/**'
       - 'firestore.indexes.json'
       - 'firestore.rules'
+      - 'database.rules.json'
       - 'firebase.json'
       - 'cloudflare-worker.js'
       - 'scripts/checkRulesSize.ts'

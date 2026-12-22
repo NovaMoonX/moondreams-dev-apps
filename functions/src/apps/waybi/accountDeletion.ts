@@ -34,6 +34,8 @@ export type AccountPort = {
   deleteUser: (uid: string) => Promise<void>;
   /** Takes the phone number off a sign-in account that is kept. */
   removePhone: (uid: string) => Promise<void>;
+  /** Deletes one Firestore document; one already gone counts as deleted. */
+  deleteDocument: (path: string) => Promise<void>;
 };
 
 export type DeletionLog = SharingLog & {
@@ -44,17 +46,53 @@ export type DeletionLog = SharingLog & {
 const deletionPath = (uid: string) => `waybi/deletions/${uid}`;
 
 /**
- * Everything kept under the person's own id. Day history is `points`; `inviteMisses` comes with circle invites
- * (#1655) and removing it before that lands is a no-op.
- * TODO(waybi places #1604, profile): add `waybi/places/{uid}` and the profile's path here when they land, and a
- * case for each in check:waybi-deletion.
+ * Every Realtime Database node under `waybi/` that holds one person's own records at `waybi/<node>/{uid}`. The sweep
+ * removes each whole. A node that isn't in the database yet (another lane's, still in review) is removed as a no-op,
+ * so list it as soon as its rules exist. `check:waybi-deletion` reads database.rules.json and fails when a node keyed
+ * by the signed-in person's id is in neither this list nor `PERSON_NODES_HANDLED_APART`.
+ * Circle-owned data (`circles`, `circlePlaces`) is not here: leaving a circle settles it, and the person's own places
+ * in a circle follow the leave-or-take rule in the places lane.
  */
-const personPaths = (uid: string) => [
-  `waybi/live/${uid}`,
-  `waybi/points/${uid}`,
-  `waybi/userCircles/${uid}`,
-  `waybi/inviteMisses/${uid}`,
-];
+export const PERSON_NODES = [
+  'live', // latest spot
+  'stream', // Live record (#1680)
+  'points', // day history points
+  'history', // day history (#1698)
+  'visits', // place arrivals and leavings (#1707)
+  'devices', // push tokens (#1705)
+  'alertsFor', // alerts waiting for them (#1708)
+  'userPlaces', // their own places (#1697)
+  'placeQuiet', // places they hear nothing about (#1697)
+  'userCircles', // which circles they are in, removed after leaving each
+  'inviteMisses', // wrong invite codes counted (#1655)
+] as const;
+
+/**
+ * Nodes keyed by the person's id that the sweep clears with their own steps rather than as a whole: shares both ways
+ * with each mirror, grants both ways, and the deletion request itself, which goes last.
+ */
+export const PERSON_NODES_HANDLED_APART = [
+  'direct',
+  'directTo',
+  'access',
+  'deletions',
+] as const;
+
+/**
+ * Firestore documents of the person's for Waybi: when they started using it, and their request to use it. The
+ * site's `users/{uid}` is not here: it belongs to the site's other apps and decides whether the sign-in is kept.
+ * `check:waybi-deletion` fails when firestore.rules gains a `/apps/waybi/<collection>/{uid}` (or an
+ * `/apps/{appId}/<collection>/{uid}`) this list doesn't name.
+ */
+export const PERSON_DOCUMENT_COLLECTIONS = ['usage', 'accessRequests'] as const;
+
+const personPaths = (uid: string) =>
+  PERSON_NODES.map((node) => `waybi/${node}/${uid}`);
+
+const personDocuments = (uid: string) =>
+  PERSON_DOCUMENT_COLLECTIONS.map(
+    (collection) => `apps/waybi/${collection}/${uid}`,
+  );
 
 const keysOf = (value: unknown) =>
   typeof value === 'object' && value !== null ? Object.keys(value) : [];
@@ -184,7 +222,8 @@ async function clearGrants(store: SharingStore, uid: string) {
 
 /**
  * Deletes one due account: out of every circle (an emptied circle is removed the way leaving removes it), every
- * direct share both ways, every grant, everything under their own id, then the sign-in account with its phone
+ * direct share both ways, every grant, everything under their own id (`PERSON_NODES`) and their Waybi documents in
+ * Firestore, then the sign-in account with its phone
  * number. The request goes last, so a run that fails part way leaves it started and the next sweep finishes the job;
  * every step is safe to run again. Returns null when the request was cancelled or isn't due.
  */
@@ -200,6 +239,9 @@ export async function deleteAccount(
   const shares = await endDirectShares(store, uid);
   await clearGrants(store, uid);
   await Promise.all(personPaths(uid).map((path) => store.write(path, null)));
+  await Promise.all(
+    personDocuments(uid).map((path) => account.deleteDocument(path)),
+  );
   const keepSignIn = await account.usesOtherApps(uid);
   await (keepSignIn ? account.removePhone(uid) : account.deleteUser(uid));
   await store.transaction(deletionPath(uid), (current) =>

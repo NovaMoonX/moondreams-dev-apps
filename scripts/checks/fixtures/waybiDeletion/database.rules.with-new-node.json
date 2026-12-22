@@ -1,0 +1,29 @@
+{
+  "rules": {
+    "waybi": {
+      "live": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid"
+        }
+      },
+      "deletions": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": false
+        }
+      },
+      "circles": {
+        "$cid": {
+          ".read": "root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists()"
+        }
+      },
+      "notesForLater": {
+        "$someone": {
+          ".read": "auth != null && $someone === auth.uid",
+          ".write": "auth != null && $someone === auth.uid"
+        }
+      }
+    }
+  }
+}

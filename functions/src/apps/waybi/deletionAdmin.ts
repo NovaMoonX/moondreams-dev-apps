@@ -51,6 +51,10 @@ export const adminAccount: AccountPort = {
       .catch((error: unknown) => {
         if (!isGone(error)) throw error;
       }),
+  deleteDocument: async (path) => {
+    // Firestore's delete is fine when the document is missing.
+    await getFirestore().doc(path).delete();
+  },
   removePhone: async (uid) => {
     await getAuth()
       .updateUser(uid, { phoneNumber: null })
