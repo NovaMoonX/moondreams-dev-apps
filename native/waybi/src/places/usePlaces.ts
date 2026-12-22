@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useMyCircleIds } from '@/data/circles';
 import {
@@ -45,6 +45,9 @@ export type PlacesView = {
  * Everything Places needs, as it changes: the person's own places, their circles with names and members, each
  * circle's places and their own quiet switches. A refused or failed read says so once, through `useShowError`.
  */
+/** How long a refused circle read waits to see whether the person just left that circle. */
+const LEFT_GRACE_MS = 3000;
+
 export function usePlaces(uid: string): PlacesView {
   const showError = useShowError();
   const { cids, error: circlesError } = useMyCircleIds(uid || null);
@@ -79,32 +82,47 @@ export function usePlaces(uid: string): PlacesView {
   }, [uid, showError]);
 
   const idsKey = (cids ?? []).slice().sort().join(',');
+  // Leaving a circle refuses its reads a moment before the person's circle list drops it. A refusal is only an error
+  // if the circle is still theirs a few seconds later; otherwise its listeners are simply being taken down.
+  const currentIds = useRef(idsKey);
+  useEffect(() => {
+    currentIds.current = idsKey;
+  }, [idsKey]);
   useEffect(() => {
     if (idsKey === '') return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const report = (cid: string, message: string, error: unknown, onStill?: () => void) => {
+      timers.push(
+        setTimeout(() => {
+          if (!currentIds.current.split(',').includes(cid)) return;
+          onStill?.();
+          showError(message, error);
+        }, LEFT_GRACE_MS),
+      );
+    };
     const stops = idsKey.split(',').flatMap((cid) => [
       watchCircleMeta(
         cid,
         (meta) => setMetas((all) => ({ ...all, [cid]: meta })),
-        (error) => showError("Couldn't load one of your circles.", error),
+        (error) => report(cid, "Couldn't load one of your circles.", error),
       ),
       watchCircleMembers(
         cid,
         (list) => setMembers((all) => ({ ...all, [cid]: list })),
-        (error) => {
-          fail(cid);
-          showError("Couldn't load who's in one of your circles.", error);
-        },
+        (error) =>
+          report(cid, "Couldn't load who's in one of your circles.", error, () => fail(cid)),
       ),
       watchCirclePlaces(
         cid,
         (list) => setByCircle((all) => ({ ...all, [cid]: list })),
-        (error) => {
-          fail(cid);
-          showError("Couldn't load one of your circles' places.", error);
-        },
+        (error) =>
+          report(cid, "Couldn't load one of your circles' places.", error, () => fail(cid)),
       ),
     ]);
-    return () => stops.forEach((stop) => stop());
+    return () => {
+      stops.forEach((stop) => stop());
+      timers.forEach(clearTimeout);
+    };
   }, [idsKey, showError]);
 
   const ids = useMemo(() => (idsKey === '' ? [] : idsKey.split(',')), [idsKey]);
