@@ -60,6 +60,23 @@ class WaybiTrackingModule : Module() {
         Function("configureUploads") { emulatorHost: String?, emulatorPort: Int?, debugAppCheck: Boolean ->
             TrackingController.init(context)
             TrackingController.saveFirebaseSettings(emulatorHost, emulatorPort, debugAppCheck)
+            // Visits recorded while Waybi was closed or offline go now that it's open.
+            GeofenceController.sendLaterIfWaiting(context)
+        }
+
+        // #1605: the places to watch for arriving and leaving, as JSON from src/places/watchList.ts, and the visits kept.
+        Function("setWatchedPlaces") { placesJson: String -> GeofenceController.setPlaces(context, placesJson) }
+
+        // Development builds only (the emulator check that a visit recorded offline goes once back online).
+        Function("recordTestVisit") { placeId: String, kind: String ->
+            if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+                GeofenceController.recordTestVisit(context, placeId, kind)
+            }
+        }
+
+        Function("getVisits") { limit: Int ->
+            GeofenceController.init(context)
+            GeofenceController.visits(limit.coerceIn(1, 200))
         }
 
         AsyncFunction("clearData") {

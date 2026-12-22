@@ -11,5 +11,10 @@ module.exports = defineConfig([
     files: ['scripts/**/*.js', '*.config.js'],
     languageOptions: { globals: { __dirname: 'readonly', require: 'readonly', module: 'writable', process: 'readonly' } },
   },
+  {
+    // Maestro's JavaScript (runScript in .maestro, such as the screens flows' seed files): http and output are Maestro's own.
+    files: ['.maestro/**/*.js'],
+    languageOptions: { globals: { http: 'readonly', output: 'writable', json: 'readonly', maestro: 'readonly' } },
+  },
   { ignores: ['dist/*', 'ios/*', 'android/*', '.expo/*'] },
 ]);

@@ -26,7 +26,25 @@ public final class WaybiTrackingModule: Module {
     // On iOS the app's JavaScript and the uploads share one Firebase setup in the same process: React Native
     // Firebase sets App Check and the emulator on the shared instances. The app calls this once that setup is done
     // (src/lib/firebase/appCheck.ts), and uploads wait for it, so nothing touches the database before.
-    Function("configureUploads") { (_: String?, _: Int?, _: Bool) in Uploader.firebaseConfigured = true }
+    Function("configureUploads") { (_: String?, _: Int?, _: Bool) in
+      Uploader.firebaseConfigured = true
+      // A region wake can record a visit before the app's Firebase setup is done; it goes now.
+      GeofenceController.shared.sendSoon()
+    }
+    OnAppEntersForeground { GeofenceController.shared.sendSoon() }
+
+    // #1605: the places to watch for arriving and leaving, as JSON from src/places/watchList.ts, and the visits kept.
+    Function("setWatchedPlaces") { (placesJson: String) in GeofenceController.shared.setPlaces(json: placesJson) }
+
+    // Development builds only (the emulator check that a visit recorded offline goes once back online).
+    Function("recordTestVisit") { (placeId: String, kind: String) in
+      #if DEBUG
+      GeofenceController.shared.recordTestVisit(placeId: placeId, kind: kind)
+      #endif
+    }
+    Function("getVisits") { (limit: Int) -> [String] in
+      GeofenceController.shared.visits(limit: max(1, min(limit, 200)))
+    }
 
     AsyncFunction("requestPermission") { (promise: Promise) in
       TrackingController.shared.requestPermission { promise.resolve($0) }
@@ -37,7 +55,10 @@ public final class WaybiTrackingModule: Module {
 /// Resumes tracking at launch, including when iOS relaunches the app in the background for a location event.
 public final class WaybiTrackingAppDelegate: ExpoAppDelegateSubscriber {
   public func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-    if launchOptions?[.location] != nil { TrackingController.shared.prepareForLocationLaunch() }
+    if launchOptions?[.location] != nil {
+      TrackingController.shared.prepareForLocationLaunch()
+      GeofenceController.shared.prepareForLocationLaunch()
+    }
     TrackingController.shared.resumeIfTracking()
     return true
   }

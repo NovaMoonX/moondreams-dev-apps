@@ -1,0 +1,7 @@
+# TRY ONLY (places lane): sign in, then a visit recorded offline reaches the server once back online (#1707).
+appId: dev.moondreams.waybi
+---
+- runFlow: open.yaml
+- runFlow: welcome.yaml
+- runFlow: sign-in.yaml
+- runFlow: visits-offline.yaml
