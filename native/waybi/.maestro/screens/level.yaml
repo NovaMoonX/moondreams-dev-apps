@@ -1,10 +1,10 @@
 # What a circle sees (#1599, canvas ScreenCircleLevel): the Family circle's page for the test person, who is On the map
-# there and Arrive & leave in Friends (seed.js), then the same page on a "Till morning" break (seed-level.js), which is
+# there and Arrive & leave in Friends (lib/10-people-circles-spots.js), then the same page on a "Till morning" break (seed-level.js), which is
 # ended again before the flow leaves. Nothing in the tabs leads to a circle's page in this stack yet, so it opens the
 # circle by its link and taps through to the screen from there.
 appId: dev.moondreams.waybi
 ---
-- runFlow: ../seed.yaml
+- runFlow: lib/start.yaml
 - openLink: waybi://circles/seed-circle-family
 - extendedWaitUntil:
     visible:
@@ -24,7 +24,7 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - assertVisible:
     id: take-break-hour
-- takeScreenshot: level-${THEME}
+- takeScreenshot: level
 
 # On a break: the screen says until when, with I'm back, as soon as the record changes.
 - runScript:
@@ -38,7 +38,7 @@ appId: dev.moondreams.waybi
 - assertVisible: "You're on a break until .*"
 - assertVisible:
     id: break-end
-- takeScreenshot: level-break-${THEME}
+- takeScreenshot: level-break
 
 # End the break so later flows see the normal seed, then go back to the map.
 - runScript:
