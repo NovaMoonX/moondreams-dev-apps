@@ -195,7 +195,7 @@ async function writeChanged(
 }
 
 /**
- * Removes a circle nobody is left in. The tombstone goes first, so no client can make a circle under the id again
+ * Removes a circle nobody is left in, with any places left in it. The tombstone goes first, so no client can make a circle under the id again
  * (the create rule refuses one), and the delete is a transaction that gives up when anyone is in the circle by then.
  */
 async function removeEmptyCircle(
@@ -204,9 +204,11 @@ async function removeEmptyCircle(
   tombstoned: boolean,
 ) {
   if (!tombstoned) await store.write(tombstonePath(cid), true);
-  await store.transaction(`waybi/circles/${cid}`, (current) =>
+  const removed = await store.transaction(`waybi/circles/${cid}`, (current) =>
     keysOf(childOf(current, 'members')).length === 0 ? null : undefined,
   );
+  // Places left with the circle go with it: nobody can read them any more, and they hold where people live.
+  if (removed) await store.transaction(`waybi/circlePlaces/${cid}`, () => null);
 }
 
 /**
