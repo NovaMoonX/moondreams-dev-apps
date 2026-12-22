@@ -9,6 +9,7 @@ import {
   nextLiveChangeAtMs,
   readLiveState,
 } from '../src/live/liveState.ts';
+import { sharerPausedLine, slowedExplainer, viewerPausedLine } from '../src/live/liveCopy.ts';
 
 const NOW = Date.UTC(2026, 11, 22, 15, 0, 0);
 const HOUR = 60 * 60 * 1000;
@@ -82,6 +83,14 @@ const cases = [
       NOW + HOUR,
     );
     assert.equal(nextLiveChangeAtMs(inputs({ myCircles: [circle('stream')] })), null);
+  }],
+  ['low battery and the saver read "slowed", and the explainer says what it means', () => {
+    assert.equal(sharerPausedLine('battery', 'android'), 'Live is slowed: your battery is low');
+    assert.equal(viewerPausedLine('saver'), 'Live slowed: their phone is saving battery');
+    assert.equal(viewerPausedLine('closed'), 'Live paused: Waybi was closed');
+    assert.match(slowedExplainer('you', 'android'), /every few minutes instead of every few seconds/);
+    assert.match(slowedExplainer('you', 'ios'), /Low Power Mode/);
+    assert.match(slowedExplainer('you', 'android'), /25%/);
   }],
 ];
 
