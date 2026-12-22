@@ -49,9 +49,9 @@ A change that touches a journey is walked at every level it lists, in every stat
 
 1. The pay is a day late. Home says so kindly, with no red.
 2. Three plain answers.
-3. What is already covered, what needs money before the next pay, and where it could come from. Nothing is picked for you. (coming: Without this pay, #1583)
-4. Free to Spend covers most of it. Pick where the rest comes from. (coming: Without this pay, #1583)
-5. Covered. The note under it says how February's rent catches up. (coming: Without this pay, #1583)
+3. What is already covered, what needs money before the next pay, and where it could come from. Nothing is picked for you.
+4. Free to Spend covers most of it. Pick where the rest comes from.
+5. Covered. The note under it says how February's rent catches up.
 6. Home says you are covered until Jan 16.
 
 ## `rent` Rent goes up
@@ -157,9 +157,9 @@ A change that touches a journey is walked at every level it lists, in every stat
 4. Just this paycheck.
 5. See what changes.
 6. $60 to cover. Pick whole places, or set the amounts yourself. (coming: Not enough for a bill, #1582)
-7. One slider for each place. Tap an amount to type it. Free to Spend: $40. (coming: Set the amounts, #1582)
-8. Emergency fund: $20. (coming: Set the amounts, #1582)
-9. All $60 is found. (coming: Set the amounts, #1582)
+7. One slider for each place. Tap an amount to type it. Free to Spend: $40.
+8. Emergency fund: $20.
+9. All $60 is found.
 10. Your amounts show on the page, with a way to change them. (coming: Not enough for a bill, #1582)
 11. Every bill is covered this pay.
 
@@ -179,10 +179,10 @@ A change that touches a journey is walked at every level it lists, in every stat
 4. Type what came in.
 5. Continue.
 6. Fun money is picked for you. To split it yourself, open Set the amounts yourself. (coming: A lighter pay, #1577)
-7. One slider for each Want and Free to Spend, starting from the suggestion. Tap an amount to type it. Fun money: $20. (coming: Set the amounts, #1582)
-8. Dining: $13. (coming: Set the amounts, #1582)
-9. $7 to go. Streaming covers it. (coming: Set the amounts, #1582)
-10. All $40 is found. Back to the suggested amounts is one tap if you change your mind. (coming: Set the amounts, #1582)
+7. One slider for each Want and Free to Spend, starting from the suggestion. Tap an amount to type it. Fun money: $20.
+8. Dining: $13.
+9. $7 to go. Streaming covers it.
+10. All $40 is found. Back to the suggested amounts is one tap if you change your mind.
 11. Then today's to-dos and what's coming up, the same as any payday. (coming: Step 2: today, #1577)
 
 ## `edit` Edit an envelope

@@ -29,7 +29,8 @@ import {
   LINK_WORDS,
 } from '@apps/runway/constants';
 import { getMinimumDue, getDueCards } from '@apps/runway/engine/cards';
-import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
+import { addUtcDays, DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
+import { listBillsDue, NO_NEXT_PAY_DAYS } from '@apps/runway/utils/missedPay';
 import {
   getLinkedEventId,
   getTargetDateSetOn,
@@ -97,6 +98,7 @@ import {
   selectIsPlanItemsLoaded,
   selectIsRecordsReady,
   selectLinkedDeposit,
+  selectBillPayments,
   selectListedDays,
   selectNeedsHomeSections,
   selectRulesNeedingHome,
@@ -152,6 +154,9 @@ export function useHomeCards() {
   const lookahead = useDeferredLookahead(today, isLedgerReady);
   const balances = useAppSelector(selectBalances);
   const listed = useAppSelector((state) => selectListedDays(state, today));
+  const billPayments = useAppSelector((state) =>
+    selectBillPayments(state, today),
+  );
   const bankShown = useAppSelector((state) =>
     selectListedDays(state, today)
       .open.filter((day) => selectLinkedDeposit(state, day.dayKey) !== null)
@@ -388,6 +393,21 @@ export function useHomeCards() {
     isLedgerReady &&
     lookahead !== null;
 
+  const skippedPays = listed.open
+    .filter((day) => day.status === 'notArrived')
+    .flatMap((day) => {
+      const nextOn =
+        listed.open.find((other) => other.on > day.on)?.on ??
+        addUtcDays(day.on, NO_NEXT_PAY_DAYS);
+      if (today >= nextOn) return [];
+      const shortCents = listBillsDue(
+        billPayments,
+        Math.min(day.on, today),
+        nextOn,
+      ).reduce((sum, bill) => sum + bill.shortCents, 0);
+      return [{ dayKey: day.dayKey, on: day.on, shortCents }];
+    });
+
   const { cards, why } = buildHomeCards({
     today,
     isHidden,
@@ -405,6 +425,7 @@ export function useHomeCards() {
         amount: day.amount,
         isBankShown: shownDays.includes(day.dayKey),
       })),
+    skippedPays,
     reconnects: links
       .filter((link) => link.status === 'needsAttention')
       .map((link) => ({

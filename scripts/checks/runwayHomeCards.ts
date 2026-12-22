@@ -27,6 +27,7 @@ const NOTHING: HomeCardsInput = {
   freeCents: 0,
   hasConfirmedPay: true,
   openPays: [],
+  skippedPays: [],
   reconnects: [],
   notShared: [],
   problems: [],
@@ -222,6 +223,14 @@ assert.deepEqual(kinds({ openPays: [pay(0), pay(0, { dayKey: 'other' })] }), [
 ]);
 assert.match(textOf({ openPays: [pay(0, { isBankShown: true })] }), /is here/);
 assert.deepEqual(kinds({ openPays: [pay(2)] }), ['payComing']);
+assert.deepEqual(
+  kinds({ skippedPays: [{ dayKey: 'a', on: day(-1), shortCents: 0 }] }),
+  ['paySkipped'],
+);
+assert.match(
+  textOf({ skippedPays: [{ dayKey: 'a', on: day(-1), shortCents: 500 }] }),
+  /still short/,
+);
 assert.deepEqual(kinds({ openPays: [pay(3)] }), []);
 assert.deepEqual(kinds({ openPays: [pay(-1, { isBankShown: true })] }), [
   'payToConfirm',

@@ -228,6 +228,50 @@ export async function moveLeftover(
   return sealedMove.date;
 }
 
+/** Several moves written together, all or none; one already written is left as it is. Resolves with the day they are dated. */
+export async function moveSeveral(
+  uid: string,
+  encryption: RunwayEncryption,
+  inputs: readonly MoveLeftoverInput[],
+): Promise<DateOnly> {
+  const sealed = await Promise.all(
+    inputs.map((input) => sealMoveLeftover(encryption, input)),
+  );
+  const itemIds = [
+    ...new Set(inputs.flatMap(({ fromId, toId }) => getItemIds(fromId, toId))),
+  ];
+  await runHeldTransaction(uid, async (transaction) => {
+    const [plan, items, existing] = await Promise.all([
+      transaction.get(planRef(uid)),
+      Promise.all(itemIds.map((id) => transaction.get(itemRef(uid, id)))),
+      Promise.all(
+        inputs.map(({ moveId }) => transaction.get(moveRef(uid, moveId))),
+      ),
+    ]);
+    const data = plan.data() as Partial<PlanDoc> | undefined;
+    if (
+      items.some((item) =>
+        isStopped(item.data() as Partial<PlanItemDoc> | undefined),
+      )
+    ) {
+      throw new Error('One of those was archived. Pick again.');
+    }
+    inputs.forEach((input, index) => {
+      if (existing[index].exists()) return;
+      assertPlanStarted(data, sealed[index].date);
+      writeSealedMove(
+        transaction,
+        uid,
+        input.moveId,
+        data,
+        sealed[index],
+        input.fromId ?? input.toId,
+      );
+    });
+  });
+  return sealed[0]?.date ?? todayAsUtcDate();
+}
+
 export type UndoTransferInput = Omit<ChangeMove, 'isUndo'>;
 
 /** Takes a move of money back by appending a move that names it; the move itself stays in the ledger. */

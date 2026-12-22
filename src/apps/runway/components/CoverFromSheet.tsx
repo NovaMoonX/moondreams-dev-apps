@@ -1,0 +1,150 @@
+import { useState } from 'react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+
+import FormSheet from '@/components/FormSheet';
+import ModalFooterActions from '@/components/ModalFooterActions';
+import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getErrorMessage } from '@/utils/errorUtils';
+import { formatCentsShort } from '@/utils/moneyUtils';
+import CoverFromPlaces, {
+  CoverSetAmounts,
+} from '@apps/runway/components/CoverFromPlaces';
+import { MaskedText } from '@apps/runway/components/MaskedText';
+import { COVER_FROM_WORDS, MOVE_WORDS } from '@apps/runway/constants';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import {
+  useCoverMoves,
+  useCoverPlaces,
+  type CoverTarget,
+} from '@apps/runway/hooks/useCoverMoves';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import {
+  getCoverState,
+  getTakes,
+  NO_COVER_CHOICE,
+  type CoverChoice,
+} from '@apps/runway/utils/coverChoice';
+import { isOfflineFailure } from '@apps/runway/utils/offlineText';
+
+interface CoverFromSheetProps {
+  /** What is short and by how much. */
+  target: CoverTarget;
+  onClose: () => void;
+}
+
+/** Covers what one thing is short from wherever the person picks, written once with an Undo. */
+function CoverFromSheet({ target, onClose }: CoverFromSheetProps) {
+  const today = todayAsUtcDate();
+  const { addToast } = useToast();
+  const mask = useMaskedText();
+  const places = useCoverPlaces(today, [target.id]);
+  const cover = useCoverMoves();
+  const [choice, setChoice] = useState<CoverChoice>(NO_COVER_CHOICE);
+  const [need] = useState(target.cents);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isSetting, setIsSetting] = useState(false);
+  const { amounts, isReady, toGo } = getCoverState(places, need, choice);
+  const takes = choice.isOther ? [] : getTakes(places, amounts);
+
+  const handleCover = async () => {
+    setError(null);
+    setIsSaving(true);
+    try {
+      const undo = await cover(
+        takes,
+        [{ ...target, cents: need }],
+        Object.fromEntries(places.map((place) => [place.id, place.name])),
+      );
+      addToast({
+        title: COVER_FROM_WORDS.set,
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: COVER_FROM_WORDS.undo,
+          onClick: () =>
+            void undo()
+              .then(() => addToast({ title: COVER_FROM_WORDS.undone }))
+              .catch(() =>
+                addToast({ title: MOVE_WORDS.undoFailed, type: 'error' }),
+              ),
+        },
+      });
+      onClose();
+    } catch (saveError) {
+      setError(
+        isOfflineFailure(saveError)
+          ? MOVE_WORDS.offline
+          : getErrorMessage(saveError, COVER_FROM_WORDS.failed),
+      );
+      setIsSaving(false);
+    }
+  };
+
+  const getNote = () => {
+    if (error) return error;
+    if (isReady) return undefined;
+    return mask(COVER_FROM_WORDS.toGo(formatCentsShort(toGo)));
+  };
+
+  return (
+    <>
+      <FormSheet
+        isOpen={!isSetting}
+        onClose={onClose}
+        title={COVER_FROM_WORDS.title(target.name)}
+      >
+        <div className='space-y-4'>
+          <div className='flex items-start justify-between gap-3'>
+            <h3 className='text-2xl font-semibold break-words'>
+              <MaskedText>
+                {COVER_FROM_WORDS.heading(formatCentsShort(need))}
+              </MaskedText>
+            </h3>
+            <ValuesEyeButton />
+          </div>
+          <CoverFromPlaces
+            need={need}
+            places={places}
+            choice={choice}
+            onChange={setChoice}
+            onSet={() => setIsSetting(true)}
+            disabled={isSaving}
+          />
+        </div>
+        <ModalFooterActions
+          note={getNote()}
+          rightActions={
+            takes.length === 0 ? (
+              <Button variant='secondary' onClick={onClose}>
+                {COVER_FROM_WORDS.leave}
+              </Button>
+            ) : (
+              <Button
+                disabled={!isReady || isSaving}
+                loading={isSaving}
+                onClick={() => void handleCover()}
+              >
+                {COVER_FROM_WORDS.cover}
+              </Button>
+            )
+          }
+        />
+      </FormSheet>
+      {isSetting && (
+        <CoverSetAmounts
+          need={need}
+          places={places}
+          choice={choice}
+          onChange={setChoice}
+          onClose={() => setIsSetting(false)}
+        />
+      )}
+    </>
+  );
+}
+
+export default CoverFromSheet;

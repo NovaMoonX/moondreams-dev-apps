@@ -1176,6 +1176,107 @@ export const RECORD_WORDS = {
   shortHeading: 'Got less than planned',
 } as const;
 
+export const SET_AMOUNTS_WORDS = {
+  title: 'Set the amounts',
+  lead: (need: string) =>
+    `Cover the ${need} from wherever you like. Drag a slider or tap an amount to type it.`,
+  amountFor: (name: string) => `Amount from ${name}`,
+  typeFor: (name: string) => `Type the amount from ${name}`,
+  wasNow: (was: string, now: string) => `${was} → ${now}`,
+  covered: (found: string, need: string) => `Covered: ${found} of ${need}`,
+  found: (found: string, need: string, toGo: string) =>
+    `${found} of ${need} found · ${toGo} to go`,
+  toGo: (toGo: string) => `${toGo} still to find.`,
+  short: (found: string, left: string) =>
+    `These places hold ${found} between them, so ${left} stays short.`,
+  nothingToUse: 'Nothing here has money to give yet.',
+  reset: 'Back to the suggested amounts',
+  use: 'Use these amounts',
+  door: 'Set the amounts yourself',
+  change: 'Change the amounts',
+  yours: 'Your amounts',
+  hidden: 'Amounts are hidden. Show them to set how much each gives.',
+  show: 'Show amounts',
+  freeName: 'Free to Spend',
+} as const;
+
+export const LIGHT_PAY_WORDS = {
+  sheetTitle: 'Came in light',
+  heading: (short: string, isOneTime: boolean) =>
+    `${isOneTime ? 'This money' : 'This pay'} came in ${short} light`,
+  lead: 'No stress. Here’s one way to make it fit. Your essentials stay whole.',
+  leadEssential:
+    'Here’s one way to make it fit. It has to take from something essential.',
+  spare: 'What it had spare takes care of it. Nothing else changes.',
+  partSpare: (need: string) =>
+    `Some of it was spare. Only ${need} still needs a place.`,
+  suggested: 'We’d take it from',
+  picked: 'Taking it from',
+  others: 'Or pick others',
+  wasNow: (was: string, now: string) => `${was} → ${now}`,
+  has: (amount: string) => `Has ${amount}`,
+  hasThisPay: (amount: string) => `Has ${amount} this pay`,
+  showAll: (count: number) => `Show all ${count}`,
+  shareHint: 'It’s your money, so change any pick. Picks share the amount.',
+  use: 'Use this',
+  done: 'Pay confirmed',
+  failed: 'This did not confirm. Nothing was changed.',
+  already: 'This pay is already confirmed.',
+  gone: 'This pay is no longer on your plan.',
+} as const;
+
+export const COVER_FROM_WORDS = {
+  pick: 'Cover it from · you pick',
+  other: 'I’ll handle it another way',
+  otherDetail: 'Nothing moves.',
+  has: (amount: string) => `You have ${amount}`,
+  holds: (amount: string) => `Holds ${amount}`,
+  nothing: 'Nothing has money to spare right now.',
+  set: 'Your amounts are set',
+  toGo: (amount: string) => `${amount} still to find.`,
+  cover: 'Cover it',
+  leave: 'Done',
+  title: (name: string) => `Cover ${name}`,
+  heading: (need: string) => `${need} short`,
+  undo: 'Undo',
+  undone: 'Put back',
+  failed: 'This did not save. Nothing was moved.',
+  gone: 'What you have changed. Pick again.',
+} as const;
+
+export const MISSED_PAY_WORDS = {
+  title: (day: string, isOneTime: boolean) =>
+    `Without the ${day} ${isOneTime ? 'money' : 'pay'}`,
+  skippedTitle: (day: string, isOneTime: boolean) =>
+    `${day} ${isOneTime ? 'money' : 'pay'} skipped`,
+  lead: (until: string | null, isSkipped: boolean) => {
+    const when = until === null ? '' : ` until your next pay on ${until}`;
+    return isSkipped
+      ? `A few things still need money${when}.`
+      : `Okay. Let’s make sure the important things are still covered${when}.`;
+  },
+  allCovered: (until: string | null) =>
+    until === null
+      ? 'You’re covered for now.'
+      : `You’re covered until ${until}.`,
+  covered: 'Already covered',
+  coveredBill: (name: string, due: string, isPaid: boolean) =>
+    `${name}, ${due}: ${isPaid ? 'paid' : 'set aside'}`,
+  needs: (amount: string, until: string | null) =>
+    until === null ? `Needs ${amount}` : `Needs ${amount} before ${until}`,
+  due: (day: string) => `Due ${day}`,
+  perPay: 'Its share for this pay',
+  stillShort: 'Still short',
+  coverRow: 'Cover',
+  next: (until: string, bills: string[]) =>
+    bills.length === 0
+      ? `Wants take a break until ${until}.`
+      : `Wants take a break until ${until}, and ${bills.join(', ')} catches up from your next pays.`,
+  needsPick: 'Pick what covers it.',
+  plan: 'Plan around it',
+  done: 'Planned around it',
+} as const;
+
 export const CONFIRM_WORDS = {
   hiddenAmountDiffered:
     'The amount that arrived differed from what was expected.',
@@ -2199,7 +2300,14 @@ export const HOME_CARD_WORDS = {
   lateRunningSub: 'We’ll check again tomorrow',
   lateAsked: 'We’ll check again tomorrow',
   lateNever: 'It’s not coming this time',
-  lateNeverSub: 'Take it off your plan',
+  paySkippedEyebrow: 'Skipped pay',
+  paySkippedCovered: (date: string) => `${date} pay skipped. You’re covered.`,
+  paySkippedShort: (date: string, amount: string | null) =>
+    amount === null
+      ? `${date} pay skipped. Something is still short.`
+      : `${date} pay skipped. ${amount} still short.`,
+  paySkippedLine: 'See what it changed',
+  lateNeverSub: 'See what’s already covered',
   customize: 'Customize Home',
   addPick: (name: string) => `Add ${name}`,
   offline: 'Connect to the internet to do this.',
@@ -2217,6 +2325,7 @@ export const HOME_CARD_RULES = {
   paydayToday: 'A pay is dated today and not confirmed',
   payToConfirm: 'A past pay the bank already shows is not confirmed',
   payLate: 'A past pay is not confirmed, within the last two weeks',
+  paySkipped: 'A pay was marked as not coming and the next one is not here yet',
   reconnect: 'A bank link needs attention',
   billDue: 'A bill or cost is due today or past due and not put off',
   autoCheck: 'Autopay marked a ranged or unpaid bill to check',
@@ -4414,7 +4523,9 @@ export const PAUSE_PAY_WORDS = {
 } as const;
 
 export const DAYS_WORDS = {
-  confirmed: 'Confirmed',
+  coming: 'Coming up',
+  earlier: 'Earlier',
+  seeAll: (count: number) => `See all ${count}`,
   addExpected: 'Add expected money',
   addExpectedShort: 'Add money',
   earlierMonths: 'Earlier months',
@@ -4427,6 +4538,20 @@ export const DAYS_WORDS = {
   readOnlyNote: (boundary: string) =>
     `Pays before ${boundary} can't be changed. To fix a balance, correct a pay from ${boundary} on.`,
   goToRecent: 'Go to recent days',
+  nextAllSet: 'All set',
+  usual: 'Same as usual',
+  changed: 'Changed for this pay',
+  oneTime: 'One-time money',
+  skipped: 'Skipped',
+  allSet: 'All set',
+  allBills: 'All set · every bill covered',
+  short: (amount: string | null) =>
+    amount === null ? 'Something came up short' : `${amount} short`,
+  light: (amount: string | null, coveredBy: string | null) =>
+    [
+      amount === null ? 'Came in light' : `${amount} light`,
+      coveredBy === null ? 'nothing else changed' : `${coveredBy} covered it`,
+    ].join(' · '),
 } as const;
 
 export const PLAN_VIEW_EMOJI = {

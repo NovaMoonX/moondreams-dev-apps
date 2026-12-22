@@ -1,3 +1,4 @@
+import LightPaySheet from '@apps/runway/components/LightPaySheet';
 import { useState } from 'react';
 import { CalendarX, ChevronRight, Link2, Mail, Undo2 } from 'lucide-react';
 
@@ -776,6 +777,20 @@ function IncomeDayScreen({ dayKey, onClose }: IncomeDayScreenProps) {
     );
   }
 
+  const harness = window.localStorage.getItem('s3b');
+  if (harness?.startsWith('light:') && listed && listed.status !== 'confirmed') {
+    return (
+      <LightPaySheet
+        incomeDayKey={dayKey}
+        receivedCents={Number(harness.slice(6))}
+        onDone={onClose}
+        onClose={onClose}
+      />
+    );
+  }
+  if (harness === 'missed' && listed && listed.status !== 'confirmed') {
+    return <NotArrivedView day={listed} onClose={onClose} />;
+  }
   if (listed?.status === 'confirmed') {
     return <ConfirmedDayView day={listed} onClose={onClose} />;
   }

@@ -116,20 +116,17 @@
         {
           "say": "What is already covered, what needs money before the next pay, and where it could come from. Nothing is picked for you.",
           "tap": "Free to Spend",
-          "planned": "Without this pay",
-          "issue": 1583
+          "screen": "NotArrivedView"
         },
         {
           "say": "Free to Spend covers most of it. Pick where the rest comes from.",
           "tap": "Emergency fund",
-          "planned": "Without this pay",
-          "issue": 1583
+          "screen": "NotArrivedView"
         },
         {
           "say": "Covered. The note under it says how February's rent catches up.",
           "tap": "Plan around it",
-          "planned": "Without this pay",
-          "issue": 1583
+          "screen": "NotArrivedView"
         },
         {
           "say": "Home says you are covered until Jan 16.",
@@ -447,20 +444,17 @@
         {
           "say": "One slider for each place. Tap an amount to type it. Free to Spend: $40.",
           "tap": "Free to Spend amount",
-          "planned": "Set the amounts",
-          "issue": 1582
+          "screen": "SetAmountsView"
         },
         {
           "say": "Emergency fund: $20.",
           "tap": "Emergency fund amount",
-          "planned": "Set the amounts",
-          "issue": 1582
+          "screen": "SetAmountsView"
         },
         {
           "say": "All $60 is found.",
           "tap": "Use these amounts",
-          "planned": "Set the amounts",
-          "issue": 1582
+          "screen": "SetAmountsView"
         },
         {
           "say": "Your amounts show on the page, with a way to change them.",
@@ -517,26 +511,22 @@
         {
           "say": "One slider for each Want and Free to Spend, starting from the suggestion. Tap an amount to type it. Fun money: $20.",
           "tap": "Fun money amount",
-          "planned": "Set the amounts",
-          "issue": 1582
+          "screen": "SetAmountsView"
         },
         {
           "say": "Dining: $13.",
           "tap": "Dining amount",
-          "planned": "Set the amounts",
-          "issue": 1582
+          "screen": "SetAmountsView"
         },
         {
           "say": "$7 to go. Streaming covers it.",
           "tap": "Streaming amount",
-          "planned": "Set the amounts",
-          "issue": 1582
+          "screen": "SetAmountsView"
         },
         {
           "say": "All $40 is found. Back to the suggested amounts is one tap if you change your mind.",
           "tap": "Use these amounts",
-          "planned": "Set the amounts",
-          "issue": 1582
+          "screen": "SetAmountsView"
         },
         {
           "say": "Then today's to-dos and what's coming up, the same as any payday.",

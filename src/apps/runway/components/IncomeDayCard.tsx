@@ -5,9 +5,16 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { useAppSelector } from '@/store';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
-import { DAY_STATUS_LABELS, NEEDS_LOOK_WORDS } from '@apps/runway/constants';
+import {
+  DAY_STATUS_LABELS,
+  DAYS_WORDS,
+  MOVE_WORDS,
+  NEEDS_LOOK_WORDS,
+} from '@apps/runway/constants';
+import { getDayOutcome } from '@apps/runway/utils/dayOutcome';
 import {
   selectEffectiveSplit,
+  selectProposedRecord,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { type ListedDay } from '@apps/runway/engine/depositDays';
@@ -23,7 +30,7 @@ const weekdayFormatter = new Intl.DateTimeFormat(undefined, {
 
 const getStatusLabel = (day: ListedDay) => {
   if (day.status === 'confirmed') return DAY_STATUS_LABELS.confirmed;
-  if (day.status === 'notArrived') return DAY_STATUS_LABELS.notArrived;
+  if (day.status === 'notArrived') return DAYS_WORDS.skipped;
   return day.isOverdue ? DAY_STATUS_LABELS.overdue : null;
 };
 
@@ -31,8 +38,10 @@ interface IncomeDayCardProps {
   day: ListedDay;
   /** What the plan leaves short on this day, in order; they become one warning line in the detail's place. */
   shorts?: { name: string; shortBy: number }[];
-  /** False under a "Confirmed" heading, which already says it. */
+  /** False under a heading of past pays: a confirmed one then says how it ended. */
   isConfirmedShown?: boolean;
+  /** One phrase in place of the weekday line. */
+  phrase?: string;
   /** Words that lead the detail line ("Next income day"). */
   lead?: string;
   /** False where the figure is the person's own answer and nothing can show it. */
@@ -46,6 +55,7 @@ function IncomeDayCard({
   day,
   shorts = [],
   isConfirmedShown = true,
+  phrase,
   lead,
   isPrivate = true,
   onOpen,
@@ -58,12 +68,39 @@ function IncomeDayCard({
   const record = useAppSelector((state) =>
     day.status === 'confirmed' ? selectEffectiveSplit(state, day.dayKey) : null,
   );
+  const proposed = useAppSelector((state) =>
+    day.status === 'confirmed' && !isConfirmedShown
+      ? selectProposedRecord(state, day.dayKey)
+      : null,
+  );
+  const items = useAppSelector((state) => state.runway.items);
   const cents = record?.arrivedCents ?? pick(stance, day.amount, 'income');
   const isRanged =
     day.status !== 'confirmed' && day.amount.lowCents !== day.amount.highCents;
+  const getOutcomeText = () => {
+    if (!record) return null;
+    const outcome = getDayOutcome({
+      expectedCents: proposed?.payload.expectedCents ?? null,
+      arrivedCents: record.arrivedCents,
+      freeToSpendCents: record.freeToSpendCents,
+      lines: record.lines,
+      proposedLines: proposed?.payload.lines ?? [],
+      freeName: MOVE_WORDS.freeToSpend,
+      billIds: new Set(
+        items.flatMap((item) => (item.kind === 'bill' ? [item.id] : [])),
+      ),
+    });
+    if (outcome.kind === 'allSet') {
+      return outcome.hasBills ? DAYS_WORDS.allBills : DAYS_WORDS.allSet;
+    }
+    const figure = isHidden ? null : formatCentsShort(outcome.cents);
+    return outcome.kind === 'short'
+      ? DAYS_WORDS.short(figure)
+      : DAYS_WORDS.light(figure, outcome.coveredBy);
+  };
   const statusLabel =
     day.status === 'confirmed' && !isConfirmedShown
-      ? null
+      ? getOutcomeText()
       : getStatusLabel(day);
   const title = day.sourceName ?? day.payLineName;
   const plain = [
@@ -98,7 +135,7 @@ function IncomeDayCard({
       )}
     </>
   );
-  const detail = note ?? statusLabel ?? plain;
+  const detail = note ?? statusLabel ?? phrase ?? plain;
   const amount = formatCents(cents);
 
   return (
