@@ -21,6 +21,7 @@ import {
 import { readHomeSections } from '@apps/runway/utils/homeSections';
 import type {
   CardMoveRecord,
+  ClosedCard,
   HomeSectionSetting,
   RefillMark,
   RefillMarkPatch,
@@ -94,6 +95,7 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       cardMoves: null,
       refillMarks: null,
       setup: null,
+      closedCards: null,
     } satisfies PlanSealedFields,
     encryption,
   );
@@ -181,6 +183,7 @@ export async function setNotify(
         cardMoves: current.cardMoves ?? null,
         refillMarks: current.refillMarks ?? null,
         setup: current.setup ?? null,
+        closedCards: current.closedCards ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -207,6 +210,7 @@ export type SealedPatch = Partial<
     | 'cardMoves'
     | 'refillMarks'
     | 'setup'
+    | 'closedCards'
   >
 >;
 
@@ -243,6 +247,7 @@ export async function sealPlanFields(
       cardMoves: current.cardMoves ?? null,
       refillMarks: current.refillMarks ?? null,
       setup: current.setup ?? null,
+      closedCards: current.closedCards ?? null,
       ...patch,
     } satisfies PlanSealedFields,
     encryption,
@@ -328,6 +333,21 @@ export async function setPlanTimeZone(
   await patchSealedFields(uid, encryption, { timeZone }, false);
 }
 
+/** Closes Home cards, or reopens them, over what the plan holds now. */
+export async function setClosedCards(
+  uid: string,
+  encryption: RunwayEncryption,
+  change: (current: ClosedCard[]) => ClosedCard[],
+) {
+  // Unstamped: no figure is worked out from them.
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({ closedCards: change(current.closedCards ?? []) }),
+    false,
+  );
+}
+
 /** Saves the first-run setup's answers, built over what the plan holds at the moment of writing. */
 export async function setSetupAnswers(
   uid: string,
@@ -378,6 +398,7 @@ export async function dismissHorizonNudge(
         cardMoves: current.cardMoves ?? null,
         refillMarks: current.refillMarks ?? null,
         setup: current.setup ?? null,
+        closedCards: current.closedCards ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );

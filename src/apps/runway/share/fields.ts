@@ -110,6 +110,7 @@ import type {
   EmailSetupSealed,
   ClosingSealed,
   ClosingDoc,
+  ClosedCard,
 } from '@apps/runway/types';
 
 const PLAN_SEALED_FIELDS_FIELDS = {
@@ -128,7 +129,13 @@ const PLAN_SEALED_FIELDS_FIELDS = {
   cardMoves: 'notUseful',
   refillMarks: 'notUseful',
   setup: 'notUseful',
+  closedCards: 'notUseful',
 } satisfies Record<keyof PlanSealedFields, ShareDecision>;
+
+const CLOSED_CARD_FIELDS = {
+  id: 'notUseful',
+  closedAt: 'notUseful',
+} satisfies Record<keyof ClosedCard, ShareDecision>;
 
 const MONEY_ROUTE_FIELDS = {
   fromAccountId: 'notUseful',
@@ -1098,6 +1105,7 @@ export const SHARE_FIELDS = {
   PlanSealedFields: PLAN_SEALED_FIELDS_FIELDS,
   MoneyRoute: MONEY_ROUTE_FIELDS,
   RefillMark: REFILL_MARK_FIELDS,
+  ClosedCard: CLOSED_CARD_FIELDS,
   HoldsPromptChoice: HOLDS_PROMPT_CHOICE_FIELDS,
   PlanNotify: PLAN_NOTIFY_FIELDS,
   HomeSectionSetting: HOME_SECTION_SETTING_FIELDS,

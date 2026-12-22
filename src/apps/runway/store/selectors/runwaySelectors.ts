@@ -538,6 +538,19 @@ export const selectHomePins = createSelector(
     ),
 );
 
+/** The closed Home card ids, with the taps the plan doesn't show yet laid over them. */
+export const selectClosedCardIds = createSelector(
+  [
+    (state: RootState) => state.runway.plan?.closedCards ?? null,
+    (state: RootState) => state.runway.heldClosedCards,
+  ],
+  (saved, held): string[] =>
+    Object.entries({
+      ...Object.fromEntries((saved ?? []).map((m) => [m.id, m.closedAt])),
+      ...held,
+    }).flatMap(([id, closedAt]) => (closedAt === null ? [] : [id])),
+);
+
 /** Home's sections in the person's order, with each one's switch, as the person last set them. */
 export const selectHomeSections = createSelector(
   [
