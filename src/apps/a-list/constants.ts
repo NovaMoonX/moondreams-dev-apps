@@ -231,3 +231,9 @@ export const MIN_CONTRACT_MONTHS = 3;
 /** A-List covers up to this many movies in a week (Friday to Thursday). */
 export const MAX_MOVIES_PER_WEEK = 4;
 export const MAX_MOVIES_PER_MONTH = 18;
+
+/** What a notification's link puts on the address: the movies it was about, the Friday its seven days start on, and a screen to add from. The server writes the first two. */
+export const LINK_MOVIES_PARAM = 'movies';
+export const LINK_WEEK_PARAM = 'week';
+export const LINK_ADD_PARAM = 'add';
+export const LINK_ADD_TRAILERS = 'trailers';
