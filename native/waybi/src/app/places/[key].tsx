@@ -24,8 +24,8 @@ import {
   setHeardHere,
 } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
-import { type DistanceUnit, formatDistance } from '@/lib/distance';
-import { useDistanceUnit } from '@/lib/distanceUnit';
+import { formatDistance, type Units } from '@/lib/units';
+import { useUnits } from '@/lib/useUnits';
 import { CircleSwitches } from '@/places/CircleSwitches';
 import { circlesLine, Group, SwitchRow } from '@/places/parts';
 import { PlaceMap } from '@/places/PlaceMap';
@@ -39,9 +39,9 @@ import { type PlacesView, usePlaces } from '@/places/usePlaces';
 const failureLine = (failure: unknown, fallback: string) =>
   failure instanceof OfflineError ? OFFLINE_LINE : fallback;
 
-const sizeWords = (meters: number, unit: DistanceUnit) => {
+const sizeWords = (meters: number, unit: Units) => {
   const label = sizeLabel(meters);
-  return `You count as here within ${formatDistance(meters, unit)} of the middle${label ? ` (${label})` : ''}.`;
+  return `You count as here within ${formatDistance(meters, unit) ?? ''} of the middle${label ? ` (${label})` : ''}.`;
 };
 
 type PartProps = {
@@ -328,7 +328,7 @@ export default function PlaceScreen() {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
   const view = usePlaces(uid);
-  const unit = useDistanceUnit();
+  const unit = useUnits();
   const { places, circles, loaded } = view;
   const { addToast } = useToast();
   const showError = useShowError();
