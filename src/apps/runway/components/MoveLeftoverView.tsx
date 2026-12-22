@@ -192,15 +192,13 @@ function MoveLeftoverView({
     pick === FREE
       ? MOVE_WORDS.freeToSpend
       : (places.find(({ id }) => id === pick)?.name ?? null);
-  const getBlocker = () => {
-    if (cents === null) return MOVE_WORDS.needsAmount;
+  const getNote = () => {
+    if (cents === null) return null;
     if (cents > leftCents) {
       return kind === 'goal' ? MOVE_WORDS.tooMuchSaved : MOVE_WORDS.tooMuch;
     }
-    if (toName === null) return MOVE_WORDS.needsPlace;
-    return null;
+    return toName === null ? MOVE_WORDS.needsPlace : null;
   };
-  const blocker = getBlocker();
 
   const toId = pick === FREE ? null : pick;
   const route = getHolderMoveRoute({
@@ -440,7 +438,7 @@ function MoveLeftoverView({
         </RevealChip>
       </div>
       <ModalFooterActions
-        note={error ?? blocker}
+        note={error ?? getNote()}
         cancelAction={
           <Button
             type='button'
@@ -456,7 +454,7 @@ function MoveLeftoverView({
             type='button'
             className='whitespace-nowrap max-sm:px-3'
             loading={isSaving}
-            disabled={isSaving || blocker !== null}
+            disabled={isSaving || !isReady}
             onClick={() => void move()}
           >
             {cents === null
