@@ -70,5 +70,6 @@ module.exports = defineConfig([
     files: ['.maestro/**/*.js'],
     languageOptions: { globals: { http: 'readonly', output: 'writable', json: 'readonly', maestro: 'readonly' } },
   },
-  { ignores: ['dist/*', 'ios/*', 'android/*', '.expo/*'] },
+  // Maestro's scripts run in its own JavaScript engine, with its globals (http, json, output and the flow's env).
+  { ignores: ['dist/*', 'ios/*', 'android/*', '.expo/*', '.maestro/**'] },
 ]);
