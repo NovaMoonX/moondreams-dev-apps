@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Landmark, Plus, Signpost } from 'lucide-react';
+import { Landmark, Signpost } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -191,7 +191,7 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
           <FloatingAction
             isInSubview
             label={ACCOUNT_WORDS.add}
-            icon={<Plus className='h-5 w-5' aria-hidden='true' />}
+            icon={<Landmark className='h-5 w-5' aria-hidden='true' />}
             onClick={startAdding}
           />
         )}

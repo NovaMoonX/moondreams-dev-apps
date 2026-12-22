@@ -218,7 +218,7 @@ function SpendScreen() {
                 short: 'groups',
                 icon: <Layers />,
                 label: SPEND_WORDS.groups,
-                subtitle: String(expenseCount),
+                subtitle: SPEND_WORDS.groupsCount(expenseCount),
                 onClick: openGroups,
               },
             ]
@@ -234,7 +234,7 @@ function SpendScreen() {
                   homelessCount > 0
                     ? RULE_WORDS.doorNeedsHome(homelessCount)
                     : ruleCount > 0
-                      ? String(ruleCount)
+                      ? RULE_WORDS.doorCount(ruleCount)
                       : undefined,
                 onClick: () => openView('rules'),
               },
@@ -247,7 +247,7 @@ function SpendScreen() {
                 short: 'moves',
                 icon: <ArrowLeftRight />,
                 label: PAIR_WORDS.doorTitle,
-                subtitle: String(pairCount),
+                subtitle: PAIR_WORDS.waitingCount(pairCount),
                 onClick: () => openView('accountMoves'),
               },
             ]

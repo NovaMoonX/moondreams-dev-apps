@@ -383,7 +383,6 @@ export function EmailPurchaseRows({
       {event !== null && event.addedByPersonAt === null && (
         <ActionRow
           isGrouped
-          isRoomy
           hasChevron
           icon={<Filter />}
           label={EMAIL_WORDS.filterOut}
@@ -394,7 +393,6 @@ export function EmailPurchaseRows({
       {(isOverdue || waitUntil !== null) && (
         <ActionRow
           isGrouped
-          isRoomy
           hasChevron
           icon={<CalendarClock />}
           label={EMAIL_WORDS.keepWaiting}
@@ -409,7 +407,6 @@ export function EmailPurchaseRows({
       {purchase.emailWaiting === true && (
         <ActionRow
           isGrouped
-          isRoomy
           icon={<Hourglass />}
           label={EMAIL_WORDS.stopWaiting}
           subtitle={EMAIL_WORDS.stopWaitingSub}

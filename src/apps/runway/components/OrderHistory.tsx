@@ -77,7 +77,7 @@ function OrderHistory({ order, refunds, mask, onOpen }: OrderHistoryProps) {
       ? STORE_ORDER_WORDS.history
       : STORE_ORDER_WORDS.orderNumber(orderNumber);
   return (
-    <ActionGroup isRoomy caption={caption}>
+    <ActionGroup caption={caption}>
       {getOrderEntries(order, refunds).map(
         ({ key, on, icon: Icon, label, cents, opensId }) => {
           const mark = (

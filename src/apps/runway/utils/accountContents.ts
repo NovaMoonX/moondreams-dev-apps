@@ -187,9 +187,20 @@ export const splitPassing = (
   };
 };
 
+/** One colour for each part drawn, never shared: a part keeps the colour its place gives it, or takes the next free one. */
+const giveSlots = (drawn: ContentsRow[], rows: ContentsRow[]) =>
+  drawn.reduce((slots, row) => {
+    const taken = new Set(slots.values());
+    const wanted = rows.indexOf(row) % MAX_PARTS;
+    const free = Array.from(
+      { length: MAX_PARTS },
+      (_, step) => (wanted + step) % MAX_PARTS,
+    ).find((slot) => !taken.has(slot));
+    return free === undefined ? slots : slots.set(row.id, free);
+  }, new Map<string, number>());
+
 /** The bar's parts and the rows each stands for; while amounts are hidden every row shows, unfolded, so none reads as empty. */
 export const getContentsParts = (rows: ContentsRow[], isHidden: boolean) => {
-  const slotOf = new Map(rows.map((row, index) => [row.id, index]));
   const onBar = rows
     .filter((row) => getBarCents(row) > 0)
     .sort((a, b) => getBarCents(b) - getBarCents(a));
@@ -201,13 +212,19 @@ export const getContentsParts = (rows: ContentsRow[], isHidden: boolean) => {
         ...(isFolded ? onBar.slice(0, MAX_PARTS) : onBar),
         ...rows.filter(isOffBar),
       ];
+  const slotOf = giveSlots(
+    rows.filter((row) => kept.includes(row) && getBarCents(row) > 0),
+    rows,
+  );
   const keptParts = kept.map((row) => ({
     part: {
       id: row.id,
       label: getPartLabel(row),
       value: getBarCents(row),
       colourIndex:
-        row.kind === 'unexplained' ? null : (slotOf.get(row.id) ?? null),
+        row.kind === 'unexplained' || isHidden
+          ? null
+          : (slotOf.get(row.id) ?? null),
       isFaint: row.kind === 'unexplained',
       isOffBar: isOffBar(row),
     } satisfies SegmentedBarPart,

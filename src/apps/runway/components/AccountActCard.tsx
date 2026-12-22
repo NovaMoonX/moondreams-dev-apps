@@ -15,7 +15,7 @@ function AccountActCard({ title, detail, action, onAct }: AccountActCardProps) {
   return (
     <div className='border-primary/30 bg-accent flex items-center gap-3 rounded-2xl border p-3'>
       <span
-        className='bg-card grid size-9 shrink-0 place-items-center rounded-xl max-[359px]:hidden'
+        className='grid size-9 shrink-0 place-items-center rounded-xl bg-(--color-card) max-[359px]:hidden'
         aria-hidden='true'
       >
         <ArrowLeftRight className='h-4 w-4' />

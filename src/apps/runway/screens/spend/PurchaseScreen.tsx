@@ -903,7 +903,6 @@ function PurchaseScreen({
               </p>
             )}
             <ActionGroup
-              isRoomy
               caption={isEmail ? SPEND_WORDS.purchaseActionsCaption : undefined}
             >
               {!isPlaceable && editRows}
@@ -913,7 +912,6 @@ function PurchaseScreen({
                   : merchantRule.id !== heldRule?.id) && (
                   <ActionRow
                     isGrouped
-                    isRoomy
                     hasChevron
                     icon={<Repeat />}
                     label={
@@ -945,7 +943,6 @@ function PurchaseScreen({
               {placedRule !== null && (
                 <ActionRow
                   isGrouped
-                  isRoomy
                   hasChevron
                   icon={<Repeat />}
                   label={RULE_WORDS.placedBy(
@@ -963,7 +960,6 @@ function PurchaseScreen({
               {suggestion !== null && (
                 <ActionRow
                   isGrouped
-                  isRoomy
                   hasChevron
                   icon={<Repeat />}
                   label={RULE_WORDS.suggest(purchase.merchant?.trim() ?? '')}
@@ -979,7 +975,6 @@ function PurchaseScreen({
                 paysCostName !== null && (
                   <ActionRow
                     isGrouped
-                    isRoomy
                     hasChevron
                     icon={<HandCoins />}
                     label={PURCHASE_COST_WORDS.paysFact(
@@ -997,7 +992,6 @@ function PurchaseScreen({
               {original && !isHidden && (
                 <ActionRow
                   isGrouped
-                  isRoomy
                   hasChevron
                   icon={<ReceiptText />}
                   label={`${SPEND_WORDS.refundOf} ${getPurchaseTitle(original, nameOf)}`}
@@ -1007,7 +1001,6 @@ function PurchaseScreen({
               {refundedCents > 0 && !isStoreOrder && (
                 <ActionRow
                   isGrouped
-                  isRoomy
                   hasChevron={refunds.length === 1}
                   icon={<Undo2 />}
                   label={`Refunded so far ${mask(formatCents(refundedCents))}`}
@@ -1027,7 +1020,7 @@ function PurchaseScreen({
               />
             )}
             {isEmail && (
-              <ActionGroup isRoomy caption={EMAIL_WORDS.emailActionsCaption}>
+              <ActionGroup caption={EMAIL_WORDS.emailActionsCaption}>
                 <EmailPurchaseRows purchase={purchase} onFailed={setError} />
               </ActionGroup>
             )}
@@ -1041,7 +1034,6 @@ function PurchaseScreen({
             )}
             {isEmail && <EmailMatchDebug purchase={purchase} />}
             <ActionRow
-              isRoomy
               isDestructive
               icon={<Trash2 />}
               label={SPEND_WORDS.removeLabel}
@@ -1076,11 +1068,10 @@ function PurchaseScreen({
           />
           <EmailPurchaseNotice purchase={purchase} onDone={onClose} />
           {billRef !== null && (
-            <ActionGroup isRoomy>
+            <ActionGroup>
               {billRef.billId !== openedFromBillId && (
                 <ActionRow
                   isGrouped
-                  isRoomy
                   hasChevron
                   icon={<ItemMark itemId={billRef.billId} name={billName} />}
                   label={mask(billName)}
@@ -1090,7 +1081,6 @@ function PurchaseScreen({
               )}
               <ActionRow
                 isGrouped
-                isRoomy
                 icon={<Undo2 />}
                 label={AUTO_PAY_WORDS.notThisCharge}
                 subtitle={AUTO_PAY_WORDS.notThisChargeSub}
@@ -1277,7 +1267,6 @@ function PurchaseScreen({
           )}
           {isEnvelopeRowShown && (
             <ActionRow
-              isRoomy
               hasChevron
               icon={
                 chosenLines.length === 1 &&
@@ -1342,7 +1331,6 @@ function PurchaseScreen({
             </p>
           )}
           <ActionRow
-            isRoomy
             hasChevron
             icon={<Ellipsis />}
             label={SPEND_WORDS.moreLabel}

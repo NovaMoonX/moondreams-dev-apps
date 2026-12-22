@@ -366,11 +366,12 @@ function CardSheet({
   const isOwed = reserveCents > 0 && !isCovered;
   const getPrimary = () => {
     if (isReconnect) return 'reconnect';
+    if (sharing.isNotShared) return 'share';
     if (hasMoveFirst) return 'move';
     return isOwed ? 'pay' : null;
   };
   const primary = getPrimary();
-  const isPayTile = primary === 'move' && isOwed;
+  const isPayTile = (primary === 'move' || primary === 'share') && isOwed;
   const isPaidUp = reserveCents <= 0 && primary === null;
   const targets = [...new Set(openMoves.open.map((row) => row.toAccountId))];
   const target = accounts.find((entry) => entry.id === targets[0]);
@@ -417,6 +418,9 @@ function CardSheet({
 
   const sentence = describeStatement(statement, today);
   const hasMoves = openMoves.open.length + openMoves.moved.length > 0;
+  const hasStatement = hasStatementView(link, statement);
+  const isStatementInMore =
+    hasStatement && isPayTile && primary !== 'move' && hasMoves;
   const tiles: ActionTile[] = [
     isPayTile && {
       key: 'pay',
@@ -438,12 +442,13 @@ function CardSheet({
       label: CARD_WORDS.historyTitle,
       onClick: () => setView('history'),
     },
-    hasStatementView(link, statement) && {
-      key: 'statement',
-      icon: <FileText />,
-      label: CARD_WORDS.statement,
-      onClick: () => setView('statement'),
-    },
+    hasStatement &&
+      !isStatementInMore && {
+        key: 'statement',
+        icon: <FileText />,
+        label: CARD_WORDS.statement,
+        onClick: () => setView('statement'),
+      },
   ].filter((tile) => tile !== false);
   const getMoreSub = () => {
     if (card.archivedAt !== null) return CARD_WORDS.moreArchived;
@@ -617,6 +622,15 @@ function CardSheet({
               subtitle={CARD_WORDS.changeSub}
               onClick={onChange}
             />
+            {isStatementInMore && (
+              <ActionRow
+                isGrouped
+                hasChevron
+                icon={<FileText />}
+                label={CARD_WORDS.statement}
+                onClick={() => setView('statement')}
+              />
+            )}
             <LinkToBankRow
               linkId={card.linkId}
               isNotShared={sharing.isNotShared}

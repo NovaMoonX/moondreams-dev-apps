@@ -232,7 +232,7 @@ function ItemRow({
                     detailLead.text
                   )}
                 </span>
-                {shownDetail ? ' · ' : null}
+                {shownDetail ? '\u00a0· ' : null}
               </>
             )}
             {isPrivate && shownDetail ? (
@@ -247,7 +247,7 @@ function ItemRow({
                   !isDetailInked && 'text-(--runway-warning-ink)',
                 )}
               >
-                {shownDetail ? ' · ' : null}
+                {shownDetail ? '\u00a0· ' : null}
                 {detailNote}
               </span>
             )}

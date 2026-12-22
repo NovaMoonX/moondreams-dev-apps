@@ -2144,6 +2144,8 @@ export const SPEND_WORDS = {
   goneGroup: 'a removed group',
   groupHead: 'Group',
   groups: 'Groups',
+  groupsCount: (count: number) =>
+    `${count} ${count === 1 ? 'group' : 'groups'}`,
   groupsSearch: 'Search groups',
   groupsNoMatch: 'No group has that name.',
   groupsLoading: 'Getting your groups.',
@@ -6162,7 +6164,7 @@ export const NEEDS_HOME_WORDS = {
   cancelSelect: 'Cancel',
   nothingTicked: 'Tick the charges you want to sort together.',
   bulkKeepFree: 'Keep in Free to Spend',
-  bulkKeepFreeShort: 'Keep',
+  bulkKeepFreeShort: 'Keep free',
   bulkPut: 'Put in an envelope',
   bulkPutShort: 'Envelope',
   bulkPickTitle: 'Which envelope?',
@@ -6296,6 +6298,8 @@ export const PAIR_WORDS = {
   tooManyPayments: 'Too many payments were saved to this card that day.',
   lost: 'Its other side changed or is gone, so it is waiting again. Pair it again or say what it is.',
   doorTitle: 'Account moves',
+  waitingCount: (count: number) =>
+    `${count} ${count === 1 ? 'move' : 'moves'} between your accounts`,
   screenTitle: 'Account moves',
   empty: 'Nothing paired.',
   paymentMissing:
@@ -6626,6 +6630,7 @@ export const RULE_WORDS = {
   noCards: 'No cards to pick from yet.',
   noKinds: 'No kinds of purchase to pick from yet.',
   doorLabel: 'Rules',
+  doorCount: (count: number) => `${count} ${count === 1 ? 'rule' : 'rules'}`,
   doorNeedsHome: (count: number) =>
     `${ruleCount(count)} ${count === 1 ? 'needs' : 'need'} a new envelope`,
   empty: 'No rules yet. Make one from a purchase with “Always do this”.',

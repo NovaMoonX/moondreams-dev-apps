@@ -165,7 +165,7 @@ function TrackingScreen({ onClose }: TrackingScreenProps) {
           )}
           {periods.length > 0 && (
             <div className='space-y-2'>
-              <h2 className='text-muted-foreground px-1 text-xs font-semibold tracking-wide uppercase'>
+              <h2 className='text-muted-foreground px-1 text-sm font-semibold'>
                 {TRACKING_WORDS.history}
               </h2>
               <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>

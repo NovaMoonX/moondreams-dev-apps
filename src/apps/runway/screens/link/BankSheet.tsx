@@ -33,6 +33,7 @@ import {
   selectAllCards,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { recordUnlink } from '@apps/runway/store/actions/planActions';
+import { selectNotSharedSides } from '@apps/runway/store/selectors/bankSharingSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { OpenLink } from '@apps/runway/types';
 import { isLiveLink, isUnlinkedLink } from '@apps/runway/utils/linkText';
@@ -65,6 +66,7 @@ function BankSheet({
     (state) => state.runway.links.find((entry) => entry.id === linkId) ?? null,
   );
   const level = useAppSelector(selectLevel);
+  const notShared = useAppSelector(selectNotSharedSides);
   const cards = useAppSelector(selectAllCards);
   const accounts = useAppSelector(selectAllAccounts);
   const now = useNow(60_000);
@@ -108,6 +110,9 @@ function BankSheet({
     const detail = card
       ? [LINK_WORDS.sheetCard, getCardName(card, cards)].join(' · ')
       : (account?.name ?? null);
+    const isOut =
+      notShared.has(`card:${row.cardId}`) ||
+      notShared.has(`account:${row.accountId}`);
     const open = card
       ? () => setOpenedCard({ cardId: card.id, view: 'menu' })
       : account
@@ -119,6 +124,7 @@ function BankSheet({
         name={name}
         leading={<BankBadge name={bankName} linkId={link.id} />}
         detail={detail}
+        detailNote={isOut ? LINK_WORDS.notSharedShort : null}
         isPrivate={false}
         ariaLabel={open && `${name}. Open`}
         onOpen={open}
