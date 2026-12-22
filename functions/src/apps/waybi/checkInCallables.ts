@@ -30,12 +30,20 @@ const keysOf = (v: unknown) =>
 const store = (root: Reference): CheckInStore => ({
   circlesOf: async (uid) =>
     keysOf((await root.child(`waybi/userCircles/${uid}`).get()).val()),
-  directBetween: async (a, b, nowMs) => {
-    const [ab, ba] = await Promise.all([
-      root.child(`waybi/direct/${a}/${b}/until`).get(),
-      root.child(`waybi/direct/${b}/${a}/until`).get(),
-    ]);
-    return [ab.val(), ba.val()].some((u) => typeof u === 'number' && u > nowMs);
+  sharesWith: async (owner, viewer, nowMs) => {
+    const until = (
+      await root.child(`waybi/direct/${owner}/${viewer}/until`).get()
+    ).val();
+    return typeof until === 'number' && until > nowMs;
+  },
+  asksSince: async (owner, sinceMs) => {
+    // One entry per asker, and a person shares circles with at most a few hundred people.
+    const all = (
+      await root.child(`waybi/checkIns/${owner}`).get()
+    ).val() as Record<string, { askedAt?: unknown }> | null;
+    return Object.values(all ?? {}).filter(
+      (r) => typeof r?.askedAt === 'number' && r.askedAt >= sinceMs,
+    ).length;
   },
   readAsk: async (owner, asker) =>
     (await root.child(`waybi/checkIns/${owner}/${asker}`).get()).val(),
@@ -78,21 +86,60 @@ const store = (root: Reference): CheckInStore => ({
     ).val();
     return typeof v === 'number' ? v : null;
   },
-  writeDirect: async (owner, viewer, untilMs) => {
+  writeDirect: async (owner, viewer, untilMs, nowMs) => {
     const ref = root.child(`waybi/direct/${owner}/${viewer}`);
-    const before = (await ref.child('createdAt').get()).val();
-    await ref.update({
-      until: untilMs,
-      createdAt: typeof before === 'number' ? before : ServerValue.TIMESTAMP,
-    });
+    const before = (await ref.get()).val() as {
+      until?: unknown;
+      createdAt?: unknown;
+    } | null;
+    const running = typeof before?.until === 'number' && before.until > nowMs;
+    // A share that had ended is a new one: its old note ("At the dentist") and start don't carry over.
+    await ref.update(
+      running
+        ? { until: untilMs }
+        : { until: untilMs, createdAt: ServerValue.TIMESTAMP, note: null },
+    );
   },
 });
+
+const CODES: Record<
+  string,
+  | 'invalid-argument'
+  | 'not-found'
+  | 'resource-exhausted'
+  | 'failed-precondition'
+> = {
+  badAnswer: 'invalid-argument',
+  noAsk: 'not-found',
+  tooSoon: 'resource-exhausted',
+  tooManyAsks: 'resource-exhausted',
+};
+const refuse = (reason: string, message: string): never => {
+  logger.info('waybi.checkIn.refused', { reason });
+  throw new HttpsError(CODES[reason] ?? 'failed-precondition', message, {
+    reason,
+  });
+};
+
+/** A push that fails after the ask or answer was recorded never turns the call into an error. */
+async function tryPush(send: () => Promise<{ sent: number }>): Promise<number> {
+  try {
+    return (await send()).sent;
+  } catch (error) {
+    logger.warn('waybi.checkIn.pushFailed', {
+      code: (error as { code?: string })?.code ?? 'unknown',
+    });
+    return 0;
+  }
+}
 
 async function nameOf(uid: string): Promise<string> {
   try {
     return (await getAuth().getUser(uid)).displayName ?? '';
   } catch (error) {
-    logger.warn('waybi.checkIn.nameFailed', { error: String(error) });
+    logger.warn('waybi.checkIn.nameFailed', {
+      code: (error as { code?: string })?.code ?? 'unknown',
+    });
     return '';
   }
 }
@@ -108,25 +155,13 @@ export const askWaybiCheckIn = onCall(OPTIONS, async (request) => {
     throw new HttpsError('invalid-argument', 'Who to ask is missing.');
   const root = getDatabase().ref();
   const result = await ask(store(root), asker, to, Date.now());
-  if (!result.ok) {
-    throw new HttpsError(
-      result.reason === 'tooSoon'
-        ? 'resource-exhausted'
-        : 'failed-precondition',
-      'Not asked.',
-      {
-        reason: result.reason,
-      },
-    );
-  }
-  const sent = await pushToWaybi(
-    root,
-    [to],
-    askPush(await nameOf(asker), asker),
+  if (!result.ok) refuse(result.reason, 'Not asked.');
+  const sent = await tryPush(async () =>
+    pushToWaybi(root, [to], askPush(await nameOf(asker), asker)),
   );
-  logger.info('waybi.checkIn.asked', { sent: sent.sent });
+  logger.info('waybi.checkIn.asked', { sent });
   // The asker's phone says when the person has no phone that can hear it yet.
-  return { delivered: sent.sent > 0 };
+  return { delivered: sent > 0 };
 });
 
 /** Signed in only. The asked person's answer: Go Live for 1 hour (a one-to-one share), I'm OK or Not now. */
@@ -139,11 +174,13 @@ export const answerWaybiCheckIn = onCall(OPTIONS, async (request) => {
   const root = getDatabase().ref();
   const choice = request.data?.answer;
   const result = await answer(store(root), owner, from, choice, Date.now());
-  if (!result.ok)
-    throw new HttpsError('failed-precondition', 'Not answered.', {
-      reason: result.reason,
-    });
+  if (!result.ok) return refuse(result.reason, 'Not answered.');
   const reply = replyFor(choice as Answer);
-  if (reply) await pushToWaybi(root, [from], reply(await nameOf(owner), owner));
+  const sent = reply
+    ? await tryPush(async () =>
+        pushToWaybi(root, [from], reply(await nameOf(owner), owner)),
+      )
+    : 0;
+  logger.info('waybi.checkIn.answered', { answer: choice, sent });
   return { liveUntil: result.liveUntil ?? null };
 });

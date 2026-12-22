@@ -4,6 +4,7 @@ import {
   ANSWER_LIVE_MS,
   ANSWER_WITHIN_MS,
   ASK_GAP_MS,
+  MAX_ASKS_PER_HOUR,
   answer,
   ask,
   askPush,
@@ -32,8 +33,11 @@ function memory(
   const writes: string[] = [];
   const s: CheckInStore = {
     circlesOf: async (uid) => circles[uid] ?? [],
-    directBetween: async (a, b, now) =>
-      [`${a}/${b}`, `${b}/${a}`].some((k) => (shares.get(k) ?? 0) > now),
+    sharesWith: async (o, v, now) => (shares.get(`${o}/${v}`) ?? 0) > now,
+    asksSince: async (o, since) =>
+      [...asks.entries()].filter(
+        ([k, r]) => k.startsWith(`${o}/`) && r.askedAt >= since,
+      ).length,
     readAsk: async (o, a) => asks.get(`${o}/${a}`) ?? null,
     claimAsk: async (o, a, now) => {
       const r = asks.get(`${o}/${a}`);
@@ -215,9 +219,43 @@ await check(
     );
     assert.equal(
       replyFor('live')!('Kai', 'kai').title,
-      'Kai is Live for 1 hour',
+      'Kai is Live for you',
     );
     assert.equal(replyFor('notNow'), null);
+  },
+);
+
+await check(
+  'a share the asker runs to someone gives them no right to ask',
+  async () => {
+    const db = memory(
+      { stranger: [], kai: [] },
+      { 'stranger/kai': NOW + 6 * 24 * 3600_000 },
+    );
+    assert.deepEqual(await ask(db.store, 'stranger', 'kai', NOW), {
+      ok: false,
+      reason: 'notConnected',
+    });
+  },
+);
+
+await check(
+  'at most 3 asks an hour reach one person, from everyone together',
+  async () => {
+    const circle = Object.fromEntries(
+      ['kai', 'a', 'b', 'c', 'd'].map((u) => [u, ['fam']]),
+    );
+    const db = memory(circle);
+    for (const u of ['a', 'b', 'c'])
+      assert.deepEqual(await ask(db.store, u, 'kai', NOW), { ok: true });
+    assert.equal(MAX_ASKS_PER_HOUR, 3);
+    assert.deepEqual(await ask(db.store, 'd', 'kai', NOW + 1), {
+      ok: false,
+      reason: 'tooManyAsks',
+    });
+    assert.deepEqual(await ask(db.store, 'd', 'kai', NOW + 60 * 60_000 + 1), {
+      ok: true,
+    });
   },
 );
 

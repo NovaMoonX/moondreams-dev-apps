@@ -13,6 +13,8 @@ import type { WaybiPush } from './waybiPush.js';
 export const ASK_GAP_MS = 10 * 60 * 1000;
 /** An ask can be answered for a day; after that the answer would be stale. */
 export const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000;
+/** At most this many asks reach one person in an hour, from everyone together, so a big circle can't flood them. */
+export const MAX_ASKS_PER_HOUR = 3;
 /** How long Go Live from an ask lasts. */
 export const ANSWER_LIVE_MS = 60 * 60 * 1000;
 
@@ -27,8 +29,10 @@ export type CheckInRecord = {
 
 export type CheckInStore = {
   circlesOf(uid: string): Promise<string[]>;
-  /** Whether either has a running one-to-one share with the other. */
-  directBetween(a: string, b: string, nowMs: number): Promise<boolean>;
+  /** Whether `owner` runs a one-to-one share to `viewer` now (the owner's own grant, never the asker's). */
+  sharesWith(owner: string, viewer: string, nowMs: number): Promise<boolean>;
+  /** How many asks reached `owner` since `sinceMs`, from anyone. */
+  asksSince(owner: string, sinceMs: number): Promise<number>;
   readAsk(owner: string, asker: string): Promise<CheckInRecord | null>;
   /** Writes the ask only if none was made within the gap; false when one was. */
   claimAsk(owner: string, asker: string, nowMs: number): Promise<boolean>;
@@ -53,6 +57,7 @@ export type Refusal =
   | 'self'
   | 'notConnected'
   | 'tooSoon'
+  | 'tooManyAsks'
   | 'noAsk'
   | 'answered'
   | 'expired'
@@ -60,19 +65,24 @@ export type Refusal =
 
 export type AskResult = { ok: true } | { ok: false; reason: Refusal };
 
-/** People may ask each other only while they share a circle or a one-to-one share runs between them. */
-export async function connected(
+/**
+ * Someone may ask `owner` only on something `owner` granted: a circle they're both in, or `owner`'s own running
+ * one-to-one share to them. A share the asker runs to `owner` doesn't count, since anyone can make one alone.
+ */
+export async function mayAsk(
   store: CheckInStore,
-  a: string,
-  b: string,
+  asker: string,
+  owner: string,
   nowMs: number,
 ): Promise<boolean> {
   const [mine, theirs] = await Promise.all([
-    store.circlesOf(a),
-    store.circlesOf(b),
+    store.circlesOf(asker),
+    store.circlesOf(owner),
   ]);
-  const shared = mine.some((cid) => theirs.includes(cid));
-  return shared || store.directBetween(a, b, nowMs);
+  return (
+    mine.some((cid) => theirs.includes(cid)) ||
+    store.sharesWith(owner, asker, nowMs)
+  );
 }
 
 export async function ask(
@@ -82,8 +92,12 @@ export async function ask(
   nowMs: number,
 ): Promise<AskResult> {
   if (asker === owner) return { ok: false, reason: 'self' };
-  if (!(await connected(store, asker, owner, nowMs)))
+  if (!(await mayAsk(store, asker, owner, nowMs)))
     return { ok: false, reason: 'notConnected' };
+  if (
+    (await store.asksSince(owner, nowMs - 60 * 60 * 1000)) >= MAX_ASKS_PER_HOUR
+  )
+    return { ok: false, reason: 'tooManyAsks' };
   if (!(await store.claimAsk(owner, asker, nowMs)))
     return { ok: false, reason: 'tooSoon' };
   return { ok: true };
@@ -109,7 +123,7 @@ export async function answer(
   if (nowMs - record.askedAt > ANSWER_WITHIN_MS)
     return { ok: false, reason: 'expired' };
   // Leaving a circle since the ask ends the right to see them Live through this answer.
-  if (choice === 'live' && !(await connected(store, asker, owner, nowMs)))
+  if (choice === 'live' && !(await mayAsk(store, asker, owner, nowMs)))
     return { ok: false, reason: 'notConnected' };
   if (!(await store.claimAnswer(owner, asker, choice, nowMs)))
     return { ok: false, reason: 'answered' };
@@ -145,7 +159,7 @@ export function replyFor(
   return (ownerName, ownerUid) => ({
     title:
       choice === 'live'
-        ? `${firstName(ownerName)} is Live for 1 hour`
+        ? `${firstName(ownerName)} is Live for you`
         : `${firstName(ownerName)} says they’re OK`,
     body:
       choice === 'live'
