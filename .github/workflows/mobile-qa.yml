@@ -11,8 +11,10 @@ on:
       - '.github/workflows/mobile-qa.yml'
       - '!**/*.md'
       - '!native/waybi/BETA_UPDATE_NOTES.txt'
+# contents: write only for the pr-screenshots branch (ciPublish.sh), pull-requests: write for the one results comment.
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 concurrency:
   group: mobile-qa-${{ github.head_ref }}
   cancel-in-progress: true
@@ -85,6 +87,7 @@ jobs:
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Run the flows on the Android emulator
+        id: flows
         uses: reactivecircus/android-emulator-runner@v2
         env:
           MAESTRO_CLI_NO_ANALYTICS: '1'
@@ -108,6 +111,15 @@ jobs:
           echo "### Waybi phone checks: ${total} min (limit ${LIMIT_MINUTES})" >> "$GITHUB_STEP_SUMMARY"
           echo "Build ${build} min, emulator and flows ${flows} min." >> "$GITHUB_STEP_SUMMARY"
           [ "$total" -le "$LIMIT_MINUTES" ] || { echo "::error::The phone checks took ${total} minutes, over the ${LIMIT_MINUTES}-minute limit."; exit 1; }
+      - name: Screenshots and the result on the PR
+        if: always() && steps.flows.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ steps.flows.outcome }}
+        run: bash scripts/ciPublish.sh || echo "::warning::The screenshots didn't reach the PR; they are in the run's files."
       - uses: actions/upload-artifact@v4
         if: always()
         with:

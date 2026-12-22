@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# After the phone checks (.github/workflows/mobile-qa.yml): puts the run's screenshots on the pr-screenshots branch
+# under pr-<n>/flows-<run>/ (never the PR's own branch), and keeps one comment on the PR, "Phone checks on an Android
+# emulator", with the result, the step a failure stopped at and every screenshot inline, so a screen PR can be judged
+# from the PR page without downloading the run's files. Same branch and raw links as pr-wrap-up's publish-screenshots.sh.
+# Needs GH_TOKEN, PR, RUN_ID, RUN_URL, OUTCOME (success or failure) and GITHUB_REPOSITORY.
+set -uo pipefail
+OUT=.qa/ci
+SLUG="$GITHUB_REPOSITORY"
+MARK='<!-- waybi-phone-checks -->'
+shopt -s nullglob
+shots=()
+for f in "$OUT"/*.png; do shots+=("$f"); done
+
+imgs=""
+if [ ${#shots[@]} -gt 0 ]; then
+  ROOT="$(git rev-parse --show-toplevel)"
+  WT="$(mktemp -d)"
+  git -C "$ROOT" config user.name "github-actions[bot]"
+  git -C "$ROOT" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+  if git -C "$ROOT" ls-remote --exit-code --heads origin pr-screenshots >/dev/null 2>&1; then
+    git -C "$ROOT" fetch -q --depth=1 origin pr-screenshots
+    git -C "$ROOT" worktree add -q --detach "$WT" FETCH_HEAD
+  else
+    git -C "$ROOT" worktree add -q --detach "$WT" HEAD
+    git -C "$WT" checkout -q --orphan pr-screenshots
+    git -C "$WT" rm -rfq . >/dev/null 2>&1 || true
+  fi
+  dir="pr-$PR/flows-$RUN_ID"
+  mkdir -p "$WT/$dir"
+  cp "${shots[@]}" "$WT/$dir/"
+  git -C "$WT" add "$dir"
+  git -C "$WT" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Phone check screenshots for PR #$PR (run $RUN_ID)"
+  pushed=0
+  for attempt in 1 2 3; do
+    git -C "$WT" push -q origin HEAD:refs/heads/pr-screenshots && { pushed=1; break; }
+    git -C "$WT" fetch -q --depth=1 origin pr-screenshots && git -C "$WT" rebase -q FETCH_HEAD
+  done
+  if [ "$pushed" = 1 ]; then
+    SHA="$(git -C "$WT" rev-parse HEAD)"
+    for f in "${shots[@]}"; do
+      n="$(basename "$f")"
+      imgs+="<img alt=\"${n%.png}\" src=\"https://raw.githubusercontent.com/$SLUG/$SHA/$dir/$n\" width=\"220\"> "
+    done
+  else
+    imgs="(The screenshots couldn't be saved; they are in the run's files.)"
+  fi
+fi
+
+if [ "$OUTCOME" = success ]; then
+  head="**Passed.** Every flow in \`.maestro/ci/smoke.yaml\` ran on an Android emulator (API 35, Pixel 7)."
+else
+  failed="$(grep -m1 -E '^\[Failed\]' "$OUT/maestro.log" 2>/dev/null || true)"
+  head="**Failed.** ${failed:-The flows didn't finish; the run's log says where it stopped.}"
+fi
+body="$MARK
+### Phone checks on an Android emulator
+$head
+
+Commit \`${GITHUB_SHA:0:7}\` · [run and its files]($RUN_URL)
+
+$imgs"
+
+existing="$(gh api "repos/$SLUG/issues/$PR/comments?per_page=100" --jq "[.[] | select(.body | startswith(\"$MARK\"))][0].id // empty" 2>/dev/null || true)"
+if [ -n "$existing" ]; then
+  gh api -X PATCH "repos/$SLUG/issues/comments/$existing" -f body="$body" >/dev/null
+else
+  gh api -X POST "repos/$SLUG/issues/$PR/comments" -f body="$body" >/dev/null
+fi
+echo "Comment updated on #$PR."
