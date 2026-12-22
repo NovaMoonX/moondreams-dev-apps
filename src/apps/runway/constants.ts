@@ -5444,7 +5444,7 @@ export const ACCOUNT_WORDS = {
   gapTitle: 'Why it’s short',
   gapResult: 'Short',
   sumComingIn: 'On its way in',
-  sumComingFor: (name: string) => `For ${name}, not here yet`,
+  sumComingFor: (name: string) => `For ${name}`,
   gapFixes: 'Ways to close it',
   gapHoldsSub: 'If something here is kept elsewhere',
   gapMoveSub: 'Keep some of it in another account',
