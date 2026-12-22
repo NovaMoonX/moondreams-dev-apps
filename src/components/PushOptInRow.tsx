@@ -37,6 +37,8 @@ interface PushOptInRowProps {
   isSettingOn: boolean;
   /** Called once this device can be reached; saves the app's own setting and says whether it saved. */
   onTurnedOn: () => Promise<boolean>;
+  /** Makes this an offer: the row's button reads Learn more, and its sheet explains and holds both answers, Turn on and No thanks. The app saves the no, stops offering this, and says where to turn it on later. */
+  onDecline?: () => void;
   isCompact?: boolean;
   /** Draws the row as a warning-toned footer line for the inside of a card (a hairline above it, no tinted box), with a solid Turn on. */
   isInCard?: boolean;
@@ -55,6 +57,7 @@ function PushOptInRow({
   unsupportedNote,
   isSettingOn,
   onTurnedOn,
+  onDecline,
   isCompact = true,
   isInCard = false,
   actionLabel = 'Turn on',
@@ -135,7 +138,7 @@ function PushOptInRow({
             icon={icon}
             isCompact={isCompact}
             title={title}
-            actionLabel={actionLabel}
+            actionLabel={onDecline ? 'Learn more' : actionLabel}
             onAction={() => setIsOpen(true)}
           />
         ))}
@@ -152,16 +155,32 @@ function PushOptInRow({
               <p>{doneText}</p>
             ) : (
               <>
-                <div className='space-y-3'>{body}</div>
-                <p className='text-muted-foreground text-xs'>{note}</p>
+                {/* The modal focuses this first, so a repeated Enter never answers with a no that is saved. */}
+                <div
+                  className='space-y-3 outline-none'
+                  tabIndex={onDecline ? -1 : undefined}
+                  data-modal-action={onDecline ? 'true' : undefined}
+                >
+                  {body}
+                </div>
+                {!isStuck && (
+                  <p className='text-muted-foreground text-xs'>{note}</p>
+                )}
               </>
             )}
             <ModalFooterActions
               note={shownNote}
               cancelAction={
                 isDone ? undefined : (
-                  <Button type='button' variant='secondary' onClick={close}>
-                    {isStuck ? 'Close' : 'Not now'}
+                  <Button
+                    type='button'
+                    variant='secondary'
+                    onClick={() => {
+                      close();
+                      onDecline?.();
+                    }}
+                  >
+                    {onDecline ? 'No thanks' : isStuck ? 'Close' : 'Not now'}
                   </Button>
                 )
               }
