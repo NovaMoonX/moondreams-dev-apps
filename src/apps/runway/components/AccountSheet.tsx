@@ -714,10 +714,9 @@ function AccountSheet({
     return () => {
       onClose();
       const show = () => void showOnPlan(section[0], { itemId });
-      // Stepping back over the open sheets would close Accounts too, and Back has to return to it.
-      if (new URLSearchParams(window.location.search).has('more'))
-        return show();
-      afterBackLayersClose(show);
+      afterBackLayersClose(show, {
+        keepsPage: new URLSearchParams(window.location.search).has('more'),
+      });
     };
   };
   const getRowOpener = (row: ContentsRow): (() => void) | null => {

@@ -615,6 +615,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
             )}
             {!selection.isActive && moves.length > 0 && (
               <FoldedSection
+                isInitiallyOpen
                 label={NEEDS_HOME_WORDS.movesHeading}
                 count={moves.length}
               >
