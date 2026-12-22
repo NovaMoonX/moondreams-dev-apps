@@ -43,16 +43,6 @@ export interface StartDraft {
   goals: DraftEntry<GoalSealed>[];
 }
 
-export const EMPTY_START_DRAFT: StartDraft = {
-  version: START_DRAFT_VERSION,
-  savedAt: 0,
-  step: 'income',
-  incomes: [],
-  bills: [],
-  envelopes: [],
-  goals: [],
-};
-
 const isEntry = (value: unknown) =>
   typeof value === 'object' &&
   value !== null &&

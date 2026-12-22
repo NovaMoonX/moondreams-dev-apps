@@ -8,7 +8,10 @@ import {
 import { DEFAULT_PAY_LINE_NAME } from '@apps/runway/constants';
 import { toBillDueOn } from '@apps/runway/utils/setupPlan';
 import {
-  withCarried,
+  derivePayKind,
+  removePick,
+  toCarriedPicks,
+  toNameKey,
   type SetupAnswers,
 } from '@apps/runway/utils/setupAnswers';
 import type {
@@ -30,6 +33,8 @@ export interface FoundBill {
   name: string;
   cents: Cents;
   dueOn: DateOnly;
+  /** The day of the month it is charged; 31 is the last day. */
+  dueDay: number;
 }
 
 export interface RegularMoney {
@@ -153,10 +158,12 @@ const toPaySchedule = (dates: DateOnly[], today: DateOnly): Schedule | null => {
   }
   if (isWithin(gaps, 12, 19)) {
     const days = toTwiceDays(dates);
+    // Past the deposit already received, which may have landed a few days early.
+    const from = Math.max(today, last + 7 * DAY_MS);
     return days !== null && isRecent(21)
       ? {
           kind: 'twiceMonthly',
-          anchor: Math.min(...days.map((day) => toBillDueOn(day, today))),
+          anchor: Math.min(...days.map((day) => toBillDueOn(day, from))),
           monthDays: days,
         }
       : null;
@@ -230,15 +237,16 @@ const findBills = (
       isWithin(toGaps(dates), 26, 35) &&
       today - last <= 40 * DAY_MS &&
       isSteady(amounts, BILL_SPREAD);
-    return isMonthly
-      ? [
-          {
-            name: getName(list.at(-1)!),
-            cents: amounts.at(-1)!,
-            dueOn: toNextMonthly(median(dates.map(toMonthDay)), last, today),
-          },
-        ]
-      : [];
+    if (!isMonthly) return [];
+    const dueDay = median(dates.map(toMonthDay));
+    return [
+      {
+        name: getName(list.at(-1)!),
+        cents: amounts.at(-1)!,
+        dueOn: toNextMonthly(dueDay, last, today),
+        dueDay,
+      },
+    ];
   });
 
 /** The pay and monthly bills a linked account's own history shows. Anything unsure is left out. */
@@ -249,59 +257,157 @@ export function findRegularMoney(
   return { pay: findPay(purchases, today), bills: findBills(purchases, today) };
 }
 
-/** Puts what was found (less anything unticked) into the answers, with the linked account. Found bills start as Must. */
+type Carried = SetupAnswers['carried'];
+
+/** Ids the bank's own findings carry, so a second look can drop what was unticked. */
+const FOUND_PAY_ID = 'found-pay';
+const FOUND_BILL_PREFIX = 'found-bill:';
+
+const toBillSchedule = ({ dueOn, dueDay }: FoundBill): Schedule => ({
+  kind: 'monthly',
+  anchor: dueOn,
+  monthDays: [dueDay],
+});
+
+const toFoundEntry = (bill: FoundBill): Carried['bills'][number] => ({
+  id: `${FOUND_BILL_PREFIX}${toNameKey(bill.name)}`,
+  value: {
+    name: bill.name,
+    emoji: null,
+    priority: 'must',
+    orderIndex: 0,
+    groupId: null,
+    amount: { lowCents: bill.cents, highCents: bill.cents },
+    timing: { kind: 'date', schedule: toBillSchedule(bill) },
+    ending: { onDate: null, afterCount: null },
+    fundedBy: { kind: 'suggested' },
+    stanceOverride: null,
+  },
+});
+
+/** Adds a found bill, or fills only what the one already there by that name is missing. */
+const mergeBill = (answers: SetupAnswers, bill: FoundBill): SetupAnswers => {
+  const { carried, picks } = answers;
+  const own = picks.find(
+    (pick) => toNameKey(pick.name) === toNameKey(bill.name),
+  );
+  if (!own) {
+    const entry = toFoundEntry(bill);
+    const added = toCarriedPicks(
+      { incomes: [], bills: [entry], envelopes: [], goals: [] },
+      answers.way,
+    );
+    return {
+      ...answers,
+      carried: { ...carried, bills: [...carried.bills, entry] },
+      picks: [...picks, ...added],
+    };
+  }
+  const schedule = carried.bills.find(({ id }) => id === own.carriedId)?.value
+    .timing.schedule;
+  const isDue =
+    own.kind === 'bill' &&
+    own.dueOn === null &&
+    (schedule === undefined ||
+      schedule.kind === 'monthly' ||
+      schedule.kind === 'irregular');
+  const bills = carried.bills.map((entry) =>
+    isDue && entry.id === own.carriedId
+      ? {
+          ...entry,
+          value: {
+            ...entry.value,
+            timing: {
+              kind: 'date' as const,
+              schedule: toBillSchedule(bill),
+            },
+          },
+        }
+      : entry,
+  );
+  return {
+    ...answers,
+    carried: { ...carried, bills },
+    picks: picks.map((pick) =>
+      pick.id === own.id
+        ? {
+            ...pick,
+            cents: pick.cents ?? bill.cents,
+            ...(isDue ? { dueOn: bill.dueOn, dueDay: bill.dueDay } : {}),
+          }
+        : pick,
+    ),
+  };
+};
+
+/** The found pay over the first carried income, which keeps its names; other incomes stay. */
+const mergePay = (
+  answers: SetupAnswers,
+  pay: FoundPay | null,
+  today: DateOnly,
+): SetupAnswers => {
+  const { carried } = answers;
+  const [first, ...others] = carried.incomes;
+  if (pay === null) {
+    return first?.id !== FOUND_PAY_ID
+      ? answers
+      : {
+          ...answers,
+          pay: null,
+          schedule: null,
+          payKind: null,
+          payName: '',
+          carried: { ...carried, incomes: others },
+        };
+  }
+  const own = first?.id === FOUND_PAY_ID ? undefined : first;
+  const found = {
+    amount: pay.amount,
+    schedule: pay.schedule,
+    accountId: pay.accountId,
+    startDate: pay.schedule.anchor ?? today,
+  };
+  const income: Carried['incomes'][number] = own
+    ? { id: own.id, value: { ...own.value, ...found } }
+    : {
+        id: FOUND_PAY_ID,
+        value: {
+          sourceId: null,
+          sourceName: pay.name,
+          payLineName: DEFAULT_PAY_LINE_NAME,
+          stanceOverride: null,
+          isKeptFree: null,
+          ending: { onDate: null, afterCount: null },
+          ...found,
+        },
+      };
+  const typed = first?.id === FOUND_PAY_ID ? '' : answers.payName.trim();
+  return {
+    ...answers,
+    pay: pay.amount,
+    schedule: pay.schedule,
+    payKind: derivePayKind(pay.amount, pay.schedule),
+    payName: typed || income.value.sourceName,
+    hours: null,
+    carried: { ...carried, incomes: [income, ...others] },
+  };
+};
+
+/** Lays what was found (less anything unticked) over the answers, with the linked account: nothing already given is replaced but the pay. Found bills start as Must. */
 export function applyFoundMoney(
   answers: SetupAnswers,
   { pay, bills }: RegularMoney,
   accountId: string,
   today: DateOnly,
 ): SetupAnswers {
-  const incomes: SetupAnswers['carried']['incomes'] =
-    pay === null
-      ? []
-      : [
-          {
-            id: 'found-pay',
-            value: {
-              sourceId: null,
-              sourceName: pay.name,
-              payLineName: DEFAULT_PAY_LINE_NAME,
-              amount: pay.amount,
-              stanceOverride: null,
-              accountId: pay.accountId,
-              isKeptFree: null,
-              schedule: pay.schedule,
-              ending: { onDate: null, afterCount: null },
-              startDate: pay.schedule.anchor ?? today,
-            },
-          },
-        ];
-  const carried = {
-    incomes,
-    bills: bills.map((bill, index) => ({
-      id: `found-bill-${index}`,
-      value: {
-        name: bill.name,
-        emoji: null,
-        priority: 'must' as const,
-        orderIndex: 0,
-        groupId: null,
-        amount: { lowCents: bill.cents, highCents: bill.cents },
-        timing: {
-          kind: 'date' as const,
-          schedule: {
-            kind: 'monthly' as const,
-            anchor: bill.dueOn,
-            monthDays: [new Date(bill.dueOn).getUTCDate()],
-          },
-        },
-        ending: { onDate: null, afterCount: null },
-        fundedBy: { kind: 'suggested' as const },
-        stanceOverride: null,
-      },
-    })),
-    envelopes: [],
-    goals: [],
-  };
-  return { ...withCarried(answers, carried), payAccountId: accountId };
+  const names = new Set(bills.map((bill) => toNameKey(bill.name)));
+  const cleared = answers.picks
+    .filter(
+      (pick) =>
+        pick.carriedId?.startsWith(FOUND_BILL_PREFIX) &&
+        !names.has(toNameKey(pick.name)),
+    )
+    .reduce((next, pick) => removePick(next, pick.id), answers);
+  const merged = bills.reduce(mergeBill, cleared);
+  return { ...mergePay(merged, pay, today), payAccountId: accountId };
 }

@@ -44,7 +44,9 @@ function AmountPage({
   const [text, setText] = useState(
     pick.cents === null ? '' : centsToInputValue(pick.cents),
   );
-  const day = pick.dueOn === null ? null : new Date(pick.dueOn).getUTCDate();
+  const day =
+    pick.dueDay ??
+    (pick.dueOn === null ? null : new Date(pick.dueOn).getUTCDate());
   const [isOtherDay, setIsOtherDay] = useState(
     day !== null && !PILL_DAYS.includes(day),
   );
@@ -66,6 +68,7 @@ function AmountPage({
     onChange(
       updatePick(answers, pick.id, {
         dueOn: toBillDueOn(next, todayAsUtcDate()),
+        dueDay: next,
       }),
     );
 

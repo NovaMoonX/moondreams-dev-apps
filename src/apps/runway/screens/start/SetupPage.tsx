@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 
 interface SetupPageProps {
   title: string;
@@ -8,10 +8,20 @@ interface SetupPageProps {
 }
 
 function SetupPage({ title, count, children, footer }: SetupPageProps) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  // The control that led here is gone, so a screen reader hears the new page.
+  useEffect(() => {
+    if (document.activeElement === document.body)
+      titleRef.current?.focus({ preventScroll: true });
+  }, []);
   return (
     <div className='flex flex-1 flex-col'>
       <div className='flex items-start justify-between gap-3 pt-3 pb-4'>
-        <h1 className='min-w-0 text-2xl font-semibold text-balance wrap-anywhere'>
+        <h1
+          ref={titleRef}
+          tabIndex={-1}
+          className='min-w-0 text-2xl font-semibold text-balance wrap-anywhere outline-none'
+        >
           {title}
         </h1>
         {count && (

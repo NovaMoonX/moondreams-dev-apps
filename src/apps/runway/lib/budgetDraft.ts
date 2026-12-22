@@ -208,10 +208,13 @@ export function toGoalValue(item: BudgetGoal, today: number): GoalSealed {
     orderIndex: 0,
     targetCents: item.targetCents ?? 0,
     targetDate: isUsable ? item.targetDate : null,
-    funding: {
-      amount: { kind: 'exact', cents: 0 },
-      cadence: { kind: 'none' },
-    },
+    funding:
+      item.monthlyCents !== null && item.monthlyCents > 0
+        ? {
+            amount: { kind: 'exact', cents: item.monthlyCents },
+            cadence: { kind: 'calendar', period: 'monthly', startsOn: today },
+          }
+        : { amount: { kind: 'exact', cents: 0 }, cadence: { kind: 'none' } },
     startingCents: item.currentCents,
     state: 'active',
     groupId: null,

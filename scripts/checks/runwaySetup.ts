@@ -10,12 +10,14 @@ import {
 import {
   EMPTY_SETUP_ANSWERS,
   addPick,
+  getAskedPicks,
   getFirstOpenStep,
   getNextStep,
   getPreviousStep,
   getResumeStep,
   getSection,
   getSetupSteps,
+  isStepAnswered,
   parseSetupAnswers,
   readDeviceSetup,
   removePick,
@@ -34,15 +36,20 @@ import {
   type SetupPick,
 } from '@apps/runway/utils/setupAnswers';
 import {
+  findReplacedSources,
+  mapDraftSource,
   previewFirstPaycheck,
   toBillDueOn,
   toDrafts,
+  toNewEntries,
   toPaySchedule,
+  type PlanSource,
 } from '@apps/runway/utils/setupPlan';
 import {
-  EMPTY_START_DRAFT,
+  START_DRAFT_VERSION,
   type StartDraft,
 } from '@apps/runway/utils/startDraft';
+import { toGoalValue } from '@apps/runway/lib/budgetDraft';
 import type {
   DateOnly,
   OpenPurchase,
@@ -241,7 +248,8 @@ assert.ok(parseSetupAnswers(stored, null));
 assert.equal(parseSetupAnswers('{"version":2}', today), null);
 assert.equal(parseSetupAnswers('nope', today), null);
 const draft: StartDraft = {
-  ...EMPTY_START_DRAFT,
+  version: START_DRAFT_VERSION,
+  step: 'income',
   ...budget,
   savedAt: today,
 };
@@ -254,9 +262,17 @@ assert.equal(getFirstOpenStep(migrated, open), 'have');
 assert.ok(parseSetupAnswers(JSON.stringify(migrated), today));
 assert.equal(readDeviceSetup(null, null, today), null);
 
-/** The draft of a payday from documents numbered the way `commitStartDraft` writes them. */
-const afterCommit = (answers: SetupAnswers) => {
+/** The draft of a payday from documents numbered the way `commitSetup` writes them, over the incomes the plan already has. */
+const afterCommit = (answers: SetupAnswers, planSources: PlanSource[] = []) => {
   const drafts = toDrafts(answers, today);
+  const replaced = findReplacedSources(planSources, drafts, today);
+  const kept = planSources.filter((source) => !replaced.includes(source));
+  const fresh = toNewEntries(drafts, {
+    sources: kept.map((source) => source.name),
+    bills: [],
+    envelopes: [],
+    goals: [],
+  });
   const items: PlanItemDoc[] = [];
   const versions: OpenVersion[] = [];
   const write = (
@@ -287,43 +303,70 @@ const afterCommit = (answers: SetupAnswers) => {
       payload,
     } as OpenVersion);
   };
-  drafts.incomes.forEach(({ id, value }) => {
-    write(`s-${id}`, 'source', null, value.startDate, {
-      name: value.sourceName,
+  const writeLine = (id: string, parentId: string, value: object) =>
+    write(id, 'payLine', parentId, today, {
+      name: 'Paycheck',
+      ending: { onDate: null, afterCount: null },
+      stanceOverride: null,
+      accountId: null,
+      pairings: [],
+      isKeptFree: null,
+      ...value,
+    });
+  kept.forEach((source) => {
+    write(source.id, 'source', null, today, {
+      name: source.name,
       pairings: [],
     });
-    write(id, 'payLine', `s-${id}`, value.startDate, {
+    source.lines.forEach((line) =>
+      writeLine(line.id, source.id, {
+        schedule: line.schedule,
+        amount: line.amount,
+      }),
+    );
+  });
+  const sourceIds = new Map<string, string>();
+  fresh.incomes.forEach(({ id, value }) => {
+    const key = value.sourceName.trim().toLowerCase();
+    if (!sourceIds.has(key)) {
+      sourceIds.set(key, `s-${id}`);
+      write(`s-${id}`, 'source', null, value.startDate, {
+        name: value.sourceName,
+        pairings: [],
+      });
+    }
+    writeLine(id, sourceIds.get(key)!, {
       name: value.payLineName,
       schedule: value.schedule,
       amount: value.amount,
-      ending: value.ending,
-      stanceOverride: value.stanceOverride,
-      accountId: value.accountId,
-      pairings: [],
-      isKeptFree: null,
     });
   });
   const ranks: Record<Priority, number> = { must: 0, should: 0, want: 0 };
   const writeAll = (
     kind: 'bill' | 'envelope' | 'goal',
-    list: { id: string; value: { priority: Priority } }[],
+    list: {
+      id: string;
+      value: { priority: Priority; funding?: { sourceId?: string | null } };
+    }[],
   ) =>
     list.forEach(({ id, value }) => {
       ranks[value.priority] += 1;
       write(id, kind, null, today, {
         ...value,
+        ...(value.funding
+          ? { funding: mapDraftSource(value.funding, sourceIds) }
+          : {}),
         orderIndex: ranks[value.priority],
       });
     });
-  writeAll('bill', drafts.bills);
-  writeAll('envelope', drafts.envelopes);
-  writeAll('goal', drafts.goals);
+  writeAll('bill', fresh.bills);
+  writeAll('envelope', fresh.envelopes);
+  writeAll('goal', fresh.goals);
   const first = buildComingDays(items, versions, today)[0];
+  const isRecorded = answers.heldCents !== null || answers.level !== 'plan';
   const held = Object.fromEntries(
-    drafts.goals.flatMap(({ id, value }) =>
-      answers.heldCents !== null && value.startingCents
-        ? [[id, value.startingCents]]
-        : [],
+    [...fresh.envelopes, ...fresh.goals].flatMap(({ id, value }) =>
+      isRecorded && value.startingCents ? [[id, value.startingCents]] : [],
     ),
   );
   return computeDraftView(
@@ -341,9 +384,12 @@ const afterCommit = (answers: SetupAnswers) => {
   )!.draft;
 };
 
-const assertMatchesDays = (answers: SetupAnswers) => {
+const assertMatchesDays = (
+  answers: SetupAnswers,
+  planSources: PlanSource[] = [],
+) => {
   const preview = previewFirstPaycheck(answers, today)!;
-  const draftDay = afterCommit(answers);
+  const draftDay = afterCommit(answers, planSources);
   assert.equal(preview.payCents, draftDay.moneyCents);
   PRIORITIES.forEach((tier) =>
     assert.equal(
@@ -517,7 +563,7 @@ assert.deepEqual(found.pay, {
   accountId: 'checking',
 });
 assert.deepEqual(found.bills, [
-  { name: 'Netflix', cents: 1599, dueOn: day('2027-01-09') },
+  { name: 'Netflix', cents: 1599, dueOn: day('2027-01-09'), dueDay: 9 },
 ]);
 const applied = applyFoundMoney(
   base({ level: 'link' }),
@@ -565,5 +611,331 @@ assert.equal(
   ).pay,
   null,
 );
+
+// Budget + Link: the bank adds to the budget and replaces only the first pay.
+const secondJob: SetupAnswers['carried']['incomes'][number] = {
+  id: 'i2',
+  value: {
+    ...budget.incomes[0].value,
+    sourceName: 'Tutoring',
+    amount: { lowCents: 20000, highCents: 20000 },
+  },
+};
+const twoJobs = withCarried(base({ way: 'budget', level: 'link' }), {
+  ...budget,
+  incomes: [...budget.incomes, secondJob],
+});
+const foundRent = {
+  name: ' rent ',
+  cents: 95000,
+  dueOn: day('2026-12-31'),
+  dueDay: 31,
+};
+const linked = applyFoundMoney(
+  twoJobs,
+  { pay: found.pay, bills: [...found.bills, foundRent] },
+  'checking',
+  today,
+);
+assert.deepEqual(
+  linked.picks.map((pick) => [pick.name, pick.cents]),
+  [
+    ['Rent', 90000],
+    ['Trip', 10000],
+    ['Netflix', 1599],
+  ],
+);
+assert.equal(linked.carried.goals.length, 1);
+assert.deepEqual(
+  toDrafts(linked, today).incomes.map(({ value }) => [
+    value.sourceName,
+    value.amount.highCents,
+    value.accountId,
+  ]),
+  [
+    ['Cafe', 214000, 'checking'],
+    ['Tutoring', 20000, null],
+  ],
+);
+assert.equal(linked.picks[0].dueOn, day('2027-01-15'));
+const unticked = applyFoundMoney(
+  linked,
+  { pay: found.pay, bills: [] },
+  'checking',
+  today,
+);
+assert.deepEqual(
+  unticked.picks.map((pick) => pick.name),
+  ['Rent', 'Trip'],
+);
+// A missing amount and due day are filled; typed ones are left.
+let typed = add(base({ level: 'link' }), 'Netflix', 'want', 'bill', {});
+typed = applyFoundMoney(typed, found, 'checking', today);
+assert.equal(typed.picks.length, 1);
+assert.equal(typed.picks[0].priority, 'want');
+assert.equal(typed.picks[0].cents, 1599);
+assert.equal(typed.picks[0].dueDay, 9);
+
+// The plan's own incomes: the same is kept, a change replaces it, and neither doubles.
+const toSource = (patch: Partial<PlanSource['lines'][number]> = {}) => ({
+  id: 'old',
+  name: 'My pay',
+  lines: [
+    {
+      id: 'old-line',
+      amount: { lowCents: 100000, highCents: 100000 },
+      schedule: toPaySchedule('everyOtherWeek', day('2026-12-18')),
+      ...patch,
+    },
+  ],
+});
+const same = toSource();
+const changedPay = toSource({
+  amount: { lowCents: 70000, highCents: 70000 },
+});
+const shortDrafts = toDrafts(short, today);
+assert.deepEqual(findReplacedSources([same], shortDrafts, today), []);
+assert.deepEqual(findReplacedSources([changedPay], shortDrafts, today), [
+  changedPay,
+]);
+assert.deepEqual(
+  findReplacedSources(
+    [changedPay],
+    toDrafts(base({ payKind: 'steady' }), today),
+    today,
+  ),
+  [],
+);
+assertMatchesDays(short, [same]);
+assertMatchesDays(short, [changedPay]);
+// A source cut short after its first line is replaced, so the second is still written.
+const bothLines = toDrafts(
+  {
+    ...twoJobs,
+    carried: {
+      ...twoJobs.carried,
+      incomes: [
+        budget.incomes[0],
+        { ...secondJob, value: { ...secondJob.value, sourceName: 'Cafe' } },
+      ],
+    },
+  },
+  today,
+);
+const halfSaved = {
+  id: 'half',
+  name: 'Cafe',
+  lines: [{ id: 'half-line', ...bothLines.incomes[0].value }],
+};
+assert.deepEqual(findReplacedSources([halfSaved], bothLines, today), [
+  halfSaved,
+]);
+
+// Another kind of pay asks about the first income again and keeps the second job.
+const otherKind = setPayKind(twoJobs, 'varies');
+assert.equal(otherKind.payName, 'Cafe');
+assert.ok(getSetupSteps(otherKind, open).includes('pay'));
+assert.deepEqual(
+  toDrafts(otherKind, today).incomes.map(({ value }) => value.sourceName),
+  ['Tutoring'],
+);
+assert.deepEqual(
+  toDrafts(
+    setSchedule(
+      setPay(otherKind, { lowCents: 1000, highCents: 2000 }),
+      toPaySchedule('weekly', day('2026-12-25')),
+    ),
+    today,
+  ).incomes.map(({ value }) => value.sourceName),
+  ['Cafe', 'Tutoring'],
+);
+
+// A goal with a target is saved when its amount is skipped or was never given.
+const skippedGoal = updatePick(fromBudget, 'g1', { isSkipped: true });
+const savedGoal = toDrafts(skippedGoal, today).goals[0].value;
+assert.equal(savedGoal.targetCents, 100000);
+assert.equal(savedGoal.startingCents, 5000);
+assert.equal(savedGoal.funding.cadence.kind, 'none');
+const prefilled = toGoalValue(
+  {
+    name: 'Car',
+    targetCents: 500000,
+    currentCents: 100000,
+    targetDate: null,
+    monthlyCents: 20000,
+    sourceFile: 'a',
+    versions: [],
+    own: [],
+  },
+  today,
+);
+assert.deepEqual(prefilled.funding.amount, { kind: 'exact', cents: 20000 });
+const goalBudget = (value: typeof prefilled) =>
+  withCarried(base({ way: 'budget' }), {
+    ...budget,
+    bills: [],
+    goals: [{ id: 'g2', value }],
+  });
+assert.equal(getAskedPicks(goalBudget(prefilled)).length, 1);
+const noTarget = goalBudget({ ...prefilled, targetCents: 0 });
+assert.equal(
+  toDrafts(noTarget, today).envelopes[0].value.startingCents,
+  100000,
+);
+
+// Which picks are asked doesn't move while an amount is typed.
+const unsaid = goalBudget({
+  ...prefilled,
+  funding: { amount: { kind: 'exact', cents: 0 }, cadence: { kind: 'none' } },
+});
+const asked = add(unsaid, 'Fun', 'want', 'envelope', {});
+const askedIds = getAskedPicks(asked).map((pick) => pick.id);
+assert.equal(askedIds[0], 'g2');
+assert.deepEqual(
+  getAskedPicks(updatePick(asked, 'g2', { cents: 500 })).map((pick) => pick.id),
+  askedIds,
+);
+
+// The 31st stays the 31st through a short month.
+const february = day('2027-02-01');
+const monthEnd = add(base({}), 'Rent', 'must', 'bill', {
+  cents: 90000,
+  dueOn: toBillDueOn(31, february),
+  dueDay: 31,
+});
+const monthEndBill = toDrafts(monthEnd, february).bills[0].value;
+assert.equal(monthEndBill.timing.schedule.anchor, day('2027-02-28'));
+assert.deepEqual(monthEndBill.timing.schedule.monthDays, [31]);
+const endCharges = ['2026-10-31', '2026-11-30'].map((date) =>
+  charge('Storage', date, 5000, 'GENERAL_SERVICES_STORAGE'),
+);
+const endFound = findRegularMoney(endCharges, today);
+assert.deepEqual(
+  toDrafts(
+    applyFoundMoney(base({ level: 'link' }), endFound, 'checking', today),
+    today,
+  ).bills[0].value.timing.schedule.monthDays,
+  [31],
+);
+
+// The preview points a draft income's rule at the source it will make.
+const fromSource = goalBudget({
+  ...prefilled,
+  funding: { ...prefilled.funding, sourceId: 'draft:cafe' },
+});
+assert.ok(
+  assertMatchesDays(fromSource).rows.some(
+    (row) => row.name === 'Car' && row.wantedCents > 0,
+  ),
+);
+
+// A weekly envelope is neither each pay nor each month until one is picked.
+const weeklyEnvelope = withCarried(base({ way: 'budget' }), {
+  ...budget,
+  envelopes: [
+    {
+      id: 'e1',
+      value: {
+        name: 'Gas',
+        emoji: null,
+        priority: 'must',
+        orderIndex: 0,
+        groupId: null,
+        maxCents: null,
+        refillBelow: null,
+        spillTo: [],
+        startingCents: null,
+        funding: {
+          amount: { kind: 'exact', cents: 3000 },
+          cadence: { kind: 'calendar', period: 'weekly', startsOn: today },
+        },
+      },
+    },
+  ],
+});
+assert.equal(weeklyEnvelope.picks.at(-2)!.per, null);
+const toGasCadence = (answers: SetupAnswers) =>
+  toDrafts(answers, today).envelopes[0].value.funding.cadence;
+assert.equal(
+  toGasCadence(weeklyEnvelope),
+  weeklyEnvelope.carried.envelopes[0].value.funding.cadence,
+);
+assert.deepEqual(
+  toGasCadence(updatePick(weeklyEnvelope, 'e1', { per: 'month' })),
+  { kind: 'calendar', period: 'monthly', startsOn: today },
+);
+assert.ok(parseSetupAnswers(JSON.stringify(weeklyEnvelope), null));
+
+// Answers stored before the new fields still read.
+const legacy = JSON.parse(JSON.stringify(fromBudget));
+delete legacy.commitStartedAt;
+legacy.picks.forEach((pick: Partial<SetupPick>) => {
+  delete pick.dueDay;
+  delete pick.isAsked;
+});
+const reread = parseSetupAnswers(legacy, null)!;
+assert.equal(reread.commitStartedAt, null);
+assert.deepEqual(
+  reread.picks.map((pick) => [pick.dueDay, pick.isAsked]),
+  [
+    [null, false],
+    [null, false],
+  ],
+);
+
+// Twice a month, read on a payday, starts at the next one.
+assert.equal(
+  findRegularMoney(
+    ['2026-10-30', '2026-11-15', '2026-11-30', '2026-12-15'].map((date) =>
+      pay(date),
+    ),
+    day('2026-12-15'),
+  ).pay?.schedule.anchor,
+  day('2026-12-31'),
+);
+
+// Two of a name from one document are both saved.
+const twoRents = withCarried(base({ way: 'budget' }), {
+  ...budget,
+  bills: [budget.bills[0], { ...budget.bills[0], id: 'b2' }],
+});
+assert.deepEqual(
+  assertMatchesDays(twoRents)
+    .rows.filter((row) => row.name.startsWith('Rent'))
+    .map((row) => row.name),
+  ['Rent', 'Rent 2'],
+);
+
+// A goal near its target asks the same with the money in the account skipped.
+const nearTarget = withCarried(base({ way: 'budget', level: 'track' }), {
+  ...budget,
+  goals: [
+    {
+      id: 'g1',
+      value: { ...budget.goals[0].value, startingCents: 95000 },
+    },
+  ],
+});
+assert.equal(
+  assertMatchesDays(nearTarget).rows.find((row) => row.name === 'Trip')
+    ?.wantedCents,
+  5000,
+);
+
+// Everything skipped leaves the income alone.
+const allSkipped = short.picks.reduce(
+  (next, pick) => updatePick(next, pick.id, { isSkipped: true }),
+  short,
+);
+assert.equal(assertMatchesDays(allSkipped).parts.free, 100000);
+
+// A range with no high end yet is not a pay.
+const halfTyped = setPay(
+  { ...ranged, step: 'paycheck' },
+  { lowCents: 80000, highCents: 0 },
+);
+assert.ok(!isStepAnswered('pay', halfTyped));
+assert.equal(getResumeStep(halfTyped, open), 'pay');
+assert.deepEqual(toDrafts(halfTyped, today).incomes, []);
 
 console.log('runwaySetup: ok');

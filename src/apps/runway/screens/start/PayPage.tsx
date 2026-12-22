@@ -58,7 +58,8 @@ function PayPage({ answers, onChange, onNext }: PayPageProps) {
         answers,
         lowCents === null || lowCents <= 0
           ? null
-          : { lowCents, highCents: highCents ?? lowCents },
+          : // Zero until the high end is typed, so a range is never saved as one amount.
+            { lowCents, highCents: highCents ?? 0 },
       ),
     );
   };

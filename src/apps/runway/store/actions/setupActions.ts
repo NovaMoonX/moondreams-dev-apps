@@ -17,6 +17,7 @@ import {
   toTopRanks,
   type ExistingNames,
 } from '@apps/runway/store/actions/draftActions';
+import { archiveItem } from '@apps/runway/store/actions/itemActions';
 import { syncLinks } from '@apps/runway/store/actions/linkActions';
 import { recordStart } from '@apps/runway/store/actions/moveActions';
 import {
@@ -34,9 +35,14 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   hasBankMoney,
+  isPayHalfTyped,
   type SetupAnswers,
 } from '@apps/runway/utils/setupAnswers';
-import { toDrafts } from '@apps/runway/utils/setupPlan';
+import {
+  findReplacedSources,
+  toDrafts,
+  type PlanSource,
+} from '@apps/runway/utils/setupPlan';
 import { saveSignedInSetup } from '@apps/runway/utils/setupStore';
 import { START_DRAFT_VERSION } from '@apps/runway/utils/startDraft';
 import type {
@@ -45,6 +51,15 @@ import type {
   PlanDoc,
   RunwayEncryption,
 } from '@apps/runway/types';
+
+const SAVE_WAIT_MS = 4_000;
+
+/** A save made offline never settles, so it is waited on only so long; it stays on the device and is retried. */
+const waitForSave = (save: Promise<unknown>) =>
+  Promise.race([
+    save,
+    new Promise((resolve) => setTimeout(resolve, SAVE_WAIT_MS)),
+  ]);
 
 export interface SetupCommitResult {
   added: number;
@@ -94,6 +109,41 @@ const readExistingNames = (today: DateOnly): ExistingNames => {
   };
 };
 
+const readPlanSources = (today: DateOnly): PlanSource[] =>
+  selectResolvedPlan(store.getState(), today).map(
+    ({ item, version, payLines }) => ({
+      id: item.id,
+      name: version.payload.name,
+      lines: payLines.map((line) => ({
+        id: line.item.id,
+        amount: line.version.payload.amount,
+        schedule: line.version.payload.schedule,
+      })),
+    }),
+  );
+
+/** Archives each income's pay lines before it, so one cut short is still found and finished next time. */
+const archiveSources = async (
+  uid: string,
+  encryption: RunwayEncryption,
+  sources: PlanSource[],
+  today: DateOnly,
+  onWrite: () => void,
+) => {
+  const entries = sources.flatMap(({ id, name, lines }) =>
+    [...lines.map((line) => line.id), id].map((itemId) => ({ itemId, name })),
+  );
+  for (const { itemId, name } of entries) {
+    await archiveItem(
+      uid,
+      encryption,
+      { itemId, summary: `${name}: archived.`, note: null, heldChoice: null },
+      today,
+    );
+    onWrite();
+  }
+};
+
 const hasStartMoney = async (uid: string, startDate: DateOnly) => {
   const found = await getDocsFromServer(
     query(
@@ -134,6 +184,7 @@ export async function commitSetup(
     };
   }
 
+  if (isPayHalfTyped(answers)) throw new Error('The pay is not typed yet.');
   const drafts = toDrafts(answers, today);
   const existing = readExistingNames(today);
   const carried = [...drafts.envelopes, ...drafts.goals].reduce(
@@ -149,6 +200,24 @@ export async function commitSetup(
     moneyCents === null
       ? []
       : [{ holding: 'money' as const, refId: null, amountCents: moneyCents }];
+  const sources = readPlanSources(today);
+  const isIncomeOnly = [
+    existing.bills,
+    existing.envelopes,
+    existing.goals,
+  ].every((names) => names.length === 0);
+  const replaced = isIncomeOnly
+    ? findReplacedSources(sources, drafts, today)
+    : [];
+  const keptSources = sources
+    .filter(({ id }) => !replaced.some((source) => source.id === id))
+    .map(({ name }) => name);
+  const marked = {
+    ...answers,
+    commitStartedAt: answers.commitStartedAt ?? Date.now(),
+  };
+  await waitForSave(saveSignedInSetup(uid, marked));
+  let hasArchived = false;
 
   try {
     const wantsTracking = answers.level === 'track' || answers.level === 'link';
@@ -179,6 +248,10 @@ export async function commitSetup(
       );
     }
 
+    await archiveSources(uid, encryption, replaced, today, () => {
+      hasArchived = true;
+    });
+
     const result = await commitStartDraft(
       uid,
       encryption,
@@ -188,16 +261,18 @@ export async function commitSetup(
         step: 'done',
         ...drafts,
       },
-      { ...existing, startDate },
+      { ...existing, sources: keptSources, startDate },
       today,
     );
     reached.added = result.added;
     // A failed save here stays on the device and is retried; the items are in the plan either way.
-    void saveSignedInSetup(uid, {
-      ...answers,
-      committedAt: Date.now(),
-      step: answers.level === 'track' ? 'track' : 'paycheck',
-    });
+    await waitForSave(
+      saveSignedInSetup(uid, {
+        ...marked,
+        committedAt: Date.now(),
+        step: answers.level === 'track' ? 'track' : 'paycheck',
+      }),
+    );
     return {
       added: result.added,
       skipped: result.skipped,
@@ -207,10 +282,15 @@ export async function commitSetup(
   } catch (error) {
     if (error instanceof DraftPartialWrite) reached.added = error.result.added;
     const isUntouched =
+      !hasArchived &&
       !reached.isStarted &&
       reached.added === 0 &&
       reached.level === getLevel(plan.trackingPeriods ?? []);
-    if (isUntouched) throw error;
+    if (isUntouched) {
+      // Puts the mark back as it was: only a first try that wrote nothing is left unstarted.
+      await waitForSave(saveSignedInSetup(uid, answers));
+      throw error;
+    }
     throw new SetupPartialWrite(reached, error);
   }
 }

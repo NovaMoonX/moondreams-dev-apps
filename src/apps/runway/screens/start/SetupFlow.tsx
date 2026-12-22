@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -9,9 +16,14 @@ import EllipsisDropdown from '@/components/EllipsisDropdown';
 import HeaderIconButton from '@/components/HeaderIconButton';
 import { SubviewBackButton } from '@/components/Subview';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
+import ValuesHiddenProvider from '@/components/ValuesHiddenProvider';
 import { useAuth } from '@/hooks/useAuth';
 import { useBackStep } from '@/hooks/useBackHistory';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import {
+  hasValuesChoice,
+  ValuesHiddenKeyContext,
+} from '@/hooks/useValuesHidden';
 import Loading from '@/ui/Loading';
 import { LINK_BANKS_GATE_ID, SETUP_FLOW_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -28,6 +40,7 @@ import PayKindPage from '@apps/runway/screens/start/PayKindPage';
 import PayPage from '@apps/runway/screens/start/PayPage';
 import TrackPage from '@apps/runway/screens/start/TrackPage';
 import UsePage from '@apps/runway/screens/start/UsePage';
+import WaitingAnswersPage from '@apps/runway/screens/start/WaitingAnswersPage';
 import WelcomePage from '@apps/runway/screens/start/WelcomePage';
 import { DraftPlanNotReady } from '@apps/runway/store/actions/draftActions';
 import {
@@ -40,6 +53,7 @@ import {
   getNextStep,
   getPreviousStep,
   getResumeStep,
+  getAskedPicks,
   getSection,
   getSetupSteps,
   isPickReady,
@@ -52,32 +66,16 @@ import {
   type SetupPick,
   type SetupStep,
 } from '@apps/runway/utils/setupAnswers';
-import { useSetupAnswers } from '@apps/runway/utils/setupStore';
+import {
+  noteSetupSignIn,
+  takeSetupSignIn,
+  useSetupAnswers,
+} from '@apps/runway/utils/setupStore';
 
 const { option } = DropdownMenuFactories;
 
-const KEEP_AFTER_SIGN_IN_MS = 120_000;
-
-// Outlives the reload of this screen that signing in causes.
-const signInKeep = { askedAt: 0 };
-
-const hasOwnRule = (answers: SetupAnswers, pick: SetupPick) => {
-  const funding = [...answers.carried.envelopes, ...answers.carried.goals].find(
-    ({ id }) => id === pick.carriedId,
-  )?.value.funding;
-  return (
-    funding !== undefined &&
-    funding.cadence.kind !== 'none' &&
-    funding.amount.kind !== 'exact'
-  );
-};
-
-const getAskedPicks = (answers: SetupAnswers) =>
-  answers.picks.filter(
-    (pick) =>
-      pick.carriedId === null ||
-      (pick.cents === null && !hasOwnRule(answers, pick)),
-  );
+const hasCarried = ({ carried }: SetupAnswers) =>
+  Object.values(carried).some((list) => list.length > 0);
 
 interface SetupViewProps {
   answers: SetupAnswers;
@@ -110,6 +108,12 @@ function SetupView({
   const [notice, setNotice] = useState<string | null>(null);
   const guardsRef = useRef<BudgetGuards | null>(null);
   const isPreview = onClosePreview !== null;
+  // Once any of it is in the plan, an edit made here would never reach the plan.
+  const isLocked =
+    !isPreview &&
+    (isSaving ||
+      answers.committedAt !== null ||
+      answers.commitStartedAt !== null);
   const today = todayAsUtcDate();
 
   const context = { canLink, isSignedIn: uid !== null };
@@ -132,7 +136,7 @@ function SetupView({
   };
   const step = getStep();
 
-  const go = (to: SetupStep, next = answers) => {
+  const moveTo = (to: SetupStep, next = answers) => {
     setNotice(null);
     setIsAtWelcome(to === 'welcome');
     save(setStep(next, to));
@@ -145,11 +149,11 @@ function SetupView({
       if (getAskedPicks(next).length === 0) return forward(next, 'amounts');
       setPickId(null);
     }
-    go(to, next);
+    moveTo(to, next);
   };
   const returnToPaycheck = (next = answers) => {
     setIsFromPaycheck(false);
-    go('paycheck', next);
+    moveTo('paycheck', next);
   };
   const nextAmount = (next = answers) => {
     if (isFromPaycheck) return returnToPaycheck(next);
@@ -157,30 +161,34 @@ function SetupView({
     const after = list[list.findIndex(({ id }) => id === pick?.id) + 1];
     if (!after) return forward(next, 'amounts');
     setPickId(after.id);
-    go('amounts', next);
+    moveTo('amounts', next);
   };
   const back = (from: SetupStep = step) => {
+    if (isLocked) return;
     if (from === 'amounts') {
       if (isFromPaycheck) return returnToPaycheck();
       const before = asked[asked.findIndex(({ id }) => id === pick?.id) - 1];
       if (before) {
         setPickId(before.id);
-        return go('amounts');
+        return moveTo('amounts');
       }
     }
     const to = getPreviousStep(answers, context, from);
     if (to === null) return;
+    // The reading itself is gone by now, so its page would open empty.
+    if (to === 'budget' && hasCarried(answers)) return moveTo('welcome');
     if (to === 'amounts') {
       const last = asked.at(-1);
       if (!last) return back('amounts');
       setPickId(last.id);
     }
-    go(to);
+    moveTo(to);
   };
   const openPick = (target: SetupPick) => {
+    if (isLocked) return;
     setPickId(target.id);
     setIsFromPaycheck(true);
-    go('amounts');
+    moveTo('amounts');
   };
 
   const startOver = async () => {
@@ -200,11 +208,11 @@ function SetupView({
   const commit = async () => {
     if (isPreview) {
       addToast({ title: SETUP_FLOW_WORDS.previewDone, type: 'info' });
-      if (answers.level === 'track') go('track');
+      if (answers.level === 'track') moveTo('track');
       return;
     }
     if (!uid) {
-      signInKeep.askedAt = Date.now();
+      noteSetupSignIn(true);
       void signInWithGoogle();
       return;
     }
@@ -247,9 +255,8 @@ function SetupView({
   };
 
   const keepAfterSignIn = useEffectEvent(() => {
-    const isAsked = Date.now() - signInKeep.askedAt < KEEP_AFTER_SIGN_IN_MS;
-    signInKeep.askedAt = 0;
-    if (isAsked && step === 'paycheck') void commit();
+    const isKeeping = takeSetupSignIn();
+    if (isKeeping && step === 'paycheck') void commit();
   });
   const canKeep = !isPreview && !isLoading && uid !== null;
   useEffect(() => {
@@ -259,7 +266,10 @@ function SetupView({
   }, [canKeep]);
 
   // Signed in, the budget reading keeps its own back steps.
-  useBackStep(step !== 'welcome' && (step !== 'budget' || uid === null), back);
+  useBackStep(
+    !isLocked && step !== 'welcome' && (step !== 'budget' || uid === null),
+    back,
+  );
 
   if (isLoading) return <Loading />;
 
@@ -278,7 +288,7 @@ function SetupView({
             resumeAt={
               answers.way === null ? null : getResumeStep(answers, context)
             }
-            onResume={() => go(getResumeStep(answers, context))}
+            onResume={() => moveTo(getResumeStep(answers, context))}
             onStartOver={() => void startOver()}
             onPick={(way) => forward(setWay(answers, way))}
             onSignIn={
@@ -293,7 +303,7 @@ function SetupView({
             guardsRef={guardsRef}
             onAdd={(carried) => forward(withCarried(answers, carried))}
             onBack={() => back()}
-            onExit={() => go('welcome')}
+            onExit={() => moveTo('welcome')}
             onQuestions={() => forward(setWay(answers, 'questions'))}
           />
         );
@@ -382,7 +392,9 @@ function SetupView({
               onClick: () => void commit(),
             }}
             onOpenPick={openPick}
-            onAddPay={() => go(answers.payKind === null ? 'payKind' : 'pay')}
+            onAddPay={() =>
+              moveTo(answers.payKind === null ? 'payKind' : 'pay')
+            }
           />
         );
       case 'track':
@@ -414,7 +426,7 @@ function SetupView({
     >
       <div className='mx-auto flex w-full max-w-xl flex-1 flex-col'>
         <div className='flex min-h-10 items-center gap-2'>
-          {step !== 'welcome' && (
+          {step !== 'welcome' && !isLocked && (
             <SubviewBackButton
               label={SETUP_FLOW_WORDS.back}
               onClick={() => {
@@ -443,18 +455,21 @@ function SetupView({
             ))}
           </div>
           <ValuesEyeButton />
-          {step !== 'welcome' && step !== 'track' && answers.way !== null && (
-            <EllipsisDropdown
-              ariaLabel={SETUP_FLOW_WORDS.more}
-              items={[
-                option({
-                  label: SETUP_FLOW_WORDS.startOver,
-                  value: 'startOver',
-                }),
-              ]}
-              onItemSelect={() => void startOver()}
-            />
-          )}
+          {step !== 'welcome' &&
+            step !== 'track' &&
+            !isLocked &&
+            answers.way !== null && (
+              <EllipsisDropdown
+                ariaLabel={SETUP_FLOW_WORDS.more}
+                items={[
+                  option({
+                    label: SETUP_FLOW_WORDS.startOver,
+                    value: 'startOver',
+                  }),
+                ]}
+                onItemSelect={() => void startOver()}
+              />
+            )}
           {onClosePreview && (
             <HeaderIconButton
               label='Close'
@@ -469,6 +484,17 @@ function SetupView({
   );
 }
 
+/** The person is typing these amounts, so they show unless the eye was already used here; the setup's own choice never opens the rest of the app. */
+function SetupAmounts({ children }: { children: ReactNode }) {
+  const appKey = useContext(ValuesHiddenKeyContext);
+  if (hasValuesChoice(appKey)) return children;
+  return (
+    <ValuesHiddenProvider scopeId='runway-setup' isShownAtFirst>
+      {children}
+    </ValuesHiddenProvider>
+  );
+}
+
 interface SetupFlowProps {
   /** Keeps the setup on screen while it saves, though the plan is no longer new. */
   onHold: () => void;
@@ -476,32 +502,37 @@ interface SetupFlowProps {
 }
 
 function SetupFlow({ onHold, onDone }: SetupFlowProps) {
-  const { answers, save, clear, status } = useSetupAnswers();
+  const { answers, save, clear, status, waiting } = useSetupAnswers();
+  if (waiting !== null) return <WaitingAnswersPage waiting={waiting} />;
   return (
-    <SetupView
-      answers={answers}
-      save={save}
-      clear={clear}
-      isLoading={status === 'loading'}
-      onClosePreview={null}
-      onHold={onHold}
-      onDone={onDone}
-    />
+    <SetupAmounts>
+      <SetupView
+        answers={answers}
+        save={save}
+        clear={clear}
+        isLoading={status === 'loading'}
+        onClosePreview={null}
+        onHold={onHold}
+        onDone={onDone}
+      />
+    </SetupAmounts>
   );
 }
 
 export function SetupPreview({ onClose }: { onClose: () => void }) {
   const [answers, setAnswers] = useState(EMPTY_SETUP_ANSWERS);
   return (
-    <SetupView
-      answers={answers}
-      save={setAnswers}
-      clear={() => setAnswers(EMPTY_SETUP_ANSWERS)}
-      isLoading={false}
-      onClosePreview={onClose}
-      onHold={() => {}}
-      onDone={onClose}
-    />
+    <SetupAmounts>
+      <SetupView
+        answers={answers}
+        save={setAnswers}
+        clear={() => setAnswers(EMPTY_SETUP_ANSWERS)}
+        isLoading={false}
+        onClosePreview={onClose}
+        onHold={() => {}}
+        onDone={onClose}
+      />
+    </SetupAmounts>
   );
 }
 

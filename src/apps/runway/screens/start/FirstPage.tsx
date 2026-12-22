@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
+import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { SETUP_FLOW_WORDS } from '@apps/runway/constants';
 import PickSheet from '@apps/runway/screens/start/PickSheet';
 import PriorityLane from '@apps/runway/screens/start/PriorityLane';
@@ -10,6 +11,7 @@ import {
   removePick,
   updatePick,
   type SetupAnswers,
+  type SetupPick,
 } from '@apps/runway/utils/setupAnswers';
 
 interface FirstPageProps {
@@ -22,6 +24,21 @@ function FirstPage({ answers, onChange, onNext }: FirstPageProps) {
   const [openId, setOpenId] = useState<string | null>(null);
   const open = answers.picks.find((pick) => pick.id === openId);
   const isEmpty = answers.picks.length === 0;
+  const { confirm } = useActionModal();
+  const remove = async (pick: SetupPick) => {
+    const hasDetails = pick.carriedId !== null || pick.cents !== null;
+    const isConfirmed =
+      !hasDetails ||
+      (await confirm({
+        title: SETUP_FLOW_WORDS.removeTitle(pick.name),
+        message: SETUP_FLOW_WORDS.removeMessage,
+        confirmText: SETUP_FLOW_WORDS.removeIt,
+        destructive: true,
+      }));
+    if (!isConfirmed) return;
+    onChange(removePick(answers, pick.id));
+    setOpenId(null);
+  };
 
   return (
     <SetupPage
@@ -56,10 +73,7 @@ function FirstPage({ answers, onChange, onNext }: FirstPageProps) {
             onChange(updatePick(answers, open.id, { priority }));
             setOpenId(null);
           }}
-          onRemove={() => {
-            onChange(removePick(answers, open.id));
-            setOpenId(null);
-          }}
+          onRemove={() => void remove(open)}
         />
       )}
     </SetupPage>

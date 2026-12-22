@@ -8,6 +8,7 @@ import { SETUP_FLOW_WORDS } from '@apps/runway/constants';
 import BudgetStart, {
   type BudgetGuards,
 } from '@apps/runway/screens/start/BudgetStart';
+import { noteSetupSignIn } from '@apps/runway/utils/setupStore';
 import SetupPage from '@apps/runway/screens/start/SetupPage';
 import type { SetupAnswers } from '@apps/runway/utils/setupAnswers';
 
@@ -29,18 +30,17 @@ function BudgetPage({
   onQuestions,
 }: BudgetPageProps) {
   const { signInWithGoogle } = useAuth();
+  const signIn = () => {
+    noteSetupSignIn(false);
+    void signInWithGoogle();
+  };
   if (!isSignedIn) {
     return (
       <SetupPage
         title={SETUP_FLOW_WORDS.budgetSignInTitle}
         footer={
           <>
-            <Button
-              type='button'
-              size='lg'
-              className='gap-2'
-              onClick={() => void signInWithGoogle()}
-            >
+            <Button type='button' size='lg' className='gap-2' onClick={signIn}>
               <Google className='size-4' />
               {SETUP_FLOW_WORDS.signIn}
             </Button>

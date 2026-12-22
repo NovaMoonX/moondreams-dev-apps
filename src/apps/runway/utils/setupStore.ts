@@ -41,6 +41,8 @@ export type SetupStatus = 'loading' | 'saved' | 'saving' | 'kept';
 
 const DRAFT_KEY = `${FORM_DRAFT_PREFIX}setup`;
 const FALLBACK_KEY = 'runway.setup.save';
+const SIGN_IN_KEY = 'runway:setup-sign-in';
+const SIGN_IN_MS = 120_000;
 
 const listeners = new Set<() => void>();
 const version = { current: 0 };
@@ -76,6 +78,40 @@ const readRaw = (key: string) => {
   }
 };
 
+/** Notes that signing in was asked for by the setup itself; kept for the tab, since signing in can reload the page. */
+export const noteSetupSignIn = (isKeeping: boolean) => {
+  try {
+    window.sessionStorage.setItem(
+      SIGN_IN_KEY,
+      JSON.stringify({ at: Date.now(), isKeeping }),
+    );
+  } catch {
+    // The person is asked about their answers instead.
+  }
+};
+
+const readSetupSignIn = (): { isKeeping: boolean } | null => {
+  try {
+    const note = JSON.parse(
+      window.sessionStorage.getItem(SIGN_IN_KEY) ?? 'null',
+    ) as { at: number; isKeeping: boolean } | null;
+    return note !== null && Date.now() - note.at < SIGN_IN_MS ? note : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Takes the note, so it counts once; true when the person asked to keep a finished setup. */
+export const takeSetupSignIn = (): boolean => {
+  const note = readSetupSignIn();
+  try {
+    window.sessionStorage.removeItem(SIGN_IN_KEY);
+  } catch {
+    // Nothing to take.
+  }
+  return note?.isKeeping ?? false;
+};
+
 const stamp = (answers: SetupAnswers, previous: number): SetupAnswers => ({
   ...answers,
   savedAt: Math.max(Date.now(), previous + 1),
@@ -88,6 +124,11 @@ const writeDevice = (answers: SetupAnswers) => {
     memory.current = null;
   } catch {
     memory.current = raw;
+    try {
+      window.localStorage.removeItem(SETUP_STORAGE_KEY);
+    } catch {
+      // Storage is off altogether.
+    }
   }
   clearStartDraft();
   announce();
@@ -167,12 +208,22 @@ export function saveSignedInSetup(uid: string, answers: SetupAnswers) {
   return flush(uid);
 }
 
+export interface SetupWaiting {
+  savedAt: number;
+  /** The account has a setup or pay of its own that these would replace. */
+  hasOwn: boolean;
+  take: () => void;
+  drop: () => void;
+}
+
 /** The first-run setup's answers: on the plan when signed in, on this device when not. */
 export function useSetupAnswers(): {
   answers: SetupAnswers;
   save: (next: SetupAnswers) => void;
   clear: () => void;
   status: SetupStatus;
+  /** Answers given in this browser before signing in, that the person is asked about first. */
+  waiting: SetupWaiting | null;
 } {
   const { user, loading } = useAuth();
   const uid = user?.uid ?? null;
@@ -231,22 +282,23 @@ export function useSetupAnswers(): {
   const isReady = !loading && (uid === null || (isPlanLoaded && isItemsLoaded));
   const remoteAt = remote?.savedAt ?? -1;
   const isAhead = local !== null && local.savedAt > remoteAt;
-  // Signed-out answers win over a plan with no items, unless the account's own are newer.
-  const adopted =
+  const hasOwn = !isPlanEmpty || (remote !== null && remote.way !== null);
+  const offered =
     uid !== null &&
     isReady &&
-    isPlanEmpty &&
+    !hasItems &&
     device !== null &&
     device.way !== null &&
-    device.savedAt > remoteAt
+    device.savedAt > remoteAt &&
+    (local === null || local.savedAt < device.savedAt)
       ? device
       : null;
-  const isAdopting =
-    adopted !== null && (local === null || local.savedAt < adopted.savedAt);
+  // Taken without asking only when the setup itself sent the person to sign in and the account has nothing of its own.
+  const isAdopting = offered !== null && !hasOwn && readSetupSignIn() !== null;
   const getAnswers = () => {
     if (!isReady) return EMPTY_SETUP_ANSWERS;
     if (uid === null) return device ?? EMPTY_SETUP_ANSWERS;
-    if (isAdopting) return adopted;
+    if (isAdopting) return offered;
     if (isAhead) return local;
     return remote ?? local ?? seeded ?? EMPTY_SETUP_ANSWERS;
   };
@@ -270,11 +322,13 @@ export function useSetupAnswers(): {
 
   useEffect(() => {
     if (uid === null || !isAdopting) return;
-    void saveSignedInSetup(uid, adopted!);
-  }, [uid, isAdopting, adopted]);
+    void saveSignedInSetup(uid, offered!);
+  }, [uid, isAdopting, offered]);
 
   const isDeviceStale =
-    uid !== null && isReady && device !== null && remoteAt >= device.savedAt;
+    (setupRaw !== null || draftRaw !== null) &&
+    (device === null ||
+      (uid !== null && isReady && remoteAt >= device.savedAt));
   useEffect(() => {
     if (isDeviceStale) clearDevice();
   }, [isDeviceStale]);
@@ -296,7 +350,17 @@ export function useSetupAnswers(): {
     else save(EMPTY_SETUP_ANSWERS);
   };
 
-  return { answers, save, clear, status: getStatus() };
+  const waiting =
+    offered === null || isAdopting
+      ? null
+      : {
+          savedAt: offered.savedAt,
+          hasOwn,
+          take: () => void saveSignedInSetup(uid!, offered),
+          drop: clearDevice,
+        };
+
+  return { answers, save, clear, status: getStatus(), waiting };
 }
 
 /** Clears answers given signed out in this browser; true when they held something the plan never took. */
@@ -306,8 +370,8 @@ export const dropLeftoverSetup = (planSetup: unknown): boolean => {
     readRaw(START_DRAFT_KEY),
     Date.now(),
   );
-  if (device === null) return false;
   clearDevice();
+  if (device === null) return false;
   return (
     device.way !== null &&
     device.savedAt > (parseSetupAnswers(planSetup, null)?.savedAt ?? -1)

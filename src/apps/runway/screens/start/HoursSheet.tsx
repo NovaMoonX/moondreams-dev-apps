@@ -9,6 +9,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import MoneyInput from '@/components/MoneyInput';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { MaskedText } from '@apps/runway/components/MaskedText';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { PillGroup } from '@/components/PillGroup';
 import { SETUP_FLOW_WORDS } from '@apps/runway/constants';
 import { toRange, type SetupHours } from '@apps/runway/utils/setupAnswers';
@@ -52,8 +53,19 @@ function HoursSheet({ initial, onClose, onUse }: HoursSheetProps) {
       : null;
   const range = hours ? toRange(hours) : null;
 
+  const isDirty =
+    rate !== centsToInputValue(initial?.rateCents ?? null) ||
+    low !== (initial ? String(initial.lowHours) : '') ||
+    high !== (initial ? String(initial.highHours) : '') ||
+    keep !== String(initial?.keepPercent ?? 85);
+  const requestClose = useDiscardGuard({ isDirty, onClose });
+
   return (
-    <FormSheet isOpen onClose={onClose} title={SETUP_FLOW_WORDS.hoursTitle}>
+    <FormSheet
+      isOpen
+      onClose={requestClose}
+      title={SETUP_FLOW_WORDS.hoursTitle}
+    >
       <div className='space-y-4'>
         <p className='text-muted-foreground text-sm'>
           {SETUP_FLOW_WORDS.hoursBody}

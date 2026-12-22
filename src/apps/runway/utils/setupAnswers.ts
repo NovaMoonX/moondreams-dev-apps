@@ -10,6 +10,7 @@ import {
 import type {
   Cents,
   DateOnly,
+  FundingRule,
   Level,
   MoneyRange,
   Priority,
@@ -57,14 +58,18 @@ export interface SetupPick {
   priority: Priority;
   /** Null until it is answered. */
   cents: Cents | null;
-  /** A bill repeats monthly from its due day; an envelope or goal takes its amount each pay or each month. */
-  per: 'pay' | 'month';
+  /** Null while a carried amount keeps a rhythm that is neither, such as weekly. */
+  per: 'pay' | 'month' | null;
   /** A bill's next due day; null when not answered. */
   dueOn: DateOnly | null;
+  /** The day of the month chosen, which `dueOn` clamps in a short month. */
+  dueDay: number | null;
   /** Left for later: it is not added to the plan. */
   isSkipped: boolean;
   /** The entry of `carried` this pick stands for, when a budget or bank already gave its details. */
   carriedId: string | null;
+  /** Has its own amount page; fixed when the pick is made, so typing never drops the page. */
+  isAsked: boolean;
 }
 
 /** Everything a person has answered in the setup. Sealed on the plan when signed in, in this browser only before that. */
@@ -87,6 +92,8 @@ export interface SetupAnswers {
   heldCents: Cents | null;
   /** Items read from a budget, found at the bank, or kept from an older draft. */
   carried: Pick<StartDraft, DraftKind>;
+  /** Set before the first write to the plan, so a save cut short is finished rather than forgotten. */
+  commitStartedAt: number | null;
   /** Set once the answers became a plan, so a second save adds nothing twice. */
   committedAt: number | null;
 }
@@ -109,6 +116,7 @@ export const EMPTY_SETUP_ANSWERS: SetupAnswers = {
   picks: [],
   heldCents: null,
   carried: { incomes: [], bills: [], envelopes: [], goals: [] },
+  commitStartedAt: null,
   committedAt: null,
 };
 
@@ -230,8 +238,9 @@ const isPick = (value: unknown) =>
   isOneOf(value.kind, ['bill', 'envelope', 'goal']) &&
   isOneOf(value.priority, ['must', 'should', 'want']) &&
   isNullable(value.cents, isNumber) &&
-  isOneOf(value.per, ['pay', 'month']) &&
+  isNullable(value.per, (per) => isOneOf(per, ['pay', 'month'])) &&
   isNullable(value.dueOn, isNumber) &&
+  isNullable(value.dueDay ?? null, isNumber) &&
   typeof value.isSkipped === 'boolean' &&
   isNullable(value.carriedId, isString);
 
@@ -267,6 +276,7 @@ const isAnswers = (data: Record<string, unknown>) =>
   data.picks.every(isPick) &&
   isNullable(data.heldCents, isNumber) &&
   isCarried(data.carried) &&
+  isNullable(data.commitStartedAt ?? null, isNumber) &&
   isNullable(data.committedAt, isNumber);
 
 const parseJson = (raw: unknown): unknown => {
@@ -289,7 +299,16 @@ export const parseSetupAnswers = (
   if (now !== null && now - answers.savedAt > START_DRAFT_DAYS * DAY_MS)
     return null;
   const step = SETUP_STEPS.includes(answers.step) ? answers.step : 'welcome';
-  return { ...answers, step };
+  return {
+    ...answers,
+    step,
+    commitStartedAt: answers.commitStartedAt ?? null,
+    picks: answers.picks.map((pick) => ({
+      ...pick,
+      dueDay: pick.dueDay ?? null,
+      isAsked: pick.isAsked ?? isOpenPick(pick, answers.carried),
+    })),
+  };
 };
 
 export interface SetupContext {
@@ -304,6 +323,7 @@ const hasCarriedPay = (answers: SetupAnswers) => {
   return (
     first !== undefined &&
     first.amount.lowCents > 0 &&
+    first.amount.highCents > 0 &&
     first.schedule.anchor !== null
   );
 };
@@ -318,10 +338,7 @@ export const getSetupSteps = (
 ): SetupStep[] => {
   const isPayKnown = hasCarriedPay(answers);
   const needsAmounts =
-    answers.picks.length === 0 ||
-    answers.picks.some(
-      (pick) => pick.carriedId === null || pick.cents === null,
-    );
+    answers.picks.length === 0 || getAskedPicks(answers).length > 0;
   const isShown: Record<SetupStep, boolean> = {
     welcome: true,
     budget: answers.way === 'budget',
@@ -368,7 +385,11 @@ const hasSchedule = (answers: SetupAnswers) =>
     answers.schedule.monthDays.length === 2);
 
 const hasPay = (answers: SetupAnswers) =>
-  answers.pay !== null && answers.pay.lowCents > 0;
+  answers.pay !== null && answers.pay.lowCents > 0 && answers.pay.highCents > 0;
+
+/** A range with its high end still to be typed, which no plan is written from. */
+export const isPayHalfTyped = ({ pay }: SetupAnswers) =>
+  pay !== null && pay.highCents <= 0;
 
 export const isStepAnswered = (
   step: SetupStep,
@@ -407,11 +428,16 @@ export const getFirstOpenStep = (
 export const getResumeStep = (
   answers: SetupAnswers,
   context: SetupContext,
-): SetupStep =>
-  answers.step !== 'welcome' &&
-  getSetupSteps(answers, context).includes(answers.step)
+): SetupStep => {
+  const steps = getSetupSteps(answers, context);
+  const isPastPay =
+    SETUP_STEPS.indexOf(answers.step) > SETUP_STEPS.indexOf('pay');
+  if (isPayHalfTyped(answers) && isPastPay && steps.includes('pay'))
+    return 'pay';
+  return answers.step !== 'welcome' && steps.includes(answers.step)
     ? answers.step
     : getFirstOpenStep(answers, context);
+};
 
 const SECTIONS: Record<SetupStep, number> = {
   welcome: 0,
@@ -446,9 +472,9 @@ export const toRange = ({
   return { lowCents: toPay(lowHours), highCents: toPay(highHours) };
 };
 
-const nameKey = (name: string) => name.trim().toLowerCase();
+export const toNameKey = (name: string) => name.trim().toLowerCase();
 
-const derivePayKind = (pay: MoneyRange, schedule: Schedule): PayKind => {
+export const derivePayKind = (pay: MoneyRange, schedule: Schedule): PayKind => {
   if (pay.lowCents !== pay.highCents) return 'varies';
   return schedule.kind === 'monthly' ? 'monthly' : 'steady';
 };
@@ -465,7 +491,41 @@ const getExactCents = (value: {
     ? (value.funding.amount.cents ?? null)
     : null;
 
-const toCarriedPicks = (carried: SetupAnswers['carried']): SetupPick[] => [
+export const toPer = ({ cadence }: FundingRule): SetupPick['per'] => {
+  if (cadence.kind === 'everyIncomeDay') return 'pay';
+  const isMonthly =
+    cadence.kind === 'none' ||
+    (cadence.kind === 'calendar' && cadence.period === 'monthly');
+  return isMonthly ? 'month' : null;
+};
+
+/** A carried item whose own rule needs no amount typed, such as a share of each pay. */
+const hasOwnRule = (carried: SetupAnswers['carried'], id: string | null) => {
+  const funding = [...carried.envelopes, ...carried.goals].find(
+    (entry) => entry.id === id,
+  )?.value.funding;
+  return (
+    funding !== undefined &&
+    funding.cadence.kind !== 'none' &&
+    funding.amount.kind !== 'exact'
+  );
+};
+
+const isOpenPick = (
+  pick: Pick<SetupPick, 'carriedId' | 'cents'>,
+  carried: SetupAnswers['carried'],
+) =>
+  pick.carriedId === null ||
+  (pick.cents === null && !hasOwnRule(carried, pick.carriedId));
+
+/** The picks that get an amount page of their own, in order. */
+export const getAskedPicks = (answers: SetupAnswers) =>
+  answers.picks.filter((pick) => pick.isAsked);
+
+export const toCarriedPicks = (
+  carried: SetupAnswers['carried'],
+  way: SetupWay | null,
+): SetupPick[] => [
   ...carried.bills.map(({ id, value, forEmoji }) => ({
     id,
     name: value.name,
@@ -475,8 +535,13 @@ const toCarriedPicks = (carried: SetupAnswers['carried']): SetupPick[] => [
     cents: value.amount.highCents > 0 ? value.amount.highCents : null,
     per: 'month' as const,
     dueOn: value.timing.schedule.anchor,
+    dueDay:
+      value.timing.schedule.kind === 'monthly'
+        ? (value.timing.schedule.monthDays[0] ?? null)
+        : null,
     isSkipped: false,
     carriedId: id,
+    isAsked: value.amount.highCents <= 0,
   })),
   ...(['envelopes', 'goals'] as const).flatMap((list) =>
     carried[list].map(({ id, value, forEmoji }) => ({
@@ -486,13 +551,18 @@ const toCarriedPicks = (carried: SetupAnswers['carried']): SetupPick[] => [
       kind: list === 'envelopes' ? ('envelope' as const) : ('goal' as const),
       priority: value.priority,
       cents: getExactCents(value),
-      per:
-        value.funding.cadence.kind === 'everyIncomeDay'
-          ? ('pay' as const)
-          : ('month' as const),
+      per: toPer(value.funding),
       dueOn: null,
+      dueDay: null,
       isSkipped: false,
       carriedId: id,
+      // A budget goal's monthly figure is only a suggestion until the person has seen it.
+      isAsked:
+        isOpenPick({ carriedId: id, cents: getExactCents(value) }, carried) ||
+        (way === 'budget' &&
+          list === 'goals' &&
+          value.funding.cadence.kind === 'calendar' &&
+          value.funding.cadence.period === 'monthly'),
     })),
   ),
 ];
@@ -502,10 +572,10 @@ export const withCarried = (
   answers: SetupAnswers,
   carried: SetupAnswers['carried'],
 ): SetupAnswers => {
-  const added = toCarriedPicks(carried);
-  const names = new Set(added.map((pick) => nameKey(pick.name)));
+  const added = toCarriedPicks(carried, answers.way);
+  const names = new Set(added.map((pick) => toNameKey(pick.name)));
   const kept = answers.picks.filter(
-    (pick) => pick.carriedId === null && !names.has(nameKey(pick.name)),
+    (pick) => pick.carriedId === null && !names.has(toNameKey(pick.name)),
   );
   const first = carried.incomes[0]?.value;
   const pay =
@@ -585,7 +655,7 @@ export const setStep = (
   step: SetupStep,
 ): SetupAnswers => ({ ...answers, step });
 
-/** A different kind of pay drops the amount and schedule that no longer fit, and any carried pay. */
+/** A different kind of pay drops the amount and schedule that no longer fit, and the carried pay it was asked about. */
 export const setPayKind = (
   answers: SetupAnswers,
   payKind: PayKind,
@@ -596,13 +666,24 @@ export const setPayKind = (
   const isExact = pay !== null && !isRanged;
   const isPayKept = payKind === 'varies' ? isRanged : isExact;
   const isScheduleKept = payKind !== 'monthly' || schedule?.kind === 'monthly';
+  const [first, ...others] = answers.carried.incomes;
+  // Blanked rather than removed, so another job's pay never takes its place as the one asked about.
+  const asked = first && {
+    ...first,
+    value: {
+      ...first.value,
+      amount: { lowCents: 0, highCents: 0 },
+      schedule: { ...first.value.schedule, anchor: null, monthDays: [] },
+    },
+  };
   return {
     ...answers,
     payKind,
+    payName: answers.payName || (first?.value.sourceName ?? ''),
     pay: isPayKept ? pay : null,
     schedule: isScheduleKept ? schedule : null,
     hours: payKind === 'varies' ? answers.hours : null,
-    carried: { ...answers.carried, incomes: [] },
+    carried: { ...answers.carried, incomes: asked ? [asked, ...others] : [] },
   };
 };
 
@@ -643,7 +724,7 @@ export const addPick = (
 ): SetupAnswers => {
   const name = input.name.trim();
   const isTaken = answers.picks.some(
-    (pick) => nameKey(pick.name) === nameKey(name),
+    (pick) => toNameKey(pick.name) === toNameKey(name),
   );
   if (name === '' || isTaken) return answers;
   const pick: SetupPick = {
@@ -655,8 +736,10 @@ export const addPick = (
     cents: null,
     per: 'pay',
     dueOn: null,
+    dueDay: null,
     isSkipped: false,
     carriedId: null,
+    isAsked: true,
   };
   return { ...answers, picks: [...answers.picks, pick] };
 };
@@ -684,7 +767,7 @@ export const togglePick = (
   priority: Priority,
 ): SetupAnswers => {
   const found = answers.picks.find(
-    (pick) => nameKey(pick.name) === nameKey(suggestion.name),
+    (pick) => toNameKey(pick.name) === toNameKey(suggestion.name),
   );
   return found
     ? removePick(answers, found.id)
@@ -698,7 +781,7 @@ export const updatePick = (
   patch: Partial<
     Pick<
       SetupPick,
-      'priority' | 'kind' | 'cents' | 'per' | 'dueOn' | 'isSkipped'
+      'priority' | 'kind' | 'cents' | 'per' | 'dueOn' | 'dueDay' | 'isSkipped'
     >
   >,
 ): SetupAnswers => ({

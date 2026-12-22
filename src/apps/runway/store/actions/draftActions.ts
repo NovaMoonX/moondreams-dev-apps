@@ -12,6 +12,7 @@ import {
 import { recordHolding } from '@apps/runway/store/actions/moveActions';
 import { resolveGroupChoice } from '@apps/runway/utils/groupChoice';
 import { isCardFeeGroup } from '@apps/runway/engine/cardFees';
+import { mapDraftSource, toNewEntries } from '@apps/runway/utils/setupPlan';
 import type { StartDraft } from '@apps/runway/utils/startDraft';
 import type { Priority, RunwayEncryption } from '@apps/runway/types';
 
@@ -66,9 +67,12 @@ export async function commitStartDraft(
     collection(db, 'apps', 'runway', 'plans', uid, 'items'),
   );
   if (confirmed.size !== existing.itemCount) throw new DraftPlanNotReady();
+  const fresh = toNewEntries(draft, existing);
+  const toCount = ({ incomes, bills, envelopes, goals }: typeof fresh) =>
+    incomes.length + bills.length + envelopes.length + goals.length;
   const result: DraftCommitResult = {
     added: 0,
-    skipped: 0,
+    skipped: toCount(draft) - toCount(fresh),
     addedIds: [],
     unrecordedHoldings: [],
   };
@@ -76,11 +80,6 @@ export async function commitStartDraft(
   const nextRank = (priority: Priority) => {
     ranks[priority] += ENVELOPE_ORDER_STEP;
     return ranks[priority];
-  };
-  const taken = {
-    bills: new Set(existing.bills.map(norm)),
-    envelopes: new Set(existing.envelopes.map(norm)),
-    goals: new Set(existing.goals.map(norm)),
   };
   const sourceIds = new Map<string, string>();
   const madeGroups: { id: string; name: string }[] = [];
@@ -108,12 +107,8 @@ export async function commitStartDraft(
   };
 
   try {
-    for (const { id, value } of draft.incomes) {
+    for (const { id, value } of fresh.incomes) {
       const key = norm(value.sourceName);
-      if (existing.sources.map(norm).includes(key) && !sourceIds.has(key)) {
-        result.skipped += 1;
-        continue;
-      }
       const { sourceId } = await createIncome(uid, encryption, {
         ...value,
         sourceId: sourceIds.get(key) ?? null,
@@ -122,11 +117,7 @@ export async function commitStartDraft(
       result.added += 1;
       result.addedIds.push(id);
     }
-    for (const { id, value, forName, forEmoji } of draft.bills) {
-      if (taken.bills.has(norm(value.name))) {
-        result.skipped += 1;
-        continue;
-      }
+    for (const { id, value, forName, forEmoji } of fresh.bills) {
       const { groupId, newGroup } = toGroup(forName, forEmoji);
       const created = await createBill(uid, encryption, {
         startDate: today,
@@ -134,23 +125,10 @@ export async function commitStartDraft(
         newGroup,
       });
       rememberGroup(newGroup, created.groupId);
-      taken.bills.add(norm(value.name));
       result.added += 1;
       result.addedIds.push(id);
     }
-    const mapFunding = <F extends { sourceId?: string | null }>(
-      funding: F,
-    ): F => {
-      const id = funding.sourceId ?? null;
-      if (id === null || !id.startsWith('draft:')) return funding;
-      const real = sourceIds.get(id.slice('draft:'.length)) ?? null;
-      return { ...funding, sourceId: real };
-    };
-    for (const { id, value, forName, forEmoji } of draft.envelopes) {
-      if (taken.envelopes.has(norm(value.name))) {
-        result.skipped += 1;
-        continue;
-      }
+    for (const { id, value, forName, forEmoji } of fresh.envelopes) {
       const { groupId, newGroup } = toGroup(forName, forEmoji);
       const startingCents = value.startingCents ?? 0;
       const created = await createEnvelope(uid, encryption, {
@@ -158,7 +136,7 @@ export async function commitStartDraft(
         envelope: {
           ...value,
           groupId,
-          funding: mapFunding(value.funding),
+          funding: mapDraftSource(value.funding, sourceIds),
           orderIndex: nextRank(value.priority),
           ...(existing.startDate !== null ? { startingCents: undefined } : {}),
         },
@@ -181,22 +159,17 @@ export async function commitStartDraft(
         });
         if (!isRecorded) result.unrecordedHoldings.push(value.name);
       }
-      taken.envelopes.add(norm(value.name));
       result.added += 1;
       result.addedIds.push(id);
     }
-    for (const { id, value } of draft.goals) {
-      if (taken.goals.has(norm(value.name))) {
-        result.skipped += 1;
-        continue;
-      }
+    for (const { id, value } of fresh.goals) {
       const startingCents = value.startingCents ?? 0;
       const hasStartDay = existing.startDate !== null;
       const { goalId } = await createGoal(uid, encryption, {
         startDate: today,
         goal: {
           ...value,
-          funding: mapFunding(value.funding),
+          funding: mapDraftSource(value.funding, sourceIds),
           orderIndex: nextRank(value.priority),
           ...(hasStartDay ? { startingCents: undefined } : {}),
         },
@@ -217,7 +190,6 @@ export async function commitStartDraft(
         });
         if (!isRecorded) result.unrecordedHoldings.push(value.name);
       }
-      taken.goals.add(norm(value.name));
       result.added += 1;
       result.addedIds.push(id);
     }

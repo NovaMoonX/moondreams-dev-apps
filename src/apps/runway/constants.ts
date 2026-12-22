@@ -2026,7 +2026,6 @@ export const SETUP_FLOW_WORDS = {
   startOverMessage:
     'Your answers so far are cleared. Your plan is not changed.',
   next: 'Next',
-  offline: 'You are offline. Your answers are kept on this device.',
   signIn: 'Sign in with Google',
   questionsInstead: 'Answer a few questions instead',
   welcomeTitle: 'Let\u2019s make payday feel a little lighter',
@@ -2145,6 +2144,8 @@ export const SETUP_FLOW_WORDS = {
   alreadyThere: 'That one is already on your list.',
   moveTo: (lane: string) => `Move to ${lane}`,
   removeIt: 'Remove it',
+  removeTitle: (name: string) => `Remove ${name}?`,
+  removeMessage: 'What you entered for it goes too.',
   amountTitle: (name: string) => `How much is ${name}?`,
   envelopeTitle: (name: string) => `How much for ${name}?`,
   countOf: (at: number, total: number) => `${at} of ${total}`,
@@ -2184,6 +2185,12 @@ export const SETUP_FLOW_WORDS = {
   notReady: 'Your plan is still loading. Try again in a moment.',
   saveFailed: 'This did not save. Nothing was changed. Try again.',
   partlySaved: 'Part of your plan was saved. Try again to finish it.',
+  waitingTitle: 'Use the answers from this browser?',
+  waitingBody: (day: string) =>
+    `Someone filled in this setup here on ${day}, before you signed in. If that was you, carry on with them.`,
+  waitingOwn: 'They would replace what your account has so far.',
+  waitingTake: 'Use these answers',
+  waitingDrop: 'No, leave them out',
   leftOver:
     'You already have a plan here, so the answers you gave signed out were not added.',
   trackInstead: 'No bank was linked, so your plan starts with Track.',
@@ -2500,13 +2507,6 @@ const BUDGET_SENT_LINE =
   "Your documents are sent to an AI to read and aren't kept. Nothing is added until you add it.";
 
 export const BUDGET_WORDS = {
-  chooseAsk: 'How do you want to start?',
-  methodTitle: 'Start from your budget',
-  methodBody: 'Read a spreadsheet, PDF or notes',
-  methodBodySignedOut:
-    'Bring a spreadsheet, a PDF or pasted notes and an AI suggests your plan. Sign in to use it.',
-  freshTitle: 'Start fresh',
-  freshBody: 'Answer a few questions, one at a time.',
   ask: 'Bring your budget',
   help: `Pick up to 5 files, or paste text. ${BUDGET_SENT_LINE}`,
   tabsHint: 'Export each tab as a CSV and pick them together.',
@@ -2629,7 +2629,6 @@ export const BUDGET_WORDS = {
   renameDone: 'Done',
   leaveTitle: 'Go back?',
   leaveMessage: 'What was read is dropped.',
-  addedToast: (count: number) => `Added ${count} from your budget.`,
   freshInstead: 'Start fresh instead',
   stopTitle: 'Stop reading?',
   stopMessage:
@@ -2644,7 +2643,7 @@ export const BUDGET_WORDS = {
     `${left} more ${left === 1 ? 'file' : 'files'} can be added.`,
   notReadTitle: 'What we could not read',
   sourcePrefix: 'From',
-  planAdd: 'Add to my plan',
+  planAdd: 'Use these',
   planFailed: 'None of this was added. Nothing was changed.',
   notReady: 'Your plan is still opening. Try again in a moment.',
   cutText: (file: string, chars: number) =>

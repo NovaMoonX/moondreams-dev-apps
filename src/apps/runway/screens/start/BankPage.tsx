@@ -15,6 +15,7 @@ import { SCHEDULE_LABELS } from '@apps/runway/engine/engineConstants';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import LinkBankScreen from '@apps/runway/screens/link/LinkBankScreen';
+import { noteSetupSignIn } from '@apps/runway/utils/setupStore';
 import SetupPage from '@apps/runway/screens/start/SetupPage';
 import { ensurePlan } from '@apps/runway/store/actions/planActions';
 import {
@@ -130,7 +131,10 @@ function BankPage({ answers, isPreview, onNext }: BankPageProps) {
               type='button'
               size='lg'
               className='gap-2'
-              onClick={() => void signInWithGoogle()}
+              onClick={() => {
+                noteSetupSignIn(false);
+                void signInWithGoogle();
+              }}
             >
               <Google className='size-4' />
               {SETUP_FLOW_WORDS.signIn}

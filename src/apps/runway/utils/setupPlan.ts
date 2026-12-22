@@ -8,6 +8,8 @@ import type { CreateIncomeInput } from '@apps/runway/store/actions/itemActions';
 import { computeDraftView } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   isPickReady,
+  toNameKey,
+  toPer,
   type SetupAnswers,
   type SetupPick,
 } from '@apps/runway/utils/setupAnswers';
@@ -19,6 +21,7 @@ import type {
   EnvelopeSealed,
   FundingRule,
   GoalSealed,
+  MoneyRange,
   OpenVersion,
   PlanItemDoc,
   Priority,
@@ -102,22 +105,30 @@ const toIncomes = (
       startDate: upcoming.anchor ?? today,
     };
   };
-  const fromCarried = carried.incomes.map(({ id, value }, index) => ({
-    id,
-    value: finish(
-      index === 0
-        ? {
-            ...value,
-            sourceName: payName || value.sourceName,
-            amount: pay ?? value.amount,
-            schedule: schedule ?? value.schedule,
-            accountId: payAccountId ?? value.accountId,
-          }
-        : value,
-    ),
-  }));
-  if (fromCarried.length > 0) return fromCarried;
-  if (pay === null || pay.lowCents <= 0 || !schedule?.anchor) return [];
+  const fromCarried = carried.incomes
+    .map(({ id, value }, index) => ({
+      id,
+      value: finish(
+        index === 0
+          ? {
+              ...value,
+              sourceName: payName || value.sourceName,
+              amount: pay ?? value.amount,
+              schedule: schedule ?? value.schedule,
+              accountId: payAccountId ?? value.accountId,
+            }
+          : value,
+      ),
+    }))
+    .filter(({ value }) => value.amount.highCents > 0);
+  if (carried.incomes.length > 0) return fromCarried;
+  if (
+    pay === null ||
+    pay.lowCents <= 0 ||
+    pay.highCents <= 0 ||
+    !schedule?.anchor
+  )
+    return [];
   return [
     {
       id: SETUP_INCOME_ID,
@@ -144,12 +155,10 @@ const toFunding = (
   today: DateOnly,
 ): FundingRule => {
   if (pick.cents === null && carried !== null) return carried;
-  const carriedPer =
-    carried?.cadence.kind === 'everyIncomeDay' ? 'pay' : 'month';
   const cadence: FundingRule['cadence'] =
     carried !== null &&
     carried.cadence.kind !== 'none' &&
-    carriedPer === pick.per
+    toPer(carried) === pick.per
       ? carried.cadence
       : pick.per === 'pay'
         ? { kind: 'everyIncomeDay' }
@@ -169,7 +178,10 @@ const toBill = (
   const cents = pick.cents ?? 0;
   const own = carried?.timing.schedule ?? null;
   const isSameDay =
-    own !== null && (pick.dueOn === null || pick.dueOn === own.anchor);
+    own !== null &&
+    (pick.dueOn === null ||
+      (pick.dueOn === own.anchor &&
+        (pick.dueDay === null || pick.dueDay === own.monthDays[0])));
   const kind = own?.kind ?? 'monthly';
   const schedule: Schedule = isSameDay
     ? own
@@ -179,7 +191,7 @@ const toBill = (
         anchor: pick.dueOn,
         monthDays:
           kind === 'monthly' && pick.dueOn !== null
-            ? [new Date(pick.dueOn).getUTCDate()]
+            ? [pick.dueDay ?? new Date(pick.dueOn).getUTCDate()]
             : [],
       };
   return {
@@ -204,6 +216,7 @@ const toBill = (
 const toEnvelope = (
   pick: SetupPick,
   carried: EnvelopeSealed | null,
+  fromGoal: GoalSealed | null,
   today: DateOnly,
 ): EnvelopeSealed => ({
   emoji: null,
@@ -212,12 +225,16 @@ const toEnvelope = (
   maxCents: null,
   refillBelow: null,
   spillTo: [],
-  startingCents: null,
+  startingCents: fromGoal?.startingCents ?? null,
   ...carried,
   name: pick.name,
   ...(pick.emoji === null ? {} : { emoji: pick.emoji }),
   priority: pick.priority,
-  funding: toFunding(pick, carried?.funding ?? null, today),
+  funding: toFunding(
+    pick,
+    carried?.funding ?? fromGoal?.funding ?? null,
+    today,
+  ),
 });
 
 const toGoal = (
@@ -238,7 +255,30 @@ const hasOwnRule = (funding: FundingRule | undefined) =>
   funding.cadence.kind !== 'none' &&
   funding.amount.kind !== 'exact';
 
-/** The items the answers make: skipped and unfinished picks are left out. A goal with no target (every one not carried from a budget) is an envelope with no limit, which saves the same amount without inventing a target. */
+const UNFUNDED: FundingRule = {
+  amount: { kind: 'exact', cents: 0 },
+  cadence: { kind: 'none' },
+};
+
+/** A name read twice from one document is numbered, since the plan takes each name once. */
+const toDistinctNames = <T extends { value: { name: string } }>(
+  list: T[],
+): T[] => {
+  const read = new Set(list.map(({ value }) => toNameKey(value.name)));
+  return list.reduce<T[]>((made, entry) => {
+    const taken = new Set(made.map(({ value }) => toNameKey(value.name)));
+    if (!taken.has(toNameKey(entry.value.name))) return [...made, entry];
+    const name = Array.from(
+      { length: list.length },
+      (_, index) => `${entry.value.name.trim()} ${index + 2}`,
+    ).find(
+      (next) => !taken.has(toNameKey(next)) && !read.has(toNameKey(next)),
+    )!;
+    return [...made, { ...entry, value: { ...entry.value, name } }];
+  }, []);
+};
+
+/** The items the answers make: skipped and unfinished picks are left out, except a goal with a target, which is kept with nothing going into it. A goal with no target (every one not carried from a budget) is an envelope with no limit, which saves the same amount without inventing a target. */
 export function toDrafts(answers: SetupAnswers, today: DateOnly): SetupDrafts {
   const { carried } = answers;
   const result: SetupDrafts = {
@@ -248,11 +288,13 @@ export function toDrafts(answers: SetupAnswers, today: DateOnly): SetupDrafts {
     goals: [],
   };
   const sorted = answers.picks
-    .filter((pick) => !pick.isSkipped)
     .map((pick) => {
       const find = <T extends { id: string }>(list: T[]) =>
         list.find((entry) => entry.id === pick.carriedId) ?? null;
       const entry = { id: pick.id };
+      const goal = pick.kind === 'goal' ? find(carried.goals) : null;
+      const hasTarget = goal !== null && goal.value.targetCents > 0;
+      if (pick.isSkipped && !hasTarget) return null;
       if (pick.kind === 'bill') {
         const own = find(carried.bills);
         return !isPickReady(pick)
@@ -267,38 +309,132 @@ export function toDrafts(answers: SetupAnswers, today: DateOnly): SetupDrafts {
               },
             };
       }
-      const goal = pick.kind === 'goal' ? find(carried.goals) : null;
       const envelope = find(carried.envelopes);
       const own = goal ?? envelope;
-      if (pick.cents === null && !hasOwnRule(own?.value.funding)) return null;
       const meta = { forName: own?.forName, forEmoji: own?.forEmoji };
-      return goal !== null && goal.value.targetCents > 0
-        ? {
-            kind: 'goals' as const,
-            entry: {
-              ...entry,
-              ...meta,
-              value: toGoal(pick, goal.value, today),
-            },
-          }
-        : {
-            kind: 'envelopes' as const,
-            entry: {
-              ...entry,
-              ...meta,
-              value: toEnvelope(pick, envelope?.value ?? null, today),
-            },
-          };
+      if (goal !== null && hasTarget) {
+        const value = toGoal(pick, goal.value, today);
+        return {
+          kind: 'goals' as const,
+          entry: {
+            ...entry,
+            ...meta,
+            value: pick.isSkipped ? { ...value, funding: UNFUNDED } : value,
+          },
+        };
+      }
+      if (pick.cents === null && !hasOwnRule(own?.value.funding)) return null;
+      return {
+        kind: 'envelopes' as const,
+        entry: {
+          ...entry,
+          ...meta,
+          value: toEnvelope(
+            pick,
+            envelope?.value ?? null,
+            goal?.value ?? null,
+            today,
+          ),
+        },
+      };
     })
     .filter((made) => made !== null);
-  return sorted.reduce<SetupDrafts>(
-    (drafts, made) => ({
-      ...drafts,
-      [made.kind]: [...drafts[made.kind], made.entry],
+  const drafts = sorted.reduce<SetupDrafts>(
+    (made, next) => ({
+      ...made,
+      [next.kind]: [...made[next.kind], next.entry],
     }),
     result,
   );
+  return {
+    incomes: drafts.incomes,
+    bills: toDistinctNames(drafts.bills),
+    envelopes: toDistinctNames(drafts.envelopes),
+    goals: toDistinctNames(drafts.goals),
+  };
 }
+
+/** The drafts a plan holding these names would be given: a name it has is skipped, and so is a second of the same name, though one income's lines share theirs. */
+export const toNewEntries = (
+  drafts: SetupDrafts,
+  existing: Record<'sources' | 'bills' | 'envelopes' | 'goals', string[]>,
+): SetupDrafts => {
+  const unnamed = <T extends { value: { name: string } }>(
+    list: T[],
+    names: string[],
+  ) => {
+    const taken = new Set(names.map(toNameKey));
+    return list.filter(({ value }, index) => {
+      const key = toNameKey(value.name);
+      return (
+        !taken.has(key) &&
+        list.findIndex((other) => toNameKey(other.value.name) === key) === index
+      );
+    });
+  };
+  const sources = new Set(existing.sources.map(toNameKey));
+  return {
+    incomes: drafts.incomes.filter(
+      ({ value }) => !sources.has(toNameKey(value.sourceName)),
+    ),
+    bills: unnamed(drafts.bills, existing.bills),
+    envelopes: unnamed(drafts.envelopes, existing.envelopes),
+    goals: unnamed(drafts.goals, existing.goals),
+  };
+};
+
+/** A rule drawing on an income still in the draft (`draft:<name>`), pointed at the source made for it. */
+export const mapDraftSource = <F extends { sourceId?: string | null }>(
+  funding: F,
+  sourceIds: ReadonlyMap<string, string>,
+): F => {
+  const id = funding.sourceId ?? null;
+  if (id === null || !id.startsWith('draft:')) return funding;
+  return {
+    ...funding,
+    sourceId: sourceIds.get(id.slice('draft:'.length)) ?? null,
+  };
+};
+
+export interface PlanSource {
+  id: string;
+  name: string;
+  lines: { id: string; amount: MoneyRange; schedule: Schedule }[];
+}
+
+/** The plan's incomes that the drafts don't say again line for line, to be archived before theirs are written. Only for a plan holding nothing but incomes. */
+export const findReplacedSources = (
+  sources: PlanSource[],
+  drafts: SetupDrafts,
+  today: DateOnly,
+): PlanSource[] => {
+  if (drafts.incomes.length === 0) return [];
+  const toLineKey = ({
+    amount,
+    schedule,
+  }: Pick<PlanSource['lines'][number], 'amount' | 'schedule'>) =>
+    JSON.stringify([
+      amount.lowCents,
+      amount.highCents,
+      schedule.kind,
+      [...schedule.monthDays].sort((a, b) => a - b),
+      toUpcoming(schedule, today).anchor,
+    ]);
+  return sources.filter((source) => {
+    const said = drafts.incomes
+      .filter(
+        ({ value }) => toNameKey(value.sourceName) === toNameKey(source.name),
+      )
+      .map(({ value }) => toLineKey(value))
+      .sort();
+    const held = source.lines.map(toLineKey).sort();
+    return said.length === 0 || said.join() !== held.join();
+  });
+};
+
+/** Whether saving these answers records the money already set aside: only a plan with a starting day can hold it. */
+const recordsHoldings = ({ heldCents, level }: SetupAnswers) =>
+  heldCents !== null || level === 'track' || level === 'link';
 
 /** The picks the plan would not get yet: skipped, or still missing an answer. */
 export const getLeftOut = (
@@ -378,7 +514,7 @@ const toPlanDocs = (drafts: SetupDrafts, today: DateOnly) => {
 
   const sourceIds = new Map<string, string>();
   const incomes = drafts.incomes.flatMap(({ id, value }, index) => {
-    const key = value.sourceName.trim().toLowerCase();
+    const key = toNameKey(value.sourceName);
     const isNew = !sourceIds.has(key);
     if (isNew) sourceIds.set(key, `source-${id}`);
     const sourceId = sourceIds.get(key)!;
@@ -422,7 +558,13 @@ const toPlanDocs = (drafts: SetupDrafts, today: DateOnly) => {
     const createdAt = drafts.incomes.length + index;
     return {
       item: toItem(id, kind, null, createdAt),
-      version: toVersion(id, kind, today, createdAt, { ...value, orderIndex }),
+      version: toVersion(id, kind, today, createdAt, {
+        ...value,
+        ...('funding' in value
+          ? { funding: mapDraftSource(value.funding, sourceIds) }
+          : {}),
+        orderIndex,
+      }),
     };
   });
   const all = [...incomes, ...items];
@@ -442,14 +584,13 @@ export function previewFirstPaycheck(
   const { items, versions } = toPlanDocs(drafts, today);
   const first = buildComingDays(items, versions, today)[0];
   if (!first) return null;
-  const heldByItem =
-    answers.heldCents === null
-      ? {}
-      : Object.fromEntries(
-          [...drafts.envelopes, ...drafts.goals].flatMap(({ id, value }) =>
-            (value.startingCents ?? 0) > 0 ? [[id, value.startingCents!]] : [],
-          ),
-        );
+  const heldByItem = !recordsHoldings(answers)
+    ? {}
+    : Object.fromEntries(
+        [...drafts.envelopes, ...drafts.goals].flatMap(({ id, value }) =>
+          (value.startingCents ?? 0) > 0 ? [[id, value.startingCents!]] : [],
+        ),
+      );
   const view = computeDraftView(
     items,
     versions,
