@@ -20,6 +20,18 @@ const LANDED_ON = window.location.href;
 
 const toHref = (path: string) => new URL(path, window.location.origin).href;
 
+// An app takes a link's own params off the address, so the tab it names with nothing else on it is the page the link already opened.
+const isOnPageOf = (path: string) => {
+  const target = new URL(path, window.location.origin);
+  const here = new URLSearchParams(window.location.search);
+  return (
+    target.href === window.location.href ||
+    (target.pathname === window.location.pathname &&
+      here.has('tab') &&
+      [...here].every(([key, value]) => target.searchParams.get(key) === value))
+  );
+};
+
 /** Takes a tapped notification to its own page when the site is already open (the worker only brings the window forward), and shows a push that arrives while the site is in front when its sender asked for that. */
 export function usePushMessages() {
   const navigate = useNavigate();
@@ -60,7 +72,7 @@ export function usePushMessages() {
       afterBackLayersClose(
         () =>
           void navigate(path, {
-            replace: toHref(path) === window.location.href,
+            replace: isOnPageOf(path),
           }),
       );
 
@@ -84,10 +96,10 @@ export function usePushMessages() {
         performance.now() < OPENED_BY_TAP_MS &&
         toHref(message.path) === LANDED_ON;
       isLandingTapRef.current = false;
-      // A link that names only the app has nothing more to show someone already in it.
-      if (isOpenedByThisTap || message.path === window.location.pathname)
-        return;
+      if (isOpenedByThisTap) return;
       if (asksBeforeLeaving()) {
+        // A link that names only the app is no reason to close what someone is doing in it.
+        if (message.path === window.location.pathname) return;
         void askToLeave(message);
         return;
       }

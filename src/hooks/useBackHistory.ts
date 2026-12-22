@@ -429,7 +429,7 @@ const BACK_STEP_TIMEOUT_MS = 1500;
 let isSteppingBack = false;
 let isStepStopped = false;
 
-/** Ends a run of `afterBackLayersClose` without its action, because a layer it stepped into is asking the person something. */
+/** Ends a wait for the open layers to close without its action, because a layer it stepped into is asking the person something. */
 export function stopSteppingBack() {
   isStepStopped = isSteppingBack;
 }

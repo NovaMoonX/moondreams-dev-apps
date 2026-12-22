@@ -18,7 +18,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import { generateUuid } from '@/utils';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useAuth } from '@/hooks/useAuth';
-import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -34,6 +34,7 @@ import { AddFlow } from '@apps/a-list/components/add/AddFlow';
 import FormatBadge from '@apps/a-list/components/shared/FormatBadge';
 import PosterCover from '@apps/a-list/components/shared/PosterCover';
 import PriorityBadge from '@apps/a-list/components/shared/PriorityBadge';
+import { ViewingPanel } from '@apps/a-list/components/viewing/ViewingDrawer';
 import WatchlistDetailsFields, {
   type WatchlistDetailsValues,
 } from '@apps/a-list/components/watchlist/WatchlistDetailsFields';
@@ -49,14 +50,13 @@ import {
   updateWatchlistItem,
 } from '@apps/a-list/store/actions/watchlistActions';
 import { selectWatchlistRows } from '@apps/a-list/store/selectors';
-import { useAListOverlay } from '@apps/a-list/hooks/useAListOverlay';
 import { getMovedNote } from '@apps/a-list/utils/linkedNote';
 import { getReleaseLabel } from '@apps/a-list/utils/releaseLabel';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 const undoneToasts = new Set<string>();
 
-type DrawerView = 'details' | 'addToCalendar' | 'edit' | 'archive';
+type DrawerView = 'details' | 'addToCalendar' | 'edit' | 'archive' | 'plan';
 
 interface WatchlistItemDrawerProps {
   movieKey: string;
@@ -69,7 +69,6 @@ function WatchlistItemDrawer({
   linkedWeek = null,
   onClose,
 }: WatchlistItemDrawerProps) {
-  const { openOverlay } = useAListOverlay();
   const { user } = useAuth();
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
@@ -88,6 +87,7 @@ function WatchlistItemDrawer({
   );
   const [openedEditValues, setOpenedEditValues] =
     useState<WatchlistDetailsValues | null>(null);
+  const [planId, setPlanId] = useState<string | null>(null);
   const [archiveReason, setArchiveReason] = useState<string | null>(null);
   const [customReason, setCustomReason] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -128,9 +128,12 @@ function WatchlistItemDrawer({
     title: 'Discard your changes?',
   });
   const addCloseRef = useRef<(() => void) | null>(null);
+  const planCloseRef = useRef<(() => void) | null>(null);
+  const showDetails = () => showView('details');
   const { dialogId, onDialogClose } = useSheetHistory(user !== null, () =>
-    (addCloseRef.current ?? requestClose)(),
+    (addCloseRef.current ?? planCloseRef.current ?? requestClose)(),
   );
+  useBackStep(view === 'plan', () => (planCloseRef.current ?? showDetails)());
 
   if (!user) {
     return null;
@@ -322,6 +325,19 @@ function WatchlistItemDrawer({
       );
     }
 
+    if (view === 'plan' && planId !== null) {
+      return (
+        <ViewingPanel
+          viewingId={planId}
+          onClose={showDetails}
+          onBack={showDetails}
+          backLabel='Back to movie'
+          onCloseDrawer={showDetails}
+          closeRef={planCloseRef}
+        />
+      );
+    }
+
     if (view === 'archive') {
       return (
         <div className='space-y-4'>
@@ -439,12 +455,15 @@ function WatchlistItemDrawer({
       );
     }
 
+    const movedNote = getMovedNote(item.movie.releaseDate, linkedWeek);
     const detailLines = [
+      ...(movedNote === null ? [] : [{ emoji: '🎬', parts: [movedNote] }]),
       {
-        emoji: '🎬',
+        emoji: movedNote === null ? '🎬' : '⏱️',
         parts: [
-          getMovedNote(item.movie.releaseDate, linkedWeek) ??
-            getReleaseLabel(item.movie.releaseDate, todayDay),
+          movedNote === null
+            ? getReleaseLabel(item.movie.releaseDate, todayDay)
+            : null,
           item.movie.runtimeMinutes === null
             ? null
             : formatDuration(item.movie.runtimeMinutes * 60_000),
@@ -473,7 +492,7 @@ function WatchlistItemDrawer({
               count: row.seenCount > 1 ? `×${row.seenCount}` : null,
             },
           ]),
-    ];
+    ].filter((line) => line.parts.length > 0);
 
     return (
       <div className='space-y-5'>
@@ -530,9 +549,10 @@ function WatchlistItemDrawer({
               type='button'
               variant='tertiary'
               className='w-full justify-start gap-2 rounded-none'
-              onClick={() =>
-                openOverlay({ kind: 'viewing', id: nextPlannedId })
-              }
+              onClick={() => {
+                setPlanId(nextPlannedId);
+                showView('plan');
+              }}
             >
               <CalendarCheck className='h-4 w-4' /> See your plan
             </Button>

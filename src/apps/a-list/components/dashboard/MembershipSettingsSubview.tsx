@@ -163,7 +163,7 @@ function MembershipSettingsSubview({
                 ? 'Off'
                 : isDeviceReachable
                   ? 'Thursday mornings'
-                  : 'Thursday mornings · off on this device'
+                  : 'Off on this device'
             }
             hasChevron
             onClick={() => setOpenSheet('openingAlerts')}

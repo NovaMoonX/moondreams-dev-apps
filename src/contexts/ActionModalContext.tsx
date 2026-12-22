@@ -22,34 +22,52 @@ type ActionModalState =
 export function ActionModalProvider({ children }: { children: ReactNode }) {
   const [modal, setModal] = useState<ActionModalState | null>(null);
 
+  const openRef = useRef<ActionModalState | null>(null);
+  const answerRef = useRef<boolean | null>(null);
+  const fallbackRef = useRef<number | null>(null);
+
+  const settle = useCallback(
+    (question: ActionModalState, isConfirmed: boolean) => {
+      if (openRef.current !== question) return;
+      if (fallbackRef.current !== null)
+        window.clearTimeout(fallbackRef.current);
+      fallbackRef.current = null;
+      answerRef.current = null;
+      openRef.current = null;
+      if (question.type === 'confirm') question.resolve(isConfirmed);
+      else question.resolve();
+      setModal((current) => (current === question ? null : current));
+    },
+    [],
+  );
+
+  // A question still open is answered first, or whoever asked it waits for good.
+  const ask = useCallback(
+    (question: ActionModalState) => {
+      if (openRef.current !== null)
+        settle(openRef.current, answerRef.current ?? false);
+      openRef.current = question;
+      setModal(question);
+    },
+    [settle],
+  );
+
   const confirm = useCallback(
     (options: ConfirmOptions) =>
       new Promise<boolean>((resolve) => {
         stopSteppingBack();
-        setModal({ ...options, type: 'confirm', resolve });
+        ask({ ...options, type: 'confirm', resolve });
       }),
-    [],
+    [ask],
   );
 
   const alert = useCallback(
     (options: AlertOptions) =>
       new Promise<void>((resolve) => {
-        setModal({ ...options, type: 'alert', resolve });
+        ask({ ...options, type: 'alert', resolve });
       }),
-    [],
+    [ask],
   );
-
-  const answerRef = useRef<boolean | null>(null);
-  const fallbackRef = useRef<number | null>(null);
-
-  const settle = (question: ActionModalState, isConfirmed: boolean) => {
-    if (fallbackRef.current !== null) window.clearTimeout(fallbackRef.current);
-    fallbackRef.current = null;
-    answerRef.current = null;
-    if (question.type === 'confirm') question.resolve(isConfirmed);
-    else question.resolve();
-    setModal((current) => (current === question ? null : current));
-  };
 
   const answer = () => {
     if (modal !== null) settle(modal, answerRef.current ?? false);

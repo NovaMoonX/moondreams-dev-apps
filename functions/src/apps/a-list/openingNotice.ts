@@ -1,4 +1,4 @@
-// Pure parts of A-List's Thursday notice, kept free of imports so scripts/checks/aListOpeningNotice.ts can run them.
+// Kept free of imports so a plain script can check these without the Functions runtime.
 
 export const DAY_MS = 86_400_000;
 /** The notice goes out in this local hour on Thursday, the day before most movies open. */
@@ -122,7 +122,9 @@ export const judgeMovies = (
       previousReleaseDate: previousDates.get(movie.movieKey) ?? null,
       verdict: getVerdict(movie),
     }))
-    .sort((a, b) => Number(b.verdict === 'told') - Number(a.verdict === 'told'));
+    .sort(
+      (a, b) => Number(b.verdict === 'told') - Number(a.verdict === 'told'),
+    );
 };
 
 const cleanTitle = (title: string) => {
@@ -135,9 +137,7 @@ const cleanTitle = (title: string) => {
 const formatTitles = (titles: string[], joiner: string) => {
   const names = titles.slice(0, NAMES_SHOWN).map(cleanTitle);
   const rest = titles.length - NAMES_SHOWN;
-  return rest > 0
-    ? `${names.join(', ')} and ${rest} more`
-    : names.join(joiner);
+  return rest > 0 ? `${names.join(', ')} and ${rest} more` : names.join(joiner);
 };
 
 /** "Opening Friday" when every movie opens on one day, else "Opening soon" with no day; at most two titles. Null with nothing to tell. */
@@ -145,7 +145,10 @@ export const getNoticeMessage = (told: JudgedMovie[]) => {
   if (told.length === 0) return null;
   const titles = told.map((movie) => movie.title);
   const firstDay = told[0].releaseDate;
-  if (firstDay === null || told.some((movie) => movie.releaseDate !== firstDay)) {
+  if (
+    firstDay === null ||
+    told.some((movie) => movie.releaseDate !== firstDay)
+  ) {
     return { title: 'Opening soon', body: formatTitles(titles, ', ') };
   }
   const day = new Intl.DateTimeFormat('en-US', {

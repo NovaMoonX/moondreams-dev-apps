@@ -31,7 +31,7 @@ export interface OpeningAlerts {
   timeZone: string | null;
 }
 
-/** Written only by the `sendOpeningNotice` function: what its last run decided, for debug viewers. */
+/** Written only by the server: what the last weekly notice decided, for debug viewers. */
 export interface OpeningNoticeRecord {
   /** The Friday the seven days start on, "YYYY-MM-DD". */
   week: string;

@@ -339,7 +339,9 @@ function WatchlistScreen({
           {canOfferAlerts && (
             <div
               ref={offerRef}
-              className='empty:hidden'
+              className={
+                offerMinHeight === undefined ? 'empty:hidden' : undefined
+              }
               style={{ minHeight: offerMinHeight }}
             >
               <OpeningAlertsOptIn

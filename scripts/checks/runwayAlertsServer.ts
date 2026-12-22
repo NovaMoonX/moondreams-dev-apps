@@ -446,7 +446,7 @@ async function main() {
   await run(many, at(13), together.send);
   assert.equal(together.sent.length, 1);
   assert.equal(together.sent[0].body, '2 of your alerts went off.');
-  assert.ok(together.sent[0].url.endsWith('/runway'));
+  assert.ok(together.sent[0].url.endsWith('/runway?tab=home'));
 
   // An archived envelope's alerts are deleted with their state; another envelope's stay.
   const archived = 'alerts-archived';
