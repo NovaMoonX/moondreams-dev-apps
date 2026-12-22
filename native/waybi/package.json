@@ -18,6 +18,7 @@
     "levels:check": "node --experimental-strip-types --no-warnings scripts/checkLevels.mjs",
     "lint:check": "node scripts/checkLintRules.js",
     "packages:check": "expo install --check",
+    "person:check": "node --experimental-strip-types --no-warnings scripts/checkPersonPage.mjs",
     "react:check": "node scripts/checkOneReact.js",
     "freshness:check": "node --experimental-strip-types --no-warnings scripts/checkFreshness.mjs",
     "map-reads:check": "node --experimental-strip-types --no-warnings scripts/checkMapReads.mjs",
