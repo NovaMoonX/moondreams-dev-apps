@@ -22,6 +22,7 @@ import {
   type InboxPr,
   type MergedPr,
 } from './inbox.ts';
+import { githubApi } from '../github/retry.ts';
 
 const INBOX_LABEL = 'owner-inbox';
 const INBOX_TITLE = '📥 Owner inbox';
@@ -35,23 +36,8 @@ const isDryRun = args.includes('--dry-run') || fromFile !== null;
 const repo = process.env.REPO ?? '';
 const token = process.env.GH_TOKEN ?? '';
 
-const api = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-  const response = await fetch(`https://api.github.com${path}`, {
-    ...init,
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: `Bearer ${token}`,
-      'X-GitHub-Api-Version': '2022-11-28',
-      ...init.headers,
-    },
-  });
-  if (!response.ok) {
-    throw new Error(
-      `${init.method ?? 'GET'} ${path}: ${response.status} ${await response.text()}`,
-    );
-  }
-  return (await response.json()) as T;
-};
+const api = <T>(path: string, init: RequestInit = {}): Promise<T> =>
+  githubApi<T>(path, token, init);
 
 /** Every page of a list endpoint, 100 at a time. */
 const apiAll = async <T>(path: string, page = 1): Promise<T[]> => {
@@ -253,7 +239,9 @@ const restoreOwnerTicks = async () => {
   if (!TRUSTED.has(comment.author_association)) return;
   if (!comment.body.trimStart().startsWith(STATUS_MARKER)) return;
   // The run can start minutes after its event, so it works on the comment as it is now, never the event's copy.
-  const live = await api<ApiComment>(`/repos/${repo}/issues/comments/${comment.id}`);
+  const live = await api<ApiComment>(
+    `/repos/${repo}/issues/comments/${comment.id}`,
+  );
   const kept = keepOwnerTicks(before, live.body);
   if (kept === live.body) return;
   await api(`/repos/${repo}/issues/comments/${comment.id}`, {
