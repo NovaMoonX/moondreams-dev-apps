@@ -24,7 +24,7 @@ const METERS_PER_PIXEL_Z0 = 78_271.517;
 const FILL = 0.6;
 
 /** A ring of points `meters` from a centre, as a GeoJSON polygon. */
-function circlePolygon(center: Spot, meters: number): GeoJSON.Feature {
+export function circlePolygon(center: Spot, meters: number): GeoJSON.Feature {
   const lat = (center.lat * Math.PI) / 180;
   const lng = (center.lng * Math.PI) / 180;
   const angular = meters / EARTH_RADIUS_M;

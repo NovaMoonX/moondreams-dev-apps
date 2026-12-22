@@ -31,6 +31,8 @@ import { useShowError } from '@/debug/DebugDetails';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
 import { COPYRIGHT_URL, MAP_CREDIT, useMapStyle } from '@/map/style';
 import { Pip } from '@/onboarding/Pip';
+import { PlacesOnMap } from '@/places/PlacesOnMap';
+import { usePlaces } from '@/places/usePlaces';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
 // at their spot, and a sheet listing them with how fresh each spot is (src/data/freshness.ts), redrawn whenever what
@@ -269,6 +271,7 @@ export default function MapHome() {
   const [inviting, setInviting] = useState(false);
   const circle = circles.list.find(({ cid }) => cid === pickedCid) ?? circles.list[0] ?? null;
   const circleName = circle?.meta?.name ?? 'Your circle';
+  const { places } = usePlaces(uid ?? '');
 
   const others = useMemo(
     () => (circle?.members ?? []).filter((member) => member.uid !== uid).sort((a, b) => a.joinedAt - b.joinedAt),
@@ -461,6 +464,7 @@ export default function MapHome() {
           onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
         >
           <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
+          <PlacesOnMap places={places} cid={circle?.cid ?? null} />
           {pinned.map((person) => {
             const spot = person.spot as LiveSpot;
             return (
