@@ -21,6 +21,9 @@ on:
       - 'native/waybi/assets/pip.svg'
       - 'public/logos/by-app/logo-waybi.svg'
       - 'scripts/ownerInbox/**'
+      - 'scripts/native/expoBuildBudget.ts'
+      - 'scripts/native/expoProjects.json'
+      - 'native/*/eas-project.json'
       - 'scripts/seeds/**'
       - 'docs/conventions/pipeline.md'
       - '.claude/settings.json'
@@ -46,6 +49,7 @@ jobs:
       - run: npm run check:ai-prices
       - run: npm run check:pipeline-answers
       - run: npm run check:owner-inbox
+      - run: npm run check:expo-build-budget
       - run: npm run check:z-layers
       - run: npm run check:back-layers
       - run: npm run check:undo-window
