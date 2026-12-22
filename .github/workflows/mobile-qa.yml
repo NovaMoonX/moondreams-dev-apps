@@ -112,6 +112,7 @@ jobs:
       - name: Build the development app for Android
         run: |
           npx expo prebuild --platform android --no-install
+          bash scripts/ciDevMenu.sh
           # Gradle's plugin and Maven downloads sometimes fail to resolve on the runner (foojay plugin, kotlin-gradle-plugin;
           # seen on several Waybi PRs Dec 21-22). Build again, once, only when the failure is a download that didn't resolve.
           build() { (cd android && ./gradlew --console=plain :app:assembleDebug -PreactNativeArchitectures=x86_64) 2>&1 | tee "$RUNNER_TEMP/gradle.log"; return "${PIPESTATUS[0]}"; }
