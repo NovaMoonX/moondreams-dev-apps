@@ -156,7 +156,9 @@ function PushOptInRow({
             ) : (
               <>
                 <div className='space-y-3'>{body}</div>
-                <p className='text-muted-foreground text-xs'>{note}</p>
+                {!isStuck && (
+                  <p className='text-muted-foreground text-xs'>{note}</p>
+                )}
               </>
             )}
             <ModalFooterActions
@@ -168,10 +170,10 @@ function PushOptInRow({
                     variant='secondary'
                     onClick={() => {
                       close();
-                      if (!isStuck) onDecline?.();
+                      onDecline?.();
                     }}
                   >
-                    {isStuck ? 'Close' : 'Not now'}
+                    {onDecline ? 'No thanks' : isStuck ? 'Close' : 'Not now'}
                   </Button>
                 )
               }

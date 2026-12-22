@@ -114,7 +114,12 @@ export type AListOverlay =
     }
   | { kind: 'day'; dayKey: string }
   | { kind: 'viewing'; id: string }
-  | { kind: 'watchlistItem'; movieKey: string }
+  | {
+      kind: 'watchlistItem';
+      movieKey: string;
+      /** The Friday of the notification it was opened from, "YYYY-MM-DD". */
+      linkedWeek?: string | null;
+    }
   | { kind: 'tickets'; view: 'paid' | 'unpriced' }
   | { kind: 'theaters' }
   | { kind: 'membership' }

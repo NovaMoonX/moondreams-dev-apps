@@ -1,5 +1,5 @@
+import AppToggle from '@/components/AppToggle';
 import FormSheet from '@/components/FormSheet';
-import { PillGroup } from '@/components/PillGroup';
 import { getDeviceTimeZone } from '@/utils/timezoneUtils';
 import OpeningAlertsDebugRow from '@apps/a-list/components/alerts/OpeningAlertsDebugRow';
 import OpeningAlertsOptIn from '@apps/a-list/components/alerts/OpeningAlertsOptIn';
@@ -21,29 +21,25 @@ function OpeningAlertsSheet({
   const isOn = membership.openingAlerts?.isOn === true;
 
   return (
-    <FormSheet
-      isOpen
-      isDrawerWhenShort
-      title='Opening soon'
-      onClose={onClose}
-    >
+    <FormSheet isOpen isDrawerWhenShort title='Opening soon' onClose={onClose}>
       <div className='space-y-3 pb-4'>
-        <PillGroup
-          label='Tell you when watchlist movies are about to open?'
-          options={[
-            { value: 'on', label: 'Tell me' },
-            { value: 'off', label: 'Don’t' },
-          ]}
-          value={isOn ? 'on' : 'off'}
-          onChange={(value) =>
-            void onSave({
-              openingAlerts: {
-                isOn: value === 'on',
-                timeZone: getDeviceTimeZone(),
-              },
-            })
-          }
-        />
+        <div className='flex items-center justify-between gap-4'>
+          <p className='font-medium text-pretty'>
+            Tell me when my movies are about to open
+          </p>
+          <AppToggle
+            aria-label='Tell me when my movies are about to open'
+            checked={isOn}
+            onCheckedChange={(isTurnedOn) =>
+              void onSave({
+                openingAlerts: {
+                  isOn: isTurnedOn,
+                  timeZone: getDeviceTimeZone(),
+                },
+              })
+            }
+          />
+        </div>
         <p className='text-muted-foreground text-sm text-pretty'>
           {isOn
             ? 'One notification on Thursday mornings, for movies opening in the seven days from Friday that you haven’t seen or planned.'

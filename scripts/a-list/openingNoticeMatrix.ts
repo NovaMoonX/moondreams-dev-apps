@@ -73,37 +73,77 @@ await members
   .set({ movieKey: 'tmdb-4', status: 'PLANNED', showtimeAt: NOW + 48 * HOUR });
 await addMember('nothing', NEW_YORK, { 'manual-1': '2027-05-01' });
 await addMember('one', NEW_YORK, { 'manual-1': '2026-12-25' });
-await addMember('west', { isOn: true, timeZone: 'America/Los_Angeles' }, {
-  'manual-1': '2026-12-25',
-});
-await addMember('off', { isOn: false, timeZone: 'America/New_York' }, {
-  'manual-1': '2026-12-25',
-});
+await addMember(
+  'west',
+  { isOn: true, timeZone: 'America/Los_Angeles' },
+  {
+    'manual-1': '2026-12-25',
+  },
+);
+await addMember(
+  'off',
+  { isOn: false, timeZone: 'America/New_York' },
+  {
+    'manual-1': '2026-12-25',
+  },
+);
 await addMember('unanswered', null, { 'manual-1': '2026-12-25' });
 await addMember('broken', NEW_YORK, { 'manual-1': '2026-12-25' });
 await addMember('capped', NEW_YORK, { 'manual-1': '2026-12-25' });
+await addMember('gone-device', NEW_YORK, { 'manual-1': '2026-12-25' });
+await addMember('no-count', NEW_YORK, { 'manual-1': '2026-12-25' });
 await addMember('refused', NEW_YORK, { 'manual-1': '2026-12-25' });
 // The same movie on many lists is asked for once a run.
 const SHARERS = Array.from({ length: 12 }, (_, index) => `sharer-${index}`);
 await Promise.all(
   SHARERS.map((uid) => addMember(uid, NEW_YORK, { 'tmdb-9': '2027-02-05' })),
 );
+// More holders than one batch: a failure in the first is asked again, and the last holder's try works.
+const LATE = Array.from({ length: 24 }, (_, index) => `late-${index}`);
+await Promise.all(
+  LATE.map((uid) => addMember(uid, NEW_YORK, { 'tmdb-10': '2026-12-31' })),
+);
 await addMember('no-device', NEW_YORK, { 'manual-1': '2026-12-25' });
 
 const sent: OpeningNotice[] = [];
 const asked: string[] = [];
+const getTold = () =>
+  sent
+    .map(({ uid }) => uid)
+    .filter((uid) => !LATE.includes(uid))
+    .sort();
 const deps: Parameters<typeof runOpeningNotice>[1] = {
   send: async (notice) => {
     if (notice.uid === 'broken') throw new Error('push service down');
-    if (notice.uid === 'capped') return { devices: 0, isFailure: false, quiet: 0, capped: 1 };
-    if (notice.uid === 'no-device') return { devices: 0, isFailure: false, quiet: 0, capped: 0 };
+    const result = {
+      devices: 0,
+      reached: 0,
+      isFailure: false,
+      quiet: 0,
+      capped: 0,
+      unread: 0,
+    };
+    if (notice.uid === 'capped') return { ...result, capped: 1 };
+    if (notice.uid === 'no-count') return { ...result, unread: 1 };
+    if (notice.uid === 'no-device') return result;
+    if (notice.uid === 'gone-device') return { ...result, devices: 1 };
     if (notice.uid === 'refused')
-      return { devices: 1, isFailure: true, quiet: 0, capped: 0 };
+      return { ...result, devices: 1, isFailure: true };
     sent.push(notice);
-    return { devices: 1, isFailure: false, quiet: 0, capped: 0 };
+    return { ...result, devices: 1, reached: 1 };
   },
-  lookUp: async (_uid, movieKey) => {
+  lookUp: async (uid, movieKey) => {
     asked.push(movieKey);
+    if (movieKey === 'tmdb-10') {
+      if (uid !== 'late-9') throw new Error('this person used their lookups');
+      return {
+        title: movieKey,
+        releaseDate: day('2027-03-05'),
+        posterUrl: null,
+        runtimeMinutes: null,
+        contentRating: null,
+      };
+    }
     if (movieKey === 'tmdb-6') throw new Error('movie service down');
     const moved: Record<string, string> = {
       'tmdb-1': '2026-12-25',
@@ -135,11 +175,15 @@ await Promise.all([
   runOpeningNotice(functionsDb, deps, NOW),
 ]);
 await runOpeningNotice(functionsDb, deps, NOW + 30 * 60_000);
-assert.deepEqual(sent.map(({ uid }) => uid).sort(), ['mixed', 'one']);
+assert.deepEqual(getTold(), ['mixed', 'one']);
 
 assert.ok(asked.filter((key) => key === 'tmdb-9').length <= 2);
 assert.equal((await readRecord('sharer-11'))?.outcome, 'nothing');
+assert.equal((await readRecord('late-9'))?.outcome, 'nothing');
+assert.equal((await readRecord('late-0'))?.outcome, 'sent');
 assert.equal((await readRecord('refused'))?.outcome, 'failed');
+assert.equal((await readRecord('no-count'))?.outcome, 'failed');
+assert.equal((await readRecord('gone-device'))?.outcome, 'noDevice');
 
 const mixed = sent.find(({ uid }) => uid === 'mixed');
 assert.equal(mixed?.title, 'Opening soon');
@@ -186,7 +230,7 @@ assert.equal(await readRecord('unanswered'), undefined);
 
 // Los Angeles gets its own Thursday morning, and nobody else a second one; the next week starts over.
 await runOpeningNotice(functionsDb, deps, NOW + 3 * HOUR);
-assert.deepEqual(sent.map(({ uid }) => uid).sort(), ['mixed', 'one', 'west']);
+assert.deepEqual(getTold(), ['mixed', 'one', 'west']);
 await runOpeningNotice(functionsDb, deps, NOW + 7 * 24 * HOUR);
 assert.equal((await readRecord('one'))?.outcome, 'nothing');
 assert.equal((await readRecord('one'))?.week, '2027-01-01');

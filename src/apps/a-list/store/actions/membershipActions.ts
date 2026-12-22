@@ -3,10 +3,7 @@ import { doc, updateDoc, writeBatch } from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
 import { toTheatre } from '@apps/a-list/store/actions/theatreActions';
-import type {
-  MembershipProfile,
-  TheatreDraft,
-} from '@apps/a-list/types';
+import type { MembershipProfile, TheatreDraft } from '@apps/a-list/types';
 import { getErrorMessage } from '@/utils/errorUtils';
 
 export interface SetupDraft {
@@ -109,3 +106,24 @@ export const updateMembership = createAsyncThunk<
 
   return fields;
 });
+
+/** Moves the Thursday notification to this device's clock and touches nothing else about it. */
+export const updateOpeningAlertsZone = createAsyncThunk<
+  void,
+  { uid: string; timeZone: string },
+  { rejectValue: string }
+>(
+  'aList/membership/updateOpeningAlertsZone',
+  async ({ uid, timeZone }, { rejectWithValue }) => {
+    try {
+      await updateDoc(doc(db, 'apps', 'a-list', 'memberships', uid), {
+        'openingAlerts.timeZone': timeZone,
+        lastEditedAt: Date.now(),
+      });
+    } catch (error) {
+      return rejectWithValue(
+        getErrorMessage(error, 'Unable to save your time zone.'),
+      );
+    }
+  },
+);

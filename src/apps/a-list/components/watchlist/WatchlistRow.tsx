@@ -3,7 +3,7 @@ import { Badge } from '@moondreamsdev/dreamer-ui/components';
 import {
   formatDate,
   formatDateShort,
-  formatDateUTC,
+  formatDateShortUTC,
 } from '@/utils/formatUtils';
 import DateChip from '@/components/DateChip';
 import FormatBadge from '@apps/a-list/components/shared/FormatBadge';
@@ -30,7 +30,8 @@ function WatchlistRow({
 }: WatchlistRowProps) {
   const { item, isSeen, seenCount, nextPlannedAt, lastWatchedAt } = row;
   const { movie } = item;
-  const hasTopBadge = !isSeen && !row.isArchived && item.priority !== 'IF_I_HAVE_TIME';
+  const hasTopBadge =
+    !isSeen && !row.isArchived && item.priority !== 'IF_I_HAVE_TIME';
 
   const getReleaseText = () => {
     if (movie.releaseDate === null || daysUntil === undefined)
@@ -41,9 +42,8 @@ function WatchlistRow({
         : daysUntil === 1
           ? 'tomorrow'
           : `in ${daysUntil} days`;
-    return `Opens ${formatDateUTC(movie.releaseDate)} · ${when}`;
+    return `Opens ${formatDateShortUTC(movie.releaseDate)} · ${when}`;
   };
-
 
   return (
     <div className='border-border bg-card flex w-full items-stretch gap-3 rounded-2xl border p-2.5 text-left'>
@@ -84,11 +84,7 @@ function WatchlistRow({
       </div>
       {(hasTopBadge || nextPlannedAt !== null) && (
         <div className='flex shrink-0 flex-col items-end justify-between gap-2'>
-          {hasTopBadge ? (
-            <PriorityBadge priority={item.priority} />
-          ) : (
-            <span />
-          )}
+          {hasTopBadge ? <PriorityBadge priority={item.priority} /> : <span />}
           {nextPlannedAt !== null && (
             <span aria-label={`Planned ${formatDate(nextPlannedAt)}`}>
               <DateChip timestamp={nextPlannedAt} />

@@ -220,7 +220,7 @@ const outbox = () => {
   const sent: { body: string; url: string }[] = [];
   const send: SendAlertPush = async (_uids, content) => {
     sent.push({ body: content.body, url: content.url });
-    return { devices: 1, isFailure: false };
+    return { devices: 1, reached: 1, isFailure: false };
   };
   return { sent, send };
 };
@@ -420,7 +420,11 @@ async function main() {
     'a failed send leaves the hold',
   );
   assert.equal(failed.kind === 'done' && failed.wakeAt, at(32));
-  const refused: SendAlertPush = async () => ({ devices: 1, isFailure: true });
+  const refused: SendAlertPush = async () => ({
+    devices: 1,
+    reached: 0,
+    isFailure: true,
+  });
   await run(failing, at(14), refused);
   assert.equal((await stateOf(failing, 'low-groceries'))?.heldSince, at(13));
   await run(failing, at(15), working.send);

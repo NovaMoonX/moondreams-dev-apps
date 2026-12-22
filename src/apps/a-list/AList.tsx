@@ -101,6 +101,12 @@ function getYesterdayKey() {
   return getDayKey(yesterday.getTime());
 }
 
+/** The movies a several-movie notification narrowed the Watchlist to, held here so the address stays plain. */
+interface LinkedList {
+  movieKeys: string[];
+  week: string | null;
+}
+
 function AList() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
@@ -126,12 +132,17 @@ function AList() {
         (item) => item.movieKey === onlyLinkedMovieKey,
       ),
   );
+  const isLoaded = useAppSelector(selectIsAListLoaded);
   const isMember = useAppSelector((state) => selectMembership(state) !== null);
   const getLinkedOverlay = (): AListOverlay | null => {
     if (linkedViewingId !== null && isLinkedViewingKnown)
       return { kind: 'viewing', id: linkedViewingId };
     if (onlyLinkedMovieKey !== null && isLinkedMovieKnown)
-      return { kind: 'watchlistItem', movieKey: onlyLinkedMovieKey };
+      return {
+        kind: 'watchlistItem',
+        movieKey: onlyLinkedMovieKey,
+        linkedWeek: searchParams.get(LINK_WEEK_PARAM),
+      };
     if (isMember && searchParams.get(LINK_ADD_PARAM) === LINK_ADD_TRAILERS)
       return { kind: 'add', destination: 'watchlist', mode: 'quick' };
     return null;
@@ -141,22 +152,32 @@ function AList() {
   // Keyed by the visit, not the record, so a second tap on the same notification opens it again.
   const { key: visitKey } = useLocation();
   const [takenVisitKey, setTakenVisitKey] = useState<string | null>(null);
-  if (linkedOverlay !== null && visitKey !== takenVisitKey) {
+  const [heldList, setHeldList] = useState<LinkedList | null>(null);
+  const hasLinkedList =
+    isMember && isLoaded && !hasLinkedOverlay && linkedMovieKeys.length > 0;
+  if ((hasLinkedOverlay || hasLinkedList) && visitKey !== takenVisitKey) {
     setTakenVisitKey(visitKey);
     setHeldOverlay(linkedOverlay);
+    setHeldList(
+      hasLinkedList
+        ? {
+            movieKeys: linkedMovieKeys,
+            week: searchParams.get(LINK_WEEK_PARAM),
+          }
+        : null,
+    );
   }
   // What a link opens is taken off the address before it opens, so Back from it never lands on an entry that reopens it.
   useLayoutEffect(() => {
-    if (!hasLinkedOverlay) return;
+    if (!hasLinkedOverlay && !hasLinkedList) return;
     const url = getAddressWithoutLink();
     url.searchParams.delete('viewing');
     window.history.replaceState(window.history.state, '', url);
-  }, [visitKey, hasLinkedOverlay]);
+  }, [visitKey, hasLinkedOverlay, hasLinkedList]);
   // Ephemeral: a reload simply lands on the empty calendar, whose nudge offers the same thing.
   const [isPastOfferOpen, setIsPastOfferOpen] = useState(false);
   const [isSetupDismissed, setIsSetupDismissed] = useState(false);
   const membership = useAppSelector(selectMembership);
-  const isLoaded = useAppSelector(selectIsAListLoaded);
   const loadError = useAppSelector(selectAListLoadError);
 
   useAListTheme();
@@ -179,6 +200,7 @@ function AList() {
     A_LIST_TABS.find((tab) => tab === requestedTab) ?? DEFAULT_A_LIST_TAB;
 
   const setActiveTab = (tab: AListTab) => {
+    setHeldList(null);
     // The router's copy lags the shallow writes that open and close overlays.
     const nextSearchParams = getAddressWithoutLink().searchParams;
     if (tab === DEFAULT_A_LIST_TAB) {
@@ -266,6 +288,8 @@ function AList() {
 
   const closeOverlay = () => setOverlay(null);
 
+  const shownList = activeTab === 'watchlist' ? heldList : null;
+
   const getScreen = () => {
     if (activeTab === 'dashboard')
       return <DashboardScreen membership={membership} />;
@@ -273,13 +297,9 @@ function AList() {
       return (
         <WatchlistScreen
           membership={membership}
-          linkedMovieKeys={visitKey === takenVisitKey ? [] : linkedMovieKeys}
-          linkedWeek={searchParams.get(LINK_WEEK_PARAM)}
-          onClearLink={() =>
-            setSearchParams(getAddressWithoutLink().searchParams, {
-              replace: true,
-            })
-          }
+          linkedMovieKeys={shownList?.movieKeys ?? []}
+          linkedWeek={shownList?.week ?? null}
+          onClearLink={() => setHeldList(null)}
         />
       );
     }
@@ -356,6 +376,7 @@ function AList() {
         <WatchlistItemDrawer
           key={overlay.movieKey}
           movieKey={overlay.movieKey}
+          linkedWeek={overlay.linkedWeek}
           onClose={closeOverlay}
         />
       )}
@@ -373,7 +394,7 @@ function AList() {
           }}
         />
       )}
-      {!isPastOfferOpen && <SeenPromptHost />}
+      {!isPastOfferOpen && <SeenPromptHost isHeld={shownList !== null} />}
     </AListOverlayContext.Provider>
   );
 }

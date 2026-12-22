@@ -6,6 +6,7 @@ import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import {
   Archive,
   ArchiveRestore,
+  CalendarCheck,
   CalendarPlus,
   Pencil,
   Trash2,
@@ -48,6 +49,8 @@ import {
   updateWatchlistItem,
 } from '@apps/a-list/store/actions/watchlistActions';
 import { selectWatchlistRows } from '@apps/a-list/store/selectors';
+import { useAListOverlay } from '@apps/a-list/hooks/useAListOverlay';
+import { getMovedNote } from '@apps/a-list/utils/linkedNote';
 import { getReleaseLabel } from '@apps/a-list/utils/releaseLabel';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 
@@ -57,10 +60,16 @@ type DrawerView = 'details' | 'addToCalendar' | 'edit' | 'archive';
 
 interface WatchlistItemDrawerProps {
   movieKey: string;
+  linkedWeek?: string | null;
   onClose: () => void;
 }
 
-function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
+function WatchlistItemDrawer({
+  movieKey,
+  linkedWeek = null,
+  onClose,
+}: WatchlistItemDrawerProps) {
+  const { openOverlay } = useAListOverlay();
   const { user } = useAuth();
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
@@ -142,7 +151,7 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
     );
   }
 
-  const { item } = row;
+  const { item, nextPlannedId } = row;
   const todayKey = toLocalDateInputValue(now);
   const todayDay = fromDateInputValue(todayKey) ?? 0;
   const releaseKey =
@@ -434,7 +443,8 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
       {
         emoji: '🎬',
         parts: [
-          getReleaseLabel(item.movie.releaseDate, todayDay),
+          getMovedNote(item.movie.releaseDate, linkedWeek) ??
+            getReleaseLabel(item.movie.releaseDate, todayDay),
           item.movie.runtimeMinutes === null
             ? null
             : formatDuration(item.movie.runtimeMinutes * 60_000),
@@ -515,6 +525,18 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
           </div>
         </div>
         <div className='bg-muted/50 divide-border divide-y overflow-hidden rounded-2xl'>
+          {nextPlannedId !== null && (
+            <Button
+              type='button'
+              variant='tertiary'
+              className='w-full justify-start gap-2 rounded-none'
+              onClick={() =>
+                openOverlay({ kind: 'viewing', id: nextPlannedId })
+              }
+            >
+              <CalendarCheck className='h-4 w-4' /> See your plan
+            </Button>
+          )}
           <Button
             type='button'
             variant='tertiary'

@@ -8,7 +8,11 @@ import type {
   ConfirmOptions,
 } from '@moondreamsdev/dreamer-ui/providers';
 
-import { STEP_TIMEOUT_MS, useSheetHistory } from '@/hooks/useBackHistory';
+import {
+  STEP_TIMEOUT_MS,
+  stopSteppingBack,
+  useSheetHistory,
+} from '@/hooks/useBackHistory';
 
 type ActionModalState =
   | ({ type: 'confirm'; resolve: (value: boolean) => void } & ConfirmOptions)
@@ -21,6 +25,7 @@ export function ActionModalProvider({ children }: { children: ReactNode }) {
   const confirm = useCallback(
     (options: ConfirmOptions) =>
       new Promise<boolean>((resolve) => {
+        stopSteppingBack();
         setModal({ ...options, type: 'confirm', resolve });
       }),
     [],

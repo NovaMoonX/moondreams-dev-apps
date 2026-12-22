@@ -34,7 +34,8 @@ function OpeningAlertsOptIn({
         }),
       ).unwrap();
       return true;
-    } catch {
+    } catch (error) {
+      console.error('Openings notification choice was not saved', error);
       addToast({
         title: 'That didn’t save',
         description: 'Check your connection and try again.',

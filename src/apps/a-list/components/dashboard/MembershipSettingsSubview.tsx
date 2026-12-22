@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { useQuery } from '@tanstack/react-query';
 
 import { PillGroup } from '@/components/PillGroup';
 import FormSheet from '@/components/FormSheet';
@@ -10,6 +11,7 @@ import ExternalLinkText from '@/components/ExternalLinkText';
 import GatesClosedNote from '@/components/GatesClosedNote';
 import Subview from '@/components/Subview';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import { devicePushQueryOptions } from '@/lib/notifications/notificationsQueries';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { formatDateUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
@@ -85,6 +87,8 @@ function MembershipSettingsSubview({
   const dispatch = useAppDispatch();
   const people = useAppSelector(selectSharedPeople);
   const { addToast } = useToast();
+  const deviceState = useQuery(devicePushQueryOptions(membership.uid)).data;
+  const isDeviceReachable = deviceState === undefined || deviceState === 'on';
   const isReleasesShown = membership.showReleasesOnCalendar !== false;
   const save = async (fields: Partial<MembershipEditableFields>) => {
     try {
@@ -155,7 +159,11 @@ function MembershipSettingsSubview({
             icon='📣'
             title='Opening soon'
             description={
-              membership.openingAlerts?.isOn ? 'Thursday mornings' : 'Off'
+              !membership.openingAlerts?.isOn
+                ? 'Off'
+                : isDeviceReachable
+                  ? 'Thursday mornings'
+                  : 'Thursday mornings · off on this device'
             }
             hasChevron
             onClick={() => setOpenSheet('openingAlerts')}

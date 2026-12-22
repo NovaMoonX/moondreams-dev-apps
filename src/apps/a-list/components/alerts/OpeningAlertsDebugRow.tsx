@@ -72,7 +72,7 @@ function OpeningAlertsDebugRow({ uid }: OpeningAlertsDebugRowProps) {
     if (isPending) return 'Reading the last run…';
     if (error) return 'The last run couldn’t be read.';
     if (record === null)
-      return 'No Thursday has come round since this was turned on.';
+      return 'No run is saved yet: no Thursday has come round since this was turned on, or the run stopped before it saved one.';
     return OUTCOME_TEXT[record.outcome];
   };
 

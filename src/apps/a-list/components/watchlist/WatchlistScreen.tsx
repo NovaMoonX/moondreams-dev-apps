@@ -1,22 +1,20 @@
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useQuery } from '@tanstack/react-query';
 import { RotateCcw } from 'lucide-react';
 
 import SearchInput from '@/components/SearchInput';
 import SortControl, { type SortOrder } from '@/components/SortControl';
 import SectionHeader from '@/components/SectionHeader';
+import { useKeptHeight } from '@/hooks/useKeptHeight';
 import { useNow } from '@/hooks/useNow';
+import { devicePushQueryOptions } from '@/lib/notifications/notificationsQueries';
 import { useAppSelector } from '@/store';
 import {
   fromDateInputValue,
   toLocalDateInputValue,
 } from '@/utils/dateInputUtils';
-import {
-  formatDateShort,
-  formatDateShortUTC,
-  formatTime,
-} from '@/utils/formatUtils';
 import { normalizeString } from '@/utils/stringUtils';
 import SectionDivider from '@/components/SectionDivider';
 import OpeningAlertsOptIn from '@apps/a-list/components/alerts/OpeningAlertsOptIn';
@@ -38,7 +36,7 @@ import type {
   WatchlistFilter,
   WatchlistSort,
 } from '@apps/a-list/types';
-import { hasMovedOut } from '@apps/a-list/utils/openingLink';
+import { getLinkedNote } from '@apps/a-list/utils/linkedNote';
 import type { WatchlistRowData } from '@apps/a-list/utils/watchlistRows';
 
 const titleCollator = new Intl.Collator();
@@ -51,10 +49,6 @@ interface WatchlistScreenProps {
   linkedWeek: string | null;
   onClearLink: () => void;
 }
-
-const showtimeDayFormatter = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short',
-});
 
 function WatchlistScreen({
   membership,
@@ -97,6 +91,22 @@ function WatchlistScreen({
     setSort('default');
     setOrder('natural');
   };
+
+  const alerts = membership.openingAlerts ?? null;
+  // Turning it on saves at once, and its sheet still has "You're set" to say.
+  const [isOffered] = useState(alerts === null);
+  const canOfferAlerts =
+    isOffered &&
+    alerts?.isOn !== false &&
+    rows.length > 0 &&
+    query.trim() === '' &&
+    filters.length === 0;
+  const isDeviceRead =
+    useQuery(devicePushQueryOptions(membership.uid)).data !== undefined;
+  const { ref: offerRef, minHeight: offerMinHeight } = useKeptHeight(
+    'a-list:openings-offer-height',
+    isDeviceRead,
+  );
 
   const daysByMovie = Object.fromEntries(
     openingRows.map((row) => [row.item.movieKey, row.daysUntil]),
@@ -196,21 +206,6 @@ function WatchlistScreen({
 
   const sections = getSections();
 
-  const getLinkedNote = ({ item, isSeen, nextPlannedAt }: WatchlistRowData) => {
-    if (isSeen) return null;
-    if (nextPlannedAt !== null) {
-      const isWithinWeek = nextPlannedAt - now < 6 * 86_400_000;
-      const day = isWithinWeek
-        ? showtimeDayFormatter.format(nextPlannedAt)
-        : formatDateShort(nextPlannedAt);
-      return `Planned ${day} ${formatTime(nextPlannedAt)}`;
-    }
-    if (!hasMovedOut(item.movie.releaseDate, linkedWeek)) return null;
-    return item.movie.releaseDate === null
-      ? 'No release date any more'
-      : `Moved to ${formatDateShortUTC(item.movie.releaseDate)}`;
-  };
-
   const renderRows = (
     sectionRows: WatchlistRowData[],
     getNote?: (row: WatchlistRowData) => string | null,
@@ -228,6 +223,7 @@ function WatchlistScreen({
               openOverlay({
                 kind: 'watchlistItem',
                 movieKey: row.item.movieKey,
+                linkedWeek: getNote ? linkedWeek : null,
               })
             }
           >
@@ -333,11 +329,26 @@ function WatchlistScreen({
         <LinkedMovies
           rows={linkedRows}
           goneCount={linkedMovieKeys.length - linkedRows.length}
-          renderRows={(linked) => renderRows(linked, getLinkedNote)}
+          renderRows={(linked) =>
+            renderRows(linked, (row) => getLinkedNote(row, linkedWeek, now))
+          }
           onShowAll={onClearLink}
         />
       ) : (
         <>
+          {canOfferAlerts && (
+            <div
+              ref={offerRef}
+              className='empty:hidden'
+              style={{ minHeight: offerMinHeight }}
+            >
+              <OpeningAlertsOptIn
+                membership={membership}
+                title='Hear when your movies open'
+                canDecline
+              />
+            </div>
+          )}
           {allRows.length > 0 && (
             <div className='flex items-center gap-2'>
               <div className='min-w-0 flex-1'>
@@ -374,13 +385,6 @@ function WatchlistScreen({
             onToggle={toggleFilter}
             onReset={resetAll}
           />
-          {(membership.openingAlerts ?? null) === null && (
-            <OpeningAlertsOptIn
-              membership={membership}
-              title='Hear when movies on your list open'
-              canDecline
-            />
-          )}
           {visibleRows.length === 0 ? (
             <div className='flex flex-col items-center gap-2 px-4 py-10 text-center'>
               <span className='text-4xl' aria-hidden='true'>

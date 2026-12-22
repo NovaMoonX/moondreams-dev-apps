@@ -11,7 +11,11 @@ import {
 } from '../../notifications/sendBudgetedPush.js';
 import { toAppUrl } from '../../notifications/sendPush.js';
 import { lookUpMovie } from './movieLookup.js';
-import { OMDB_API_KEY, resolveMovieKey, TMDB_API_KEY } from './movieProvider.js';
+import {
+  OMDB_API_KEY,
+  resolveMovieKey,
+  TMDB_API_KEY,
+} from './movieProvider.js';
 import {
   getNoticeLink,
   getNoticeMessage,
@@ -75,7 +79,13 @@ const getRecordRef = (firestore: Firestore, uid: string) =>
 
 const isSameMovie = (stored: MovieSnapshot, fresh: MovieSnapshot) =>
   (
-    ['title', 'releaseDate', 'posterUrl', 'runtimeMinutes', 'contentRating'] as const
+    [
+      'title',
+      'releaseDate',
+      'posterUrl',
+      'runtimeMinutes',
+      'contentRating',
+    ] as const
   ).every((field) => (stored[field] ?? null) === (fresh[field] ?? null));
 
 const toBatches = <T>(items: T[], size: number): T[][] =>
@@ -148,7 +158,11 @@ async function refreshMovies(
     movies: movies.map((movie) => {
       const fresh = changed.get(movie.movieKey);
       return fresh
-        ? { ...movie, title: fresh.title, releaseDate: fresh.releaseDate ?? null }
+        ? {
+            ...movie,
+            title: fresh.title,
+            releaseDate: fresh.releaseDate ?? null,
+          }
         : movie;
     }),
     failedLookups: results.filter((result) => result === 'failed').length,
@@ -170,7 +184,9 @@ async function readHistory(
     ),
   );
   const viewings = snapshots.flatMap((snapshot) => snapshot.docs);
-  const getKeys = (isCounted: (viewing: (typeof viewings)[number]) => boolean) =>
+  const getKeys = (
+    isCounted: (viewing: (typeof viewings)[number]) => boolean,
+  ) =>
     new Set(
       viewings
         .filter(isCounted)
@@ -200,22 +216,25 @@ const claimWeek = (
     return true;
   });
 
-/** Asks for each movie once a run, however many people have it on their list. */
+/** Asks for each movie once a run, however many people have it on their list; a failed ask is forgotten, so the next person's own allowance gets a try. */
 const shareLookups = (
   lookUp: OpeningNoticeDeps['lookUp'],
 ): OpeningNoticeDeps['lookUp'] => {
   const asked = new Map<string, ReturnType<OpeningNoticeDeps['lookUp']>>();
   return (uid, movieKey) => {
-    const shared = asked.get(movieKey) ?? lookUp(uid, movieKey);
-    asked.set(movieKey, shared);
-    return shared;
+    const known = asked.get(movieKey);
+    if (known) return known;
+    const lookup = lookUp(uid, movieKey);
+    asked.set(movieKey, lookup);
+    lookup.catch(() => asked.delete(movieKey));
+    return lookup;
   };
 };
 
 const getOutcome = (result: BudgetedPushResult): NoticeOutcome => {
   if (result.quiet + result.capped > 0) return 'held';
-  if (result.isFailure) return 'failed';
-  return result.devices > 0 ? 'sent' : 'noDevice';
+  if (result.reached > 0) return 'sent';
+  return result.isFailure || result.unread > 0 ? 'failed' : 'noDevice';
 };
 
 async function noticeOnePerson(
@@ -343,7 +362,7 @@ export const sendOpeningNotice = onSchedule(
     // Thursday 10 AM falls between Wednesday 20:00 and Thursday 23:00 UTC, whatever the zone.
     schedule: '*/30 * * * 3,4',
     timeZone: 'Etc/UTC',
-    timeoutSeconds: 300,
+    timeoutSeconds: 540,
     secrets: [OMDB_API_KEY, TMDB_API_KEY],
   },
   async () => {
