@@ -10,15 +10,21 @@ import {
   devicePushQueryOptions,
   notificationsQueryKeys,
 } from '@/lib/notifications/notificationsQueries';
+import { readRememberedToken } from '@/lib/notifications/registerDeviceToken';
 import { useAppSelector } from '@/store';
 import { selectIsInquiryPushOff } from '@apps/going-once/store/selectors';
 
 interface TurnOnAttempt {
   isAsking: boolean;
   result: TurnOnResult | null;
+  tokenAfter: string | null;
 }
 
-const NO_ATTEMPT: TurnOnAttempt = { isAsking: false, result: null };
+const NO_ATTEMPT: TurnOnAttempt = {
+  isAsking: false,
+  result: null,
+  tokenAfter: null,
+};
 
 const getStuckNote = (device: DevicePushState | null) =>
   device === 'blocked'
@@ -36,25 +42,32 @@ export function useSalePush(uid: string, saleId: string) {
   const isOff = useAppSelector((state) =>
     selectIsInquiryPushOff(state, saleId),
   );
-  const { isAsking, result } =
+  const attempt =
     useQuery<TurnOnAttempt>({
       queryKey: attemptKey(uid),
       queryFn: skipToken,
       staleTime: Infinity,
       gcTime: Infinity,
     }).data ?? NO_ATTEMPT;
-  const setAttempt = (attempt: TurnOnAttempt) =>
-    queryClient.setQueryData(attemptKey(uid), attempt);
+  const setAttempt = (next: TurnOnAttempt) =>
+    queryClient.setQueryData(attemptKey(uid), next);
 
   const turnOn = async () => {
-    setAttempt({ isAsking: true, result: null });
+    setAttempt({ ...NO_ATTEMPT, isAsking: true });
     const next = await turnOnDevicePush(uid).catch(() => 'failed' as const);
     await queryClient.invalidateQueries({
       queryKey: notificationsQueryKeys.device(uid),
     });
-    setAttempt({ isAsking: false, result: next });
+    setAttempt({
+      isAsking: false,
+      result: next,
+      tokenAfter: readRememberedToken(uid),
+    });
   };
 
+  // A token remembered since the attempt means another app registered this device, so what went wrong here is over.
+  const isOver = readRememberedToken(uid) !== attempt.tokenAfter;
+  const result = attempt.isAsking || isOver ? null : attempt.result;
   const hasFailed = result === 'failed';
 
   return {
@@ -63,8 +76,10 @@ export function useSalePush(uid: string, saleId: string) {
     stuckNote: getStuckNote(device),
     // The browser can allow pushes while registering the device failed, so "on" alone doesn't mean it is reachable.
     isDeviceMissing:
-      isOff === false && device !== null && (device !== 'on' || hasFailed),
-    isAsking,
+      isOff === false &&
+      device !== null &&
+      (device !== 'on' || attempt.isAsking || hasFailed),
+    isAsking: attempt.isAsking,
     failure:
       result === 'dismissed'
         ? 'Nothing changed. Tap Turn on when you are ready.'
