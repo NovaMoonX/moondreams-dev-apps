@@ -2004,6 +2004,10 @@ export const MONEY_CARD_WORDS = {
   free: 'Free to Spend',
   thisPay: 'This pay',
   all: 'All your money',
+  hidden: (date: string | null) =>
+    date === null
+      ? 'What’s yours to enjoy.'
+      : `What’s yours to enjoy until ${date}.`,
   until: (date: string) => `Yours to enjoy until ${date}.`,
   untilCovered: (date: string) =>
     `Yours to enjoy until ${date}. Bills, savings and the fun stuff are already taken care of.`,
@@ -2020,6 +2024,8 @@ export const MONEY_CARD_WORDS = {
   addBalance: 'Add your balance',
   short: (amount: string) => `${amount} short`,
   ofFree: (amount: string) => `${amount} of it is free to spend`,
+  allHelp:
+    'What you started with, plus pay, less what you’ve paid and spent. Balances you type on accounts don’t change it.',
   missing: (names: readonly string[]) =>
     `No balance yet for ${nameList(names)}`,
   thisPayLine: (date: string) => `Where every dollar of your ${date} pay goes.`,
@@ -2114,7 +2120,8 @@ export const HOME_CARD_WORDS = {
   overTitle: (amount: string) => `You’re ${amount} past what’s free`,
   overLine: 'See where it went',
   overBack: 'Take some back',
-  overBackSub: 'From an envelope or a goal',
+  overBackEnvelopes: 'From an envelope',
+  overBackGoals: 'From a goal',
   coverLine: 'Cover it from Free to Spend',
   coverMore: (line: string, count: number) => `${line} · ${count} more to fix`,
   horizonEyebrow: 'Looking ahead',
@@ -2190,7 +2197,7 @@ export const HOME_CARD_WORDS = {
   lateOtherAccountSub: 'Find the deposit on the pay’s page',
   lateRunning: 'It’s running late',
   lateRunningSub: 'We’ll check again tomorrow',
-  lateAsked: 'We’ll ask again tomorrow',
+  lateAsked: 'We’ll check again tomorrow',
   lateNever: 'It’s not coming this time',
   lateNeverSub: 'Take it off your plan',
   customize: 'Customize Home',

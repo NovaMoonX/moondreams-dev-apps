@@ -65,8 +65,7 @@ import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getFreeToSpendFigure } from '@apps/runway/engine/balances';
 import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
 import MoneyChart from '@apps/runway/components/MoneyChart';
-import { useSkippedPicks } from '@apps/runway/hooks/useSkippedPicks';
-import { isPlanCovered } from '@apps/runway/utils/homeCards';
+import { useIsAllCovered } from '@apps/runway/hooks/useIsAllCovered';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { canChangeStart } from '@apps/runway/utils/startingCorrection';
@@ -173,16 +172,16 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
   const figure = getFreeToSpendFigure(balances);
   const today = todayAsUtcDate(now);
   const lookahead = useDeferredLookahead(today, isLedgerReady);
-  const isAllCovered =
-    useSkippedPicks(today).length === 0 && isPlanCovered(lookahead);
-  const takeBackView =
-    figure.kind !== 'over'
-      ? null
-      : balances.assignedToEnvelopesCents > 0
-        ? 'heldEnvelopes'
-        : balances.assignedToGoalsCents > 0
-          ? 'heldGoals'
-          : null;
+  const isAllCovered = useIsAllCovered(today, lookahead);
+  const getTakeBackView = () => {
+    const { assignedToEnvelopesCents, assignedToGoalsCents } = balances;
+    if (figure.kind !== 'over') return null;
+    if (assignedToEnvelopesCents + assignedToGoalsCents <= 0) return null;
+    return assignedToEnvelopesCents >= assignedToGoalsCents
+      ? 'heldEnvelopes'
+      : 'heldGoals';
+  };
+  const takeBackView = getTakeBackView();
   const nextPayOn = useAppSelector(
     (state) =>
       selectListedDays(state, today).open.find(
@@ -500,7 +499,11 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                 hasChevron
                 icon={<Undo2 />}
                 label={HOME_CARD_WORDS.overBack}
-                subtitle={HOME_CARD_WORDS.overBackSub}
+                subtitle={
+                  takeBackView === 'heldGoals'
+                    ? HOME_CARD_WORDS.overBackGoals
+                    : HOME_CARD_WORDS.overBackEnvelopes
+                }
                 onClick={() => openHeldView(takeBackView)}
               />
             )}

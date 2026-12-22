@@ -264,10 +264,12 @@ export function getPaySplit(
   };
 }
 
-/** Nothing in the plan runs short or lacks a date; false until the walk is ready, so no line promises too early. */
+/** Nothing in the plan runs short, lacks a date or is due to pay; false until the walk is ready, so no line promises too early. */
 export const isPlanCovered = (lookahead: Lookahead | null) =>
   lookahead !== null &&
   lookahead.problems.length === 0 &&
+  lookahead.due.length === 0 &&
+  lookahead.dueCosts.length === 0 &&
   lookahead.undated.length === 0 &&
   lookahead.horizonShort.length === 0;
 

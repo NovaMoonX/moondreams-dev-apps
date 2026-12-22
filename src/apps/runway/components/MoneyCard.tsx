@@ -30,7 +30,9 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly } from '@apps/runway/types';
 import { getPaySplit } from '@apps/runway/utils/homeCards';
-import { useSkippedPicks } from '@apps/runway/hooks/useSkippedPicks';
+import { useIsAllCovered } from '@apps/runway/hooks/useIsAllCovered';
+import type { Lookahead } from '@apps/runway/engine/lookahead';
+import { selectDrawnBankBacking } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   describeFreeToSpend,
   getMoneySentence,
@@ -43,12 +45,13 @@ interface MoneyCardProps {
   today: DateOnly;
   /** What a range in the plan's pay or bills means for the figure, when one drives it. */
   rangeNote: string | null;
-  /** The plan has nothing short or undated. */
-  isPlanCovered: boolean;
+  /** The walk ahead, once ready: what decides whether the line may say all is covered. */
+  lookahead: Lookahead | null;
 }
 
-function MoneyCard({ today, rangeNote, isPlanCovered }: MoneyCardProps) {
-  const isAllCovered = useSkippedPicks(today).length === 0 && isPlanCovered;
+function MoneyCard({ today, rangeNote, lookahead }: MoneyCardProps) {
+  const isAllCovered = useIsAllCovered(today, lookahead);
+  const isBankBacked = useAppSelector(selectDrawnBankBacking).isBacked;
   const balances = useAppSelector(selectBalances);
   const isPlan = useAppSelector((state) => selectLevel(state) === 'plan');
   const [isOther, setIsOther] = useLocalStoragePreference(OTHER_KEY, false);
@@ -123,7 +126,12 @@ function MoneyCard({ today, rangeNote, isPlanCovered }: MoneyCardProps) {
         ) : isPlan ? (
           <ThisPay today={today} />
         ) : (
-          <AllMoney onOpen={() => openMoreEntry('accounts')} />
+          <AllMoney
+            isBankBacked={isBankBacked}
+            onOpen={() =>
+              isBankBacked ? openMoreEntry('accounts') : openView('freeToSpend')
+            }
+          />
         )}
       </div>
       {isAddingBalance && (
@@ -189,7 +197,13 @@ function Figure({
   );
 }
 
-function AllMoney({ onOpen }: { onOpen: () => void }) {
+function AllMoney({
+  isBankBacked,
+  onOpen,
+}: {
+  isBankBacked: boolean;
+  onOpen: () => void;
+}) {
   const balances = useAppSelector(selectBalances);
   const missing = useAppSelector((state) =>
     selectAccounts(state)
@@ -197,6 +211,7 @@ function AllMoney({ onOpen }: { onOpen: () => void }) {
       .map((account) => account.name)
       .join('\n'),
   );
+  const { isHidden } = useValuesHidden();
   const isKnown = balances.isStarted && balances.hasMoney;
   return (
     <>
@@ -208,16 +223,23 @@ function AllMoney({ onOpen }: { onOpen: () => void }) {
         isSet={isKnown}
         onOpen={onOpen}
       />
-      {isKnown && (
+      {isKnown && (balances.freeToSpendCents >= 0 || isHidden) && (
         <p className='text-muted-foreground text-sm'>
           <SensitiveText
             text={MONEY_CARD_WORDS.ofFree(
               formatCents(Math.max(0, balances.freeToSpendCents)),
             )}
           />
+          {!isBankBacked && (
+            <span className='ml-1 inline-block align-middle'>
+              <HelpTip title={MONEY_CARD_WORDS.all}>
+                {MONEY_CARD_WORDS.allHelp}
+              </HelpTip>
+            </span>
+          )}
         </p>
       )}
-      {missing !== '' && (
+      {isBankBacked && missing !== '' && (
         <p className='text-muted-foreground text-sm wrap-anywhere'>
           {MONEY_CARD_WORDS.missing(missing.split('\n'))}
         </p>

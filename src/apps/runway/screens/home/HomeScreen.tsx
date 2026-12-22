@@ -17,7 +17,6 @@ import HomePinsList from '@apps/runway/components/HomePinsList';
 import IncomeDayCard from '@apps/runway/components/IncomeDayCard';
 import LevelGate from '@apps/runway/components/LevelGate';
 import FixesSheet from '@apps/runway/components/FixesSheet';
-import { isPlanCovered } from '@apps/runway/utils/homeCards';
 import MoneyCard from '@apps/runway/components/MoneyCard';
 import {
   HOME_CARD_WORDS,
@@ -213,7 +212,7 @@ function HomeScreen({ onOpenDoneForYou }: HomeScreenProps) {
         <MoneyCard
           today={today}
           rangeNote={hasRanges ? describeRangeBasis(stance, rangeSides) : null}
-          isPlanCovered={isPlanCovered(lookahead)}
+          lookahead={lookahead}
         />
       </div>
       {sections.map((entry) =>

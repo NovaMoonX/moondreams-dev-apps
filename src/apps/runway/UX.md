@@ -38,7 +38,7 @@ Settings (#1573)     Accounts · What comes first · History · how you use Runw
                      (Plan › More goes away)
 
 Home                 one row of cards, what needs you first (#1574)
- ├─ Top: Free to Spend, or This pay (Plan) / All your money → Accounts (Track, Link) (#1575)
+ ├─ Top: Free to Spend, or This pay (Plan) / All your money (Track, Link; opens the sum, or Accounts when it comes from the bank) (#1575)
  │   └─ Free to Spend page: a sentence, "How we got here" folded (#1575)
  └─ Customize Home, with a New dot (#1573)
 
@@ -343,7 +343,7 @@ A cost's line name is the cost, then the event, on every surface: "Movers · Mov
 ## Home, the header and Settings (redesign, stage 2)
 
 - **Order.** One row of cards (what needs you, then what is good to know), the money card, the sections the person arranged, then a quiet "Customize Home" row. Every alert that used to stack on Home is a card: at most seven, the same height, one at a time with a strip of dots (its left or right half, or the arrow keys, moves) and "2 of 5", and a card past the cap folds into "Also waiting". A card is one tap target onto the exact thing; a know card has an X with an Undo, an act card clears only by being done. While amounts are hidden, money warnings are one "Something needs a look" card. "Why these cards" shows debug viewers the rule behind each.
-- **Money card.** Free to Spend | This pay (Plan) or All your money (Track, Link). The line under it says bills, savings and the fun stuff are taken care of only when nothing in the plan is short, undated or skipped, and never while amounts are hidden. The figure opens the Free to Spend page, which holds the sum folded under "How we got here" (only the sum: every action on the page stays in view), All your money over time from Track, then the page's actions. The home chart moved there.
+- **Money card.** Free to Spend | This pay (Plan) or All your money (Track, Link). The line under it says bills, savings and the fun stuff are taken care of only when nothing in the plan is short, undated, due or skipped and no pay waits to be confirmed; while amounts are hidden one line stands for every figure. All your money opens the Free to Spend page, whose sum ends on it, unless the bank's balances are what it adds up (then Accounts). The figure opens the Free to Spend page, which holds the sum folded under "How we got here" (only the sum: every action on the page stays in view), All your money over time from Track, then the page's actions. The home chart moved there.
 - **Header.** Title, eye and gear on every tab. The gear opens Settings over the tab and Back returns to it: Accounts, What comes first, History and Done for you; Hide amounts when Runway opens; then tracking, the stance, banks, email, reminders, wallet, trusted browsers, made-up amounts and Delete your plan. Plan has no More view.
 - **Sections.** A new plan shows Envelopes only; a plan from before keeps what it showed. Customize Home carries a New dot when a section that is off gets something to show, and the sheet marks that section New; opening the sheet clears it on every device. A section the person turned off is never marked.
 

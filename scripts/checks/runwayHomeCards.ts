@@ -12,7 +12,9 @@ import {
   withoutClosedCards,
   type HomeCardPay,
   type HomeCardsInput,
+  isPlanCovered,
 } from '@apps/runway/utils/homeCards';
+import type { Lookahead } from '@apps/runway/engine/lookahead';
 import { getMoneySentence } from '@apps/runway/utils/balanceText';
 
 const TODAY = Date.UTC(2026, 11, 31);
@@ -426,15 +428,44 @@ assert.match(
 );
 
 const over5 = { kind: 'over' as const, cents: 500 };
-assert.match(getMoneySentence(over5, 'Jan 2nd', false), /\$5/);
-assert.doesNotMatch(getMoneySentence(over5, 'Jan 2nd', true), /\$|has a job/);
+const amount = (cents: number) => ({ kind: 'amount' as const, cents });
+assert.match(getMoneySentence(over5, 'Jan 2nd', false, false), /\$5/);
+// Hidden, one line stands for over, zero and any amount, covered or not.
+for (const next of ['Jan 2nd', null]) {
+  const hidden = [over5, amount(0), amount(100)].flatMap((figure) =>
+    [true, false].map((isCovered) =>
+      getMoneySentence(figure, next, true, isCovered),
+    ),
+  );
+  assert.equal(new Set(hidden).size, 1);
+}
 assert.doesNotMatch(
-  getMoneySentence({ kind: 'unknown' }, null, true),
+  getMoneySentence({ kind: 'unknown' }, null, true, false),
   /hidden|\$/,
 );
 assert.notEqual(
-  getMoneySentence({ kind: 'amount', cents: 0 }, 'Jan 2nd', false),
-  getMoneySentence({ kind: 'amount', cents: 100 }, 'Jan 2nd', false),
+  getMoneySentence(amount(0), 'Jan 2nd', false, true),
+  getMoneySentence(amount(100), 'Jan 2nd', false, true),
 );
+assert.match(
+  getMoneySentence(amount(100), 'Jan 2nd', false, true),
+  /taken care/,
+);
+assert.doesNotMatch(
+  getMoneySentence(amount(100), 'Jan 2nd', false, false),
+  /taken care/,
+);
+const CLEAR = {
+  problems: [],
+  due: [],
+  dueCosts: [],
+  undated: [],
+  horizonShort: [],
+} as unknown as Lookahead;
+assert.equal(isPlanCovered(null), false);
+assert.equal(isPlanCovered(CLEAR), true);
+for (const key of Object.keys(CLEAR)) {
+  assert.equal(isPlanCovered({ ...CLEAR, [key]: [{}] }), false, key);
+}
 
 console.log('Runway Home cards checks passed');

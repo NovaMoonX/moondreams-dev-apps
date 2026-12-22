@@ -551,10 +551,10 @@ export const selectClosedCardIds = createSelector(
     }).flatMap(([id, closedAt]) => (closedAt === null ? [] : [id])),
 );
 
-/** Home's sections in the person's order, with each one's switch, as the person last set them. */
 export const selectSeenHomeSections = (state: RootState) =>
   state.runway.plan?.seenHomeSections ?? null;
 
+/** Home's sections in the person's order, with each one's switch, as the person last set them. */
 export const selectHomeSections = createSelector(
   [
     (state: RootState) =>
