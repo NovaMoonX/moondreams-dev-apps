@@ -22,7 +22,12 @@ import {
   type AppCatalogContextValue,
 } from '@hooks/useAppCatalog';
 import { useAuth } from '@hooks/useAuth';
-import { APP_REGISTRY_ID_MAP, isWebApp, orderApps } from '@lib/app';
+import {
+  APP_REGISTRY_ID_MAP,
+  isWebApp,
+  keepAppListShape,
+  orderApps,
+} from '@lib/app';
 import { db, isUsingFirebaseEmulators } from '@lib/firebase/config';
 import {
   normalizeAppStatus,
@@ -111,13 +116,18 @@ function getQueryKey(user: User | null, isAdmin: boolean) {
   return `${user?.uid ?? 'anon'}:${isAdmin}`;
 }
 
+// The device's saved copy answers first and may be empty, so the server gets this long before the list counts as unread.
+const UNREAD_WAIT_MS = 5_000;
+
 export function AppCatalogProvider({ children }: PropsWithChildren) {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, loading: isAuthLoading } = useAuth();
   const [allApps, setAllApps] = useState<AppMetadata[]>([]);
   const [resolvedQueryKey, setResolvedQueryKey] = useState<string | null>(null);
   const [starred, setStarred] = useState<{ uid: string; ids: string[] } | null>(null);
   const uid = user?.uid ?? null;
   const starredUid = starred?.uid ?? null;
+  const [unreadReason, setUnreadReason] = useState<string | null>(null);
+  const [waitedQueryKey, setWaitedQueryKey] = useState<string | null>(null);
   const starredAppIds = useMemo(
     () => (starred !== null && starred.uid === uid ? starred.ids : []),
     [starred, uid],
@@ -131,7 +141,12 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
     user === null && window.location.pathname.startsWith('/runway');
   // Stars set the order, so the list waits for them rather than reshuffling once they arrive.
   const isStarredPending = user !== null && starredUid !== user.uid;
-  const loading = !isSkipped && (resolvedQueryKey !== queryKey || isStarredPending);
+  const isServerPending =
+    unreadReason !== null && allApps.length === 0 && waitedQueryKey !== queryKey;
+  // Before the sign-in is known, a signed-out visitor's list would show and then be swapped for the person's own.
+  const loading =
+    isAuthLoading ||
+    (!isSkipped && (resolvedQueryKey !== queryKey || isStarredPending || isServerPending));
 
   useEffect(() => {
     if (isSkipped) return;
@@ -139,11 +154,19 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
     const queries = buildAppQueries(user, isAdmin);
     const appMap = new Map<string, AppMetadata>();
     let isActive = true;
+    const waitTimer = window.setTimeout(
+      () => setWaitedQueryKey(currentQueryKey),
+      navigator.onLine ? UNREAD_WAIT_MS : 0,
+    );
 
     const resolvedQueryIndexes = new Set<number>();
-    function markQueryResolved(index: number) {
+    const unreadReasons = new Map<number, string>();
+    function markQueryResolved(index: number, unread: string | null) {
       resolvedQueryIndexes.add(index);
+      if (unread === null) unreadReasons.delete(index);
+      else unreadReasons.set(index, unread);
       if (isActive && resolvedQueryIndexes.size === queries.length) {
+        setUnreadReason(unreadReasons.values().next().value ?? null);
         setResolvedQueryKey(currentQueryKey);
       }
     }
@@ -151,6 +174,8 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
     const unsubscribers = queries.map((queryRef, index) =>
       onSnapshot(
         queryRef,
+        // Without these, a list that was empty offline is never confirmed as empty once back online.
+        { includeMetadataChanges: true },
         (snapshot) => {
           snapshot.docs.forEach((docSnapshot) => {
             const app = normalizeAppMetadata(
@@ -166,13 +191,23 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
 
           const nextApps = Array.from(appMap.values())
           setAllApps(nextApps);
-          markQueryResolved(index);
+          markQueryResolved(
+            index,
+            snapshot.empty && snapshot.metadata.fromCache
+              ? 'No answer from the server, and nothing saved on this device'
+              : null,
+          );
         },
         (error) => {
           console.error('Failed to load app catalog:', error);
           // One refused query keeps what the others found, so a person's own apps never vanish with it.
           if (isActive) {
-            markQueryResolved(index);
+            markQueryResolved(
+              index,
+              error.code === 'permission-denied'
+                ? null
+                : `${error.code}: ${error.message}`,
+            );
           }
         },
       ),
@@ -180,6 +215,7 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
 
     return () => {
       isActive = false;
+      window.clearTimeout(waitTimer);
       unsubscribers.forEach((unsubscribe) => unsubscribe());
     };
   }, [isAdmin, user, isSkipped]);
@@ -248,6 +284,14 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
   }, [allApps, isAdmin, user]);
 
   const apps = useMemo(() => orderApps(visibleApps, starredAppIds), [visibleApps, starredAppIds]);
+  const isSignedIn = user !== null;
+  useEffect(() => {
+    if (loading || isSkipped) return;
+    if (apps.length === 0 && unreadReason !== null) return;
+    const starred = apps.filter((app) => starredAppIds.includes(app.id)).length;
+    keepAppListShape({ starred, others: apps.length - starred, isSignedIn });
+  }, [loading, isSkipped, apps, starredAppIds, isSignedIn, unreadReason]);
+
   const [listings, setListings] = useState<{ uid: string; items: AppListing[] } | null>(null);
   const isListingReader = uid !== null && !canSeeAllApps(isAdmin);
 
@@ -307,9 +351,10 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
       allApps,
       appPathMap,
       loading,
+      unreadReason,
       updateAppMetadata,
     }),
-    [apps, requestableApps, starredAppIds, setAppStarred, allApps, appPathMap, loading, updateAppMetadata],
+    [apps, requestableApps, starredAppIds, setAppStarred, allApps, appPathMap, loading, unreadReason, updateAppMetadata],
   );
 
   return (
