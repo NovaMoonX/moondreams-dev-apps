@@ -21,6 +21,11 @@ on:
       - 'scripts/seeds/**'
       - 'docs/conventions/pipeline.md'
       - '.claude/settings.json'
+# A newer push to the same PR replaces this run, so superseded runs don't hold machines other PRs are waiting on.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   check_indexes:
     runs-on: ubuntu-latest
