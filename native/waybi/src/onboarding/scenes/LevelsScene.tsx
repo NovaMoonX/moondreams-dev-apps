@@ -4,7 +4,8 @@ import { SKIN } from '@/theme/colors';
 
 import { PipShapes } from '@/onboarding/Pip';
 import { type SceneColors, useSceneColors } from '@/onboarding/sceneColors';
-import { Person, Pin, SceneCard } from './parts';
+import { LEVELS_ARM } from './figures';
+import { Arm, Person, Pin, SceneCard } from './parts';
 
 // Page 3, what each circle sees (unDraw "Personal settings"): someone picking the middle of three choices on a
 // big card, Pip peeking over its corner. The third choice, where a circle doesn't see you, shows its benefit
@@ -26,10 +27,9 @@ export function LevelsScene() {
       <Rect x={196} y={176} width={30} height={8} rx={4} fill={c.figSoft} />
       <Face x={250} y={180} skin={SKIN.light} c={c} />
       <Face x={265} y={180} skin={SKIN.medium} c={c} live />
-      <Person x={102} y={230} scale={1.05} body={c.primary} skin={SKIN.deep} fig={c.fig} />
-      {/* The arm: from inside the shoulder, about half a leg thick, its hand just touching the chosen row's edge. */}
-      <Path d='M110 150 L155.5 136' stroke={c.primary} strokeWidth={5.5} strokeLinecap='round' fill='none' />
-      <Circle cx={159.6} cy={134.8} r={3.2} fill={SKIN.deep} />
+      <Person x={66} y={230} scale={1.05} body={c.primary} skin={SKIN.deep} fig={c.fig} />
+      {/* The arm: as long as the torso, a slight bend at the elbow, a hand the head's size, its finger short of the row. */}
+      <Arm arm={LEVELS_ARM} sleeve={c.primary} skin={SKIN.deep} />
       <PipShapes transform='translate(250 8) scale(0.2)' />
     </SceneCard>
   );

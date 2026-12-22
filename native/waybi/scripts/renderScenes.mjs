@@ -40,7 +40,8 @@ function findScenes(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : findScenes(path);
-    return /\/scenes\/\w+Scene\.tsx$/.test(path) ? [path] : [];
+    // figures.ts beside the scenes holds their arms as numbers, checked below.
+    return /\/scenes\/(\w+Scene\.tsx|figures\.ts)$/.test(path) ? [path] : [];
   });
 }
 
@@ -194,5 +195,17 @@ const written = scenes.flatMap(([name, Scene]) =>
     return path;
   }),
 );
+
+// Figure proportions (owner, Dec 22: "Arm length is unnaturally long, hand small and too close to option"): every arm
+// in figures.ts is about the torso's length, its hand about half the head's width, and a pointing finger stops at
+// least 8pt short of what it points at. Fails the render, so CI's scene step catches it.
+const armFailures = modules
+  .filter((module) => Array.isArray(module.SCENE_ARMS) && typeof module.armProblems === 'function')
+  .flatMap((module) => module.SCENE_ARMS.flatMap((arm) => module.armProblems(arm).map((problem) => `${arm.scene}: ${problem}`)));
+if (armFailures.length > 0) {
+  console.error('Figure proportions are off:');
+  console.error(armFailures.map((failure) => `  ${failure}`).join('\n'));
+  process.exitCode = 1;
+}
 console.log(`Rendered ${scenes.length} scenes in light and dark at ${SCALE}x a ${PHONE_WIDTH}pt phone:`);
 console.log(written.map((path) => `  ${path}`).join('\n'));

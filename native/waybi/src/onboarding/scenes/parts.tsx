@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
+import { type ArmSpec, handDirection, handLength } from './figures';
+
 // Pieces the onboarding scenes share, ported from the canvas's flat unDraw-style drawings.
 
 /** The scenes' type: the canvas sets their labels in Nunito 800, loaded by the root layout. */
@@ -64,6 +66,37 @@ export function Pin({ x, y, scale = 1, fill, hole }: { x: number; y: number; sca
     <G transform={`translate(${x} ${y}) scale(${scale})`}>
       <Path d='M0 0 C-9 -12 -15 -20 -15 -28 A15 15 0 0 1 15 -28 C15 -20 9 -12 0 0 Z' fill={fill} />
       <Circle cx={0} cy={-28} r={6} fill={hole} />
+    </G>
+  );
+}
+
+/**
+ * An arm from inside the shoulder, bent at the elbow, in the sleeve's colour, ending in a mitten hand sized to the
+ * head (figures.ts holds the numbers, and the scene render checks them). A pointing hand extends one finger along
+ * the forearm; a holding hand is a closed mitten.
+ */
+export function Arm({ arm, sleeve, skin }: { arm: ArmSpec; sleeve: string; skin: string }) {
+  const { shoulder, elbow, wrist } = arm;
+  const reach = handLength(arm);
+  const width = reach * 0.6;
+  const palm = reach * (arm.hand === 'point' ? 0.6 : 0.85);
+  const finger = width * 0.4;
+  return (
+    <G>
+      <Path
+        d={`M${shoulder.x} ${shoulder.y} L${elbow.x} ${elbow.y} L${wrist.x} ${wrist.y}`}
+        stroke={sleeve}
+        strokeWidth={6}
+        strokeLinecap='round'
+        strokeLinejoin='round'
+        fill='none'
+      />
+      <G transform={`translate(${wrist.x} ${wrist.y}) rotate(${handDirection(arm)})`}>
+        <Rect x={-1.5} y={-width / 2} width={palm + 1.5} height={width} rx={width / 2} fill={skin} />
+        {arm.hand === 'point' ? (
+          <Rect x={palm - 2} y={-width / 2} width={reach - palm + 2} height={finger} rx={finger / 2} fill={skin} />
+        ) : null}
+      </G>
     </G>
   );
 }
