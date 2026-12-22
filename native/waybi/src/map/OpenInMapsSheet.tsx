@@ -2,7 +2,7 @@ import { Button, Sheet } from '@moondreams/native-ui';
 import { Linking, Platform, Text, View } from 'react-native';
 
 import { UNNAMED } from '@/components/PersonRow';
-import { type Freshness, formatAge, formatClock } from '@/data/freshness';
+import { type Freshness, formatAge, formatSeenAt } from '@/data/freshness';
 import { useShowError } from '@/debug/DebugDetails';
 import { openInMapsAction } from '@/map/openInMaps';
 
@@ -42,7 +42,7 @@ export function OpenInMapsSheet({ person, isOpen, onDone, onClose, nowMs }: Prop
           freshness: person.freshness,
           placeName: null,
           ageText: formatAge(spotMs, nowMs),
-          clockText: formatClock(spotMs, nowMs),
+          seenAtText: formatSeenAt(spotMs),
           platform: Platform.OS === 'ios' ? 'ios' : 'android',
         });
   const shownName = person?.name ?? UNNAMED;
@@ -84,7 +84,7 @@ export function OpenInMapsSheet({ person, isOpen, onDone, onClose, nowMs }: Prop
     >
       <Text testID='open-in-maps-sheet' className='font-sans text-muted-foreground pb-2 text-base'>
         {action
-          ? `Your maps app gets the spot, pinned as “${action.label}”, and never ${person?.name ? `${person.name}’s` : 'their'} name.`
+          ? `Your maps app gets the spot, never ${person?.name ? `${person.name}’s` : 'their'} name.`
           : "Their spot isn't on show in this circle right now."}
       </Text>
     </Sheet>

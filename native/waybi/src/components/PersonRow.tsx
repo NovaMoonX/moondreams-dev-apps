@@ -105,8 +105,9 @@ function spokenDetail(status: Omit<RowProps, 'uid' | 'name' | 'onPress' | 'onOpe
 export function PersonRow({ uid, name, onPress, onOpenInMaps, ...status }: RowProps) {
   const detail = detailLine(status);
   const shownName = name ?? UNNAMED;
-  const iconColor = String(useCSSVariable('--color-secondary-foreground') ?? '');
-  // Open in maps sits beside the row's own press, not inside it, so a screen reader reaches it as its own button.
+  const iconColor = String(useCSSVariable('--color-muted-foreground') ?? '');
+  // Open in maps sits beside the row's own press, not inside it, so a screen reader reaches it as its own button. It is
+  // a bare grey icon, quieter than the name, since it repeats on every row with a spot.
   return (
     <View className='h-16 flex-row items-center gap-3'>
       <Pressable
@@ -133,10 +134,9 @@ export function PersonRow({ uid, name, onPress, onOpenInMaps, ...status }: RowPr
           accessibilityRole='button'
           accessibilityLabel={`Open ${name ? `${name}’s` : 'their'} spot in your maps app`}
           onPress={onOpenInMaps}
-          hitSlop={4}
-          className='bg-secondary h-10 w-10 items-center justify-center rounded-full'
+          className='-mr-3 h-12 w-12 items-center justify-center rounded-full'
         >
-          <MapIcon size={18} color={iconColor} strokeWidth={2} />
+          <MapIcon size={20} color={iconColor} strokeWidth={2} />
         </Pressable>
       ) : null}
     </View>

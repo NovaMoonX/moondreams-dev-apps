@@ -3,7 +3,7 @@
 // the names stay off the map until street level with no icon the style can't draw. Run: npm run -s open-in-maps:check
 import assert from 'node:assert/strict';
 
-import { formatAge, formatClock } from '../src/data/freshness.ts';
+import { formatAge, formatSeenAt } from '../src/data/freshness.ts';
 import { openInMapsAction } from '../src/map/openInMaps.ts';
 import { STORE_LABEL_CLASSES, STORE_LABEL_MIN_ZOOM, storeLabelLayer } from '../src/map/storeLabels.ts';
 
@@ -19,7 +19,7 @@ const action = (overrides = {}) => {
     freshness: 'recent',
     placeName: null,
     ageText: formatAge(spotMs, NOW),
-    clockText: formatClock(spotMs, NOW),
+    seenAtText: formatSeenAt(spotMs),
     platform: 'android',
     ...overrides,
   });
@@ -41,8 +41,9 @@ const cases = [
     }
   }],
   ['Waybi’s own line under the button may name them', () => {
-    assert.match(action().subtitle, /Kai Moon’s spot from 4 min ago/);
-    assert.match(action({ name: null }).subtitle, /their spot from 4 min ago/);
+    assert.match(action().subtitle, /Kai Moon’s spot, seen 4 min ago\./);
+    assert.match(action({ name: null }).subtitle, /their spot, seen 4 min ago\./);
+    assert.match(action({ spotMs: NOW - 20 * 1000 }).subtitle, /spot, seen just now\./);
   }],
   ['Android hands the default map app a geo link with a pin', () => {
     assert.equal(action().url, `geo:40.75801,-73.98551?q=40.75801,-73.98551(${encodeURIComponent(action().label)})`);
@@ -56,7 +57,7 @@ const cases = [
     assert.ok(coords.every((value) => value.split('.')[1].length <= 5), coords.join(','));
   }],
   ['a recent spot is a plain Waybi spot with when it was seen', () => {
-    assert.match(action().label, /^Waybi spot · seen \S/);
+    assert.match(action().label, /^Waybi spot · seen Dec 22, \d/);
   }],
   ['a last-known spot says so, in the pin and under the button', () => {
     const spotMs = NOW - 2 * 24 * 60 * MINUTE;
@@ -66,12 +67,18 @@ const cases = [
   }],
   ['a spot getting old says they may have moved', () => {
     const result = action({ freshness: 'gettingOld', spotMs: NOW - 90 * MINUTE });
-    assert.match(result.subtitle, /from 1 hr ago\. They may have moved since\./);
+    assert.match(result.subtitle, /seen 1 hr ago\. They may have moved since\./);
   }],
   ['at a saved place, the pin names the place, cleaned of brackets', () => {
     const result = action({ placeName: '  Grandma (side door) [home] ' });
     assert.match(result.label, /^Grandma side door home · seen /);
     assert.ok(!decodeURIComponent(result.url).replace(/\(Grandma[^)]*\)$/, '').includes('('), result.url);
+  }],
+  ['a saved place named after the person is left out of the label', () => {
+    for (const placeName of ['Kai’s flat', "kai's flat", 'MOON house', 'Kai']) {
+      assert.match(action({ placeName }).label, /^Waybi spot · /, placeName);
+    }
+    assert.match(action({ placeName: 'Kaiser Gym' }).label, /^Kaiser Gym · /);
   }],
   ['nothing to open on a break, with no spot, or a spot not on show', () => {
     assert.equal(action({ freshness: 'break' }), null);
@@ -95,7 +102,7 @@ const cases = [
     for (const noisy of ['bus', 'railway', 'entrance', 'atm', 'parking', 'toilets', 'office']) {
       assert.ok(!STORE_LABEL_CLASSES.includes(noisy), noisy);
     }
-    for (const wanted of ['shop', 'cafe', 'restaurant', 'school', 'attraction']) assert.ok(STORE_LABEL_CLASSES.includes(wanted), wanted);
+    for (const wanted of ['shop', 'cafe', 'restaurant', 'beer', 'school', 'attraction']) assert.ok(STORE_LABEL_CLASSES.includes(wanted), wanted);
   }],
 ];
 

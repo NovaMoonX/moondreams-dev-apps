@@ -30,7 +30,6 @@ export const STORE_LABEL_CLASSES = [
   'fast_food',
   'ice_cream',
   'bar',
-  'pub',
   'beer',
   'library',
   'school',

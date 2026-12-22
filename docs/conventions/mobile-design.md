@@ -56,6 +56,7 @@ What a web screen never has, every mobile plan and review covers.
 - **Tap targets are at least 44pt (iOS) and 48dp (Android)**, even when the drawn mark is smaller (`hitSlop` or padding), and neighbouring targets don't overlap.
 - **Every state is designed:** loading (the shape of the content), empty (with the next step), error (what happened and what to do), pressed and disabled.
 - **Long-press is a shortcut, never the only way to an action.**
+- **A second action on a row sits beside the row's own press, never inside it.** A pressable row is one element to TalkBack and VoiceOver, so a button nested in it can't be reached; the row becomes a plain `View` holding the row's `Pressable` and the action's own, 48dp wide (Waybi's **Open in maps** on a person's row).
 
 ## How to measure
 

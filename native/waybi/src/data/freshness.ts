@@ -87,6 +87,12 @@ export function formatAge(atMs: number, nowMs: number): string {
   return days === 1 ? '1 day ago' : `${days} days ago`;
 }
 
+/** A moment with its date, for words kept outside Waybi (a pin in another map app): "Dec 22, 8:20 AM". */
+export function formatSeenAt(ms: number): string {
+  const at = new Date(ms);
+  return `${at.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+}
+
 /** A moment in the phone's own time: "8:20 AM" today, "Mon 8:20 PM" this week, "Dec 3" before that. */
 export function formatClock(ms: number, nowMs: number): string {
   const at = new Date(ms);
