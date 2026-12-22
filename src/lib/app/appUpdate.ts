@@ -1,7 +1,7 @@
 import { SITE_VERSION } from './app.constants';
 import { fetchLiveVersion, getVersionStatus } from './liveVersion';
 import { hasUnsavedWork } from './unsavedWork';
-import { reportFallback } from '../fallbacks/fallbacks';
+import { clearFallback, reportFallback } from '../fallbacks/fallbacks';
 
 const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
@@ -272,6 +272,7 @@ export async function updateToLatest(): Promise<UpdateProblem | null> {
       },
     });
   }
+  if (isReachable) clearFallback('app-update');
   // Ahead of 'unreachable', since a refresh that can't reach the new version still reloads.
   if (!hadUnsavedWork && hasUnsavedWork()) {
     setState({ isUpdating: false, problem: 'typing' });
