@@ -10,13 +10,36 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import SetupPage from '@apps/runway/screens/start/SetupPage';
 import {
   isPickReady,
+  toNameKey,
   updatePick,
   type SetupAnswers,
   type SetupPick,
 } from '@apps/runway/utils/setupAnswers';
 import { toBillDueOn } from '@apps/runway/utils/setupPlan';
+import { canFocusFieldOnOpen } from '@/utils/focusUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { centsToInputValue, parseMoneyToCents } from '@/utils/moneyUtils';
+
+/** The word for a carried rhythm that is neither each paycheck nor each month; null when there is none. */
+const readRhythm = (answers: SetupAnswers, pick: SetupPick) => {
+  const words = SETUP_FLOW_WORDS.eachRhythm;
+  if (pick.kind === 'bill') {
+    const schedule = answers.carried.bills.find(
+      ({ id }) => id === pick.carriedId,
+    )?.value.timing.schedule;
+    if (schedule?.kind === 'weekly') return words.weekly;
+    if (schedule?.kind === 'everyOtherWeek') return words.every2Weeks;
+    if (schedule?.kind === 'twiceMonthly') return words.twiceMonthly;
+    return schedule?.intervalMonths === 12 ? words.yearly : null;
+  }
+  if (pick.per !== null) return null;
+  const cadence = [...answers.carried.envelopes, ...answers.carried.goals].find(
+    ({ id }) => id === pick.carriedId,
+  )?.value.funding.cadence;
+  return cadence?.kind === 'calendar' && cadence.period !== 'monthly'
+    ? words[cadence.period]
+    : null;
+};
 
 const PILL_DAYS = [1, 15];
 const DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
@@ -64,6 +87,13 @@ function AmountPage({
     return isPickReady(pick) ? null : SETUP_FLOW_WORDS.needDue;
   };
   const blocker = getBlocker();
+  const getTitle = () => {
+    if (pick.kind !== 'bill') return SETUP_FLOW_WORDS.envelopeTitle(pick.name);
+    if (!asksDue) return SETUP_FLOW_WORDS.amountTitle(pick.name);
+    return toNameKey(pick.name) === 'debt'
+      ? SETUP_FLOW_WORDS.debtTitle(pick.name.toLowerCase())
+      : SETUP_FLOW_WORDS.monthlyBillTitle(pick.name);
+  };
   const setDay = (next: number) =>
     onChange(
       updatePick(answers, pick.id, {
@@ -74,11 +104,7 @@ function AmountPage({
 
   return (
     <SetupPage
-      title={
-        pick.kind === 'bill'
-          ? SETUP_FLOW_WORDS.amountTitle(pick.name)
-          : SETUP_FLOW_WORDS.envelopeTitle(pick.name)
-      }
+      title={getTitle()}
       count={
         isCounted && at > 0 ? SETUP_FLOW_WORDS.countOf(at, total) : undefined
       }
@@ -100,6 +126,7 @@ function AmountPage({
           <Button
             type='button'
             variant='tertiary'
+            className='text-primary! min-h-10 font-medium'
             onClick={() =>
               onNext(updatePick(answers, pick.id, { isSkipped: true }))
             }
@@ -110,13 +137,15 @@ function AmountPage({
       }
     >
       <div
+        role='group'
+        aria-label={SETUP_FLOW_WORDS.amountLabel(pick.name)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && blocker === null) onNext();
         }}
       >
         <AmountHero
-          focusOnOpen
-          label={SETUP_FLOW_WORDS.amountLabel(pick.name)}
+          focusOnOpen={canFocusFieldOnOpen() && text === ''}
+          label={readRhythm(answers, pick) ?? SETUP_FLOW_WORDS.amount}
           value={text}
           onChange={(value) => {
             setText(value);
@@ -130,7 +159,8 @@ function AmountPage({
         />
       </div>
       {asksDue && (
-        <div className='space-y-3'>
+        <div className='space-y-3 text-center [&_[role=group]]:justify-center'>
+          <Label className='block'>{SETUP_FLOW_WORDS.dueOn}</Label>
           <PillGroup
             label={SETUP_FLOW_WORDS.dueOn}
             value={isOtherDay ? 'other' : day === null ? null : String(day)}
@@ -166,15 +196,18 @@ function AmountPage({
         </div>
       )}
       {pick.kind !== 'bill' && (
-        <PillGroup
-          label={SETUP_FLOW_WORDS.each}
-          value={pick.per}
-          options={[
-            { value: 'pay', label: SETUP_FLOW_WORDS.eachPay },
-            { value: 'month', label: SETUP_FLOW_WORDS.eachMonth },
-          ]}
-          onChange={(per) => onChange(updatePick(answers, pick.id, { per }))}
-        />
+        <div className='space-y-3 text-center [&_[role=group]]:justify-center'>
+          <Label className='block'>{SETUP_FLOW_WORDS.each}</Label>
+          <PillGroup
+            label={SETUP_FLOW_WORDS.each}
+            value={pick.per}
+            options={[
+              { value: 'pay', label: SETUP_FLOW_WORDS.eachPay },
+              { value: 'month', label: SETUP_FLOW_WORDS.eachMonth },
+            ]}
+            onChange={(per) => onChange(updatePick(answers, pick.id, { per }))}
+          />
+        </div>
       )}
     </SetupPage>
   );

@@ -15,7 +15,7 @@ function SetupPage({ title, count, children, footer }: SetupPageProps) {
       titleRef.current?.focus({ preventScroll: true });
   }, []);
   return (
-    <div className='flex flex-1 flex-col'>
+    <div className='flex flex-1 flex-col sm:flex-none'>
       <div className='flex items-start justify-between gap-3 pt-3 pb-4'>
         <h1
           ref={titleRef}
@@ -30,9 +30,9 @@ function SetupPage({ title, count, children, footer }: SetupPageProps) {
           </span>
         )}
       </div>
-      <div className='flex flex-1 flex-col gap-4'>{children}</div>
+      <div className='flex flex-1 flex-col gap-4 sm:flex-none'>{children}</div>
       {footer && (
-        <div className='bg-background sticky bottom-0 z-10 mt-auto flex flex-col gap-2 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]'>
+        <div className="bg-background before:from-background sticky bottom-0 z-10 mt-auto flex flex-col gap-2 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-t before:to-transparent before:content-[''] sm:mt-3">
           {footer}
         </div>
       )}

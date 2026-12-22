@@ -44,7 +44,12 @@ function BudgetPage({
               <Google className='size-4' />
               {SETUP_FLOW_WORDS.signIn}
             </Button>
-            <Button type='button' variant='tertiary' onClick={onQuestions}>
+            <Button
+              type='button'
+              variant='tertiary'
+              className='text-primary! min-h-10 font-medium'
+              onClick={onQuestions}
+            >
               {SETUP_FLOW_WORDS.questionsInstead}
             </Button>
           </>

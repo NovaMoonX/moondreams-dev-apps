@@ -46,6 +46,7 @@ import {
   BUDGET_ACCEPT,
   BUDGET_LIMITS,
   BUDGET_WORDS,
+  SETUP_FLOW_WORDS,
   CALENDAR_PERIOD_UNITS,
   FORM_FLOW_WORDS,
   GROUP_WORDS,
@@ -1256,11 +1257,6 @@ function BudgetStart({
               BUDGET_WORDS.needInput
             )
           }
-          cancelAction={
-            <Button type='button' variant='secondary' onClick={stepBack}>
-              Back
-            </Button>
-          }
           rightActions={
             <Button
               type='button'
@@ -1415,26 +1411,21 @@ function BudgetStart({
             ? BUDGET_WORDS.dueLaterNote(undated)
             : null
         }
-        cancelAction={
-          <Button
-            type='button'
-            variant='secondary'
-            disabled={isAdding}
-            onClick={stepBack}
-          >
-            Back
-          </Button>
-        }
         rightActions={
           <Button
             type='button'
-            loading={isAdding}
+            className='gap-2'
             disabled={isAdding || proposals.length === 0 || needing > 0}
             onClick={() => void add()}
           >
-            {isFolded
-              ? BUDGET_WORDS.needDetailsShort(needing)
-              : BUDGET_WORDS.planAdd}
+            {isAdding && (
+              <Loader className='size-4 animate-spin' aria-hidden='true' />
+            )}
+            {isAdding
+              ? SETUP_FLOW_WORDS.saving
+              : isFolded
+                ? BUDGET_WORDS.needDetailsShort(needing)
+                : BUDGET_WORDS.planAdd}
           </Button>
         }
       />

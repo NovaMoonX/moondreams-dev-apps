@@ -20,6 +20,7 @@ import {
   type SetupAnswers,
 } from '@apps/runway/utils/setupAnswers';
 import { toMonthlySchedule } from '@apps/runway/utils/setupPlan';
+import { canFocusFieldOnOpen } from '@/utils/focusUtils';
 import { centsToInputValue, parseMoneyToCents } from '@/utils/moneyUtils';
 
 const DAYS = Array.from({ length: 30 }, (_, index) => index + 2).filter(
@@ -102,17 +103,24 @@ function PayPage({ answers, onChange, onNext }: PayPageProps) {
         </>
       }
     >
+      {!isMonthly && (
+        <p className='text-muted-foreground -mt-2 text-sm'>
+          {SETUP_FLOW_WORDS.takeHome}
+        </p>
+      )}
       <div
         onKeyDown={(event) => {
           if (event.key === 'Enter' && blocker === null) onNext();
         }}
       >
         <AmountHero
-          focusOnOpen
+          focusOnOpen={canFocusFieldOnOpen() && low === ''}
           label={
-            isMonthly
-              ? SETUP_FLOW_WORDS.monthlyLabel
-              : SETUP_FLOW_WORDS.steadyLabel
+            {
+              steady: SETUP_FLOW_WORDS.steadyLabel,
+              varies: SETUP_FLOW_WORDS.variesLabel,
+              monthly: SETUP_FLOW_WORDS.monthlyLabel,
+            }[kind]
           }
           value={low}
           onChange={(value) => {
@@ -150,7 +158,8 @@ function PayPage({ answers, onChange, onNext }: PayPageProps) {
         </>
       )}
       {isMonthly && (
-        <div className='space-y-3'>
+        <div className='space-y-3 text-center [&_[data-pill]]:max-[359px]:px-2 [&_[role=group]]:justify-center'>
+          <Label className='block'>{SETUP_FLOW_WORDS.whichDay}</Label>
           <PillGroup
             label={SETUP_FLOW_WORDS.whichDay}
             value={isOtherDay ? 'other' : day === null ? null : String(day)}

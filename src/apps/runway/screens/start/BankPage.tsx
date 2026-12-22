@@ -116,8 +116,13 @@ function BankPage({ answers, isPreview, onNext }: BankPageProps) {
   ];
 
   const instead = (
-    <Button type='button' variant='tertiary' onClick={() => onNext()}>
-      {SETUP_FLOW_WORDS.questionsInstead}
+    <Button
+      type='button'
+      variant='tertiary'
+      className='text-primary! min-h-10 font-medium'
+      onClick={() => onNext()}
+    >
+      {SETUP_FLOW_WORDS.bankSkip}
     </Button>
   );
 
@@ -159,11 +164,19 @@ function BankPage({ answers, isPreview, onNext }: BankPageProps) {
             <Button
               type='button'
               size='lg'
-              loading={isOpening}
+              className='gap-2'
               disabled={isOpening || isPreview}
               onClick={() => void openBank()}
             >
-              {SETUP_FLOW_WORDS.bankLink}
+              {isOpening && (
+                <LoaderCircle
+                  className='size-4 animate-spin'
+                  aria-hidden='true'
+                />
+              )}
+              {isOpening
+                ? SETUP_FLOW_WORDS.bankOpening
+                : SETUP_FLOW_WORDS.bankLink}
             </Button>
             {instead}
           </>

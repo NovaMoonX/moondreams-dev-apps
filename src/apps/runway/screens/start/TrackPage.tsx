@@ -6,11 +6,16 @@ import { ReceiptText } from 'lucide-react';
 import SensitiveValue from '@/components/SensitiveValue';
 import { useAppSelector } from '@/store';
 import { SETUP_FLOW_WORDS } from '@apps/runway/constants';
+import {
+  getFreeToSpendFigure,
+  type Balances,
+} from '@apps/runway/engine/balances';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
 import SetupPage from '@apps/runway/screens/start/SetupPage';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectEnvelopes } from '@apps/runway/store/selectors/runwaySelectors';
+import { describeFreeToSpend } from '@apps/runway/utils/balanceText';
 import { formatCents } from '@/utils/moneyUtils';
 
 interface TrackPageProps {
@@ -22,25 +27,51 @@ interface TrackPageProps {
 function TrackPage({ onPreview, onHome }: TrackPageProps) {
   const [isAdding, setIsAdding] = useState(false);
   const [addedId, setAddedId] = useState<string | null>(null);
+  const [before, setBefore] = useState<Balances | null>(null);
   const today = todayAsUtcDate();
   const purchase = useAppSelector((state) =>
     state.runway.purchases.find(({ id }) => id === addedId),
   );
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const balances = useAppSelector(selectBalances);
-  const left = (purchase?.lines ?? []).flatMap(({ envelopeId }) => {
-    const found = envelopes.find(({ item }) => item.id === envelopeId);
-    return found
+  const isEveryEnvelopeEmpty = envelopes.every(
+    ({ item }) => (balances.assignedByItem[item.id] ?? 0) <= 0,
+  );
+  const isFreeKnown = getFreeToSpendFigure(balances).kind !== 'unknown';
+  const places = [
+    ...new Set((purchase?.lines ?? []).map(({ envelopeId }) => envelopeId)),
+  ];
+  const figures = places.flatMap((id) => {
+    if (id === null) {
+      const now = describeFreeToSpend(getFreeToSpendFigure(balances));
+      return isFreeKnown && before
+        ? [
+            {
+              key: 'free',
+              label: now.label,
+              value: now.value,
+              was: describeFreeToSpend(getFreeToSpendFigure(before)).value,
+            },
+          ]
+        : [];
+    }
+    const found = envelopes.find(({ item }) => item.id === id);
+    return found && before
       ? [
           {
-            id: found.item.id,
-            name: found.version.payload.name,
-            cents: balances.assignedByItem[found.item.id] ?? 0,
+            key: id,
+            label: SETUP_FLOW_WORDS.left(found.version.payload.name),
+            value: formatCents(balances.assignedByItem[id] ?? 0),
+            was: formatCents(before.assignedByItem[id] ?? 0),
           },
         ]
       : [];
   });
-  const open = () => (onPreview ? onPreview() : setIsAdding(true));
+  const open = () => {
+    if (onPreview) return onPreview();
+    setBefore(balances);
+    setIsAdding(true);
+  };
 
   return (
     <SetupPage
@@ -73,21 +104,23 @@ function TrackPage({ onPreview, onHome }: TrackPageProps) {
             {SETUP_FLOW_WORDS.trackBody}
           </p>
         </div>
-      ) : left.length === 0 ? (
+      ) : figures.length === 0 ? (
         <p className='text-muted-foreground'>{SETUP_FLOW_WORDS.addedFree}</p>
       ) : (
-        <ul className='border-border divide-border divide-y overflow-hidden rounded-2xl border'>
-          {left.map((entry) => (
-            <li
-              key={entry.id}
-              className='flex items-center justify-between gap-3 p-4'
-            >
-              <span className='min-w-0 wrap-anywhere'>
-                {SETUP_FLOW_WORDS.left(entry.name)}
-              </span>
-              <SensitiveValue className='shrink-0 text-xl font-semibold'>
-                {formatCents(entry.cents)}
-              </SensitiveValue>
+        <ul className='space-y-6'>
+          {figures.map((figure) => (
+            <li key={figure.key} className='space-y-1'>
+              <p className='text-muted-foreground wrap-anywhere'>
+                {figure.label}
+              </p>
+              <p className='text-5xl font-semibold tracking-tight tabular-nums'>
+                <SensitiveValue>{figure.value}</SensitiveValue>
+              </p>
+              <p className='text-muted-foreground text-sm'>
+                <SensitiveValue>
+                  {SETUP_FLOW_WORDS.wasBefore(figure.was)}
+                </SensitiveValue>
+              </p>
             </li>
           ))}
         </ul>
@@ -95,6 +128,7 @@ function TrackPage({ onPreview, onHome }: TrackPageProps) {
       {isAdding && (
         <PurchaseForm
           isOpen
+          startsFromFree={isEveryEnvelopeEmpty}
           onClose={(savedId) => {
             setIsAdding(false);
             if (savedId) setAddedId(savedId);

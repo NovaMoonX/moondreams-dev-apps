@@ -14,6 +14,7 @@ import { X } from 'lucide-react';
 
 import EllipsisDropdown from '@/components/EllipsisDropdown';
 import HeaderIconButton from '@/components/HeaderIconButton';
+import InlineNotice from '@/components/InlineNotice';
 import { SubviewBackButton } from '@/components/Subview';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import ValuesHiddenProvider from '@/components/ValuesHiddenProvider';
@@ -24,6 +25,7 @@ import {
   hasValuesChoice,
   ValuesHiddenKeyContext,
 } from '@/hooks/useValuesHidden';
+import { useAppSelector } from '@/store';
 import Loading from '@/ui/Loading';
 import { LINK_BANKS_GATE_ID, SETUP_FLOW_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -99,9 +101,15 @@ function SetupView({
   const { user, signInWithGoogle } = useAuth();
   const uid = user?.uid ?? null;
   const canLink = useIsGateOpen('runway', LINK_BANKS_GATE_ID);
+  // A closed switch only means something once it has been read for this account.
+  const isGatesRead = useAppSelector(
+    (state) =>
+      state.user.currentUser?.uid === uid &&
+      state.featureGates.byApp.runway !== undefined,
+  );
+  const [isLinkLost, setIsLinkLost] = useState(false);
   const { confirm } = useActionModal();
   const { addToast } = useToast();
-  const [pickId, setPickId] = useState<string | null>(null);
   const [isFromPaycheck, setIsFromPaycheck] = useState(false);
   const [isAtWelcome, setIsAtWelcome] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -120,7 +128,7 @@ function SetupView({
   const steps = getSetupSteps(answers, context);
   const asked = getAskedPicks(answers);
   const pick =
-    answers.picks.find((entry) => entry.id === pickId) ??
+    answers.picks.find((entry) => entry.id === answers.openPickId) ??
     asked.find((entry) => !entry.isSkipped && !isPickReady(entry)) ??
     asked[0];
   const getStep = (): SetupStep => {
@@ -138,6 +146,7 @@ function SetupView({
 
   const moveTo = (to: SetupStep, next = answers) => {
     setNotice(null);
+    setIsLinkLost(false);
     setIsAtWelcome(to === 'welcome');
     save(setStep(next, to));
     window.scrollTo({ top: 0 });
@@ -147,7 +156,7 @@ function SetupView({
     if (to === null) return;
     if (to === 'amounts') {
       if (getAskedPicks(next).length === 0) return forward(next, 'amounts');
-      setPickId(null);
+      return moveTo(to, { ...next, openPickId: null });
     }
     moveTo(to, next);
   };
@@ -160,18 +169,15 @@ function SetupView({
     const list = getAskedPicks(next);
     const after = list[list.findIndex(({ id }) => id === pick?.id) + 1];
     if (!after) return forward(next, 'amounts');
-    setPickId(after.id);
-    moveTo('amounts', next);
+    moveTo('amounts', { ...next, openPickId: after.id });
   };
   const back = (from: SetupStep = step) => {
     if (isLocked) return;
     if (from === 'amounts') {
       if (isFromPaycheck) return returnToPaycheck();
       const before = asked[asked.findIndex(({ id }) => id === pick?.id) - 1];
-      if (before) {
-        setPickId(before.id);
-        return moveTo('amounts');
-      }
+      if (before)
+        return moveTo('amounts', { ...answers, openPickId: before.id });
     }
     const to = getPreviousStep(answers, context, from);
     if (to === null) return;
@@ -180,15 +186,14 @@ function SetupView({
     if (to === 'amounts') {
       const last = asked.at(-1);
       if (!last) return back('amounts');
-      setPickId(last.id);
+      return moveTo(to, { ...answers, openPickId: last.id });
     }
     moveTo(to);
   };
   const openPick = (target: SetupPick) => {
     if (isLocked) return;
-    setPickId(target.id);
     setIsFromPaycheck(true);
-    moveTo('amounts');
+    moveTo('amounts', { ...answers, openPickId: target.id });
   };
 
   const startOver = async () => {
@@ -199,7 +204,6 @@ function SetupView({
       destructive: true,
     });
     if (!isConfirmed) return;
-    setPickId(null);
     setIsFromPaycheck(false);
     setIsAtWelcome(true);
     clear();
@@ -264,6 +268,24 @@ function SetupView({
     const timer = setTimeout(keepAfterSignIn, 0);
     return () => clearTimeout(timer);
   }, [canKeep]);
+
+  const isLinkClosed =
+    !isPreview &&
+    !isLoading &&
+    !isLocked &&
+    isGatesRead &&
+    !canLink &&
+    answers.level === 'link' &&
+    answers.payAccountId === null;
+  const switchToTrack = useEffectEvent(() => {
+    setIsLinkLost(true);
+    save(setLevel(answers, 'track'));
+  });
+  useEffect(() => {
+    if (!isLinkClosed) return;
+    const timer = setTimeout(switchToTrack, 0);
+    return () => clearTimeout(timer);
+  }, [isLinkClosed]);
 
   // Signed in, the budget reading keeps its own back steps.
   useBackStep(
@@ -365,10 +387,7 @@ function SetupView({
             total={asked.length}
             isCounted={!isFromPaycheck}
             // Pins the page to this pick: once ready it is no longer the first one still to answer.
-            onChange={(next) => {
-              setPickId(pick.id);
-              save(next);
-            }}
+            onChange={(next) => save({ ...next, openPickId: pick.id })}
             onNext={nextAmount}
           />
         ) : null;
@@ -426,58 +445,83 @@ function SetupView({
     >
       <div className='mx-auto flex w-full max-w-xl flex-1 flex-col'>
         <div className='flex min-h-10 items-center gap-2'>
-          {step !== 'welcome' && !isLocked && (
-            <SubviewBackButton
-              label={SETUP_FLOW_WORDS.back}
-              onClick={() => {
-                if (step === 'budget' && guardsRef.current)
-                  return guardsRef.current.back();
-                back();
-              }}
-            />
-          )}
-          <div
-            className='flex min-w-0 flex-1 gap-1.5'
-            role='progressbar'
-            aria-label={SETUP_FLOW_WORDS.progress(section, SETUP_SECTION_COUNT)}
-            aria-valuemin={1}
-            aria-valuemax={SETUP_SECTION_COUNT}
-            aria-valuenow={section}
-          >
-            {Array.from({ length: SETUP_SECTION_COUNT }, (_, index) => (
-              <span
-                key={index}
-                className={join(
-                  'h-1 flex-1 rounded-full',
-                  index < section ? 'bg-primary' : 'bg-border',
-                )}
-              />
-            ))}
-          </div>
-          <ValuesEyeButton />
-          {step !== 'welcome' &&
-            step !== 'track' &&
-            !isLocked &&
-            answers.way !== null && (
-              <EllipsisDropdown
-                ariaLabel={SETUP_FLOW_WORDS.more}
-                items={[
-                  option({
-                    label: SETUP_FLOW_WORDS.startOver,
-                    value: 'startOver',
-                  }),
-                ]}
-                onItemSelect={() => void startOver()}
+          {/* Both ends keep their width, so the bar is the same length on every step. */}
+          <div className='w-8 shrink-0'>
+            {step !== 'welcome' && !isLocked && (
+              <SubviewBackButton
+                label={SETUP_FLOW_WORDS.back}
+                onClick={() => {
+                  if (step === 'budget' && guardsRef.current)
+                    return guardsRef.current.back();
+                  back();
+                }}
               />
             )}
-          {onClosePreview && (
-            <HeaderIconButton
-              label='Close'
-              icon={<X />}
-              onClick={onClosePreview}
-            />
+          </div>
+          {step === 'welcome' ? (
+            <div className='flex-1' />
+          ) : (
+            <div
+              className='flex min-w-0 flex-1 gap-1.5'
+              role='progressbar'
+              aria-label={SETUP_FLOW_WORDS.progress(
+                section,
+                SETUP_SECTION_COUNT,
+              )}
+              aria-valuemin={1}
+              aria-valuemax={SETUP_SECTION_COUNT}
+              aria-valuenow={section}
+            >
+              {Array.from({ length: SETUP_SECTION_COUNT }, (_, index) => (
+                <span
+                  key={index}
+                  className={join(
+                    'h-1 flex-1 rounded-full',
+                    index < section ? 'bg-primary' : 'bg-border',
+                  )}
+                />
+              ))}
+            </div>
           )}
+          <div
+            className={join(
+              'flex shrink-0 items-center justify-end gap-3',
+              onClosePreview ? 'w-28' : 'w-18',
+            )}
+          >
+            <ValuesEyeButton />
+            {step !== 'welcome' &&
+              step !== 'track' &&
+              !isLocked &&
+              answers.way !== null && (
+                <EllipsisDropdown
+                  ariaLabel={SETUP_FLOW_WORDS.more}
+                  className="relative before:absolute before:-inset-1 before:content-['']"
+                  items={[
+                    option({
+                      label: SETUP_FLOW_WORDS.startOver,
+                      value: 'startOver',
+                    }),
+                  ]}
+                  onItemSelect={() => void startOver()}
+                />
+              )}
+            {onClosePreview && (
+              <HeaderIconButton
+                label='Close'
+                icon={<X />}
+                onClick={onClosePreview}
+              />
+            )}
+          </div>
         </div>
+        {isLinkLost && (
+          <div role='status' className='pt-3'>
+            <InlineNotice tone='info'>
+              {SETUP_FLOW_WORDS.linkNotOpen}
+            </InlineNotice>
+          </div>
+        )}
         {renderPage()}
       </div>
     </div>

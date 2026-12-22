@@ -6,6 +6,7 @@ import AmountHero from '@/components/AmountHero';
 import { SETUP_FLOW_WORDS } from '@apps/runway/constants';
 import SetupPage from '@apps/runway/screens/start/SetupPage';
 import { setHeld, type SetupAnswers } from '@apps/runway/utils/setupAnswers';
+import { canFocusFieldOnOpen } from '@/utils/focusUtils';
 import { centsToInputValue, parseMoneyToCents } from '@/utils/moneyUtils';
 
 interface HavePageProps {
@@ -41,6 +42,7 @@ function HavePage({ answers, onChange, onNext }: HavePageProps) {
           <Button
             type='button'
             variant='tertiary'
+            className='text-primary! min-h-10 font-medium'
             onClick={() => onNext(setHeld(answers, null))}
           >
             {SETUP_FLOW_WORDS.skip}
@@ -54,7 +56,7 @@ function HavePage({ answers, onChange, onNext }: HavePageProps) {
         }}
       >
         <AmountHero
-          focusOnOpen
+          focusOnOpen={canFocusFieldOnOpen() && text === ''}
           label={SETUP_FLOW_WORDS.haveLabel}
           value={text}
           onChange={(value) => {

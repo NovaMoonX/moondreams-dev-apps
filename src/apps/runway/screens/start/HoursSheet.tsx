@@ -19,7 +19,7 @@ import {
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
 
-const MAX_HOURS = 744;
+const MAX_HOURS = 168;
 
 const readHours = (text: string) => {
   const value = Number(text);
@@ -33,30 +33,35 @@ interface HoursSheetProps {
 }
 
 function HoursSheet({ initial, onClose, onUse }: HoursSheetProps) {
+  // Hours saved for one paycheck are not a week's, so those two start empty.
+  const weekly = initial?.often ? initial : null;
+  const [often, setOften] = useState(initial?.often ?? null);
   const [rate, setRate] = useState(
     centsToInputValue(initial?.rateCents ?? null),
   );
-  const [low, setLow] = useState(initial ? String(initial.lowHours) : '');
-  const [high, setHigh] = useState(initial ? String(initial.highHours) : '');
+  const [low, setLow] = useState(weekly ? String(weekly.lowHours) : '');
+  const [high, setHigh] = useState(weekly ? String(weekly.highHours) : '');
   const [keep, setKeep] = useState(String(initial?.keepPercent ?? 85));
 
   const rateCents = parseMoneyToCents(rate);
   const lowHours = readHours(low);
   const highHours = readHours(high);
   const hours =
+    often !== null &&
     rateCents !== null &&
     rateCents > 0 &&
     lowHours !== null &&
     highHours !== null &&
     highHours >= lowHours
-      ? { rateCents, lowHours, highHours, keepPercent: Number(keep) }
+      ? { often, rateCents, lowHours, highHours, keepPercent: Number(keep) }
       : null;
   const range = hours ? toRange(hours) : null;
 
   const isDirty =
     rate !== centsToInputValue(initial?.rateCents ?? null) ||
-    low !== (initial ? String(initial.lowHours) : '') ||
-    high !== (initial ? String(initial.highHours) : '') ||
+    often !== (initial?.often ?? null) ||
+    low !== (weekly ? String(weekly.lowHours) : '') ||
+    high !== (weekly ? String(weekly.highHours) : '') ||
     keep !== String(initial?.keepPercent ?? 85);
   const requestClose = useDiscardGuard({ isDirty, onClose });
 
@@ -70,6 +75,20 @@ function HoursSheet({ initial, onClose, onUse }: HoursSheetProps) {
         <p className='text-muted-foreground text-sm'>
           {SETUP_FLOW_WORDS.hoursBody}
         </p>
+        <div className='space-y-2'>
+          <Label>{SETUP_FLOW_WORDS.howPaid}</Label>
+          <PillGroup
+            label={SETUP_FLOW_WORDS.howPaid}
+            value={often}
+            onChange={setOften}
+            options={[
+              { value: 'weekly', label: SETUP_FLOW_WORDS.everyWeek },
+              { value: 'everyOtherWeek', label: SETUP_FLOW_WORDS.everyOther },
+              { value: 'twiceMonthly', label: SETUP_FLOW_WORDS.twiceMonth },
+              { value: 'monthly', label: SETUP_FLOW_WORDS.onceMonth },
+            ]}
+          />
+        </div>
         <div className='space-y-1'>
           <Label>{SETUP_FLOW_WORDS.rate}</Label>
           <MoneyInput
@@ -104,16 +123,19 @@ function HoursSheet({ initial, onClose, onUse }: HoursSheetProps) {
             </div>
           ))}
         </div>
-        <PillGroup
-          label={SETUP_FLOW_WORDS.reaches}
-          value={keep}
-          onChange={setKeep}
-          options={[
-            { value: '100', label: SETUP_FLOW_WORDS.keepAll },
-            { value: '85', label: SETUP_FLOW_WORDS.keep85 },
-            { value: '80', label: SETUP_FLOW_WORDS.keep80 },
-          ]}
-        />
+        <div className='space-y-2'>
+          <Label>{SETUP_FLOW_WORDS.reaches}</Label>
+          <PillGroup
+            label={SETUP_FLOW_WORDS.reaches}
+            value={keep}
+            onChange={setKeep}
+            options={[
+              { value: '100', label: SETUP_FLOW_WORDS.keepAll },
+              { value: '85', label: SETUP_FLOW_WORDS.keep85 },
+              { value: '80', label: SETUP_FLOW_WORDS.keep80 },
+            ]}
+          />
+        </div>
         {range && (
           <InlineNotice tone='success' icon={Check}>
             <span className='flex items-center justify-between gap-2'>

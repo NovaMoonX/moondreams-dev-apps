@@ -49,14 +49,14 @@ function WelcomePage({
           },
         ];
   return (
-    <div className='flex flex-1 flex-col'>
-      <div className='flex flex-1 flex-col justify-center gap-4 py-6 text-center [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:py-1'>
+    <div className='flex flex-1 flex-col sm:flex-none'>
+      <div className='flex flex-1 flex-col justify-center gap-4 py-6 text-center sm:flex-none sm:py-10 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:py-1'>
         <div className='flex justify-center gap-3'>
           {MARKS.map((kind) => (
             <PriorityMark
               key={kind}
               kind={kind}
-              className='size-12 rounded-full [&_svg]:size-6 [@media(max-height:700px)]:size-9 [@media(max-height:700px)]:[&_svg]:size-5'
+              className='size-12 rounded-full! [&_svg]:size-6 [@media(max-height:700px)]:size-9 [@media(max-height:700px)]:[&_svg]:size-5'
             />
           ))}
         </div>
@@ -75,12 +75,22 @@ function WelcomePage({
           </ActionGroup>
         ))}
         {resumeAt !== null && (
-          <Button type='button' variant='tertiary' onClick={onStartOver}>
+          <Button
+            type='button'
+            variant='tertiary'
+            className='text-primary! min-h-10 font-medium'
+            onClick={onStartOver}
+          >
             {SETUP_FLOW_WORDS.startOver}
           </Button>
         )}
         {onSignIn && (
-          <Button type='button' variant='tertiary' onClick={onSignIn}>
+          <Button
+            type='button'
+            variant='tertiary'
+            className='text-primary! min-h-10 font-medium'
+            onClick={onSignIn}
+          >
             {SETUP_FLOW_WORDS.haveAccount}
           </Button>
         )}

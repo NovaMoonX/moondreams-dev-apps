@@ -33,10 +33,12 @@ import {
   updatePick,
   withCarried,
   type SetupAnswers,
+  type SetupHours,
   type SetupPick,
 } from '@apps/runway/utils/setupAnswers';
 import {
   findReplacedSources,
+  getLeftOut,
   mapDraftSource,
   previewFirstPaycheck,
   toBillDueOn,
@@ -49,7 +51,16 @@ import {
   START_DRAFT_VERSION,
   type StartDraft,
 } from '@apps/runway/utils/startDraft';
-import { toGoalValue } from '@apps/runway/lib/budgetDraft';
+import {
+  toBillValue,
+  toEnvelopeValue,
+  toGoalValue,
+} from '@apps/runway/lib/budgetDraft';
+import type {
+  BudgetBill,
+  BudgetEnvelope,
+  BudgetGoal,
+} from '@apps/runway/lib/normalizeBudgetReading';
 import type {
   DateOnly,
   OpenPurchase,
@@ -215,17 +226,86 @@ assert.equal(setPayKind(changed, 'varies').pay, null);
 assert.equal(setPayKind(changed, 'monthly').schedule, null);
 assert.ok(setPayKind(changed, 'monthly').pay);
 changed = setHours(setPayKind(changed, 'varies'), {
+  often: 'everyOtherWeek',
   rateCents: 1550,
-  lowHours: 60,
-  highHours: 80,
+  lowHours: 30,
+  highHours: 40,
   keepPercent: 85,
 });
 assert.deepEqual(changed.pay, { lowCents: 79100, highCents: 105400 });
 assert.equal(setPayKind(changed, 'steady').hours, null);
-assert.deepEqual(
-  toRange({ rateCents: 2000, lowHours: 10, highHours: 20, keepPercent: 100 }),
-  { lowCents: 20000, highCents: 40000 },
+
+// Hours are a week's; hours saved without how often are still one paycheck's.
+const byWeek = { rateCents: 2000, lowHours: 10, highHours: 20 };
+const hoursFor = (often: SetupHours['often']) =>
+  toRange({ ...byWeek, often, keepPercent: 100 });
+assert.deepEqual(hoursFor(null), { lowCents: 20000, highCents: 40000 });
+assert.deepEqual(hoursFor('weekly'), { lowCents: 20000, highCents: 40000 });
+assert.deepEqual(hoursFor('everyOtherWeek'), {
+  lowCents: 40000,
+  highCents: 80000,
+});
+assert.deepEqual(hoursFor('twiceMonthly'), {
+  lowCents: 43300,
+  highCents: 86700,
+});
+assert.deepEqual(hoursFor('monthly'), { lowCents: 86700, highCents: 173300 });
+const byHours = setHours(base({ payKind: 'varies' }), {
+  ...byWeek,
+  often: 'weekly',
+  keepPercent: 100,
+});
+assert.deepEqual(byHours.schedule, {
+  kind: 'weekly',
+  anchor: null,
+  monthDays: [],
+});
+assert.ok(!isStepAnswered('payday', byHours));
+const dated = toPaySchedule('weekly', day('2027-01-01'));
+assert.equal(
+  setHours({ ...byHours, schedule: dated }, byHours.hours!).schedule,
+  dated,
 );
+const oldHours = parseSetupAnswers(
+  JSON.stringify({
+    ...base({ payKind: 'varies' }),
+    savedAt: today,
+    hours: { ...byWeek, keepPercent: 85 },
+  }),
+  today,
+);
+assert.equal(oldHours?.hours?.often, null);
+
+// A found item takes the lane the setup suggests its name for.
+const readItem = {
+  amountCents: 1000,
+  highCents: null,
+  dueOn: null,
+  dayOfMonth: 1,
+  repeats: null,
+  period: null,
+  currentCents: null,
+  targetCents: null,
+  targetDate: null,
+  monthlyCents: null,
+  forName: null,
+  forEmoji: null,
+};
+const billLane = (name: string) =>
+  toBillValue({ ...readItem, name } as unknown as BudgetBill, today).priority;
+const envelopeLane = (name: string) =>
+  toEnvelopeValue({ ...readItem, name } as unknown as BudgetEnvelope, today)
+    .priority;
+const goalLane = (name: string) =>
+  toGoalValue({ ...readItem, name } as unknown as BudgetGoal, today).priority;
+assert.equal(billLane('Gym'), 'want');
+assert.equal(billLane('Phone bill'), 'must');
+assert.equal(billLane('Water'), 'must');
+assert.equal(envelopeLane('Groceries'), 'must');
+assert.equal(envelopeLane('eating out'), 'want');
+assert.equal(envelopeLane('Gas'), 'should');
+assert.equal(goalLane('Emergency fund'), 'should');
+assert.equal(goalLane('New bike'), 'want');
 const rentChip = { name: 'Rent', emoji: '🏠', kind: 'bill' as const };
 const chosen = togglePick(base({}), rentChip, 'must');
 assert.equal(chosen.picks.length, 1);
@@ -928,6 +1008,14 @@ const allSkipped = short.picks.reduce(
   short,
 );
 assert.equal(assertMatchesDays(allSkipped).parts.free, 100000);
+const keptSkipped = parseSetupAnswers(
+  JSON.stringify({ ...allSkipped, savedAt: today, committedAt: today }),
+  today,
+);
+assert.deepEqual(
+  getLeftOut(keptSkipped!, today).map((pick) => pick.id),
+  allSkipped.picks.map((pick) => pick.id),
+);
 
 // A range with no high end yet is not a pay.
 const halfTyped = setPay(

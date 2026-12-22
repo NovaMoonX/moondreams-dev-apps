@@ -93,20 +93,23 @@ function PaydayPage({ answers, onChange, onNext }: PaydayPageProps) {
           }}
         />
       </div>
-      <PillGroup<Often>
-        label={SETUP_FLOW_WORDS.howOften}
-        value={often}
-        options={[
-          { value: 'weekly', label: SETUP_FLOW_WORDS.everyWeek },
-          { value: 'everyOtherWeek', label: SETUP_FLOW_WORDS.everyOther },
-          { value: 'twiceMonthly', label: SETUP_FLOW_WORDS.twiceMonth },
-          { value: 'monthly', label: SETUP_FLOW_WORDS.onceMonth },
-        ]}
-        onChange={(value) => {
-          setOften(value);
-          save(date, value);
-        }}
-      />
+      <div className='space-y-2'>
+        <Label>{SETUP_FLOW_WORDS.howOften}</Label>
+        <PillGroup<Often>
+          label={SETUP_FLOW_WORDS.howOften}
+          value={often}
+          options={[
+            { value: 'weekly', label: SETUP_FLOW_WORDS.everyWeek },
+            { value: 'everyOtherWeek', label: SETUP_FLOW_WORDS.everyOther },
+            { value: 'twiceMonthly', label: SETUP_FLOW_WORDS.twiceMonth },
+            { value: 'monthly', label: SETUP_FLOW_WORDS.onceMonth },
+          ]}
+          onChange={(value) => {
+            setOften(value);
+            save(date, value);
+          }}
+        />
+      </div>
       <div className='space-y-1'>
         <Label>{SETUP_FLOW_WORDS.whoPays}</Label>
         <Input

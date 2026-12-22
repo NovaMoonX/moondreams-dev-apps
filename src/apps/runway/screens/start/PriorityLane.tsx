@@ -2,6 +2,9 @@ import { useState } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { ChevronDown } from 'lucide-react';
+
+import CantFindItButton from '@/components/CantFindItButton';
 
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import { PRIORITY_LABELS, SETUP_FLOW_WORDS } from '@apps/runway/constants';
@@ -14,7 +17,7 @@ import {
 } from '@apps/runway/utils/setupAnswers';
 import type { Priority } from '@apps/runway/types';
 
-const CHIP = 'min-h-10 max-w-full rounded-full px-4 text-sm';
+const CHIP = 'min-h-10 max-w-full rounded-full! px-4 text-sm';
 
 interface PriorityLaneProps {
   priority: Priority;
@@ -45,9 +48,12 @@ function PriorityLane({
   };
 
   return (
-    <section className='border-border bg-card overflow-hidden rounded-2xl border'>
+    <section
+      aria-label={PRIORITY_LABELS[priority]}
+      className='border-border bg-card overflow-hidden rounded-2xl border'
+    >
       <div className='border-border flex items-center gap-3 border-b px-3 py-2.5'>
-        <PriorityMark kind={priority} className='size-9 rounded-full' />
+        <PriorityMark kind={priority} className='size-9 rounded-full!' />
         <div className='min-w-0'>
           <h2 className='font-medium'>{PRIORITY_LABELS[priority]}</h2>
           <p className='text-muted-foreground text-sm text-pretty'>
@@ -60,14 +66,15 @@ function PriorityLane({
           <Button
             key={pick.id}
             type='button'
-            className={join(CHIP, 'transition-none')}
-            aria-pressed
+            className={join(CHIP, 'gap-1.5 pr-3 transition-none')}
+            aria-haspopup='dialog'
             onClick={() => onOpen(pick)}
           >
             <span className='truncate'>
               {pick.emoji && `${pick.emoji} `}
               {pick.name}
             </span>
+            <ChevronDown className='size-4 shrink-0' aria-hidden='true' />
           </Button>
         ))}
         {offered.map((suggestion) => (
@@ -83,15 +90,9 @@ function PriorityLane({
           </Button>
         ))}
         {draft === null ? (
-          <Button
-            type='button'
-            variant='tertiary'
-            className={CHIP}
-            aria-label={SETUP_FLOW_WORDS.addOwnLabel(PRIORITY_LABELS[priority])}
-            onClick={() => setDraft('')}
-          >
+          <CantFindItButton onClick={() => setDraft('')}>
             {SETUP_FLOW_WORDS.addOwn}
-          </Button>
+          </CantFindItButton>
         ) : (
           <form
             className='flex w-full items-center gap-2'

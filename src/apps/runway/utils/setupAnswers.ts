@@ -40,8 +40,19 @@ export type SetupStep = (typeof SETUP_STEPS)[number];
 export type SetupWay = 'questions' | 'budget';
 export type PayKind = 'steady' | 'varies' | 'monthly';
 
+export type PayOften = 'weekly' | 'everyOtherWeek' | 'twiceMonthly' | 'monthly';
+
+const PAYS_A_YEAR: Record<PayOften, number> = {
+  weekly: 52,
+  everyOtherWeek: 26,
+  twiceMonthly: 24,
+  monthly: 12,
+};
+
 /** What the hours calculator was given, kept so it reopens as it was left. */
 export interface SetupHours {
+  /** Null on answers from when the hours were asked for one paycheck. */
+  often: PayOften | null;
   rateCents: Cents;
   lowHours: number;
   highHours: number;
@@ -88,6 +99,8 @@ export interface SetupAnswers {
   /** The account the pay lands in, known at Link only. */
   payAccountId: string | null;
   picks: SetupPick[];
+  /** The pick whose amount was last open, so a reload comes back to it. */
+  openPickId: string | null;
   /** The money in their account today; null when not answered. */
   heldCents: Cents | null;
   /** Items read from a budget, found at the bank, or kept from an older draft. */
@@ -114,6 +127,7 @@ export const EMPTY_SETUP_ANSWERS: SetupAnswers = {
   schedule: null,
   payAccountId: null,
   picks: [],
+  openPickId: null,
   heldCents: null,
   carried: { incomes: [], bills: [], envelopes: [], goals: [] },
   commitStartedAt: null,
@@ -221,6 +235,9 @@ const isHours = (value: unknown) =>
   isRecord(value) &&
   ['rateCents', 'lowHours', 'highHours', 'keepPercent'].every((key) =>
     isNumber(value[key]),
+  ) &&
+  isNullable(value.often ?? null, (often) =>
+    isOneOf(often, Object.keys(PAYS_A_YEAR)),
   );
 
 const isSchedule = (value: unknown) =>
@@ -274,6 +291,7 @@ const isAnswers = (data: Record<string, unknown>) =>
   isNullable(data.payAccountId, isString) &&
   Array.isArray(data.picks) &&
   data.picks.every(isPick) &&
+  isNullable(data.openPickId ?? null, isString) &&
   isNullable(data.heldCents, isNumber) &&
   isCarried(data.carried) &&
   isNullable(data.commitStartedAt ?? null, isNumber) &&
@@ -302,7 +320,12 @@ export const parseSetupAnswers = (
   return {
     ...answers,
     step,
+    hours: answers.hours && {
+      ...answers.hours,
+      often: answers.hours.often ?? null,
+    },
     commitStartedAt: answers.commitStartedAt ?? null,
+    openPickId: answers.openPickId ?? null,
     picks: answers.picks.map((pick) => ({
       ...pick,
       dueDay: pick.dueDay ?? null,
@@ -462,13 +485,15 @@ const toWholeDollars = (cents: number) => Math.round(cents / 100) * 100;
 
 /** What the hours calculator gives, in whole dollars. */
 export const toRange = ({
+  often,
   rateCents,
   lowHours,
   highHours,
   keepPercent,
 }: SetupHours): MoneyRange => {
+  const weeks = often === null ? 1 : 52 / PAYS_A_YEAR[often];
   const toPay = (hours: number) =>
-    toWholeDollars((rateCents * hours * keepPercent) / 100);
+    toWholeDollars((rateCents * hours * weeks * keepPercent) / 100);
   return { lowCents: toPay(lowHours), highCents: toPay(highHours) };
 };
 
@@ -695,7 +720,15 @@ export const setPay = (
 export const setHours = (
   answers: SetupAnswers,
   hours: SetupHours,
-): SetupAnswers => ({ ...answers, hours, pay: toRange(hours) });
+): SetupAnswers => ({
+  ...answers,
+  hours,
+  pay: toRange(hours),
+  schedule:
+    hours.often === null || answers.schedule?.kind === hours.often
+      ? answers.schedule
+      : { kind: hours.often, anchor: null, monthDays: [] },
+});
 
 export const setSchedule = (
   answers: SetupAnswers,
