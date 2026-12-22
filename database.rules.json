@@ -262,6 +262,29 @@
             ".read": "auth != null && auth.uid === $viewer"
           }
         }
+      },
+      "alertsFor": {
+        "$viewer": {
+          ".read": "auth != null && auth.uid === $viewer",
+          "$owner": {
+            "$pid": {
+              ".write": "auth != null && auth.uid === $viewer && $owner !== $viewer && $pid.matches(/^[A-Za-z0-9_-]{8,64}$/)",
+              ".validate": "newData.hasChildren(['arrive', 'leave', 'updatedAt'])",
+              "arrive": {
+                ".validate": "newData.isBoolean()"
+              },
+              "leave": {
+                ".validate": "newData.isBoolean()"
+              },
+              "updatedAt": {
+                ".validate": "newData.val() === now"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        }
       }
     }
   }
