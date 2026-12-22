@@ -1,0 +1,289 @@
+import assert from 'node:assert/strict';
+
+import {
+  canChangePlace,
+  distanceM,
+  leavePlacesWrites,
+  mergePlaces,
+  placesAt,
+  readCirclePlaces,
+  readOwnPlaces,
+  removePlaceWrites,
+  savePlaceWrites,
+  settleRadius,
+  type OwnPlace,
+} from '../../native/waybi/src/places/placeModel.ts';
+
+// Waybi's places: sizes, "already a place here", each place shown once, and the writes saving, removing and leaving
+// send. `npm run check:rtdb-rules` proves the rules take the same shapes.
+
+let passed = 0;
+function check(title: string, run: () => void) {
+  try {
+    run();
+  } catch (error) {
+    console.error(`FAILED: ${title}`);
+    throw error;
+  }
+  passed += 1;
+}
+
+const STAMP = { '.sv': 'timestamp' };
+const school = {
+  name: 'School',
+  kind: 'school' as const,
+  lat: 40.7,
+  lng: -74.0,
+  radiusM: 150,
+};
+
+check('a size stays in range and lands on a nearby stop', () => {
+  assert.equal(settleRadius(40), 100);
+  assert.equal(settleRadius(9000), 500);
+  assert.equal(settleRadius(158), 150);
+  assert.equal(settleRadius(220.4), 220);
+  assert.equal(settleRadius(291), 300);
+});
+
+check('distances along the ground are right to a meter or two', () => {
+  const metersPerDegreeLat = distanceM({ lat: 0, lng: 0 }, { lat: 1, lng: 0 });
+  assert.ok(Math.abs(metersPerDegreeLat - 111_195) < 5);
+});
+
+check(
+  'a spot inside two places offers the nearer centre first, and one outside offers none',
+  () => {
+    const near = { ...school, name: 'Gym', lat: 40.7005 };
+    const found = placesAt({ lat: 40.7004, lng: -74.0 }, [school, near]);
+    assert.deepEqual(
+      found.map((place) => place.name),
+      ['Gym', 'School'],
+    );
+    assert.deepEqual(placesAt({ lat: 40.71, lng: -74.0 }, [school]), []);
+  },
+);
+
+check('rows the database would refuse are left out when read', () => {
+  const own = readOwnPlaces({
+    a: { ...school, createdAt: 2, circles: { c1: true } },
+    b: { name: 'x' },
+    c: 5,
+  });
+  assert.deepEqual(
+    own.map((place) => [place.pid, place.circleIds]),
+    [['a', ['c1']]],
+  );
+  const shared = readCirclePlaces('c1', {
+    a: { ...school, createdBy: 'mom', addedByName: 'Mom' },
+    b: school,
+  });
+  assert.deepEqual(
+    shared.map((place) => place.pid),
+    ['a'],
+  );
+});
+
+check(
+  "a place in two circles shows once, with both; the person's own place shows as theirs",
+  () => {
+    const own: OwnPlace[] = [
+      {
+        ...school,
+        name: 'Gym',
+        pid: 'mine',
+        createdAt: 1,
+        updatedAt: 1,
+        circleIds: ['c1'],
+      },
+    ];
+    const c1 = readCirclePlaces('c1', {
+      mine: { ...school, name: 'Gym', createdBy: 'me', addedByName: 'Nova' },
+      p1: { ...school, createdBy: 'mom', addedByName: 'Mom' },
+    });
+    const c2 = readCirclePlaces('c2', {
+      p1: { ...school, createdBy: 'mom', addedByName: 'Mom' },
+    });
+    const merged = mergePlaces('me', own, [c1, c2]);
+    assert.deepEqual(
+      merged.map((place) => [place.pid, place.isMine, place.circleIds]),
+      [
+        ['mine', true, ['c1']],
+        ['p1', false, ['c1', 'c2']],
+      ],
+    );
+    assert.equal(merged[1].addedByName, 'Mom');
+  },
+);
+
+check(
+  'a copy someone else wrote under the same id stays a place of its own',
+  () => {
+    const c1 = readCirclePlaces('c1', {
+      p1: { ...school, createdBy: 'mom', addedByName: 'Mom' },
+    });
+    const c2 = readCirclePlaces('c2', {
+      p1: { ...school, lat: 41, createdBy: 'ash', addedByName: 'Mom' },
+    });
+    const merged = mergePlaces('me', [], [c1, c2]);
+    assert.deepEqual(
+      merged.map((place) => [place.createdBy, place.circleIds]),
+      [
+        ['mom', ['c1']],
+        ['ash', ['c2']],
+      ],
+    );
+  },
+);
+
+check(
+  "a place the person left with a circle earlier shows as that circle's",
+  () => {
+    const own: OwnPlace[] = [
+      { ...school, pid: 'p1', createdAt: 1, updatedAt: 1, circleIds: [] },
+    ];
+    const c1 = readCirclePlaces('c1', {
+      p1: { ...school, createdBy: 'me', addedByName: 'Nova' },
+    });
+    const merged = mergePlaces('me', own, [c1]);
+    assert.deepEqual(
+      merged.map((place) => [place.isMine, place.circleIds]),
+      [
+        [true, []],
+        [false, ['c1']],
+      ],
+    );
+    assert.equal(new Set(merged.map((place) => place.key)).size, 2);
+  },
+);
+
+const save = (over: Partial<Parameters<typeof savePlaceWrites>[0]>) =>
+  savePlaceWrites({
+    uid: 'me',
+    pid: 'p1',
+    fields: school,
+    circlesBefore: [],
+    circlesAfter: [],
+    myCircleIds: ['c1', 'c2', 'c3'],
+    circlesWithCopy: [],
+    addedByName: 'Nova',
+    isNew: false,
+    stamp: STAMP,
+    ...over,
+  });
+
+check('a new place only the person sees writes their copy alone', () => {
+  const writes = save({ isNew: true });
+  assert.deepEqual(Object.keys(writes), ['userPlaces/me/p1']);
+  assert.equal('circles' in (writes['userPlaces/me/p1'] as object), false);
+});
+
+check(
+  'adding a place to a circle writes both copies, and editing keeps who added it and when',
+  () => {
+    const added = save({ isNew: true, circlesAfter: ['c1'] });
+    assert.equal(
+      (added['circlePlaces/c1/p1'] as { createdBy: string }).createdBy,
+      'me',
+    );
+    const edited = save({
+      fields: { ...school, name: 'Big school', radiusM: 302 },
+      circlesBefore: ['c1', 'c2'],
+      circlesAfter: ['c1', 'c3'],
+    });
+    assert.equal(edited['circlePlaces/c1/p1/name'], 'Big school');
+    assert.equal(edited['circlePlaces/c1/p1/radiusM'], 300);
+    assert.equal('circlePlaces/c1/p1/createdAt' in edited, false);
+    assert.equal('circlePlaces/c1/p1/addedByName' in edited, false);
+    assert.equal(
+      (edited['circlePlaces/c3/p1'] as { addedByName: string }).addedByName,
+      'Nova',
+    );
+    assert.equal(edited['circlePlaces/c2/p1'], null);
+    assert.equal(edited['userPlaces/me/p1/circles/c2'], null);
+    assert.equal(edited['userPlaces/me/p1/circles/c3'], true);
+  },
+);
+
+check(
+  'a circle the person is no longer in only loses its line on their copy',
+  () => {
+    const writes = save({
+      circlesBefore: ['c1', 'gone'],
+      circlesAfter: ['c1', 'gone'],
+    });
+    assert.equal(writes['userPlaces/me/p1/circles/gone'], null);
+    assert.equal(
+      Object.keys(writes).some((path) => path.startsWith('circlePlaces/gone')),
+      false,
+    );
+  },
+);
+
+check(
+  'coming back to a circle that kept the place changes its copy instead of making a new one',
+  () => {
+    const writes = save({ circlesAfter: ['c1'], circlesWithCopy: ['c1'] });
+    assert.equal('circlePlaces/c1/p1' in writes, false);
+    assert.equal(writes['circlePlaces/c1/p1/name'], 'School');
+    assert.equal(writes['userPlaces/me/p1/circles/c1'], true);
+  },
+);
+
+check(
+  'removing a place takes it out of every circle the person is still in',
+  () => {
+    assert.deepEqual(
+      removePlaceWrites('me', 'p1', ['c1', 'c2', 'gone'], ['c1', 'c2']),
+      {
+        'userPlaces/me/p1': null,
+        'circlePlaces/c1/p1': null,
+        'circlePlaces/c2/p1': null,
+      },
+    );
+  },
+);
+
+check(
+  "leaving keeps or takes the person's places, and clears their switches either way",
+  () => {
+    const own: OwnPlace[] = [
+      {
+        ...school,
+        pid: 'a',
+        createdAt: 1,
+        updatedAt: 1,
+        circleIds: ['c1', 'c2'],
+      },
+      { ...school, pid: 'b', createdAt: 1, updatedAt: 1, circleIds: ['c2'] },
+    ];
+    assert.deepEqual(leavePlacesWrites('me', 'c1', own, 'leave'), {
+      'userPlaces/me/a/circles/c1': null,
+      'placeQuiet/me/c1': null,
+    });
+    assert.deepEqual(leavePlacesWrites('me', 'c1', own, 'take'), {
+      'userPlaces/me/a/circles/c1': null,
+      'circlePlaces/c1/a': null,
+      'placeQuiet/me/c1': null,
+    });
+  },
+);
+
+check(
+  'a member changes a place only once its maker has left it with the circle',
+  () => {
+    const place = {
+      ...school,
+      key: 'mom/p',
+      pid: 'p',
+      createdBy: 'mom',
+      addedByName: 'Mom',
+      isMine: false,
+      circleIds: ['c1'],
+    };
+    assert.equal(canChangePlace('me', place, ['me', 'mom']), false);
+    assert.equal(canChangePlace('me', place, ['me']), true);
+    assert.equal(canChangePlace('mom', place, ['me', 'mom']), true);
+  },
+);
+
+console.log(`waybi places: ${passed} checks passed`);

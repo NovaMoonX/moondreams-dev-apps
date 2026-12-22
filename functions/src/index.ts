@@ -15,6 +15,7 @@ export { syncWaybiCircleMember } from './apps/waybi/syncSharing.js';
 export { syncWaybiDirectShare } from './apps/waybi/syncSharing.js';
 export { createWaybiInvite } from './apps/waybi/inviteCallables.js';
 export { redeemWaybiInvite } from './apps/waybi/inviteCallables.js';
+export { searchWaybiPlaces } from './apps/waybi/placeSearchCallable.js';
 export { sendEatSoonDigest } from './apps/pinch/sendEatSoonDigest.js';
 export { searchRecipeImages } from './apps/pinch/searchRecipeImages.js';
 export { getPinchShare } from './apps/pinch/getPinchShare.js';
