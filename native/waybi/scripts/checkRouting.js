@@ -158,6 +158,14 @@ const journeyProblems = JOURNEYS.flatMap((j) => {
     ];
   return [];
 });
+// A screen inside a route group, like (tabs)/map, is covered by the group's own declaration (<Stack.Screen
+// name='(tabs)' />): the group's layout holds its screens, and the guard around the group keeps them from people who
+// are signed out. A group that isn't declared leaves its screens unguarded, so they still count as missing.
+function isDeclared(name) {
+  if (declared.includes(name)) return true;
+  const parts = name.split('/');
+  return parts.some((part, index) => /^\(.+\)$/.test(part) && declared.includes(parts.slice(0, index + 1).join('/')));
+}
 
 const problems = [
   ...journeyProblems,
@@ -177,7 +185,7 @@ const problems = [
     .filter((guard) => !/redirectTo=/.test(guard))
     .map((guard) => `${guard} names no redirectTo, so Expo Router picks the fallback by route name length`),
   ...screenFiles(APP)
-    .filter((name) => !declared.includes(name))
+    .filter((name) => !isDeclared(name))
     .map((name) => `src/app/${name}.tsx isn't declared in _layout.tsx, so no guard keeps it from people who are signed out`),
 ];
 

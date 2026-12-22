@@ -1,0 +1,13 @@
+# The map with the made-up circles (#1653 and on): Family's people on the map, then the people sheet.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- assertVisible: You
+- takeScreenshot: 01-family
