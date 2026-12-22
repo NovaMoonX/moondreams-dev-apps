@@ -1187,4 +1187,26 @@ Array.from({ length: writeCount + 1 }, (_, cut) => cut).forEach((cut) => {
   );
 });
 
+// A retry keeps the income the first try made, and a rule drawing on it still names that source.
+const { sourceIds: keptIds } = planSetupWrites(
+  bothLines,
+  {
+    sources: bothLines.incomes.map(({ id, value }) => ({
+      id: `s-${id}`,
+      name: value.sourceName,
+      lines: [{ id, ...value }],
+    })),
+    bills: [],
+    envelopes: [{ id: 'e', name: 'Unrelated', startingCents: null }],
+    goals: [],
+    startedIds: new Set(),
+    isRetry: true,
+  },
+  today,
+);
+assert.equal(
+  mapDraftSource({ sourceId: 'draft:cafe' }, keptIds).sourceId,
+  `s-${bothLines.incomes.findLast(({ value }) => value.sourceName === 'Cafe')!.id}`,
+);
+
 console.log('runwaySetup: ok');

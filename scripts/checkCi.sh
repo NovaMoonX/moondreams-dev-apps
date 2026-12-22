@@ -16,6 +16,8 @@ for file in .github/workflows/*.yml; do
 done
 mapfile -t scripts < <(grep -hoE 'npm run (-s )?[a-zA-Z0-9:_-]+' "${workflows[@]}" \
   | awk '{print $NF}' | awk '!seen[$0]++' | grep -vE '^(build|fb:.*|cf:.*|deploy.*|seed.*|emulators)$')
+# The site's own ESLint is only named by the mobile workflow skipped above.
+scripts=(lint "${scripts[@]}")
 logs="$(mktemp -d)"
 failed=()
 for script in "${scripts[@]}"; do

@@ -23,6 +23,8 @@ import type { Priority, RunwayEncryption } from '@apps/runway/types';
 /** What the plan already holds, by name, so a draft never adds a second one. */
 export interface ExistingNames {
   sources: string[];
+  /** The plan's own income sources by name, for a rule that draws on one the draft doesn't make again. */
+  sourceIds: ReadonlyMap<string, string>;
   bills: string[];
   envelopes: string[];
   goals: string[];
@@ -85,7 +87,7 @@ export async function commitStartDraft(
     ranks[priority] += ENVELOPE_ORDER_STEP;
     return ranks[priority];
   };
-  const sourceIds = new Map<string, string>();
+  const sourceIds = new Map(existing.sourceIds);
   const madeGroups: { id: string; name: string }[] = [];
   const toGroup = (
     forName: string | null | undefined,

@@ -86,7 +86,8 @@ import {
   RUNWAY_TABS,
   SETUP_FLOW_WORDS,
 } from '@apps/runway/constants';
-import { dropLeftoverSetup } from '@apps/runway/utils/setupStore';
+import { parseSetupAnswers } from '@apps/runway/utils/setupAnswers';
+import { dropLeftoverSetup, forgetSetup } from '@apps/runway/utils/setupStore';
 import { runwayKeyStore } from '@apps/runway/queries/runwayKeyQueries';
 import { canKeepDeviceSecrets } from '@/lib/security';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -758,6 +759,12 @@ function RunwayContent() {
   useEffect(() => {
     if (canKeepTabs) tellLeftover();
   }, [canKeepTabs]);
+  const setupUid = user?.uid ?? null;
+  const isSetupSaved =
+    canKeepTabs && parseSetupAnswers(planSetup, null)?.committedAt != null;
+  useEffect(() => {
+    if (setupUid !== null && isSetupSaved) forgetSetup(setupUid);
+  }, [setupUid, isSetupSaved]);
 
   return (
     <>

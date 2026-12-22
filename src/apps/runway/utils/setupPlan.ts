@@ -480,9 +480,10 @@ export function planSetupWrites(
   const archive = replaced.flatMap(({ id, name, lines }) =>
     [...lines.map((line) => line.id), id].map((itemId) => ({ itemId, name })),
   );
-  const keptSources = state.sources
-    .filter((source) => !replaced.includes(source))
-    .map(({ name }) => name);
+  const kept = state.sources.filter((source) => !replaced.includes(source));
+  const keptSources = kept.map(({ name }) => name);
+  // A save run again makes no income twice, so rules drawing on one need the source the first try made.
+  const sourceIds = new Map(kept.map(({ id, name }) => [toNameKey(name), id]));
   const fresh = toNewEntries(drafts, {
     sources: keptSources,
     bills: state.bills,
@@ -512,7 +513,7 @@ export function planSetupWrites(
         ...toMissing('goal', drafts.goals, state.goals),
       ]
     : [];
-  return { archive, keptSources, fresh, missingHoldings };
+  return { archive, keptSources, sourceIds, fresh, missingHoldings };
 }
 
 /** Whether the money typed pays what falls short and every bill due before payday. A linked bank replaces the typed figure, so it promises nothing there. */
