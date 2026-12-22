@@ -33,7 +33,7 @@ import {
   useCircle,
 } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
-import { watchMyPlaces } from '@/data/places';
+import { readMyPlaces, watchMyPlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
 import { LeaveWithPlacesSheet, type PlacesChoice } from '@/places/LeaveChoice';
 import {
@@ -108,11 +108,14 @@ export default function CircleScreen() {
     leaving.current = true;
     setIsLeaving(true);
     try {
+      // Read once more right before leaving, so a place added to this circle from another phone since the sheet
+      // opened goes the way the person picked too. If that read fails, the places already shown are used.
+      const latest = own ? await readMyPlaces(uid).catch(() => own) : null;
       await leaveCircle(
         uid,
         cid,
-        own
-          ? leavePlacesWrites(uid, cid, own, choice)
+        latest
+          ? leavePlacesWrites(uid, cid, latest, choice)
           : { [`placeQuiet/${uid}/${cid}`]: null },
       );
       addToast({ title: `You left ${name}`, type: 'success' });
