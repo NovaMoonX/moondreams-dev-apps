@@ -61,10 +61,21 @@ Commit \`${GITHUB_SHA:0:7}\` · [run and its files]($RUN_URL)
 
 $imgs"
 
-existing="$(gh api "repos/$SLUG/issues/$PR/comments?per_page=100" --jq "[.[] | select(.body | startswith(\"$MARK\"))][0].id // empty" 2>/dev/null || true)"
-if [ -n "$existing" ]; then
-  gh api -X PATCH "repos/$SLUG/issues/comments/$existing" -f body="$body" >/dev/null
+# GitHub's API can answer "rate limit exceeded" on a busy repo: try each call a few times, and never take its error
+# text for a comment id (run 10 did, and reported a comment it never wrote).
+api() {
+  local out
+  for attempt in 1 2 3 4; do
+    if out="$(gh api "$@" 2>&1)"; then printf '%s' "$out"; return 0; fi
+    echo "GitHub API call failed (try $attempt): ${out:0:200}" >&2
+    sleep $((attempt * 20))
+  done
+  return 1
+}
+existing="$(api "repos/$SLUG/issues/$PR/comments?per_page=100" --jq "[.[] | select(.body | startswith(\"$MARK\"))][0].id // empty")" || { echo "::warning::Couldn't read the PR's comments."; exit 1; }
+if [[ "$existing" =~ ^[0-9]+$ ]]; then
+  api -X PATCH "repos/$SLUG/issues/comments/$existing" -f body="$body" >/dev/null || exit 1
 else
-  gh api -X POST "repos/$SLUG/issues/$PR/comments" -f body="$body" >/dev/null
+  api -X POST "repos/$SLUG/issues/$PR/comments" -f body="$body" >/dev/null || exit 1
 fi
 echo "Comment updated on #$PR."

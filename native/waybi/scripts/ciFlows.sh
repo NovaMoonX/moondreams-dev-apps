@@ -8,6 +8,11 @@ mkdir -p "$OUT"
 adb wait-for-device
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb reverse tcp:8081 tcp:8081
+# A busy emulator just after boot can show "Pixel Launcher isn't responding" over everything (run 10 of #1652). Hide
+# Android's crash and not-responding dialogs, and give the launcher a moment to settle before the first flow.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+sleep 15
 cd .maestro/ci
 status=0
 maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
