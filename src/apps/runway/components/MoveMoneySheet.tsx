@@ -213,11 +213,12 @@ function MoveMoneySheet({
 
   const [page, setPage] = useState<Page>('amount');
   const goBack = () => {
+    if (isSaving) return;
     setError(null);
     if (page === 'to' && isBillsOpen) setIsBillsOpen(false);
     else setPage(page === 'check' ? 'to' : 'amount');
   };
-  useBackStep(page !== 'amount', goBack);
+  useBackStep(page !== 'amount' && saved === null, goBack);
   const isDirty =
     saved === null &&
     (from !== initialFrom || to !== initialTo || amount !== initialAmount);

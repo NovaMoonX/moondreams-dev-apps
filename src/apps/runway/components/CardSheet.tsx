@@ -207,6 +207,7 @@ function CardSheet({
   const reserveCents = balances.reserveByCard[card.id] ?? 0;
   const now = useNow(60_000);
   const today = todayAsUtcDate(now);
+  const [archiveFrom, setArchiveFrom] = useState<'menu' | 'more'>('more');
   const [view, setView] = useState<
     'menu' | 'more' | 'history' | 'statement' | 'purchase' | 'archive' | 'moves'
   >(startView);
@@ -343,6 +344,7 @@ function CardSheet({
     if (!user || isArchiving) return;
     if (feeHeldCents > 0) {
       setHeldChoice(null);
+      setArchiveFrom(view === 'more' ? 'more' : 'menu');
       setView('archive');
       return;
     }
@@ -543,7 +545,7 @@ function CardSheet({
         />
       ) : view === 'archive' ? (
         <div className='space-y-4'>
-          <BackLink onBack={() => setView('more')} />
+          <BackLink onBack={() => setView(archiveFrom)} />
           <ActionTitle>{CARD_FEE_WORDS.archiveTitle(name)}</ActionTitle>
           {reserveCents > 0 && (
             <p className='text-muted-foreground text-sm'>
