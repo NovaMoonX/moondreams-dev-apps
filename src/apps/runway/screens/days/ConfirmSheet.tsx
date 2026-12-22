@@ -425,7 +425,7 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
   const hasCuts = undoInputs !== null || suggested.length > 0;
 
   const formBody = (
-    <div className='space-y-5'>
+    <div className='space-y-5' data-sensitive={isVarying ? undefined : ''}>
       {day.sourceName !== null && (
         <p className='text-muted-foreground -mt-2 text-sm break-words'>
           {CONFIRM_WORDS.from(day.sourceName)}

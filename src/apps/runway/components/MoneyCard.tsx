@@ -15,7 +15,6 @@ import { useAppSelector } from '@/store';
 import { getNiceMoneyAxis } from '@/utils/chartUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatAxisCentsShort, formatCents } from '@/utils/moneyUtils';
-import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   HOME_WORDS,
   MONEY_CHART_MIN_DAYS,
@@ -32,12 +31,8 @@ import { describeFreeToSpend } from '@apps/runway/utils/balanceText';
 
 type Figure = 'free' | 'all';
 
-function FreeMark() {
-  return <PriorityMark kind='free' size='small' />;
-}
-
 const FIGURE_OPTIONS = [
-  { value: 'free', label: MONEY_CHART_WORDS.free, icon: FreeMark },
+  { value: 'free', label: MONEY_CHART_WORDS.free },
   { value: 'all', label: MONEY_CHART_WORDS.all },
 ] as const;
 

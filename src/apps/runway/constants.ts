@@ -1274,10 +1274,10 @@ export const CHANGE_WORDS = {
   fromHeading: 'From',
   fromNow: 'From now on',
   whenHeading: 'When should it start?',
-  fromDayMeaning: (day: string) => `${day} and every income day after it`,
+  fromDayMeaning: (day: string) => `${day} and every pay after it`,
   dayOnlyMeaning: (day: string) => `Only ${day}, then it goes back`,
   fromNowMeaning: (day: string) =>
-    `Starting today, including any income days before ${day}`,
+    `Starting today, including any pays before ${day}`,
   whenBlocker: 'Pick when it starts.',
   fromDate: 'From a later date',
   dateLabel: 'Starts on',
@@ -1301,6 +1301,8 @@ export const CHANGE_WORDS = {
   change: 'Change',
   fromDay: 'From this paycheck on',
   dayOnly: 'Just this paycheck',
+  fromOneTime: 'From this pay on',
+  oneTimeOnly: 'Just this pay',
   stretch: 'For a while',
   dayPick: 'Which income day',
   stretchStartHeading: 'Starts',
@@ -4815,14 +4817,14 @@ export const CONFIRM_FLOW_WORDS = {
     `Items are under plan by ${gap}.${canCover ? ' Cover it below, or they get less this time.' : ''}`,
   lessNothingLeft: 'Nothing was left from this day to take it.',
   moreTitle: (amount: string) => `${amount} more than planned`,
-  moreBody: 'Added to Free\u00a0to\u00a0spend.',
+  moreBody: 'Added to Free\u00a0to\u00a0Spend.',
   coverCaption: 'Cover the difference',
-  coverLead: 'Free\u00a0to\u00a0spend is',
+  coverLead: 'Free\u00a0to\u00a0Spend is',
   coverNone: (gap: string) =>
-    `Free\u00a0to\u00a0spend has nothing to cover the ${gap} difference, so some items get less this time.`,
-  coverAction: 'Cover it from Free\u00a0to\u00a0spend',
-  coverPartAction: 'Use Free\u00a0to\u00a0spend for part',
-  coveredAfter: 'Free\u00a0to\u00a0spend will be',
+    `Free\u00a0to\u00a0Spend has nothing to cover the ${gap} difference, so some items get less this time.`,
+  coverAction: 'Cover it from Free\u00a0to\u00a0Spend',
+  coverPartAction: 'Use Free\u00a0to\u00a0Spend for part',
+  coveredAfter: 'Free\u00a0to\u00a0Spend will be',
   undo: 'Undo',
   suggestCaption: 'What gets less',
   suggestDetail: (planned: string) => `Planned ${planned}`,
@@ -4849,14 +4851,14 @@ export const CONFIRM_COVER_WORDS = {
   coverAll: ', enough to cover it.',
   coverPart: ', which covers part of it.',
   coverHidden:
-    'Free\u00a0to\u00a0spend can cover some or all of the difference.',
-  coverHiddenAction: 'Use Free\u00a0to\u00a0spend',
+    'Free\u00a0to\u00a0Spend can cover some or all of the difference.',
+  coverHiddenAction: 'Use Free\u00a0to\u00a0Spend',
   coveredLead: 'Covered',
-  coveredTail: 'from Free\u00a0to\u00a0spend.',
+  coveredTail: 'from Free\u00a0to\u00a0Spend.',
   needsCover: 'Cover it or give items less',
   needsCuts: 'Give items less',
   coverGone:
-    'Free\u00a0to\u00a0spend is now less than you chose to cover. Choose again before you confirm.',
+    'Free\u00a0to\u00a0Spend is now less than you chose to cover. Choose again before you confirm.',
 } as const;
 
 /** A moved payday whose own choices could not follow it, round 7 review. */
@@ -4882,18 +4884,18 @@ export const COMPACT_MOVE_WORDS = {
 // Round 7, package G9: a correction that leaves its day short offers the same cover and cuts as Confirm.
 export const CORRECT_COVER_WORDS = {
   coverNoneHidden:
-    'Free\u00a0to\u00a0spend has nothing to cover the difference, so some items get less this time.',
+    'Free\u00a0to\u00a0Spend has nothing to cover the difference, so some items get less this time.',
   shortTitle: (amount: string) => `${amount} short`,
   shortBody:
     'The items on this day would get more than arrived. Choose what covers it below.',
   shortBeyondCover: (covered: string) =>
-    `That is beyond the ${covered} this day already covers from Free\u00a0to\u00a0spend.`,
+    `That is beyond the ${covered} this day already covers from Free\u00a0to\u00a0Spend.`,
   needsCuts: 'Give items less',
-  freeRow: 'Free\u00a0to\u00a0spend',
+  freeRow: 'Free\u00a0to\u00a0Spend',
   now: 'Now',
-  freeLead: 'Once this day gives back what it left, Free\u00a0to\u00a0spend is',
+  freeLead: 'Once this day gives back what it left, Free\u00a0to\u00a0Spend is',
   coverGone:
-    'Free\u00a0to\u00a0spend is now less than you chose to cover. Choose again before you correct the day.',
+    'Free\u00a0to\u00a0Spend is now less than you chose to cover. Choose again before you correct the day.',
 } as const;
 
 /** Runway's Settings, round 7 package G9: its rows grouped under captions. */
