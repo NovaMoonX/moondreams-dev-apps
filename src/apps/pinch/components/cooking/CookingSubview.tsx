@@ -20,6 +20,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronLeft, ListChecks, Pause, Play, Timer } from 'lucide-react';
 
 import { useTurnLogRecording } from '@/hooks/useTurnLog';
+import { useLeaveQuestion } from '@/hooks/useLeaveQuestion';
 import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import Subview from '@/components/Subview';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -1304,6 +1305,8 @@ function CookingSession({
     }
     return isConfirmed;
   };
+
+  useLeaveQuestion(() => timers.liveCount > 0 || !isRecorded);
 
   /** Once a cook is recorded (or this is the finish tap) leaving asks only about live timers; a cook not yet recorded always asks, since leaving drops its place. */
   const confirmLeave = async (isFinishing: boolean) => {
