@@ -63,7 +63,7 @@ function TurnLogView({
 
   return (
     <section className={className}>
-      <div className='mb-2 flex items-center justify-between gap-2'>
+      <div className='mb-2 flex flex-wrap items-center gap-2 whitespace-nowrap'>
         <div className='flex items-center gap-2'>
           <CopyTextButton
             isCompact
@@ -93,7 +93,7 @@ function TurnLogView({
           variant='tertiary'
           size='sm'
           rounded='full'
-          className="text-muted-foreground! relative h-8 gap-1 px-3! text-[13px] after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
+          className="text-muted-foreground! relative ml-auto h-8 gap-1 px-3! text-[13px] after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
           disabled={entries.length === 0}
           onClick={clearTurnLog}
         >
