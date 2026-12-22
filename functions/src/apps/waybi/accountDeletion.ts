@@ -61,6 +61,7 @@ export const PERSON_NODES = [
   'visits', // place arrivals and leavings (#1707)
   'devices', // push tokens (#1705)
   'alertsFor', // alerts waiting for them (#1708)
+  'checkIns', // asks to check in, to and from them (#1711)
   'userPlaces', // their own places (#1697)
   'placeQuiet', // places they hear nothing about (#1697)
   'userCircles', // which circles they are in, removed after leaving each
