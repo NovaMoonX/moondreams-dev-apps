@@ -95,6 +95,7 @@ PATHS = {
     'emailSetup/other': {'read'},
     'emailIntake/address': {'read'},
     'emailEvents/ev-1': {'read', 'delete'},
+    'openingNotices/latest': {'read'},
 }
 
 

@@ -90,6 +90,14 @@ const checkLive = async (origin: string) => {
     `live: sw.js is kept without re-checking (${sw.headers.get('cache-control')})`,
   );
 
+  const version = await fetch(`${origin}/version.json`);
+  const body = (await version.json().catch(() => null)) as { version?: unknown } | null;
+  expect(typeof body?.version === 'string', 'live: version.json names no version, so no page can tell it is out of date');
+  expect(
+    /no-cache/.test(version.headers.get('cache-control') ?? ''),
+    `live: version.json is kept without re-checking (${version.headers.get('cache-control')})`,
+  );
+
   const entry = (await page.text()).match(/\/assets\/index-[\w-]+\.js/)?.[0];
   expect(Boolean(entry), 'live: the page names no entry file');
   if (entry) {

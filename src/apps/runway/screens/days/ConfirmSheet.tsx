@@ -71,9 +71,11 @@ import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors'
 import {
   selectComingDays,
   selectLinkedDeposit,
+  selectResolvedPlan,
   type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents, Stance } from '@apps/runway/types';
+import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
 import { formatRange } from '@apps/runway/utils/rangeText';
 
 interface ConfirmFormData {
@@ -123,6 +125,7 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
   const deposit = useAppSelector((state) =>
     selectLinkedDeposit(state, day.dayKey),
   );
+  const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const isVarying = day.amount.lowCents !== day.amount.highCents;
   const initialData: ConfirmFormData = {
     amount:
@@ -158,7 +161,8 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
   const arrivedCents = parseMoneyToCents(formData.amount);
   const hasAmount = arrivedCents !== null && arrivedCents > 0;
   const arrivedOn = fromDateInputValue(formData.arrivedOn) ?? null;
-  const plannedText = mask(formatCentsShort(draft.moneyCents));
+  const plannedText = isHidden ? null : formatCentsShort(draft.moneyCents);
+  const isOneTime = getOneTimePayIds(plan).has(day.payLineId);
   const isAllHere = !isVarying && arrivedCents === draft.moneyCents;
   const difference =
     arrivedCents === null ? 0 : arrivedCents - draft.moneyCents;
@@ -370,7 +374,10 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
     if (gap === 0) return CONFIRM_FLOW_WORDS.lessFromLeft;
     if (gap === Math.abs(difference) && changedCount === 0)
       return CONFIRM_FLOW_WORDS.lessNothingLeft;
-    return CONFIRM_FLOW_WORDS.lessGap(formatCents(gap));
+    return CONFIRM_FLOW_WORDS.lessGap(
+      formatCents(gap),
+      isOfferingCover && cover === 0,
+    );
   };
 
   const getNotice = () => {
@@ -418,7 +425,12 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
   const hasCuts = undoInputs !== null || suggested.length > 0;
 
   const formBody = (
-    <div className='space-y-5'>
+    <div className='space-y-5' data-sensitive={isVarying ? undefined : ''}>
+      {day.sourceName !== null && (
+        <p className='text-muted-foreground -mt-2 text-sm break-words'>
+          {CONFIRM_WORDS.from(day.sourceName)}
+        </p>
+      )}
       <div className='space-y-3'>
         <AmountHero
           key={retypeCount}
@@ -544,7 +556,7 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
       onClose={requestClose}
       title={CONFIRM_WORDS.sheetTitle(
         isVarying ? null : plannedText,
-        day.sourceName,
+        isOneTime,
       )}
       actions={<ValuesEyeButton />}
     >
