@@ -1,9 +1,8 @@
-# TRY ONLY (places lane): the places screens on the Android emulator, light theme. dark.yaml runs after it in dark.
+# TRY ONLY (places lane): sign in, then the places behaviour flows. The pictures come from .maestro/screens.
 appId: dev.moondreams.waybi
 ---
 - runFlow: open.yaml
 - runFlow: welcome.yaml
 - runFlow: sign-in.yaml
-- runFlow: circles.yaml
 - runFlow: places.yaml
-- runFlow: leave-with-places.yaml
+- runFlow: your-places.yaml
