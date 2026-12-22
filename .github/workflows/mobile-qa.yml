@@ -71,7 +71,15 @@ jobs:
       - name: Build the development app for Android
         run: |
           npx expo prebuild --platform android --no-install
-          (cd android && ./gradlew --console=plain :app:assembleDebug -PreactNativeArchitectures=x86_64)
+          # Gradle's plugin and Maven downloads sometimes fail to resolve on the runner (foojay plugin, kotlin-gradle-plugin;
+          # seen on several Waybi PRs Dec 21-22). Build again, once, only when the failure is a download that didn't resolve.
+          build() { (cd android && ./gradlew --console=plain :app:assembleDebug -PreactNativeArchitectures=x86_64) 2>&1 | tee "$RUNNER_TEMP/gradle.log"; return "${PIPESTATUS[0]}"; }
+          if ! build; then
+            grep -qiE "could not resolve|was not found in any of the following sources|Could not GET|Read timed out" "$RUNNER_TEMP/gradle.log" || exit 1
+            echo "::warning::Gradle couldn't download a dependency; building again once."
+            sleep 20
+            build
+          fi
           echo "BUILT=$(date +%s)" >> "$GITHUB_ENV"
         env:
           EXPO_NO_TELEMETRY: '1'
