@@ -122,7 +122,10 @@ export function whenConnected(): Promise<void> {
 }
 
 /** `write`, or an `OfflineError` once it has gone unconfirmed for a while; the write itself still lands later. */
-export const confirmedWithin = <T>(write: Promise<T>, what: string): Promise<T> =>
+export const confirmedWithin = <T>(
+  write: Promise<T>,
+  what: string,
+): Promise<T> =>
   new Promise((resolve, reject) => {
     const timer = setTimeout(
       () =>
@@ -195,10 +198,16 @@ export const setMyLevel = (uid: string, cid: string, level: SharingLevel) =>
  * Leaves a circle: the person's record and their own list entry go together, so nobody there sees them after.
  * Refused offline; a leave sent just before the connection dropped still finishes once it's back.
  */
-export async function leaveCircle(uid: string, cid: string) {
+export async function leaveCircle(
+  uid: string,
+  cid: string,
+  /** More writes under `waybi` that go in the same update, such as what happens to the person's places there. */
+  alsoWrite: Record<string, unknown> = {},
+) {
   await whenConnected();
   await confirmedWithin(
     update(ref(getDatabase(), 'waybi'), {
+      ...alsoWrite,
       [`circles/${cid}/members/${uid}`]: null,
       [`userCircles/${uid}/${cid}`]: null,
     }),

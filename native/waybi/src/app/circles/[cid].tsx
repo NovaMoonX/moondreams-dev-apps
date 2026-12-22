@@ -33,7 +33,14 @@ import {
   useCircle,
 } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
+import { watchMyPlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
+import { LeaveWithPlacesSheet, type PlacesChoice } from '@/places/LeaveChoice';
+import {
+  leavePlacesWrites,
+  type OwnPlace,
+  ownPlacesIn,
+} from '@/places/placeModel';
 
 // One circle: who is in it, what it sees of you, an invite to share, and leaving. Leaving stops every read through
 // the circle at once, both ways.
@@ -48,6 +55,16 @@ export default function CircleScreen() {
   const leaving = useRef(false);
   const [isLeaving, setIsLeaving] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [placesAsk, setPlacesAsk] = useState(false);
+  // The person's own places, so leaving can ask what happens to the ones in this circle. null while loading; a
+  // failed read leaves them with the circle, and the plain question says so.
+  const [own, setOwn] = useState<OwnPlace[] | null>(null);
+  const [ownFailed, setOwnFailed] = useState(false);
+  useEffect(() => {
+    if (!uid) return;
+    return watchMyPlaces(uid, setOwn, () => setOwnFailed(true));
+  }, [uid]);
+  const mineHere = own ? ownPlacesIn(own, cid) : [];
   const closeInvite = useCallback(() => setInviteOpen(false), []);
   const name = meta?.name ?? '';
   const mine = members?.find((member) => member.uid === uid);
@@ -67,19 +84,35 @@ export default function CircleScreen() {
     );
 
   const leave = async () => {
+    // Others still there would keep these places, so the person picks first. Alone in the circle, it goes anyway.
+    if (!lastOne && mineHere.length > 0) {
+      setPlacesAsk(true);
+      return;
+    }
     const sure = await confirm({
       title: `Leave ${name}?`,
       message: lastOne
-        ? `You're the only one in ${name}, so leaving removes it, along with its invite code.`
-        : `Nobody in ${name} will see where you are, and you won't see them. You'll need a new invite to come back.`,
+        ? `You're the only one in ${name}, so leaving removes it, along with its invite code and its places.`
+        : ownFailed
+          ? `Nobody in ${name} will see where you are, and you won't see them. You'll need a new invite to come back. Any places you added stay with ${name}.`
+          : `Nobody in ${name} will see where you are, and you won't see them. You'll need a new invite to come back.`,
       confirmText: 'Leave',
       destructive: true,
     });
     if (!sure) return;
+    await leaveNow('take');
+  };
+
+  const leaveNow = async (choice: PlacesChoice) => {
+    setPlacesAsk(false);
     leaving.current = true;
     setIsLeaving(true);
     try {
-      await leaveCircle(uid, cid);
+      await leaveCircle(
+        uid,
+        cid,
+        own ? leavePlacesWrites(uid, cid, own, choice) : {},
+      );
       addToast({ title: `You left ${name}`, type: 'success' });
       goBack();
     } catch (failure) {
@@ -109,7 +142,7 @@ export default function CircleScreen() {
           <Button
             variant='tertiary'
             className='w-full'
-            disabled={!meta || isLeaving}
+            disabled={!meta || isLeaving || (own === null && !ownFailed)}
             loading={isLeaving}
             onPress={leave}
           >
@@ -156,6 +189,13 @@ export default function CircleScreen() {
         onClose={closeInvite}
         cid={cid}
         name={name}
+      />
+      <LeaveWithPlacesSheet
+        isOpen={placesAsk}
+        circle={name}
+        placeNames={mineHere.map((place) => place.name)}
+        onLeave={(choice) => void leaveNow(choice)}
+        onClose={() => setPlacesAsk(false)}
       />
     </Screen>
   );

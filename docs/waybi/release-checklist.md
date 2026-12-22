@@ -38,6 +38,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **A place from someone in your circle:** "Added by …", your **People can hear when I'm here** switch flips at once and stays, and only its maker can change it.
 - [ ] **Take your place out of a circle:** a toast with **Undo** puts it back.
 - [ ] **Remove a place:** asks first, then it's gone from Places and the screen goes back.
+- [ ] **Leave a circle where you added a place (with someone else still in it):** the sheet names your places and asks **Leave them with …** or **Take them with me**; **Leave …** stays off until you pick. Taken places drop off the circle and stay under **Yours**; left ones stay for the others, and anyone there can change them.
 
 ## After it's out
 
