@@ -8,6 +8,7 @@ export interface WatchlistRowData {
   seenCount: number;
   /** The earliest planned showing still ahead, if any. */
   nextPlannedAt: number | null;
+  nextPlannedId: string | null;
   /** The latest seen showing, if any. */
   lastWatchedAt: number | null;
 }
@@ -31,17 +32,24 @@ export function buildWatchlistRows(
     const seenTimes = movieViewings
       .filter((viewing) => viewing.status === 'SEEN')
       .map((viewing) => viewing.showtimeAt);
-    const plannedTimes = movieViewings
+    const nextPlanned = movieViewings
       .filter(
         (viewing) => viewing.status === 'PLANNED' && viewing.showtimeAt >= now,
       )
-      .map((viewing) => viewing.showtimeAt);
+      .reduce<Viewing | null>(
+        (earliest, viewing) =>
+          earliest === null || viewing.showtimeAt < earliest.showtimeAt
+            ? viewing
+            : earliest,
+        null,
+      );
     return {
       item,
       isSeen: seenTimes.length > 0,
       isArchived: (item.archivedAt ?? null) !== null,
       seenCount: seenTimes.length,
-      nextPlannedAt: plannedTimes.length > 0 ? Math.min(...plannedTimes) : null,
+      nextPlannedAt: nextPlanned?.showtimeAt ?? null,
+      nextPlannedId: nextPlanned?.id ?? null,
       lastWatchedAt: seenTimes.length > 0 ? Math.max(...seenTimes) : null,
     };
   });
