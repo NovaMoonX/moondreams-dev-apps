@@ -47,7 +47,7 @@ const sameDayAfter = (date: number, count: number) => {
 };
 
 /** The first day on or after today that the same schedule lands on, or null when a one-time date has passed. A monthly one keeps its written day, skipping months too short to hold it. */
-const rollForward = (anchor: number, kind: string, today: number) => {
+export const rollForward = (anchor: number, kind: string, today: number) => {
   if (anchor >= today) return anchor;
   if (kind === 'weekly' || kind === 'everyOtherWeek') {
     const step = (kind === 'weekly' ? 7 : 14) * DAY_MS;
