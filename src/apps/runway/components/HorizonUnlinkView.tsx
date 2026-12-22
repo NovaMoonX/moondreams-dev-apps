@@ -119,7 +119,6 @@ function HorizonUnlinkView({
             isRoomy
             icon={<ReceiptText />}
             label={HORIZON_PLAN_WORDS.unlinkKeepRow(eventName)}
-            subtitle={HORIZON_PLAN_WORDS.unlinkKeepSub(eventName)}
             isDisabled={isSaving}
             onClick={() => void unlink(false)}
           />

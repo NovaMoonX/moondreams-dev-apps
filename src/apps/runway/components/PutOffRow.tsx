@@ -26,7 +26,6 @@ import type { DateOnly } from '@apps/runway/types';
 
 interface PutOffRowProps {
   billId: string;
-  name: string;
   dueOn: DateOnly;
   today: DateOnly;
 }
@@ -41,7 +40,7 @@ const tile = (icon: React.ReactNode) => (
 );
 
 /** A bill's payment past its Pay on day: "Remind me later" takes it off the to-pay list for a few days or until it is due, with an Undo. */
-function PutOffRow({ billId, name, dueOn, today }: PutOffRowProps) {
+function PutOffRow({ billId, dueOn, today }: PutOffRowProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const [isOpen, setIsOpen] = useState(false);
@@ -53,7 +52,6 @@ function PutOffRow({ billId, name, dueOn, today }: PutOffRowProps) {
     formatRelativeDayUTC(on, today, formatDateOrdinalUTC);
   const describeNear = (on: DateOnly) =>
     formatNearDayUTC(on, today, formatDateOrdinalUTC);
-  const dueText = describeNear(dueOn);
   const id = toBillReminderId(billId, dueOn);
 
   const write = async (remindOn: DateOnly | null) => {
@@ -74,8 +72,8 @@ function PutOffRow({ billId, name, dueOn, today }: PutOffRowProps) {
       addToast({
         title:
           remindOn === null
-            ? PUT_OFF_WORDS.back(name)
-            : PUT_OFF_WORDS.putOff(name, describe(remindOn)),
+            ? PUT_OFF_WORDS.back
+            : PUT_OFF_WORDS.putOff(describe(remindOn)),
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {
@@ -83,7 +81,7 @@ function PutOffRow({ billId, name, dueOn, today }: PutOffRowProps) {
           onClick: () =>
             void restoreBillReminder(user.uid, id, previous).catch((error) =>
               addToast({
-                title: PUT_OFF_WORDS.failed(name),
+                title: PUT_OFF_WORDS.failed,
                 description: getErrorMessage(error, ''),
                 type: 'error',
               }),
@@ -92,7 +90,7 @@ function PutOffRow({ billId, name, dueOn, today }: PutOffRowProps) {
       });
     } catch (error) {
       addToast({
-        title: PUT_OFF_WORDS.failed(name),
+        title: PUT_OFF_WORDS.failed,
         description: getErrorMessage(error, ''),
         type: 'error',
       });
@@ -128,11 +126,6 @@ function PutOffRow({ billId, name, dueOn, today }: PutOffRowProps) {
         hasChevron
         icon={<AlarmClock />}
         label={getRowLabel()}
-        subtitle={
-          putOffUntil === null
-            ? PUT_OFF_WORDS.rowSub
-            : PUT_OFF_WORDS.rowPutOffSub
-        }
         onClick={() => setIsOpen(true)}
       />
       {isOpen && (
@@ -143,19 +136,15 @@ function PutOffRow({ billId, name, dueOn, today }: PutOffRowProps) {
           title={PUT_OFF_WORDS.title}
         >
           <div className='space-y-3 pb-4'>
-            <p className='text-muted-foreground text-sm'>
-              {PUT_OFF_WORDS.intro(name, dueText)}
-            </p>
             <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
               {putOffUntil !== null && (
                 <ItemRow
                   leading={tile(<BellRing className='h-5 w-5' />)}
                   name={PUT_OFF_WORDS.now}
-                  detail={PUT_OFF_WORDS.nowSub}
                   isPrivate={false}
                   isAction
                   onOpen={() => void write(null)}
-                  ariaLabel={`${PUT_OFF_WORDS.now}, ${PUT_OFF_WORDS.nowSub}`}
+                  ariaLabel={PUT_OFF_WORDS.now}
                 />
               )}
               {choices.map((choice) => {
