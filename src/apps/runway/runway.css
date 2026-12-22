@@ -169,7 +169,7 @@ html.runway-theme.dark {
 /* The four marks: each an ink and a soft tint of its own hue, from the Lift-off navy and lift green. */
 html.runway-theme {
   --runway-must-ink: #1d4371;
-  --runway-must-tint: #d9eafc;
+  --runway-must-tint: #bcd6f6;
   --runway-should-ink: #1c6b4c;
   --runway-should-tint: #ddf2e8;
   --runway-want-ink: #5b44a8;
@@ -180,7 +180,7 @@ html.runway-theme {
 
 html.runway-theme.dark {
   --runway-must-ink: #b7d2f3;
-  --runway-must-tint: #1c3354;
+  --runway-must-tint: #2a4a75;
   --runway-should-ink: #6fd3a6;
   --runway-should-tint: #14362a;
   --runway-want-ink: #c5b6ff;
