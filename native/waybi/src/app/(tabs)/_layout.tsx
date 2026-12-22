@@ -92,11 +92,13 @@ function Home() {
       <Tabs.Screen name='map' options={{ title: 'Map', tabBarIcon: icon(MapIcon), tabBarButtonTestID: 'tab-map' }} />
       <Tabs.Screen
         name='places'
-        options={{ title: 'Places', tabBarIcon: icon(PlacesIcon), tabBarButtonTestID: 'tab-places' }}
+        // Hidden until its screens are built (0.1.3 is the app as people use it, owner Dec 22).
+        options={{ href: null, title: 'Places', tabBarIcon: icon(PlacesIcon), tabBarButtonTestID: 'tab-places' }}
       />
       <Tabs.Screen
         name='history'
-        options={{ title: 'History', tabBarIcon: icon(HistoryIcon), tabBarButtonTestID: 'tab-history' }}
+        // Hidden until its screens are built (0.1.3 is the app as people use it, owner Dec 22).
+        options={{ href: null, title: 'History', tabBarIcon: icon(HistoryIcon), tabBarButtonTestID: 'tab-history' }}
       />
       <Tabs.Screen
         name='sharing'

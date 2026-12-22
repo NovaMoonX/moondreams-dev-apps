@@ -1,6 +1,7 @@
 import { Button, Input, Label, Screen, useToast } from '@moondreams/native-ui';
 import * as Application from 'expo-application';
 import { File, Paths } from 'expo-file-system';
+import { router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, PermissionsAndroid, Platform, Text, View } from 'react-native';
@@ -22,6 +23,7 @@ import {
   type TrackingStatus,
 } from '../../modules/waybi-tracking';
 import { APP_VERSION } from '@/constants/version';
+import { DebugOnly } from '@/debug/DebugBlock';
 import { useShowError } from '@/debug/DebugDetails';
 import { formatAccuracy } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
@@ -159,7 +161,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default function TrackingTest() {
+function TrackingTest() {
   const units = useUnits();
   const { addToast } = useToast();
   const showError = useShowError();
@@ -714,6 +716,27 @@ export default function TrackingTest() {
 
       <Button size='full' variant='tertiary' onPress={clear}>
         Clear the test data
+      </Button>
+    </Screen>
+  );
+}
+
+/** The tracking test is for debug users only (owner, Dec 22): anyone else who reaches it by a link sees a way back. */
+export default function TrackingRoute() {
+  return (
+    <DebugOnly fallback={<NotForYou />}>
+      <TrackingTest />
+    </DebugOnly>
+  );
+}
+
+function NotForYou() {
+  return (
+    <Screen className='gap-4 pt-6'>
+      <Text className='font-title text-foreground text-3xl'>Nothing to see here</Text>
+      <Text className='font-sans text-muted-foreground text-base'>This page is only for testing Waybi.</Text>
+      <Button size='full' onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
+        Back
       </Button>
     </Screen>
   );

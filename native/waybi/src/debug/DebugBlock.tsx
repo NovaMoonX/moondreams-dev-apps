@@ -41,3 +41,11 @@ export function DebugRow({ label, value }: { label: string; value: string }) {
     </View>
   );
 }
+
+/**
+ * A whole screen for debug users only, like the tracking test: anyone else sees `fallback`. Not for details on a
+ * screen people use, which go in a closed `DebugBlock`.
+ */
+export function DebugOnly({ children, fallback }: { children: ReactNode; fallback: ReactNode }) {
+  return useCanSeeDebugDetails() ? children : fallback;
+}

@@ -9,7 +9,7 @@ import {
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
-import { useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
@@ -382,7 +382,6 @@ export default function MapHome() {
   const circles = useCircles(uid, inFront);
   const [pickedCid, setPickedCid] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const [inviting, setInviting] = useState(false);
   const [explainingSlowed, setExplainingSlowed] = useState(false);
   const [mapsFor, setMapsFor] = useState<{ uid: string; isOpen: boolean } | null>(null);
   const circle = circles.list.find(({ cid }) => cid === pickedCid) ?? circles.list[0] ?? null;
@@ -571,6 +570,18 @@ export default function MapHome() {
     }, [sheetIndex]),
   );
 
+  // Leaving the map tab closes its sheets, so the circle chip opens the picker again on the way back: the sheet
+  // closes when its tab is hidden without telling `onClose`, which left `picking` true and a tap changed nothing.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        setPicking(false);
+        setExplainingSlowed(false);
+      },
+      [],
+    ),
+  );
+
   // Android draws each pin into the style as a picture of its view, taken again only when the view's size changes, so
   // after a light/dark switch, a same-size ring change or a slowed badge a pin would keep its old picture: each pin is
   // made again for its new look (the theme here, the rest by `pinLook`).
@@ -673,7 +684,10 @@ export default function MapHome() {
             <Pressable
               accessibilityRole='button'
               accessibilityLabel='Add someone'
-              onPress={() => setInviting(true)}
+              onPress={() => {
+                // The circle's own page has its invite link and code.
+                if (circle) router.push({ pathname: '/circles/[cid]', params: { cid: circle.cid } });
+              }}
               className='bg-popover border-border h-11 w-11 items-center justify-center rounded-full border'
             >
               <AddPersonIcon color={ink} />
@@ -821,19 +835,6 @@ export default function MapHome() {
         <View />
       </Sheet>
 
-      <Sheet
-        isOpen={inviting}
-        onClose={() => setInviting(false)}
-        title='Add someone'
-        description={`Coming soon: invite people to “${circleName}” with a link, or a short code to read out.`}
-        footer={
-          <Button size='full' onPress={() => setInviting(false)}>
-            OK
-          </Button>
-        }
-      >
-        <View />
-      </Sheet>
     </Screen>
   );
 }
