@@ -754,13 +754,25 @@ export default function MapHome() {
               circles.failed && circles.list.length === 0 ? (
                 couldntLoad
               ) : (
-                <Text className='font-sans text-muted-foreground py-4 text-base'>
-                  {loading
-                    ? 'Finding your people…'
-                    : hasCircle
-                      ? "Nobody else is in this circle yet. Once someone joins, they show up here with how long ago their spot was seen."
-                      : 'Once you start or join a circle, the people in it show up here, each with how long ago their spot was seen.'}
-                </Text>
+                <View className='gap-3 py-4'>
+                  <Text className='font-sans text-muted-foreground text-base'>
+                    {loading
+                      ? 'Finding your people…'
+                      : hasCircle
+                        ? "Nobody else is in this circle yet. Once someone joins, they show up here with how long ago their spot was seen."
+                        : 'Once you start or join a circle, the people in it show up here, each with how long ago their spot was seen.'}
+                  </Text>
+                  {!loading && !hasCircle ? (
+                    <Button
+                      testID='map-start-or-join'
+                      size='sm'
+                      className='self-start'
+                      onPress={() => router.push('/onboarding/start-or-join')}
+                    >
+                      Start or join a circle
+                    </Button>
+                  ) : null}
+                </View>
               )
             }
             ItemSeparatorComponent={() => <View className='bg-border ml-[58px] h-px' />}

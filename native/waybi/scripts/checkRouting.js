@@ -159,8 +159,21 @@ const journeyProblems = JOURNEYS.flatMap((j) => {
   return [];
 });
 
+// Someone with no circle is offered Start or join when they land on Home. Home is the tabs' first tab once the tabs open
+// first, so afterSignIn.ts must count that path as Home, or the step never runs (the Mac's check of #1746, Dec 22).
+const tabsLayout = fs.readFileSync(path.join(APP, '(tabs)/_layout.tsx'), 'utf8');
+const firstTab = tabsLayout.match(/<Tabs\.Screen\s+name='([^']+)'/)?.[1];
+const homePaths = (fs.readFileSync(path.join(ROOT, 'src/onboarding/afterSignIn.ts'), 'utf8').match(/HOME_PATHS = \[([^\]]*)\]/)?.[1] ?? '')
+  .split(',')
+  .map((p) => p.trim().replace(/^'|'$/g, ''));
+const homeProblems =
+  firstTab && homePaths.includes(`/${firstTab}`)
+    ? []
+    : [`afterSignIn.ts's HOME_PATHS (${homePaths.join(', ') || 'missing'}) doesn't include "/${firstTab}", where a signed-in person lands, so no one is offered Start or join`];
+
 const problems = [
   ...journeyProblems,
+  ...homeProblems,
   ...CASES.filter((c) => startRoute(c) !== c.expected).map(
     (c) => `${c.name} opens on "${startRoute(c)}", not "${c.expected}"`,
   ),
