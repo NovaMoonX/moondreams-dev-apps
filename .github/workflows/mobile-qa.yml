@@ -34,6 +34,12 @@ jobs:
               - 'native/waybi/**'
               - 'packages/native-ui/**'
               - '.github/workflows/mobile-qa.yml'
+              # The Functions emulator loads every function, so shared server code can break Waybi's callables too.
+              - 'functions/src/apps/waybi/**'
+              - 'functions/src/appKeys/**'
+              - 'functions/package.json'
+              - 'functions/package-lock.json'
+              - 'scripts/appKeys/**'
   waybi-android-flows:
     needs: changes
     # A fork's PR gets no secrets, so it can't build with the Firebase config.
@@ -57,7 +63,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: native/waybi/package-lock.json
+          cache-dependency-path: |
+            native/waybi/package-lock.json
+            functions/package-lock.json
       # Two JDKs: 21 for the Firebase emulators (firebase-tools 15 needs Java 21 or newer), and 17, set last so it is the
       # default, for the Android build.
       - uses: actions/setup-java@v4
@@ -97,13 +105,29 @@ jobs:
           echo "BUILT=$(date +%s)" >> "$GITHUB_ENV"
         env:
           EXPO_NO_TELEMETRY: '1'
+      # Circle invites and Delete account go through the server's callables, so the Functions emulator runs too, with
+      # the development keyring the root's npm run emulators pins (no production secret is ever read here).
+      - name: Build the server functions for the emulator
+        working-directory: .
+        run: |
+          npm ci --prefix functions --no-audit --no-fund
+          npm --prefix functions run build
+          npx --yes tsx@4 scripts/appKeys/pinDevKeyrings.ts
       - name: Start the Firebase emulators and Metro
         run: |
-          (cd ../.. && JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" npx --yes firebase-tools@15.27.0 emulators:start --only auth,firestore,database --project moondreams-dev-apps > "$RUNNER_TEMP/emulators.log" 2>&1 &)
+          (cd ../.. && JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" npx --yes firebase-tools@15.27.0 emulators:start --only auth,firestore,database,functions --project moondreams-dev-apps > "$RUNNER_TEMP/emulators.log" 2>&1 &)
           EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true CI=1 npx expo start --dev-client --port 8081 > "$RUNNER_TEMP/metro.log" 2>&1 &
           for i in $(seq 1 90); do curl -sf http://127.0.0.1:9099/ >/dev/null && curl -sf http://127.0.0.1:8081/status >/dev/null && break; sleep 2; done
           # Stop here, with the emulators' own log, when they didn't come up: the flows would only fail later at sign-in.
           curl -sf http://127.0.0.1:9099/ >/dev/null || { echo "::error::The Firebase Auth emulator didn't start."; tail -n 60 "$RUNNER_TEMP/emulators.log"; exit 1; }
+          # Every emulator, Functions included, is up only once the log says so; a function that fails to load stops here
+          # with the log, not later at a circle invite with an unclear error.
+          for i in $(seq 1 60); do grep -q "All emulators ready" "$RUNNER_TEMP/emulators.log" && break; sleep 2; done
+          grep -q "All emulators ready" "$RUNNER_TEMP/emulators.log" || { echo "::error::The Firebase emulators didn't all start."; tail -n 80 "$RUNNER_TEMP/emulators.log"; exit 1; }
+          if grep -qiE "Failed to load function|functions: Failed" "$RUNNER_TEMP/emulators.log"; then
+            echo "::error::A server function failed to load in the emulator."; grep -iE -A5 "Failed to load|functions: Failed" "$RUNNER_TEMP/emulators.log" | head -n 60; exit 1
+          fi
+          grep -cE "functions\[" "$RUNNER_TEMP/emulators.log" | sed 's/^/Functions loaded: /'
           curl -sf http://127.0.0.1:8081/status
           # Bundle once now, so the app's first open doesn't wait on it.
           curl -sf -o /dev/null "http://127.0.0.1:8081/index.bundle?platform=android&dev=true&minify=false" || echo "::warning::Metro's first bundle didn't finish; the app will ask again."
