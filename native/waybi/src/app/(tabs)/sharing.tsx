@@ -50,6 +50,9 @@ export default function Sharing() {
         <Button size='full' variant='outline' onPress={() => router.push('/account')}>
           Your account
         </Button>
+        <Button size='full' variant='outline' testID='open-alerts-about-you' onPress={() => router.push('/alerts')}>
+          Alerts about you
+        </Button>
         {/* In every build for now: the tracking prototype's battery runs use a preview build (#1595). */}
         <Button size='full' variant='secondary' onPress={() => router.push('/tracking')}>
           Tracking test
