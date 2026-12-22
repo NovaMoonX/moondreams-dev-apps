@@ -4,7 +4,9 @@ import {
   canChangePlace,
   distanceM,
   leavePlacesWrites,
+  listNames,
   mergePlaces,
+  ownPlacesIn,
   placesAt,
   readCirclePlaces,
   readOwnPlaces,
@@ -305,6 +307,28 @@ check(
         [true, ['c1'], 300],
         [false, ['c2'], 150],
       ],
+    );
+  },
+);
+
+check(
+  'leaving asks only about the places in that circle, named in one line',
+  () => {
+    const own: OwnPlace[] = [
+      { ...school, pid: 'a', createdAt: 1, updatedAt: 1, circleIds: ['c1'] },
+      { ...school, pid: 'b', createdAt: 1, updatedAt: 1, circleIds: ['c2'] },
+    ];
+    assert.deepEqual(
+      ownPlacesIn(own, 'c1').map((place) => place.pid),
+      ['a'],
+    );
+    assert.deepEqual(ownPlacesIn(own, 'c3'), []);
+    assert.equal(listNames(['Home']), 'Home');
+    assert.equal(listNames(['Home', 'Work']), 'Home and Work');
+    assert.equal(listNames(['Home', 'Work', 'Gym']), 'Home, Work and Gym');
+    assert.equal(
+      listNames(['Home', 'Work', 'Gym', 'School', 'Park']),
+      'Home, Work and 3 more',
     );
   },
 );
