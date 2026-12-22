@@ -278,6 +278,7 @@ check(
       createdBy: 'mom',
       addedByName: 'Mom',
       isMine: false,
+      isLeft: false,
       circleIds: ['c1'],
     };
     assert.equal(canChangePlace('me', place, ['me', 'mom']), false);
