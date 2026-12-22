@@ -66,7 +66,10 @@ import {
   correctDay,
   DayChangedElsewhere,
 } from '@apps/runway/store/actions/dayActions';
-import { selectHeldByItem } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  selectHeldByItem,
+  selectOpenDay,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents, CorrectionChange } from '@apps/runway/types';
 
 interface CorrectSheetProps {
@@ -93,6 +96,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const emojiOf = useRecordedEmojiResolver();
   const items = useAppSelector((state) => state.runway.items);
   const held = useAppSelector(selectHeldByItem);
+  const openDay = useAppSelector((state) => selectOpenDay(state, dayKey));
   const [step, setStep] = useState<'edit' | 'review'>('edit');
   const [amount, setAmount] = useState(centsToInputValue(base.arrivedCents));
   const [lineInputs, setLineInputs] = useState<Record<string, string>>({});
@@ -271,6 +275,9 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
     onClose,
     isBusy: isSaving,
   });
+
+  const ticked = new Set(openDay?.doneLineIds ?? []);
+  const hasUntick = changes.some((change) => ticked.has(change.lineId));
 
   const handleSave = async () => {
     if (!user || blocker !== null || arrivedCents === null) return;
@@ -541,6 +548,11 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                 })}
               </ul>
             </ActionSection>
+          )}
+          {hasUntick && (
+            <InlineNotice tone='info'>
+              {CORRECT_WORDS.untickedNote}
+            </InlineNotice>
           )}
           {!isNoting && note === '' ? (
             <div>

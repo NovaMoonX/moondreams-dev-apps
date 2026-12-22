@@ -382,7 +382,7 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
       <SelectionBar
         note={
           isNothing
-            ? null
+            ? PLAN_SELECT_WORDS.nothing(noun)
             : changeable.length === 0
               ? PLAN_SELECT_WORDS.feeOnly
               : selectedNote
