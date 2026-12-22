@@ -358,11 +358,6 @@ function PayItemsView({
             hasChevron
             icon={<ChevronsUp />}
             label={PAY_ITEMS_WORDS.payFirst}
-            subtitle={
-              member.pay.monthDay !== null && options.length > 1
-                ? PAY_ITEMS_WORDS.payFirstDaySub(toDayWord(member.pay.monthDay))
-                : PAY_ITEMS_WORDS.payFirstSub
-            }
             onClick={() =>
               onEditPairings([
                 ...pairings,
@@ -378,11 +373,6 @@ function PayItemsView({
             isGrouped
             icon={<Unlink />}
             label={PAY_ITEMS_WORDS.stop}
-            subtitle={
-              member.kind === 'bill'
-                ? PAY_ITEMS_WORDS.stopBillSub
-                : PAY_ITEMS_WORDS.stopOtherSub
-            }
             isDisabled={isWriting}
             onClick={() =>
               void finish(
