@@ -5,7 +5,7 @@ import { getDatabase, onValue, ref } from '@react-native-firebase/database';
 
 /**
  * A member's choice for one circle. `stream` is shown as Live (their dot as it moves), `live` as On the map (the
- * name it had before Live existed), `places` as Arrive & leave and `nothing` as Nothing.
+ * name it had before Live existed), `places` as Arrive & leave and `nothing` as Hidden (the stored value keeps its old name).
  */
 export type SharingLevel = 'stream' | 'live' | 'places' | 'nothing';
 
@@ -37,7 +37,7 @@ export type CircleMember = {
   level: SharingLevel;
   /** A timed break from this circle: nothing reaches it until then. */
   breakUntil: number | null;
-  /** Go Live for a while with this circle: Live until `until`, whatever the level, unless it is Nothing. */
+  /** Go Live for a while with this circle: Live until `until`, whatever the level, unless it is Hidden. */
   goLive: GoLive | null;
 };
 
