@@ -12,14 +12,22 @@ import { getPaidMoveId } from '../../src/apps/runway/engine/progress.ts';
 import { occurrences } from '../../src/apps/runway/engine/schedule.ts';
 import { sealJson } from '../../src/apps/runway/security.ts';
 import type {
+  AccountBalanceDoc,
+  AccountDoc,
+  AccountSealed,
   BillPaidSealed,
   BillSealed,
+  CardDoc,
+  CardSealed,
   ChangeSealed,
   ConfirmedSealed,
   EnvelopeSealed,
   GoalSealed,
+  LinkDoc,
+  LinkSealed,
   MoveDoc,
   PayLineSealed,
+  PlanSealedFields,
   Priority,
   ProposedSealed,
   PurchaseDoc,
@@ -959,7 +967,292 @@ export async function buildRunwayScaleDocs(
   return { docs: pending, startDate };
 }
 
-/** Five years of one plan, sealed as the app seals it, for judging performance. Emulators only, and only when asked for (`npm run seed:runway-scale`); `seed:reset` brings the baseline back. The plan is shaped like one written before closings existed (no `dirtyFrom`, no closings), so the first open builds them: sixty months, once. `RUNWAY_SCALE_CLOSINGS=1` writes them as well, for judging every open after that. */
+const LINKED_CARD_COUNT = 12;
+/** Charges the first card still owes for, so one card's figure opens a list of this many. */
+const LINKED_OPEN_CHARGES = 220;
+const LINKED_LINK = 'scale-link';
+const LINKED_MAIN = 'scale-account-main';
+const LINKED_LEAN = 'scale-account-lean';
+
+/** Bank links over the same plan (`RUNWAY_SCALE_LINKED=1`): a main account the pay lands in, a lean one every card is paid from, twelve cards, a year of statements each moved over and paid, and a first card with 220 charges nothing has been moved for yet. */
+async function buildLinkedDocs(input: {
+  uid: string;
+  encryption: Encryption;
+  now: number;
+  startDate: number;
+}): Promise<ScaleDoc[]> {
+  const { uid, encryption, now, startDate } = input;
+  const plan = `apps/runway/plans/${uid}`;
+  const today = startOfUtcDay(now);
+  const createdAt = startDate;
+  const cards = Array.from({ length: LINKED_CARD_COUNT }, (_, index) => ({
+    id: `scale-card-${index}`,
+    name: `Rewards Visa Signature ${index + 1}`,
+    openCount: index === 0 ? LINKED_OPEN_CHARGES : 6,
+  }));
+  const chargeCents = (index: number) => 740 + ((index * 337) % 6_100);
+  const owedCents = (count: number) =>
+    Array.from({ length: count }, (_, index) => chargeCents(index)).reduce(
+      (sum, cents) => sum + cents,
+      0,
+    );
+  const purchase = async (
+    id: string,
+    date: number,
+    accountId: string | null,
+    sealed: Partial<PurchaseSealed> & { amountCents: number },
+  ): Promise<ScaleDoc> => ({
+    path: `${plan}/purchases/${id}`,
+    value: {
+      id,
+      date,
+      source: 'link',
+      status: 'posted',
+      needsHome: false,
+      accountId,
+      dedupeKey: null,
+      expenseId: null,
+      emailEventId: null,
+      emailWaiting: null,
+      emailWaitUntil: null,
+      wasPending: null,
+      createdAt: date,
+      updatedAt: date,
+      sealed: await sealJson(
+        {
+          merchant: null,
+          label: null,
+          note: null,
+          lines: [],
+          refundOfId: null,
+          link: null,
+          receiptText: null,
+          notSameAs: null,
+          incomeDayId: null,
+          assignedBy: null,
+          pairedWithId: null,
+          pairKind: null,
+          cardPaymentMoveId: null,
+          tickedDayKey: null,
+          category: null,
+          ruleId: null,
+          ...sealed,
+        } satisfies PurchaseSealed,
+        encryption,
+      ),
+    } satisfies PurchaseDoc,
+  });
+  const charges = cards.flatMap((card) =>
+    Array.from({ length: card.openCount }, (_, index) =>
+      purchase(
+        `${card.id}-charge-${index}`,
+        today - Math.floor((index * 27) / card.openCount) * DAY_MS,
+        null,
+        {
+          amountCents: chargeCents(index),
+          merchant: MERCHANTS[index % MERCHANTS.length],
+          paidByCardId: card.id,
+          lines: [{ envelopeId: null, cents: chargeCents(index), via: 'free' }],
+        },
+      ),
+    ),
+  );
+  const pair = async (
+    id: string,
+    on: number,
+    cents: number,
+    out: { accountId: string; merchant: string },
+    into: {
+      accountId: string | null;
+      merchant: string;
+      paidByCardId?: string;
+    },
+    pairKind: 'transfer' | 'cardPayment',
+  ) =>
+    Promise.all([
+      purchase(`${id}-out`, on, out.accountId, {
+        amountCents: cents,
+        merchant: out.merchant,
+        pairedWithId: `${id}-in`,
+        pairKind,
+      }),
+      purchase(`${id}-in`, on, into.accountId, {
+        amountCents: -cents,
+        merchant: into.merchant,
+        paidByCardId: into.paidByCardId ?? null,
+        pairedWithId: `${id}-out`,
+        pairKind,
+      }),
+    ]);
+  const statements = cards.flatMap((card, cardIndex) =>
+    Array.from({ length: 12 }, (_, month) => {
+      const on = today - (month * 30 + 28 + (cardIndex % 5)) * DAY_MS;
+      const cents = 21_000 + cardIndex * 1_300 + month * 700;
+      return Promise.all([
+        pair(
+          `${card.id}-move-${month}`,
+          on - 2 * DAY_MS,
+          cents,
+          { accountId: LINKED_MAIN, merchant: 'Transfer to Bills Checking' },
+          { accountId: LINKED_LEAN, merchant: 'Transfer from Pay Checking' },
+          'transfer',
+        ),
+        pair(
+          `${card.id}-pay-${month}`,
+          on,
+          cents,
+          { accountId: LINKED_LEAN, merchant: `${card.name} payment` },
+          {
+            accountId: null,
+            merchant: 'Payment, thank you',
+            paidByCardId: card.id,
+          },
+          'cardPayment',
+        ),
+      ]).then((docs) => docs.flat());
+    }),
+  );
+  // Newer than the open charges, so the lean account's card money is made of these moves.
+  const openMoves = Array.from({ length: 24 }, (_, index) =>
+    pair(
+      `scale-open-move-${index}`,
+      today - (index % 8) * DAY_MS,
+      2_500 + index * 100,
+      { accountId: LINKED_MAIN, merchant: 'Transfer to Bills Checking' },
+      { accountId: LINKED_LEAN, merchant: 'Transfer from Pay Checking' },
+      'transfer',
+    ),
+  );
+  const accounts = [
+    { id: LINKED_MAIN, name: 'Pay Checking', cents: 9_850_000, mask: '1001' },
+    { id: LINKED_LEAN, name: 'Bills Checking', cents: 60_000, mask: '1002' },
+  ];
+  const accountDocs = accounts.map(async (account): Promise<ScaleDoc> => ({
+    path: `${plan}/accounts/${account.id}`,
+    value: {
+      id: account.id,
+      createdAt,
+      updatedAt: createdAt,
+      archivedAt: null,
+      linkId: LINKED_LINK,
+      sealed: await sealJson(
+        {
+          name: account.name,
+          institution: 'Harbor Bank',
+          kind: 'checking',
+          countedTowardTotal: true,
+          isPullAccount: account.id === LINKED_LEAN,
+          lastFour: account.mask,
+          balanceCents: account.cents,
+          balanceOn: today,
+          holds: [],
+          apyBps: null,
+          interestDay: null,
+        } satisfies AccountSealed,
+        encryption,
+      ),
+    } satisfies AccountDoc,
+  }));
+  const cardDocs = cards.map(async (card, index): Promise<ScaleDoc> => ({
+    path: `${plan}/cards/${card.id}`,
+    value: {
+      id: card.id,
+      createdAt: createdAt + index,
+      updatedAt: createdAt + index,
+      archivedAt: null,
+      linkId: LINKED_LINK,
+      sealed: await sealJson(
+        {
+          issuer: 'Harbor Bank',
+          name: card.name,
+          dueDay: 1 + index * 2,
+          payFromAccountId: LINKED_LEAN,
+        } satisfies CardSealed,
+        encryption,
+      ),
+    } satisfies CardDoc,
+  }));
+  const balances = [
+    ...accounts.map(({ id, cents }) => ({ id, cents, limitCents: null })),
+    ...cards.map((card) => ({
+      id: card.id,
+      cents: owedCents(card.openCount),
+      limitCents: 2_500_000,
+    })),
+  ];
+  const balanceDocs = balances.map(async (entry): Promise<ScaleDoc> => ({
+    path: `${plan}/accountBalances/${entry.id}`,
+    value: {
+      id: entry.id,
+      asOf: now - 2 * 60_000,
+      sealed: await sealJson(
+        {
+          cents: entry.cents,
+          availableCents: null,
+          limitCents: entry.limitCents,
+          hasInstantBalance: false,
+        },
+        encryption,
+      ),
+    } satisfies AccountBalanceDoc,
+  }));
+  const link: ScaleDoc = {
+    path: `${plan}/links/${LINKED_LINK}`,
+    value: {
+      id: LINKED_LINK,
+      status: 'active',
+      lastSyncAt: now - 2 * 60_000,
+      createdAt,
+      needsCardConsent: null,
+      cardDetails: 'shared',
+      logoShared: null,
+      reconnectedAt: null,
+      historySweptAt: null,
+      missedChecksAt: null,
+      sealed: await sealJson(
+        {
+          institutionName: 'Harbor Bank',
+          institutionLogo: null,
+          institutionDomain: null,
+          institutionCheckedAt: now - 2 * 60_000,
+          providerAccounts: [
+            ...accounts.map((account) => ({
+              providerAccountId: `provider-${account.id}`,
+              name: account.name,
+              kind: 'depository' as const,
+              mask: account.mask,
+              balanceCents: account.cents,
+              accountId: account.id,
+              cardId: null,
+              isSkipped: false,
+            })),
+            ...cards.map((card, index) => ({
+              providerAccountId: `provider-${card.id}`,
+              name: card.name,
+              kind: 'credit' as const,
+              mask: String(2000 + index),
+              balanceCents: owedCents(card.openCount),
+              accountId: null,
+              cardId: card.id,
+              isSkipped: false,
+            })),
+          ],
+        } satisfies LinkSealed,
+        encryption,
+      ),
+    } satisfies LinkDoc,
+  };
+  const rows = await Promise.all([...charges]);
+  const paired = (await Promise.all([...statements, ...openMoves])).flat();
+  return [
+    link,
+    ...(await Promise.all([...accountDocs, ...cardDocs, ...balanceDocs])),
+    ...rows,
+    ...paired,
+  ];
+}
+
+/** Five years of one plan, sealed as the app seals it, for judging performance. Emulators only, and only when asked for (`npm run seed:runway-scale`); `seed:reset` brings the baseline back. The plan is shaped like one written before closings existed (no `dirtyFrom`, no closings), so the first open builds them: sixty months, once. `RUNWAY_SCALE_CLOSINGS=1` writes them as well, for judging every open after that; `RUNWAY_SCALE_LINKED=1` adds bank links, accounts and cards. */
 export async function seedRunwayScale(
   context: SeedContext,
 ): Promise<SeedResult> {
@@ -977,12 +1270,43 @@ export async function seedRunwayScale(
     encryption,
     now: context.now,
   });
+  const isLinked = Boolean(process.env.RUNWAY_SCALE_LINKED);
+  const linked = isLinked
+    ? await buildLinkedDocs({
+        uid: owner.uid,
+        encryption,
+        now: context.now,
+        startDate,
+      })
+    : [];
+  const linkedPlanSealed = await sealJson(
+    {
+      currencyCode: DEFAULT_CURRENCY_CODE,
+      mainAccountId: LINKED_MAIN,
+    } satisfies Partial<PlanSealedFields>,
+    encryption,
+  );
+  const planPath = `apps/runway/plans/${owner.uid}`;
   const pending: ScaleDoc[] = [
     {
       path: `apps/runway/server/${owner.uid}/keys/data`,
       value: { ...wrapDataKey(keyring, owner.uid, data, startDate - DAY_MS) },
     },
-    ...docs,
+    ...docs.map((doc) =>
+      isLinked && doc.path === planPath
+        ? {
+            path: doc.path,
+            value: {
+              ...doc.value,
+              trackingPeriods: [
+                { from: startDate, to: null, linkedFrom: startDate },
+              ],
+              sealed: linkedPlanSealed,
+            },
+          }
+        : doc,
+    ),
+    ...linked,
   ];
 
   // The emulator commits one batch at a time and takes seconds over a few hundred sealed documents. A bulk writer sends many at once, so the first one waits behind the rest and its 60 second deadline expires; writing the batches one after another, once everything is built, never queues a batch behind another.
