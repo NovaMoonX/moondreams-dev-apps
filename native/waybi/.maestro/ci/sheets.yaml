@@ -86,7 +86,11 @@ appId: dev.moondreams.waybi
 - tapOn:
     text: "Yes"
     waitToSettleTimeoutMs: 500
+# The answer stays on the screen under the button (the toast is gone in four seconds, sometimes before a slow
+# emulator reads the screen).
 - extendedWaitUntil:
-    visible: Answered no and yes
-    timeout: 5000
+    visible:
+      id: last-answer
+      text: Answered no and yes
+    timeout: 10000
 - back
