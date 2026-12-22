@@ -1840,6 +1840,7 @@ function CookingSession({
       ),
     });
     setCurrentId(recipeId);
+    if (view !== 'steps') recordTurn('state', `view: ${view} → steps`);
     setView('steps');
     setIsFinished(false);
     scrollToTop();

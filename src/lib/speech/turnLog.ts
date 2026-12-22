@@ -223,7 +223,6 @@ export const clearTurnLog = () => {
   notify();
 };
 
-/** Keeps the log for one signed-in person: a different one, or nobody, starts it empty (the log holds what someone said and what was done for them). */
 const claimed: { owner: string | null | undefined } = { owner: undefined };
 
 const isStoredOwner = (uid: string | null) => {
@@ -235,6 +234,7 @@ const isStoredOwner = (uid: string | null) => {
   }
 };
 
+/** Keeps the log for one signed-in person: a different one, or nobody, starts it empty (the log holds what someone said and what was done for them). */
 export const claimTurnLog = (uid: string | null) => {
   if (claimed.owner === uid) return;
   const isSameOwner = isStoredOwner(uid);
