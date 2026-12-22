@@ -38,6 +38,8 @@ import {
   tripDiff,
   withTripNote,
 } from '@/tracking/runLog';
+import { buildReceivedExport } from '@/tracking/receivedLog';
+import { clearReceived, loadReceived } from '@/tracking/receivedStore';
 import { loadTrips, saveTrips } from '@/tracking/trips';
 
 // The tracking prototype's test screen (#1595, doc v0.4 §15): start and stop, where tracking stands, the counters
@@ -381,13 +383,14 @@ export default function TrackingTest() {
         trips,
         points: getRecentPoints(POINTS_TO_SHARE),
       });
+      const withReceived = { ...file, received: buildReceivedExport(await loadReceived()) };
       const stamp = new Date(now)
         .toISOString()
         .slice(0, 16)
         .replace(/[:T]/g, '-');
       const out = new File(Paths.cache, `waybi-run-${stamp}.json`);
       out.create({ overwrite: true });
-      await out.write(JSON.stringify(file, null, 1));
+      await out.write(JSON.stringify(withReceived, null, 1));
       await Sharing.shareAsync(out.uri, {
         mimeType: 'application/json',
         dialogTitle: 'Share the run log',
@@ -416,6 +419,7 @@ export default function TrackingTest() {
     if (!yes) return;
     try {
       await clearTrackingData();
+      await clearReceived();
       addToast({ title: 'Cleared the test data', type: 'success' });
     } catch (error) {
       showError("Couldn't clear the test data. Try again.", error);
