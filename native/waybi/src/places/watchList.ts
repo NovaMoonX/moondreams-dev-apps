@@ -1,4 +1,4 @@
-import type { SharingLevel } from '@/data/sharing';
+import type { SharingLevel } from '../data/sharing';
 
 import type { CirclePlace, OwnPlace } from './placeModel';
 
