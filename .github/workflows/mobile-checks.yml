@@ -54,6 +54,8 @@ jobs:
       # The shared rules still catch hand-made keyboard and safe-area padding (native/eslint.native.cjs).
       - run: npm run lint:check
       - run: npm run react:check
+      # Alerts about someone and about you: what each screen lists and what a choice writes (src/data/alertsModel.ts).
+      - run: npm run alerts:check
       # Directions and the words at the top of a person's page (src/lib/directions.ts, src/person/).
       - run: npm run person:check
       # How fresh a spot is, on a fixed clock: a spot past the live threshold never reads as live.

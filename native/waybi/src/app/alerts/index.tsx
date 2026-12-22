@@ -1,0 +1,195 @@
+import { cn, Screen } from '@moondreams/native-ui';
+import { router } from 'expo-router';
+import { ChevronRight } from 'lucide-react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { useCSSVariable } from 'uniwind';
+
+import { Card, Initial, Note, RowLine, Toggle } from '@/alerts/AlertParts';
+import { useAuth } from '@/auth/AuthProvider';
+import { BackButton, Copy, goBack, GroupHeading, useAndroidBack } from '@/circles/parts';
+import { useMinuteClock, useMyCircles, useMyQuietPlaces } from '@/data/alerts';
+import { type AlertsAboutMe, alertsAboutMe, listNames, type MyAlertPlace } from '@/data/alertsModel';
+import { setHeardHere } from '@/data/places';
+import { useShowError } from '@/debug/DebugDetails';
+
+type Tab = 'person' | 'place';
+
+// Alerts about you (MVP 16, boards AlertsAboutYou and DarkAlertsAboutYou), opened from the Sharing tab: who can
+// choose to hear when you come and go, and each place's "People can hear when I'm here" switch. Which alerts each
+// person turned on is theirs alone under the rules, so the board's "Mom · 2 alerts" counts aren't shown.
+export default function AlertsAboutYouScreen() {
+  const { user } = useAuth();
+  const uid = user?.uid ?? '';
+  const showError = useShowError();
+  const { circles, error: circlesError } = useMyCircles(uid);
+  const { quiet, error: quietError } = useMyQuietPlaces(uid);
+  const [tab, setTab] = useState<Tab>('person');
+  const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
+  const nowMs = useMinuteClock();
+  useAndroidBack(goBack);
+
+  const error = circlesError ?? quietError;
+  useEffect(() => {
+    if (error) showError("Couldn't load who hears about you. Try again.", error);
+  }, [error, showError]);
+
+  const view = useMemo(
+    () => (circles && quiet ? alertsAboutMe(uid, circles, quiet, nowMs) : null),
+    [circles, quiet, uid, nowMs],
+  );
+
+  const flip = (place: MyAlertPlace) =>
+    setHeardHere(uid, place.cid, place.pid, !place.isHeard).catch((failure: unknown) =>
+      showError(`Couldn't change ${place.name} in ${place.circleName}. Try again.`, failure),
+    );
+
+  return (
+    <Screen className='gap-[14px] pt-14'>
+      <View testID='alerts-about-you-screen' className='gap-[14px]'>
+        <BackButton />
+        <View>
+          <Text accessibilityRole='header' className='font-title text-foreground text-[30px] leading-[35px]'>
+            Alerts about you
+          </Text>
+          <Text className='text-muted-foreground font-sans text-[15px]'>
+            Who can choose to hear when you come and go
+          </Text>
+        </View>
+
+        <View accessibilityRole='tablist' className='bg-muted flex-row rounded-full p-1'>
+          <TabButton label='By person' isOn={tab === 'person'} onPress={() => setTab('person')} />
+          <TabButton label='By place' isOn={tab === 'place'} onPress={() => setTab('place')} />
+        </View>
+
+        {view ? tab === 'person' ? <ByPerson view={view} /> : <ByPlace view={view} onFlip={flip} /> : null}
+
+        <Note
+          icon='info'
+          text="Each person picks their own alerts. You can't see which alerts each person turned on. To stop alerts about a place, turn off **People can hear when I'm here** for it under **By place**, or take a break from that circle."
+        />
+        <Pressable
+          accessibilityRole='button'
+          onPress={() => router.navigate('/places')}
+          className='bg-muted min-h-14 flex-row items-center gap-[10px] rounded-[18px] px-4'
+        >
+          <Text className='font-sans-extrabold text-foreground flex-1 text-base'>Your places</Text>
+          <ChevronRight size={16} color={muted} strokeWidth={2.5} />
+        </Pressable>
+      </View>
+    </Screen>
+  );
+}
+
+function TabButton({ label, isOn, onPress }: { label: string; isOn: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole='tab'
+      accessibilityState={{ selected: isOn }}
+      onPress={onPress}
+      className={cn('h-[38px] flex-1 items-center justify-center rounded-full', isOn ? 'bg-primary' : '')}
+    >
+      <Text
+        className={cn(
+          'text-sm',
+          isOn ? 'font-sans-extrabold text-primary-foreground' : 'font-sans-bold text-foreground',
+        )}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** "You're taking a break from **Family**, so nobody there hears when you come and go." */
+function QuietCircleLines({ view }: { view: AlertsAboutMe }) {
+  return view.quietCircles.map((circle) => (
+    <Text key={circle.cid} className='text-muted-foreground font-sans text-sm leading-5'>
+      <Copy
+        text={
+          circle.state === 'break'
+            ? `You're taking a break from **${circle.name}**, so nobody there hears when you come and go.`
+            : `**${circle.name}** sees nothing of you right now, so nobody there hears when you come and go.`
+        }
+      />
+    </Text>
+  ));
+}
+
+function ByPerson({ view }: { view: AlertsAboutMe }) {
+  return (
+    <>
+      {view.listeners.length === 0 ? (
+        <Text className='text-muted-foreground font-sans text-[15px] leading-5'>
+          Nobody can hear when you come and go right now.
+        </Text>
+      ) : (
+        <Card>
+          {view.listeners.map((person, index) => (
+            <View key={person.uid}>
+              {index > 0 ? <RowLine /> : null}
+              <View className='flex-row items-center gap-3 py-[14px]'>
+                <Initial name={person.name ?? '?'} size='size-11' text='text-base' />
+                <View className='min-w-0 flex-1'>
+                  <Text className='font-sans-extrabold text-foreground text-base'>
+                    {person.name ?? 'Someone without a name yet'}
+                  </Text>
+                  <Text className='text-muted-foreground font-sans text-sm leading-5'>
+                    {`Can choose to hear about ${listNames(person.placeNames)}`}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          ))}
+        </Card>
+      )}
+      <QuietCircleLines view={view} />
+    </>
+  );
+}
+
+function ByPlace({ view, onFlip }: { view: AlertsAboutMe; onFlip: (place: MyAlertPlace) => void }) {
+  if (view.places.length === 0)
+    return (
+      <Text className='text-muted-foreground font-sans text-[15px] leading-5'>
+        <Copy text='No places in your circles yet. Add one on **Places**.' />
+      </Text>
+    );
+  const groups = view.places.reduce(
+    (map, place) => map.set(place.cid, [...(map.get(place.cid) ?? []), place]),
+    new Map<string, MyAlertPlace[]>(),
+  );
+  return (
+    <>
+      {[...groups.values()].map((places) => (
+        <View key={places[0].cid} className='gap-2'>
+          <GroupHeading>{places[0].circleName}</GroupHeading>
+          <Card>
+            {places.map((place, index) => (
+              <View key={place.pid}>
+                {index > 0 ? <RowLine /> : null}
+                <View className='min-h-[60px] flex-row items-center gap-[10px] py-2'>
+                  <View className='min-w-0 flex-1'>
+                    <Text numberOfLines={1} className='font-sans-extrabold text-foreground text-base'>
+                      {place.name}
+                    </Text>
+                    <Text className='text-muted-foreground font-sans text-[13px]'>
+                      {place.isHeard ? "People can hear when I'm here" : "Nobody hears when I'm here"}
+                    </Text>
+                  </View>
+                  <Toggle
+                    isOn={place.isHeard}
+                    onPress={() => onFlip(place)}
+                    accessibilityLabel={`People in ${place.circleName} can hear when I'm at ${place.name}`}
+                    testID={`heard-here-${place.cid}-${place.pid}`}
+                  />
+                </View>
+              </View>
+            ))}
+          </Card>
+        </View>
+      ))}
+      <QuietCircleLines view={view} />
+    </>
+  );
+}

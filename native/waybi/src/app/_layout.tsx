@@ -98,6 +98,8 @@ function Routes() {
         <Stack.Screen name='onboarding/ready' />
         <Stack.Screen name='circles/index' />
         <Stack.Screen name='circles/[cid]' />
+        <Stack.Screen name='alerts/index' />
+        <Stack.Screen name='alerts/[uid]' />
         <Stack.Screen name='tracking' />
         <Stack.Screen name='dev/components' />
         <Stack.Screen name='dev/keyboard' />
