@@ -1,0 +1,56 @@
+# Signing out and back in by phone lands on home. On iOS the stack once landed on a screen that only redirected, and
+# the phone showed a blank white screen until a cold start (#1653, the Mac's check on Dec 21 and Dec 22); the pure side
+# of it is `npm run routing:check`'s journeys. Run it on Android in CI and on the iPhone simulator on the Mac.
+# Run: npm run start:emulators (with the root's Auth emulator on 9099), then maestro test .maestro/ci/sign-in-again.yaml
+# The Auth emulator keeps every code it "texts"; scripts/emulatorPhone.js seeds the account and reads the latest code.
+appId: dev.moondreams.waybi
+env:
+  PHONE: '2025550143'
+---
+- runScript:
+    file: scripts/emulatorPhone.js
+    env:
+      STEP: seed
+- launchApp:
+    clearState: true
+    stopApp: true
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible: I already have an account
+    timeout: 180000
+- tapOn: I already have an account
+- runFlow:
+    file: subflows/sign-in-by-phone.yaml
+    env:
+      PHONE: ${PHONE}
+- extendedWaitUntil:
+    visible: Your account
+    timeout: 20000
+
+# Sign out from Your account; the stack lands on sign-in.
+- tapOn: Your account
+- tapOn: Sign out
+- tapOn:
+    text: Sign out
+    index: 1
+- extendedWaitUntil:
+    visible: Use my phone number
+    timeout: 20000
+
+# Back in by phone: home, not a blank screen.
+- runFlow:
+    file: subflows/sign-in-by-phone.yaml
+    env:
+      PHONE: ${PHONE}
+- extendedWaitUntil:
+    visible: Your account
+    timeout: 20000
+- assertVisible: Your account
+- takeScreenshot: sign-in-again-home
