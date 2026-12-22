@@ -7,5 +7,7 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.2):
+- If your phone stops Waybi's location service, Waybi keeps updating your spot in the background instead of going quiet until you open it.
+- Where you stop after a trip now always reaches the people you share with, even if your signal drops just then.
 
 Shipped over the air:

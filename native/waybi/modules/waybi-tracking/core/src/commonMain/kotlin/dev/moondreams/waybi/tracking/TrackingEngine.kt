@@ -138,7 +138,9 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         }
         val center = next.stillCenter
         // The first fix inside the circle stays its centre, so a stop keeps the time the phone got there.
-        if (center == null || distanceM(center, p) > config.stopRadiusM) next = next.copy(stillCenter = p, stillSinceMs = p.atMs)
+        if (center == null || distanceM(center, p) > config.stopRadiusM) {
+            next = next.copy(stillCenter = p, stillSinceMs = p.atMs, stillCenterKept = next.lastPersisted?.atMs == p.atMs)
+        }
         return maybeStop(next, p.atMs, out)
     }
 
@@ -241,7 +243,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         // The samples that proved the departure become the trip's first points.
         for (p in s.pending) next = persist(next, p, PersistReason.MOVING, out)
         val last = s.pending.lastOrNull()
-        return next.copy(pending = emptyList(), stillCenter = last, stillSinceMs = last?.atMs)
+        return next.copy(pending = emptyList(), stillCenter = last, stillSinceMs = last?.atMs, stillCenterKept = last != null)
     }
 
     private fun dwellNeeded(s: State) = if (stillActivity(s)) config.stillActivityDwellMs else config.stopDwellMs
@@ -258,7 +260,8 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         if (!dwelled && !silent) return s
         val spot = if (dwelled) center!! else last!!
         var next = s.copy(mode = Mode.STATIONARY, anchor = spot, stillCenter = null, stillSinceMs = null, pending = emptyList())
-        next = persist(next, spot, PersistReason.STOP, out, SyncUrgency.SOON, force = true)
+        // A stop dated back to a centre that was never kept is a new point, though points kept since are newer.
+        next = persist(next, spot, PersistReason.STOP, out, SyncUrgency.SOON, force = true, isNew = dwelled && !s.stillCenterKept)
         return next
     }
 
@@ -281,13 +284,14 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         out: MutableList<Command>,
         urgency: SyncUrgency? = null,
         force: Boolean = false,
+        isNew: Boolean = false,
     ): State {
         val repeat = s.lastPersisted?.atMs == p.atMs || (s.lastPersisted?.atMs ?: Long.MIN_VALUE) > p.atMs
         if (!force && s.lastPersisted?.atMs == p.atMs) return s
         // Points are keyed by their measured time, so keeping one again (a trip's first point
         // becoming its stop) updates it: the waiting count and the latest kept point stay put.
         out += Command.PersistLocation(p, reason)
-        val unsynced = if (repeat) s.unsynced else s.unsynced + 1
+        val unsynced = if (repeat && !isNew) s.unsynced else s.unsynced + 1
         val want = when {
             inDemand(s, p.atMs) -> SyncUrgency.NOW
             reason == PersistReason.START -> SyncUrgency.NOW
