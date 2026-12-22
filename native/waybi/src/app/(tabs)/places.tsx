@@ -46,7 +46,10 @@ function Section({
   circles,
   isFolding,
   testID,
+  action,
 }: {
+  /** A link at the heading's right end. */
+  action?: { label: string; testID: string; onPress: () => void };
   title: string;
   places: VisiblePlace[];
   circles: PlaceCircle[];
@@ -65,6 +68,18 @@ function Section({
         <Text className='font-sans-bold text-muted-foreground border-border mt-2 rounded-full border px-2 text-xs'>
           {places.length}
         </Text>
+        {action ? (
+          <Pressable
+            testID={action.testID}
+            accessibilityRole='button'
+            onPress={action.onPress}
+            className='ml-auto min-h-11 justify-center pr-1'
+          >
+            <Text className='font-sans-bold text-primary mt-2 text-sm'>
+              {action.label}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
       <Group>
         {shown.map((place, index) => (
@@ -282,6 +297,11 @@ export default function Places() {
           {mine.length > 0 ? (
             <Section
               title='Yours'
+              action={{
+                label: 'Who hears',
+                testID: 'open-your-places',
+                onPress: () => router.push('/places/yours'),
+              }}
               places={mine}
               circles={circles}
               isFolding={!isSearching}

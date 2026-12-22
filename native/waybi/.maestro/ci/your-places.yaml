@@ -1,0 +1,40 @@
+# Your places (#1604, canvas "Your places and who hears"), run once signed in with a circle named Family and a place
+# named Gym of your own (leave-with-places.yaml up to its save): the Yours group's Who hears opens the list, each
+# place shows the circles that hear about it, and its sheet changes them.
+appId: dev.moondreams.waybi
+---
+- tapOn:
+    id: tab-places
+- tapOn:
+    id: open-your-places
+- extendedWaitUntil:
+    visible: Your places
+    timeout: 10000
+- assertVisible: You decide which circles hear about each one.
+- assertVisible:
+    id: your-place-Gym
+- takeScreenshot: your-places-01-list
+- tapOn:
+    id: your-place-Gym
+- extendedWaitUntil:
+    visible: Who hears when you get here or leave
+    timeout: 5000
+- takeScreenshot: your-places-02-sheet
+# Off, then Undo: Gym is back in Family for the people there too (Undo used to put back only the person's own line).
+- tapOn:
+    id: circle-switch-Family
+- extendedWaitUntil:
+    visible: Gym is out of Family
+    timeout: 10000
+- tapOn: Undo
+- extendedWaitUntil:
+    visible:
+      id: circle-switch-Family
+      checked: true
+    timeout: 10000
+- tapOn:
+    id: your-place-done
+- extendedWaitUntil:
+    visible: 'Gym\. Heard by Family'
+    timeout: 10000
+- back
