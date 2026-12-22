@@ -24,16 +24,11 @@ const LATE_AFTER_DAYS = STARTED_PAYMENT_WINDOW_DAYS / 2;
 
 interface StartedPaymentRowsProps {
   waiting: readonly StartedPaymentState[];
-  bankName: string;
   today: DateOnly;
 }
 
 /** A card's payments started at the bank that it doesn't show yet, one row each; a tap offers to remove one the person didn't send after all. */
-function StartedPaymentRows({
-  waiting,
-  bankName,
-  today,
-}: StartedPaymentRowsProps) {
+function StartedPaymentRows({ waiting, today }: StartedPaymentRowsProps) {
   const { user } = useAuth();
   const { confirm } = useActionModal();
   const { addToast } = useToast();
@@ -46,12 +41,7 @@ function StartedPaymentRows({
     const day = formatDateOrdinalUTC(payment.startedOn);
     if (hasLeft) return STARTED_PAYMENT_WORDS.rowLeft(day);
     return today - payment.startedOn > LATE_AFTER_DAYS * DAY_MS
-      ? STARTED_PAYMENT_WORDS.rowLate(
-          day,
-          formatDateOrdinalUTC(
-            payment.startedOn + STARTED_PAYMENT_WINDOW_DAYS * DAY_MS,
-          ),
-        )
+      ? STARTED_PAYMENT_WORDS.rowLate(day)
       : STARTED_PAYMENT_WORDS.rowStarted(day);
   };
 
@@ -60,10 +50,7 @@ function StartedPaymentRows({
     const isConfirmed = await confirm({
       title: STARTED_PAYMENT_WORDS.removeTitle,
       message: mask(
-        STARTED_PAYMENT_WORDS.removeText(
-          formatCents(payment.amountCents),
-          bankName,
-        ),
+        STARTED_PAYMENT_WORDS.removeText(formatCents(payment.amountCents)),
       ),
       confirmText: STARTED_PAYMENT_WORDS.removeConfirm,
       destructive: true,

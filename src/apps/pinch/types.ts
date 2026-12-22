@@ -148,6 +148,10 @@ export interface PinchVoiceSettings {
   isReadingNotes: boolean | null;
   /** Wait for the wake phrase instead of listening for one window per tap. */
   isWaiting: boolean | null;
+  /** With Pepper, keep every listen with the browser instead of hearing questions through the cloud speech service. A document written before this key lacks it, which reads as null (not chosen: the cloud listens). */
+  isDeviceListening: boolean | null;
+  /** When the person saw that Pepper now hears questions through the cloud speech service, or agreed to voice after it did; null until then, and for a document written before this key. */
+  cloudListenSeenAt: number | null;
   /** How Pepper looks in the orb: a plain orb or one of its faces. A document written before this key lacks it, and an unknown value reads the same: as Calm eyes. */
   look: PepperLook;
 }

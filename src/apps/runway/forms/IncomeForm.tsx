@@ -678,7 +678,6 @@ function IncomeFormBody({
         <RangeAmountField
           isHero
           label={FORM_FLOW_WORDS.takeHome}
-          hint={isEditing ? '' : FORM_FLOW_WORDS.howOftenNext}
           side='income'
           planStance={planStance}
           value={formData.amount}

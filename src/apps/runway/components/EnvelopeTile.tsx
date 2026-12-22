@@ -339,11 +339,8 @@ function EnvelopeTile({
           quickChange={{
             label: ITEM_SHEET_R2_WORDS.change,
             ...(envelope.funding.cadence.kind === 'none'
-              ? { subtitle: ITEM_SHEET_R2_WORDS.changeOftenSub, step: 'often' }
-              : {
-                  subtitle: ITEM_SHEET_R2_WORDS.changeAmountSub,
-                  step: 'amount',
-                }),
+              ? { step: 'often' }
+              : { step: 'amount' }),
           }}
           onClose={() => {
             setIsOpen(false);
