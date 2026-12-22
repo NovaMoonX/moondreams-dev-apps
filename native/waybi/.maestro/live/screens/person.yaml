@@ -1,0 +1,60 @@
+# A person's page (MVP 12), on the seeded data (../seed.js): Kai at Live in Family with a fresh spot, then Mom on a
+# break from Family. Opened from the map's people list, photographed, and left with Back. Directions leaves the app
+# and Ask to check in needs the Functions emulator, so neither is tapped. Ends on the map with the list folded.
+appId: dev.moondreams.waybi
+---
+- runFlow: ../seed.yaml
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 15000
+- tapOn:
+    id: people-sheet-header
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-kai
+    timeout: 15000
+
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-screen
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: person-directions
+    timeout: 15000
+- assertVisible: Directions to Kai
+- assertVisible:
+    id: person-ask-check-in
+- takeScreenshot: person-kai-${THEME}
+- back
+- waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-mom
+    timeout: 10000
+- tapOn:
+    id: person-row-seed-mom
+- extendedWaitUntil:
+    visible: Taking a break from Family
+    timeout: 10000
+- assertNotVisible:
+    id: person-directions
+- takeScreenshot: person-mom-break-${THEME}
+- back
+- waitForAnimationToEnd
+
+# The list was opened up from its title; Back folds it on the map.
+- assertVisible:
+    id: map-screen
+- back
+- waitForAnimationToEnd
+- assertVisible:
+    id: tab-map
+- assertVisible:
+    id: people-sheet-header
