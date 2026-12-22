@@ -1,6 +1,11 @@
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowLeftRight, CircleHelp, CreditCard } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  CircleHelp,
+  CreditCard,
+  ListChecks,
+} from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
@@ -13,13 +18,28 @@ import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import IconTile from '@apps/runway/components/IconTile';
 import ItemRow from '@apps/runway/components/ItemRow';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import PurchaseRow from '@apps/runway/components/PurchaseRow';
 import SheetHead from '@apps/runway/components/SheetHead';
-import { ACCOUNT_WORDS, RUNWAY_SEARCH_THRESHOLD } from '@apps/runway/constants';
-import type { CardMoneyPart } from '@apps/runway/engine/accountShares';
+import StartedPaymentRows from '@apps/runway/components/StartedPaymentRows';
+import {
+  ACCOUNT_WORDS,
+  CARD_MOVE_WORDS,
+  RUNWAY_SEARCH_THRESHOLD,
+} from '@apps/runway/constants';
+import type {
+  CardMoneyPart,
+  WaitingDoor,
+} from '@apps/runway/engine/accountShares';
+import type { BankOwed } from '@apps/runway/engine/cards';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isOwnMoveKind } from '@apps/runway/engine/matching';
 import type { OpenPurchase } from '@apps/runway/types';
-import { formatSigned } from '@apps/runway/utils/accountContents';
+import {
+  formatSigned,
+  getBarCents,
+  isOffBar,
+} from '@apps/runway/utils/accountContents';
 import type { ContentsRow } from '@apps/runway/utils/accountContents';
 import { getPurchaseTitle } from '@apps/runway/utils/purchaseText';
 
@@ -54,14 +74,19 @@ interface AccountRowBreakdownProps {
   purchases: readonly OpenPurchase[];
   pendingIds: ReadonlySet<string>;
   looks: ReadonlyMap<string, { name: string; emoji: string | null }>;
+  /** What the card of a 'started' row owes its bank, with the payments behind the row. */
+  owed: BankOwed | undefined;
   accountNameOf: (accountId: string) => string;
   cardNameOf: (cardId: string) => string;
+  /** What a tap on an item does, or null when it has nowhere to open. */
+  getItemOpener: (itemId: string) => (() => void) | null;
+  onOpenDoor: (door: WaitingDoor) => void;
   onOpenPurchase: (purchaseId: string) => void;
   onOpenCard: (cardId: string, view: 'menu' | 'history') => void;
   onBack: () => void;
 }
 
-/** What one card or pending amount of an account is made of: each charge with why it waits here, each transfer that brought its money in or took it out, and whatever no charge explains. The lines add up to the figure. */
+/** What one amount of an account is made of: a card's charges, the transfers that brought its money in or took it out and whatever no charge explains; the pending charges; the payments on their way; or the items a transfer not made yet is for. The lines add up to the figure. */
 function AccountRowBreakdown({
   row,
   backTitle,
@@ -70,8 +95,11 @@ function AccountRowBreakdown({
   purchases,
   pendingIds,
   looks,
+  owed,
   accountNameOf,
   cardNameOf,
+  getItemOpener,
+  onOpenDoor,
   onOpenPurchase,
   onOpenCard,
   onBack,
@@ -157,7 +185,75 @@ function AccountRowBreakdown({
     };
   };
 
-  const card = row.kind === 'card' ? row.card : undefined;
+  const toItemLine = (item: {
+    id: string;
+    name: string;
+    cents: number;
+  }): Line => {
+    const name = nameOf(item.id) || item.name || ACCOUNT_WORDS.partNoEnvelope;
+    return {
+      key: item.id,
+      searchText: name,
+      node: (
+        <ItemRow
+          name={name}
+          emoji={looks.get(item.id)?.emoji ?? null}
+          figure={formatSigned(item.cents)}
+          hasChevronRoom
+          onOpen={getItemOpener(item.id) ?? undefined}
+        />
+      ),
+    };
+  };
+  const toPlainLine = (name: string, cents: number): Line => ({
+    key: name,
+    searchText: name,
+    node: <ItemRow name={name} figure={formatSigned(cents)} hasChevronRoom />,
+  });
+
+  const started =
+    row.kind === 'started' && owed !== undefined
+      ? {
+          landed: owed.landedNotLeft,
+          waiting: owed.waiting.filter(
+            (entry) => !entry.hasLeft && !entry.hasOtherLanded,
+          ),
+        }
+      : null;
+  const coveredCents =
+    started === null
+      ? 0
+      : [
+          ...started.landed,
+          ...started.waiting.map((entry) => entry.payment),
+        ].reduce((sum, payment) => sum + payment.amountCents, 0) - row.cents;
+  const items = row.items ?? [];
+  const noItemCents =
+    row.items === undefined
+      ? 0
+      : row.cents - items.reduce((sum, item) => sum + item.cents, 0);
+  const doors = [
+    ...new Map(
+      (row.doors ?? []).map((door) => [
+        door.kind === 'card' ? `card-${door.cardId}` : door.kind,
+        door,
+      ]),
+    ),
+  ];
+  const doorLabelOf = (door: WaitingDoor) =>
+    door.kind === 'card'
+      ? CARD_MOVE_WORDS.homeRow(cardNameOf(door.cardId))
+      : door.kind === 'payday'
+        ? ACCOUNT_WORDS.doorPayday
+        : ACCOUNT_WORDS.doorTodo;
+  const moreCents = isOffBar(row) ? 0 : row.cents - getBarCents(row);
+  const headLabel = isOffBar(row)
+    ? ACCOUNT_WORDS.notInBalanceYet
+    : row.kind === 'waiting'
+      ? ACCOUNT_WORDS.toMove
+      : ACCOUNT_WORDS.inThisAccount;
+
+  const { card } = row;
   const parts = row.parts ?? [];
   const charges = parts.filter((part) => part.kind === 'charge');
   const isChosen = (itemId: string | null) =>
@@ -192,21 +288,41 @@ function AccountRowBreakdown({
         ]
       : [
           {
+            label: ACCOUNT_WORDS.toMove,
+            lines: [
+              ...items.map(toItemLine),
+              ...(noItemCents === 0
+                ? []
+                : [toPlainLine(ACCOUNT_WORDS.cardMoneyOther, noItemCents)]),
+            ],
+          },
+          {
+            label: ACCOUNT_WORDS.startedCovered,
+            lines:
+              coveredCents === 0
+                ? []
+                : [toPlainLine(ACCOUNT_WORDS.startedCovered, -coveredCents)],
+          },
+          {
             label: ACCOUNT_WORDS.partsMoved,
             lines: parts
               .filter((part) => part.kind === 'moved')
               .map(toMovedLine),
           },
           {
+            label: ACCOUNT_WORDS.partsCharges,
+            lines: row.kind === 'card' ? [] : charges.map(toChargeLine),
+          },
+          {
             label: ACCOUNT_WORDS.partsKept,
             lines: charges
-              .filter((part) => isChosen(part.itemId))
+              .filter((part) => row.kind === 'card' && isChosen(part.itemId))
               .map(toChargeLine),
           },
           {
             label: ACCOUNT_WORDS.partsCounted,
             lines: charges
-              .filter((part) => !isChosen(part.itemId))
+              .filter((part) => row.kind === 'card' && !isChosen(part.itemId))
               .map(toChargeLine),
           },
           {
@@ -253,10 +369,24 @@ function AccountRowBreakdown({
     <div className='space-y-4 max-sm:min-h-[calc(92dvh-7.75rem)]'>
       <BackHeading onBack={onBack} backLabel={backTitle} title={row.name} />
       <SheetHead
-        label={ACCOUNT_WORDS.inThisAccount}
+        label={headLabel}
         figure={formatSigned(row.cents)}
         isLabelDroppedWhenShort
       />
+      {moreCents > 0 && (
+        <p className='text-muted-foreground text-sm'>
+          <MaskedText>
+            {ACCOUNT_WORDS.stillComing(formatCents(moreCents))}
+          </MaskedText>
+        </p>
+      )}
+      {started !== null && (
+        <StartedPaymentRows
+          waiting={started.waiting}
+          landed={started.landed}
+          today={todayAsUtcDate()}
+        />
+      )}
       {lineCount >= RUNWAY_SEARCH_THRESHOLD && (
         <SearchInput
           value={search}
@@ -277,7 +407,7 @@ function AccountRowBreakdown({
       )}
       {shown.map((group) => (
         <div key={group.label} className='space-y-1.5'>
-          {row.kind === 'card' && (
+          {parts.length > 0 && (
             <h3 className='text-muted-foreground text-xs font-medium'>
               {group.label}
             </h3>
@@ -303,7 +433,21 @@ function AccountRowBreakdown({
           </div>
         </div>
       ))}
-      {card !== undefined && (
+      {doors.length > 0 && (
+        <ActionGroup>
+          {doors.map(([key, door]) => (
+            <ActionRow
+              key={key}
+              isGrouped
+              hasChevron
+              icon={door.kind === 'card' ? <CreditCard /> : <ListChecks />}
+              label={doorLabelOf(door)}
+              onClick={() => onOpenDoor(door)}
+            />
+          ))}
+        </ActionGroup>
+      )}
+      {card !== undefined && doors.length === 0 && (
         <ActionGroup>
           <ActionRow
             isGrouped

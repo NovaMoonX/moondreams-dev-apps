@@ -38,7 +38,7 @@ export interface CashPositionInput {
   > & { id?: string; emailWaiting?: boolean | null })[];
   /** Emailed purchases whose bank charge is already here (`findEmailTwins`): the charge counts, so the emailed one does not. */
   twinnedEmailIds?: ReadonlySet<string>;
-  /** Money for a started card payment that is still in an account though the card no longer asks for it (`getStartedOut`). */
+  /** Money for a started card payment that is still in an account though the card no longer asks for it. */
   startedOut?: readonly StartedOut[];
 }
 

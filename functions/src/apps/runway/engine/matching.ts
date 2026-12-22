@@ -377,7 +377,6 @@ export interface AccountPairMatches {
   offers: Map<string, { otherId: string; kind: PurchasePairKind }[]>;
 }
 
-
 const isPairCandidate = (purchase: OpenPurchase, isOffer: boolean) =>
   purchase.source === 'link' &&
   purchase.needsHome &&

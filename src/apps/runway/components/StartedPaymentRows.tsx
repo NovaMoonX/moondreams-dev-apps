@@ -17,49 +17,78 @@ import {
 import { DAY_MS } from '@apps/runway/engine/dates';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { removeStartedPayment } from '@apps/runway/store/actions/cardActions';
-import type { DateOnly } from '@apps/runway/types';
+import type { DateOnly, OpenStartedPayment } from '@apps/runway/types';
 
 /** Halfway through the wait, a payment the bank hasn't shown says when Runway stops waiting for it. */
 const LATE_AFTER_DAYS = STARTED_PAYMENT_WINDOW_DAYS / 2;
 
 interface StartedPaymentRowsProps {
   waiting: readonly StartedPaymentState[];
+  /** Payments the card shows whose money hasn't been seen leaving an account, so it is still held. */
+  landed: readonly OpenStartedPayment[];
   today: DateOnly;
 }
 
-/** A card's payments started at the bank that it doesn't show yet, one row each; a tap offers to remove one the person didn't send after all. */
-function StartedPaymentRows({ waiting, today }: StartedPaymentRowsProps) {
+interface Entry {
+  payment: OpenStartedPayment;
+  hasLeft: boolean;
+  hasLanded: boolean;
+}
+
+/** A card's payments started at the bank that haven't shown on both sides yet, one row each; a tap offers to remove one the person didn't send, or to stop holding one that left some other way. */
+function StartedPaymentRows({
+  waiting,
+  landed,
+  today,
+}: StartedPaymentRowsProps) {
   const { user } = useAuth();
   const { confirm } = useActionModal();
   const { addToast } = useToast();
   const mask = useMaskedText();
   const [removingId, setRemovingId] = useState<string | null>(null);
 
-  if (waiting.length === 0) return null;
+  const entries: Entry[] = [
+    ...waiting.map((entry) => ({ ...entry, hasLanded: false })),
+    ...landed.map((payment) => ({ payment, hasLeft: false, hasLanded: true })),
+  ];
+  if (entries.length === 0) return null;
 
-  const describe = ({ payment, hasLeft }: StartedPaymentState) => {
+  const describe = ({ payment, hasLeft, hasLanded }: Entry) => {
     const day = formatDateOrdinalUTC(payment.startedOn);
+    if (hasLanded) return STARTED_PAYMENT_WORDS.rowLanded(day);
     if (hasLeft) return STARTED_PAYMENT_WORDS.rowLeft(day);
     return today - payment.startedOn > LATE_AFTER_DAYS * DAY_MS
       ? STARTED_PAYMENT_WORDS.rowLate(day)
       : STARTED_PAYMENT_WORDS.rowStarted(day);
   };
 
-  const remove = async ({ payment }: StartedPaymentState) => {
+  const remove = async ({ payment, hasLanded }: Entry) => {
     if (!user) return;
+    const amount = formatCents(payment.amountCents);
     const isConfirmed = await confirm({
-      title: STARTED_PAYMENT_WORDS.removeTitle,
+      title: hasLanded
+        ? STARTED_PAYMENT_WORDS.letGoTitle
+        : STARTED_PAYMENT_WORDS.removeTitle,
       message: mask(
-        STARTED_PAYMENT_WORDS.removeText(formatCents(payment.amountCents)),
+        hasLanded
+          ? STARTED_PAYMENT_WORDS.letGoText(amount)
+          : STARTED_PAYMENT_WORDS.removeText(amount),
       ),
-      confirmText: STARTED_PAYMENT_WORDS.removeConfirm,
-      destructive: true,
+      confirmText: hasLanded
+        ? STARTED_PAYMENT_WORDS.letGoConfirm
+        : STARTED_PAYMENT_WORDS.removeConfirm,
+      destructive: !hasLanded,
     });
     if (!isConfirmed) return;
     setRemovingId(payment.id);
     try {
       await removeStartedPayment(user.uid, payment.id);
-      addToast({ title: STARTED_PAYMENT_WORDS.removed, type: 'success' });
+      addToast({
+        title: hasLanded
+          ? STARTED_PAYMENT_WORDS.letGone
+          : STARTED_PAYMENT_WORDS.removed,
+        type: 'success',
+      });
     } catch (error) {
       addToast({
         title: STARTED_PAYMENT_WORDS.removeFailed,
@@ -73,7 +102,7 @@ function StartedPaymentRows({ waiting, today }: StartedPaymentRowsProps) {
 
   return (
     <ActionGroup>
-      {waiting.map((entry) => (
+      {entries.map((entry) => (
         <ActionRow
           key={entry.payment.id}
           isGrouped

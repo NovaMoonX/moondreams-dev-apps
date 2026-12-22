@@ -482,7 +482,11 @@ function CardSheet({
               : STARTED_PAYMENT_WORDS.action}
           </Button>
           {bankOwed !== null && (
-            <StartedPaymentRows waiting={bankOwed.waiting} today={today} />
+            <StartedPaymentRows
+              waiting={bankOwed.waiting}
+              landed={bankOwed.landedNotLeft}
+              today={today}
+            />
           )}
           <ActionGroup>
             <LinkToBankRow

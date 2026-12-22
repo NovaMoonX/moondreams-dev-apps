@@ -80,14 +80,12 @@ export function WhereYourCashIsBody() {
       position.pendingCents,
       CASH_POSITION_WORDS.pendingHelp,
     ),
-    ...(position.startedOutCents > 0
-      ? take(
-          'started',
-          CASH_POSITION_WORDS.startedOut,
-          position.startedOutCents,
-          CASH_POSITION_WORDS.startedOutHelp,
-        )
-      : []),
+    ...take(
+      'started',
+      CASH_POSITION_WORDS.startedOut,
+      position.startedOutCents,
+      CASH_POSITION_WORDS.startedOutHelp,
+    ),
     ...take(
       'envelopes',
       CASH_POSITION_WORDS.envelopes,

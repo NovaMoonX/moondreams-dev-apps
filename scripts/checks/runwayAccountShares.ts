@@ -8,7 +8,11 @@ import {
   type ShareItemInput,
   type WaitingMoveInput,
 } from '../../src/apps/runway/engine/accountShares.ts';
-import { splitPassing } from '../../src/apps/runway/utils/accountContents.ts';
+import {
+  getArrivedCents,
+  mergeItems,
+  splitPassing,
+} from '../../src/apps/runway/utils/accountContents.ts';
 import {
   getCashPosition,
   getStartedOut,
@@ -766,6 +770,35 @@ const hop = (
     splitPassing([], [waiting('w', 10_000, null)], 'b').passing.length,
     0,
     'a hop already done is the plain waiting row',
+  );
+  assert.deepEqual(
+    split.passing.map((p) => [
+      p.items.reduce((sum, item) => sum + item.cents, 0),
+      p.doors.length,
+    ]),
+    [[30_000, 2]],
+    'what passes through opens to the items that add up to it, with a door for each side',
+  );
+  assert.deepEqual(
+    [
+      getArrivedCents(10_000, 4_000),
+      getArrivedCents(10_000, 12_000),
+      getArrivedCents(-3_000, 0),
+      getArrivedCents(-3_000, 4_000),
+    ],
+    [6_000, 0, -3_000, -3_000],
+    'an amount below zero keeps its own figure, so the list still adds up',
+  );
+  assert.deepEqual(
+    mergeItems([
+      { id: 'x', name: 'X', cents: 100 },
+      { id: 'y', name: 'Y', cents: 50 },
+      { id: 'x', name: 'X', cents: 25 },
+    ]).map((item) => [item.id, item.cents]),
+    [
+      ['x', 125],
+      ['y', 50],
+    ],
   );
 }
 

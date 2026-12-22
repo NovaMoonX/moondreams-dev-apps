@@ -37,6 +37,7 @@ import {
   formatSigned,
   getBarCents,
   getContentsParts,
+  hasBreakdown,
   isOffBar,
   BELOW_ID,
   SMALLER_ID,
@@ -362,7 +363,7 @@ interface AccountContentsViewProps {
   rows: ContentsRow[];
   balanceCents: number | null;
   warning: ReactNode;
-  /** What a card's or the pending amount is made of, with the way back to this view. */
+  /** What a row's amount is made of (`hasBreakdown`), with the way back to this view. */
   renderBreakdown: (
     row: ContentsRow,
     back: { title: string; onBack: () => void },
@@ -371,7 +372,6 @@ interface AccountContentsViewProps {
   openedIds: readonly string[];
   onOpenRow: (rowId: string) => void;
   onCloseRow: () => void;
-  onOpenCard: (cardId: string) => void;
   /** What a tap on a held or counted item does, or null when it has nowhere to open. */
   getItemOpener: (itemId: string) => (() => void) | null;
   onBack: () => void;
@@ -387,7 +387,6 @@ function AccountContentsView({
   openedIds,
   onOpenRow,
   onCloseRow,
-  onOpenCard,
   getItemOpener,
   onBack,
   onChooseHolds,
@@ -419,17 +418,11 @@ function AccountContentsView({
           : WHY[selected.rows[0].kind];
 
   const getOpener = (row: ContentsRow) =>
-    row.kind === 'card' || row.kind === 'pending' || row.kind === 'free'
+    row.kind === 'free' || hasBreakdown(row)
       ? () => onOpenRow(row.id)
-      : row.kind === 'started'
-        ? () => onOpenCard(row.card?.id ?? '')
-        : row.kind === 'held' || row.kind === 'counted'
-          ? getItemOpener(row.id)
-          : row.kind === 'waiting' ||
-              row.kind === 'arriving' ||
-              row.kind === 'passing'
-            ? (row.open ?? null)
-            : null;
+      : row.kind === 'held' || row.kind === 'counted'
+        ? getItemOpener(row.id)
+        : null;
 
   const inBalance = shown.filter((row) => !isOffBar(row));
   const notYet = shown.filter(isOffBar);
