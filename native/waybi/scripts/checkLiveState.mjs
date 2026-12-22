@@ -19,19 +19,20 @@ const inputs = (over = {}) => ({
   myDirectShares: [],
   batteryPct: 80,
   powerSaver: false,
-  wasPausedForBattery: false,
+  wasBatteryLow: false,
   nowMs: NOW,
   ...over,
 });
 const state = (over) => readLiveState(inputs(over));
+const OFF = { kind: 'off', batteryLow: false };
 
 const cases = [
-  ['nothing shared Live: off', () => assert.deepEqual(state({ myCircles: [circle('live')] }), { kind: 'off' })],
-  ['a circle on Live: on', () => assert.deepEqual(state({ myCircles: [circle('stream')] }), { kind: 'on' })],
+  ['nothing shared Live: off', () => assert.deepEqual(state({ myCircles: [circle('live')] }), OFF)],
+  ['a circle on Live: on', () => assert.deepEqual(state({ myCircles: [circle('stream')] }), { kind: 'on', batteryLow: false })],
   ['a circle on Live taking a break: off', () =>
-    assert.deepEqual(state({ myCircles: [circle('stream', { breakUntil: NOW + HOUR })] }), { kind: 'off' })],
+    assert.deepEqual(state({ myCircles: [circle('stream', { breakUntil: NOW + HOUR })] }), OFF)],
   ['a break that has ended: on again', () =>
-    assert.deepEqual(state({ myCircles: [circle('stream', { breakUntil: NOW - 1 })] }), { kind: 'on' })],
+    assert.deepEqual(state({ myCircles: [circle('stream', { breakUntil: NOW - 1 })] }), { kind: 'on', batteryLow: false })],
   ['a running Go Live from Arrive & leave: on', () =>
     assert.ok(isLiveWanted(inputs({ myCircles: [circle('places', { goLive: goLive(NOW + HOUR) })] })))],
   ['a Go Live with a circle set to Nothing: off', () =>
@@ -43,23 +44,33 @@ const cases = [
   ['a running one-to-one share: on', () => assert.ok(isLiveWanted(inputs({ myDirectShares: [{ until: NOW + HOUR }] })))],
   ['an ended one-to-one share: off', () => assert.ok(!isLiveWanted(inputs({ myDirectShares: [{ until: NOW }] })))],
   ['21% battery: on; 20%: slowed for the battery', () => {
-    assert.deepEqual(state({ myCircles: [circle('stream')], batteryPct: 21 }), { kind: 'on' });
-    assert.deepEqual(state({ myCircles: [circle('stream')], batteryPct: 20 }), { kind: 'paused', reason: 'battery' });
+    assert.deepEqual(state({ myCircles: [circle('stream')], batteryPct: 21 }), { kind: 'on', batteryLow: false });
+    assert.deepEqual(state({ myCircles: [circle('stream')], batteryPct: 20 }), { kind: 'slowed', reason: 'battery', batteryLow: true });
   }],
   ['once slowed, it stays slowed up to 25% and comes back at 26%', () => {
-    const slowed = { myCircles: [circle('stream')], wasPausedForBattery: true };
-    assert.deepEqual(state({ ...slowed, batteryPct: 25 }), { kind: 'paused', reason: 'battery' });
-    assert.deepEqual(state({ ...slowed, batteryPct: 26 }), { kind: 'on' });
+    const slowed = { myCircles: [circle('stream')], wasBatteryLow: true };
+    assert.deepEqual(state({ ...slowed, batteryPct: 25 }), { kind: 'slowed', reason: 'battery', batteryLow: true });
+    assert.deepEqual(state({ ...slowed, batteryPct: 26 }), { kind: 'on', batteryLow: false });
   }],
   ['Battery Saver slows it, and is named before a low battery', () =>
     assert.deepEqual(state({ myCircles: [circle('stream')], powerSaver: true, batteryPct: 10 }), {
-      kind: 'paused',
+      kind: 'slowed',
       reason: 'saver',
+      batteryLow: true,
     })],
+  ['the battery stays counted as low through a Battery Saver spell, inside the 20 to 25% margin', () => {
+    const saver = state({ myCircles: [circle('stream')], powerSaver: true, batteryPct: 18 });
+    assert.equal(saver.batteryLow, true);
+    assert.deepEqual(state({ myCircles: [circle('stream')], batteryPct: 23, wasBatteryLow: saver.batteryLow }), {
+      kind: 'slowed',
+      reason: 'battery',
+      batteryLow: true,
+    });
+  }],
   ['an unknown battery level never slows it', () =>
-    assert.deepEqual(state({ myCircles: [circle('stream')], batteryPct: null }), { kind: 'on' })],
+    assert.deepEqual(state({ myCircles: [circle('stream')], batteryPct: null }), { kind: 'on', batteryLow: false })],
   ['nothing wanted: no pause shown, even at 5%', () =>
-    assert.deepEqual(state({ myCircles: [circle('live')], batteryPct: 5 }), { kind: 'off' })],
+    assert.deepEqual(state({ myCircles: [circle('live')], batteryPct: 5 }), { kind: 'off', batteryLow: true })],
   ['the next change is the soonest break, Go Live or share end', () => {
     assert.equal(
       nextLiveChangeAtMs(

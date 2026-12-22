@@ -8,23 +8,29 @@ export const LIVE_CHOICE = {
   body: 'They see you move on the map as it happens. Uses more battery.',
 };
 
+type Platform = 'ios' | 'android';
+
+/** What this phone calls its battery-saving setting. */
+const saverName = (platform: Platform) =>
+  platform === 'ios' ? 'Low Power Mode' : 'Battery Saver';
+
 /** Said when someone turns Live on, so the battery rule is never a surprise. */
-export const LIVE_BATTERY_NOTE =
-  'Live slows to every few minutes when your battery is under 20% or Battery Saver is on.';
+export const liveBatteryNote = (platform: Platform) =>
+  `Live slows to every few minutes when your battery is at 20% or lower, or ${saverName(platform)} is on.`;
 
 /** For the person sharing, on the ongoing notification and the circle screen, while Live is slowed. */
-export const sharerPausedLine = (reason: PauseReason) =>
+export const sharerPausedLine = (reason: PauseReason, platform: Platform) =>
   reason === 'battery'
     ? 'Live is paused: your battery is low'
-    : 'Live is paused: Battery Saver is on';
+    : `Live is paused: ${saverName(platform)} is on`;
 
-/** For the people watching, on the person's pin and card, beside how old the spot is. */
+/** For the people watching, on the pin and card beside the spot's age; their phone's name for the setting isn't known. */
 export const viewerPausedLine = (
   reason: PauseReason | 'closed' | 'locationOff',
 ) =>
   ({
     battery: 'Live paused: their battery is low',
-    saver: 'Live paused: Battery Saver is on',
+    saver: 'Live paused: their phone is saving battery',
     closed: 'Live paused: Waybi was closed',
     locationOff: 'Live paused: their location is off',
   })[reason];

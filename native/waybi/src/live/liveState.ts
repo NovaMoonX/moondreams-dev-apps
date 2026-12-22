@@ -15,8 +15,18 @@ export const RESUME_BATTERY_PCT = 25;
 
 export type PauseReason = 'battery' | 'saver';
 
+/**
+ * - `off`: nobody should see this person Live.
+ * - `on`: send at the Live pace.
+ * - `slowed`: still send the spot to the Live record, at the On the map pace, with `paused: reason` beside it, since
+ *   some viewers (a Go Live from Arrive & leave) read only that record, so slowed is never a cut-off.
+ *
+ * `batteryLow` is what the caller passes back as `wasBatteryLow` on the next pass, whatever reason is shown.
+ */
 export type LiveState =
-  { kind: 'off' } | { kind: 'on' } | { kind: 'paused'; reason: PauseReason };
+  | { kind: 'off'; batteryLow: boolean }
+  | { kind: 'on'; batteryLow: false }
+  | { kind: 'slowed'; reason: PauseReason; batteryLow: boolean };
 
 export type LiveInputs = {
   /** This person's own record in each of their circles. */
@@ -26,8 +36,8 @@ export type LiveInputs = {
   /** Battery from 0 to 100, or null when the phone doesn't say. */
   batteryPct: number | null;
   powerSaver: boolean;
-  /** Whether Live was slowed for the battery last time, which keeps it slowed until the battery passes the resume level. */
-  wasPausedForBattery: boolean;
+  /** The last pass's `batteryLow`, which keeps the battery counted as low until it passes the resume level. */
+  wasBatteryLow: boolean;
   nowMs: number;
 };
 
@@ -47,19 +57,18 @@ export function isLiveWanted({
   return fromCircle || myDirectShares.some(({ until }) => until > nowMs);
 }
 
-function batteryLow({ batteryPct, wasPausedForBattery }: LiveInputs): boolean {
+function isBatteryLow({ batteryPct, wasBatteryLow }: LiveInputs): boolean {
   if (batteryPct === null) return false;
-  return (
-    batteryPct <= (wasPausedForBattery ? RESUME_BATTERY_PCT : LOW_BATTERY_PCT)
-  );
+  return batteryPct <= (wasBatteryLow ? RESUME_BATTERY_PCT : LOW_BATTERY_PCT);
 }
 
 /** Live on, off, or slowed with its reason; Battery Saver is named first, since turning it off is the quicker fix. */
 export function readLiveState(inputs: LiveInputs): LiveState {
-  if (!isLiveWanted(inputs)) return { kind: 'off' };
-  if (inputs.powerSaver) return { kind: 'paused', reason: 'saver' };
-  if (batteryLow(inputs)) return { kind: 'paused', reason: 'battery' };
-  return { kind: 'on' };
+  const batteryLow = isBatteryLow(inputs);
+  if (!isLiveWanted(inputs)) return { kind: 'off', batteryLow };
+  if (inputs.powerSaver) return { kind: 'slowed', reason: 'saver', batteryLow };
+  if (batteryLow) return { kind: 'slowed', reason: 'battery', batteryLow };
+  return { kind: 'on', batteryLow: false };
 }
 
 /**
