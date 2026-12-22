@@ -538,6 +538,22 @@ export const selectHomePins = createSelector(
     ),
 );
 
+/** The closed Home card ids, with the taps the plan doesn't show yet laid over them. */
+export const selectClosedCardIds = createSelector(
+  [
+    (state: RootState) => state.runway.plan?.closedCards ?? null,
+    (state: RootState) => state.runway.heldClosedCards,
+  ],
+  (saved, held): string[] =>
+    Object.entries({
+      ...Object.fromEntries((saved ?? []).map((m) => [m.id, m.closedAt])),
+      ...held,
+    }).flatMap(([id, closedAt]) => (closedAt === null ? [] : [id])),
+);
+
+export const selectSeenHomeSections = (state: RootState) =>
+  state.runway.plan?.seenHomeSections ?? null;
+
 /** Home's sections in the person's order, with each one's switch, as the person last set them. */
 export const selectHomeSections = createSelector(
   [
@@ -1445,6 +1461,12 @@ export const selectSetupState = (
   state: RootState,
 ): 'new' | 'started' | 'ready' => {
   const { items, plan } = state.runway;
+  const setup = plan?.setup as
+    { committedAt?: unknown; commitStartedAt?: unknown } | null | undefined;
+  // A finished setup is finished, however little of it the person filled in.
+  if (typeof setup?.committedAt === 'number') return 'ready';
+  // A save that stopped partway keeps the setup open until it is finished.
+  if (typeof setup?.commitStartedAt === 'number') return 'started';
   if (items.length === 0 && plan?.startDate == null) return 'new';
   const hasLive = items.some((item) => item.archivedAt === null);
   const hasPlanned = items.some(

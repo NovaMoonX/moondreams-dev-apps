@@ -312,6 +312,7 @@ function EnvelopeTile({
                 : (eachTime ?? undefined)
               : value
           }
+          factPriority={envelope.priority}
           fact={(isFull
             ? [
                 PRIORITY_LABELS[envelope.priority],

@@ -1,0 +1,471 @@
+import assert from 'node:assert/strict';
+
+import { DAY_MS } from '@apps/runway/engine/dates';
+import {
+  CLOSED_CARD_DAYS,
+  CLOSED_CARD_MAX,
+  HOME_CARD_CAP,
+  buildHomeCards,
+  getPaySplit,
+  groupShortsByItem,
+  withClosedCards,
+  withoutClosedCards,
+  type HomeCardPay,
+  type HomeCardsInput,
+  isPlanCovered,
+} from '@apps/runway/utils/homeCards';
+import type { Lookahead } from '@apps/runway/engine/lookahead';
+import { getMoneySentence } from '@apps/runway/utils/balanceText';
+
+const TODAY = Date.UTC(2026, 11, 31);
+const day = (offset: number) => TODAY + offset * DAY_MS;
+
+const NOTHING: HomeCardsInput = {
+  today: TODAY,
+  isHidden: false,
+  level: 'plan',
+  freeCents: 0,
+  hasConfirmedPay: true,
+  openPays: [],
+  reconnects: [],
+  notShared: [],
+  problems: [],
+  horizonShort: [],
+  undated: [],
+  incomeEndsOn: null,
+  notices: [],
+  dueBills: [],
+  dueCosts: [],
+  autoChecks: [],
+  subscriptionTasks: [],
+  dueCards: [],
+  payMoves: null,
+  cardMoves: [],
+  emailConfirm: null,
+  overdueEmails: 0,
+  toPlace: 0,
+  purchasesSince: [],
+  doneForYou: null,
+  isMainAccountAsked: false,
+  isPaySplit: false,
+  unheldIds: [],
+  ruleIds: [],
+  draftKind: null,
+  isPrioritiesAsked: false,
+  horizonNudge: null,
+  isTrackInvited: false,
+  isBankBackedNew: false,
+  isSettingsMovedNew: false,
+  skippedPicks: [],
+  closedIds: [],
+};
+
+const pay = (
+  offset: number,
+  extra: Partial<HomeCardPay> = {},
+): HomeCardPay => ({
+  dayKey: `pay_${offset}`,
+  on: day(offset),
+  sourceName: 'Acme',
+  amount: { lowCents: 214000, highCents: 214000 },
+  isBankShown: false,
+  ...extra,
+});
+
+const short = (itemId: string, name: string, offset: number) => ({
+  kind: 'short' as const,
+  on: day(offset),
+  dayKey: `pay_${offset}`,
+  itemId,
+  costId: null,
+  name,
+  shortBy: 50000,
+  isBill: true,
+  tier: 'must' as const,
+});
+
+const build = (extra: Partial<HomeCardsInput>) =>
+  buildHomeCards({ ...NOTHING, ...extra });
+const kinds = (extra: Partial<HomeCardsInput>) =>
+  build(extra).cards.map(({ kind }) => kind);
+const textOf = (extra: Partial<HomeCardsInput>) =>
+  build(extra)
+    .cards.map(({ eyebrow, title, line }) => `${eyebrow} ${title} ${line}`)
+    .join(' | ');
+
+const nothing = build({});
+assert.deepEqual(nothing.cards, []);
+assert.ok(nothing.why.length > 20);
+assert.ok(nothing.why.every((entry) => !entry.isShown));
+
+const EVERY_ACT: Partial<HomeCardsInput> = {
+  level: 'link',
+  openPays: [pay(0), pay(-2)],
+  dueBills: [{ billId: 'r', name: 'Rent', dueOn: TODAY, isOverdue: false }],
+  dueCards: [
+    {
+      cardId: 'c',
+      name: 'Visa',
+      dueOn: day(2),
+      inDays: 2,
+      isPastDue: false,
+      waitingCents: 4000,
+      minimumCents: null,
+    },
+  ],
+  payMoves: {
+    dayKey: 'pay_old',
+    on: day(-7),
+    count: 2,
+    cents: 38000,
+    names: ['Rent', 'Gym'],
+    toName: null,
+    isSavings: false,
+  },
+  emailConfirm: { provider: 'Gmail', at: 1 },
+  toPlace: 3,
+  problems: [short('g', 'Gym', 14)],
+  horizonShort: [
+    {
+      kind: 'later',
+      itemId: 'h',
+      name: 'Trip',
+      dueOn: day(20),
+      shortCents: 900,
+    },
+  ],
+};
+assert.deepEqual(kinds({ ...EVERY_ACT, payMoves: null, emailConfirm: null }), [
+  'paydayToday',
+  'payLate',
+  'billDue',
+  'cardDue',
+  'fix',
+  'horizonShort',
+  'purchasesToPlace',
+]);
+
+const capped = build(EVERY_ACT).cards;
+assert.equal(capped.length, HOME_CARD_CAP);
+assert.equal(capped.at(-1)?.kind, 'more');
+const folded = capped.flatMap((card) => card.more);
+assert.deepEqual(
+  [
+    ...capped.filter((card) => card.kind !== 'more').map(({ kind }) => kind),
+    ...folded.map(({ kind }) => kind),
+  ],
+  [
+    'paydayToday',
+    'payLate',
+    'billDue',
+    'cardDue',
+    'fix',
+    'horizonShort',
+    'payMoves',
+    'emailConfirm',
+    'purchasesToPlace',
+  ],
+);
+
+const ALL_KNOW: Partial<HomeCardsInput> = {
+  level: 'link',
+  isBankBackedNew: true,
+  isSettingsMovedNew: true,
+  isPrioritiesAsked: true,
+  isTrackInvited: true,
+  isMainAccountAsked: true,
+  unheldIds: ['a', 'b'],
+  ruleIds: ['x'],
+  draftKind: 'bill',
+  doneForYou: { latestId: 'd1', count: 2 },
+  purchasesSince: [{ merchant: 'Shell' }],
+};
+const know = build(ALL_KNOW);
+assert.equal(know.cards.length, HOME_CARD_CAP);
+assert.ok(know.cards.every((card) => card.need === 'know'));
+assert.ok(know.why.some((entry) => entry.reason.startsWith('Over the cap')));
+assert.ok(!kinds(ALL_KNOW).includes('unkept'));
+
+const withAct = kinds({ ...ALL_KNOW, dueBills: EVERY_ACT.dueBills });
+assert.equal(withAct[0], 'billDue');
+assert.equal(withAct.length, HOME_CARD_CAP);
+
+const rule = build({ level: 'link', ruleIds: ['x', 'y'] }).cards[0];
+assert.deepEqual(rule.closeIds, ['rules:x', 'rules:y']);
+assert.deepEqual(
+  kinds({ level: 'link', ruleIds: ['x', 'y'], closedIds: rule.closeIds }),
+  [],
+);
+assert.deepEqual(
+  kinds({
+    level: 'link',
+    ruleIds: ['x', 'y', 'z'],
+    closedIds: rule.closeIds,
+  }),
+  ['rules'],
+);
+assert.deepEqual(
+  kinds({ purchasesSince: [{ merchant: 'Shell' }], level: 'plan' }),
+  [],
+);
+assert.deepEqual(
+  kinds({ purchasesSince: [{ merchant: 'Shell' }], level: 'track' }),
+  ['purchasesSince'],
+);
+assert.deepEqual(kinds({ toPlace: 2 }), []);
+assert.deepEqual(kinds({ toPlace: 2, level: 'track' }), ['purchasesToPlace']);
+assert.deepEqual(kinds({ ruleIds: ['x'], level: 'track' }), []);
+
+assert.deepEqual(kinds({ openPays: [pay(0), pay(0, { dayKey: 'other' })] }), [
+  'paydayToday',
+  'paydayToday',
+]);
+assert.match(textOf({ openPays: [pay(0, { isBankShown: true })] }), /is here/);
+assert.deepEqual(kinds({ openPays: [pay(2)] }), ['payComing']);
+assert.deepEqual(kinds({ openPays: [pay(3)] }), []);
+assert.deepEqual(kinds({ openPays: [pay(-1, { isBankShown: true })] }), [
+  'payToConfirm',
+]);
+
+const late = build({ openPays: [pay(-2)] }).cards[0];
+assert.equal(late.kind, 'payLate');
+assert.deepEqual(kinds({ openPays: [pay(-2)], closedIds: late.closeIds }), []);
+assert.deepEqual(
+  kinds({ openPays: [pay(-2)], closedIds: late.closeIds, today: day(1) }),
+  ['payLate'],
+);
+
+const paydayCard = build({ openPays: [pay(0)] }).cards[0];
+assert.deepEqual(paydayCard.closeIds, []);
+assert.deepEqual(kinds({ openPays: [pay(0)], closedIds: [paydayCard.id] }), [
+  'paydayToday',
+]);
+
+const manyShort = [0, 1, 2, 3, 4, 5].map((index) =>
+  short('r', 'Rent', 2 + index * 14),
+);
+assert.equal(groupShortsByItem(manyShort).length, 1);
+const oneLine = build({ problems: manyShort }).cards;
+assert.equal(oneLine.length, 1);
+assert.equal(oneLine[0].title, 'Rent is short on 6 paydays');
+assert.match(oneLine[0].line, /^First \$500 on Jan/);
+assert.equal(
+  build({ problems: [...manyShort, short('g', 'Gym', 30)] }).cards[0].title,
+  '2 things to fix',
+);
+
+const coverable = {
+  openPays: [pay(2)],
+  problems: [short('r', 'Rent', 2)],
+  freeCents: 50000,
+};
+const cover = build(coverable).cards.find((card) => card.kind === 'fix');
+assert.equal(cover?.action.door, 'cover');
+assert.equal(cover?.otherAction?.door, 'fixes');
+assert.equal(
+  build({ ...coverable, freeCents: 49999 }).cards.find(
+    (card) => card.kind === 'fix',
+  )?.action.door,
+  'fixes',
+);
+
+const picks = [
+  {
+    id: 'p1',
+    name: 'Rent',
+    emoji: null,
+    kind: 'bill' as const,
+    priority: 'must' as const,
+  },
+  {
+    id: 'p2',
+    name: 'Phone',
+    emoji: null,
+    kind: 'bill' as const,
+    priority: 'must' as const,
+  },
+];
+assert.match(
+  textOf({ skippedPicks: [picks[0]] }),
+  /Rent still needs an amount/,
+);
+assert.match(textOf({ skippedPicks: picks }), /Rent and Phone still need/);
+assert.deepEqual(
+  kinds({ skippedPicks: picks, closedIds: ['skipped:p1', 'skipped:p2'] }),
+  [],
+);
+assert.deepEqual(
+  kinds({
+    skippedPicks: picks,
+    problems: [short('g', 'Gym', 30)],
+    hasConfirmedPay: false,
+  }),
+  ['skipped', 'fix'],
+);
+assert.deepEqual(
+  kinds({ skippedPicks: picks, problems: [short('g', 'Gym', 30)] }),
+  ['fix', 'skipped'],
+);
+
+const hidden = textOf({
+  ...EVERY_ACT,
+  isHidden: true,
+  payMoves: EVERY_ACT.payMoves,
+});
+assert.doesNotMatch(hidden, /\$|short/);
+assert.match(hidden, /Something needs a look/);
+assert.doesNotMatch(textOf({ ...coverable, isHidden: true }), /\$|short|Cover/);
+assert.equal(
+  build({ ...coverable, isHidden: true }).cards.find(
+    (card) => card.kind === 'fix',
+  )?.action.door,
+  'fixes',
+);
+
+// What a miss costs the most leads: past due, then short, before anything routine.
+const [due] = EVERY_ACT.dueCards ?? [];
+assert.ok(due);
+const urgent = kinds({
+  problems: [short('g', 'Gym', 30)],
+  freeCents: -4_000,
+  dueCards: [due, { ...due, cardId: 'late', isPastDue: true }],
+  dueBills: EVERY_ACT.dueBills,
+  payMoves: EVERY_ACT.payMoves,
+});
+assert.deepEqual(urgent, [
+  'cardDue',
+  'billDue',
+  'cardDue',
+  'over',
+  'fix',
+  'payMoves',
+]);
+assert.match(textOf({ freeCents: -4_000 }), /\$40 past what’s free/);
+const hiddenOver = build({ freeCents: -4_000, isHidden: true }).cards;
+assert.deepEqual(
+  hiddenOver.map(({ kind, action }) => [kind, action.door]),
+  [['fix', 'freeToSpend']],
+);
+assert.doesNotMatch(
+  textOf({ freeCents: -4_000, isHidden: true }),
+  /\$|short|past/,
+);
+
+const NOW = day(0);
+const old = { id: 'old', closedAt: NOW - CLOSED_CARD_DAYS * DAY_MS };
+const fresh = { id: 'fresh', closedAt: NOW - DAY_MS };
+assert.deepEqual(
+  withClosedCards([old, fresh], ['new'], NOW, []).map(({ id }) => id),
+  ['fresh', 'new'],
+);
+assert.deepEqual(
+  withClosedCards([old, fresh], ['new'], NOW, ['old']).map(({ id }) => id),
+  ['old', 'fresh', 'new'],
+);
+assert.deepEqual(withClosedCards([fresh], ['fresh'], NOW, []), [
+  { id: 'fresh', closedAt: NOW },
+]);
+const full = Array.from({ length: CLOSED_CARD_MAX }, (_, index) => ({
+  id: `${index}`,
+  closedAt: NOW,
+}));
+const over = withClosedCards(full, ['new'], NOW, []);
+assert.equal(over.length, CLOSED_CARD_MAX);
+assert.equal(over.at(-1)?.id, 'new');
+assert.equal(over[0].id, '1');
+assert.deepEqual(withoutClosedCards([old, fresh], ['old']), [fresh]);
+
+const tripCosts = ['flights', 'hotel'].map((costId) => ({
+  ...short('trip', costId, 14),
+  costId,
+}));
+assert.equal(groupShortsByItem(tripCosts).length, 2);
+const samePay = [short('r', 'Rent', 2), short('r', 'Rent', 2)];
+assert.equal(groupShortsByItem(samePay)[0].count, 1);
+
+const kept = [
+  'trackInvite',
+  'priorities',
+  'mainAccount',
+  'settingsMoved',
+  'horizonNudge:h:1',
+].map((id) => ({ id, closedAt: NOW - 2 * CLOSED_CARD_DAYS * DAY_MS }));
+const overKept = withClosedCards([...kept, ...full], ['new'], NOW, []);
+assert.equal(overKept.length, CLOSED_CARD_MAX + kept.length);
+assert.ok(kept.every((mark) => overKept.some(({ id }) => id === mark.id)));
+
+const split = getPaySplit(
+  [
+    { tier: 'must', cents: 900 },
+    { tier: 'want', cents: 300 },
+    { tier: 'must', cents: 200, repaysFree: true },
+  ],
+  -200,
+);
+assert.equal(split.totalCents, 1000);
+assert.equal(split.drawnCents, 1200);
+assert.equal(split.shortCents, 200);
+assert.equal(split.parts.at(-1)?.cents, 0);
+
+const cardDue = {
+  cardId: 'c',
+  name: 'Visa',
+  dueOn: day(2),
+  inDays: 2,
+  isPastDue: false,
+  waitingCents: 19700,
+  minimumCents: 2500,
+};
+assert.match(textOf({ dueCards: [cardDue] }), /\$197 · \$25.minimum · due/);
+assert.doesNotMatch(
+  textOf({ dueCards: [cardDue], isHidden: true }),
+  /\$|minimum/,
+);
+
+assert.match(
+  textOf({ isMainAccountAsked: true, isPaySplit: true }),
+  /more than one account/,
+);
+
+const over5 = { kind: 'over' as const, cents: 500 };
+const amount = (cents: number) => ({ kind: 'amount' as const, cents });
+assert.match(getMoneySentence(over5, 'Jan 2nd', false, false), /\$5/);
+// Hidden, one line stands for over, zero and any amount, covered or not.
+for (const next of ['Jan 2nd', null]) {
+  const hidden = [over5, amount(0), amount(100)].flatMap((figure) =>
+    [true, false].map((isCovered) =>
+      getMoneySentence(figure, next, true, isCovered),
+    ),
+  );
+  assert.equal(new Set(hidden).size, 1);
+}
+assert.doesNotMatch(
+  getMoneySentence({ kind: 'unknown' }, null, true, false),
+  /hidden|\$/,
+);
+assert.notEqual(
+  getMoneySentence(amount(0), 'Jan 2nd', false, true),
+  getMoneySentence(amount(100), 'Jan 2nd', false, true),
+);
+assert.match(
+  getMoneySentence(amount(100), 'Jan 2nd', false, true),
+  /taken care/,
+);
+assert.doesNotMatch(
+  getMoneySentence(amount(100), 'Jan 2nd', false, false),
+  /taken care/,
+);
+const CLEAR = {
+  problems: [],
+  due: [],
+  dueCosts: [],
+  undated: [],
+  horizonShort: [],
+} as unknown as Lookahead;
+assert.equal(isPlanCovered(null), false);
+assert.equal(isPlanCovered(CLEAR), true);
+for (const key of Object.keys(CLEAR)) {
+  assert.equal(isPlanCovered({ ...CLEAR, [key]: [{}] }), false, key);
+}
+
+console.log('Runway Home cards checks passed');

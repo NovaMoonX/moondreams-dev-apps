@@ -43,6 +43,7 @@ import {
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   ACCOUNT_WORDS,
   CHANGE_WORDS,
@@ -59,6 +60,7 @@ import {
   MAX_NAME_LENGTH,
   PRIORITIES,
   PRIORITY_LABELS,
+  PRIORITY_MEANINGS,
   PART_OF_WORDS,
 } from '@apps/runway/constants';
 import { addUtcMonths, todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -191,6 +193,7 @@ interface GoalFormProps {
   draft?: DraftSink<GoalSealed>;
   /** A group the new goal starts in, already answered (the add action on a group's sheet). */
   presetGroupId?: string;
+  preset?: { name: string; priority: Priority; emoji: string | null };
 }
 
 export type GoalStepId =
@@ -210,6 +213,8 @@ export type GoalStepId =
 const priorityOptions = PRIORITIES.map((value) => ({
   value,
   label: PRIORITY_LABELS[value],
+  detail: PRIORITY_MEANINGS[value],
+  icon: <PriorityMark kind={value} size='small' />,
 }));
 
 const EMPTY_GOAL: GoalSealed = {
@@ -294,6 +299,7 @@ function GoalFormBody({
   openStep = null,
   draft,
   presetGroupId,
+  preset,
 }: GoalFormProps & StartOverProps) {
   const { user } = useAuth();
   const today = todayAsUtcDate();
@@ -344,15 +350,17 @@ function GoalFormBody({
           }
         : {
             ...INITIAL_DATA,
+            ...preset,
             group: { choice: presetGroupId ?? '', newText: '' },
           },
   );
   const [isPriorityChosen, setIsPriorityChosen] = useState(
-    editing !== undefined || draft !== undefined,
+    editing !== undefined || draft !== undefined || preset !== undefined,
   );
-  const draftKey = draft
-    ? null
-    : `${FORM_DRAFT_PREFIX}goal:${editing?.itemId ?? 'new'}`;
+  const draftKey =
+    draft || preset
+      ? null
+      : `${FORM_DRAFT_PREFIX}goal:${editing?.itemId ?? 'new'}`;
   // A new form's draft doesn't depend on the day or the door it was opened from; an edit's is tied to the record.
   const draftBase = editing ? startData : null;
   const kept = useFormDraft({
@@ -598,6 +606,18 @@ function GoalFormBody({
       title: FORM_FLOW_WORDS.priorityTitle,
       summaryLabel: FORM_FLOW_WORDS.priority,
       summaryValue:
+        getPriority(formData) === null ? (
+          ''
+        ) : (
+          <span className='inline-flex items-center gap-1.5'>
+            <PriorityMark
+              kind={getPriority(formData) as Priority}
+              size='small'
+            />
+            {PRIORITY_LABELS[getPriority(formData) as Priority]}
+          </span>
+        ),
+      summaryText:
         getPriority(formData) === null
           ? ''
           : PRIORITY_LABELS[getPriority(formData) as Priority],
@@ -692,7 +712,7 @@ function GoalFormBody({
   const questions = useQuestionFlow({
     steps: maskSummaries(steps, isHidden),
     startFolded: editing !== undefined || !!draft?.initial,
-    foldAnswered: kept.restored !== null,
+    foldAnswered: kept.restored !== null || preset !== undefined,
     initialOpenId: draft?.openStep ?? null,
     onAdvance: (fromId) => {
       const suggestion = getSuggestion(formData);

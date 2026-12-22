@@ -35,7 +35,6 @@ import {
   PLAN_SECTIONS,
   RUNWAY_TABS,
   RUNWAY_VIEWS,
-  START_METHODS,
   SETTINGS_VIEWS,
 } from '@apps/runway/constants';
 import { isMonthKey } from '@apps/runway/engine/closings';
@@ -77,14 +76,15 @@ export function useRunwayUrlSource() {
     parseAsStringLiteral(MORE_ENTRIES),
   );
 
+  // Set for a screen opened from Settings, so Settings stays under it and Back returns there.
+  const [requestedUnder, setRequestedUnder] = useQueryState(
+    'underSettings',
+    parseAsBoolean,
+  );
+
   const [requestedView, setRequestedView] = useQueryState(
     'view',
     parseAsStringLiteral(RUNWAY_VIEWS),
-  );
-
-  const [requestedMethod, setRequestedMethod] = useQueryState(
-    'method',
-    parseAsStringLiteral(START_METHODS),
   );
 
   const [requestedSettingsView, setRequestedSettingsView] = useQueryState(
@@ -444,12 +444,21 @@ export function useRunwayUrlSource() {
 
   const openMoreEntry = (entry: MoreEntry) =>
     setRequestedMore(entry, { history: 'replace' });
+  const openFromSettings = (entry: MoreEntry) => {
+    setRequestedUnder(true, { history: 'replace' });
+    setRequestedMore(entry, { history: 'replace' });
+  };
+  const backToSettings = () => {
+    setRequestedUnder(null, { history: 'replace' });
+    setRequestedMore('settings', { history: 'replace' });
+  };
   const openSettingsView = (settingsView: (typeof SETTINGS_VIEWS)[number]) =>
     setRequestedSettingsView(settingsView, { history: 'replace' });
   const closeSettingsView = () =>
     setRequestedSettingsView(null, { history: 'replace' });
   const closeMoreEntry = () => {
     setRequestedMore(null, { history: 'replace' });
+    setRequestedUnder(null, { history: 'replace' });
     setRequestedSettingsView(null, { history: 'replace' });
     setRequestedSpan(null, { history: 'replace' });
     setRequestedPage(null, { history: 'replace' });
@@ -460,7 +469,6 @@ export function useRunwayUrlSource() {
     setRequestedView(view, { history: 'replace' });
   const closeView = () => {
     setRequestedView(null, { history: 'replace' });
-    setRequestedMethod(null, { history: 'replace' });
     setRequestedCheckEnvelope(null, { history: 'replace' });
     setRequestedCheckFrom(null, { history: 'replace' });
   };
@@ -482,7 +490,6 @@ export function useRunwayUrlSource() {
     if (requestedOpenItem !== null) closeOpenItem();
     [
       setRequestedView,
-      setRequestedMethod,
       setRequestedCheckEnvelope,
       setRequestedCheckFrom,
       setRequestedFixes,
@@ -517,9 +524,6 @@ export function useRunwayUrlSource() {
     view: requestedView,
     openView,
     closeView,
-    startMethod: requestedMethod,
-    setStartMethod: (method: (typeof START_METHODS)[number] | null) =>
-      setRequestedMethod(method, { history: 'replace' }),
     leaveViewForTab,
     /** Opens a purchase on Spend from anywhere, in the same update that shows the tab. */
     showPurchaseOnSpend: (purchaseId: string) =>
@@ -591,6 +595,9 @@ export function useRunwayUrlSource() {
     openGroups,
     closeGroups,
     isRoutesOpen: requestedRoutes === true,
+    isUnderSettings: requestedUnder === true,
+    openFromSettings,
+    backToSettings,
     openRoutes,
     closeRoutes,
     spendPeriod,
@@ -635,7 +642,6 @@ export function useRunwayUrlState(): RunwayUrlState {
     ...state,
     addRequest: null,
     view: null,
-    startMethod: null,
     spendEnvelope: null,
     spendKind: null,
     spendFrom: [],
@@ -656,6 +662,7 @@ export function useRunwayUrlState(): RunwayUrlState {
     isAllDueOpen: false,
     isGroupsOpen: false,
     isRoutesOpen: false,
+    isUnderSettings: false,
     logItem: null,
   };
 }

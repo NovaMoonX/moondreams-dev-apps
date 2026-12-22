@@ -36,6 +36,7 @@ import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   BILL_EVERY_UNIT_LABELS,
   BILL_EVERY_UNITS,
@@ -68,6 +69,7 @@ import {
   MAX_NAME_LENGTH,
   PRIORITIES,
   PRIORITY_LABELS,
+  PRIORITY_MEANINGS,
   PART_OF_WORDS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -350,7 +352,13 @@ interface BillFormProps {
   /** Makes the bill from a repeating cost, writing it with the cost's item in one save. */
   fromCost?: BillFromCost;
   /** What a new bill starts with, read from an email about a payment; the person still answers every question. */
-  preset?: { name: string; amountCents: Cents | null; dueOn: DateOnly | null };
+  preset?: {
+    name: string;
+    amountCents: Cents | null;
+    dueOn: DateOnly | null;
+    priority?: Priority;
+    emoji?: string | null;
+  };
 }
 
 export type BillStepId =
@@ -390,6 +398,8 @@ const EMPTY_BILL: BillSealed = {
 const priorityOptions = PRIORITIES.map((value) => ({
   value,
   label: PRIORITY_LABELS[value],
+  detail: PRIORITY_MEANINGS[value],
+  icon: <PriorityMark kind={value} size='small' />,
 }));
 const frequencyOptions = BILL_FREQUENCIES.map((value) => ({
   value,
@@ -788,7 +798,7 @@ function BillFormBody({
                   null,
                 )
               : EMPTY_AMOUNT_DRAFT,
-          priority: 'should',
+          priority: preset?.priority ?? 'should',
           startDate:
             preset?.dueOn != null
               ? toDateInputValue(preset.dueOn)
@@ -806,7 +816,7 @@ function BillFormBody({
           dayKeys: [],
           paidFrom: 'spread',
           payValue: '',
-          emoji: null,
+          emoji: preset?.emoji ?? null,
           group: { choice: presetGroupId ?? '', newText: '' },
           paidByCardId: null,
           accountId: null,
@@ -817,7 +827,10 @@ function BillFormBody({
         },
   );
   const startsChosen =
-    editing !== undefined || draft !== undefined || fromCost !== undefined;
+    editing !== undefined ||
+    draft !== undefined ||
+    fromCost !== undefined ||
+    preset?.priority !== undefined;
   const draftKey =
     draft || fromCost || preset
       ? null
@@ -1604,7 +1617,13 @@ function BillFormBody({
       id: 'priority',
       title: FORM_FLOW_WORDS.priorityTitle,
       summaryLabel: FORM_FLOW_WORDS.priority,
-      summaryValue: PRIORITY_LABELS[getPriority(formData)],
+      summaryValue: (
+        <span className='inline-flex items-center gap-1.5'>
+          <PriorityMark kind={getPriority(formData)} size='small' />
+          {PRIORITY_LABELS[getPriority(formData)]}
+        </span>
+      ),
+      summaryText: PRIORITY_LABELS[getPriority(formData)],
       isAnswered: true,
       isPreAnswered: true,
       render: ({ moveOn }) => (
@@ -1784,7 +1803,8 @@ function BillFormBody({
       isHidden,
     ),
     startFolded: editing !== undefined || !!draft?.initial,
-    foldAnswered: kept.restored !== null || fromCost !== undefined,
+    foldAnswered:
+      kept.restored !== null || fromCost !== undefined || preset !== undefined,
     initialOpenId: draft?.openStep ?? null,
   });
 

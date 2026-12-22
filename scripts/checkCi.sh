@@ -11,10 +11,13 @@ for arg in "$@"; do
   [[ "$arg" == "--browser" ]] && workflows+=(.github/workflows/browser-checks.yml)
 done
 for file in .github/workflows/*.yml; do
-  [[ "$file" == *browser-checks.yml ]] || workflows+=("$file")
+  # The mobile workflows run each app's own scripts, from inside native/<app>.
+  [[ "$file" == *browser-checks.yml || "$file" == */mobile-*.yml ]] || workflows+=("$file")
 done
 mapfile -t scripts < <(grep -hoE 'npm run (-s )?[a-zA-Z0-9:_-]+' "${workflows[@]}" \
   | awk '{print $NF}' | awk '!seen[$0]++' | grep -vE '^(build|fb:.*|cf:.*|deploy.*|seed.*|emulators)$')
+# The site's own ESLint is only named by the mobile workflow skipped above.
+scripts=(lint "${scripts[@]}")
 logs="$(mktemp -d)"
 failed=()
 for script in "${scripts[@]}"; do

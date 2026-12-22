@@ -334,7 +334,6 @@ function AmountHero({
                 inputRef={highRef}
                 isInvalid={Boolean(errorMessage)}
                 disabled={disabled}
-                placeholder=''
               />
               <span className='text-muted-foreground text-xs capitalize'>
                 {rangeLabels.high}
