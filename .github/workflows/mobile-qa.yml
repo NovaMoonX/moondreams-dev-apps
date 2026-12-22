@@ -3,19 +3,14 @@ name: Mobile phone checks
 # .claude/rules/waybi.md "How Waybi is checked"): a development build talks to the Firebase emulators, Metro serves
 # its JavaScript, and .maestro/ci/smoke.yaml signs in a test person, closes a question every way and types into a
 # field under the keyboard. Screenshots and the flow's log are attached to the run. iOS stays on the owner's Mac.
+# No paths filter on the trigger: the job can be a required check on main, and a PR outside the app still gets a
+# passing result (the changes job below says whether the app changed; the phone checks are skipped when it didn't).
 on:
   pull_request:
-    paths:
-      - 'native/waybi/**'
-      - 'packages/native-ui/**'
-      - 'functions/src/apps/waybi/**'
-      - '.github/workflows/mobile-qa.yml'
-      - '!**/*.md'
-      - '!native/waybi/BETA_UPDATE_NOTES.txt'
-# contents: write only for the pr-screenshots branch (ciPublish.sh), pull-requests: write for the one results comment.
+# Read only. The one step that writes (screenshots and the PR comment) is its own job, so no install script, Gradle
+# plugin or installer in the phone-check job can read a token that writes.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 concurrency:
   group: mobile-qa-${{ github.head_ref }}
   cancel-in-progress: true
@@ -23,9 +18,34 @@ env:
   # The limit the check stays under: the job fails past it, and the summary reports the time each part took.
   LIMIT_MINUTES: 40
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            app:
+              - 'native/waybi/**'
+              - 'packages/native-ui/**'
+              - '.github/workflows/mobile-qa.yml'
+              # The Functions emulator loads every function, so shared server code can break Waybi's callables too.
+              - 'functions/src/apps/waybi/**'
+              - 'functions/src/appKeys/**'
+              - 'functions/package.json'
+              - 'functions/package-lock.json'
+              - 'scripts/appKeys/**'
   waybi-android-flows:
+    needs: changes
     # A fork's PR gets no secrets, so it can't build with the Firebase config.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: needs.changes.outputs.app == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    outputs:
+      outcome: ${{ steps.flows.outcome }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
@@ -33,6 +53,8 @@ jobs:
         working-directory: native/waybi
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
       # Seconds, not the build's ten minutes: a selector Maestro would read as a different pattern.
       - name: Check the flows' text selectors
@@ -98,16 +120,21 @@ jobs:
           for i in $(seq 1 90); do curl -sf http://127.0.0.1:9099/ >/dev/null && curl -sf http://127.0.0.1:8081/status >/dev/null && break; sleep 2; done
           # Stop here, with the emulators' own log, when they didn't come up: the flows would only fail later at sign-in.
           curl -sf http://127.0.0.1:9099/ >/dev/null || { echo "::error::The Firebase Auth emulator didn't start."; tail -n 60 "$RUNNER_TEMP/emulators.log"; exit 1; }
-          # The Functions emulator answers 404 at its root once it is up; give it until the others are, plus a minute.
-          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:5001/ && break; sleep 2; done
-          curl -s -o /dev/null http://127.0.0.1:5001/ || { echo "::error::The Functions emulator didn't start."; tail -n 80 "$RUNNER_TEMP/emulators.log"; exit 1; }
-          grep -E "Loaded functions|Failed to load|functions\[" "$RUNNER_TEMP/emulators.log" | head -n 60 || true
+          # Every emulator, Functions included, is up only once the log says so; a function that fails to load stops here
+          # with the log, not later at a circle invite with an unclear error.
+          for i in $(seq 1 60); do grep -q "All emulators ready" "$RUNNER_TEMP/emulators.log" && break; sleep 2; done
+          grep -q "All emulators ready" "$RUNNER_TEMP/emulators.log" || { echo "::error::The Firebase emulators didn't all start."; tail -n 80 "$RUNNER_TEMP/emulators.log"; exit 1; }
+          if grep -qiE "Failed to load function|functions: Failed" "$RUNNER_TEMP/emulators.log"; then
+            echo "::error::A server function failed to load in the emulator."; grep -iE -A5 "Failed to load|functions: Failed" "$RUNNER_TEMP/emulators.log" | head -n 60; exit 1
+          fi
+          grep -cE "functions\[" "$RUNNER_TEMP/emulators.log" | sed 's/^/Functions loaded: /'
           curl -sf http://127.0.0.1:8081/status
           # Bundle once now, so the app's first open doesn't wait on it.
           curl -sf -o /dev/null "http://127.0.0.1:8081/index.bundle?platform=android&dev=true&minify=false" || echo "::warning::Metro's first bundle didn't finish; the app will ask again."
       - name: Install Maestro
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
+          "$HOME/.maestro/bin/maestro" --version
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Run the flows on the Android emulator
         id: flows
@@ -134,16 +161,6 @@ jobs:
           echo "### Waybi phone checks: ${total} min (limit ${LIMIT_MINUTES})" >> "$GITHUB_STEP_SUMMARY"
           echo "Build ${build} min, emulator and flows ${flows} min." >> "$GITHUB_STEP_SUMMARY"
           [ "$total" -le "$LIMIT_MINUTES" ] || { echo "::error::The phone checks took ${total} minutes, over the ${LIMIT_MINUTES}-minute limit."; exit 1; }
-      - name: Screenshots and the result on the PR
-        if: always() && !cancelled() && steps.flows.outcome != 'skipped'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          RUN_ID: ${{ github.run_id }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          OUTCOME: ${{ steps.flows.outcome }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: bash scripts/ciPublish.sh || echo "::warning::The screenshots didn't reach the PR; they are in the run's files."
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -153,3 +170,40 @@ jobs:
             ${{ runner.temp }}/metro.log
             ${{ runner.temp }}/emulators.log
           if-no-files-found: ignore
+      # The screenshots and log alone, for the publish job.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: waybi-flows-results
+          path: native/waybi/.qa/ci/
+          if-no-files-found: ignore
+
+  # The only job that writes: it puts the screenshots on the pr-screenshots branch and keeps one comment on the PR.
+  # It runs nothing from the app's dependencies.
+  publish:
+    needs: waybi-android-flows
+    if: always() && !cancelled() && needs.waybi-android-flows.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: native/waybi/scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: waybi-flows-results
+          path: native/waybi/.qa/ci
+        continue-on-error: true
+      - name: Screenshots and the result on the PR
+        working-directory: native/waybi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # skipped here means a step before the flows failed (the build, the emulators or Metro).
+          OUTCOME: ${{ needs.waybi-android-flows.outputs.outcome || 'skipped' }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ciPublish.sh || echo "::warning::The screenshots didn't reach the PR; they are in the run's files."
