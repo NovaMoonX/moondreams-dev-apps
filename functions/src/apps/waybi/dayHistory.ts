@@ -1,6 +1,4 @@
-// COPY of native/waybi/src/history/dayHistory.ts, kept identical below this header by
-// scripts/checks/waybiHistoryDays.ts (functions build only from functions/src). Change the app's copy and paste it here.
-// ----
+// Generated from native/waybi/src/history/dayHistory.ts by scripts/checks/serverCopies.ts. Do not edit; run npm run connections:vendor.
 // A person's day as stops and the trips between them, worked out from their kept points (`waybi/points`), the one
 // copy of the rule the history screen reads (#1607; canvas board "History": "Drove 18 min · 6.2 mi", "Here now").
 // Pure, with no imports, so scripts/checkDayHistory.mjs runs it on a fixed clock.

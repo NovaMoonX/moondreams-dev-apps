@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import {
   dayBounds,
@@ -96,23 +95,6 @@ function workday(db: ReturnType<typeof memory>, midnight: number) {
   for (let t = leave + 35 * MIN; t < midnight + 17 * HOUR; t += 15 * MIN)
     db.add(t, WORK, 'HEARTBEAT');
 }
-
-await check(
-  'the app copy and the server copy of the day rule are the same',
-  () => {
-    const app = readFileSync('native/waybi/src/history/dayHistory.ts', 'utf8');
-    const server = readFileSync(
-      'functions/src/apps/waybi/dayHistory.ts',
-      'utf8',
-    );
-    const body = server.slice(server.indexOf('// ----\n') + '// ----\n'.length);
-    assert.equal(
-      body,
-      app,
-      'paste native/waybi/src/history/dayHistory.ts into the functions copy, below its header',
-    );
-  },
-);
 
 await check(
   "days follow the person's own midnight, also across a DST change",
