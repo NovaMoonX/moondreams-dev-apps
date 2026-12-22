@@ -205,12 +205,12 @@ function AccountRowBreakdown({
                 node: (
                   <ItemRow
                     name={ACCOUNT_WORDS.partUnexplained}
+                    detail={ACCOUNT_WORDS.partUnexplainedSub}
                     leading={
                       <IconTile>
                         <CircleHelp />
                       </IconTile>
                     }
-                    detail={ACCOUNT_WORDS.partUnexplainedSub}
                     figure={formatSigned(part.cents)}
                   />
                 ),
@@ -289,7 +289,6 @@ function AccountRowBreakdown({
             hasChevron
             icon={<CreditCard />}
             label={ACCOUNT_WORDS.partsSeeCard(cardNameOf(card.id))}
-            subtitle={ACCOUNT_WORDS.partsSeeCardSub}
             onClick={() => onOpenCard(card.id)}
           />
         </ActionGroup>

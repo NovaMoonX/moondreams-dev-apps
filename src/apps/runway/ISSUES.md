@@ -2595,7 +2595,7 @@ A cost can repeat: Storage unit, $100 a month from Feb 1st, no end yet. Its paym
 **Context:** Read TECHNICAL.md "Lookahead (additions)".
 
 ### Description
-A `later` item's shortfall shows in the lookahead in the plan's words ("The plan leaves Sam's wedding $230 short on Dec 19th"), opening the item, and Home's warning row counts it within 30 days. It never moves Home's headline date. Outside-the-plan costs raise nothing. A cost fronted by Free to Spend (Issue 82) warns only when Free to Spend can't cover it that day ("Free to Spend can't cover Movers on Jan 14th before the Jan 15th pay").
+A `later` item's shortfall shows in the lookahead in the plan's words ("Sam's wedding $230 short · Dec 19th"), opening the item, and Home's warning row counts it within 30 days. It never moves Home's headline date. Outside-the-plan costs raise nothing. A cost fronted by Free to Spend (Issue 82) warns only when Free to Spend can't cover it that day ("Free to Spend can't cover Movers on Jan 14th before the Jan 15th pay").
 
 ### Possible Approach
 1. `horizonShort` is listed beside `undated`, outside `problems` and `holdsThrough`.
