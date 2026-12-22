@@ -2,13 +2,47 @@ import { getApp } from '@react-native-firebase/app';
 import { doc, getFirestore, onSnapshot } from '@react-native-firebase/firestore';
 import * as Application from 'expo-application';
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
 // The version gate: the lowest version each platform may run, written to `appConfig/waybi` by the release
 // workflows once a store build is approved (#1529). The same fields as Angelia's `appConfig/mobile`.
 type GateDoc = { iosVersion?: string; androidVersion?: string; iosStoreUrl?: string; androidStoreUrl?: string };
 
-export type Gate = { updateRequired: false } | { updateRequired: true; minimum: string; storeUrl: string | null };
+export type Store = { name: string; urls: string[] };
+
+export type Gate =
+  | { updateRequired: false }
+  | { updateRequired: true; installed: string; minimum: string; store: Store };
+
+const PACKAGE = 'dev.moondreams.waybi';
+
+/**
+ * Where this platform's update is, best link first. Waybi is a private beta, so iOS opens TestFlight (its own App
+ * Store page if it isn't installed); a store link in the gate, once there is a public listing, goes in front.
+ */
+export function storeFor(os: string, override: string | null): Store {
+  const builtIn: Store =
+    os === 'ios'
+      ? { name: 'TestFlight', urls: ['itms-beta://', 'https://apps.apple.com/app/testflight/id899247664'] }
+      : {
+          name: 'Google Play',
+          urls: [`market://details?id=${PACKAGE}`, `https://play.google.com/store/apps/details?id=${PACKAGE}`],
+        };
+  if (!override) return builtIn;
+  return { name: os === 'ios' ? 'the App Store' : 'Google Play', urls: [override, ...builtIn.urls] };
+}
+
+/** Opens the first of the links the phone can open; throws the last refusal when none opens. */
+export async function openStore(urls: string[]): Promise<void> {
+  const [first, ...rest] = urls;
+  if (!first) throw new Error('No store link to open.');
+  try {
+    await Linking.openURL(first);
+  } catch (error) {
+    if (rest.length === 0) throw error;
+    await openStore(rest);
+  }
+}
 
 /** Compares dotted versions number by number: 0.10.0 is newer than 0.9.3. */
 export function isOlder(installed: string, minimum: string): boolean {
@@ -35,8 +69,12 @@ export function useVersionGate(): Gate {
       (snapshot) => {
         const data = (snapshot.data() ?? {}) as GateDoc;
         const minimum = Platform.OS === 'ios' ? data.iosVersion : data.androidVersion;
-        const storeUrl = (Platform.OS === 'ios' ? data.iosStoreUrl : data.androidStoreUrl) ?? null;
-        setGate(minimum && isOlder(installed, minimum) ? { updateRequired: true, minimum, storeUrl } : { updateRequired: false });
+        const override = (Platform.OS === 'ios' ? data.iosStoreUrl : data.androidStoreUrl) ?? null;
+        setGate(
+          minimum && isOlder(installed, minimum)
+            ? { updateRequired: true, installed, minimum, store: storeFor(Platform.OS, override) }
+            : { updateRequired: false },
+        );
       },
       (error) => {
         // Unreadable (offline, or no read rule yet): the app opens, and the error is kept for the log.

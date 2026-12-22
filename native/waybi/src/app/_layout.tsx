@@ -71,7 +71,9 @@ function Routes() {
   }, [user, introSeen]);
 
   if (!ready) return null;
-  if (gate.updateRequired) return <UpdateRequired minimum={gate.minimum} storeUrl={gate.storeUrl} />;
+  if (gate.updateRequired) {
+    return <UpdateRequired installed={gate.installed} minimum={gate.minimum} store={gate.store} />;
+  }
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }}>
       <Stack.Protected guard={user !== null}>

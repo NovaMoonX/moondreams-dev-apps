@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:check": "node scripts/checkLintRules.js",
+    "check:way-forward": "node scripts/checkWayForward.js",
     "packages:check": "expo install --check",
     "react:check": "node scripts/checkOneReact.js",
     "build:dev:android": "eas build --profile development --platform android",
