@@ -295,6 +295,7 @@ function DraftLine({
           today,
           figureLabel: ITEM_SHEET_WORDS.fromThisDay,
           figure: amount,
+          factPriority: line.tier,
           fact: `${PRIORITY_LABELS[line.tier]} · ${isHidden && (pairingShort || shortText) ? NEEDS_LOOK_WORDS.short : (pairingShort ?? billShareShort ?? (isDayOnly ? PAY_SHARE_WORDS.changedFor : reason))}`,
           help:
             helpLines.length > 0 ? (

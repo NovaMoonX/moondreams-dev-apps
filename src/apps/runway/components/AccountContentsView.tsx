@@ -8,7 +8,6 @@ import {
   Clock,
   CreditCard,
   ListChecks,
-  Wallet,
 } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -28,6 +27,7 @@ import ItemBadge from '@apps/runway/components/ItemBadge';
 import { isOwnMoveKind } from '@apps/runway/engine/matching';
 import PurchaseRow from '@apps/runway/components/PurchaseRow';
 import SheetHead from '@apps/runway/components/SheetHead';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   ACCOUNT_MOVE_WORDS,
   ACCOUNT_WORDS,
@@ -126,9 +126,7 @@ function RowMark({ row }: { row: ContentsRow }) {
   }
   if (row.kind === 'free') {
     return (
-      <IconTile>
-        <Wallet />
-      </IconTile>
+      <PriorityMark kind='free' className='size-10 rounded-xl [&_svg]:size-5' />
     );
   }
   if (row.kind === 'card') {

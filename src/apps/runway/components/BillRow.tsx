@@ -335,6 +335,7 @@ export function BillSheet({
       }
       figure={amount}
       fact={fact}
+      factPriority={bill.priority}
       secondFact={
         isSelfPaying && !hasChargedToRow ? AUTO_PAY_WORDS.paysItselfLine : null
       }
