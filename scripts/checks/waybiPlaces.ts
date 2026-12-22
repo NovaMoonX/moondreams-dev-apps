@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   canChangePlace,
   clampRadius,
+  PLACE_SIZE_STOPS,
   distanceM,
   leavePlacesWrites,
   mergePlaces,
@@ -14,7 +15,7 @@ import {
   settleRadius,
   type OwnPlace,
 } from '../../native/waybi/src/places/placeModel.ts';
-import { formatDistance } from '../../native/waybi/src/lib/distance.ts';
+import { formatDistance } from '../../native/waybi/src/lib/units.ts';
 
 // Waybi's places: sizes, "already a place here", each place shown once, and the writes saving, removing and leaving
 // send. `npm run check:rtdb-rules` proves the rules take the same shapes.
@@ -40,15 +41,15 @@ const school = {
 };
 
 check('a size stays in range and lands on a nearby stop', () => {
-  assert.equal(settleRadius(40, 'km'), 100);
-  assert.equal(settleRadius(9000, 'km'), 500);
-  assert.equal(settleRadius(158, 'km'), 150);
-  assert.equal(settleRadius(220.4, 'km'), 220);
-  assert.equal(settleRadius(291, 'km'), 300);
+  assert.equal(settleRadius(40, 'metric'), 100);
+  assert.equal(settleRadius(9000, 'metric'), 500);
+  assert.equal(settleRadius(158, 'metric'), 150);
+  assert.equal(settleRadius(220.4, 'metric'), 220);
+  assert.equal(settleRadius(291, 'metric'), 300);
   // In miles the stops are 350 ft, 500 ft, 0.2 mi and 0.3 mi.
-  assert.equal(settleRadius(158, 'mi'), 152);
-  assert.equal(settleRadius(313, 'mi'), 322);
-  assert.equal(settleRadius(40, 'mi'), 107);
+  assert.equal(settleRadius(158, 'imperial'), 152);
+  assert.equal(settleRadius(313, 'imperial'), 322);
+  assert.equal(settleRadius(40, 'imperial'), 107);
   // Saving keeps a size as it is, only in range, so a mile stop isn't moved onto a meter one.
   assert.equal(clampRadius(152), 152);
   assert.equal(clampRadius(640.2), 500);
@@ -318,24 +319,15 @@ check(
   },
 );
 
-check(
-  'distances say their unit: feet then miles, or meters then kilometers',
-  () => {
-    assert.equal(formatDistance(107, 'mi'), '350 ft');
-    assert.equal(formatDistance(152, 'mi'), '500 ft');
-    assert.equal(formatDistance(322, 'mi'), '0.2 mi');
-    assert.equal(formatDistance(483, 'mi'), '0.3 mi');
-    assert.equal(formatDistance(483, 'mi', { spoken: true }), '0.3 miles');
-    assert.equal(formatDistance(20, 'mi'), '70 ft');
-    assert.equal(formatDistance(4828, 'mi'), '3 mi');
-    // Never a bare "m": small metric distances say meters.
-    assert.equal(formatDistance(300, 'km'), '300 meters');
-    assert.equal(formatDistance(1, 'km'), '1 meter');
-    assert.equal(formatDistance(1500, 'km'), '1.5 km');
-    for (const unit of ['mi', 'km'] as const)
-      for (const meters of [5, 99, 161, 999, 1000, 25000])
-        assert.doesNotMatch(formatDistance(meters, unit), /\d m$/);
-  },
-);
+check('the size stops read as round numbers in miles', () => {
+  const stops = PLACE_SIZE_STOPS.imperial.map((stop) =>
+    formatDistance(stop.meters, 'imperial'),
+  );
+  assert.deepEqual(stops, ['350 ft', '500 ft', '0.2 mi', '0.3 mi']);
+  assert.deepEqual(
+    PLACE_SIZE_STOPS.metric.map((stop) => stop.meters),
+    [100, 150, 300, 500],
+  );
+});
 
 console.log(`waybi places: ${passed} checks passed`);

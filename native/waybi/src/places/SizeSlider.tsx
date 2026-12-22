@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 
-import { type DistanceUnit, formatDistance } from '@/lib/distance';
+import { formatDistance, type Units } from '@/lib/units';
 
 import { PLACE_SIZE_STOPS, settleRadius } from './placeModel';
 
@@ -12,8 +12,8 @@ import { PLACE_SIZE_STOPS, settleRadius } from './placeModel';
 // sizes between two stops spread evenly between them. Dragging settles on a stop when it lands close to one.
 
 const THUMB = 26;
-const LAST = PLACE_SIZE_STOPS.mi.length - 1;
-const stopsOf = (unit: DistanceUnit) =>
+const LAST = PLACE_SIZE_STOPS.imperial.length - 1;
+const stopsOf = (unit: Units) =>
   PLACE_SIZE_STOPS[unit].map((stop) => stop.meters);
 
 /** Where a size sits along the track, 0 to 1, with the stops evenly spaced. */
@@ -43,7 +43,7 @@ export function SizeSlider({
   onChange,
 }: {
   value: number;
-  unit: DistanceUnit;
+  unit: Units;
   onChange: (meters: number) => void;
 }) {
   const STOPS = stopsOf(unit);
@@ -73,7 +73,7 @@ export function SizeSlider({
           accessibilityRole='adjustable'
           accessibilityLabel='How big is this place?'
           accessibilityValue={{
-            text: formatDistance(value, unit, { spoken: true }),
+            text: formatDistance(value, unit, { long: true }) ?? '',
           }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(event) =>
@@ -136,7 +136,7 @@ export function SizeSlider({
             <Pressable
               key={stop.meters}
               accessibilityRole='button'
-              accessibilityLabel={`${stop.label}, ${formatDistance(stop.meters, unit, { spoken: true })}`}
+              accessibilityLabel={`${stop.label}, ${formatDistance(stop.meters, unit, { long: true }) ?? ''}`}
               accessibilityState={{ selected: isOn }}
               onPress={() => onChange(stop.meters)}
               className='absolute h-11 justify-center'

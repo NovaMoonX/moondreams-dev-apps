@@ -3,18 +3,18 @@
 
 /**
  * How big a place is: the stops the size slider labels, in round numbers of each unit (owner, Dec 22: miles by
- * default, kilometers as a setting), and the range it slides over (Android wants 100 m or more). A place keeps its
+ * default, kilometers as a setting, `src/lib/units.ts`), and the range it slides over (Android wants 100 m or more). A place keeps its
  * size in meters whichever unit made it.
  */
 export const PLACE_SIZE_STOPS = {
   // 350 ft, 500 ft, 0.2 mi, 0.3 mi.
-  mi: [
+  imperial: [
     { label: 'Building', meters: 107 },
     { label: 'Block', meters: 152 },
     { label: 'Neighborhood', meters: 322 },
     { label: 'Big area', meters: 483 },
   ],
-  km: [
+  metric: [
     { label: 'Building', meters: 100 },
     { label: 'Block', meters: 150 },
     { label: 'Neighborhood', meters: 300 },
@@ -118,7 +118,7 @@ export function settleRadius(meters: number, unit: SizeUnit): number {
 
 /** The label of the stop a size sits on, in either unit, or null between stops. */
 export const sizeLabel = (meters: number) =>
-  [...PLACE_SIZE_STOPS.mi, ...PLACE_SIZE_STOPS.km].find(
+  [...PLACE_SIZE_STOPS.imperial, ...PLACE_SIZE_STOPS.metric].find(
     (stop) => stop.meters === meters,
   )?.label ?? null;
 
