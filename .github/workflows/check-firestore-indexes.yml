@@ -83,6 +83,7 @@ jobs:
       - run: npm run check:waybi-place-search
       - run: npm run check:waybi-places
       - run: npm run check:waybi-place-watch
+      - run: npm run check:waybi-retention
   check_shared:
     runs-on: ubuntu-latest
     steps:

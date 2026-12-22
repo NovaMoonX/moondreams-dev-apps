@@ -42,13 +42,12 @@ export function readCovers(
         )
       : [...list, { cost, lastDueOn: cover.dueOn, count: 1 }];
   }, []);
-  const named = groups
-    .slice(0, MAX_NAMED)
-    .map(({ cost, lastDueOn, count }) =>
-      count > 1
-        ? words.through(cost.name, formatDateOrdinalUTC(lastDueOn))
-        : words.on(cost.name, formatDateOrdinalUTC(lastDueOn)),
-    );
+  const named = groups.slice(0, MAX_NAMED).map(({ cost }) => cost.name);
+  const dated = groups.map(({ cost, lastDueOn, count }) =>
+    count > 1
+      ? words.through(cost.name, formatDateOrdinalUTC(lastDueOn))
+      : words.on(cost.name, formatDateOrdinalUTC(lastDueOn)),
+  );
   const hasNoEnd = costs.some(
     ({ schedule, ending, isOutside, endsAfter, becameBillId }) =>
       !isOutside &&
@@ -81,9 +80,9 @@ export function readCovers(
         ? [...named, words.more(groups.length - MAX_NAMED)]
         : named,
     );
-    return words.listed(list, ranged.length > 0 ? words.atEnd(endWords) : '');
+    return words.listed(list);
   };
-  return { text: getText(), ranged, endWords };
+  return { text: getText(), ranged, endWords, dated };
 }
 
 /** The covers sentence a line would say, or null when it says nothing; two readings of it differ exactly when their lines would. */

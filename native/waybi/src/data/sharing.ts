@@ -37,10 +37,28 @@ export type CircleMember = {
   level: SharingLevel;
   /** A timed break from this circle: nothing reaches it until then. */
   breakUntil: number | null;
+  /** Go Live for a while with this circle: Live until `until`, whatever the level, unless it is Nothing. */
+  goLive: GoLive | null;
 };
 
-/** `waybi/direct/{owner}/{viewer}`, or the viewer's copy at `waybi/directTo/{viewer}/{owner}`. */
-export type DirectShare = { otherUid: string; until: number };
+/** A Go Live: when it ends, and the optional note people see on the pin and card (80 characters at most). */
+export type GoLive = { until: number; note: string | null };
+
+/** The longest a Go Live can run from when it starts (the rules refuse more). */
+export const MAX_GO_LIVE_MS = 24 * 60 * 60 * 1000;
+
+/** The longest note a Go Live or a one-to-one share can carry (the rules refuse more); with no note, leave `note` out. */
+export const MAX_GO_LIVE_NOTE_LENGTH = 80;
+
+/**
+ * `waybi/direct/{owner}/{viewer}`, or the viewer's copy at `waybi/directTo/{viewer}/{owner}`. A Go Live with one person
+ * keeps its note on the owner's record, which both may read; the viewer's copy holds only the end time, so its `note` is null.
+ */
+export type DirectShare = {
+  otherUid: string;
+  until: number;
+  note: string | null;
+};
 
 /** One kind of grant from a circle: the circle, and when it starts (a break's end, else 0). */
 export type Grant = { via: string; from: number };
@@ -70,7 +88,21 @@ function readMember(uid: string, value: unknown): CircleMember | null {
     return null;
   const breakUntil =
     typeof record.breakUntil === 'number' ? record.breakUntil : null;
-  return { uid, joinedAt: record.joinedAt, level: record.level, breakUntil };
+  return {
+    uid,
+    joinedAt: record.joinedAt,
+    level: record.level,
+    breakUntil,
+    goLive: readGoLive(record.goLive),
+  };
+}
+
+const readNote = (value: unknown) =>
+  typeof value === 'string' && value.length > 0 ? value : null;
+
+function readGoLive(value: unknown): GoLive | null {
+  const { until, note } = asRecord(value);
+  return typeof until === 'number' ? { until, note: readNote(note) } : null;
 }
 
 function readGrant(value: unknown): Grant | null {
@@ -82,8 +114,10 @@ function readGrant(value: unknown): Grant | null {
 
 function readShares(value: unknown): DirectShare[] {
   return Object.entries(asRecord(value)).flatMap(([otherUid, share]) => {
-    const { until } = asRecord(share);
-    return typeof until === 'number' ? [{ otherUid, until }] : [];
+    const { until, note } = asRecord(share);
+    return typeof until === 'number'
+      ? [{ otherUid, until, note: readNote(note) }]
+      : [];
   });
 }
 
