@@ -10,6 +10,13 @@ on:
       # The Gradle workflow check below reads every mobile workflow.
       - '.github/workflows/mobile-*.yml'
       - 'scripts/native/checkGradleWorkflows.sh'
+      # The server side of arriving and leaving, alerts and day history, for the algorithm doc check below.
+      - 'functions/src/apps/waybi/visit*'
+      - 'functions/src/apps/waybi/sendVisit*'
+      - 'functions/src/apps/waybi/*istory*'
+      - 'functions/src/apps/waybi/pointRetention.ts'
+      - 'functions/src/apps/waybi/prunePoints.ts'
+      - 'scripts/native/checkWaybiAlgorithmDoc.sh'
   # Also runs on main (and weekly so the cache never ages out): setup-gradle saves its cache only from main, so pull requests
   # restore it instead of fetching every plugin from Maven Central, which rate-limits GitHub's runners (429).
   push:
@@ -35,6 +42,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash scripts/native/checkGradleWorkflows.sh
+  waybi-algorithm-doc:
+    # A PR that changes tracking, detection, sending, Live or day history also updates docs/waybi/algorithm.md
+    # (docs/waybi/lanes.md "The algorithm doc moves with the code"). The merge commit's first parent is the base, so
+    # two commits of history give the PR's whole diff.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - run: bash scripts/native/checkWaybiAlgorithmDoc.sh HEAD^1 HEAD
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
   waybi:
     runs-on: ubuntu-latest
     timeout-minutes: 20
