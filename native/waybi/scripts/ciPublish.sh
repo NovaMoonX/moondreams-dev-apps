@@ -38,7 +38,8 @@ publish_shots() {
     fi
     mkdir -p "$wt/$dir"
     for i in "${!shots[@]}"; do cp "${shots[$i]}" "$wt/$dir/${names[$i]}"; done
-    if git -C "$wt" add "$dir" &&
+    # --sparse: the publish job checks out only native/waybi/scripts, and a sparse worktree refuses other paths.
+    if git -C "$wt" add --sparse "$dir" &&
       git -C "$wt" -c user.name="$BOT" -c user.email="$BOT_MAIL" commit -q -m "Phone check screenshots for PR #$PR (run $RUN_ID)" &&
       git -C "$wt" push -q origin HEAD:refs/heads/pr-screenshots; then
       git -C "$wt" rev-parse HEAD
