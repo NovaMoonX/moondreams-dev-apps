@@ -258,12 +258,8 @@ export async function updateToLatest(): Promise<UpdateProblem | null> {
     isReady: false,
     detail: toDetail(error),
   }));
-  // First, since a refresh that can't reach the new version still reloads.
-  if (!hadUnsavedWork && hasUnsavedWork()) {
-    setState({ isUpdating: false, problem: 'typing' });
-    return 'typing';
-  }
-  if (!isReady || !navigator.onLine) {
+  const isReachable = isReady && navigator.onLine;
+  if (!isReachable) {
     reportFallback({
       key: 'app-update',
       feature: 'Updating the site',
@@ -275,6 +271,13 @@ export async function updateToLatest(): Promise<UpdateProblem | null> {
         detail,
       },
     });
+  }
+  // Ahead of 'unreachable', since a refresh that can't reach the new version still reloads.
+  if (!hadUnsavedWork && hasUnsavedWork()) {
+    setState({ isUpdating: false, problem: 'typing' });
+    return 'typing';
+  }
+  if (!isReachable) {
     setState({ isUpdating: false, problem: 'unreachable' });
     return 'unreachable';
   }
