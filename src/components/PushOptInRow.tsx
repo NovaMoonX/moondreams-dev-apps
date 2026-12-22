@@ -37,7 +37,7 @@ interface PushOptInRowProps {
   isSettingOn: boolean;
   /** Called once this device can be reached; saves the app's own setting and says whether it saved. */
   onTurnedOn: () => Promise<boolean>;
-  /** Not now becomes an answer rather than a close: the app saves that the person doesn't want this and stops offering it. */
+  /** The row gets an X and Not now becomes No thanks: the app saves the answer, stops offering this, and says where to turn it on later. */
   onDecline?: () => void;
   isCompact?: boolean;
   /** Draws the row as a warning-toned footer line for the inside of a card (a hairline above it, no tinted box), with a solid Turn on. */
@@ -140,6 +140,7 @@ function PushOptInRow({
             title={title}
             actionLabel={actionLabel}
             onAction={() => setIsOpen(true)}
+            onDismiss={onDecline}
           />
         ))}
       {isViewShown && (

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { X } from 'lucide-react';
 
 interface PromptRowProps {
   /** An emoji or a small icon for the chip at the left. */
@@ -13,6 +14,9 @@ interface PromptRowProps {
   /** The one thing the row offers, named by its outcome. */
   actionLabel: string;
   onAction: () => void;
+  /** Puts the row away for good, from an X at its end; the caller saves the answer and says where to change it. */
+  onDismiss?: () => void;
+  dismissLabel?: string;
   isBusy?: boolean;
   isDisabled?: boolean;
   /** One 42px capsule with the icon inline, for a spot with little height to spare. */
@@ -28,6 +32,8 @@ function PromptRow({
   detail,
   actionLabel,
   onAction,
+  onDismiss,
+  dismissLabel = 'No thanks',
   isBusy = false,
   isDisabled = false,
   isCompact = false,
@@ -78,6 +84,19 @@ function PromptRow({
       >
         {actionLabel}
       </Button>
+      {onDismiss && (
+        <Button
+          type='button'
+          variant='tertiary'
+          size='stripped'
+          rounded='full'
+          className="text-muted-foreground! relative size-8 shrink-0 after:absolute after:-inset-1 after:content-['']"
+          aria-label={dismissLabel}
+          onClick={onDismiss}
+        >
+          <X className='size-4' aria-hidden='true' />
+        </Button>
+      )}
     </div>
   );
 }

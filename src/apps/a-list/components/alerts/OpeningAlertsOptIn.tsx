@@ -3,6 +3,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import PushOptInRow from '@/components/PushOptInRow';
 import { useAppDispatch } from '@/store';
 import { getDeviceTimeZone } from '@/utils/timezoneUtils';
+import { useAListOverlay } from '@apps/a-list/hooks/useAListOverlay';
 import { updateMembership } from '@apps/a-list/store/actions/membershipActions';
 import type { MembershipProfile } from '@apps/a-list/types';
 
@@ -21,6 +22,7 @@ function OpeningAlertsOptIn({
 }: OpeningAlertsOptInProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
+  const { openOverlay } = useAListOverlay();
   const isOn = membership.openingAlerts?.isOn === true;
 
   const save = async (isTurnedOn: boolean) => {
@@ -45,13 +47,17 @@ function OpeningAlertsOptIn({
     }
   };
 
-  const decline = async () => {
-    if (await save(false)) {
-      addToast({
-        title: 'Okay, no notifications',
-        description: 'Turn them on any time in Membership.',
-      });
-    }
+  const decline = () => {
+    void save(false);
+    addToast({
+      title: 'Okay, we won’t notify you',
+      description: 'Turn it on any time in Membership, under Notifications.',
+      action: {
+        label: 'Show me',
+        onClick: () => openOverlay({ kind: 'membership' }),
+      },
+      duration: 10000,
+    });
   };
 
   return (
@@ -75,7 +81,7 @@ function OpeningAlertsOptIn({
       doneText='You’re set. We’ll tell you on a Thursday when something on your watchlist is about to open.'
       isSettingOn={isOn}
       onTurnedOn={() => save(true)}
-      onDecline={canDecline ? () => void decline() : undefined}
+      onDecline={canDecline ? decline : undefined}
     />
   );
 }
