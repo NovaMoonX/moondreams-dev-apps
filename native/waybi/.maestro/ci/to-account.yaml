@@ -1,0 +1,15 @@
+# Opens Your account from wherever sign-in ends: Home's Your account button, or, once the map tabs are in (#1653),
+# the Sharing tab's button.
+appId: dev.moondreams.waybi
+---
+- runFlow:
+    when:
+      visible:
+        id: tab-sharing
+    commands:
+      - tapOn:
+          id: tab-sharing
+- tapOn: Your account
+- extendedWaitUntil:
+    visible: Sign out
+    timeout: 10000
