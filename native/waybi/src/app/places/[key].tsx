@@ -16,19 +16,15 @@ import {
   GroupHeading,
   useAndroidBack,
 } from '@/circles/parts';
-import { memberName, OFFLINE_LINE, OfflineError } from '@/data/circles';
-import {
-  removeLeftPlace,
-  removePlace,
-  savePlace,
-  setHeardHere,
-} from '@/data/places';
+import { OFFLINE_LINE, OfflineError } from '@/data/circles';
+import { removeLeftPlace, removePlace, setHeardHere } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
 import { CircleSwitches } from '@/places/CircleSwitches';
 import { circlesLine, Group, SwitchRow } from '@/places/parts';
 import { PlaceMap } from '@/places/PlaceMap';
 import { sizeLabel, type VisiblePlace } from '@/places/placeModel';
 import { type PlacesView, usePlaces } from '@/places/usePlaces';
+import { usePutInCircle } from '@/places/usePutInCircle';
 
 // One place (walkthrough steps 7 and 8). The person's own: which circles get it, changing it and removing it. A
 // circle's: who added it, and the person's own "People can hear when I'm here" switch, on to start (owner, Dec 21).
@@ -51,7 +47,6 @@ type PartProps = {
 };
 
 function OwnPlace({ place, view, uid, onRemoving }: PartProps) {
-  const { user } = useAuth();
   const { circles, own, byCircle, myCircleIds, loaded } = view;
   const { confirm } = useActionModal();
   const { addToast } = useToast();
@@ -59,58 +54,9 @@ function OwnPlace({ place, view, uid, onRemoving }: PartProps) {
   const [isBusy, setIsBusy] = useState(false);
   const ownCopy = own.find((each) => each.pid === place.pid);
 
-  const putIn = (circleIds: string[]) =>
-    savePlace({
-      uid,
-      pid: place.pid,
-      fields: place,
-      circlesBefore: place.circleIds,
-      circlesAfter: circleIds,
-      myCircleIds,
-      circlesWithCopy: myCircleIds.filter((each) =>
-        (byCircle[each] ?? []).some(
-          (copy) => copy.pid === place.pid && copy.createdBy === uid,
-        ),
-      ),
-      addedByName: (user && memberName(user)) ?? 'Someone',
-      isNew: false,
-    });
-
-  const setCircle = async (cid: string, isOn: boolean) => {
-    const before = place.circleIds;
-    const after = isOn
-      ? [...before, cid]
-      : before.filter((each) => each !== cid);
-    const circleName = circles.find((circle) => circle.cid === cid)?.name ?? '';
-    try {
-      await putIn(after);
-      if (!isOn)
-        addToast({
-          title: `${place.name} is out of ${circleName}`,
-          description: "People there don't see it any more.",
-          action: {
-            label: 'Undo',
-            onClick: () =>
-              putIn(before).catch((failure: unknown) =>
-                showError(
-                  failureLine(failure, `Couldn't put ${place.name} back.`),
-                  failure,
-                ),
-              ),
-          },
-        });
-    } catch (failure) {
-      showError(
-        failureLine(
-          failure,
-          isOn
-            ? `Couldn't add ${place.name} to ${circleName}. Try again.`
-            : `Couldn't take ${place.name} out of ${circleName}. Try again.`,
-        ),
-        failure,
-      );
-    }
-  };
+  const putInCircle = usePutInCircle(view, uid);
+  const setCircle = (cid: string, isOn: boolean) =>
+    putInCircle(place, cid, isOn);
 
   const remove = async () => {
     const names = circles
