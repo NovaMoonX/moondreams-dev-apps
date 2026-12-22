@@ -2115,7 +2115,12 @@ async function writeSeedAccounts(
         kind: 'checking',
         lastFour: '1177',
         isPullAccount: true,
-        balanceCents: 65_000,
+        ...(process.env.RUNWAY_SEED_SHORT
+          ? {
+              balanceCents: 4_000,
+              holds: ['seed-envelope-gas', 'seed-envelope-dining'],
+            }
+          : { balanceCents: 65_000 }),
         balanceOn: balanceOn - 14 * DAY_MS,
       },
     },
@@ -4806,6 +4811,8 @@ async function writeSeedPurchases(
     category?: string;
     merchantLogo?: string;
     merchantDomain?: string;
+    /** The other side of a move already paired, so it waits nowhere. */
+    pair?: { withId: string; kind: 'transfer' | 'cardPayment' };
   }[] = [
     {
       id: 'seed-link-purchase-google-cloud',
@@ -5076,6 +5083,68 @@ async function writeSeedPurchases(
       cardId: null,
     },
     {
+      id: 'seed-link-paid-move-out',
+      daysAgo: 12,
+      merchant: 'Transfer to Checking B',
+      amountCents: 31_000,
+      status: 'posted',
+      accountId: 'seed-account-checking-a',
+      cardId: null,
+      pair: { withId: 'seed-link-paid-move-in', kind: 'transfer' },
+    },
+    {
+      id: 'seed-link-paid-move-in',
+      daysAgo: 12,
+      merchant: 'Transfer from Checking A',
+      amountCents: -31_000,
+      status: 'posted',
+      accountId: 'seed-account-checking-b',
+      cardId: null,
+      pair: { withId: 'seed-link-paid-move-out', kind: 'transfer' },
+    },
+    {
+      id: 'seed-link-paid-card-out',
+      daysAgo: 10,
+      merchant: 'Quicksilver payment',
+      amountCents: 31_000,
+      status: 'posted',
+      accountId: 'seed-account-checking-b',
+      cardId: null,
+      category: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT',
+      pair: { withId: 'seed-link-paid-card-in', kind: 'cardPayment' },
+    },
+    {
+      id: 'seed-link-paid-card-in',
+      daysAgo: 10,
+      merchant: 'Payment thank you',
+      amountCents: -31_000,
+      status: 'posted',
+      accountId: null,
+      cardId: SEED_QUICKSILVER_CARD,
+      category: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT',
+      pair: { withId: 'seed-link-paid-card-out', kind: 'cardPayment' },
+    },
+    {
+      id: 'seed-link-next-move-out',
+      daysAgo: 2,
+      merchant: 'Transfer to Checking B',
+      amountCents: 6_000,
+      status: 'posted',
+      accountId: 'seed-account-checking-a',
+      cardId: null,
+      pair: { withId: 'seed-link-next-move-in', kind: 'transfer' },
+    },
+    {
+      id: 'seed-link-next-move-in',
+      daysAgo: 2,
+      merchant: 'Transfer from Checking A',
+      amountCents: -6_000,
+      status: 'posted',
+      accountId: 'seed-account-checking-b',
+      cardId: null,
+      pair: { withId: 'seed-link-next-move-out', kind: 'transfer' },
+    },
+    {
       id: 'seed-link-deposit-client',
       daysAgo: 0,
       merchant: 'Client payment',
@@ -5095,7 +5164,7 @@ async function writeSeedPurchases(
         source: 'link',
         status: entry.status,
         wasPending: entry.status === 'pending',
-        needsHome: true,
+        needsHome: entry.pair === undefined,
         accountId: entry.accountId,
         expenseId: null,
         dedupeKey: `${entry.id}-dedupe`,
@@ -5108,7 +5177,7 @@ async function writeSeedPurchases(
             label: null,
             note: null,
             lines:
-              entry.amountCents > 0
+              entry.amountCents > 0 && entry.pair === undefined
                 ? [{ envelopeId: null, cents: entry.amountCents, via: 'free' }]
                 : [],
             refundOfId: null,
@@ -5119,8 +5188,8 @@ async function writeSeedPurchases(
             notSameAs: null,
             incomeDayId: null,
             assignedBy: null,
-            pairedWithId: null,
-            pairKind: null,
+            pairedWithId: entry.pair?.withId ?? null,
+            pairKind: entry.pair?.kind ?? null,
             cardPaymentMoveId: null,
             tickedDayKey: null,
             category: entry.category ?? null,

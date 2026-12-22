@@ -6,7 +6,6 @@ import {
 } from '@apps/runway/engine/accounts';
 import type {
   AccountShare,
-  WaitingDoor,
   WaitingMove,
 } from '@apps/runway/engine/accountShares';
 import { getCardNamer } from '@apps/runway/engine/pairing';
@@ -26,17 +25,20 @@ import {
   selectOpenHorizonItems,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
+import { selectStoppedHolding } from '@apps/runway/store/selectors/stoppedSelectors';
 import type { OpenAccount } from '@apps/runway/types';
-import { splitPassing } from '@apps/runway/utils/accountContents';
+import {
+  getArrivedCents,
+  getBarCents,
+  isOffBar,
+  mergeItems,
+  splitPassing,
+} from '@apps/runway/utils/accountContents';
 import type { ContentsRow } from '@apps/runway/utils/accountContents';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 
 /** Everything an account's sheet lists as being in it, and the items it could hold. */
-export function useAccountContents(
-  account: OpenAccount,
-  today: number,
-  openWaiting: (door: WaitingDoor) => () => void,
-) {
+export function useAccountContents(account: OpenAccount, today: number) {
   const { isHidden, isScrambled } = useValuesHidden();
   const isUnscaled = isHidden || isScrambled;
   const openAccounts = useAppSelector(selectAccounts);
@@ -49,6 +51,15 @@ export function useAccountContents(
   const bills = useAppSelector((state) => selectBills(state, today));
   const events = useAppSelector((state) =>
     selectOpenHorizonItems(state, today),
+  );
+  const stoppedEnvelopes = useAppSelector((state) =>
+    selectStoppedHolding(state, today, 'envelope'),
+  );
+  const stoppedBills = useAppSelector((state) =>
+    selectStoppedHolding(state, today, 'bill'),
+  );
+  const stoppedGoals = useAppSelector((state) =>
+    selectStoppedHolding(state, today, 'goal'),
   );
   const isBacked = useAppSelector(selectBankBacking).isBacked;
   const shares = useAppSelector((state) =>
@@ -112,6 +123,11 @@ export function useAccountContents(
             emoji: looks.get(line.id)?.emoji ?? null,
             cents: line.cents,
             kind,
+            detail: [
+              ...stoppedEnvelopes,
+              ...stoppedBills,
+              ...stoppedGoals,
+            ].find((row) => row.itemId === line.id)?.fact,
           },
         ];
   const cardOf = (cardId: string) => {
@@ -145,6 +161,14 @@ export function useAccountContents(
         ),
       ];
       const otherName = accountNameOf(otherId);
+      const cents = moves.reduce((sum, move) => sum + move.cents, 0);
+      const { door } = moves[0];
+      const cardMoney =
+        door.kind === 'card'
+          ? shares.accounts
+              .find((entry) => entry.accountId === otherId)
+              ?.cardMoney.find((entry) => entry.cardId === door.cardId)
+          : undefined;
       return {
         id: `${kind}-${key}`,
         name:
@@ -152,21 +176,25 @@ export function useAccountContents(
             ? ACCOUNT_WORDS.waitingTo(otherName)
             : ACCOUNT_WORDS.comingFrom(otherName),
         chip:
-          moves[0].door.kind === 'card'
-            ? cardChipOf(moves[0].door.cardId, otherName)
+          door.kind === 'card'
+            ? cardChipOf(door.cardId, otherName)
             : kind === 'waiting'
               ? ACCOUNT_WORDS.chipToMove(otherName)
               : ACCOUNT_WORDS.chipComing(otherName),
         emoji: null,
-        cents: moves.reduce((sum, move) => sum + move.cents, 0),
+        cents,
         kind,
+        card: door.kind === 'card' ? cardOf(door.cardId) : undefined,
         detail: names.length > 0 ? joinNames(names) : null,
         route: {
           fromAccountId: kind === 'waiting' ? own.accountId : otherId,
           toAccountId: kind === 'waiting' ? otherId : own.accountId,
           codes: [...new Set(moves.flatMap((move) => move.code ?? []))],
         },
-        open: openWaiting(moves[0].door),
+        ...(cardMoney?.cents === cents
+          ? { parts: cardMoney.parts }
+          : { items: mergeItems(moves.flatMap((move) => move.items)) }),
+        doors: moves.map((move) => move.door),
       };
     });
   };
@@ -200,9 +228,9 @@ export function useAccountContents(
       split.arriving.reduce((sum, move) => sum + move.cents, 0) - absorbedCents,
     );
     const withArriving = (row: ContentsRow): ContentsRow => {
-      const barCents = Math.max(
-        0,
-        row.cents - (arrivingByItem.get(row.id) ?? 0),
+      const barCents = getArrivedCents(
+        row.cents,
+        arrivingByItem.get(row.id) ?? 0,
       );
       const sources = split.arriving.flatMap((move) =>
         move.items
@@ -255,13 +283,14 @@ export function useAccountContents(
         codes: entry.codes,
       },
       barCents: 0,
-      open: openWaiting(entry.door),
+      items: entry.items,
+      doors: entry.doors,
     }));
     const cardCodeOf = (cardId: string) =>
       cardMoveRows.find(
         (row) => row.cardId === cardId && row.fromAccountId === own.accountId,
       )?.code ?? null;
-    return [
+    const rows: ContentsRow[] = [
       ...own.held.flatMap((line) => toNamedRow(line, 'held').map(withArriving)),
       ...own.counted.flatMap((line) =>
         toNamedRow(line, 'counted').map(withArriving),
@@ -282,6 +311,7 @@ export function useAccountContents(
           cents: entry.cents,
           kind: 'card',
           card: cardOf(entry.cardId),
+          parts: entry.parts,
           code: movesTo === undefined ? null : cardCodeOf(entry.cardId),
           detail:
             movesTo === undefined
@@ -301,6 +331,15 @@ export function useAccountContents(
             },
           ]
         : []),
+      ...own.startedOut.map((entry) => ({
+        id: `started-${entry.cardId}`,
+        name: ACCOUNT_WORDS.startedOut(cardNameOf(entry.cardId)),
+        emoji: null,
+        cents: entry.cents,
+        kind: 'started' as const,
+        card: cardOf(entry.cardId),
+        detail: ACCOUNT_WORDS.startedOutSub,
+      })),
       ...(own.freeCents !== null && (own.freeCents >= 0 || isUnscaled)
         ? [
             {
@@ -318,6 +357,30 @@ export function useAccountContents(
         ...toWaitingRows(cardArrivals, own, 'arriving'),
       ].map((row) => ({ ...row, barCents: 0 })),
     ];
+    // Transfers through several accounts can leave a little no row covers; it is said, so the list always adds up.
+    const restCents =
+      own.freeCents === null || own.balanceCents === null
+        ? 0
+        : rows
+            .filter((row) => row.kind !== 'free' && !isOffBar(row))
+            .reduce(
+              (left, row) => left - getBarCents(row),
+              own.balanceCents - own.freeCents,
+            );
+    return restCents === 0
+      ? rows
+      : [
+          ...rows,
+          {
+            id: 'rest',
+            name: ACCOUNT_WORDS.sumOther,
+            chip: ACCOUNT_WORDS.sumOther,
+            detail: ACCOUNT_WORDS.whyRest,
+            emoji: null,
+            cents: restCents,
+            kind: 'unexplained',
+          },
+        ];
   };
   const notExplained = breakdown.notExplainedCents;
   const contentsRows: ContentsRow[] = [
@@ -370,5 +433,8 @@ export function useAccountContents(
     envelopes,
     bills,
     looks,
+    stoppedEnvelopes,
+    stoppedBills,
+    stoppedGoals,
   };
 }

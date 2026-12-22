@@ -1,23 +1,20 @@
 import { useState } from 'react';
-import { ArrowLeftRight, CreditCard, Undo2 } from 'lucide-react';
+import { ArrowLeftRight, Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import CodeChip from '@/components/CodeChip';
 import SectionDivider from '@/components/SectionDivider';
 import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
-import SensitiveValue from '@/components/SensitiveValue';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
-import { useAuth } from '@/hooks/useAuth';
 import { useAppSelector } from '@/store';
-import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
-import BankBadge from '@apps/runway/components/BankBadge';
 import HopRoute from '@apps/runway/components/HopRoute';
 import ItemRow from '@apps/runway/components/ItemRow';
 import LeaveOutRow from '@apps/runway/components/LeaveOutRow';
 import PairOffer from '@apps/runway/components/PairOffer';
+import PairSheet, { MoveMark } from '@apps/runway/components/PairSheet';
 import SheetHead from '@apps/runway/components/SheetHead';
 import {
   MOVE_MONEY_WORDS,
@@ -31,128 +28,10 @@ import { useAccountMoveEntries } from '@apps/runway/hooks/useAccountMoveEntries'
 import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
-import { useUnpairAccounts } from '@apps/runway/hooks/useBankMatch';
-import {
-  selectAllCards,
-  type AccountPairEntry,
-} from '@apps/runway/store/selectors/runwaySelectors';
+import { usePairNames } from '@apps/runway/hooks/usePairNames';
+import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenAccount, OpenPurchase } from '@apps/runway/types';
 import { getCardNamer, getPairSideName } from '@apps/runway/engine/pairing';
-
-const useNames = () => {
-  const accounts = useAppSelector((state) => state.runway.accounts);
-  const cardNameOf = getCardNamer(useAppSelector(selectAllCards));
-  return ({ out, into, kind }: AccountPairEntry) => {
-    const from = getPairSideName(out, accounts, cardNameOf);
-    const to = getPairSideName(into, accounts, cardNameOf);
-    return {
-      from,
-      to,
-      title:
-        kind === 'cardPayment'
-          ? PAIR_WORDS.cardPaymentRow(to)
-          : PAIR_WORDS.rowName(from, to),
-    };
-  };
-};
-
-/** One end of a pair, with the bank's own words for it, which appear nowhere else. */
-function PairSide({
-  label,
-  purchase,
-  figure,
-}: {
-  label: string;
-  purchase: OpenPurchase;
-  figure: string;
-}) {
-  const bankText = purchase.bankName?.trim() || purchase.merchant?.trim();
-  return (
-    <li className='flex min-h-14 items-center gap-3 px-3 py-2'>
-      <MoveMark purchases={[purchase]} isCardPayment={false} />
-      <span className='min-w-0 flex-1'>
-        <span className='block text-sm font-medium break-words'>{label}</span>
-        {bankText && (
-          <span className='text-muted-foreground block text-[13px] break-words'>
-            {bankText}
-          </span>
-        )}
-      </span>
-      <span className='shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums'>
-        <SensitiveValue>{figure}</SensitiveValue>
-      </span>
-    </li>
-  );
-}
-
-function PairSheet({
-  pair,
-  onClose,
-}: {
-  pair: AccountPairEntry;
-  onClose: () => void;
-}) {
-  const { user } = useAuth();
-  const namesOf = useNames();
-  const unpairPair = useUnpairAccounts();
-  const [isBusy, setIsBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { title, from, to } = namesOf(pair);
-
-  const unpair = async () => {
-    if (!user || isBusy) return;
-    setIsBusy(true);
-    setError(null);
-    try {
-      await unpairPair(user.uid, pair);
-      onClose();
-    } catch (unpairError) {
-      setError(getErrorMessage(unpairError, PAIR_WORDS.unpairFailed));
-      setIsBusy(false);
-    }
-  };
-
-  return (
-    <FormSheet
-      isOpen
-      isDrawerWhenShort
-      onClose={onClose}
-      title={title}
-      actions={<ValuesEyeButton />}
-    >
-      <div className='space-y-4 pb-4'>
-        <SheetHead
-          label={PAIR_WORDS.moveLabel}
-          figure={formatCents(pair.out.amountCents)}
-          fact={`${formatDateOrdinalUTC(pair.out.date)} · ${PAIR_WORDS.pairedTitle}`}
-        />
-        <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-          <PairSide
-            label={PAIR_WORDS.leftFrom(from)}
-            purchase={pair.out}
-            figure={`-${formatCents(pair.out.amountCents)}`}
-          />
-          <PairSide
-            label={PAIR_WORDS.arrivedIn(to)}
-            purchase={pair.into}
-            figure={formatCents(Math.abs(pair.into.amountCents))}
-          />
-        </ul>
-        <ActionGroup isRoomy>
-          <ActionRow
-            isGrouped
-            isRoomy
-            icon={<Undo2 />}
-            label={PAIR_WORDS.unpair}
-            subtitle={error ?? PAIR_WORDS.unpairSub}
-            isDisabled={isBusy}
-            onClick={() => void unpair()}
-          />
-        </ActionGroup>
-      </div>
-    </FormSheet>
-  );
-}
 
 const useTodoNames = () => {
   const accounts = useAppSelector((state) => state.runway.accounts);
@@ -369,39 +248,6 @@ const useSideName = () => {
     getPairSideName(purchase, accounts, cardNameOf);
 };
 
-/** A move's mark: the card it pays (a card payment) or the account it leaves, as that bank's logo; an icon when neither is known. */
-function MoveMark({
-  purchases,
-  isCardPayment,
-}: {
-  purchases: readonly OpenPurchase[];
-  isCardPayment: boolean;
-}) {
-  const cards = useAppSelector((state) => state.runway.cards);
-  const accounts = useAppSelector((state) => state.runway.accounts);
-  const card = isCardPayment
-    ? cards.find((entry) =>
-        purchases.some((purchase) => purchase.paidByCardId === entry.id),
-      )
-    : undefined;
-  const account = accounts.find((entry) => entry.id === purchases[0].accountId);
-  if (card) return <BankBadge name={card.issuer} linkId={card.linkId} />;
-  if (account)
-    return <BankBadge name={account.institution} linkId={account.linkId} />;
-  return (
-    <span
-      className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
-      aria-hidden='true'
-    >
-      {isCardPayment ? (
-        <CreditCard className='h-4 w-4' />
-      ) : (
-        <ArrowLeftRight className='h-4 w-4' />
-      )}
-    </span>
-  );
-}
-
 const getMoveTitle = (purchase: OpenPurchase) => {
   const own = purchase.label?.trim();
   if (own) return own;
@@ -465,7 +311,7 @@ function WaitingMoveSheet({
 /** The accounts' moves: transfers still to make, sides waiting to pair and pairs, for every account or only one. */
 export function AccountMoveList({ accountId }: { accountId?: string }) {
   const { todos, waiting, pairs } = useAccountMoveEntries(accountId);
-  const namesOf = useNames();
+  const namesOf = usePairNames();
   const sideName = useSideName();
   const [openId, setOpenId] = useState<string | null>(null);
   const [waitingId, setWaitingId] = useState<string | null>(null);
