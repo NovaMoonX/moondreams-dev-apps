@@ -1,4 +1,5 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
 import { useSalePush } from '@apps/going-once/hooks/useSalePush';
@@ -43,7 +44,12 @@ function PushCapsule({ saleId, uid }: PushCapsuleProps) {
         <span aria-hidden='true' className='shrink-0 leading-none'>
           🔔
         </span>
-        <p className='text-foreground min-w-0 flex-1 text-sm font-medium text-pretty'>
+        <p
+          className={join(
+            'text-foreground min-w-0 flex-1 text-sm text-pretty',
+            !stuckNote && 'font-medium',
+          )}
+        >
           {stuckNote ?? "Get a push when someone's interested"}
         </p>
         {!stuckNote && (

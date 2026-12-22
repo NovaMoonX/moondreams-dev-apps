@@ -569,8 +569,8 @@ function AttentionSection({ householdId }: AttentionSectionProps) {
                     key={row.key}
                     className='border-border rounded-lg border p-3'
                   >
-                    <div className='flex items-start justify-between gap-3'>
-                      <div className='flex min-w-0 items-start gap-3'>
+                    <div className='flex flex-col items-start justify-between gap-2 sm:flex-row sm:gap-3'>
+                      <div className='flex max-w-full min-w-0 items-start gap-3'>
                         {renderRowAvatar(row, 'xs')}
                         <div className='min-w-0'>
                           <div className='flex flex-wrap items-center gap-2'>
@@ -591,7 +591,7 @@ function AttentionSection({ householdId }: AttentionSectionProps) {
                         variant='link'
                         size='sm'
                         onClick={row.onAction}
-                        className='shrink-0'
+                        className="relative shrink-0 after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] max-sm:ml-11 max-sm:px-0"
                       >
                         {row.actionLabel}
                       </Button>

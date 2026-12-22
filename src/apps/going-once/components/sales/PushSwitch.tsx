@@ -1,10 +1,12 @@
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { BellRing } from 'lucide-react';
 
 import AppToggle from '@/components/AppToggle';
 import InlineNotice from '@/components/InlineNotice';
+import { NOTICE_ACTION_CLASSES } from '@/components/noticeActionClasses';
 import { useSalePush } from '@apps/going-once/hooks/useSalePush';
 import { setInquiryPush } from '@apps/going-once/store/actions/peopleActions';
 
@@ -73,16 +75,16 @@ function PushSwitch({ saleId, uid }: PushSwitchProps) {
       {stuckNote && <InlineNotice tone='warning'>{stuckNote}</InlineNotice>}
       {isDeviceMissing && !stuckNote && (
         <InlineNotice tone='warning'>
-          <div className='flex items-center justify-between gap-3'>
+          <div className='flex items-center justify-between gap-3 max-[359px]:flex-col max-[359px]:items-start max-[359px]:gap-2'>
             <p className='min-w-0 flex-1'>
               {failure ?? "This device isn't getting them yet."}
             </p>
             <Button
               type='button'
-              variant='secondary'
+              variant='primary'
               size='sm'
               rounded='full'
-              className="border-foreground/30 bg-background relative h-8 shrink-0 px-3 font-medium after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
+              className={join('shrink-0', NOTICE_ACTION_CLASSES.warning)}
               loading={isAsking}
               onClick={() => void turnOn()}
             >
