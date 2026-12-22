@@ -122,9 +122,9 @@ const store = {
   listeners: new Set<() => void>(),
 };
 
-const writeKept = () => {
-  window.sessionStorage.setItem(KEY, JSON.stringify(store.entries));
-  window.sessionStorage.setItem(DROPPED_KEY, String(store.dropped));
+const writeKept = (entries: TurnLogEntry[], dropped: number) => {
+  window.sessionStorage.setItem(KEY, JSON.stringify(entries));
+  window.sessionStorage.setItem(DROPPED_KEY, String(dropped));
 };
 
 const dropOldest = (count: number) => {
@@ -137,20 +137,23 @@ const isStorageFull = (error: unknown) =>
   (error.name === 'QuotaExceededError' ||
     error.name === 'NS_ERROR_DOM_QUOTA_REACHED');
 
-// A full storage drops the oldest quarter once and tries again, so a long sitting keeps its latest events across a reload; storage that can't be written at all keeps them for this page only.
-const save = () => {
-  if (typeof window === 'undefined') return;
+// A full storage keeps only the newest events that fit, so a reload still shows the latest; this page keeps them all.
+const saveFrom = (from: number): void => {
   try {
-    writeKept();
+    writeKept(store.entries.slice(from), store.dropped + from);
   } catch (error) {
     if (!isStorageFull(error)) return;
-    dropOldest(Math.ceil(store.entries.length / 4));
-    try {
-      writeKept();
-    } catch {
-      // Kept for this page only, so a reload loses it.
+    if (from >= store.entries.length) {
+      window.sessionStorage.removeItem(KEY);
+      return;
     }
+    saveFrom(from + Math.ceil((store.entries.length - from) / 4));
   }
+};
+
+const save = () => {
+  if (typeof window === 'undefined') return;
+  saveFrom(0);
 };
 
 const notify = () => store.listeners.forEach((listener) => listener());
@@ -267,15 +270,20 @@ export const formatTurnLog = (
   header: string[] = [],
 ) => {
   const first = entries[0]?.at ?? 0;
+  const turnAt = new Map(
+    entries
+      .flatMap((entry, index) => (entry.kind === 'heard' ? [index] : []))
+      .map((index, count) => [index, count + 1]),
+  );
   const lines = entries.flatMap((entry, index) => {
     const turnLabel =
       entry.kind === 'session'
         ? `\n══ ${entry.text} ══`
         : entry.kind === 'heard'
-        ? `\n── Turn ${entries.slice(0, index + 1).filter((candidate) => candidate.kind === 'heard').length} ──`
-        : index === 0
-          ? '\n── Before the first phrase ──'
-          : null;
+          ? `\n── Turn ${turnAt.get(index)} ──`
+          : index === 0
+            ? '\n── Before the first phrase ──'
+            : null;
     return [
       ...(turnLabel === null ? [] : [turnLabel]),
       `${formatClock(entry.at - first)}  ${entry.kind.padEnd(7)} ${entry.text}${formatData(entry.data)}`,

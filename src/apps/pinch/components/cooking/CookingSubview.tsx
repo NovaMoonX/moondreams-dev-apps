@@ -3300,9 +3300,11 @@ function CookingSession({
   const isPepperOn = useIsGateOpen('pinch', 'pepper');
   // A question the app already answered says that answer itself when Pepper can't.
   const pepperFallback = useRef<string | null>(null);
-  useTurnLogRecording(
-    `Cooking ${entries.map((candidate) => candidate.recipe.title).join(' + ')}`,
+  const [logSession] = useState(
+    () =>
+      `Cooking ${entries.map((candidate) => candidate.recipe.title).join(' + ')}`,
   );
+  useTurnLogRecording(logSession);
   const shownForLog = isGatherView
     ? `getting the ingredients out for ${recipe.title}`
     : isFinishShown

@@ -5093,13 +5093,14 @@ console.log('speechShared: voice provider checks passed');
   clearTurnLog();
   assert.equal(readTurnLogDropped(), 0, 'Clear starts the count over');
   const kept = new Map<string, string>();
-  const isFull = { value: false };
+  const room = { value: Infinity };
   Object.assign(globalThis, {
     window: {
       sessionStorage: {
         getItem: (key: string) => kept.get(key) ?? null,
+        removeItem: (key: string) => kept.delete(key),
         setItem: (key: string, value: string) => {
-          if (isFull.value && key === 'speech:turn-log' && value.length > 400) {
+          if (key === 'speech:turn-log' && value.length > room.value) {
             throw new DOMException('full', 'QuotaExceededError');
           }
           kept.set(key, value);
@@ -5107,11 +5108,18 @@ console.log('speechShared: voice provider checks passed');
       },
     },
   });
+  const stored = () => JSON.parse(kept.get('speech:turn-log') ?? '[]') as { text: string }[];
   Array.from({ length: 8 }, (_, index) => recordTurn('state', `before ${index}`));
-  isFull.value = true;
+  room.value = 400;
   recordTurn('state', 'after the storage filled');
-  assert.equal(readTurnLog().at(-1)?.text, 'after the storage filled', 'a full storage keeps the newest event');
-  assert.ok(readTurnLogDropped() > 0, 'a full storage lets go of the oldest events and counts them');
+  assert.equal(readTurnLog().length, 9, 'a full storage never shortens the log this page holds');
+  assert.equal(stored().at(-1)?.text, 'after the storage filled', 'a full storage still stores the newest event');
+  assert.ok(stored().length < 9 && (kept.get('speech:turn-log') ?? '').length <= 400, 'a full storage stores only what fits');
+  assert.equal(Number(kept.get('speech:turn-log-dropped')), 9 - stored().length, 'the stored count says how many a reload would miss');
+  room.value = 0;
+  recordTurn('state', 'nothing fits');
+  assert.equal(readTurnLog().length, 10, 'storage that takes nothing still leaves the whole log on the page');
+  assert.equal(kept.has('speech:turn-log'), false, 'a stale stored log is removed rather than left behind');
   Reflect.deleteProperty(globalThis, 'window');
   clearTurnLog();
   setTurnLogRecording(false);

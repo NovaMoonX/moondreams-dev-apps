@@ -51,7 +51,8 @@ function TurnLogView({
 
   const running = [...describeRunning(entries, expected), ...facts];
   const tab = readTurnLogTab();
-  const copyText = formatTurnLog(entries, [
+  const body = formatTurnLog(entries);
+  const copyText = [
     `Version: ${SITE_VERSION}`,
     `Page: ${pathname}`,
     `Tab: ${tab}`,
@@ -59,7 +60,8 @@ function TurnLogView({
     'Running:',
     ...running.map((line) => `  ${line}`),
     '',
-  ]);
+    body,
+  ].join('\n');
 
   return (
     <section className={className}>
@@ -114,7 +116,7 @@ function TurnLogView({
         className='bg-foreground/5 max-h-[50vh] overflow-auto rounded-xl p-3'
       >
         <pre className='text-foreground font-mono text-[11px] leading-relaxed wrap-break-word whitespace-pre-wrap'>
-          {formatTurnLog(entries)}
+          {body}
         </pre>
       </div>
     </section>
