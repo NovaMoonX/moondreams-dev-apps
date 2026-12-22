@@ -28,6 +28,7 @@ import { devicePushQueryOptions } from '@/lib/notifications/notificationsQueries
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatCents } from '@/utils/moneyUtils';
 import { useAppSelector } from '@/store';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   ALERT_WORDS,
   BALANCE_CHECK_WORDS,
@@ -317,7 +318,8 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
       ) : (
         <div className='space-y-4'>
           <div className='border-border bg-accent rounded-2xl border p-4'>
-            <p className='text-muted-foreground text-sm font-medium'>
+            <p className='text-muted-foreground flex items-center gap-1.5 text-sm font-medium'>
+              <PriorityMark kind='free' />
               {free.label}
             </p>
             <p className='text-4xl font-semibold tracking-tight tabular-nums'>

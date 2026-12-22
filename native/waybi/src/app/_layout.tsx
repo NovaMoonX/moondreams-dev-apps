@@ -19,6 +19,7 @@ import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
 import { startAppCheck } from '@/lib/firebase/appCheck';
 import { markIntroSeen, useIntroSeen } from '@/onboarding/introSeen';
+import { startRoute } from '@/onboarding/startRoute';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { useVersionGate } from '@/versionGate/versionGate';
 
@@ -75,19 +76,23 @@ function Routes() {
 
   if (!ready) return null;
   if (gate.updateRequired) return <UpdateRequired minimum={gate.minimum} storeUrl={gate.storeUrl} />;
+  // Every guard names where a blocked screen goes. Without one, Expo Router falls back to the shortest route name
+  // (sign-in beat welcome), not the first screen written here, so a fresh install skipped the intro.
+  const start = startRoute({ signedIn: user !== null, introSeen: introSeen === true });
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }}>
-      <Stack.Protected guard={user !== null}>
+      <Stack.Protected guard={user !== null} redirectTo={start}>
         <Stack.Screen name='index' />
         <Stack.Screen name='account' />
         <Stack.Screen name='add-phone' />
         <Stack.Screen name='delete-account' />
+        <Stack.Screen name='tracking' />
         <Stack.Screen name='dev/components' />
         <Stack.Screen name='dev/keyboard' />
       </Stack.Protected>
-      <Stack.Protected guard={user === null}>
-        {/* First of the group, so a phone that hasn't seen the intro opens on it. Once it's seen (Skip, the last
-            page or "I already have an account"), the welcome gives way to sign-in in the same render. */}
+      <Stack.Protected guard={user === null} redirectTo='index'>
+        {/* Once the intro is seen (Skip, the last page or "I already have an account"), the welcome gives way to
+            sign-in in the same render. */}
         <Stack.Protected guard={!introSeen} redirectTo='sign-in'>
           <Stack.Screen name='welcome' />
         </Stack.Protected>

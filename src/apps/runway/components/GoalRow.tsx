@@ -136,6 +136,7 @@ function GoalRow({
           figureLabel='Saved'
           figure={formatCents(savedCents)}
           figureSuffix={`of ${formatCentsShort(goal.targetCents)}`}
+          factPriority={goal.priority}
           fact={
             !isSavingFor(goal)
               ? `${PRIORITY_LABELS[goal.priority]} · ${HOW_OFTEN_WORDS.notBeingAdded.toLowerCase()}`
