@@ -35,7 +35,7 @@ appId: dev.moondreams.waybi
     timeout: 5000
 - tapOn: Gym
 - tapOn: Neighborhood
-- assertVisible: "Neighborhood, 300 m"
+- assertVisible: 'Neighborhood, 0.2 mi'
 - takeScreenshot: places-04-name-size
 # Back with changes asks first; keep editing.
 - back
@@ -65,7 +65,7 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: WHO HEARS WHEN YOU GET HERE OR LEAVE
     timeout: 5000
-- assertVisible: "You count as here within 300 m of the middle \(Neighborhood\)."
+- assertVisible: 'You count as here within 0.2 mi of the middle \(Neighborhood\)\.'
 - takeScreenshot: places-07-place
 - tapOn: Remove Gym
 - extendedWaitUntil:
