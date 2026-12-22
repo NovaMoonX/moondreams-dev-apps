@@ -14,7 +14,13 @@ import {
   serverTimestamp,
   set,
 } from 'firebase/database';
-import { doc, getDoc, setDoc, updateDoc, waitForPendingWrites } from 'firebase/firestore';
+import {
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  waitForPendingWrites,
+} from 'firebase/firestore';
 import {
   type PropsWithChildren,
   useCallback,
@@ -59,7 +65,10 @@ import {
   rememberAccount,
   type RememberedAccount,
 } from '@/lib/auth/rememberedAccounts';
-import { detachDevicePush, releaseDevicePush } from '@/lib/notifications/devicePush';
+import {
+  detachDevicePush,
+  releaseDevicePush,
+} from '@/lib/notifications/devicePush';
 import { enablePushNotifications } from '@/lib/notifications/enablePushNotifications';
 import { clearViewerSessions } from '@/utils/viewerSessionUtils';
 import { clearFormDrafts } from '@lib/app/formDrafts';
@@ -67,6 +76,7 @@ import { clearRememberedDebugAnswer } from '@lib/debugProfiles/debugProfiles';
 import { resetAllState } from '@/store/actions/globalActions';
 import { useAppDispatch } from '@/store/index';
 import { setCurrentUser } from '@/store/slices/userSlice';
+import { claimTurnLog } from '@/lib/speech/turnLog';
 import { auth, db, googleProvider, realtimeDb } from '@lib/firebase/config';
 import { getProviderPhotoURL } from '@/utils/accountUtils';
 import { queryClient } from '@lib/query/queryClient';
@@ -91,8 +101,11 @@ async function readSiteProfiles(uids: string[]) {
       if (!data) return null;
       return {
         uid,
-        displayName: toStringOrNull(data.displayName)?.includes('@') ? null : toStringOrNull(data.displayName),
-        photoURL: toStringOrNull(data.customPhotoURL) ?? toStringOrNull(data.photoURL),
+        displayName: toStringOrNull(data.displayName)?.includes('@')
+          ? null
+          : toStringOrNull(data.displayName),
+        photoURL:
+          toStringOrNull(data.customPhotoURL) ?? toStringOrNull(data.photoURL),
       };
     }),
   );
@@ -100,7 +113,9 @@ async function readSiteProfiles(uids: string[]) {
 }
 
 const cacheRememberedPhotos = async (uids: string[]) => {
-  const results = await Promise.all(uids.map((uid) => cacheRememberedPhoto(uid)));
+  const results = await Promise.all(
+    uids.map((uid) => cacheRememberedPhoto(uid)),
+  );
   return results.some(Boolean) ? readRememberedAccounts() : null;
 };
 
@@ -114,7 +129,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const previousUserIdRef = useRef<string | null | undefined>(undefined);
   const isReloadingRef = useRef(false);
   const isSwitchingRef = useRef(false);
-  const [rememberedAccounts, setRememberedAccounts] = useState<RememberedAccount[]>(readRememberedAccounts);
+  const [rememberedAccounts, setRememberedAccounts] = useState<
+    RememberedAccount[]
+  >(readRememberedAccounts);
 
   const isAdmin = useMemo(
     () => user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase(),
@@ -131,14 +148,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
       const { pathname } = window.location;
       // A shared page reads the same for any account or none, so it stays; anywhere else starts again from Home.
       const isStayingOnPage = takeInPlaceAuthChange();
-      const isLeavingPage = pathname !== '/' && !pathname.includes('/shared/') && !isStayingOnPage;
+      const isLeavingPage =
+        pathname !== '/' && !pathname.includes('/shared/') && !isStayingOnPage;
       // Any change to a different account starts again from Home, including one made in another tab.
-      const isSwitchedAccount = Boolean(previousUserId && nextUserId && nextUserId !== previousUserId);
+      const isSwitchedAccount = Boolean(
+        previousUserId && nextUserId && nextUserId !== previousUserId,
+      );
       if (isSwitchedAccount) isSwitchingRef.current = false;
       const isSwitchingHome = isSwitchedAccount && isLeavingPage;
       // Every account on this device shares Firestore's saved copy, and a read one account is refused
       // can be saved as "deleted" and hide that document from the next, so each account starts clean.
-      const mustClearSavedData = Boolean(firebaseUser && claimFirestoreLocalData(firebaseUser.uid));
+      const mustClearSavedData = Boolean(
+        firebaseUser && claimFirestoreLocalData(firebaseUser.uid),
+      );
       if (mustClearSavedData || isSwitchingHome) {
         isReloadingRef.current = true;
         if (mustClearSavedData) await clearFirestoreLocalData();
@@ -160,6 +182,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           clearFormDrafts(previousUserId);
           clearRememberedDebugAnswer(previousUserId);
         }
+        claimTurnLog(nextUserId);
         clearAppResume();
       }
 
@@ -183,7 +206,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
             uid: firebaseUser.uid,
             email: firebaseUser.email ?? null,
             displayName: firebaseUser.displayName ?? null,
-            photoURL: firebaseUser.photoURL ?? getProviderPhotoURL(firebaseUser) ?? null,
+            photoURL:
+              firebaseUser.photoURL ??
+              getProviderPhotoURL(firebaseUser) ??
+              null,
           }),
         );
         void cacheRememberedPhoto(firebaseUser.uid).then(
@@ -236,7 +262,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
             isAdmin: isAdminUser,
           },
           { merge: true },
-        ).catch((error) => console.error('Failed to sync user profile:', error));
+        ).catch((error) =>
+          console.error('Failed to sync user profile:', error),
+        );
 
         setDoc(
           doc(db, 'userContacts', firebaseUser.uid),
@@ -246,7 +274,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
             updatedAt: Date.now(),
           },
           { merge: true },
-        ).catch((error) => console.error('Failed to sync user contact:', error));
+        ).catch((error) =>
+          console.error('Failed to sync user contact:', error),
+        );
 
         const otherUids = readRememberedAccounts()
           .map((account) => account.uid)
@@ -286,7 +316,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
               const docRef = doc(db, 'apps', app.id);
               await ensureDocExists(docRef, defaultData);
             }),
-          ).catch((error) => console.error('Failed to provision app registry:', error));
+          ).catch((error) =>
+            console.error('Failed to provision app registry:', error),
+          );
         }
       }
     });
@@ -356,78 +388,92 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }, []);
 
-  const switchAccount = useCallback(async (account: Pick<RememberedAccount, 'uid' | 'email'> | null) => {
-    if (isSwitchingRef.current) return;
-    if (!navigator.onLine) {
-      throw new Error("You're offline. Switch accounts once you're back online.");
-    }
-    await settleAllDeferred();
-    const openGooglePicker = () => {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters(
-        account?.email
-          ? { prompt: 'select_account', login_hint: account.email }
-          : { prompt: 'select_account' },
-      );
-      return signInWithPopup(auth, provider).then((result) => result.user);
-    };
-    const switchToKept = async (kept: User) => {
-      try {
-        await kept.getIdToken(true);
-        // The kept copy holds the name and photo from when it was kept; the sign-in sync writes what it carries.
-        await kept.reload();
-      } catch (error) {
-        const code = (error as { code?: string }).code ?? '';
-        if (!ENDED_SESSION_CODES.has(code)) throw error;
-        const picking = openGooglePicker();
-        void dropAccountSession(kept.uid);
-        return picking.catch((popupError: unknown) => {
-          if ((popupError as { code?: string }).code !== 'auth/popup-blocked') throw popupError;
-          throw new Error(
-            `Your sign-in to ${account?.email ?? 'that account'} ended. Tap it again to sign in with Google.`,
-          );
-        });
+  const switchAccount = useCallback(
+    async (account: Pick<RememberedAccount, 'uid' | 'email'> | null) => {
+      if (isSwitchingRef.current) return;
+      if (!navigator.onLine) {
+        throw new Error(
+          "You're offline. Switch accounts once you're back online.",
+        );
       }
-      await updateCurrentUser(auth, kept);
-      return kept;
-    };
-    const kept = account ? getKeptSession(account.uid) : null;
-    // The popup opens first, inside the tap, or a browser may block it.
-    const signingIn = kept ? switchToKept(kept) : openGooglePicker();
-    isSwitchingRef.current = true;
-    const previousUid = auth.currentUser?.uid ?? null;
-    const statusRef = previousUid ? ref(realtimeDb, `status/${previousUid}`) : null;
-    if (previousUid && statusRef) {
-      // While the picker is open the old account is still signed in: it sends what it hasn't yet,
-      // marks itself offline and gives up this device's pushes (the server also moves the token on).
-      void waitForPendingWrites(db).catch(() => undefined);
-      void set(statusRef, { state: 'offline', currentLocation: null, lastChanges: serverTimestamp() }).catch(
-        () => undefined,
-      );
-      void detachDevicePush(previousUid);
-    }
-    const stayAsBefore = () => {
-      isSwitchingRef.current = false;
-      if (!previousUid || !statusRef) return;
-      void set(statusRef, {
-        state: 'online',
-        currentLocation: currentLocationRef.current,
-        lastChanges: serverTimestamp(),
-      }).catch(() => undefined);
-      void enablePushNotifications(previousUid);
-    };
-    try {
-      const signedInUser = await signingIn;
-      // A different account lands on Home from the auth listener, once any saved data is cleared;
-      // from signed out the listener sees no switch, so the flag is cleared here.
-      if (signedInUser.uid === previousUid || !previousUid) stayAsBefore();
-    } catch (error) {
-      stayAsBefore();
-      const code = (error as { code?: string }).code ?? '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
-      throw error;
-    }
-  }, []);
+      await settleAllDeferred();
+      const openGooglePicker = () => {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters(
+          account?.email
+            ? { prompt: 'select_account', login_hint: account.email }
+            : { prompt: 'select_account' },
+        );
+        return signInWithPopup(auth, provider).then((result) => result.user);
+      };
+      const switchToKept = async (kept: User) => {
+        try {
+          await kept.getIdToken(true);
+          // The kept copy holds the name and photo from when it was kept; the sign-in sync writes what it carries.
+          await kept.reload();
+        } catch (error) {
+          const code = (error as { code?: string }).code ?? '';
+          if (!ENDED_SESSION_CODES.has(code)) throw error;
+          const picking = openGooglePicker();
+          void dropAccountSession(kept.uid);
+          return picking.catch((popupError: unknown) => {
+            if ((popupError as { code?: string }).code !== 'auth/popup-blocked')
+              throw popupError;
+            throw new Error(
+              `Your sign-in to ${account?.email ?? 'that account'} ended. Tap it again to sign in with Google.`,
+            );
+          });
+        }
+        await updateCurrentUser(auth, kept);
+        return kept;
+      };
+      const kept = account ? getKeptSession(account.uid) : null;
+      // The popup opens first, inside the tap, or a browser may block it.
+      const signingIn = kept ? switchToKept(kept) : openGooglePicker();
+      isSwitchingRef.current = true;
+      const previousUid = auth.currentUser?.uid ?? null;
+      const statusRef = previousUid
+        ? ref(realtimeDb, `status/${previousUid}`)
+        : null;
+      if (previousUid && statusRef) {
+        // While the picker is open the old account is still signed in: it sends what it hasn't yet,
+        // marks itself offline and gives up this device's pushes (the server also moves the token on).
+        void waitForPendingWrites(db).catch(() => undefined);
+        void set(statusRef, {
+          state: 'offline',
+          currentLocation: null,
+          lastChanges: serverTimestamp(),
+        }).catch(() => undefined);
+        void detachDevicePush(previousUid);
+      }
+      const stayAsBefore = () => {
+        isSwitchingRef.current = false;
+        if (!previousUid || !statusRef) return;
+        void set(statusRef, {
+          state: 'online',
+          currentLocation: currentLocationRef.current,
+          lastChanges: serverTimestamp(),
+        }).catch(() => undefined);
+        void enablePushNotifications(previousUid);
+      };
+      try {
+        const signedInUser = await signingIn;
+        // A different account lands on Home from the auth listener, once any saved data is cleared;
+        // from signed out the listener sees no switch, so the flag is cleared here.
+        if (signedInUser.uid === previousUid || !previousUid) stayAsBefore();
+      } catch (error) {
+        stayAsBefore();
+        const code = (error as { code?: string }).code ?? '';
+        if (
+          code === 'auth/popup-closed-by-user' ||
+          code === 'auth/cancelled-popup-request'
+        )
+          return;
+        throw error;
+      }
+    },
+    [],
+  );
 
   const forgetAccount = useCallback((uid: string) => {
     clearPendingDeviceWork(uid);
@@ -435,62 +481,67 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setRememberedAccounts(forgetSavedAccount(uid));
   }, []);
 
-  const logOut = useCallback(async (options?: { hasAskedFirst?: boolean; landingNote?: string }) => {
-    const uid = auth.currentUser?.uid;
-    if (uid) {
-      const isConfirmed =
-        options?.hasAskedFirst === true ||
-        (await getSignOutQuestions(uid).reduce(
-          async (previous, question) =>
-            (await previous) && confirm({ ...question, destructive: true }),
-          Promise.resolve(true),
-        ));
-      if (!isConfirmed) return;
-      clearPendingDeviceWork(uid);
-    }
-    await settleAllDeferred();
-    if (uid) {
-      const userStatusRef = ref(realtimeDb, `status/${uid}`);
-      await Promise.race([
-        Promise.allSettled([
-          set(userStatusRef, {
-            state: 'offline',
-            currentLocation: null,
-            lastChanges: serverTimestamp(),
-          }),
-          releaseDevicePush(uid),
-          forgetThisBrowserFor(uid),
-        ]),
-        new Promise((resolve) => setTimeout(resolve, RELEASE_PUSH_WAIT_MS)),
-      ]);
-    }
+  const logOut = useCallback(
+    async (options?: { hasAskedFirst?: boolean; landingNote?: string }) => {
+      const uid = auth.currentUser?.uid;
+      if (uid) {
+        const isConfirmed =
+          options?.hasAskedFirst === true ||
+          (await getSignOutQuestions(uid).reduce(
+            async (previous, question) =>
+              (await previous) && confirm({ ...question, destructive: true }),
+            Promise.resolve(true),
+          ));
+        if (!isConfirmed) return;
+        clearPendingDeviceWork(uid);
+      }
+      await settleAllDeferred();
+      if (uid) {
+        const userStatusRef = ref(realtimeDb, `status/${uid}`);
+        await Promise.race([
+          Promise.allSettled([
+            set(userStatusRef, {
+              state: 'offline',
+              currentLocation: null,
+              lastChanges: serverTimestamp(),
+            }),
+            releaseDevicePush(uid),
+            forgetThisBrowserFor(uid),
+          ]),
+          new Promise((resolve) => setTimeout(resolve, RELEASE_PUSH_WAIT_MS)),
+        ]);
+      }
 
-    currentLocationRef.current = 'home';
-    if (auth.currentUser) {
-      clearViewerSessions(auth.currentUser.uid);
-      clearFormDrafts(auth.currentUser.uid);
-    }
-    clearAppResume();
-    isReloadingRef.current = true;
-    // Unsent edits stay queued for this account's next sign-in, so only a fully sent copy is cleared.
-    const hasSentEverything = await Promise.race([
-      waitForPendingWrites(db).then(() => true),
-      new Promise<boolean>((resolve) =>
-        setTimeout(() => resolve(false), RELEASE_PUSH_WAIT_MS),
-      ),
-    ]).catch(() => false);
-    if (hasSentEverything) {
-      releaseFirestoreLocalData();
-      await clearFirestoreLocalData();
-    }
-    if (uid) {
-      unlistAccount(uid);
-      await dropAccountSession(uid);
-    }
-    await signOut(auth).catch((error) => console.error('Sign-out error:', error));
-    if (options?.landingNote) keepSignOutNote(options.landingNote);
-    window.location.href = '/';
-  }, [confirm]);
+      currentLocationRef.current = 'home';
+      if (auth.currentUser) {
+        clearViewerSessions(auth.currentUser.uid);
+        clearFormDrafts(auth.currentUser.uid);
+      }
+      clearAppResume();
+      isReloadingRef.current = true;
+      // Unsent edits stay queued for this account's next sign-in, so only a fully sent copy is cleared.
+      const hasSentEverything = await Promise.race([
+        waitForPendingWrites(db).then(() => true),
+        new Promise<boolean>((resolve) =>
+          setTimeout(() => resolve(false), RELEASE_PUSH_WAIT_MS),
+        ),
+      ]).catch(() => false);
+      if (hasSentEverything) {
+        releaseFirestoreLocalData();
+        await clearFirestoreLocalData();
+      }
+      if (uid) {
+        unlistAccount(uid);
+        await dropAccountSession(uid);
+      }
+      await signOut(auth).catch((error) =>
+        console.error('Sign-out error:', error),
+      );
+      if (options?.landingNote) keepSignOutNote(options.landingNote);
+      window.location.href = '/';
+    },
+    [confirm],
+  );
 
   const updateDisplayName = useCallback(async (displayName: string) => {
     setIsDisplayNameUpdating(true);
@@ -529,8 +580,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         return;
       }
 
-      const nextPhotoURL =
-        photoURL ?? getProviderPhotoURL(currentUser);
+      const nextPhotoURL = photoURL ?? getProviderPhotoURL(currentUser);
 
       await updateProfile(currentUser, { photoURL: nextPhotoURL ?? '' });
       await updateDoc(doc(db, 'users', currentUser.uid), {

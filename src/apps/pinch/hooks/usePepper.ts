@@ -5,6 +5,7 @@ import {
   type AssistantTurnEvent,
 } from '@/lib/speech/assistant/streamAssistantTurn';
 import {
+  readTurnLog,
   recordTurn,
   type TurnLogData,
   type TurnLogKind,
@@ -187,19 +188,26 @@ export function usePepper({
         screenChars: screen.length,
       });
       const logged = loggedContext.current;
-      if (logged.standing !== standing) {
+      // A cleared or trimmed log no longer holds what was logged, so it is written again.
+      const isInLog = (label: string) =>
+        readTurnLog().some(
+          (entry) => entry.kind === 'context' && entry.text.startsWith(label),
+        );
+      if (logged.standing !== standing || !isInLog('standing context:')) {
         recordTurn('context', `standing context:\n${standing}`);
       }
-      if (logged.screen !== screen) {
+      if (logged.screen !== screen || !isInLog('screen context:')) {
         recordTurn('context', `screen context:\n${screen}`);
       }
       loggedContext.current = { standing, screen };
-      const traceCut = (received: string) =>
+      const traceCut = (received: string, isBeingSaid = false) =>
         trace(
           'routed',
-          turn.current === null
-            ? 'cut: cancelled before it finished'
-            : 'cut: a newer turn took over',
+          `${
+            turn.current === null
+              ? 'cut: cancelled before it finished'
+              : 'cut: a newer turn took over'
+          }${isBeingSaid ? ' while it was being said' : ''}`,
           received === '' ? null : { received },
         );
 
@@ -286,8 +294,9 @@ export function usePepper({
 
       if (result.status === 'done') {
         const { done } = result;
+        const wasCurrentAtEnd = isCurrent();
         // A turn a newer question cut off was never heard in full, so it stays out of what Pepper remembers saying.
-        if (isCurrent()) {
+        if (wasCurrentAtEnd) {
           history.current = trimHistory(appendExchange(history.current, done));
           latest.current.onHistory?.(history.current);
         } else {
@@ -313,6 +322,8 @@ export function usePepper({
         if (isCurrent()) {
           turn.current = null;
           setStatus('idle');
+        } else if (wasCurrentAtEnd) {
+          traceCut(state.text, true);
         }
         return;
       }

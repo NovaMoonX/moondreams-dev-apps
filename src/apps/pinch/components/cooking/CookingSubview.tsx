@@ -1928,6 +1928,7 @@ function CookingSession({
   }, [focusKey]);
 
   const showView = (next: CookView) => {
+    if (next !== view) recordTurn('state', `view: ${view} → ${next}`);
     setView(next);
     scrollToTop();
     focusPrimary();

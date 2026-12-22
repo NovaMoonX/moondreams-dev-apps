@@ -485,9 +485,10 @@ export function useCookTimers(
   };
 
   const focusTimer = (id: string) => {
-    if (timersRef.current.some((timer) => timer.id === id)) {
-      setFocus({ isShown: true, pickedId: id });
-    }
+    const timer = timersRef.current.find((each) => each.id === id);
+    if (timer === undefined) return;
+    logTimer('shown', timer);
+    setFocus({ isShown: true, pickedId: id });
   };
 
   const unfocus = () => setFocus(UNFOCUSED);

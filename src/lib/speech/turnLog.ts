@@ -49,7 +49,7 @@ export interface TurnLogEntry {
 const KEPT = 2000;
 const MAX_TEXT_CHARS = 1200;
 const MAX_CHARS_BY_KIND: Partial<Record<TurnLogKind, number>> = {
-  context: 12_000,
+  context: 40_000,
 };
 const KEY = 'speech:turn-log';
 const OWNER_KEY = 'speech:turn-log-owner';
@@ -224,10 +224,23 @@ export const clearTurnLog = () => {
 };
 
 /** Keeps the log for one signed-in person: a different one, or nobody, starts it empty (the log holds what someone said and what was done for them). */
-export const claimTurnLog = (uid: string | null) => {
+const claimed: { owner: string | null | undefined } = { owner: undefined };
+
+const isStoredOwner = (uid: string | null) => {
   try {
-    const owner = window.sessionStorage.getItem(OWNER_KEY);
-    if (owner === uid) return;
+    return window.sessionStorage.getItem(OWNER_KEY) === uid;
+  } catch {
+    // A page with no storage started its log empty, so its first claim owns it.
+    return claimed.owner === undefined;
+  }
+};
+
+export const claimTurnLog = (uid: string | null) => {
+  if (claimed.owner === uid) return;
+  const isSameOwner = isStoredOwner(uid);
+  claimed.owner = uid;
+  if (isSameOwner) return;
+  try {
     if (uid === null) window.sessionStorage.removeItem(OWNER_KEY);
     else window.sessionStorage.setItem(OWNER_KEY, uid);
   } catch {
