@@ -69,7 +69,7 @@ appId: dev.moondreams.waybi
 # Leave it: asked first, then gone from the list.
 - tapOn: Leave Family
 - extendedWaitUntil:
-    visible: Leave Family?
+    visible: Leave Family\?
     timeout: 5000
 - tapOn: Leave
 - extendedWaitUntil:
