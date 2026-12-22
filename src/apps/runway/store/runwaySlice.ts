@@ -70,6 +70,8 @@ export interface RunwayState {
   /** The pin order this device just saved, shown over the plan until the plan shows it; `seq` names the save that laid it. */
   heldHomePins: { pins: string[]; seq: number } | null;
   heldHomeSections: { sections: HomeSectionSetting[]; seq: number } | null;
+  /** Closed marks not yet shown by the plan listener, by card id; null is one being reopened. */
+  heldClosedCards: Record<string, number | null>;
   /** The card moves this device just wrote, shown over the plan until the plan shows them. */
   heldCardMoves: { moves: CardMovesSealed; seq: number } | null;
   isLoaded: boolean;
@@ -367,6 +369,7 @@ const initialState: RunwayState = {
   heldHomePins: null,
   heldCardMoves: null,
   heldHomeSections: null,
+  heldClosedCards: {},
   isLoaded: false,
   figuresSnapshot: null,
   serverRanAt: null,
@@ -486,6 +489,21 @@ export const runwaySlice = createSlice({
         state.heldHomePins = null;
       }
     },
+    holdClosedCards: (
+      state,
+      action: PayloadAction<Record<string, number | null>>,
+    ) => {
+      Object.assign(state.heldClosedCards, action.payload);
+    },
+    releaseClosedCards: (
+      state,
+      action: PayloadAction<Record<string, number | null>>,
+    ) => {
+      // A later tap on the same card has its own hold, which this one must not drop.
+      Object.entries(action.payload)
+        .filter(([id, closedAt]) => state.heldClosedCards[id] === closedAt)
+        .forEach(([id]) => delete state.heldClosedCards[id]);
+    },
     holdHomeSections: (
       state,
       action: PayloadAction<{ sections: HomeSectionSetting[]; seq: number }>,
@@ -543,6 +561,14 @@ export const runwaySlice = createSlice({
       ) {
         state.heldHomeSections = null;
       }
+      const closed = new Set(
+        (action.payload?.closedCards ?? []).map(({ id }) => id),
+      );
+      state.heldClosedCards = Object.fromEntries(
+        Object.entries(state.heldClosedCards).filter(
+          ([id, closedAt]) => closed.has(id) !== (closedAt !== null),
+        ),
+      );
       state.isLoaded = true;
       syncShown(state);
     },
@@ -868,6 +894,8 @@ export const {
   releaseHomePins,
   holdHomeSections,
   releaseHomeSections,
+  holdClosedCards,
+  releaseClosedCards,
   holdCardMoves,
   releaseCardMoves,
   endHeadStart,

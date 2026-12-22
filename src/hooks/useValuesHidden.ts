@@ -76,6 +76,15 @@ export const ValuesHiddenKeyContext = createContext<string>(FALLBACK_KEY);
 export const getValuesHiddenKey = (scopeId: string, uid: string | null) =>
   `${STORAGE_PREFIX}:${scopeId}:${uid ?? 'signed-out'}`;
 
+/** Whether the person has used the eye under a key on this device. */
+export const hasValuesChoice = (key: string) =>
+  cache.get(key) === SHOWN || readStored(key) !== null;
+
+/** Starts a key with its figures shown when the person has made no choice under it; for figures they are typing themselves. */
+export const showValuesAtFirst = (key: string) => {
+  if (!cache.has(key) && readStored(key) === null) cache.set(key, SHOWN);
+};
+
 /** Hides shown figures again; the provider calls it when the page has been away for a while. Made-up amounts stay made up. */
 export const hideValues = (key: string) => {
   if (read(key) === SHOWN) write(key, HIDDEN);

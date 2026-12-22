@@ -82,6 +82,17 @@ export interface PlanSealedFields {
   cardMoves: CardMovesSealed | null;
   /** Envelope id to the last day it was seen at its limit and what it held then, for the envelopes with a start-again level; lets a wait that began before the loaded window survive. Null until one is seen full; a plan sealed before it existed lacks the key. */
   refillMarks: Record<string, RefillMark> | null;
+  /** The first-run setup's answers (`SetupAnswers`), read through `parseSetupAnswers`, so it reopens where it was left on any device. Null until it is opened; a plan sealed before it existed lacks the key. */
+  setup: unknown;
+  /** Home cards the person closed, by card id. Null until one is closed; a plan sealed before it existed lacks the key. */
+  closedCards: ClosedCard[] | null;
+  /** Home sections whose content the person has been shown, so only content that appears later is new. Null until first recorded; a plan sealed before it existed lacks the key. */
+  seenHomeSections: HomeSectionId[] | null;
+}
+
+export interface ClosedCard {
+  id: string;
+  closedAt: number;
 }
 
 export interface RefillMark {

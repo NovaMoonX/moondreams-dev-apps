@@ -18,9 +18,13 @@ import {
   readHomePins,
   withHiddenPins,
 } from '@apps/runway/utils/homePins';
-import { readHomeSections } from '@apps/runway/utils/homeSections';
+import {
+  NEW_PLAN_HOME_SECTIONS,
+  readHomeSections,
+} from '@apps/runway/utils/homeSections';
 import type {
   CardMoveRecord,
+  ClosedCard,
   HomeSectionSetting,
   RefillMark,
   RefillMarkPatch,
@@ -38,6 +42,7 @@ import {
   stopTrackingPeriod,
   unlinkTrackingPeriod,
 } from '@apps/runway/engine/level';
+import type { SetupAnswers } from '@apps/runway/utils/setupAnswers';
 import { openJson, sealJson } from '@apps/runway/security';
 import { getLedgerMark } from '@apps/runway/store/actions/closingActions';
 import {
@@ -49,6 +54,7 @@ import type {
   ChangeSealed,
   DateOnly,
   HoldsPromptChoice,
+  HomeSectionId,
   MoveDoc,
   PlanDoc,
   PlanSealedFields,
@@ -87,11 +93,15 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       bankBackedSeenAt: null,
       horizonNudgeDismissed: null,
       homePins: null,
-      homeSections: null,
+      homeSections: NEW_PLAN_HOME_SECTIONS,
       timeZone: null,
       moneyRoutes: null,
       cardMoves: null,
       refillMarks: null,
+      setup: null,
+      // A plan made now never had the old places, so it isn't told they moved.
+      closedCards: [{ id: 'settingsMoved', closedAt: Date.now() }],
+      seenHomeSections: [],
     } satisfies PlanSealedFields,
     encryption,
   );
@@ -178,6 +188,9 @@ export async function setNotify(
         moneyRoutes: current.moneyRoutes ?? null,
         cardMoves: current.cardMoves ?? null,
         refillMarks: current.refillMarks ?? null,
+        setup: current.setup ?? null,
+        closedCards: current.closedCards ?? null,
+        seenHomeSections: current.seenHomeSections ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -203,6 +216,9 @@ export type SealedPatch = Partial<
     | 'moneyRoutes'
     | 'cardMoves'
     | 'refillMarks'
+    | 'setup'
+    | 'closedCards'
+    | 'seenHomeSections'
   >
 >;
 
@@ -238,6 +254,9 @@ export async function sealPlanFields(
       moneyRoutes: current.moneyRoutes ?? null,
       cardMoves: current.cardMoves ?? null,
       refillMarks: current.refillMarks ?? null,
+      setup: current.setup ?? null,
+      closedCards: current.closedCards ?? null,
+      seenHomeSections: current.seenHomeSections ?? null,
       ...patch,
     } satisfies PlanSealedFields,
     encryption,
@@ -323,6 +342,55 @@ export async function setPlanTimeZone(
   await patchSealedFields(uid, encryption, { timeZone }, false);
 }
 
+/** Closes Home cards, or reopens them, over what the plan holds now. */
+export async function setClosedCards(
+  uid: string,
+  encryption: RunwayEncryption,
+  change: (current: ClosedCard[]) => ClosedCard[],
+) {
+  // Unstamped: no figure is worked out from them.
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({ closedCards: change(current.closedCards ?? []) }),
+    false,
+  );
+}
+
+/** Adds to the Home sections whose content the person has been shown. */
+export async function markHomeSectionsSeen(
+  uid: string,
+  encryption: RunwayEncryption,
+  ids: readonly HomeSectionId[],
+) {
+  // Unstamped: no figure is worked out from them.
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({
+      seenHomeSections: Array.from(
+        new Set([...(current.seenHomeSections ?? []), ...ids]),
+      ),
+    }),
+    false,
+  );
+}
+
+/** Saves the first-run setup's answers, built over what the plan holds at the moment of writing. */
+export async function setSetupAnswers(
+  uid: string,
+  encryption: RunwayEncryption,
+  toSetup: (saved: unknown) => SetupAnswers,
+) {
+  // Unstamped: no figure is worked out from them, so a save never voids the server's.
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({ setup: toSetup(current.setup) }),
+    false,
+  );
+}
+
 /** Stops asking about Horizon for one goal at its current target date; a changed date asks again. Reads the plan fresh so another goal's answer is kept. */
 export async function dismissHorizonNudge(
   uid: string,
@@ -357,6 +425,9 @@ export async function dismissHorizonNudge(
         moneyRoutes: current.moneyRoutes ?? null,
         cardMoves: current.cardMoves ?? null,
         refillMarks: current.refillMarks ?? null,
+        setup: current.setup ?? null,
+        closedCards: current.closedCards ?? null,
+        seenHomeSections: current.seenHomeSections ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );

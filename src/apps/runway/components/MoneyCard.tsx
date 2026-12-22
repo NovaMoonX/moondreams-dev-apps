@@ -1,342 +1,349 @@
-import { useState } from 'react';
-import { ChartLine, ChevronRight, Eye } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ChevronRight } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import HelpTip from '@/components/HelpTip';
-import { PillGroup } from '@/components/PillGroup';
 import SegmentedControl from '@/components/SegmentedControl';
 import SensitiveValue from '@/components/SensitiveValue';
-import TrendLineChart, { type TrendPoint } from '@/components/TrendLineChart';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
-import { getNiceMoneyAxis } from '@/utils/chartUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { formatAxisCentsShort, formatCents } from '@/utils/moneyUtils';
+import { formatCents } from '@/utils/moneyUtils';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   HOME_WORDS,
-  MONEY_CHART_MIN_DAYS,
-  MONEY_CHART_WORDS,
+  MONEY_CARD_WORDS,
+  PRIORITY_LABELS,
 } from '@apps/runway/constants';
 import { getFreeToSpendFigure } from '@apps/runway/engine/balances';
-import type { Lookahead } from '@apps/runway/engine/lookahead';
-import type { MoneyPoint, MoneyRange } from '@apps/runway/engine/moneyHistory';
-import { useMoneySeries } from '@apps/runway/hooks/useMoneySeries';
+import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
-import { selectIsLedgerReady } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import {
+  selectAccounts,
+  selectDraft,
+  selectEffectiveSplit,
+  selectListedDays,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly } from '@apps/runway/types';
-import { describeFreeToSpend } from '@apps/runway/utils/balanceText';
+import { getPaySplit } from '@apps/runway/utils/homeCards';
+import { useIsAllCovered } from '@apps/runway/hooks/useIsAllCovered';
+import type { Lookahead } from '@apps/runway/engine/lookahead';
+import { selectDrawnBankBacking } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  describeFreeToSpend,
+  getMoneySentence,
+} from '@apps/runway/utils/balanceText';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
-type Figure = 'free' | 'all';
-
-const FIGURE_OPTIONS = [
-  { value: 'free', label: MONEY_CHART_WORDS.free },
-  { value: 'all', label: MONEY_CHART_WORDS.all },
-] as const;
-
-const RANGE_LABELS: Record<MoneyRange, string> = {
-  '1m': '1M',
-  '6m': '6M',
-  '1y': '1Y',
-  all: 'All',
-};
-
-const RANGE_NAMES: Record<MoneyRange, string> = {
-  '1m': 'The last month',
-  '6m': 'The last six months',
-  '1y': 'The last year',
-  all: 'Since you started',
-};
-
-const FIGURE_KEY = 'runway-home-figure-all';
-const CHART_HIDDEN_KEY = 'runway-home-chart-hidden';
-
-/** A figure as the hero reads it: Free to Spend below zero is over-assigned, never a minus. */
-const formatFigure = (cents: number, figure: Figure) =>
-  figure === 'free' && cents < 0
-    ? `${HOME_WORDS.overAssigned} ${formatCents(-cents)}`
-    : formatCents(cents);
-
-function describeChange(first: number, last: number, sinceText: string) {
-  const change = last - first;
-  if (change === 0) return `${MONEY_CHART_WORDS.same} ${sinceText}`;
-  const word = change > 0 ? MONEY_CHART_WORDS.up : MONEY_CHART_WORDS.down;
-  return `${word} ${formatCents(Math.abs(change))} ${sinceText}`;
-}
+const OTHER_KEY = 'runway-home-figure-all';
 
 interface MoneyCardProps {
   today: DateOnly;
-  lookahead: Lookahead | null;
   /** What a range in the plan's pay or bills means for the figure, when one drives it. */
   rangeNote: string | null;
-  onOpen: () => void;
+  /** The walk ahead, once ready: what decides whether the line may say all is covered. */
+  lookahead: Lookahead | null;
 }
 
-/** Home's hero: Free to Spend or all money, with where it has been and where the plan takes it; a finger on the line reads that day into the figure. */
-function MoneyCard({ today, lookahead, rangeNote, onOpen }: MoneyCardProps) {
+function MoneyCard({ today, rangeNote, lookahead }: MoneyCardProps) {
+  const isAllCovered = useIsAllCovered(today, lookahead);
+  const isBankBacked = useAppSelector(selectDrawnBankBacking).isBacked;
   const balances = useAppSelector(selectBalances);
-  const isLedgerReady = useAppSelector(selectIsLedgerReady);
-  const [isAll, setIsAll] = useLocalStoragePreference(FIGURE_KEY, false);
-  const [isChartHidden, setIsChartHidden] = useLocalStoragePreference(
-    CHART_HIDDEN_KEY,
-    true,
+  const isPlan = useAppSelector((state) => selectLevel(state) === 'plan');
+  const [isOther, setIsOther] = useLocalStoragePreference(OTHER_KEY, false);
+  const [isAddingBalance, setIsAddingBalance] = useState(false);
+  const { isHidden } = useValuesHidden();
+  const { openView, openMoreEntry } = useRunwayUrlState();
+  const figure = getFreeToSpendFigure(balances);
+  const nextPayOn = useAppSelector(
+    (state) =>
+      selectListedDays(state, today).open.find(
+        (day) => day.on > today && day.status !== 'notArrived',
+      )?.on ?? null,
   );
-  const [range, setRange] = useState<MoneyRange>('all');
-  const [reading, setReading] = useState<TrendPoint | null>(null);
-  const { isHidden, toggle } = useValuesHidden();
-  const series = useMoneySeries(range, today, lookahead);
-  const figure: Figure = isAll ? 'all' : 'free';
-  const pick = (point: MoneyPoint) =>
-    figure === 'all' ? point.allCents : point.freeCents;
+  const nextDate = nextPayOn === null ? null : formatDateOrdinalUTC(nextPayOn);
 
-  const free = describeFreeToSpend(getFreeToSpendFigure(balances));
-  const label = figure === 'all' ? MONEY_CHART_WORDS.all : free.label;
-  const isKnown = balances.isStarted && balances.hasMoney;
-  const restValue =
-    figure === 'free'
-      ? free.value
-      : isKnown
-        ? formatCents(balances.moneyOnHandCents)
-        : HOME_WORDS.notSet;
-  const readCents =
-    reading === null || isHidden ? null : (reading.y ?? reading.y2 ?? null);
-  const value =
-    readCents === null ? restValue : formatFigure(readCents, figure);
-
-  const history = series.history ?? [];
-  const isYoung = series.spanDays < MONEY_CHART_MIN_DAYS;
-  const hasChart = isLedgerReady && isKnown && !isYoung && history.length >= 2;
-  const now = history.at(-1) ?? null;
-  const ahead = series.ahead.slice(1);
-  const data: TrendPoint[] = [
-    ...history.map((point, index) => ({
-      x: point.on,
-      y: pick(point),
-      ...(index === history.length - 1 && ahead.length > 0
-        ? { y2: pick(point) }
-        : {}),
-    })),
-    ...ahead.map((point) => ({ x: point.on, y: null, y2: pick(point) })),
-  ];
-  const values = data.flatMap((point) =>
-    [point.y, point.y2].filter((entry): entry is number => entry != null),
-  );
-  const axis = getNiceMoneyAxis(
-    Math.min(...values, 0),
-    Math.max(...values, 0),
-    3,
-  );
-  const lowest = ahead.reduce<MoneyPoint | null>(
-    (low, point) => (low === null || pick(point) <= pick(low) ? point : low),
-    null,
-  );
-  const end = ahead.at(-1) ?? null;
-  const hasLowest =
-    lowest !== null &&
-    now !== null &&
-    pick(now) - pick(lowest) >= (axis.domain[1] - axis.domain[0]) / 10 &&
-    lowest.on !== end?.on;
-  const formatDay = (x: number) =>
-    x === today ? MONEY_CHART_WORDS.today : formatDateOrdinalUTC(x);
-  const sinceText =
-    series.range === 'all' && !series.isPartial
-      ? MONEY_CHART_WORDS.sinceStart
-      : `${MONEY_CHART_WORDS.since} ${formatDateOrdinalUTC(history[0]?.on ?? today)}`;
-  const getNote = () => {
-    if (reading !== null) {
-      return reading.x > today
-        ? `${MONEY_CHART_WORDS.expected} ${formatDateOrdinalUTC(reading.x)}`
-        : `${MONEY_CHART_WORDS.on} ${formatDay(reading.x)}`;
-    }
-    if (isHidden || !hasChart || now === null) return MONEY_CHART_WORDS.today;
-    return describeChange(pick(history[0]), pick(now), sinceText);
-  };
-  const help = [
-    figure === 'all' ? MONEY_CHART_WORDS.allHelp : null,
-    hasChart && ahead.length > 0 ? MONEY_CHART_WORDS.aheadHelp : null,
-    hasChart && series.endsOn !== null
-      ? MONEY_CHART_WORDS.endsHelp(formatDateOrdinalUTC(series.endsOn))
-      : null,
-    rangeNote,
-  ].filter((entry): entry is string => entry !== null);
-
-  const getChart = () => {
-    if (!isKnown) return null;
-    if (isHidden) {
-      return (
-        <Button
-          variant='tertiary'
-          size='sm'
-          className='-ml-2 h-auto gap-1.5 py-1 text-sm font-normal'
-          onClick={toggle}
-        >
-          <Eye className='h-4 w-4' aria-hidden='true' />
-          {MONEY_CHART_WORDS.hidden}
-        </Button>
-      );
-    }
-    if (isChartHidden) {
-      return (
-        <Button
-          variant='tertiary'
-          size='sm'
-          className='-ml-2 h-auto gap-1.5 py-1 text-sm font-normal'
-          onClick={() => setIsChartHidden(false)}
-        >
-          <ChartLine className='h-4 w-4' aria-hidden='true' />
-          {MONEY_CHART_WORDS.showChart}
-        </Button>
-      );
-    }
-    if (!hasChart)
-      return (
-        <div
-          className='h-32 [@media(max-height:600px)]:h-24'
-          aria-hidden='true'
-        />
-      );
+  const getFree = () => {
+    const { value } = describeFreeToSpend(figure);
     return (
-      <div className='space-y-3'>
-        <div
-          role='img'
-          aria-label={`${label}, ${RANGE_NAMES[series.range].toLowerCase()}: ${getNote()}.${end === null ? '' : ` ${MONEY_CHART_WORDS.expected} ${formatFigure(pick(end), figure)} on ${formatDateOrdinalUTC(end.on)}.`}`}
-          className='-mr-3'
-        >
-          <TrendLineChart
-            isSoft
-            isSecondaryAhead
-            className='h-32 [@media(max-height:600px)]:h-24'
-            data={data}
-            seriesLabel={label}
-            secondaryLabel={
-              ahead.length > 0 ? MONEY_CHART_WORDS.expected : undefined
-            }
-            curve='linear'
-            hasDots={false}
-            formatX={formatDay}
-            formatY={formatAxisCentsShort}
-            yDomain={axis.domain}
-            yTicks={axis.ticks}
-            dividers={
-              ahead.length > 0
-                ? [
-                    {
-                      x: today,
-                      label: MONEY_CHART_WORDS.today,
-                      labelAt: 'top',
-                    },
-                  ]
-                : undefined
-            }
-            markers={
-              hasLowest && lowest !== null && reading === null
-                ? [
-                    {
-                      x: lowest.on,
-                      y: pick(lowest),
-                      label: `${MONEY_CHART_WORDS.lowest} ${formatAxisCentsShort(pick(lowest))} · ${formatDateOrdinalUTC(lowest.on)}`,
-                      side: 'left',
-                    },
-                  ]
-                : undefined
-            }
-            onRead={setReading}
+      <>
+        <Figure
+          mark={<PriorityMark kind='free' />}
+          label={MONEY_CARD_WORDS.free}
+          value={value}
+          isSet={figure.kind !== 'unknown'}
+          onOpen={() => openView('freeToSpend')}
+        />
+        <p className='text-muted-foreground text-sm text-pretty'>
+          <SensitiveText
+            text={getMoneySentence(figure, nextDate, isHidden, isAllCovered)}
           />
-        </div>
-        <div className='flex items-center justify-between gap-3'>
-          {series.ranges.length > 1 ? (
-            <div className='flex min-w-0 items-center gap-2'>
-              <span className='text-muted-foreground text-xs'>
-                {MONEY_CHART_WORDS.past}
-              </span>
-              <PillGroup
-                isThin
-                label={MONEY_CHART_WORDS.range}
-                options={series.ranges.map((entry) => ({
-                  value: entry,
-                  label: RANGE_LABELS[entry],
-                  ariaLabel: RANGE_NAMES[entry],
-                }))}
-                value={series.range}
-                onChange={(next) => {
-                  setReading(null);
-                  setRange(next);
-                }}
-              />
-            </div>
-          ) : (
-            <span />
+          {rangeNote !== null && !isHidden && (
+            <span className='ml-1 inline-block align-middle'>
+              <HelpTip title={MONEY_CARD_WORDS.free}>{rangeNote}</HelpTip>
+            </span>
           )}
+        </p>
+        {figure.kind === 'unknown' && (
           <Button
-            variant='tertiary'
-            size='sm'
-            className='text-muted-foreground! -mr-2 h-auto shrink-0 py-1 text-sm font-normal'
-            onClick={() => {
-              setReading(null);
-              setIsChartHidden(true);
-            }}
+            type='button'
+            variant='secondary'
+            className='mt-2'
+            onClick={() => setIsAddingBalance(true)}
           >
-            {MONEY_CHART_WORDS.hideChart}
+            {MONEY_CARD_WORDS.addBalance}
           </Button>
-        </div>
-      </div>
+        )}
+      </>
     );
   };
 
   return (
-    <div className='space-y-3 pt-2'>
+    <div
+      data-money-card
+      tabIndex={-1}
+      className='bg-card border-border space-y-3 rounded-2xl border p-3'
+    >
       <SegmentedControl
-        isCompact
-        label={MONEY_CHART_WORDS.figure}
-        options={FIGURE_OPTIONS}
-        value={figure}
-        onChange={(next) => {
-          setReading(null);
-          setIsAll(next === 'all');
-        }}
+        label={MONEY_CARD_WORDS.figure}
+        options={[
+          { value: 'free', label: MONEY_CARD_WORDS.free },
+          {
+            value: 'other',
+            label: isPlan ? MONEY_CARD_WORDS.thisPay : MONEY_CARD_WORDS.all,
+          },
+        ]}
+        value={isOther ? 'other' : 'free'}
+        onChange={(next) => setIsOther(next === 'other')}
       />
-      <div>
-        <Button
-          variant='tertiary'
-          size='stripped'
-          className='text-foreground! h-auto w-full items-center justify-between gap-3 text-left font-normal'
-          aria-label={
-            isHidden
-              ? `${label}, amount hidden. See it in detail`
-              : `${label}, ${restValue}. See it in detail`
-          }
-          onClick={onOpen}
-        >
-          <span className='min-w-0 flex-1 text-4xl leading-none font-semibold tracking-tight break-words tabular-nums'>
-            <SensitiveValue>{value}</SensitiveValue>
-          </span>
-          <ChevronRight
-            className='text-muted-foreground h-5 w-5 shrink-0'
-            aria-hidden='true'
+      <div className='px-1'>
+        {!isOther ? (
+          getFree()
+        ) : isPlan ? (
+          <ThisPay today={today} />
+        ) : (
+          <AllMoney
+            isBankBacked={isBankBacked}
+            onOpen={() =>
+              isBankBacked ? openMoreEntry('accounts') : openView('freeToSpend')
+            }
           />
-        </Button>
-        {!isHidden && (
-          <div
-            className={join(
-              'mt-1.5 flex items-center gap-1',
-              !isLedgerReady && 'invisible',
-            )}
-            aria-hidden={!isLedgerReady}
-          >
-            <p className='text-muted-foreground text-sm'>{getNote()}</p>
-            {help.length > 0 && (
-              <HelpTip title={label}>
-                {help.map((entry) => (
-                  <p key={entry}>{entry}</p>
-                ))}
-              </HelpTip>
-            )}
-          </div>
         )}
       </div>
-      {getChart()}
+      {isAddingBalance && (
+        <StartingAmountsSheet
+          isOpen
+          onClose={() => setIsAddingBalance(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function SensitiveText({ text }: { text: string }) {
+  return text.includes('$') ? <SensitiveValue>{text}</SensitiveValue> : text;
+}
+
+function Figure({
+  mark,
+  label,
+  value,
+  isSet = true,
+  onOpen,
+}: {
+  mark?: ReactNode;
+  label: string;
+  value: string;
+  isSet?: boolean;
+  onOpen: () => void;
+}) {
+  const { isHidden } = useValuesHidden();
+  return (
+    <Button
+      type='button'
+      variant='tertiary'
+      size='stripped'
+      className='text-foreground! h-auto w-full flex-col items-start gap-1 text-left font-normal'
+      aria-label={
+        isHidden && isSet
+          ? `${label}, amount hidden. See it in detail`
+          : `${label}, ${value}. See it in detail`
+      }
+      onClick={onOpen}
+    >
+      <span className='text-muted-foreground flex items-center gap-1.5 text-sm font-medium'>
+        {mark}
+        {label}
+      </span>
+      <span className='flex w-full items-center justify-between gap-3'>
+        <span
+          className={join(
+            'min-w-0 leading-tight font-semibold tracking-tight break-words tabular-nums',
+            value.length > 11 ? 'text-3xl max-[359px]:text-2xl' : 'text-4xl',
+          )}
+        >
+          {isSet ? <SensitiveValue>{value}</SensitiveValue> : value}
+        </span>
+        <ChevronRight
+          className='text-muted-foreground size-5 shrink-0'
+          aria-hidden='true'
+        />
+      </span>
+    </Button>
+  );
+}
+
+function AllMoney({
+  isBankBacked,
+  onOpen,
+}: {
+  isBankBacked: boolean;
+  onOpen: () => void;
+}) {
+  const balances = useAppSelector(selectBalances);
+  const missing = useAppSelector((state) =>
+    selectAccounts(state)
+      .filter((account) => account.balanceCents === null)
+      .map((account) => account.name)
+      .join('\n'),
+  );
+  const { isHidden } = useValuesHidden();
+  const isKnown = balances.isStarted && balances.hasMoney;
+  return (
+    <>
+      <Figure
+        label={MONEY_CARD_WORDS.all}
+        value={
+          isKnown ? formatCents(balances.moneyOnHandCents) : HOME_WORDS.notSet
+        }
+        isSet={isKnown}
+        onOpen={onOpen}
+      />
+      {isKnown && (balances.freeToSpendCents >= 0 || isHidden) && (
+        <p className='text-muted-foreground text-sm'>
+          <SensitiveText
+            text={MONEY_CARD_WORDS.ofFree(
+              formatCents(Math.max(0, balances.freeToSpendCents)),
+            )}
+          />
+          {!isBankBacked && (
+            <span className='ml-1 inline-block align-middle'>
+              <HelpTip title={MONEY_CARD_WORDS.all}>
+                {MONEY_CARD_WORDS.allHelp}
+              </HelpTip>
+            </span>
+          )}
+        </p>
+      )}
+      {isBankBacked && missing !== '' && (
+        <p className='text-muted-foreground text-sm wrap-anywhere'>
+          {MONEY_CARD_WORDS.missing(missing.split('\n'))}
+        </p>
+      )}
+    </>
+  );
+}
+
+function ThisPay({ today }: { today: DateOnly }) {
+  const { openDay } = useRunwayUrlState();
+  const { isHidden } = useValuesHidden();
+  const listed = useAppSelector((state) => selectListedDays(state, today));
+  const confirmed = listed.confirmed.find((day) => day.on <= today);
+  const landed =
+    listed.open
+      .filter((day) => day.on <= today && day.status !== 'notArrived')
+      .at(-1) ?? null;
+  const pay =
+    confirmed && (!landed || confirmed.on >= landed.on) ? confirmed : landed;
+  const record = useAppSelector((state) =>
+    pay ? selectEffectiveSplit(state, pay.dayKey) : null,
+  );
+  const view = useAppSelector((state) =>
+    pay && pay.status !== 'confirmed'
+      ? selectDraft(state, pay.dayKey, today)
+      : null,
+  );
+  const lines = record?.lines ?? view?.draft.lines ?? null;
+  const freeCents =
+    record?.freeToSpendCents ?? view?.draft.freeToSpend.cents ?? 0;
+
+  if (!pay || lines === null) {
+    const next = listed.open.find((day) => day.on > today);
+    return (
+      <p className='text-muted-foreground text-sm'>
+        {next
+          ? MONEY_CARD_WORDS.firstPay(formatDateOrdinalUTC(next.on))
+          : MONEY_CARD_WORDS.noPay}
+      </p>
+    );
+  }
+
+  const split = getPaySplit(lines, freeCents);
+  // Hidden amounts must not give away that the pay runs short.
+  const isShort = split.shortCents > 0 && !isHidden;
+  const parts = split.parts.map(({ part, cents }) => ({
+    part,
+    cents,
+    label: part === 'free' ? MONEY_CARD_WORDS.free : PRIORITY_LABELS[part],
+  }));
+  const date = formatDateOrdinalUTC(pay.on);
+
+  return (
+    <div className='space-y-2'>
+      <Figure
+        label={MONEY_CARD_WORDS.thisPay}
+        value={formatCents(split.totalCents)}
+        onOpen={() => openDay(pay.dayKey)}
+      />
+      <p className='text-muted-foreground text-sm'>
+        {MONEY_CARD_WORDS.thisPayLine(date)}
+      </p>
+      <div
+        className='bg-muted flex h-3 gap-0.5 overflow-hidden rounded-full'
+        aria-hidden='true'
+      >
+        {!isHidden &&
+          split.drawnCents > 0 &&
+          parts.map(({ part, cents }) =>
+            cents > 0 ? (
+              <span
+                key={part}
+                style={{
+                  width: `${(cents / split.drawnCents) * 100}%`,
+                  background: `var(--runway-${part}-ink)`,
+                }}
+              />
+            ) : null,
+          )}
+      </div>
+      <ul className='flex flex-wrap gap-x-3 gap-y-1 text-sm'>
+        {parts
+          .filter(({ part }) => part !== 'free' || !isShort)
+          .map(({ part, cents, label }) => (
+            <li key={part} className='flex items-center gap-1.5'>
+              <span
+                className='size-2 rounded-full'
+                style={{ background: `var(--runway-${part}-ink)` }}
+                aria-hidden='true'
+              />
+              {label}
+              <SensitiveValue className='font-medium tabular-nums'>
+                {formatCents(cents)}
+              </SensitiveValue>
+            </li>
+          ))}
+        {isShort && (
+          <li className='font-medium text-(--runway-warning-ink)'>
+            <SensitiveValue>
+              {MONEY_CARD_WORDS.short(formatCents(split.shortCents))}
+            </SensitiveValue>
+          </li>
+        )}
+      </ul>
     </div>
   );
 }

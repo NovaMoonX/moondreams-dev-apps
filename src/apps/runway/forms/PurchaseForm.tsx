@@ -338,6 +338,8 @@ interface PurchaseFormProps {
   presetEnvelopeId?: string | null;
   /** The cost payment the form opened from (Add what you paid): its item starts chosen as the envelope, an exact amount is filled in, and saving marks the payment paid. */
   presetCost?: CostRef | null;
+  /** A new purchase starts paid from Free to Spend, which the form otherwise offers only to cover an envelope. */
+  startsFromFree?: boolean;
   /** The purchase being changed; the form then saves over it instead of adding. */
   editing?: OpenPurchase;
   /** How many receipts the purchase already holds, so the cap counts them. */
@@ -372,6 +374,7 @@ function PurchaseFormBody({
   onCancel,
   presetEnvelopeId: presetEnvelopeProp = null,
   presetCost = null,
+  startsFromFree = false,
   editing,
   heldReceiptCount = 0,
   isCountedAlready: isCountedProp = false,
@@ -424,7 +427,8 @@ function PurchaseFormBody({
       : null;
   };
   const preset = getPreset();
-  const presetEnvelopeId = preset?.itemId ?? presetEnvelopeProp;
+  const presetEnvelopeId =
+    preset?.itemId ?? (startsFromFree ? FREE_VALUE : presetEnvelopeProp);
   const horizonIds = new Set(
     planItems.filter((item) => item.kind === 'horizon').map(({ id }) => id),
   );
@@ -530,7 +534,9 @@ function PurchaseFormBody({
           },
         },
         envelopeId:
-          draft.envelopeId !== null && known.has(draft.envelopeId)
+          draft.envelopeId !== null &&
+          (known.has(draft.envelopeId) ||
+            (startsFromFree && draft.envelopeId === FREE_VALUE))
             ? draft.envelopeId
             : null,
         splitIds,
@@ -927,6 +933,9 @@ function PurchaseFormBody({
         ),
       );
     }
+    if (startsFromFree && envelopeId === FREE_VALUE) {
+      return resolve(toChosenLines([{ envelopeId: null, cents: amount }]));
+    }
     if (envelopeId === null || !liveIds.has(envelopeId)) return null;
     return resolve(toChosenLines([{ envelopeId, cents: amount }]));
   };
@@ -1119,7 +1128,8 @@ function PurchaseFormBody({
   const preview = getEffect();
 
   const startSplit = () => {
-    const first = envelopeId !== null ? [envelopeId] : [];
+    const first =
+      envelopeId !== null && envelopeId !== FREE_VALUE ? [envelopeId] : [];
     setSplitIds(first);
     setShares(
       first.length === 1 && amount !== null
@@ -1484,11 +1494,16 @@ function PurchaseFormBody({
         ),
       ]
     : options;
-  const envelopePills = shownOptions.map((option) => ({
-    value: option.id,
-    label: option.name,
-    emoji: option.emoji ?? undefined,
-  }));
+  const envelopePills = [
+    ...(startsFromFree
+      ? [{ value: FREE_VALUE, label: SPEND_WORDS.freeToSpend }]
+      : []),
+    ...shownOptions.map((option) => ({
+      value: option.id,
+      label: option.name,
+      emoji: option.emoji ?? undefined,
+    })),
+  ];
   const allPills = options.map((option) => ({
     value: option.id,
     label: option.name,

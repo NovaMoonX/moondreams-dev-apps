@@ -119,9 +119,7 @@ function ChangeLogScreen({ onClose }: ChangeLogScreenProps) {
   const getBody = () => {
     if (isFailed) {
       return (
-        <p className='text-muted-foreground text-sm'>
-          The change log did not load.
-        </p>
+        <p className='text-muted-foreground text-sm'>History did not load.</p>
       );
     }
     if (!isLoaded) {
@@ -177,7 +175,7 @@ function ChangeLogScreen({ onClose }: ChangeLogScreenProps) {
   return (
     <>
       <Subview
-        title='Change log'
+        title='History'
         onClose={onClose}
         headerAction={<ValuesEyeButton />}
       >

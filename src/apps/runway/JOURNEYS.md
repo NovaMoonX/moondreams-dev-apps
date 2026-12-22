@@ -2,7 +2,7 @@
 
 Every journey in the redesign walkthrough ([walkthrough.html](../../../docs/redesigns/runway/walkthrough.html)), with the person it serves, the levels it runs at, its steps and the issue that builds it. Ids match the walkthrough and [journeys.json](journeys.json), which `npm run check:journeys` reads; change both together.
 
-The redesign is approved and not built yet, so most journeys describe what is coming. A step marked "coming" lands on a screen that does not exist yet. The other steps land on a screen that exists today, which the named issue will still change. Sample figures are the walkthrough's: a $2,140 pay from Acme every other Friday.
+The redesign is being built in stages (onboarding, then the header, Settings, Customize Home and Home's cards), so many journeys still describe what is coming. A step marked "coming" lands on a screen that does not exist yet. The other steps land on a screen that exists today, which the named issue will still change. Sample figures are the walkthrough's: a $2,140 pay from Acme every other Friday.
 
 A change that touches a journey is walked at every level it lists, in every state of each screen (empty, loading, offline, failed, amounts hidden, long names).
 
@@ -48,7 +48,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **By level:** the same at each.
 
 1. The pay is a day late. Home says so kindly, with no red.
-2. Three plain answers. (coming: Pay not here yet, #1576)
+2. Three plain answers.
 3. What is already covered, what needs money before the next pay, and where it could come from. Nothing is picked for you. (coming: Without this pay, #1583)
 4. Free to Spend covers most of it. Pick where the rest comes from. (coming: Without this pay, #1583)
 5. Covered. The note under it says how February's rent catches up. (coming: Without this pay, #1583)
@@ -293,8 +293,8 @@ A change that touches a journey is walked at every level it lists, in every stat
 3. Two files picked.
 4. What the files gave, grouped. The files disagree on rent, so it asks once.
 5. Add these.
-6. Then how you will use Runway. (coming: How you'll use it, #1586)
-7. Pay is known, so it skips to what comes first. (coming: What comes first, #1586)
+6. Then how you will use Runway.
+7. Pay is known, so it skips to what comes first.
 
 ## `custom` Customize Home
 
@@ -358,18 +358,21 @@ A change that touches a journey is walked at every level it lists, in every stat
   - Track: ends with a short intro to tracking, then Your first purchase.
 
 1. A warm welcome, and two ways in, side by side.
-2. Pick how to use it. (coming: How you'll use it, #1586)
-3. Plain choices instead of a pay form. (coming: How you get paid, #1586)
-4. A low and a high paycheck. Just below, a clock row helps if you are not sure. (coming: Pay that changes, #1586)
-5. Your hourly rate. (coming: Work it out from your hours, #1587)
-6. The fewest hours you might work in one paycheck. (coming: Work it out from your hours, #1587)
-7. And the most. (coming: Work it out from your hours, #1587)
-8. How much reaches your bank after taxes and benefits. (coming: Work it out from your hours, #1587)
-9. About $1,360 to $1,955 a paycheck. (coming: Work it out from your hours, #1587)
-10. Both filled in. Runway plans on the low one. (coming: Pay that changes, #1586)
-11. What comes first, before any numbers. (coming: What comes first, #1586)
-12. The first paycheck in four parts. (coming: Your first paycheck, #1586)
-13. Home, with a real plan from the first session.
+2. Pick how to use it.
+3. Plain choices instead of a pay form.
+4. A low and a high paycheck. Just below, a clock row helps if you are not sure.
+5. Your hourly rate.
+6. The fewest hours you might work in one paycheck.
+7. And the most.
+8. How much reaches your bank after taxes and benefits.
+9. About $1,360 to $1,955 a paycheck.
+10. Both filled in. Runway plans on the low one.
+11. When the next one lands and how often.
+12. What comes first, before any numbers.
+13. One amount at a time, with a way to skip.
+14. What is in the account today, or skip it.
+15. The first paycheck in four parts.
+16. Home, with a real plan from the first session.
 
 ## `start-m` Start: paid monthly
 
@@ -378,12 +381,11 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **Built by:** [#1586](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1586)
 - **By level:** the same at each.
 
-1. Once a month is its own choice. (coming: How you get paid, #1586)
-2. Type the monthly pay. (coming: Paid once a month, #1586)
-3. Pick the day it lands. (coming: Paid once a month, #1586)
-4. The month shows as four weeks, so Runway helps between paydays. (coming: Paid once a month, #1586)
-5. Priorities next. (coming: What comes first, #1586)
-6. The month, planned. (coming: Your first paycheck, #1586)
+1. Once a month is its own choice.
+2. Type the monthly pay.
+3. Pick the day it lands.
+4. Priorities next.
+5. The month, planned, and shown as four weeks so Runway helps between paydays.
 
 ## `first` Your first purchase
 
@@ -391,12 +393,12 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **Levels:** Track
 - **Built by:** [#1586](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1586)
 
-1. The first plan is done. (coming: Your first paycheck, #1586)
-2. Tracking is introduced before it is asked for. (coming: Tracking, introduced, #1586)
-3. Type the amount. (coming: Your first purchase, #1586)
-4. Pick the envelope. (coming: Your first purchase, #1586)
-5. Save it. (coming: Your first purchase, #1586)
-6. What is left, and a way to add another. (coming: Your first purchase, #1586)
+1. The first plan is done.
+2. Tracking is introduced before it is asked for.
+3. Type the amount.
+4. Pick the envelope.
+5. Save it.
+6. What is left, and a way to add another.
 7. Home, with the purchase counted.
 
 ## `purchase` Add a purchase
@@ -419,11 +421,13 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **Built by:** [#1586](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1586)
 
 1. A warm welcome with the four marks.
-2. Link is picked, so the bank comes next. (coming: How you'll use it, #1586)
-3. Pay and bills are found for you.
-4. What comes first. (coming: What comes first, #1586)
-5. The first paycheck in four parts. (coming: Your first paycheck, #1586)
-6. Home, with a real plan.
+2. Link is picked, so the bank comes next.
+3. The account your pay goes into.
+4. The bank's own sign-in, then matching the account.
+5. Pay and bills are found for you.
+6. What comes first.
+7. The first paycheck in four parts.
+8. Home, with a real plan.
 
 ## `light-l` Pay came in light
 

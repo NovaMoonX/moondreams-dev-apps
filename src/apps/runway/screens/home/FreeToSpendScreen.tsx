@@ -5,9 +5,12 @@ import {
   ArrowDownLeft,
   Bell,
   Calculator,
+  ChevronDown,
   ChevronRight,
   Clock,
+  Info,
   Landmark,
+  Undo2,
   Wallet,
   WalletCards,
 } from 'lucide-react';
@@ -17,6 +20,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 
 import HelpTip from '@/components/HelpTip';
 import SensitiveValue from '@/components/SensitiveValue';
@@ -37,7 +41,9 @@ import {
   CHECK_WORDS,
   ENVELOPE_SPEND_WORDS,
   FREE_SUM_WORDS,
+  HOME_CARD_WORDS,
   HOME_WORDS,
+  MONEY_CARD_WORDS,
 } from '@apps/runway/constants';
 import { CheckAmountBody } from '@apps/runway/screens/home/CheckAmountScreen';
 import { CheckBalanceBody } from '@apps/runway/screens/home/CheckBalanceScreen';
@@ -51,12 +57,16 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import {
   selectMoneyIn,
+  selectListedDays,
   selectOnItsWay,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getSpendRange } from '@apps/runway/utils/spendPeriod';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getFreeToSpendFigure } from '@apps/runway/engine/balances';
 import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
+import MoneyChart from '@apps/runway/components/MoneyChart';
+import { useIsAllCovered } from '@apps/runway/hooks/useIsAllCovered';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { canChangeStart } from '@apps/runway/utils/startingCorrection';
 import HeldBreakdownView from '@apps/runway/screens/home/HeldBreakdownView';
@@ -68,7 +78,10 @@ import {
   selectIsMovesLoaded,
   selectIsRecordsReady,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { describeFreeToSpend } from '@apps/runway/utils/balanceText';
+import {
+  describeFreeToSpend,
+  getMoneySentence,
+} from '@apps/runway/utils/balanceText';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 
 interface FreeToSpendScreenProps {
@@ -151,11 +164,30 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
     (state) => selectIsMovesLoaded(state) && selectIsRecordsReady(state),
   );
   const [sheetKey, setSheetKey] = useState<number | null>(null);
+  const [isSumOpen, setIsSumOpen] = useState(false);
   const hasCards = useAppSelector(
     (state) =>
       state.runway.cards.length > 0 && isTrackingLevel(selectLevel(state)),
   );
   const figure = getFreeToSpendFigure(balances);
+  const today = todayAsUtcDate(now);
+  const lookahead = useDeferredLookahead(today, isLedgerReady);
+  const isAllCovered = useIsAllCovered(today, lookahead);
+  const getTakeBackView = () => {
+    const { assignedToEnvelopesCents, assignedToGoalsCents } = balances;
+    if (figure.kind !== 'over') return null;
+    if (assignedToEnvelopesCents + assignedToGoalsCents <= 0) return null;
+    return assignedToEnvelopesCents >= assignedToGoalsCents
+      ? 'heldEnvelopes'
+      : 'heldGoals';
+  };
+  const takeBackView = getTakeBackView();
+  const nextPayOn = useAppSelector(
+    (state) =>
+      selectListedDays(state, today).open.find(
+        (day) => day.on > today && day.status !== 'notArrived',
+      )?.on ?? null,
+  );
   const free = describeFreeToSpend(figure);
   const envelopesName =
     level === 'link'
@@ -323,10 +355,56 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
               {free.label}
             </p>
             <p className='text-4xl font-semibold tracking-tight tabular-nums'>
-              <SensitiveValue>{free.value}</SensitiveValue>
+              {figure.kind === 'unknown' ? (
+                free.value
+              ) : (
+                <SensitiveValue>{free.value}</SensitiveValue>
+              )}
             </p>
+            <p className='text-muted-foreground mt-1 text-sm text-pretty'>
+              <SensitiveText
+                text={getMoneySentence(
+                  figure,
+                  nextPayOn === null ? null : formatDateOrdinalUTC(nextPayOn),
+                  isHidden,
+                  isAllCovered,
+                )}
+              />
+            </p>
+            {figure.kind === 'unknown' && (
+              <Button
+                type='button'
+                variant='secondary'
+                className='mt-2'
+                onClick={() => setSheetKey((current) => (current ?? 0) + 1)}
+              >
+                {MONEY_CARD_WORDS.addBalance}
+              </Button>
+            )}
           </div>
-          {figure.kind === 'unknown' ? null : (
+          {figure.kind !== 'unknown' && (
+            <Button
+              type='button'
+              variant='tertiary'
+              aria-expanded={isSumOpen}
+              className='text-foreground! border-border bg-card h-auto min-h-12 w-full justify-start gap-3 rounded-2xl border px-3! text-left font-medium'
+              onClick={() => setIsSumOpen(!isSumOpen)}
+            >
+              <Info
+                className='text-muted-foreground size-4 shrink-0'
+                aria-hidden='true'
+              />
+              <span className='flex-1'>{FREE_SUM_WORDS.howWeGotHere}</span>
+              <ChevronDown
+                className={join(
+                  'text-muted-foreground size-4 shrink-0',
+                  isSumOpen && 'rotate-180',
+                )}
+                aria-hidden='true'
+              />
+            </Button>
+          )}
+          {isSumOpen && figure.kind !== 'unknown' && (
             <div className='border-border bg-card divide-border divide-y rounded-2xl border text-sm'>
               {rows.map((row) => {
                 const cells = [
@@ -410,7 +488,25 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
               })}
             </div>
           )}
+          {isTrackingLevel(level) && (
+            <MoneyChart today={today} lookahead={lookahead} />
+          )}
           <ActionGroup isRoomy>
+            {takeBackView !== null && !isHidden && (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<Undo2 />}
+                label={HOME_CARD_WORDS.overBack}
+                subtitle={
+                  takeBackView === 'heldGoals'
+                    ? HOME_CARD_WORDS.overBackGoals
+                    : HOME_CARD_WORDS.overBackEnvelopes
+                }
+                onClick={() => openHeldView(takeBackView)}
+              />
+            )}
             {isStartOpen && !isBankBacked && (
               <ActionRow
                 isGrouped
@@ -538,6 +634,10 @@ function FreeToSpendAlertsRow({ onOpen }: FreeToSpendAlertsRowProps) {
       onClick={onOpen}
     />
   );
+}
+
+function SensitiveText({ text }: { text: string }) {
+  return text.includes('$') ? <SensitiveValue>{text}</SensitiveValue> : text;
 }
 
 export default FreeToSpendScreen;

@@ -1,3 +1,6 @@
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+
+import NewBadge from '@/components/NewBadge';
 import ReorderList from '@/components/ReorderList';
 import AppToggle from '@/components/AppToggle';
 import FormSheet from '@/components/FormSheet';
@@ -9,6 +12,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { HomeSectionId } from '@apps/runway/types';
 
 interface CustomizeHomeSheetProps {
+  newIds?: readonly HomeSectionId[];
   onClose: () => void;
 }
 
@@ -19,7 +23,7 @@ interface SectionRow {
 }
 
 /** Where the person turns Home's sections on or off and drags them into the order they want. */
-function CustomizeHomeSheet({ onClose }: CustomizeHomeSheetProps) {
+function CustomizeHomeSheet({ newIds = [], onClose }: CustomizeHomeSheetProps) {
   const { sections, setShown, move } = useHomeSections();
   const isTrack = useAppSelector((state) =>
     isTrackingLevel(selectLevel(state)),
@@ -61,8 +65,14 @@ function CustomizeHomeSheet({ onClose }: CustomizeHomeSheetProps) {
           }
           renderRow={(row) => (
             <span className='flex min-h-14 items-center gap-3 pr-3'>
-              <span className='min-w-0 flex-1 font-medium break-words'>
-                {row.name}
+              <span className='min-w-0 flex-1 py-2 break-words'>
+                <span className='flex flex-wrap items-center gap-x-2 font-medium'>
+                  {row.name}
+                  {newIds.includes(row.id) && <NewBadge />}
+                </span>
+                <span className='text-muted-foreground block text-sm'>
+                  {HOME_SECTIONS_WORDS.about[row.id]}
+                </span>
               </span>
               <span data-no-swipe>
                 <AppToggle
@@ -74,6 +84,12 @@ function CustomizeHomeSheet({ onClose }: CustomizeHomeSheetProps) {
             </span>
           )}
         />
+        <p className='text-muted-foreground text-sm'>
+          {HOME_SECTIONS_WORDS.dotNote}
+        </p>
+        <Button type='button' className='w-full' onClick={onClose}>
+          {HOME_SECTIONS_WORDS.done}
+        </Button>
       </div>
     </FormSheet>
   );

@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  History,
-  Loader,
-  LockKeyhole,
-  SlidersHorizontal,
-  WifiOff,
-} from 'lucide-react';
+  Fragment,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { History, Loader, LockKeyhole, Settings, WifiOff } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -23,12 +24,12 @@ import { useAuth } from '@/hooks/useAuth';
 import { useTrustBrowserHint } from '@/hooks/useTrustBrowserHint';
 import { useLoadFeatureGates } from '@/hooks/useFeatureGates';
 import { useTrackAppUsage } from '@/hooks/useTrackAppUsage';
-import DoneForYouButton from '@/components/DoneForYouButton';
 import DoneForYouSheet from '@/components/DoneForYouSheet';
 import HeaderIconButton from '@/components/HeaderIconButton';
-import CustomizeHomeSheet from '@apps/runway/components/CustomizeHomeSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import ValuesHiddenProvider from '@/components/ValuesHiddenProvider';
+import { getValuesHiddenKey, hideValues } from '@/hooks/useValuesHidden';
+import { readHidesOnOpen } from '@apps/runway/utils/hideOnOpen';
 import Loading from '@/ui/Loading';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { useDoneForYou } from '@apps/runway/hooks/useDoneForYou';
@@ -45,12 +46,8 @@ import AccountMovesScreen from '@apps/runway/screens/spend/AccountMovesScreen';
 import RulesScreen from '@apps/runway/screens/spend/RulesScreen';
 import NeedsHomeScreen from '@apps/runway/screens/spend/NeedsHomeScreen';
 import FreeToSpendScreen from '@apps/runway/screens/home/FreeToSpendScreen';
-import DraftHandoff from '@apps/runway/screens/start/DraftHandoff';
-import SignedOutLanding from '@apps/runway/screens/start/SignedOutLanding';
-import SetupLanding from '@apps/runway/screens/start/SetupLanding';
+import SetupFlow from '@apps/runway/screens/start/SetupFlow';
 import SharedReceiptScreen from '@apps/runway/screens/spend/SharedReceiptScreen';
-import StartingOutScreen from '@apps/runway/screens/start/StartingOutScreen';
-import { useStartDraft } from '@apps/runway/utils/startDraft';
 import HomeScreen from '@apps/runway/screens/home/HomeScreen';
 import RuleOverCover from '@apps/runway/components/RuleOverCover';
 import AccountsScreen from '@apps/runway/screens/plan/AccountsScreen';
@@ -75,13 +72,14 @@ import {
   ALERT_WORDS,
   DONE_FOR_YOU_WORDS,
   HISTORY_WORDS,
-  HOME_SECTIONS_WORDS,
   RUNWAY_TAB_LABELS,
   TRUSTED_BROWSER_WORDS,
   EMAIL_PURCHASES_GATE_ID,
-  PLAN_MORE_LABEL,
   RUNWAY_TABS,
+  SETUP_FLOW_WORDS,
 } from '@apps/runway/constants';
+import { parseSetupAnswers } from '@apps/runway/utils/setupAnswers';
+import { dropLeftoverSetup, forgetSetup } from '@apps/runway/utils/setupStore';
 import { runwayKeyStore } from '@apps/runway/queries/runwayKeyQueries';
 import { canKeepDeviceSecrets } from '@/lib/security';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -98,7 +96,6 @@ import {
   selectAllCards,
   selectBills,
   selectEnvelopes,
-  selectHasIncome,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { setKeyStatus } from '@apps/runway/store/runwaySlice';
 import { useClosings } from '@apps/runway/hooks/useClosings';
@@ -127,20 +124,21 @@ function getFailedWords(isOffline: boolean, isTrusted: boolean) {
     : TRUSTED_BROWSER_WORDS.offlineUntrusted;
 }
 const RESTORE_FRAMES = 40;
+const SETTINGS_LABEL = 'Settings';
 
 const PLAN_LEVEL_TABS = RUNWAY_TABS.filter((tab) => tab !== 'spend');
 
-const getScreen = (tab: RunwayTab) => {
+const getScreen = (tab: RunwayTab, onOpenDoneForYou: () => void) => {
   if (tab === 'days') return <DaysScreen />;
   if (tab === 'spend') return <SpendScreen />;
   if (tab === 'plan') return <PlanScreen />;
-  return <HomeScreen />;
+  return <HomeScreen onOpenDoneForYou={onOpenDoneForYou} />;
 };
 
 interface RunwayTabsProps {
   activeTab: RunwayTab;
   onChange: (tab: RunwayTab) => void;
-  hasUnseenDoneForYou: boolean;
+  onOpenSettings: () => void;
   onOpenDoneForYou: () => void;
 }
 
@@ -148,17 +146,14 @@ interface RunwayTabsProps {
 function RunwayTabs({
   activeTab,
   onChange,
-  hasUnseenDoneForYou,
+  onOpenSettings,
   onOpenDoneForYou,
 }: RunwayTabsProps) {
   const hasItems = useAppSelector((state) => state.runway.items.length > 0);
   const hasPurchases = useAppSelector(
     (state) => selectSpendPurchases(state).length > 0,
   );
-  const today = todayAsUtcDate(useNow(60_000));
-  const hasIncome = useAppSelector((state) => selectHasIncome(state, today));
   const isPlanLevel = useAppSelector((state) => selectLevel(state) === 'plan');
-  const [isCustomizing, setIsCustomizing] = useState(false);
   const hasFigures = activeTab === 'spend' ? hasPurchases : hasItems;
 
   useLayoutEffect(() => {
@@ -214,34 +209,20 @@ function RunwayTabs({
           </h1>
           <div className='flex shrink-0 items-center gap-3'>
             {activeTab === 'plan' && <PriorityDial />}
-            {activeTab === 'home' && hasIncome && (
-              <HeaderIconButton
-                label={HOME_SECTIONS_WORDS.title}
-                onClick={() => setIsCustomizing(true)}
-                icon={
-                  <SlidersHorizontal className='size-4' aria-hidden='true' />
-                }
-              />
-            )}
-            {activeTab === 'home' && (
-              <DoneForYouButton
-                hasUnseen={hasUnseenDoneForYou}
-                onClick={onOpenDoneForYou}
-                label={DONE_FOR_YOU_WORDS.title}
-              />
-            )}
             {hasFigures && <ValuesEyeButton />}
+            <HeaderIconButton
+              label={SETTINGS_LABEL}
+              onClick={onOpenSettings}
+              icon={<Settings className='size-4' aria-hidden='true' />}
+            />
           </div>
         </div>
         <KeptViews
           views={isPlanLevel ? PLAN_LEVEL_TABS : RUNWAY_TABS}
           activeView={activeTab}
-          render={getScreen}
+          render={(tab) => getScreen(tab, onOpenDoneForYou)}
         />
       </div>
-      {isCustomizing && (
-        <CustomizeHomeSheet onClose={() => setIsCustomizing(false)} />
-      )}
       <RunwayBottomNav value={activeTab} onChange={handleChange} />
     </div>
   );
@@ -255,6 +236,11 @@ function RunwayContent() {
       enabled: canKeepDeviceSecrets() && user !== null,
     }).data ?? false;
   useClearPriorityDialOnLeave();
+  const uid = user?.uid ?? null;
+  useEffect(() => {
+    if (uid === null || !readHidesOnOpen(uid)) return;
+    hideValues(getValuesHiddenKey('runway', uid));
+  }, [uid]);
   const requestedTab = useRunwayActiveTab();
   const {
     showTab,
@@ -262,12 +248,13 @@ function RunwayContent() {
     closeDay,
     showDaysMonth,
     moreEntry,
+    openMoreEntry,
     closeMoreEntry,
     isRoutesOpen,
+    isUnderSettings,
+    backToSettings,
     closeRoutes,
     view,
-    openView,
-    setStartMethod,
     closeView,
     settingsView,
     closeSettingsView,
@@ -422,7 +409,7 @@ function RunwayContent() {
       (keyStatus !== 'ready' || !isPlanLoaded || !isPlanItemsLoaded),
   );
   const [attempt, setAttempt] = useState(0);
-  const startDraft = useStartDraft();
+  const [isInSetup, setIsInSetup] = useState(false);
   const { isScrambled } = useValuesHidden();
 
   useRunwayTheme();
@@ -487,6 +474,14 @@ function RunwayContent() {
     setAttempt((current) => current + 1);
   };
 
+  const settings = (
+    <SettingsScreen
+      onClose={closeMoreEntry}
+      onOpenDoneForYou={openDoneForYou}
+    />
+  );
+  const closeEntry = isUnderSettings ? backToSettings : closeMoreEntry;
+
   // Made-up amounts are worked out as each figure is formatted, so the screens mount afresh when they start or stop.
   const getView = () => {
     if (loading) {
@@ -494,27 +489,13 @@ function RunwayContent() {
     }
 
     if (!user) {
-      if (view === 'start') {
-        return (
-          <div>
-            <StartingOutScreen />
-          </div>
-        );
-      }
-      return (
-        <SignedOutLanding
-          onStart={(isContinuing) => {
-            if (isContinuing) setStartMethod('continue');
-            openView('start');
-          }}
-        />
-      );
+      return <SetupFlow onHold={() => {}} onDone={() => {}} />;
     }
 
     if (isDeletingPlan && keyStatus === 'ready') {
       return (
         <div>
-          <SettingsScreen onClose={closeMoreEntry} />
+          {settings}
           <DeletePlanScreen
             onClose={closeSettingsView}
             onDeleted={() => {
@@ -595,24 +576,9 @@ function RunwayContent() {
               <EmptyCard icon={<Loader className='h-5 w-5 animate-spin' />}>
                 Getting your plan ready.
               </EmptyCard>
-              <TrustBrowserHint
-                isShown={trustHint.isHintShown}
-                where={`Plan’s ${PLAN_MORE_LABEL}`}
-              />
+              <TrustBrowserHint isShown={trustHint.isHintShown} />
             </div>
           </div>
-        </div>
-      );
-    }
-
-    if (startDraft !== null) {
-      return <DraftHandoff draft={startDraft} />;
-    }
-
-    if (view === 'start') {
-      return (
-        <div>
-          <StartingOutScreen />
         </div>
       );
     }
@@ -668,7 +634,8 @@ function RunwayContent() {
     if (moreEntry === 'priorities') {
       return (
         <div>
-          <PrioritiesScreen onClose={closeMoreEntry} />
+          {isUnderSettings && settings}
+          <PrioritiesScreen onClose={closeEntry} />
         </div>
       );
     }
@@ -676,7 +643,8 @@ function RunwayContent() {
     if (moreEntry === 'accounts') {
       return (
         <div>
-          <AccountsScreen onClose={closeMoreEntry} />
+          {isUnderSettings && settings}
+          <AccountsScreen onClose={closeEntry} />
         </div>
       );
     }
@@ -684,7 +652,8 @@ function RunwayContent() {
     if (moreEntry === 'changeLog') {
       return (
         <div>
-          <ChangeLogScreen onClose={closeMoreEntry} />
+          {isUnderSettings && settings}
+          <ChangeLogScreen onClose={closeEntry} />
         </div>
       );
     }
@@ -692,7 +661,7 @@ function RunwayContent() {
     if (moreEntry === 'settings') {
       return (
         <div>
-          <SettingsScreen onClose={closeMoreEntry} />
+          {settings}
           {settingsView === 'tracking' && (
             <TrackingScreen onClose={closeSettingsView} />
           )}
@@ -726,18 +695,20 @@ function RunwayContent() {
               <EmptyCard icon={<Loader className='h-5 w-5 animate-spin' />}>
                 Getting your plan ready.
               </EmptyCard>
-              <TrustBrowserHint
-                isShown={trustHint.isHintShown}
-                where={`Plan’s ${PLAN_MORE_LABEL}`}
-              />
+              <TrustBrowserHint isShown={trustHint.isHintShown} />
             </div>
           </div>
         </div>
       );
     }
 
-    if (setupState !== 'ready') {
-      return <SetupLanding isStarted={setupState === 'started'} />;
+    if (isInSetup || setupState !== 'ready') {
+      return (
+        <SetupFlow
+          onHold={() => setIsInSetup(true)}
+          onDone={() => setIsInSetup(false)}
+        />
+      );
     }
 
     if (sharedId !== null) {
@@ -766,8 +737,22 @@ function RunwayContent() {
     !trustHint.isHolding &&
     historyStatus !== 'failed' &&
     !(historyStatus === 'building' && !isHistoryShown) &&
-    startDraft === null &&
+    !isInSetup &&
     setupState === 'ready';
+  const planSetup = useAppSelector((state) => state.runway.plan?.setup ?? null);
+  const tellLeftover = useEffectEvent(() => {
+    if (dropLeftoverSetup(planSetup))
+      addToast({ title: SETUP_FLOW_WORDS.leftOver, type: 'info' });
+  });
+  useEffect(() => {
+    if (canKeepTabs) tellLeftover();
+  }, [canKeepTabs]);
+  const setupUid = user?.uid ?? null;
+  const isSetupSaved =
+    canKeepTabs && parseSetupAnswers(planSetup, null)?.committedAt != null;
+  useEffect(() => {
+    if (setupUid !== null && isSetupSaved) forgetSetup(setupUid);
+  }, [setupUid, isSetupSaved]);
 
   return (
     <>
@@ -777,7 +762,7 @@ function RunwayContent() {
             <RunwayTabs
               activeTab={activeTab}
               onChange={showTab}
-              hasUnseenDoneForYou={doneForYou.hasUnseen}
+              onOpenSettings={() => openMoreEntry('settings')}
               onOpenDoneForYou={openDoneForYou}
             />
           </KeptView>

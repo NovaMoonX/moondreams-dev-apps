@@ -14,6 +14,7 @@ import {
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import {
   getCardPendingCents,
+  getCardToPayCents,
   selectPendingByCard,
 } from '@apps/runway/store/selectors/cardPendingSelectors';
 import {
@@ -175,7 +176,7 @@ function CardRow({
         )
       }
       detailNote={isNotShared ? LINK_WORDS.notSharedShort : null}
-      figure={formatCents(Math.max(0, reserveCents - pendingCents))}
+      figure={formatCents(getCardToPayCents(reserveCents, pendingCents))}
       ariaLabel={`${spoken.join('. ')}. Open`}
       onOpen={onOpen}
     />
