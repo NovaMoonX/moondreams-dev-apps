@@ -1,5 +1,5 @@
 import { ViewAnnotation } from '@maplibre/maplibre-react-native';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { GLIDE_FRAME_MS, glideAt, glideFrame, shouldGlide } from '@/live/liveDot';
@@ -16,7 +16,7 @@ type Props = {
    */
   lookKey: string;
   onPress: () => void;
-  children: ReactNode;
+  children: ReactElement;
 };
 
 /**
