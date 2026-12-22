@@ -10,25 +10,20 @@ import ActionRow from '@/components/ActionRow';
 import DetailSheet from '@/components/DetailSheet';
 import EllipsisDropdown from '@/components/EllipsisDropdown';
 import LockedButton from '@/components/LockedButton';
-import TickMark from '@/components/TickMark';
 import { useNow } from '@/hooks/useNow';
 import { formatClock } from '@/utils/durationUtils';
+import {
+  DishMark,
+  type CookDishCircle,
+} from '@apps/pinch/components/cooking/CookDishRow';
 import { COOK_DISH_CAP_LINE } from '@apps/pinch/constants';
 import {
   getRemainingMs,
   type CookTimer,
 } from '@apps/pinch/hooks/useCookTimers';
 
-export interface CookSheetDish {
-  id: string;
-  title: string;
-  status: string;
-  isFinished: boolean;
-  isGathering: boolean;
-}
-
 interface CookDishesSheetProps {
-  dishes: CookSheetDish[];
+  dishes: CookDishCircle[];
   /** The dish on screen, marked in its row. */
   shownId: string;
   timers: CookTimer[];
@@ -86,18 +81,14 @@ function CookDishesSheet({
                   aria-current={dish.id === shownId ? 'true' : undefined}
                   onClick={() => onShow(dish.id)}
                 >
+                  <DishMark dish={dish} isShown={false} />
                   <span className='min-w-0 flex-1'>
                     <span className='block truncate text-base font-medium'>
                       {dish.title}
                     </span>
                     <span className='text-muted-foreground flex items-center gap-1.5 text-xs'>
-                      {dish.isFinished && <TickMark variant='soft' />}
                       <span>
-                        {dish.isFinished
-                          ? 'Cooked'
-                          : dish.isGathering
-                            ? 'Getting ingredients out'
-                            : dish.status}
+                        {dish.place}
                         {dish.id === shownId && ' · On screen'}
                       </span>
                     </span>

@@ -192,7 +192,7 @@ export interface CookVoiceActions {
     candidates: string[],
   ) => CookVoiceResult;
   cycleRecipe: (direction: 1 | -1) => CookVoiceResult;
-  addDish: (query: string | null) => CookVoiceResult;
+  addDish: (query: string | null, isAsked: boolean) => CookVoiceResult;
   switchDish: (query: string) => CookVoiceResult;
   listDishes: () => CookVoiceResult;
   dishTimeLeft: (recipeId: string) => CookVoiceResult;
@@ -317,7 +317,7 @@ export const runCookCommand = (
     case 'CYCLE_RECIPE':
       return actions.cycleRecipe(command.direction);
     case 'ADD_DISH':
-      return actions.addDish(command.query);
+      return actions.addDish(command.query, command.isAsked);
     case 'SWITCH_DISH':
       return actions.switchDish(command.query);
     case 'LIST_DISHES':

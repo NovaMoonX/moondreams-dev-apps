@@ -261,10 +261,11 @@ export const readPepperAction = (action: {
     case 'add_dish': {
       const query = clipText(readText(input.name), MAX_NAME_CHARS);
       if (query === '') return invalid("I didn't catch which dish.");
-      return cook({
-        kind: action.name === 'add_dish' ? 'ADD_DISH' : 'SWITCH_DISH',
-        query,
-      });
+      return cook(
+        action.name === 'add_dish'
+          ? { kind: 'ADD_DISH', query, isAsked: false }
+          : { kind: 'SWITCH_DISH', query },
+      );
     }
     case 'timer':
       return readTimer(input);

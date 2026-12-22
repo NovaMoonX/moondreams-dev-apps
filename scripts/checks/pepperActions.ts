@@ -319,7 +319,7 @@ assert.deepEqual(read('switch_dish', { name: 'the pasta' }), {
 });
 assert.deepEqual(read('add_dish', { name: 'risotto' }), {
   kind: 'cook',
-  command: { kind: 'ADD_DISH', query: 'risotto' },
+  command: { kind: 'ADD_DISH', query: 'risotto', isAsked: false },
 });
 ['switch_dish', 'add_dish'].forEach((name) => {
   assert.ok(isInvalid(name, { name: '' }), name);

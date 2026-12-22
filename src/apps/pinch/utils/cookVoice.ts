@@ -169,8 +169,8 @@ export type CookCommand =
     }
   | { kind: 'SWITCH_RECIPE'; recipeId: string | null; candidates: string[] }
   | { kind: 'CYCLE_RECIPE'; direction: 1 | -1 }
-  /** "Also make the risotto": the name as said, or null for "add a dish", which opens the picker. */
-  | { kind: 'ADD_DISH'; query: string | null }
+  /** "Also make the risotto": the name as said (any whole words of a title), or null for "add a dish", which opens the picker. `isAsked` when the phrase could be talk about the cook in front, so even one match is asked first. */
+  | { kind: 'ADD_DISH'; query: string | null; isAsked: boolean }
   | { kind: 'SWITCH_DISH'; query: string }
   | { kind: 'LIST_DISHES' }
   | { kind: 'DISH_TIME_LEFT'; recipeId: string }
@@ -1446,6 +1446,12 @@ const parseDishAnswer = (
     .split(' ')
     .filter((word) => !ANSWER_NOISE.has(word))
     .join(' ');
+  if (dishes.length === 1 && YES_ANSWERS.has(text)) {
+    return { kind: 'DISH_ANSWER', recipeId: dishes[0].id };
+  }
+  if (dishes.length === 1 && NO_ANSWERS.has(text)) {
+    return answer({ kind: 'NEVER_MIND' });
+  }
   const ordinal =
     trimmed === 'last'
       ? dishes.length
@@ -1894,20 +1900,22 @@ export const matchDishByWholeName = (
     .map((recipe) => recipe.id);
 };
 
-/** Who an add-a-dish request names: the implicit phrases need a whole title; Pepper and a spoken "add X to the cook" may name some whole words of one. Never a near spelling. */
+/** Every recipe an add-a-dish request could mean: a title holding each word said, in any order, most of its words said first, so a long title is found by a word or two. A near spelling only when nothing holds the words. */
 export const findDishesToAdd = <T extends { id: string; title: string }>(
   query: string,
   pool: T[],
-  isWholeNameOnly: boolean,
 ): T[] => {
-  if (isWholeNameOnly) {
-    const ids = matchDishByWholeName(query, pool);
-    return pool.filter((dish) => ids.includes(dish.id));
-  }
-  return matchByName(
+  const held = matchByName(
     query,
     pool.map((dish) => ({ ...dish, names: [dish.title] })),
+    true,
   );
+  if (held.length > 0) {
+    const size = (dish: T) => toNameWords(dish.title).length;
+    return [...held].sort((a, b) => size(a) - size(b));
+  }
+  const close = dishNameMatcher.match(query, pool) as T | null;
+  return close ? [close] : [];
 };
 
 const parseSwitch = (
@@ -1996,20 +2004,29 @@ const parseAddDish = (
   text: string,
   context: CookVoiceContext,
 ): CookCommand | null => {
-  if (ADD_DISH_OPEN_PHRASES.has(text)) return { kind: 'ADD_DISH', query: null };
+  if (ADD_DISH_OPEN_PHRASES.has(text)) {
+    return { kind: 'ADD_DISH', query: null, isAsked: false };
+  }
   const library = context.library ?? [];
   const explicit = readDishName(
     text.match(ADD_DISH_TO_COOK)?.groups?.query ?? '',
   );
-  if (explicit !== null) return { kind: 'ADD_DISH', query: explicit };
+  if (explicit !== null) {
+    return { kind: 'ADD_DISH', query: explicit, isAsked: false };
+  }
   const raw = (
     text.match(ADD_DISH_AFTER_ALSO) ?? text.match(ADD_DISH_BEFORE_TOO)
   )?.groups?.query;
   const query = raw === undefined ? null : readDishName(raw);
-  if (query === null) return null;
-  const [id] = matchDishByWholeName(query, library);
-  const title = library.find((recipe) => recipe.id === id)?.title;
-  return title === undefined ? null : { kind: 'ADD_DISH', query: title };
+  const held =
+    query === null
+      ? []
+      : matchByName(
+          query,
+          library.map((recipe) => ({ ...recipe, names: [recipe.title] })),
+        );
+  if (query === null || held.length === 0) return null;
+  return { kind: 'ADD_DISH', query, isAsked: true };
 };
 
 const parseDishTimeLeft = (

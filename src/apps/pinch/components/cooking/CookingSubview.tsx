@@ -41,7 +41,9 @@ import CookAddDishView, {
   type NewCookDish,
 } from '@apps/pinch/components/cooking/CookAddDishView';
 import CookDishesSheet from '@apps/pinch/components/cooking/CookDishesSheet';
-import CookDishRow from '@apps/pinch/components/cooking/CookDishRow';
+import CookDishRow, {
+  type CookDishCircle,
+} from '@apps/pinch/components/cooking/CookDishRow';
 import CookCaptureView from '@apps/pinch/components/cooking/CookCaptureView';
 import { CookConversionContext } from '@apps/pinch/components/cooking/cookConversionContext';
 import CookIngredientsView, {
@@ -202,6 +204,7 @@ import {
   describeTimerQuestion,
   describeTimersLeft,
   findDishesToAdd,
+  matchDishByWholeName,
   isBeforeDeadline,
   pickTimersToTell,
   resolveSwitch,
@@ -582,6 +585,7 @@ function CookingSession({
       : 'steps',
   );
   const [addReturn, setAddReturn] = useState<'steps' | 'gather'>('steps');
+  const [addSearch, setAddSearch] = useState('');
   const [gatherIds, setGatherIds] = useState<string[] | null>(addedIds);
   const [addNote, setAddNote] = useState<string | null>(null);
   const [finishedIds, setFinishedIds] = useState<string[]>(() =>
@@ -1121,15 +1125,35 @@ function CookingSession({
         (gatherIds === null || gatherIds.includes(candidate.recipe.id)),
     };
   });
-  const otherDishes = dishes.flatMap((dish) => {
-    if (dish.id === recipe.id) return [];
-    if (dish.isFinished) return [{ title: dish.title, place: 'Cooked' }];
-    return [
-      {
-        title: dish.title,
-        place: dish.isGathering ? 'Getting ingredients out' : dish.status,
-      },
-    ];
+  const getDishTimer = (id: string): CookDishCircle['timer'] => {
+    const own = timers.timers.filter((timer) => timer.recipeId === id);
+    if (own.some((timer) => timer.status === 'done')) return 'rang';
+    return own.some((timer) => timer.status === 'running') ? 'running' : null;
+  };
+  const dishCircles = entries.map((candidate, at): CookDishCircle => {
+    const dish = dishes[at];
+    const { steps, coverPath, coverUrl, updatedAt } = candidate.recipe;
+    const stepIndex = plate[dish.id]?.stepIndex ?? 0;
+    const getProgress = () => {
+      if (dish.isFinished) return 1;
+      if (dish.isGathering || steps.length === 0) return 0;
+      return Math.min(stepIndex + 1, steps.length) / steps.length;
+    };
+    return {
+      id: dish.id,
+      title: dish.title,
+      coverPath: coverPath ?? null,
+      coverUrl: coverUrl ?? null,
+      version: updatedAt,
+      progress: getProgress(),
+      place: dish.isFinished
+        ? 'Cooked'
+        : dish.isGathering
+          ? 'Getting ingredients out'
+          : dish.status,
+      isFinished: dish.isFinished,
+      timer: dish.isFinished ? null : getDishTimer(dish.id),
+    };
   });
 
   const stepPlace = getStepSectionPlace(
@@ -2033,7 +2057,8 @@ function CookingSession({
     scrollToTop();
   };
 
-  const openAdd = () => {
+  const openAdd = (search = '') => {
+    setAddSearch(search);
     setAddReturn(isGatherView ? 'gather' : 'steps');
     timers.unfocus();
     showView('add');
@@ -3116,7 +3141,7 @@ function CookingSession({
             `I couldn't find a dish called ${query} on the line.`,
           );
     },
-    addDish: (query) => {
+    addDish: (query, isAsked) => {
       if (pending !== null) return refuse('Answer the question first.');
       if (isFinishShown) {
         return refuse(
@@ -3148,13 +3173,25 @@ function CookingSession({
         (candidate, at, all) =>
           all.findIndex((other) => other.id === candidate.id) === at,
       );
-      const matches = findDishesToAdd(query, pool, false);
+      const matches = findDishesToAdd(query, pool);
       if (matches.length === 0) {
-        return refuse(`I couldn't find a recipe called ${query}.`);
+        openAdd(query);
+        return done(
+          `No recipe called ${query} · Pick one`,
+          `I couldn't find a recipe called ${query}. Have a look on the screen.`,
+        );
       }
-      if (matches.length === 1) return addDishById(matches[0].id);
+      const [exact] = matchDishByWholeName(query, matches);
+      const isSure =
+        exact !== undefined ||
+        (matches.length === 1 && !isAsked);
+      if (isSure) return addDishById(exact ?? matches[0].id);
       if (matches.length > MAX_TOLD_DISH_CHOICES) {
-        return refuse('Say more of the name.');
+        openAdd(query);
+        return done(
+          `${matches.length} recipes match · Pick one`,
+          `I found ${matches.length} recipes with ${query}. Pick one on the screen, or say more of the name.`,
+        );
       }
       const titles = matches.map((candidate) => candidate.title);
       setPending({
@@ -3164,7 +3201,10 @@ function CookingSession({
           title: candidate.title,
         })),
       });
-      const question = `Which one? ${CHOICE_FORMAT.format(titles)}?`;
+      const question =
+        matches.length === 1
+          ? `Add ${titles[0]} to the cook?`
+          : `Which one? ${CHOICE_FORMAT.format(titles)}?`;
       return done(question, question);
     },
     listDishes: () => {
@@ -4234,9 +4274,11 @@ function CookingSession({
     !isEditing &&
     (isPlate || isStepsView || isGatherView) ? (
       <CookDishRow
-        others={otherDishes}
+        dishes={dishCircles}
+        shownId={recipe.id}
+        onAdd={isDishCapReached ? null : () => openAdd()}
+        onShow={showDishFromStrip}
         onOpen={() => setIsDishesOpen(true)}
-        onAdd={openAdd}
       />
     ) : null;
   const isDishStripInStep = isStepsView && hasSteps && !isWide;
@@ -4605,6 +4647,8 @@ function CookingSession({
             />
           ) : isAddView ? (
             <CookAddDishView
+              key={addSearch}
+              initialQuery={addSearch}
               dishIds={entries.map((candidate) => candidate.recipe.id)}
               onBack={closeAdd}
               onAdd={addDishes}
@@ -5086,7 +5130,7 @@ function CookingSession({
         <UndoSnackbar pending={removalPending} onUndo={undoRemoval} />
         {isDishesOpen && (
           <CookDishesSheet
-            dishes={dishes}
+            dishes={dishCircles}
             shownId={recipe.id}
             timers={timers.timers}
             onClose={() => setIsDishesOpen(false)}

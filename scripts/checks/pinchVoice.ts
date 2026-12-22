@@ -26,6 +26,7 @@ import {
   describeAmounts,
   describeTimersLeft,
   findDishMatches,
+  findDishesToAdd,
   matchDishByWholeName,
   resolveSwitch,
   readAddedLines,
@@ -459,32 +460,41 @@ const withLibrary: CookVoiceContext = {
 );
 assert.deepEqual(
   parse('also make the risotto', withLibrary),
-  { kind: 'ADD_DISH', query: 'Risotto' },
-  'the dish name is what follows, without the article',
+  { kind: 'ADD_DISH', query: 'risotto', isAsked: true },
+  'the dish name is what follows, without the article, and the screen asks or adds',
 );
 assert.deepEqual(
   parse('cook the risotto too', withLibrary),
-  { kind: 'ADD_DISH', query: 'Risotto' },
+  { kind: 'ADD_DISH', query: 'risotto', isAsked: true },
   'a trailing too names the dish before it',
 );
 [
-  'cook the onions too',
-  'cook the chicken too',
-  'make some bread too',
   'also make the sauce thicker',
   'also cook the onions until soft',
+  'cook the pasta too',
+  'make some biscuits too',
 ].forEach((phrase) =>
   assert.equal(
     parse(phrase, withLibrary),
     null,
-    `"${phrase}" is not a whole recipe title, so it adds nothing`,
+    `"${phrase}" names no words of a recipe title, so it adds nothing`,
+  ),
+);
+[
+  ['make some bread too', 'bread'],
+  ['cook the chicken too', 'chicken'],
+  ['also make the lime rice', 'lime rice'],
+].forEach(([phrase, query]) =>
+  assert.deepEqual(
+    parse(phrase, withLibrary),
+    { kind: 'ADD_DISH', query, isAsked: true },
+    `"${phrase}" names part of a long title, so the screen asks before adding`,
   ),
 );
 assert.deepEqual(
-  parse('let\u2019s also make garlic bread', withLibrary) ??
-    parse('lets also make garlic bread', withLibrary),
-  { kind: 'ADD_DISH', query: 'Garlic bread' },
-  'a whole title adds its dish',
+  parse('lets also make garlic bread', withLibrary),
+  { kind: 'ADD_DISH', query: 'garlic bread', isAsked: true },
+  'a whole title is passed on as said',
 );
 assert.deepEqual(
   [
@@ -493,12 +503,38 @@ assert.deepEqual(
     matchDishByWholeName('onions', [{ id: 'o', title: 'Onion soup' }]),
   ],
   [[], ['r'], []],
-  'only a whole title matches, for the parser and for Pepper',
+  'a whole title is told apart from part of one, so it adds without asking',
+);
+assert.deepEqual(
+  [
+    findDishesToAdd('risotto', withLibrary.library ?? []).map((dish) => dish.id),
+    findDishesToAdd('soup', withLibrary.library ?? []).map((dish) => dish.id),
+  ],
+  [['plain-risotto'], ['onion-soup', 'chicken-soup']],
+  'a whole title wins; otherwise every title holding the words is offered',
+);
+assert.deepEqual(
+  findDishesToAdd('lime rice', withLibrary.library ?? []).map((dish) => dish.id),
+  ['rice'],
+  'a word or two finds a long title',
+);
+assert.deepEqual(
+  findDishesToAdd('garlik bread', withLibrary.library ?? []).map((dish) => dish.id),
+  ['garlic-bread'],
+  'a near spelling is offered only when nothing holds the words',
+);
+assert.deepEqual(
+  parse('yes', {
+    ...withLibrary,
+    choice: { kind: 'DISH', dishes: [{ id: 'rice', title: 'Cilantro lime rice' }] },
+  }),
+  { kind: 'DISH_ANSWER', recipeId: 'rice' },
+  'a yes takes the one dish asked about',
 );
 ['add a dish', 'add another dish', 'add one more dish'].forEach((phrase) =>
   assert.deepEqual(
     parse(phrase, withLibrary),
-    { kind: 'ADD_DISH', query: null },
+    { kind: 'ADD_DISH', query: null, isAsked: false },
     `"${phrase}" opens the add-a-dish view`,
   ),
 );

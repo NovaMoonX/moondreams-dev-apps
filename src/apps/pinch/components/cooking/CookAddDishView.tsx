@@ -38,6 +38,8 @@ export interface NewCookDish {
 interface CookAddDishViewProps {
   /** The recipes the session already holds. */
   dishIds: string[];
+  /** The words a spoken request named, so the search starts on them. */
+  initialQuery: string;
   onBack: () => void;
   onAdd: (dishes: NewCookDish[]) => void;
   /** A dish already in the session is shown instead of added twice. */
@@ -98,11 +100,12 @@ const Note = ({ children }: { children: string }) => (
 
 function CookAddDishView({
   dishIds,
+  initialQuery,
   onBack,
   onAdd,
   onShow,
 }: CookAddDishViewProps) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const recipesById = useAppSelector(selectRecipesById);
   const recipes = useAppSelector(selectRecipes);
   const plannedMeals = useAppSelector(selectPlannedMeals);
