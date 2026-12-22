@@ -1,5 +1,7 @@
 # Every way of closing a question, then opening it again: the matrix that missed the stuck sheet (#1645) and its two
 # later cases (#1648). Sign out's question is the shared confirm sheet; Cancel keeps you signed in.
+# Maestro reads text as a pattern, so the question's ? is escaped: a bare "Sign out?" also matches the Sign out row,
+# and "not visible" could never pass (run 8 of #1652).
 appId: dev.moondreams.waybi
 ---
 - tapOn: Your account
@@ -10,7 +12,7 @@ appId: dev.moondreams.waybi
 # Closed by dragging it down.
 - tapOn: Sign out
 - extendedWaitUntil:
-    visible: Sign out?
+    visible: Sign out\?
     timeout: 5000
 - takeScreenshot: 04-question
 - swipe:
@@ -24,7 +26,7 @@ appId: dev.moondreams.waybi
 # Closed by Back.
 - tapOn: Sign out
 - extendedWaitUntil:
-    visible: Sign out?
+    visible: Sign out\?
     timeout: 5000
 - back
 - extendedWaitUntil:
@@ -34,7 +36,7 @@ appId: dev.moondreams.waybi
 # Closed by a tap outside.
 - tapOn: Sign out
 - extendedWaitUntil:
-    visible: Sign out?
+    visible: Sign out\?
     timeout: 5000
 - tapOn:
     point: 50%, 12%
@@ -48,7 +50,7 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd
 - tapOn: Sign out
 - extendedWaitUntil:
-    visible: Sign out?
+    visible: Sign out\?
     timeout: 5000
 
 # Closed by Cancel: still signed in.
