@@ -3,14 +3,22 @@ import { getDatabase, onValue, ref } from '@react-native-firebase/database';
 // Who sees whom: circles with a level per member, direct shares with an end time, and the grants the server derives
 // from them. The database rules decide every read; these readers only mirror the shapes.
 
-/** A member's choice for one circle: their spot and places, places only, or nothing. */
-export type SharingLevel = 'live' | 'places' | 'nothing';
+/**
+ * A member's choice for one circle. `stream` is shown as Live (their dot as it moves), `live` as On the map (the
+ * name it had before Live existed), `places` as Arrive & leave and `nothing` as Nothing.
+ */
+export type SharingLevel = 'stream' | 'live' | 'places' | 'nothing';
 
 export const SHARING_LEVELS: readonly SharingLevel[] = [
+  'stream',
   'live',
   'places',
   'nothing',
 ];
+
+/** Whether a level lets the circle see the member's spot: Live and On the map both do. */
+export const sharesSpot = (level: SharingLevel) =>
+  level === 'stream' || level === 'live';
 
 /** The longest a direct share can run from when it is written (the rules refuse more). */
 export const MAX_DIRECT_SHARE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -31,10 +39,28 @@ export type CircleMember = {
   level: SharingLevel;
   /** A timed break from this circle: nothing reaches it until then. */
   breakUntil: number | null;
+  /** Go Live for a while with this circle: Live until `until`, whatever the level, unless it is Nothing. */
+  goLive: GoLive | null;
 };
 
-/** `waybi/direct/{owner}/{viewer}`, or the viewer's copy at `waybi/directTo/{viewer}/{owner}`. */
-export type DirectShare = { otherUid: string; until: number };
+/** A Go Live: when it ends, and the optional note people see on the pin and card (80 characters at most). */
+export type GoLive = { until: number; note: string | null };
+
+/** The longest a Go Live can run from when it starts (the rules refuse more). */
+export const MAX_GO_LIVE_MS = 24 * 60 * 60 * 1000;
+
+/** The longest note a Go Live or a one-to-one share can carry (the rules refuse more); with no note, leave `note` out. */
+export const MAX_GO_LIVE_NOTE_LENGTH = 80;
+
+/**
+ * `waybi/direct/{owner}/{viewer}`, or the viewer's copy at `waybi/directTo/{viewer}/{owner}`. A Go Live with one person
+ * keeps its note on the owner's record, which both may read; the viewer's copy holds only the end time, so its `note` is null.
+ */
+export type DirectShare = {
+  otherUid: string;
+  until: number;
+  note: string | null;
+};
 
 /** One kind of grant from a circle: the circle, and when it starts (a break's end, else 0). */
 export type Grant = { via: string; from: number };
@@ -42,6 +68,8 @@ export type Grant = { via: string; from: number };
 /** `waybi/access/{owner}/{viewer}`: what a circle lets the viewer see of the owner, written only by the server. */
 export type AccessGrant = {
   viewerUid: string;
+  /** Live: the owner's `waybi/stream` record, updated every few seconds while they move. */
+  stream: Grant | null;
   spot: Grant | null;
   places: Grant | null;
 };
@@ -69,7 +97,16 @@ function readMember(uid: string, value: unknown): CircleMember | null {
     joinedAt: record.joinedAt,
     level: record.level,
     breakUntil,
+    goLive: readGoLive(record.goLive),
   };
+}
+
+const readNote = (value: unknown) =>
+  typeof value === 'string' && value.length > 0 ? value : null;
+
+function readGoLive(value: unknown): GoLive | null {
+  const { until, note } = asRecord(value);
+  return typeof until === 'number' ? { until, note: readNote(note) } : null;
 }
 
 function readGrant(value: unknown): Grant | null {
@@ -81,8 +118,10 @@ function readGrant(value: unknown): Grant | null {
 
 function readShares(value: unknown): DirectShare[] {
   return Object.entries(asRecord(value)).flatMap(([otherUid, share]) => {
-    const { until } = asRecord(share);
-    return typeof until === 'number' ? [{ otherUid, until }] : [];
+    const { until, note } = asRecord(share);
+    return typeof until === 'number'
+      ? [{ otherUid, until, note: readNote(note) }]
+      : [];
   });
 }
 
@@ -190,6 +229,7 @@ export const watchWhoSeesMe = (
     (value) =>
       Object.entries(asRecord(value)).map(([viewerUid, grant]) => ({
         viewerUid,
+        stream: readGrant(asRecord(grant).stream),
         spot: readGrant(asRecord(grant).spot),
         places: readGrant(asRecord(grant).places),
       })),

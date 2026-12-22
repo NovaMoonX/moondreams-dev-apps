@@ -2,6 +2,10 @@
 
 Runway is an income-first budget planner for money that does not arrive or leave on a tidy schedule. Most budgets start from a month and a bank balance, but money arrives in pieces from several places, bills land between paychecks, and a balance includes money already spoken for. Runway starts from the money as it arrives, drafts where it should go, and keeps what is spoken for apart from what you can spend. It never needs a bank login to get started, and linking a bank later never gives Runway your sign-in: you sign in on your bank's own site where it offers that, otherwise in Plaid's window. One person owns each plan, and sensitive details are encrypted.
 
+## The redesign
+
+A lighter, warmer Runway is approved and not built yet: what needs you first, payday in three short steps, priorities as the spine of the plan. [PRODUCT.md](PRODUCT.md) lists its stages and [JOURNEYS.md](JOURNEYS.md) walks it. Everything below is the app as it is today.
+
 ## How it works
 
 1. Add your income sources, each with its own schedule, amount and ending.
@@ -67,6 +71,7 @@ Runway links banks through Plaid. Keep this list current whenever a change start
 
 - [PRODUCT.md](PRODUCT.md): the full product doc (story, how each part works in detail, build plan)
 - [UX.md](UX.md): screens and journeys
+- [JOURNEYS.md](JOURNEYS.md): every journey by person and level, with the issue that builds it
 - [how-it-works/](how-it-works/README.md): in plain words, how each Runway process works (paychecks, Free to Spend, bills getting paid, email), for reading without the code
 - [TECHNICAL.md](TECHNICAL.md): data model, rules, architecture
 - [ISSUES.md](ISSUES.md): known issues and open work

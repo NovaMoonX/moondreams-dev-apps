@@ -33,6 +33,8 @@ interface CostRowProps {
   badge?: Priority | null;
   /** The priority dial leaves the cost out: its badge and figure dim. */
   isFaded?: boolean;
+  /** What is ready for its next payment ("set aside in full"), after its date. */
+  lead?: string | null;
 }
 
 /** One cost of an event: its name and date on the left, its figure on the right. */
@@ -43,6 +45,7 @@ function CostRow({
   stoppedNote = null,
   badge = null,
   isFaded = false,
+  lead = null,
 }: CostRowProps) {
   const described = describeCost(cost, paid === null);
   const { line, per } = described;
@@ -51,7 +54,7 @@ function CostRow({
     : described.figure;
 
   const label = (
-    <span className='block min-w-[6.5rem] flex-1'>
+    <span className='block min-w-[7.5rem] flex-1'>
       <span className='flex items-start gap-2'>
         <span className='line-clamp-2 min-w-0 flex-1 font-medium break-words'>
           {cost.name}
@@ -66,6 +69,12 @@ function CostRow({
         <span className='text-muted-foreground block text-sm break-words'>
           {stoppedNote ??
             (cost.becameBillId !== null ? MAKE_BILL_WORDS.nowABill : line)}
+          {lead !== null && stoppedNote === null && (
+            <>
+              {'\u00A0· '}
+              <MaskedText>{lead}</MaskedText>
+            </>
+          )}
           {paid?.isPartial && (
             <>
               {'\u00A0· '}
