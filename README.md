@@ -16,7 +16,7 @@ A collection of beta apps built to fit whatever felt useful, fun, or simply inte
 - 🔨 **Going Once** — Sell a lot of your things without answering every buyer yourself: add each thing once with photos and a price, bring in a co-seller you trust, and share one link that shows only what is still for sale.
 - 🧭 **Helm** — A private companion for your whole life that you mostly talk to: tell its assistant what is on your mind and it keeps your tasks, people, places and notes in order, shows where each thing came from, and never changes anything without an Undo.
 
-On a phone, Home shows your apps like a home screen; press and hold one to read about it or star it, and starred apps come first on Home and in the menu. Apps you don't have yet but can ask for are listed under "Ask for access". Your avatar opens an account card, like Google's: switch to another account you've used on this device in one tap (no Google sign-in unless you signed out of it), add one or sign out (switching and signing out both take you back to Home, in every open tab); "Manage your account" opens your account page (name, photo, the accounts on this device, and resetting this device's saved data). The header's menu (the hamburger, top left) slides in every app you can open, and apps that keep their place in the URL (A-List's tabs, Waypoint's trips) reopen where you last left them. Swipe right on the header to open it and left to close.
+On a phone, Home shows your apps like a home screen; press and hold one to read about it or star it, and starred apps come first on Home and in the menu. Apps you don't have yet but can ask for are listed under "Ask for access". Your avatar opens an account card, like Google's: switch to another account you've used on this device in one tap, add one or sign out (signing out takes that account off this device's list; switching and signing out both take you back to Home, in every open tab, where a signed-out Home or app page lists the accounts still on this device to continue as in one tap); "Manage your account" opens your account page (name, photo, the accounts on this device, and resetting this device's saved data). The header's menu (the hamburger, top left) slides in every app you can open, and apps that keep their place in the URL (A-List's tabs, Waypoint's trips) reopen where you last left them. Swipe right on the header to open it and left to close.
 
 ## Quick start
 
@@ -168,6 +168,10 @@ Despite that, there is only **one Workbox service worker** for the whole origin 
 ## Troubleshooting
 
 Problems we've hit before, so we don't hit them again.
+
+### Signing out just reloads the page and leaves you signed in
+
+Symptom: on a phone (an Android with two accounts on it), Sign out on the account card reloaded the page and the same account was still signed in; it worked on a fast computer. Cause: sign-out clears Firestore's saved copy and then tells the other tabs to reload, but a `BroadcastChannel` message also reaches other channels of that name in the sending tab, and the tab's own "another tab reset its data" listener reloaded it while sign-out was still ending the account's kept session, before `signOut` ran. On a slow phone the reload won the race; on a fast desktop `signOut` usually did. Fix: `src/lib/firebase/localData.ts` sends and listens on one channel object, which never hears its own post. Tell it apart: reproduce with Playwright at CPU ×6 against the emulators; the main session's `firebase:authUser` entry in IndexedDB is still there after the reload.
 
 ### A mobile iOS store build fails with "Runtime version mismatch" in Configure expo-updates
 
