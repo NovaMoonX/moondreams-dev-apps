@@ -11,7 +11,7 @@ import {
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, Linking, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -31,7 +31,6 @@ import { watchPatiently } from '@/data/patientWatch';
 import {
   type CircleMember,
   type CircleMeta,
-  sharesSpot,
   watchCircleMembers,
   watchCircleMeta,
   watchMyCircleIds,
