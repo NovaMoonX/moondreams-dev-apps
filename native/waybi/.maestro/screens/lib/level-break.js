@@ -22,5 +22,5 @@ const res =
   action === 'end'
     ? http.request(`${DB}/${path}.json?ns=${NS}`, { method: 'DELETE', headers: owner })
     : http.request(`${DB}/${path}.json?ns=${NS}`, { method: 'PUT', headers: owner, body: JSON.stringify(morning) });
-if (res.status >= 300) throw new Error(`seed-level ${action}: ${res.status} ${res.body}`);
+if (res.status >= 300) throw new Error(`level-break ${action}: ${res.status} ${res.body}`);
 output.breakUntil = action === 'end' ? null : morning;

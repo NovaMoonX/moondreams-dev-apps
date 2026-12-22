@@ -14,8 +14,8 @@ export function breakUntilLine(breakUntil: number, nowMs: number): string {
   return `until ${new Date(breakUntil).toLocaleDateString('en-US', { weekday: 'short' })} ${time(breakUntil)}`;
 }
 
-/** One of the person's other circles and their own record there. */
-export type OtherCircle = { cid: string; name: string; me: CircleMember };
+/** One of the person's other circles, their own record there and everyone in it (themselves included). */
+export type OtherCircle = { cid: string; name: string; me: CircleMember; members: CircleMember[] };
 
 const STILL: Partial<Record<Shows, [one: string, many: string]>> = {
   live: ['still sees you move live', 'still see you move live'],
@@ -46,4 +46,33 @@ export function stillSeesLine(others: OtherCircle[], nowMs: number): string {
   return [...byWords.entries()]
     .map(([one, { many, circles }]) => `${names(circles)} ${circles.length === 1 ? one : many}.`)
     .join(' ');
+}
+
+/**
+ * The people of this circle who are also in another circle that still gets something of the person: the server takes
+ * the grant from any shared circle (functions/src/apps/waybi/sharingGrants.ts `bestCircleGrant`), so a break here
+ * doesn't reach them. "**Sam** and **Jo** are also in **Friends**, so they still get what you share there.", at most
+ * three names then "and 2 others"; an empty string when nobody here is.
+ */
+export function alsoElsewhereLine(
+  members: CircleMember[],
+  myUid: string,
+  others: OtherCircle[],
+  nowMs: number,
+): string {
+  const sharing = others.filter((other) => !['onBreak', 'nothing'].includes(memberShows(other.me, nowMs)));
+  const people: string[] = [];
+  const circles = new Set<string>();
+  for (const member of members) {
+    if (member.uid === myUid) continue;
+    const via = sharing.filter((other) => other.members.some((them) => them.uid === member.uid));
+    if (via.length === 0) continue;
+    people.push(member.name ? `**${member.name}**` : 'someone');
+    via.forEach((other) => circles.add(`**${other.name}**`));
+  }
+  if (people.length === 0) return '';
+  const shown = people.length > 3 ? [...people.slice(0, 3), `${people.length - 3} others`] : people;
+  const where = [...circles];
+  const inWhere = where.length === 1 ? where[0] : `${where.slice(0, -1).join(', ')} or ${where[where.length - 1]}`;
+  return `${names(shown)} ${people.length === 1 ? 'is' : 'are'} also in ${inWhere}, so they still get what you share there.`;
 }

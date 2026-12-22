@@ -1,7 +1,7 @@
 # What a circle sees (#1599, canvas ScreenCircleLevel): the Family circle's page for the test person, who is On the map
-# there and Arrive & leave in Friends (lib/10-people-circles-spots.js), then the same page on a "Till morning" break (seed-level.js), which is
-# ended again before the flow leaves. Nothing in the tabs leads to a circle's page in this stack yet, so it opens the
-# circle by its link and taps through to the screen from there.
+# there and Arrive & leave in Friends (lib/10-people-circles-spots.js), then the same page on a "Till morning" break
+# (lib/level-break.js), which is ended again before the flow leaves. Nothing in the tabs leads to a circle's page in
+# this stack yet, so it opens the circle by its link and taps through to the screen from there.
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml

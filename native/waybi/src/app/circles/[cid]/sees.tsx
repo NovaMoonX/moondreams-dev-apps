@@ -6,11 +6,18 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { breakUntilLine, stillSeesLine } from '@/circles/breakCopy';
+import { alsoElsewhereLine, breakUntilLine, stillSeesLine } from '@/circles/breakCopy';
 import { BackButton, Copy, goBack, GroupHeading, LevelOptions, useAndroidBack } from '@/circles/parts';
-import { startBreak, stopBreak, useHeardPlaces, useNowUntil, useOtherCircles } from '@/circles/useCircleSees';
+import {
+  changeLevel,
+  startBreak,
+  stopBreak,
+  useHeardPlaces,
+  useNowUntil,
+  useOtherCircles,
+} from '@/circles/useCircleSees';
 import { type BreakChoice, onBreak } from '@/data/breakTimes';
-import { LEVEL_CHOICES, peopleLine, setMyLevel, useCircle, useMyCircleIds } from '@/data/circles';
+import { LEVEL_CHOICES, OFFLINE_LINE, OfflineError, peopleLine, useCircle, useMyCircleIds } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 import { LIVE_CHOICE, liveBatteryNote } from '@/live/liveCopy';
@@ -19,7 +26,14 @@ import { LIVE_CHOICE, liveBatteryNote } from '@/live/liveCopy';
 // the places it hears about. Every choice is written at once to the person's own member record, so there is nothing
 // unsaved to lose by leaving. A break is per circle: the line under it says what the person's other circles still get.
 
-const CHOICES = [{ level: 'stream' as const, ...LIVE_CHOICE }, ...LEVEL_CHOICES];
+// Wherever Nothing is explained it says what the person keeps: seeing their people without sharing their own location
+// (owner, Dec 21). LEVEL_CHOICES (src/data/circles.ts) belongs to another PR, so this screen words its own.
+const NOTHING_BODY =
+  'You stay in the circle and still see your family or friends, like their dot on the map, without sharing your own location.';
+const CHOICES = [
+  { level: 'stream' as const, ...LIVE_CHOICE },
+  ...LEVEL_CHOICES.map((choice) => (choice.level === 'nothing' ? { ...choice, body: NOTHING_BODY } : choice)),
+];
 
 const BREAKS: { choice: BreakChoice; label: string; testID: string }[] = [
   { choice: 'hour', label: '1 hour', testID: 'take-break-hour' },
@@ -33,7 +47,7 @@ export default function CircleSeesScreen() {
   const uid = user?.uid ?? '';
   const { meta, members, error } = useCircle(cid);
   const { cids } = useMyCircleIds(uid || null);
-  const { others } = useOtherCircles(uid, cids, cid);
+  const { others, error: othersError } = useOtherCircles(uid, cids, cid);
   const places = useHeardPlaces(uid, cid);
   const showError = useShowError();
   const { addToast } = useToast();
@@ -53,9 +67,14 @@ export default function CircleSeesScreen() {
     goBack();
   }, [error, showError]);
 
+  const placesError = 'error' in places ? places.error : null;
   useEffect(() => {
-    if ('error' in places && places.error) showError("Couldn't read your places. Try again.", places.error);
-  }, [places, showError]);
+    if (placesError) showError("Couldn't read your places. Try again.", placesError);
+  }, [placesError, showError]);
+
+  useEffect(() => {
+    if (othersError) showError("Couldn't read your other circles. Try again.", othersError);
+  }, [othersError, showError]);
 
   const write = async (run: () => Promise<void>, failed: string) => {
     setBusy(true);
@@ -63,7 +82,7 @@ export default function CircleSeesScreen() {
       await run();
       refreshNow();
     } catch (failure) {
-      showError(failed, failure);
+      showError(failure instanceof OfflineError ? OFFLINE_LINE : failed, failure);
     } finally {
       setBusy(false);
     }
@@ -72,7 +91,7 @@ export default function CircleSeesScreen() {
   const pick = (level: SharingLevel) => {
     if (level === mine?.level) return;
     void write(async () => {
-      await setMyLevel(uid, cid, level);
+      await changeLevel(uid, cid, level);
       if (level === 'stream')
         addToast({ title: liveBatteryNote(Platform.OS === 'ios' ? 'ios' : 'android'), type: 'info' });
     }, `Couldn't change what ${name} sees. Try again.`);
@@ -81,8 +100,18 @@ export default function CircleSeesScreen() {
   const takeBreakFor = (choice: BreakChoice) =>
     void write(() => startBreak(cid, uid, choice), `Couldn't start your break from ${name}. Try again.`);
 
-  const stillLine = stillSeesLine(others, nowMs);
-  const breakLine = `**${name}** sees **Taking a break** instead of where you are.${stillLine ? ` ${stillLine}` : ''}`;
+  // The server grants a spot from any circle two people share, so only people in no other sharing circle with the
+  // person see **Taking a break**; the line names the others.
+  const hidden = mine?.level === 'nothing' && breakUntil === null;
+  const breakLine = hidden
+    ? `**${name}** already sees nothing of you, so a break wouldn't change anything for them.`
+    : [
+        `People only in **${name}** see **Taking a break** instead of where you are.`,
+        alsoElsewhereLine(members ?? [], uid, others, nowMs),
+        stillSeesLine(others, nowMs),
+      ]
+        .filter(Boolean)
+        .join(' ');
 
   return (
     <Screen className='gap-[14px] pt-14'>
@@ -119,7 +148,7 @@ export default function CircleSeesScreen() {
                   </Button>
                 </View>
               </>
-            ) : (
+            ) : hidden ? null : (
               <>
                 <GroupHeading>{`Take a break from ${name}`}</GroupHeading>
                 <View className='flex-row gap-2'>

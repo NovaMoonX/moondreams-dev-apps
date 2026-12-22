@@ -137,7 +137,7 @@ export default function CircleScreen() {
         <>
           <GroupHeading>{`What ${name} can see`}</GroupHeading>
           <LevelOptions value={mine.level} onChange={pick} circleName={name} />
-          <SeesLink cid={cid} name={name} />
+          <SeesLink cid={cid} name={name} me={mine ?? null} />
         </>
       ) : null}
       <GroupHeading>In this circle</GroupHeading>

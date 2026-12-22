@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { getDatabase, onValue, ref } from '@react-native-firebase/database';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { type BreakChoice, breakEnd, memberChangesAt, nextLocalMorning } from '@/data/breakTimes';
+import { OfflineError, setMyLevel } from '@/data/circles';
 import { endBreak, takeBreak } from '@/data/levels';
 import { watchMyPlaces, watchMyQuietPlaces } from '@/data/places';
-import { type CircleMember, watchCircleMembers, watchCircleMeta } from '@/data/sharing';
+import { type CircleMember, type SharingLevel, watchCircleMembers, watchCircleMeta } from '@/data/sharing';
 import type { OwnPlace } from '@/places/placeModel';
 
 import type { OtherCircle } from './breakCopy';
@@ -19,45 +21,43 @@ export function useOtherCircles(
 ): { others: OtherCircle[]; error: Error | null } {
   const [state, setState] = useState<{
     names: Record<string, string>;
-    mine: Record<string, CircleMember>;
+    members: Record<string, CircleMember[]>;
     error: Error | null;
-  }>({ names: {}, mine: {}, error: null });
+  }>({ names: {}, members: {}, error: null });
   const key = (cids ?? []).filter((cid) => cid !== except).join(',');
 
   useEffect(() => {
     if (!uid || key === '') return;
     const failed = (error: Error) => setState((now) => ({ ...now, error }));
-    const stops = key.split(',').flatMap((cid) => [
-      watchCircleMeta(
-        cid,
-        (meta) => setState((now) => ({ ...now, names: { ...now.names, [cid]: meta?.name ?? '' } })),
-        failed,
-      ),
-      watchCircleMembers(
-        cid,
-        (members) => {
-          const me = members.find((member) => member.uid === uid);
-          setState((now) => {
-            const mine = { ...now.mine };
-            if (me) mine[cid] = me;
-            else delete mine[cid];
-            return { ...now, mine };
-          });
-        },
-        failed,
-      ),
-    ]);
+    const stops = key
+      .split(',')
+      .flatMap((cid) => [
+        watchCircleMeta(
+          cid,
+          (meta) => setState((now) => ({ ...now, names: { ...now.names, [cid]: meta?.name ?? '' } })),
+          failed,
+        ),
+        watchCircleMembers(
+          cid,
+          (members) => setState((now) => ({ ...now, members: { ...now.members, [cid]: members } })),
+          failed,
+        ),
+      ]);
     return () => stops.forEach((stop) => stop());
   }, [uid, key]);
 
-  const others =
-    key === ''
-      ? []
-      : key.split(',').flatMap((cid) => {
-          const me = state.mine[cid];
-          const name = state.names[cid];
-          return me && name ? [{ cid, name, me }] : [];
-        });
+  const others = useMemo(
+    () =>
+      key === ''
+        ? []
+        : key.split(',').flatMap((cid) => {
+            const members = state.members[cid] ?? [];
+            const me = members.find((member) => member.uid === uid);
+            const name = state.names[cid];
+            return me && name ? [{ cid, name, me, members }] : [];
+          }),
+    [key, uid, state.members, state.names],
+  );
   return { others, error: state.error };
 }
 
@@ -80,10 +80,13 @@ export function useHeardPlaces(
     };
   }, [uid]);
 
-  if (places === null || quiet === null) return { heard: null, total: null, error };
-  const silent = new Set(quiet[cid] ?? []);
-  const heard = places.filter((place) => place.circleIds.includes(cid) && !silent.has(place.pid));
-  return { heard, total: places.length };
+  // Memoized, so a screen that depends on the result (or its error) sees a change only when a read changes.
+  return useMemo(() => {
+    if (places === null || quiet === null) return { heard: null, total: null, error };
+    const silent = new Set(quiet[cid] ?? []);
+    const heard = places.filter((place) => place.circleIds.includes(cid) && !silent.has(place.pid));
+    return { heard, total: places.length };
+  }, [places, quiet, error, cid]);
 }
 
 /**
@@ -104,11 +107,63 @@ export function useNowUntil(members: (CircleMember | null)[]): [number, () => vo
   return [nowMs, refresh];
 }
 
-/** Takes a break from `cid` for the picked time, counted from now (`breakEnd`). */
-export function startBreak(cid: string, uid: string, choice: BreakChoice): Promise<void> {
-  const now = Date.now();
-  return takeBreak(cid, uid, breakEnd(choice, now, nextLocalMorning(now)));
+const CONNECT_WAIT_MS = 5_000;
+const WRITE_WAIT_MS = 15_000;
+
+/**
+ * Runs `write` only once the phone is connected to the database, and gives up with an `OfflineError` when it isn't
+ * within a few seconds or the write goes unconfirmed for a while, so the screen's buttons never stay waiting offline.
+ * The same pattern as `leaveCircle` in src/data/circles.ts (whose helpers that file keeps to itself).
+ */
+async function whileConnected(write: () => Promise<void>, what: string): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let stop = () => {};
+    const settle = (finish: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      stop();
+      finish();
+    };
+    const timer = setTimeout(
+      () => settle(() => reject(new OfflineError(`Not connected to the database after ${CONNECT_WAIT_MS / 1000} s`))),
+      CONNECT_WAIT_MS,
+    );
+    stop = onValue(ref(getDatabase(), '.info/connected'), (snapshot) => {
+      if (snapshot.val() === true) settle(resolve);
+    });
+    if (settled) stop();
+  });
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new OfflineError(`${what} wasn't confirmed within ${WRITE_WAIT_MS / 1000} s`)),
+      WRITE_WAIT_MS,
+    );
+    write().then(
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }
 
-/** **I'm back**: ends the break from `cid` now. */
-export const stopBreak = (cid: string, uid: string) => endBreak(cid, uid);
+/** Changes what `cid` sees of the person; refused offline. */
+export const changeLevel = (uid: string, cid: string, level: SharingLevel) =>
+  whileConnected(() => setMyLevel(uid, cid, level), 'Changing what the circle sees');
+
+/** Takes a break from `cid` for the picked time, counted from now (`breakEnd`); refused offline. */
+export function startBreak(cid: string, uid: string, choice: BreakChoice): Promise<void> {
+  return whileConnected(() => {
+    const now = Date.now();
+    return takeBreak(cid, uid, breakEnd(choice, now, nextLocalMorning(now)));
+  }, 'Taking a break');
+}
+
+/** **I'm back**: ends the break from `cid` now; refused offline. */
+export const stopBreak = (cid: string, uid: string) => whileConnected(() => endBreak(cid, uid), 'Ending the break');
