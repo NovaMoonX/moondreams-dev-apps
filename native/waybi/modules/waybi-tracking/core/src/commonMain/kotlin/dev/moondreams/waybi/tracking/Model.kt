@@ -27,6 +27,14 @@ enum class SyncUrgency { BATCHED, SOON, NOW }
 @Serializable
 enum class Freshness { NO_FIX, FRESH, STALE }
 
+/**
+ * Whether anyone should see this phone Live, as the app works it out (circles on Live, Go Live, one-to-one shares,
+ * breaks, Nothing, the battery): OFF, ON at the Live pace, or SLOWED to the On the map pace while still sending the
+ * Live record, since some viewers read only that record.
+ */
+@Serializable
+enum class LiveMode { OFF, ON, SLOWED }
+
 @Serializable
 enum class PersistReason { START, HEARTBEAT, MOVING, STOP, DEMAND }
 
@@ -60,6 +68,9 @@ sealed interface Event {
     data class Demand(override val nowMs: Long, val untilMs: Long) : Event
     data class Connectivity(override val nowMs: Long, val online: Boolean) : Event
 
+    /** The app's answer to whether this phone should be sending Live; the core decides the pace from it. */
+    data class Live(override val nowMs: Long, val mode: LiveMode) : Event
+
     /** The adapter uploaded [count] points (null: every point kept so far). */
     data class Synced(override val nowMs: Long, val count: Int? = null) : Event
 }
@@ -76,6 +87,12 @@ sealed interface Command {
 
     /** A demand window started, moved or ended (null): the adapter may report it to the app. */
     data class ApplyDemandWindow(val expiresAtMs: Long?) : Command
+
+    /**
+     * Write [point] to this person's Live record now, straight from the service rather than in a batch; [moving] says
+     * whether the phone is on the move, for the viewer's "Still here" line.
+     */
+    data class SendLive(val point: Point, val moving: Boolean) : Command
 
     /** A sample was ignored, for the test screen's counters. */
     data class DiscardSample(val reason: DiscardReason) : Command
@@ -110,6 +127,10 @@ data class State(
     val wakeAtMs: Long? = null,
     val freshness: Freshness = Freshness.NO_FIX,
     val unsynced: Int = 0,
+    val liveMode: LiveMode = LiveMode.OFF,
+    /** The last point sent to the Live record, and when (the event's clock), while Live is on or slowed. */
+    val liveSent: Point? = null,
+    val liveSentMs: Long? = null,
 )
 
 data class Result(val state: State, val commands: List<Command>)

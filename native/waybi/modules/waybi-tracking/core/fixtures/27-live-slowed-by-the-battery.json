@@ -1,0 +1,110 @@
+{
+  "name": "27-live-slowed-by-the-battery",
+  "description": "Live slowed for the battery or Battery Saver: the usual effort, and the Live record still gets the spot every 5 minutes, never cut off.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0
+      }
+    },
+    {
+      "event": {
+        "type": "live",
+        "at": 2,
+        "mode": "slowed"
+      },
+      "note": "slowed sends at once but asks for no extra effort",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 1
+          }
+        ],
+        "absent": [
+          {
+            "type": "profile",
+            "profile": "HIGH_ACCURACY"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 10,
+        "activity": "driving",
+        "confidence": 90
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 20,
+        "north": 0,
+        "east": 300,
+        "speed": 15
+      },
+      "note": "moving, slowed: no Live send yet, balanced effort",
+      "expect": {
+        "mode": "MOVING",
+        "absent": [
+          "live",
+          {
+            "type": "profile",
+            "profile": "HIGH_ACCURACY"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 310,
+        "north": 0,
+        "east": 4000,
+        "speed": 15
+      },
+      "note": "5 minutes since the last send",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 310,
+            "moving": true
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "live",
+        "at": 320,
+        "mode": "on"
+      },
+      "note": "the battery is back: Live pace again",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 310
+          },
+          {
+            "type": "profile",
+            "profile": "HIGH_ACCURACY",
+            "interval": 1
+          }
+        ]
+      }
+    }
+  ]
+}

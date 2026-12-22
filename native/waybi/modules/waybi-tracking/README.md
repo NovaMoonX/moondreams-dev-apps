@@ -2,6 +2,7 @@
 
 Waybi's background tracking, as a local Expo module.
 
+- **Live** (#1674): the app tells the core whether Live is wanted (`live` event: OFF, ON, SLOWED, from `src/live/liveState.ts`). On, it asks for high accuracy every second while moving and sends `SendLive` every 2 seconds or after 10 m, and a low-power fix with a "still here" send every minute while still; slowed keeps the usual effort and sends every 5 minutes. The adapters' Live uploads to `waybi/stream/{uid}` come in the next step, so nothing sends the event yet.
 - `core/`: the shared rules, Kotlin Multiplatform ([README](core/README.md)).
 - `android/`: the Android side ([#1592](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1592)). It compiles the core's sources in, runs them in a foreground service of type `location`, and carries out the core's commands:
   - **Profiles** map to the fused location provider: low power, balanced and high accuracy at the core's interval. A passive request always runs beside them (at most one fix every 30 seconds) and feeds in fixes other apps paid for, counted as `samples.passive`; copies of the app's own fixes are skipped and counted as `samples.passiveOwn`.
