@@ -41,31 +41,26 @@ export type NewKind = 'pay' | 'bill' | 'envelope' | 'goal';
 const NEW_ROWS: {
   kind: NewKind;
   label: string;
-  sub: string;
   icon: ReactNode;
 }[] = [
   {
     kind: 'pay',
     label: HORIZON_WORDS.pickPay,
-    sub: COMING_WORDS.newPaySub,
     icon: <Banknote />,
   },
   {
     kind: 'bill',
     label: HORIZON_WORDS.pickBill,
-    sub: COMING_WORDS.newBillSub,
     icon: <Receipt />,
   },
   {
     kind: 'envelope',
     label: HORIZON_WORDS.pickEnvelope,
-    sub: COMING_WORDS.newEnvelopeSub,
     icon: <Mail />,
   },
   {
     kind: 'goal',
     label: HORIZON_WORDS.pickGoal,
-    sub: COMING_WORDS.newGoalSub,
     icon: <Target />,
   },
 ];
@@ -219,7 +214,7 @@ function PlanChangePickerView({
         <BackLink onBack={() => setStep('pick')} />
         <ActionTitle>{COMING_WORDS.newTitle}</ActionTitle>
         <ActionGroup isRoomy>
-          {NEW_ROWS.map(({ kind, label, sub, icon }) => (
+          {NEW_ROWS.map(({ kind, label, icon }) => (
             <ActionRow
               key={kind}
               isGrouped
@@ -227,7 +222,6 @@ function PlanChangePickerView({
               hasChevron
               icon={icon}
               label={label}
-              subtitle={sub}
               onClick={() => pickNew(kind)}
             />
           ))}
@@ -277,7 +271,6 @@ function PlanChangePickerView({
           hasChevron
           icon={<Plus />}
           label={COMING_WORDS.somethingNew}
-          subtitle={COMING_WORDS.somethingNewSub}
           onClick={() => setStep('kind')}
         />
       </ActionGroup>

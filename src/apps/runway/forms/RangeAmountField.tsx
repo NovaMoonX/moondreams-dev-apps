@@ -37,7 +37,7 @@ const modeOptions = [
 
 interface RangeAmountFieldProps {
   label: string;
-  hint: string;
+  hint?: string;
   side: RangeSide;
   planStance: Stance;
   value: AmountDraft;

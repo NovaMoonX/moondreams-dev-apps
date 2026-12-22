@@ -171,9 +171,6 @@ function FromWhenPicker({
               }
             />
           )}
-          <p className='text-muted-foreground text-sm'>
-            {CHANGE_WORDS.stretchNote}
-          </p>
         </div>
       )}
     </div>
@@ -188,13 +185,7 @@ function FromWhenPicker({
   }
 
   if (isEveryday && preset !== null && options.length > 1) return null;
-  if (isEveryday && value.choice === 'now') {
-    return (
-      <p className='text-muted-foreground text-xs text-pretty'>
-        {CHANGE_WORDS.fromNowNote}
-      </p>
-    );
-  }
+  if (isEveryday && value.choice === 'now') return null;
 
   return (
     <>
