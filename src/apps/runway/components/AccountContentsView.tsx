@@ -245,9 +245,43 @@ export function WorkedSum({
           {ACCOUNT_WORDS.sumTakeOut}
         </h3>
         <ul className={frame}>
-          {operands.map((row) => {
+          {operands.flatMap((row) => {
             const open = getOpener(row);
-            return (
+            const comingIn = row.comingIn ?? [];
+            const takenCents =
+              getBarCents(row) +
+              comingIn.reduce((sum, entry) => sum + entry.cents, 0);
+            const comingLines = comingIn.map((entry) => {
+              const arriving = rows.find(
+                (other) =>
+                  other.kind === 'arriving' &&
+                  other.route?.fromAccountId === entry.fromAccountId,
+              );
+              const comingOpen =
+                arriving === undefined ? null : getOpener(arriving);
+              return (
+                <li key={`${row.id}-from-${entry.fromAccountId}`}>
+                  <RowFrame open={comingOpen}>
+                    {arriving !== undefined && <RowMark row={arriving} />}
+                    <span className='min-w-0 flex-1 text-left'>
+                      <span className='block text-sm font-medium break-words'>
+                        {arriving?.name ?? ACCOUNT_WORDS.sumComingIn}
+                      </span>
+                      <span className='text-muted-foreground block text-xs break-words'>
+                        {ACCOUNT_WORDS.sumComingFor(row.name)}
+                      </span>
+                    </span>
+                    <span className='shrink-0 text-sm whitespace-nowrap tabular-nums'>
+                      <SensitiveValue>
+                        {`+${formatCents(entry.cents)}`}
+                      </SensitiveValue>
+                    </span>
+                    {comingOpen !== null ? CHEVRON : chevronRoom}
+                  </RowFrame>
+                </li>
+              );
+            });
+            return [
               <li key={row.id}>
                 <RowFrame open={open}>
                   <RowMark row={row} />
@@ -257,14 +291,13 @@ export function WorkedSum({
                       : row.name}
                   </span>
                   <span className='shrink-0 text-sm whitespace-nowrap tabular-nums'>
-                    <SensitiveValue>
-                      {formatSigned(-getBarCents(row))}
-                    </SensitiveValue>
+                    <SensitiveValue>{formatSigned(-takenCents)}</SensitiveValue>
                   </span>
-                  {open !== null && CHEVRON}
+                  {open !== null ? CHEVRON : chevronRoom}
                 </RowFrame>
-              </li>
-            );
+              </li>,
+              ...comingLines,
+            ];
           })}
           {otherCents !== 0 && (
             <li className={line}>

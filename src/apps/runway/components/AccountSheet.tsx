@@ -105,6 +105,7 @@ import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { selectCardMoveRows } from '@apps/runway/store/selectors/cardMoveSelectors';
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import { selectBankBacking } from '@apps/runway/store/selectors/balanceSelectors';
+import { selectAccountGaps } from '@apps/runway/store/selectors/accountGapSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   selectAccountHoldings,
@@ -175,6 +176,7 @@ function AccountSheet({
     selectAccountSharesWaiting(state, today),
   );
   const balances = useAppSelector(selectBalances);
+  const gaps = useAppSelector((state) => selectAccountGaps(state, today));
   const assignedByItem = balances.assignedByItem;
   const mainAccountId = useAppSelector(selectMainAccountId);
   const isMain = mainAccountId === account.id;
@@ -665,10 +667,37 @@ function AccountSheet({
       0,
       split.arriving.reduce((sum, move) => sum + move.cents, 0) - absorbedCents,
     );
-    const withArriving = (row: ContentsRow): ContentsRow => ({
-      ...row,
-      barCents: Math.max(0, row.cents - (arrivingByItem.get(row.id) ?? 0)),
-    });
+    const withArriving = (row: ContentsRow): ContentsRow => {
+      const barCents = Math.max(
+        0,
+        row.cents - (arrivingByItem.get(row.id) ?? 0),
+      );
+      const sources = split.arriving.flatMap((move) =>
+        move.items
+          .filter((item) => item.id === row.id)
+          .map((item) => ({
+            fromAccountId: move.otherAccountId,
+            cents: item.cents,
+          })),
+      );
+      const comingIn = sources.reduce<
+        { fromAccountId: string; cents: number }[]
+      >((list, source) => {
+        const room =
+          row.cents - barCents - list.reduce((sum, c) => sum + c.cents, 0);
+        const cents = Math.min(source.cents, room);
+        if (cents <= 0) return list;
+        const same = list.find(
+          (entry) => entry.fromAccountId === source.fromAccountId,
+        );
+        return same === undefined
+          ? [...list, { fromAccountId: source.fromAccountId, cents }]
+          : list.map((entry) =>
+              entry === same ? { ...entry, cents: entry.cents + cents } : entry,
+            );
+      }, []);
+      return { ...row, barCents, comingIn };
+    };
     const waitingRows = toWaitingRows(split.leaving, own, 'waiting');
     const waitingBarLeft = Math.max(
       0,
@@ -811,14 +840,7 @@ function AccountSheet({
         : sumOf('arriving') > 0
           ? ACCOUNT_WORDS.frontComing(formatCents(sumOf('arriving')))
           : null;
-  const gapCents =
-    share !== null
-      ? share.freeCents !== null && share.freeCents < 0
-        ? -share.freeCents
-        : 0
-      : notExplained !== null && notExplained < 0
-        ? -notExplained
-        : 0;
+  const gapCents = gaps[account.id] ?? 0;
   const isGapAccepted = useIsBalanceAccepted(
     user?.uid ?? null,
     account.id,
@@ -883,12 +905,11 @@ function AccountSheet({
 
   const acceptBalance = () => {
     if (!user || account.balanceCents === null) return;
-    const rowGap = holdings?.unassignedCents ?? null;
     const undo = setBalanceAccepted(
       user.uid,
       account.id,
       account.balanceCents,
-      rowGap !== null && rowGap < 0 ? [gapCents, -rowGap] : [gapCents],
+      [gapCents],
     );
     goTo('menu');
     const state = { hasRun: false };

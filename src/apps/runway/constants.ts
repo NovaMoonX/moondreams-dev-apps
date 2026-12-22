@@ -5443,6 +5443,8 @@ export const ACCOUNT_WORDS = {
   morePlannedThanBalance: (amount: string) => `${amount} short of the plan`,
   gapTitle: 'Why it’s short',
   gapResult: 'Short',
+  sumComingIn: 'On its way in',
+  sumComingFor: (name: string) => `For ${name}, not here yet`,
   gapFixes: 'Ways to close it',
   gapHoldsSub: 'If something here is kept elsewhere',
   gapMoveSub: 'Keep some of it in another account',
@@ -5648,7 +5650,7 @@ export const ACCOUNT_WORDS = {
   pendingNone: 'No pending charges here right now.',
   sumHow: 'How this share is worked out',
   sumBalance: 'Balance',
-  sumTakeOut: 'Take out',
+  sumTakeOut: 'What the plan counts here',
   sumOther: 'Everything else',
   sumResult: 'Free to Spend here',
   holdsNothingToPick:
