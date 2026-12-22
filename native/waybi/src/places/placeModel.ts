@@ -1,16 +1,32 @@
 // What a place is and how saving, removing and leaving change the database. No Firebase here, so the checks can run
 // it with plain Node; `src/data/places.ts` sends what these build in one multi-path update.
 
-/** How big a place is: the stops the size slider labels, and the range it slides over (Android wants 100 m or more). */
-export const PLACE_SIZE_STOPS = [
-  { label: 'Building', meters: 100 },
-  { label: 'Block', meters: 150 },
-  { label: 'Neighborhood', meters: 300 },
-  { label: 'Big area', meters: 500 },
-] as const;
+/**
+ * How big a place is: the stops the size slider labels, in round numbers of each unit (owner, Dec 22: miles by
+ * default, kilometers as a setting), and the range it slides over (Android wants 100 m or more). A place keeps its
+ * size in meters whichever unit made it.
+ */
+export const PLACE_SIZE_STOPS = {
+  // 350 ft, 500 ft, 0.2 mi, 0.3 mi.
+  mi: [
+    { label: 'Building', meters: 107 },
+    { label: 'Block', meters: 152 },
+    { label: 'Neighborhood', meters: 322 },
+    { label: 'Big area', meters: 483 },
+  ],
+  km: [
+    { label: 'Building', meters: 100 },
+    { label: 'Block', meters: 150 },
+    { label: 'Neighborhood', meters: 300 },
+    { label: 'Big area', meters: 500 },
+  ],
+} as const;
+export type SizeUnit = keyof typeof PLACE_SIZE_STOPS;
 export const MIN_PLACE_RADIUS_M = 100;
 export const MAX_PLACE_RADIUS_M = 500;
-export const DEFAULT_PLACE_RADIUS_M = 150;
+/** A new place starts at Block. */
+export const defaultRadius = (unit: SizeUnit) =>
+  PLACE_SIZE_STOPS[unit][1].meters;
 
 export const PLACE_NAME_LIMIT = 40;
 /**
@@ -87,20 +103,24 @@ const isKind = (value: unknown): value is PlaceKind =>
 const clamp = (value: number, low: number, high: number) =>
   Math.min(high, Math.max(low, value));
 
-/** A size in range, whole meters, landing on a labeled stop when it is within 12 m of one. */
-export function settleRadius(meters: number): number {
-  const inRange = Math.round(
-    clamp(meters, MIN_PLACE_RADIUS_M, MAX_PLACE_RADIUS_M),
-  );
-  const near = PLACE_SIZE_STOPS.find(
+/** A size in range, in whole meters, as saved. */
+export const clampRadius = (meters: number) =>
+  Math.round(clamp(meters, MIN_PLACE_RADIUS_M, MAX_PLACE_RADIUS_M));
+
+/** A size from the slider: in range, landing on one of the unit's stops when it is within 12 m of one. */
+export function settleRadius(meters: number, unit: SizeUnit): number {
+  const inRange = clampRadius(meters);
+  const near = PLACE_SIZE_STOPS[unit].find(
     (stop) => Math.abs(stop.meters - inRange) <= 12,
   );
   return near ? near.meters : inRange;
 }
 
-/** The label of the stop a size sits on, or null between stops. */
+/** The label of the stop a size sits on, in either unit, or null between stops. */
 export const sizeLabel = (meters: number) =>
-  PLACE_SIZE_STOPS.find((stop) => stop.meters === meters)?.label ?? null;
+  [...PLACE_SIZE_STOPS.mi, ...PLACE_SIZE_STOPS.km].find(
+    (stop) => stop.meters === meters,
+  )?.label ?? null;
 
 /** A typed name, tidied, or null when nothing is left. */
 export function cleanPlaceName(value: string): string | null {
@@ -303,7 +323,7 @@ export function savePlaceWrites(input: SaveInput): Writes {
     kind: fields.kind,
     lat: fields.lat,
     lng: fields.lng,
-    radiusM: settleRadius(fields.radiusM),
+    radiusM: clampRadius(fields.radiusM),
   };
   const change = { ...body, updatedAt: stamp, updatedBy: uid };
   const ownPath = `userPlaces/${uid}/${pid}`;
@@ -383,7 +403,7 @@ export const editLeftPlaceWrites = (
   [`circlePlaces/${cid}/${pid}/kind`]: fields.kind,
   [`circlePlaces/${cid}/${pid}/lat`]: fields.lat,
   [`circlePlaces/${cid}/${pid}/lng`]: fields.lng,
-  [`circlePlaces/${cid}/${pid}/radiusM`]: settleRadius(fields.radiusM),
+  [`circlePlaces/${cid}/${pid}/radiusM`]: clampRadius(fields.radiusM),
   [`circlePlaces/${cid}/${pid}/updatedAt`]: stamp,
   [`circlePlaces/${cid}/${pid}/updatedBy`]: uid,
 });
