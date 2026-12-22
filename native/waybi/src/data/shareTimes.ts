@@ -10,6 +10,12 @@
 export const MAX_SHARE_MS = 7 * 24 * 60 * 60 * 1000;
 /** The shortest share worth starting: a pick closer than this to now asks again. */
 export const MIN_SHARE_MS = 5 * 60 * 1000;
+/**
+ * The latest end the picker offers: the cap less a margin, because the rules measure it from the server's clock and a
+ * phone a little ahead would otherwise be refused. Pass `nowMs` as the server's time (phone clock plus
+ * `.info/serverTimeOffset`) where it's known.
+ */
+export const LATEST_PICK_MS = MAX_SHARE_MS - MIN_SHARE_MS;
 
 export type ShareChoice = { kind: 'hour' } | { kind: 'restOfToday' } | { kind: 'until'; atMs: number };
 
@@ -24,7 +30,7 @@ export function shareEnd(choice: ShareChoice, nowMs: number, nextMidnightMs: num
   if (choice.kind === 'hour') return { ok: true, untilMs: nowMs + 60 * 60 * 1000 };
   if (choice.kind === 'restOfToday') return { ok: true, untilMs: Math.max(nextMidnightMs, nowMs + MIN_SHARE_MS) };
   if (choice.atMs - nowMs < MIN_SHARE_MS) return { ok: false, reason: 'tooSoon' };
-  if (choice.atMs - nowMs > MAX_SHARE_MS) return { ok: false, reason: 'tooFar' };
+  if (choice.atMs - nowMs > LATEST_PICK_MS) return { ok: false, reason: 'tooFar' };
   return { ok: true, untilMs: choice.atMs };
 }
 
@@ -37,6 +43,12 @@ export function nextLocalMidnight(nowMs: number): number {
 export type Grant = { via: string; from: number } | null;
 export type ViewerGrant = { viewerUid: string; stream: Grant; spot: Grant; places: Grant; goLive?: Grant };
 export type MyShare = { otherUid: string; until: number; note: string | null };
+/**
+ * The person's own member record in each circle (`waybi/circles/{cid}/members/{me}`), by circle id. The server writes a
+ * Go Live grant with `from: 0` whatever the break, and the rules check the Go Live's end and the break at read time, so
+ * this list checks them too.
+ */
+export type MyCircleRecords = Record<string, { goLiveUntil: number | null; breakUntil: number | null }>;
 
 /** What one person can see of you now: the most of any circle and any running one-to-one share. */
 export type Sees = 'live' | 'spot' | 'places';
@@ -53,11 +65,28 @@ const RANK: Record<Sees, number> = { places: 1, spot: 2, live: 3 };
 const more = (a: Sees | null, b: Sees | null) => (a === null ? b : b === null ? a : RANK[a] >= RANK[b] ? a : b);
 const on = (g: Grant | undefined, nowMs: number) => !!g && g.from <= nowMs;
 
-/** What a circle grant gives now: a part whose break hasn't ended yet (`from` ahead) gives nothing yet. */
-function circleSees(g: ViewerGrant, nowMs: number): Sees | null {
-  if (on(g.stream, nowMs) || on(g.goLive, nowMs)) return 'live';
-  if (on(g.spot, nowMs)) return 'spot';
-  if (on(g.places, nowMs)) return 'places';
+/** A Go Live grant gives Live only while that circle's Go Live runs and no break is on there, as the rules check. */
+function goLiveOn(g: Grant | undefined, mine: MyCircleRecords, nowMs: number): boolean {
+  if (!on(g, nowMs)) return false;
+  const rec = mine[g!.via];
+  return !!rec && (rec.goLiveUntil ?? 0) > nowMs && (rec.breakUntil ?? 0) <= nowMs;
+}
+
+/** The grant's parts that give something now: a part whose break hasn't ended yet (`from` ahead) gives nothing yet. */
+function liveParts(g: ViewerGrant, mine: MyCircleRecords, nowMs: number) {
+  return {
+    stream: on(g.stream, nowMs) ? g.stream : null,
+    goLive: goLiveOn(g.goLive ?? undefined, mine, nowMs) ? g.goLive! : null,
+    spot: on(g.spot, nowMs) ? g.spot : null,
+    places: on(g.places, nowMs) ? g.places : null,
+  };
+}
+
+function circleSees(g: ViewerGrant, mine: MyCircleRecords, nowMs: number): Sees | null {
+  const p = liveParts(g, mine, nowMs);
+  if (p.stream || p.goLive) return 'live';
+  if (p.spot) return 'spot';
+  if (p.places) return 'places';
   return null;
 }
 
@@ -65,12 +94,18 @@ function circleSees(g: ViewerGrant, nowMs: number): Sees | null {
  * Everyone who can see you now, most first then soonest-ending share: the "who sees you" list. A one-to-one share is
  * the live spot (the rules let a running share read Live), so it lists as Live until its end.
  */
-export function whoSeesMe(grants: ViewerGrant[], shares: MyShare[], nowMs: number): WhoSeesRow[] {
+export function whoSeesMe(
+  grants: ViewerGrant[],
+  shares: MyShare[],
+  mine: MyCircleRecords,
+  nowMs: number,
+): WhoSeesRow[] {
   const rows = new Map<string, WhoSeesRow>();
   for (const g of grants) {
-    const sees = circleSees(g, nowMs);
+    const sees = circleSees(g, mine, nowMs);
     if (sees === null) continue;
-    const via = [g.stream, g.goLive, g.spot, g.places].filter((x) => on(x ?? undefined, nowMs)).map((x) => x!.via);
+    const p = liveParts(g, mine, nowMs);
+    const via = [p.stream, p.goLive, p.spot, p.places].filter((x) => !!x).map((x) => x!.via);
     rows.set(g.viewerUid, { uid: g.viewerUid, sees, circles: [...new Set(via)], share: null });
   }
   for (const s of shares) {
@@ -91,11 +126,20 @@ export function whoSeesMe(grants: ViewerGrant[], shares: MyShare[], nowMs: numbe
   );
 }
 
-/** When the list next changes on its own (a share ends, a break ends), so the screen can redraw then. */
-export function nextChangeAt(grants: ViewerGrant[], shares: MyShare[], nowMs: number): number | null {
+/** When the list next changes on its own (a share, a Go Live or a break ends), so the screen can redraw then. */
+export function nextChangeAt(
+  grants: ViewerGrant[],
+  shares: MyShare[],
+  mine: MyCircleRecords,
+  nowMs: number,
+): number | null {
   const times = [
     ...shares.map((s) => s.until),
     ...grants.flatMap((g) => [g.stream, g.goLive, g.spot, g.places].map((x) => x?.from ?? 0)),
+    ...grants.flatMap((g) => {
+      const rec = g.goLive ? mine[g.goLive.via] : undefined;
+      return rec ? [rec.goLiveUntil ?? 0, rec.breakUntil ?? 0] : [];
+    }),
   ].filter((t) => t > nowMs);
   return times.length === 0 ? null : Math.min(...times);
 }
