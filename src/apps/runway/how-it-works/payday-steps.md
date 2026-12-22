@@ -6,7 +6,7 @@ The pay's page shows the plan for this pay by priority, with one button: "Go thr
 
 ## 1. Your pay
 
-"Your pay: $2,140 from Acme". Choose "All $2,140 is here" or "A different amount came in", which asks how much. Less than planned leads to the light pay choices (see [setting the amounts](setting-the-amounts.md)). At Link the amount comes from your bank.
+"Your pay: $2,140", from Acme. Choose "All $2,140 is here" or "A different amount came in", which asks how much. Less than planned leads to the light pay choices (see [setting the amounts](setting-the-amounts.md)). At Link the amount comes from your bank.
 
 ## 2. Today
 
