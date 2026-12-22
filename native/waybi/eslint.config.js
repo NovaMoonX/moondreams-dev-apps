@@ -56,5 +56,11 @@ module.exports = defineConfig([
     files: ['.maestro/**/*.js'],
     languageOptions: { globals: { http: 'readonly', output: 'writable', json: 'readonly', maestro: 'readonly' } },
   },
+  {
+    // The CI flows' own scripts (#1653, #1729) are written for Maestro's engine: plain `var` and the flow's env values
+    // (PHONE, STEP, FIREBASE_HOST, RTDB_NS) as globals.
+    files: ['.maestro/ci/scripts/**/*.js'],
+    rules: { 'no-var': 'off', 'no-undef': 'off' },
+  },
   { ignores: ['dist/*', 'ios/*', 'android/*', '.expo/*'] },
 ]);
