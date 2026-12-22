@@ -22,7 +22,12 @@ import {
   type AppCatalogContextValue,
 } from '@hooks/useAppCatalog';
 import { useAuth } from '@hooks/useAuth';
-import { APP_REGISTRY_ID_MAP, isWebApp, orderApps } from '@lib/app';
+import {
+  APP_REGISTRY_ID_MAP,
+  isWebApp,
+  keepAppListShape,
+  orderApps,
+} from '@lib/app';
 import { db, isUsingFirebaseEmulators } from '@lib/firebase/config';
 import {
   normalizeAppStatus,
@@ -112,7 +117,7 @@ function getQueryKey(user: User | null, isAdmin: boolean) {
 }
 
 export function AppCatalogProvider({ children }: PropsWithChildren) {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, loading: isAuthLoading } = useAuth();
   const [allApps, setAllApps] = useState<AppMetadata[]>([]);
   const [resolvedQueryKey, setResolvedQueryKey] = useState<string | null>(null);
   const [starred, setStarred] = useState<{ uid: string; ids: string[] } | null>(null);
@@ -131,7 +136,10 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
     user === null && window.location.pathname.startsWith('/runway');
   // Stars set the order, so the list waits for them rather than reshuffling once they arrive.
   const isStarredPending = user !== null && starredUid !== user.uid;
-  const loading = !isSkipped && (resolvedQueryKey !== queryKey || isStarredPending);
+  // Before the sign-in is known, a signed-out visitor's list would show and then be swapped for the person's own.
+  const loading =
+    isAuthLoading ||
+    (!isSkipped && (resolvedQueryKey !== queryKey || isStarredPending));
 
   useEffect(() => {
     if (isSkipped) return;
@@ -248,6 +256,13 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
   }, [allApps, isAdmin, user]);
 
   const apps = useMemo(() => orderApps(visibleApps, starredAppIds), [visibleApps, starredAppIds]);
+  const isSignedIn = user !== null;
+  useEffect(() => {
+    if (loading || isSkipped) return;
+    const starred = apps.filter((app) => starredAppIds.includes(app.id)).length;
+    keepAppListShape({ starred, others: apps.length - starred, isSignedIn });
+  }, [loading, isSkipped, apps, starredAppIds, isSignedIn]);
+
   const [listings, setListings] = useState<{ uid: string; items: AppListing[] } | null>(null);
   const isListingReader = uid !== null && !canSeeAllApps(isAdmin);
 

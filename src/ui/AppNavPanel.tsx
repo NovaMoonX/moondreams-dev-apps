@@ -11,8 +11,14 @@ import SideSheet from '@components/SideSheet';
 import { useAppCatalog } from '@hooks/useAppCatalog';
 import { useAppSort } from '@hooks/useAppSort';
 import { useAuth } from '@hooks/useAuth';
-import { getAppResumePath, readAppOpenTimes, sortApps } from '@lib/app';
+import {
+  getAppResumePath,
+  readAppListShape,
+  readAppOpenTimes,
+  sortApps,
+} from '@lib/app';
 import type { AppMetadata } from '@lib/types/appCatalog';
+import { AppListReveal, AppRowsLoading } from '@ui/AppListLoading';
 import IconTile from '@ui/IconTile';
 import ThemePicker from '@ui/ThemePicker';
 
@@ -92,9 +98,12 @@ function AppRows({ apps, currentAppId, here, goTo, close }: AppRowsProps) {
 function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
-  const { apps } = useAppCatalog();
+  const { apps, loading } = useAppCatalog();
+  const [shape] = useState(readAppListShape);
 
   const isHome = pathname === '/';
+  const expectedCount = shape.starred + shape.others;
+  const isListShown = loading ? expectedCount > 0 : apps.length > 0;
   const currentApp =
     apps.find(
       (app) => pathname === app.path || pathname.startsWith(`${app.path}/`),
@@ -125,6 +134,7 @@ function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
       <SideSheet
         isOpen={isOpen}
         onClose={() => onOpenChange(false)}
+        onOpen={() => onOpenChange(true)}
         title='Apps'
         footer={<ThemePicker />}
       >
@@ -153,18 +163,25 @@ function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
                 </Button>
               </li>
             </ul>
-            <div className='space-y-1'>
-              <h3 className='text-foreground px-2 text-base font-semibold'>
-                Your apps
-              </h3>
-              <AppRows
-                apps={apps}
-                currentAppId={currentApp?.id ?? null}
-                here={here}
-                goTo={goTo}
-                close={close}
-              />
-            </div>
+            {isListShown && (
+              <div className='space-y-1'>
+                <h3 className='text-foreground px-2 text-base font-semibold'>
+                  Your apps
+                </h3>
+                <AppListReveal
+                  isLoading={loading}
+                  loading={<AppRowsLoading count={expectedCount} />}
+                >
+                  <AppRows
+                    apps={apps}
+                    currentAppId={currentApp?.id ?? null}
+                    here={here}
+                    goTo={goTo}
+                    close={close}
+                  />
+                </AppListReveal>
+              </div>
+            )}
           </nav>
         )}
       </SideSheet>

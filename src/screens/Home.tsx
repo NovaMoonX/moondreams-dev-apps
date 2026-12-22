@@ -9,6 +9,7 @@ import SectionHeader from '@/components/SectionHeader';
 import SortControl from '@/components/SortControl';
 import { useAppSort } from '@/hooks/useAppSort';
 import { useAuth } from '@/hooks/useAuth';
+import { useKeptHeight } from '@/hooks/useKeptHeight';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { clearSignOutNote, readSignOutNote } from '@/lib/auth/signOutNote';
@@ -19,10 +20,17 @@ import {
   APP_TITLE,
   DEFAULT_APP_SORT,
   getAppResumePath,
+  readAppListShape,
   readAppOpenTimes,
   sortApps,
 } from '@lib/app';
 import type { AppMetadata } from '@lib/types/appCatalog';
+import {
+  AppCardsLoading,
+  AppListReveal,
+  AppNoteLoading,
+  AppTilesLoading,
+} from '@ui/AppListLoading';
 import { CANVAS_CLASS, CARD_CLASS } from '@ui/siteSurface';
 
 import AppCard from './home/AppCard';
@@ -59,20 +67,31 @@ function Home() {
   const isGrid = !isWide && !isShowingDetails;
   const infoApp = apps.find((app) => app.id === infoAppId) ?? null;
   const starredApps = apps.filter((app) => starredAppIds.includes(app.id));
+  const otherApps = apps.filter((app) => !starredAppIds.includes(app.id));
+  const [shape] = useState(readAppListShape);
+  const counts = loading
+    ? shape
+    : {
+        starred: starredApps.length,
+        others: otherApps.length,
+        isSignedIn: user !== null,
+      };
   const groups =
-    starredApps.length > 0
+    counts.starred > 0
       ? [
-          { label: 'Starred', apps: starredApps },
-          {
-            label: 'All apps',
-            apps: apps.filter((app) => !starredAppIds.includes(app.id)),
-          },
+          { label: 'Starred', apps: starredApps, count: counts.starred },
+          { label: 'All apps', apps: otherApps, count: counts.others },
         ]
-      : [{ label: null, apps }];
+      : [{ label: null, apps, count: counts.others }];
+  const hasApps = counts.starred + counts.others > 0;
+  const { ref: listRef, minHeight } = useKeptHeight(
+    `home:apps-height:${isGrid ? 'grid' : 'cards'}`,
+    !loading,
+  );
 
   // Starring only matters once there is something to put first.
   const isHintShown =
-    isGrid && user !== null && apps.length > 1 && starredApps.length === 0;
+    isGrid && counts.isSignedIn && counts.others > 1 && counts.starred === 0;
 
   const requestablePerson = user
     ? {
@@ -122,116 +141,137 @@ function Home() {
           <SignedOutAccountList className='mx-auto max-w-2xl text-left' />
         </main>
 
-        {loading ? (
-          <div className='text-foreground/60 mt-12 text-center text-sm'>
-            Loading apps...
-          </div>
-        ) : apps.length === 0 ? (
-          <div className='mx-auto mt-12 max-w-2xl space-y-8 text-left'>
-            <div
-              className={join(
-                CARD_CLASS,
-                'text-foreground/70 text-center text-sm',
-              )}
+        {!hasApps ? (
+          loading ? (
+            <AppListReveal
+              isLoading
+              loading={<AppNoteLoading />}
+              className='mx-auto mt-12 max-w-2xl'
             >
-              {user
-                ? requestableApps.length > 0
-                  ? 'No apps on your account yet. Ask for one below.'
-                  : 'No apps available for your account.'
-                : 'No apps generally available. Please sign in to see apps available for your account.'}
-            </div>
-            {requestablePerson !== null && requestableApps.length > 0 ? (
-              <RequestableApps
-                apps={requestableApps}
-                person={requestablePerson}
-              />
-            ) : null}
-          </div>
-        ) : (
-          <section className='mt-10 space-y-6 text-left'>
-            <SectionHeader
-              title='Your apps'
-              subtitle={
-                isHintShown
-                  ? 'Press and hold an app to star it, or turn on Details.'
-                  : undefined
-              }
-              action={
-                <div className='flex items-center gap-3'>
-                  {isWide ? null : (
-                    <div className='flex items-center gap-2'>
-                      <span className='text-muted-foreground text-sm'>
-                        Details
-                      </span>
-                      <AppToggle
-                        size='sm'
-                        aria-label='Show details'
-                        className="after:absolute after:-inset-x-2.5 after:-inset-y-2.5 after:content-['']"
-                        checked={isShowingDetails}
-                        onCheckedChange={setIsShowingDetails}
-                      />
-                    </div>
-                  )}
-                  <SortControl
-                    label='Sort apps'
-                    options={APP_SORT_OPTIONS}
-                    value={sort}
-                    defaultValue={DEFAULT_APP_SORT}
-                    onChange={setSort}
-                    isCompact
-                  />
-                </div>
-              }
-            />
-            {groups.map((group) => (
-              <div key={group.label ?? 'all'} className='space-y-3'>
-                {group.label ? (
-                  <h2 className='text-foreground px-1 text-base font-semibold'>
-                    {group.label}
-                  </h2>
-                ) : null}
-                {isGrid ? (
-                  <nav
-                    aria-label={group.label ?? 'Apps'}
-                    className={join(
-                      CARD_CLASS,
-                      'grid grid-cols-3 gap-x-2 gap-y-5 px-3 py-5 min-[360px]:grid-cols-4',
-                    )}
-                  >
-                    {group.apps.map((app) => (
-                      <AppTile
-                        key={app.id}
-                        app={app}
-                        href={getHref(app)}
-                        isStarred={starredAppIds.includes(app.id)}
-                        onShowInfo={() => setInfoAppId(app.id)}
-                      />
-                    ))}
-                  </nav>
-                ) : (
-                  <nav
-                    aria-label={group.label ?? 'Apps'}
-                    className='grid gap-4 sm:grid-cols-2'
-                  >
-                    {group.apps.map((app) => (
-                      <AppCard
-                        key={app.id}
-                        app={app}
-                        href={getHref(app)}
-                        isStarred={starredAppIds.includes(app.id)}
-                        onToggleStar={user ? () => toggleStar(app.id) : null}
-                      />
-                    ))}
-                  </nav>
+              {null}
+            </AppListReveal>
+          ) : (
+            <div className='mx-auto mt-12 max-w-2xl space-y-8 text-left'>
+              <div
+                className={join(
+                  CARD_CLASS,
+                  'text-foreground/70 text-center text-sm',
                 )}
+              >
+                {user
+                  ? requestableApps.length > 0
+                    ? 'No apps on your account yet. Ask for one below.'
+                    : 'No apps available for your account.'
+                  : 'No apps generally available. Please sign in to see apps available for your account.'}
               </div>
-            ))}
-            {requestablePerson !== null && requestableApps.length > 0 ? (
-              <RequestableApps
-                apps={requestableApps}
-                person={requestablePerson}
+              {requestablePerson !== null && requestableApps.length > 0 ? (
+                <RequestableApps
+                  apps={requestableApps}
+                  person={requestablePerson}
+                />
+              ) : null}
+            </div>
+          )
+        ) : (
+          <section className='mt-10 text-left'>
+            <div ref={listRef} className='space-y-6' style={{ minHeight }}>
+              <SectionHeader
+                title='Your apps'
+                subtitle={
+                  isHintShown
+                    ? 'Press and hold an app to star it, or turn on Details.'
+                    : undefined
+                }
+                action={
+                  <div className='flex items-center gap-3'>
+                    {isWide ? null : (
+                      <div className='flex items-center gap-2'>
+                        <span className='text-muted-foreground text-sm'>
+                          Details
+                        </span>
+                        <AppToggle
+                          size='sm'
+                          aria-label='Show details'
+                          className="after:absolute after:-inset-x-2.5 after:-inset-y-2.5 after:content-['']"
+                          checked={isShowingDetails}
+                          onCheckedChange={setIsShowingDetails}
+                        />
+                      </div>
+                    )}
+                    <SortControl
+                      label='Sort apps'
+                      options={APP_SORT_OPTIONS}
+                      value={sort}
+                      defaultValue={DEFAULT_APP_SORT}
+                      onChange={setSort}
+                      isCompact
+                    />
+                  </div>
+                }
               />
-            ) : null}
+              {groups.map((group) => (
+                <div key={group.label ?? 'all'} className='space-y-3'>
+                  {group.label ? (
+                    <h2 className='text-foreground px-1 text-base font-semibold'>
+                      {group.label}
+                    </h2>
+                  ) : null}
+                  <AppListReveal
+                    isLoading={loading}
+                    loading={
+                      isGrid ? (
+                        <AppTilesLoading count={group.count} />
+                      ) : (
+                        <AppCardsLoading count={group.count} />
+                      )
+                    }
+                  >
+                    {isGrid ? (
+                      <nav
+                        aria-label={group.label ?? 'Apps'}
+                        className={join(
+                          CARD_CLASS,
+                          'grid grid-cols-3 gap-x-2 gap-y-5 px-3 py-5 min-[360px]:grid-cols-4',
+                        )}
+                      >
+                        {group.apps.map((app) => (
+                          <AppTile
+                            key={app.id}
+                            app={app}
+                            href={getHref(app)}
+                            isStarred={starredAppIds.includes(app.id)}
+                            onShowInfo={() => setInfoAppId(app.id)}
+                          />
+                        ))}
+                      </nav>
+                    ) : (
+                      <nav
+                        aria-label={group.label ?? 'Apps'}
+                        className='grid gap-4 sm:grid-cols-2'
+                      >
+                        {group.apps.map((app) => (
+                          <AppCard
+                            key={app.id}
+                            app={app}
+                            href={getHref(app)}
+                            isStarred={starredAppIds.includes(app.id)}
+                            onToggleStar={
+                              user ? () => toggleStar(app.id) : null
+                            }
+                          />
+                        ))}
+                      </nav>
+                    )}
+                  </AppListReveal>
+                </div>
+              ))}
+              {requestablePerson !== null && requestableApps.length > 0 ? (
+                <RequestableApps
+                  apps={requestableApps}
+                  person={requestablePerson}
+                />
+              ) : null}
+            </div>
           </section>
         )}
       </div>
