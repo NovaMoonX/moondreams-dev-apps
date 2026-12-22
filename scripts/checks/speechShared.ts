@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 
 import {
+  claimTurnLog,
   clearTurnLog,
   describeRunning,
   formatTurnLog,
@@ -5120,7 +5121,23 @@ console.log('speechShared: voice provider checks passed');
   recordTurn('state', 'nothing fits');
   assert.equal(readTurnLog().length, 10, 'storage that takes nothing still leaves the whole log on the page');
   assert.equal(kept.has('speech:turn-log'), false, 'a stale stored log is removed rather than left behind');
+  room.value = Infinity;
+  claimTurnLog('first');
+  recordTurn('state', 'mine');
+  claimTurnLog('first');
+  assert.equal(readTurnLog().at(-1)?.text, 'mine', 'the same account claiming again keeps its log');
+  claimTurnLog('second');
+  assert.equal(readTurnLog().length, 0, 'another account starts the log empty');
+  recordTurn('state', 'theirs');
+  claimTurnLog(null);
+  assert.equal(readTurnLog().length, 0, 'signing out empties the log');
   Reflect.deleteProperty(globalThis, 'window');
+  claimTurnLog('third');
+  recordTurn('state', 'no storage');
+  claimTurnLog('third');
+  assert.equal(readTurnLog().at(-1)?.text, 'no storage', 'without storage the same account claiming again keeps its log');
+  claimTurnLog('fourth');
+  assert.equal(readTurnLog().length, 0, 'without storage another account still starts the log empty');
   clearTurnLog();
   setTurnLogRecording(false);
   console.log('speechShared: conversation log sittings and cap checks passed');
