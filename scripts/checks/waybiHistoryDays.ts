@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 
+import type { BreakInterval } from '../../functions/src/apps/waybi/breakIntervals.ts';
+import type { DayEntry } from '../../functions/src/apps/waybi/dayHistory.ts';
 import {
+  cutBreaks,
   dayBounds,
   dayKey,
+  reshareAfterBreak,
   updateHistory,
   zoneOrDefault,
   type HistoryStore,
@@ -11,7 +15,8 @@ import {
 } from '../../functions/src/apps/waybi/historyDays.ts';
 
 // Waybi's day history on the server (#1607): days in the person's own time zone, the cursor, catching up and the
-// 30 days kept, against an in-memory database on a fixed clock. Run: npm run check:waybi-history
+// 30 days kept, and the copy others read with every break cut out (owner, Dec 22), against an in-memory database on a
+// fixed clock. Run: npm run check:waybi-history
 
 let passed = 0;
 const check = async (name: string, fn: () => void | Promise<void>) => {
@@ -30,6 +35,8 @@ const WORK = { lat: 40.75, lon: -73.98 };
 function memory(zone: string | null) {
   const points = new Map<number, RawPoint>();
   const days = new Map<string, StoredDay>();
+  const shared = new Map<string, StoredDay>();
+  let breaks: BreakInterval[] = [];
   let cursor: number | null = null;
   const reads: Array<[number, number]> = [];
   const store: HistoryStore = {
@@ -61,11 +68,34 @@ function memory(zone: string | null) {
     removeDay: async (_u, key) => {
       days.delete(key);
     },
+    readStoredDay: async (_u, key) => structuredClone(days.get(key) ?? null),
+    readBreaks: async () => structuredClone(breaks),
+    removeBreak: async (_u, cid, start) => {
+      breaks = breaks.filter((b) => !(b.cid === cid && b.startMs === start));
+    },
+    writeSharedDay: async (_u, key, day) => {
+      const now = shared.get(key);
+      if (now && now.zone === day.zone && now.throughKey > day.throughKey)
+        return;
+      shared.set(key, day);
+    },
+    sharedDayKeysBefore: async (_u, before) =>
+      [...shared.keys()].filter((k) => k < before).sort(),
+    removeSharedDay: async (_u, key) => {
+      shared.delete(key);
+    },
   };
   return {
     store,
     points,
     days,
+    shared,
+    get breaks() {
+      return breaks;
+    },
+    set breaks(next: BreakInterval[]) {
+      breaks = next;
+    },
     reads,
     get cursor() {
       return cursor;
@@ -289,6 +319,194 @@ await check(
     assert.equal(db.days.get('2026-12-22'), full);
     await db.store.writeCursor('kai', midnight);
     assert.equal(db.cursor, Math.max(...db.points.keys()));
+  },
+);
+
+const kinds = (entries: DayEntry[]) =>
+  entries.map((e) => `${e.kind} ${e.fromMs}-${e.toMs}`);
+
+await check('a break inside a stop becomes time not known', () => {
+  const stop: DayEntry = { kind: 'stop', ...HOME, fromMs: 0, toMs: 100 };
+  assert.deepEqual(kinds(cutBreaks([stop], [[30, 60]], 1_000)), [
+    'stop 0-30',
+    'unknown 30-60',
+    'stop 60-100',
+  ]);
+  // A break covering the whole day leaves nothing but time not known.
+  assert.deepEqual(kinds(cutBreaks([stop], [[-5, 200]], 1_000)), [
+    'unknown 0-100',
+  ]);
+  // No break: the day is unchanged.
+  assert.deepEqual(cutBreaks([stop], [], 1_000), [stop]);
+});
+
+await check(
+  'a trip cut by a break keeps its share of the distance, and only its last piece is ongoing',
+  () => {
+    const trip: DayEntry = {
+      kind: 'trip',
+      fromMs: 0,
+      toMs: 100,
+      distanceM: 1_000,
+      ongoing: true,
+    };
+    const out = cutBreaks([trip], [[25, 50]], 1_000);
+    assert.deepEqual(kinds(out), ['trip 0-25', 'unknown 25-50', 'trip 50-100']);
+    assert.deepEqual(
+      out.map((e) => (e.kind === 'trip' ? [e.distanceM, e.ongoing] : null)),
+      [[250, false], null, [500, true]],
+    );
+  },
+);
+
+await check(
+  'here now stays open after a break that ended, and ends at a break still running',
+  () => {
+    const here: DayEntry = { kind: 'stop', ...WORK, fromMs: 0, toMs: null };
+    assert.deepEqual(kinds(cutBreaks([here], [[20, 40]], 100)), [
+      'stop 0-20',
+      'unknown 20-40',
+      'stop 40-null',
+    ]);
+    assert.deepEqual(kinds(cutBreaks([here], [[20, 500]], 100)), [
+      'stop 0-20',
+      'unknown 20-100',
+    ]);
+  },
+);
+
+await check(
+  'breaks from different circles are cut together, and touching gaps join',
+  () => {
+    const day: DayEntry[] = [
+      { kind: 'stop', ...HOME, fromMs: 0, toMs: 50 },
+      { kind: 'unknown', fromMs: 50, toMs: 60 },
+      { kind: 'trip', fromMs: 60, toMs: 100, distanceM: 400, ongoing: false },
+    ];
+    assert.deepEqual(
+      kinds(
+        cutBreaks(
+          day,
+          [
+            [40, 55],
+            [45, 70],
+          ],
+          1_000,
+        ),
+      ),
+      ['stop 0-40', 'unknown 40-70', 'trip 70-100'],
+    );
+  },
+);
+
+await check(
+  'an upload writes the copy others read with every break cut, and leaves the full day whole',
+  async () => {
+    const db = memory(NY);
+    const midnight = Date.UTC(2026, 11, 22, 5);
+    workday(db, midnight);
+    const lunch = midnight + 12 * HOUR;
+    db.breaks = [
+      { cid: 'a', startMs: lunch, endMs: lunch + HOUR },
+      { cid: 'b', startMs: midnight + 2 * HOUR, endMs: midnight + 3 * HOUR },
+    ];
+    await updateHistory(db.store, 'kai', midnight + 17 * HOUR);
+    const full = db.days.get('2026-12-22')!;
+    const seen = db.shared.get('2026-12-22')!;
+    assert.deepEqual(
+      full.entries.map((e) => e.kind),
+      ['stop', 'trip', 'stop'],
+    );
+    assert.deepEqual(
+      seen.entries.map((e) => e.kind),
+      ['stop', 'unknown', 'stop', 'trip', 'stop', 'unknown', 'stop'],
+    );
+    assert.ok(
+      seen.entries.every(
+        (e) =>
+          e.kind === 'unknown' ||
+          db.breaks.every(
+            ({ startMs, endMs }) =>
+              (e.toMs ?? Infinity) <= startMs || e.fromMs >= endMs,
+          ),
+      ),
+      'nothing known inside a break',
+    );
+    assert.equal(seen.throughKey, full.throughKey);
+  },
+);
+
+await check(
+  'a break that starts after the day was worked out is cut from the copy at once',
+  async () => {
+    const db = memory(NY);
+    const midnight = Date.UTC(2026, 11, 22, 5);
+    workday(db, midnight);
+    const now = midnight + 17 * HOUR;
+    await updateHistory(db.store, 'kai', now);
+    assert.deepEqual(
+      db.shared.get('2026-12-22')!.entries.map((e) => e.kind),
+      ['stop', 'trip', 'stop'],
+    );
+    // The break started an hour ago and runs on: "here now" at work is no longer shown.
+    db.breaks = [{ cid: 'a', startMs: now - HOUR, endMs: now + 2 * HOUR }];
+    const keys = await reshareAfterBreak(
+      db.store,
+      'kai',
+      now - HOUR,
+      now + 2 * HOUR,
+      now,
+    );
+    assert.deepEqual(keys, ['2026-12-22']);
+    const seen = db.shared.get('2026-12-22')!.entries;
+    assert.deepEqual(kinds(seen.slice(-2)), [
+      `stop ${seen.at(-2)!.fromMs}-${now - HOUR}`,
+      `unknown ${now - HOUR}-${now}`,
+    ]);
+    assert.ok(db.days.get('2026-12-22')!.entries.at(-1)!.toMs === null);
+  },
+);
+
+await check(
+  'a break written while the copy is cut is picked up before the run ends',
+  async () => {
+    const db = memory(NY);
+    const midnight = Date.UTC(2026, 11, 22, 5);
+    workday(db, midnight);
+    const write = db.store.writeSharedDay;
+    let once = false;
+    db.store.writeSharedDay = async (uid, key, day) => {
+      await write(uid, key, day);
+      if (!once) {
+        once = true;
+        db.breaks = [
+          { cid: 'a', startMs: midnight + HOUR, endMs: midnight + 2 * HOUR },
+        ];
+      }
+    };
+    await updateHistory(db.store, 'kai', midnight + 17 * HOUR);
+    assert.equal(db.shared.get('2026-12-22')!.entries[1].kind, 'unknown');
+  },
+);
+
+await check(
+  'shared days and breaks older than 30 days are removed with the days',
+  async () => {
+    const db = memory(NY);
+    const now = Date.UTC(2026, 11, 22, 22);
+    const old = { zone: NY, entries: [], computedAt: 0, throughKey: 0 };
+    db.shared.set('2026-11-01', old);
+    db.shared.set('2026-12-21', old);
+    db.breaks = [
+      { cid: 'a', startMs: now - 40 * DAY, endMs: now - 31 * DAY },
+      { cid: 'a', startMs: now - 29 * DAY, endMs: now - 29 * DAY + HOUR },
+    ];
+    await updateHistory(db.store, 'kai', now);
+    assert.deepEqual([...db.shared.keys()], ['2026-12-21']);
+    assert.deepEqual(
+      db.breaks.map((b) => b.startMs),
+      [now - 29 * DAY],
+    );
   },
 );
 
