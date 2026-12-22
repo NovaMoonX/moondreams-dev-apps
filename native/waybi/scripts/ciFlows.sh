@@ -17,6 +17,20 @@ cd .maestro/ci
 status=0
 maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
 cd ../..
+# The screen flows (.maestro/live/screens/, one file per screen PR): after the smoke flow, in the same signed-in app,
+# each seeds the database emulator (.maestro/live/seed.js) and photographs its screen, once in light and once in dark,
+# since the app follows the phone's theme. One file each, so PRs adding screens don't edit the same flow.
+if [ "$status" -eq 0 ] && compgen -G ".maestro/live/screens/*.yaml" >/dev/null; then
+  for theme in light dark; do
+    if [ "$theme" = dark ]; then adb shell cmd uimode night yes >/dev/null; else adb shell cmd uimode night no >/dev/null; fi
+    sleep 2
+    for flow in .maestro/live/screens/*.yaml; do
+      name=$(basename "$flow" .yaml)
+      maestro test "$flow" -e THEME="$theme" --test-output-dir "$OUT/$name-$theme" >> "$OUT/maestro.log" 2>&1 || { echo "::error::Screen flow $name ($theme) failed."; status=1; }
+    done
+  done
+  adb shell cmd uimode night no >/dev/null || true
+fi
 # The whole log goes in the job output too, since the run's artifact can be slow to reach.
 echo "::group::Maestro log"; cat "$OUT/maestro.log"; echo "::endgroup::"
 # One line per step, in order and nested flows included, so a failure names the exact step it stopped at.
