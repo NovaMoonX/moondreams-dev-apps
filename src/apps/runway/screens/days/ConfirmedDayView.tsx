@@ -29,7 +29,6 @@ import {
   CORRECT_WORDS,
   DAYS_WORDS,
   ITEM_SHEET_R2_WORDS,
-  ITEM_SHEET_WORDS,
   RECORD_WORDS,
 } from '@apps/runway/constants';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
@@ -148,7 +147,7 @@ function ConfirmedDayView({ day, onClose }: ConfirmedDayViewProps) {
             )}
           </div>
         )}
-        <ActionGroup isRoomy caption={ITEM_SHEET_WORDS.dayMore}>
+        <ActionGroup isRoomy>
           <ActionRow
             isGrouped
             isRoomy
@@ -164,7 +163,6 @@ function ConfirmedDayView({ day, onClose }: ConfirmedDayViewProps) {
               hasChevron
               icon={<Pencil />}
               label={CORRECT_WORDS.door}
-              subtitle={CORRECT_WORDS.doorHint}
               onClick={() => setIsCorrecting(true)}
             />
           )}
