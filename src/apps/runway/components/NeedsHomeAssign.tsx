@@ -510,7 +510,7 @@ function NeedsHomeAssign({
     if (pickedEffect.leftCents <= 0 && isTakenElsewhere) {
       return PLACE_WORDS.nothingLeft(
         nameOf(picked),
-        pickedEffect.spillTo.length === 0
+        pickedEffect.shortCents > 0
           ? null
           : formatList([
               ...new Set(
