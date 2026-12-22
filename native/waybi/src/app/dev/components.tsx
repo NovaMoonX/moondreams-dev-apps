@@ -57,6 +57,7 @@ export default function Components() {
   const { addToast } = useToast();
   const { confirm } = useActionModal();
   const [about, setAbout] = useState('');
+  const [lastAnswer, setLastAnswer] = useState('');
   if (!__DEV__) return <Redirect href='/' />;
 
   const askToRemove = async () => {
@@ -76,7 +77,10 @@ export default function Components() {
       confirm({ title: 'First question', message: 'Close this one any way you like.', confirmText: 'Yes' }),
       confirm({ title: 'Second question', message: 'This one opens once the first has gone.', confirmText: 'Yes' }),
     ]);
-    addToast({ title: `Answered ${answers.map((yes) => (yes ? 'yes' : 'no')).join(' and ')}`, type: 'info' });
+    const said = `Answered ${answers.map((yes) => (yes ? 'yes' : 'no')).join(' and ')}`;
+    addToast({ title: said, type: 'info' });
+    // Also kept on the screen: a toast is gone in four seconds, sooner than a slow emulator's check reads it (#1652).
+    setLastAnswer(said);
   };
 
   return (
@@ -95,6 +99,11 @@ export default function Components() {
         <Button size='full' variant='outline' onPress={askTwice}>
           Ask two questions
         </Button>
+        {lastAnswer ? (
+          <Text testID='last-answer' className='font-sans text-muted-foreground text-base'>
+            {lastAnswer}
+          </Text>
+        ) : null}
         <Button size='full' loading>
           Saving
         </Button>

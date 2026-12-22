@@ -16,5 +16,6 @@ Next version (0.1.2):
 - Zoom in to see the names of shops, cafes and landmarks around your people.
 - Open someone's spot in your own maps app to see what's around them. Your maps app gets the spot, never their name.
 - Places, History and Sharing have their own tabs, with more coming. Your account and the tracking test are under Sharing.
+- Opening Waybi for the first time starts with Pip's welcome, and on shorter phones the welcome's words no longer hide behind the buttons.
 
 Shipped over the air:
