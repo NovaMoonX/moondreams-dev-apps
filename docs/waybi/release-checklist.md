@@ -22,6 +22,11 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Ways to sign in:** each way you use shows, with **Add** only beside the ones you don't.
 - [ ] **Add a phone number:** the code box shows within a few seconds of **Text me a code**; once added, the row shows the number and the reminder card is gone, without restarting the app.
 
+## The map
+
+- [ ] **Zoom in to a street** (light, then dark): shop, cafe and landmark names show small and grey from street level, never at city level, and people's pins stay on top of them.
+- [ ] **Open in maps** beside a person whose spot shows: the sheet says how old the spot is; **Open in maps** opens the phone's own map app with a pin labelled "Waybi spot" and a time, never the person's name.
+
 ## Tracking
 
 - [ ] **Tracking test, Start tracking:** asks for location all the time, notifications and physical activity; the tracking notification shows.

@@ -29,6 +29,8 @@ import {
 import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
+import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
+import { storeLabelLayer } from '@/map/storeLabels';
 import { Pip } from '@/onboarding/Pip';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
@@ -111,6 +113,8 @@ function mapStyle(c: MapColors): StyleSpecification {
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': c.road, 'line-width': roadWidth(1.4) },
       },
+      // Under road and place names, so those win where labels would overlap.
+      storeLabelLayer({ label: c.label, halo: c.halo }) as StyleSpecification['layers'][number],
       {
         id: 'road-name',
         type: 'symbol',
@@ -355,6 +359,7 @@ export default function MapHome() {
   const [pickedCid, setPickedCid] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [inviting, setInviting] = useState(false);
+  const [mapsFor, setMapsFor] = useState<{ uid: string; isOpen: boolean } | null>(null);
   const circle = circles.list.find(({ cid }) => cid === pickedCid) ?? circles.list[0] ?? null;
   const circleName = circle?.meta?.name ?? 'Your circle';
 
@@ -394,6 +399,7 @@ export default function MapHome() {
     };
   });
   const pinned = people.filter((person) => person.spot !== null);
+  const mapsPerson = mapsFor === null ? null : (people.find((person) => person.member.uid === mapsFor.uid) ?? null);
 
   // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
   const nextChange = Math.min(
@@ -693,6 +699,7 @@ export default function MapHome() {
                 failed={person.failed}
                 nowMs={serverNow}
                 onPress={person.spot ? () => goTo(person.spot as LiveSpot) : undefined}
+                onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
               />
             )}
           />
@@ -726,6 +733,14 @@ export default function MapHome() {
           })}
         </View>
       </Sheet>
+
+      <OpenInMapsSheet
+        person={mapsPerson}
+        isOpen={mapsFor?.isOpen ?? false}
+        onDone={() => setMapsFor((shown) => (shown === null ? null : { ...shown, isOpen: false }))}
+        onClose={() => setMapsFor(null)}
+        nowMs={serverNow}
+      />
 
       <Sheet
         isOpen={inviting}

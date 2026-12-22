@@ -1,5 +1,7 @@
 import { cn } from '@moondreams/native-ui';
+import { MapIcon } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
+import { useCSSVariable } from 'uniwind';
 
 import { FreshnessBadge } from '@/components/FreshnessBadge';
 import { type Freshness, formatAge, formatClock } from '@/data/freshness';
@@ -72,13 +74,15 @@ type RowProps = {
   /** Now in the server's time, so ages match `spotMs`. */
   nowMs: number;
   onPress?: () => void;
+  /** Offered only while the viewer can see the person's spot: opens it in the phone's own map app. */
+  onOpenInMaps?: () => void;
 };
 
 /**
  * What the line under a person's name says, in what the viewer experiences rather than a setting's name. The badge
  * beside it already gives a spot's age, so the line never repeats it as a time.
  */
-function detailLine({ level, freshness, spotMs, breakUntil, loading, failed, nowMs }: Omit<RowProps, 'uid' | 'name' | 'onPress'>) {
+function detailLine({ level, freshness, spotMs, breakUntil, loading, failed, nowMs }: Omit<RowProps, 'uid' | 'name' | 'onPress' | 'onOpenInMaps'>) {
   if (freshness === 'break' && breakUntil !== null) return `Taking a break until ${formatClock(breakUntil, nowMs)}`;
   if (level === 'places') return 'You hear when they come and go';
   if (level === 'nothing') return "You don't see where they are";
@@ -91,34 +95,50 @@ function detailLine({ level, freshness, spotMs, breakUntil, loading, failed, now
 }
 
 /** What a screen reader says for the row: the spot's age in words where the screen shows it in the badge. */
-function spokenDetail(status: Omit<RowProps, 'uid' | 'name' | 'onPress'>, detail: string) {
+function spokenDetail(status: Omit<RowProps, 'uid' | 'name' | 'onPress' | 'onOpenInMaps'>, detail: string) {
   const { freshness, spotMs, nowMs } = status;
   const showsAge = freshness === 'recent' || freshness === 'gettingOld' || freshness === 'lastKnown';
   return showsAge && spotMs !== null ? `seen ${formatAge(spotMs, nowMs).toLowerCase()}` : detail;
 }
 
 /** One person in the map's list: avatar, name, what their spot says, and how fresh it is. */
-export function PersonRow({ uid, name, onPress, ...status }: RowProps) {
+export function PersonRow({ uid, name, onPress, onOpenInMaps, ...status }: RowProps) {
   const detail = detailLine(status);
   const shownName = name ?? UNNAMED;
+  const iconColor = String(useCSSVariable('--color-secondary-foreground') ?? '');
+  // Open in maps sits beside the row's own press, not inside it, so a screen reader reaches it as its own button.
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${shownName}, ${spokenDetail(status, detail)}`}
-      className='h-16 flex-row items-center gap-3.5'
-    >
-      <PersonAvatar uid={uid} name={name} freshness={status.freshness} />
-      <View className='min-w-0 flex-1'>
-        <Text numberOfLines={1} className='font-sans-extrabold text-foreground text-base'>
-          {shownName}
-        </Text>
-        <Text numberOfLines={1} className='font-sans text-muted-foreground text-sm'>
-          {detail}
-        </Text>
-      </View>
-      <FreshnessBadge freshness={status.freshness} spotMs={status.spotMs} nowMs={status.nowMs} />
-    </Pressable>
+    <View className='h-16 flex-row items-center gap-3'>
+      <Pressable
+        onPress={onPress}
+        disabled={!onPress}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityLabel={`${shownName}, ${spokenDetail(status, detail)}`}
+        className='h-16 min-w-0 flex-1 flex-row items-center gap-3.5'
+      >
+        <PersonAvatar uid={uid} name={name} freshness={status.freshness} />
+        <View className='min-w-0 flex-1'>
+          <Text numberOfLines={1} className='font-sans-extrabold text-foreground text-base'>
+            {shownName}
+          </Text>
+          <Text numberOfLines={1} className='font-sans text-muted-foreground text-sm'>
+            {detail}
+          </Text>
+        </View>
+        <FreshnessBadge freshness={status.freshness} spotMs={status.spotMs} nowMs={status.nowMs} />
+      </Pressable>
+      {onOpenInMaps ? (
+        <Pressable
+          testID='open-in-maps'
+          accessibilityRole='button'
+          accessibilityLabel={`Open ${name ? `${name}’s` : 'their'} spot in your maps app`}
+          onPress={onOpenInMaps}
+          hitSlop={4}
+          className='bg-secondary h-10 w-10 items-center justify-center rounded-full'
+        >
+          <MapIcon size={18} color={iconColor} strokeWidth={2} />
+        </Pressable>
+      ) : null}
+    </View>
   );
 }

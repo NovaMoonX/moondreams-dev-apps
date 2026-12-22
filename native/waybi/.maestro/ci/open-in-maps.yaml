@@ -1,0 +1,43 @@
+# Open in maps on a person's row (dev screen waybi://dev/components, since the emulator's test person has no circle
+# with spots): the button sits beside each spot on show, its sheet says how old the spot is and that the map app gets
+# a place or time label, never the name, and Back closes it. The map app itself is outside Waybi, so the flow stops
+# before Open in maps; the link's words are npm run open-in-maps:check's.
+appId: dev.moondreams.waybi
+---
+- openLink: waybi://dev/components
+- extendedWaitUntil:
+    visible: Components
+    timeout: 20000
+- scrollUntilVisible:
+    element: Robin
+    direction: DOWN
+
+# A recent spot: its age under the button, and the pin label with no name in it.
+- tapOn:
+    id: open-in-maps
+    index: 0
+- extendedWaitUntil:
+    visible: Opens your maps app at Kai.s spot from 4 min ago\.
+    timeout: 5000
+- assertVisible:
+    id: open-in-maps-go
+- assertVisible: Your maps app gets the spot, pinned as .Waybi spot · seen .*, and never Kai.s name\.
+- takeScreenshot: 09-open-in-maps
+- back
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: open-in-maps-go
+
+# A spot from days ago says it is only where they were last seen.
+- tapOn:
+    id: open-in-maps
+    index: 1
+- extendedWaitUntil:
+    visible: Opens your maps app at where Robin was last seen, 2 days ago\.
+    timeout: 5000
+- assertVisible: Your maps app gets the spot, pinned as .Waybi spot · last seen .*, and never Robin.s name\.
+- takeScreenshot: 10-open-in-maps-last-seen
+- back
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: open-in-maps-go
