@@ -26,6 +26,15 @@ export class CallableError extends Error {
   }
 }
 
+const base64Url = (value: object) =>
+  btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+
+/** An unsigned App Check token for the Functions emulator only, which reads it without checking a signature. */
+function emulatorAppCheckToken(): string {
+  const appId = getApp().options.appId;
+  return `${base64Url({ alg: 'none', typ: 'JWT' })}.${base64Url({ sub: appId, iss: 'waybi-emulator' })}.`;
+}
+
 function endpoint(name: string): string {
   const project = getApp().options.projectId;
   return USE_FIREBASE_EMULATORS
@@ -47,9 +56,11 @@ export async function callFunction<T>(name: string, data: unknown): Promise<T> {
     // Inside the try: offline, a token that needs refreshing fails here, and that is the same "couldn't reach".
     const [idToken, appCheck] = await Promise.all([
       getIdToken(user),
-      // The Functions emulator doesn't check App Check, and a debug token that isn't registered can't be exchanged.
+      // A debug token that isn't registered can't be exchanged on the emulators, but a callable that enforces App
+      // Check still refuses a request with none ("unauthenticated"). The Functions emulator decodes the token without
+      // checking its signature, so an unsigned one stands in there; it never leaves an emulator build.
       appCheckToken().catch((error: unknown) => {
-        if (USE_FIREBASE_EMULATORS) return null;
+        if (USE_FIREBASE_EMULATORS) return emulatorAppCheckToken();
         throw error;
       }),
     ]);
