@@ -571,7 +571,7 @@ export default function TrackingTest() {
       </View>
 
       <View className='gap-2'>
-        <Label description='Sends one file with the counters, the battery log, every trip with its notes and the latest 500 points: their times and accuracies, with spots rounded to about 100 m. That still shows roughly where you spend the night, so send it only to people you trust.'>
+        <Label description='Sends one file with the counters, the battery log, every trip with its notes and the latest 500 points: their times and accuracies, with spots rounded to about 100 meters. That still shows roughly where you spend the night, so send it only to people you trust.'>
           Run log
         </Label>
         <Button
@@ -600,7 +600,7 @@ export default function TrackingTest() {
           label='Last fix'
           value={
             last
-              ? `${ago(last.atMs, readAt)}, ±${Math.round(last.accuracyM)} m, ${last.source}`
+              ? `${ago(last.atMs, readAt)}, ±${Math.round(last.accuracyM)} meters, ${last.source}`
               : 'none yet'
           }
         />
@@ -699,7 +699,7 @@ export default function TrackingTest() {
             <Row
               key={p.atMs}
               label={`${new Date(p.atMs).toLocaleTimeString()} · ${p.reason ?? ''}`}
-              value={`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} ±${Math.round(p.accuracyM)} m${p.uploaded ? ' ✓' : ''}`}
+              value={`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} ±${Math.round(p.accuracyM)} meters${p.uploaded ? ' ✓' : ''}`}
             />
           ))
         )}
