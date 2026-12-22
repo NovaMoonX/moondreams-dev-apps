@@ -127,6 +127,8 @@ if [ ${#screens[@]} -gt 0 ]; then
           echo "\`$name\` drew no pin on the map with the phone $mode: the map looked the same with and without the person's spot. A bug people would see." >> "$OUT/screens/failures.txt"
         fi
       fi
+      # The pin check's two pictures are for the check, not for review: they stay in the run's files.
+      mkdir -p "$OUT/screens/checks"; mv "$on_shot" "$off_shot" "$OUT/screens/checks/" 2>/dev/null || true
       # Switching the phone's theme with the screen open (#1653: Android map pins vanished on a theme switch): a flow
       # with <name>.after-theme.yaml beside it is left on its screen, the phone switches to the other theme, and that
       # file checks what must still be there (the pins, the key words) and takes its pictures. The app is never restarted.
