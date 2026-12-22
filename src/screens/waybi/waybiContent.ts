@@ -20,7 +20,7 @@ export const WAYBI_SUBHEADLINE =
   'Invite your people into private circles. Each circle sees as much as you choose: your dot on the map, a note when you arrive or leave, or a pause while you take a break.';
 
 /** The date the privacy policy last changed; change it with the policy's words. */
-export const WAYBI_POLICY_DATE = 'December 21, 2026';
+export const WAYBI_POLICY_DATE = 'December 22, 2026';
 
 /** A run of text with **bold** names, as in the app's intro. */
 export type Rich = string;

@@ -7,8 +7,8 @@ import { WAYBI_POLICY_DATE, WAYBI_SUPPORT_EMAIL } from './waybiContent';
 // on main, never what is planned: a PR that changes what Waybi collects, keeps, shows or sends changes this page and
 // WAYBI_POLICY_DATE too (.claude/rules/waybi.md). Lines waiting on their PR: places and arrive and leave notes
 // (#1604), the map from OpenFreeMap (#1653: it gets the IP address and the map area on screen, never the location),
-// notifications through Firebase and Apple, day history kept 30 days (#1607, with the cleanup that deletes older
-// points), and Delete account (#1660, which this page and the deletion page already describe).
+// notifications through Firebase and Apple, and Delete account (#1660, which this page and the deletion page already
+// describe). The 30-day path cleanup is on main (#1689, pruneWaybiPoints runs daily), so the path lines say 30 days.
 // Backups: Firestore daily, kept 14 days (owner, Dec 21); Realtime Database backups aren't on yet, and get a line when they are.
 
 const mail = (
@@ -50,7 +50,7 @@ export default function WaybiPrivacy() {
           </li>
           <li>
             <strong>Your path:</strong> each spot your phone sends is kept with
-            your account, and only you can see it.
+            your account for 30 days, and only you can see it.
           </li>
           <li>
             <strong>Your circles:</strong> who is in them, what each circle can
@@ -120,13 +120,14 @@ export default function WaybiPrivacy() {
 
       <DocSection title='Keeping and deleting'>
         <p>
-          Your current spot is replaced each time it updates. Everything else,
-          your path included, is kept while your account is open. When you
-          delete your account in the app, your circles stop seeing you right
-          away, and within 14 days your Waybi data and phone number are removed
-          for good. Until then you can cancel. Daily backups of some account
-          details are kept for 14 days, so those copies go within 14 days after
-          that. See <Link to='/waybi/delete-account'>Delete your account</Link>.
+          Your current spot is replaced each time it updates. Each spot on your
+          path is removed about 30 days after your phone sent it. Everything
+          else is kept while your account is open. When you delete your account
+          in the app, your circles stop seeing you right away, and within 14
+          days your Waybi data and phone number are removed for good. Until then
+          you can cancel. Daily backups of some account details are kept for 14
+          days, so those copies go within 14 days after that. See{' '}
+          <Link to='/waybi/delete-account'>Delete your account</Link>.
         </p>
       </DocSection>
 
