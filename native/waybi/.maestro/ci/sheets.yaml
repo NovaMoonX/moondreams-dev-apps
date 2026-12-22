@@ -81,7 +81,7 @@ appId: dev.moondreams.waybi
     visible: Second question
     timeout: 5000
 - takeScreenshot: 05-second-question
-- tapOn: Yes
+- tapOn: "Yes"
 - extendedWaitUntil:
     visible: Answered no and yes
     timeout: 5000

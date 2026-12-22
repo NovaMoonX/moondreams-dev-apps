@@ -9,4 +9,11 @@ if [ -n "$bad" ]; then
   echo "::error::A Maestro text selector has an unescaped ? ( ) [ + or *. Maestro reads it as a pattern: escape it with a backslash."
   exit 1
 fi
-echo "Maestro selectors: no unescaped pattern characters."
+# YAML reads a bare Yes, No, On, Off, True or False as true or false, so "tapOn: Yes" looked for the text "true" (#1652).
+bool=$(grep -rnP '^\s*-?\s*(tapOn|assertVisible|assertNotVisible|visible|notVisible|element|text):\s+(?i:yes|no|on|off|true|false|y|n)\s*(#.*)?$' .maestro --include='*.yaml' || true)
+if [ -n "$bool" ]; then
+  echo "$bool"
+  echo "::error::A Maestro text selector is a bare Yes, No, On, Off, True or False, which YAML reads as true or false. Quote it: tapOn: \"Yes\"."
+  exit 1
+fi
+echo "Maestro selectors: no unescaped pattern characters, no bare yes or no."
