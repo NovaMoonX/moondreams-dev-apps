@@ -373,7 +373,11 @@ export default function MapHome() {
   const [inviting, setInviting] = useState(false);
   const circle = circles.list.find(({ cid }) => cid === pickedCid) ?? circles.list[0] ?? null;
   const circleName = circle?.meta?.name ?? 'Your circle';
-  const { places } = usePlaces(uid ?? '', { enabled: inFront });
+  const placesView = usePlaces(uid ?? '', { enabled: inFront });
+  // Away from the map nothing is read, so the list empties; the pictures keep the last full list until the map has
+  // read its places again, or MapLibre makes their annotations again and leaves a stray tap target (Android check).
+  const [places, setPlaces] = useState(placesView.places);
+  if (inFront && placesView.loaded && places !== placesView.places) setPlaces(placesView.places);
 
   const others = useMemo(
     () => (circle?.members ?? []).filter((member) => member.uid !== uid).sort((a, b) => a.joinedAt - b.joinedAt),
