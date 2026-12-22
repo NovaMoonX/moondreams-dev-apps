@@ -798,7 +798,6 @@ function PurchaseScreen({
       {billRef === null && (
         <ActionRow
           isGrouped
-          isRoomy
           hasChevron
           icon={<Pencil />}
           label={isPlaceable ? NEEDS_HOME_WORDS.moreOptions : SPEND_WORDS.edit}
