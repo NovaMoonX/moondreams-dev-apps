@@ -25,6 +25,7 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { generateUuid } from '@/utils/idUtils';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   FORM_FLOW_WORDS,
   HORIZON_PLAN_WORDS,
@@ -38,6 +39,7 @@ import {
   MOVE_WORDS,
   PRIORITIES,
   PRIORITY_LABELS,
+  PRIORITY_MEANINGS,
 } from '@apps/runway/constants';
 import CostRow from '@apps/runway/components/CostRow';
 import EffectPreview from '@apps/runway/components/EffectPreview';
@@ -128,6 +130,8 @@ const MAX_PAY_CHOICES = 24;
 const priorityOptions = PRIORITIES.map((value) => ({
   value,
   label: PRIORITY_LABELS[value],
+  detail: PRIORITY_MEANINGS[value],
+  icon: <PriorityMark kind={value} size='small' />,
 }));
 
 /** What a new event starts from when it is planned out of a goal or an envelope. */
@@ -687,7 +691,13 @@ function HorizonForm({
       id: 'priority',
       title: FORM_FLOW_WORDS.priorityTitle,
       summaryLabel: HORIZON_WORDS.priority,
-      summaryValue: PRIORITY_LABELS[formData.priority],
+      summaryValue: (
+        <span className='inline-flex items-center gap-1.5'>
+          <PriorityMark kind={formData.priority} size='small' />
+          {PRIORITY_LABELS[formData.priority]}
+        </span>
+      ),
+      summaryText: PRIORITY_LABELS[formData.priority],
       isAnswered: true,
       isPreAnswered: true,
       render: ({ moveOn }) => (

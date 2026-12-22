@@ -119,6 +119,7 @@ function CostLineSheet({
           <SheetHead
             label={ITEM_SHEET_WORDS.fromThisDay}
             figure={cents}
+            priority={line.tier}
             fact={`${PRIORITY_LABELS[line.tier]} · ${
               line.repaysFree
                 ? HORIZON_WORDS.lineBack
