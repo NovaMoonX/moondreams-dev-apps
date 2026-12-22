@@ -42,8 +42,8 @@ outputs:
     description: The build's versionCode (Android) or build number (iOS)
     value: ${{ steps.result.outputs.build_number }}
   fingerprint:
-    description: The native fingerprint of this checkout, computed on this runner before the build
-    value: ${{ steps.fingerprint.outputs.hash }}
+    description: The build's native fingerprint (the one a runner build embedded, else this checkout's, computed here first)
+    value: ${{ steps.result.outputs.fingerprint }}
   budget-note:
     description: What the Expo cloud budget check said, when it ran
     value: ${{ steps.budget.outputs.note }}
@@ -91,8 +91,10 @@ runs:
           from_ipa=$([ -n "$plist" ] && /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist" 2>/dev/null || true)
           if [ -n "$from_ipa" ]; then number="$from_ipa"; fi
         fi
+        # The runtime version the build embedded, which an over-the-air update has to match.
+        embedded=$(sed -E 's/\x1b\[[0-9;]*m//g' "$log" | grep -oE 'fingerprint from EXPO_UPDATES_FINGERPRINT_OVERRIDE: [0-9a-f]+' | tail -1 | grep -oE '[0-9a-f]+$' || true)
         if [ "$rc" -eq 0 ] && [ -s "$out" ]; then
-          printf 'ok=true\npath=%s\nbuild_number=%s\n' "$out" "$number" >> "$GITHUB_OUTPUT"
+          printf 'ok=true\npath=%s\nbuild_number=%s\nfingerprint=%s\n' "$out" "$number" "$embedded" >> "$GITHUB_OUTPUT"
           echo "Built $out (build number ${number:-unknown})."
         else
           echo "ok=false" >> "$GITHUB_OUTPUT"
@@ -169,7 +171,13 @@ runs:
         NOTE: ${{ steps.budget.outputs.note }}
         CLOUD_ID: ${{ steps.cloud.outputs.build_id }}
         CLOUD_NUMBER: ${{ steps.cloud.outputs.build_number }}
+        EMBEDDED: ${{ steps.local.outputs.fingerprint }}
+        COMPUTED: ${{ steps.fingerprint.outputs.hash }}
       run: |
+        if [ -n "$EMBEDDED" ] && [ -n "$COMPUTED" ] && [ "$EMBEDDED" != "$COMPUTED" ]; then
+          echo "::warning::The $PLATFORM build embedded fingerprint ${EMBEDDED:0:7}, not ${COMPUTED:0:7} computed before it; the release tag records the embedded one."
+        fi
+        echo "fingerprint=${EMBEDDED:-$COMPUTED}" >> "$GITHUB_OUTPUT"
         if [ "$LOCAL_OK" = true ]; then
           printf 'source=github\npath=%s\nbuild_number=%s\n' "$LOCAL_PATH" "$LOCAL_NUMBER" >> "$GITHUB_OUTPUT"
         elif [ -n "$CLOUD_ID" ]; then
