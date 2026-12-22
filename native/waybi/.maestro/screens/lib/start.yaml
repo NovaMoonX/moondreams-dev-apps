@@ -4,3 +4,9 @@ appId: dev.moondreams.waybi
 ---
 - runFlow: ../../ci/signed-in.yaml
 - runFlow: seed.yaml
+# The made-up circles are in, so move on from Start a circle or join one to the map.
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
