@@ -464,7 +464,7 @@ export default function MapHome() {
           onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
         >
           <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
-          <PlacesOnMap places={places} cid={circle?.cid ?? null} />
+          <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} />
           {pinned.map((person) => {
             const spot = person.spot as LiveSpot;
             return (

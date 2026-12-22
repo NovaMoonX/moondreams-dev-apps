@@ -5,7 +5,7 @@ import {
 } from '@maplibre/maplibre-react-native';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
-import { Pressable } from 'react-native';
+import { View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { PlaceIcon } from './parts';
@@ -13,25 +13,27 @@ import { circlePolygon } from './PlaceMap';
 import type { VisiblePlace } from './placeModel';
 
 /**
- * Places drawn on the main map: the person's own places and the picked circle's, each as its ring with its picture in
- * the middle. Tapping the picture opens the place. Rings sit under the people's pins.
+ * Places drawn on the main map: the picked circle's places (the person's own among them), each as its ring with its
+ * picture in the middle, so the map never suggests a circle sees a place it doesn't. With no circle, the person's own
+ * places. Tapping the picture opens the place.
  */
 export function PlacesOnMap({
   places,
   cid,
+  pinsKey,
 }: {
   places: VisiblePlace[];
   /** The circle the map shows; null shows only the person's own places. */
   cid: string | null;
+  /** The map's key suffix that redraws pins after a style reload on Android, where they are pictures in the style. */
+  pinsKey: string;
 }) {
   const primary = String(useCSSVariable('--color-primary') ?? '');
   const shown = useMemo(
     () =>
-      places.filter(
-        (place) =>
-          (place.isMine && !place.isLeft) ||
-          (cid !== null && place.circleIds.includes(cid)),
-      ),
+      cid === null
+        ? places.filter((place) => place.isMine)
+        : places.filter((place) => place.circleIds.includes(cid)),
     [places, cid],
   );
   const rings = useMemo<GeoJSON.FeatureCollection>(
@@ -63,22 +65,24 @@ export function PlacesOnMap({
       </GeoJSONSource>
       {shown.map((place) => (
         <ViewAnnotation
-          key={`place:${place.key}`}
+          key={`place:${place.key}${pinsKey}`}
           id={`place:${place.key}`}
           lngLat={[place.lng, place.lat]}
+          onPress={() =>
+            router.push({
+              pathname: '/places/[key]',
+              params: { key: place.key },
+            })
+          }
         >
-          <Pressable
+          <View
+            accessible
             accessibilityRole='button'
             accessibilityLabel={`${place.name}, open the place`}
-            onPress={() =>
-              router.push({
-                pathname: '/places/[key]',
-                params: { key: place.key },
-              })
-            }
+            className='size-12 items-center justify-center'
           >
             <PlaceIcon kind={place.kind} size={26} />
-          </Pressable>
+          </View>
         </ViewAnnotation>
       ))}
     </>
