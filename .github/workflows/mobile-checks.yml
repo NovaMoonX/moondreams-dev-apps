@@ -75,6 +75,8 @@ jobs:
       # The shared rules still catch hand-made keyboard and safe-area padding (native/eslint.native.cjs).
       - run: npm run lint:check
       - run: npm run react:check
+      # Where Waybi opens: the welcome on a fresh install, sign-in after it, home when signed in; every guard names its redirect.
+      - run: npm run -s routing:check
       # Bundles the JavaScript the way a build would (Metro, packages/, Uniwind's classes, one React) without the Android SDK.
       - run: npx expo export --platform android --output-dir "$RUNNER_TEMP/waybi-export"
         env:
