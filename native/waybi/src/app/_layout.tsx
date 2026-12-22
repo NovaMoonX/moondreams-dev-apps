@@ -18,6 +18,7 @@ import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
 import { startAppCheck } from '@/lib/firebase/appCheck';
 import { useAfterSignIn } from '@/onboarding/afterSignIn';
+import { useDeviceToken } from '@/lib/notifications/deviceToken';
 import { markIntroSeen, useIntroSeen } from '@/onboarding/introSeen';
 import { startRoute } from '@/onboarding/startRoute';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
@@ -64,6 +65,7 @@ function Routes() {
   const ready = !checking && introSeen !== null;
   // Signed in with no circle yet, Home moves on to start-or-join (or to an invite link that came before sign-in).
   useAfterSignIn(ready && !gate.updateRequired);
+  useDeviceToken(user?.uid ?? null);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
