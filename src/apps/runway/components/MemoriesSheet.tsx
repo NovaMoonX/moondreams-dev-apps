@@ -52,8 +52,7 @@ function MemoriesSheet({ title, rows, onClose }: MemoriesSheetProps) {
           <ItemRow
             key={row.id}
             name={row.name}
-            detail={MEMORY_WORDS.rowDetail}
-            ariaLabel={`${row.name}, ${MEMORY_WORDS.rowDetail}`}
+            ariaLabel={`${row.name}, ${MEMORY_WORDS.forgetConfirm}`}
             isAction
             isPrivate={false}
             onOpen={() => void forget(row)}

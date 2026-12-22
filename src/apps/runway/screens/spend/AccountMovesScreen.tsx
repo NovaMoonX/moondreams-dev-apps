@@ -456,9 +456,6 @@ function AccountMovesScreen({ onClose }: AccountMovesScreenProps) {
         {waiting.length > 0 && (
           <div className='space-y-2'>
             <SectionDivider label={PAIR_WORDS.waitingTitle} />
-            <p className='text-muted-foreground text-sm'>
-              {PAIR_WORDS.waitingIntro}
-            </p>
             <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
               {waiting.map((purchase) => {
                 const title = getMoveTitle(purchase);
@@ -494,9 +491,6 @@ function AccountMovesScreen({ onClose }: AccountMovesScreenProps) {
           )
         ) : (
           <>
-            <p className='text-muted-foreground text-sm'>
-              {PAIR_WORDS.screenIntro}
-            </p>
             <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
               {pairs.map((pair) => {
                 const { from, title } = namesOf(pair);

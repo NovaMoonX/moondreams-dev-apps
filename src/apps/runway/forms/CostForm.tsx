@@ -171,8 +171,7 @@ function CostForm({
   const range =
     isAmountFixed && cost ? cost.amount : parseAmountDraft(formData.amount);
   const name = formData.name.trim();
-  const isNoDate =
-    formData.hasNoDate && formData.repeat.frequency === 'once';
+  const isNoDate = formData.hasNoDate && formData.repeat.frequency === 'once';
   const keptDay = isDayKept ? (cost?.schedule.anchor ?? null) : null;
   const date = isNoDate
     ? (keptDay ?? happensOn)
@@ -289,11 +288,6 @@ function CostForm({
                 value={formData.date}
                 onChange={(event) => set({ date: event.target.value })}
               />
-              <p className='text-muted-foreground text-sm'>
-                {formData.repeat.frequency === 'once'
-                  ? HORIZON_WORDS.costDateHint
-                  : HORIZON_WORDS.costFirstDateHint}
-              </p>
             </>
           )}
           <RepeatFields
@@ -360,14 +354,7 @@ function CostForm({
       id: 'priority',
       title: FORM_FLOW_WORDS.priorityTitle,
       summaryLabel: FORM_FLOW_WORDS.priority,
-      summaryValue:
-        formData.priority === itemPriority
-          ? PRIORITY_LABELS[formData.priority]
-          : HORIZON_WORDS.costPrioritySummary(
-              PRIORITY_LABELS[formData.priority],
-              itemName,
-              PRIORITY_LABELS[itemPriority],
-            ),
+      summaryValue: PRIORITY_LABELS[formData.priority],
       isAnswered: true,
       isPreAnswered: true,
       render: ({ moveOn }) => (
@@ -381,15 +368,6 @@ function CostForm({
               moveOn();
             }}
           />
-          {formData.priority !== itemPriority && (
-            <p className='text-muted-foreground text-sm'>
-              {HORIZON_WORDS.costPriorityDiffers(
-                itemName,
-                PRIORITY_LABELS[itemPriority],
-                PRIORITY_LABELS[formData.priority],
-              )}
-            </p>
-          )}
         </div>
       ),
     },
