@@ -18,6 +18,11 @@ Rules:
   Data your screen needs beyond that goes in a new seed file `lib/NN-what.js`, listed in `lib/seed.yaml`, written in
   the shape the app and the database rules expect. Only made-up names and places; the emulators start empty on every
   run.
+- **Theme switch with the screen open:** add `<screen>.after-theme.yaml` beside the flow. The flow is left on its
+  screen, the phone switches theme (light to dark, and dark to light), and this file checks what must still be there
+  (a map's pins by their names, like `Kai` and `You`, and the screen's key words) without restarting the app, and
+  takes its pictures. Every screen with a map has one (#1653: pins vanished on a theme switch). A failure there is a bug
+  people would see, and the PR comment says so.
 - Only the `.yaml` files directly in this folder are screens flows; `lib/` holds what they share.
 - A failing screens flow fails the check, with a picture of where it stopped.
 - To check behaviour on every PR, put the steps in `.maestro/ci/smoke.yaml` instead; this folder is for pictures.

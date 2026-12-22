@@ -48,11 +48,22 @@ set +e
 # <flow>--<screenshot>--light.png and --dark.png, which the PR comment shows side by side.
 screens=()
 if [ "${ALL_SCREENS:-false}" = true ]; then
-  for f in .maestro/screens/*.yaml; do [ -e "$f" ] && screens+=("$(basename "$f" .yaml)"); done
+  for f in .maestro/screens/*.yaml; do
+    case "$f" in *.after-theme.yaml) continue ;; esac
+    [ -e "$f" ] && screens+=("$(basename "$f" .yaml)")
+  done
 else
   for f in ${SCREENS_CHANGED:-}; do
-    case "$f" in */.maestro/screens/*.yaml) [ -e ".maestro/screens/$(basename "$f")" ] && screens+=("$(basename "$f" .yaml)") ;; esac
+    case "$f" in
+      # A change to a flow's after-theme check runs its flow.
+      */.maestro/screens/*.after-theme.yaml) n="$(basename "$f" .after-theme.yaml)"; [ -e ".maestro/screens/$n.yaml" ] && screens+=("$n") ;;
+      */.maestro/screens/*.yaml) [ -e ".maestro/screens/$(basename "$f")" ] && screens+=("$(basename "$f" .yaml)") ;;
+    esac
   done
+fi
+# The same flow named twice (its file and its after-theme file both changed) runs once.
+if [ ${#screens[@]} -gt 0 ]; then
+  mapfile -t screens < <(printf '%s\n' "${screens[@]}" | sort -u)
 fi
 if [ ${#screens[@]} -gt 0 ]; then
   mkdir -p "$OUT/screens"
@@ -68,12 +79,38 @@ if [ ${#screens[@]} -gt 0 ]; then
       if [ "$rc" -ne 0 ]; then
         status=1
         echo "::error::The screens flow $name failed with the phone $mode."
+        echo "\`$name\` failed with the phone $mode." >> "$OUT/screens/failures.txt"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$mode.png"
       fi
       # Its screenshots, named for the flow and the mode; Maestro's own failure shots stay in the run's files.
       while IFS= read -r shot; do
         mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$mode.png"
       done < <(find .maestro/screens -maxdepth 1 -name '*.png')
+      # Switching the phone's theme with the screen open (#1653: Android map pins vanished on a theme switch): a flow
+      # with <name>.after-theme.yaml beside it is left on its screen, the phone switches to the other theme, and that
+      # file checks what must still be there (the pins, the key words) and takes its pictures. The app is never restarted.
+      if [ "$rc" -eq 0 ] && [ -e ".maestro/screens/$name.after-theme.yaml" ]; then
+        other="$([ "$mode" = dark ] && echo light || echo dark)"
+        adb shell cmd uimode night "$([ "$other" = dark ] && echo yes || echo no)"
+        sleep 3
+        echo "::group::Screens: $name, switched from $mode to $other with the screen open"
+        (cd .maestro/screens && maestro test "$name.after-theme.yaml" --test-output-dir "../../$runout/after-theme" > "../../$runout/after-theme.log" 2>&1)
+        arc=$?
+        cat "$runout/after-theme.log"
+        echo "::endgroup::"
+        if [ "$arc" -ne 0 ]; then
+          status=1
+          echo "::error::$name lost what it checks when the phone switched from $mode to $other with the screen open (a bug people would see)."
+          echo "\`$name\` lost what it checks when the phone switched from $mode to $other with the screen open: a bug people would see." >> "$OUT/screens/failures.txt"
+          adb exec-out screencap -p > "$OUT/screens/${name}--after-switch-stopped--$mode.png"
+        fi
+        # Pictures taken after the switch keep the theme they started in, with after-switch in their name.
+        while IFS= read -r shot; do
+          mv "$shot" "$OUT/screens/${name}--after-switch-$(basename "$shot" .png)--$mode.png"
+        done < <(find .maestro/screens -maxdepth 1 -name '*.png')
+        adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
+        sleep 2
+      fi
     done
   done
   adb shell cmd uimode night no
