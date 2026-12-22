@@ -3,7 +3,7 @@
 // that button must never sit behind a condition (owner, Dec 21: the update screen showed no button, because its
 // button waited on a store link nothing wrote). Run by `npm run check:way-forward` and the Mobile checks workflow;
 // it first proves itself on the snippets below.
-const { readFileSync } = require('fs');
+const { existsSync, readFileSync } = require('fs');
 const { join } = require('path');
 const ts = require('typescript');
 
@@ -52,8 +52,9 @@ function problemsIn(file, text) {
     if (!value) return [`${file}: its Screen has no footer, so the person has no way forward`];
     const actions = jsxOpenings(value).filter((node) => {
       if (!['Button', 'Pressable'].includes(tagName(node))) return false;
-      const onPress = attribute(node, 'onPress');
-      if (!onPress?.initializer) return false;
+      const onPress = attribute(node, 'onPress')?.initializer;
+      const handler = onPress && ts.isJsxExpression(onPress) ? onPress.expression : null;
+      if (!handler || isConditional(handler) || attribute(node, 'disabled')) return false;
       return !behindCondition(node.parent, footer);
     });
     return actions.length > 0
@@ -83,19 +84,29 @@ function earlyReturns() {
   walk(routes.body, (node) => {
     if (!ts.isReturnStatement(node) || !node.expression) return;
     const expression = ts.isParenthesizedExpression(node.expression) ? node.expression.expression : node.expression;
-    const opening = ts.isJsxElement(expression)
-      ? expression.openingElement
-      : ts.isJsxSelfClosingElement(expression)
-        ? expression
-        : null;
-    if (opening && tagName(opening) !== 'Stack') returned.push(tagName(opening));
+    if (expression.kind === ts.SyntaxKind.NullKeyword) return;
+    if (!ts.isJsxElement(expression) && !ts.isJsxSelfClosingElement(expression) && !ts.isJsxFragment(expression)) {
+      throw new Error(`${LAYOUT}: Routes returns something other than JSX or null; update scripts/checkWayForward.js`);
+    }
+    // The app's own components in a return are what it shows; the Stack's screens come from the routes.
+    jsxOpenings(expression)
+      .map(tagName)
+      .filter((name) => imports[name]?.startsWith('@/'))
+      .forEach((name) => returned.push(name));
   });
-  return returned.map((name) => {
-    const from = imports[name];
-    if (!from?.startsWith('@/'))
-      throw new Error(`${LAYOUT} returns <${name}> from ${from ?? 'this file'}; check it by hand`);
-    return join('src', `${from.slice(2)}.tsx`);
-  });
+  if (returned.length === 0) {
+    throw new Error(`${LAYOUT}: Routes shows no screen in place of the app, so the update screen went unchecked`);
+  }
+  return [...new Set(returned)].map((name) => sourceOf(name, imports[name]));
+}
+
+function sourceOf(name, from) {
+  const base = join('src', from.slice(2));
+  const file = [`${base}.tsx`, `${base}/index.tsx`, `${base}.ts`, `${base}/index.ts`].find((candidate) =>
+    existsSync(join(ROOT, candidate)),
+  );
+  if (!file) throw new Error(`${LAYOUT} returns <${name}> from ${from}, which isn't a file here; check it by hand`);
+  return file;
 }
 
 const GOOD = `export const A = () => <Screen footer={<Button onPress={go}>Update</Button>}><Text>Hi</Text></Screen>;`;
@@ -108,6 +119,8 @@ const MUST_FAIL = {
   'no footer': `export const A = () => <Screen><Text>Update in your app store.</Text></Screen>;`,
   'a button that does nothing': `export const A = () => <Screen footer={<Button>Update</Button>}><Text>Hi</Text></Screen>;`,
   'no Screen at all': `export const A = () => <View><Text>Hi</Text></View>;`,
+  'a handler behind a condition': `export const A = ({ url }) => <Screen footer={<Button onPress={url ? go : undefined}>Update</Button>} />;`,
+  'a disabled button': `export const A = () => <Screen footer={<Button disabled onPress={go}>Update</Button>} />;`,
 };
 
 function main() {

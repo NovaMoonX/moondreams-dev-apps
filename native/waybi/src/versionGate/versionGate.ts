@@ -11,25 +11,23 @@ type GateDoc = { iosVersion?: string; androidVersion?: string; iosStoreUrl?: str
 export type Store = { name: string; urls: string[] };
 
 export type Gate =
-  | { updateRequired: false }
-  | { updateRequired: true; installed: string; minimum: string; store: Store };
+  { updateRequired: false } | { updateRequired: true; installed: string; minimum: string; store: Store };
 
 const PACKAGE = 'dev.moondreams.waybi';
 
 /**
- * Where this platform's update is, best link first. Waybi is a private beta, so iOS opens TestFlight (its own App
- * Store page if it isn't installed); a store link in the gate, once there is a public listing, goes in front.
+ * Where this platform's update is, best link first. Android starts with the https page, which Play's app claims and
+ * other stores don't. Waybi is a private beta, so iOS opens TestFlight (its App Store page if it isn't installed). A
+ * store link in the gate, once there is a public listing, replaces both.
  */
 export function storeFor(os: string, override: string | null): Store {
-  const builtIn: Store =
-    os === 'ios'
-      ? { name: 'TestFlight', urls: ['itms-beta://', 'https://apps.apple.com/app/testflight/id899247664'] }
-      : {
-          name: 'Google Play',
-          urls: [`market://details?id=${PACKAGE}`, `https://play.google.com/store/apps/details?id=${PACKAGE}`],
-        };
-  if (!override) return builtIn;
-  return { name: os === 'ios' ? 'the App Store' : 'Google Play', urls: [override, ...builtIn.urls] };
+  if (override) return { name: os === 'ios' ? 'the App Store' : 'Google Play', urls: [override] };
+  return os === 'ios'
+    ? { name: 'TestFlight', urls: ['itms-beta://', 'https://apps.apple.com/app/testflight/id899247664'] }
+    : {
+        name: 'Google Play',
+        urls: [`https://play.google.com/store/apps/details?id=${PACKAGE}`, `market://details?id=${PACKAGE}`],
+      };
 }
 
 /** Opens the first of the links the phone can open; throws the last refusal when none opens. */
