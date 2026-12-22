@@ -58,10 +58,11 @@ const LIBRARY = { lat: 40.6782, lon: -73.9442 };
 const WORK = { lat: 40.7033, lon: -73.9881 };
 
 // A day as minutes after local midnight; `null` for an end is "here now" (stored with no toMs, as the database keeps no
-// nulls). A scale below 1 squeezes the day (times and distances together, so a walk still reads as a walk).
+// nulls). A scale below 1 squeezes the day (times and distances together, so a walk still reads as a walk); times are
+// kept to the millisecond, so a squeezed day never rounds past now.
 const build = (key, plan, scale) => {
   const start = midnightOf(key);
-  const at = (m) => start + Math.round(m * scale) * MIN;
+  const at = (m) => start + Math.round(m * scale * MIN);
   return plan.map((e) => {
     const fromMs = at(e.from);
     if (e.kind === 'trip')
@@ -84,10 +85,11 @@ const morning = [
   { kind: 'unknown', from: hm(9, 40), to: hm(11, 5) },
   { kind: 'stop', place: HOME, from: hm(11, 5), to: null },
 ];
-// Before noon in New York (a run at night) the morning hasn't happened yet: it is squeezed into the hours so far, so
-// the screenshot still shows every kind of row and Home from a little while ago.
-const nowMin = Math.floor((now - midnightOf(today)) / MIN);
-const scale = nowMin >= hm(12, 0) ? 1 : Math.max(0.01, (nowMin - 20) / hm(11, 5));
+// Before noon in New York (a run at night) the morning hasn't happened yet: it is squeezed into the time since
+// midnight, ending 3 minutes before now (before the day's last point, 2 minutes ago), so the screenshot still shows
+// every kind of row and nothing starts in the future, even just after midnight, when the morning shrinks towards it.
+const sinceMidnight = now - midnightOf(today);
+const scale = sinceMidnight >= hm(12, 0) * MIN ? 1 : Math.max(0, sinceMidnight - 3 * MIN) / (hm(11, 5) * MIN);
 put(`waybi/history/${me}/zone`, ZONE);
 put(`waybi/history/${me}/days/${today}`, {
   zone: ZONE,

@@ -6,6 +6,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { useShowError } from '@/debug/DebugDetails';
+import * as dayRule from '@/history/dayHistory';
 import { type DayRow, dayRows, type PickerDay, phoneClockStyle, pickerDays } from '@/history/dayRows';
 import { useHasAnyDay, useHistoryZone, useNamedPlaces, useNow, useStoredDay } from '@/history/days';
 
@@ -39,7 +40,10 @@ export default function History() {
   }, [placesError, showError]);
 
   const rows = useMemo(
-    () => (day.value && dayKey ? dayRows({ day: day.value, dayKey, places, nowMs: now, clock }) : ([] as DayRow[])),
+    () =>
+      day.value && dayKey
+        ? dayRows({ day: day.value, dayKey, places, nowMs: now, clock, rule: dayRule })
+        : ([] as DayRow[]),
     [day.value, dayKey, places, now, clock],
   );
 
@@ -128,27 +132,32 @@ function DayPicker({
       {days.map(({ key, label }) => {
         const isPicked = key === picked;
         return (
+          // The pill is drawn 36dp tall inside a 48dp touch area, so it is easy to hit without looking bigger.
           <Pressable
             key={key}
             testID={`history-day-${key}`}
             accessibilityRole='button'
             accessibilityState={{ selected: isPicked }}
             onPress={() => onPick(key)}
-            className={
-              isPicked
-                ? 'bg-primary h-9 items-center justify-center rounded-full px-3.5'
-                : 'border-border h-9 items-center justify-center rounded-full border-[1.5px] px-3.5'
-            }
+            className='h-12 justify-center'
           >
-            <Text
+            <View
               className={
                 isPicked
-                  ? 'font-sans-extrabold text-primary-foreground text-sm'
-                  : 'font-sans-bold text-foreground text-sm'
+                  ? 'bg-primary h-9 items-center justify-center rounded-full px-3.5'
+                  : 'border-border h-9 items-center justify-center rounded-full border-[1.5px] px-3.5'
               }
             >
-              {label}
-            </Text>
+              <Text
+                className={
+                  isPicked
+                    ? 'font-sans-extrabold text-primary-foreground text-sm'
+                    : 'font-sans-bold text-foreground text-sm'
+                }
+              >
+                {label}
+              </Text>
+            </View>
           </Pressable>
         );
       })}
@@ -164,12 +173,22 @@ function Timeline({ rows }: { rows: DayRow[] }) {
       <View className='bg-border absolute top-[30px] bottom-[30px] left-3 w-0.5' />
       {rows.map((row) =>
         row.kind === 'trip' ? (
-          <View key={row.key} className='min-h-11 flex-row items-center gap-3.5 pl-10'>
+          <View
+            key={row.key}
+            accessible
+            accessibilityLabel={row.line}
+            className='min-h-11 flex-row items-center gap-3.5 pl-10'
+          >
             {row.mode === 'drove' ? <CarIcon color={muted} /> : <WalkIcon color={muted} />}
             <Text className='font-sans-bold text-muted-foreground flex-1 text-sm'>{row.line}</Text>
           </View>
         ) : (
-          <View key={row.key} className='min-h-[60px] flex-row items-center gap-3.5'>
+          <View
+            key={row.key}
+            accessible
+            accessibilityLabel={rowLabel(row)}
+            className='min-h-[60px] flex-row items-center gap-3.5'
+          >
             <Dot row={row} />
             <View className='flex-1'>
               <Text
@@ -192,6 +211,10 @@ function Timeline({ rows }: { rows: DayRow[] }) {
     </View>
   );
 }
+
+/** A stop or a stretch not known read as one line by a screen reader: "Elm Street Library, Since 10:30 AM. Here now". */
+const rowLabel = (row: Exclude<DayRow, { kind: 'trip' }>) =>
+  row.kind === 'unknown' ? `Not known, ${row.time}` : `${row.title}, ${row.time}${row.isHereNow ? '. Here now' : ''}`;
 
 /**
  * A stop's ring on the line; where the person is now, a filled dot in a lavender ring (plum rather than the board's

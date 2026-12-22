@@ -3,12 +3,24 @@ import type { DayEntry, Stop, Trip, Unknown } from './dayHistory';
 // What the History tab shows of one stored day (`waybi/history/{uid}/days/{key}`, written by the server's
 // historyDays.ts): the day picker's days and labels, and the day as rows of stops, trips and time that isn't known,
 // with times in the day's own zone and the phone's clock style. Pure, with type imports only, so
-// scripts/checkDayRows.mjs runs it on a fixed clock (npm run -s day:check).
+// scripts/checkDayRows.mjs runs it on a fixed clock (npm run -s day:check). The shared rule (src/history/dayHistory.ts)
+// is passed in as `rule`, so how long a spot stays known and how a trip reads are decided in that one place.
 
 export type ClockStyle = '12h' | '24h';
 
-/** A day as the server stores it. A stop's `toMs: null` ("here now") comes back missing, since the database keeps no nulls. */
-export type StoredDay = { zone: string; entries: DayEntry[]; computedAt: number };
+/**
+ * A day as the server stores it. A stop's `toMs: null` ("here now") comes back missing, since the database keeps no
+ * nulls. `throughKey` is the newest point the day was worked out from (the time the person was last known), or null
+ * for a day stored without one.
+ */
+export type StoredDay = { zone: string; entries: DayEntry[]; computedAt: number; throughKey: number | null };
+
+/** What the History tab takes from the shared rule: pass `import * as dayRule from '@/history/dayHistory'`. */
+export type DayRule = {
+  GAP_MS: number;
+  MOVING_SILENCE_MS: number;
+  tripSummary: (trip: Trip) => { mode: 'walked' | 'drove'; miles: number };
+};
 
 /** A saved place a stop can take its name from: the person's own or one of their circles'. */
 export type NamedPlace = { name: string; lat: number; lng: number; radiusM: number };
@@ -22,15 +34,6 @@ export type PickerDay = { key: string; label: string };
 
 /** Days the History tab offers: today and 30 days back, the days the server keeps. */
 export const DAYS_OFFERED = 31;
-
-/**
- * A day worked out this long ago that still says "here now" (or still on the move) is no longer known to be: the
- * same two heartbeats as the rule's GAP_MS (src/history/dayHistory.ts), which the check holds equal.
- */
-export const STALE_MS = 30 * 60 * 1000;
-
-/** A stretch shorter than this after a day stopped being worked out isn't worth a "not known" row. */
-const MIN_UNKNOWN_MS = 5 * 60 * 1000;
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -163,7 +166,13 @@ export function readStoredDay(value: unknown): StoredDay | null {
       : [];
   const entries = raw.map(readEntry).filter((e): e is DayEntry => e !== null);
   entries.sort((a, b) => a.fromMs - b.fromMs);
-  return { zone: zoneOrUtc(v.zone), entries, computedAt };
+  const throughKey = num(v.throughKey);
+  return {
+    zone: zoneOrUtc(v.zone),
+    entries,
+    computedAt,
+    throughKey: throughKey !== null && throughKey >= 0 ? throughKey : null,
+  };
 }
 
 /** A clock time in `zone`: "7:10 AM" or "19:10". */
@@ -191,19 +200,13 @@ export function minutesLine(ms: number): string {
   return m === 0 ? `${h} hr` : `${h} hr ${m} min`;
 }
 
-/** Metres for the beta: "950 m" to the nearest 10 below a kilometre, then "6.2 km". */
-export function distanceLine(meters: number): string {
-  if (meters < 995) return `${Math.max(10, Math.round(meters / 10) * 10)} m`;
-  return `${(Math.round(meters / 100) / 10).toFixed(1)} km`;
-}
-
-/** A trip reads as a walk below 2.5 m/s on average (the rule's tripSummary), since kept points carry no activity. */
-const tripMode = (trip: Trip): 'walked' | 'drove' =>
-  trip.distanceM / (Math.max(1, trip.toMs - trip.fromMs) / 1000) < 2.5 ? 'walked' : 'drove';
-
-function tripLine(trip: Trip, nowMs: number): string {
-  const mode = tripMode(trip);
-  const distance = distanceLine(trip.distanceM);
+/**
+ * A trip's line. The shared rule's tripSummary decides the mode and the distance (miles to one decimal, as the board's
+ * "6.2 mi"), so the History tab and the server never read a trip two ways.
+ */
+function tripLine(trip: Trip, nowMs: number, rule: DayRule): string {
+  const { mode, miles } = rule.tripSummary(trip);
+  const distance = miles < 0.1 ? 'under 0.1 mi' : `${miles.toFixed(1)} mi`;
   if (trip.ongoing)
     return `${mode === 'walked' ? 'Walking' : 'Driving'} now · ${minutesLine(nowMs - trip.fromMs)} so far · ${distance}`;
   return `${mode === 'walked' ? 'Walked' : 'Drove'} ${minutesLine(trip.toMs - trip.fromMs)} · ${distance}`;
@@ -232,24 +235,38 @@ export function placeFor(stop: { lat: number; lon: number }, places: NamedPlace[
 export const UNNAMED_STOP = 'Unnamed spot';
 
 /**
- * The day's entries as of `nowMs`, with a "here now" or an ongoing trip the server worked out too long ago closed
- * where it was last known and followed by time that isn't known: a stale day never shows someone still somewhere.
+ * The day's entries as of `nowMs`, judged as the rule's readDay judges its last entry: from when the person was last
+ * known (the day's newest point, never when it was worked out), a stop is "here now" only within GAP_MS of it and a
+ * trip on the move only within MOVING_SILENCE_MS. Past that, a stop closes where it was last known, never later, and a
+ * trip where its points end, each followed by time that isn't known: a stale day never shows someone still somewhere.
  */
-export function settleEntries(day: StoredDay, dayEndMs: number, nowMs: number): DayEntry[] {
+export function settleEntries(day: StoredDay, dayEndMs: number, nowMs: number, rule: DayRule): DayEntry[] {
   const out: DayEntry[] = [];
-  const lastKnown = Math.min(day.computedAt, dayEndMs);
-  const isFresh = nowMs < dayEndMs && nowMs - day.computedAt <= STALE_MS;
-  const until = Math.min(nowMs, dayEndMs);
+  const end = Math.min(nowMs, dayEndMs);
+  const isToday = nowMs < dayEndMs;
+  const lastKnown = Math.min(day.throughKey ?? day.computedAt, dayEndMs);
+  const silentMs = end - lastKnown;
   for (const entry of day.entries) {
     const isOpen = (entry.kind === 'stop' && entry.toMs === null) || (entry.kind === 'trip' && entry.ongoing);
-    if (!isOpen || isFresh) {
+    if (!isOpen) {
       out.push(entry);
       continue;
     }
-    if (entry.kind === 'stop') out.push({ ...entry, toMs: Math.max(entry.fromMs, lastKnown) } as Stop);
-    else out.push({ ...entry, ongoing: false } as Trip);
+    const recent = entry.kind === 'trip' ? silentMs < rule.MOVING_SILENCE_MS : silentMs <= rule.GAP_MS;
+    if (recent && isToday) {
+      out.push(entry);
+      continue;
+    }
+    // A day that ended with the person still known (a point just before midnight) runs to its end, as the rule does.
+    if (recent) {
+      out.push(
+        entry.kind === 'stop' ? ({ ...entry, toMs: end } as Stop) : ({ ...entry, toMs: end, ongoing: false } as Trip),
+      );
+      continue;
+    }
     const from = entry.kind === 'trip' ? entry.toMs : Math.max(entry.fromMs, lastKnown);
-    if (until - from >= MIN_UNKNOWN_MS) out.push({ kind: 'unknown', fromMs: from, toMs: until } as Unknown);
+    out.push(entry.kind === 'stop' ? ({ ...entry, toMs: from } as Stop) : ({ ...entry, ongoing: false } as Trip));
+    if (end > from) out.push({ kind: 'unknown', fromMs: from, toMs: end } as Unknown);
   }
   return out;
 }
@@ -271,14 +288,16 @@ export function dayRows(input: {
   places: NamedPlace[];
   nowMs: number;
   clock: ClockStyle;
+  rule: DayRule;
 }): DayRow[] {
-  const { day, dayKey, places, nowMs, clock } = input;
+  const { day, dayKey, places, nowMs, clock, rule } = input;
   const zone = day.zone;
   const start = dayStartIn(dayKey, zone);
   const end = dayStartIn(addDays(dayKey, 1), zone);
-  return settleEntries(day, end, nowMs).map((entry, i): DayRow => {
+  return settleEntries(day, end, nowMs, rule).map((entry, i): DayRow => {
     const key = `${entry.kind}-${entry.fromMs}-${i}`;
-    if (entry.kind === 'trip') return { kind: 'trip', key, mode: tripMode(entry), line: tripLine(entry, nowMs) };
+    if (entry.kind === 'trip')
+      return { kind: 'trip', key, mode: rule.tripSummary(entry).mode, line: tripLine(entry, nowMs, rule) };
     if (entry.kind === 'unknown')
       return { kind: 'unknown', key, time: stretch(entry.fromMs, entry.toMs, start, end, zone, clock) };
     const place = placeFor(entry, places);

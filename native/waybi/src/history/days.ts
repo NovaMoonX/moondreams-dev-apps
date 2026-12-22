@@ -5,7 +5,7 @@ import { useMyCircleIds } from '@/data/circles';
 import { watchCirclePlaces, watchMyPlaces } from '@/data/places';
 import type { CirclePlace, OwnPlace } from '@/places/placeModel';
 
-import { type NamedPlace, readStoredDay, type StoredDay } from './dayRows';
+import { type NamedPlace, readStoredDay, type StoredDay, zoneOrUtc } from './dayRows';
 import { phoneTimeZone } from './timeZone';
 
 // Reading the signed-in person's own days for the History tab. The server works them out and keeps them at
@@ -44,7 +44,8 @@ const readHasAny = (value: unknown) => value !== null && typeof value === 'objec
  */
 export function useHistoryZone(uid: string | null): Watched<string> {
   const { value, error } = useWatch(uid ? `waybi/history/${uid}/zone` : null, readZone);
-  return { value: value === undefined ? undefined : (value ?? phoneTimeZone() ?? 'UTC'), error };
+  // zoneOrUtc: a zone this phone's runtime doesn't know would make every Intl call throw a RangeError.
+  return { value: value === undefined ? undefined : zoneOrUtc(value ?? phoneTimeZone()), error };
 }
 
 /** Whether the person has any day kept at all (only the newest key is read); undefined until read. */

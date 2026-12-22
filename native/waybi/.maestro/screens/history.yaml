@@ -1,11 +1,11 @@
 # History (MVP 17, #1607): the test person's own day, today and yesterday, from the days seed-history.js writes in
-# the shape the server keeps (New York time, with Home, School and Elm Street Library saved as places). Run by
+# the shape the server keeps (New York time, with Home, School and Elm Street Library saved as places; lib/seed.yaml
+# runs it). Each row reads as one line to a screen reader, so its text is matched with room for the rest. Run by
 # scripts/ciFlows.sh after the smoke flow, once with THEME=light and once with THEME=dark. Ends on the map tab, where
 # the next screen flow starts.
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
-- runScript: lib/60-history.js
 - tapOn:
     id: tab-history
 - extendedWaitUntil:
@@ -13,15 +13,15 @@ appId: dev.moondreams.waybi
       id: history-screen
     timeout: 10000
 - extendedWaitUntil:
-    visible: Elm Street Library
+    visible: 'Elm Street Library.*'
     timeout: 10000
 - assertVisible:
     id: history-day-picker
-- assertVisible: Here now
+- assertVisible: '.*Here now'
 - takeScreenshot: history-today
 - tapOn: Yesterday
 - extendedWaitUntil:
-    visible: Unnamed spot
+    visible: 'Unnamed spot.*'
     timeout: 10000
 - takeScreenshot: history-yesterday
 - tapOn:

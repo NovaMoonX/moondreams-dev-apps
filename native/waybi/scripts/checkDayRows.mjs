@@ -1,26 +1,25 @@
 // What the History tab shows of a stored day, on a fixed clock (src/history/dayRows.ts): the picker's days, times in
-// the day's own zone and clock style, place names, distances in metres, and a day worked out too long ago never
-// showing someone still somewhere. The app has no test runner, so this runs the pure functions with Node's type
+// the day's own zone and clock style, place names, trips read by the shared rule's tripSummary (miles for now), and a
+// day whose last point is too old never showing someone still somewhere. The app has no test runner, so this runs the pure functions with Node's type
 // stripping. Run: npm run -s day:check
 import assert from 'node:assert/strict';
 
-import { GAP_MS } from '../src/history/dayHistory.ts';
+import * as rule from '../src/history/dayHistory.ts';
 import {
   clockTime,
   dayKeyIn,
   dayLabel,
   dayRows,
   dayStartIn,
-  distanceLine,
   minutesLine,
   pickerDays,
   readStoredDay,
-  STALE_MS,
   timeRange,
   UNNAMED_STOP,
   zoneOrUtc,
 } from '../src/history/dayRows.ts';
 
+const { GAP_MS, MOVING_SILENCE_MS } = rule;
 const NY = 'America/New_York';
 const MIN = 60_000;
 const DAY0 = Date.UTC(2026, 11, 22, 5); // midnight, Dec 22, in New York
@@ -48,9 +47,11 @@ const check = (name, fn) => {
 };
 
 // A morning as the server stores it: "here now" comes back with no toMs, since the database keeps no nulls.
-const stored = (computedAt) => ({
+// `throughKey` is the day's newest point; it defaults to when the day was worked out.
+const stored = (computedAt, throughKey = computedAt) => ({
   zone: NY,
   computedAt,
+  throughKey,
   entries: [
     { kind: 'stop', ...HOME, fromMs: DAY0, toMs: at(7, 52) },
     { kind: 'trip', fromMs: at(7, 52), toMs: at(8, 10), distanceM: 9980, ongoing: false },
@@ -60,10 +61,6 @@ const stored = (computedAt) => ({
     { kind: 'unknown', fromMs: at(9, 0), toMs: at(10, 30) },
     { kind: 'stop', ...LIBRARY, fromMs: at(10, 30) },
   ],
-});
-
-check('the rule and the reader agree on how long before a day is no longer known', () => {
-  assert.equal(STALE_MS, GAP_MS);
 });
 
 check(
@@ -85,13 +82,16 @@ check(
     assert.equal(readStoredDay(null), null);
     assert.equal(readStoredDay({ zone: NY, entries: [] }), null);
     assert.equal(readStoredDay({ zone: 'Not/AZone', computedAt: 1 }).zone, 'UTC');
+    assert.equal(readStoredDay({ zone: NY, computedAt: 1 }).throughKey, null);
+    assert.equal(readStoredDay({ zone: NY, computedAt: 1, throughKey: -1 }).throughKey, null);
+    assert.equal(readStoredDay(stored(at(11), at(10, 40))).throughKey, at(10, 40));
     assert.equal(zoneOrUtc(42), 'UTC');
   },
 );
 
-check('the morning reads as the board draws it, with places named and metres for the beta', () => {
+check('the morning reads as the board draws it, with places named and trips in the rule own words', () => {
   const day = readStoredDay(stored(at(10, 50)));
-  const rows = dayRows({ day, dayKey: '2026-12-22', places, nowMs: at(11), clock: '12h' });
+  const rows = dayRows({ rule, day, dayKey: '2026-12-22', places, nowMs: at(11), clock: '12h' });
   assert.deepEqual(
     rows.map((r) =>
       r.kind === 'trip'
@@ -102,9 +102,9 @@ check('the morning reads as the board draws it, with places named and metres for
     ),
     [
       'Home | Until 7:52 AM',
-      'Drove 18 min · 10.0 km',
+      'Drove 18 min · 6.2 mi',
       'School | 8:10 to 8:22 AM',
-      'Walked 12 min · 960 m',
+      'Walked 12 min · 0.6 mi',
       `${UNNAMED_STOP} | 8:34 to 9:00 AM`,
       '? 9:00 to 10:30 AM',
       'Elm Street Library | Since 10:30 AM | here',
@@ -117,7 +117,7 @@ check('the morning reads as the board draws it, with places named and metres for
 
 check('a day worked out too long ago closes "here now" where it was last known and adds time not known', () => {
   const day = readStoredDay(stored(at(10, 50)));
-  const rows = dayRows({ day, dayKey: '2026-12-22', places, nowMs: at(10, 50) + STALE_MS + MIN, clock: '12h' });
+  const rows = dayRows({ rule, day, dayKey: '2026-12-22', places, nowMs: at(10, 50) + GAP_MS + MIN, clock: '12h' });
   assert.equal(
     rows.some((r) => r.kind === 'stop' && r.isHereNow),
     false,
@@ -129,7 +129,7 @@ check('a day worked out too long ago closes "here now" where it was last known a
 
 check('yesterday left at "here now" (no newer point since) runs to midnight as not known, never as being there', () => {
   const day = readStoredDay(stored(at(20)));
-  const rows = dayRows({ day, dayKey: '2026-12-22', places, nowMs: at(33), clock: '12h' });
+  const rows = dayRows({ rule, day, dayKey: '2026-12-22', places, nowMs: at(33), clock: '12h' });
   assert.equal(rows[6].time, '10:30 AM to 8:00 PM');
   assert.equal(rows[7].kind, 'unknown');
   assert.equal(rows[7].time, 'From 8:00 PM');
@@ -144,10 +144,10 @@ check('an ongoing trip reads as on the move now, and as a finished trip once sta
       { kind: 'trip', fromMs: at(12), toMs: at(12, 9), distanceM: 4200, ongoing: true },
     ],
   });
-  const fresh = dayRows({ day, dayKey: '2026-12-22', places, nowMs: at(12, 10), clock: '12h' });
-  assert.equal(fresh[1].line, 'Driving now · 10 min so far · 4.2 km');
-  const stale = dayRows({ day, dayKey: '2026-12-22', places, nowMs: at(13), clock: '12h' });
-  assert.equal(stale[1].line, 'Drove 9 min · 4.2 km');
+  const fresh = dayRows({ rule, day, dayKey: '2026-12-22', places, nowMs: at(12, 10), clock: '12h' });
+  assert.equal(fresh[1].line, 'Driving now · 10 min so far · 2.6 mi');
+  const stale = dayRows({ rule, day, dayKey: '2026-12-22', places, nowMs: at(13), clock: '12h' });
+  assert.equal(stale[1].line, 'Drove 9 min · 2.6 mi');
   assert.equal(stale[2].kind, 'unknown');
 });
 
@@ -168,10 +168,10 @@ check('a whole day at one stop, and one started before midnight that is still go
     computedAt: at(23),
     entries: [{ kind: 'stop', ...HOME, fromMs: DAY0, toMs: DAY0 + 86_400_000 }],
   });
-  assert.equal(dayRows({ day, dayKey: '2026-12-22', places, nowMs: at(30), clock: '12h' })[0].time, 'All day');
+  assert.equal(dayRows({ rule, day, dayKey: '2026-12-22', places, nowMs: at(30), clock: '12h' })[0].time, 'All day');
   const now = readStoredDay({ zone: NY, computedAt: at(9), entries: [{ kind: 'stop', ...HOME, fromMs: DAY0 }] });
   assert.equal(
-    dayRows({ day: now, dayKey: '2026-12-22', places, nowMs: at(9, 5), clock: '12h' })[0].time,
+    dayRows({ rule, day: now, dayKey: '2026-12-22', places, nowMs: at(9, 5), clock: '12h' })[0].time,
     'Since midnight',
   );
 });
@@ -202,10 +202,85 @@ check('durations and distances read plainly', () => {
   assert.equal(minutesLine(65 * MIN), '1 hr 5 min');
   assert.equal(minutesLine(120 * MIN), '2 hr');
   assert.equal(minutesLine(10_000), '1 min');
-  assert.equal(distanceLine(3), '10 m');
-  assert.equal(distanceLine(954), '950 m');
-  assert.equal(distanceLine(996), '1.0 km');
-  assert.equal(distanceLine(6240), '6.2 km');
+});
+
+const tripDay = (distanceM, minutes) =>
+  readStoredDay({
+    zone: NY,
+    computedAt: at(13),
+    throughKey: at(13),
+    entries: [{ kind: 'trip', fromMs: at(12), toMs: at(12, minutes), distanceM, ongoing: false }],
+  });
+check('a trip reads by the shared rule: its mode and miles come from tripSummary', () => {
+  const [walk] = dayRows({ rule, day: tripDay(1200, 15), dayKey: '2026-12-22', places, nowMs: at(13), clock: '12h' });
+  const summary = rule.tripSummary(tripDay(1200, 15).entries[0]);
+  assert.equal(walk.mode, summary.mode);
+  assert.equal(walk.line, `Walked 15 min · ${summary.miles.toFixed(1)} mi`);
+  const [short] = dayRows({ rule, day: tripDay(40, 1), dayKey: '2026-12-22', places, nowMs: at(13), clock: '12h' });
+  assert.equal(short.line, 'Walked 1 min · under 0.1 mi');
+  const [drive] = dayRows({ rule, day: tripDay(9980, 18), dayKey: '2026-12-22', places, nowMs: at(13), clock: '12h' });
+  assert.equal(drive.mode, 'drove');
+});
+
+// The day was worked out at 11:00 (a run for someone else's point, or the cleanup), but this person's newest point is
+// from 10:40: how long they have been unheard from counts from 10:40.
+check('"here now" holds only within GAP_MS of the last kept point, not of when the day was worked out', () => {
+  const day = readStoredDay(stored(at(11), at(10, 40)));
+  const within = dayRows({ rule, day, dayKey: '2026-12-22', places, nowMs: at(10, 40) + GAP_MS, clock: '12h' });
+  assert.equal(within[6].isHereNow, true);
+  assert.equal(within.length, 7);
+  // Past GAP_MS from the last point, though still within it of computedAt: closed at 10:40, then not known.
+  const past = dayRows({ rule, day, dayKey: '2026-12-22', places, nowMs: at(10, 40) + GAP_MS + MIN, clock: '12h' });
+  assert.ok(at(10, 40) + GAP_MS + MIN - at(11) <= GAP_MS);
+  assert.equal(past[6].isHereNow, false);
+  assert.equal(past[6].time, '10:30 to 10:40 AM');
+  assert.equal(past[7].kind, 'unknown');
+  assert.equal(past[7].time, '10:40 to 11:11 AM');
+  // A stale stop never closes after its last point, even when the day was worked out much later.
+  const late = readStoredDay(stored(at(18), at(10, 40)));
+  const settled = dayRows({ rule, day: late, dayKey: '2026-12-22', places, nowMs: at(18, 5), clock: '12h' });
+  assert.equal(settled[6].time, '10:30 to 10:40 AM');
+  assert.equal(settled[7].time, '10:40 AM to 6:05 PM');
+});
+
+check('a trip is on the move only within MOVING_SILENCE_MS of its last point', () => {
+  const day = readStoredDay({
+    zone: NY,
+    computedAt: at(12, 30),
+    throughKey: at(12, 9),
+    entries: [
+      { kind: 'stop', ...HOME, fromMs: DAY0, toMs: at(12) },
+      { kind: 'trip', fromMs: at(12), toMs: at(12, 9), distanceM: 4200, ongoing: true },
+    ],
+  });
+  const fresh = dayRows({
+    rule,
+    day,
+    dayKey: '2026-12-22',
+    places,
+    nowMs: at(12, 9) + MOVING_SILENCE_MS - MIN,
+    clock: '12h',
+  });
+  assert.match(fresh[1].line, /^Driving now/);
+  assert.equal(fresh.length, 2);
+  const stale = dayRows({
+    rule,
+    day,
+    dayKey: '2026-12-22',
+    places,
+    nowMs: at(12, 9) + MOVING_SILENCE_MS,
+    clock: '12h',
+  });
+  assert.equal(stale[1].line, 'Drove 9 min · 2.6 mi');
+  assert.equal(stale[2].kind, 'unknown');
+  assert.equal(stale[2].time, '12:09 to 12:19 PM');
+});
+
+check('a past day whose last point was near midnight runs its last stop to the end, as the rule does', () => {
+  const day = readStoredDay(stored(at(24, 5), at(23, 50)));
+  const rows = dayRows({ rule, day, dayKey: '2026-12-22', places, nowMs: at(33), clock: '12h' });
+  assert.equal(rows[6].time, 'From 10:30 AM');
+  assert.equal(rows.length, 7);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
