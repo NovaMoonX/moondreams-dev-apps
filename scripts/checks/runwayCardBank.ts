@@ -16,6 +16,7 @@ import type {
   OpenMove,
   OpenStartedPayment,
 } from '../../src/apps/runway/types.ts';
+import { describeCardEntry } from '../../src/apps/runway/utils/cardText.ts';
 import { getBankDueByCard } from '../../src/apps/runway/engine/moveTick.ts';
 
 const DAY = 86_400_000;
@@ -508,6 +509,24 @@ const started = (
     null,
     'a window that starts later than today still judges the payment on today',
   );
+}
+
+{
+  const entry = (category: string | null) =>
+    ({ category }) as Parameters<typeof describeCardEntry>[0];
+  const payment = entry('LOAN_PAYMENTS_CREDIT_CARD_PAYMENT');
+  assert.deepEqual(describeCardEntry(payment, -48_000, 'Dec 22nd'), {
+    name: 'Payment',
+    detail: 'Dec 22nd',
+  });
+  assert.deepEqual(describeCardEntry(entry(null), -1_850, 'Dec 21st'), {
+    name: null,
+    detail: 'Dec 21st · Refunded to the card',
+  });
+  assert.deepEqual(describeCardEntry(entry(null), 1_260, 'Dec 22nd'), {
+    name: null,
+    detail: 'Dec 22nd · Charged',
+  });
 }
 
 console.log('runway card bank: ok');

@@ -489,6 +489,7 @@ export function AccountMoveList({ accountId }: { accountId?: string }) {
                   <ItemRow
                     key={purchase.id}
                     name={title}
+                    nameLines={3}
                     leading={
                       <MoveMark
                         purchases={[purchase]}
@@ -527,6 +528,7 @@ export function AccountMoveList({ accountId }: { accountId?: string }) {
                   <ItemRow
                     key={pair.out.id}
                     name={title}
+                    nameLines={3}
                     leading={
                       <MoveMark
                         purchases={[pair.out, pair.into]}

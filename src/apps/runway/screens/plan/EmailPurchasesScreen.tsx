@@ -76,6 +76,7 @@ import {
 } from '@apps/runway/utils/emailSenders';
 
 const ROWS_SHOWN = 5;
+const EVENTS_SHOWN = 10;
 const CONFIRM_TAPPED_KEY = 'runway:email-confirm-tapped';
 
 const OUTCOME_BADGES: Record<EmailEventRead['outcome'], LucideIcon> = {
@@ -291,6 +292,11 @@ function EmailPurchasesScreen({ onClose }: EmailPurchasesScreenProps) {
   const isOverStatus = isReopened || hasStarted;
   const isSetupShown =
     isOverStatus || (!intake.isLoading && intake.address === null);
+  const isIntroShown =
+    !isOverStatus &&
+    !intake.isLoading &&
+    !intake.isFailed &&
+    intake.address === null;
   const pendingConfirm = intake.confirm;
   const confirmAt = pendingConfirm?.at ?? null;
   const isConfirmTappedBefore = useMemo(
@@ -381,7 +387,31 @@ function EmailPurchasesScreen({ onClose }: EmailPurchasesScreenProps) {
       onBack={isOverStatus ? backToStatus : undefined}
       headerAction={<ValuesEyeButton />}
     >
-      {isSetupShown ? (
+      {isIntroShown ? (
+        <div className='flex flex-col items-center gap-3 pt-8 text-center'>
+          <span
+            className='bg-accent text-accent-foreground grid size-16 place-items-center rounded-2xl'
+            aria-hidden='true'
+          >
+            <Mail className='size-7' />
+          </span>
+          <p className='text-xl font-semibold text-balance'>
+            {EMAIL_WORDS.emptyTitle}
+          </p>
+          <p className='text-muted-foreground text-sm text-pretty'>
+            {EMAIL_WORDS.emptyLine}
+          </p>
+          <Button
+            type='button'
+            className='h-12 w-full rounded-xl'
+            loading={isBusy}
+            disabled={isBusy}
+            onClick={() => void getNewAddress()}
+          >
+            {EMAIL_WORDS.setUp}
+          </Button>
+        </div>
+      ) : isSetupShown ? (
         <EmailSetupView
           appName='Runway'
           setupLine={EMAIL_WORDS.setupLine}
@@ -410,6 +440,24 @@ function EmailPurchasesScreen({ onClose }: EmailPurchasesScreenProps) {
         />
       ) : (
         <div className='space-y-6'>
+          {intake.lastReceivedAt !== null && (
+            <p
+              className='flex items-center gap-2 text-sm font-medium'
+              role='status'
+            >
+              {!isConfirmDrawn && (
+                <span
+                  className='bg-success size-2 shrink-0 rounded-full'
+                  aria-hidden='true'
+                />
+              )}
+              {(isConfirmDrawn
+                ? EMAIL_WORDS.lastEmail
+                : EMAIL_WORDS.workingSince)(
+                formatTimeAgo(intake.lastReceivedAt, now, true),
+              )}
+            </p>
+          )}
           {shownConfirm !== null && (
             <EmailConfirmNotice
               appName='Runway'
@@ -423,28 +471,10 @@ function EmailPurchasesScreen({ onClose }: EmailPurchasesScreenProps) {
               }}
             />
           )}
-          {intake.lastReceivedAt !== null && (
-            <p className='text-sm font-medium' role='status'>
-              {(isConfirmDrawn
-                ? EMAIL_WORDS.lastEmail
-                : EMAIL_WORDS.workingSince)(
-                formatTimeAgo(intake.lastReceivedAt, now, true),
-              )}
-            </p>
-          )}
-          {intake.address !== null && (
-            <ActionRow
-              isRoomy
-              icon={<Plus />}
-              label={EMAIL_WORDS.addAnother(events.length > 0)}
-              hasChevron
-              onClick={() => setIsReopened(true)}
-            />
-          )}
           <ActionSection
             caption={EMAIL_WORDS.eventsCaption}
             action={
-              events.length > ROWS_SHOWN && (
+              events.length > EVENTS_SHOWN && (
                 <SeeAllButton
                   label={EMAIL_WORDS.seeAll}
                   onClick={() => openAll('events')}
@@ -458,7 +488,7 @@ function EmailPurchasesScreen({ onClose }: EmailPurchasesScreenProps) {
               </p>
             ) : (
               <EventRows
-                events={events.slice(0, ROWS_SHOWN)}
+                events={events.slice(0, EVENTS_SHOWN)}
                 onOpen={setOpenEventId}
               />
             )}
@@ -509,6 +539,15 @@ function EmailPurchasesScreen({ onClose }: EmailPurchasesScreenProps) {
                 onOpen={setOpenFilterId}
               />
             </ActionSection>
+          )}
+          {intake.address !== null && (
+            <ActionRow
+              isRoomy
+              icon={<Plus />}
+              label={EMAIL_WORDS.addAnother(events.length > 0)}
+              hasChevron
+              onClick={() => setIsReopened(true)}
+            />
           )}
           {intake.address !== null && (
             <div className='space-y-3'>

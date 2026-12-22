@@ -274,7 +274,7 @@ function ItemRow({
   const isStacked = Boolean(figure && figureWord);
   const text = (
     <span className={join('block min-w-0 flex-1', !hasDetail && 'pt-2')}>
-      <span className='flex items-start justify-between gap-3'>
+      <span className='flex items-start justify-between gap-3 max-[359px]:gap-2'>
         {isStacked ? (
           <span className='block min-w-0 flex-1'>
             {nameLine}
@@ -328,7 +328,7 @@ function ItemRow({
     />
   );
   const rowClass =
-    'text-foreground! h-auto min-h-16 w-full items-start justify-start gap-3 rounded-none p-3! text-left font-normal whitespace-normal';
+    'text-foreground! h-auto min-h-16 w-full items-start justify-start gap-3 rounded-none max-[359px]:gap-2 max-[359px]:px-2! p-3! text-left font-normal whitespace-normal';
 
   const compactName = (
     <span className='block min-w-0 flex-1 text-sm font-medium break-words'>

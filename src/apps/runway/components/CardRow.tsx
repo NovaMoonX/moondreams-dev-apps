@@ -1,8 +1,11 @@
+import { join } from '@moondreamsdev/dreamer-ui/utils';
+
 import { useAppSelector } from '@/store';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import BankBadge from '@apps/runway/components/BankBadge';
 import { useBankSharing } from '@apps/runway/hooks/useBankSharing';
 import ItemRow from '@apps/runway/components/ItemRow';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   CARD_WORDS,
   LINK_WORDS,
@@ -90,37 +93,90 @@ function CardRow({
       ),
   );
   const dueText = describeCardDue(card, today, due, true);
-  const detail =
-    dueText ??
-    (reserveCents > 0
-      ? CARD_WORDS.waiting
-      : reserveCents < 0
-        ? CARD_WORDS.paidAhead(formatCents(-reserveCents))
-        : CARD_WORDS.nothingToPay);
+  const getDetail = () => {
+    if (typedCard.archivedAt !== null) return CARD_WORDS.archivedOwing;
+    if (reserveCents < 0) {
+      return CARD_WORDS.paidAhead(formatCents(-reserveCents));
+    }
+    if (reserveCents === 0 && due === null) return CARD_WORDS.allPaidUp;
+    if (dueText !== null) return dueText;
+    return card.linkId === null && card.dueDay === null
+      ? CARD_WORDS.addedByYou
+      : CARD_WORDS.waiting;
+  };
   const { isNotShared } = useBankSharing(card.id, card.linkId);
+  const needsSignIn = useAppSelector((state) =>
+    state.runway.links.some(
+      (link) => link.id === card.linkId && link.status === 'needsAttention',
+    ),
+  );
+  const isSoon = isCardDueSoon(card, reserveCents, today, due);
+  const getPill = () => {
+    if (needsSignIn) {
+      return { text: CARD_WORDS.reconnectPill, isLate: false };
+    }
+    return isSoon && dueText !== null
+      ? { text: dueText, isLate: due?.isPastDue === true }
+      : null;
+  };
+  const pill = getPill();
   const parts = [
-    detail,
-    onItsWayCents > 0
-      ? STARTED_PAYMENT_WORDS.onItsWay(formatCentsShort(onItsWayCents))
-      : isMinimumShown
-        ? describeMinimumShort(minimumCents)
-        : isMinimumAsked && reserveCents > 0
-          ? CARD_WORDS.minimumAskShort
-          : null,
-    pendingCents > 0
+    pill === null || needsSignIn || typedCard.archivedAt !== null
+      ? getDetail()
+      : null,
+    isNotShared
+      ? null
+      : onItsWayCents > 0
+        ? STARTED_PAYMENT_WORDS.onItsWay(formatCentsShort(onItsWayCents))
+        : isMinimumShown
+          ? describeMinimumShort(minimumCents)
+          : isMinimumAsked && reserveCents > 0
+            ? CARD_WORDS.minimumAskShort
+            : null,
+    pendingCents > 0 && !isNotShared
       ? CARD_WORDS.pendingAmount(formatCentsShort(pendingCents))
       : null,
   ].filter((part) => part !== null);
+  const spoken = [
+    name,
+    pill?.text ?? null,
+    isNotShared ? LINK_WORDS.notSharedShort : null,
+  ].filter(Boolean);
   return (
     <ItemRow
       name={name}
+      nameLines={3}
       leading={<BankBadge name={card.issuer} linkId={card.linkId} />}
-      detail={parts.join(' ·\u00a0')}
-      isDetailWarning={isCardDueSoon(card, reserveCents, today, due)}
-      isDetailInked
+      detail={pill === null ? parts.join('\u00a0· ') : null}
+      detailNode={
+        pill === null ? undefined : (
+          <span className='text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm'>
+            <span
+              className={join(
+                'rounded-full border px-2 text-xs leading-5 font-semibold whitespace-nowrap',
+                pill.isLate
+                  ? 'border-destructive text-destructive'
+                  : 'border-(--runway-warning-edge) bg-(--runway-warning-soft) text-(--runway-warning-ink)',
+              )}
+            >
+              {pill.text}
+            </span>
+            {parts.length > 0 && (
+              <span>
+                <MaskedText>{parts.join('\u00a0· ')}</MaskedText>
+              </span>
+            )}
+            {isNotShared && (
+              <span className='text-(--runway-warning-ink)'>
+                {LINK_WORDS.notSharedShort}
+              </span>
+            )}
+          </span>
+        )
+      }
       detailNote={isNotShared ? LINK_WORDS.notSharedShort : null}
       figure={formatCents(Math.max(0, reserveCents - pendingCents))}
-      ariaLabel={`${name}${isNotShared ? `. ${LINK_WORDS.notSharedShort}` : ''}. Open`}
+      ariaLabel={`${spoken.join('. ')}. Open`}
       onOpen={onOpen}
     />
   );

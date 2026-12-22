@@ -1,11 +1,22 @@
 import { useRef, useState } from 'react';
-import { Archive, History, Pencil } from 'lucide-react';
+import {
+  Archive,
+  ArrowLeftRight,
+  Check,
+  ChevronRight,
+  Ellipsis,
+  FileText,
+  History,
+  Pencil,
+  Send,
+} from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
+import ActionTiles, { type ActionTile } from '@/components/ActionTiles';
 import BackHeading from '@/components/BackHeading';
 import BackLink from '@/components/BackLink';
 import FormSheet from '@/components/FormSheet';
@@ -40,13 +51,16 @@ import { useLinkedFact } from '@apps/runway/hooks/useLinkedFact';
 import { getCardOwnName } from '@apps/runway/utils/bankSharing';
 import { useBankSharing } from '@apps/runway/hooks/useBankSharing';
 import { BankDataDebug } from '@apps/runway/components/BankDebugSheets';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import NotSharedNotice from '@apps/runway/components/NotSharedNotice';
 import { describeBankUpdated } from '@apps/runway/utils/bankFreshness';
 import SheetHead from '@apps/runway/components/SheetHead';
 import LinkBankScreen from '@apps/runway/screens/link/LinkBankScreen';
 import {
+  ACCOUNT_WORDS,
   AUTO_PAY_WORDS,
   CARD_FEE_WORDS,
+  CARD_MOVE_WORDS,
   CARD_WORDS,
   STARTED_PAYMENT_WORDS,
   HELD_WORDS,
@@ -71,7 +85,6 @@ import type { OpenCard } from '@apps/runway/types';
 import HelpTip from '@/components/HelpTip';
 import { useNow } from '@/hooks/useNow';
 import CardHistoryView from '@apps/runway/components/CardHistoryView';
-import CardMoveDoor from '@apps/runway/components/CardMoveDoor';
 import CardMoveView from '@apps/runway/components/CardMoveView';
 import StartedPaymentRows from '@apps/runway/components/StartedPaymentRows';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
@@ -79,13 +92,23 @@ import { selectBankDueByCard } from '@apps/runway/store/selectors/cardStatementS
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
 import {
+  dayOf,
   describeCardDue,
+  describeStatement,
+  hasStatementView,
   isCardDueSoon,
   getCardDueNow,
   getMinimumDueOn,
   getCardName,
 } from '@apps/runway/utils/cardText';
 import { getLinkedStatement } from '@apps/runway/engine/moveTick';
+import { getNextDueOn } from '@apps/runway/engine/cards';
+import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
+import { useOpenCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
+import { useReconnectLink } from '@apps/runway/hooks/useReconnectLink';
+import { useRefreshLink } from '@apps/runway/hooks/useRefreshLink';
+import { getAccountMoveName } from '@apps/runway/utils/accountText';
+import { selectAccounts } from '@apps/runway/store/selectors/runwaySelectors';
 
 interface CardSheetProps {
   card: OpenCard;
@@ -159,7 +182,7 @@ function CardBills({ cardId, today, onClose }: CardBillsProps) {
   );
 }
 
-/** What a card row opens: what it waits for as the figure, then paying it off, changing it, archiving it and its history. */
+/** What a card row opens: what it waits for as the figure, the next step, then moves, history, statement and the rare actions under More. */
 function CardSheet({
   card: typedCard,
   onClose,
@@ -183,7 +206,7 @@ function CardSheet({
   const now = useNow(60_000);
   const today = todayAsUtcDate(now);
   const [view, setView] = useState<
-    'menu' | 'history' | 'purchase' | 'archive' | 'moves'
+    'menu' | 'more' | 'history' | 'statement' | 'purchase' | 'archive' | 'moves'
   >(startView);
   const [heldChoice, setHeldChoice] = useState<HeldChoice | null>(null);
   const moveCloseRef = useRef<(() => void) | null>(null);
@@ -266,6 +289,16 @@ function CardSheet({
       ? LINK_WORDS.lastUpdated(formatDateOrdinal(fromAt))
       : null;
 
+  const openMoves = useOpenCardMoves(card.id, due?.dueOn ?? null);
+  const accounts = useAppSelector(selectAccounts);
+  const canLink = useCanLinkBank();
+  const { reconnect, busyId } = useReconnectLink();
+  const { isRefreshing, refresh } = useRefreshLink(card.linkId);
+  const canRefresh =
+    canLink && link?.status === 'active' && !sharing.isNotShared;
+  const isReconnect = canLink && link?.status === 'needsAttention';
+  const bankLabel = bankName || LINK_WORDS.fallbackBank;
+
   const archive = async (choice: HeldChoice | null) => {
     if (!user || isArchiving) return;
     const feeResult = getFeePlan(store.getState(), {
@@ -320,6 +353,137 @@ function CardSheet({
     await archive(null);
   };
 
+  const openCents = openMoves.open.reduce((sum, row) => sum + row.cents, 0);
+  const hasMoveFirst = openMoves.open.length > 0 && !openMoves.isDone;
+  const sentCents = (bankOwed?.waiting ?? [])
+    .filter((entry) => !entry.hasLeft)
+    .reduce((sum, entry) => sum + entry.payment.amountCents, 0);
+  const isCovered = bankOwed !== null && sentCents >= reserveCents;
+  const isOwed = reserveCents > 0 && !isCovered;
+  const getPrimary = () => {
+    if (isReconnect) return 'reconnect';
+    if (hasMoveFirst) return 'move';
+    return isOwed ? 'pay' : null;
+  };
+  const primary = getPrimary();
+  const isPayTile = primary === 'move' && isOwed;
+  const isPaidUp = reserveCents <= 0 && primary === null;
+  const targets = [...new Set(openMoves.open.map((row) => row.toAccountId))];
+  const target = accounts.find((entry) => entry.id === targets[0]);
+  const moveLabel =
+    targets.length === 1 && target
+      ? CARD_WORDS.moveTo(
+          formatCents(openCents),
+          getAccountMoveName(target, accounts),
+        )
+      : CARD_WORDS.moveMany(formatCents(openCents));
+
+  const dueOn = due?.dueOn ?? getNextDueOn(card.dueDay, today);
+  const getDueFact = () => {
+    if (!isDueWarning) {
+      return isDueShown ? describeCardDue(card, today, due) : null;
+    }
+    return dueOn === null || dueOn < today || due?.isPastDue
+      ? null
+      : CARD_WORDS.dueOn(dayOf(dueOn));
+  };
+  const getStateFact = () => {
+    if (card.archivedAt !== null) {
+      return CARD_WORDS.archivedOn(formatDateOrdinal(card.archivedAt));
+    }
+    if (notSharedFact !== null) return notSharedFact;
+    if (reserveCents < 0) return CARD_WORDS.creditFact;
+    const dueFact = getDueFact();
+    if (dueFact !== null || isDueWarning) return dueFact;
+    if (reserveCents === 0) return CARD_WORDS.nothingDue;
+    return card.dueDay === null && due === null ? CARD_WORDS.noDueDate : null;
+  };
+  const fact = [
+    getStateFact(),
+    pendingCents > 0
+      ? CARD_WORDS.pendingAmount(formatCents(pendingCents))
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' \u00b7 ');
+  const warningDue = isDueWarning ? describeCardDue(card, today, due) : null;
+  const warning = isReconnect
+    ? CARD_WORDS.reconnectBand(bankLabel)
+    : warningDue;
+
+  const sentence = describeStatement(statement, today);
+  const hasMoves = openMoves.open.length + openMoves.moved.length > 0;
+  const tiles: ActionTile[] = [
+    isPayTile && {
+      key: 'pay',
+      icon: <Send />,
+      label:
+        bankOwed === null ? CARD_WORDS.payIt : STARTED_PAYMENT_WORDS.action,
+      onClick: onPay,
+    },
+    primary !== 'move' &&
+      hasMoves && {
+        key: 'move',
+        icon: <ArrowLeftRight />,
+        label: CARD_MOVE_WORDS.doorLabel,
+        onClick: () => setView('moves'),
+      },
+    {
+      key: 'history',
+      icon: <History />,
+      label: CARD_WORDS.historyTitle,
+      onClick: () => setView('history'),
+    },
+    hasStatementView(link, statement) && {
+      key: 'statement',
+      icon: <FileText />,
+      label: CARD_WORDS.statement,
+      onClick: () => setView('statement'),
+    },
+  ].filter((tile) => tile !== false);
+  const getMoreSub = () => {
+    if (card.archivedAt !== null) return CARD_WORDS.moreArchived;
+    if (card.linkId !== null && canRefresh) return CARD_WORDS.moreLinked;
+    return canLink && (card.linkId === null || link?.status === 'revoked')
+      ? CARD_WORDS.moreUnlinked
+      : CARD_WORDS.moreManual;
+  };
+  const moreSub = getMoreSub();
+
+  const getBankLine = () => {
+    if (card.linkId === null) return null;
+    return bankUpdated === null
+      ? linkedFact
+      : ACCOUNT_WORDS.fromBank(bankUpdated.text);
+  };
+  const bankLine = getBankLine();
+  const quietLine = bankLine !== null && (
+    <div className='text-muted-foreground flex min-h-10 flex-wrap items-center justify-center gap-x-2 text-[13px]'>
+      {canRefresh ? (
+        <Button
+          type='button'
+          variant='tertiary'
+          className='text-muted-foreground! h-auto min-h-10 gap-1 px-1! py-1 text-[13px] font-normal'
+          disabled={isRefreshing}
+          onClick={() => void refresh()}
+        >
+          {isRefreshing ? LINK_WORDS.refreshing : bankLine}
+          <ChevronRight className='size-4 shrink-0' aria-hidden='true' />
+        </Button>
+      ) : (
+        <span>{bankLine}</span>
+      )}
+      {bank?.hasInstantBalance === true && !sharing.isNotShared && (
+        <HelpTip
+          title={CARD_WORDS.autoCheckTitle}
+          badgeLabel={CARD_WORDS.autoCheckChip}
+        >
+          <p>{CARD_WORDS.autoCheck(bankLabel)}</p>
+        </HelpTip>
+      )}
+    </div>
+  );
+
   if (isLinking) {
     return (
       <LinkBankScreen
@@ -369,7 +533,7 @@ function CardSheet({
         />
       ) : view === 'archive' ? (
         <div className='space-y-4'>
-          <BackLink onBack={() => setView('menu')} />
+          <BackLink onBack={() => setView('more')} />
           <ActionTitle>{CARD_FEE_WORDS.archiveTitle(name)}</ActionTitle>
           {reserveCents > 0 && (
             <p className='text-muted-foreground text-sm'>
@@ -418,40 +582,92 @@ function CardSheet({
             }}
           />
         </div>
+      ) : view === 'statement' ? (
+        <div className='space-y-4'>
+          <BackHeading
+            onBack={() => setView('menu')}
+            title={CARD_WORDS.statement}
+          />
+          {sentence !== null && (
+            <p className='text-base font-medium'>
+              <MaskedText>{sentence}</MaskedText>
+            </p>
+          )}
+          <CardStatementSection
+            card={card}
+            link={link}
+            statement={statement}
+            today={today}
+          />
+          {quietLine}
+        </div>
+      ) : view === 'more' ? (
+        <div className='space-y-4'>
+          <BackHeading onBack={() => setView('menu')} title={CARD_WORDS.more} />
+          <ActionGroup>
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<Pencil />}
+              label={CARD_WORDS.change}
+              subtitle={CARD_WORDS.changeSub}
+              onClick={onChange}
+            />
+            <LinkToBankRow
+              linkId={card.linkId}
+              isNotShared={sharing.isNotShared}
+              onOpen={() => setIsLinking(true)}
+            />
+            {primary !== 'pay' && !isPayTile && (
+              <ActionRow
+                isGrouped
+                hasChevron
+                icon={<Send />}
+                label={
+                  bankOwed === null
+                    ? CARD_WORDS.payRecord
+                    : STARTED_PAYMENT_WORDS.action
+                }
+                subtitle={CARD_WORDS.payRecordSub}
+                onClick={onPay}
+              />
+            )}
+            {card.archivedAt === null && (
+              <ActionRow
+                isGrouped
+                icon={<Archive />}
+                label={CARD_WORDS.archive}
+                subtitle={CARD_WORDS.archiveSub}
+                isDisabled={isArchiving}
+                onClick={() => void handleArchive()}
+              />
+            )}
+          </ActionGroup>
+          <CardBills cardId={card.id} today={today} onClose={onClose} />
+          <BankDataDebug
+            targetId={card.id}
+            name={getCardOwnName(card, cards)}
+            linkId={card.linkId}
+          />
+        </div>
       ) : (
         <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
           <SheetHead
             label={
-              reserveCents > 0 ? CARD_WORDS.reserveLabel : CARD_WORDS.allPaid
-            }
-            figure={formatCents(Math.max(0, reserveCents - pendingCents))}
-            fact={[
               reserveCents < 0
-                ? mask(CARD_WORDS.paidAhead(formatCents(-reserveCents)))
-                : isDueShown && !isDueWarning
-                  ? describeCardDue(card, today, due)
-                  : null,
-              pendingCents > 0
-                ? CARD_WORDS.pendingAmount(formatCents(pendingCents))
-                : null,
-              notSharedFact ??
-                bankUpdated?.text.replace(/ /g, '\u00a0') ??
-                linkedFact,
-            ]
-              .filter(Boolean)
-              .join(' \u00b7 ')}
-            isFactFresh={bankUpdated?.isFresh ?? false}
-            factHelp={isDueWarning ? null : dueSourceHelp}
-            warning={isDueWarning ? describeCardDue(card, today, due) : null}
-            warningHelp={dueSourceHelp}
+                ? CARD_WORDS.creditLabel
+                : CARD_WORDS.reserveLabel
+            }
+            figure={formatCents(
+              reserveCents < 0
+                ? -reserveCents
+                : Math.max(0, reserveCents - pendingCents),
+            )}
+            fact={fact || null}
+            factHelp={warning === null ? dueSourceHelp : null}
+            warning={warning}
+            warningHelp={isReconnect ? null : dueSourceHelp}
           />
-          {due !== null && (
-            <CardMoveDoor
-              cardId={card.id}
-              dueOn={due.dueOn}
-              onOpen={() => setView('moves')}
-            />
-          )}
           {card.linkId !== null && sharing.isNotShared && (
             <NotSharedNotice
               kind='card'
@@ -463,69 +679,62 @@ function CardSheet({
               onClosed={() => void handleArchive()}
             />
           )}
-          {bank?.hasInstantBalance === true && !sharing.isNotShared && (
-            <HelpTip
-              title={CARD_WORDS.autoCheckTitle}
-              badgeLabel={CARD_WORDS.autoCheckChip}
+          {primary === 'reconnect' && card.linkId !== null && (
+            <Button
+              type='button'
+              className='w-full'
+              loading={busyId !== null}
+              disabled={busyId !== null}
+              onClick={() => void reconnect(card.linkId as string, bankLabel)}
             >
-              <p>{CARD_WORDS.autoCheck(bankName ?? LINK_WORDS.fallbackBank)}</p>
-            </HelpTip>
+              {LINK_WORDS.reconnectTitle(bankLabel)}
+            </Button>
           )}
-          <Button
-            type='button'
-            variant={reserveCents > 0 ? 'primary' : 'secondary'}
-            className='w-full'
-            onClick={onPay}
-          >
-            {bankOwed === null
-              ? CARD_WORDS.payOffShort
-              : STARTED_PAYMENT_WORDS.action}
-          </Button>
+          {primary === 'move' && (
+            <Button
+              type='button'
+              className='h-auto min-h-11 w-full whitespace-normal'
+              onClick={() => setView('moves')}
+            >
+              {mask(moveLabel)}
+            </Button>
+          )}
+          {primary === 'pay' && (
+            <Button type='button' className='w-full' onClick={onPay}>
+              {bankOwed === null
+                ? CARD_WORDS.payIt
+                : STARTED_PAYMENT_WORDS.action}
+            </Button>
+          )}
+          {isPaidUp && (
+            <p className='bg-success/10 flex min-h-11 items-center justify-center gap-2 rounded-2xl text-sm font-semibold'>
+              <Check className='text-success size-4' aria-hidden='true' />
+              {CARD_WORDS.allPaidUp}
+            </p>
+          )}
           {bankOwed !== null && (
             <StartedPaymentRows waiting={bankOwed.waiting} today={today} />
           )}
+          {link?.status === 'active' && link.cardDetails === 'needsConsent' && (
+            <CardStatementSection
+              card={card}
+              link={link}
+              statement={statement}
+              today={today}
+            />
+          )}
+          <ActionTiles tiles={tiles} />
           <ActionGroup>
-            <LinkToBankRow
-              linkId={card.linkId}
-              isNotShared={sharing.isNotShared}
-              onOpen={() => setIsLinking(true)}
-            />
             <ActionRow
               isGrouped
               hasChevron
-              icon={<Pencil />}
-              label={CARD_WORDS.change}
-              onClick={onChange}
-            />
-            {card.archivedAt === null && (
-              <ActionRow
-                isGrouped
-                icon={<Archive />}
-                label={CARD_WORDS.archive}
-                isDisabled={isArchiving}
-                onClick={() => void handleArchive()}
-              />
-            )}
-            <ActionRow
-              isGrouped
-              hasChevron
-              icon={<History />}
-              label={CARD_WORDS.historyTitle}
-              onClick={() => setView('history')}
+              icon={<Ellipsis />}
+              label={CARD_WORDS.more}
+              subtitle={moreSub}
+              onClick={() => setView('more')}
             />
           </ActionGroup>
-          <BankDataDebug
-            targetId={card.id}
-            name={getCardOwnName(card, cards)}
-            linkId={card.linkId}
-          />
-          <CardStatementSection
-            card={card}
-            link={link}
-            statement={statement}
-            today={today}
-          />
-          <CardBills cardId={card.id} today={today} onClose={onClose} />
+          {quietLine}
         </div>
       )}
     </FormSheet>

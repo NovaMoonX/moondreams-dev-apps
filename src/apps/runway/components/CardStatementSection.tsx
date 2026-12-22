@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useStore } from 'react-redux';
-import { CalendarClock, Landmark, Receipt } from 'lucide-react';
+import { CalendarClock, CalendarDays, Landmark, Receipt } from 'lucide-react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
@@ -8,14 +8,18 @@ import DebugDetails from '@/components/DebugDetails';
 import FeatureOffer from '@/components/FeatureOffer';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
 import { useAppSelector, type RootState } from '@/store';
-import { formatList, formatNearDayUTC } from '@/utils/formatUtils';
+import {
+  formatDateOrdinalUTC,
+  formatList,
+  formatNearDayUTC,
+} from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { waitUntil } from '@/utils/waitUntil';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { CARD_WORDS, LINK_WORDS } from '@apps/runway/constants';
-import { getStatementMinimum } from '@apps/runway/engine/cards';
+import { getNextDueOn, getStatementMinimum } from '@apps/runway/engine/cards';
 import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
 import { readLinkFailureFacts } from '@apps/runway/lib/linkFailure';
 import { agreeToCardDetails } from '@apps/runway/store/actions/linkActions';
@@ -253,6 +257,10 @@ function CardStatementSection({
     link.cardDetails === 'shared' || link.cardDetails === 'unsupported';
   if (!isAnswered && statement === null) return null;
   const minimum = statement === null ? null : getStatementMinimum(statement);
+  const nextDueOn =
+    statement?.dueOn != null && statement.dueOn >= today
+      ? statement.dueOn
+      : getNextDueOn(card.dueDay, today);
   return (
     <ActionSection caption={CARD_WORDS.statementCaption(bank)}>
       <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
@@ -265,6 +273,14 @@ function CardStatementSection({
             leading={<StatementIcon icon={<Receipt />} />}
             detail={describeStatementIssued(statement.statementOn)}
             figure={formatCents(statement.statementCents)}
+          />
+        )}
+        {nextDueOn !== null && minimum?.kind !== 'due' && (
+          <ItemRow
+            name={CARD_WORDS.nextDue}
+            leading={<StatementIcon icon={<CalendarDays />} />}
+            figure={formatDateOrdinalUTC(nextDueOn)}
+            isPrivate={false}
           />
         )}
         {(minimum === null || minimum.kind === 'notShared') && (

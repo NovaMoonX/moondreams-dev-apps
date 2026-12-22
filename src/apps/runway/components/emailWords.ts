@@ -45,6 +45,11 @@ export const EMAIL_WORDS = {
   removeFilter: 'Remove this filter',
   removeFilterSub: 'Emails like this will be read again.',
   eventsCaption: 'What we’ve received',
+  emptyTitle: 'Forward bank alerts and store receipts',
+  emptyLine: 'Purchases arrive in Runway without opening it.',
+  setUp: 'Set up forwarding',
+  purchaseTile: 'Purchase',
+  filterTile: 'Filter out',
   noEvents: 'Nothing yet. Forward a receipt.',
   sendersCaption: 'Who sends',
   senderDetail: (

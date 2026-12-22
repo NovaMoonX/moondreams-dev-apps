@@ -1,14 +1,25 @@
 import { useState } from 'react';
 import { Landmark, Link2, Merge, Unlink } from 'lucide-react';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionRow from '@/components/ActionRow';
 import DetailSheet from '@/components/DetailSheet';
 import { useAuth } from '@/hooks/useAuth';
+import { useNow } from '@/hooks/useNow';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
-import ReconnectRow from '@apps/runway/components/ReconnectRow';
+import { formatTimeAgo } from '@/utils/formatUtils';
+import AccountSheets, {
+  type OpenedAccount,
+} from '@apps/runway/components/AccountSheets';
+import BankBadge from '@apps/runway/components/BankBadge';
+import CardSheets, {
+  type OpenedCard,
+} from '@apps/runway/components/CardSheets';
+import ItemRow from '@apps/runway/components/ItemRow';
+import SheetHead from '@apps/runway/components/SheetHead';
 import { LINK_WORDS } from '@apps/runway/constants';
 import { useReconnectLink } from '@apps/runway/hooks/useReconnectLink';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -17,11 +28,16 @@ import {
   combineLinks,
   unlinkLink,
 } from '@apps/runway/store/actions/linkActions';
+import {
+  selectAllAccounts,
+  selectAllCards,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import { recordUnlink } from '@apps/runway/store/actions/planActions';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { OpenLink } from '@apps/runway/types';
 import { isLiveLink, isUnlinkedLink } from '@apps/runway/utils/linkText';
 import { cleanBankName } from '@apps/runway/utils/accountText';
+import { getCardName } from '@apps/runway/utils/cardText';
 
 interface BankSheetProps {
   linkId: string;
@@ -49,6 +65,13 @@ function BankSheet({
     (state) => state.runway.links.find((entry) => entry.id === linkId) ?? null,
   );
   const level = useAppSelector(selectLevel);
+  const cards = useAppSelector(selectAllCards);
+  const accounts = useAppSelector(selectAllAccounts);
+  const now = useNow(60_000);
+  const [openedCard, setOpenedCard] = useState<OpenedCard | null>(null);
+  const [openedAccount, setOpenedAccount] = useState<OpenedAccount | null>(
+    null,
+  );
   const hasOtherLiveLink = useAppSelector((state) =>
     state.runway.links.some(
       (entry) => entry.id !== linkId && isLiveLink(entry),
@@ -74,6 +97,34 @@ function BankSheet({
   const leftOut = link.providerAccounts.filter((row) => row.isSkipped);
 
   const isCombinable = twin !== null && canCombine(link, twin);
+
+  const bankName = link.institutionName || LINK_WORDS.yourBank;
+  const isStopped = link.status === 'needsAttention';
+
+  const toRow = (row: (typeof broughtIn)[number]) => {
+    const card = cards.find((entry) => entry.id === row.cardId);
+    const account = accounts.find((entry) => entry.id === row.accountId);
+    const name = toRowLabel(row);
+    const detail = card
+      ? [LINK_WORDS.sheetCard, getCardName(card, cards)].join(' · ')
+      : (account?.name ?? null);
+    const open = card
+      ? () => setOpenedCard({ cardId: card.id, view: 'menu' })
+      : account
+        ? () => setOpenedAccount({ accountId: account.id, view: 'menu' })
+        : undefined;
+    return (
+      <ItemRow
+        key={row.providerAccountId}
+        name={name}
+        leading={<BankBadge name={bankName} linkId={link.id} />}
+        detail={detail}
+        isPrivate={false}
+        ariaLabel={open && `${name}. Open`}
+        onOpen={open}
+      />
+    );
+  };
 
   const combine = async () => {
     if (!twin || !isCombinable || isBusy) return;
@@ -153,110 +204,123 @@ function BankSheet({
   };
 
   return (
-    <DetailSheet isOpen onClose={onClose} title={link.institutionName}>
-      <div className='space-y-4'>
-        {isUnlinked && (
-          <p className='text-muted-foreground text-sm'>
-            {LINK_WORDS.unlinkedNote}
-          </p>
-        )}
-        <section className='space-y-2'>
-          <h3 className='text-muted-foreground px-1 text-xs font-semibold tracking-wide uppercase'>
-            {LINK_WORDS.sheetAccounts}
-          </h3>
-          <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-            {broughtIn.map((row) => (
-              <li
-                key={row.providerAccountId}
-                className='p-3 text-sm break-words'
-              >
-                {toRowLabel(row)}
-              </li>
-            ))}
-          </ul>
-          {leftOut.length > 0 && (
-            <p className='text-muted-foreground px-1 text-sm break-words'>
-              {LINK_WORDS.sheetLeftOut}: {leftOut.map(toRowLabel).join(', ')}
+    <>
+      <DetailSheet isOpen onClose={onClose} title={link.institutionName}>
+        <div className='space-y-4'>
+          <SheetHead
+            label={LINK_WORDS.sheetBroughtIn}
+            figure={LINK_WORDS.sheetCount(broughtIn.length)}
+            fact={
+              isUnlinked
+                ? LINK_WORDS.unlinkedNote
+                : link.lastSyncAt === null
+                  ? null
+                  : LINK_WORDS.sheetUpdated(
+                      formatTimeAgo(link.lastSyncAt, now, true),
+                    )
+            }
+            warning={isStopped ? LINK_WORDS.sheetNeedsSignIn(bankName) : null}
+          />
+          {isStopped && (
+            <Button
+              type='button'
+              className='h-12 w-full rounded-xl'
+              loading={busyId === link.id}
+              disabled={busyId !== null}
+              onClick={() => void reconnect(link.id, bankName)}
+            >
+              {LINK_WORDS.reconnectTitle(bankName)}
+            </Button>
+          )}
+          <section className='space-y-2'>
+            <h3 className='text-muted-foreground px-1 text-xs font-semibold'>
+              {LINK_WORDS.sheetAccounts}
+            </h3>
+            <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+              {broughtIn.map(toRow)}
+            </ul>
+            {leftOut.length > 0 && (
+              <p className='text-muted-foreground px-1 text-sm break-words'>
+                {LINK_WORDS.sheetLeftOut}: {leftOut.map(toRowLabel).join(', ')}
+              </p>
+            )}
+          </section>
+          {twin && !isCombinable && (
+            <p className='text-muted-foreground text-sm'>
+              {LINK_WORDS.twinNote(link.institutionName || LINK_WORDS.yourBank)}
             </p>
           )}
-        </section>
-        {twin && !isCombinable && (
-          <p className='text-muted-foreground text-sm'>
-            {LINK_WORDS.twinNote(link.institutionName || LINK_WORDS.yourBank)}
-          </p>
-        )}
-        {isCombinable && (
-          <ActionRow
-            isRoomy
-            icon={<Merge />}
-            label={LINK_WORDS.combineRow(
-              link.institutionName || LINK_WORDS.yourBank,
-            )}
-            subtitle={LINK_WORDS.combineHelp}
-            isDisabled={isBusy}
-            onClick={() => void combine()}
-          />
-        )}
-        {link.status === 'needsAttention' && (
-          <ReconnectRow
-            busyId={busyId}
-            onReconnect={(id, bank) => void reconnect(id, bank)}
-            linkId={link.id}
-            bank={link.institutionName || LINK_WORDS.yourBank}
-          />
-        )}
-        {link.status === 'active' && (
-          <ActionRow
-            isRoomy
-            hasChevron
-            icon={<Landmark />}
-            label={LINK_WORDS.addMoreRow(link.institutionName)}
-            subtitle={LINK_WORDS.addMoreHelp}
-            onClick={() => onAddMore(link)}
-          />
-        )}
-        {!isUnlinked && unplaced.length > 0 && (
-          <ActionRow
-            isRoomy
-            hasChevron
-            icon={<Link2 />}
-            label={LINK_WORDS.pickNewRow(unplaced.length)}
-            onClick={() => onPickNew(link)}
-          />
-        )}
-        {(!isUnlinked || isLevelStuck) && (
-          <div className='space-y-2'>
+          {isCombinable && (
             <ActionRow
               isRoomy
-              isDestructive
-              icon={<Unlink />}
-              label={LINK_WORDS.unlink}
+              icon={<Merge />}
+              label={LINK_WORDS.combineRow(
+                link.institutionName || LINK_WORDS.yourBank,
+              )}
+              subtitle={LINK_WORDS.combineHelp}
               isDisabled={isBusy}
-              onClick={() => void unlink()}
+              onClick={() => void combine()}
             />
-          </div>
-        )}
-        {isUnlinked && !isLevelStuck && (
-          <ActionRow
-            isRoomy
-            icon={<Landmark />}
-            label={LINK_WORDS.relink}
-            subtitle={LINK_WORDS.relinkHelp}
-            onClick={onLinkAgain}
-          />
-        )}
-        {isBankPending && (
-          <p className='text-muted-foreground text-sm'>
-            {LINK_WORDS.unlinkBankPending}
-          </p>
-        )}
-        {error && (
-          <p className='text-destructive text-sm' role='alert'>
-            {error}
-          </p>
-        )}
-      </div>
-    </DetailSheet>
+          )}
+          {link.status === 'active' && (
+            <ActionRow
+              isRoomy
+              hasChevron
+              icon={<Landmark />}
+              label={LINK_WORDS.addMoreRow(link.institutionName)}
+              subtitle={LINK_WORDS.addMoreHelp}
+              onClick={() => onAddMore(link)}
+            />
+          )}
+          {!isUnlinked && unplaced.length > 0 && (
+            <ActionRow
+              isRoomy
+              hasChevron
+              icon={<Link2 />}
+              label={LINK_WORDS.pickNewRow(unplaced.length)}
+              onClick={() => onPickNew(link)}
+            />
+          )}
+          {(!isUnlinked || isLevelStuck) && (
+            <div className='space-y-2'>
+              <ActionRow
+                isRoomy
+                isDestructive
+                icon={<Unlink />}
+                label={LINK_WORDS.unlink}
+                isDisabled={isBusy}
+                onClick={() => void unlink()}
+              />
+            </div>
+          )}
+          {isUnlinked && !isLevelStuck && (
+            <ActionRow
+              isRoomy
+              icon={<Landmark />}
+              label={LINK_WORDS.relink}
+              subtitle={LINK_WORDS.relinkHelp}
+              onClick={onLinkAgain}
+            />
+          )}
+          {isBankPending && (
+            <p className='text-muted-foreground text-sm'>
+              {LINK_WORDS.unlinkBankPending}
+            </p>
+          )}
+          {error && (
+            <p className='text-destructive text-sm' role='alert'>
+              {error}
+            </p>
+          )}
+        </div>
+      </DetailSheet>
+      <CardSheets cards={cards} open={openedCard} onChange={setOpenedCard} />
+      <AccountSheets
+        accounts={accounts}
+        open={openedAccount}
+        onChange={setOpenedAccount}
+      />
+    </>
   );
 }
 
