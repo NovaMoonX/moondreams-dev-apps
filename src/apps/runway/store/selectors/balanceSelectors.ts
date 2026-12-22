@@ -49,6 +49,7 @@ export const selectStartedOut = createSelector(
     selectBankOwedByCard,
     (state: RootState) => state.runway.cards,
     (state: RootState) => state.runway.accounts,
+    (state: RootState) => state.runway.accountBalances,
   ],
   getStartedOut,
 );

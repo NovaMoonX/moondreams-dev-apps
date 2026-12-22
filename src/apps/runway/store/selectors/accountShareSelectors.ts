@@ -96,13 +96,22 @@ export const selectAccountShares = createSelector(
       claimedPurchaseIds,
       startedOut,
       startedPayments: Object.entries(bankOwed).flatMap(([cardId, owed]) =>
-        owed.waiting
-          .filter((entry) => !entry.hasLeft)
-          .map(({ payment }) => ({
-            cardId,
-            cents: payment.amountCents,
-            on: payment.startedOn,
-          })),
+        [
+          ...owed.landedNotLeft,
+          ...owed.waiting
+            .filter((entry) => !entry.hasLeft && !entry.hasOtherLanded)
+            .map((entry) => entry.payment),
+        ].map((payment) => ({
+          cardId,
+          cents: payment.amountCents,
+          on: payment.startedOn,
+        })),
       ),
+      leftPurchaseIds: new Set(
+        Object.values(bankOwed).flatMap((owed) =>
+          owed.waiting.flatMap((entry) => entry.leftPurchaseId ?? []),
+        ),
+      ),
+      today,
     }),
 );

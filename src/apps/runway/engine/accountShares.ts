@@ -3,8 +3,12 @@ import {
   getKeptInAccountId,
   resolvePayFromAccountId,
 } from '@apps/runway/engine/accounts';
-import { CARD_PAYMENT_CATEGORY } from '@apps/runway/engine/cards';
+import {
+  CARD_PAYMENT_CATEGORY,
+  STARTED_PAYMENT_WINDOW_DAYS,
+} from '@apps/runway/engine/cards';
 import type { CashAccount, StartedOut } from '@apps/runway/engine/cash';
+import { DAY_MS } from '@apps/runway/engine/dates';
 import type {
   Cents,
   DateOnly,
@@ -57,6 +61,9 @@ export interface AccountSharesInput {
   /** Purchases a move between two accounts already holds as its bank transfer; such a pair is not counted as moving a card's money. */
   claimedPurchaseIds?: ReadonlySet<string>;
   waitingMoves?: readonly WaitingMoveInput[];
+  today: DateOnly;
+  /** Money out of an account that a started payment was matched to, whatever the bank calls it. */
+  leftPurchaseIds?: ReadonlySet<string>;
   /** Card payments the person started that no account shows leaving yet: what was moved for one is not there for another card. */
   startedPayments?: readonly {
     cardId: string;
@@ -279,7 +286,10 @@ interface PairedMove {
   on: DateOnly;
 }
 
-/** What is left of each transfer once the card payments that left its account have used it up, each payment taking the latest transfer on or before its day first; what a payment still to leave takes is kept for its own card. */
+/** How far back a card payment looks for the transfers made for it before it turns to older ones: a statement cycle and a few days. */
+const MOVED_FOR_PAYMENT_DAYS = 35;
+
+/** What is left of each transfer once the card payments that left its account have used it up. A payment takes a transfer of exactly its amount first, then the recent ones oldest first (the newest may be for the next statement), then older ones, latest first; what a payment still to leave takes is kept for its own card. */
 const spendMoves = (
   moves: readonly PairedMove[],
   payments: readonly {
@@ -301,7 +311,18 @@ const spendMoves = (
             (move) =>
               move.toAccountId === payment.accountId && move.on <= payment.on,
           )
-          .sort((a, b) => b.on - a.on || a.id.localeCompare(b.id))
+          .map((move) => ({
+            ...move,
+            isExact: state.left.get(move.id) === payment.cents,
+            isRecent: move.on >= payment.on - MOVED_FOR_PAYMENT_DAYS * DAY_MS,
+          }))
+          .sort(
+            (a, b) =>
+              Number(b.isExact) - Number(a.isExact) ||
+              Number(b.isRecent) - Number(a.isRecent) ||
+              (a.isRecent && !a.isExact ? a.on - b.on : b.on - a.on) ||
+              a.id.localeCompare(b.id),
+          )
           .reduce(
             (inner, move) => {
               const has = inner.left.get(move.id) ?? 0;
@@ -443,22 +464,38 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
           },
         ];
   });
-  const paidOut = input.purchases.flatMap((purchase) =>
-    purchase.amountCents > 0 &&
-    purchase.accountId !== null &&
-    (purchase.paidByCardId ?? null) === null &&
-    (purchase.pairKind === 'cardPayment' ||
-      purchase.category === CARD_PAYMENT_CATEGORY)
-      ? [
-          {
-            accountId: purchase.accountId,
-            cents: purchase.amountCents,
-            on: purchase.date,
-            forCardId: null,
-          },
-        ]
-      : [],
+  const outOfAccounts = input.purchases.filter(
+    (purchase) =>
+      purchase.amountCents > 0 &&
+      purchase.accountId !== null &&
+      (purchase.paidByCardId ?? null) === null,
   );
+  const isCardPayment = (purchase: SharePurchase) =>
+    purchase.pairKind === 'cardPayment' ||
+    purchase.category === CARD_PAYMENT_CATEGORY ||
+    input.leftPurchaseIds?.has(purchase.id) === true;
+  // Until a card shows the payment it still asks for the money, so what was moved for it still answers that.
+  const isOnItsWay = (purchase: SharePurchase) =>
+    purchase.pairKind !== 'cardPayment' &&
+    input.leftPurchaseIds?.has(purchase.id) !== true &&
+    purchase.date > input.today - STARTED_PAYMENT_WINDOW_DAYS * DAY_MS &&
+    !input.purchases.some(
+      (credit) =>
+        (credit.paidByCardId ?? null) !== null &&
+        credit.amountCents === -purchase.amountCents &&
+        Math.abs(credit.date - purchase.date) <=
+          STARTED_PAYMENT_WINDOW_DAYS * DAY_MS,
+    );
+  const cardPayments = outOfAccounts.filter(isCardPayment);
+  const onItsWay = cardPayments.filter(isOnItsWay);
+  const paidOut = cardPayments
+    .filter((purchase) => !onItsWay.includes(purchase))
+    .map((purchase) => ({
+      accountId: purchase.accountId ?? '',
+      cents: purchase.amountCents,
+      on: purchase.date,
+      forCardId: null,
+    }));
   const spent = spendMoves(pairedMoves, [...paidOut, ...started]);
   const leftByMove = new Map(spent.left);
   // Moved money can't be more than the account still holds, whatever took the rest.
@@ -471,7 +508,12 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
               cash.id,
               Math.max(
                 0,
-                cash.cents -
+                cash.cents +
+                  sum(
+                    onItsWay
+                      .filter((purchase) => purchase.accountId === cash.id)
+                      .map((purchase) => purchase.amountCents),
+                  ) -
                   sum(
                     (pendingByAccount.get(cash.id) ?? []).map(
                       (entry) => entry.cents,
@@ -500,17 +542,58 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       ...Object.keys(input.reserveByCard),
     ]),
   ].sort();
-  const cardResults = cardIds.flatMap((cardId) => {
+  const owing = cardIds.flatMap((cardId) => {
     const owedCents = Math.max(0, input.reserveByCard[cardId] ?? 0);
     if (owedCents === 0) return [];
-    const payFromId = payFromOf(cardId);
     const charges = input.purchases.filter(
       (purchase) =>
         (purchase.paidByCardId ?? null) === cardId &&
         purchase.lines.length > 0 &&
         !twinned.has(purchase.id),
     );
-    const walked = walkCharges(owedCents, charges);
+    return [{ cardId, walked: walkCharges(owedCents, charges) }];
+  });
+  // Bills take moved money too: when an account would read short, what else has left it since the transfers is not card money there.
+  roomByAccount.forEach((room, accountId) => {
+    const into = pairedMoves.filter(
+      (move) =>
+        move.toAccountId === accountId && (leftByMove.get(move.id) ?? 0) > 0,
+    );
+    if (into.length === 0) return;
+    const since = Math.min(...into.map((move) => move.on));
+    const tookCents = sum(
+      outOfAccounts
+        .filter(
+          (purchase) =>
+            purchase.accountId === accountId &&
+            purchase.source === 'link' &&
+            purchase.status !== 'pending' &&
+            purchase.date >= since &&
+            !isCardPayment(purchase),
+        )
+        .map((purchase) => purchase.amountCents),
+    );
+    const placedCents =
+      sum(
+        itemRows
+          .filter((item) => item.accountId === accountId)
+          .map((item) => item.cents),
+      ) +
+      sum(
+        owing.flatMap(({ walked }) =>
+          walked.lines
+            .filter((line) => toShareAccount(keptIn(line.itemId)) === accountId)
+            .map((line) => line.cents),
+        ),
+      );
+    const stillCents = sum(into.map((move) => leftByMove.get(move.id) ?? 0));
+    roomByAccount.set(
+      accountId,
+      Math.min(room, Math.max(0, room - placedCents, stillCents - tookCents)),
+    );
+  });
+  const cardResults = owing.flatMap(({ cardId, walked }) => {
+    const payFromId = payFromOf(cardId);
     const walkedRows = walked.lines.map((line): Row => ({
       accountId: toShareAccount(keptIn(line.itemId)),
       itemId: line.itemId,

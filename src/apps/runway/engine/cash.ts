@@ -1,5 +1,6 @@
 import {
   getHolderById,
+  hasBankBalance,
   resolvePayFromAccountId,
 } from '@apps/runway/engine/accounts';
 import type { Balances } from '@apps/runway/engine/balances';
@@ -8,6 +9,7 @@ import type {
   Cents,
   DateOnly,
   OpenAccount,
+  OpenAccountBalance,
   OpenCard,
   OpenPurchase,
 } from '@apps/runway/types';
@@ -46,11 +48,12 @@ export interface StartedOut {
   cents: Cents;
 }
 
-/** What started payments still have to take out of the linked accounts that count, beyond what each card already holds back: a card's bank often lowers its balance days before the account shows the money leaving, and until then it is not free. */
+/** What started payments still have to take out of the accounts whose balance the bank sends, beyond what each card already holds back: all of a payment the card shows and the account doesn't, and for one neither shows, what is more than the card owes (its balance can drop before its credit is listed). */
 export const getStartedOut = (
   bankOwed: Readonly<Record<string, BankOwed>>,
   cards: readonly Pick<OpenCard, 'id' | 'payFromAccountId'>[],
   accounts: readonly OpenAccount[],
+  bankBalances: readonly OpenAccountBalance[],
 ): StartedOut[] =>
   Object.entries(bankOwed).flatMap(([cardId, owed]) => {
     const accountId = resolvePayFromAccountId(
@@ -58,12 +61,17 @@ export const getStartedOut = (
       accounts,
     );
     const account = accounts.find((entry) => entry.id === accountId);
-    const stillHereCents = owed.waiting
-      .filter((entry) => !entry.hasLeft)
+    const landedCents = owed.landedNotLeft.reduce(
+      (sum, payment) => sum + payment.amountCents,
+      0,
+    );
+    const waitingCents = owed.waiting
+      .filter((entry) => !entry.hasLeft && !entry.hasOtherLanded)
       .reduce((sum, entry) => sum + entry.payment.amountCents, 0);
-    const cents = stillHereCents - Math.max(0, owed.heldCents);
+    const cents =
+      landedCents + Math.max(0, waitingCents - Math.max(0, owed.heldCents));
     return account !== undefined &&
-      account.linkId !== null &&
+      hasBankBalance(account, bankBalances) &&
       account.archivedAt === null &&
       account.countedTowardTotal &&
       cents > 0

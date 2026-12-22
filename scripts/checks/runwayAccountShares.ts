@@ -13,6 +13,7 @@ import {
   getCashPosition,
   getStartedOut,
 } from '../../src/apps/runway/engine/cash.ts';
+import { getBankOwedByCard } from '../../src/apps/runway/engine/cards.ts';
 import type { OpenAccount } from '../../src/apps/runway/types.ts';
 
 const day = (d: number) => Date.UTC(2026, 11, d);
@@ -112,6 +113,8 @@ interface Setup {
   waiting?: WaitingMoveInput[];
   started?: AccountSharesInput['startedPayments'];
   startedOut?: AccountSharesInput['startedOut'];
+  leftPurchaseIds?: AccountSharesInput['leftPurchaseIds'];
+  today?: number;
 }
 
 const withoutParts = (money: readonly CardMoneyHere[]) =>
@@ -171,6 +174,8 @@ const run = (setup: Setup) => {
     purchases: setup.purchases ?? [],
     waitingMoves: setup.waiting,
     startedPayments: setup.started,
+    leftPurchaseIds: setup.leftPurchaseIds,
+    today: setup.today ?? day(60),
     startedOut: setup.startedOut,
   };
   const shares = getAccountShares(input);
@@ -797,6 +802,15 @@ const leanSetup = (bCents: number | null, extra: Partial<Setup>): Setup => ({
   ],
   ...extra,
 });
+const bankOf = (...ids: string[]) =>
+  ids.map((id) => ({
+    id,
+    cents: 19_000,
+    availableCents: null,
+    limitCents: null,
+    hasInstantBalance: null,
+    asOf: day(9),
+  }));
 const sinceCharges = [
   charge('new1', day(3), 'card', [['food', 40_000]]),
   charge('new2', day(4), 'other', [['food', 30_000]]),
@@ -942,36 +956,42 @@ const sinceCharges = [
             createdAt: 1,
           },
           hasLeft,
+          leftPurchaseId: null,
+          hasOtherLanded: false,
         },
       ],
+      landedNotLeft: [],
     },
   });
   const cards = [{ id: 'other', payFromAccountId: 'b' }];
   const accounts = [linked('a'), linked('b')];
-  assert.deepEqual(getStartedOut(owed(0), cards, accounts), [
+  const banks = bankOf('a', 'b');
+  assert.deepEqual(getStartedOut(owed(0), cards, accounts, banks), [
     { cardId: 'other', accountId: 'b', cents: 19_000 },
   ]);
   assert.deepEqual(
-    getStartedOut(owed(5_000), cards, accounts),
+    getStartedOut(owed(5_000), cards, accounts, banks),
     [{ cardId: 'other', accountId: 'b', cents: 14_000 }],
     'only what the card does not hold back itself',
   );
-  assert.deepEqual(getStartedOut(owed(19_000), cards, accounts), []);
+  assert.deepEqual(getStartedOut(owed(19_000), cards, accounts, banks), []);
   assert.deepEqual(
-    getStartedOut(owed(0, true), cards, accounts),
+    getStartedOut(owed(0, true), cards, accounts, banks),
     [],
     'money that has left is already out of the balance',
   );
   assert.deepEqual(
-    getStartedOut(owed(0), cards, [linked('a'), account('b', 19_000)]),
+    getStartedOut(owed(0), cards, [linked('a'), account('b', 19_000)], banks),
     [],
     'a typed balance never shows a payment leave, so it is not waited for',
   );
   assert.deepEqual(
-    getStartedOut(owed(0), cards, [
-      linked('a'),
-      linked('b', { countedTowardTotal: false }),
-    ]),
+    getStartedOut(
+      owed(0),
+      cards,
+      [linked('a'), linked('b', { countedTowardTotal: false })],
+      banks,
+    ),
     [],
   );
 
@@ -982,12 +1002,157 @@ const sinceCharges = [
     items: [],
     cards,
     started: [{ cardId: 'other', cents: 19_000, on: day(9) }],
-    startedOut: getStartedOut(owed(0), cards, accounts),
+    startedOut: getStartedOut(owed(0), cards, accounts, banks),
   });
   assert.equal(byId.b.freeCents, 0);
   assert.deepEqual(byId.b.startedOut, [{ cardId: 'other', cents: 19_000 }]);
   assert.equal(byId.a.freeCents, 19_000);
   assert.equal(shares.freeCents, 19_000);
+}
+
+// A transfer for the next statement that lands before this one's payment is not what that payment used.
+{
+  const one = (bCents: number, purchases: SharePurchase[]) =>
+    run(
+      leanSetup(bCents, {
+        reserve: { card: 30_000 },
+        purchases: [
+          charge('new', day(3), 'card', [['food', 30_000]]),
+          ...purchases,
+        ],
+      }),
+    );
+  const exact = one(30_000, [
+    ...move('old', day(1), 'a', 'b', 40_000),
+    ...move('next', day(15), 'a', 'b', 30_000),
+    pay('p', day(16), 'b', 40_000),
+  ]);
+  assert.equal(exact.byId.b.cardMoney[0].cents, 30_000);
+  assert.equal(exact.byId.b.freeCents, 0);
+  assert.equal(needCents(exact.shares, 'card'), 0, 'not asked for twice');
+
+  const twoCards = one(30_000, [
+    ...move('old1', day(1), 'a', 'b', 40_000),
+    ...move('old2', day(2), 'a', 'b', 20_000),
+    ...move('next', day(15), 'a', 'b', 30_000),
+    pay('p1', day(16), 'b', 40_000),
+    pay('p2', day(18), 'b', 20_000),
+  ]);
+  assert.equal(needCents(twoCards.shares, 'card'), 0);
+
+  const lumped = one(30_000, [
+    ...move('old', day(1), 'a', 'b', 60_000),
+    ...move('next', day(15), 'a', 'b', 30_000),
+    pay('p1', day(16), 'b', 40_000),
+    pay('p2', day(18), 'b', 20_000),
+  ]);
+  assert.equal(needCents(lumped.shares, 'card'), 0, 'one move, two payments');
+}
+
+// A payment the account shows and no card does yet leaves the card asking, so what was moved for it still answers that.
+{
+  const setup = (extra: SharePurchase[], today: number) =>
+    leanSetup(0, {
+      reserve: { card: 50_000 },
+      today,
+      purchases: [
+        charge('c', day(1), 'card', [['food', 50_000]]),
+        ...move('m', day(8), 'a', 'b', 50_000),
+        pay('p', day(9), 'b', 50_000),
+        ...extra,
+      ],
+    });
+  assert.equal(needCents(run(setup([], day(10))).shares, 'card'), 0);
+  const credit = charge('cr', day(11), 'card', [], { amountCents: -50_000 });
+  assert.equal(
+    needCents(run(setup([credit], day(12))).shares, 'card'),
+    50_000,
+    'once the card shows it, what it still owes is new',
+  );
+  assert.equal(
+    needCents(run(setup([], day(40))).shares, 'card'),
+    50_000,
+    'never waited for past the window',
+  );
+}
+
+// Money moved in for a bill that has since left is not card money, so it never makes the account short.
+{
+  const bill = pay('rent', day(9), 'b', 50_000, { category: 'RENT' });
+  const setup = (bCents: number, heldCents: number) =>
+    run(
+      leanSetup(bCents, {
+        assigned: { water: heldCents },
+        accounts: [
+          account('a', 200_000),
+          account('b', bCents, { holds: ['water'] }),
+        ],
+        items: [item('water', 'bill')],
+        purchases: [
+          ...sinceCharges,
+          ...move('m', day(8), 'a', 'b', 50_000),
+          { ...bill, source: 'link' },
+        ],
+      }),
+    );
+  const short = setup(19_000, 10_000);
+  assert.equal(short.byId.b.freeCents, 0);
+  assert.equal(
+    short.byId.b.cardMoney.reduce((sum, money) => sum + money.cents, 0),
+    9_000,
+  );
+}
+
+// A started payment matched on both sides, on one side only, or paid as another amount.
+{
+  const cards = [{ id: 'card', payFromAccountId: 'b' }];
+  const accounts = [
+    account('a', 0, { linkId: 'link' }),
+    account('b', 0, { linkId: 'link' }),
+  ];
+  const owedFor = (postedCents: number, purchases: SharePurchase[]) =>
+    getBankOwedByCard({
+      cards: [{ id: 'card', postedCents }],
+      purchases,
+      started: [
+        {
+          id: 's',
+          cardId: 'card',
+          amountCents: 40_000,
+          startedOn: day(9),
+          createdAt: 1,
+        },
+      ],
+      today: day(11),
+    });
+  const outFor = (postedCents: number, purchases: SharePurchase[]) =>
+    getStartedOut(
+      owedFor(postedCents, purchases),
+      cards,
+      accounts,
+      bankOf('a', 'b'),
+    ).map((entry) => entry.cents);
+  const credit = (cents: number) =>
+    pay('credit', day(10), 'x', -cents, {
+      paidByCardId: 'card',
+      accountId: null,
+      source: 'link',
+    });
+  const debit = (cents: number) =>
+    pay('debit', day(10), 'b', cents, { source: 'link' });
+  assert.deepEqual(outFor(30_000, [credit(40_000)]), [40_000], 'all of it');
+  assert.deepEqual(outFor(30_000, [credit(40_000), debit(40_000)]), []);
+  assert.deepEqual(outFor(0, [credit(38_000), debit(38_000)]), []);
+  assert.deepEqual(outFor(70_000, []), [], 'the card still holds it back');
+  assert.equal(
+    owedFor(70_000, [debit(40_000)]).card.waiting[0].leftPurchaseId,
+    'debit',
+  );
+  assert.deepEqual(
+    getStartedOut(owedFor(0, []), cards, accounts, bankOf('a')),
+    [],
+    'no balance from the bank yet',
+  );
 }
 
 console.log('runwayAccountShares: ok');
