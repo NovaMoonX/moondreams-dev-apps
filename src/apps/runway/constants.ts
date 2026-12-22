@@ -2250,6 +2250,7 @@ export const SETUP_FLOW_WORDS = {
     `${name}: ${amount}, next due ${due}`,
   bankRight: 'That\u2019s right',
   bankSkip: 'Continue without linking',
+  bankGoOn: 'Continue',
   bankOpening: 'Opening',
   payKindTitle: 'How does your pay usually arrive?',
   steady: 'About the same each time',

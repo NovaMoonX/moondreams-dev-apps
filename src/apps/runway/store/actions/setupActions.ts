@@ -93,7 +93,9 @@ export class SetupPartialWrite extends Error {
   }
 }
 
-const readExistingNames = (today: DateOnly): ExistingNames => {
+const readExistingNames = (
+  today: DateOnly,
+): Omit<ExistingNames, 'sourceIds'> => {
   const state = store.getState();
   if (!selectIsPlanItemsLoaded(state)) throw new DraftPlanNotReady();
   const sources = selectResolvedPlan(state, today);
@@ -306,7 +308,12 @@ export async function commitSetup(
         step: 'done',
         ...drafts,
       },
-      { ...existing, sources: writes.keptSources, startDate },
+      {
+        ...existing,
+        sources: writes.keptSources,
+        sourceIds: writes.sourceIds,
+        startDate,
+      },
       today,
     );
     reached.added = result.added;

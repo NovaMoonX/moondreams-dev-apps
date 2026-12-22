@@ -224,6 +224,12 @@ export interface SetupWaiting {
   drop: () => void;
 }
 
+/** Drops the copy of a person's answers this device still holds, once the plan has them for good or is deleted. */
+export const forgetSetup = (uid: string) => {
+  held.delete(uid);
+  clearFormDraft(uid, DRAFT_KEY);
+};
+
 /** The first-run setup's answers: on the plan when signed in, on this device when not. */
 export function useSetupAnswers(): {
   answers: SetupAnswers;
@@ -343,9 +349,7 @@ export function useSetupAnswers(): {
 
   const isShown = local !== null && remote !== null && !isAhead;
   useEffect(() => {
-    if (uid === null || !isShown) return;
-    held.delete(uid);
-    clearFormDraft(uid, DRAFT_KEY);
+    if (uid !== null && isShown) forgetSetup(uid);
   }, [uid, isShown]);
 
   const save = (next: SetupAnswers) => {

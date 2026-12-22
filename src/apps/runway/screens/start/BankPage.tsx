@@ -115,6 +115,18 @@ function BankPage({ answers, isPreview, onNext }: BankPageProps) {
     })),
   ];
 
+  // A linked bank is used for the balance even when no pay or bill was spotted in it.
+  const goOn = (
+    <Button
+      type='button'
+      size='lg'
+      variant={isLooking ? 'secondary' : 'primary'}
+      onClick={confirm}
+    >
+      {SETUP_FLOW_WORDS.bankGoOn}
+    </Button>
+  );
+
   const instead = (
     <Button
       type='button'
@@ -210,12 +222,13 @@ function BankPage({ answers, isPreview, onNext }: BankPageProps) {
       title={getTitle()}
       footer={
         <>
-          {hasFound && (
+          {hasFound ? (
             <Button type='button' size='lg' onClick={confirm}>
               {SETUP_FLOW_WORDS.bankRight}
             </Button>
+          ) : (
+            goOn
           )}
-          {instead}
         </>
       }
     >
