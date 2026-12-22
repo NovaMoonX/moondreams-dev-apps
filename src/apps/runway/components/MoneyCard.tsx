@@ -40,7 +40,6 @@ interface MoneyCardProps {
   rangeNote: string | null;
 }
 
-/** Home's money: Free to Spend, or the other figure for this level (this pay on Plan, all money from Track). */
 function MoneyCard({ today, rangeNote }: MoneyCardProps) {
   const balances = useAppSelector(selectBalances);
   const isPlan = useAppSelector((state) => selectLevel(state) === 'plan');
@@ -223,7 +222,6 @@ function AllMoney({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-/** The latest pay that has landed, split by priority; before the first one, when it comes. */
 function ThisPay({ today }: { today: DateOnly }) {
   const { openDay } = useRunwayUrlState();
   const { isHidden } = useValuesHidden();

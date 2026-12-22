@@ -48,7 +48,6 @@ interface MoneyChartProps {
   lookahead: Lookahead | null;
 }
 
-/** All the person's money over time and where the plan takes it; a finger on the line reads that day above it. */
 function MoneyChart({ today, lookahead }: MoneyChartProps) {
   const balances = useAppSelector(selectBalances);
   const isLedgerReady = useAppSelector(selectIsLedgerReady);

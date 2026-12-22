@@ -41,7 +41,6 @@ interface HomeCardRowProps {
   onOpenDoneForYou: () => void;
 }
 
-/** What waits on the person, one card at a time, with the doors the cards open. */
 function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
   const uid = useAuth().user?.uid ?? null;
   const { addToast } = useToast();

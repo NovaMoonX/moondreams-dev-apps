@@ -357,7 +357,6 @@ interface HomeCardSheetsProps {
   onDismiss: (cardId: string) => void;
 }
 
-/** The sheets and screens Home's cards open in place. */
 function HomeCardSheets({
   open,
   more,

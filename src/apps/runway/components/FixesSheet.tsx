@@ -109,7 +109,6 @@ function IncomeEndRow({ text }: { text: string }) {
   );
 }
 
-/** One item's shortfalls as a single row, opening the first day it runs short. */
 function ShortRow({ short }: { short: ShortItem }) {
   const { openDay } = useRunwayUrlState();
   const amount = formatCentsShort(short.firstShortBy);
@@ -160,7 +159,7 @@ function ShortRow({ short }: { short: ShortItem }) {
   );
 }
 
-/** "Things to fix": one row for each gap in the plan, soonest first. It lives in the URL, so coming back from a row's day lands on it again. */
+// The open list lives in the URL, so coming back from a row's day lands on it again.
 function FixesSheet({ lookahead }: FixesSheetProps) {
   const { isFixesOpen, closeFixes, openFixes } = useRunwayUrlState();
   const { isHidden } = useValuesHidden();

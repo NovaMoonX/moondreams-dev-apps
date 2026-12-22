@@ -54,7 +54,6 @@ interface HomeCardProps {
   onClose: (() => void) | null;
 }
 
-/** One thing waiting on the person, the same height whatever it says; the whole card is the door. */
 function HomeCard({ card, onOpen, onClose }: HomeCardProps) {
   const Icon = ICONS[card.icon];
   const isWarning = card.tone === 'warning';

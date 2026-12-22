@@ -248,7 +248,6 @@ interface EnvelopeFormProps {
   draft?: DraftSink<EnvelopeSealed>;
   /** A group the new envelope starts in, already answered (the add action on a group's sheet). */
   presetGroupId?: string;
-  /** What a new one starts with, for a pick setup left without an amount. */
   preset?: { name: string; priority: Priority; emoji: string | null };
 }
 

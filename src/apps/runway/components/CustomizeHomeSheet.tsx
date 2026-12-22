@@ -12,7 +12,6 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { HomeSectionId } from '@apps/runway/types';
 
 interface CustomizeHomeSheetProps {
-  /** Hidden sections that have something to show and weren't seen before. */
   newIds?: readonly HomeSectionId[];
   onClose: () => void;
 }

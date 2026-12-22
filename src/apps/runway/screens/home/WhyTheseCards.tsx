@@ -9,7 +9,6 @@ interface WhyTheseCardsProps {
   onClose: () => void;
 }
 
-/** For debug viewers: every kind of card weighed, whether it shows and the rule that decided. */
 function WhyTheseCards({ why, onClose }: WhyTheseCardsProps) {
   const items = why.map((entry) => ({
     id: entry.id,

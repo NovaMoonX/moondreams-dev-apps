@@ -72,7 +72,6 @@ interface CardMoveListSheetProps {
   onPick: (cardId: string) => void;
 }
 
-/** Every card with money still to move for it, each led by its bank's logo. */
 function CardMoveListSheet({ onClose, onPick }: CardMoveListSheetProps) {
   const cards = useAppSelector(selectAllCards);
   const balances = useAppSelector(selectBalances);

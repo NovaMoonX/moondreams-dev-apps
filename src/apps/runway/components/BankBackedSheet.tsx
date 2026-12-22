@@ -16,7 +16,6 @@ import {
   selectDrawnBankBacking,
 } from '@apps/runway/store/selectors/billCoverSelectors';
 
-/** What changed when Free to Spend started coming from the account balances; closing it marks it read. */
 function BankBackedSheet({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
   const { addToast } = useToast();

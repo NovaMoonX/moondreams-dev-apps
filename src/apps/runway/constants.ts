@@ -1986,7 +1986,7 @@ export const HOME_WORDS = {
   notSet: 'Not set yet',
   overAssigned: 'Over-assigned',
   noBills: 'No bills added yet',
-  nextIncome: 'Next income day',
+  nextIncome: 'Next payday',
   envelopes: 'Envelopes',
   noIncome: 'Add your pay to see your plan.',
   getStarted: 'Add your pay',
@@ -2014,7 +2014,7 @@ export const MONEY_CARD_WORDS = {
       ? `You’re ${amount} past what’s free.`
       : `You’re ${amount} past what’s free. Your next pay is ${date}.`,
   noNextPay: 'Yours to enjoy. No pay is planned after today.',
-  unknown: 'Not set yet. Say what you have and this fills in.',
+  unknown: 'Say what you have and this fills in.',
   addBalance: 'Add your balance',
   ofFree: (amount: string) => `${amount} of it is free to spend`,
   missing: (names: readonly string[]) =>
@@ -5228,7 +5228,7 @@ export const SETTINGS_WORDS = {
     'Runway’s own settings. Your Moondreams account stays in the top bar.',
   accounts: 'Accounts',
   accountCount: (count: number) =>
-    count === 1 ? '1 account' : `${count} accounts`,
+    count === 0 ? 'None yet' : count === 1 ? '1 account' : `${count} accounts`,
   priorities: 'What comes first',
   prioritiesSub: 'Must, Should, Want',
   history: 'History',
