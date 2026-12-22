@@ -3,6 +3,7 @@
 // (found on the Mac emulator check, Dec 22: only the first spot to arrive was framed). Run: npm run -s map-frame:check
 import assert from 'node:assert/strict';
 
+import { pinKey } from '../src/map/pinKey.ts';
 import { cameraFrame, FRAME_START, framePadding, nextFrameStep, SINGLE_SPOT_ZOOM } from '../src/map/frame.ts';
 
 const AREA = 800;
@@ -109,6 +110,15 @@ const cases = [
   }],
   ['a circle with nobody on the map yet waits for its first spot', () => {
     assert.deepEqual(framedAt([{ cid: 'work', holders: '', allRead: true }, { cid: 'work', holders: 'sam', allRead: true }]), [1]);
+  }],
+  // Android keeps a pin's old picture when its look changes at the same size (Live lane on #1737, Dec 22), so every
+  // change of look is a new key and the pin is made again.
+  ['a pin is made again when its ring, its initial or the theme changes, and only then', () => {
+    const base = { uid: 'sam', scheme: 'light', freshness: 'gettingOld', name: 'Sam' };
+    assert.notEqual(pinKey(base), pinKey({ ...base, freshness: 'lastKnown' }), 'dashed amber to gray past 3 hours');
+    assert.notEqual(pinKey({ ...base, name: null }), pinKey(base), '"?" to an initial once the name loads');
+    assert.notEqual(pinKey(base), pinKey({ ...base, scheme: 'dark' }), 'a light/dark switch');
+    assert.equal(pinKey(base), pinKey({ ...base, name: 'Samira' }), 'the same initial keeps the pin');
   }],
 ];
 
