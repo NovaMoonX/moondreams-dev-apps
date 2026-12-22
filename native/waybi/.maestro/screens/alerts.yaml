@@ -4,8 +4,8 @@
 # the Sharing tab. Ends on the map tab.
 appId: dev.moondreams.waybi
 ---
-- runFlow: ../seed.yaml
-- runScript: ../seed-alerts.js
+- runFlow: lib/start.yaml
+- runScript: lib/50-alerts.js
 
 - openLink: waybi://alerts/seed-kai
 - extendedWaitUntil:
@@ -22,7 +22,7 @@ appId: dev.moondreams.waybi
 - assertVisible:
     id: alert-leave-seedplace-home
     checked: false
-- takeScreenshot: alerts-for-kai-${THEME}
+- takeScreenshot: alerts-for-kai
 - tapOn:
     id: alert-leave-seedplace-park
 - assertVisible:
@@ -48,12 +48,12 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Kai
     timeout: 10000
-- takeScreenshot: alerts-about-you-${THEME}
+- takeScreenshot: alerts-about-you
 - tapOn: By place
 - assertVisible:
     id: heard-here-seed-circle-friends-seedplace-park
     checked: false
-- takeScreenshot: alerts-about-you-by-place-${THEME}
+- takeScreenshot: alerts-about-you-by-place
 - back
 - extendedWaitUntil:
     visible:
