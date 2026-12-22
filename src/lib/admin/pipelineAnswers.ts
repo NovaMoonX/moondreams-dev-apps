@@ -7,6 +7,8 @@ export interface PipelineAnswerItem {
   choices: string[];
   other: string | null;
   note: string | null;
+  /** The owner line a question answers, in the words shown, so the server records it for the `Owner review` check. */
+  ownerText?: string | null;
 }
 
 /** A decision to change or a follow-up to do, opened as an issue when the pull request is already merged. */

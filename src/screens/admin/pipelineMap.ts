@@ -114,11 +114,11 @@ export const MAP_NODES: MapNode[] = [
   },
   {
     id: 'dashboard',
-    covers: ['Pipeline view', 'Decisions and follow-ups'],
+    covers: ['Pipeline view', 'Decisions and follow-ups', 'Owner review'],
     lane: 'work',
     step: 7,
     title: 'This dashboard',
-    does: 'Shows what waits on you, live, and lets you answer.',
+    does: 'Shows what waits on you, live, and lets you answer. A pull request waits for your answers here before it can merge.',
   },
   {
     id: 'inboxIssue',

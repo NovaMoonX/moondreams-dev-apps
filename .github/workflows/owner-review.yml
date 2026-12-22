@@ -1,0 +1,82 @@
+name: Owner review
+# Holds a pull request until Nova has answered every `(who: owner)` line in its status comment and body on the admin
+# dashboard. Only the dashboard's server writes an answer, so a tick or a comment on GitHub never passes it.
+# pull_request_target runs the default branch's copy of this file and script, never the PR's, so a PR can't loosen its own
+# gate, and its check run sits on the PR's head. A comment event's run would sit on main instead, so a status comment or
+# a dashboard answer re-runs the PR's own check rather than judging here. Plain Node with no install.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+  issue_comment:
+    types: [created, edited]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number (blank re-runs every open PR's check)
+        required: false
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+jobs:
+  check:
+    name: Owner review
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      # Only to say when this run's check didn't land on the PR's head.
+      checks: read
+    concurrency:
+      group: owner-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      # Never the PR's code: only the default branch's script, which reads the PR through the API.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: scripts/ownerInbox
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Nova's answers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ownerInbox/ownerReviewRun.ts check
+  rerun:
+    name: Owner review re-run
+    # A status comment, or the comment the dashboard posts with Nova's answers; any other comment changes nothing here.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+      (contains(github.event.comment.body, '<!-- pr-status -->') ||
+      contains(github.event.comment.body, '<!-- pipeline-answer:')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      # Only to re-run a PR's own check run when its status comment or an answer changes.
+      actions: write
+    concurrency:
+      group: owner-review-rerun-${{ github.event.issue.number || inputs.pr || 'all' }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ownerInbox
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Re-run the PR's check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number || inputs.pr }}
+        run: node scripts/ownerInbox/ownerReviewRun.ts rerun

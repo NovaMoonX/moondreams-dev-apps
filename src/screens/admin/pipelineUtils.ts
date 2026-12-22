@@ -783,10 +783,12 @@ export function getMergeBlock(pr: PipelinePr, ownerItems: PipelineOwnerEntryItem
       ),
   );
   if (open.length > 0) return 'Must do items are still open.';
-  const isAsking = ownerItems.some(
-    (item) => item.prNumber === pr.number && !item.isTask && item.settled === null,
+  const waiting = ownerItems.filter(
+    (item) => item.prNumber === pr.number && item.settled === null,
   );
-  return isAsking ? 'It has an open question for you.' : null;
+  if (waiting.some((item) => !item.isTask)) return 'It has an open question for you.';
+  // Every owner line holds the merge until it is answered here (the Owner review check), a step as much as a question.
+  return waiting.length > 0 ? 'It has a step waiting on you.' : null;
 }
 
 export interface MergeTarget {

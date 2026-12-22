@@ -43,6 +43,7 @@ jobs:
       - run: npm run check:ai-prices
       - run: npm run check:pipeline-answers
       - run: npm run check:owner-inbox
+      - run: npm run check:owner-review
       - run: npm run check:expo-build-budget
       - run: npm run check:z-layers
       - run: npm run check:back-layers

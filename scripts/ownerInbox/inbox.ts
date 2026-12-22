@@ -9,6 +9,8 @@ const MAX_NOTES = 6;
 export type CiState = 'green' | 'red' | 'running' | 'none';
 
 export const INBOX_JOB = 'owner-inbox';
+/** The gate that waits on the owner's answers: a code check reading red there would say a check failed when nothing did. */
+export const OWNER_REVIEW_CHECK = 'Owner review';
 
 export interface CheckRun {
   id: number;
@@ -17,11 +19,11 @@ export interface CheckRun {
   conclusion: string | null;
 }
 
-/** A head's CI from its check runs: only each check's latest run counts (a re-run replaces a failure), and the inbox's own job is left out. */
+/** A head's CI from its check runs: only each check's latest run counts (a re-run replaces a failure), and the inbox's own job and the Owner review gate are left out. */
 export function summarizeCi(runs: readonly CheckRun[]): CiState {
   const latest = [
     ...runs
-      .filter((run) => run.name !== INBOX_JOB)
+      .filter((run) => run.name !== INBOX_JOB && run.name !== OWNER_REVIEW_CHECK)
       .reduce<Map<string, CheckRun>>((acc, run) => {
         const kept = acc.get(run.name);
         return kept && kept.id > run.id ? acc : new Map(acc).set(run.name, run);
@@ -210,7 +212,7 @@ const getOwnerNote = (line: string): OwnerItem['settled'] => {
 };
 const isOwnerBox = (line: string) =>
   isOpenBox(line) || getOwnerNote(line) !== null;
-const isForOwner = (line: string) =>
+export const isForOwner = (line: string) =>
   (line.match(/\(who:([^)]*)\)/i)?.[1] ?? '')
     .split(/[,/]/)
     .some((who) => who.trim().toLowerCase() === 'owner');
@@ -227,10 +229,12 @@ export function parseStatus(body: string, updatedAt: string): PrStatus {
   const heading = lines(body).find((line) => /^##\s+📋\s*Status/.test(line));
   const state = toPlain(heading?.split('·')[1]?.trim() ?? '') || null;
   const all = lines(body);
-  const ownerItems = all.flatMap((line, index): OwnerItem[] => {
+  // Read with quoted templates blanked line for line, so the `Owner review` check and the dashboard see the same asks.
+  const unquoted = lines(withoutQuoted(body));
+  const ownerItems = unquoted.flatMap((line, index): OwnerItem[] => {
     if (!isOwnerBox(line) || !isForOwner(line)) return [];
     const depth = line.search(/\S/);
-    const after = all.slice(index + 1);
+    const after = unquoted.slice(index + 1);
     const end = after.findIndex(
       (next) =>
         next.trim() === '' || next.search(/\S/) <= depth || isOwnerBox(next),
@@ -281,6 +285,41 @@ export function parseStatus(body: string, updatedAt: string): PrStatus {
     screenshots: screenshots ?? [],
     updatedAt,
   };
+}
+
+/** Text with fenced code blocks and HTML comments blanked line for line, so a quoted template never reads as an ask. */
+export const withoutQuoted = (text: string) => {
+  const blanked = text.replace(/<!--[\s\S]*?-->/g, (comment) =>
+    comment.replace(/[^\n]/g, ''),
+  );
+  return lines(blanked)
+    .reduce<{ kept: string[]; isFenced: boolean }>(
+      (acc, line) => {
+        const isFence = /^\s*(```|~~~)/.test(line);
+        const isQuoted = acc.isFenced || isFence;
+        return {
+          kept: [...acc.kept, isQuoted ? '' : line],
+          isFenced: isFence ? !acc.isFenced : acc.isFenced,
+        };
+      },
+      { kept: [], isFenced: false },
+    )
+    .kept.join('\n');
+};
+
+/** The status with the owner items its PR body lists added after its own, once each, so the dashboard can answer both. */
+export function withBodyItems(
+  status: PrStatus | null,
+  body: string | null,
+): PrStatus | null {
+  if (status === null || !body) return status;
+  const keys = new Set(status.ownerItems.map((item) => toItemKey(item.text)));
+  const extra = parseStatus(withoutQuoted(body), status.updatedAt).ownerItems.filter(
+    (item) => !keys.has(toItemKey(item.text)),
+  );
+  return extra.length === 0
+    ? status
+    : { ...status, ownerItems: [...status.ownerItems, ...extra] };
 }
 
 const BOX_LINE = /^(\s*[-*]\s+)\[([ xX])\]\s+(.*?)\r?$/;

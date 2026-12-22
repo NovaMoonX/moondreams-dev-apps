@@ -21,6 +21,7 @@ import {
   type CiState,
   type InboxPr,
   type MergedPr,
+  withBodyItems,
 } from './inbox.ts';
 
 const INBOX_LABEL = 'owner-inbox';
@@ -129,7 +130,10 @@ const readPr = async (pull: ApiPull): Promise<InboxPr> => {
     labels: pull.labels.map((label) => label.name),
     ci: await getCi(pull.head.sha),
     bodySessionUrl: findSessionLink(pull.body),
-    status: status ? parseStatus(status.body, status.updated_at) : null,
+    status: withBodyItems(
+      status ? parseStatus(status.body, status.updated_at) : null,
+      pull.body,
+    ),
     gallery: parseGallery(pull.body),
   };
 };
@@ -200,7 +204,10 @@ const readSaved = (path: string): InboxPr[] =>
     ({ body, statusBody, statusUpdatedAt, ...pr }) => ({
       ...pr,
       gallery: parseGallery(body ?? null),
-      status: statusBody ? parseStatus(statusBody, statusUpdatedAt) : null,
+      status: withBodyItems(
+        statusBody ? parseStatus(statusBody, statusUpdatedAt) : null,
+        body ?? null,
+      ),
     }),
   );
 

@@ -17,6 +17,7 @@ import {
 import {
   buildPipeline,
   getAnswerSlots,
+  getMergeBlock,
   type AnswerSlot,
 } from '../../src/screens/admin/pipelineUtils.ts';
 
@@ -249,5 +250,23 @@ assert.equal(
   'the other-option part is left out of the title',
 );
 assert.equal(issues[0].mark, toLineMark(7, 'd', decision.lines[0]));
+
+// A question's answer names its owner line, so the server records it for the Owner review check; a list's lines don't.
+const ownerTextOf = (item: object) => ('ownerText' in item ? item.ownerText : null);
+assert.equal(ownerTextOf(toItems(question, { ...EMPTY_DRAFT, choices: ['A'] })[0]), 'Which header?');
+assert.ok(toItems(decision, words[decision.id]).every((item) => ownerTextOf(item) === null));
+
+// Every owner line holds Merge, a step as much as a question, until it is answered here.
+const ready = {
+  number: 7,
+  labels: [],
+  ci: 'green',
+  status: { state: 'ready when you are', mustDo: [] },
+} as unknown as Parameters<typeof getMergeBlock>[0];
+const ownerItem = (isTask: boolean, settled: 'done' | null) =>
+  ({ prNumber: 7, text: 'Create the key', isTask, settled }) as unknown as Parameters<typeof getMergeBlock>[1][number];
+assert.equal(getMergeBlock(ready, [ownerItem(true, null)]), 'It has a step waiting on you.');
+assert.equal(getMergeBlock(ready, [ownerItem(false, null)]), 'It has an open question for you.');
+assert.equal(getMergeBlock(ready, [ownerItem(true, 'done')]), null);
 
 console.log('pipeline answers: ok');

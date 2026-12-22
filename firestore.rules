@@ -167,6 +167,8 @@ service cloud.firestore {
     match /pipelineCost/{sessionId} {
       allow read: if isAdmin();
     }
+    // Only its single documents: pipeline/ownerAnswers/** (the Owner review check's proof of the owner's answers) has no
+    // rule, so no client reads or writes it, the admin's included (npm run check:owner-answers-rules).
     match /pipeline/{docId} {
       allow read: if isAdmin();
     }

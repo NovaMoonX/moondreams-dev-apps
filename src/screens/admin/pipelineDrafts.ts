@@ -63,6 +63,7 @@ const toItem = (slot: AnswerSlot, draft: AnswerDraft) => ({
   choices: draft.choices,
   other: (draft.other ?? '').trim() === '' ? null : (draft.other ?? '').trim(),
   note: draft.note.trim() === '' ? null : draft.note.trim(),
+  ownerText: slot.kind === 'question' ? slot.text : null,
 });
 
 export const toLine = (line: string) => stripLinks(line).slice(0, 500);
