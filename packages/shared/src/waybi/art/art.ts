@@ -181,7 +181,7 @@ const places: Art = {
 };
 
 /** Page 3, what each circle sees (unDraw "Personal settings"): someone picking the middle of three choices on a big card, Pip peeking over its corner. */
-const levels: Art = {
+const whoSeesWhat: Art = {
   about:
     'Page 3, what each circle sees (unDraw "Personal settings"): someone picking the middle of three choices on a big card, Pip peeking over its corner.',
   width: 342,
@@ -941,7 +941,7 @@ export const WAYBI_ART = {
   welcome,
   circles,
   places,
-  levels,
+  whoSeesWhat,
   break: breakScene,
   invite,
   celebrate,
