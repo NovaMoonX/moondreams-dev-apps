@@ -27,7 +27,7 @@ if echo "$plan" | grep -qE '^ {2,}[-*] '; then
   problems+=("has nested bullets")
 fi
 if ! echo "$plan" | grep -qiE "^#+ *How we.ll catch this next time" && (( $(echo "$plan" | wc -l) > 2 )); then
-  problems+=("has no closing \"How we'll catch this next time\" section (the miss review: for each thing the owner raised, could a step have caught it, which, and what now does; or one line saying nothing changes)")
+  problems+=("has no closing \"How we'll catch this next time\" section (the miss review: for each thing the owner raised, could a step have caught it, which, and what now does, each written for the general case with this one as its example; or one line saying nothing changes)")
 fi
 if ! echo "$plan" | grep -qiE '^[-*]? *\**platforms\**:' && (( $(echo "$plan" | wc -l) > 2 )); then
   problems+=("has no \"Platforms:\" line (web, mobile or both; for mobile, which of iOS and Android)")

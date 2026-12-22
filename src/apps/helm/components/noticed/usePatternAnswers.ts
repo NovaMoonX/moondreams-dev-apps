@@ -75,29 +75,41 @@ export function usePatternAnswers() {
     }
   };
 
-  return {
-    busyId,
-    accept: (pattern: OpenPattern) =>
-      run(
-        pattern.id,
-        async (uid) =>
-          acceptPattern(uid, await getHelmEncryption(uid), pattern),
-        readDone(pattern),
-      ),
-    confirm: (pattern: OpenPattern) =>
-      run(
-        pattern.id,
-        (uid) => confirmPattern(uid, pattern.id, dayKey),
-        HELM_COPY.noticedOfferConfirmed(
-          formatDateShortUTC(
-            Date.parse(dayKey) +
-              PATTERN_BACKOFF_WEEKS[
-                Math.min(pattern.declineCount, PATTERN_BACKOFF_WEEKS.length - 1)
-              ] *
-                WEEK_MS,
-          ),
+  const accept = (pattern: OpenPattern) =>
+    run(
+      pattern.id,
+      async (uid) => acceptPattern(uid, await getHelmEncryption(uid), pattern),
+      readDone(pattern),
+    );
+
+  const confirmWith = (
+    pattern: OpenPattern,
+    toDone: (date: string) => string,
+  ) =>
+    run(
+      pattern.id,
+      (uid) => confirmPattern(uid, pattern.id, dayKey),
+      toDone(
+        formatDateShortUTC(
+          Date.parse(dayKey) +
+            PATTERN_BACKOFF_WEEKS[
+              Math.min(pattern.declineCount, PATTERN_BACKOFF_WEEKS.length - 1)
+            ] *
+              WEEK_MS,
         ),
       ),
+    );
+
+  return {
+    busyId,
+    accept,
+    confirm: (pattern: OpenPattern) =>
+      confirmWith(pattern, HELM_COPY.noticedOfferConfirmed),
+    /** The person changed the times themselves. Care is confirmed, not accepted: an accepted pattern is never checked again, and care has to be. */
+    changed: (pattern: OpenPattern) =>
+      pattern.handling === 'askOnly'
+        ? confirmWith(pattern, HELM_COPY.noticedOfferCareChanged)
+        : accept(pattern),
     notNow: (pattern: OpenPattern) => {
       const weeks = readNotNowWeeks(pattern);
       return run(
