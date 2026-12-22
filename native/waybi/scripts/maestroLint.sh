@@ -3,6 +3,7 @@
 # also matched the Sign out row, so a "not visible" check on the question could never pass (#1652). Escape them (\?).
 # A deliberate .* or . stays allowed. Run: bash scripts/maestroLint.sh (mobile-qa.yml runs it before the build).
 set -uo pipefail
+cd "$(dirname "$0")/.."
 bad=$(grep -rnP '^\s*-?\s*(tapOn|assertVisible|assertNotVisible|visible|notVisible|element|text):\s+(?!["{#])[^#]*?(?<![\\.])[?()+*\[]' .maestro --include='*.yaml' || true)
 if [ -n "$bad" ]; then
   echo "$bad"
