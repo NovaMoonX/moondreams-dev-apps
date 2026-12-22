@@ -4,13 +4,7 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
-- extendedWaitUntil:
-    visible: Your account
-    timeout: 20000
-- tapOn: Your account
-- extendedWaitUntil:
-    visible: Sign out
-    timeout: 20000
+- runFlow: ../ci/to-account.yaml
 - takeScreenshot: 01-top
 # Distances: Miles and feet is the default.
 - scrollUntilVisible:
