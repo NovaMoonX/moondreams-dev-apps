@@ -7,5 +7,6 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.2):
+- Opening Waybi for the first time starts with Pip's welcome, and on shorter phones the welcome's words no longer hide behind the buttons.
 
 Shipped over the air:
