@@ -1,6 +1,7 @@
 import { deleteToken, getMessaging, isSupported } from 'firebase/messaging';
 
 import { app } from '@/lib/firebase/config';
+import { getErrorMessage } from '@/utils/errorUtils';
 
 import {
   readRememberedToken,
@@ -23,6 +24,11 @@ export type TurnOnResult =
 const SETUP_TIMEOUT_MS = 10_000;
 
 const getPermission = () => Notification.permission;
+
+const lastTurnOn: { problem: string | null } = { problem: null };
+
+/** Why the last Turn on on this device failed, in the browser's own words, for debug viewers only. */
+export const readTurnOnProblem = () => lastTurnOn.problem;
 
 /** Whether this device can be reached right now, checked at once: allowed by the browser. */
 export function isDevicePushOn(): boolean {
@@ -59,6 +65,7 @@ const withTimeout = <T>(work: Promise<T>) =>
 
 /** Asks the browser for permission (only when it has not been asked) and registers this device. Call it from a tap. The browser's question is never timed out, so a slow Allow still counts. */
 export async function turnOnDevicePush(uid: string): Promise<TurnOnResult> {
+  lastTurnOn.problem = null;
   if (!(await canPush())) return 'unsupported';
   if (getPermission() === 'denied') return 'blocked';
 
@@ -68,11 +75,15 @@ export async function turnOnDevicePush(uid: string): Promise<TurnOnResult> {
     if (permission !== 'granted') return 'dismissed';
 
     const token = await withTimeout(getDeviceToken());
-    if (token === null) return 'failed';
+    if (token === null) {
+      lastTurnOn.problem = `No device token within ${SETUP_TIMEOUT_MS / 1000} seconds`;
+      return 'failed';
+    }
 
     await withTimeout(registerDeviceToken(uid, token));
     return 'on';
-  } catch {
+  } catch (error) {
+    lastTurnOn.problem = getErrorMessage(error, String(error));
     return 'failed';
   }
 }
