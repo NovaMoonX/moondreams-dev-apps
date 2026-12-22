@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp } from '@react-native-firebase/app';
 import { getDatabase, onValue, ref, remove, serverTimestamp, set } from '@react-native-firebase/database';
 import { AuthorizationStatus, getMessaging, hasPermission, requestPermission } from '@react-native-firebase/messaging';
@@ -53,18 +54,27 @@ type CirclePart = { name?: string; members?: CircleMember[]; places?: CircleRead
 export function useMyCircles(uid: string): { circles: CircleRead[] | null; error: Error | null } {
   const { cids, error: idsError } = useMyCircleIds(uid || null);
   const [parts, setParts] = useState<Record<string, CirclePart>>({});
-  const [refused, setRefused] = useState<Record<string, true>>({});
-  const [error, setError] = useState<Error | null>(null);
+  // Refusals and errors belong to the circle list they came from: once it changes (left, or joined again), each
+  // circle is read afresh, so a circle refused a moment after leaving shows again when the person rejoins it.
+  const [failures, setFailures] = useState<{ key: string; refused: Record<string, true>; error: Error | null }>({
+    key: '',
+    refused: {},
+    error: null,
+  });
   const cidsKey = (cids ?? []).join(',');
+  const refused = failures.key === cidsKey ? failures.refused : {};
+  const error = failures.key === cidsKey ? failures.error : null;
 
   useEffect(() => {
     if (!cidsKey) return;
     const ids = cidsKey.split(',');
     const change = (cid: string, part: CirclePart) => setParts((now) => ({ ...now, [cid]: { ...now[cid], ...part } }));
     const failed = (cid: string) => (failure: Error) => {
-      if ((failure as { code?: string }).code === 'database/permission-denied') {
-        setRefused((now) => ({ ...now, [cid]: true }));
-      } else setError(failure);
+      const isRefused = (failure as { code?: string }).code === 'database/permission-denied';
+      setFailures((now) => {
+        const mine = now.key === cidsKey ? now : { key: cidsKey, refused: {}, error: null };
+        return isRefused ? { ...mine, refused: { ...mine.refused, [cid]: true } } : { ...mine, error: failure };
+      });
     };
     const stops: Unsubscribe[] = ids.flatMap((cid) => [
       watchCircleMeta(cid, (meta) => change(cid, { name: meta?.name ?? '' }), failed(cid)),
@@ -118,16 +128,37 @@ const isAllowed = (status: number) =>
   status === AuthorizationStatus.AUTHORIZED || status === AuthorizationStatus.PROVISIONAL;
 
 /**
- * Whether this phone shows Waybi's push messages, read again whenever the app comes back to the front (the person may
- * have turned them on in the phone's settings). `turnOn` asks, and opens the settings when the phone won't ask again.
+ * Whether this phone shows Waybi's push messages: `not-asked` while the phone has never asked (iOS's NOT_DETERMINED,
+ * or Android 13 and later before Waybi's first ask), `off` once the person said no or turned them off in the phone's
+ * settings; null until read.
  */
-export function useNotificationsAllowed(): { allowed: boolean | null; turnOn: () => Promise<void> } {
-  const [allowed, setAllowed] = useState<boolean | null>(null);
+export type NotificationsState = 'allowed' | 'not-asked' | 'off' | null;
+
+// Android can't say whether it has asked for POST_NOTIFICATIONS, so the phone keeps the last answer to Waybi's ask:
+// `denied` (it may ask again) or `never_ask_again` (only the settings can turn them on now).
+const ANDROID_ASKED_KEY = 'waybi:notifications-asked';
+const asksOnAndroid = () => Platform.OS === 'android' && Number(Platform.Version) >= 33;
+
+async function readState(): Promise<NotificationsState> {
+  const status = await hasPermission(getMessaging(getApp()));
+  if (isAllowed(status)) return 'allowed';
+  if (Platform.OS === 'ios') return status === AuthorizationStatus.NOT_DETERMINED ? 'not-asked' : 'off';
+  if (!asksOnAndroid()) return 'off';
+  return (await AsyncStorage.getItem(ANDROID_ASKED_KEY)) ? 'off' : 'not-asked';
+}
+
+/**
+ * Whether this phone shows Waybi's push messages, read again whenever the app comes back to the front (the person may
+ * have turned them on in the phone's settings). `turnOn` asks; it opens the settings only when the phone won't ask
+ * (it was already off before the tap), never right after the person answered "Don't allow".
+ */
+export function useNotificationsAllowed(): { notifications: NotificationsState; turnOn: () => Promise<void> } {
+  const [notifications, setNotifications] = useState<NotificationsState>(null);
   const check = useCallback(
     () =>
-      hasPermission(getMessaging(getApp()))
-        .then((status) => setAllowed(isAllowed(status)))
-        .catch(() => setAllowed(null)),
+      readState()
+        .then(setNotifications)
+        .catch(() => setNotifications(null)),
     [],
   );
   useEffect(() => {
@@ -140,19 +171,26 @@ export function useNotificationsAllowed(): { allowed: boolean | null; turnOn: ()
   const turnOn = useCallback(async () => {
     // Firebase's ask does nothing on Android, where the phone asks for POST_NOTIFICATIONS from Android 13 on.
     if (Platform.OS === 'android') {
-      const answer =
-        Number(Platform.Version) >= 33
-          ? await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS)
-          : PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN;
-      if (answer === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) await Linking.openSettings();
+      const lastAnswer = asksOnAndroid() ? await AsyncStorage.getItem(ANDROID_ASKED_KEY) : null;
+      if (!asksOnAndroid() || lastAnswer === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
+        await Linking.openSettings();
+      } else {
+        const answer = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+        if (answer !== PermissionsAndroid.RESULTS.GRANTED) await AsyncStorage.setItem(ANDROID_ASKED_KEY, answer);
+      }
       await check();
       return;
     }
+    const before = await hasPermission(getMessaging(getApp()));
+    if (before === AuthorizationStatus.DENIED) {
+      // iOS asks only once; after that only the settings can turn them on.
+      await Linking.openSettings();
+      return;
+    }
     const status = await requestPermission(getMessaging(getApp()));
-    if (isAllowed(status)) setAllowed(true);
-    else await Linking.openSettings();
+    setNotifications(isAllowed(status) ? 'allowed' : 'off');
   }, [check]);
-  return { allowed, turnOn };
+  return { notifications, turnOn };
 }
 
 /** This phone's time, moved on each minute, so a break that ends while a screen is open shows as ended. */

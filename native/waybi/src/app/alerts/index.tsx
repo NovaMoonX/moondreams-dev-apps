@@ -52,10 +52,12 @@ export default function AlertsAboutYouScreen() {
           <Text accessibilityRole='header' className='font-title text-foreground text-[30px] leading-[35px]'>
             Alerts about you
           </Text>
-          <Text className='text-muted-foreground font-sans text-[15px]'>Who hears when you come and go</Text>
+          <Text className='text-muted-foreground font-sans text-[15px]'>
+            Who can choose to hear when you come and go
+          </Text>
         </View>
 
-        <View className='bg-muted flex-row rounded-full p-1'>
+        <View accessibilityRole='tablist' className='bg-muted flex-row rounded-full p-1'>
           <TabButton label='By person' isOn={tab === 'person'} onPress={() => setTab('person')} />
           <TabButton label='By place' isOn={tab === 'place'} onPress={() => setTab('place')} />
         </View>
@@ -64,7 +66,7 @@ export default function AlertsAboutYouScreen() {
 
         <Note
           icon='info'
-          text="Each person picks their own alerts. To stop alerts about a place, turn off **People can hear when I'm here** for it under **By place**, or take a break from that circle."
+          text="Each person picks their own alerts. You can't see which alerts each person turned on. To stop alerts about a place, turn off **People can hear when I'm here** for it under **By place**, or take a break from that circle."
         />
         <Pressable
           accessibilityRole='button'

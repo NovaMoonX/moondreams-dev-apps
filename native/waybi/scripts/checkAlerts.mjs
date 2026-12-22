@@ -9,6 +9,8 @@ import {
   chipLabel,
   hearsState,
   ownerLine,
+  placesHeading,
+  quietLine,
   readAlertChoices,
   toggled,
 } from '../src/data/alertsModel.ts';
@@ -159,6 +161,43 @@ check('on a break or at Nothing, nobody in that circle is listed as able to hear
   assert.equal(alertsAboutMe('me', [silent], {}, NOW).quietCircles[0].state, 'nothing');
   const allQuiet = alertsAboutMe('me', [family], { fam: ['p-home', 'p-school'] }, NOW);
   assert.deepEqual(allQuiet.listeners, []);
+});
+
+check('a place sends nothing until the break ends only when every circle that would hear Kai is on a break', () => {
+  const onBreak = (circle, level) => ({
+    ...circle,
+    members: circle.members.map((m) => (m.uid === 'kai' ? member('kai', 'Kai', level, NOW + HOUR) : m)),
+  });
+  const atLevel = (circle, level) => ({
+    ...circle,
+    members: circle.members.map((m) => (m.uid === 'kai' ? member('kai', 'Kai', level) : m)),
+  });
+  const reason = (circles) =>
+    Object.fromEntries(alertsFor('kai', circles, {}, NOW).places.map((p) => [p.name, p.quietBecause]));
+  assert.deepEqual(reason([family, friends]), { Home: null, Park: null, School: null });
+  assert.deepEqual(reason([onBreak(family, 'live'), onBreak(friends, 'places')]), {
+    Home: 'break',
+    Park: 'break',
+    School: 'break',
+  });
+  // Home is in both: Friends still hears Kai there, so only School waits on the break.
+  assert.deepEqual(reason([onBreak(family, 'live'), friends]), { Home: null, Park: null, School: 'break' });
+  // A break from a circle that sees nothing of Kai wouldn't carry alerts when it ends.
+  assert.deepEqual(reason([onBreak(family, 'nothing'), atLevel(friends, 'nothing')]), {
+    Home: 'nothing',
+    Park: 'nothing',
+    School: 'nothing',
+  });
+  assert.deepEqual(reason([onBreak(family, 'live'), atLevel(friends, 'nothing')]).Home, 'break');
+  assert.equal(quietLine('Kai', 'break'), "Nothing reaches you until Kai's break ends");
+  assert.equal(quietLine('Kai', 'nothing'), 'Nothing reaches you until Kai shares again');
+});
+
+check("the places heading names the shared circles, since others' places are listed too", () => {
+  assert.equal(
+    placesHeading('Kai', alertsFor('kai', [family, friends], {}, NOW).circles),
+    'Places in Family and Friends · Tell me when Kai',
+  );
 });
 
 console.log(`Alert checks: ${passed}/${passed + failed} passed`);

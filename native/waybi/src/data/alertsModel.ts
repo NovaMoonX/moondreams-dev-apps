@@ -72,6 +72,11 @@ export type AlertPlace = {
   circleNames: string[];
   /** Some circle holding it hears the person now; else nothing is sent until one does. */
   heard: boolean;
+  /**
+   * Why nothing is sent now, when `heard` is false: `break` when every circle holding it that would hear the person
+   * is on a break (so the alerts start again when it ends), else `nothing`. Null while it's heard.
+   */
+  quietBecause: 'break' | 'nothing' | null;
   choice: AlertChoice;
 };
 
@@ -91,16 +96,19 @@ export function alertsFor(
   const shared = circles
     .flatMap((circle) => {
       const owner = circle.members.find((member) => member.uid === ownerUid);
-      return owner ? [{ circle, state: hearsState(owner, nowMs) }] : [];
+      // A break hides the level; whether the circle hears again once it ends is the level's own answer.
+      return owner ? [{ circle, state: hearsState(owner, nowMs), afterBreak: HEARS_VISITS.has(owner.level) }] : [];
     })
     .sort((a, b) => a.circle.name.localeCompare(b.circle.name));
-  const byPid = new Map<string, AlertPlace>();
-  shared.forEach(({ circle, state }) =>
+  const byPid = new Map<string, AlertPlace & { resting: boolean }>();
+  shared.forEach(({ circle, state, afterBreak }) =>
     circle.places.forEach((place) => {
+      const resting = state === 'break' && afterBreak;
       const known = byPid.get(place.pid);
       if (known) {
         known.circleNames.push(circle.name);
         known.heard = known.heard || state === 'hears';
+        known.resting = known.resting || resting;
         return;
       }
       byPid.set(place.pid, {
@@ -109,13 +117,19 @@ export function alertsFor(
         kind: place.kind,
         circleNames: [circle.name],
         heard: state === 'hears',
+        quietBecause: null,
         choice: choices[place.pid] ?? OFF,
+        resting,
       });
     }),
   );
+  const places = [...byPid.values()].map(({ resting, ...row }): AlertPlace => {
+    if (row.heard) return row;
+    return { ...row, quietBecause: resting ? 'break' : 'nothing' };
+  });
   return {
     circles: shared.map(({ circle, state }) => ({ cid: circle.cid, name: circle.name, state })),
-    places: [...byPid.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    places: places.sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
 
@@ -138,6 +152,16 @@ export function ownerLine(name: string, circles: SharedCircle[]): string {
   if (resting.length > 0) return `${name} is taking a break from ${bold(resting)}`;
   return `${name} shares nothing with ${bold(circles)} right now`;
 }
+
+/** The heading over Kai's places: "Places in Family and Friends · Tell me when Kai". */
+export const placesHeading = (name: string, circles: SharedCircle[]) =>
+  `Places in ${listNames(circles.map((circle) => circle.name))} · Tell me when ${name}`;
+
+/** The line under a place that sends nothing now, from `AlertPlace.quietBecause`. */
+export const quietLine = (name: string, because: 'break' | 'nothing') =>
+  because === 'break'
+    ? `Nothing reaches you until ${name}'s break ends`
+    : `Nothing reaches you until ${name} shares again`;
 
 /** "Get a message when Kai gets to Home" / "... leaves Home": what one chip does, for screen readers. */
 export const chipLabel = (name: string, kind: AlertKind, place: string) =>

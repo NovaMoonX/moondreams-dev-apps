@@ -1,5 +1,5 @@
 import { Button, Screen } from '@moondreams/native-ui';
-import { useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { ChevronDown } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -9,7 +9,16 @@ import { AlertChip, Card, Initial, Note, RowLine } from '@/alerts/AlertParts';
 import { useAuth } from '@/auth/AuthProvider';
 import { BackButton, Copy, goBack, GroupHeading, useAndroidBack } from '@/circles/parts';
 import { setAlertChoice, useAlertChoices, useMyCircles, useMinuteClock, useNotificationsAllowed } from '@/data/alerts';
-import { type AlertKind, type AlertPlace, alertsFor, chipLabel, ownerLine, toggled } from '@/data/alertsModel';
+import {
+  type AlertKind,
+  type AlertPlace,
+  alertsFor,
+  chipLabel,
+  ownerLine,
+  placesHeading,
+  quietLine,
+  toggled,
+} from '@/data/alertsModel';
 import { useShowError } from '@/debug/DebugDetails';
 
 /** Places shown before "Show N more places", as the board draws three. */
@@ -22,10 +31,13 @@ export default function AlertsForScreen() {
   const { uid: ownerUid = '' } = useLocalSearchParams<{ uid: string }>();
   const { user } = useAuth();
   const myUid = user?.uid ?? '';
+  // Nobody hears about themselves (the rules refuse a viewer's record about their own uid), so a link to your own
+  // page opens Alerts about you instead.
+  const isMe = myUid !== '' && ownerUid === myUid;
   const showError = useShowError();
   const { circles, error: circlesError } = useMyCircles(myUid);
-  const { choices, error: choicesError } = useAlertChoices(myUid, ownerUid);
-  const { allowed, turnOn } = useNotificationsAllowed();
+  const { choices, error: choicesError } = useAlertChoices(myUid, isMe ? '' : ownerUid);
+  const { notifications, turnOn } = useNotificationsAllowed();
   const [showAll, setShowAll] = useState(false);
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const nowMs = useMinuteClock();
@@ -55,6 +67,8 @@ export default function AlertsForScreen() {
   const hidden = places.length - shown.length;
   const circleNames = view?.circles.map((circle) => `**${circle.name}**`) ?? [];
 
+  if (isMe) return <Redirect href='/alerts' />;
+
   return (
     <Screen className='gap-[14px] pt-14'>
       <View testID='alerts-for-screen' className='gap-[14px]'>
@@ -71,10 +85,12 @@ export default function AlertsForScreen() {
           </View>
         </View>
 
-        {allowed === false ? (
+        {notifications === 'not-asked' || notifications === 'off' ? (
           <View className='bg-secondary gap-3 rounded-[20px] p-4' testID='alerts-notifications-off'>
             <Text className='text-secondary-foreground font-sans text-[15px] leading-5'>
-              {"Notifications are off on this phone, so these messages can't reach you."}
+              {notifications === 'not-asked'
+                ? 'Turn on notifications so these messages can reach you.'
+                : "Notifications are off on this phone, so these messages can't reach you."}
             </Text>
             <Button
               size='full'
@@ -89,7 +105,7 @@ export default function AlertsForScreen() {
 
         {view && view.circles.length > 0 ? (
           <>
-            <GroupHeading>{`${name}'s places · Tell me when ${name}`}</GroupHeading>
+            <GroupHeading>{placesHeading(name, view.circles)}</GroupHeading>
             {places.length === 0 ? (
               <Text className='text-muted-foreground font-sans text-[15px] leading-5'>
                 <Copy
@@ -123,7 +139,7 @@ export default function AlertsForScreen() {
             )}
             <Note
               icon='eye'
-              text={`${name} can stop these messages for any place, and none reach you while ${name} takes a break.`}
+              text={`${name} can turn off messages for any place, and you won't be told. None reach you while ${name} takes a break.`}
             />
           </>
         ) : null}
@@ -139,11 +155,9 @@ function PlaceRow({ place, name, onFlip }: { place: AlertPlace; name: string; on
         <Text numberOfLines={1} className='font-sans-extrabold text-foreground text-base'>
           {place.name}
         </Text>
-        {place.heard ? null : (
-          <Text className='text-muted-foreground font-sans text-[13px]'>
-            {`Nothing reaches you until ${name} shares again`}
-          </Text>
-        )}
+        {place.quietBecause ? (
+          <Text className='text-muted-foreground font-sans text-[13px]'>{quietLine(name, place.quietBecause)}</Text>
+        ) : null}
       </View>
       <AlertChip
         label='Arrives'

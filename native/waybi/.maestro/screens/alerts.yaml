@@ -1,11 +1,10 @@
-# Alerts for you about Kai and Alerts about you (MVP 16), on seed.js and seed-alerts.js: Kai's three places with
-# Arrives on at Home, a chip turned on and off again (a real write under the rules), then who can hear about you.
-# Alerts for you opens by link, since the person page that links to it is another PR; Alerts about you opens from
-# the Sharing tab. Ends on the map tab.
+# Alerts for you about Kai and Alerts about you (MVP 16), on the seed that lib/start.yaml loads (lib/50-alerts.js
+# adds these): Kai's three places with Arrives on at Home, a chip turned on and off again (a real write under the
+# rules), then who can hear about you. Alerts for you opens by link, since the person page that links to it is another
+# PR; Alerts about you opens from the Sharing tab. Ends on the map tab.
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
-- runScript: lib/50-alerts.js
 
 - openLink: waybi://alerts/seed-kai
 - extendedWaitUntil:
