@@ -52,6 +52,8 @@ internal object TrackingController {
     private var service: TrackingService? = null
     // Asked Android to start the service and it hasn't attached yet: a profile chosen meanwhile reaches it in attach().
     @Volatile private var serviceStarting = false
+    // Guards the profile, its start time and the profile counters together, so a live read never counts a stretch twice.
+    private val profileLock = Any()
     @Volatile private var profileSinceElapsed = SystemClock.elapsedRealtime()
     @Volatile private var lastBatteryLogMs = 0L
 
@@ -158,6 +160,8 @@ internal object TrackingController {
 
     fun recentPoints(limit: Int) = store.recent(limit)
 
+    fun pointsBetween(fromMs: Long, toMs: Long, limit: Int) = store.between(fromMs, toMs, limit)
+
     fun waitingPoints(uid: String, limit: Int) = store.waiting(uid, limit)
 
     fun newestUploadedAt(uid: String) = store.newestUploadedAt(uid)
@@ -182,11 +186,11 @@ internal object TrackingController {
     fun storedCounts() = store.counts()
 
     /** The counters, with the time spent at the current effort level so far, so a reading mid-trip is complete. */
-    fun liveCounters(): Map<String, Long> {
+    fun liveCounters(): Map<String, Long> = synchronized(profileLock) {
         val values = counters.snapshot().toMutableMap()
         val current = "profileMs.${state.profile.name.lowercase()}"
         values[current] = (values[current] ?: 0) + (SystemClock.elapsedRealtime() - profileSinceElapsed).coerceAtLeast(0)
-        return values
+        values
     }
 
     fun battery() = Battery.read(context, now())
@@ -204,8 +208,10 @@ internal object TrackingController {
     fun clearData() {
         thread.submit {
             store.clear()
-            counters.clear()
-            profileSinceElapsed = SystemClock.elapsedRealtime()
+            synchronized(profileLock) {
+                counters.clear()
+                profileSinceElapsed = SystemClock.elapsedRealtime()
+            }
             // The core's count of points waiting for upload goes back to zero with them.
             val r = engine.process(state, Event.Synced(now()))
             commit(r.state, r.commands)
@@ -230,12 +236,12 @@ internal object TrackingController {
 
     private fun commit(next: State, commands: List<Command>) {
         val before = state
-        state = next
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(STATE, StateCodec.encode(next)).apply()
-        if (before.profile != next.profile) {
-            countProfileTime(before.profile)
-            counters.flush()
+        synchronized(profileLock) {
+            state = next
+            if (before.profile != next.profile) countProfileTime(before.profile)
         }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(STATE, StateCodec.encode(next)).apply()
+        if (before.profile != next.profile) counters.flush()
         // Piggybacks on events the service already gets (samples, wakes, the activity sensor): no wakeup of its own.
         when {
             before.mode != next.mode -> logBattery("mode")

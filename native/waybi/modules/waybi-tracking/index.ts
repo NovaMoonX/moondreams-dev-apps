@@ -58,6 +58,7 @@ interface NativeTracking {
   getRecentPoints(limit: number): TrackedPoint[];
   setDemand(untilMs: number): Promise<void>;
   /** Android only so far. */
+  getPointsBetween?(fromMs: number, toMs: number, limit: number): TrackedPoint[];
   getBatteryLog?(sinceMs: number, limit: number): BatteryReading[];
   markBattery?(reason: string): Promise<BatteryReading | null>;
   clearData(): Promise<void>;
@@ -111,6 +112,18 @@ export function configureTrackingUploads(options: {
     options.debugAppCheck,
   );
 }
+
+/**
+ * Points kept between two times, oldest first. Where the phone can't ask by time (iOS for now), the newest 500 in
+ * that window.
+ */
+export const getPointsBetween = (fromMs: number, toMs: number): TrackedPoint[] =>
+  native?.getPointsBetween
+    ? native.getPointsBetween(fromMs, toMs, 20_000)
+    : need()
+        .getRecentPoints(500)
+        .filter((p) => p.atMs >= fromMs && p.atMs <= toMs)
+        .reverse();
 
 /** The battery log since `sinceMs`, newest first; empty where the phone doesn't keep one (iOS for now). */
 export const getBatteryLog = (

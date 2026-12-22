@@ -9,6 +9,7 @@ import {
   type BatteryReading,
   clearTrackingData,
   getBatteryLog,
+  getPointsBetween,
   getRecentPoints,
   getTrackingStatus,
   isTrackingAvailable,
@@ -27,6 +28,7 @@ import {
   batteryDrain,
   buildRunExport,
   formatDuration,
+  pathDistanceM,
   runRates,
   type Trip,
   type TripMark,
@@ -42,7 +44,7 @@ const REFRESH_MS = 2_000;
 // The battery log changes every 15 minutes at most, so it's read less often than the status.
 const LOG_REFRESH_MS = 30_000;
 const LOG_ROWS_FOR_RATES = 3_000;
-const POINTS_FOR_TRIPS = 500;
+const POINTS_TO_SHARE = 500;
 
 /** Asks for what background tracking needs, in the order Android requires: location, then "all the time". */
 async function askForPermissions(): Promise<
@@ -119,9 +121,9 @@ async function markNow(reason: 'trip-start' | 'trip-end'): Promise<TripMark> {
   };
 }
 
-function tripSummary(trip: Trip, points: TrackedPoint[], now: number) {
+function tripSummary(trip: Trip, now: number) {
   if (!trip.end) return `Running for ${formatDuration(now - trip.start.atMs)}`;
-  const d = tripDiff(trip.start, trip.end, points);
+  const d = tripDiff(trip.start, trip.end, trip.distanceM ?? null);
   const distance =
     d.distanceM == null
       ? 'distance not known'
@@ -163,7 +165,6 @@ export default function TrackingTest() {
   const [busy, setBusy] = useState(false);
   const [batteryLog, setBatteryLog] = useState<BatteryReading[]>([]);
   const [trips, setTrips] = useState<Trip[]>([]);
-  const [tripPoints, setTripPoints] = useState<TrackedPoint[]>([]);
   const [tripBusy, setTripBusy] = useState(false);
   const [sharing, setSharing] = useState(false);
 
@@ -181,7 +182,6 @@ export default function TrackingTest() {
     const since =
       getTrackingStatus().countersSinceMs ?? Date.now() - 7 * 24 * 3_600_000;
     setBatteryLog(getBatteryLog(since, LOG_ROWS_FOR_RATES));
-    setTripPoints(getRecentPoints(POINTS_FOR_TRIPS));
   }, []);
 
   useEffect(() => {
@@ -278,7 +278,9 @@ export default function TrackingTest() {
     setTripBusy(true);
     try {
       const start = await markNow('trip-start');
-      const next = [{ id: String(start.atMs), start, end: null }, ...trips];
+      // Read from storage, not the screen's copy: the screen may not have finished reading it yet.
+      const saved = await loadTrips();
+      const next = [{ id: String(start.atMs), start, end: null }, ...saved];
       await saveTrips(next);
       setTrips(next);
       addToast({
@@ -298,12 +300,17 @@ export default function TrackingTest() {
     setTripBusy(true);
     try {
       const end = await markNow('trip-end');
-      const next = trips.map((t) =>
-        t.id === activeTrip.id ? { ...t, end } : t,
+      const distanceM = pathDistanceM(
+        getPointsBetween(activeTrip.start.atMs, end.atMs),
+        activeTrip.start.atMs,
+        end.atMs,
+      );
+      const saved = await loadTrips();
+      const next = saved.map((t) =>
+        t.id === activeTrip.id ? { ...t, end, distanceM } : t,
       );
       await saveTrips(next);
       setTrips(next);
-      setTripPoints(getRecentPoints(POINTS_FOR_TRIPS));
       addToast({
         title: 'Trip ended. Tap Share the run log to send it.',
         type: 'success',
@@ -345,7 +352,7 @@ export default function TrackingTest() {
         },
         batteryLog: getBatteryLog(since, LOG_ROWS_FOR_RATES),
         trips,
-        points: getRecentPoints(POINTS_FOR_TRIPS),
+        points: getRecentPoints(POINTS_TO_SHARE),
       });
       const stamp = new Date(now)
         .toISOString()
@@ -431,9 +438,11 @@ export default function TrackingTest() {
         <Row
           label='Counting for'
           value={
-            since == null
-              ? 'not known: clear the test data to start'
-              : `${formatDuration(readAt - since)} (from ${clock(since)})`
+            Platform.OS === 'ios'
+              ? 'not kept on iPhone yet'
+              : since == null
+                ? 'not known: clear the test data to start'
+                : `${formatDuration(readAt - since)} (from ${clock(since)})`
           }
         />
         <Row label='Battery now' value={describeBattery(status?.battery)} />
@@ -493,14 +502,14 @@ export default function TrackingTest() {
               className='text-muted-foreground font-sans text-sm'
               selectable
             >
-              {tripSummary(trip, tripPoints, readAt)}
+              {tripSummary(trip, readAt)}
             </Text>
           </View>
         ))}
       </View>
 
       <View className='gap-2'>
-        <Label description='Sends one file with the counters, the battery log, every trip and the latest 500 points: their times and accuracies, with spots rounded to about 100 m.'>
+        <Label description='Sends one file with the counters, the battery log, every trip and the latest 500 points: their times and accuracies, with spots rounded to about 100 m. That still shows roughly where you spend the night, so send it only to people you trust.'>
           Run log
         </Label>
         <Button

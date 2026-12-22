@@ -1,5 +1,4 @@
-// The tracking test screen's run math: rates since the last clear, a trip's difference and the shared log file.
-// Pure and import-free, so `npm run tracking:check` runs it under plain Node.
+// Pure and import-free, so its check script runs under plain Node.
 
 export interface BatteryRow {
   atMs: number;
@@ -34,6 +33,8 @@ export interface Trip {
   id: string;
   start: TripMark;
   end: TripMark | null;
+  /** Worked out once at End trip from the trip's own points, since the newest points move on and a clear deletes them. */
+  distanceM?: number | null;
 }
 
 const HOUR_MS = 3_600_000;
@@ -188,11 +189,11 @@ export interface TripDiff {
   chargedDuring: boolean;
 }
 
-/** What changed between a trip's start and end. */
+/** What changed between a trip's start and end; `distanceM` is the one kept at End trip. */
 export function tripDiff(
   start: TripMark,
   end: TripMark,
-  points: PointRow[],
+  distanceM: number | null,
 ): TripDiff {
   const clearedDuring = start.countersSinceMs !== end.countersSinceMs;
   const diff = (read: (c: Record<string, number>) => number) =>
@@ -210,7 +211,7 @@ export function tripDiff(
   );
   return {
     durationMs: end.atMs - start.atMs,
-    distanceM: pathDistanceM(points, start.atMs, end.atMs),
+    distanceM,
     clearedDuring,
     pointsKept: diff((c) => sumCounters(c, 'kept.')),
     requested: diff((c) => c['samples.requested'] ?? 0),
@@ -235,7 +236,7 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`;
 }
 
-/** Spots in the shared file are rounded to 3 decimals, about 100 m, so the file never pins down a home. */
+/** Spots in the shared file are rounded to 3 decimals, about 100 m: a trip still reads, and so does where the phone sleeps. */
 export const roundCoord = (x: number) => Math.round(x * 1000) / 1000;
 
 export interface RunExportInput {
@@ -284,14 +285,19 @@ export function buildRunExport(input: RunExportInput) {
               status.countersSinceMs,
               input.exportedAtMs,
             ),
-            battery: batteryDrain(input.batteryLog, status.countersSinceMs),
+            battery: batteryDrain(
+              status.battery
+                ? [status.battery, ...input.batteryLog]
+                : input.batteryLog,
+              status.countersSinceMs,
+            ),
           },
     counters: status.counters,
     trips: input.trips.map((t) => ({
       id: t.id,
       start: t.start,
       end: t.end,
-      diff: t.end ? tripDiff(t.start, t.end, input.points) : null,
+      diff: t.end ? tripDiff(t.start, t.end, t.distanceM ?? null) : null,
     })),
     batteryLog: [...input.batteryLog].sort((a, b) => a.atMs - b.atMs),
     points: [...input.points]

@@ -52,6 +52,11 @@ class WaybiTrackingModule : Module() {
             TrackingController.recentPoints(limit.coerceIn(1, 500))
         }
 
+        Function("getPointsBetween") { fromMs: Double, toMs: Double, limit: Int ->
+            TrackingController.init(context)
+            TrackingController.pointsBetween(fromMs.toLong(), toMs.toLong(), limit.coerceIn(1, 20_000))
+        }
+
         // The test screen's battery log, newest first.
         Function("getBatteryLog") { sinceMs: Double, limit: Int ->
             TrackingController.init(context)

@@ -1,5 +1,3 @@
-// Replays the tracking test screen's run math (src/tracking/runLog.ts): battery drain across charges, rates since the
-// last clear, a trip's difference and what the shared file keeps of a spot. Run: npm run tracking:check
 import assert from 'node:assert/strict';
 
 import {
@@ -164,7 +162,7 @@ check('a trip diff counts what changed in between', () => {
     },
     row(T0 + 18 * MIN, 78, 3_920_000),
   );
-  const d = tripDiff(start, end, pts);
+  const d = tripDiff(start, end, pathDistanceM(pts, start.atMs, end.atMs));
   assert.equal(d.durationMs, 18 * MIN);
   assert.equal(d.pointsKept, 46);
   assert.equal(d.requested, 60);
@@ -184,13 +182,13 @@ check('a clear or a charge during the trip is flagged, not counted', () => {
     row(T0 + HOUR, 85, 2, true),
     T0 + 30 * MIN,
   );
-  const d = tripDiff(start, end, []);
+  const d = tripDiff(start, end, null);
   assert.equal(d.clearedDuring, true);
   assert.equal(d.pointsKept, null);
   assert.equal(d.chargedDuring, true);
   assert.equal(d.distanceM, null);
   assert.equal(
-    tripDiff(mark(T0, {}, null), mark(T0 + MIN, {}, null), []).batteryPct,
+    tripDiff(mark(T0, {}, null), mark(T0 + MIN, {}, null), null).batteryPct,
     null,
   );
 });
@@ -215,10 +213,18 @@ check(
         waitingPoints: 0,
         counters: { 'kept.moving': 4 },
         countersSinceMs: T0,
-        battery: row(T0 + 2 * HOUR, 90, 4_500_000),
+        battery: row(T0 + 2 * HOUR, 88, 4_400_000),
       },
       batteryLog: [row(T0 + HOUR, 95, 4_750_000), row(T0, 100, 5_000_000)],
-      trips: [{ id: 't1', start: mark(T0, {}, null, T0), end: null }],
+      trips: [
+        { id: 't1', start: mark(T0, {}, null, T0), end: null },
+        {
+          id: 't2',
+          start: mark(T0, {}, null, T0),
+          end: mark(T0 + MIN, {}, null, T0),
+          distanceM: 1234,
+        },
+      ],
       points: [
         {
           atMs: T0,
@@ -237,8 +243,10 @@ check(
     );
     assert.equal(file.points[0].at, new Date(T0).toISOString());
     assert.equal(file.batteryLog[0].atMs, T0);
-    assert.equal(file.rates.battery.pctPerHour, 5);
+    // The live reading is the drain's newest point, as on the screen.
+    assert.equal(file.rates.battery.pctPerHour, 6);
     assert.equal(file.trips[0].diff, null);
+    assert.equal(file.trips[1].diff.distanceM, 1234);
     const text = JSON.stringify(file);
     assert.ok(
       !text.includes('40.7127'),

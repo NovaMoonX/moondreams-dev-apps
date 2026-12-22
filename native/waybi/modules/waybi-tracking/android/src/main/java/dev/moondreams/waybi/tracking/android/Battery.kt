@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 
-/** One read of the phone's battery, for the test screen's battery log. */
 internal data class BatteryReading(
     val atMs: Long,
     val levelPct: Double,
@@ -26,10 +25,7 @@ internal data class BatteryReading(
 }
 
 internal object Battery {
-    /**
-     * Reads the battery's last broadcast (a sticky intent: no receiver is registered and nothing is woken) and the
-     * charge counter. Never throws: null when the phone gives no level.
-     */
+    // The battery's last broadcast is a sticky intent: reading it registers no receiver and wakes nothing.
     fun read(context: Context, nowMs: Long): BatteryReading? = runCatching {
         val sticky = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
         val level = sticky.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)

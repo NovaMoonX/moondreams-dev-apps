@@ -115,7 +115,17 @@ internal class PointStore(context: Context) : SQLiteOpenHelper(context, "waybi_t
     }
 
     fun recent(limit: Int): List<Map<String, Any?>> =
-        readableDatabase.rawQuery("SELECT at, lat, lon, accuracy, speed, source, reason, uploaded FROM points ORDER BY at DESC LIMIT ?", arrayOf(limit.toString())).use { c ->
+        rows("SELECT at, lat, lon, accuracy, speed, source, reason, uploaded FROM points ORDER BY at DESC LIMIT ?", arrayOf(limit.toString()))
+
+    /** Points kept between two times, oldest first. */
+    fun between(fromMs: Long, toMs: Long, limit: Int): List<Map<String, Any?>> =
+        rows(
+            "SELECT at, lat, lon, accuracy, speed, source, reason, uploaded FROM points WHERE at >= ? AND at <= ? ORDER BY at LIMIT ?",
+            arrayOf(fromMs.toString(), toMs.toString(), limit.toString()),
+        )
+
+    private fun rows(sql: String, args: Array<String>): List<Map<String, Any?>> =
+        readableDatabase.rawQuery(sql, args).use { c ->
             buildList {
                 while (c.moveToNext()) {
                     add(
