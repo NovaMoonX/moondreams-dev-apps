@@ -28,7 +28,8 @@
     "release:check": "bash scripts/releaseSetup.sh --check",
     "release:ota-check": "bash ../../scripts/native/release/releaseOta.sh waybi --check",
     "eas-build-pre-install": "bash scripts/easPreInstall.sh",
-    "routing:check": "node scripts/checkRouting.js"
+    "routing:check": "node scripts/checkRouting.js",
+    "shares:check": "node --experimental-strip-types --no-warnings scripts/checkShares.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/fredoka": "^0.4.1",
