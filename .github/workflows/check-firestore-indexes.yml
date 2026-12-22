@@ -79,6 +79,7 @@ jobs:
       - run: npm run check:going-once-finish
       - run: npm run check:a-list-email
       - run: npm run check:waybi-sharing
+      - run: npm run check:waybi-retention
       - run: npm run check:waybi-push
       - run: npm run check:waybi-check-in
   check_shared:
