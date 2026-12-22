@@ -115,12 +115,15 @@ jobs:
           # Gradle's plugin and Maven downloads sometimes fail to resolve on the runner (foojay plugin, kotlin-gradle-plugin;
           # seen on several Waybi PRs Dec 21-22). Build again, once, only when the failure is a download that didn't resolve.
           build() { (cd android && ./gradlew --console=plain :app:assembleDebug -PreactNativeArchitectures=x86_64) 2>&1 | tee "$RUNNER_TEMP/gradle.log"; return "${PIPESTATUS[0]}"; }
-          if ! build; then
-            grep -qiE "could not resolve|was not found in any of the following sources|Could not GET|Read timed out" "$RUNNER_TEMP/gradle.log" || exit 1
-            echo "::warning::Gradle couldn't download a dependency; building again once."
-            sleep 20
-            build
-          fi
+          # Maven Central's 429s last minutes on a busy runner pool (the map's plugins hit it twice in 20 s), so wait 1, then
+          # 3 minutes between tries; what was downloaded stays cached, so each try asks for less.
+          for wait in 60 180 0; do
+            build && break
+            grep -qiE "could not resolve|was not found in any of the following sources|Could not GET|Read timed out|429" "$RUNNER_TEMP/gradle.log" || exit 1
+            [ "$wait" -gt 0 ] || { echo "::error::Gradle couldn't download its dependencies after three tries (Maven Central rate limits)."; exit 1; }
+            echo "::warning::Gradle couldn't download a dependency; building again in ${wait} seconds."
+            sleep "$wait"
+          done
           echo "BUILT=$(date +%s)" >> "$GITHUB_ENV"
         env:
           EXPO_NO_TELEMETRY: '1'
