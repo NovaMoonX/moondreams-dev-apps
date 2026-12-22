@@ -4562,7 +4562,10 @@ function CookingSession({
                       'h-14 min-w-0 flex-1 text-lg',
                       '[@media(max-height:500px)]:h-11',
                     )}
-                    onClick={() => showView('steps')}
+                    onClick={() => {
+                      noteTap('tap Start cooking');
+                      showView('steps');
+                    }}
                   >
                     Start cooking
                   </Button>
