@@ -111,6 +111,7 @@ export function PersonRow({ uid, name, onPress, onOpenInMaps, ...status }: RowPr
   return (
     <View className='h-16 flex-row items-center gap-3'>
       <Pressable
+        testID={`person-row-${uid}`}
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : undefined}

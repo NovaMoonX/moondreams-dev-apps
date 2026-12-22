@@ -1,7 +1,7 @@
 import BottomSheet, { BottomSheetFlatList } from '@gorhom/bottom-sheet';
 import { Camera, type CameraRef, Map, type StyleSpecification, ViewAnnotation } from '@maplibre/maplibre-react-native';
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
-import { useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -698,7 +698,9 @@ export default function MapHome() {
                 loading={person.loading}
                 failed={person.failed}
                 nowMs={serverNow}
-                onPress={person.spot ? () => goTo(person.spot as LiveSpot) : undefined}
+                onPress={() =>
+                  router.push({ pathname: '/person/[id]', params: { id: person.member.uid, cid: circle?.cid ?? '' } })
+                }
                 onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
               />
             )}
