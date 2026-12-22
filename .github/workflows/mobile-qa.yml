@@ -93,7 +93,7 @@ jobs:
           # The Functions emulator answers 404 at its root once it is up; give it until the others are, plus a minute.
           for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:5001/ && break; sleep 2; done
           curl -s -o /dev/null http://127.0.0.1:5001/ || { echo "::error::The Functions emulator didn't start."; tail -n 80 "$RUNNER_TEMP/emulators.log"; exit 1; }
-          grep -E "functions\[|Loaded functions|Failed to load" "$RUNNER_TEMP/emulators.log" | grep -i waybi | head -n 40 || true
+          grep -E "Loaded functions|Failed to load|functions\[" "$RUNNER_TEMP/emulators.log" | head -n 60 || true
           curl -sf http://127.0.0.1:8081/status
           # Bundle once now, so the app's first open doesn't wait on it.
           curl -sf -o /dev/null "http://127.0.0.1:8081/index.bundle?platform=android&dev=true&minify=false" || echo "::warning::Metro's first bundle didn't finish; the app will ask again."
