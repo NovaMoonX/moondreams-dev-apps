@@ -209,6 +209,7 @@ import {
   pickTimersToTell,
   resolveSwitch,
   resolveVoiceTimers,
+  toSingular,
   toSpokenLabel,
   withTimeLeft,
   type CookServingsChange,
@@ -359,7 +360,7 @@ type PendingQuestion =
     }
   | { kind: 'LENGTH'; name: string | null }
   | { kind: 'DISH'; change: CookServingsChange }
-  | { kind: 'ADD_DISH'; dishes: { id: string; title: string }[] }
+  | { kind: 'ADD_DISH'; dishes: { id: string; title: string }[]; place: string }
   /** Waiting for the words of a tip, note or change to write for the step on screen. */
   | {
       kind: 'DICTATE';
@@ -1152,7 +1153,10 @@ function CookingSession({
           ? 'Getting ingredients out'
           : dish.status,
       isFinished: dish.isFinished,
-      timer: dish.isFinished ? null : getDishTimer(dish.id),
+      timer:
+        dish.isFinished && getDishTimer(dish.id) !== 'rang'
+          ? null
+          : getDishTimer(dish.id),
     };
   });
 
@@ -1860,7 +1864,9 @@ function CookingSession({
     void markCooked(scope, true).then((written) => {
       setFinishingIds((current) => current.filter((id) => !scope.includes(id)));
       if (written === null) {
-        setFinishedIds((current) => current.filter((id) => !scope.includes(id)));
+        setFinishedIds((current) =>
+          current.filter((id) => !scope.includes(id)),
+        );
         return;
       }
       return saveTiming([...recorded, ...written], totals);
@@ -2059,7 +2065,7 @@ function CookingSession({
 
   const openAdd = (search = '') => {
     setAddSearch(search);
-    setAddReturn(isGatherView ? 'gather' : 'steps');
+    if (!isAddView) setAddReturn(isGatherView ? 'gather' : 'steps');
     timers.unfocus();
     showView('add');
   };
@@ -2779,6 +2785,26 @@ function CookingSession({
     return done(`Showing ${target.recipe.title}`, '');
   };
 
+  const getAddPlace = () =>
+    `${recipe.id}:${plate[recipe.id]?.stepIndex ?? 0}:${view}`;
+  const getAddDishRefusal = (): CookVoiceResult | null => {
+    if (isFinishShown) {
+      return refuse(
+        'Cooking is finished.',
+        'Cooking is finished. Start a new cook to add a dish.',
+      );
+    }
+    if (isRingingInFront) {
+      return refuse(
+        'Dismiss the timer first.',
+        'The timer is ringing. Dismiss it first.',
+      );
+    }
+    if (isEditing || capture.isOpen) {
+      return refuse('Finish what you are writing first.');
+    }
+    return isDishCapReached ? dishCapRefusal : null;
+  };
   const makeVoiceActions = (): CookVoiceActions => ({
     next: () => {
       if (timerSecondary === 'NEXT') {
@@ -3143,22 +3169,8 @@ function CookingSession({
     },
     addDish: (query, isAsked) => {
       if (pending !== null) return refuse('Answer the question first.');
-      if (isFinishShown) {
-        return refuse(
-          'Cooking is finished.',
-          'Cooking is finished. Start a new cook to add a dish.',
-        );
-      }
-      if (isRingingInFront) {
-        return refuse(
-          'Dismiss the timer first.',
-          'The timer is ringing. Dismiss it first.',
-        );
-      }
-      if (isEditing || capture.isOpen) {
-        return refuse('Finish what you are writing first.');
-      }
-      if (isDishCapReached) return dishCapRefusal;
+      const refusal = getAddDishRefusal();
+      if (refusal !== null) return refusal;
       if (query === null) {
         openAdd();
         return done(
@@ -3173,36 +3185,53 @@ function CookingSession({
         (candidate, at, all) =>
           all.findIndex((other) => other.id === candidate.id) === at,
       );
+      const searchWords = query.split(' ').map(toSingular).join(' ');
       const matches = findDishesToAdd(query, pool);
       if (matches.length === 0) {
-        openAdd(query);
+        const [stepless] = findDishesToAdd(
+          query,
+          libraryRecipes.filter((candidate) => candidate.steps.length === 0),
+        );
+        if (stepless !== undefined) {
+          return refuse(
+            `${stepless.title} has no steps to cook`,
+            `${stepless.title} has no steps yet, so it can't be cooked here.`,
+          );
+        }
+        openAdd(searchWords);
         return done(
           `No recipe called ${query} · Pick one`,
           `I couldn't find a recipe called ${query}. Have a look on the screen.`,
         );
       }
       const [exact] = matchDishByWholeName(query, matches);
-      const isSure =
-        exact !== undefined ||
-        (matches.length === 1 && !isAsked);
-      if (isSure) return addDishById(exact ?? matches[0].id);
-      if (matches.length > MAX_TOLD_DISH_CHOICES) {
-        openAdd(query);
+      const fresh = matches.filter(
+        (candidate) =>
+          !entries.some((entry) => entry.recipe.id === candidate.id),
+      );
+      if (exact === undefined && fresh.length === 0) {
+        return addDishById(matches[0].id);
+      }
+      const isSure = exact !== undefined || (fresh.length === 1 && !isAsked);
+      if (isSure) return addDishById(exact ?? fresh[0].id);
+      if (fresh.length > MAX_TOLD_DISH_CHOICES) {
+        openAdd(searchWords);
         return done(
-          `${matches.length} recipes match · Pick one`,
-          `I found ${matches.length} recipes with ${query}. Pick one on the screen, or say more of the name.`,
+          `${fresh.length} recipes match · Pick one`,
+          `I found ${fresh.length} recipes with ${query}. Pick one on the screen, or say more of the name.`,
         );
       }
-      const titles = matches.map((candidate) => candidate.title);
+      const titles = fresh.map((candidate) => candidate.title);
       setPending({
         kind: 'ADD_DISH',
-        dishes: matches.map((candidate) => ({
+        dishes: fresh.map((candidate) => ({
           id: candidate.id,
           title: candidate.title,
         })),
+        place: getAddPlace(),
       });
       const question =
-        matches.length === 1
+        fresh.length === 1
           ? `Add ${titles[0]} to the cook?`
           : `Which one? ${CHOICE_FORMAT.format(titles)}?`;
       return done(question, question);
@@ -3415,9 +3444,13 @@ function CookingSession({
       const question = pending;
       setPending(null);
       if (question?.kind === 'ADD_DISH') {
-        return question.dishes.some((dish) => dish.id === recipeId)
-          ? addDishById(recipeId)
-          : refuse('That was not one of them.');
+        if (question.place !== getAddPlace()) {
+          return refuse('That question has passed. Say the dish again.');
+        }
+        if (!question.dishes.some((dish) => dish.id === recipeId)) {
+          return refuse('That was not one of them.');
+        }
+        return getAddDishRefusal() ?? addDishById(recipeId);
       }
       if (question?.kind !== 'DISH') return refuse('Nothing was asked.');
       const target = entries.find(
@@ -4140,7 +4173,10 @@ function CookingSession({
     : null;
 
   const getRecordStatus = (): CookRecordStatus => {
-    if (isMarking || (finishPanel ?? []).some((id) => finishingIds.includes(id)))
+    if (
+      isMarking ||
+      (finishPanel ?? []).some((id) => finishingIds.includes(id))
+    )
       return 'SAVING';
     if (panelRecords.some((record) => record.isCooked)) return 'NEW';
     if (panelRecords.some((record) => record.isAlreadyMarked)) return 'EARLIER';
@@ -4575,6 +4611,7 @@ function CookingSession({
       <Subview
         overlay
         isTitleWrapped
+        isTitleHeightKept={entries.length > 1}
         className={
           isEditing
             ? undefined

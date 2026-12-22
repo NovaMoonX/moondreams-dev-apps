@@ -45,7 +45,7 @@ const getLabel = (dish: CookDishCircle, isShown: boolean) =>
     dish.place,
     dish.timer === 'rang' ? "Time's up" : null,
     dish.timer === 'running' ? 'Timer running' : null,
-    isShown ? 'On screen' : null,
+    isShown ? 'On screen, show every dish' : null,
   ]
     .filter(Boolean)
     .join(', ');
@@ -84,12 +84,14 @@ export function DishMark({
 }) {
   const isRang = dish.timer === 'rang' && !isShown;
   return (
-    <span aria-hidden='true' className='relative grid shrink-0 place-items-center'>
+    <span
+      aria-hidden='true'
+      className='relative grid shrink-0 place-items-center'
+    >
       <span
         className={join(
-          'grid place-items-center rounded-full',
-          isShown &&
-            'shadow-[0_0_0_2px_var(--color-background),0_0_0_4px_var(--pinch-drizzle)]',
+          'grid size-10 place-items-center rounded-full',
+          isShown && 'bg-foreground/12',
         )}
       >
         <ProgressRing
@@ -104,7 +106,7 @@ export function DishMark({
             size={RING - 8}
             className='rounded-full'
             fallback={
-              <span className='bg-accent text-accent-foreground flex h-full w-full items-center justify-center text-[0.625rem] font-semibold tracking-tight'>
+              <span className='bg-accent text-accent-foreground flex h-full w-full items-center justify-center text-[0.6875rem] font-semibold tracking-tight'>
                 {getInitials(dish.title)}
               </span>
             }
@@ -112,15 +114,15 @@ export function DishMark({
         </ProgressRing>
       </span>
       {isRang ? (
-        <span className='absolute -top-1 -right-1 grid size-4 place-items-center rounded-full bg-[var(--pinch-drizzle-fill)] text-[var(--pinch-drizzle-fill-foreground)]'>
+        <span className='absolute top-0 right-0 grid size-4 place-items-center rounded-full bg-[var(--pinch-drizzle-fill)] text-[var(--pinch-drizzle-fill-foreground)]'>
           <BellRing className='size-2.5' />
         </span>
       ) : dish.isFinished ? (
-        <span className='bg-primary text-primary-foreground absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full'>
+        <span className='bg-primary text-primary-foreground absolute right-0 bottom-0 grid size-4 place-items-center rounded-full'>
           <Check className='size-2.5' strokeWidth={3} />
         </span>
       ) : dish.timer === 'running' ? (
-        <span className='bg-background text-foreground border-border absolute -top-1 -right-1 grid size-4 place-items-center rounded-full border'>
+        <span className='bg-background text-foreground border-border absolute top-0 right-0 grid size-4 place-items-center rounded-full border'>
           <Timer className='size-2.5' />
         </span>
       ) : null}
@@ -138,7 +140,7 @@ function CookDishRow({
 }: CookDishRowProps) {
   if (dishes.length < 2) {
     return (
-      <div className='flex h-10 items-center'>
+      <div className='mt-0.5 flex h-10 items-center'>
         {onAdd !== null && (
           <Button
             type='button'
@@ -156,7 +158,7 @@ function CookDishRow({
   }
 
   return (
-    <div className='flex h-10 items-center'>
+    <div className='mt-0.5 flex h-10 items-center'>
       <ul aria-label='Dishes' className='-ml-[3px] flex min-w-0 items-center'>
         {dishes.map((dish) => (
           <li key={dish.id}>
@@ -187,11 +189,14 @@ function CookDishRow({
         type='button'
         variant='tertiary'
         size='sm'
-        className='text-muted-foreground! hover:text-foreground! -mr-2 ml-auto h-10 shrink-0 gap-0.5 px-2 text-xs font-normal'
+        className='text-muted-foreground! hover:text-foreground! -mr-2 ml-auto h-10 min-w-10 shrink-0 justify-center gap-0.5 px-2 text-xs font-normal'
         aria-label={`All ${dishes.length} dishes`}
         onClick={onOpen}
       >
-        <span className='max-[359px]:hidden'>{dishes.length} dishes</span>
+        <span>
+          {dishes.length}
+          <span className='max-[359px]:hidden'> dishes</span>
+        </span>
         <ChevronRight className='size-4' aria-hidden='true' />
       </Button>
     </div>

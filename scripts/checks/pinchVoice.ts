@@ -451,6 +451,9 @@ const withLibrary: CookVoiceContext = {
   'lets also make the risotto',
   'add the risotto to the cook',
   'add the risotto to my cooking',
+  'also start the risotto',
+  'start the risotto too',
+  'put the risotto on too',
 ].forEach((phrase) =>
   assert.equal(
     parse(phrase, withLibrary)?.kind,
@@ -507,29 +510,74 @@ assert.deepEqual(
 );
 assert.deepEqual(
   [
-    findDishesToAdd('risotto', withLibrary.library ?? []).map((dish) => dish.id),
+    findDishesToAdd('risotto', withLibrary.library ?? []).map(
+      (dish) => dish.id,
+    ),
     findDishesToAdd('soup', withLibrary.library ?? []).map((dish) => dish.id),
   ],
   [['plain-risotto'], ['onion-soup', 'chicken-soup']],
   'a whole title wins; otherwise every title holding the words is offered',
 );
 assert.deepEqual(
-  findDishesToAdd('lime rice', withLibrary.library ?? []).map((dish) => dish.id),
+  findDishesToAdd('lime rice', withLibrary.library ?? []).map(
+    (dish) => dish.id,
+  ),
   ['rice'],
   'a word or two finds a long title',
 );
 assert.deepEqual(
-  findDishesToAdd('garlik bread', withLibrary.library ?? []).map((dish) => dish.id),
+  findDishesToAdd('garlik bread', withLibrary.library ?? []).map(
+    (dish) => dish.id,
+  ),
   ['garlic-bread'],
   'a near spelling is offered only when nothing holds the words',
 );
 assert.deepEqual(
   parse('yes', {
     ...withLibrary,
-    choice: { kind: 'DISH', dishes: [{ id: 'rice', title: 'Cilantro lime rice' }] },
+    choice: {
+      kind: 'DISH',
+      dishes: [{ id: 'rice', title: 'Cilantro lime rice' }],
+    },
   }),
   { kind: 'DISH_ANSWER', recipeId: 'rice' },
   'a yes takes the one dish asked about',
+);
+const askedRice = {
+  ...withLibrary,
+  choice: {
+    kind: 'DISH' as const,
+    dishes: [{ id: 'rice', title: 'Cilantro lime rice' }],
+  },
+};
+assert.deepEqual(
+  ['yeah add it', 'do it', 'okay', 'ok'].map(
+    (answer) => parse(answer, askedRice)?.kind ?? null,
+  ),
+  ['DISH_ANSWER', 'DISH_ANSWER', null, null],
+  'adding a dish takes a clear yes, never a bare okay said to someone else',
+);
+const askedTwoRices = {
+  ...withLibrary,
+  choice: {
+    kind: 'DISH' as const,
+    dishes: [
+      { id: 'fried', title: 'Fried rice' },
+      { id: 'rice', title: 'Cilantro lime rice' },
+    ],
+  },
+};
+assert.deepEqual(
+  ['rice', 'the rice', 'lime rice', 'fried rice', 'none of them'].map(
+    (answer) => {
+      const heard = parse(answer, askedTwoRices);
+      return heard?.kind === 'DISH_ANSWER'
+        ? heard.recipeId
+        : (heard?.kind ?? null);
+    },
+  ),
+  [null, null, 'rice', 'fried', 'ANSWER'],
+  'a word both offered names share picks neither; a whole name or a part only one holds picks it',
 );
 ['add a dish', 'add another dish', 'add one more dish'].forEach((phrase) =>
   assert.deepEqual(
@@ -546,6 +594,8 @@ assert.deepEqual(
   'cook the rice',
   'make the risotto',
   'also add the risotto',
+  'add the risotto too',
+  'also add the chicken',
   'also make a note',
   'also make six servings',
   'also make it for six',

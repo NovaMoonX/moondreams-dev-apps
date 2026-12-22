@@ -1,14 +1,9 @@
-import {
-  Button,
-  DropdownMenuFactories,
-} from '@moondreamsdev/dreamer-ui/components';
-import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { CheckCheck, Plus, X } from 'lucide-react';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { BellRing, CheckCheck, Plus, X } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import DetailSheet from '@/components/DetailSheet';
-import EllipsisDropdown from '@/components/EllipsisDropdown';
 import LockedButton from '@/components/LockedButton';
 import { useNow } from '@/hooks/useNow';
 import { formatClock } from '@/utils/durationUtils';
@@ -35,8 +30,6 @@ interface CookDishesSheetProps {
   onFinishAll: (() => void) | null;
   onEnd: () => void;
 }
-
-const { option } = DropdownMenuFactories;
 
 /** The soonest of a dish's timers that is ringing or running, as the line under its name; null when it has none. */
 const getTimerLine = (timers: CookTimer[], now: number) => {
@@ -87,38 +80,34 @@ function CookDishesSheet({
                       {dish.title}
                     </span>
                     <span className='text-muted-foreground flex items-center gap-1.5 text-xs'>
-                      <span>
+                      {timerLine === "Time's up" && !dish.isFinished && (
+                        <span className='flex shrink-0 items-center gap-1 font-medium text-[var(--pinch-drizzle-fill)]'>
+                          <BellRing className='size-3.5' aria-hidden='true' />
+                          Time's up ·
+                        </span>
+                      )}
+                      <span className='truncate'>
                         {dish.place}
                         {dish.id === shownId && ' · On screen'}
+                        {timerLine !== null &&
+                          timerLine !== "Time's up" &&
+                          !dish.isFinished &&
+                          ` · ${timerLine}`}
                       </span>
                     </span>
                   </span>
-                  {timerLine !== null && !dish.isFinished && (
-                    <span
-                      className={join(
-                        'shrink-0 text-xs font-medium whitespace-nowrap',
-                        timerLine === "Time's up"
-                          ? 'text-primary'
-                          : 'text-muted-foreground',
-                      )}
-                    >
-                      {timerLine}
-                    </span>
-                  )}
                 </Button>
                 {onTakeOff !== null && !dish.isFinished && (
-                  <EllipsisDropdown
+                  <Button
+                    type='button'
                     variant='tertiary'
-                    className='mr-2 size-10 shrink-0'
-                    ariaLabel={`Actions for ${dish.title}`}
-                    items={[
-                      option({
-                        label: `Take ${dish.title} off`,
-                        value: 'take-off',
-                      }),
-                    ]}
-                    onItemSelect={() => onTakeOff(dish.id)}
-                  />
+                    size='stripped'
+                    className='mr-2 grid size-10 shrink-0 place-items-center rounded-full'
+                    aria-label={`Take ${dish.title} off`}
+                    onClick={() => onTakeOff(dish.id)}
+                  >
+                    <X className='size-4' aria-hidden='true' />
+                  </Button>
                 )}
               </li>
             );
@@ -128,7 +117,7 @@ function CookDishesSheet({
           <LockedButton
             label='Add a dish'
             title='Six dishes at once'
-            className='h-10 w-full rounded-xl border border-dashed text-sm font-normal'
+            className='border-border text-muted-foreground h-10 w-full rounded-xl border border-dashed text-sm font-normal'
           >
             <p>{COOK_DISH_CAP_LINE} Finish one to add another.</p>
           </LockedButton>

@@ -1395,6 +1395,23 @@ const YES_ANSWERS = new Set([
   'okay',
 ]);
 const NO_ANSWERS = new Set(['no', 'nope', 'wrong', 'not that one']);
+/** A yes to adding a dish: never a bare "ok", which is said to anyone in a kitchen. */
+const ADD_YES_ANSWERS = new Set([
+  ...[...YES_ANSWERS].filter((word) => word !== 'ok' && word !== 'okay'),
+  'add it',
+  'yes add it',
+  'yeah add it',
+  'yes please',
+  'do it',
+  'go ahead',
+]);
+const ADD_NO_ANSWERS = new Set([
+  ...NO_ANSWERS,
+  'none',
+  'none of them',
+  'neither',
+  'no thanks',
+]);
 
 const parseTimerAnswer = (
   text: string,
@@ -1446,10 +1463,10 @@ const parseDishAnswer = (
     .split(' ')
     .filter((word) => !ANSWER_NOISE.has(word))
     .join(' ');
-  if (dishes.length === 1 && YES_ANSWERS.has(text)) {
+  if (dishes.length === 1 && ADD_YES_ANSWERS.has(text)) {
     return { kind: 'DISH_ANSWER', recipeId: dishes[0].id };
   }
-  if (dishes.length === 1 && NO_ANSWERS.has(text)) {
+  if (ADD_NO_ANSWERS.has(text) && (dishes.length === 1 || text !== 'no')) {
     return answer({ kind: 'NEVER_MIND' });
   }
   const ordinal =
@@ -1461,10 +1478,15 @@ const parseDishAnswer = (
       ? [dishes[ordinal - 1]]
       : matchByName(
           trimmed,
-          dishes.map((dish) => ({ id: dish.id, names: [dish.title] })),
+          dishes.map((dish) => ({ ...dish, names: [dish.title] })),
+          true,
         );
-  return picked.length === 1
-    ? { kind: 'DISH_ANSWER', recipeId: picked[0].id }
+  const whole = picked.filter(
+    (dish) => toNameWords(dish.title).length === toNameWords(trimmed).length,
+  );
+  const sure = picked.length === 1 ? picked : whole;
+  return sure.length === 1
+    ? { kind: 'DISH_ANSWER', recipeId: sure[0].id }
     : null;
 };
 
@@ -1949,9 +1971,9 @@ const LIST_DISHES_PHRASES = new Set([
   'what am i cooking',
 ]);
 const ADD_DISH_AFTER_ALSO =
-  /^(?:and )?also (?:cook|make|start cooking|start making) (?<query>.+)$/;
+  /^(?:and )?also (?:cook|make|start cooking|start making|start|put on) (?<query>.+?)(?: on)?$/;
 const ADD_DISH_BEFORE_TOO =
-  /^(?:cook|make|start cooking|start making) (?<query>.+?) (?:too|as well)$/;
+  /^(?:cook|make|start cooking|start making|start|put) (?<query>.+?)(?: on)? (?:too|as well)$/;
 const ADD_DISH_TO_COOK =
   /^add (?<query>.+?) to (?:the|my|this) (?:cook|cooking|session)$/;
 const MAX_DISH_NAME_WORDS = 6;
