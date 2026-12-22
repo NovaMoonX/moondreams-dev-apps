@@ -3,6 +3,8 @@
 // its own fights them and leaves gaps (.claude/rules/native.md; in Angelia this was hand-written in 14 files).
 const KEYBOARD =
   'Use Screen, Sheet or StickyFooter from @moondreams/native-ui: they keep fields and buttons above the keyboard (.claude/rules/native.md).';
+const TRANSPARENT_INPUT =
+  "Android ignores text-transparent on a TextInput and draws its text: set style={{ color: 'transparent' }} instead.";
 const SAFE_AREA =
   'Use Screen, Sheet or StickyFooter from @moondreams/native-ui: they own the safe-area padding (.claude/rules/native.md).';
 
@@ -29,6 +31,11 @@ module.exports = {
       {
         selector: "MemberExpression[object.name='Keyboard'][property.name='addListener']",
         message: KEYBOARD,
+      },
+      {
+        selector:
+          "JSXOpeningElement[name.name='TextInput'] > JSXAttribute[name.name='className'][value.value=/\\btext-transparent\\b/]",
+        message: TRANSPARENT_INPUT,
       },
     ],
   },

@@ -7,7 +7,8 @@ are open: `waybi/live/$uid` (a person's latest spot: the owner, a viewer of an u
 member the owner shares On the map or Live with and isn't on a break from), `waybi/stream/$uid` (the Live record:
 the same, but only through a circle the owner keeps on Live), `waybi/points/$uid` (the owner only), circles and their
 members, each person's circle list, direct shares, and the function-written `waybi/access` and `waybi/directTo`
-(`waybi/circleTombstones` has no client read or write: it retires a removed circle's id).
+(`waybi/circleTombstones` has no client read or write: it retires a removed circle's id; nor have `waybi/invites`,
+`waybi/circleInvites` and `waybi/inviteMisses`, which only the invite callables use).
 Run by `npm run check:rtdb-rules`, which starts the database emulator with this repo's rules. The emulator accepts
 unsigned tokens, so each caller is a token made here rather than an Auth emulator account.
 """
@@ -49,14 +50,14 @@ def seed_sharing(me, live, point, stream):
     seconds before the trigger catches up, and must never let a read through on its own."""
     s = {k: f'{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                    'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
-                                   'ownerLeft', 'direct', 'expired', 'stranger')}
+                                   'ownerLeft', 'direct', 'expired', 'stranger', 'leave')}
     c = {k: f'c-{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                      'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
-                                     'ownerLeft')}
+                                     'ownerLeft', 'leave')}
     hour = 3600000
     member = lambda level, **extra: {'joinedAt': NOW, 'level': level, **extra}
     rosters = {
-        'live': {s['live']: member('live'), me: member('live')},
+        'live': {s['live']: member('live', name='Ash'), me: member('live')},
         'stream': {s['stream']: member('stream'), me: member('live')},
         'streamBreak': {s['streamBreak']: member('stream', breakUntil=NOW + hour), me: member('live')},
         # Go Live for a while, from Arrive & leave: running, ended, from Nothing, and during a break.
@@ -71,6 +72,8 @@ def seed_sharing(me, live, point, stream):
         'breakOver': {s['breakOver']: member('live', breakUntil=NOW - 60000), me: member('live')},
         'removedMe': {s['removedMe']: member('live')},
         'ownerLeft': {me: member('live')},
+        # Where `me` leaves during the run: a member at Live with `me` until then.
+        'leave': {s['leave']: member('live'), me: member('live')},
     }
     for k, roster in rosters.items():
         call('PUT', f'waybi/circles/{c[k]}', {'meta': {'name': k, 'createdBy': me, 'createdAt': NOW}, 'members': roster}, 'owner')
@@ -87,6 +90,10 @@ def seed_sharing(me, live, point, stream):
     # A circle the sharing trigger removed once nobody was left in it: only its tombstone remains.
     c['removed'] = f'c-removed-{NOW}'
     call('PUT', f'waybi/circleTombstones/{c["removed"]}', True, 'owner')
+    # An invite as the invite callable writes it: only the server reads and writes codes.
+    call('PUT', 'waybi/invites/K7Q4MD', {'cid': c['live'], 'createdBy': me, 'inviterName': 'Me', 'createdAt': NOW,
+                                         'expiresAt': NOW + 7 * 24 * hour, 'usesLeft': 20}, 'owner')
+    call('PUT', f'waybi/circleInvites/{c["live"]}', {'code': 'K7Q4MD', 'expiresAt': NOW + 7 * 24 * hour}, 'owner')
     for uid in s.values():
         call('PUT', f'waybi/live/{uid}', live, 'owner')
         call('PUT', f'waybi/stream/{uid}', stream, 'owner')
@@ -163,6 +170,10 @@ def sharing_cases(me, me_tok, sharing):
         # Circles: what members see and change.
         ('circles: a member reads the circle\'s name', 'GET', f'waybi/circles/{c["live"]}/meta', None, me_tok, 'allow'),
         ('circles: a member reads the member list', 'GET', f'waybi/circles/{c["live"]}/members', None, me_tok, 'allow'),
+        # The name each member shows the circle, which the map and the member list read.
+        ('circles: a member reads another member\'s name', 'GET', f'waybi/circles/{c["live"]}/members/{s["live"]}/name', None, me_tok, 'allow'),
+        ('circles: a non-member reads a member\'s name', 'GET', f'waybi/circles/{c["live"]}/members/{s["live"]}/name', None, tok['stranger'], 'deny'),
+        ('circles: a removed member reads a member\'s name', 'GET', f'waybi/circles/{c["removedMe"]}/members/{s["removedMe"]}/name', None, me_tok, 'deny'),
         ('circles: a non-member reads the circle\'s name', 'GET', f'waybi/circles/{c["live"]}/meta', None, tok['stranger'], 'deny'),
         ('circles: a non-member reads the member list', 'GET', f'waybi/circles/{c["live"]}/members', None, tok['stranger'], 'deny'),
         ('circles: a removed member reads the member list', 'GET', f'waybi/circles/{c["removedMe"]}/members', None, me_tok, 'deny'),
@@ -185,6 +196,28 @@ def sharing_cases(me, me_tok, sharing):
         ('circles: a member adds an unknown field to their record', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'note': 'x'}, me_tok, 'deny'),
         ('circles: a member leaves (their record and their list entry together)', 'PATCH', 'waybi',
          {f'circles/{c["ownerLeft"]}/members/{me}': None, f'userCircles/{me}/{c["ownerLeft"]}': None}, me_tok, 'allow'),
+        # Leaving takes effect on the very next read, before the sharing trigger has cleared the grant.
+        ('leaving: before leaving, a member at Live is read', 'GET', f'waybi/live/{s["leave"]}', None, me_tok, 'allow'),
+        ('leaving: a member leaves (their record and their list entry together)', 'PATCH', 'waybi',
+         {f'circles/{c["leave"]}/members/{me}': None, f'userCircles/{me}/{c["leave"]}': None}, me_tok, 'allow'),
+        ('leaving: right after leaving, the other member\'s spot is refused', 'GET', f'waybi/live/{s["leave"]}', None, me_tok, 'deny'),
+        ('leaving: right after leaving, the one who left is refused to the other member', 'GET', f'waybi/live/{me}', None, tok['leave'], 'deny'),
+        ('leaving: right after leaving, the member list is refused', 'GET', f'waybi/circles/{c["leave"]}/members', None, me_tok, 'deny'),
+        ('leaving: right after leaving, the circle\'s name is refused', 'GET', f'waybi/circles/{c["leave"]}/meta', None, me_tok, 'deny'),
+        ('leaving: the one who left writes themselves back in', 'PUT', f'waybi/circles/{c["leave"]}/members/{me}', mine, me_tok, 'deny'),
+        # Names on member records, which the circle's members see.
+        ('circles: a member sets the name the circle sees', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'name': 'Nova'}, me_tok, 'allow'),
+        ('circles: a member sets a name past 60 characters', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'name': 'x' * 61}, me_tok, 'deny'),
+        ('circles: a member renames another member', 'PATCH', f'waybi/circles/{c["live"]}/members/{s["live"]}', {'name': 'Mine'}, me_tok, 'deny'),
+        # Invite codes: only the invite callable reads or writes them.
+        ('invites: a member reads an invite code', 'GET', 'waybi/invites/K7Q4MD', None, me_tok, 'deny'),
+        ('invites: someone lists every invite code', 'GET', 'waybi/invites', None, me_tok, 'deny'),
+        ('invites: someone writes an invite code', 'PUT', 'waybi/invites/ABCDEF', {'cid': c['live'], 'usesLeft': 99}, tok['stranger'], 'deny'),
+        ('invites: someone gives an invite more uses', 'PATCH', 'waybi/invites/K7Q4MD', {'usesLeft': 99}, me_tok, 'deny'),
+        ('invites: a member reads their circle\'s current code', 'GET', f'waybi/circleInvites/{c["live"]}', None, me_tok, 'deny'),
+        ('invites: someone clears their own wrong guesses', 'DELETE', f'waybi/inviteMisses/{me}', None, me_tok, 'deny'),
+        ('circles: someone makes a circle with only themselves in it, named', 'PATCH', 'waybi',
+         {f'circles/{new_cid}n/meta': meta, f'circles/{new_cid}n/members/{me}': {**mine, 'name': 'Nova'}, f'userCircles/{me}/{new_cid}n': True}, me_tok, 'allow'),
         ('circles: someone makes a circle with only themselves in it', 'PATCH', 'waybi',
          {f'circles/{new_cid}/meta': meta, f'circles/{new_cid}/members/{me}': mine, f'userCircles/{me}/{new_cid}': True}, me_tok, 'allow'),
         ('circles: someone makes a circle and puts another person in it', 'PATCH', 'waybi',

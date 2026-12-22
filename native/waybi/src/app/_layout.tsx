@@ -17,6 +17,7 @@ import { useCSSVariable } from 'uniwind';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
 import { startAppCheck } from '@/lib/firebase/appCheck';
+import { useAfterSignIn } from '@/onboarding/afterSignIn';
 import { markIntroSeen, useIntroSeen } from '@/onboarding/introSeen';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { useVersionGate } from '@/versionGate/versionGate';
@@ -60,6 +61,8 @@ function Routes() {
   const gate = useVersionGate();
   const background = String(useCSSVariable('--color-background') ?? '');
   const ready = !checking && introSeen !== null;
+  // Signed in with no circle yet, Home moves on to start-or-join (or to an invite link that came before sign-in).
+  useAfterSignIn(ready && !gate.updateRequired);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
@@ -78,6 +81,12 @@ function Routes() {
         <Stack.Screen name='index' />
         <Stack.Screen name='account' />
         <Stack.Screen name='add-phone' />
+        <Stack.Screen name='onboarding/start-or-join' />
+        <Stack.Screen name='onboarding/start' />
+        <Stack.Screen name='onboarding/join' />
+        <Stack.Screen name='onboarding/ready' />
+        <Stack.Screen name='circles/index' />
+        <Stack.Screen name='circles/[cid]' />
         <Stack.Screen name='dev/components' />
         <Stack.Screen name='dev/keyboard' />
       </Stack.Protected>

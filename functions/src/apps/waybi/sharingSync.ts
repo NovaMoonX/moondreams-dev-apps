@@ -165,8 +165,9 @@ async function writeChanged(
 }
 
 /**
- * Removes a circle nobody is left in. The tombstone goes first, so no client can make a circle under the id again
- * (the create rule refuses one), and the delete is a transaction that gives up when anyone is in the circle by then.
+ * Removes a circle nobody is left in, and its invite code. The tombstone goes first, so no client can make a circle
+ * under the id again (the create rule refuses one), and the delete is a transaction that gives up when anyone is in
+ * the circle by then.
  */
 async function removeEmptyCircle(
   store: SharingStore,
@@ -174,9 +175,20 @@ async function removeEmptyCircle(
   tombstoned: boolean,
 ) {
   if (!tombstoned) await store.write(tombstonePath(cid), true);
-  await store.transaction(`waybi/circles/${cid}`, (current) =>
+  const removed = await store.transaction(`waybi/circles/${cid}`, (current) =>
     keysOf(childOf(current, 'members')).length === 0 ? null : undefined,
   );
+  if (removed) await removeCircleInvites(store, cid);
+}
+
+/** Removes a circle's invite code and its entry, so a code never outlives its circle. */
+export async function removeCircleInvites(store: SharingStore, cid: string) {
+  const entry = await store.read(`waybi/circleInvites/${cid}`);
+  if (entry === null) return;
+  const code = childOf(entry, 'code');
+  if (typeof code === 'string')
+    await store.write(`waybi/invites/${code}`, null);
+  await store.write(`waybi/circleInvites/${cid}`, null);
 }
 
 /**
