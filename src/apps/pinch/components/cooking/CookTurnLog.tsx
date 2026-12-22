@@ -42,6 +42,7 @@ export function CookTurnLogView({
     <div className='space-y-3'>
       <BackLink onBack={onBack} label='Back to voice control' />
       <TurnLogView
+        fileLabel='pepper-cooking'
         expected={{
           listening: 'the browser’s speech recognition (nothing heard yet)',
           voice: isPepperOn

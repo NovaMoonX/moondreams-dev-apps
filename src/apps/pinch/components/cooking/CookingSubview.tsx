@@ -20,6 +20,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronLeft, ListChecks, Pause, Play, Timer } from 'lucide-react';
 
 import { useTurnLogRecording } from '@/hooks/useTurnLog';
+import { recordTurn } from '@/lib/speech/turnLog';
 import { useLeaveQuestion } from '@/hooks/useLeaveQuestion';
 import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import Subview from '@/components/Subview';
@@ -3299,7 +3300,17 @@ function CookingSession({
   const isPepperOn = useIsGateOpen('pinch', 'pepper');
   // A question the app already answered says that answer itself when Pepper can't.
   const pepperFallback = useRef<string | null>(null);
-  useTurnLogRecording();
+  useTurnLogRecording(
+    `Cooking ${entries.map((candidate) => candidate.recipe.title).join(' + ')}`,
+  );
+  const shownForLog = isGatherView
+    ? `getting the ingredients out for ${recipe.title}`
+    : isFinishShown
+      ? `finished ${recipe.title}`
+      : `${voiceStep.recipe.title}, step ${voiceStep.stepNumber} of ${voiceStep.recipe.steps.length}`;
+  useEffect(() => {
+    recordTurn('state', `screen: ${shownForLog}`);
+  }, [shownForLog]);
   const pepperAsked = useRef<{
     turnKey: number;
     place: string;

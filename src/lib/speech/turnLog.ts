@@ -1,4 +1,12 @@
+import { generateUuid } from '@/utils/idUtils';
+
 export type TurnLogKind =
+  /** A sitting began or ended, naming the tab. */
+  | 'session'
+  /** What the conversation's own state became (listening, a window, a lock, the microphone given to another tab, what the screen shows). */
+  | 'state'
+  /** Words the recognizer still had in progress, a few a second at most. */
+  | 'partial'
   /** Words the recognizer finished, with its guesses. */
   | 'heard'
   /** What a heard phrase became, or why it became nothing. */
@@ -15,7 +23,9 @@ export type TurnLogKind =
   | 'done'
   | 'held'
   | 'failed'
-  | 'error';
+  | 'error'
+  /** What the browser said about listening (an error's raw code, a permission change). */
+  | 'browser';
 
 export type TurnLogValue =
   | string
@@ -34,12 +44,17 @@ export interface TurnLogEntry {
   data: TurnLogData | null;
 }
 
-const KEPT = 300;
+const KEPT = 2000;
 const MAX_TEXT_CHARS = 1200;
 const KEY = 'speech:turn-log';
 const OWNER_KEY = 'speech:turn-log-owner';
+const DROPPED_KEY = 'speech:turn-log-dropped';
+const TAB_KEY = 'speech:tab-id';
 
 const KINDS: TurnLogKind[] = [
+  'session',
+  'state',
+  'partial',
   'heard',
   'routed',
   'request',
@@ -52,6 +67,7 @@ const KINDS: TurnLogKind[] = [
   'held',
   'failed',
   'error',
+  'browser',
 ];
 
 const isEntry = (value: unknown): value is TurnLogEntry => {
@@ -76,17 +92,64 @@ const readKept = (): TurnLogEntry[] => {
   }
 };
 
+const readDropped = () => {
+  try {
+    const dropped = Number(window.sessionStorage.getItem(DROPPED_KEY) ?? '0');
+    return Number.isFinite(dropped) && dropped > 0 ? dropped : 0;
+  } catch {
+    return 0;
+  }
+};
+
+const tab = { id: null as string | null };
+
+const readTabId = () => {
+  if (tab.id !== null) return tab.id;
+  try {
+    const kept = window.sessionStorage.getItem(TAB_KEY);
+    tab.id = kept ?? generateUuid().slice(0, 8);
+    if (kept === null) window.sessionStorage.setItem(TAB_KEY, tab.id);
+  } catch {
+    tab.id = generateUuid().slice(0, 8);
+  }
+  return tab.id;
+};
+
 const store = {
   entries: typeof window === 'undefined' ? [] : readKept(),
+  dropped: typeof window === 'undefined' ? 0 : readDropped(),
   isRecording: false,
   listeners: new Set<() => void>(),
 };
 
+const writeKept = () => {
+  window.sessionStorage.setItem(KEY, JSON.stringify(store.entries));
+  window.sessionStorage.setItem(DROPPED_KEY, String(store.dropped));
+};
+
+const dropOldest = (count: number) => {
+  store.dropped += Math.min(count, store.entries.length);
+  store.entries = store.entries.slice(count);
+};
+
+const isStorageFull = (error: unknown) =>
+  error instanceof DOMException &&
+  (error.name === 'QuotaExceededError' ||
+    error.name === 'NS_ERROR_DOM_QUOTA_REACHED');
+
+// A full storage drops the oldest quarter once and tries again, so a long sitting keeps its latest events across a reload; storage that can't be written at all keeps them for this page only.
 const save = () => {
+  if (typeof window === 'undefined') return;
   try {
-    window.sessionStorage.setItem(KEY, JSON.stringify(store.entries));
-  } catch {
-    // Kept for this page only, so a reload loses it.
+    writeKept();
+  } catch (error) {
+    if (!isStorageFull(error)) return;
+    dropOldest(Math.ceil(store.entries.length / 4));
+    try {
+      writeKept();
+    } catch {
+      // Kept for this page only, so a reload loses it.
+    }
   }
 };
 
@@ -124,13 +187,21 @@ export const recordTurn = (
     text: clip(text),
     data: data === null ? null : (clipValue(data) as TurnLogData),
   };
-  store.entries = [...store.entries, entry].slice(-KEPT);
+  store.entries = [...store.entries, entry];
+  if (store.entries.length > KEPT) dropOldest(store.entries.length - KEPT);
   save();
   notify();
 };
 
+/** Marks the start or end of a sitting (one screen's use of the conversation in this tab), so a log that spans several reads in parts. */
+export const recordTurnSession = (
+  text: string,
+  data: TurnLogData | null = null,
+) => recordTurn('session', text, { tab: readTabId(), ...data });
+
 export const clearTurnLog = () => {
   store.entries = [];
+  store.dropped = 0;
   save();
   notify();
 };
@@ -156,8 +227,15 @@ export const subscribeTurnLog = (listener: () => void) => {
   };
 };
 
-/** The last 300 events, oldest first, kept across a reload; a new array each time the log changes. */
+/** The last 2000 events, oldest first, kept across a reload; a new array each time the log changes. */
 export const readTurnLog = () => store.entries;
+
+/** This tab's short id, the same across a reload, so logs from two tabs open at once tell apart. */
+export const readTurnLogTab = () =>
+  typeof window === 'undefined' ? '' : readTabId();
+
+/** How many of the oldest events were let go to stay under the cap or the browser's storage. */
+export const readTurnLogDropped = () => store.dropped;
 
 const formatClock = (ms: number) => {
   const seconds = Math.max(0, Math.round(ms / 1000));
@@ -191,7 +269,9 @@ export const formatTurnLog = (
   const first = entries[0]?.at ?? 0;
   const lines = entries.flatMap((entry, index) => {
     const turnLabel =
-      entry.kind === 'heard'
+      entry.kind === 'session'
+        ? `\n══ ${entry.text} ══`
+        : entry.kind === 'heard'
         ? `\n── Turn ${entries.slice(0, index + 1).filter((candidate) => candidate.kind === 'heard').length} ──`
         : index === 0
           ? '\n── Before the first phrase ──'
@@ -206,7 +286,13 @@ export const formatTurnLog = (
     `Events: ${entries.length}`,
     ...(entries.length === 0
       ? ['', 'Nothing recorded yet.']
-      : [`Started: ${new Date(first).toLocaleString()}`, ...lines]),
+      : [
+          `Started: ${new Date(first).toLocaleString()}`,
+          ...(store.dropped > 0
+            ? [`Earlier events let go: ${store.dropped}`]
+            : []),
+          ...lines,
+        ]),
   ].join('\n');
 };
 

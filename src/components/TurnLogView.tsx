@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { Trash2 } from 'lucide-react';
+import { Download, Trash2 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 
-import CopyTextButton from '@components/CopyTextButton';
+import CopyTextButton, {
+  COMPACT_BUTTON_CLASS,
+} from '@components/CopyTextButton';
 import { useTurnLog } from '@hooks/useTurnLog';
 import { SITE_VERSION } from '@lib/app';
 import { useCanSeeDebugDetails } from '@lib/debugProfiles/useCanSeeDebugDetails';
@@ -12,19 +14,31 @@ import {
   clearTurnLog,
   describeRunning,
   formatTurnLog,
+  readTurnLogTab,
   type TurnLogRunning,
 } from '@lib/speech/turnLog';
+import { shareOrDownloadFiles } from '@/utils/fileUtils';
 
 interface TurnLogViewProps {
   /** What the screen knows that the events don't say, one per line ("Sage: on"), shown under Running. */
   facts?: string[];
   /** What is expected to run, for before the events have said what did. */
   expected: TurnLogRunning;
+  /** The start of the downloaded file's name ("assistant-log"), before the tab and the time. */
+  fileLabel?: string;
   className?: string;
 }
 
-/** The conversation log as the text that Copy puts on the clipboard, newest last, with Clear. Debug viewers only. */
-function TurnLogView({ facts = [], expected, className }: TurnLogViewProps) {
+const toFileStamp = (at: Date) =>
+  `${at.getFullYear()}${String(at.getMonth() + 1).padStart(2, '0')}${String(at.getDate()).padStart(2, '0')}-${String(at.getHours()).padStart(2, '0')}${String(at.getMinutes()).padStart(2, '0')}`;
+
+/** The conversation log as the text that Copy puts on the clipboard and Download saves as a file, newest last, with Clear. Debug viewers only. */
+function TurnLogView({
+  facts = [],
+  expected,
+  fileLabel = 'conversation-log',
+  className,
+}: TurnLogViewProps) {
   const canSee = useCanSeeDebugDetails();
   const { pathname } = useLocation();
   const entries = useTurnLog();
@@ -36,9 +50,11 @@ function TurnLogView({ facts = [], expected, className }: TurnLogViewProps) {
   if (!canSee) return null;
 
   const running = [...describeRunning(entries, expected), ...facts];
+  const tab = readTurnLogTab();
   const copyText = formatTurnLog(entries, [
     `Version: ${SITE_VERSION}`,
     `Page: ${pathname}`,
+    `Tab: ${tab}`,
     `Browser: ${navigator.userAgent}`,
     'Running:',
     ...running.map((line) => `  ${line}`),
@@ -48,12 +64,30 @@ function TurnLogView({ facts = [], expected, className }: TurnLogViewProps) {
   return (
     <section className={className}>
       <div className='mb-2 flex items-center justify-between gap-2'>
-        <CopyTextButton
-          isCompact
-          variant='secondary'
-          label='Copy log'
-          text={copyText}
-        />
+        <div className='flex items-center gap-2'>
+          <CopyTextButton
+            isCompact
+            variant='secondary'
+            label='Copy log'
+            text={copyText}
+          />
+          <Button
+            type='button'
+            variant='secondary'
+            className={COMPACT_BUTTON_CLASS}
+            disabled={entries.length === 0}
+            onClick={() => {
+              const name = `${fileLabel}-${tab}-${toFileStamp(new Date())}.txt`;
+              void shareOrDownloadFiles(
+                [new File([copyText], name, { type: 'text/plain' })],
+                { title: name },
+              );
+            }}
+          >
+            <Download className='h-3.5 w-3.5' aria-hidden='true' />
+            Download
+          </Button>
+        </div>
         <Button
           type='button'
           variant='tertiary'
