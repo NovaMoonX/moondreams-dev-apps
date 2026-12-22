@@ -5,7 +5,7 @@ import { Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { getTrackingStatus, isTrackingAvailable } from '../../modules/waybi-tracking';
-import { useCanSeeDebugDetails } from '@/debug/debugAccess';
+import { DebugBlock, DebugRow } from '@/debug/DebugBlock';
 import { getLastTold, usePermissions } from '@/lib/permissions';
 import { Pip } from '@/onboarding/Pip';
 
@@ -103,10 +103,13 @@ export function AskScreen({ title, body, lines, primary, onNotNow, extra, top = 
   );
 }
 
-/** For debug viewers: each permission as the phone reports it, the tracker's refusals, and what viewers were told. */
+/** For debug viewers, behind Details: each permission as the phone reports it, the tracker's refusals, what viewers were told. */
 function PermissionDebug() {
-  const canSee = useCanSeeDebugDetails();
-  return canSee ? <PermissionDebugRows /> : null;
+  return (
+    <DebugBlock title='What the phone reports'>
+      <PermissionDebugRows />
+    </DebugBlock>
+  );
 }
 
 function PermissionDebugRows() {
@@ -129,17 +132,5 @@ function PermissionDebugRows() {
         : 'nothing yet',
     ],
   ];
-  return (
-    <View className='border-border gap-1 rounded-[18px] border p-4'>
-      <Text className='font-sans-extrabold text-muted-foreground text-xs'>Debug: what the phone reports</Text>
-      {rows.map(([label, value]) => (
-        <View key={label} className='flex-row justify-between gap-4'>
-          <Text className='text-muted-foreground font-sans text-xs'>{label}</Text>
-          <Text selectable className='font-sans-semibold text-foreground flex-shrink text-right text-xs'>
-            {value}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
+  return rows.map(([label, value]) => <DebugRow key={label} label={label} value={value} />);
 }

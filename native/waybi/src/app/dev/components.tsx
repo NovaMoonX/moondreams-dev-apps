@@ -1,4 +1,4 @@
-import { Button, Form, FormFactories, Input, Label, Screen, Textarea, useActionModal, useToast } from '@moondreams/native-ui';
+import { Button, Disclosure, Form, FormFactories, Input, Label, Screen, Textarea, useActionModal, useToast } from '@moondreams/native-ui';
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
@@ -76,6 +76,10 @@ export default function Components() {
           onSubmit={(data) => addToast({ title: `Saved ${String(data.name)}`, type: 'success', action: { label: 'Undo', onClick: () => {} } })}
         />
       </View>
+
+      <Disclosure label='Details' hint='Shows the rows it holds'>
+        <Text className='text-muted-foreground font-sans text-sm'>Opened in place; closed again every time the screen opens.</Text>
+      </Disclosure>
 
       <Button size='full' variant='secondary' onPress={() => addToast({ title: 'Heads up', description: 'Toasts sit under the status bar.' })}>
         Show a toast

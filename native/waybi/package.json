@@ -19,6 +19,7 @@
     "packages:check": "expo install --check",
     "react:check": "node scripts/checkOneReact.js",
     "stopped:check": "node scripts/checkStoppedReasons.js",
+    "debug:check": "node scripts/checkDebugCollapsed.js",
     "build:dev:android": "eas build --profile development --platform android",
     "build:dev:ios": "eas build --profile development --platform ios",
     "release:setup": "bash scripts/releaseSetup.sh",

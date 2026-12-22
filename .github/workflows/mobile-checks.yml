@@ -35,6 +35,8 @@ jobs:
       - run: npm run react:check
       # A spot's stopped reasons are one list in the rules, the app and both trackers.
       - run: npm run stopped:check
+      # Debug details start closed: screens reach debug viewers only through DebugBlock's Details row or useShowError.
+      - run: npm run debug:check
       # Bundles the JavaScript the way a build would (Metro, packages/, Uniwind's classes, one React) without the Android SDK.
       - run: npx expo export --platform android --output-dir "$RUNNER_TEMP/waybi-export"
         env:
