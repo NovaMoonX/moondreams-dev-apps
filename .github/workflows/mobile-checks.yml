@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'native/**'
+      - 'database.rules.json'
       - 'packages/shared/**'
       - 'packages/native-ui/**'
       - '.github/workflows/mobile-checks.yml'
@@ -54,8 +55,37 @@ jobs:
       # The shared rules still catch hand-made keyboard and safe-area padding (native/eslint.native.cjs).
       - run: npm run lint:check
       - run: npm run react:check
+      # Directions and the words at the top of a person's page (src/lib/directions.ts, src/person/).
+      - run: npm run person:check
+      # How fresh a spot is, on a fixed clock: a spot past the live threshold never reads as live.
+      - run: npm run freshness:check
+      # A refused spot read is tried again at 2, 5 and 15 seconds before anyone sees an error.
+      - run: npm run map-reads:check
+      # The map frames everyone in the circle on show, clear of the people sheet, and stops once the person moves it.
+      - run: npm run map-frame:check
+      # Open in maps hands another app the spot and a place or time label, never the person's name; shop names wait for street level.
+      - run: npm run open-in-maps:check
       # Where Waybi opens: the welcome on a fresh install, sign-in after it, home when signed in; every guard names its redirect.
       - run: npm run -s routing:check
+      # Share end times and the "who sees you" list (src/data/shareTimes.ts).
+      - run: npm run shares:check
+      # Break end times and what a circle sees of each member (src/data/breakTimes.ts).
+      - run: npm run levels:check
+      # A person's day as stops and trips from their kept points, on a fixed clock.
+      - run: npm run history:check
+      # Whether the phone sends Live: circles, Go Live, breaks, Nothing and the battery rule, on a fixed clock.
+      - run: npm run live:check
+      # What a viewer sees of a Live sharer: who is read, the Live label windows, slowed and paused, on a fixed clock.
+      - run: npm run live-dot:check
+      # A spot's stopped reasons are one list in the rules, the app and both trackers.
+      - run: npm run stopped:check
+      # Debug details start closed: screens reach debug viewers only through DebugBlock's Details row or useShowError.
+      - run: npm run debug:check
+      # Whether the phone sends Live: circles, Go Live, breaks, Nothing and the battery rule, on a fixed clock.
+      # Distances in miles or kilometres, minutes as "min", and no bare "m" after a number in src/ (src/lib/units.ts).
+      - run: npm run -s units:check
+      # Where Waybi opens: the welcome on a fresh install, sign-in after it, home when signed in; every guard names its redirect.
+      - run: npm run tracking:check
       # Bundles the JavaScript the way a build would (Metro, packages/, Uniwind's classes, one React) without the Android SDK.
       - run: npx expo export --platform android --output-dir "$RUNNER_TEMP/waybi-export"
         env:

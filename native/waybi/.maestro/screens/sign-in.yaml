@@ -1,0 +1,11 @@
+# Example and first screens flow: the welcome and the sign-in screen, in light and dark.
+appId: dev.moondreams.waybi
+---
+- runFlow: ../ci/open.yaml
+- takeScreenshot: 01-welcome
+- tapOn: I already have an account
+- extendedWaitUntil:
+    visible:
+      id: emulator-sign-in
+    timeout: 20000
+- takeScreenshot: 02-sign-in
