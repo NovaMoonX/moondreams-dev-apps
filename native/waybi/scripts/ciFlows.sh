@@ -72,6 +72,15 @@ on_screen() {
 }
 # The emulators keep each flow's data for the next on purpose: the dark run signs in as someone already in the light
 # run's circles, which is how a blank screen after sign-in for someone in a circle was caught (#1720, #1723).
+# A flow's own takeScreenshot pictures. Maestro writes them into --test-output-dir when one is given, not beside the
+# flow, so both places are searched (#1721 and #1727 ran their screens flows and published none of their pictures).
+# Left out: Maestro's own failure pictures (screenshot-...) and the shared start's welcome, sign-in and home, which
+# every flow takes on its way in.
+flow_shots() {
+  local here="$1" out="$2"; shift 2
+  { find "$here" -maxdepth 1 -name '*.png'; [ -d "$out" ] && find "$out" -name '*.png' "$@"; } \
+    | grep -vE '/(screenshot-[^/]*|01-welcome|02-sign-in|03-home)\.png$' || true
+}
 # home runs first in both modes whenever any screens flow runs: light then dark back to back from the same start, so a
 # flow that leaks state into the next shows up there first, named, with what was on screen.
 if [ ${#screens[@]} -gt 0 ] && [ -e .maestro/screens/home.yaml ]; then
@@ -99,7 +108,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       # Its screenshots, named for the flow and the mode; Maestro's own failure shots stay in the run's files.
       while IFS= read -r shot; do
         mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$mode.png"
-      done < <(find .maestro/screens -maxdepth 1 -name '*.png')
+      done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
       # Switching the phone's theme with the screen open (#1653: Android map pins vanished on a theme switch): a flow
       # with <name>.after-theme.yaml beside it is left on its screen, the phone switches to the other theme, and that
       # file checks what must still be there (the pins, the key words) and takes its pictures. The app is never restarted.
@@ -122,7 +131,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         # Pictures taken after the switch keep the theme they started in, with after-switch in their name.
         while IFS= read -r shot; do
           mv "$shot" "$OUT/screens/${name}--after-switch-$(basename "$shot" .png)--$mode.png"
-        done < <(find .maestro/screens -maxdepth 1 -name '*.png')
+        done < <(flow_shots .maestro/screens "$runout/after-theme")
         adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
         sleep 2
       fi

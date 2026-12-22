@@ -66,9 +66,26 @@ module.exports = defineConfig([
     },
   },
   {
-    // Maestro's JavaScript (runScript in .maestro, such as the screens flows' seed files): http and output are Maestro's own.
+    // Maestro's JavaScript (runScript in .maestro: the screens flows' seed files, .maestro/ci/scripts): linted like the
+    // rest, so a typo or a stray global fails here, not mid-run on the emulator. http, json, output and maestro are
+    // Maestro's own. A flow passes values to a script as env (PHONE, STEP, FIREBASE_HOST, RTDB_NS, MODE): Maestro makes
+    // each one a global, so each is declared here, and a new one is added here in the same PR that passes it. var is
+    // allowed because Maestro's script engine can be older than the app's JavaScript; let and const work as well.
     files: ['.maestro/**/*.js'],
-    languageOptions: { globals: { http: 'readonly', output: 'writable', json: 'readonly', maestro: 'readonly' } },
+    languageOptions: {
+      globals: {
+        http: 'readonly',
+        output: 'writable',
+        json: 'readonly',
+        maestro: 'readonly',
+        PHONE: 'readonly',
+        STEP: 'readonly',
+        FIREBASE_HOST: 'readonly',
+        RTDB_NS: 'readonly',
+        MODE: 'readonly',
+      },
+    },
+    rules: { 'no-var': 'off' },
   },
   // Maestro's scripts run in its own JavaScript engine, with its globals (http, json, output and the flow's env).
   { ignores: ['dist/*', 'ios/*', 'android/*', '.expo/*', '.maestro/**'] },
