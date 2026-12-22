@@ -15,6 +15,7 @@ export { triggerBoxAction } from './apps/worth-the-wait/triggerBoxAction.js';
 export { syncWaybiCircleMember } from './apps/waybi/syncSharing.js';
 export { syncWaybiDirectShare } from './apps/waybi/syncSharing.js';
 export { claimWaybiDevice } from './apps/waybi/waybiDevices.js';
+export { sendWaybiVisitAlerts } from './apps/waybi/sendVisitAlerts.js';
 export { sendEatSoonDigest } from './apps/pinch/sendEatSoonDigest.js';
 export { searchRecipeImages } from './apps/pinch/searchRecipeImages.js';
 export { getPinchShare } from './apps/pinch/getPinchShare.js';

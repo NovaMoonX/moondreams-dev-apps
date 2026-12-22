@@ -290,6 +290,14 @@ def main():
         ('waybi devices: removes another person\'s device', 'DELETE', f'waybi/devices/{other}/install-abc123', None, me_tok, 'deny'),
         ('waybi devices: writes the whole device list at once (one install at a time only)', 'PUT', f'waybi/devices/{me}', {'install-abc123': {'token': 'x', 'platform': 'ios', 'updatedAt': {'.sv': 'timestamp'}}}, me_tok, 'deny'),
         ('waybi devices: a token longer than FCM makes', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'x' * 4097, 'platform': 'ios', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        # Alerts (#1606): what a viewer asked to hear about someone's place; only that viewer reads or writes it.
+        ('waybi alerts: turns on arrive alerts for someone\'s place', 'PUT', f'waybi/alertsFor/{me}/{other}/place-home-1', {'arrive': True, 'leave': False, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
+        ('waybi alerts: reads own alert choices', 'GET', f'waybi/alertsFor/{me}', None, me_tok, 'allow'),
+        ('waybi alerts: reads another viewer\'s alert choices', 'GET', f'waybi/alertsFor/{other}', None, me_tok, 'deny'),
+        ('waybi alerts: writes another viewer\'s choice', 'PUT', f'waybi/alertsFor/{other}/{me}/place-home-1', {'arrive': True, 'leave': True, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi alerts: alerts about yourself', 'PUT', f'waybi/alertsFor/{me}/{me}/place-home-1', {'arrive': True, 'leave': True, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi alerts: a choice that is not yes or no', 'PUT', f'waybi/alertsFor/{me}/{other}/place-home-1', {'arrive': 'yes', 'leave': False, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi alerts: turns alerts off', 'DELETE', f'waybi/alertsFor/{me}/{other}/place-home-1', None, me_tok, 'allow'),
         ('waybi devices: reads who owns an install', 'GET', 'waybi/meta/deviceOwners/install-abc123', None, me_tok, 'deny'),
     ] + sharing_cases(me, me_tok, sharing)
 
