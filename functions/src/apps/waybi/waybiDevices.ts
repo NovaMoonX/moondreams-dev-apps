@@ -27,18 +27,27 @@ export const claimWaybiDevice = onValueWritten(
     const { uid, installId } = event.params;
     const root = event.data.after.ref.root;
     const owner = root.child(`waybi/meta/deviceOwners/${installId}`);
+    // A transaction's first pass runs on the cached value (null in a fresh instance), so "leave it" returns the value
+    // it was given, never undefined, which would end the transaction before it reached the server.
     if (!event.data.after.exists()) {
       await owner.transaction(
-        (now: unknown) => (now === uid ? null : undefined),
+        (now: unknown) => (now === uid ? null : now),
         undefined,
         false,
       );
       return;
     }
-    const before = (await owner.get()).val();
-    await owner.set(uid);
-    if (typeof before === 'string' && before !== uid) {
-      await root.child(`waybi/devices/${before}/${installId}`).remove();
+    let previous: unknown = null;
+    await owner.transaction(
+      (now: unknown) => {
+        previous = now;
+        return uid;
+      },
+      undefined,
+      false,
+    );
+    if (typeof previous === 'string' && previous !== uid) {
+      await root.child(`waybi/devices/${previous}/${installId}`).remove();
       logger.info('waybi.devices.moved', { installId });
     }
   },
@@ -66,13 +75,20 @@ export async function pushToWaybi(
         tokens,
         notification: { title: p.title, body: p.body },
         data: p.path ? { path: p.path } : {},
+        // An alert that couldn't reach the phone in time is dropped rather than shown late.
         android: {
           priority: 'high',
+          ttl: p.ttlSeconds * 1000,
           ...(p.collapseKey ? { collapseKey: p.collapseKey } : {}),
         },
-        apns: p.collapseKey
-          ? { headers: { 'apns-collapse-id': p.collapseKey } }
-          : undefined,
+        apns: {
+          headers: {
+            'apns-expiration': String(
+              Math.floor(Date.now() / 1000) + p.ttlSeconds,
+            ),
+            ...(p.collapseKey ? { 'apns-collapse-id': p.collapseKey } : {}),
+          },
+        },
       });
       return answer.responses.map((r) => ({
         success: r.success,

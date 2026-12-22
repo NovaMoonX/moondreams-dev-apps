@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import {
   appPath,
+  cleanPush,
   readDevices,
   sendWaybiPush,
   type PushStore,
@@ -163,5 +164,34 @@ await check('more than 500 phones go in batches of 500', async () => {
   );
   assert.deepEqual(sizes, [500, 500, 200]);
 });
+
+await check(
+  'every push has a lifetime, and a key APNs would refuse is dropped',
+  () => {
+    assert.equal(cleanPush({ title: 'x', body: 'y' }).ttlSeconds, 3600);
+    assert.equal(
+      cleanPush({ title: 'x', body: 'y', ttlSeconds: 10 ** 9 }).ttlSeconds,
+      28 * 24 * 3600,
+    );
+    assert.equal(
+      cleanPush({ title: 'x', body: 'y', ttlSeconds: -5 }).ttlSeconds,
+      0,
+    );
+    assert.equal(
+      cleanPush({ title: 'x', body: 'y', collapseKey: 'visit:kai:home' })
+        .collapseKey,
+      'visit:kai:home',
+    );
+    assert.equal(
+      cleanPush({ title: 'x', body: 'y', collapseKey: 'café' }).collapseKey,
+      undefined,
+    );
+    assert.equal(
+      cleanPush({ title: 'x', body: 'y', collapseKey: 'k'.repeat(65) })
+        .collapseKey,
+      undefined,
+    );
+  },
+);
 
 console.log(`waybi push checks passed (${passed})`);

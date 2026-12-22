@@ -287,6 +287,9 @@ def main():
         ('waybi devices: a made-up update time', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'x', 'platform': 'ios', 'updatedAt': 1}, me_tok, 'deny'),
         ('waybi devices: an extra field', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'x', 'platform': 'ios', 'updatedAt': {'.sv': 'timestamp'}, 'name': 'x'}, me_tok, 'deny'),
         ('waybi devices: an install id too short to be one', 'PUT', f'waybi/devices/{me}/ab', {'token': 'x', 'platform': 'ios', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi devices: removes another person\'s device', 'DELETE', f'waybi/devices/{other}/install-abc123', None, me_tok, 'deny'),
+        ('waybi devices: writes the whole device list at once (one install at a time only)', 'PUT', f'waybi/devices/{me}', {'install-abc123': {'token': 'x', 'platform': 'ios', 'updatedAt': {'.sv': 'timestamp'}}}, me_tok, 'deny'),
+        ('waybi devices: a token longer than FCM makes', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'x' * 4097, 'platform': 'ios', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
         ('waybi devices: reads who owns an install', 'GET', 'waybi/meta/deviceOwners/install-abc123', None, me_tok, 'deny'),
     ] + sharing_cases(me, me_tok, sharing)
 
