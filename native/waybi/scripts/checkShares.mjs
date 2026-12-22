@@ -14,6 +14,8 @@ import {
 
 const NOW = Date.UTC(2026, 11, 22, 23);
 const MIDNIGHT = Date.UTC(2026, 11, 23, 5);
+// The clock-change checks need a zone that changes its clocks, whatever zone CI runs in; Node reads TZ when it changes.
+process.env.TZ = 'America/New_York';
 const HOUR = 3_600_000;
 let passed = 0;
 let failed = 0;
