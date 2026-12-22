@@ -42,6 +42,9 @@ What a web screen never has, every mobile plan and review covers.
 - **Notifications are designed like screens.** Each push has its words, its grouping, what a tap opens (the exact screen, not the home screen) and what it says when the thing it points to is gone.
 - **Offline and slow are designed.** A cached screen says how old its data is; an action taken offline either queues with a visible pending mark or is refused with a reason.
 - **iOS and Android each get their own shot.** Back gestures, the hardware back button on Android, sheets, pickers, fonts, shadows and ripple differ, so both platforms are checked (Android in a cloud session, iOS on the owner's Mac; `mobile-release.md` "Who checks which platform").
+- **A Back handler on a tab registers only while that tab is focused** (`useFocusEffect`), since tabs stay mounted: one added in a plain effect keeps catching Back on every other tab (Waybi's map folded its hidden list while Places was in front). A Maestro flow presses Back on a second tab with the first one's sheet open.
+- **A sheet's resting snap is read from its animated index, never from `onChange` alone.** `@gorhom/bottom-sheet` skips `onChange` when an animation doesn't finish, so one drag from folded to the top left Waybi's map thinking the list was folded and Back closed the app; a Back handler or anything else keyed to the snap follows `animatedIndex` once it settles, with `onAnimate` and `onChange` beside it. A Maestro flow drags across a middle snap in one go before it presses Back.
+- **A view drawn on a map survives a style change.** On Android MapLibre draws a `ViewAnnotation` into the style as a picture, and a new style (light to dark) drops it, so pins are added again after each `onDidFinishLoadingStyle`; a theme switch with the app open is on the device check list.
 
 ## Both themes
 
@@ -54,6 +57,7 @@ What a web screen never has, every mobile plan and review covers.
 - **Tap targets are at least 44pt (iOS) and 48dp (Android)**, even when the drawn mark is smaller (`hitSlop` or padding), and neighbouring targets don't overlap.
 - **Every state is designed:** loading (the shape of the content), empty (with the next step), error (what happened and what to do), pressed and disabled.
 - **Long-press is a shortcut, never the only way to an action.**
+- **A second action on a row sits beside the row's own press, never inside it.** A pressable row is one element to TalkBack and VoiceOver, so a button nested in it can't be reached; the row becomes a plain `View` holding the row's `Pressable` and the action's own, 48dp wide (Waybi's **Open in maps** on a person's row).
 
 ## How to measure
 

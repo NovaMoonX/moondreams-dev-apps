@@ -16,7 +16,7 @@ The hard parts come from established libraries, listed as **peer dependencies** 
 | Piece | What it does | Props |
 |---|---|---|
 | `NativeUIProvider` | Gestures, safe areas, keyboard tracking and the host sheets open in. Once, at the root. | `children` |
-| `Screen` | A full screen. Owns the safe-area padding and the keyboard: the focused field scrolls above the keys, the footer rides on them, nothing is left behind when they close. | `children`, `scroll` (default true), `footer`, `className` |
+| `Screen` | A full screen. Owns the safe-area padding and the keyboard: the focused field scrolls above the keys, the footer rides on them, nothing is left behind when they close. | `children`, `scroll` (default true), `footer`, `className`, `inTabs` (a tab's screen: the tab bar keeps clear of the home indicator) |
 | `StickyFooter` | The bottom bar `Screen` places for `footer`: pinned to the bottom, carried above the keyboard. | `children`, `className` |
 | `Sheet` | A bottom sheet sized to its content; lifts above the keyboard while one of its fields is focused, closes on a drag down or a tap outside. | `isOpen`, `onClose`, `title`, `description`, `children`, `footer`, `scroll`, `className` |
 | `FormSheet` | A `Sheet` for a short form: scrolls, and keeps `submit` on the keyboard. | `isOpen`, `onClose`, `title`, `description`, `children`, `submit` |

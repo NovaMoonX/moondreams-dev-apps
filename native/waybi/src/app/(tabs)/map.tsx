@@ -1,0 +1,776 @@
+import BottomSheet, { BottomSheetFlatList } from '@gorhom/bottom-sheet';
+import { Camera, type CameraRef, Map, type StyleSpecification, ViewAnnotation } from '@maplibre/maplibre-react-native';
+import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
+import { useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { scheduleOnRN } from 'react-native-worklets';
+import { useCSSVariable } from 'uniwind';
+
+import { useAuth } from '@/auth/AuthProvider';
+import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
+import { type Freshness, nextChangeAtMs, personFreshness, spotTimeMs } from '@/data/freshness';
+import { watchPatiently } from '@/data/patientWatch';
+import {
+  type CircleMember,
+  type CircleMeta,
+  watchCircleMembers,
+  watchCircleMeta,
+  watchMyCircleIds,
+} from '@/data/sharing';
+import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
+import { useShowError } from '@/debug/DebugDetails';
+import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
+import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
+import { storeLabelLayer } from '@/map/storeLabels';
+import { Pip } from '@/onboarding/Pip';
+
+// The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
+// at their spot, and a sheet listing them with how fresh each spot is (src/data/freshness.ts), redrawn whenever what
+// a spot shows next changes. Nothing here listens or ticks while the map is out of sight, since the tracking service
+// keeps the app running in the background. Tiles and attribution: docs/decisions/2026-12-21-waybi-map.md.
+
+const TILES_URL = 'https://tiles.openfreemap.org/planet';
+const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
+const PERSON_ZOOM = 15;
+/** How long framing waits for a slow spot once the first has come in, before framing what it has. */
+const FRAME_WAIT_MS = 1500;
+/** The list folded down, at the canvas's height, and opened up; the map keeps its people above the first two. */
+const SNAPS = [0.22, 0.52, 0.9];
+const SNAP_POINTS = SNAPS.map((share) => `${share * 100}%`);
+/** A redraw waits at least this long, and at most this long (a day's change in the clock words, at the latest). */
+const MIN_WAIT_MS = 1000;
+const MAX_WAIT_MS = 60 * 60 * 1000;
+/** A spot is read again this long after a break ends, once the server's own clock has passed the end too. */
+const BREAK_GRACE_MS = 5000;
+/** The credit and Center on me ride this far above the sheet; they fade out before reaching the top controls. */
+const RIDE_HEIGHT = 56;
+const TOP_CONTROLS_BOTTOM = 12 + 44 + 8;
+const TOP_SNAP = SNAPS.length - 1;
+const CREDIT_FADE = [TOP_CONTROLS_BOTTOM + RIDE_HEIGHT, TOP_CONTROLS_BOTTOM + RIDE_HEIGHT + 48];
+
+type MapColors = { land: string; water: string; park: string; road: string; label: string; halo: string; building: string };
+
+/** OpenStreetMap's data (OpenMapTiles layers, served by OpenFreeMap) in the canvas's calm map colours. */
+function mapStyle(c: MapColors): StyleSpecification {
+  const roadWidth = (base: number) =>
+    ['interpolate', ['exponential', 1.5], ['zoom'], 8, base * 0.3, 14, base * 2, 18, base * 10] as never;
+  return {
+    version: 8,
+    glyphs: GLYPHS_URL,
+    sources: { openmaptiles: { type: 'vector', url: TILES_URL } },
+    layers: [
+      { id: 'land', type: 'background', paint: { 'background-color': c.land } },
+      {
+        id: 'park',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['in', ['get', 'class'], ['literal', ['grass', 'wood']]],
+        paint: { 'fill-color': c.park },
+      },
+      { id: 'parks', type: 'fill', source: 'openmaptiles', 'source-layer': 'park', paint: { 'fill-color': c.park } },
+      { id: 'water', type: 'fill', source: 'openmaptiles', 'source-layer': 'water', paint: { 'fill-color': c.water } },
+      {
+        id: 'waterway',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'waterway',
+        paint: { 'line-color': c.water, 'line-width': 2 },
+      },
+      {
+        id: 'building',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'building',
+        minzoom: 14,
+        paint: { 'fill-color': c.building },
+      },
+      {
+        id: 'minor-road',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        filter: ['in', ['get', 'class'], ['literal', ['minor', 'service', 'track']]],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': c.road, 'line-width': roadWidth(0.8) },
+      },
+      {
+        id: 'main-road',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']]],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': c.road, 'line-width': roadWidth(1.4) },
+      },
+      // Under road and place names, so those win where labels would overlap.
+      storeLabelLayer({ label: c.label, halo: c.halo }) as StyleSpecification['layers'][number],
+      {
+        id: 'road-name',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'transportation_name',
+        minzoom: 14,
+        layout: {
+          'symbol-placement': 'line',
+          'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 11,
+        },
+        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
+      },
+      {
+        id: 'place-name',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'suburb', 'neighbourhood']]],
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['match', ['get', 'class'], ['city', 'town'], 14, 12] as never,
+        },
+        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
+      },
+    ],
+  };
+}
+
+/** Whether the map is in front of the person: its tab focused and the app not in the background. */
+function useInFront(): boolean {
+  const isFocused = useIsFocused();
+  const [isOpen, setIsOpen] = useState(() => AppState.currentState !== 'background');
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => setIsOpen(state !== 'background'));
+    return () => subscription.remove();
+  }, []);
+  return isFocused && isOpen;
+}
+
+/** This phone's time, moved on whenever the app comes back to the front or the map tab is picked again. */
+function useNow(): [number, () => void] {
+  const navigation = useNavigation();
+  const [now, setNow] = useState(() => Date.now());
+  const refresh = useCallback(() => setNow(Date.now()), []);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    const stopFocus = navigation.addListener('focus', refresh);
+    return () => {
+      subscription.remove();
+      stopFocus();
+    };
+  }, [navigation, refresh]);
+  return [now, refresh];
+}
+
+/** Moves the clock on after `waitMs`, while the map is in front; nothing ticks in the background. */
+function useRedrawAfter(waitMs: number | null, inFront: boolean, now: number, refresh: () => void) {
+  useEffect(() => {
+    if (!inFront || waitMs === null) return;
+    const timer = setTimeout(refresh, Math.min(Math.max(waitMs, MIN_WAIT_MS), MAX_WAIT_MS));
+    return () => clearTimeout(timer);
+  }, [waitMs, inFront, now, refresh]);
+}
+
+/** How far the server's clock is ahead of this phone's, so ages are counted in the server's time. */
+function useServerOffset(inFront: boolean): number {
+  const showError = useShowError();
+  const [offset, setOffset] = useState(0);
+  useEffect(() => {
+    if (!inFront) return;
+    return watchServerTimeOffset(setOffset, (error) => showError("Couldn't check the time with Waybi.", error));
+  }, [inFront, showError]);
+  return offset;
+}
+
+type CircleView = { cid: string; meta: CircleMeta | null; members: CircleMember[] };
+type Circles = { loaded: boolean; failed: boolean; list: CircleView[]; retry: () => void };
+type Failures = Record<string, true>;
+
+const failedOn = (key: string) => (all: Failures): Failures => (key in all ? all : { ...all, [key]: true });
+const settledOn = (key: string) => (all: Failures): Failures =>
+  key in all ? Object.fromEntries(Object.entries(all).filter(([other]) => other !== key)) : all;
+
+/** The circles the signed-in person is in, each with its name and members, as they change while the map is up. */
+function useCircles(uid: string | null, inFront: boolean): Circles {
+  const showError = useShowError();
+  const [cids, setCids] = useState<{ uid: string; ids: string[] } | null>(null);
+  const [metas, setMetas] = useState<Record<string, CircleMeta | null>>({});
+  const [members, setMembers] = useState<Record<string, CircleMember[]>>({});
+  const [failures, setFailures] = useState<Failures>({});
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (uid === null || !inFront) return;
+    return watchMyCircleIds(
+      uid,
+      (ids) => {
+        setCids({ uid, ids: [...ids].sort() });
+        setFailures(settledOn('ids'));
+      },
+      (error) => {
+        setFailures(failedOn('ids'));
+        showError("Couldn't load your circles.", error);
+      },
+    );
+  }, [uid, inFront, attempt, showError]);
+
+  const ids = cids !== null && cids.uid === uid ? cids.ids : null;
+  const idsKey = ids?.join(',') ?? '';
+  useEffect(() => {
+    if (idsKey === '' || !inFront) return;
+    const stops = idsKey.split(',').flatMap((cid) => [
+      watchCircleMeta(
+        cid,
+        (meta) => {
+          setMetas((all) => ({ ...all, [cid]: meta }));
+          setFailures(settledOn(`meta:${cid}`));
+        },
+        (error) => {
+          setFailures(failedOn(`meta:${cid}`));
+          showError("Couldn't load one of your circles.", error);
+        },
+      ),
+      watchCircleMembers(
+        cid,
+        (list) => {
+          setMembers((all) => ({ ...all, [cid]: list }));
+          setFailures(settledOn(`members:${cid}`));
+        },
+        (error) => {
+          setFailures(failedOn(`members:${cid}`));
+          showError("Couldn't load who's in one of your circles.", error);
+        },
+      ),
+    ]);
+    return () => stops.forEach((stop) => stop());
+  }, [idsKey, inFront, attempt, showError]);
+
+  const list = useMemo(
+    () =>
+      (ids ?? [])
+        .filter((cid) => cid in members)
+        .map((cid) => ({ cid, meta: metas[cid] ?? null, members: members[cid] }))
+        .sort((a, b) => (a.meta?.name ?? '').localeCompare(b.meta?.name ?? '')),
+    [ids, metas, members],
+  );
+  const failed = Object.keys(failures).some((key) => key === 'ids' || (ids ?? []).includes(key.split(':')[1]));
+  const retry = useCallback(() => {
+    setFailures({});
+    setAttempt((count) => count + 1);
+  }, []);
+  return { loaded: ids !== null && list.length === ids.length, failed, list, retry };
+}
+
+type SpotRead = { spot: LiveSpot | null; failed: boolean };
+
+/**
+ * The newest spot of each person listed, as it changes while the map is up. A refused read is tried again at 2, 5
+ * and 15 seconds (a grant the server hasn't written yet), and only then reported, once per person.
+ */
+function useSpots(uids: string[], describe: (uid: string) => string, inFront: boolean): Record<string, SpotRead> {
+  const showError = useShowError();
+  const [reads, setReads] = useState<Record<string, SpotRead>>({});
+  const describeRef = useRef(describe);
+  useEffect(() => {
+    describeRef.current = describe;
+  });
+  const key = [...uids].sort().join(',');
+
+  useEffect(() => {
+    if (key === '' || !inFront) return;
+    const stops = key.split(',').map((uid) =>
+      watchPatiently<LiveSpot | null>(
+        (onValue, onError) => watchLiveSpot(uid, onValue, onError),
+        (spot) => setReads((all) => ({ ...all, [uid]: { spot, failed: false } })),
+        (error) => {
+          setReads((all) => ({ ...all, [uid]: { spot: null, failed: true } }));
+          showError(`Couldn't load ${describeRef.current(uid)}'s spot on the map.`, error);
+        },
+      ),
+    );
+    return () => stops.forEach((stop) => stop());
+  }, [key, inFront, showError]);
+
+  return reads;
+}
+
+/** A member's name as the circle stores it from their sign-in; never an email address. */
+function nameOf(member: CircleMember): string | null {
+  const name = member.name?.trim() ?? '';
+  return name !== '' && !name.includes('@') ? name : null;
+}
+
+// Nobody shows as Live yet: Live is a sharing level still to be built, and only a person on it shows as Live, while
+// their updates keep arriving (owner, Dec 21: https://claude.ai/artifact/JmKRt5ZhEu1kMZgRqb3313). Everyone else,
+// including today's `live` level ("On the map"), shows their spot's age. Read the member's level here once it exists.
+const IS_LIVE_LEVEL = false;
+
+type Person = {
+  member: CircleMember;
+  name: string | null;
+  freshness: Freshness;
+  spot: LiveSpot | null;
+  /** When the spot was taken, in the server's time. */
+  spotMs: number | null;
+  loading: boolean;
+  failed: boolean;
+};
+
+const ChevronDown = ({ color }: { color: string }) => (
+  <Svg width={16} height={16} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2.5} strokeLinecap='round' strokeLinejoin='round'>
+    <Path d='M6 9l6 6 6-6' />
+  </Svg>
+);
+const AddPersonIcon = ({ color }: { color: string }) => (
+  <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinecap='round'>
+    <Circle cx={10} cy={8} r={4} />
+    <Path d='M3 20c1-4 4-6 7-6s6 2 7 6' />
+    <Path d='M19 8v6M16 11h6' />
+  </Svg>
+);
+const CenterIcon = ({ color }: { color: string }) => (
+  <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinecap='round'>
+    <Circle cx={12} cy={12} r={6} />
+    <Path d='M12 2v3M12 19v3M2 12h3M19 12h3' />
+  </Svg>
+);
+
+export default function MapHome() {
+  const { user } = useAuth();
+  const uid = user?.uid ?? null;
+  const inFront = useInFront();
+  const [nowMs, refreshNow] = useNow();
+  const serverNow = nowMs + useServerOffset(inFront);
+  const { addToast } = useToast();
+  const circles = useCircles(uid, inFront);
+  const [pickedCid, setPickedCid] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [mapsFor, setMapsFor] = useState<{ uid: string; isOpen: boolean } | null>(null);
+  const circle = circles.list.find(({ cid }) => cid === pickedCid) ?? circles.list[0] ?? null;
+  const circleName = circle?.meta?.name ?? 'Your circle';
+
+  const others = useMemo(
+    () => (circle?.members ?? []).filter((member) => member.uid !== uid).sort((a, b) => a.joinedAt - b.joinedAt),
+    [circle, uid],
+  );
+  // Only a member who puts this circle on the map (level `live`) and isn't on a break lets it see their spot; anyone
+  // else's spot isn't read here, even where another circle shares it. A spot is read again a few seconds after a
+  // break ends.
+  const seesSpot = (member: CircleMember) =>
+    member.level === 'live' && (member.breakUntil === null || member.breakUntil <= serverNow);
+  const readsSpot = (member: CircleMember) =>
+    seesSpot(member) && (member.breakUntil === null || member.breakUntil + BREAK_GRACE_MS <= serverNow);
+  const watched = [...(uid ? [uid] : []), ...others.filter(readsSpot).map((member) => member.uid)];
+  const names = useMemo(() => Object.fromEntries(others.map((member) => [member.uid, nameOf(member)])), [others]);
+  const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
+  const mySpot = uid ? (reads[uid]?.spot ?? null) : null;
+
+  const people: Person[] = others.map((member) => {
+    const read = readsSpot(member) ? reads[member.uid] : undefined;
+    const spot = read?.spot ?? null;
+    const spotMs = spot ? spotTimeMs(spot) : null;
+    const freshness = personFreshness(
+      { atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: IS_LIVE_LEVEL },
+      serverNow,
+    );
+    const onBreak = freshness === 'break';
+    return {
+      member,
+      name: names[member.uid] ?? null,
+      freshness: seesSpot(member) || onBreak ? freshness : 'none',
+      spot: onBreak ? null : spot,
+      spotMs: onBreak ? null : spotMs,
+      loading: seesSpot(member) && read === undefined,
+      failed: read?.failed ?? false,
+    };
+  });
+  const pinned = people.filter((person) => person.spot !== null);
+  const mapsPerson = mapsFor === null ? null : (people.find((person) => person.member.uid === mapsFor.uid) ?? null);
+
+  // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
+  const nextChange = Math.min(
+    ...people.flatMap((person) =>
+      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: IS_LIVE_LEVEL })],
+    ),
+    ...others.flatMap(({ breakUntil }) =>
+      breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
+    ),
+  );
+  useRedrawAfter(Number.isFinite(nextChange) ? nextChange - serverNow : null, inFront, nowMs, refreshNow);
+
+  const land = String(useCSSVariable('--color-land') ?? '');
+  const water = String(useCSSVariable('--color-water') ?? '');
+  const park = String(useCSSVariable('--color-park') ?? '');
+  const road = String(useCSSVariable('--color-road') ?? '');
+  const building = String(useCSSVariable('--color-muted') ?? '');
+  const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
+  const style = useMemo(
+    () => mapStyle({ land, water, park, road, building, label: muted, halo: land }),
+    [land, water, park, road, building, muted],
+  );
+  const surface = String(useCSSVariable('--color-popover') ?? '');
+  const handle = String(useCSSVariable('--color-handle') ?? '');
+  const ink = String(useCSSVariable('--color-foreground') ?? '');
+
+  const camera = useRef<CameraRef>(null);
+  const sheet = useRef<BottomSheet>(null);
+  const [sheetIndex, setSheetIndex] = useState(1);
+  const [areaHeight, setAreaHeight] = useState(0);
+  const position = useSharedValue(0);
+  const sheetAt = useSharedValue(1);
+  const ridesOnSheet = useAnimatedStyle(() => ({
+    transform: [{ translateY: position.value }],
+    opacity: interpolate(position.value, CREDIT_FADE, [0, 1], Extrapolation.CLAMP),
+  }));
+
+  // Where the sheet rests, read from its index as it moves as well as from onAnimate and onChange: onChange alone
+  // misses a drag from folded straight to the top, which left Back closing the app with the list opened up.
+  useAnimatedReaction(
+    () => {
+      const snap = Math.round(sheetAt.value);
+      return Math.abs(sheetAt.value - snap) < 0.01 ? snap : null;
+    },
+    (snap, before) => {
+      if (snap !== null && snap >= 0 && snap !== before) scheduleOnRN(setSheetIndex, snap);
+    },
+  );
+  const onSheetAnimate = (_from: number, to: number) => {
+    if (to >= 0) setSheetIndex(to);
+  };
+
+  const paddingAt = useCallback(
+    (index: number) =>
+      framePadding({
+        areaHeight,
+        topCovered: TOP_CONTROLS_BOTTOM,
+        bottomCovered: areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)] + RIDE_HEIGHT,
+      }),
+    [areaHeight],
+  );
+
+  // Each circle is framed around everyone on show once its first spots are in, and again only if a slow spot adds
+  // someone; once the person moves the map or taps someone, it stays where they put it.
+  const frameState = useRef(FRAME_START);
+  const touched = useRef<string | null>(null);
+  const [waitedFor, setWaitedFor] = useState<string | null>(null);
+  const frameFor = circle?.cid ?? null;
+  const spotsToFrame: { uid: string; spot: FrameSpot }[] = [
+    ...(uid && mySpot ? [{ uid, spot: mySpot }] : []),
+    ...pinned.map((person) => ({ uid: person.member.uid, spot: person.spot as LiveSpot })),
+  ];
+  const holders = spotsToFrame.map((entry) => entry.uid).sort().join(',');
+  const allRead = watched.every((id) => id in reads);
+  const hasHolders = holders !== '';
+  useEffect(() => {
+    if (frameFor === null || !hasHolders || allRead || waitedFor === frameFor) return;
+    const timer = setTimeout(() => setWaitedFor(frameFor), FRAME_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [frameFor, hasHolders, allRead, waitedFor]);
+  const latestSpots = useRef(spotsToFrame);
+  useEffect(() => {
+    latestSpots.current = spotsToFrame;
+  });
+  useEffect(() => {
+    if (areaHeight === 0) return;
+    const step = nextFrameStep(frameState.current, {
+      cid: frameFor,
+      holders,
+      allRead,
+      waited: waitedFor === frameFor,
+      touched: touched.current === frameFor,
+    });
+    frameState.current = step.state;
+    if (!step.frame) return;
+    const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
+    if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 600 });
+    else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 600 });
+  }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex]);
+
+  const goTo = useCallback(
+    (spot: LiveSpot) => {
+      touched.current = frameFor;
+      camera.current?.flyTo({ center: [spot.lon, spot.lat], zoom: PERSON_ZOOM, padding: paddingAt(1), duration: 600 });
+      sheet.current?.snapToIndex(1);
+    },
+    [frameFor, paddingAt],
+  );
+
+  const centerOnMe = () => {
+    if (mySpot) goTo(mySpot);
+    else addToast({ title: 'Your spot shows here once your phone has sent one.', type: 'info' });
+  };
+
+  // Back folds an opened-up list down before it leaves the map, only while the map is the tab in front.
+  useFocusEffect(
+    useCallback(() => {
+      if (sheetIndex < TOP_SNAP) return;
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        sheet.current?.snapToIndex(1);
+        return true;
+      });
+      return () => subscription.remove();
+    }, [sheetIndex]),
+  );
+
+  // Android draws each pin into the map's style as a picture, and a new style (the phone switching light and dark)
+  // drops those pictures until the pins are added again; so they are added again once each style has loaded.
+  const [styleLoads, setStyleLoads] = useState(0);
+  const pinsKey = Platform.OS === 'android' ? `:${styleLoads}` : '';
+
+  const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
+  const hasCircle = circle !== null;
+  const loading = uid !== null && !circles.loaded && !circles.failed && circles.list.length === 0;
+  const couldntLoad = (
+    <View testID='circles-failed' className='gap-3 py-4'>
+      <Text className='font-sans text-muted-foreground text-base'>
+        {circles.list.length === 0
+          ? "Couldn't load your circles. Check your connection, then try again."
+          : "Couldn't load all of your circles."}
+      </Text>
+      <Button variant='outline' size='sm' className='self-start' onPress={circles.retry}>
+        Try again
+      </Button>
+    </View>
+  );
+
+  return (
+    <Screen inTabs scroll={false} className='px-0'>
+      <View testID='map-screen' className='flex-1' onLayout={(event) => setAreaHeight(event.nativeEvent.layout.height)}>
+        <Map
+          style={StyleSheet.absoluteFill}
+          mapStyle={style}
+          logo={false}
+          attribution={false}
+          compass={false}
+          touchPitch={false}
+          onRegionWillChange={(event) => {
+            if (event.nativeEvent.userInteraction) touched.current = frameFor;
+          }}
+          onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
+        >
+          <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
+          {pinned.map((person) => {
+            const spot = person.spot as LiveSpot;
+            return (
+              <ViewAnnotation
+                key={`${person.member.uid}${pinsKey}`}
+                id={person.member.uid}
+                lngLat={[spot.lon, spot.lat]}
+                onPress={() => goTo(spot)}
+              >
+                <View accessibilityLabel={person.name ?? UNNAMED}>
+                  <PersonAvatar uid={person.member.uid} name={person.name} freshness={person.freshness} onMap />
+                </View>
+              </ViewAnnotation>
+            );
+          })}
+          {mySpot ? (
+            <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
+              <View
+                accessibilityLabel='You'
+                className='bg-dusk border-popover h-9 w-9 items-center justify-center rounded-full border-[3px]'
+              >
+                <Pip size={26} />
+              </View>
+            </ViewAnnotation>
+          ) : null}
+        </Map>
+
+        {hasCircle ? (
+          <View className='absolute left-4 right-4 top-3 flex-row items-center justify-between'>
+            <Pressable
+              testID='circle-switcher'
+              accessibilityRole='button'
+              accessibilityLabel={`${circleName}, switch circle`}
+              onPress={() => setPicking(true)}
+              className='bg-popover border-border h-11 flex-row items-center gap-2 rounded-full border pl-2 pr-4'
+            >
+              <View className='bg-dusk h-[30px] w-[30px] items-center justify-center rounded-full'>
+                <Pip size={24} />
+              </View>
+              <Text numberOfLines={1} className='font-sans-extrabold text-foreground max-w-[220px] text-base'>
+                {circleName}
+              </Text>
+              <ChevronDown color={muted} />
+            </Pressable>
+            <Pressable
+              accessibilityRole='button'
+              accessibilityLabel='Add someone'
+              onPress={() => setInviting(true)}
+              className='bg-popover border-border h-11 w-11 items-center justify-center rounded-full border'
+            >
+              <AddPersonIcon color={ink} />
+            </Pressable>
+          </View>
+        ) : null}
+
+        {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
+        <Animated.View
+          pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
+          style={[styles.ridesOnSheet, ridesOnSheet]}
+        >
+          <Pressable
+            accessibilityRole='link'
+            onPress={() => Linking.openURL(COPYRIGHT_URL)}
+            className='bg-popover rounded-full px-2 py-1'
+          >
+            <Text className='font-sans text-muted-foreground text-[11px]'>© OpenStreetMap · OpenMapTiles · OpenFreeMap</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole='button'
+            accessibilityLabel='Center on me'
+            onPress={centerOnMe}
+            className='bg-popover border-border h-11 w-11 items-center justify-center rounded-full border'
+          >
+            <CenterIcon color={ink} />
+          </Pressable>
+        </Animated.View>
+
+        <BottomSheet
+          ref={sheet}
+          index={1}
+          snapPoints={SNAP_POINTS}
+          enableDynamicSizing={false}
+          animatedPosition={position}
+          animatedIndex={sheetAt}
+          onAnimate={onSheetAnimate}
+          onChange={setSheetIndex}
+          backgroundStyle={[styles.sheet, { backgroundColor: surface }]}
+          handleIndicatorStyle={[styles.handle, { backgroundColor: handle }]}
+        >
+          <BottomSheetFlatList
+            data={people}
+            keyExtractor={(person: Person) => person.member.uid}
+            contentContainerStyle={styles.list}
+            ListHeaderComponent={
+              <View>
+                <Pressable
+                  testID='people-sheet-header'
+                  accessibilityRole='button'
+                  accessibilityLabel={hasCircle ? `${circleName}, ${countLine}. Show everyone` : 'Your people'}
+                  onPress={() => sheet.current?.snapToIndex(2)}
+                  className='flex-row items-baseline justify-between pb-1.5 pt-3.5'
+                >
+                  <Text numberOfLines={1} className='font-title text-foreground flex-1 text-2xl'>
+                    {hasCircle ? circleName : 'Your people'}
+                  </Text>
+                  {hasCircle ? <Text className='font-sans text-muted-foreground text-sm'>{countLine}</Text> : null}
+                </Pressable>
+                {circles.failed && circles.list.length > 0 ? couldntLoad : null}
+              </View>
+            }
+            ListEmptyComponent={
+              circles.failed && circles.list.length === 0 ? (
+                couldntLoad
+              ) : (
+                <Text className='font-sans text-muted-foreground py-4 text-base'>
+                  {loading
+                    ? 'Finding your people…'
+                    : hasCircle
+                      ? "Nobody else is in this circle yet. Once someone joins, they show up here with how long ago their spot was seen."
+                      : 'Once you start or join a circle, the people in it show up here, each with how long ago their spot was seen.'}
+                </Text>
+              )
+            }
+            ItemSeparatorComponent={() => <View className='bg-border ml-[58px] h-px' />}
+            renderItem={({ item: person }: { item: Person }) => (
+              <PersonRow
+                uid={person.member.uid}
+                name={person.name}
+                level={person.member.level}
+                freshness={person.freshness}
+                spotMs={person.spotMs}
+                breakUntil={person.member.breakUntil}
+                loading={person.loading}
+                failed={person.failed}
+                nowMs={serverNow}
+                onPress={person.spot ? () => goTo(person.spot as LiveSpot) : undefined}
+                onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
+              />
+            )}
+          />
+        </BottomSheet>
+      </View>
+
+      <Sheet isOpen={picking} onClose={() => setPicking(false)} title='Your circles'>
+        <View className='pb-2'>
+          {circles.list.map((item) => {
+            const count = item.members.filter((member) => member.uid !== uid).length;
+            const selected = item.cid === circle?.cid;
+            return (
+              <Pressable
+                key={item.cid}
+                accessibilityRole='button'
+                accessibilityState={{ selected }}
+                onPress={() => {
+                  setPickedCid(item.cid);
+                  setPicking(false);
+                }}
+                className={cn('h-14 flex-row items-center justify-between rounded-2xl px-4', selected && 'bg-secondary')}
+              >
+                <Text numberOfLines={1} className='font-sans-extrabold text-foreground flex-1 text-base'>
+                  {item.meta?.name ?? 'Your circle'}
+                </Text>
+                <Text className='font-sans text-muted-foreground text-sm'>
+                  {`${count} ${count === 1 ? 'person' : 'people'}`}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Sheet>
+
+      <OpenInMapsSheet
+        person={mapsPerson}
+        isOpen={mapsFor?.isOpen ?? false}
+        onDone={() => setMapsFor((shown) => (shown === null ? null : { ...shown, isOpen: false }))}
+        onClose={() => setMapsFor(null)}
+        nowMs={serverNow}
+      />
+
+      <Sheet
+        isOpen={inviting}
+        onClose={() => setInviting(false)}
+        title='Add someone'
+        description={`Coming soon: invite people to “${circleName}” with a link, or a short code to read out.`}
+        footer={
+          <Button size='full' onPress={() => setInviting(false)}>
+            OK
+          </Button>
+        }
+      >
+        <View />
+      </Sheet>
+    </Screen>
+  );
+}
+
+// Rounded 28pt at the top with the 40×5 handle and no shadow, as the shared Sheet draws it.
+const styles = StyleSheet.create({
+  sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
+  handle: { width: 40, height: 5, borderRadius: 3 },
+  list: { paddingHorizontal: 20, paddingBottom: 24 },
+  ridesOnSheet: {
+    position: 'absolute',
+    top: -RIDE_HEIGHT,
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+  },
+});

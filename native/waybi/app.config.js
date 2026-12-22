@@ -94,6 +94,8 @@ module.exports = {
       'expo-apple-authentication',
       ...(iosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme }]] : []),
       '@react-native-firebase/app',
+      // The map (docs/decisions/2026-12-21-waybi-map.md): MapLibre's native SDKs, pulled in by its own plugin.
+      '@maplibre/maplibre-react-native',
       [
         'expo-build-properties',
         {
