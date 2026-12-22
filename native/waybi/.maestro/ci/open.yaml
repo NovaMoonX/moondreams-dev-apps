@@ -15,10 +15,12 @@ appId: dev.moondreams.waybi
 # disableOnboarding=1 marks the development menu's first-run note as seen, so the menu doesn't open over the app.
 - openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1
 # The link opens the app or, now and then, only the launcher's server list (run 7 of #1652 sat on that list for four
-# minutes because this check ran before the list had drawn). Wait for one or the other before deciding.
+# minutes because this check ran before the list had drawn). Wait for one or the other before deciding. A slow first
+# bundle load can take over a minute (#1720 and #1722 stopped at 60 seconds with the welcome drawn just after), so the
+# wait matches the one below; it ends as soon as either shows.
 - extendedWaitUntil:
     visible: Connect|Get started|Continue|Go home
-    timeout: 60000
+    timeout: 240000
 - runFlow:
     when:
       visible: Connect
