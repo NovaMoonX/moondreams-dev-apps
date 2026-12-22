@@ -70,17 +70,8 @@ on_screen() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml \
     | grep -o 'text="[^"]*"\|content-desc="[^"]*"\|resource-id="[^"]*"' | grep -v '=""' | head -80
 }
-# Every screens flow starts from the same empty emulators, so the dark run sees what the light run saw: the test person
-# kept the light run's circles before this, and sign-in landed somewhere the dark run didn't expect (#1727, #1720, #1723).
-# lib/start.yaml then signs in and loads the made-up data again.
-PROJECT=moondreams-dev-apps
-reset_data() {
-  curl -sf -X DELETE "http://127.0.0.1:8080/emulator/v1/projects/$PROJECT/databases/(default)/documents" >/dev/null \
-    && curl -sf -X DELETE "http://127.0.0.1:9099/emulator/v1/projects/$PROJECT/accounts" >/dev/null \
-    && curl -sf -X PUT -H 'Authorization: Bearer owner' -d '{}' \
-      "http://127.0.0.1:9000/.json?ns=$PROJECT-default-rtdb" >/dev/null \
-    || echo "::warning::Couldn't empty the Firebase emulators before a screens flow; it may start from an earlier flow's data."
-}
+# The emulators keep each flow's data for the next on purpose: the dark run signs in as someone already in the light
+# run's circles, which is how a blank screen after sign-in for someone in a circle was caught (#1720, #1723).
 # home runs first in both modes whenever any screens flow runs: light then dark back to back from the same start, so a
 # flow that leaks state into the next shows up there first, named, with what was on screen.
 if [ ${#screens[@]} -gt 0 ] && [ -e .maestro/screens/home.yaml ]; then
@@ -93,7 +84,6 @@ if [ ${#screens[@]} -gt 0 ]; then
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
     for name in "${screens[@]}"; do
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
-      reset_data
       echo "::group::Screens: $name ($mode)"
       (cd .maestro/screens && maestro test "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
