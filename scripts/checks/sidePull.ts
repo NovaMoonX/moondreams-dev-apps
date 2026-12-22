@@ -267,6 +267,15 @@ const scenarios: Record<string, () => Promise<void>> = {
     expect('and leaves nothing behind', short.right, null);
     await pull(session, from, 100, { ms: 100 });
     expect('a short flick opens', (await read(session)).isOpen, true);
+    expect(
+      'a pull rings no button',
+      await session.page.evaluate(
+        () =>
+          document.activeElement?.getAttribute('role') === 'dialog' &&
+          getComputedStyle(document.activeElement).outlineStyle,
+      ),
+      'none',
+    );
     await session.page.goBack();
     await session.page.waitForTimeout(450);
     expect(
@@ -302,14 +311,33 @@ const scenarios: Record<string, () => Promise<void>> = {
       false,
     );
 
+    await touch(session, 'touchStart', [from]);
+    await rest(session, 60);
+    await touch(session, 'touchMove', [{ x: 130, y: from.y }]);
+    await touch(session, 'touchEnd');
+    await session.page.waitForTimeout(450);
+    expect(
+      'a flick the page hears of only once opens',
+      (await read(session)).isOpen,
+      true,
+    );
+    await session.page.keyboard.press('Escape');
+    await session.page.waitForTimeout(450);
+
     await click(session, '[data-menu]');
     await session.page.waitForTimeout(450);
     const tapped = await read(session);
     expect('the menu button still opens it', tapped.isOpen, true);
     expectNear('fully, from the button', tapped.right, tapped.width ?? -1);
     await click(session, '[data-inside]');
-    await session.page.waitForTimeout(450);
+    await session.page.waitForTimeout(500);
     expect('a row inside closes it', (await read(session)).right, null);
+    await session.page.waitForTimeout(700);
+    expect(
+      'and its page opens, however late its code lands',
+      await session.page.evaluate(() => window.location.pathname),
+      '/slow',
+    );
     await session.context.close();
   },
   'starts only from the edge': async () => {

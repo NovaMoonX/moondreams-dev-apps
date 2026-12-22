@@ -51,7 +51,8 @@ const isPageBusy = () => {
 
 interface EdgePullOptions {
   isEnabled: boolean;
-  onStart: () => void;
+  /** The pull took hold; `startedAt` is when the finger landed. */
+  onStart: (startedAt: number) => void;
   /** The finger's travel since the pull took hold; below zero once it goes back past that point. */
   onMove: (dx: number, at: number) => void;
   /** The finger lifted. */
@@ -120,7 +121,7 @@ export function useEdgePull(options: EdgePullOptions) {
           }),
         );
       }
-      optionsRef.current.onStart();
+      optionsRef.current.onStart(gesture.startedAt);
     };
 
     const onPointerDown = (event: PointerEvent) => {
@@ -223,7 +224,7 @@ export function useEdgePull(options: EdgePullOptions) {
     document.addEventListener('touchend', onEnd, true);
     document.addEventListener('touchcancel', cancel, true);
     return () => {
-      forget();
+      cancel();
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('pointermove', onPointer, true);
       window.removeEventListener('pointerup', onPointer, true);

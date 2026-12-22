@@ -14,6 +14,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
@@ -123,6 +124,7 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
   const [starred, setStarred] = useState<{ uid: string; ids: string[] } | null>(null);
   const uid = user?.uid ?? null;
   const starredUid = starred?.uid ?? null;
+  const isListUnsureRef = useRef(false);
   const starredAppIds = useMemo(
     () => (starred !== null && starred.uid === uid ? starred.ids : []),
     [starred, uid],
@@ -147,6 +149,7 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
     const queries = buildAppQueries(user, isAdmin);
     const appMap = new Map<string, AppMetadata>();
     let isActive = true;
+    isListUnsureRef.current = false;
 
     const resolvedQueryIndexes = new Set<number>();
     function markQueryResolved(index: number) {
@@ -160,6 +163,9 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
       onSnapshot(
         queryRef,
         (snapshot) => {
+          if (isActive && snapshot.empty && snapshot.metadata.fromCache) {
+            isListUnsureRef.current = true;
+          }
           snapshot.docs.forEach((docSnapshot) => {
             const app = normalizeAppMetadata(
               docSnapshot.id,
@@ -180,6 +186,7 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
           console.error('Failed to load app catalog:', error);
           // One refused query keeps what the others found, so a person's own apps never vanish with it.
           if (isActive) {
+            isListUnsureRef.current = true;
             markQueryResolved(index);
           }
         },
@@ -259,6 +266,7 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
   const isSignedIn = user !== null;
   useEffect(() => {
     if (loading || isSkipped) return;
+    if (apps.length === 0 && isListUnsureRef.current) return;
     const starred = apps.filter((app) => starredAppIds.includes(app.id)).length;
     keepAppListShape({ starred, others: apps.length - starred, isSignedIn });
   }, [loading, isSkipped, apps, starredAppIds, isSignedIn]);

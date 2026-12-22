@@ -38,8 +38,7 @@ interface SideSheetProps {
   /** Lets a pull from the screen's left edge draw the sheet out under the finger; called once the pull is let go far or fast enough to open it. */
   onOpen?: () => void;
   title: string;
-  /** A function child gets `close`, which plays the exit before `onClose` runs; call it from a row that also navigates. */
-  children: ReactNode | ((close: () => void) => ReactNode);
+  children: ReactNode;
   footer?: ReactNode;
 }
 
@@ -47,6 +46,7 @@ interface DragState {
   pointerId: number;
   startX: number;
   startY: number;
+  startedAt: number;
   /** Where the panel was when the drag took hold; null until it does. */
   from: number | null;
 }
@@ -136,33 +136,27 @@ type Slide = ReturnType<typeof useSlide>;
 
 interface SideSheetPanelProps extends Omit<SideSheetProps, 'onOpen'> {
   slide: Slide;
-}
-
-function SheetBody({
-  body,
-  close,
-}: {
-  body: SideSheetProps['children'];
-  close: () => void;
-}) {
-  return typeof body === 'function' ? body(close) : body;
+  /** Back was pressed: the sheet has to count as closed at once, and slides away after. */
+  onBack: () => void;
 }
 
 function SideSheetPanel({
   isOpen,
   onClose,
+  onBack,
   title,
   children,
   footer,
   slide,
 }: SideSheetPanelProps) {
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  const [isFromPull] = useState(!isOpen);
   const { panelRef, scrimRef } = slide;
   const dragRef = useRef<DragState | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const isPlacedRef = useRef(false);
   const slideRef = useRef(slide);
-  const { dialogId } = useSheetHistory(isOpen, onClose);
+  const { dialogId } = useSheetHistory(isOpen, onBack);
 
   useLayoutEffect(() => {
     slideRef.current = slide;
@@ -200,9 +194,12 @@ function SideSheetPanel({
 
   useEffect(() => {
     if (!isOpen) return;
-    panelRef.current
-      ?.querySelector<HTMLElement>('[data-autofocus]')
-      ?.focus({ preventScroll: true });
+    const panel = panelRef.current;
+    // A finger gets no focus ring, which a button focused after a touch would show.
+    const first = isFromPull
+      ? panel
+      : panel?.querySelector<HTMLElement>('[data-autofocus]');
+    first?.focus({ preventScroll: true });
     const root = document.documentElement;
     const { overflow, scrollbarGutter } = root.style;
     root.style.overflow = 'hidden';
@@ -218,7 +215,7 @@ function SideSheetPanel({
         opener.focus({ preventScroll: true });
       }
     };
-  }, [isOpen, opener, panelRef]);
+  }, [isOpen, isFromPull, opener, panelRef]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -246,7 +243,10 @@ function SideSheetPanel({
       if (!active || !panelRef.current?.contains(active)) {
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
-      } else if (event.shiftKey && active === first) {
+      } else if (
+        event.shiftKey &&
+        (active === first || active === panelRef.current)
+      ) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && active === last) {
@@ -266,6 +266,7 @@ function SideSheetPanel({
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
+      startedAt: event.timeStamp,
       from: null,
     };
   };
@@ -289,6 +290,7 @@ function SideSheetPanel({
       closeTimerRef.current = null;
     }
     drag.from = slide.hold();
+    slide.place(drag.from, drag.startedAt);
     drag.startX += Math.sign(dx) * Math.min(Math.abs(dx), MAX_SLOP_PX);
     slide.place(drag.from + event.clientX - drag.startX, event.timeStamp);
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -340,8 +342,9 @@ function SideSheetPanel({
         role='dialog'
         aria-modal='true'
         aria-label={title}
+        tabIndex={-1}
         inert={!isOpen}
-        className='bg-background border-border absolute inset-y-0 left-0 flex w-[min(20rem,85vw)] touch-pan-y flex-col overscroll-y-contain border-r shadow-xl will-change-transform'
+        className='bg-background border-border absolute inset-y-0 left-0 flex w-[min(20rem,85vw)] touch-pan-y flex-col overscroll-y-contain border-r shadow-xl will-change-transform outline-none'
       >
         <div className='flex shrink-0 items-center justify-between gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2 pl-[max(1rem,env(safe-area-inset-left))]'>
           <h2 className='text-foreground text-xl font-semibold'>{title}</h2>
@@ -358,7 +361,7 @@ function SideSheetPanel({
           </Button>
         </div>
         <div className='min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-y-contain px-4 pb-4 pl-[max(1rem,env(safe-area-inset-left))]'>
-          <SheetBody body={children} close={() => close()} />
+          {children}
         </div>
         {footer && (
           <div className='border-border shrink-0 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]'>
@@ -372,7 +375,7 @@ function SideSheetPanel({
 }
 
 /** A panel that slides in from the left over a scrim: Escape, a scrim tap, a swipe left or the close button dismiss it, and with `onOpen` a pull from the screen's left edge draws it out. */
-function SideSheet({ isOpen, onOpen, ...panelProps }: SideSheetProps) {
+function SideSheet({ isOpen, onOpen, onClose, ...panelProps }: SideSheetProps) {
   const isViewShown = useIsViewShown();
   const [isPulled, setIsPulled] = useState(false);
   const slide = useSlide();
@@ -394,14 +397,21 @@ function SideSheet({ isOpen, onOpen, ...panelProps }: SideSheetProps) {
     );
   };
 
+  const handleBack = () => {
+    setIsPulled(true);
+    onClose();
+    putAway();
+  };
+
   useEffect(() => keepOut, []);
 
   useEdgePull({
     isEnabled: onOpen !== undefined && isViewShown && !isOpen,
-    onStart: () => {
+    onStart: (startedAt) => {
       keepOut();
       flushSync(() => setIsPulled(true));
       fromRef.current = slide.hold();
+      slide.place(fromRef.current, startedAt);
     },
     onMove: (dx, at) => {
       slide.place(fromRef.current + dx, at);
@@ -428,7 +438,15 @@ function SideSheet({ isOpen, onOpen, ...panelProps }: SideSheetProps) {
     return null;
   }
 
-  return <SideSheetPanel {...panelProps} isOpen={isOpen} slide={slide} />;
+  return (
+    <SideSheetPanel
+      {...panelProps}
+      isOpen={isOpen}
+      onClose={onClose}
+      onBack={handleBack}
+      slide={slide}
+    />
+  );
 }
 
 export default SideSheet;

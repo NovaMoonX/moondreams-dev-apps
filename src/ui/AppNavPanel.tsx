@@ -11,6 +11,7 @@ import SideSheet from '@components/SideSheet';
 import { useAppCatalog } from '@hooks/useAppCatalog';
 import { useAppSort } from '@hooks/useAppSort';
 import { useAuth } from '@hooks/useAuth';
+import { afterBackLayersClose } from '@hooks/useBackHistory';
 import {
   getAppResumePath,
   readAppListShape,
@@ -38,11 +39,10 @@ interface AppRowsProps {
   currentAppId: string | null;
   here: string;
   goTo: (path: string, isResume?: boolean) => void;
-  close: () => void;
 }
 
 /** Reads when each app was opened as the sheet opens, so a row never jumps while it is on screen. */
-function AppRows({ apps, currentAppId, here, goTo, close }: AppRowsProps) {
+function AppRows({ apps, currentAppId, here, goTo }: AppRowsProps) {
   const { user } = useAuth();
   const { starredAppIds } = useAppCatalog();
   const [sort] = useAppSort();
@@ -68,13 +68,12 @@ function AppRows({ apps, currentAppId, here, goTo, close }: AppRowsProps) {
               size='stripped'
               aria-current={isCurrent ? 'page' : undefined}
               className={rowClassName(isCurrent)}
-              onClick={() => {
+              onClick={() =>
                 goTo(
                   isCurrent ? app.path : resumePath,
                   !isCurrent && resumePath !== app.path,
-                );
-                close();
-              }}
+                )
+              }
             >
               <AppLogo appId={app.id} className='size-10 rounded-xl' />
               <span className='flex min-w-0 flex-1 flex-col'>
@@ -111,9 +110,11 @@ function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
 
   const here = `${pathname}${search}`;
   const goTo = (path: string, isResume = false) => {
-    if (path !== here) {
-      navigate(path, { state: isResume ? { resumed: true } : null });
-    }
+    afterBackLayersClose(() => {
+      if (path !== here) {
+        navigate(path, { state: isResume ? { resumed: true } : null });
+      }
+    });
   };
 
   return (
@@ -138,52 +139,44 @@ function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
         title='Apps'
         footer={<ThemePicker />}
       >
-        {(close) => (
-          <nav aria-label='Apps' className='space-y-4'>
-            <ul>
-              <li>
-                <Button
-                  type='button'
-                  variant='tertiary'
-                  size='stripped'
-                  aria-current={isHome ? 'page' : undefined}
-                  className={rowClassName(isHome)}
-                  onClick={() => {
-                    goTo('/');
-                    close();
-                  }}
-                >
-                  <IconTile>
-                    <House className='size-5' />
-                  </IconTile>
-                  <span className='min-w-0 flex-1 truncate'>Home</span>
-                  {isHome && (
-                    <Check className='text-primary h-5 w-5 shrink-0' />
-                  )}
-                </Button>
-              </li>
-            </ul>
-            {isListShown && (
-              <div className='space-y-1'>
-                <h3 className='text-foreground px-2 text-base font-semibold'>
-                  Your apps
-                </h3>
-                <AppListReveal
-                  isLoading={loading}
-                  loading={<AppRowsLoading count={expectedCount} />}
-                >
-                  <AppRows
-                    apps={apps}
-                    currentAppId={currentApp?.id ?? null}
-                    here={here}
-                    goTo={goTo}
-                    close={close}
-                  />
-                </AppListReveal>
-              </div>
-            )}
-          </nav>
-        )}
+        <nav aria-label='Apps' className='space-y-4'>
+          <ul>
+            <li>
+              <Button
+                type='button'
+                variant='tertiary'
+                size='stripped'
+                aria-current={isHome ? 'page' : undefined}
+                className={rowClassName(isHome)}
+                onClick={() => goTo('/')}
+              >
+                <IconTile>
+                  <House className='size-5' />
+                </IconTile>
+                <span className='min-w-0 flex-1 truncate'>Home</span>
+                {isHome && <Check className='text-primary h-5 w-5 shrink-0' />}
+              </Button>
+            </li>
+          </ul>
+          {isListShown && (
+            <div className='space-y-1'>
+              <h3 className='text-foreground px-2 text-base font-semibold'>
+                Your apps
+              </h3>
+              <AppListReveal
+                isLoading={loading}
+                loading={<AppRowsLoading count={expectedCount} />}
+              >
+                <AppRows
+                  apps={apps}
+                  currentAppId={currentApp?.id ?? null}
+                  here={here}
+                  goTo={goTo}
+                />
+              </AppListReveal>
+            </div>
+          )}
+        </nav>
       </SideSheet>
     </>
   );

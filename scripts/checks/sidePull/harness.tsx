@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import {
+  createBrowserRouter,
+  RouterProvider,
+  useNavigate,
+} from 'react-router-dom';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 
@@ -7,6 +12,7 @@ import NotchedSlider from '@/components/NotchedSlider';
 import SideSheet from '@/components/SideSheet';
 import Subview from '@/components/Subview';
 import SwipeViews from '@/components/SwipeViews';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useLongPress } from '@/hooks/useLongPress';
 
 import './harness.css';
@@ -53,6 +59,7 @@ function FleetingRow() {
 }
 
 function App() {
+  const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [view, setView] = useState<View>('second');
   const [level, setLevel] = useState<'low' | 'mid' | 'high'>('low');
@@ -126,15 +133,30 @@ function App() {
         title='Apps'
         footer='Footer'
       >
-        {(close) => (
-          <Button data-inside='' onClick={close}>
-            Inside
-          </Button>
-        )}
+        <Button
+          data-inside=''
+          onClick={() => afterBackLayersClose(() => navigate('/slow'))}
+        >
+          Inside
+        </Button>
       </SideSheet>
     </main>
   );
 }
 
+const SLOW_PAGE_MS = 700;
+
+// An app's code can still be on its way when it is picked, long after the sheet has closed.
+const router = createBrowserRouter([
+  { path: '/', element: <App /> },
+  {
+    path: '/slow',
+    lazy: async () => {
+      await new Promise((resolve) => setTimeout(resolve, SLOW_PAGE_MS));
+      return { Component: () => <main>Slow page</main> };
+    },
+  },
+]);
+
 const root = document.getElementById('root');
-if (root) createRoot(root).render(<App />);
+if (root) createRoot(root).render(<RouterProvider router={router} />);
