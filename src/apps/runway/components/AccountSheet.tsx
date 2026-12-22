@@ -207,6 +207,7 @@ function AccountSheet({
   const [contentsRowIds, setContentsRowIds] = useState<readonly string[]>(
     startView === 'contents' ? startRowIds : [],
   );
+  const [isRowFromMenu, setIsRowFromMenu] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const nameOf = (id: string) =>
@@ -321,6 +322,7 @@ function AccountSheet({
     setView(next);
   };
   const openContents = (rowIds: readonly string[] = []) => {
+    setIsRowFromMenu(false);
     setContentsRowIds(rowIds);
     goTo('contents');
   };
@@ -612,6 +614,10 @@ function AccountSheet({
     onWayCents,
   });
   const shortCents = isHidden ? null : need.shortCents;
+  // Why the card asks for less than the band above it names.
+  const countedOnWayCents = isBelowZero
+    ? onWayCents
+    : Math.max(0, gapCents - (shortCents ?? gapCents));
   const getHeadWarning = () => {
     if (isHidden) return null;
     if (need.isCovered && onWayCents > 0) {
@@ -637,7 +643,7 @@ function AccountSheet({
   };
   const waitingRows = allContentsRows.filter((row) => row.kind === 'waiting');
   const passingRows = allContentsRows.filter((row) => row.kind === 'passing');
-  const moving = waitingRows.length > 0 ? waitingRows : passingRows;
+  const moving = [...waitingRows, ...passingRows];
   const [biggest] = [...moving].sort((a, b) => b.cents - a.cents);
   const movingCents = moving.reduce((sum, row) => sum + row.cents, 0);
   const getOpenMoving = () => {
@@ -646,7 +652,10 @@ function AccountSheet({
     const doors = biggest.doors ?? [];
     return doors.length === 1
       ? () => openWaiting(doors[0])
-      : () => openContents([biggest.id]);
+      : () => {
+          openContents([biggest.id]);
+          setIsRowFromMenu(true);
+        };
   };
   const openMoving = getOpenMoving();
   const toMove = openMoving
@@ -806,12 +815,6 @@ function AccountSheet({
         onBack: () => closeRow(gapRow.id, () => setGapRowId(null)),
       });
     }
-    if (view === 'gap' && gapRow !== undefined) {
-      return renderBreakdown(gapRow, {
-        title: ACCOUNT_WORDS.gapTitle,
-        onBack: () => closeRow(gapRow.id, () => setGapRowId(null)),
-      });
-    }
     if (view === 'gap' && gapCents > 0) {
       return (
         <AccountGapView
@@ -855,11 +858,16 @@ function AccountSheet({
           renderBreakdown={renderBreakdown}
           openedIds={openedRowIds}
           onOpenRow={(rowId) => setContentsRowIds([...openedRowIds, rowId])}
-          onCloseRow={() =>
+          onCloseRow={() => {
+            if (isRowFromMenu && openedRowIds.length === 1) {
+              openContents();
+              goTo('menu');
+              return;
+            }
             closeRow(openedRowIds.at(-1), () =>
               setContentsRowIds(openedRowIds.slice(0, -1)),
-            )
-          }
+            );
+          }}
           getItemOpener={getItemOpener}
           onBack={() => goTo('menu')}
           onChooseHolds={() => openHolds('contents')}
@@ -1042,7 +1050,11 @@ function AccountSheet({
         {shortCents !== null && openAccounts.length >= 2 && (
           <AccountActCard
             title={ACCOUNT_WORDS.moveIn(formatCents(shortCents))}
-            detail={ACCOUNT_WORDS.moveInSub}
+            detail={
+              countedOnWayCents > 0
+                ? ACCOUNT_WORDS.moveInSubOnWay(formatCents(countedOnWayCents))
+                : ACCOUNT_WORDS.moveInSub
+            }
             action={ACCOUNT_WORDS.move}
             onAct={() => setMoveWay('in')}
           />

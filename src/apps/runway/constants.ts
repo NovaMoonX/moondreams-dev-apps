@@ -5221,6 +5221,7 @@ export const ACCOUNT_WORDS = {
   move: 'Move',
   moveIn: (amount: string) => `Move ${amount} in`,
   moveInSub: 'From another account',
+  moveInSubOnWay: (amount: string) => `On top of the ${amount} on its way`,
   updateSetAside: 'Update what’s set aside',
   belowZeroBand: 'Below zero',
   moreSub: 'Change, payday route, archive',
