@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
+import { WAYBI_PATHS } from '@shared/waybi/copy';
+
 import { WaybiPip } from './WaybiArt';
 import { WAYBI_ART_CSS } from './waybiArtCss';
 import { WAYBI_SUPPORT_EMAIL } from './waybiContent';
@@ -13,7 +15,7 @@ export default function WaybiLayout({ children }: { children: ReactNode }) {
       <style>{WAYBI_ART_CSS}</style>
       <header className='mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-4'>
         <Link
-          to='/waybi'
+          to={WAYBI_PATHS.home}
           className='flex items-center gap-2.5 !no-underline'
           aria-label='Waybi home'
         >
@@ -25,14 +27,17 @@ export default function WaybiLayout({ children }: { children: ReactNode }) {
           </span>
         </Link>
         <nav aria-label='Waybi' className='flex flex-wrap items-center gap-1'>
-          <Link to='/waybi#how' className='px-3 py-3 !no-underline'>
+          <Link
+            to={`${WAYBI_PATHS.home}#how`}
+            className='px-3 py-3 !no-underline'
+          >
             How it works
           </Link>
-          <Link to='/waybi/privacy' className='px-3 py-3 !no-underline'>
+          <Link to={WAYBI_PATHS.privacy} className='px-3 py-3 !no-underline'>
             Privacy
           </Link>
           <Link
-            to='/waybi#get'
+            to={`${WAYBI_PATHS.home}#get`}
             className='waybi-solid rounded-full px-4 py-3 font-extrabold !no-underline'
           >
             Get Waybi
@@ -46,8 +51,8 @@ export default function WaybiLayout({ children }: { children: ReactNode }) {
           aria-label='About Waybi'
           className='flex flex-wrap gap-x-5 gap-y-2'
         >
-          <Link to='/waybi/privacy'>Privacy policy</Link>
-          <Link to='/waybi/delete-account'>Delete your account</Link>
+          <Link to={WAYBI_PATHS.privacy}>Privacy policy</Link>
+          <Link to={WAYBI_PATHS.deleteAccount}>Delete your account</Link>
           <a href={`mailto:${WAYBI_SUPPORT_EMAIL}`}>{WAYBI_SUPPORT_EMAIL}</a>
           <Link to='/'>More Moondreams Dev apps</Link>
         </nav>

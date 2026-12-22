@@ -39,7 +39,7 @@ const PAGES: Page[] = [
   },
   {
     title: 'Each circle sees only what you choose',
-    body: '**Us two** can watch your dot move on the map, while **Family** just gets a note when you get home. You can change it any time.',
+    body: '**Us two** can see your dot on the map, while **Family** just gets a note when you get home. You can change it any time.',
     art: 'levels',
     extra: LevelRows,
   },

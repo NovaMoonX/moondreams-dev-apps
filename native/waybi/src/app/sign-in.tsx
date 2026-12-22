@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { Image, Platform, Text, useColorScheme, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { WAYBI_PRIVACY_PROMISE } from '@shared/waybi/copy';
+
 import { AppleLink, GoogleButton } from '@/auth/ProviderButtons';
 import {
   signInWithApple,
@@ -80,7 +82,7 @@ export default function SignIn() {
             Use my phone number
           </Button>
           <Text className='text-muted-foreground px-4 text-center font-sans text-sm'>
-            Only the people you add to a circle can see where you are.
+            {WAYBI_PRIVACY_PROMISE}
           </Text>
         </View>
       }

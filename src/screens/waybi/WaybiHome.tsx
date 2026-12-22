@@ -4,6 +4,8 @@ import { Link, useLocation } from 'react-router-dom';
 
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import { WAYBI_PATHS } from '@shared/waybi/copy';
+
 import Rich from './Rich';
 import { WaybiArt, WaybiPip } from './WaybiArt';
 import WaybiLayout from './WaybiLayout';
@@ -141,13 +143,13 @@ export default function WaybiHome() {
             </ul>
             <div className='flex flex-wrap gap-3 pt-1'>
               <Link
-                to='/waybi/privacy'
+                to={WAYBI_PATHS.privacy}
                 className='waybi-solid flex min-h-12 items-center rounded-full px-5 font-extrabold !no-underline'
               >
                 Read the privacy policy
               </Link>
               <Link
-                to='/waybi/delete-account'
+                to={WAYBI_PATHS.deleteAccount}
                 className='waybi-outline flex min-h-12 items-center rounded-full px-5 font-extrabold !no-underline'
               >
                 Delete your account
