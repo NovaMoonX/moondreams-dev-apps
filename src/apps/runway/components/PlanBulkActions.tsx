@@ -39,6 +39,7 @@ import HeldChoiceList from '@apps/runway/components/HeldChoiceList';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import MonthDayGrid from '@apps/runway/components/MonthDayGrid';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   ACCOUNT_WORDS,
   AUTO_PAY_WORDS,
@@ -940,6 +941,7 @@ function PrioritySheet({
         options={PRIORITIES.map((value) => ({
           value,
           label: PRIORITY_LABELS[value],
+          icon: <PriorityMark kind={value} size='small' />,
         }))}
         value={choice}
         onChange={setChoice}
