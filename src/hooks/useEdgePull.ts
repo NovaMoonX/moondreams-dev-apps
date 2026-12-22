@@ -53,9 +53,9 @@ interface EdgePullOptions {
   isEnabled: boolean;
   onStart: () => void;
   /** The finger's travel since the pull took hold; below zero once it goes back past that point. */
-  onMove: (dx: number) => void;
+  onMove: (dx: number, at: number) => void;
   /** The finger lifted. */
-  onEnd: () => void;
+  onEnd: (at: number) => void;
   /** The phone took the touch, or a second finger landed. */
   onCancel: () => void;
 }
@@ -182,17 +182,17 @@ export function useEdgePull(options: EdgePullOptions) {
         event.preventDefault();
         const from = gesture.x + Math.min(dx, MAX_SLOP_PX);
         takeHold(gesture, from);
-        optionsRef.current.onMove(touch.clientX - from);
+        optionsRef.current.onMove(touch.clientX - from, event.timeStamp);
         return;
       }
       if (event.cancelable) event.preventDefault();
-      optionsRef.current.onMove(dx);
+      optionsRef.current.onMove(dx, event.timeStamp);
     };
 
     const onEnd = (event: TouchEvent) => {
       if (!find(event.changedTouches)) return;
       if (state.gesture?.isPulling && event.cancelable) event.preventDefault();
-      if (forget()) optionsRef.current.onEnd();
+      if (forget()) optionsRef.current.onEnd(event.timeStamp);
     };
 
     // A row redrawn under the finger leaves the page, and its touches then reach only the row itself.

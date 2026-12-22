@@ -74,35 +74,43 @@ function useSlide() {
       ? new DOMMatrixReadOnly(getComputedStyle(panelRef.current).transform).m41
       : 0;
 
-  const place = (x: number) => {
-    const now = performance.now();
-    const at = Math.min(0, Math.max(-getWidth(), x));
+  /** `at` is the touch's own time, so a page that falls behind never misreads how fast the finger went. */
+  const place = (x: number, at: number) => {
+    const placed = Math.min(0, Math.max(-getWidth(), x));
     samplesRef.current = [
+      // The one just before always counts, since a slow page hears of the finger less often than this.
       ...samplesRef.current.filter(
-        (sample) => now - sample.at < SPEED_WINDOW_MS,
+        (sample, index, all) =>
+          at - sample.at < SPEED_WINDOW_MS || index === all.length - 1,
       ),
-      { x: at, at: now },
+      { x: placed, at },
     ];
-    draw(at, '');
-    return at;
+    draw(placed, '');
   };
 
   /** Stops the panel where it is, mid-slide included, and says where that is. */
   const hold = () => {
     samplesRef.current = [];
-    return place(readX());
+    const x = readX();
+    draw(x, '');
+    return x;
   };
 
-  /** Pixels a millisecond over the last moments, positive to the right; 0 once the finger has rested. */
-  const getSpeed = () => {
-    const now = performance.now();
-    const recent = samplesRef.current.filter(
-      (sample) => now - sample.at < SPEED_WINDOW_MS,
-    );
-    const first = recent[0];
+  /** Pixels a millisecond over the last moments, positive to the right; 0 once the finger has rested. A finger that turned back counts from its turn. */
+  const getSpeed = (at: number) => {
+    const recent = samplesRef.current;
     const last = recent.at(-1);
-    if (!first || !last || last.at === first.at) return 0;
-    return (last.x - first.x) / (last.at - first.at);
+    if (!last || at - last.at >= SPEED_WINDOW_MS) return 0;
+    const xs = recent.map((sample) => sample.x);
+    const turnIndex = Math.max(
+      ...[Math.min(...xs), Math.max(...xs)]
+        .map((x) => xs.lastIndexOf(x))
+        .filter((index) => index < xs.length - 1),
+      0,
+    );
+    const isTurn = Math.abs(last.x - recent[turnIndex].x) >= SLOP_PX;
+    const from = recent[isTurn ? turnIndex : 0];
+    return last.at === from.at ? 0 : (last.x - from.x) / (last.at - from.at);
   };
 
   /** Slides the rest of the way, setting off at `speed`, and returns how long that takes. */
@@ -164,7 +172,7 @@ function SideSheetPanel({
     const { place, getWidth, settle } = slideRef.current;
     if (!isPlacedRef.current) {
       isPlacedRef.current = true;
-      place(-getWidth());
+      place(-getWidth(), performance.now());
     }
     // A pull let go to open is already on its way, at the finger's speed.
     const isOnItsWay = panelRef.current?.style.transform.includes('(0px');
@@ -269,7 +277,7 @@ function SideSheetPanel({
     }
     const dx = event.clientX - drag.startX;
     if (drag.from !== null) {
-      slide.place(drag.from + dx);
+      slide.place(drag.from + dx, event.timeStamp);
       return;
     }
     const dy = event.clientY - drag.startY;
@@ -282,7 +290,7 @@ function SideSheetPanel({
     }
     drag.from = slide.hold();
     drag.startX += Math.sign(dx) * Math.min(Math.abs(dx), MAX_SLOP_PX);
-    slide.place(drag.from + event.clientX - drag.startX);
+    slide.place(drag.from + event.clientX - drag.startX, event.timeStamp);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
@@ -292,7 +300,7 @@ function SideSheetPanel({
     if (!drag || drag.from === null) {
       return;
     }
-    const speed = slide.getSpeed();
+    const speed = slide.getSpeed(event.timeStamp);
     const dx = event.clientX - drag.startX;
     const isFlick =
       Math.abs(speed) >= FLICK_PX_PER_MS && Math.abs(dx) >= FLICK_MIN_PX;
@@ -395,11 +403,11 @@ function SideSheet({ isOpen, onOpen, ...panelProps }: SideSheetProps) {
       flushSync(() => setIsPulled(true));
       fromRef.current = slide.hold();
     },
-    onMove: (dx) => {
-      slide.place(fromRef.current + dx);
+    onMove: (dx, at) => {
+      slide.place(fromRef.current + dx, at);
     },
-    onEnd: () => {
-      const speed = slide.getSpeed();
+    onEnd: (at) => {
+      const speed = slide.getSpeed(at);
       const x = slide.hold();
       const isFlick =
         Math.abs(speed) >= FLICK_PX_PER_MS &&

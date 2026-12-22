@@ -94,7 +94,12 @@ const open = async (options: object = {}) => {
   );
   await page.goto(origin);
   await page.waitForTimeout(500);
-  return { context, page, cdp: await context.newCDPSession(page) };
+  return {
+    context,
+    page,
+    cdp: await context.newCDPSession(page),
+    finger: { at: 0 },
+  };
 };
 
 interface Spot {
@@ -103,23 +108,34 @@ interface Spot {
 }
 type Session = Awaited<ReturnType<typeof open>>;
 
+const STEP_MS = 12;
+
+/** Every touch carries the time it was meant for, so a busy machine never changes how fast the finger went. */
 const touch = (
-  { cdp }: Session,
+  { cdp, finger }: Session,
   type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
   points: Spot[] = [],
-) =>
-  cdp.send('Input.dispatchTouchEvent', {
+) => {
+  finger.at = type === 'touchStart' ? Date.now() : finger.at + 1;
+  return cdp.send('Input.dispatchTouchEvent', {
     type,
     touchPoints: points.map((point, id) => ({ ...point, id })),
+    timestamp: finger.at / 1000,
   });
+};
+
+/** Keeps the finger down and still. */
+const rest = async ({ page, finger }: Session, ms: number) => {
+  await page.waitForTimeout(ms);
+  finger.at += ms;
+};
 
 /** Moves the finger from one spot to another without lifting it; `ms` is how long it takes. */
 const slideTo = async (session: Session, from: Spot, to: Spot, ms: number) => {
-  const startedAt = performance.now();
+  const startedAt = session.finger.at;
   const step = async (): Promise<void> => {
-    await session.page.waitForTimeout(8);
-    // By the clock, so a busy machine sends fewer moves and never a slower finger.
-    const share = Math.min(1, (performance.now() - startedAt) / ms);
+    await rest(session, STEP_MS);
+    const share = Math.min(1, (session.finger.at - startedAt) / ms);
     await touch(session, 'touchMove', [
       {
         x: from.x + (to.x - from.x) * share,
@@ -139,7 +155,7 @@ const pull = async (
 ) => {
   await touch(session, 'touchStart', [from]);
   await slideTo(session, from, { x: from.x + dx, y: from.y + dy }, ms);
-  if (restMs > 0) await session.page.waitForTimeout(restMs);
+  if (restMs > 0) await rest(session, restMs);
   await touch(session, 'touchEnd');
   await session.page.waitForTimeout(450);
 };
@@ -199,7 +215,7 @@ const scenarios: Record<string, () => Promise<void>> = {
     const hold = from.x + 16;
     for (const x of [90, 160, 230, 120, 200]) {
       await touch(session, 'touchMove', [{ x, y: from.y + 30 }]);
-      await session.page.waitForTimeout(20);
+      await rest(session, 20);
       expectNear(
         `panel edge with the finger at ${x}`,
         (await read(session)).right,
@@ -275,6 +291,17 @@ const scenarios: Record<string, () => Promise<void>> = {
       false,
     );
 
+    await touch(session, 'touchStart', [from]);
+    await slideTo(session, from, { x: 290, y: from.y }, 90);
+    await slideTo(session, { x: 290, y: from.y }, { x: 210, y: from.y }, 40);
+    await touch(session, 'touchEnd');
+    await session.page.waitForTimeout(450);
+    expect(
+      'pulled out fast and straight back stays closed',
+      (await read(session)).isOpen,
+      false,
+    );
+
     await click(session, '[data-menu]');
     await session.page.waitForTimeout(450);
     const tapped = await read(session);
@@ -309,7 +336,7 @@ const scenarios: Record<string, () => Promise<void>> = {
     expect('a tap at the edge still taps', (await read(session)).taps, 1);
 
     await touch(session, 'touchStart', [edge]);
-    await session.page.waitForTimeout(800);
+    await rest(session, 800);
     await slideTo(session, edge, { x: 300, y: edge.y }, 150);
     await touch(session, 'touchEnd');
     await session.page.waitForTimeout(450);
