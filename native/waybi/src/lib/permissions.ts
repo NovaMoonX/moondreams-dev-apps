@@ -356,9 +356,11 @@ async function keepInStep(missing: Missing | null) {
   lostNow = missing !== null && had === 'true';
   if (wasLost !== lostNow) lostListeners.forEach((listener) => listener());
   if (missing === null) {
-    // Tracking starts from the asks; here it only comes back after Waybi stopped it.
+    // After the first time, tracking only comes back here when Waybi stopped it; a stop the person made stays.
     if (stopped) await onLocationReady({ setup: false });
-    else if (had !== 'true') await AsyncStorage.setItem(keys.had, 'true');
+    // The first time this account sees everything granted (granted before, or in Settings), Waybi is being set up,
+    // so tracking starts as it does from the ask.
+    else if (had !== 'true') await onLocationReady({ setup: true });
     // A reason that couldn't be taken off the spot is tried again.
     else if (lastTold?.reason === null && lastTold.error) await tellViewers(null);
     return;
