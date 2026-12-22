@@ -17,7 +17,12 @@ import type { Person } from './useSharing';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-const MINUTES = [0, 15, 30, 45];
+const MINUTES: { minute: number; label: string }[] = [
+  { minute: 0, label: 'On the hour' },
+  { minute: 15, label: '15 past' },
+  { minute: 30, label: 'Half past' },
+  { minute: 45, label: '45 past' },
+];
 
 type Kind = ShareChoice['kind'];
 
@@ -174,7 +179,12 @@ export function ShareSheet({ isOpen, onDone, ownerUid, people, offsetMs }: Share
       isOpen={isOpen && !asking}
       onClose={closed}
       title={person ? `Share with ${person.name} for a while` : 'Share with someone for a while'}
-      description={`${person ? `${person.name} sees` : 'They see'} you on the map until then. You can stop sooner any time.`}
+      // A running one-to-one share lets its viewer read the Live record (the rules, and `whoSeesMe`, list it as Live).
+      description={
+        person
+          ? `${person.name} sees you move live until then. You can stop sooner any time.`
+          : 'Pick who sees you move live until the time you choose. You can stop sooner any time.'
+      }
       submit={
         <Button testID='share-start' size='full' disabled={!person || !end.ok} loading={busy} onPress={start}>
           {person ? `Start sharing with ${person.name}` : 'Start sharing'}
@@ -245,7 +255,7 @@ export function ShareSheet({ isOpen, onDone, ownerUid, people, offsetMs }: Share
 
         {kind === 'until' ? (
           <View className='gap-3'>
-            <View className='flex-row flex-wrap gap-2'>
+            <View accessibilityRole='radiogroup' accessibilityLabel='Day' className='flex-row flex-wrap gap-2'>
               {days.map((day) => (
                 <Chip key={day} picked={pick.day === day} onPress={() => setPick((p) => ({ ...p, day }))}>
                   {dayName(nowMs, day)}
@@ -256,16 +266,24 @@ export function ShareSheet({ isOpen, onDone, ownerUid, people, offsetMs }: Share
               <Round label='An hour earlier' onPress={() => stepHour(-1)}>
                 <Minus size={20} color={ink} strokeWidth={2.5} />
               </Round>
-              <Text className='font-sans-extrabold text-foreground min-w-16 text-center text-base'>
+              <Text
+                accessibilityLiveRegion='polite'
+                className='font-sans-extrabold text-foreground min-w-16 text-center text-base'
+              >
                 {hourOf(pick.minute)}
               </Text>
               <Round label='An hour later' onPress={() => stepHour(1)}>
                 <Plus size={20} color={ink} strokeWidth={2.5} />
               </Round>
-              <View className='flex-1 flex-row flex-wrap justify-end gap-1.5'>
-                {MINUTES.map((m) => (
+              <View
+                accessibilityRole='radiogroup'
+                accessibilityLabel='Minutes past the hour'
+                className='flex-1 flex-row flex-wrap justify-end gap-1.5'
+              >
+                {MINUTES.map(({ minute: m, label }) => (
                   <Chip
                     key={m}
+                    label={label}
                     picked={pick.minute % 60 === m}
                     onPress={() => setPick((p) => ({ ...p, minute: p.minute - (p.minute % 60) + m }))}
                   >
@@ -298,10 +316,22 @@ export function ShareSheet({ isOpen, onDone, ownerUid, people, offsetMs }: Share
   );
 }
 
-function Chip({ picked, onPress, children }: { picked: boolean; onPress: () => void; children: string }) {
+function Chip({
+  picked,
+  onPress,
+  label,
+  children,
+}: {
+  picked: boolean;
+  onPress: () => void;
+  /** What a screen reader says in place of the chip's text, when that text is a short form (":15"). */
+  label?: string;
+  children: string;
+}) {
   return (
     <Pressable
       accessibilityRole='radio'
+      accessibilityLabel={label}
       accessibilityState={{ checked: picked }}
       onPress={onPress}
       className={cn(

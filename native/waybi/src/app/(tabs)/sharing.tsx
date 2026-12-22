@@ -19,7 +19,9 @@ import { type ReadFailure, useSharing } from '@/sharing/useSharing';
 // The Sharing tab, as the canvas board ScreenWhoSees draws it: what each of your circles sees of you, who you share
 // with for a while, and Share with someone for a while (the board ScreenSharing's sheet). Who sees you now, one row
 // per person, comes from `whoSeesMe` over the same records the rules read, so it never shows more or less than they
-// allow. At the bottom: Your account, the tracking test and, in development, the component screens.
+// allow. Under the title, a compact row of Your account, the tracking test and, in development, the component screens,
+// so the flows that open them find them without scrolling; the lines that prove the build reaches Firebase are at the
+// bottom.
 
 const FAILED: Record<ReadFailure['what'], string> = {
   circles: "Couldn't read your circles. Try again in a moment.",
@@ -38,14 +40,18 @@ export default function Sharing() {
   const told = useRef(new Set<ReadFailure['what']>());
   const onFailure = useCallback(
     ({ what, error }: ReadFailure) => {
-      // Once each, so a read that keeps failing doesn't stack the same line.
+      // Once each, so a read that keeps failing doesn't stack the same line; a good read clears it, so a later
+      // failure is told again.
       if (told.current.has(what)) return;
       told.current.add(what);
       showError(FAILED[what], error);
     },
     [showError],
   );
-  const { cids, circles, people, shares, rows, nowMs, offsetMs } = useSharing(uid, onFailure);
+  const onRead = useCallback((what: ReadFailure['what']) => {
+    told.current.delete(what);
+  }, []);
+  const { cids, circles, people, shares, rows, nowMs, offsetMs } = useSharing(uid, onFailure, onRead);
   const [sharing, setSharing] = useState(false);
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
 
@@ -56,11 +62,24 @@ export default function Sharing() {
     if (!uid) return;
     const name = nameOf(other);
     const through = rows?.find((row) => row.uid === other)?.circles ?? [];
+    const names = through.map(circleName);
     const sure = await confirm({
       title: `Stop sharing with ${name}?`,
       message:
-        `${name} stops seeing you on the map now, instead of at ${clockAt(until, nowMs)}.` +
-        (through.length > 0 ? ` What ${joinNames(through.map(circleName))} sees of you stays the same.` : ''),
+        names.length > 0 ? (
+          <Text className='text-popover-foreground font-sans text-base'>
+            {`Your share with ${name} ends now instead of at ${clockAt(until, nowMs)}. ${name} still sees what `}
+            {names.map((circle, index) => (
+              <Text key={index}>
+                {index === 0 ? '' : index === names.length - 1 ? ' and ' : ', '}
+                <Text className='font-sans-bold'>{circle}</Text>
+              </Text>
+            ))}
+            {names.length > 1 ? ' see.' : ' sees.'}
+          </Text>
+        ) : (
+          `${name} stops seeing you on the map now, instead of at ${clockAt(until, nowMs)}.`
+        ),
       confirmText: 'Stop sharing',
       destructive: true,
     });
@@ -74,6 +93,9 @@ export default function Sharing() {
   };
 
   const inNoCircle = cids !== null && cids.length === 0;
+  // Someone with a one-to-one share and no circle in common is listed under For a while only.
+  const throughCircles = rows?.filter((row) => row.circles.length > 0) ?? null;
+  const membersRead = cids !== null && circles.every((circle) => circle.members !== null);
 
   return (
     <Screen inTabs className='gap-3.5 pt-6 pb-6'>
@@ -85,6 +107,8 @@ export default function Sharing() {
           The map shows who you see. This is who sees you.
         </Text>
       </View>
+
+      <Shortcuts />
 
       <Heading>Your circles</Heading>
       {cids === null ? (
@@ -136,7 +160,7 @@ export default function Sharing() {
                   key={share.otherUid}
                   testID={`sharing-share-${share.otherUid}`}
                   accessibilityRole='button'
-                  accessibilityHint='Asks whether to stop sharing'
+                  accessibilityHint={`Asks whether to stop sharing with ${nameOf(share.otherUid)} now`}
                   onPress={() => stop(share.otherUid, share.until)}
                   className='min-h-[60px] flex-row items-center gap-2.5 py-2'
                 >
@@ -147,6 +171,7 @@ export default function Sharing() {
                     </Text>
                   </View>
                   <Pill>{`Until ${clockAt(share.until, nowMs)}`}</Pill>
+                  <Text className='font-sans-extrabold text-primary text-sm'>Stop</Text>
                 </Pressable>
               ))}
             </Card>
@@ -164,21 +189,24 @@ export default function Sharing() {
           >
             Share with someone for a while
           </Button>
+          {uid && membersRead && people.length === 0 ? (
+            <Text testID='share-needs-people' className='text-muted-foreground font-sans text-sm'>
+              Ask someone to join one of your circles first.
+            </Text>
+          ) : null}
 
           <Heading>Who sees you now</Heading>
-          {rows === null ? null : rows.length === 0 ? (
+          {throughCircles === null ? null : throughCircles.length === 0 ? (
             <Text className='text-muted-foreground font-sans text-sm'>
-              Nobody sees where you are right now. You still see your family and friends on the map.
+              {rows && rows.length > 0
+                ? 'Nobody else right now. Who you share with for a while is listed above.'
+                : 'Nobody sees where you are right now. You still see where your family and friends are.'}
             </Text>
           ) : (
             <Card>
-              {rows.map((row) => {
-                const through = row.circles.map(circleName);
-                const line = row.share
-                  ? through.length > 0
-                    ? `For a while, and through ${joinNames(through)}`
-                    : 'For a while'
-                  : `Through ${joinNames(through)}`;
+              {throughCircles.map((row) => {
+                const through = joinNames(row.circles.map(circleName));
+                const line = row.share ? `For a while, and through ${through}` : `Through ${through}`;
                 return (
                   <View
                     key={row.uid}
@@ -200,7 +228,7 @@ export default function Sharing() {
         </>
       )}
 
-      <More />
+      <BuildLines />
 
       {uid ? (
         <ShareSheet
@@ -218,10 +246,35 @@ export default function Sharing() {
 type SiteVersion = { kind: 'reading' } | { kind: 'read'; version: string | null } | { kind: 'failed'; message: string };
 
 /**
- * Your account and the tracking test, kept at the bottom since other flows reach Your account from this tab, with
- * the development screens in development builds and the lines that prove the build reaches Firebase.
+ * Your account, the tracking test and, in development builds, the component screens: one compact row near the top,
+ * since other flows (`.maestro/ci/`, `screens/home.yaml`) reach Your account and See the components from this tab.
  */
-function More() {
+function Shortcuts() {
+  return (
+    <View className='flex-row flex-wrap gap-2'>
+      <Button testID='sharing-account' size='sm' variant='outline' onPress={() => router.push('/account')}>
+        Your account
+      </Button>
+      {/* In every build for now: the tracking prototype's battery runs use a preview build (#1595). */}
+      <Button size='sm' variant='secondary' onPress={() => router.push('/tracking')}>
+        Tracking test
+      </Button>
+      {__DEV__ ? (
+        <>
+          <Button size='sm' variant='outline' onPress={() => router.push('/dev/components')}>
+            See the components
+          </Button>
+          <Button size='sm' variant='tertiary' onPress={() => router.push('/dev/keyboard')}>
+            Keyboard check
+          </Button>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/** The lines that prove the build reaches Firebase, at the bottom. */
+function BuildLines() {
   const { user } = useAuth();
   const [siteVersion, setSiteVersion] = useState<SiteVersion>({ kind: 'reading' });
 
@@ -242,33 +295,12 @@ function More() {
         : `Site version ${siteVersion.version ?? 'not published yet'}`;
 
   return (
-    <>
-      <View className='mt-4 gap-2'>
-        <Button testID='sharing-account' size='full' variant='outline' onPress={() => router.push('/account')}>
-          Your account
-        </Button>
-        {/* In every build for now: the tracking prototype's battery runs use a preview build (#1595). */}
-        <Button size='full' variant='secondary' onPress={() => router.push('/tracking')}>
-          Tracking test
-        </Button>
-        {__DEV__ ? (
-          <>
-            <Button size='full' onPress={() => router.push('/dev/components')}>
-              See the components
-            </Button>
-            <Button size='full' variant='tertiary' onPress={() => router.push('/dev/keyboard')}>
-              Keyboard check
-            </Button>
-          </>
-        ) : null}
-      </View>
-      <View className='mt-2 gap-1'>
-        <Text className='text-muted-foreground font-sans text-sm'>
-          {`Firebase: ${getApp().options.projectId ?? 'unknown project'}${USE_FIREBASE_EMULATORS ? ' (local emulators)' : ''}`}
-        </Text>
-        <Text className='text-muted-foreground font-sans text-sm'>{versionLine}</Text>
-        <Text className='text-muted-foreground font-sans text-sm'>{`Signed in as ${user?.displayName ?? user?.email ?? 'you'}`}</Text>
-      </View>
-    </>
+    <View className='mt-4 gap-1'>
+      <Text className='text-muted-foreground font-sans text-sm'>
+        {`Firebase: ${getApp().options.projectId ?? 'unknown project'}${USE_FIREBASE_EMULATORS ? ' (local emulators)' : ''}`}
+      </Text>
+      <Text className='text-muted-foreground font-sans text-sm'>{versionLine}</Text>
+      <Text className='text-muted-foreground font-sans text-sm'>{`Signed in as ${user?.displayName ?? user?.email ?? 'you'}`}</Text>
+    </View>
   );
 }

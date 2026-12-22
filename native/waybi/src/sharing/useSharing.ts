@@ -1,16 +1,17 @@
-import { getDatabase, onValue, ref } from '@react-native-firebase/database';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { memberChangesAt } from '@/data/breakTimes';
 import { useMyCircleIds } from '@/data/circles';
-import { type MyCircleRecords, type MyShare, nextChangeAt, type ViewerGrant, whoSeesMe } from '@/data/shareTimes';
+import { type MyCircleRecords, type MyShare, nextChangeAt, whoSeesMe } from '@/data/shareTimes';
 import {
+  type AccessGrant,
   type CircleMember,
   type CircleMeta,
   type DirectShare,
   watchCircleMembers,
   watchCircleMeta,
   watchMyDirectShares,
+  watchWhoSeesMe,
 } from '@/data/sharing';
 import { watchServerTimeOffset } from '@/data/spots';
 
@@ -22,67 +23,49 @@ export type MyCircle = { cid: string; meta: CircleMeta | null; members: CircleMe
 export type Person = { uid: string; name: string };
 export type ReadFailure = { what: 'circles' | 'circle' | 'grants' | 'shares' | 'clock'; error: Error };
 
-const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
-
-function readGrant(value: unknown): { via: string; from: number } | null {
-  const { via, from } = asRecord(value);
-  return typeof via === 'string' && typeof from === 'number' ? { via, from } : null;
-}
-
-/**
- * `waybi/access/{me}` with its Go Live part, which `watchWhoSeesMe` in src/data/sharing.ts leaves out; `whoSeesMe`
- * needs it to list a viewer as Live while that circle's Go Live runs.
- */
-const watchMyGrants = (uid: string, onChange: (grants: ViewerGrant[]) => void, onError: (error: Error) => void) =>
-  onValue(
-    ref(getDatabase(), `waybi/access/${uid}`),
-    (snapshot) =>
-      onChange(
-        Object.entries(asRecord(snapshot.val())).map(([viewerUid, grant]) => {
-          const parts = asRecord(grant);
-          return {
-            viewerUid,
-            stream: readGrant(parts.stream),
-            spot: readGrant(parts.spot),
-            places: readGrant(parts.places),
-            goLive: readGrant(parts.goLive),
-          };
-        }),
-      ),
-    onError,
-  );
-
 /** A circle read refused just as the person leaves it is the leave, not a failure: it waits this long to tell. */
 const LEFT_GRACE_MS = 3000;
 /** The longest the screen waits to look at the clock again, so a far-off change is never a timer that overflows. */
 const LONGEST_WAIT_MS = 60 * 60 * 1000;
 
-export function useSharing(uid: string | null, onFailure: (failure: ReadFailure) => void) {
+/**
+ * `onFailure` hears of a read that failed; `onRead` of each good read after it, so the screen can tell a later failure
+ * of the same read again.
+ */
+export function useSharing(
+  uid: string | null,
+  onFailure: (failure: ReadFailure) => void,
+  onRead: (what: ReadFailure['what']) => void = () => {},
+) {
   const { cids, error: cidsError } = useMyCircleIds(uid);
   const [circles, setCircles] = useState<Record<string, Omit<MyCircle, 'cid'>>>({});
-  const [grants, setGrants] = useState<ViewerGrant[] | null>(null);
+  const [grants, setGrants] = useState<AccessGrant[] | null>(null);
   const [shares, setShares] = useState<DirectShare[] | null>(null);
   const [offsetMs, setOffsetMs] = useState(0);
   // The phone's clock as of the last read or the last timed change; the server's is this plus `offsetMs`.
   const [clock, setClock] = useState(() => Date.now());
   const failure = useRef(onFailure);
+  const read = useRef(onRead);
   const listed = useRef<string[]>([]);
   useEffect(() => {
     failure.current = onFailure;
+    read.current = onRead;
     listed.current = cids ?? [];
   });
 
   useEffect(() => {
     if (cidsError) failure.current({ what: 'circles', error: cidsError });
-  }, [cidsError]);
+    else if (cids !== null) read.current('circles');
+  }, [cids, cidsError]);
 
   const cidKey = (cids ?? []).slice().sort().join(',');
   useEffect(() => {
     const ids = cidKey ? cidKey.split(',') : [];
     const timers: ReturnType<typeof setTimeout>[] = [];
-    const change = (cid: string, part: Partial<Omit<MyCircle, 'cid'>>) =>
+    const change = (cid: string, part: Partial<Omit<MyCircle, 'cid'>>) => {
+      read.current('circle');
       setCircles((now) => ({ ...now, [cid]: { ...(now[cid] ?? { meta: null, members: null }), ...part } }));
+    };
     const failed = (cid: string) => (error: Error) => {
       timers.push(
         setTimeout(() => {
@@ -102,9 +85,10 @@ export function useSharing(uid: string | null, onFailure: (failure: ReadFailure)
 
   useEffect(() => {
     if (!uid) return;
-    const stopGrants = watchMyGrants(
+    const stopGrants = watchWhoSeesMe(
       uid,
       (value) => {
+        read.current('grants');
         setClock(Date.now());
         setGrants(value);
       },
@@ -113,12 +97,19 @@ export function useSharing(uid: string | null, onFailure: (failure: ReadFailure)
     const stopShares = watchMyDirectShares(
       uid,
       (value) => {
+        read.current('shares');
         setClock(Date.now());
         setShares(value);
       },
       (error) => failure.current({ what: 'shares', error }),
     );
-    const stopClock = watchServerTimeOffset(setOffsetMs, (error) => failure.current({ what: 'clock', error }));
+    const stopClock = watchServerTimeOffset(
+      (value) => {
+        read.current('clock');
+        setOffsetMs(value);
+      },
+      (error) => failure.current({ what: 'clock', error }),
+    );
     return () => {
       stopGrants();
       stopShares();
