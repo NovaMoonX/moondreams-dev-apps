@@ -1,6 +1,7 @@
 # The map home (#1601), signed in as the emulator's test person, who is in no circle and has sent no spot: the map,
-# the people sheet opened up and folded by Back, Back on another tab left to that tab, Center on me with no spot of
-# your own, then each tab. It ends on Sharing with Your account in view, where the flows after it start.
+# the people sheet opened up and folded by Back (also after one drag from folded to the top), Back on another tab
+# left to that tab, Center on me with no spot of your own, then each tab. It ends on Sharing with Your account in
+# view, where the flows after it start.
 appId: dev.moondreams.waybi
 ---
 - extendedWaitUntil:
@@ -41,6 +42,28 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd
 - assertVisible:
     id: map-screen
+
+# Folded, then dragged to the top in one drag: Back still folds the list instead of leaving Waybi (Mac emulator
+# check, Dec 22: the drag passed the middle snap without the map hearing of it, so Back closed the app). Center on me
+# answering below shows the list came down from the top, where it covers that button.
+- swipe:
+    start: 50%, 50%
+    end: 50%, 92%
+    duration: 400
+- waitForAnimationToEnd
+- takeScreenshot: 07b-sheet-folded
+- swipe:
+    start: 50%, 76%
+    end: 50%, 6%
+    duration: 450
+- waitForAnimationToEnd
+- takeScreenshot: 07c-sheet-dragged-to-top
+- back
+- waitForAnimationToEnd
+- assertVisible:
+    id: map-screen
+- assertVisible:
+    id: people-sheet-header
 
 # No spot of your own yet: Center on me says so rather than doing nothing.
 - tapOn: Center on me

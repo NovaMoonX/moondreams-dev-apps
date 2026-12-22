@@ -1,18 +1,18 @@
 import BottomSheet, { BottomSheetFlatList } from '@gorhom/bottom-sheet';
-import {
-  Camera,
-  type CameraRef,
-  type LngLatBounds,
-  Map,
-  type StyleSpecification,
-  ViewAnnotation,
-} from '@maplibre/maplibre-react-native';
+import { Camera, type CameraRef, Map, type StyleSpecification, ViewAnnotation } from '@maplibre/maplibre-react-native';
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { scheduleOnRN } from 'react-native-worklets';
 import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
@@ -28,6 +28,7 @@ import {
 } from '@/data/sharing';
 import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
+import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
 import { Pip } from '@/onboarding/Pip';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
@@ -39,6 +40,8 @@ const TILES_URL = 'https://tiles.openfreemap.org/planet';
 const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 const PERSON_ZOOM = 15;
+/** How long framing waits for a slow spot once the first has come in, before framing what it has. */
+const FRAME_WAIT_MS = 1500;
 /** The list folded down, at the canvas's height, and opened up; the map keeps its people above the first two. */
 const SNAPS = [0.22, 0.52, 0.9];
 const SNAP_POINTS = SNAPS.map((share) => `${share * 100}%`);
@@ -50,6 +53,7 @@ const BREAK_GRACE_MS = 5000;
 /** The credit and Center on me ride this far above the sheet; they fade out before reaching the top controls. */
 const RIDE_HEIGHT = 56;
 const TOP_CONTROLS_BOTTOM = 12 + 44 + 8;
+const TOP_SNAP = SNAPS.length - 1;
 const CREDIT_FADE = [TOP_CONTROLS_BOTTOM + RIDE_HEIGHT, TOP_CONTROLS_BOTTOM + RIDE_HEIGHT + 48];
 
 type MapColors = { land: string; water: string; park: string; road: string; label: string; halo: string; building: string };
@@ -340,17 +344,6 @@ const CenterIcon = ({ color }: { color: string }) => (
   </Svg>
 );
 
-/** A box around every spot on show, or null when there are none. */
-function boundsOf(spots: LiveSpot[]): LngLatBounds | null {
-  if (spots.length === 0) return null;
-  return [
-    Math.min(...spots.map((s) => s.lon)),
-    Math.min(...spots.map((s) => s.lat)),
-    Math.max(...spots.map((s) => s.lon)),
-    Math.max(...spots.map((s) => s.lat)),
-  ];
-}
-
 export default function MapHome() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
@@ -432,33 +425,83 @@ export default function MapHome() {
   const [sheetIndex, setSheetIndex] = useState(1);
   const [areaHeight, setAreaHeight] = useState(0);
   const position = useSharedValue(0);
+  const sheetAt = useSharedValue(1);
   const ridesOnSheet = useAnimatedStyle(() => ({
     transform: [{ translateY: position.value }],
     opacity: interpolate(position.value, CREDIT_FADE, [0, 1], Extrapolation.CLAMP),
   }));
 
-  // Each circle is framed once, when its first spots arrive; after that the map stays where the person moves it.
-  const framed = useRef<string | null>(null);
-  const spotsToFrame = [...pinned.map((person) => person.spot as LiveSpot), ...(mySpot ? [mySpot] : [])];
-  const frameBounds = boundsOf(spotsToFrame);
-  const frameKey = frameBounds?.join(',') ?? '';
-  const frameFor = circle?.cid ?? 'none';
-  useEffect(() => {
-    if (frameKey === '' || framed.current === frameFor) return;
-    framed.current = frameFor;
-    const [west, south, east, north] = frameKey.split(',').map(Number);
-    const padding = { top: 120, right: 60, bottom: 60, left: 60 };
-    if (west === east && south === north) {
-      camera.current?.flyTo({ center: [west, south], zoom: PERSON_ZOOM, padding, duration: 600 });
-    } else {
-      camera.current?.fitBounds([west, south, east, north], { padding, duration: 600 });
-    }
-  }, [frameKey, frameFor]);
+  // Where the sheet rests, read from its index as it moves as well as from onAnimate and onChange: onChange alone
+  // misses a drag from folded straight to the top, which left Back closing the app with the list opened up.
+  useAnimatedReaction(
+    () => {
+      const snap = Math.round(sheetAt.value);
+      return Math.abs(sheetAt.value - snap) < 0.01 ? snap : null;
+    },
+    (snap, before) => {
+      if (snap !== null && snap >= 0 && snap !== before) scheduleOnRN(setSheetIndex, snap);
+    },
+  );
+  const onSheetAnimate = (_from: number, to: number) => {
+    if (to >= 0) setSheetIndex(to);
+  };
 
-  const goTo = useCallback((spot: LiveSpot) => {
-    camera.current?.flyTo({ center: [spot.lon, spot.lat], zoom: PERSON_ZOOM, duration: 600 });
-    sheet.current?.snapToIndex(1);
-  }, []);
+  const paddingAt = useCallback(
+    (index: number) =>
+      framePadding({
+        areaHeight,
+        topCovered: TOP_CONTROLS_BOTTOM,
+        bottomCovered: areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)] + RIDE_HEIGHT,
+      }),
+    [areaHeight],
+  );
+
+  // Each circle is framed around everyone on show once its first spots are in, and again only if a slow spot adds
+  // someone; once the person moves the map or taps someone, it stays where they put it.
+  const frameState = useRef(FRAME_START);
+  const touched = useRef<string | null>(null);
+  const [waitedFor, setWaitedFor] = useState<string | null>(null);
+  const frameFor = circle?.cid ?? null;
+  const spotsToFrame: { uid: string; spot: FrameSpot }[] = [
+    ...(uid && mySpot ? [{ uid, spot: mySpot }] : []),
+    ...pinned.map((person) => ({ uid: person.member.uid, spot: person.spot as LiveSpot })),
+  ];
+  const holders = spotsToFrame.map((entry) => entry.uid).sort().join(',');
+  const allRead = watched.every((id) => id in reads);
+  const hasHolders = holders !== '';
+  useEffect(() => {
+    if (frameFor === null || !hasHolders || allRead || waitedFor === frameFor) return;
+    const timer = setTimeout(() => setWaitedFor(frameFor), FRAME_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [frameFor, hasHolders, allRead, waitedFor]);
+  const latestSpots = useRef(spotsToFrame);
+  useEffect(() => {
+    latestSpots.current = spotsToFrame;
+  });
+  useEffect(() => {
+    if (areaHeight === 0) return;
+    const step = nextFrameStep(frameState.current, {
+      cid: frameFor,
+      holders,
+      allRead,
+      waited: waitedFor === frameFor,
+      touched: touched.current === frameFor,
+    });
+    frameState.current = step.state;
+    if (!step.frame) return;
+    const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
+    if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 600 });
+    else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 600 });
+  }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex]);
+
+  const goTo = useCallback(
+    (spot: LiveSpot) => {
+      touched.current = frameFor;
+      camera.current?.flyTo({ center: [spot.lon, spot.lat], zoom: PERSON_ZOOM, padding: paddingAt(1), duration: 600 });
+      sheet.current?.snapToIndex(1);
+    },
+    [frameFor, paddingAt],
+  );
 
   const centerOnMe = () => {
     if (mySpot) goTo(mySpot);
@@ -468,7 +511,7 @@ export default function MapHome() {
   // Back folds an opened-up list down before it leaves the map, only while the map is the tab in front.
   useFocusEffect(
     useCallback(() => {
-      if (sheetIndex < 2) return;
+      if (sheetIndex < TOP_SNAP) return;
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
         sheet.current?.snapToIndex(1);
         return true;
@@ -476,6 +519,11 @@ export default function MapHome() {
       return () => subscription.remove();
     }, [sheetIndex]),
   );
+
+  // Android draws each pin into the map's style as a picture, and a new style (the phone switching light and dark)
+  // drops those pictures until the pins are added again; so they are added again once each style has loaded.
+  const [styleLoads, setStyleLoads] = useState(0);
+  const pinsKey = Platform.OS === 'android' ? `:${styleLoads}` : '';
 
   const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
   const hasCircle = circle !== null;
@@ -503,14 +551,17 @@ export default function MapHome() {
           attribution={false}
           compass={false}
           touchPitch={false}
-          contentInset={{ bottom: areaHeight * (sheetIndex === 0 ? SNAPS[0] : SNAPS[1]) }}
+          onRegionWillChange={(event) => {
+            if (event.nativeEvent.userInteraction) touched.current = frameFor;
+          }}
+          onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
         >
           <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
           {pinned.map((person) => {
             const spot = person.spot as LiveSpot;
             return (
               <ViewAnnotation
-                key={person.member.uid}
+                key={`${person.member.uid}${pinsKey}`}
                 id={person.member.uid}
                 lngLat={[spot.lon, spot.lat]}
                 onPress={() => goTo(spot)}
@@ -522,7 +573,7 @@ export default function MapHome() {
             );
           })}
           {mySpot ? (
-            <ViewAnnotation id='me' lngLat={[mySpot.lon, mySpot.lat]}>
+            <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
               <View
                 accessibilityLabel='You'
                 className='bg-dusk border-popover h-9 w-9 items-center justify-center rounded-full border-[3px]'
@@ -563,7 +614,7 @@ export default function MapHome() {
 
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
         <Animated.View
-          pointerEvents={sheetIndex === SNAPS.length - 1 ? 'none' : 'box-none'}
+          pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
           style={[styles.ridesOnSheet, ridesOnSheet]}
         >
           <Pressable
@@ -589,6 +640,8 @@ export default function MapHome() {
           snapPoints={SNAP_POINTS}
           enableDynamicSizing={false}
           animatedPosition={position}
+          animatedIndex={sheetAt}
+          onAnimate={onSheetAnimate}
           onChange={setSheetIndex}
           backgroundStyle={[styles.sheet, { backgroundColor: surface }]}
           handleIndicatorStyle={[styles.handle, { backgroundColor: handle }]}

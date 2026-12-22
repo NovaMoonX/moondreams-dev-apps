@@ -31,6 +31,7 @@ Against the local emulators: start them from the repo root, then `npm run start:
 npm run typecheck
 npm run react:check       # one copy of React in this install
 npm run freshness:check   # how fresh a spot is, on a fixed clock (src/data/freshness.ts)
+npm run map-frame:check   # how the map frames a circle around the people sheet (src/map/frame.ts)
 ```
 
 On a PR, `Mobile checks` (`.github/workflows/mobile-checks.yml`) runs them and bundles the Android JavaScript.
