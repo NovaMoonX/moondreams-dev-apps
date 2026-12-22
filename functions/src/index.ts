@@ -7,6 +7,7 @@ export { findShowtimes } from './apps/a-list/findShowtimes.js';
 export { findTheatres } from './apps/a-list/findTheatres.js';
 export { getMovie } from './apps/a-list/getMovie.js';
 export { getPopularMovies } from './apps/a-list/getPopularMovies.js';
+export { sendOpeningNotice } from './apps/a-list/sendOpeningNotice.js';
 export { searchMovies } from './apps/a-list/searchMovies.js';
 export { ingestAListEmail } from './apps/a-list/email/ingestAListEmail.js';
 export { rotateAListEmailAddress } from './apps/a-list/email/rotateAListEmailAddress.js';
