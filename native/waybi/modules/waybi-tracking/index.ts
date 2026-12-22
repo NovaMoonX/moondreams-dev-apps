@@ -18,6 +18,20 @@ export interface TrackedPoint {
   uploaded?: boolean;
 }
 
+/** One read of the phone's battery (Android; iOS reports none yet). */
+export interface BatteryReading {
+  atMs: number;
+  levelPct: number;
+  /** The battery's charge counter in µAh, where the phone keeps one. */
+  chargeUah: number | null;
+  charging: boolean;
+  plugged?: string | null;
+  /** Why the row was logged: `interval`, `mode`, `profile`, `clear`, `trip-start`, `trip-end`. */
+  reason?: string | null;
+  mode?: TrackingMode | null;
+  profile?: TrackingProfile | null;
+}
+
 export interface TrackingStatus {
   mode: TrackingMode;
   profile: TrackingProfile;
@@ -31,6 +45,10 @@ export interface TrackingStatus {
   waitingPoints: number;
   /** Counts kept natively for the test screen and battery runs, such as `samples.passive` or `kept.stop`. */
   counters: Record<string, number>;
+  /** When the counters began: the last clear. Missing on iOS, and null on an install that counted before it was kept. */
+  countersSinceMs?: number | null;
+  /** The battery as read just now. Missing on iOS. */
+  battery?: BatteryReading | null;
 }
 
 /**
@@ -53,6 +71,10 @@ interface NativeTracking {
     untilMs: number,
     pausedReason: 'battery' | 'saver' | null,
   ): Promise<void>;
+  /** Android only so far. */
+  getPointsBetween?(fromMs: number, toMs: number, limit: number): TrackedPoint[];
+  getBatteryLog?(sinceMs: number, limit: number): BatteryReading[];
+  markBattery?(reason: string): Promise<BatteryReading | null>;
   clearData(): Promise<void>;
   configureUploads(
     emulatorHost: string | null,
@@ -144,5 +166,28 @@ export function configureTrackingUploads(options: {
   );
 }
 
-/** Deletes the phone's kept points and counters, to start a test run clean. */
+/**
+ * Points kept between two times, oldest first. Where the phone can't ask by time (iOS for now), the newest 500 in
+ * that window.
+ */
+export const getPointsBetween = (fromMs: number, toMs: number): TrackedPoint[] =>
+  native?.getPointsBetween
+    ? native.getPointsBetween(fromMs, toMs, 20_000)
+    : need()
+        .getRecentPoints(500)
+        .filter((p) => p.atMs >= fromMs && p.atMs <= toMs)
+        .reverse();
+
+/** The battery log since `sinceMs`, newest first; empty where the phone doesn't keep one (iOS for now). */
+export const getBatteryLog = (
+  sinceMs: number,
+  limit = 500,
+): BatteryReading[] =>
+  native?.getBatteryLog ? native.getBatteryLog(sinceMs, limit) : [];
+
+/** Logs the battery now, for a trip's start or end, and answers the reading (null where there is none). */
+export const markBattery = async (reason: string) =>
+  native?.markBattery ? native.markBattery(reason) : null;
+
+/** Deletes the phone's kept points and counters, to start a test run clean. The battery log stays. */
 export const clearTrackingData = () => need().clearData();

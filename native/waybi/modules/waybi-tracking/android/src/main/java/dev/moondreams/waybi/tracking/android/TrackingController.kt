@@ -48,6 +48,7 @@ internal object TrackingController {
     private const val DOWN_SINCE = "serviceDownSinceMs"
     private const val ACTIVITY_INTERVAL_MS = 60_000L
     private const val RETRY_EVERY_MS = 15 * 60_000L
+    private const val BATTERY_EVERY_MS = 15 * 60_000L
 
     private val engine = TrackingEngine()
     private val thread = Executors.newSingleThreadExecutor { Thread(it, "waybi-tracking") }
@@ -65,7 +66,10 @@ internal object TrackingController {
     private var service: TrackingService? = null
     // Asked Android to start the service and it hasn't attached yet: a profile chosen meanwhile reaches it in attach().
     @Volatile private var serviceStarting = false
-    private var profileSinceElapsed = SystemClock.elapsedRealtime()
+    // Guards the profile, its start time and the profile counters together, so a live read never counts a stretch twice.
+    private val profileLock = Any()
+    @Volatile private var profileSinceElapsed = SystemClock.elapsedRealtime()
+    @Volatile private var lastBatteryLogMs = 0L
     private var lastRetryElapsed = 0L
     // What the fallback asked for in this process, so the frequent activity updates don't ask again (and reset it).
     private var fallbackRequest: Pair<Profile, Long>? = null
@@ -79,6 +83,7 @@ internal object TrackingController {
         counters = Counters(context.getSharedPreferences(COUNTERS, Context.MODE_PRIVATE))
         store = PointStore(context)
         state = StateCodec.decode(prefs.getString(STATE, null))
+        lastBatteryLogMs = runCatching { store.newestBatteryAt() }.getOrNull() ?: 0L
         watchAccount(prefs)
     }
 
@@ -250,6 +255,8 @@ internal object TrackingController {
 
     fun recentPoints(limit: Int) = store.recent(limit)
 
+    fun pointsBetween(fromMs: Long, toMs: Long, limit: Int) = store.between(fromMs, toMs, limit)
+
     fun waitingPoints(uid: String, limit: Int) = store.waiting(uid, limit)
 
     fun newestUploadedAt(uid: String) = store.newestUploadedAt(uid)
@@ -273,26 +280,68 @@ internal object TrackingController {
 
     fun storedCounts() = store.counts()
 
-    /** Waits until the points and counters are gone, so the test screen's next read shows the fresh start. */
+    /** The counters, with the time spent at the current effort level so far, so a reading mid-trip is complete. */
+    fun liveCounters(): Map<String, Long> = synchronized(profileLock) {
+        val values = counters.snapshot().toMutableMap()
+        val current = "profileMs.${state.profile.name.lowercase()}"
+        values[current] = (values[current] ?: 0) + (SystemClock.elapsedRealtime() - profileSinceElapsed).coerceAtLeast(0)
+        values
+    }
+
+    fun battery() = Battery.read(context, now())
+
+    fun batteryLog(sinceMs: Long, limit: Int) = store.batteryLog(sinceMs, limit)
+
+    /** Logs the battery now for [reason] (a trip's start or end) and answers the reading, or null if the phone gave none. */
+    fun markBattery(reason: String): Map<String, Any?>? =
+        thread.submit<Map<String, Any?>?> { logBattery(reason)?.toMap(reason) }.get()
+
+    /**
+     * Waits until the points and counters are gone, so the test screen's next read shows the fresh start. The battery
+     * log and the test screen's trips stay: a "clear" row marks where the new run starts.
+     */
     fun clearData() {
         thread.submit {
             store.clear()
-            counters.clear()
+            synchronized(profileLock) {
+                counters.clear()
+                profileSinceElapsed = SystemClock.elapsedRealtime()
+            }
             // The core's count of points waiting for upload goes back to zero with them.
             val r = engine.process(state, Event.Synced(now()))
             commit(r.state, r.commands)
+            logBattery("clear")
+            Unit
         }.get()
+    }
+
+    /** Called on the controller's thread. Never throws: the log is for the test screen only. */
+    private fun logBattery(reason: String): BatteryReading? = try {
+        Battery.read(context, now())?.also {
+            store.logBattery(it, reason, state.mode.name, state.profile.name)
+            lastBatteryLogMs = it.atMs
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "battery log failed", e)
+        counters.add("errors.batteryLog")
+        null
     }
 
     // ---- carrying out the core's commands ----------------------------------------------------
 
     private fun commit(next: State, commands: List<Command>, account: String? = uid) {
         val before = state
-        state = next
+        synchronized(profileLock) {
+            state = next
+            if (before.profile != next.profile) countProfileTime(before.profile)
+        }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(STATE, StateCodec.encode(next)).apply()
-        if (before.profile != next.profile) {
-            countProfileTime(before.profile)
-            counters.flush()
+        if (before.profile != next.profile) counters.flush()
+        // Piggybacks on events the service already gets (samples, wakes, the activity sensor): no wakeup of its own.
+        when {
+            before.mode != next.mode -> logBattery("mode")
+            before.profile != next.profile -> logBattery("profile")
+            next.mode != Mode.STOPPED && now() - lastBatteryLogMs >= BATTERY_EVERY_MS -> logBattery("interval")
         }
         for (c in commands) {
             try {

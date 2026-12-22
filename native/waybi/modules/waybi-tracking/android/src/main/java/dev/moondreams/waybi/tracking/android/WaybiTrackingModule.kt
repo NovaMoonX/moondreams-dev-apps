@@ -51,7 +51,9 @@ class WaybiTrackingModule : Module() {
                 },
                 "keptPoints" to kept.toDouble(),
                 "waitingPoints" to waiting.toDouble(),
-                "counters" to TrackingController.counters.snapshot().mapValues { it.value.toDouble() },
+                "counters" to TrackingController.liveCounters().mapValues { it.value.toDouble() },
+                "countersSinceMs" to TrackingController.counters.sinceMs?.toDouble(),
+                "battery" to TrackingController.battery()?.toMap(),
             )
         }
 
@@ -68,6 +70,23 @@ class WaybiTrackingModule : Module() {
             LiveUploader.setPausedReason(context, if (live == LiveMode.SLOWED) pausedReason else null)
             // Turning Live off removes the record in TrackingController.commit, after any point already queued.
             TrackingController.send(Event.Live(TrackingController.now(), live, untilMs.toLong()))
+        }
+
+        Function("getPointsBetween") { fromMs: Double, toMs: Double, limit: Int ->
+            TrackingController.init(context)
+            TrackingController.pointsBetween(fromMs.toLong(), toMs.toLong(), limit.coerceIn(1, 20_000))
+        }
+
+        // The test screen's battery log, newest first.
+        Function("getBatteryLog") { sinceMs: Double, limit: Int ->
+            TrackingController.init(context)
+            TrackingController.batteryLog(sinceMs.toLong(), limit.coerceIn(1, 5_000))
+        }
+
+        // A trip's start or end on the test screen: logs the battery and answers the reading.
+        AsyncFunction("markBattery") { reason: String ->
+            TrackingController.init(context)
+            TrackingController.markBattery(reason.take(32))
         }
 
         // For the test screen's demand runs until viewers send real demand windows (#1603).
