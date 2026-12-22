@@ -28,7 +28,7 @@ appId: dev.moondreams.waybi
 
 # On a break: the screen says until when, with I'm back, as soon as the record changes.
 - runScript:
-    file: ../seed-level.js
+    file: lib/level-break.js
     env:
       BREAK: take
 - extendedWaitUntil:
@@ -42,7 +42,7 @@ appId: dev.moondreams.waybi
 
 # End the break so later flows see the normal seed, then go back to the map.
 - runScript:
-    file: ../seed-level.js
+    file: lib/level-break.js
     env:
       BREAK: end
 - extendedWaitUntil:
