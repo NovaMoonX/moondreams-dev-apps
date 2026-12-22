@@ -39,7 +39,10 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Turn the phone's Location switch off with Waybi open in the background, then open it** (a device check, `.maestro/device/location-phone-switch.yaml`): the blocking screen says location is off for the whole phone, **Turn on location** opens the phone's location page, and switching it back on goes on by itself with tracking running again.
 - [ ] **On the blocking screen, Your account:** opens your account, **Sign out** works, and Back returns to the blocking screen.
 - [ ] **A friend watching you** while you turn location off: they read why your spot stopped, and it still says so after the tracker's next upload.
-- [ ] **Home's notifications line, then close it:** it stays away after reopening Waybi.
+- [ ] **Notifications ask after the location ask:** it shows once, and **Not now** keeps it away after reopening Waybi.
+## Units and words on every screen
+
+- [ ] **Distances:** miles by default, kilometres when chosen in settings; close by, the smaller unit (feet, or metres in km mode). Minutes read "min", never a bare number or "m" (owner, Dec 22: "Is this 20 minutes or 20 miles? ... Design should've caught this").
 
 ## After it's out
 
