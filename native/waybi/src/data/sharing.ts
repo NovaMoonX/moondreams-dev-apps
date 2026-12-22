@@ -3,14 +3,22 @@ import { getDatabase, onValue, ref } from '@react-native-firebase/database';
 // Who sees whom: circles with a level per member, direct shares with an end time, and the grants the server derives
 // from them. The database rules decide every read; these readers only mirror the shapes.
 
-/** A member's choice for one circle: their spot and places, places only, or nothing. */
-export type SharingLevel = 'live' | 'places' | 'nothing';
+/**
+ * A member's choice for one circle. `stream` is shown as Live (their dot as it moves), `live` as On the map (the
+ * name it had before Live existed), `places` as Arrive & leave and `nothing` as Nothing.
+ */
+export type SharingLevel = 'stream' | 'live' | 'places' | 'nothing';
 
 export const SHARING_LEVELS: readonly SharingLevel[] = [
+  'stream',
   'live',
   'places',
   'nothing',
 ];
+
+/** Whether a level lets the circle see the member's spot: Live and On the map both do. */
+export const sharesSpot = (level: SharingLevel) =>
+  level === 'stream' || level === 'live';
 
 /** The longest a direct share can run from when it is written (the rules refuse more). */
 export const MAX_DIRECT_SHARE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -40,6 +48,8 @@ export type Grant = { via: string; from: number };
 /** `waybi/access/{owner}/{viewer}`: what a circle lets the viewer see of the owner, written only by the server. */
 export type AccessGrant = {
   viewerUid: string;
+  /** Live: the owner's `waybi/stream` record, updated every few seconds while they move. */
+  stream: Grant | null;
   spot: Grant | null;
   places: Grant | null;
 };
@@ -181,6 +191,7 @@ export const watchWhoSeesMe = (
     (value) =>
       Object.entries(asRecord(value)).map(([viewerUid, grant]) => ({
         viewerUid,
+        stream: readGrant(asRecord(grant).stream),
         spot: readGrant(asRecord(grant).spot),
         places: readGrant(asRecord(grant).places),
       })),
