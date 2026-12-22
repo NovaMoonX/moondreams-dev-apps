@@ -15,7 +15,7 @@ const parseSeen = (stored: unknown) => (stored === true ? true : null);
 interface CoSellerIntroProps {
   sale: Sale;
   uid: string;
-  /** False where the screen already asks for pushes itself (the Inbox), so the ask never shows twice. */
+  /** False where the screen already asks for pushes itself (the Inbox's bar, the Sale tab's switch), so the ask never shows twice. */
   isPushAsked: boolean;
 }
 
