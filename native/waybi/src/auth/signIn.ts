@@ -10,7 +10,12 @@ import {
   deleteUser,
   signOut as firebaseSignOut,
 } from '@react-native-firebase/auth';
-import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from '@react-native-google-signin/google-signin';
+import {
+  GoogleSignin,
+  isErrorWithCode,
+  isSuccessResponse,
+  statusCodes,
+} from '@react-native-google-signin/google-signin';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
@@ -26,21 +31,31 @@ import {
   phoneFailure,
   sendPhoneCode,
 } from './accountLinks';
+import { forgetThisDevice } from '@/lib/notifications/deviceToken';
 
 // Sign-in with Google or Apple through Firebase Auth. The site signs in with Google only; on phones Apple's rule
 // 4.8 asks for a private option beside Google, so Waybi offers both (the owner's decision, the native apps plan).
 
 /** Why a sign-in didn't finish, in words the sign-in screen can show. `cancelled` shows nothing. */
-export type SignInResult = { ok: true; link?: PendingLink } | { ok: false; cancelled: true } | { ok: false; cancelled: false; message: string; error?: unknown };
+export type SignInResult =
+  | { ok: true; link?: PendingLink }
+  | { ok: false; cancelled: true }
+  | { ok: false; cancelled: false; message: string; error?: unknown };
 
 const CANCELLED: SignInResult = { ok: false, cancelled: true };
 // `error` is the reason underneath, for debug viewers (src/debug/DebugDetails.tsx).
-const failed = (message: string, error?: unknown): SignInResult => ({ ok: false, cancelled: false, message, error });
+const failed = (message: string, error?: unknown): SignInResult => ({
+  ok: false,
+  cancelled: false,
+  message,
+  error,
+});
 
 let googleConfigured = false;
 export function configureGoogle(): string | null {
   // The web client id comes from google-services.json at build time (app.config.js), never from source.
-  const webClientId = Constants.expoConfig?.extra?.googleWebClientId as string | undefined;
+  const webClientId = Constants.expoConfig?.extra?.googleWebClientId as
+    string | undefined;
   if (!webClientId) return null;
   if (!googleConfigured) {
     GoogleSignin.configure({ webClientId });
@@ -50,27 +65,54 @@ export function configureGoogle(): string | null {
 }
 
 export async function signInWithGoogle(): Promise<SignInResult> {
-  if (!configureGoogle()) return failed("Google sign-in isn't set up in this build yet.", new Error('No googleWebClientId in the build config (app.config.js reads it from google-services.json).'));
+  if (!configureGoogle())
+    return failed(
+      "Google sign-in isn't set up in this build yet.",
+      new Error(
+        'No googleWebClientId in the build config (app.config.js reads it from google-services.json).',
+      ),
+    );
   try {
-    if (Platform.OS === 'android') await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    if (Platform.OS === 'android')
+      await GoogleSignin.hasPlayServices({
+        showPlayServicesUpdateDialog: true,
+      });
     const response = await GoogleSignin.signIn();
     if (!isSuccessResponse(response)) return CANCELLED;
     const idToken = response.data.idToken;
-    if (!idToken) return failed("Google didn't send back a sign-in token. Try again.", new Error('GoogleSignin.signIn succeeded with no idToken.'));
+    if (!idToken)
+      return failed(
+        "Google didn't send back a sign-in token. Try again.",
+        new Error('GoogleSignin.signIn succeeded with no idToken.'),
+      );
     const credential = GoogleAuthProvider.credential(idToken);
     try {
       await signInWithCredential(getAuth(getApp()), credential);
     } catch (error) {
-      if ((error as { code?: string }).code !== 'auth/account-exists-with-different-credential') throw error;
+      if (
+        (error as { code?: string }).code !==
+        'auth/account-exists-with-different-credential'
+      )
+        throw error;
       // The email already has an account through Apple: keep Google to add once they sign in that way.
       holdForLinking(credential, 'Google');
-      return failed('Your email already has a Waybi account through Apple. Use "Continue with Apple", and Waybi will add Google to it.', error);
+      return failed(
+        'Your email already has a Waybi account through Apple. Use "Continue with Apple", and Waybi will add Google to it.',
+        error,
+      );
     }
     return { ok: true, link: await finishPendingLink() };
   } catch (error) {
-    if (isErrorWithCode(error) && error.code === statusCodes.SIGN_IN_CANCELLED) return CANCELLED;
-    if (isErrorWithCode(error) && error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-      return failed('Google sign-in needs Google Play services on this phone.', error);
+    if (isErrorWithCode(error) && error.code === statusCodes.SIGN_IN_CANCELLED)
+      return CANCELLED;
+    if (
+      isErrorWithCode(error) &&
+      error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE
+    ) {
+      return failed(
+        'Google sign-in needs Google Play services on this phone.',
+        error,
+      );
     }
     return failed("Couldn't sign in with Google. Try again.", error);
   }
@@ -81,31 +123,62 @@ export async function signInWithApple(): Promise<SignInResult> {
     if (Platform.OS === 'ios') {
       // Apple signs a hash of this nonce, and Firebase checks it against the raw one, so a token can't be replayed.
       const rawNonce = Crypto.randomUUID();
-      const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
+      const hashedNonce = await Crypto.digestStringAsync(
+        Crypto.CryptoDigestAlgorithm.SHA256,
+        rawNonce,
+      );
       const apple = await AppleAuthentication.signInAsync({
-        requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
         nonce: hashedNonce,
       });
-      if (!apple.identityToken) return failed("Apple didn't send back a sign-in token. Try again.", new Error('AppleAuthentication.signInAsync returned no identityToken.'));
+      if (!apple.identityToken)
+        return failed(
+          "Apple didn't send back a sign-in token. Try again.",
+          new Error(
+            'AppleAuthentication.signInAsync returned no identityToken.',
+          ),
+        );
       // Apple sends the name only on the first sign-in, so it goes to Firebase now or never.
-      const credential = AppleAuthProvider.credential(apple.identityToken, rawNonce, apple.fullName ?? undefined);
+      const credential = AppleAuthProvider.credential(
+        apple.identityToken,
+        rawNonce,
+        apple.fullName ?? undefined,
+      );
       try {
         await signInWithCredential(getAuth(getApp()), credential);
       } catch (error) {
-        if ((error as { code?: string }).code !== 'auth/account-exists-with-different-credential') throw error;
+        if (
+          (error as { code?: string }).code !==
+          'auth/account-exists-with-different-credential'
+        )
+          throw error;
         holdForLinking(credential, 'Apple');
-        return failed('Your email already has a Waybi account through Google. Use "Continue with Google", and Waybi will add Apple to it.', error);
+        return failed(
+          'Your email already has a Waybi account through Google. Use "Continue with Google", and Waybi will add Apple to it.',
+          error,
+        );
       }
       return { ok: true, link: await finishPendingLink() };
     }
     // Android has no Sign in with Apple of its own: Firebase opens Apple's page in a browser tab.
     // React Native Firebase's own OAuthProvider class is what signInWithPopup takes at run time; its types disagree.
-    await signInWithPopup(getAuth(getApp()), new OAuthProvider('apple.com') as unknown as AuthProvider);
+    await signInWithPopup(
+      getAuth(getApp()),
+      new OAuthProvider('apple.com') as unknown as AuthProvider,
+    );
     return { ok: true, link: await finishPendingLink() };
   } catch (error) {
     const code = (error as { code?: string }).code;
     // React Native Firebase spells Android's cancel with one L.
-    if (code === 'ERR_REQUEST_CANCELED' || code === 'auth/web-context-canceled' || code === 'auth/web-context-cancelled' || code === 'auth/canceled') {
+    if (
+      code === 'ERR_REQUEST_CANCELED' ||
+      code === 'auth/web-context-canceled' ||
+      code === 'auth/web-context-cancelled' ||
+      code === 'auth/canceled'
+    ) {
       return CANCELLED;
     }
     // Until Apple is turned on in the Firebase console (docs/waybi/apple-sign-in-setup.md), Firebase refuses it.
@@ -116,7 +189,11 @@ export async function signInWithApple(): Promise<SignInResult> {
         error,
       );
     }
-    if (code === 'auth/operation-not-allowed') return failed("Apple sign-in isn't ready yet. Use Google for now.", error);
+    if (code === 'auth/operation-not-allowed')
+      return failed(
+        "Apple sign-in isn't ready yet. Use Google for now.",
+        error,
+      );
     return failed("Couldn't sign in with Apple. Try again.", error);
   }
 }
@@ -125,9 +202,13 @@ export async function signInWithApple(): Promise<SignInResult> {
 export async function signOut(): Promise<void> {
   if (configureGoogle()) {
     // Firebase's sign-out still runs if Google's fails; the next Google sign-in may then skip the account picker.
-    await GoogleSignin.signOut().catch((error) => console.error('Google sign-out failed', error));
+    await GoogleSignin.signOut().catch((error) =>
+      console.error('Google sign-out failed', error),
+    );
   }
   dropPendingLink();
+  // While still signed in, so the rules let it remove this phone's push row.
+  await forgetThisDevice();
   await firebaseSignOut(getAuth(getApp()));
 }
 
@@ -139,12 +220,20 @@ export async function signOut(): Promise<void> {
  */
 const NOT_ON_ACCOUNT = `This number isn't on a Waybi account yet. Sign in with Google or Apple, then add it from "Your account".`;
 
-async function finishPhoneSignIn(sent: CodeSent, code?: string): Promise<SignInResult> {
+async function finishPhoneSignIn(
+  sent: CodeSent,
+  code?: string,
+): Promise<SignInResult> {
   const auth = getAuth(getApp());
   try {
-    const result = await signInWithCredential(auth, phoneCredential(sent, code));
+    const result = await signInWithCredential(
+      auth,
+      phoneCredential(sent, code),
+    );
     if (!result.additionalUserInfo?.isNewUser) return { ok: true };
-    const notOnAccount = new Error('Phone sign-in made a new user, so the number is on no Waybi account; the new user was removed.');
+    const notOnAccount = new Error(
+      'Phone sign-in made a new user, so the number is on no Waybi account; the new user was removed.',
+    );
     try {
       await deleteUser(result.user);
     } catch (error) {
@@ -154,7 +243,10 @@ async function finishPhoneSignIn(sent: CodeSent, code?: string): Promise<SignInR
     }
     return failed(NOT_ON_ACCOUNT, notOnAccount);
   } catch (error) {
-    return failed(phoneFailure(error, "Couldn't sign in with that code. Try again."), error);
+    return failed(
+      phoneFailure(error, "Couldn't sign in with that code. Try again."),
+      error,
+    );
   }
 }
 
@@ -166,17 +258,23 @@ async function finishPhoneSignIn(sent: CodeSent, code?: string): Promise<SignInR
 export async function startPhoneSignIn(
   phone: string,
   onLateResult: (result: SignInResult) => void,
-): Promise<{ confirm: (code: string) => Promise<SignInResult> } | SignInResult> {
+): Promise<
+  { confirm: (code: string) => Promise<SignInResult> } | SignInResult
+> {
   // Android can read the text while the person types it: one sign-in at a time, and none once one has finished.
   // A wrong code leaves it open for another try.
   let trying = false;
   let done = false;
-  const finishOnce = async (sent: CodeSent, code?: string): Promise<SignInResult> => {
+  const finishOnce = async (
+    sent: CodeSent,
+    code?: string,
+  ): Promise<SignInResult> => {
     if (trying || done) return CANCELLED;
     trying = true;
     const result = await finishPhoneSignIn(sent, code);
     trying = false;
-    done = result.ok || (!result.cancelled && result.message === NOT_ON_ACCOUNT);
+    done =
+      result.ok || (!result.cancelled && result.message === NOT_ON_ACCOUNT);
     return result;
   };
   let sent: CodeSent;
@@ -185,7 +283,10 @@ export async function startPhoneSignIn(
       finishOnce(late, late.autoCode).then(onLateResult);
     });
   } catch (error) {
-    return failed(phoneFailure(error, "Couldn't send a code. Try again."), error);
+    return failed(
+      phoneFailure(error, "Couldn't send a code. Try again."),
+      error,
+    );
   }
   if (sent.verified) return finishOnce(sent, sent.autoCode);
   return { confirm: (code: string) => finishOnce(sent, code) };

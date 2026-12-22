@@ -91,6 +91,7 @@ module.exports = {
       'expo-font',
       '@react-native-firebase/auth',
       '@react-native-firebase/app-check',
+      '@react-native-firebase/messaging',
       'expo-apple-authentication',
       ...(iosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme }]] : []),
       '@react-native-firebase/app',

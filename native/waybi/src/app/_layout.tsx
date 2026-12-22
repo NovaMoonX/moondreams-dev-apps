@@ -17,6 +17,7 @@ import { useCSSVariable } from 'uniwind';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
 import { startAppCheck } from '@/lib/firebase/appCheck';
+import { useDeviceToken } from '@/lib/notifications/deviceToken';
 import { markIntroSeen, useIntroSeen } from '@/onboarding/introSeen';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { useVersionGate } from '@/versionGate/versionGate';
@@ -35,7 +36,11 @@ export default function RootLayout() {
     Nunito_800ExtraBold,
   });
   useEffect(() => {
-    if (fontError) console.error('Waybi fonts failed to load; showing the system font', fontError);
+    if (fontError)
+      console.error(
+        'Waybi fonts failed to load; showing the system font',
+        fontError,
+      );
   }, [fontError]);
 
   if (!fontsLoaded && fontError === null) return null;
@@ -60,6 +65,7 @@ function Routes() {
   const gate = useVersionGate();
   const background = String(useCSSVariable('--color-background') ?? '');
   const ready = !checking && introSeen !== null;
+  useDeviceToken(user?.uid ?? null);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
@@ -71,9 +77,15 @@ function Routes() {
   }, [user, introSeen]);
 
   if (!ready) return null;
-  if (gate.updateRequired) return <UpdateRequired minimum={gate.minimum} storeUrl={gate.storeUrl} />;
+  if (gate.updateRequired)
+    return <UpdateRequired minimum={gate.minimum} storeUrl={gate.storeUrl} />;
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: background },
+      }}
+    >
       <Stack.Protected guard={user !== null}>
         <Stack.Screen name='index' />
         <Stack.Screen name='account' />

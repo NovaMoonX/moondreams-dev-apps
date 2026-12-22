@@ -117,6 +117,27 @@
           }
         }
       },
+      "devices": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$install": {
+            ".write": "auth != null && auth.uid === $uid && $install.matches(/^[A-Za-z0-9-]{8,64}$/)",
+            ".validate": "newData.hasChildren(['token', 'platform', 'updatedAt'])",
+            "token": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 4096"
+            },
+            "platform": {
+              ".validate": "newData.val() === 'android' || newData.val() === 'ios'"
+            },
+            "updatedAt": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
       "circles": {
         "$cid": {
           "meta": {
