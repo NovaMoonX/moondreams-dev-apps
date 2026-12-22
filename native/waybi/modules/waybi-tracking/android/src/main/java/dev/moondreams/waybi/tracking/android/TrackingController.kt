@@ -34,6 +34,10 @@ internal object TrackingController {
     private const val STATE = "state"
     private const val COUNTERS = "waybi_tracking_counters"
     private const val LAST_UID = "lastUid"
+    private const val STOPPED_REASON = "stoppedReason"
+
+    /** The reasons the database rules accept on `waybi/live/{uid}/stopped`; any other would refuse the whole batch. */
+    val STOPPED_REASONS = setOf("location-off", "precise-off", "background-off")
 
     private val engine = TrackingEngine()
     private val thread = Executors.newSingleThreadExecutor { Thread(it, "waybi-tracking") }
@@ -85,6 +89,7 @@ internal object TrackingController {
                 if (signedIn == before) return@execute
                 prefs.edit().putString(LAST_UID, signedIn).apply()
                 if (signedIn == null && state.mode != Mode.STOPPED) {
+                    saveStoppedReason(null)
                     val r = engine.process(state, Event.Stop(now()))
                     commit(r.state, r.commands)
                 }
@@ -100,12 +105,29 @@ internal object TrackingController {
     fun start(appContext: Context) {
         init(appContext)
         if (!startService(needBackground = false)) return
+        saveStoppedReason(null)
         send(Event.Start(now()))
     }
 
-    fun stop(appContext: Context) {
+    /**
+     * [reason] is why the app stopped tracking (a permission turned off), kept until the next start and sent with
+     * every upload of the latest spot meanwhile, so the upload that follows the stop doesn't wipe it.
+     */
+    fun stop(appContext: Context, reason: String?) {
         init(appContext)
+        // Saved before the stop is queued: the upload the stop asks for reads it.
+        saveStoppedReason(reason?.takeIf { it in STOPPED_REASONS })
         send(Event.Stop(now()))
+    }
+
+    /** Why tracking is stopped, while it is; null once it runs again or when nobody gave a reason. */
+    fun stoppedReason(): String? {
+        if (state.mode != Mode.STOPPED) return null
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(STOPPED_REASON, null)?.takeIf { it in STOPPED_REASONS }
+    }
+
+    private fun saveStoppedReason(reason: String?) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(STOPPED_REASON, reason).apply()
     }
 
     /**

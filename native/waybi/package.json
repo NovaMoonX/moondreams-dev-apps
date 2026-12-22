@@ -25,6 +25,8 @@
     "map-reads:check": "node --experimental-strip-types --no-warnings scripts/checkMapReads.mjs",
     "map-frame:check": "node --experimental-strip-types --no-warnings scripts/checkMapFrame.mjs",
     "open-in-maps:check": "node --experimental-strip-types --no-warnings scripts/checkOpenInMaps.mjs",
+    "stopped:check": "node scripts/checkStoppedReasons.js",
+    "debug:check": "node scripts/checkDebugCollapsed.js",
     "build:dev:android": "eas build --profile development --platform android",
     "build:dev:ios": "eas build --profile development --platform ios",
     "release:setup": "bash scripts/releaseSetup.sh",

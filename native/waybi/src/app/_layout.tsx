@@ -22,6 +22,7 @@ import { useAfterSignIn } from '@/onboarding/afterSignIn';
 import { useDeviceToken } from '@/lib/notifications/deviceToken';
 import { markIntroSeen, useIntroSeen } from '@/onboarding/introSeen';
 import { startRoute } from '@/onboarding/startRoute';
+import { PermissionWatch } from '@/permissions/PermissionWatch';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { useVersionGate } from '@/versionGate/versionGate';
 
@@ -49,6 +50,7 @@ export default function RootLayout() {
         <DebugDetailsProvider>
           <StatusBar style='auto' />
           <Routes />
+          <PermissionWatch />
         </DebugDetailsProvider>
       </AuthProvider>
     </NativeUIProvider>
@@ -99,6 +101,9 @@ function Routes() {
         <Stack.Screen name='circles/index' />
         <Stack.Screen name='circles/[cid]' />
         <Stack.Screen name='tracking' />
+        <Stack.Screen name='location-ask' />
+        <Stack.Screen name='location-needed' />
+        <Stack.Screen name='notify-ask' />
         <Stack.Screen name='dev/components' />
         <Stack.Screen name='dev/keyboard' />
         <Stack.Screen name='dev/theme' />

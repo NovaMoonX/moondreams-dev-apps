@@ -8,7 +8,7 @@ public final class WaybiTrackingModule: Module {
 
     AsyncFunction("start") { TrackingController.shared.start() }
 
-    AsyncFunction("stop") { TrackingController.shared.stop() }
+    AsyncFunction("stop") { (reason: String?) in TrackingController.shared.stop(reason: reason) }
 
     Function("getStatus") { () -> [String: Any] in TrackingController.shared.status() }
 
@@ -30,6 +30,16 @@ public final class WaybiTrackingModule: Module {
 
     AsyncFunction("requestPermission") { (promise: Promise) in
       TrackingController.shared.requestPermission { promise.resolve($0) }
+    }
+
+    AsyncFunction("getPermissions") { () -> [String: Any] in Permissions.current() }.runOnQueue(.main)
+
+    AsyncFunction("getNotificationPermission") { (promise: Promise) in
+      Permissions.notifications { promise.resolve($0) }
+    }
+
+    AsyncFunction("requestNotificationPermission") { (promise: Promise) in
+      Permissions.requestNotifications { promise.resolve($0) }
     }
   }
 }

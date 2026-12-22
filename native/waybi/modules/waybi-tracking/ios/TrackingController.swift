@@ -36,10 +36,12 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     store: store,
     live: { [unowned self] in
       let profile = self.reply["profile"] as? String
+      let mode = (self.reply["mode"] as? String) ?? "STOPPED"
       return Uploader.Live(
-        mode: (self.reply["mode"] as? String) ?? "STOPPED",
+        mode: mode,
         freshness: (self.reply["freshness"] as? String) ?? "NO_FIX",
-        keepsRunning: profile == "BALANCED" || profile == "HIGH_ACCURACY"
+        keepsRunning: profile == "BALANCED" || profile == "HIGH_ACCURACY",
+        stopped: mode == "STOPPED" ? self.stoppedReason : nil
       )
     },
     uploaded: { [unowned self] count in
@@ -71,11 +73,24 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   // MARK: What the app and the app delegate call
 
   func start() {
+    stoppedReason = nil
     send(["type": "start"])
   }
 
-  func stop() {
+  /// `reason` is why the app stopped tracking (a permission turned off), kept until the next start and sent with
+  /// every upload of the latest spot meanwhile, so the upload that follows the stop doesn't wipe it.
+  func stop(reason: String?) {
+    // Saved before the stop is queued: the upload the stop asks for reads it.
+    stoppedReason = reason.flatMap { Self.stoppedReasons.contains($0) ? $0 : nil }
     send(["type": "stop"])
+  }
+
+  /// The reasons the database rules accept on `waybi/live/{uid}/stopped`; any other would refuse the whole batch.
+  static let stoppedReasons: Set<String> = ["location-off", "precise-off", "background-off"]
+  private static let stoppedReasonKey = "waybi.tracking.stoppedReason"
+  private var stoppedReason: String? {
+    get { UserDefaults.standard.string(forKey: Self.stoppedReasonKey).flatMap { Self.stoppedReasons.contains($0) ? $0 : nil } }
+    set { UserDefaults.standard.set(newValue, forKey: Self.stoppedReasonKey) }
   }
 
   /// At launch (also when iOS relaunched the app for a significant change or a visit): carry on if tracking was on.
@@ -187,6 +202,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     if signedIn == before { return }
     defaults.set(signedIn, forKey: Self.lastUidKey)
     if signedIn == nil && (reply["mode"] as? String) != "STOPPED" {
+      stoppedReason = nil
       commit(call { try engine.process(savedState: store.state, eventJson: "{\"type\":\"stop\",\"nowMs\":\(Self.now())}") })
     }
     store.keepOnly(uid: signedIn)

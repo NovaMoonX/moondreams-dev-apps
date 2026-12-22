@@ -1,5 +1,8 @@
 package dev.moondreams.waybi.tracking.android
 
+import android.content.Context
+import android.location.LocationManager
+import androidx.core.location.LocationManagerCompat
 import dev.moondreams.waybi.tracking.Event
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -23,7 +26,13 @@ class WaybiTrackingModule : Module() {
 
         AsyncFunction("start") { TrackingController.start(context) }
 
-        AsyncFunction("stop") { TrackingController.stop(context) }
+        AsyncFunction("stop") { reason: String? -> TrackingController.stop(context, reason) }
+
+        // The phone-wide Location switch: off, nothing gets a location whatever the app's permission says.
+        Function("isLocationEnabled") {
+            val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            manager != null && LocationManagerCompat.isLocationEnabled(manager)
+        }
 
         Function("getStatus") {
             TrackingController.init(context)

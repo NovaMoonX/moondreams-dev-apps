@@ -33,6 +33,14 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Clear the test data:** asks first; **Clear** empties the counters and says "Cleared the test data".
 - [ ] **Swipe Waybi away, then restart the phone:** tracking comes back on its own.
 
+## Location and notifications
+
+- [ ] **Location ask, then each refusal** (Maestro `location-ask.yaml`): **Don't allow**, **While using the app** and **Allow all the time** each land where the flow expects, and the last goes on to the notifications ask.
+- [ ] **Turn the phone's Location switch off with Waybi open in the background, then open it** (a device check, `.maestro/device/location-phone-switch.yaml`): the blocking screen says location is off for the whole phone, **Turn on location** opens the phone's location page, and switching it back on goes on by itself with tracking running again.
+- [ ] **On the blocking screen, Your account:** opens your account, **Sign out** works, and Back returns to the blocking screen.
+- [ ] **A friend watching you** while you turn location off: they read why your spot stopped, and it still says so after the tracker's next upload.
+- [ ] **Home's notifications line, then close it:** it stays away after reopening Waybi.
+
 ## After it's out
 
 - [ ] **Play's internal testing** shows the new version and it updates over the old one, keeping you signed in and the tracking counters.
