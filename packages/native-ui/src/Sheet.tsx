@@ -9,6 +9,7 @@ import {
 } from '@gorhom/bottom-sheet';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { KeyboardController } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 
@@ -32,6 +33,13 @@ export type SheetProps = {
 
 const InSheet = createContext(false);
 
+const KEYBOARD_HIDE_WAIT_MS = 500;
+
+// Resolves once the keyboard has gone, or after a short wait if its hide event never comes.
+function closeKeyboard(): Promise<void> {
+  return Promise.race([KeyboardController.dismiss(), new Promise<void>((resolve) => setTimeout(resolve, KEYBOARD_HIDE_WAIT_MS))]);
+}
+
 /**
  * True inside a Sheet. A text field reads it to use the sheet's own input, which is what lets the sheet lift above
  * the keyboard (Input does this in #1532).
@@ -42,7 +50,8 @@ export function useIsInSheet(): boolean {
 
 /**
  * A bottom sheet that sizes to its content, lifts above the keyboard while one of its fields is focused, and
- * settles back with no gap when the keyboard closes. Drag it down, tap outside or press Android's back to close.
+ * settles back with no gap when the keyboard closes. A keyboard the screen underneath left open is closed before it
+ * opens, so it never opens hidden behind one. Drag it down, tap outside or press Android's back to close.
  * The sheet lifts itself on both platforms (the library's default); on Android the window never resizes for the
  * keyboard, since the app draws edge to edge and keyboard-controller tracks the keyboard instead.
  */
@@ -84,7 +93,21 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
     } else if (phase.current === 'closed') {
       phase.current = 'opening';
       closeWhenOpen.current = false;
-      ref.current?.present();
+      // A keyboard up now is a field's on the screen underneath, and the sheet lifts only for its own fields, so it
+      // would open hidden behind it: close it first. A close asked while it goes drops the sheet before it presents.
+      if (!KeyboardController.isVisible()) {
+        ref.current?.present();
+      } else {
+        const presentIfWanted = () => {
+          if (wantOpen.current) {
+            ref.current?.present();
+            return;
+          }
+          phase.current = 'closed';
+          closeWhenOpen.current = false;
+        };
+        void closeKeyboard().then(presentIfWanted, presentIfWanted);
+      }
     } else if (phase.current === 'closing') {
       reopenWhenClosed.current = true;
     }

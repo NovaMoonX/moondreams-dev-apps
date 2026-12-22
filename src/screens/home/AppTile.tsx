@@ -33,7 +33,7 @@ function AppTile({ app, href, isStarred, onShowInfo }: AppTileProps) {
           </span>
         ) : null}
       </span>
-      <span className='text-foreground line-clamp-2 w-full text-xs leading-tight font-medium'>{app.name}</span>
+      <span className='text-foreground line-clamp-2 min-h-[30px] w-full text-xs leading-tight font-medium'>{app.name}</span>
     </Link>
   );
 }

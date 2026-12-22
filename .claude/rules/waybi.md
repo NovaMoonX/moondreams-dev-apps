@@ -7,6 +7,8 @@ paths:
 
 Applies on top of `CLAUDE.md`, `docs/conventions/` and `.claude/rules/native.md` to everything under `native/waybi/`. This file is the one copy of these rules.
 
+**Waybi is built in lanes: read [`docs/waybi/lanes.md`](../../docs/waybi/lanes.md) before touching shared code** (who owns which files, the shared files that need a heads-up, how a PR is handed to the build lane, the one merger and the evening release), and [`docs/waybi/decisions.md`](../../docs/waybi/decisions.md) before asking the owner anything (her decisions, newest first, and the open questions).
+
 Waybi is the location sharing app (working name; the display name can change). Its product doc is the owner's location app doc (v0.4); its plan is the owner's [Native apps plan](https://claude.ai/artifact/Ai1kDjLj7TVXcXgyTf2TWC).
 
 - **Its ids are permanent.** App id `waybi` (this folder), iOS bundle id and Android package `dev.moondreams.waybi`. Never change them in `app.config.js`; the App Store and Play records are tied to them. The display name (`name`) can change.
@@ -28,7 +30,7 @@ The owner's rule for every app, said on Waybi (Dec 21): standard review and test
 
 - **Every Waybi PR gets the whole of `pr-wrap-up`**, with no exception for foundational or small work: the review agents sized to the PR, screenshots, and the status comment. A pass from code alone is never "checked": say what a device still has to settle.
 - **A PR that changes a screen, a shared component in `packages/native-ui` or anything a person taps is run on an Android emulator before it merges.** The Maestro flows in CI do this once #1533 lands. Until then, and whenever a flow doesn't cover the change, a cloud session runs `scripts/native/setupAndroidSdk.sh`; where that can't run (no `/dev/kvm`, or Google's downloads blocked), it hands the check to the owner's Mac Remote Control session, which builds the branch, drives the change itself and sends back screenshots. The PR links that run.
-- **Sheets and questions are checked by the matrix that missed the bug**: open, close by dragging, close by Back, close by tapping outside, open again, two questions in a row, and Back pressed before the sheet has finished opening.
+- **Sheets and questions are checked by the matrix that missed the bug**: open, close by dragging, close by Back, close by tapping outside, open again, two questions in a row, Back pressed before the sheet has finished opening, and opened while a field on the screen underneath has the keyboard up (#1703: it opened hidden behind the keyboard; `.maestro/keyboard.yaml` checks it).
 - **A sign-in or account change is walked on each path Firebase can take**, not only the one the code expects: on Android the phone can verify a number or read the text by itself; a link, a reload or an email change updates the account without a new sign-in, so a screen that shows the account reads `onUserChanged`, never only `onAuthStateChanged`.
 - **Signing in or out lands on a screen that draws something.** Both guards in `src/app/_layout.tsx` redirect to `startRoute`, which never names a screen that only renders `<Redirect>` (iOS dropped the second stack change and showed a blank screen, #1653); `npm run routing:check` walks each sign-in and sign-out, and `.maestro/ci/sign-in-again.yaml` does it on a device.
 - **A promise to the person is kept or followed by a `useShowError`.** No path that told someone "Waybi will add Google" ends in a `console.warn`.
