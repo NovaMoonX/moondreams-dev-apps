@@ -240,6 +240,98 @@
             ".read": "auth != null && auth.uid === $viewer"
           }
         }
+      },
+      "userPlaces": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$pid": {
+            ".write": "auth != null && auth.uid === $uid && $pid.matches(/^[A-Za-z0-9_-]{8,64}$/)",
+            ".validate": "newData.hasChildren(['name', 'kind', 'lat', 'lng', 'radiusM', 'createdAt', 'updatedAt'])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+            },
+            "kind": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-z]{1,16}$/)"
+            },
+            "lat": {
+              ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+            },
+            "lng": {
+              ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+            },
+            "radiusM": {
+              ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 500"
+            },
+            "createdAt": {
+              ".validate": "(data.exists() && newData.val() === data.val()) || (!data.exists() && newData.val() === now)"
+            },
+            "updatedAt": {
+              ".validate": "newData.val() === now"
+            },
+            "circles": {
+              "$cid": {
+                ".validate": "newData.val() === true && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists()"
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
+      "circlePlaces": {
+        "$cid": {
+          ".read": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists()",
+          "$pid": {
+            ".write": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists() && $pid.matches(/^[A-Za-z0-9_-]{8,64}$/) && ((!data.exists() && newData.child('createdBy').val() === auth.uid && newData.parent().parent().parent().child('userPlaces/' + auth.uid + '/' + $pid + '/circles/' + $cid).val() === true) || (data.exists() && data.child('createdBy').val() === auth.uid) || (data.exists() && !root.child('waybi/circles/' + $cid + '/members/' + data.child('createdBy').val()).exists()))",
+            ".validate": "newData.hasChildren(['name', 'kind', 'lat', 'lng', 'radiusM', 'createdBy', 'addedByName', 'createdAt', 'updatedAt', 'updatedBy'])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+            },
+            "kind": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-z]{1,16}$/)"
+            },
+            "lat": {
+              ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+            },
+            "lng": {
+              ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+            },
+            "radiusM": {
+              ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 500"
+            },
+            "createdAt": {
+              ".validate": "(data.exists() && newData.val() === data.val()) || (!data.exists() && newData.val() === now)"
+            },
+            "updatedAt": {
+              ".validate": "newData.val() === now"
+            },
+            "createdBy": {
+              ".validate": "(!data.exists() && newData.val() === auth.uid) || (data.exists() && newData.val() === data.val())"
+            },
+            "addedByName": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60 && (!data.exists() || newData.val() === data.val())"
+            },
+            "updatedBy": {
+              ".validate": "newData.val() === auth.uid"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
+      "placeQuiet": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$cid": {
+            ".write": "auth != null && auth.uid === $uid && !newData.exists()",
+            "$pid": {
+              ".write": "auth != null && auth.uid === $uid && $pid.matches(/^[A-Za-z0-9_-]{8,64}$/) && (!newData.exists() || (root.child('waybi/circles/' + $cid + '/members/' + $uid).exists() && root.child('waybi/circlePlaces/' + $cid + '/' + $pid).exists()))",
+              ".validate": "newData.val() === true"
+            }
+          }
+        }
       }
     }
   }
