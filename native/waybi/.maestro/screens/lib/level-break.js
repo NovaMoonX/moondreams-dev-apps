@@ -1,4 +1,5 @@
 // Puts the test person on a "Till morning" break from Family, or ends it, for .maestro/screens/level.yaml only (not in seed.yaml).
+/* global BREAK */
 // Run with BREAK=take or BREAK=end; ending it leaves the database as lib/seed.yaml left it, for the flows after this one.
 // Maestro's JavaScript: `http`, `output` and the env variables are Maestro's own. Writes as the emulator's owner.
 const PROJECT = 'moondreams-dev-apps';
