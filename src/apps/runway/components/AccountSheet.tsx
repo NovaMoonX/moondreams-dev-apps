@@ -866,6 +866,7 @@ function AccountSheet({
             id: 'rest',
             name: ACCOUNT_WORDS.sumOther,
             chip: ACCOUNT_WORDS.sumOther,
+            detail: ACCOUNT_WORDS.whyRest,
             emoji: null,
             cents: restCents,
             kind: 'unexplained',

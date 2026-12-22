@@ -324,6 +324,9 @@ export function WorkedSum({
             <li className={line}>
               <span className='min-w-0 flex-1 break-words'>
                 {ACCOUNT_WORDS.sumOther}
+                <span className='text-muted-foreground block text-xs'>
+                  {ACCOUNT_WORDS.whyRest}
+                </span>
               </span>
               <span className='shrink-0 whitespace-nowrap tabular-nums'>
                 <SensitiveValue>{formatSigned(-otherCents)}</SensitiveValue>

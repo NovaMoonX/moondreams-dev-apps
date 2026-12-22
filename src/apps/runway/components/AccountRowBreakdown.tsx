@@ -11,14 +11,15 @@ import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import BackHeading from '@/components/BackHeading';
 import LazyMount from '@/components/LazyMount';
+import { useAppSelector } from '@/store';
 import SearchInput from '@/components/SearchInput';
+import SensitiveValue from '@/components/SensitiveValue';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import IconTile from '@apps/runway/components/IconTile';
 import ItemRow from '@apps/runway/components/ItemRow';
-import { MaskedText } from '@apps/runway/components/MaskedText';
 import PurchaseRow from '@apps/runway/components/PurchaseRow';
 import SheetHead from '@apps/runway/components/SheetHead';
 import StartedPaymentRows from '@apps/runway/components/StartedPaymentRows';
@@ -34,6 +35,7 @@ import type {
 import type { BankOwed } from '@apps/runway/engine/cards';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isOwnMoveKind } from '@apps/runway/engine/matching';
+import { selectCardDueOnByCard } from '@apps/runway/store/selectors/cardMoveSelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import {
   formatSigned,
@@ -86,6 +88,17 @@ interface AccountRowBreakdownProps {
   onBack: () => void;
 }
 
+/** A figure of the sum that is no record of its own, so it carries no mark and opens nothing. */
+const SumLine = ({ name, cents }: { name: string; cents: number }) => (
+  <li className='flex items-start gap-3 p-3'>
+    <span className='min-w-0 flex-1 font-medium break-words'>{name}</span>
+    <span className='shrink-0 font-semibold whitespace-nowrap tabular-nums'>
+      <SensitiveValue>{formatSigned(cents)}</SensitiveValue>
+    </span>
+    <span className='size-4 shrink-0' aria-hidden='true' />
+  </li>
+);
+
 /** What one amount of an account is made of: a card's charges, the transfers that brought its money in or took it out and whatever no charge explains; the pending charges; the payments on their way; or the items a transfer not made yet is for. The lines add up to the figure. */
 function AccountRowBreakdown({
   row,
@@ -105,6 +118,8 @@ function AccountRowBreakdown({
   onBack,
 }: AccountRowBreakdownProps) {
   const { isHidden } = useValuesHidden();
+  // A card's move page exists only while it has a due day, so a door to it is promised only then.
+  const dueOnByCard = useAppSelector(selectCardDueOnByCard);
   const isVeryShort = useIsShortScreen(VERY_SHORT_SCREEN_MAX_HEIGHT);
   const [search, setSearch] = useState('');
   const byId = new Map(purchases.map((purchase) => [purchase.id, purchase]));
@@ -162,14 +177,16 @@ function AccountRowBreakdown({
   ): Line => {
     const other = accountNameOf(part.otherAccountId);
     const day = formatDateOrdinalUTC(part.on);
-    const [name, detail] = isOffBar(row)
-      ? [ACCOUNT_WORDS.partAlreadyMoved, day]
+    const name = isOffBar(row)
+      ? row.kind === 'arriving'
+        ? ACCOUNT_WORDS.partAlreadyHere
+        : ACCOUNT_WORDS.partAlreadyMoved
       : part.cents < 0
-        ? [ACCOUNT_WORDS.partMovedOut, ACCOUNT_WORDS.partMovedTo(other, day)]
-        : [ACCOUNT_WORDS.partMovedIn, ACCOUNT_WORDS.partMovedFrom(other, day)];
+        ? ACCOUNT_WORDS.partMovedTo(other)
+        : ACCOUNT_WORDS.partMovedFrom(other);
     return {
       key: `${part.purchaseId}-${part.cents < 0}`,
-      searchText: `${name} ${detail}`,
+      searchText: `${name} ${day}`,
       node: (
         <ItemRow
           name={name}
@@ -178,7 +195,7 @@ function AccountRowBreakdown({
               <ArrowLeftRight />
             </IconTile>
           }
-          detail={[detail, ...shareOf(part)].join(' · ')}
+          detail={[day, ...shareOf(part)].join(' · ')}
           figure={formatSigned(part.cents)}
           onOpen={() => onOpenPurchase(part.purchaseId)}
         />
@@ -209,7 +226,7 @@ function AccountRowBreakdown({
   const toPlainLine = (name: string, cents: number): Line => ({
     key: name,
     searchText: name,
-    node: <ItemRow name={name} figure={formatSigned(cents)} hasChevronRoom />,
+    node: <SumLine name={name} cents={cents} />,
   });
 
   const started =
@@ -243,7 +260,9 @@ function AccountRowBreakdown({
   ];
   const doorLabelOf = (door: WaitingDoor) =>
     door.kind === 'card'
-      ? CARD_MOVE_WORDS.homeRow(cardNameOf(door.cardId))
+      ? dueOnByCard[door.cardId] === undefined
+        ? ACCOUNT_WORDS.partsSeeCard(cardNameOf(door.cardId))
+        : CARD_MOVE_WORDS.homeRow(cardNameOf(door.cardId))
       : door.kind === 'payday'
         ? ACCOUNT_WORDS.doorPayday
         : ACCOUNT_WORDS.doorTodo;
@@ -296,13 +315,6 @@ function AccountRowBreakdown({
                 ? []
                 : [toPlainLine(ACCOUNT_WORDS.cardMoneyOther, noItemCents)]),
             ],
-          },
-          {
-            label: ACCOUNT_WORDS.startedCovered,
-            lines:
-              coveredCents === 0
-                ? []
-                : [toPlainLine(ACCOUNT_WORDS.startedCovered, -coveredCents)],
           },
           {
             label: ACCOUNT_WORDS.partsMoved,
@@ -372,21 +384,46 @@ function AccountRowBreakdown({
       <SheetHead
         label={headLabel}
         figure={formatSigned(row.cents)}
-        isLabelDroppedWhenShort
+        fact={
+          moreCents > 0
+            ? ACCOUNT_WORDS.stillComing(formatCents(moreCents))
+            : null
+        }
+        isLabelDroppedWhenShort={headLabel === ACCOUNT_WORDS.inThisAccount}
       />
-      {moreCents > 0 && (
-        <p className='text-muted-foreground text-sm'>
-          <MaskedText>
-            {ACCOUNT_WORDS.stillComing(formatCents(moreCents))}
-          </MaskedText>
-        </p>
+      {doors.length > 0 && (
+        <ActionGroup>
+          {doors.map(([key, door]) => (
+            <ActionRow
+              key={key}
+              isGrouped
+              hasChevron
+              icon={door.kind === 'card' ? <CreditCard /> : <ListChecks />}
+              label={doorLabelOf(door)}
+              subtitle={
+                door.kind === 'card' && dueOnByCard[door.cardId] === undefined
+                  ? ACCOUNT_WORDS.doorCardNotDue
+                  : undefined
+              }
+              onClick={() => onOpenDoor(door)}
+            />
+          ))}
+        </ActionGroup>
       )}
       {started !== null && (
         <StartedPaymentRows
           waiting={started.waiting}
           landed={started.landed}
           today={todayAsUtcDate()}
-        />
+          isInSum
+        >
+          {coveredCents !== 0 && (
+            <SumLine
+              name={ACCOUNT_WORDS.startedCovered}
+              cents={-coveredCents}
+            />
+          )}
+        </StartedPaymentRows>
       )}
       {lineCount >= RUNWAY_SEARCH_THRESHOLD && (
         <SearchInput
@@ -434,20 +471,6 @@ function AccountRowBreakdown({
           </div>
         </div>
       ))}
-      {doors.length > 0 && (
-        <ActionGroup>
-          {doors.map(([key, door]) => (
-            <ActionRow
-              key={key}
-              isGrouped
-              hasChevron
-              icon={door.kind === 'card' ? <CreditCard /> : <ListChecks />}
-              label={doorLabelOf(door)}
-              onClick={() => onOpenDoor(door)}
-            />
-          ))}
-        </ActionGroup>
-      )}
       {card !== undefined && doors.length === 0 && (
         <ActionGroup>
           <ActionRow
