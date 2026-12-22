@@ -17,7 +17,7 @@ export function placesChoices(circle: string, count: number) {
   return [
     {
       value: 'leave' as const,
-      title: one ? `Leave it with ${circle}` : `Leave them with ${circle}`,
+      title: one ? `Keep it in ${circle}` : `Keep them in ${circle}`,
       body: one
         ? 'Everyone still there keeps it, and anyone there can rename, move or remove it.'
         : 'Everyone still there keeps them, and anyone there can rename, move or remove them.',
@@ -81,7 +81,12 @@ export function PlacesChoiceOptions({
                     : 'text-muted-foreground',
                 )}
               >
-                <Copy text={choice.body} />
+                <Copy
+                  text={choice.body}
+                  bold={
+                    picked ? 'text-secondary-foreground' : 'text-foreground'
+                  }
+                />
               </Text>
             </View>
           </Pressable>

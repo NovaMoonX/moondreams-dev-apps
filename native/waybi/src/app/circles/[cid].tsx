@@ -111,7 +111,9 @@ export default function CircleScreen() {
       await leaveCircle(
         uid,
         cid,
-        own ? leavePlacesWrites(uid, cid, own, choice) : {},
+        own
+          ? leavePlacesWrites(uid, cid, own, choice)
+          : { [`placeQuiet/${uid}/${cid}`]: null },
       );
       addToast({ title: `You left ${name}`, type: 'success' });
       goBack();
@@ -142,7 +144,12 @@ export default function CircleScreen() {
           <Button
             variant='tertiary'
             className='w-full'
-            disabled={!meta || isLeaving || (own === null && !ownFailed)}
+            disabled={
+              !meta ||
+              members === null ||
+              isLeaving ||
+              (own === null && !ownFailed)
+            }
             loading={isLeaving}
             onPress={leave}
           >
