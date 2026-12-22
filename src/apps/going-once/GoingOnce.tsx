@@ -286,7 +286,7 @@ function GoingOnce() {
             <CoSellerIntro
               sale={sale}
               uid={user.uid}
-              isPushAsked={activeTab !== 'inbox'}
+              isPushAsked={activeTab !== 'inbox' && activeTab !== 'sale'}
             />
             {activeTab === 'things' && (
               <ItemsSection

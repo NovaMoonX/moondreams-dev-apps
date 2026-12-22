@@ -11151,7 +11151,7 @@ assert.equal(
       null,
       null,
       null,
-      'We couldn’t turn reminders on. Check your connection and try again.',
+      'We couldn’t turn notifications on. Check your connection and try again.',
     ],
     'a closed question and a refused one say nothing here; a failed setup is worded with a retry hint',
   );
