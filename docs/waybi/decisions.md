@@ -16,6 +16,7 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 
 ### Dec 22
 
+- **The level that shares nothing is called Hidden** in the app, not Nothing (her words: "I like hidden because it tells the user what they're doing, it's their status"; "saying nothing alone doesn't give context"). The stored value stays `nothing`. Exact copy can differ between the app, the intro and the web page; the brand, tagline, images and documents stay uniform.
 - **The MVP is built in parallel lanes** (her yes at 1:29 AM ET; "Yes, split it up"): phone checks in CI, circle places, Live and **Go Live**, and the main build (her feedback fixes, tracking and the battery test, releases and merges). Waiting PRs get one grouped check on the Mac.
 - **Ownership, labels and one merger** ("Set these up"): each lane owns the files listed in `lanes.md`, shared files need a heads-up through the coordinator, every Waybi issue and PR carries a `lane:*` label, and the build lane alone merges, one at a time with the merge lock.
 - **Five orchestration changes** ("Do all five"): each lane keeps a handoff note in `/mnt/project-files/waybi/lanes/`; each lane subscribes to its own PRs' activity so CI wakes it; questions that can wait go on the lane's task and into this file; an internal-testing release each evening when anything merged; and required checks on main, set up by the owner (steps in `lanes.md`).
@@ -29,7 +30,7 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 - **Store screenshots are marketing frames**: one benefit and a short caption per frame on Waybi's plum, eight frames with what sets Waybi apart in the first three, key parts lifted off the screen rather than outlined.
 - **Places can be added to circles**: everyone there can use them and set alerts; leaving a circle asks whether to leave your places or take them; search goes through our server; a slider with labeled stops sets the size; nobody sees a new place until it's added to a circle; anyone still in a circle can change places left with it; each circle place has a switch to stop others hearing when you're there; deleting an account asks the same leave-or-take choice.
 - **Address search uses Geoapify, not Google**, because Google's terms don't allow its results on Waybi's own map.
-- **The Nothing level is explained by its benefit** wherever it appears: you still see where your family or friends are without sharing your own location.
+- **The Hidden level (stored as `nothing`, called Nothing until Dec 22) is explained by its benefit** wherever it appears: you still see where your family or friends are without sharing your own location.
 - **Builds run on GitHub's free machines**, with Expo's cloud as the backup, an `ota` label and an account-wide build guard; a trial of five release builds first (#1668).
 - **The tagline is "Location sharing that feels right."**, and the web page's subheadline names private circles, your dot, arrive and leave notes, and breaks.
 - **Firestore daily backups on, kept 14 days; Delete account keeps the shared Moondreams Dev sign-in; PR test builds only with the `eas-build` label** (#1660, #1664).
