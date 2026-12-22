@@ -36,6 +36,7 @@ import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   BILL_EVERY_UNIT_LABELS,
   BILL_EVERY_UNITS,
@@ -68,6 +69,7 @@ import {
   MAX_NAME_LENGTH,
   PRIORITIES,
   PRIORITY_LABELS,
+  PRIORITY_MEANINGS,
   PART_OF_WORDS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -390,6 +392,8 @@ const EMPTY_BILL: BillSealed = {
 const priorityOptions = PRIORITIES.map((value) => ({
   value,
   label: PRIORITY_LABELS[value],
+  detail: PRIORITY_MEANINGS[value],
+  icon: <PriorityMark kind={value} size='small' />,
 }));
 const frequencyOptions = BILL_FREQUENCIES.map((value) => ({
   value,
@@ -1604,7 +1608,13 @@ function BillFormBody({
       id: 'priority',
       title: FORM_FLOW_WORDS.priorityTitle,
       summaryLabel: FORM_FLOW_WORDS.priority,
-      summaryValue: PRIORITY_LABELS[getPriority(formData)],
+      summaryValue: (
+        <span className='inline-flex items-center gap-1.5'>
+          <PriorityMark kind={getPriority(formData)} size='small' />
+          {PRIORITY_LABELS[getPriority(formData)]}
+        </span>
+      ),
+      summaryText: PRIORITY_LABELS[getPriority(formData)],
       isAnswered: true,
       isPreAnswered: true,
       render: ({ moveOn }) => (
