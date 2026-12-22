@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import type { SharingLevel } from '@/data/sharing';
 import type { LiveSpot } from '@/data/spots';
-import { useCanSeeDebugDetails } from '@/debug/debugAccess';
+import { keepsDebugRecords } from '@/debug/debugAccess';
 import type { LiveRead } from '@/map/useLiveRecords';
 
 import { receivedEntry } from './receivedLog';
@@ -20,11 +20,10 @@ export function useReceivedLog(
   lives: Record<string, LiveRead | undefined>,
   serverOffsetMs: number,
 ) {
-  const canSee = useCanSeeDebugDetails();
   const seen = useRef(new Map<string, string>());
 
   useEffect(() => {
-    if (!canSee) return;
+    if (!keepsDebugRecords()) return;
     const arrivedMs = Date.now() + serverOffsetMs;
     for (const { uid, name, level } of people) {
       const spot = spots[uid]?.spot ?? null;
@@ -56,5 +55,5 @@ export function useReceivedLog(
     }
     // Only a new read is news; the people list and the offset change with it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spots, lives, canSee]);
+  }, [spots, lives]);
 }
