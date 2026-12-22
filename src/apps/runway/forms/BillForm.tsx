@@ -186,11 +186,7 @@ import type {
   Priority,
   Schedule,
 } from '@apps/runway/types';
-import {
-  getIntervalMonths,
-  occurrences,
-  toPayOn,
-} from '@apps/runway/engine/schedule';
+import { getIntervalMonths, occurrences } from '@apps/runway/engine/schedule';
 import {
   describeDueAnswer,
   describeEveryMonths,
@@ -486,13 +482,6 @@ const toRepeatAnswers = (
   }
   const frequency = BILL_FREQUENCIES.find((kind) => kind === schedule.kind);
   return frequency ? { frequency, everyCount: '', everyUnit: 'months' } : null;
-};
-
-const getSavingAmount = (data: BillFormData) => {
-  const amount = parseAmountDraft(data.amount);
-  return amount === null || amount.highCents <= 0
-    ? null
-    : formatCents(amount.highCents);
 };
 
 const describeRepeatAnswer = (data: BillFormData) => {
@@ -1227,7 +1216,6 @@ function BillFormBody({
           <RangeAmountField
             isHero
             label={FORM_FLOW_WORDS.amount}
-            hint=''
             side='expense'
             planStance={planStance}
             value={formData.amount}
@@ -1346,19 +1334,6 @@ function BillFormBody({
               </div>
             </div>
           )}
-          {getEveryMonths(formData) !== null &&
-            formData.paidFrom !== 'lastBefore' && (
-              <p className='text-muted-foreground text-sm text-pretty'>
-                <MaskedText>
-                  {FORM_FLOW_WORDS.savingUpNote(
-                    getSavingAmount(formData),
-                    dueDate === undefined
-                      ? null
-                      : formatDateOrdinalUTC(dueDate),
-                  )}
-                </MaskedText>
-              </p>
-            )}
           {draft?.repeatNote && (
             <p className='text-muted-foreground text-sm text-pretty'>
               <MaskedText>{draft.repeatNote}</MaskedText>
@@ -1401,14 +1376,6 @@ function BillFormBody({
                       moveOn();
                     }}
                   />
-                )}
-                {formData.payOnDay !== null && dueDate !== undefined && (
-                  <p className='text-muted-foreground text-sm text-pretty'>
-                    {FORM_FLOW_WORDS.payOnNote(
-                      formatDateOrdinalUTC(toPayOn(dueDate, formData.payOnDay)),
-                      formatDateOrdinalUTC(dueDate),
-                    )}
-                  </p>
                 )}
               </div>
             ),
@@ -1592,7 +1559,6 @@ function BillFormBody({
                 label={BILL_SET_ASIDE_WORDS.addAmount}
                 value={formData.setAside}
                 onChange={(setAside) => set({ setAside })}
-                hint={BILL_SET_ASIDE_WORDS.addHint}
               />
             ),
           } satisfies QuestionStep,

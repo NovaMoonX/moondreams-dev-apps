@@ -103,13 +103,13 @@ export function usePlanOverview(today: number, mode: OverviewMode) {
       return monthly;
     const payDay = formatDateOrdinalUTC(dueBeforePay.payOn);
     return dueBeforePay.cents === 0
-      ? [WORDS.nothingBeforePay(payDay)]
+      ? [WORDS.nothingBeforePay]
       : [money(dueBeforePay.cents), ` ${WORDS.dueBeforePay(payDay)}`];
   };
   const getEnvelopes = (): FigureSegment[] =>
     isMonthly || envelopes.length === 0
       ? monthlyFigure(totals.envelopes.total, monthRest)
-      : [money(inEnvelopesCents), ` ${WORDS.inEnvelopes}`];
+      : [money(inEnvelopesCents)];
   const getGoals = (): FigureSegment[] =>
     isMonthly || saved.targetCents === 0
       ? monthlyFigure(goalsMonthly, monthRest)
@@ -127,8 +127,7 @@ export function usePlanOverview(today: number, mode: OverviewMode) {
       return [WORDS.nothingYet];
     const cents = isMonthly ? horizonShort : setAsideCents;
     // A direction word beside a masked amount would still say whether anything is short.
-    if (isHidden) return [money(cents), ` ${WORDS.onHorizon}`];
-    if (!isMonthly) return [money(cents), ` ${WORDS.setAside}`];
+    if (isHidden || !isMonthly) return [money(cents)];
     return cents > 0
       ? [money(cents), ` ${WORDS.shortInTotal}`]
       : [WORDS.nothingShort];
