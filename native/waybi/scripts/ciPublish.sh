@@ -10,7 +10,8 @@ SLUG="$GITHUB_REPOSITORY"
 MARK='<!-- waybi-phone-checks -->'
 shopt -s nullglob
 shots=()
-for f in "$OUT"/*.png; do shots+=("$f"); done
+# Maestro keeps the flows' screenshots in its dated folder under .qa/ci; gather them all, oldest first.
+while IFS= read -r f; do shots+=("$f"); done < <(find "$OUT" -name '*.png' -printf '%T@ %p\n' | sort -n | cut -d' ' -f2-)
 
 imgs=""
 if [ ${#shots[@]} -gt 0 ]; then
@@ -28,7 +29,12 @@ if [ ${#shots[@]} -gt 0 ]; then
   fi
   dir="pr-$PR/flows-$RUN_ID"
   mkdir -p "$WT/$dir"
-  cp "${shots[@]}" "$WT/$dir/"
+  # Plain file names, so each raw link works as written (Maestro's failure shot has an emoji and spaces in its name).
+  names=()
+  for f in "${shots[@]}"; do
+    n="$(basename "$f" .png | tr -c 'A-Za-z0-9._-' '-' | cut -c1-40).png"
+    cp "$f" "$WT/$dir/$n"; names+=("$n")
+  done
   git -C "$WT" add "$dir"
   git -C "$WT" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Phone check screenshots for PR #$PR (run $RUN_ID)"
   pushed=0
@@ -38,8 +44,7 @@ if [ ${#shots[@]} -gt 0 ]; then
   done
   if [ "$pushed" = 1 ]; then
     SHA="$(git -C "$WT" rev-parse HEAD)"
-    for f in "${shots[@]}"; do
-      n="$(basename "$f")"
+    for n in "${names[@]}"; do
       imgs+="<img alt=\"${n%.png}\" src=\"https://raw.githubusercontent.com/$SLUG/$SHA/$dir/$n\" width=\"220\"> "
     done
   else
@@ -57,7 +62,7 @@ body="$MARK
 ### Phone checks on an Android emulator
 $head
 
-Commit \`${GITHUB_SHA:0:7}\` · [run and its files]($RUN_URL)
+Commit \`${HEAD_SHA:0:7}\` · [run and its files]($RUN_URL)
 
 $imgs"
 
