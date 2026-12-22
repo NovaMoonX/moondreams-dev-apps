@@ -1,9 +1,9 @@
-import { useState, useLayoutEffect } from 'react';
+import { useState } from 'react';
 import { ChevronRight, TriangleAlert } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
-import { clearReturn, keepEntryFor, readReturn } from '@/hooks/useBackHistory';
+import { keepEntryFor, useReturnedSheet } from '@/hooks/useBackHistory';
 import DetailSheet from '@/components/DetailSheet';
 import SensitiveValue from '@/components/SensitiveValue';
 import ShowMoreButton from '@/components/ShowMoreButton';
@@ -175,10 +175,8 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
   const openNoticeEvent =
     emailEvents.find((event) => event.id === openNoticeId) ?? null;
   const notSharedFixes = useNotSharedFixes();
-  const [openAccount, setOpenAccount] = useState<OpenedAccount | null>(() =>
-    readReturn<OpenedAccount>(RETURN_KEY),
-  );
-  useLayoutEffect(() => clearReturn(RETURN_KEY), []);
+  const [openAccount, setOpenAccount] =
+    useReturnedSheet<OpenedAccount>(RETURN_KEY);
   const problems = lookahead?.problems ?? [];
   // A bank that stopped sharing leads: every figure for that card or account is stale until it is shared again.
   const rows: WarningRow[] = [
