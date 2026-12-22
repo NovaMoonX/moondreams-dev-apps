@@ -18,6 +18,7 @@ Built:
 - [x] Membership setup, backfilling past movies, and weekly and monthly watch goals
 - [x] Poster calendar with day details and counters at the top
 - [x] Watchlist with search, priorities, formats and an Opening tab for new releases
+- [x] An optional Thursday notification when movies on your watchlist are about to open
 - [x] Marking viewings paid, editing them, and marking them seen with a rating
 - [x] Saved AMC theaters, trailer picks around a showing, and a prototype for finding showtimes and buying tickets
 - [x] Savings summary, break-even status and a what-if projection
@@ -35,5 +36,7 @@ Next:
 
 - [PRODUCT.md](PRODUCT.md): the full product doc (story, how each part works in detail, build plan)
 - [UX.md](UX.md): screens and journeys
+- [JOURNEYS.md](JOURNEYS.md): who takes each flow and its steps
+- [how-it-works/](how-it-works/README.md): in plain words, how each A-List process works (the openings notification), for reading without the code
 - [TECHNICAL.md](TECHNICAL.md): data model, rules, architecture
 - [ISSUES.md](ISSUES.md): known issues and open work

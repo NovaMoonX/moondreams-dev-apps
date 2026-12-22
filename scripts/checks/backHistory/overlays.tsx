@@ -32,11 +32,21 @@ const go = (path: string) => {
 };
 
 function GuardedSheet({ onClose }: { onClose: () => void }) {
+  const { confirm } = useActionModal();
   const requestClose = useDiscardGuard({ isDirty: true, onClose });
   const { dialogId, onDialogClose } = useSheetHistory(true, requestClose);
+  // A question from outside the sheet (a tapped notification), landing while its own is up.
+  const askFromOutside = () =>
+    window.setTimeout(
+      () => void confirm({ message: 'Open the news?', cancelText: 'Stay' }),
+      1_500,
+    );
   return (
     <Modal id={dialogId} isOpen onClose={onDialogClose} title='Guarded sheet'>
       <p>Typed work</p>
+      <button type='button' onClick={askFromOutside}>
+        Notification soon
+      </button>
     </Modal>
   );
 }
