@@ -1,3 +1,4 @@
+import { Code } from 'lucide-react-native';
 import { Button, Disclosure, Sheet, useToast } from '@moondreams/native-ui';
 import * as Application from 'expo-application';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
@@ -6,6 +7,7 @@ import { Platform, Share, Text, View } from 'react-native';
 import { APP_VERSION } from '@/constants/version';
 
 import { useCanSeeDebugDetails } from './debugAccess';
+import { DebugIcon } from './DebugIcon';
 
 // Every failure Waybi shows goes through showError: everyone gets the plain line, and debug viewers (useCanSeeDebugDetails)
 // also get a Details button that opens the reason, with the error's code, its message, the trace folded, and Share to
@@ -115,7 +117,7 @@ export function DebugDetailsProvider({ children }: { children: ReactNode }) {
               Waybi {APP_VERSION} (build {Application.nativeBuildVersion ?? '?'}) on {Platform.OS} {String(Platform.Version)}
             </Text>
             {details.stack ? (
-              <Disclosure label='Trace' hint='Shows where in the code it failed'>
+              <Disclosure label='Trace' icon={<DebugIcon icon={Code} />} hint='Shows where in the code it failed'>
                 <Text selectable className='font-sans text-muted-foreground text-xs'>
                   {details.stack}
                 </Text>

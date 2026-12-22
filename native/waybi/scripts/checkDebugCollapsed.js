@@ -26,6 +26,9 @@ const disclosureProblems = (disclosure, block) =>
       ? 'Disclosure takes a prop that can open it on arrival (or its props type moved)'
       : null,
     /<Disclosure\b/.test(block) ? null : 'DebugBlock no longer draws its rows inside Disclosure',
+    /^\s*icon:\s*ReactNode;/m.test(disclosure.match(/type DisclosureProps = \{([^}]*)\}/)?.[1] ?? '')
+      ? null
+      : 'Disclosure no longer requires an icon before its label (owner: "it should carry an icon as well")',
   ].filter(Boolean);
 
 // The check proves itself first: a screen reading the gate is caught, and DebugBlock reading it is not.

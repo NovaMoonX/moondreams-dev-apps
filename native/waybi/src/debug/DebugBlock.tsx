@@ -1,8 +1,10 @@
+import { Bug } from 'lucide-react-native';
 import { Disclosure } from '@moondreams/native-ui';
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
 import { useCanSeeDebugDetails } from './debugAccess';
+import { DebugIcon } from './DebugIcon';
 
 type Props = {
   /** Heading inside the opened block, saying what the rows are. */
@@ -19,7 +21,7 @@ export function DebugBlock({ title, children }: Props) {
   const canSee = useCanSeeDebugDetails();
   if (!canSee) return null;
   return (
-    <Disclosure label='Details' hint={`Shows ${title.toLowerCase()}, for debugging`}>
+    <Disclosure label='Details' icon={<DebugIcon icon={Bug} />} hint={`Shows ${title.toLowerCase()}, for debugging`}>
       <View className='border-border gap-1 rounded-[18px] border p-4'>
         <Text className='font-sans-extrabold text-muted-foreground text-xs'>{title}</Text>
         {children}

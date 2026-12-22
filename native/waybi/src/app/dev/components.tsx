@@ -1,7 +1,9 @@
+import { Bug } from 'lucide-react-native';
 import { Button, Disclosure, Form, FormFactories, Input, Label, Screen, Textarea, useActionModal, useToast } from '@moondreams/native-ui';
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
+import { DebugIcon } from '@/debug/DebugIcon';
 
 // A development screen (waybi://dev/components) showing every shared piece in Waybi's look, for the PR's light and
 // dark screenshots and for trying them with a screen reader. Release builds send it home.
@@ -77,7 +79,7 @@ export default function Components() {
         />
       </View>
 
-      <Disclosure label='Details' hint='Shows the rows it holds'>
+      <Disclosure label='Details' icon={<DebugIcon icon={Bug} />} hint='Shows the rows it holds'>
         <Text className='text-muted-foreground font-sans text-sm'>Opened in place; closed again every time the screen opens.</Text>
       </Disclosure>
 
