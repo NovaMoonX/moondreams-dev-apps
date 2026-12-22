@@ -68,6 +68,10 @@ Commit \`${HEAD_SHA:0:7}\` · [run and its files]($RUN_URL)
 
 $imgs"
 
+# The run's own summary page always gets the same result and screenshots: it needs no API call, so it still shows them
+# when the repo's hourly API allowance is used up (it was, on #1709's first green run).
+[ -n "${GITHUB_STEP_SUMMARY:-}" ] && printf '%s\n' "$body" >> "$GITHUB_STEP_SUMMARY"
+
 # GitHub's API can answer "rate limit exceeded" on a busy repo: try each call a few times, and never take its error
 # text for a comment id (run 10 did, and reported a comment it never wrote).
 api() {
@@ -79,7 +83,7 @@ api() {
   done
   return 1
 }
-existing="$(api "repos/$SLUG/issues/$PR/comments?per_page=100" --jq "[.[] | select(.body | startswith(\"$MARK\"))][0].id // empty")" || { echo "::warning::Couldn't read the PR's comments."; exit 1; }
+existing="$(api "repos/$SLUG/issues/$PR/comments?per_page=100" --jq "[.[] | select(.body | startswith(\"$MARK\"))][0].id // empty")" || { echo "::warning::GitHub's API allowance is used up, so the PR comment wasn't updated; the run's summary page has the result and screenshots."; exit 0; }
 if [[ "$existing" =~ ^[0-9]+$ ]]; then
   api -X PATCH "repos/$SLUG/issues/comments/$existing" -f body="$body" >/dev/null || exit 1
 else
