@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import AppToggle from '@/components/AppToggle';
+import DebugDetails from '@/components/DebugDetails';
 import InlineNotice from '@/components/InlineNotice';
 import SectionHeader from '@/components/SectionHeader';
 import SortControl from '@/components/SortControl';
@@ -47,7 +48,7 @@ function Home() {
     apps: catalogApps,
     requestableApps,
     loading,
-    isListUnread,
+    unreadReason,
     starredAppIds,
     setAppStarred,
   } = useAppCatalog();
@@ -97,7 +98,7 @@ function Home() {
   );
 
   const getEmptyNote = () => {
-    if (isListUnread) return APPS_UNREAD_NOTE;
+    if (unreadReason !== null) return APPS_UNREAD_NOTE;
     if (!user) {
       return 'No apps generally available. Please sign in to see apps available for your account.';
     }
@@ -177,6 +178,9 @@ function Home() {
                 )}
               >
                 {emptyNote}
+                {unreadReason !== null && (
+                  <DebugDetails message={unreadReason} className='mt-3' />
+                )}
               </div>
               {requestablePerson !== null && requestableApps.length > 0 ? (
                 <RequestableApps

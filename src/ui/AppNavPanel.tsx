@@ -7,6 +7,7 @@ import { Check, House, Menu } from 'lucide-react';
 
 import AppLogo from '@components/AppLogo';
 import AppMark from '@components/AppMark';
+import DebugDetails from '@components/DebugDetails';
 import SideSheet from '@components/SideSheet';
 import { useAppCatalog } from '@hooks/useAppCatalog';
 import { useAppSort } from '@hooks/useAppSort';
@@ -101,7 +102,7 @@ function AppRows({ apps, currentAppId, here, goTo, close }: AppRowsProps) {
 function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
-  const { apps, loading, isListUnread } = useAppCatalog();
+  const { apps, loading, unreadReason } = useAppCatalog();
   const { user, loading: isAuthLoading } = useAuth();
   const [lastShape] = useState(readAppListShape);
   const shape = fitAppListShape(
@@ -112,7 +113,6 @@ function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
   const isHome = pathname === '/';
   const expectedCount = shape.starred + shape.others;
   const isListShown = loading ? expectedCount > 0 : apps.length > 0;
-  const isUnreadShown = !loading && isListUnread && apps.length === 0;
   const currentApp =
     apps.find(
       (app) => pathname === app.path || pathname.startsWith(`${app.path}/`),
@@ -173,10 +173,13 @@ function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
                 </Button>
               </li>
             </ul>
-            {isUnreadShown && (
-              <p className='text-muted-foreground px-2 text-sm'>
-                {APPS_UNREAD_NOTE}
-              </p>
+            {!loading && apps.length === 0 && unreadReason !== null && (
+              <div className='space-y-3 px-2'>
+                <p className='text-muted-foreground text-sm'>
+                  {APPS_UNREAD_NOTE}
+                </p>
+                <DebugDetails message={unreadReason} />
+              </div>
             )}
             {isListShown && (
               <div className='space-y-1'>

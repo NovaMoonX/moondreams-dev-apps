@@ -126,7 +126,7 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
   const [starred, setStarred] = useState<{ uid: string; ids: string[] } | null>(null);
   const uid = user?.uid ?? null;
   const starredUid = starred?.uid ?? null;
-  const [isListUnread, setIsListUnread] = useState(false);
+  const [unreadReason, setUnreadReason] = useState<string | null>(null);
   const [waitedQueryKey, setWaitedQueryKey] = useState<string | null>(null);
   const starredAppIds = useMemo(
     () => (starred !== null && starred.uid === uid ? starred.ids : []),
@@ -142,7 +142,7 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
   // Stars set the order, so the list waits for them rather than reshuffling once they arrive.
   const isStarredPending = user !== null && starredUid !== user.uid;
   const isServerPending =
-    isListUnread && allApps.length === 0 && waitedQueryKey !== queryKey;
+    unreadReason !== null && allApps.length === 0 && waitedQueryKey !== queryKey;
   // Before the sign-in is known, a signed-out visitor's list would show and then be swapped for the person's own.
   const loading =
     isAuthLoading ||
@@ -160,13 +160,13 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
     );
 
     const resolvedQueryIndexes = new Set<number>();
-    const unreadQueryIndexes = new Set<number>();
-    function markQueryResolved(index: number, isUnread: boolean) {
+    const unreadReasons = new Map<number, string>();
+    function markQueryResolved(index: number, unread: string | null) {
       resolvedQueryIndexes.add(index);
-      if (isUnread) unreadQueryIndexes.add(index);
-      else unreadQueryIndexes.delete(index);
+      if (unread === null) unreadReasons.delete(index);
+      else unreadReasons.set(index, unread);
       if (isActive && resolvedQueryIndexes.size === queries.length) {
-        setIsListUnread(unreadQueryIndexes.size > 0);
+        setUnreadReason(unreadReasons.values().next().value ?? null);
         setResolvedQueryKey(currentQueryKey);
       }
     }
@@ -193,14 +193,21 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
           setAllApps(nextApps);
           markQueryResolved(
             index,
-            snapshot.empty && snapshot.metadata.fromCache,
+            snapshot.empty && snapshot.metadata.fromCache
+              ? 'No answer from the server, and nothing saved on this device'
+              : null,
           );
         },
         (error) => {
           console.error('Failed to load app catalog:', error);
           // One refused query keeps what the others found, so a person's own apps never vanish with it.
           if (isActive) {
-            markQueryResolved(index, error.code !== 'permission-denied');
+            markQueryResolved(
+              index,
+              error.code === 'permission-denied'
+                ? null
+                : `${error.code}: ${error.message}`,
+            );
           }
         },
       ),
@@ -280,10 +287,10 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
   const isSignedIn = user !== null;
   useEffect(() => {
     if (loading || isSkipped) return;
-    if (apps.length === 0 && isListUnread) return;
+    if (apps.length === 0 && unreadReason !== null) return;
     const starred = apps.filter((app) => starredAppIds.includes(app.id)).length;
     keepAppListShape({ starred, others: apps.length - starred, isSignedIn });
-  }, [loading, isSkipped, apps, starredAppIds, isSignedIn, isListUnread]);
+  }, [loading, isSkipped, apps, starredAppIds, isSignedIn, unreadReason]);
 
   const [listings, setListings] = useState<{ uid: string; items: AppListing[] } | null>(null);
   const isListingReader = uid !== null && !canSeeAllApps(isAdmin);
@@ -344,10 +351,10 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
       allApps,
       appPathMap,
       loading,
-      isListUnread,
+      unreadReason,
       updateAppMetadata,
     }),
-    [apps, requestableApps, starredAppIds, setAppStarred, allApps, appPathMap, loading, isListUnread, updateAppMetadata],
+    [apps, requestableApps, starredAppIds, setAppStarred, allApps, appPathMap, loading, unreadReason, updateAppMetadata],
   );
 
   return (
