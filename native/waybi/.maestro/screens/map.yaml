@@ -13,3 +13,20 @@ appId: dev.moondreams.waybi
 # Your own pin: whether the map shows one ("You") is an open question for the owner (Dec 22), so it is not checked yet.
 - assertVisible: Mom
 - takeScreenshot: 01-family
+# Pin check (ciFlows.sh compares these two pictures' map areas): the map with Kai's pin, then the same map with Kai's
+# spot taken away. If they match, no pin was drawn: a bug people would see (#1653, Android).
+- takeScreenshot: pin-on
+- runScript:
+    file: lib/kai-spot.js
+    env:
+      MODE: 'off'
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: pin-off
+- runScript:
+    file: lib/kai-spot.js
+    env:
+      MODE: 'on'
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000

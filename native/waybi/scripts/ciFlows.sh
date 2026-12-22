@@ -109,6 +109,20 @@ if [ ${#screens[@]} -gt 0 ]; then
       while IFS= read -r shot; do
         mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$mode.png"
       done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
+      # Pin check: a flow that takes pin-on and pin-off (the map with a person's pin, then without their spot) fails
+      # if the two map areas are the same, since on Android MapLibre draws a pin into the map, with no element to find.
+      # The map area is the screen above the people sheet (rows 140 to 1120 on the 1080 x 2400 emulator).
+      on_shot="$OUT/screens/${name}--pin-on--$mode.png"; off_shot="$OUT/screens/${name}--pin-off--$mode.png"
+      if [ "$rc" -eq 0 ] && [ -e "$on_shot" ] && [ -e "$off_shot" ]; then
+        changed=$(compare -metric AE -fuzz 8% <(convert "$on_shot" -crop 1080x980+0+140 +repage png:-) \
+          <(convert "$off_shot" -crop 1080x980+0+140 +repage png:-) null: 2>&1 | cut -d' ' -f1)
+        echo "Pin check, $name ($mode): ${changed:-?} pixels of the map changed when the spot was taken away."
+        if [ "${changed%%.*}" -lt 400 ] 2>/dev/null; then
+          status=1; rc=1
+          echo "::error::$name drew no pin on the map with the phone $mode (a bug people would see)."
+          echo "\`$name\` drew no pin on the map with the phone $mode: the map looked the same with and without the person's spot. A bug people would see." >> "$OUT/screens/failures.txt"
+        fi
+      fi
       # Switching the phone's theme with the screen open (#1653: Android map pins vanished on a theme switch): a flow
       # with <name>.after-theme.yaml beside it is left on its screen, the phone switches to the other theme, and that
       # file checks what must still be there (the pins, the key words) and takes its pictures. The app is never restarted.
