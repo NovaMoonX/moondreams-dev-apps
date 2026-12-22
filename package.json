@@ -71,6 +71,8 @@
     "check:going-once-share": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/goingOnceShare.ts",
     "models:publish": "bash scripts/onDeviceText/publish.sh",
     "check:on-device-text": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/onDeviceText.ts",
+    "check:runway-ask": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayAsk.ts",
+    "check:runway-recap": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayRecap.ts",
     "check:time-ago": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/timeAgo.ts",
     "check:share-fields": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/shareFields.ts",
     "check:gates": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/gates.ts",
