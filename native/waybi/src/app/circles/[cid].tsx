@@ -19,6 +19,7 @@ import {
   LevelOptions,
   useAndroidBack,
 } from '@/circles/parts';
+import { SeesLink } from '@/circles/SeesLink';
 import {
   formatCode,
   getInvite,
@@ -136,6 +137,7 @@ export default function CircleScreen() {
         <>
           <GroupHeading>{`What ${name} can see`}</GroupHeading>
           <LevelOptions value={mine.level} onChange={pick} circleName={name} />
+          <SeesLink cid={cid} name={name} />
         </>
       ) : null}
       <GroupHeading>In this circle</GroupHeading>
