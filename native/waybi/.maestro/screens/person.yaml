@@ -1,0 +1,59 @@
+# A person's page (MVP 12), on the seeded data (../seed.js): Kai at Live in Family with a fresh spot, then Mom on a
+# break from Family. Opened from the map's people list, it is a sheet over the map; tapping Kai first flies the map to
+# Kai and sets the list at its middle height. Photographed, and closed with Back. Directions leaves the app and Ask to
+# check in needs the Functions emulator, so neither is tapped. Ends on the map with the list at its middle height.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 15000
+- tapOn:
+    id: people-sheet-header
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-kai
+    timeout: 15000
+
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-screen
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: person-directions
+    timeout: 15000
+- assertVisible: Directions to Kai
+- assertVisible:
+    id: person-ask-check-in
+- takeScreenshot: person-kai
+- back
+- waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-mom
+    timeout: 10000
+- tapOn:
+    id: person-row-seed-mom
+- extendedWaitUntil:
+    visible: Taking a break from Family
+    timeout: 10000
+- assertNotVisible:
+    id: person-directions
+- takeScreenshot: person-mom-break
+- back
+- waitForAnimationToEnd
+
+# Back closed the sheet and left the map as it was (Kai's tap had already set the list at its middle height).
+- assertVisible:
+    id: map-screen
+- assertVisible:
+    id: tab-map
+- assertVisible:
+    id: people-sheet-header

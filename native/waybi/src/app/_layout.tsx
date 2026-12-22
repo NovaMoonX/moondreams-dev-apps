@@ -63,6 +63,7 @@ function Routes() {
   const introSeen = useIntroSeen();
   const gate = useVersionGate();
   const background = String(useCSSVariable('--color-background') ?? '');
+  const popover = String(useCSSVariable('--color-popover') ?? '');
   const ready = !checking && introSeen !== null;
   // Signed in with no circle yet, Home moves on to start-or-join (or to an invite link that came before sign-in).
   useAfterSignIn(ready && !gate.updateRequired);
@@ -98,6 +99,23 @@ function Routes() {
         <Stack.Screen name='onboarding/ready' />
         <Stack.Screen name='circles/index' />
         <Stack.Screen name='circles/[cid]' />
+        {/* A person's page is a sheet over the map (canvas ScreenPerson), dragged down or Back to close. Opened by a push
+            from a cold start it is the only screen, with no map under it, so it is a full screen there. */}
+        <Stack.Screen
+          name='person/[id]'
+          options={({ route, navigation }) =>
+            navigation.getState()?.routes[0]?.key === route.key
+              ? {}
+              : {
+                  presentation: 'formSheet',
+                  sheetAllowedDetents: [0.56, 0.95],
+                  sheetInitialDetentIndex: 0,
+                  sheetCornerRadius: 28,
+                  sheetGrabberVisible: false,
+                  contentStyle: { backgroundColor: popover },
+                }
+          }
+        />
         <Stack.Screen name='alerts/index' />
         <Stack.Screen name='alerts/[uid]' />
         <Stack.Screen name='tracking' />

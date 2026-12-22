@@ -9,7 +9,7 @@ import {
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
-import { useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Linking, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
@@ -26,6 +26,7 @@ import { useCSSVariable } from 'uniwind';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { type Freshness, nextChangeAtMs, personFreshness, spotTimeMs } from '@/data/freshness';
+import { liveFor } from '@/data/liveFor';
 import { watchPatiently } from '@/data/patientWatch';
 import {
   type CircleMember,
@@ -327,11 +328,6 @@ function nameOf(member: CircleMember): string | null {
   return name !== '' && !name.includes('@') ? name : null;
 }
 
-// Nobody shows as Live yet: Live is a sharing level still to be built, and only a person on it shows as Live, while
-// their updates keep arriving (owner, Dec 21: https://claude.ai/artifact/JmKRt5ZhEu1kMZgRqb3313). Everyone else,
-// including today's `live` level ("On the map"), shows their spot's age. Read the member's level here once it exists.
-const IS_LIVE_LEVEL = false;
-
 type Person = {
   member: CircleMember;
   name: string | null;
@@ -397,10 +393,10 @@ export default function MapHome() {
     const read = readsSpot(member) ? reads[member.uid] : undefined;
     const spot = read?.spot ?? null;
     const spotMs = spot ? spotTimeMs(spot) : null;
-    const freshness = personFreshness(
-      { atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: IS_LIVE_LEVEL },
-      serverNow,
-    );
+    // Live only for someone Live in this circle (`liveFor`, the same answer as their page); the map doesn't read
+    // one-to-one shares, so those don't count here.
+    const isLiveLevel = liveFor(member, null, serverNow);
+    const freshness = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel }, serverNow);
     const onBreak = freshness === 'break';
     return {
       member,
@@ -418,7 +414,9 @@ export default function MapHome() {
   // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
   const nextChange = Math.min(
     ...people.flatMap((person) =>
-      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: IS_LIVE_LEVEL })],
+      person.spotMs === null
+        ? []
+        : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: liveFor(person.member, null, serverNow) })],
     ),
     ...others.flatMap(({ breakUntil }) =>
       breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
@@ -725,7 +723,11 @@ export default function MapHome() {
                 loading={person.loading}
                 failed={person.failed}
                 nowMs={serverNow}
-                onPress={person.spot ? () => goTo(person.spot as LiveSpot) : undefined}
+                onPress={() => {
+                  // Fly to them first, so the map behind the person's sheet shows them.
+                  if (person.spot) goTo(person.spot);
+                  router.push({ pathname: '/person/[id]', params: { id: person.member.uid, cid: circle?.cid ?? '' } });
+                }}
                 onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
               />
             )}
