@@ -168,6 +168,7 @@ jobs:
         env:
           SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
           ALL_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') }}
+          DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
           MAESTRO_CLI_NO_ANALYTICS: '1'
           MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
         with:
