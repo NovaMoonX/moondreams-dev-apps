@@ -7,6 +7,8 @@ import {
   pathDistanceM,
   runRates,
   tripDiff,
+  cleanNote,
+  withTripNote,
 } from '../src/tracking/runLog.ts';
 
 const MIN = 60_000;
@@ -217,7 +219,15 @@ check(
       },
       batteryLog: [row(T0 + HOUR, 95, 4_750_000), row(T0, 100, 5_000_000)],
       trips: [
-        { id: 't1', start: mark(T0, {}, null, T0), end: null },
+        {
+          id: 't1',
+          start: mark(T0, {}, null, T0),
+          end: null,
+          notes: [
+            { atMs: T0 + MIN, text: 'stopping for gas' },
+            { atMs: T0, text: 'starting a 14-hour drive' },
+          ],
+        },
         {
           id: 't2',
           start: mark(T0, {}, null, T0),
@@ -246,6 +256,14 @@ check(
     // The live reading is the drain's newest point, as on the screen.
     assert.equal(file.rates.battery.pctPerHour, 6);
     assert.equal(file.trips[0].diff, null);
+    assert.deepEqual(
+      file.trips[0].notes.map((n) => [n.at, n.text]),
+      [
+        [new Date(T0).toISOString(), 'starting a 14-hour drive'],
+        [new Date(T0 + MIN).toISOString(), 'stopping for gas'],
+      ],
+    );
+    assert.deepEqual(file.trips[1].notes, []);
     assert.equal(file.trips[1].diff.distanceM, 1234);
     const text = JSON.stringify(file);
     assert.ok(
@@ -254,5 +272,27 @@ check(
     );
   },
 );
+
+check('a trip note is trimmed, kept with its time and added only to its own trip', () => {
+  assert.equal(cleanNote('   '), null);
+  assert.equal(cleanNote('  stopping   for\ngas  '), 'stopping for gas');
+  assert.equal(cleanNote('x'.repeat(400)).length, 280);
+  const trips = [
+    { id: 'a', start: mark(T0, {}, null, T0), end: null },
+    { id: 'b', start: mark(T0, {}, null, T0), end: null },
+  ];
+  assert.equal(withTripNote(trips, 'a', '  ', T0), trips, 'an empty note changes nothing');
+  const once = withTripNote(trips, 'a', 'starting a 14-hour drive', T0);
+  const twice = withTripNote(once, 'a', 'stopping for gas', T0 + HOUR);
+  assert.deepEqual(twice[0].notes, [
+    { atMs: T0, text: 'starting a 14-hour drive' },
+    { atMs: T0 + HOUR, text: 'stopping for gas' },
+  ]);
+  assert.equal(twice[1].notes, undefined);
+  assert.ok(
+    withTripNote(trips, 'nope', 'hi', T0).every((t) => t.notes === undefined),
+    'a note for a trip that is not there lands nowhere',
+  );
+});
 
 console.log(`tracking run math: ${passed} checks passed`);

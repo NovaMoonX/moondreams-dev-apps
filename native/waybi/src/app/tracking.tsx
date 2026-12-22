@@ -1,4 +1,4 @@
-import { Button, Label, Screen, useToast } from '@moondreams/native-ui';
+import { Button, Input, Label, Screen, useToast } from '@moondreams/native-ui';
 import * as Application from 'expo-application';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -34,7 +34,9 @@ import {
   runRates,
   type Trip,
   type TripMark,
+  MAX_NOTE_LENGTH,
   tripDiff,
+  withTripNote,
 } from '@/tracking/runLog';
 import { loadTrips, saveTrips } from '@/tracking/trips';
 
@@ -169,6 +171,7 @@ export default function TrackingTest() {
   const [batteryLog, setBatteryLog] = useState<BatteryReading[]>([]);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [tripBusy, setTripBusy] = useState(false);
+  const [note, setNote] = useState('');
   const [sharing, setSharing] = useState(false);
 
   const refresh = useCallback(() => {
@@ -283,11 +286,13 @@ export default function TrackingTest() {
       const start = await markNow('trip-start');
       // Read from storage, not the screen's copy: the screen may not have finished reading it yet.
       const saved = await loadTrips();
-      const next = [{ id: String(start.atMs), start, end: null }, ...saved];
+      const id = String(start.atMs);
+      const next = withTripNote([{ id, start, end: null }, ...saved], id, note, start.atMs);
       await saveTrips(next);
       setTrips(next);
+      setNote('');
       addToast({
-        title: 'Trip started. Tap End trip when you arrive.',
+        title: 'Trip started. Add a note any time, and tap End trip when you arrive.',
         type: 'success',
       });
     } catch (error) {
@@ -309,11 +314,13 @@ export default function TrackingTest() {
         end.atMs,
       );
       const saved = await loadTrips();
-      const next = saved.map((t) =>
+      // A note typed but not added yet goes in at the end, so it isn't lost.
+      const next = withTripNote(saved, activeTrip.id, note, end.atMs).map((t) =>
         t.id === activeTrip.id ? { ...t, end, distanceM } : t,
       );
       await saveTrips(next);
       setTrips(next);
+      setNote('');
       addToast({
         title: 'Trip ended. Tap Share the run log to send it.',
         type: 'success',
@@ -323,6 +330,23 @@ export default function TrackingTest() {
     } finally {
       setTripBusy(false);
       refreshLog();
+    }
+  };
+
+  const addNote = async () => {
+    if (!activeTrip) return;
+    setTripBusy(true);
+    try {
+      const saved = await loadTrips();
+      const next = withTripNote(saved, activeTrip.id, note, Date.now());
+      await saveTrips(next);
+      setTrips(next);
+      setNote('');
+      addToast({ title: 'Note added to the trip.', type: 'success' });
+    } catch (error) {
+      showError("Couldn't add the note. Try again.", error);
+    } finally {
+      setTripBusy(false);
     }
   };
 
@@ -471,15 +495,39 @@ export default function TrackingTest() {
         >
           Trip
         </Label>
+        <Input
+          testID='trip-note'
+          label={activeTrip ? 'Note' : 'Note (optional)'}
+          placeholder={activeTrip ? 'Stopping for gas' : 'Starting a 14-hour drive'}
+          value={note}
+          onChangeText={setNote}
+          maxLength={MAX_NOTE_LENGTH}
+          description={
+            activeTrip
+              ? 'Each note keeps the time you add it, and goes in the run log with the trip.'
+              : 'Goes in the run log with the trip, with the time you start.'
+          }
+        />
         {activeTrip ? (
-          <Button
-            size='full'
-            variant='secondary'
-            loading={tripBusy}
-            onPress={endTrip}
-          >
-            End trip
-          </Button>
+          <>
+            <Button
+              size='full'
+              variant='outline'
+              loading={tripBusy}
+              disabled={note.trim() === ''}
+              onPress={addNote}
+            >
+              Add note
+            </Button>
+            <Button
+              size='full'
+              variant='secondary'
+              loading={tripBusy}
+              onPress={endTrip}
+            >
+              End trip
+            </Button>
+          </>
         ) : (
           <Button
             size='full'
@@ -507,12 +555,26 @@ export default function TrackingTest() {
             >
               {tripSummary(trip, readAt)}
             </Text>
+            {(trip.notes ?? []).slice(-3).map((n) => (
+              <Text
+                key={n.atMs}
+                className='text-muted-foreground font-sans text-sm'
+                selectable
+              >
+                {`${clock(n.atMs)} · ${n.text}`}
+              </Text>
+            ))}
+            {(trip.notes?.length ?? 0) > 3 ? (
+              <Text className='text-muted-foreground font-sans text-sm'>
+                {`${(trip.notes?.length ?? 0) - 3} earlier notes are in the run log`}
+              </Text>
+            ) : null}
           </View>
         ))}
       </View>
 
       <View className='gap-2'>
-        <Label description='Sends one file with the counters, the battery log, every trip and the latest 500 points: their times and accuracies, with spots rounded to about 100 meters. That still shows roughly where you spend the night, so send it only to people you trust.'>
+        <Label description='Sends one file with the counters, the battery log, every trip with its notes and the latest 500 points: their times and accuracies, with spots rounded to about 100 meters. That still shows roughly where you spend the night, so send it only to people you trust.'>
           Run log
         </Label>
         <Button
