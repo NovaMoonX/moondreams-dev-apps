@@ -2115,7 +2115,12 @@ async function writeSeedAccounts(
         kind: 'checking',
         lastFour: '1177',
         isPullAccount: true,
-        balanceCents: 65_000,
+        ...(process.env.RUNWAY_SEED_SHORT
+          ? {
+              balanceCents: 4_000,
+              holds: ['seed-envelope-gas', 'seed-envelope-dining'],
+            }
+          : { balanceCents: 65_000 }),
         balanceOn: balanceOn - 14 * DAY_MS,
       },
     },

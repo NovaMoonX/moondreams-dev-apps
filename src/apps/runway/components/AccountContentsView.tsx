@@ -445,7 +445,7 @@ function AccountContentsView({
   }
   if (opened !== null) {
     return (
-      <div className='space-y-4 max-sm:min-h-[calc(92dvh-10rem)]'>
+      <div className='space-y-4 max-sm:min-h-[calc(92dvh-7.75rem)]'>
         <BackHeading
           onBack={onCloseRow}
           backLabel={ACCOUNT_WORDS.holdsTitle}
@@ -532,7 +532,7 @@ function AccountContentsView({
   };
 
   return (
-    <div className='space-y-4 max-sm:min-h-[calc(92dvh-10rem)]'>
+    <div className='space-y-4 max-sm:min-h-[calc(92dvh-7.75rem)]'>
       <BackHeading onBack={onBack} title={ACCOUNT_WORDS.holdsTitle} />
       <SheetHead
         label={ACCOUNT_WORDS.contentsBalance}

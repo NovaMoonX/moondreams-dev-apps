@@ -84,6 +84,13 @@ function AccountRowBreakdown({
   const titleOf = (purchase: OpenPurchase) =>
     getPurchaseTitle(purchase, nameOf, isHidden);
 
+  const shareOf = (part: { purchaseId: string; cents: number }) => {
+    const wholeCents = Math.abs(byId.get(part.purchaseId)?.amountCents ?? 0);
+    return Math.abs(part.cents) < wholeCents
+      ? [ACCOUNT_WORDS.partShareOf(formatCents(wholeCents))]
+      : [];
+  };
+
   const toChargeLine = (
     part: Extract<CardMoneyPart, { kind: 'charge' }>,
   ): Line => {
@@ -115,13 +122,7 @@ function AccountRowBreakdown({
               shareCents={-part.cents}
               extraFacts={[
                 ...(envelope === '' ? [] : [envelope]),
-                ...(Math.abs(part.cents) < Math.abs(purchase.amountCents)
-                  ? [
-                      ACCOUNT_WORDS.partShareOf(
-                        formatCents(Math.abs(purchase.amountCents)),
-                      ),
-                    ]
-                  : []),
+                ...shareOf(part),
               ]}
               onOpen={() => onOpenPurchase(purchase.id)}
             />
@@ -148,7 +149,7 @@ function AccountRowBreakdown({
               <ArrowLeftRight />
             </IconTile>
           }
-          detail={detail}
+          detail={[detail, ...shareOf(part)].join(' · ')}
           figure={formatSigned(part.cents)}
           onOpen={() => onOpenPurchase(part.purchaseId)}
         />
@@ -249,7 +250,7 @@ function AccountRowBreakdown({
     .filter((group) => group.lines.length > 0);
 
   return (
-    <div className='space-y-4 max-sm:min-h-[calc(92dvh-10rem)]'>
+    <div className='space-y-4 max-sm:min-h-[calc(92dvh-7.75rem)]'>
       <BackHeading onBack={onBack} backLabel={backTitle} title={row.name} />
       <SheetHead
         label={ACCOUNT_WORDS.inThisAccount}
