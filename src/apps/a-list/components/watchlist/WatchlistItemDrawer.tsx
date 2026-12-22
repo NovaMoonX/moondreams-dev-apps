@@ -130,10 +130,16 @@ function WatchlistItemDrawer({
   const addCloseRef = useRef<(() => void) | null>(null);
   const planCloseRef = useRef<(() => void) | null>(null);
   const showDetails = () => showView('details');
-  const { dialogId, onDialogClose } = useSheetHistory(user !== null, () =>
-    (addCloseRef.current ?? planCloseRef.current ?? requestClose)(),
-  );
-  useBackStep(view === 'plan', () => (planCloseRef.current ?? showDetails)());
+  // The plan's forms have one guarded way out, shared by Back and by closing the sheet.
+  const isSteppingBackRef = useRef(false);
+  const { dialogId, onDialogClose } = useSheetHistory(user !== null, () => {
+    isSteppingBackRef.current = false;
+    (addCloseRef.current ?? planCloseRef.current ?? requestClose)();
+  });
+  useBackStep(view === 'plan', () => {
+    isSteppingBackRef.current = true;
+    (planCloseRef.current ?? showDetails)();
+  });
 
   if (!user) {
     return null;
@@ -332,7 +338,9 @@ function WatchlistItemDrawer({
           onClose={showDetails}
           onBack={showDetails}
           backLabel='Back to movie'
-          onCloseDrawer={showDetails}
+          onCloseDrawer={() =>
+            isSteppingBackRef.current ? showDetails() : onClose()
+          }
           closeRef={planCloseRef}
         />
       );
