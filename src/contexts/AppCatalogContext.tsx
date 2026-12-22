@@ -266,7 +266,8 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
   const isSignedIn = user !== null;
   useEffect(() => {
     if (loading || isSkipped) return;
-    if (apps.length === 0 && isListUnsureRef.current) return;
+    // The rules refuse a visitor the list, so an empty one is their real answer.
+    if (isSignedIn && apps.length === 0 && isListUnsureRef.current) return;
     const starred = apps.filter((app) => starredAppIds.includes(app.id)).length;
     keepAppListShape({ starred, others: apps.length - starred, isSignedIn });
   }, [loading, isSkipped, apps, starredAppIds, isSignedIn]);

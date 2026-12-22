@@ -132,7 +132,7 @@ export function AppListReveal({
   children,
   className,
 }: AppListRevealProps) {
-  const [wasLoading] = useState(isLoading);
+  const [canFade, setCanFade] = useState(isLoading);
 
   if (isLoading) {
     return (
@@ -151,7 +151,10 @@ export function AppListReveal({
     // Its own element, or the browser takes the fade for the one already played.
     <div
       key='shown'
-      className={join(wasLoading && 'app-list-shown', className)}
+      className={join(canFade && 'app-list-shown', className)}
+      onAnimationEnd={(event) => {
+        if (event.animationName === 'app-list-settle') setCanFade(false);
+      }}
     >
       {children}
     </div>
