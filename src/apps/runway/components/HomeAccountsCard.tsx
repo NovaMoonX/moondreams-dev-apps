@@ -1,8 +1,8 @@
-import { useState, useLayoutEffect } from 'react';
+import { useState } from 'react';
 import { Landmark } from 'lucide-react';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
-import { clearReturn, readReturn } from '@/hooks/useBackHistory';
+import { useReturnedSheet } from '@/hooks/useBackHistory';
 import FeatureOffer from '@/components/FeatureOffer';
 import SectionHeader from '@/components/SectionHeader';
 import ShowMoreButton from '@/components/ShowMoreButton';
@@ -40,10 +40,7 @@ function HomeAccountsCard({ today }: HomeAccountsCardProps) {
   const gaps = useAppSelector((state) => selectAccountGaps(state, today));
   const mainAccountId = useAppSelector(selectMainAccountId);
   const choice = useAppSelector((state) => state.runway.plan?.accountsPrompt);
-  const [open, setOpen] = useState<OpenedAccount | null>(() =>
-    readReturn<OpenedAccount>(RETURN_KEY),
-  );
-  useLayoutEffect(() => clearReturn(RETURN_KEY), []);
+  const [open, setOpen] = useReturnedSheet<OpenedAccount>(RETURN_KEY);
   const [isBusy, setIsBusy] = useState(false);
 
   if (!isLoaded) return null;
