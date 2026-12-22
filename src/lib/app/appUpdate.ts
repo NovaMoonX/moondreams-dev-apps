@@ -1,13 +1,18 @@
 import { SITE_VERSION } from './app.constants';
 import { fetchLiveVersion, getVersionStatus } from './liveVersion';
 import { hasUnsavedWork } from './unsavedWork';
+import { reportFallback } from '../fallbacks/fallbacks';
 
 const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+
+/** Why the last tap loaded nothing: the newest version couldn't be fetched, or something was typed during the wait. */
+export type UpdateProblem = 'unreachable' | 'typing';
 
 interface UpdateState {
   isAvailable: boolean;
   isUpdating: boolean;
   liveVersion: string | null;
+  problem: UpdateProblem | null;
 }
 
 const listeners = new Set<() => void>();
@@ -15,10 +20,14 @@ let state: UpdateState = {
   isAvailable: false,
   isUpdating: false,
   liveVersion: null,
+  problem: null,
 };
 
 const setState = (patch: Partial<UpdateState>) => {
-  state = { ...state, ...patch };
+  const next = { ...state, ...patch };
+  const keys = Object.keys(patch) as (keyof UpdateState)[];
+  if (keys.every((key) => next[key] === state[key])) return;
+  state = next;
   listeners.forEach((listener) => listener());
 };
 
@@ -55,14 +64,15 @@ export async function checkForUpdate() {
 
 /**
  * Offers a new version on a sign that this page is old: a worker took over, or a lazy file is gone. A page already
- * running the live build is not old, though its worker may only now have finished downloading.
+ * running the live build is not old, though its worker may only now have finished downloading. With the live version
+ * unreadable, the last one read stands: a wrong guess here offers the version already open, and the next check corrects it.
  */
 export async function noteNewBuild() {
   if (state.isUpdating) return;
-  const liveVersion = await fetchLiveVersion();
+  const liveVersion = (await fetchLiveVersion()) ?? state.liveVersion;
   const isLive = SITE_VERSION !== 'dev' && liveVersion === SITE_VERSION;
   if (isLive || state.isUpdating) return;
-  setState({ isAvailable: true, liveVersion: liveVersion ?? state.liveVersion });
+  setState({ isAvailable: true, liveVersion });
 }
 
 /**
@@ -172,16 +182,20 @@ const settleOnNewestWorker = async (deadline: number): Promise<boolean> => {
 
 const ENTRY_SCRIPT = /\/assets\/index-[^"']+\.js/;
 
+const toDetail = (error: unknown) =>
+  error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+
 // The query keeps the worker from answering with the page it holds.
-const fetchLiveEntry = async () => {
+const fetchLiveEntry = async (): Promise<{ entry: string | null; detail: string }> => {
   try {
     const response = await fetch(`/index.html?live=${Date.now()}`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(8000),
     });
-    return response.ok ? ((await response.text()).match(ENTRY_SCRIPT)?.[0] ?? null) : null;
-  } catch {
-    return null;
+    const entry = response.ok ? ((await response.text()).match(ENTRY_SCRIPT)?.[0] ?? null) : null;
+    return { entry, detail: `status ${response.status}, ${entry ? 'read' : 'no entry script'}` };
+  } catch (error) {
+    return { entry: null, detail: toDetail(error) };
   }
 };
 
@@ -223,39 +237,52 @@ const prepareNewestBuild = async () => {
     false,
     NEW_WORKER_WAIT_MS,
   );
-  const liveEntry = await fetchLiveEntry();
-  if (!liveEntry) return isSettled;
-  return dropOlderPages(liveEntry).then(
-    () => true,
-    () => isSettled,
+  const { entry, detail } = await fetchLiveEntry();
+  if (!entry) return { isReady: isSettled, detail };
+  return dropOlderPages(entry).then(
+    () => ({ isReady: true, detail }),
+    (error: unknown) => ({ isReady: isSettled, detail: toDetail(error) }),
   );
 };
 
 /**
  * Loads the newest build when the person asks for it, in one reload however many releases went out since. Every offer
- * to update ends here and it never runs on its own. Resolves false when nothing reloaded: the connection dropped, or
- * something was typed during the wait, which nobody agreed to lose.
+ * to update ends here and it never runs on its own. Resolves with the problem when nothing reloaded, which every offer
+ * also shows: the newest version couldn't be fetched, or something was typed during the wait, which nobody agreed to lose.
  */
-export async function updateToLatest() {
-  if (state.isUpdating) return true;
+export async function updateToLatest(): Promise<UpdateProblem | null> {
+  if (state.isUpdating) return null;
   const hadUnsavedWork = hasUnsavedWork();
-  setState({ isUpdating: true });
-  const isReady = await prepareNewestBuild().catch(() => false);
-  if (!isReady || !navigator.onLine || (!hadUnsavedWork && hasUnsavedWork())) {
-    setState({ isUpdating: false });
-    return false;
+  setState({ isUpdating: true, problem: null });
+  const { isReady, detail } = await prepareNewestBuild().catch((error: unknown) => ({
+    isReady: false,
+    detail: toDetail(error),
+  }));
+  if (!isReady || !navigator.onLine) {
+    reportFallback({
+      key: 'app-update',
+      feature: 'Updating the site',
+      wanted: `version ${state.liveVersion ?? 'newest'}`,
+      used: `version ${SITE_VERSION}, still open`,
+      reason: "the newest version couldn't be fetched",
+      cause: { stage: 'fetching the live page', detail },
+    });
+    setState({ isUpdating: false, problem: 'unreachable' });
+    return 'unreachable';
+  }
+  if (!hadUnsavedWork && hasUnsavedWork()) {
+    setState({ isUpdating: false, problem: 'typing' });
+    return 'typing';
   }
   window.location.reload();
-  return true;
+  return null;
 }
 
-/** Reloads the page, into the newest version when one is out. */
+/** Reloads the page, into the newest version when one is out and can be fetched; otherwise into the one it has, so a refresh or a crash's way out always happens. */
 export async function reloadPage() {
-  if (state.isAvailable && navigator.onLine) {
-    await updateToLatest();
-    return;
-  }
-  window.location.reload();
+  const problem =
+    state.isAvailable && navigator.onLine ? await updateToLatest() : 'unreachable';
+  if (problem === 'unreachable') window.location.reload();
 }
 
 // Static imports only (`from"./x.js"`, `import"./x.js"`): a lazy `import("./x.js")` can't fail the module that names it.

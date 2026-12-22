@@ -18,7 +18,7 @@ registerSW({ immediate: true, onNeedReload: () => undefined });
 document.documentElement.toggleAttribute('data-installed-app', IS_INSTALLED_APP);
 watchForAppUpdates();
 
-// A tab opened before a deploy can't fetch the new build's lazy chunks: raise Restart, and the error screen reloads once into the new build. Offline is not a new version.
+// A tab opened before a deploy can't fetch the new build's lazy chunks: raise the update offer, and the error screen reloads once into the new build. Offline is not a new version.
 window.addEventListener('vite:preloadError', () => {
   if (navigator.onLine) void noteNewBuild();
 });

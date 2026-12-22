@@ -1,6 +1,6 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useQuery } from '@tanstack/react-query';
-import { TriangleAlert } from 'lucide-react';
+import { LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useRouteError } from 'react-router-dom';
 
@@ -114,10 +114,16 @@ function ErrorScreen({ error }: { error: unknown }) {
           {canRestart && (
             <Button
               className='w-full sm:w-auto'
-              loading={isUpdating}
-              onClick={restart}
+              aria-disabled={isUpdating}
+              onClick={isUpdating ? undefined : restart}
             >
-              Restart
+              {isUpdating && (
+                <LoaderCircle
+                  className='size-4 animate-spin motion-reduce:[animation-duration:2s]'
+                  aria-hidden='true'
+                />
+              )}
+              {isUpdating ? 'Restarting…' : 'Restart'}
             </Button>
           )}
           <Link to='/' className='w-full sm:w-auto'>

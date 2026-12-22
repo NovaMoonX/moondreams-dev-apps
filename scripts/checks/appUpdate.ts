@@ -24,7 +24,7 @@ interface Page {
     options: { timeout: number },
   ) => Promise<unknown>;
   evaluate: <T, A = undefined>(fn: (arg: A) => T | Promise<T>, arg?: A) => Promise<T>;
-  getByRole: (role: 'button', options: { name: string; exact: boolean }) => Locator;
+  locator: (selector: string) => Locator;
 }
 interface Context {
   newPage: () => Promise<Page>;
@@ -83,6 +83,7 @@ const openSite = async () => {
   const site = {
     live: VERSIONS[0] as Version,
     held: null as string | null,
+    isCutOff: false,
     release: () => undefined as void,
   };
   const gate = new Promise<void>((resolve) => {
@@ -90,6 +91,7 @@ const openSite = async () => {
   });
   const server = createServer(async (request, response) => {
     const pathname = new URL(request.url ?? '/', 'http://local').pathname;
+    if (site.isCutOff && ['/sw.js', '/index.html'].includes(pathname)) return response.destroy();
     if (site.held && pathname.endsWith(site.held)) await gate;
     const dir = path.join(root, site.live);
     const send = (body: Buffer, type: string, status = 200) => {
@@ -119,8 +121,8 @@ const report = (label: string, isRight: boolean, note: string) => {
 
 // The page itself waits up to 20 seconds for a slow download.
 const LONG = { timeout: 30000 };
-const strip = (page: Page) => page.getByRole('button', { name: 'Restart', exact: true });
-const account = (page: Page) => page.getByRole('button', { name: 'Update to the latest', exact: true });
+const strip = (page: Page) => page.locator('div[aria-live=polite].fixed.top-0.h-9 button');
+const account = (page: Page) => page.locator('span > button');
 // The strip is always mounted and slides, so what counts is whether it is on screen.
 const readOffers = async (page: Page) => {
   const isStripUp = await page.evaluate(
@@ -210,8 +212,29 @@ const expectSettledOn = async (label: string, page: Page, version: Version) => {
 
 const shots = process.env.SHOTS_DIR;
 
-const tapAfterTwoReleases = (name: 'Restart' | 'Update to the latest') => {
-  const label = `two releases, then one tap on "${name}": lands on the newest and is not offered again`;
+// A pull to refresh and a crash's Restart are not offers: with the newest version out of reach they reload what they have.
+const checkPlainReload = async () => {
+  const seen = { reloads: 0 };
+  Object.assign(globalThis, {
+    window: { location: { reload: () => (seen.reloads += 1) }, setTimeout, sessionStorage: undefined },
+    document: { addEventListener: () => undefined },
+    fetch: () => Promise.reject(new TypeError('Failed to fetch')),
+  });
+  Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
+  const { noteNewBuild, reloadPage, updateToLatest } = await import('../../src/lib/app/appUpdate');
+  await noteNewBuild();
+  const problem = await updateToLatest();
+  const afterOffer = seen.reloads;
+  await reloadPage();
+  report(
+    'the newest version out of reach: an offer stays put, a plain restart still reloads',
+    problem === 'unreachable' && afterOffer === 0 && seen.reloads === 1,
+    JSON.stringify({ problem, afterOffer, reloads: seen.reloads }),
+  );
+};
+
+const tapAfterTwoReleases = (place: 'strip' | 'account view') => {
+  const label = `two releases, then one tap in the ${place}: lands on the newest and is not offered again`;
   return walk(label, async (page, site) => {
     // A check already under way when the release lands can miss it, as in life; the next one finds it.
     const takeover = waitForWorkerToTakeOver(page);
@@ -220,9 +243,9 @@ const tapAfterTwoReleases = (name: 'Restart' | 'Update to the latest') => {
     await page.waitForTimeout(1500);
     await comeBack(page);
     await takeover;
-    await waitForButton(page, name);
+    await waitForButton(page, 'Update');
     site.live = '1.2.0';
-    await (name === 'Restart' ? strip(page) : account(page)).click();
+    await (place === 'strip' ? strip(page) : account(page)).click();
     await expectSettledOn(label, page, '1.2.0');
   });
 };
@@ -235,6 +258,7 @@ const findHeldFile = async () => {
 const held = await findHeldFile();
 
 try {
+  await checkPlainReload();
   await Promise.all([
     walk('a release: both offers show together, before it has downloaded', async (page, site) => {
       site.held = held;
@@ -257,13 +281,13 @@ try {
         `strip,account ended ${seen.at(-1)}`,
       );
     }),
-    tapAfterTwoReleases('Restart'),
-    tapAfterTwoReleases('Update to the latest'),
+    tapAfterTwoReleases('strip'),
+    tapAfterTwoReleases('account view'),
     walk('a release still downloading: one tap lands on it, and the late worker offers nothing', async (page, site) => {
       site.held = held;
       site.live = '1.1.0';
       await comeBack(page);
-      await waitForButton(page, 'Restart');
+      await waitForButton(page, 'Update');
       await strip(page).click();
       if (shots) {
         await page.waitForTimeout(700);
@@ -278,6 +302,25 @@ try {
         page,
         '1.1.0',
       );
+    }),
+    walk('the newest version out of reach: both offers say so, and the next tap lands on it', async (page, site) => {
+      const label = 'the newest version out of reach: both offers say so, and the next tap lands on it';
+      site.held = held;
+      site.live = '1.1.0';
+      await comeBack(page);
+      await waitForButton(page, 'Update');
+      site.isCutOff = true;
+      await strip(page).click();
+      await waitForButton(page, 'Try again');
+      if (shots) await page.screenshot({ path: path.join(shots, 'out-of-reach.png') });
+      const isExplained = await page.evaluate(() =>
+        document.body.innerText.includes('Couldn’t update yet. Check your connection'),
+      );
+      if (!isExplained) return report(label, false, 'the account offer gave no reason');
+      site.isCutOff = false;
+      site.release();
+      await strip(page).click();
+      await expectSettledOn(label, page, '1.1.0');
     }),
   ]);
   if (!held) failures.push('The build has no Helm file to hold back, so the slow download was never slow');
