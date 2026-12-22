@@ -323,6 +323,13 @@ def main():
         ('waybi check-ins: reads every ask to a person', 'GET', f'waybi/checkIns/{other}', None, me_tok, 'deny'),
         ('waybi check-ins: the app writes an ask', 'PUT', f'waybi/checkIns/{other}/{me}', {'askedAt': 1}, me_tok, 'deny'),
         ('waybi check-ins: the app answers an ask', 'PUT', f'waybi/checkIns/{me}/{other}', {'askedAt': 1, 'answer': 'ok'}, me_tok, 'deny'),
+        # The last day's ask times (`asks`) sit on the same record: read by the same two people, written by functions alone.
+        ('waybi check-ins: the asker reads their ask times', 'GET', f'waybi/checkIns/{other}/{me}/asks', None, me_tok, 'allow'),
+        ('waybi check-ins: the asked person reads one asker\'s ask times', 'GET', f'waybi/checkIns/{me}/{other}/asks', None, me_tok, 'allow'),
+        ('waybi check-ins: someone else reads ask times', 'GET', f'waybi/checkIns/{other}/someone-else/asks', None, me_tok, 'deny'),
+        ('waybi check-ins: the asker adds an ask time', 'PUT', f'waybi/checkIns/{other}/{me}/asks/1766444400000', True, me_tok, 'deny'),
+        ('waybi check-ins: the asker clears their ask times', 'DELETE', f'waybi/checkIns/{other}/{me}/asks', None, me_tok, 'deny'),
+        ('waybi check-ins: the asked person clears an asker\'s ask times', 'DELETE', f'waybi/checkIns/{me}/{other}/asks', None, me_tok, 'deny'),
         ('waybi devices: reads who owns an install', 'GET', 'waybi/meta/deviceOwners/install-abc123', None, me_tok, 'deny'),
     ] + sharing_cases(me, me_tok, sharing)
 
