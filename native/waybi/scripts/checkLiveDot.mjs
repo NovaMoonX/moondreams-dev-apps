@@ -8,10 +8,14 @@ import { memberShows } from '../src/data/breakTimes.ts';
 import { formatAge, readFreshness } from '../src/data/freshness.ts';
 import { slowedExplainer, viewerPausedLine } from '../src/live/liveCopy.ts';
 import {
+  GLIDE_FRAME_MS,
+  GLIDE_MS,
   glideAt,
+  glideFrame,
   LIVE_MOVING_MS,
   LIVE_STILL_MS,
   liveDetail,
+  pinLook,
   readLiveDot,
   readLiveRecord,
   readsFor,
@@ -240,7 +244,72 @@ const cases = [
       assert.ok(half[0] > 0.5 && half[0] < 1, 'eases out');
     },
   ],
+  [
+    'a glide is drawn on the screen frames: about 30 a second on Android, 60 on iPhone, on 60 and 120 Hz screens',
+    () => {
+      const counts = [60, 120].flatMap((hz) =>
+        Object.entries(GLIDE_FRAME_MS).map(([platform, frameMs]) => {
+          const draws = drawnFrames(hz, frameMs);
+          const gaps = draws.slice(1).map((at, i) => at - draws[i]);
+          const paced = gaps.slice(0, -1);
+          assert.ok(Math.min(...paced) >= frameMs - 5, `${platform} at ${hz} Hz never draws faster than its pace`);
+          assert.ok(Math.max(...gaps) <= frameMs + 1000 / hz, `${platform} at ${hz} Hz never skips a draw`);
+          return [`${platform}@${hz}`, draws.length];
+        }),
+      );
+      const by = Object.fromEntries(counts);
+      assert.ok(by['android@60'] >= 23 && by['android@60'] <= 26, `Android draws ${by['android@60']} times`);
+      assert.ok(by['android@120'] >= 23 && by['android@120'] <= 26, `Android draws ${by['android@120']} times`);
+      assert.ok(by['ios@60'] >= 47 && by['ios@60'] <= 50, `iPhone draws ${by['ios@60']} times`);
+    },
+  ],
+  [
+    'no frame of a glide moves the dot more than a tenth of the way (8 steps moved it nearly a quarter)',
+    () => {
+      Object.values(GLIDE_FRAME_MS).forEach((frameMs) => {
+        const shares = drawnFrames(60, frameMs).map((at) => glideAt([0, 0], [1, 0], at / GLIDE_MS)[0]);
+        const jumps = shares.slice(1).map((share, i) => share - shares[i]);
+        assert.ok(Math.max(...jumps) <= 0.1, `largest step ${Math.max(...jumps).toFixed(3)}`);
+        assert.ok(
+          jumps.every((jump) => jump >= 0),
+          'never steps back',
+        );
+      });
+    },
+  ],
+  [
+    'the last frame of a glide always draws the new spot, and ends the glide',
+    () => {
+      const last = glideFrame(GLIDE_MS + 3, GLIDE_MS - 1, GLIDE_FRAME_MS.android);
+      assert.deepEqual(last, { draw: true, t: 1, done: true });
+      assert.equal(glideFrame(0, null, GLIDE_FRAME_MS.android).draw, true);
+      assert.equal(glideFrame(50, 40, GLIDE_FRAME_MS.android).draw, false);
+    },
+  ],
+  [
+    'a pin is made again on Android when its picture changes at the same size, and not when its size changes',
+    () => {
+      const look = (freshness, extra = {}) => pinLook({ freshness, slowed: false, name: 'Kai', ...extra });
+      assert.equal(look('live'), look('recent'), 'Live to recent changes size, which redraws in place');
+      assert.notEqual(look('gettingOld'), look('lastKnown'), 'dashed amber to gray is the same size');
+      assert.notEqual(look('recent'), look('recent', { slowed: true }), 'the slowed badge adds no size');
+      assert.notEqual(look('recent', { name: null }), look('recent'), 'a new initial adds no size');
+    },
+  ],
 ];
+
+/** The moments a glide draws the dot, with the screen calling back `hz` times a second until the glide ends. */
+function drawnFrames(hz, frameMs) {
+  const ticks = Array.from({ length: Math.ceil((GLIDE_MS * hz) / 1000) + 2 }, (_, i) => ((i + 1) * 1000) / hz);
+  return ticks.reduce(
+    (state, at) => {
+      if (state.done) return state;
+      const step = glideFrame(at, state.drawnAt, frameMs);
+      return step.draw ? { drawnAt: at, draws: [...state.draws, at], done: step.done } : { ...state, done: step.done };
+    },
+    { drawnAt: null, draws: [], done: false },
+  ).draws;
+}
 
 for (const [name, run] of cases) {
   run();

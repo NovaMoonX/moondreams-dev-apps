@@ -1,5 +1,6 @@
 import { cn } from '@moondreams/native-ui';
-import { InfoIcon, MapIcon } from 'lucide-react-native';
+import { BatteryLow, InfoIcon, MapIcon } from 'lucide-react-native';
+import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
@@ -18,15 +19,32 @@ function toneFor(uid: string): (typeof TONES)[number] {
 /** Shown until the circle has a person's name from their sign-in. */
 export const UNNAMED = 'Circle member';
 
-type AvatarProps = { uid: string; name: string | null; freshness: Freshness; onMap?: boolean };
+type AvatarProps = { uid: string; name: string | null; freshness: Freshness; slowed?: boolean; onMap?: boolean };
+
+/**
+ * A low-battery badge tucked into the pin's lower right while a Live sharer's phone is saving battery. It sits inside
+ * the pin's own square, so the pin stays centred on the spot and Android's picture of the pin includes it.
+ */
+function SlowedBadge() {
+  const ink = String(useCSSVariable('--color-foreground') ?? '');
+  return (
+    <View
+      testID='pin-slowed-badge'
+      className='bg-popover border-border absolute right-0 bottom-0 h-5 w-5 items-center justify-center rounded-full border-2'
+    >
+      <BatteryLow size={12} color={ink} strokeWidth={2.5} />
+    </View>
+  );
+}
 
 /**
  * A person's round 44pt avatar with their initial. On the map its ring says how fresh the spot is: plum for recent,
  * outside the avatar, and a dashed amber ring for getting old and a gray one for last known, both faded, so an old
  * spot never looks live. A green ring with a halo is for Live, only while a Live sharer's updates keep coming
- * (`src/live/liveDot.ts`). In the list only an old spot and a break are marked, unfaded; the badge says the rest.
+ * (`src/live/liveDot.ts`). A slowed Live sharer's pin adds a low-battery badge and keeps the ring for its spot's age.
+ * In the list only an old spot and a break are marked, unfaded; the badge says the rest.
  */
-export function PersonAvatar({ uid, name, freshness, onMap = false }: AvatarProps) {
+export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false }: AvatarProps) {
   const initial = (name?.trim()[0] ?? '?').toUpperCase();
   const onBreak = freshness === 'break';
   const isOld = freshness === 'gettingOld' || freshness === 'lastKnown';
@@ -46,7 +64,18 @@ export function PersonAvatar({ uid, name, freshness, onMap = false }: AvatarProp
     </View>
   );
   if (!onMap) return avatar;
-  // A 3pt ring and a 5pt halo around the 44pt avatar, 60pt across, as the canvas draws them.
+  const pin = mapRing(freshness, avatar);
+  if (!slowed) return pin;
+  return (
+    <View>
+      {pin}
+      <SlowedBadge />
+    </View>
+  );
+}
+
+/** The ring around a pin: a 3pt ring and a 5pt halo for Live, 60pt across, as the canvas draws them; plum for recent. */
+function mapRing(freshness: Freshness, avatar: ReactNode) {
   if (freshness === 'live') {
     return (
       <View className='bg-live-ring rounded-full p-[5px]'>

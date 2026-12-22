@@ -1,6 +1,7 @@
 # Kai's Live dot on the map (#1677): Kai shares Live with Family, so the map reads Kai's Live record and shows **Live**
-# while it keeps coming, moves the dot as it changes, and says when Live is slowed, with a tap to explain it. Kai's
-# record is written again just before each picture (lib/30-live.js), since Live shows only while it is under 15 seconds old.
+# while it keeps coming, moves the dot as it changes, and says when Live is slowed (in the list, with a tap to explain
+# it, and on Kai's pin as a low-battery badge). Kai's record is written again just before each picture
+# (lib/30-live.js), since Live shows only while it is under 15 seconds old.
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
@@ -52,3 +53,21 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     notVisible: Their phone is low on battery.*
     timeout: 5000
+
+# The list folded down, so Kai's pin is clear of it: still slowed, the pin carries its low-battery badge beside its ring.
+# Android draws pins as pictures outside what Maestro can read, so this picture is the check. Then the list goes back
+# to the middle (dragged to the top, and Back folds it there) for the theme switch.
+- swipe:
+    start: 50%, 50%
+    end: 50%, 92%
+    duration: 400
+- waitForAnimationToEnd
+- takeScreenshot: 05-live-slowed-pin
+- swipe:
+    start: 50%, 76%
+    end: 50%, 6%
+    duration: 450
+- waitForAnimationToEnd
+- back
+- waitForAnimationToEnd
+- assertVisible: 'Live slowed: their battery is low'

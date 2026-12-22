@@ -37,7 +37,7 @@ import {
 } from '@/data/sharing';
 import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
-import { liveDetail, readLiveDot, readsFor } from '@/live/liveDot';
+import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
@@ -347,6 +347,10 @@ type Person = {
   liveUntilMs: number | null;
 };
 
+/** What a screen reader says for a person's pin: their name, and Live or why it is slowed. */
+const pinLabel = ({ name, freshness, slowed, liveLine }: Person) =>
+  [name ?? UNNAMED, freshness === 'live' ? 'Live' : null, slowed ? liveLine : null].filter(Boolean).join(', ');
+
 const ChevronDown = ({ color }: { color: string }) => (
   <Svg width={16} height={16} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2.5} strokeLinecap='round' strokeLinejoin='round'>
     <Path d='M6 9l6 6 6-6' />
@@ -560,7 +564,8 @@ export default function MapHome() {
   );
 
   // Android draws each pin into the style as a picture of its view, taken again only when the view's size changes, so
-  // after a light/dark switch a pin would keep the other theme's colours: each pin is made again for the new theme.
+  // after a light/dark switch, a same-size ring change or a slowed badge a pin would keep its old picture: each pin is
+  // made again for its new look (the theme here, the rest by `pinLook`).
   // Development builds count the style loads for the Maestro theme-switch flow (.maestro/ci/map-theme.yaml): one load
   // however often the theme switches, since a second one is what dropped the pins.
   const pinsKey = `:${scheme}`;
@@ -605,13 +610,20 @@ export default function MapHome() {
             const spot = person.spot as LiveSpot;
             return (
               <LiveDotPin
-                key={`${person.member.uid}${pinsKey}`}
+                key={person.member.uid}
                 id={person.member.uid}
                 lngLat={[spot.lon, spot.lat]}
+                lookKey={`${pinsKey}:${pinLook(person)}`}
                 onPress={() => goTo(spot)}
               >
-                <View accessibilityLabel={`${person.name ?? UNNAMED}${person.freshness === 'live' ? ', Live' : ''}`}>
-                  <PersonAvatar uid={person.member.uid} name={person.name} freshness={person.freshness} onMap />
+                <View accessibilityLabel={pinLabel(person)}>
+                  <PersonAvatar
+                    uid={person.member.uid}
+                    name={person.name}
+                    freshness={person.freshness}
+                    slowed={person.slowed}
+                    onMap
+                  />
                 </View>
               </LiveDotPin>
             );

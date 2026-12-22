@@ -5,6 +5,7 @@
 // after that the spot shows its age like anyone else's (owner, Dec 22). Ages are counted in the server's time on both
 // ends, as in src/data/freshness.ts, so a phone clock set wrong never makes an old spot read as Live.
 import type { Shows } from '../data/breakTimes';
+import type { Freshness } from '../data/freshness';
 import type { PauseReason } from './liveState';
 
 /** Under this old, a Live record from someone moving shows as Live. */
@@ -110,6 +111,31 @@ export function readLiveDot(
   };
 }
 
+/** How long a dot takes to glide to its next spot. */
+export const GLIDE_MS = 800;
+/**
+ * How often a gliding dot is drawn again. iPhone moves the pin as a real view, so it can follow every frame; Android
+ * draws pins into the map's own data (a symbol per pin), which the map lays out again on a worker each time a pin moves,
+ * so 30 a second keeps the glide smooth without asking for redraws faster than they land.
+ */
+export const GLIDE_FRAME_MS = { ios: 1000 / 60, android: 1000 / 30 } as const;
+/** A frame from the screen can come a little early; one that close to the next draw still draws. */
+const FRAME_SLACK_MS = 4;
+
+/**
+ * What a glide does on a screen frame `elapsedMs` into it, having last drawn at `drawnAtMs` (null before the first):
+ * draw the dot a share `t` of the way, or wait for the next frame. The last frame always draws the new spot.
+ */
+export function glideFrame(
+  elapsedMs: number,
+  drawnAtMs: number | null,
+  frameMs: number,
+): { draw: boolean; t: number; done: boolean } {
+  const done = elapsedMs >= GLIDE_MS;
+  const due = drawnAtMs === null || elapsedMs - drawnAtMs >= frameMs - FRAME_SLACK_MS;
+  return { draw: done || due, t: Math.min(Math.max(elapsedMs, 0) / GLIDE_MS, 1), done };
+}
+
 /** Where a gliding dot is drawn a share `t` (0 to 1) of the way from `from` to `to`, easing out at the end. */
 export function glideAt(from: [number, number], to: [number, number], t: number): [number, number] {
   const share = 1 - (1 - Math.min(Math.max(t, 0), 1)) ** 2;
@@ -132,4 +158,15 @@ export function liveDetail(dot: LiveDot, pausedLine: (pause: LivePause) => strin
   if (dot.moving === true) return 'On the move';
   if (dot.moving === false) return 'Staying put';
   return 'You see them move as it happens';
+}
+
+/**
+ * What a pin's picture depends on beyond its size. Android takes a pin's picture again only when its size changes, and
+ * Live (60pt), recent (50pt) and an old spot (44pt) differ in size, so those changes redraw in place; the dashed amber
+ * and gray rings are the same size, and so are a pin with and without the slowed badge or a new initial, so each of
+ * those makes the pin again (src/map/LiveDotPin.tsx).
+ */
+export function pinLook({ freshness, slowed, name }: { freshness: Freshness; slowed: boolean; name: string | null }) {
+  const ring = freshness === 'gettingOld' || freshness === 'lastKnown' ? freshness : 'sized';
+  return `${ring}:${slowed ? 'slowed' : ''}:${name ?? ''}`;
 }

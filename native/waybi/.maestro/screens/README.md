@@ -34,4 +34,4 @@ Standard flows to reuse when a PR changes these screens (add the `all-screens` l
 - `account.yaml`: **Your account**, top and each section below it; the Distances choice pictured both ways.
 - `sign-in.yaml`: sign-in before the test person is signed in.
 - `returning-in-circle.yaml`: someone already in a circle signs in on a fresh install and lands on the map.
-- `live-dot.yaml`: Kai's Live dot on the map, moving, then slowed with its explainer open.
+- `live-dot.yaml`: Kai's Live dot on the map, moving, then slowed with its explainer open, and the slowed pin's badge.
