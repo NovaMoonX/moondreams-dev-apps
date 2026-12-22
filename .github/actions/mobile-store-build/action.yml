@@ -74,11 +74,12 @@ runs:
         PLATFORM: ${{ inputs.platform }}
         PROFILE: ${{ inputs.profile }}
       run: |
-        set -uo pipefail
+        # Never stops on its own: whether the build worked is decided below, so a failure can still fall back.
+        set +e -o pipefail
         ext=aab; [ "$PLATFORM" = ios ] && ext=ipa
         out="$RUNNER_TEMP/$APP-$PLATFORM-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.$ext"
         log="$RUNNER_TEMP/$APP-$PLATFORM-build.log"
-        [ "$PLATFORM" = ios ] && xcodebuild -version | head -1
+        if [ "$PLATFORM" = ios ]; then xcodebuild -version; fi
         rc=0
         GOOGLE_SERVICES_JSON="$PWD/google-services.json" GOOGLE_SERVICE_INFO_PLIST="$PWD/GoogleService-Info.plist" \
           eas build --local --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --output "$out" 2>&1 | tee "$log" || rc=$?
