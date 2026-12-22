@@ -75,7 +75,10 @@ import {
   selectIsMovesLoaded,
   selectIsRecordsReady,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { describeFreeToSpend } from '@apps/runway/utils/balanceText';
+import {
+  describeFreeToSpend,
+  getMoneySentence,
+} from '@apps/runway/utils/balanceText';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 
 interface FreeToSpendScreenProps {
@@ -339,12 +342,30 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
               {free.label}
             </p>
             <p className='text-4xl font-semibold tracking-tight tabular-nums'>
-              <SensitiveValue>{free.value}</SensitiveValue>
+              {figure.kind === 'unknown' ? (
+                free.value
+              ) : (
+                <SensitiveValue>{free.value}</SensitiveValue>
+              )}
             </p>
-            {figure.kind === 'amount' && nextPayOn !== null && (
-              <p className='text-muted-foreground mt-1 text-sm text-pretty'>
-                {MONEY_CARD_WORDS.until(formatDateOrdinalUTC(nextPayOn))}
-              </p>
+            <p className='text-muted-foreground mt-1 text-sm text-pretty'>
+              <SensitiveText
+                text={getMoneySentence(
+                  figure,
+                  nextPayOn === null ? null : formatDateOrdinalUTC(nextPayOn),
+                  isHidden,
+                )}
+              />
+            </p>
+            {figure.kind === 'unknown' && (
+              <Button
+                type='button'
+                variant='secondary'
+                className='mt-2'
+                onClick={() => setSheetKey((current) => (current ?? 0) + 1)}
+              >
+                {MONEY_CARD_WORDS.addBalance}
+              </Button>
             )}
           </div>
           <Button
@@ -591,6 +612,10 @@ function FreeToSpendAlertsRow({ onOpen }: FreeToSpendAlertsRowProps) {
       onClick={onOpen}
     />
   );
+}
+
+function SensitiveText({ text }: { text: string }) {
+  return text.includes('$') ? <SensitiveValue>{text}</SensitiveValue> : text;
 }
 
 export default FreeToSpendScreen;

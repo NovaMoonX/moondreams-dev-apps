@@ -41,21 +41,71 @@ interface HomeCardRowProps {
   onOpenDoneForYou: () => void;
 }
 
+interface CardDotsProps {
+  ids: string[];
+  index: number;
+  onShow: (id: string) => void;
+}
+
+// One control for the whole strip: seven 40px targets would not fit side by side.
+function CardDots({ ids, index, onShow }: CardDotsProps) {
+  const position = HOME_CARD_WORDS.position(index + 1, ids.length);
+  const showAt = (at: number) =>
+    onShow(ids[Math.max(0, Math.min(ids.length - 1, at))]);
+  return (
+    <div role='group' aria-label={HOME_CARD_WORDS.group(position)}>
+      <Button
+        type='button'
+        variant='base'
+        size='stripped'
+        className='flex h-10 min-w-24 items-center justify-center gap-2 px-3'
+        aria-label={HOME_CARD_WORDS.step}
+        onClick={(event) => {
+          // A keyboard or screen reader press has no side, so it goes round.
+          if (event.detail === 0) return onShow(ids[(index + 1) % ids.length]);
+          const { left, width } = event.currentTarget.getBoundingClientRect();
+          showAt(event.clientX < left + width / 2 ? index - 1 : index + 1);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+          event.preventDefault();
+          showAt(event.key === 'ArrowLeft' ? index - 1 : index + 1);
+        }}
+      >
+        {ids.map((id, at) => (
+          <span
+            key={id}
+            className={join(
+              'block h-2 rounded-full',
+              at === index ? 'bg-foreground w-5' : 'bg-foreground/20 w-2',
+            )}
+            aria-hidden='true'
+          />
+        ))}
+        <span
+          className='text-muted-foreground text-xs tabular-nums'
+          aria-hidden='true'
+        >
+          {position}
+        </span>
+      </Button>
+    </div>
+  );
+}
+
 function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
   const uid = useAuth().user?.uid ?? null;
   const { addToast } = useToast();
   const { cards, why, isLoaded, close, undoClose } = useHomeCards();
   const canSeeDebug = useCanSeeDebugDetails();
   const networkStatus = useNetworkStatus();
-  const { reconnect } = useReconnectLink();
+  const { reconnect, busyId } = useReconnectLink();
   const {
     openDay,
     openView,
     openFixes,
-    openAllDue,
     openMoreEntry,
     showTab,
-    showPlanSection,
     showOnPlan,
     showAddOnTab,
   } = useRunwayUrlState();
@@ -96,11 +146,6 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
           });
       });
     }
-    if (door === 'billsDue') {
-      showPlanSection('bills');
-      showTab('plan');
-      return void openAllDue();
-    }
     if (door === 'needsHome') return void openView('needsHome');
     if (door === 'rules') return void openView('rules');
     if (door === 'fixes') return void openFixes();
@@ -122,15 +167,22 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
   };
 
   const dismiss = (id: string) => {
-    const next =
-      cards[index + 1]?.id ?? (index > 0 ? cards[index - 1].id : null);
-    setCurrentId(next);
+    if (networkStatus === 'offline') {
+      return void addToast({ title: HOME_CARD_WORDS.offline, type: 'info' });
+    }
+    const at = cards.findIndex((card) => card.id === id);
+    if (id === current?.id) {
+      const next = cards[at + 1]?.id ?? cards[at - 1]?.id ?? null;
+      setCurrentId(next);
+      focusAfterClose(next);
+    }
     void close(id);
-    focusAfterClose(next);
   };
 
   const closeCard = (id: string) => {
     dismiss(id);
+    // Closing is a write the server must take, so offline nothing closed and there is nothing to undo.
+    if (networkStatus === 'offline') return;
     addToast({
       title: HOME_CARD_WORDS.closed,
       type: 'success',
@@ -151,6 +203,9 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
     return (
       <HomeCard
         card={card}
+        isBusy={
+          card.action.door === 'reconnect' && card.action.linkId === busyId
+        }
         onOpen={() => run(card.action)}
         onClose={
           card.closeIds.length > 0 && card.need === 'know'
@@ -181,36 +236,13 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
               </SwipeViews>
             )}
             {(cards.length > 1 || canSeeDebug) && (
-              <div className='flex min-h-8 items-center justify-center'>
-                {cards.length > 1 &&
-                  cards.map((card, at) => (
-                    <Button
-                      key={card.id}
-                      type='button'
-                      variant='base'
-                      size='stripped'
-                      className="relative flex h-8 items-center px-1 after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
-                      aria-label={HOME_CARD_WORDS.position(
-                        at + 1,
-                        cards.length,
-                      )}
-                      aria-current={at === index}
-                      onClick={() => show(card.id)}
-                    >
-                      <span
-                        className={join(
-                          'block h-2 rounded-full',
-                          at === index
-                            ? 'bg-foreground w-5'
-                            : 'bg-foreground/20 w-2',
-                        )}
-                      />
-                    </Button>
-                  ))}
+              <div className='flex min-h-10 items-center justify-center'>
                 {cards.length > 1 && (
-                  <span className='text-muted-foreground ml-2 text-xs tabular-nums'>
-                    {HOME_CARD_WORDS.position(index + 1, cards.length)}
-                  </span>
+                  <CardDots
+                    ids={cards.map((card) => card.id)}
+                    index={index}
+                    onShow={show}
+                  />
                 )}
                 {canSeeDebug && (
                   <Button

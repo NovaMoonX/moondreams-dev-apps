@@ -9,6 +9,7 @@ import SensitiveValue from '@/components/SensitiveValue';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
@@ -19,6 +20,7 @@ import {
   PROBLEM_WORDS,
 } from '@apps/runway/constants';
 import {
+  getHomeHorizonShort,
   groupProblems,
   type ProblemGroup,
 } from '@apps/runway/utils/lookaheadText';
@@ -50,6 +52,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import ProblemRow from '@apps/runway/components/ProblemRow';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useOpenIncomeFix } from '@apps/runway/hooks/useOpenIncomeFix';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
@@ -66,7 +69,7 @@ type WarningRow =
 
 const getRowKey = (row: WarningRow) => {
   if (row.kind === 'notice') return `notice:${row.warning.eventId}`;
-  if (row.kind === 'short') return `short:${row.short.itemId}`;
+  if (row.kind === 'short') return `short:${row.short.key}`;
   if (row.kind === 'notShared')
     return `notShared:${row.fix.kind}:${row.fix.id}`;
   const { group } = row;
@@ -163,6 +166,7 @@ function ShortRow({ short }: { short: ShortItem }) {
 function FixesSheet({ lookahead }: FixesSheetProps) {
   const { isFixesOpen, closeFixes, openFixes } = useRunwayUrlState();
   const { isHidden } = useValuesHidden();
+  const today = todayAsUtcDate(useNow(60_000));
   const incomeEndsOn = lookahead?.incomeEndsOn ?? null;
   const [isAllShown, setIsAllShown] = useState(false);
   const [paying, setPaying] = useState<OpenedCard | null>(null);
@@ -189,6 +193,13 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
     ...groupProblems(
       problems.filter((problem) => problem.kind !== 'short'),
     ).map((group) => ({ kind: 'plan', group }) satisfies WarningRow),
+    ...getHomeHorizonShort(lookahead, today).map(
+      (short) =>
+        ({
+          kind: 'plan',
+          group: { kind: 'horizon', on: short.dueOn, short },
+        }) satisfies WarningRow,
+    ),
     ...noticeWarnings.map(
       (warning) => ({ kind: 'notice', warning }) satisfies WarningRow,
     ),

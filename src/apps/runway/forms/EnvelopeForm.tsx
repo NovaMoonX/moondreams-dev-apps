@@ -730,7 +730,7 @@ function EnvelopeFormBody({
   const questions = useQuestionFlow({
     steps: maskSummaries(steps, isHidden),
     startFolded: editing !== undefined || !!draft?.initial,
-    foldAnswered: kept.restored !== null,
+    foldAnswered: kept.restored !== null || preset !== undefined,
     initialOpenId: draft?.openStep ?? null,
   });
 

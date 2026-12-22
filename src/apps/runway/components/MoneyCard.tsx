@@ -27,12 +27,15 @@ import {
   selectEffectiveSplit,
   selectListedDays,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { DateOnly, Priority } from '@apps/runway/types';
-import { describeFreeToSpend } from '@apps/runway/utils/balanceText';
+import type { DateOnly } from '@apps/runway/types';
+import { getPaySplit } from '@apps/runway/utils/homeCards';
+import {
+  describeFreeToSpend,
+  getMoneySentence,
+} from '@apps/runway/utils/balanceText';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 const OTHER_KEY = 'runway-home-figure-all';
-const PARTS = ['must', 'should', 'want', 'free'] as const;
 
 interface MoneyCardProps {
   today: DateOnly;
@@ -56,17 +59,6 @@ function MoneyCard({ today, rangeNote }: MoneyCardProps) {
   );
   const nextDate = nextPayOn === null ? null : formatDateOrdinalUTC(nextPayOn);
 
-  const getSentence = () => {
-    if (figure.kind === 'unknown') return MONEY_CARD_WORDS.unknown;
-    if (figure.kind === 'over') {
-      return MONEY_CARD_WORDS.over(formatCents(figure.cents), nextDate);
-    }
-    if (figure.cents === 0) return MONEY_CARD_WORDS.zero(nextDate);
-    return nextDate === null
-      ? MONEY_CARD_WORDS.noNextPay
-      : MONEY_CARD_WORDS.until(nextDate);
-  };
-
   const getFree = () => {
     const { value } = describeFreeToSpend(figure);
     return (
@@ -75,14 +67,11 @@ function MoneyCard({ today, rangeNote }: MoneyCardProps) {
           mark={<PriorityMark kind='free' />}
           label={MONEY_CARD_WORDS.free}
           value={value}
+          isSet={figure.kind !== 'unknown'}
           onOpen={() => openView('freeToSpend')}
         />
         <p className='text-muted-foreground text-sm text-pretty'>
-          {isHidden && figure.kind === 'over' ? (
-            MONEY_CARD_WORDS.zero(nextDate)
-          ) : (
-            <SensitiveText text={getSentence()} />
-          )}
+          <SensitiveText text={getMoneySentence(figure, nextDate, isHidden)} />
           {rangeNote !== null && !isHidden && (
             <span className='ml-1 inline-block align-middle'>
               <HelpTip title={MONEY_CARD_WORDS.free}>{rangeNote}</HelpTip>
@@ -148,11 +137,13 @@ function Figure({
   mark,
   label,
   value,
+  isSet = true,
   onOpen,
 }: {
   mark?: ReactNode;
   label: string;
   value: string;
+  isSet?: boolean;
   onOpen: () => void;
 }) {
   const { isHidden } = useValuesHidden();
@@ -163,7 +154,7 @@ function Figure({
       size='stripped'
       className='text-foreground! h-auto w-full flex-col items-start gap-1 text-left font-normal'
       aria-label={
-        isHidden
+        isHidden && isSet
           ? `${label}, amount hidden. See it in detail`
           : `${label}, ${value}. See it in detail`
       }
@@ -175,7 +166,7 @@ function Figure({
       </span>
       <span className='flex w-full items-center justify-between gap-3'>
         <span className='min-w-0 text-4xl leading-tight font-semibold tracking-tight break-words tabular-nums'>
-          <SensitiveValue>{value}</SensitiveValue>
+          {isSet ? <SensitiveValue>{value}</SensitiveValue> : value}
         </span>
         <ChevronRight
           className='text-muted-foreground size-5 shrink-0'
@@ -202,6 +193,7 @@ function AllMoney({ onOpen }: { onOpen: () => void }) {
         value={
           isKnown ? formatCents(balances.moneyOnHandCents) : HOME_WORDS.notSet
         }
+        isSet={isKnown}
         onOpen={onOpen}
       />
       {isKnown && (
@@ -256,25 +248,21 @@ function ThisPay({ today }: { today: DateOnly }) {
     );
   }
 
-  const toCents = (part: Priority | 'free') =>
-    part === 'free'
-      ? Math.max(0, freeCents)
-      : lines
-          .filter((line) => line.tier === part)
-          .reduce((sum, line) => sum + line.cents, 0);
-  const parts = PARTS.map((part) => ({
+  const split = getPaySplit(lines, freeCents);
+  // Hidden amounts must not give away that the pay runs short.
+  const isShort = split.shortCents > 0 && !isHidden;
+  const parts = split.parts.map(({ part, cents }) => ({
     part,
-    cents: toCents(part),
+    cents,
     label: part === 'free' ? MONEY_CARD_WORDS.free : PRIORITY_LABELS[part],
   }));
-  const total = parts.reduce((sum, entry) => sum + entry.cents, 0);
   const date = formatDateOrdinalUTC(pay.on);
 
   return (
     <div className='space-y-2'>
       <Figure
         label={MONEY_CARD_WORDS.thisPay}
-        value={formatCents(total)}
+        value={formatCents(split.totalCents)}
         onOpen={() => openDay(pay.dayKey)}
       />
       <p className='text-muted-foreground text-sm'>
@@ -285,13 +273,13 @@ function ThisPay({ today }: { today: DateOnly }) {
         aria-hidden='true'
       >
         {!isHidden &&
-          total > 0 &&
+          split.drawnCents > 0 &&
           parts.map(({ part, cents }) =>
             cents > 0 ? (
               <span
                 key={part}
                 style={{
-                  width: `${(cents / total) * 100}%`,
+                  width: `${(cents / split.drawnCents) * 100}%`,
                   background: `var(--runway-${part}-ink)`,
                 }}
               />
@@ -299,19 +287,28 @@ function ThisPay({ today }: { today: DateOnly }) {
           )}
       </div>
       <ul className='flex flex-wrap gap-x-3 gap-y-1 text-sm'>
-        {parts.map(({ part, cents, label }) => (
-          <li key={part} className='flex items-center gap-1.5'>
-            <span
-              className='size-2 rounded-full'
-              style={{ background: `var(--runway-${part}-ink)` }}
-              aria-hidden='true'
-            />
-            {label}
-            <SensitiveValue className='font-medium tabular-nums'>
-              {formatCents(cents)}
+        {parts
+          .filter(({ part }) => part !== 'free' || !isShort)
+          .map(({ part, cents, label }) => (
+            <li key={part} className='flex items-center gap-1.5'>
+              <span
+                className='size-2 rounded-full'
+                style={{ background: `var(--runway-${part}-ink)` }}
+                aria-hidden='true'
+              />
+              {label}
+              <SensitiveValue className='font-medium tabular-nums'>
+                {formatCents(cents)}
+              </SensitiveValue>
+            </li>
+          ))}
+        {isShort && (
+          <li className='font-medium text-(--runway-warning-ink)'>
+            <SensitiveValue>
+              {MONEY_CARD_WORDS.short(formatCents(split.shortCents))}
             </SensitiveValue>
           </li>
-        ))}
+        )}
       </ul>
     </div>
   );

@@ -552,6 +552,9 @@ export const selectClosedCardIds = createSelector(
 );
 
 /** Home's sections in the person's order, with each one's switch, as the person last set them. */
+export const selectSeenHomeSections = (state: RootState) =>
+  state.runway.plan?.seenHomeSections ?? null;
+
 export const selectHomeSections = createSelector(
   [
     (state: RootState) =>

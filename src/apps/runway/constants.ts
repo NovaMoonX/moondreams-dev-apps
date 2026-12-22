@@ -1099,6 +1099,7 @@ export const PRIORITIES_NUDGE_WORDS = {
 export const MAIN_NUDGE_WORDS = {
   title: 'Choose your main account',
   whyNone: 'So Runway knows where your pay comes in',
+  whySplit: 'Your pay goes into more than one account',
 } as const;
 
 export const FUNDING_CADENCE_LABELS: Record<
@@ -1965,7 +1966,7 @@ export const HOME_SECTIONS_WORDS = {
     accounts: 'Accounts',
     cards: 'Cards',
     envelopes: 'Envelopes',
-    nextIncome: 'Next payday',
+    nextIncome: 'Next income day',
   },
   about: {
     accounts: 'What each account holds',
@@ -1986,7 +1987,7 @@ export const HOME_WORDS = {
   notSet: 'Not set yet',
   overAssigned: 'Over-assigned',
   noBills: 'No bills added yet',
-  nextIncome: 'Next payday',
+  nextIncome: 'Next income day',
   envelopes: 'Envelopes',
   noIncome: 'Add your pay to see your plan.',
   getStarted: 'Add your pay',
@@ -2016,6 +2017,7 @@ export const MONEY_CARD_WORDS = {
   noNextPay: 'Yours to enjoy. No pay is planned after today.',
   unknown: 'Say what you have and this fills in.',
   addBalance: 'Add your balance',
+  short: (amount: string) => `${amount} short`,
   ofFree: (amount: string) => `${amount} of it is free to spend`,
   missing: (names: readonly string[]) =>
     `No balance yet for ${nameList(names)}`,
@@ -2026,11 +2028,9 @@ export const MONEY_CARD_WORDS = {
 
 export const HOME_CARD_WORDS = {
   payday: 'Payday',
-  paydayToday: 'Payday · Today',
-  payTitle: (amount: string | null, from: string | null) => {
+  paydayTodayTitle: (amount: string | null, from: string | null) => {
     const source = from === null ? '' : ` from ${from}`;
-    if (amount === null) return `Your pay${source}`;
-    return `${amount}${source}`;
+    return `Today · ${amount ?? 'your pay'}${source}`;
   },
   goThroughIt: 'Go through it',
   payHere: 'Your pay is here. Go through it',
@@ -2038,10 +2038,9 @@ export const HOME_CARD_WORDS = {
     days === 1 ? 'Payday tomorrow' : `Payday in ${days} days`,
   comingTitle: (date: string, amount: string | null) =>
     amount === null ? date : `${date} · ${amount}`,
-  comingFrom: (from: string | null) =>
-    from === null ? 'Have a look at what it covers' : `From ${from}`,
+  comingLine: 'See what it’ll do',
   lateTitle: (date: string) => `No sign of your ${date} pay yet`,
-  lateLine: 'Pay runs late sometimes.',
+  lateLine: 'Pay runs late sometimes. Tell us what happened.',
   confirmTitle: (date: string) => `Your ${date} pay is here`,
   reconnectEyebrow: 'Your bank',
   reconnectLine: 'Sign in again so your figures stay up to date',
@@ -2055,7 +2054,10 @@ export const HOME_CARD_WORDS = {
   checkEyebrow: 'Autopay',
   checkTitle: (count: number, name: string) =>
     count === 1 ? `Check your ${name} payment` : `Check ${count} payments`,
-  checkLine: 'Make sure they went through as planned',
+  checkLine: (count: number) =>
+    count === 1
+      ? 'Make sure it went through as planned'
+      : 'Make sure they went through as planned',
   cancelledTitle: (count: number, name: string) =>
     count === 1 ? `${name} was cancelled` : `${count} subscriptions cancelled`,
   cancelledLine: 'End it in your plan',
@@ -2064,14 +2066,21 @@ export const HOME_CARD_WORDS = {
   cardIn: (name: string, days: number) =>
     days === 1 ? `${name} is due tomorrow` : `${name} is due in ${days} days`,
   cardPast: (name: string) => `${name} is past due`,
-  cardLine: (date: string, amount: string | null) =>
-    amount === null ? `Due ${date}` : `${amount} waiting · due ${date}`,
+  cardLine: (date: string, amount: string | null, minimum: string | null) => {
+    if (amount === null) return `Due ${date}`;
+    return minimum === null
+      ? `${amount} waiting · due ${date}`
+      : `${amount} · ${minimum} · due ${date}`;
+  },
   todoEyebrow: (date: string) => `To do from your ${date} pay`,
-  todoTitle: (count: number, amount: string | null) => {
-    const moves = count === 1 ? 'Move your money' : `${count} moves to make`;
+  todoTitle: (count: number, amount: string | null, isSavings: boolean) => {
+    const single = isSavings ? 'Move your savings' : 'Move your money';
+    const moves = count === 1 ? single : `${count} moves to make`;
     return amount === null ? moves : `${moves} · ${amount}`;
   },
   todoLine: 'Tick each one once it’s done at your bank',
+  todoOneLine: (names: readonly string[], to: string) =>
+    `${nameList(names)}, to ${to}`,
   cardMoveEyebrow: 'To do',
   cardMoveTitle: (name: string, amount: string | null) =>
     amount === null ? `Move money for ${name}` : `Move ${amount} for ${name}`,
@@ -2141,7 +2150,10 @@ export const HOME_CARD_WORDS = {
   skippedEyebrow: 'Skipped in setup',
   skippedTitle: (names: readonly string[]) =>
     `${nameList(names)} still ${names.length === 1 ? 'needs an amount' : 'need amounts'}`,
-  skippedLine: 'Add it so your plan counts it',
+  skippedLine: (count: number) =>
+    count === 1
+      ? 'Add it so your plan counts it'
+      : 'Add them so your plan counts them',
   moreEyebrow: 'Also waiting',
   moreTitle: (count: number) => `${count} more to do`,
   moreLine: (names: readonly string[]) => nameList(names),
@@ -2150,6 +2162,8 @@ export const HOME_CARD_WORDS = {
   closed: 'Card closed',
   undo: 'Undo',
   position: (index: number, total: number) => `${index} of ${total}`,
+  group: (position: string) => `Card ${position}`,
+  step: 'Next card. Arrow keys go either way.',
   rowLabel: 'Waiting on you',
   why: 'Why these cards',
   whyShown: 'Shown',
@@ -4673,7 +4687,7 @@ export const ITEM_VIEW_WORDS = {
   historyTitle: 'History',
   historyEmpty: 'No changes yet',
   historyLoading: 'Getting the changes.',
-  historyOlder: 'Older changes are in the change log.',
+  historyOlder: 'Older changes are in History.',
   historyFailed: 'The history did not load.',
   purchasesTitle: 'Purchases this month',
   purchasesEmpty: 'Nothing spent from it this month.',
@@ -5318,7 +5332,7 @@ export const CORRECT_HIDDEN_WORDS = {
 
 /** Priorities: the order bills, envelopes and goals are funded in when money runs short. */
 export const PRIORITIES_WORDS = {
-  title: 'Priorities',
+  title: 'What comes first',
   allCovered: 'Every coming pay covers everything',
   noIncome: 'No income is coming, so nothing is being funded yet',
   shortOn: (day: string) =>
@@ -6780,8 +6794,7 @@ export const LINK_WORDS = {
   unlinkFailed: 'That bank was not unlinked. Nothing was changed.',
   unlinkLevelFailed:
     'Unlinked, but your plan still reads Link. Tap Unlink once more, here or from this bank in Settings, to finish moving it to Track.',
-  unlinkLogFailed:
-    'Unlinked. Your change log did not get a line for it this time.',
+  unlinkLogFailed: 'Unlinked. History did not get a line for it this time.',
   unlinkBankPending:
     'Nothing new comes in from here on. Your bank has not confirmed yet, so Runway asks it again the next time it refreshes.',
   unlinkedToast: (bank: string) => `Unlinked ${bank}`,

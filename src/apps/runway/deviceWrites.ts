@@ -29,6 +29,12 @@ export const DEVICE_WRITES: {
     reason: 'server twin: syncRunwayAccounts (the device only asks sooner)',
   },
   {
+    file: 'hooks/useHomeSections.ts',
+    hook: 'useNewHomeSections',
+    write: 'markHomeSectionsSeen',
+    reason: 'first open',
+  },
+  {
     file: 'hooks/useKeepRefillMarks.ts',
     hook: 'useKeepRefillMarks',
     write: 'keepRefillMarks',

@@ -85,6 +85,8 @@ export interface PlanSealedFields {
   setup: unknown;
   /** Home cards the person closed, by card id. Null until one is closed; a plan sealed before it existed lacks the key. */
   closedCards: ClosedCard[] | null;
+  /** Home sections whose content the person has been shown, so only content that appears later is new. Null until first recorded; a plan sealed before it existed lacks the key. */
+  seenHomeSections: HomeSectionId[] | null;
 }
 
 export interface ClosedCard {

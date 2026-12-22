@@ -6,12 +6,14 @@ import {
   CLOSED_CARD_MAX,
   HOME_CARD_CAP,
   buildHomeCards,
+  getPaySplit,
   groupShortsByItem,
   withClosedCards,
   withoutClosedCards,
   type HomeCardPay,
   type HomeCardsInput,
 } from '@apps/runway/utils/homeCards';
+import { getMoneySentence } from '@apps/runway/utils/balanceText';
 
 const TODAY = Date.UTC(2026, 11, 31);
 const day = (offset: number) => TODAY + offset * DAY_MS;
@@ -43,6 +45,7 @@ const NOTHING: HomeCardsInput = {
   purchasesSince: [],
   doneForYou: null,
   isMainAccountAsked: false,
+  isPaySplit: false,
   unheldIds: [],
   ruleIds: [],
   draftKind: null,
@@ -105,9 +108,18 @@ const EVERY_ACT: Partial<HomeCardsInput> = {
       inDays: 2,
       isPastDue: false,
       waitingCents: 4000,
+      minimumCents: null,
     },
   ],
-  payMoves: { dayKey: 'pay_old', on: day(-7), count: 2, cents: 38000 },
+  payMoves: {
+    dayKey: 'pay_old',
+    on: day(-7),
+    count: 2,
+    cents: 38000,
+    names: ['Rent', 'Gym'],
+    toName: null,
+    isSavings: false,
+  },
   emailConfirm: { provider: 'Gmail', at: 1 },
   toPlace: 3,
   problems: [short('g', 'Gym', 14)],
@@ -296,7 +308,7 @@ assert.deepEqual(
 const hidden = textOf({
   ...EVERY_ACT,
   isHidden: true,
-  payMoves: { dayKey: 'pay_old', on: day(-7), count: 2, cents: 38000 },
+  payMoves: EVERY_ACT.payMoves,
 });
 assert.doesNotMatch(hidden, /\$|short/);
 assert.match(hidden, /Something needs a look/);
@@ -331,5 +343,69 @@ assert.equal(over.length, CLOSED_CARD_MAX);
 assert.equal(over.at(-1)?.id, 'new');
 assert.equal(over[0].id, '1');
 assert.deepEqual(withoutClosedCards([old, fresh], ['old']), [fresh]);
+
+const tripCosts = ['flights', 'hotel'].map((costId) => ({
+  ...short('trip', costId, 14),
+  costId,
+}));
+assert.equal(groupShortsByItem(tripCosts).length, 2);
+const samePay = [short('r', 'Rent', 2), short('r', 'Rent', 2)];
+assert.equal(groupShortsByItem(samePay)[0].count, 1);
+
+const kept = [
+  'trackInvite',
+  'priorities',
+  'mainAccount',
+  'settingsMoved',
+  'horizonNudge:h:1',
+].map((id) => ({ id, closedAt: NOW - 2 * CLOSED_CARD_DAYS * DAY_MS }));
+const overKept = withClosedCards([...kept, ...full], ['new'], NOW, []);
+assert.equal(overKept.length, CLOSED_CARD_MAX + kept.length);
+assert.ok(kept.every((mark) => overKept.some(({ id }) => id === mark.id)));
+
+const split = getPaySplit(
+  [
+    { tier: 'must', cents: 900 },
+    { tier: 'want', cents: 300 },
+    { tier: 'must', cents: 200, repaysFree: true },
+  ],
+  -200,
+);
+assert.equal(split.totalCents, 1000);
+assert.equal(split.drawnCents, 1200);
+assert.equal(split.shortCents, 200);
+assert.equal(split.parts.at(-1)?.cents, 0);
+
+const cardDue = {
+  cardId: 'c',
+  name: 'Visa',
+  dueOn: day(2),
+  inDays: 2,
+  isPastDue: false,
+  waitingCents: 19700,
+  minimumCents: 2500,
+};
+assert.match(textOf({ dueCards: [cardDue] }), /\$197 · \$25.minimum · due/);
+assert.doesNotMatch(
+  textOf({ dueCards: [cardDue], isHidden: true }),
+  /\$|minimum/,
+);
+
+assert.match(
+  textOf({ isMainAccountAsked: true, isPaySplit: true }),
+  /more than one account/,
+);
+
+const over5 = { kind: 'over' as const, cents: 500 };
+assert.match(getMoneySentence(over5, 'Jan 2nd', false), /\$5/);
+assert.doesNotMatch(getMoneySentence(over5, 'Jan 2nd', true), /\$|has a job/);
+assert.doesNotMatch(
+  getMoneySentence({ kind: 'unknown' }, null, true),
+  /hidden|\$/,
+);
+assert.notEqual(
+  getMoneySentence({ kind: 'amount', cents: 0 }, 'Jan 2nd', false),
+  getMoneySentence({ kind: 'amount', cents: 100 }, 'Jan 2nd', false),
+);
 
 console.log('Runway Home cards checks passed');

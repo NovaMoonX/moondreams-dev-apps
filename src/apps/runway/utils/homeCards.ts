@@ -35,12 +35,15 @@ import {
   describeGroupShort,
   groupProblems,
 } from '@apps/runway/utils/lookaheadText';
+import { describeMinimumShort } from '@apps/runway/utils/cardText';
 
 export type HomeCardKind = keyof typeof HOME_CARD_RULES;
 
 export type HomeCardNeed = 'act' | 'know';
 
 export type HomeCardIcon =
+  | 'coming'
+  | 'late'
   | 'pay'
   | 'bank'
   | 'bill'
@@ -59,7 +62,7 @@ export type HomeCardIcon =
 
 export type HomeCardAction =
   | { door: 'day'; dayKey: string }
-  | { door: 'latePay'; dayKey: string }
+  | { door: 'latePay'; dayKey: string; cardId: string }
   | { door: 'reconnect'; linkId: string; bank: string }
   | { door: 'billsDue' }
   | { door: 'cardPay'; cardId: string }
@@ -106,7 +109,7 @@ export interface HomeCard {
   need: HomeCardNeed;
   rank: number;
   icon: HomeCardIcon;
-  tone: 'warning' | 'plain';
+  tone: 'warning' | 'pay' | 'plain';
   eyebrow: string;
   title: string;
   line: string;
@@ -185,12 +188,16 @@ export interface HomeCardsInput {
     inDays: number;
     isPastDue: boolean;
     waitingCents: Cents;
+    minimumCents: Cents | null;
   }[];
   payMoves: {
     dayKey: string;
     on: number;
     count: number;
     cents: Cents;
+    names: string[];
+    toName: string | null;
+    isSavings: boolean;
   } | null;
   cardMoves: { cardId: string; name: string; cents: Cents }[];
   emailConfirm: { provider: string | null; at: number } | null;
@@ -199,6 +206,8 @@ export interface HomeCardsInput {
   purchasesSince: { merchant: string | null }[];
   doneForYou: { latestId: string; count: number } | null;
   isMainAccountAsked: boolean;
+  /** Pay lines name accounts, yet Runway can't tell which is the main one. */
+  isPaySplit: boolean;
   unheldIds: string[];
   ruleIds: string[];
   draftKind: HomeCardDraftKind | null;
@@ -218,6 +227,8 @@ export const CLOSED_CARD_DAYS = 60;
 export const CLOSED_CARD_MAX = 100;
 
 export interface ShortItem {
+  /** The item, and the cost for a Horizon trip's: two costs of one trip stay two rows. */
+  key: string;
   itemId: string;
   name: string;
   count: number;
@@ -227,6 +238,30 @@ export interface ShortItem {
   isCost: boolean;
 }
 
+const PAY_PARTS = ['must', 'should', 'want'] as const;
+
+/** A pay split by priority and what is free, never adding to more than the pay: lines past it are `shortCents`, and a line that repays Free to Spend is counted there only. */
+export function getPaySplit(
+  lines: readonly { tier: Priority; cents: Cents; repaysFree?: boolean }[],
+  freeCents: Cents,
+) {
+  const own = lines.filter((line) => !line.repaysFree);
+  const tiers = PAY_PARTS.map((part) => ({
+    part,
+    cents: own
+      .filter((line) => line.tier === part)
+      .reduce((sum, line) => sum + line.cents, 0),
+  }));
+  const planned = tiers.reduce((sum, tier) => sum + tier.cents, 0);
+  const free = Math.max(0, freeCents);
+  return {
+    parts: [...tiers, { part: 'free' as const, cents: free }],
+    totalCents: Math.max(0, planned + freeCents),
+    drawnCents: planned + free,
+    shortCents: Math.max(0, -freeCents),
+  };
+}
+
 /** The plan's shortfalls gathered to one line per item, soonest first. */
 export function groupShortsByItem(
   problems: readonly LookaheadProblem[],
@@ -234,25 +269,43 @@ export function groupShortsByItem(
   const shorts = problems
     .flatMap((problem) => (problem.kind === 'short' ? [problem] : []))
     .sort((a, b) => a.on - b.on);
-  const byItem = shorts.reduce<Record<string, ShortItem>>((items, short) => {
-    const found = items[short.itemId];
+  const byItem = shorts.reduce<
+    Record<string, ShortItem & { dayKeys: string[] }>
+  >((items, short) => {
+    const key = `${short.itemId}:${short.costId ?? ''}`;
+    const found = items[key];
+    const dayKeys = Array.from(
+      new Set([...(found?.dayKeys ?? []), short.dayKey]),
+    );
     return {
       ...items,
-      [short.itemId]: found
-        ? { ...found, count: found.count + 1 }
-        : {
-            itemId: short.itemId,
-            name: short.name,
-            count: 1,
-            firstOn: short.on,
-            firstDayKey: short.dayKey,
-            firstShortBy: short.shortBy,
-            isCost: short.costId !== null && short.costId !== undefined,
-          },
+      [key]: {
+        ...(found ?? {
+          key,
+          itemId: short.itemId,
+          name: short.name,
+          firstOn: short.on,
+          firstDayKey: short.dayKey,
+          firstShortBy: short.shortBy,
+          isCost: short.costId !== null && short.costId !== undefined,
+        }),
+        count: dayKeys.length,
+        dayKeys,
+      },
     };
   }, {});
   return Object.values(byItem).sort((a, b) => a.firstOn - b.firstOn);
 }
+
+// An answer of "no" is never aged out or evicted.
+const FOR_GOOD_KINDS = [
+  'trackInvite',
+  'priorities',
+  'mainAccount',
+  'settingsMoved',
+  'horizonNudge',
+];
+const isForGood = (id: string) => FOR_GOOD_KINDS.includes(id.split(':')[0]);
 
 /** The saved closed marks with these added, keeping marks a standing card still needs and dropping the rest past their age. */
 export function withClosedCards(
@@ -261,13 +314,19 @@ export function withClosedCards(
   now: number,
   standingIds: readonly string[],
 ): ClosedCard[] {
-  const kept = marks.filter(
+  const all = [
+    ...marks.filter(({ id }) => !ids.includes(id)),
+    ...ids.map((id) => ({ id, closedAt: now })),
+  ];
+  const passing = all.filter(
     ({ id, closedAt }) =>
-      !ids.includes(id) &&
+      !isForGood(id) &&
       (standingIds.includes(id) || now - closedAt < CLOSED_CARD_DAYS * DAY_MS),
   );
-  return [...kept, ...ids.map((id) => ({ id, closedAt: now }))].slice(
-    -CLOSED_CARD_MAX,
+  const dropped = new Set(passing.slice(0, -CLOSED_CARD_MAX));
+  return all.filter(
+    (mark) =>
+      isForGood(mark.id) || (passing.includes(mark) && !dropped.has(mark)),
   );
 }
 
@@ -320,8 +379,11 @@ const toPayCards = (input: HomeCardsInput): HomeCard[] => {
           kind: 'paydayToday',
           need: 'act',
           rank: 10,
-          eyebrow: HOME_CARD_WORDS.paydayToday,
-          title: HOME_CARD_WORDS.payTitle(amountOf(pay), pay.sourceName),
+          tone: 'pay',
+          title: HOME_CARD_WORDS.paydayTodayTitle(
+            amountOf(pay),
+            pay.sourceName,
+          ),
           line: pay.isBankShown
             ? HOME_CARD_WORDS.payHere
             : HOME_CARD_WORDS.goThroughIt,
@@ -337,6 +399,7 @@ const toPayCards = (input: HomeCardsInput): HomeCard[] => {
           kind: 'payToConfirm',
           need: 'act',
           rank: 22,
+          tone: 'pay',
           title: HOME_CARD_WORDS.confirmTitle(date),
           line: HOME_CARD_WORDS.goThroughIt,
           action: { door: 'day', dayKey: pay.dayKey },
@@ -353,9 +416,15 @@ const toPayCards = (input: HomeCardsInput): HomeCard[] => {
           kind: 'payLate',
           need: 'act',
           rank: 20,
+          icon: 'late',
+          tone: 'pay',
           title: HOME_CARD_WORDS.lateTitle(date),
           line: HOME_CARD_WORDS.lateLine,
-          action: { door: 'latePay', dayKey: pay.dayKey },
+          action: {
+            door: 'latePay',
+            dayKey: pay.dayKey,
+            cardId: `payLate:${pay.dayKey}:${today}`,
+          },
         }),
       ];
     }
@@ -367,12 +436,14 @@ const toPayCards = (input: HomeCardsInput): HomeCard[] => {
         kind: 'payComing',
         need: 'know',
         rank: 100,
+        icon: 'coming',
+        tone: 'pay',
         eyebrow: HOME_CARD_WORDS.paydayIn(days),
         title: HOME_CARD_WORDS.comingTitle(
           formatDayTitle(pay.on),
           amountOf(pay),
         ),
-        line: HOME_CARD_WORDS.comingFrom(pay.sourceName),
+        line: HOME_CARD_WORDS.comingLine,
         action: { door: 'day', dayKey: pay.dayKey },
       }),
     ];
@@ -428,7 +499,7 @@ const toBillCards = (input: HomeCardsInput): HomeCard[] => {
             input.autoChecks.length,
             check.billName,
           ),
-          line: HOME_CARD_WORDS.checkLine,
+          line: HOME_CARD_WORDS.checkLine(input.autoChecks.length),
           action: { door: 'billsDue' },
         }),
       ]
@@ -475,7 +546,12 @@ const toCardDueCards = (input: HomeCardsInput): HomeCard[] =>
       title,
       line: HOME_CARD_WORDS.cardLine(
         formatDateOrdinalUTC(due.dueOn),
-        input.isHidden ? null : formatCentsShort(due.waitingCents),
+        input.isHidden || due.waitingCents === 0
+          ? null
+          : formatCentsShort(due.waitingCents),
+        input.isHidden || due.minimumCents === null
+          ? null
+          : describeMinimumShort(due.minimumCents),
       ),
       action: { door: 'cardPay', cardId: due.cardId },
     });
@@ -497,8 +573,12 @@ const toTodoCards = (input: HomeCardsInput): HomeCard[] => {
           title: HOME_CARD_WORDS.todoTitle(
             payMoves.count,
             isHidden ? null : formatCentsShort(payMoves.cents),
+            payMoves.isSavings,
           ),
-          line: HOME_CARD_WORDS.todoLine,
+          line:
+            payMoves.count === 1 && payMoves.toName !== null
+              ? HOME_CARD_WORDS.todoOneLine(payMoves.names, payMoves.toName)
+              : HOME_CARD_WORDS.todoLine,
           action: { door: 'day', dayKey: payMoves.dayKey },
         }),
       ]
@@ -746,7 +826,7 @@ const toKnowCards = (input: HomeCardsInput): HomeCard[] => {
             title: HOME_CARD_WORDS.skippedTitle(
               skippedPicks.map(({ name }) => name),
             ),
-            line: HOME_CARD_WORDS.skippedLine,
+            line: HOME_CARD_WORDS.skippedLine(skippedPicks.length),
             action: {
               door: 'addPick',
               pickId: pick.id,
@@ -793,7 +873,9 @@ const toKnowCards = (input: HomeCardsInput): HomeCard[] => {
       icon: 'account',
       eyebrow: HOME_CARD_WORDS.accountEyebrow,
       title: MAIN_NUDGE_WORDS.title,
-      line: MAIN_NUDGE_WORDS.whyNone,
+      line: input.isPaySplit
+        ? MAIN_NUDGE_WORDS.whySplit
+        : MAIN_NUDGE_WORDS.whyNone,
       action: { door: 'mainAccount' },
     }),
     ...know({

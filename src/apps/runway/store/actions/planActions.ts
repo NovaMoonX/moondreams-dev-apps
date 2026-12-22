@@ -54,6 +54,7 @@ import type {
   ChangeSealed,
   DateOnly,
   HoldsPromptChoice,
+  HomeSectionId,
   MoveDoc,
   PlanDoc,
   PlanSealedFields,
@@ -98,7 +99,9 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       cardMoves: null,
       refillMarks: null,
       setup: null,
-      closedCards: null,
+      // A plan made now never had the old places, so it isn't told they moved.
+      closedCards: [{ id: 'settingsMoved', closedAt: Date.now() }],
+      seenHomeSections: [],
     } satisfies PlanSealedFields,
     encryption,
   );
@@ -187,6 +190,7 @@ export async function setNotify(
         refillMarks: current.refillMarks ?? null,
         setup: current.setup ?? null,
         closedCards: current.closedCards ?? null,
+        seenHomeSections: current.seenHomeSections ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -214,6 +218,7 @@ export type SealedPatch = Partial<
     | 'refillMarks'
     | 'setup'
     | 'closedCards'
+    | 'seenHomeSections'
   >
 >;
 
@@ -251,6 +256,7 @@ export async function sealPlanFields(
       refillMarks: current.refillMarks ?? null,
       setup: current.setup ?? null,
       closedCards: current.closedCards ?? null,
+      seenHomeSections: current.seenHomeSections ?? null,
       ...patch,
     } satisfies PlanSealedFields,
     encryption,
@@ -351,6 +357,25 @@ export async function setClosedCards(
   );
 }
 
+/** Adds to the Home sections whose content the person has been shown. */
+export async function markHomeSectionsSeen(
+  uid: string,
+  encryption: RunwayEncryption,
+  ids: readonly HomeSectionId[],
+) {
+  // Unstamped: no figure is worked out from them.
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({
+      seenHomeSections: Array.from(
+        new Set([...(current.seenHomeSections ?? []), ...ids]),
+      ),
+    }),
+    false,
+  );
+}
+
 /** Saves the first-run setup's answers, built over what the plan holds at the moment of writing. */
 export async function setSetupAnswers(
   uid: string,
@@ -402,6 +427,7 @@ export async function dismissHorizonNudge(
         refillMarks: current.refillMarks ?? null,
         setup: current.setup ?? null,
         closedCards: current.closedCards ?? null,
+        seenHomeSections: current.seenHomeSections ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );

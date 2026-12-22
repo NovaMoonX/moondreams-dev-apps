@@ -8,7 +8,6 @@ import FloatingAction from '@/components/FloatingAction';
 import FormSheet from '@/components/FormSheet';
 import SectionHeader from '@/components/SectionHeader';
 import ShowMoreButton from '@/components/ShowMoreButton';
-import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import CustomizeHomeSheet from '@apps/runway/components/CustomizeHomeSheet';
@@ -31,7 +30,10 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
 import { useHomePins } from '@apps/runway/hooks/useHomePins';
-import { useHomeSections } from '@apps/runway/hooks/useHomeSections';
+import {
+  useHomeSections,
+  useNewHomeSections,
+} from '@apps/runway/hooks/useHomeSections';
 import HomeCardRow from '@apps/runway/screens/home/HomeCardRow';
 import HomeCards from '@apps/runway/screens/home/HomeCards';
 import {
@@ -45,6 +47,7 @@ import {
   selectAllCards,
   selectEnvelopes,
   selectHasIncome,
+  selectIsAccountsLoaded,
   selectIsDaysLoaded,
   selectIsLedgerReady,
   selectIsPlanItemsLoaded,
@@ -59,23 +62,12 @@ import { describeRangeBasis } from '@apps/runway/utils/rangeText';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
-const SEEN_KEY = 'runway.homeSectionsSeen.';
-
-const readSeen = (key: string) => {
-  try {
-    return localStorage.getItem(key)?.split(',') ?? [];
-  } catch {
-    return [];
-  }
-};
-
 interface HomeScreenProps {
   onOpenDoneForYou: () => void;
 }
 
 function HomeScreen({ onOpenDoneForYou }: HomeScreenProps) {
   const today = todayAsUtcDate(useNow(60_000));
-  const uid = useAuth().user?.uid ?? '';
   const isItemsLoaded = useAppSelector(selectIsPlanItemsLoaded);
   const isDaysLoaded = useAppSelector(selectIsDaysLoaded);
   const isLedgerReady = useAppSelector(selectIsLedgerReady);
@@ -100,11 +92,20 @@ function HomeScreen({ onOpenDoneForYou }: HomeScreenProps) {
   const hasCards = useAppSelector((state) => selectAllCards(state).length > 0);
   const { pins } = useHomePins(today);
   const { sections } = useHomeSections();
-  const [seen, setSeen] = useState(() => readSeen(`${SEEN_KEY}${uid}`));
   const [customizing, setCustomizing] = useState<HomeSectionId[] | null>(null);
   const [isAddingPurchase, setIsAddingPurchase] = useState(false);
   const [isArranging, setIsArranging] = useState(false);
   const { openDay, showTab, showPlanSection } = useRunwayUrlState();
+  const isAccountsLoaded = useAppSelector(selectIsAccountsLoaded);
+  const hasContent: Partial<Record<HomeSectionId, boolean>> = {
+    accounts: hasAccounts,
+    cards: isTrack && hasCards,
+    envelopes: envelopes.length > 0,
+  };
+  const { newIds, markSeen } = useNewHomeSections(
+    hasContent,
+    isLoaded && isLedgerReady && isAccountsLoaded,
+  );
 
   if (!isLoaded || (hasIncome && !isLedgerReady && !hasHeadStart)) {
     return <p className='text-muted-foreground text-sm'>Getting your plan.</p>;
@@ -136,27 +137,9 @@ function HomeScreen({ onOpenDoneForYou }: HomeScreenProps) {
   const shown = orderHomeTiles(envelopes, pins, hasMoney, HOME_TILE_COUNT);
   const hasRanges = rangeSides.income || rangeSides.expense;
   const isSettled = isLedgerReady && lookahead !== null;
-  const hasContent: Partial<Record<HomeSectionId, boolean>> = {
-    accounts: hasAccounts,
-    cards: isTrack && hasCards,
-    envelopes: envelopes.length > 0,
-  };
-  const newIds = sections
-    .filter(
-      (entry) =>
-        !entry.isShown && hasContent[entry.id] && !seen.includes(entry.id),
-    )
-    .map((entry) => entry.id);
-
   const customize = () => {
     setCustomizing(newIds);
-    const next = [...seen, ...newIds];
-    setSeen(next);
-    try {
-      localStorage.setItem(`${SEEN_KEY}${uid}`, next.join(','));
-    } catch {
-      // The dot still clears for this visit.
-    }
+    markSeen();
   };
 
   const sectionNodes: Record<HomeSectionId, ReactNode> = {

@@ -1803,7 +1803,8 @@ function BillFormBody({
       isHidden,
     ),
     startFolded: editing !== undefined || !!draft?.initial,
-    foldAnswered: kept.restored !== null || fromCost !== undefined,
+    foldAnswered:
+      kept.restored !== null || fromCost !== undefined || preset !== undefined,
     initialOpenId: draft?.openStep ?? null,
   });
 

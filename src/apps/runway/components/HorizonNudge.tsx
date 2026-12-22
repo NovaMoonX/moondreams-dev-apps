@@ -23,6 +23,7 @@ import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { dismissHorizonNudge } from '@apps/runway/store/actions/planActions';
 import {
   selectAllHorizonItems,
+  selectClosedCardIds,
   selectGoals,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { GoalSealed } from '@apps/runway/types';
@@ -38,42 +39,49 @@ function HorizonNudge() {
   const dismissed = useAppSelector(
     (state) => state.runway.plan?.horizonNudgeDismissed ?? null,
   );
+  const closedIds = useAppSelector(selectClosedCardIds);
   const isPlanLoaded = useAppSelector((state) => state.runway.plan !== null);
   const [isPlanning, setIsPlanning] = useState(false);
   const [isDismissing, setIsDismissing] = useState(false);
   const [seed, setSeed] = useState<HorizonSeed | null>(null);
 
+  // Closing Home's card for this goal and date is "Don't ask again" too, and its Undo asks again.
+  const isClosedOnHome = (goalId: string, targetDate: number | null) =>
+    closedIds.includes(`horizonNudge:${goalId}:${targetDate}`);
   const asking = goals
-    .filter(({ item, version }) =>
-      shouldNudgeHorizon({
-        targetDate: version.payload.targetDate,
-        setOn:
-          version.payload.targetDate === null
-            ? null
-            : getTargetDateSetOn(
-                versions.flatMap((entry) =>
-                  entry.itemId === item.id && entry.kind === 'goal'
-                    ? [
-                        {
-                          effectiveFrom: entry.effectiveFrom,
-                          targetDate: (entry.payload as GoalSealed).targetDate,
-                        },
-                      ]
-                    : [],
+    .filter(
+      ({ item, version }) =>
+        !isClosedOnHome(item.id, version.payload.targetDate) &&
+        shouldNudgeHorizon({
+          targetDate: version.payload.targetDate,
+          setOn:
+            version.payload.targetDate === null
+              ? null
+              : getTargetDateSetOn(
+                  versions.flatMap((entry) =>
+                    entry.itemId === item.id && entry.kind === 'goal'
+                      ? [
+                          {
+                            effectiveFrom: entry.effectiveFrom,
+                            targetDate: (entry.payload as GoalSealed)
+                              .targetDate,
+                          },
+                        ]
+                      : [],
+                  ),
+                  version.payload.targetDate,
                 ),
-                version.payload.targetDate,
-              ),
-        today,
-        isLinked:
-          getLinkedEventId(
-            item.id,
-            events.map((event) => ({
-              id: event.item.id,
-              horizon: event.version.payload,
-            })),
-          ) !== null,
-        dismissedDate: dismissed?.[item.id],
-      }),
+          today,
+          isLinked:
+            getLinkedEventId(
+              item.id,
+              events.map((event) => ({
+                id: event.item.id,
+                horizon: event.version.payload,
+              })),
+            ) !== null,
+          dismissedDate: dismissed?.[item.id],
+        }),
     )
     .sort(
       (a, b) =>

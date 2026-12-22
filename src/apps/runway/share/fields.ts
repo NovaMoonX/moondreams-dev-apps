@@ -130,6 +130,7 @@ const PLAN_SEALED_FIELDS_FIELDS = {
   refillMarks: 'notUseful',
   setup: 'notUseful',
   closedCards: 'notUseful',
+  seenHomeSections: 'notUseful',
 } satisfies Record<keyof PlanSealedFields, ShareDecision>;
 
 const CLOSED_CARD_FIELDS = {

@@ -2,7 +2,7 @@
 
 Every journey in the redesign walkthrough ([walkthrough.html](../../../docs/redesigns/runway/walkthrough.html)), with the person it serves, the levels it runs at, its steps and the issue that builds it. Ids match the walkthrough and [journeys.json](journeys.json), which `npm run check:journeys` reads; change both together.
 
-The redesign is approved and not built yet, so most journeys describe what is coming. A step marked "coming" lands on a screen that does not exist yet. The other steps land on a screen that exists today, which the named issue will still change. Sample figures are the walkthrough's: a $2,140 pay from Acme every other Friday.
+The redesign is being built in stages (onboarding, then the header, Settings, Customize Home and Home's cards), so many journeys still describe what is coming. A step marked "coming" lands on a screen that does not exist yet. The other steps land on a screen that exists today, which the named issue will still change. Sample figures are the walkthrough's: a $2,140 pay from Acme every other Friday.
 
 A change that touches a journey is walked at every level it lists, in every state of each screen (empty, loading, offline, failed, amounts hidden, long names).
 
@@ -48,7 +48,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **By level:** the same at each.
 
 1. The pay is a day late. Home says so kindly, with no red.
-2. Three plain answers. (coming: Pay not here yet, #1576)
+2. Three plain answers.
 3. What is already covered, what needs money before the next pay, and where it could come from. Nothing is picked for you. (coming: Without this pay, #1583)
 4. Free to Spend covers most of it. Pick where the rest comes from. (coming: Without this pay, #1583)
 5. Covered. The note under it says how February's rent catches up. (coming: Without this pay, #1583)

@@ -24,6 +24,7 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import BankBackedSheet from '@apps/runway/components/BankBackedSheet';
+import BillsDueSheet from '@apps/runway/components/BillsDueSheet';
 import CardMoveListSheet from '@apps/runway/components/CardMoveListSheet';
 import CardSheets, {
   type OpenedCard,
@@ -365,7 +366,6 @@ function HomeCardSheets({
   onDismiss,
 }: HomeCardSheetsProps) {
   const cards = useAppSelector(selectAllCards);
-  const today = todayAsUtcDate(useNow(60_000));
   const [moved, setMoved] = useState<OpenedCard | null>(null);
   const close = () => onChange(null);
   const card: OpenedCard | null =
@@ -389,21 +389,22 @@ function HomeCardSheets({
           dayKey={open.dayKey}
           onClose={close}
           onRunningLate={() => {
-            onDismiss(`payLate:${open.dayKey}:${today}`);
+            onDismiss(open.cardId);
             close();
           }}
         />
       );
     }
+    if (open.door === 'billsDue') return <BillsDueSheet onClose={close} />;
     if (open.door === 'cover') {
       return <CoverSheet action={open} onClose={close} />;
     }
     if (open.door === 'cardMoveList') {
+      if (moved !== null) return null;
       return (
         <CardMoveListSheet
           onClose={close}
           onPick={(cardId) => {
-            close();
             setMoved({ cardId, view: 'moves' });
           }}
         />

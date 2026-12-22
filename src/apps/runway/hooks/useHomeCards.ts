@@ -28,7 +28,7 @@ import {
   HOME_CARD_WORDS,
   LINK_WORDS,
 } from '@apps/runway/constants';
-import { getDueCards } from '@apps/runway/engine/cards';
+import { getMinimumDue, getDueCards } from '@apps/runway/engine/cards';
 import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   getLinkedEventId,
@@ -73,6 +73,11 @@ import {
   selectCardsWithBankDue,
 } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import {
+  getCardPendingCents,
+  getCardToPayCents,
+  selectPendingByCard,
+} from '@apps/runway/store/selectors/cardPendingSelectors';
 import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import {
   selectAllCards,
@@ -81,6 +86,8 @@ import {
   selectClosedCardIds,
   selectEnvelopes,
   selectGoals,
+  selectResolvedPlan,
+  selectAccounts,
   selectHasEverHadIncome,
   selectHasIncome,
   selectIsAccountsLoaded,
@@ -101,7 +108,8 @@ import {
   withoutClosedCards,
   type HomeCardDraftKind,
 } from '@apps/runway/utils/homeCards';
-import { getCardName } from '@apps/runway/utils/cardText';
+import { getCardName, getMinimumDueOn } from '@apps/runway/utils/cardText';
+import { getLinkedStatement } from '@apps/runway/engine/moveTick';
 import { getHomeHorizonShort } from '@apps/runway/utils/lookaheadText';
 import { parseSetupAnswers, toNameKey } from '@apps/runway/utils/setupAnswers';
 import { getLeftOut } from '@apps/runway/utils/setupPlan';
@@ -189,6 +197,17 @@ export function useHomeCards() {
   const bills = useAppSelector((state) => selectBills(state, today));
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
+  const goalIds = new Set(goals.map(({ item }) => item.id));
+  const accounts = useAppSelector((state) => selectAccounts(state));
+  const namedPayAccountIds = useAppSelector((state) => {
+    const open = new Set(selectAccounts(state).map((account) => account.id));
+    return selectResolvedPlan(state, today)
+      .flatMap((source) =>
+        source.payLines.map((line) => line.version.payload.accountId ?? null),
+      )
+      .filter((id): id is string => id !== null && open.has(id))
+      .join();
+  });
   const events = useAppSelector((state) => selectAllHorizonItems(state, today));
   const versions = useAppSelector((state) => state.runway.versions);
   const hasConfirmedDay = useAppSelector((state) =>
@@ -218,6 +237,7 @@ export function useHomeCards() {
   );
   const [closedMarks] = useState(() => new Map<string, string[]>());
 
+  const pendingByCard = useAppSelector(selectPendingByCard);
   const isTrack = level !== 'plan';
   const dueCards =
     isTrack && isLedgerReady
@@ -232,9 +252,38 @@ export function useHomeCards() {
         )
       : [];
   const shownDays = bankShown.split(',');
+  // One string, so the store's answer compares equal until a minimum really changes.
+  const minimums = useAppSelector((state) =>
+    dueCards
+      .map(
+        (due) =>
+          getMinimumDue(
+            getLinkedStatement(state.runway, due.card),
+            getMinimumDueOn(due.card, due, today),
+          ) ?? '',
+      )
+      .join(),
+  ).split(',');
   const paidDay = listed.confirmed.find(
     (day) => day.dayKey === homeMoves?.dayKey,
   );
+
+  const getPayMoves = () => {
+    if (homeMoves === null || paidDay === undefined) return null;
+    const parts = homeMoves.moves.flatMap((move) => move.parts);
+    const [first] = homeMoves.moves;
+    return {
+      dayKey: homeMoves.dayKey,
+      on: paidDay.on,
+      count: homeMoves.moves.length,
+      cents: homeMoves.moves.reduce((sum, move) => sum + move.cents, 0),
+      names: first.parts.map((part) => part.name),
+      toName:
+        accounts.find((account) => account.id === first.toAccountId)?.name ??
+        null,
+      isSavings: parts.every((part) => goalIds.has(part.itemId)),
+    };
+  };
 
   const getEmailConfirm = () => {
     const { confirm, forwardedAt } = intake;
@@ -385,23 +434,19 @@ export function useHomeCards() {
     })),
     autoChecks: checks,
     subscriptionTasks,
-    dueCards: dueCards.map((due) => ({
+    dueCards: dueCards.map((due, index) => ({
       cardId: due.card.id,
       name: getCardName(due.card, allCards),
       dueOn: due.dueOn,
       inDays: due.inDays,
       isPastDue: due.isPastDue,
-      waitingCents: due.waitingCents,
+      minimumCents: minimums[index] === '' ? null : Number(minimums[index]),
+      waitingCents: getCardToPayCents(
+        due.waitingCents,
+        getCardPendingCents(pendingByCard, due.card.id, due.waitingCents),
+      ),
     })),
-    payMoves:
-      homeMoves === null || paidDay === undefined
-        ? null
-        : {
-            dayKey: homeMoves.dayKey,
-            on: paidDay.on,
-            count: homeMoves.moves.length,
-            cents: homeMoves.moves.reduce((sum, move) => sum + move.cents, 0),
-          },
+    payMoves: getPayMoves(),
     cardMoves: getWaitingCardMoves(
       moveRows,
       savedMoves,
@@ -429,6 +474,7 @@ export function useHomeCards() {
     ),
     doneForYou: getDoneForYou(),
     isMainAccountAsked: mainAsk.isAsked,
+    isPaySplit: namedPayAccountIds !== '',
     unheldIds: holds.isOnHome ? holds.unheld.map(({ id }) => id) : [],
     ruleIds: rules.map(({ id }) => id),
     draftKind,

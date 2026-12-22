@@ -111,8 +111,7 @@
         {
           "say": "Three plain answers.",
           "tap": "It's not coming this time",
-          "planned": "Pay not here yet",
-          "issue": 1576
+          "screen": "HomeCardSheets"
         },
         {
           "say": "What is already covered, what needs money before the next pay, and where it could come from. Nothing is picked for you.",

@@ -2,8 +2,10 @@ import {
   ArrowLeftRight,
   Banknote,
   CalendarClock,
+  CalendarDays,
   ChevronRight,
   CircleCheck,
+  Clock,
   CreditCard,
   FilePen,
   Landmark,
@@ -21,6 +23,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import SensitiveValue from '@/components/SensitiveValue';
+import WorkingRing from '@/components/WorkingRing';
 import { HOME_CARD_WORDS } from '@apps/runway/constants';
 import type {
   HomeCard as HomeCardData,
@@ -29,6 +32,8 @@ import type {
 
 const ICONS: Record<HomeCardIcon, typeof Banknote> = {
   pay: Banknote,
+  coming: CalendarDays,
+  late: Clock,
   bank: Landmark,
   bill: Receipt,
   card: CreditCard,
@@ -45,28 +50,39 @@ const ICONS: Record<HomeCardIcon, typeof Banknote> = {
   new: Sparkles,
 };
 
+const TONES: Record<HomeCardData['tone'], { card: string; icon: string }> = {
+  plain: {
+    card: 'bg-card border-border',
+    icon: 'bg-accent text-accent-foreground',
+  },
+  warning: {
+    card: 'bg-card border-(--runway-warning-edge)',
+    icon: 'bg-(--runway-warning-soft) text-(--runway-warning-ink)',
+  },
+  pay: {
+    card: 'bg-[color-mix(in_oklab,var(--runway-free-tint)_45%,var(--color-card))] border-(--runway-free-ink)/35',
+    icon: 'bg-(--runway-free-tint) text-(--runway-free-ink)',
+  },
+};
+
 const hasFigure = (text: string) => text.includes('$');
 
 interface HomeCardProps {
   card: HomeCardData;
+  isBusy?: boolean;
   onOpen: () => void;
   /** Only a card that asks for nothing can be put away. */
   onClose: (() => void) | null;
 }
 
-function HomeCard({ card, onOpen, onClose }: HomeCardProps) {
+function HomeCard({ card, isBusy = false, onOpen, onClose }: HomeCardProps) {
   const Icon = ICONS[card.icon];
-  const isWarning = card.tone === 'warning';
+  const look = TONES[card.tone];
   const text = (value: string) =>
     hasFigure(value) ? <SensitiveValue>{value}</SensitiveValue> : value;
 
   return (
-    <div
-      className={join(
-        'bg-card relative flex h-32 rounded-2xl border',
-        isWarning ? 'border-(--runway-warning-edge)' : 'border-border',
-      )}
-    >
+    <div className={join('relative flex h-32 rounded-2xl border', look.card)}>
       <Button
         type='button'
         variant='tertiary'
@@ -74,17 +90,17 @@ function HomeCard({ card, onOpen, onClose }: HomeCardProps) {
         className='text-foreground! hover:bg-muted/60 h-full w-full min-w-0 items-center justify-start gap-3 rounded-2xl px-3! py-2 text-left font-normal whitespace-normal'
         onClick={onOpen}
       >
-        <span
-          className={join(
-            'grid size-11 shrink-0 place-items-center rounded-xl',
-            isWarning
-              ? 'bg-(--runway-warning-soft) text-(--runway-warning-ink)'
-              : 'bg-accent text-accent-foreground',
-          )}
-          aria-hidden='true'
-        >
-          <Icon className='size-5' />
-        </span>
+        <WorkingRing isWorking={isBusy} className='rounded-xl'>
+          <span
+            className={join(
+              'grid size-11 shrink-0 place-items-center rounded-xl',
+              look.icon,
+            )}
+            aria-hidden='true'
+          >
+            <Icon className='size-5' />
+          </span>
+        </WorkingRing>
         <span className='min-w-0 flex-1'>
           <span
             className={join(
