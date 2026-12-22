@@ -1,0 +1,63 @@
+# Alerts for you about Kai and Alerts about you (MVP 16), on seed.js and seed-alerts.js: Kai's three places with
+# Arrives on at Home, a chip turned on and off again (a real write under the rules), then who can hear about you.
+# Alerts for you opens by link, since the person page that links to it is another PR; Alerts about you opens from
+# the Sharing tab. Ends on the map tab.
+appId: dev.moondreams.waybi
+---
+- runFlow: ../seed.yaml
+- runScript: ../seed-alerts.js
+
+- openLink: waybi://alerts/seed-kai
+- extendedWaitUntil:
+    visible:
+      id: alerts-for-screen
+    timeout: 20000
+- extendedWaitUntil:
+    visible: Alerts about Kai
+    timeout: 10000
+- assertVisible: Park
+- assertVisible:
+    id: alert-arrive-seedplace-home
+    checked: true
+- assertVisible:
+    id: alert-leave-seedplace-home
+    checked: false
+- takeScreenshot: alerts-for-kai-${THEME}
+- tapOn:
+    id: alert-leave-seedplace-park
+- assertVisible:
+    id: alert-leave-seedplace-park
+    checked: true
+- tapOn:
+    id: alert-leave-seedplace-park
+- assertVisible:
+    id: alert-leave-seedplace-park
+    checked: false
+
+- openLink: waybi://sharing
+- extendedWaitUntil:
+    visible:
+      id: open-alerts-about-you
+    timeout: 20000
+- tapOn:
+    id: open-alerts-about-you
+- extendedWaitUntil:
+    visible:
+      id: alerts-about-you-screen
+    timeout: 10000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 10000
+- takeScreenshot: alerts-about-you-${THEME}
+- tapOn: By place
+- assertVisible:
+    id: heard-here-seed-circle-friends-seedplace-park
+    checked: false
+- takeScreenshot: alerts-about-you-by-place-${THEME}
+- back
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 10000
+- tapOn:
+    id: tab-map
