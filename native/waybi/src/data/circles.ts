@@ -37,7 +37,10 @@ export const CIRCLE_NAME_SUGGESTIONS = [
 
 export const CIRCLE_NAME_LIMIT = 60;
 
-/** The three choices for what a circle sees, in the words of the canvas (never the level's own name). */
+/**
+ * The three choices for what a circle sees, in the words of the canvas (never the level's own name). The last one
+ * leads with what the person keeps, seeing their people, as well as what the circle no longer sees (owner, Dec 22).
+ */
 export const LEVEL_CHOICES: readonly {
   level: SharingLevel;
   title: string;
@@ -58,8 +61,8 @@ export const LEVEL_CHOICES: readonly {
   },
   {
     level: 'nothing',
-    title: "They don't see where you are",
-    body: 'You stay in the circle and can still see them.',
+    title: "You see them, they don't see you",
+    body: 'You stay in the circle and still see what they share with you, like their dot on the map.',
     chip: 'Hidden',
   },
 ];

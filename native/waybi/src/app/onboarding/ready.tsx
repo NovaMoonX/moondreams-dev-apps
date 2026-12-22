@@ -39,7 +39,7 @@ const SEES: Record<SharingLevel, (name: string) => string> = {
   places: (name) =>
     `**${name}** won't see your dot. They'll just get a note when you get to or leave places you share, like home. You can change it any time.`,
   nothing: (name) =>
-    `**${name}** won't see where you are, and you can still see them. You can change it any time.`,
+    `You'll still see what people in **${name}** share with you, and they won't see where you are. You can change it any time.`,
 };
 
 export default function Ready() {
