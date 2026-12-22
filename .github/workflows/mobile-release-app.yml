@@ -350,12 +350,6 @@ jobs:
         working-directory: native/${{ inputs.app }}
     steps:
       - uses: actions/checkout@v4
-      # A release build of a React Native app needs more room than the runner leaves free.
-      - name: Make room on the disk
-        working-directory: .
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/powershell /usr/local/lib/node_modules/@aws-cdk
-          df -h / | tail -1
       - uses: actions/setup-node@v4
         with:
           node-version: 22

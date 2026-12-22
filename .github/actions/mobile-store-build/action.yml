@@ -60,6 +60,7 @@ runs:
         hash=$(eas fingerprint:generate --platform "$PLATFORM" --environment production --json --non-interactive 2>/dev/null \
           | node -e 'const s=require("fs").readFileSync(0,"utf8");try{console.log(JSON.parse(s.slice(s.search(/[[{]/))).hash||"")}catch{console.log("")}') || hash=""
         if [ -z "$hash" ]; then echo "::warning::Couldn't compute the $PLATFORM fingerprint here; the release tag won't record it, so an over-the-air update can't be matched to this build."; fi
+        echo "$PLATFORM fingerprint: ${hash:-unknown}"
         echo "hash=$hash" >> "$GITHUB_OUTPUT"
 
     # eas build --local copies the repository without its gitignored files, so the Firebase config files are handed to

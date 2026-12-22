@@ -88,6 +88,14 @@ jobs:
           eas config --platform android --profile pr --non-interactive --json > /dev/null
           echo "✓ Dry run: the token works and the pr profile resolves on both platforms; no builds were started." | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # Read only, for the run summary: what a cloud backup of these builds would be allowed to use.
+      - name: Read the Expo cloud build budget
+        continue-on-error: true
+        working-directory: .
+        run: |
+          node scripts/native/expoBuildBudget.ts --report | tee "$RUNNER_TEMP/budget.txt"
+          { echo "#### Expo cloud backup"; sed 's/^/- /' "$RUNNER_TEMP/budget.txt"; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Check whether the ota label can ship
         id: ota
         if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ota') }}
@@ -127,12 +135,6 @@ jobs:
         working-directory: native/${{ inputs.app }}
     steps:
       - uses: actions/checkout@v4
-      # A release build of a React Native app needs more room than the runner leaves free.
-      - name: Make room on the disk
-        working-directory: .
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/powershell /usr/local/lib/node_modules/@aws-cdk
-          df -h / | tail -1
       - uses: actions/setup-node@v4
         with:
           node-version: 22

@@ -87,7 +87,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.apps) }}
     concurrency:
-      group: mobile-pr-builds-${{ matrix.app }}-${{ github.event.pull_request.number || github.ref }}
+      group: mobile-pr-builds-${{ matrix.app }}-${{ github.event.pull_request.number || github.ref }}${{ inputs.dry_run && '-dry-run' || '' }}
       cancel-in-progress: false
     uses: ./.github/workflows/mobile-pr-builds-app.yml
     with:
