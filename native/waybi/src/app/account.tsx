@@ -204,50 +204,6 @@ export default function Account() {
         />
       </View>
 
-      <View accessibilityRole='radiogroup' className='gap-2'>
-        <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>DISTANCES</Text>
-        {(
-          [
-            ['imperial', 'Miles and feet'],
-            ['metric', 'Kilometres and metres'],
-          ] as const
-        ).map(([choice, title]) => {
-          const picked = units === choice;
-          return (
-            <Pressable
-              key={choice}
-              accessibilityRole='radio'
-              accessibilityState={{ checked: picked }}
-              onPress={() =>
-                setUnits(choice).catch((error) =>
-                  showError("Couldn't save your choice, so Waybi may show miles again next time.", error),
-                )
-              }
-              className={cn(
-                'min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:opacity-80',
-                picked ? 'bg-secondary' : 'bg-muted',
-              )}
-            >
-              <View className='flex-1'>
-                <Text
-                  className={cn('font-sans-bold text-base', picked ? 'text-secondary-foreground' : 'text-foreground')}
-                >
-                  {title}
-                </Text>
-                <Text
-                  className={cn('font-sans text-sm', picked ? 'text-secondary-foreground' : 'text-muted-foreground')}
-                >
-                  {`Up close ${formatDistance(90, choice)}, farther off ${formatDistance(3900, choice)}`}
-                </Text>
-              </View>
-              <View className='border-primary size-5 items-center justify-center rounded-full border-2'>
-                {picked ? <View className='bg-primary size-2.5 rounded-full' /> : null}
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-
       {hiddenEmail ? (
         <View className='gap-2'>
           <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
@@ -260,6 +216,65 @@ export default function Account() {
           />
         </View>
       ) : null}
+
+      <View accessibilityRole='radiogroup' className='gap-2'>
+        <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
+          DISTANCES
+        </Text>
+        {(
+          [
+            ['imperial', 'Miles and feet'],
+            ['metric', 'Kilometers and meters'],
+          ] as const
+        ).map(([choice, title]) => {
+          const picked = units === choice;
+          return (
+            <Pressable
+              key={choice}
+              accessibilityRole='radio'
+              accessibilityState={{ checked: picked }}
+              onPress={() =>
+                setUnits(choice).catch((error) =>
+                  showError(
+                    "Couldn't save your choice, so it may not stay after Waybi restarts.",
+                    error,
+                  ),
+                )
+              }
+              className={cn(
+                'min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:opacity-80',
+                picked ? 'bg-secondary' : 'bg-muted',
+              )}
+            >
+              <View className='flex-1'>
+                <Text
+                  className={cn(
+                    'font-sans-bold text-base',
+                    picked ? 'text-secondary-foreground' : 'text-foreground',
+                  )}
+                >
+                  {title}
+                </Text>
+                <Text
+                  className={cn(
+                    'font-sans text-sm',
+                    picked
+                      ? 'text-secondary-foreground'
+                      : 'text-muted-foreground',
+                  )}
+                >
+                  {`Up close ${formatDistance(90, choice)}, farther off ${formatDistance(3900, choice)}`}
+                </Text>
+              </View>
+              <View className='border-primary size-5 items-center justify-center rounded-full border-2'>
+                {picked ? (
+                  <View className='bg-primary size-2.5 rounded-full' />
+                ) : null}
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
 
       <Sheet
         isOpen={emailOpen}

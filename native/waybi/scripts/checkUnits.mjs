@@ -1,9 +1,11 @@
 // Distances, accuracy and minutes as every screen words them (src/lib/units.ts; owner, Dec 22: miles by default,
-// kilometres as a choice, smaller units up close, never a bare "m" that reads as minutes). The app has no test runner,
+// kilometers as a choice, smaller units up close, never a bare "m" that reads as minutes). The app has no test runner,
 // so this runs the pure functions with Node's type stripping. Run: npm run -s units:check
 import assert from 'node:assert/strict';
 
 import { formatAccuracy, formatDistance, formatMinutes } from '../src/lib/units.ts';
+import { createUnitsStore, UNITS_KEY } from '../src/lib/unitsStore.ts';
+import { bareMHits } from './bareM.mjs';
 
 const MILE = 1609.344;
 const FOOT = 0.3048;
@@ -37,7 +39,7 @@ check('miles and feet: miles from about 0.1 mi, one decimal under 10, whole abov
   assert.equal(formatDistance(42.4 * MILE, 'imperial'), '42 mi');
 });
 
-check('kilometres and metres: metres in tens under 1 km, then km', () => {
+check('kilometers and meters: meters in tens under 1 km, then km', () => {
   assert.equal(formatDistance(4, 'metric'), '10 m');
   assert.equal(formatDistance(90, 'metric'), '90 m');
   assert.equal(formatDistance(994, 'metric'), '990 m');
@@ -49,8 +51,43 @@ check('kilometres and metres: metres in tens under 1 km, then km', () => {
 check('long words for screen readers and roomy lines', () => {
   assert.equal(formatDistance(90, 'imperial', { long: true }), '300 feet');
   assert.equal(formatDistance(MILE, 'imperial', { long: true }), '1 mile');
-  assert.equal(formatDistance(3900, 'metric', { long: true }), '3.9 kilometres');
-  assert.equal(formatAccuracy(20, 'metric', { long: true }), 'About 20 metres');
+  assert.equal(formatDistance(3900, 'metric', { long: true }), '3.9 kilometers');
+  assert.equal(formatDistance(1000, 'metric', { long: true }), '1 kilometer');
+  assert.equal(formatAccuracy(20, 'metric', { long: true }), 'About 20 meters');
+});
+
+// Bug: the long words were British ("kilometres", "metres") in an app that says "Neighborhood" and defaults to miles.
+check('long words use US spelling, like the rest of Waybi', () => {
+  [10, 90, 999, 1000, 3900].forEach((meters) => {
+    assert.doesNotMatch(formatDistance(meters, 'metric', { long: true }), /metre/);
+    assert.doesNotMatch(formatAccuracy(meters, 'metric', { long: true }), /metre/);
+  });
+});
+
+// The places lane's size slider (src/places/placeModel.ts): stops in meters, labeled in the person's unit.
+check('place-size slider stops read as round figures in either unit', () => {
+  assert.deepEqual(
+    [107, 152, 322, 483].map((meters) => formatDistance(meters, 'imperial')),
+    ['350 ft', '500 ft', '0.2 mi', '0.3 mi'],
+  );
+  assert.deepEqual(
+    [100, 150, 300, 500].map((meters) => formatDistance(meters, 'metric')),
+    ['100 m', '150 m', '300 m', '500 m'],
+  );
+  assert.equal(formatDistance(1500, 'metric'), '1.5 km');
+});
+
+// Bug: between 0.1 and 0.3 mi a dragged radius showed only three readouts, each standing still over about 160 m.
+check('fine steps follow a slider under 1 mi, and change nothing from there', () => {
+  assert.equal(formatDistance(0.25 * MILE, 'imperial'), '0.3 mi');
+  assert.equal(formatDistance(0.25 * MILE, 'imperial', { fine: true }), '0.25 mi');
+  assert.equal(formatDistance(0.15 * MILE, 'imperial', { fine: true }), '0.15 mi');
+  assert.equal(formatDistance(0.3 * MILE, 'imperial', { fine: true }), '0.3 mi');
+  assert.equal(formatDistance(0.99 * MILE, 'imperial', { fine: true }), '1 mi');
+  assert.equal(formatDistance(2.43 * MILE, 'imperial', { fine: true }), '2.4 mi');
+  assert.equal(formatDistance(350 * FOOT, 'imperial', { fine: true }), '350 ft');
+  assert.equal(formatDistance(250, 'metric', { fine: true }), '250 m');
+  assert.equal(formatDistance(0.25 * MILE, 'imperial', { fine: true, long: true }), '0.25 miles');
 });
 
 check('accuracy rounds up, so it never claims more than the phone knows', () => {
@@ -86,6 +123,88 @@ check('no imperial wording ever ends in a bare "m"', () => {
     assert.doesNotMatch(formatDistance(meters, 'imperial'), /\bm$/);
     assert.doesNotMatch(formatAccuracy(meters, 'imperial'), /\bm$/);
   });
+});
+
+// One store for the whole app (src/lib/unitsStore.ts): a change reaches every screen reading it, and a pick made
+// before the phone's saved answer arrives is never overwritten by that older answer.
+const fakeStorage = (saved) => {
+  const data = new Map(saved === undefined ? [] : [[UNITS_KEY, saved]]);
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  return {
+    data,
+    release: () => release(),
+    getItem: (key) => gate.then(() => data.get(key) ?? null),
+    setItem: async (key, value) => void data.set(key, value),
+  };
+};
+
+const checkAsync = async (name, fn) => {
+  try {
+    await fn();
+    passed += 1;
+    console.log(`ok   ${name}`);
+  } catch (error) {
+    failed += 1;
+    console.log(`FAIL ${name}\n${error.message}`);
+  }
+};
+
+await checkAsync('the saved choice reaches every screen reading it', async () => {
+  const storage = fakeStorage('metric');
+  const store = createUnitsStore(storage, 'imperial');
+  let mapScreen = 0;
+  let placeScreen = 0;
+  store.subscribe(() => (mapScreen += 1));
+  const stop = store.subscribe(() => (placeScreen += 1));
+  assert.equal(store.get(), 'imperial');
+  storage.release();
+  await store.loaded;
+  assert.equal(store.get(), 'metric');
+  assert.deepEqual([mapScreen, placeScreen], [1, 1]);
+  stop();
+  await store.set('imperial');
+  assert.deepEqual([mapScreen, placeScreen], [2, 1]);
+  assert.equal(storage.data.get(UNITS_KEY), 'imperial');
+});
+
+await checkAsync('a pick made before the saved answer arrives wins', async () => {
+  const storage = fakeStorage('imperial');
+  const store = createUnitsStore(storage, 'imperial');
+  await store.set('metric');
+  storage.release();
+  await store.loaded;
+  assert.equal(store.get(), 'metric');
+});
+
+await checkAsync('a broken or unreadable saved value leaves miles', async () => {
+  const junk = fakeStorage('furlongs');
+  const junkStore = createUnitsStore(junk, 'imperial');
+  junk.release();
+  await junkStore.loaded;
+  assert.equal(junkStore.get(), 'imperial');
+  let reported = null;
+  const broken = createUnitsStore(
+    { getItem: () => Promise.reject(new Error('disk')), setItem: async () => {} },
+    'imperial',
+    (error) => (reported = error.message),
+  );
+  await broken.loaded;
+  assert.equal(broken.get(), 'imperial');
+  assert.equal(reported, 'disk');
+});
+
+// Bug: the scan read only quoted strings, so JSX text such as {radius} m</Text> slipped through.
+check('the bare "m" scan catches strings, templates and JSX text, and passes min, mi and class names', () => {
+  const caught = (source) => bareMHits(source).length;
+  assert.equal(caught(`const a = 'Within 20 m';`), 1);
+  assert.equal(caught('const a = `${meters}m away`;'), 1);
+  assert.equal(caught('<Text>Within {radius} m</Text>'), 1);
+  assert.equal(caught('<Text>\n  About 20 m\n</Text>'), 1);
+  assert.equal(caught('<Text>{n} m {label}</Text>'), 1);
+  assert.equal(caught(`const a = '18 min'; const b = '2.4 mi'; const c = 'gap-2 m-4 1 more';`), 0);
+  assert.equal(caught('<Text>{minutes} min</Text><View className="mt-2" />'), 0);
+  assert.equal(caught('const t = 1000 * 60; if (a < 2) m();'), 0);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
