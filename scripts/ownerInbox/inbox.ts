@@ -198,7 +198,7 @@ const bullet = (line: string) =>
   toPlain(
     line
       .replace(/^\s*[-*]\s+(\[[ xX]\]\s+)?/, '')
-      .replace(/\s*\(who:[^)]*\)/i, '')
+      .replace(/\s*\(who:[^)]*\)/gi, '')
       .replace(PICK_ANY, '')
       .replace(TO_DO, '')
       .trim(),
@@ -212,10 +212,11 @@ const getOwnerNote = (line: string): OwnerItem['settled'] => {
 };
 const isOwnerBox = (line: string) =>
   isOpenBox(line) || getOwnerNote(line) !== null;
+/** Any `(who: …)` tag on the line that names the owner, not only the first. */
 export const isForOwner = (line: string) =>
-  (line.match(/\(who:([^)]*)\)/i)?.[1] ?? '')
-    .split(/[,/]/)
-    .some((who) => who.trim().toLowerCase() === 'owner');
+  Array.from(line.matchAll(/\(who:([^)]*)\)/gi)).some((match) =>
+    match[1].split(/[,/]/).some((who) => who.trim().toLowerCase() === 'owner'),
+  );
 
 /** Reads a PR's `📋 Status` comment: its session, state, owner items (unchecked, or ticked from the dashboard), good-to-know notes and latest screenshots. */
 export function parseStatus(body: string, updatedAt: string): PrStatus {

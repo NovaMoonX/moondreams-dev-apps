@@ -51,6 +51,28 @@ jobs:
       - run: npm run check:device-writes
       # The deploy opens callables by reading this list; a line it can't read stops the deploy after the functions are out.
       - run: npm run fb:invoker -- --all --dry
+  # The Owner review check trusts pipeline/ownerAnswers as written only by the dashboard's server, so its rules run on
+  # the Firestore emulator here, the one rules matrix this workflow runs.
+  check_owner_answers_rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      # The records half runs the functions' own Firestore code.
+      - run: npm ci --prefix functions
+      - run: npm run check:owner-answers-rules
   check_pinch:
     runs-on: ubuntu-latest
     steps:

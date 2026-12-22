@@ -13,12 +13,20 @@ import { isRunningInEmulator } from '../emulator.js';
 import { createOptionalSecretReader } from '../imageSearch/optionalSecret.js';
 import type { FetchLike } from '../imageSearch/types.js';
 import {
-  forgetOwnerAnswer,
+  forgetOwnerRecords,
   readAnsweredIds,
-  recordOwnerAnswers,
+  writeOwnerRecords,
   type OwnerAnswerKind,
 } from './ownerAnswers.js';
-import { isForOwner, listOwnerKeys, toAnswerId, toItemKey } from './ownerItemKey.js';
+import {
+  findRecordKeys,
+  isForOwner,
+  listOwnerItems,
+  toAnswerId,
+  toItemKey,
+  toRecordKey,
+} from './ownerItemKey.js';
+import { recordThenPublish } from './ownerRecordOrder.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -386,30 +394,48 @@ const recordAnswered = async (
 };
 
 const OWNER_RECORD_FAILED =
-  "Your answer is on GitHub, but the merge check couldn't save it, so the PR stays held. Send it again.";
+  "The merge check couldn't save your answer, so nothing was posted. Send it again.";
+const OWNER_UNDO_FAILED =
+  "Nothing was posted, but the merge check may already count it as answered. Send it again so the session gets it.";
 
-// Written only after the comment is posted, so a record always has an answer behind it; a PR whose record failed is
-// reported as not sent, which also leaves its questions waiting on the dashboard to be sent again.
-const recordOwnerItems = async (
-  answers: PrAnswers[],
-  results: PrResult[],
-  uid: string,
-): Promise<PrResult[]> =>
-  Promise.all(
-    results.map(async (result) => {
-      const texts = (
-        answers.find((answer) => answer.prNumber === result.prNumber)?.items ?? []
-      ).flatMap((item) => (item.ownerText === null ? [] : [item.ownerText]));
-      if (!result.ok || result.postedAt === null || texts.length === 0) return result;
-      try {
-        await recordOwnerAnswers(result.prNumber, texts, 'answered', uid);
-        return result;
-      } catch (error) {
-        logger.error('answerPipelineQuestions: owner record failed', getErrorName(error));
-        return { ...result, ok: false, error: OWNER_RECORD_FAILED };
-      }
-    }),
+const toChangedLine = (question: string) =>
+  `"${question.slice(0, 80)}" changed on GitHub since the dashboard loaded. Reload and answer its newest wording.`;
+
+/**
+ * The record keys a pull request's answers prove, read from the status comment and PR body as GitHub holds them now, so
+ * only a line that is really there gets a record; a string when one of the lines is gone or reworded.
+ */
+const toOwnerRecordKeys = (items: AnswerItem[], ...texts: (string | null)[]): string[] | string => {
+  const found = items
+    .filter((item) => item.ownerText !== null)
+    .map((item) => ({ item, keys: findRecordKeys(item.ownerText ?? '', ...texts) }));
+  const missing = found.find(({ keys }) => keys.length === 0);
+  return missing ? toChangedLine(missing.item.question) : found.flatMap(({ keys }) => keys);
+};
+
+// The emulator's made-up pull requests live only in the seeded inbox, so their owner lines are read from there.
+const readSeededItems = async (prNumber: number) => {
+  const prs = (await getFirestore().doc('pipeline/inbox').get()).get('prs') as unknown;
+  const pr = (Array.isArray(prs) ? prs : []).filter(isObject).find((candidate) => candidate.number === prNumber);
+  const status = isObject(pr?.status) ? pr.status : null;
+  return (Array.isArray(status?.ownerItems) ? status.ownerItems : []).filter(isObject);
+};
+
+const toSeededRecordKey = (item: Json) =>
+  toRecordKey(
+    toItemKey(String(item.text ?? '')),
+    (Array.isArray(item.options) ? item.options : [])
+      .filter(isObject)
+      .map((option) => toItemKey(String(option.label ?? '')))
+      .filter((key) => key !== ''),
   );
+
+const findSeededRecordKeys = async (prNumber: number, shown: string) => {
+  const key = toItemKey(shown);
+  return (await readSeededItems(prNumber))
+    .filter((item) => toItemKey(String(item.text ?? '')) === key)
+    .map(toSeededRecordKey);
+};
 
 const githubFetch = (token: string, path: string, init?: RequestInit) =>
   fetch(`https://api.github.com/repos/${REPO}${path}`, {
@@ -571,6 +597,7 @@ const postAnswers = async (
   token: string,
   attempt: string,
   { prNumber, items, issues }: PrAnswers,
+  uid: string,
 ): Promise<PrResult> => {
   const fail = (error: string): PrResult => ({
     prNumber,
@@ -606,11 +633,30 @@ const postAnswers = async (
       typeof pullBody.comments === 'number' ? pullBody.comments : 0,
     );
     if (recent === null) return fail("Couldn't reach that pull request.");
+    // The Owner review check re-runs on the answer comment, so the record goes first, from the lines GitHub holds now;
+    // a merged pull request has no check left to pass.
+    const isRecorded = !isMerged && items.some((item) => item.ownerText !== null);
+    const statusComment = isRecorded ? await findStatusComment(token, prNumber) : null;
+    const recordKeys = isRecorded
+      ? toOwnerRecordKeys(
+          items,
+          typeof statusComment?.body === 'string' ? statusComment.body : null,
+          typeof pullBody.body === 'string' ? pullBody.body : null,
+        )
+      : [];
+    if (typeof recordKeys === 'string') return fail(recordKeys);
     const earlier = recent.find(
       (comment) =>
         typeof comment.body === 'string' && comment.body.includes(marker),
     );
     if (earlier) {
+      // The comment went out on an earlier try, so its record only has to be there now.
+      try {
+        await writeOwnerRecords(prNumber, recordKeys, 'answered', uid);
+      } catch (error) {
+        logger.error('answerPipelineQuestions: owner record failed', getErrorName(error));
+        return fail(OWNER_RECORD_FAILED);
+      }
       const created = Date.parse(String(earlier.created_at));
       return {
         prNumber,
@@ -629,10 +675,23 @@ const postAnswers = async (
       };
     }
 
-    const comment = await githubFetch(token, `/issues/${prNumber}/comments`, {
-      method: 'POST',
-      body: JSON.stringify({ body: toCommentBody(items, marker) }),
-    });
+    const sent = await recordThenPublish(
+      () => writeOwnerRecords(prNumber, recordKeys, 'answered', uid),
+      () =>
+        githubFetch(token, `/issues/${prNumber}/comments`, {
+          method: 'POST',
+          body: JSON.stringify({ body: toCommentBody(items, marker) }),
+        }),
+      (response) => response.ok,
+      (error) => logger.error('answerPipelineQuestions: owner record not taken back', getErrorName(error)),
+    );
+    if (sent.stage === 'record') {
+      logger.error('answerPipelineQuestions: owner record failed', getErrorName(sent.error));
+      return fail(OWNER_RECORD_FAILED);
+    }
+    if ((sent.stage === 'publish' || sent.stage === 'thrown') && !sent.isUndone) return fail(OWNER_UNDO_FAILED);
+    if (sent.stage === 'thrown') throw sent.error;
+    const comment = sent.result;
     if (!comment.ok) {
       logger.warn('answerPipelineQuestions: post failed', comment.status);
       if (isBusy(comment)) return fail(BUSY);
@@ -714,7 +773,21 @@ export const answerPipelineQuestions = onCall(
             : [],
         }),
       );
-      const recorded = await recordOwnerItems(answers, sample, request.auth?.uid ?? 'admin');
+      const recorded = await Promise.all(
+        sample.map(async (result): Promise<PrResult> => {
+          const texts = (answers.find((answer) => answer.prNumber === result.prNumber)?.items ?? []).flatMap(
+            (item) => (item.ownerText === null ? [] : [item.ownerText]),
+          );
+          const keys = (await Promise.all(texts.map((text) => findSeededRecordKeys(result.prNumber, text)))).flat();
+          try {
+            await writeOwnerRecords(result.prNumber, keys, 'answered', request.auth?.uid ?? 'admin');
+            return result;
+          } catch (error) {
+            logger.error('answerPipelineQuestions: owner record failed', getErrorName(error));
+            return { ...result, ok: false, postedAt: null, error: OWNER_RECORD_FAILED };
+          }
+        }),
+      );
       await recordAnswered(answers, recorded, true);
       return { isSample: true, results: recorded };
     }
@@ -743,7 +816,7 @@ export const answerPipelineQuestions = onCall(
       async (done, batch) => [
         ...(await done),
         ...(await Promise.allSettled(
-          batch.map((answer) => postAnswers(token, attempt, answer)),
+          batch.map((answer) => postAnswers(token, attempt, answer, request.auth?.uid ?? 'admin')),
         )),
       ],
       Promise.resolve([]),
@@ -760,9 +833,8 @@ export const answerPipelineQuestions = onCall(
             issues: [],
           },
     );
-    const recorded = await recordOwnerItems(answers, results, request.auth?.uid ?? 'admin');
-    await recordAnswered(answers, recorded);
-    return { isSample: false, results: recorded };
+    await recordAnswered(answers, results);
+    return { isSample: false, results };
   },
 );
 
@@ -851,58 +923,83 @@ const findStatusComment = async (token: string, prNumber: number, page = 1): Pro
   return later ?? own.at(-1) ?? null;
 };
 
-/** Ticks, skips or reopens the owner's line in a pull request's status comment; null when it worked. */
-const settleOnGithub = async (
+const toSettleError = async (error: unknown) => {
+  if (!(error instanceof Response)) {
+    logger.warn('settlePipelineAsk: request failed', getErrorName(error));
+    return "Couldn't reach GitHub.";
+  }
+  logger.warn('settlePipelineAsk: GitHub refused', error.status);
+  if (isBusy(error)) return BUSY;
+  if (error.status === 401 || error.status === 403) {
+    return forgetAndRefuse(error, 'edit comments on pull requests');
+  }
+  return "Couldn't update the status comment.";
+};
+
+interface SettlePlan {
+  /** What the owner line's answer is recorded under, read from the status comment and body as they are now. */
+  recordKeys: string[];
+  /** The edit that ticks, skips or reopens the line; null when it already reads that way. */
+  edit: { path: string; body: string } | null;
+}
+
+/** Reads where the owner's line for `text` is (the status comment, else the PR body) and the edit that settles it; a string when it can't. */
+const planSettle = async (
   token: string,
   prNumber: number,
   text: string,
   outcome: Outcome,
-): Promise<string | null> => {
+): Promise<SettlePlan | string> => {
   try {
     const comment = await findStatusComment(token, prNumber);
-    const inComment =
-      comment !== null && typeof comment.body === 'string'
-        ? toSettledBody(comment.body, text, outcome)
-        : null;
-    if (comment !== null && inComment !== null) {
-      if (inComment === comment.body) return null;
-      const saved = await githubFetch(token, `/issues/comments/${String(comment.id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ body: inComment }),
-      });
-      if (saved.ok) return null;
-      throw saved;
-    }
-    // An owner line the PR body lists, and its status comment doesn't, is ticked in the body.
+    const commentBody = comment !== null && typeof comment.body === 'string' ? comment.body : null;
     const pull = await githubFetch(token, `/pulls/${prNumber}`);
     if (!pull.ok) throw pull;
-    const body = (await readJson(pull))?.body;
-    const inBody = typeof body === 'string' ? toSettledBody(body, text, outcome) : null;
+    const prBody = (await readJson(pull))?.body;
+    const body = typeof prBody === 'string' ? prBody : null;
+    const recordKeys = findRecordKeys(text, commentBody, body);
+    if (recordKeys.length === 0) {
+      return comment === null && body === null
+        ? 'That pull request has no status comment any more.'
+        : 'The session already changed that line. Open the PR to see it.';
+    }
+    const inComment = commentBody === null ? null : toSettledBody(commentBody, text, outcome);
+    if (comment !== null && commentBody !== null && inComment !== null) {
+      return {
+        recordKeys,
+        edit: inComment === commentBody ? null : { path: `/issues/comments/${String(comment.id)}`, body: inComment },
+      };
+    }
+    // An owner line the PR body lists, and its status comment doesn't, is ticked in the body.
+    const inBody = body === null ? null : toSettledBody(body, text, outcome);
     if (inBody === null) {
       return comment === null
         ? 'That pull request has no status comment any more.'
         : 'The session already changed that line. Open the PR to see it.';
     }
-    if (inBody === body) return null;
-    const saved = await githubFetch(token, `/pulls/${prNumber}`, {
+    return { recordKeys, edit: inBody === body ? null : { path: `/pulls/${prNumber}`, body: inBody } };
+  } catch (error) {
+    return toSettleError(error);
+  }
+};
+
+/** Makes the planned edit on GitHub; null when it worked or there was nothing to change. */
+const applySettle = async (token: string, edit: SettlePlan['edit']): Promise<string | null> => {
+  if (edit === null) return null;
+  try {
+    const saved = await githubFetch(token, edit.path, {
       method: 'PATCH',
-      body: JSON.stringify({ body: inBody }),
+      body: JSON.stringify({ body: edit.body }),
     });
     if (saved.ok) return null;
     throw saved;
   } catch (error) {
-    if (!(error instanceof Response)) {
-      logger.warn('settlePipelineAsk: request failed', getErrorName(error));
-      return "Couldn't reach GitHub.";
-    }
-    logger.warn('settlePipelineAsk: GitHub refused', error.status);
-    if (isBusy(error)) return BUSY;
-    if (error.status === 401 || error.status === 403) {
-      return forgetAndRefuse(error, 'edit comments on pull requests');
-    }
-    return "Couldn't update the status comment.";
+    return toSettleError(error);
   }
 };
+
+const SETTLE_RECORD_FAILED = "The merge check couldn't save that, so nothing changed on GitHub. Try again.";
+const SETTLE_UNDO_FAILED = "GitHub didn't take the change, and the merge check may count it wrongly until you try again.";
 
 const isSameAsk = (a: Omit<SettledAsk, 'outcome' | 'at'>) => (b: SettledAsk) =>
   a.prNumber === b.prNumber && a.sessionId === b.sessionId && a.text === b.text;
@@ -933,7 +1030,19 @@ export const settlePipelineAsk = onCall(
   async (request) => {
     assertAdmin(request.auth);
     const { prNumber, sessionId, text, outcome } = readSettle(request.data);
-    if (prNumber !== null && !isRunningInEmulator()) {
+    const uid = request.auth?.uid ?? 'admin';
+    const toRecord = (recordKeys: string[]) => () =>
+      outcome === 'open'
+        ? forgetOwnerRecords(prNumber ?? 0, recordKeys)
+        : writeOwnerRecords(prNumber ?? 0, recordKeys, outcome as OwnerAnswerKind, uid);
+    if (prNumber !== null && isRunningInEmulator()) {
+      try {
+        await toRecord(await findSeededRecordKeys(prNumber, text))();
+      } catch (error) {
+        logger.error('settlePipelineAsk: owner record failed', getErrorName(error));
+        return { ok: false, error: SETTLE_RECORD_FAILED, at: null };
+      }
+    } else if (prNumber !== null) {
       const token = await readSecret('PIPELINE_GITHUB_TOKEN', AbortSignal.timeout(10_000));
       if (token === null) {
         throw new HttpsError(
@@ -941,21 +1050,24 @@ export const settlePipelineAsk = onCall(
           "Answering from the dashboard isn't set up yet.",
         );
       }
-      const error = await settleOnGithub(token, prNumber, text, outcome);
-      if (error !== null) return { ok: false, error, at: null };
-    }
-    if (prNumber !== null) {
-      try {
-        await (outcome === 'open'
-          ? forgetOwnerAnswer(prNumber, text)
-          : recordOwnerAnswers(prNumber, [text], outcome as OwnerAnswerKind, request.auth?.uid ?? 'admin'));
-      } catch (error) {
-        logger.error('settlePipelineAsk: owner record failed', getErrorName(error));
-        return {
-          ok: false,
-          error: "It's changed on GitHub, but the merge check couldn't save it. Try again.",
-          at: null,
-        };
+      const plan = await planSettle(token, prNumber, text, outcome);
+      if (typeof plan === 'string') return { ok: false, error: plan, at: null };
+      // The edit re-runs the Owner review check, so the record (or its removal, to reopen) goes first.
+      const settled = await recordThenPublish(
+        toRecord(plan.recordKeys),
+        () => applySettle(token, plan.edit),
+        (error) => error === null,
+        (error) => logger.error('settlePipelineAsk: owner record not taken back', getErrorName(error)),
+      );
+      if (settled.stage === 'record') {
+        logger.error('settlePipelineAsk: owner record failed', getErrorName(settled.error));
+        return { ok: false, error: SETTLE_RECORD_FAILED, at: null };
+      }
+      if (settled.stage === 'thrown') {
+        return { ok: false, error: settled.isUndone ? "Couldn't reach GitHub." : SETTLE_UNDO_FAILED, at: null };
+      }
+      if (settled.stage === 'publish') {
+        return { ok: false, error: settled.isUndone ? settled.result : SETTLE_UNDO_FAILED, at: null };
       }
     }
     try {
@@ -989,6 +1101,8 @@ interface MergeView {
   hasOpenQuestion: boolean | null;
   /** How many owner lines have no answer recorded from the dashboard, the `Owner review` check's own test; null when the records couldn't be read. */
   ownerWaiting: number | null;
+  /** The `Owner review` check on the head, which also holds lines reworded or removed since they were raised. */
+  ownerCheck: 'passing' | 'failing' | 'running' | 'none';
 }
 
 const MERGE_COMMENT = 'Merge it (from the admin dashboard)';
@@ -1003,8 +1117,9 @@ const DEPLOY_WORKFLOW = 'firebase-hosting-merge.yml';
 const LOCK_REF = 'heads/merge-lock';
 // Every lock commit carries git's empty tree, so a lock commit needs no files of its own.
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
-// The inbox's own job, and the Owner review gate, which `ownerWaiting` reads at its source.
-const CI_JOBS_LEFT_OUT = new Set(['owner-inbox', 'Owner review']);
+const OWNER_REVIEW_CHECK = 'Owner review';
+// The inbox's own job, and the Owner review gate, which `ownerWaiting` and `ownerCheck` read on their own.
+const CI_JOBS_LEFT_OUT = new Set(['owner-inbox', OWNER_REVIEW_CHECK]);
 const FAILED_RUNS = ['failure', 'timed_out', 'action_required', 'startup_failure', 'cancelled', 'stale'];
 const MAYBE_MERGED = 'It may have merged. Open the pull request to check before trying again.';
 
@@ -1031,6 +1146,13 @@ const getMergeRefusal = (view: MergeView) => {
     return view.ownerWaiting === 1
       ? 'One item still needs your answer here.'
       : `${view.ownerWaiting} items still need your answer here.`;
+  }
+  if (view.ownerCheck === 'running') return 'Its Owner review check is still running. Try again in a minute.';
+  if (view.ownerCheck === 'failing') {
+    return 'Its Owner review check still lists something for you, perhaps a line that was reworded or removed. Open the PR to see it.';
+  }
+  if (view.ownerCheck === 'none') {
+    return 'No Owner review check has run on its newest commit. Run the Owner review workflow for it, or push to it.';
   }
   if (!view.isStatusForHead) return 'Its status is for an older commit. Wait for its session to update it.';
   if (view.isMergeable === null) return 'GitHub is still checking it for conflicts. Try again in a moment.';
@@ -1071,6 +1193,15 @@ const summarizeRuns = (runs: Json[]) => {
   if (latest.length === 0) return 'none';
   if (latest.some((run) => FAILED_RUNS.includes(String(run.conclusion)))) return 'red';
   return latest.some((run) => run.status !== 'completed') ? 'running' : 'green';
+};
+
+const readOwnerCheck = (runs: Json[]): MergeView['ownerCheck'] => {
+  const latest = runs
+    .filter((run) => String(run.name) === OWNER_REVIEW_CHECK)
+    .reduce<Json | null>((kept, run) => (kept && Number(kept.id) > Number(run.id) ? kept : run), null);
+  if (latest === null) return 'none';
+  if (latest.status !== 'completed') return 'running';
+  return latest.conclusion === 'success' ? 'passing' : 'failing';
 };
 
 const isDrivenBySession = async (sessionUrl: string | null) => {
@@ -1132,12 +1263,15 @@ const readOpenQuestion = async (prNumber: number, statusAt: number | null) => {
     );
 };
 
-// The same test as the `Owner review` check: every owner line, ticked or not, needs a record the dashboard wrote.
-const countOwnerWaiting = async (prNumber: number, keys: string[]) => {
-  if (keys.length === 0) return 0;
+// The same test as the `Owner review` check on the lines there now: every owner line, ticked or not, needs a record the
+// dashboard wrote for its newest wording and options.
+const countOwnerWaiting = async (prNumber: number, items: Map<string, Set<string>>) => {
+  if (items.size === 0) return 0;
   try {
     const answered = await readAnsweredIds(prNumber);
-    return keys.filter((key) => !answered.has(toAnswerId(key))).length;
+    return Array.from(items.values()).filter(
+      (recordKeys) => !Array.from(recordKeys).some((key) => answered.has(toAnswerId(key))),
+    ).length;
   } catch (error) {
     logger.warn('mergePipelinePr: owner answers not read', getErrorName(error));
     return null;
@@ -1163,15 +1297,16 @@ const rehearseMerge = async (prNumber: number): Promise<MergeResult> => {
     hasOpenQuestion: await readOpenQuestion(prNumber, null),
     ownerWaiting: await countOwnerWaiting(
       prNumber,
-      Array.from(
-        new Set(
-          (Array.isArray(status?.ownerItems) ? status.ownerItems : [])
-            .filter(isObject)
-            .map((item) => toItemKey(String(item.text ?? '')))
-            .filter((key) => key !== ''),
-        ),
+      (await readSeededItems(prNumber)).reduce<Map<string, Set<string>>>(
+        (acc, item) =>
+          toItemKey(String(item.text ?? '')) === ''
+            ? acc
+            : new Map(acc).set(toItemKey(String(item.text ?? '')), new Set([toSeededRecordKey(item)])),
+        new Map(),
       ),
     ),
+    // The emulator's pull requests have no checks.
+    ownerCheck: 'passing',
   });
   if (refusal !== null) return refused(refusal);
   const sessionUrl =
@@ -1421,8 +1556,9 @@ const readGates = async (token: string, prNumber: number) => {
         statusBody === null ? false : await readOpenQuestion(prNumber, Date.parse(String(status?.updated_at)) || 0),
       ownerWaiting: await countOwnerWaiting(
         prNumber,
-        listOwnerKeys(statusBody, typeof pr.body === 'string' ? pr.body : null),
+        listOwnerItems(statusBody, typeof pr.body === 'string' ? pr.body : null),
       ),
+      ownerCheck: readOwnerCheck(runList),
     });
     if (refusal !== null) return refused(refusal);
     const sessionUrl =

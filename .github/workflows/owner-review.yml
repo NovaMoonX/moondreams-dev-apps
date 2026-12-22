@@ -4,6 +4,8 @@ name: Owner review
 # pull_request_target runs the default branch's copy of this file and script, never the PR's, so a PR can't loosen its own
 # gate, and its check run sits on the PR's head. A comment event's run would sit on main instead, so a status comment or
 # a dashboard answer re-runs the PR's own check rather than judging here. Plain Node with no install.
+# The check reads every version of the PR body and of its status comments (GraphQL edit history, with this run's own
+# token), so a line once raised waits for Nova's answer even after it is reworded or deleted.
 on:
   pull_request_target:
     types: [opened, reopened, synchronize, edited, ready_for_review]
@@ -23,6 +25,7 @@ jobs:
     name: Owner review
     if: github.event_name == 'pull_request_target'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: read
@@ -51,13 +54,17 @@ jobs:
         run: node scripts/ownerInbox/ownerReviewRun.ts check
   rerun:
     name: Owner review re-run
-    # A status comment, or the comment the dashboard posts with Nova's answers; any other comment changes nothing here.
+    # A status comment, or the comment the dashboard posts with Nova's answers, from someone the check trusts (the check
+    # only reads their comments); any other comment changes nothing here.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
       (contains(github.event.comment.body, '<!-- pr-status -->') ||
       contains(github.event.comment.body, '<!-- pipeline-answer:')))
     runs-on: ubuntu-latest
+    # It waits for a check run still going (up to 25 minutes) before re-running it, and fails where it shows if it can't.
+    timeout-minutes: 30
     permissions:
       contents: read
       pull-requests: read
