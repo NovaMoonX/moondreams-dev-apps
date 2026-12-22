@@ -9,19 +9,22 @@ export const PRUNE_RUN_LIMIT = 200_000;
 
 /** What a pruning run needs from the database, so a check can run it against plain objects. */
 export type RetentionStore = {
-  /** The people who have uploaded a spot (the keys of `waybi/live`), in id order. */
+  /** Everyone with kept points (the keys of `waybi/points`), whatever else of theirs exists. */
   owners: () => Promise<string[]>;
   /** Up to `limit` point keys under `waybi/points/{uid}` at or before `lastKey`, oldest first. */
   keysUpTo: (uid: string, lastKey: string, limit: number) => Promise<string[]>;
   /** Removes these paths in one write. */
   remove: (paths: string[]) => Promise<void>;
+  /** The person the last unfinished run stopped at, so the next run starts there and nobody is left behind for good. */
+  readCursor: () => Promise<string | null>;
+  writeCursor: (uid: string | null) => Promise<void>;
 };
 
 export type PruneResult = {
   owners: number;
   removed: number;
-  /** True when the run stopped at its limit with points still due; the next run carries on. */
-  stoppedAtLimit: boolean;
+  /** Why the run stopped before everyone was done (the next run carries on from that person), or null. */
+  stoppedAt: 'limit' | 'time' | null;
 };
 
 /**
@@ -31,35 +34,75 @@ export type PruneResult = {
 export const cutoffKey = (nowMs: number) =>
   String(Math.max(0, nowMs - POINT_RETENTION_MS)).padStart(13, '0');
 
+/** The owners in id order, starting at `cursor` (or the first after it, if that person has no points now). */
+export function ownersFrom(owners: string[], cursor: string | null): string[] {
+  const sorted = [...owners].sort();
+  const start = cursor === null ? 0 : sorted.findIndex((uid) => uid >= cursor);
+  return start <= 0
+    ? sorted
+    : [...sorted.slice(start), ...sorted.slice(0, start)];
+}
+
+type Progress = {
+  removed: number;
+  stoppedAt: PruneResult['stoppedAt'];
+  at: string | null;
+};
+
 /**
- * Removes every kept point measured 30 days or more before `nowMs`, a batch at a time, person by person. Safe to run
- * again: a stopped run leaves only points that are still due, and the next run takes them.
+ * Removes every kept point measured 30 days or more before `nowMs`, a batch at a time, person by person, starting
+ * with the person the last unfinished run stopped at. It stops at `runLimit` points or once `deadlineMs` passes, and
+ * stores where it stopped. Safe to run again: a stopped run leaves only points that are still due.
  */
 export async function pruneOldPoints(
   store: RetentionStore,
   nowMs: number,
-  runLimit: number = PRUNE_RUN_LIMIT,
+  {
+    runLimit = PRUNE_RUN_LIMIT,
+    deadlineMs = Number.POSITIVE_INFINITY,
+    clock = Date.now,
+  }: { runLimit?: number; deadlineMs?: number; clock?: () => number } = {},
 ): Promise<PruneResult> {
   const lastKey = cutoffKey(nowMs);
-  const owners = await store.owners();
-  const pruneOwner = async (uid: string, removed: number): Promise<number> => {
+  const owners = ownersFrom(await store.owners(), await store.readCursor());
+  const pruneOwner = async (
+    uid: string,
+    removed: number,
+  ): Promise<Progress> => {
     const room = Math.min(PRUNE_BATCH, runLimit - removed);
-    if (room <= 0) return removed;
+    if (room <= 0) {
+      // Out of room: say this person still has points due only if they truly do.
+      const due = await store.keysUpTo(uid, lastKey, 1);
+      return due.length > 0
+        ? { removed, stoppedAt: 'limit', at: uid }
+        : { removed, stoppedAt: null, at: null };
+    }
     const keys = (await store.keysUpTo(uid, lastKey, room)).filter(
       (key) => key <= lastKey,
     );
-    if (keys.length === 0) return removed;
-    await store.remove(keys.map((key) => `waybi/points/${uid}/${key}`));
+    if (keys.length > 0)
+      await store.remove(keys.map((key) => `waybi/points/${uid}/${key}`));
     const total = removed + keys.length;
-    return keys.length < room ? total : pruneOwner(uid, total);
+    return keys.length < room
+      ? { removed: total, stoppedAt: null, at: null }
+      : pruneOwner(uid, total);
   };
-  const removed = await owners.reduce<Promise<number>>(
-    async (sofar, uid) => pruneOwner(uid, await sofar),
-    Promise.resolve(0),
+  const progress = await owners.reduce<Promise<Progress>>(
+    async (sofar, uid) => {
+      const done = await sofar;
+      if (done.stoppedAt !== null) return done;
+      if (done.removed >= runLimit)
+        return { removed: done.removed, stoppedAt: 'limit', at: uid };
+      if (clock() >= deadlineMs)
+        return { removed: done.removed, stoppedAt: 'time', at: uid };
+      return pruneOwner(uid, done.removed);
+    },
+    Promise.resolve({ removed: 0, stoppedAt: null, at: null }),
   );
+  await store.writeCursor(progress.at);
   return {
     owners: owners.length,
-    removed,
-    stoppedAtLimit: removed >= runLimit,
+    removed: progress.removed,
+    stoppedAt: progress.stoppedAt,
   };
 }

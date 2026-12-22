@@ -12,11 +12,10 @@ import {
 const NOW = Date.UTC(2026, 11, 22, 4, 50, 0);
 const DAY = 24 * 60 * 60 * 1000;
 const key = (ms: number) => String(ms).padStart(13, '0');
+const oldTimes = (count: number) =>
+  Array.from({ length: count }, (_, i) => NOW - 31 * DAY - i * 1000);
 
-function memoryStore(
-  points: Record<string, number[]>,
-  owners = Object.keys(points),
-) {
+function memoryStore(points: Record<string, number[]>) {
   const tree = new Map(
     Object.entries(points).map(([uid, times]) => [
       uid,
@@ -24,8 +23,10 @@ function memoryStore(
     ]),
   );
   const writes: string[][] = [];
+  const cursor: { at: string | null } = { at: null };
   const store: RetentionStore = {
-    owners: async () => [...owners].sort(),
+    // Unsorted on purpose: the run puts them in id order itself.
+    owners: async () => [...tree.keys()].reverse(),
     keysUpTo: async (uid, lastKey, limit) =>
       [...(tree.get(uid) ?? [])]
         .sort()
@@ -38,9 +39,13 @@ function memoryStore(
         tree.get(uid)?.delete(k);
       });
     },
+    readCursor: async () => cursor.at,
+    writeCursor: async (uid) => {
+      cursor.at = uid;
+    },
   };
   const left = (uid: string) => [...(tree.get(uid) ?? [])].sort();
-  return { store, writes, left };
+  return { store, writes, left, cursor };
 }
 
 let passed = 0;
@@ -63,7 +68,7 @@ await check(
     });
     const result = await pruneOldPoints(store, NOW);
     assert.deepEqual(left('a'), [key(edge + 1), key(NOW)]);
-    assert.deepEqual(result, { owners: 1, removed: 2, stoppedAtLimit: false });
+    assert.deepEqual(result, { owners: 1, removed: 2, stoppedAt: null });
   },
 );
 
@@ -88,10 +93,17 @@ await check(
   },
 );
 
+await check(
+  'Someone with points and no live spot is still pruned',
+  async () => {
+    const { store, left } = memoryStore({ gone: [NOW - 40 * DAY] });
+    await pruneOldPoints(store, NOW);
+    assert.deepEqual(left('gone'), []);
+  },
+);
+
 await check('A backlog goes in batches of 500', async () => {
-  const old = NOW - 31 * DAY;
-  const times = Array.from({ length: 1_201 }, (_, i) => old - i * 1000);
-  const { store, left, writes } = memoryStore({ a: times });
+  const { store, left, writes } = memoryStore({ a: oldTimes(1_201) });
   const result = await pruneOldPoints(store, NOW);
   assert.deepEqual(left('a'), []);
   assert.deepEqual(
@@ -102,18 +114,52 @@ await check('A backlog goes in batches of 500', async () => {
 });
 
 await check(
-  'A run stops at its limit and the next run finishes the job',
+  'A run stops at its limit, and the next starts where it stopped',
+  async () => {
+    const { store, left, cursor } = memoryStore({
+      a: oldTimes(700),
+      b: oldTimes(700),
+      c: oldTimes(700),
+    });
+    const counts = () => [left('a').length, left('b').length, left('c').length];
+    const first = await pruneOldPoints(store, NOW, { runLimit: 900 });
+    assert.deepEqual(first, { owners: 3, removed: 900, stoppedAt: 'limit' });
+    assert.equal(cursor.at, 'b');
+    assert.deepEqual(counts(), [0, 500, 700]);
+    await pruneOldPoints(store, NOW, { runLimit: 900 });
+    assert.deepEqual(counts(), [0, 0, 300]);
+    const third = await pruneOldPoints(store, NOW, { runLimit: 900 });
+    assert.deepEqual(third, { owners: 3, removed: 300, stoppedAt: null });
+    assert.equal(cursor.at, null);
+  },
+);
+
+await check(
+  'Exactly as many due as the limit, all removed: no stop is reported',
+  async () => {
+    const { store } = memoryStore({ a: oldTimes(499) });
+    const result = await pruneOldPoints(store, NOW, { runLimit: 499 });
+    assert.deepEqual(result, { owners: 1, removed: 499, stoppedAt: null });
+  },
+);
+
+await check(
+  'Past the deadline, no new person is started and the run says where it stopped',
   async () => {
     const old = NOW - 31 * DAY;
-    const times = Array.from({ length: 700 }, (_, i) => old - i * 1000);
-    const { store, left } = memoryStore({ a: times, b: times });
-    const first = await pruneOldPoints(store, NOW, 900);
-    assert.deepEqual(first, { owners: 2, removed: 900, stoppedAtLimit: true });
-    assert.equal(left('a').length + left('b').length, 500);
-    const second = await pruneOldPoints(store, NOW, 900);
-    assert.equal(second.removed, 500);
-    assert.equal(second.stoppedAtLimit, false);
-    assert.deepEqual([...left('a'), ...left('b')], []);
+    const ticks = [0, 0, 10];
+    const { store, left, cursor } = memoryStore({
+      a: [old],
+      b: [old],
+      c: [old],
+    });
+    const result = await pruneOldPoints(store, NOW, {
+      deadlineMs: 5,
+      clock: () => ticks.shift() ?? 10,
+    });
+    assert.deepEqual(result, { owners: 3, removed: 2, stoppedAt: 'time' });
+    assert.deepEqual(left('c'), [key(old)]);
+    assert.equal(cursor.at, 'c');
   },
 );
 
