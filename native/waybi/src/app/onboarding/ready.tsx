@@ -34,6 +34,10 @@ import { CelebrateScene } from '@/onboarding/scenes/CelebrateScene';
 // which they can skip.
 
 const SEES: Record<SharingLevel, (name: string) => string> = {
+  // Placeholder from the places lane's merge of the Live level (#1680) into this stack; the circles lane's own wording
+  // wins when #1656 takes main.
+  stream: (name) =>
+    `**${name}** sees your dot move live on the map while you're on the way somewhere. You can change it any time.`,
   live: (name) =>
     `**${name}** sees your dot move on the map, whenever they look. You can change it any time.`,
   places: (name) =>
