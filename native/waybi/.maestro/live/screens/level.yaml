@@ -1,0 +1,59 @@
+# What a circle sees (#1599, canvas ScreenCircleLevel): the Family circle's page for the test person, who is On the map
+# there and Arrive & leave in Friends (seed.js), then the same page on a "Till morning" break (seed-level.js), which is
+# ended again before the flow leaves. Nothing in the tabs leads to a circle's page in this stack yet, so it opens the
+# circle by its link and taps through to the screen from there.
+appId: dev.moondreams.waybi
+---
+- runFlow: ../seed.yaml
+- openLink: waybi://circles/seed-circle-family
+- extendedWaitUntil:
+    visible:
+      id: circle-sees-link
+    timeout: 20000
+- tapOn:
+    id: circle-sees-link
+- extendedWaitUntil:
+    visible:
+      id: circle-sees-screen
+    timeout: 10000
+- extendedWaitUntil:
+    visible: WHAT FAMILY CAN SEE
+    timeout: 10000
+- extendedWaitUntil:
+    visible: ".*Friends still hears when you come and go.*"
+    timeout: 10000
+- assertVisible:
+    id: take-break-hour
+- takeScreenshot: level-${THEME}
+
+# On a break: the screen says until when, with I'm back, as soon as the record changes.
+- runScript:
+    file: ../seed-level.js
+    env:
+      BREAK: take
+- extendedWaitUntil:
+    visible:
+      id: break-on
+    timeout: 10000
+- assertVisible: "You're on a break until .*"
+- assertVisible:
+    id: break-end
+- takeScreenshot: level-break-${THEME}
+
+# End the break so later flows see the normal seed, then go back to the map.
+- runScript:
+    file: ../seed-level.js
+    env:
+      BREAK: end
+- extendedWaitUntil:
+    visible:
+      id: take-break-hour
+    timeout: 10000
+- back
+- back
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 10000
+- tapOn:
+    id: tab-map
