@@ -98,6 +98,7 @@
     "inbox:build": "node scripts/ownerInbox/run.ts",
     "check:back-history": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/backHistory.ts",
     "check:swipe-rows": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/swipeRows.ts",
+    "check:side-pull": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/sidePull.ts",
     "check:serving": "tsx scripts/checks/serving.ts",
     "check:stale-chunk": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/staleChunk.ts",
     "check:app-update": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/appUpdate.ts",
