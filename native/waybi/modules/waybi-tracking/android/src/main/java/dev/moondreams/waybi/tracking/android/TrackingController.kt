@@ -102,7 +102,7 @@ internal object TrackingController {
                     commit(r.state, r.commands)
                 }
                 store.keepOnly(signedIn)
-                GeofenceController.clearVisits(context)
+                GeofenceController.reset(context)
                 counters.add(if (signedIn == null) "account.signedOut" else "account.signedIn")
                 if (signedIn != null) SyncWorker.Scheduler.request(context, dev.moondreams.waybi.tracking.SyncUrgency.NOW)
             }
@@ -132,9 +132,10 @@ internal object TrackingController {
     fun resumeIfTracking(appContext: Context) {
         init(appContext)
         if (state.mode == Mode.STOPPED) return
+        // Geofences need no service: after a restart they go back up even if Android refuses the service just then.
+        GeofenceController.resume(context)
         if (service == null && !startService(needBackground = true)) return
         restoreState()
-        GeofenceController.resume(context)
     }
 
     /** The system restarted the service itself: the state picks up, without starting it again. */

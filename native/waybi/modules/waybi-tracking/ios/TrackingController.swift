@@ -202,7 +202,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
       commit(call { try engine.process(savedState: store.state, eventJson: "{\"type\":\"stop\",\"nowMs\":\(Self.now())}") })
     }
     store.keepOnly(uid: signedIn)
-    GeofenceController.shared.clearVisits()
+    GeofenceController.shared.reset()
     store.count(signedIn == nil ? "account.signedOut" : "account.signedIn")
     // A backoff for the last account says nothing about this one.
     uploader.reset()

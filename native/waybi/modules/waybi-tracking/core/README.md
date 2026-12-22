@@ -20,7 +20,7 @@ The rules that decide how hard Waybi's phone works for a location, shared by And
 - **Commands out:** register these geofences (and a ring), record a visit, schedule a wake.
 - **A fix** is in when its distance plus half its accuracy is inside the place, out when its distance less half its accuracy is 50 m past the edge, and says nothing in between or when less accurate than 100 m. The first fix only says where the phone is.
 - **A crossing** starts with a fix or a geofence on the other side, and is cancelled by any newer evidence on the side the phone was on (drift, a drive past). It becomes a visit once it has lasted 2 minutes (arriving) or 3 (leaving) and is backed by two fixes, or a fix and the geofence. One that nothing backs is dropped after 30 minutes. A visit is dated to when the crossing began and recorded once; evidence measured before what is already known is ignored, so a late exit can't undo a newer fix.
-- **Geofences:** every place when they fit; otherwise the nearest `limit − 1` by distance to their edge, and a ring around the phone no wider than the nearest left-out place's edge (at least 100 m). The tests are in `PlaceWatchTest.kt`.
+- **Geofences:** every place when they fit; otherwise the nearest `limit − 1` by distance to their edge, and a ring around the phone no wider than the nearest left-out place's edge (at least 100 m, so in a dense cluster a left-out place can be closer than the ring; the phone picks again once it leaves the ring). A crossing already due when new evidence was measured counts before that evidence, so a phone asleep past its wake keeps the visit. Pausing drops crossings; a restore picks the fences from scratch. The tests are in `PlaceWatchTest.kt`.
 
 ## The rules in short
 

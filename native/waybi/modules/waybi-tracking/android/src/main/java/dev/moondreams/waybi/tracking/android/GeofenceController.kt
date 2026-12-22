@@ -12,7 +12,7 @@ import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingEvent
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
-import dev.moondreams.waybi.tracking.Mode
+import com.google.android.gms.location.Priority
 import dev.moondreams.waybi.tracking.PlaceCommand
 import dev.moondreams.waybi.tracking.PlaceEvent
 import dev.moondreams.waybi.tracking.PlaceWatch
@@ -37,6 +37,7 @@ internal object GeofenceController {
     private const val VISITS = "visits"
     private const val MAX_VISITS = 200
     private const val RING_ID = "waybi.ring"
+    private const val ACTIVE = "active"
 
     private val thread = Executors.newSingleThreadExecutor { Thread(it, "waybi-places") }
     private lateinit var context: Context
@@ -45,11 +46,15 @@ internal object GeofenceController {
     var state: PlacesState = PlacesState()
         private set
 
+    // The text last saved, so an event that changed nothing writes nothing (a fix every 2 seconds while Live).
+    private var saved: String? = null
+
     @Synchronized
     fun init(appContext: Context) {
         if (::context.isInitialized) return
         context = appContext.applicationContext
-        state = PlacesCodec.decode(prefs().getString(STATE, null))
+        saved = prefs().getString(STATE, null)
+        state = PlacesCodec.decode(saved)
     }
 
     private fun prefs() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -74,20 +79,33 @@ internal object GeofenceController {
     fun resume(appContext: Context) {
         init(appContext)
         thread.execute {
+            prefs().edit().putBoolean(ACTIVE, true).apply()
             val r = PlaceWatch.restore(state, now())
             commit(r.state, r.commands)
         }
     }
 
-    /** Tracking stopped: take the fences down and keep what the watch knows. */
+    /** Tracking stopped: take the fences down; crossings under way are dropped, since nothing can back them now. */
     fun pause(appContext: Context) {
         init(appContext)
+        thread.execute { pauseHere() }
+    }
+
+    /** Signed out, or in as someone else: the last account's places, crossings and visits all go. */
+    fun reset(appContext: Context) {
+        init(appContext)
         thread.execute {
-            runCatching { LocationServices.getGeofencingClient(context).removeGeofences(GeofenceReceiver.pendingIntent(context)) }
-            scheduleWake(null)
-            state = state.copy(registered = emptyList(), ring = null, wakeAtMs = null)
-            save()
+            pauseHere()
+            commit(PlacesState(), emptyList())
+            prefs().edit().remove(VISITS).apply()
         }
+    }
+
+    private fun pauseHere() {
+        prefs().edit().putBoolean(ACTIVE, false).apply()
+        runCatching { LocationServices.getGeofencingClient(context).removeGeofences(GeofenceReceiver.pendingIntent(context)) }
+        val r = PlaceWatch.process(state, PlaceEvent.Pause(now()))
+        commit(r.state, r.commands)
     }
 
     fun visits(limit: Int): List<String> {
@@ -95,17 +113,13 @@ internal object GeofenceController {
         return (maxOf(0, all.length() - limit) until all.length()).map { all.getString(it) }.reversed()
     }
 
-    /** Signing out or as someone else: the last account's visits go, as its points do. */
-    fun clearVisits(appContext: Context) {
+    /** [done] runs once the crossing is handled, so the receiver keeps the process alive until then. */
+    fun onFence(appContext: Context, intent: Intent, done: () -> Unit) {
         init(appContext)
-        thread.execute { prefs().edit().remove(VISITS).apply() }
-    }
-
-    fun onFence(appContext: Context, intent: Intent) {
-        init(appContext)
-        val event = GeofencingEvent.fromIntent(intent) ?: return
-        if (event.hasError()) {
-            TrackingController.counters.add("errors.geofence")
+        val event = GeofencingEvent.fromIntent(intent)
+        if (event == null || event.hasError()) {
+            if (event != null) TrackingController.counters.add("errors.geofence")
+            done()
             return
         }
         val now = now()
@@ -116,19 +130,36 @@ internal object GeofenceController {
             if (it.elapsedRealtimeNanos > 0 && ageMs >= 0) now - ageMs else it.time
         } ?: now
         val entered = event.geofenceTransition == Geofence.GEOFENCE_TRANSITION_ENTER
+        var crossedAPlace = false
         event.triggeringGeofences.orEmpty().forEach { fence ->
             if (fence.requestId == RING_ID) {
                 if (!entered) send(PlaceEvent.LeftRing(now))
             } else {
+                crossedAPlace = true
                 TrackingController.counters.add(if (entered) "geofence.enter" else "geofence.exit")
                 send(PlaceEvent.Fence(now, fence.requestId, entered, atMs))
             }
         }
+        // A crossing is backed by a fix, never by the geofence alone: ask for one now rather than wait for tracking's.
+        if (crossedAPlace) requestFix()
+        thread.execute { done() }
     }
 
-    fun onWake(appContext: Context) {
+    fun onWake(appContext: Context, done: () -> Unit) {
         init(appContext)
         send(PlaceEvent.Tick(now()))
+        thread.execute { done() }
+    }
+
+    private fun requestFix() {
+        try {
+            LocationServices.getFusedLocationProviderClient(context)
+                .getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
+                .addOnSuccessListener { location -> if (location != null) TrackingController.sample(location, passive = false) }
+                .addOnFailureListener { TrackingController.counters.add("errors.geofenceFix") }
+        } catch (e: SecurityException) {
+            TrackingController.counters.add("errors.permission")
+        }
     }
 
     // ---- carrying out the core's commands ---------------------------------------------------------
@@ -140,11 +171,13 @@ internal object GeofenceController {
         }
     }
 
-    private fun save() = prefs().edit().putString(STATE, PlacesCodec.encode(state)).apply()
-
     private fun commit(next: PlacesState, commands: List<PlaceCommand>) {
         state = next
-        save()
+        val text = PlacesCodec.encode(next)
+        if (text != saved) {
+            saved = text
+            prefs().edit().putString(STATE, text).apply()
+        }
         for (c in commands) {
             try {
                 run(c)
@@ -167,7 +200,7 @@ internal object GeofenceController {
         val client = LocationServices.getGeofencingClient(context)
         val intent = GeofenceReceiver.pendingIntent(context)
         client.removeGeofences(intent)
-        if (TrackingController.state.mode == Mode.STOPPED || (c.places.isEmpty() && c.ring == null)) return
+        if (!prefs().getBoolean(ACTIVE, false) || (c.places.isEmpty() && c.ring == null)) return
         val fences = c.places.map { place ->
             Geofence.Builder()
                 .setRequestId(place.id)
@@ -232,7 +265,9 @@ internal object GeofenceController {
 class GeofenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         TrackingController.init(context)
-        GeofenceController.onFence(context, intent)
+        // Without the service, the process may otherwise end before the crossing is handled.
+        val pending = goAsync()
+        GeofenceController.onFence(context, intent) { pending.finish() }
     }
 
     companion object {
@@ -248,6 +283,7 @@ class GeofenceReceiver : BroadcastReceiver() {
 class GeofenceWakeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         TrackingController.init(context)
-        GeofenceController.onWake(context)
+        val pending = goAsync()
+        GeofenceController.onWake(context) { pending.finish() }
     }
 }

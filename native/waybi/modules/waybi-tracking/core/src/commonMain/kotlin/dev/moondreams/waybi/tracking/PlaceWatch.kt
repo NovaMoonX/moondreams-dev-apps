@@ -85,6 +85,9 @@ sealed interface PlaceEvent {
 
     /** The wake asked for with [PlaceCommand.ScheduleWake]. */
     data class Tick(override val nowMs: Long) : PlaceEvent
+
+    /** Tracking stopped: fences come down, and crossings under way are dropped (nothing can back them now). */
+    data class Pause(override val nowMs: Long) : PlaceEvent
 }
 
 sealed interface PlaceCommand {
@@ -124,20 +127,46 @@ object PlaceWatch {
 
     private enum class Side { IN, OUT }
 
-    fun process(state: PlacesState, event: PlaceEvent): PlacesResult {
+    /** Fixes on the side the phone is already on refresh what is known at most this often, so a still phone saves rarely. */
+    const val REFRESH_EVIDENCE_MS = 60_000L
+
+    /** The phone's own spot for picking places is kept again only after it moved this far or this long. */
+    const val REFIX_M = 25.0
+    const val REFIX_MS = 5 * 60_000L
+
+    fun process(state: PlacesState, event: PlaceEvent): PlacesResult = process(state, event, forcePick = false)
+
+    private fun process(state: PlacesState, event: PlaceEvent, forcePick: Boolean): PlacesResult {
         val now = event.nowMs
         val commands = mutableListOf<PlaceCommand>()
+        if (event is PlaceEvent.Pause) {
+            val paused = state.copy(
+                status = state.status.mapValues { it.value.copy(crossing = null) },
+                registered = emptyList(),
+                ring = null,
+                wakeAtMs = null,
+            )
+            return PlacesResult(paused, listOfNotNull(if (state.wakeAtMs != null) PlaceCommand.ScheduleWake(null) else null))
+        }
+        // A crossing that was already due when this evidence was measured counts first, so a phone iOS kept asleep
+        // past the wake doesn't lose a visit to the next fix.
+        val evidenceAt = when (event) {
+            is PlaceEvent.Fix -> event.point.atMs
+            is PlaceEvent.Fence -> event.atMs
+            else -> null
+        }
+        val confirmedFirst = evidenceAt?.let { confirm(state, it, commands) } ?: state
         var s = when (event) {
             is PlaceEvent.SetPlaces -> {
                 val ids = event.places.map { it.id }.toSet()
                 state.copy(places = event.places, limit = event.limit.coerceAtLeast(1), status = state.status.filterKeys { it in ids })
             }
-            is PlaceEvent.Fix -> fix(state, event.point)
-            is PlaceEvent.Fence -> fence(state, event)
-            is PlaceEvent.LeftRing, is PlaceEvent.Tick -> state
+            is PlaceEvent.Fix -> fix(confirmedFirst, event.point)
+            is PlaceEvent.Fence -> fence(confirmedFirst, event)
+            is PlaceEvent.LeftRing, is PlaceEvent.Tick, is PlaceEvent.Pause -> state
         }
         s = confirm(s, now, commands)
-        s = pick(state, s, force = event is PlaceEvent.SetPlaces || event is PlaceEvent.LeftRing, commands)
+        s = pick(state, s, force = forcePick || event is PlaceEvent.SetPlaces || event is PlaceEvent.LeftRing, commands)
         val wake = nextWake(s)
         if (wake != s.wakeAtMs) {
             commands += PlaceCommand.ScheduleWake(wake)
@@ -148,9 +177,9 @@ object PlaceWatch {
 
     /** After a restart (the phone restarted, or the app was updated): register the fences again and ask for the wake again. */
     fun restore(state: PlacesState, nowMs: Long): PlacesResult {
-        val r = process(state.copy(wakeAtMs = null), PlaceEvent.Tick(nowMs))
-        val registers = r.commands.any { it is PlaceCommand.RegisterFences }
-        return if (registers || r.state.registered.isEmpty()) r else PlacesResult(r.state, listOf(register(r.state)) + r.commands)
+        if (state.places.isEmpty()) return process(state.copy(wakeAtMs = null), PlaceEvent.Tick(nowMs))
+        // Picked again from scratch, so the fences go up even when the same ones were up before the restart.
+        return process(state.copy(registered = emptyList(), ring = null, wakeAtMs = null), PlaceEvent.Tick(nowMs), forcePick = true)
     }
 
     private fun side(place: WatchedPlace, p: Point): Side? {
@@ -170,7 +199,13 @@ object PlaceWatch {
             val side = side(place, p)
             place.id to if (side == null) st else evidence(st, side, p.atMs, fromFence = false)
         }
-        val newest = state.lastFix?.let { if (it.atMs > p.atMs) it else p } ?: p
+        val last = state.lastFix
+        val newest = when {
+            last == null -> p
+            last.atMs >= p.atMs -> last
+            distanceM(last, p) < REFIX_M && p.atMs - last.atMs < REFIX_MS -> last
+            else -> p
+        }
         return state.copy(status = status, lastFix = newest)
     }
 
@@ -186,12 +221,18 @@ object PlaceWatch {
         if (st.lastEvidenceMs != null && atMs < st.lastEvidenceMs) return st
         val seen = st.copy(lastEvidenceMs = atMs)
         val matches = (side == Side.IN && st.presence == Presence.INSIDE) || (side == Side.OUT && st.presence == Presence.OUTSIDE)
-        if (matches) return seen.copy(crossing = null) // back on the side it was on: any crossing was drift or a drive past
-        if (st.presence == null && !fromFence) {
+        if (matches) {
+            // Still on the side it was on: nothing new to keep, unless a crossing ends (drift or a drive past) or it's
+            // been a minute.
+            val recent = st.lastEvidenceMs != null && atMs - st.lastEvidenceMs < REFRESH_EVIDENCE_MS
+            return if (st.crossing == null && recent) st else seen.copy(crossing = null)
+        }
+        val kind = if (side == Side.IN) VisitKind.ARRIVE else VisitKind.LEAVE
+        val fenced = st.crossing?.takeIf { it.fence && it.kind == kind }
+        if (st.presence == null && !fromFence && fenced == null) {
             // The first fix only says where the phone is; being at home when tracking starts is not arriving home.
             return seen.copy(presence = if (side == Side.IN) Presence.INSIDE else Presence.OUTSIDE, crossing = null)
         }
-        val kind = if (side == Side.IN) VisitKind.ARRIVE else VisitKind.LEAVE
         val c = st.crossing?.takeIf { it.kind == kind } ?: Crossing(kind, atMs)
         return seen.copy(crossing = if (fromFence) c.copy(fence = true) else c.copy(fixes = c.fixes + 1))
     }
@@ -278,7 +319,7 @@ object PlacesCodec {
  * Event: `{"type": "places", "nowMs": 1, "limit": 20, "places": [{"id": "own/p1", "lat": 0.0, "lon": 0.0,
  * "radiusM": 150.0, "reportTo": ["c1"]}]}`, `{"type": "fix", "nowMs": 1, "atMs": 1, "lat": 0.0, "lon": 0.0,
  * "accuracyM": 10.0}`, `{"type": "fence", "nowMs": 1, "placeId": "own/p1", "entered": true, "atMs": 1}`,
- * `{"type": "leftRing", "nowMs": 1}`, `{"type": "tick", "nowMs": 1}`.
+ * `{"type": "leftRing", "nowMs": 1}`, `{"type": "tick", "nowMs": 1}`, `{"type": "pause", "nowMs": 1}`.
  *
  * Reply: `{"state": "<saved state>", "commands": [{"type": "fences", "places": [...], "ring": {"lat": 0.0, "lon": 0.0,
  * "radiusM": 900.0} | null}, {"type": "visit", "visit": {"placeId": "own/p1", "kind": "ARRIVE", "atMs": 1,
@@ -310,6 +351,7 @@ class PlacesJson {
             "fence" -> PlaceEvent.Fence(now, str("placeId"), str("entered") == "true", long("atMs"))
             "leftRing" -> PlaceEvent.LeftRing(now)
             "tick" -> PlaceEvent.Tick(now)
+            "pause" -> PlaceEvent.Pause(now)
             else -> error("unknown place event type $type")
         }
     }

@@ -20,6 +20,8 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
   private let engine = PlacesJson()
   private var wake: DispatchSourceTimer?
   private var placesKnown = false
+  // The text last saved, so an event that changed nothing writes nothing (a fix every 2 seconds while Live).
+  private var saved: String?
 
   // Core Location lives on the main thread. A manager of its own, so region events never mix with tracking's.
   private lazy var location: CLLocationManager = {
@@ -41,13 +43,15 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
 
   private override init() {
     super.init()
-    placesKnown = state != nil
+    saved = state
+    placesKnown = saved != nil
   }
 
   /// Called during launch when iOS relaunched the app for a location event (a region crossing among them): the
   /// manager and its delegate must exist before launch ends for that event to be delivered.
   func prepareForLocationLaunch() {
-    DispatchQueue.main.async { _ = self.location }
+    // Launch runs on the main thread, as Core Location wants: create it now, before launch ends.
+    _ = location
   }
 
   // MARK: What the app and tracking call
@@ -78,14 +82,26 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
     }
   }
 
-  /// Tracking stopped: take the regions down and keep what the watch knows.
+  /// Tracking stopped: take the regions down; crossings under way are dropped, since nothing can back them now.
   func pause() {
+    queue.async { self.pauseHere() }
+  }
+
+  /// Signed out, or in as someone else: the last account's places, crossings and visits all go.
+  func reset() {
     queue.async {
-      self.active = false
-      self.wake?.cancel()
-      self.wake = nil
-      DispatchQueue.main.async { self.stopAll() }
+      self.pauseHere()
+      self.state = nil
+      self.saved = nil
+      self.placesKnown = false
+      UserDefaults.standard.removeObject(forKey: Self.visitsKey)
     }
+  }
+
+  private func pauseHere() {
+    active = false
+    DispatchQueue.main.async { self.stopAll() }
+    process("{\"type\":\"pause\",\"nowMs\":\(Self.now())}")
   }
 
   func visits(limit: Int) -> [String] {
@@ -93,11 +109,6 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
       let all = UserDefaults.standard.stringArray(forKey: Self.visitsKey) ?? []
       return Array(all.suffix(limit).reversed())
     }
-  }
-
-  /// Signing out or as someone else: the last account's visits go, as its points do.
-  func clearVisits() {
-    queue.async { UserDefaults.standard.removeObject(forKey: Self.visitsKey) }
   }
 
   // MARK: Region events
@@ -145,7 +156,10 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
       TrackingController.shared.count("errors.placeCore")
       return
     }
-    state = next
+    if next != saved {
+      saved = next
+      state = next
+    }
     for c in (reply["commands"] as? [[String: Any]]) ?? [] { run(c) }
   }
 

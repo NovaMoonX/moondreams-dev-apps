@@ -161,6 +161,44 @@ class PlaceWatchTest {
         assertTrue(s.status.isEmpty())
     }
 
+    @Test
+    fun aVisitDueWhileThePhoneSleptIsKeptWhenTheNextFixSaysOtherwise() {
+        // Backed arrival at minute 10, no wake (iOS kept the app asleep), then a fix far away at minute 40.
+        val (s, commands) = run(watching, fix(0, 2_000.0), fix(10, 0.0), fix(11, 20.0), fix(40, 2_000.0))
+        assertEquals(listOf(Visit(home.id, VisitKind.ARRIVE, 10 * MIN, listOf("fam"))), visits(commands))
+        assertEquals(VisitKind.LEAVE, s.status.getValue(home.id).crossing?.kind, "and leaving starts at minute 40")
+    }
+
+    @Test
+    fun aGeofenceBeforeTheFirstFixStillArrives() {
+        val (_, commands) = run(
+            watching,
+            PlaceEvent.Fence(10 * MIN, home.id, entered = true, atMs = 10 * MIN),
+            fix(11, 0.0),
+            PlaceEvent.Tick(12 * MIN),
+        )
+        assertEquals(listOf(Visit(home.id, VisitKind.ARRIVE, 10 * MIN, listOf("fam"))), visits(commands))
+    }
+
+    @Test
+    fun aStillPhoneChangesNothingBetweenMinutes() {
+        val (s, _) = run(watching, fix(0, 0.0), fix(1, 5.0))
+        val (same, _) = run(PlaceEvent.Fix(MIN + 2_000, Point(MIN + 2_000, 40.0, -74.0, 10.0)), start = s)
+        assertEquals(s, same, "a fix seconds later at the same spot saves nothing new")
+    }
+
+    @Test
+    fun pausingDropsCrossingsAndResumingPutsTheFencesBack() {
+        val (s, _) = run(watching, fix(0, 0.0), fix(10, 400.0))
+        val paused = PlaceWatch.process(s, PlaceEvent.Pause(11 * MIN))
+        assertNull(paused.state.status.getValue(home.id).crossing)
+        assertTrue(paused.state.registered.isEmpty())
+        assertEquals(listOf<PlaceCommand>(PlaceCommand.ScheduleWake(null)), paused.commands)
+        val resumed = PlaceWatch.restore(paused.state, 60 * MIN)
+        assertEquals(listOf(home), resumed.commands.filterIsInstance<PlaceCommand.RegisterFences>().single().places)
+        assertEquals(emptyList(), visits(resumed.commands))
+    }
+
     private val ladder = (0 until 40).map { i ->
         // One place every 1.1 km north, listed far to near.
         WatchedPlace("p${(39 - i).toString().padStart(2, '0')}", 40.0 + (39 - i) * 0.01, -74.0, 150.0)
