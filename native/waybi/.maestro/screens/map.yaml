@@ -1,4 +1,5 @@
 # The map with the made-up circles (#1653 and on): Family's people on the map, then the people sheet.
+# Try run #1727 runs it on #1653's branch (base waybi-map), with the blank-screen fix in.
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
