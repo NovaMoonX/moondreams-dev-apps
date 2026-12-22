@@ -1,13 +1,15 @@
-# Screens in light and dark
+# Screens, in light (dark on request)
 
-A flow here gets its screen photographed on the CI emulator in light and dark, with the pictures side by side in the
+A flow here gets its screen photographed on the CI emulator in light, with the pictures in the
 **Phone checks on an Android emulator** comment on the PR. Use it to show a screen for review.
 
 1. Add `native/waybi/.maestro/screens/<screen>.yaml`, named for the screen (`places-tab.yaml`).
 2. Start it with `- runFlow: lib/start.yaml` (a fresh install, signed in as the test person, the made-up data
    loaded, on Home), go to the screen, and take a `takeScreenshot` with a short name for each state worth seeing
    (`01-family`, `02-on-a-break`).
-3. Push. The PR's run photographs every flow here that the PR adds or changes, once with the phone light and once dark.
+3. Push. The PR's run photographs every flow here that the PR adds or changes, with the phone light. Dark pictures
+   only when the PR adds a new kind of element or changes dark mode itself (the owner's rule for every app, Dec 22):
+   add the `dark-screens` label and push again, and each flow also runs dark, side by side with light.
    To run every flow here, add the `all-screens` label and push again.
 
 Rules:
@@ -23,7 +25,7 @@ Rules:
 - **Theme switch with the screen open:** add `<screen>.after-theme.yaml` beside the flow. The flow is left on its
   screen, the phone switches theme (light to dark, and dark to light), and this file checks what must still be there
   (a map's pins by their names, like `Kai` and `You`, and the screen's key words) without restarting the app, and
-  takes its pictures. Every screen with a map has one (#1653: pins vanished on a theme switch). A failure there is a bug
+  takes its pictures (kept in the run's files, not posted on the PR). Every screen with a map has one (#1653: pins vanished on a theme switch). A failure there is a bug
   people would see, and the PR comment says so.
 - Only the `.yaml` files directly in this folder are screens flows; `lib/` holds what they share.
 - A failing screens flow fails the check, with a picture of where it stopped.
