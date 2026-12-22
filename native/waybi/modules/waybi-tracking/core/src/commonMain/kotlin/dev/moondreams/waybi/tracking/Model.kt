@@ -92,8 +92,11 @@ data class State(
     val confirmingSinceMs: Long? = null,
     val stillCenter: Point? = null,
     val stillSinceMs: Long? = null,
-    /** Whether [stillCenter] was itself kept as a point, so a stop dated to it adds one waiting point or updates one. */
-    val stillCenterKept: Boolean = false,
+    /**
+     * Whether [stillCenter] was itself kept as a point, so a stop dated to it adds one waiting point or updates one.
+     * True when missing, so a state saved by an older build counts as before.
+     */
+    val stillCenterKept: Boolean = true,
     val activity: Activity = Activity.UNKNOWN,
     val activityConfidence: Int = 0,
     val demandStartedMs: Long? = null,

@@ -24,7 +24,7 @@ The tracking prototype's real-phone results ([#1595](https://github.com/NovaMoon
 
 ## What the counters mean
 
-- `samples.requested` and `samples.passive`: fixes from Waybi's own requests, and free ones other apps paid for. `samples.passiveOwn` are copies of Waybi's own fixes, not free; a passive fix waits 1.5 s so Waybi's own copy of it always counts first. `samples.repeated` is a fix Waybi's own request handed over twice. `samples.fallback`: fixes that came while the tracking service was gone (below).
+- `samples.requested` and `samples.passive`: fixes from Waybi's own requests, and free ones other apps paid for. `samples.passiveOwn` are copies of Waybi's own fixes, not free; a passive fix waits 1.5 s so Waybi's own copy of it always counts first. `samples.repeated` is a fix Waybi's own request handed over twice, and `samples.passiveLate` a free fix that a newer one overtook while it waited. `samples.fallback`: fixes that came while the tracking service was gone (below).
 - Every fix is timed on the phone's own clock (its age on the elapsed-time clock), never the fix's own time, so GPS time and network time can't put two fixes out of order.
 - `discarded.*`: fixes the rules ignored (too old, too inaccurate, out of order, an impossible jump).
 - `kept.*`: points kept, by reason (start, heartbeat, moving, stop, demand).

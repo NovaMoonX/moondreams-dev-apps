@@ -215,6 +215,11 @@ internal object TrackingController {
     /** Fixes from the fallback request: dropped once the service is back, since it has its own. */
     fun fallbackFixes(locations: List<Location>) {
         if (service != null) return
+        if (state.mode == Mode.STOPPED) {
+            // A request left over from before tracking stopped (the process died before it was removed): remove it.
+            thread.execute { endFallback() }
+            return
+        }
         locations.forEach { sample(it, passive = false, fallback = true) }
         checkService()
     }
@@ -328,10 +333,16 @@ internal object TrackingController {
         if (profile != Profile.OFF && profile != Profile.PASSIVE && fallbackRequest != profile to intervalMs) {
             fallbackRequest = profile to intervalMs
             val priority = if (profile == Profile.LOW_POWER) Priority.PRIORITY_LOW_POWER else Priority.PRIORITY_BALANCED_POWER_ACCURACY
-            val request = LocationRequest.Builder(priority, intervalMs.coerceAtLeast(60_000)).build()
+            val interval = intervalMs.coerceAtLeast(60_000)
+            // A cached fix older than the core accepts would only be turned away as too old.
+            val request = LocationRequest.Builder(priority, interval).setMaxUpdateAgeMillis(60_000).build()
             try {
                 // Asked again with the same pending intent, this replaces the earlier fallback request.
                 LocationServices.getFusedLocationProviderClient(context).requestLocationUpdates(request, LocationReceiver.pendingIntent(context))
+                    .addOnFailureListener {
+                        thread.execute { fallbackRequest = null }
+                        counters.add("errors.fallbackLocation")
+                    }
             } catch (e: SecurityException) {
                 fallbackRequest = null
                 counters.add("errors.permission")
@@ -339,8 +350,16 @@ internal object TrackingController {
         }
         if (!fallbackActivity && activityAllowed()) {
             fallbackActivity = true
-            runCatching { ActivityRecognition.getClient(context).requestActivityUpdates(ACTIVITY_INTERVAL_MS, ActivityReceiver.pendingIntent(context)) }
-                .onFailure { counters.add("errors.activity") }
+            runCatching {
+                ActivityRecognition.getClient(context).requestActivityUpdates(ACTIVITY_INTERVAL_MS, ActivityReceiver.pendingIntent(context))
+                    .addOnFailureListener {
+                        thread.execute { fallbackActivity = false }
+                        counters.add("errors.activity")
+                    }
+            }.onFailure {
+                fallbackActivity = false
+                counters.add("errors.activity")
+            }
         }
         val nowElapsed = SystemClock.elapsedRealtime()
         if (lastRetryElapsed == 0L || nowElapsed - lastRetryElapsed >= RETRY_EVERY_MS) {

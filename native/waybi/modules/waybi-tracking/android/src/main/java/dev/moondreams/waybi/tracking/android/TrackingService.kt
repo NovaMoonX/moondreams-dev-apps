@@ -38,7 +38,7 @@ class TrackingService : Service() {
     private var passiveOn = false
     private var activityOn = false
     private val main = Handler(Looper.getMainLooper())
-    /** When each recent fix was measured (elapsed realtime, ms), touched on the main thread only. */
+    /** When each recent fix was measured (elapsed realtime, ms). Locked: stopUpdates clears it from the tracking thread. */
     private val recentFixes = ArrayDeque<Long>()
 
     private val activeCallback = object : LocationCallback() {
@@ -51,17 +51,29 @@ class TrackingService : Service() {
         // moment lets the own copy arrive first, so a copy is never taken for a free extra and the own one turned away.
         override fun onLocationResult(result: LocationResult) = result.locations.forEach { l ->
             main.postDelayed({
-                if (isNewFix(l, withinMs = 1_000)) TrackingController.sample(l, passive = true) else TrackingController.counters.add("samples.passiveOwn")
+                when {
+                    !isNewFix(l, withinMs = 1_000) -> TrackingController.counters.add("samples.passiveOwn")
+                    // A newer fix already went in while this one waited: the core would only turn it away as out of order.
+                    isOlderThanNewest(l) -> TrackingController.counters.add("samples.passiveLate")
+                    else -> TrackingController.sample(l, passive = true)
+                }
             }, PASSIVE_DELAY_MS)
         }
     }
 
     private fun isNewFix(l: Location, withinMs: Long): Boolean {
         val at = l.elapsedRealtimeNanos / 1_000_000
-        if (recentFixes.any { kotlin.math.abs(it - at) <= withinMs }) return false
-        recentFixes.addLast(at)
-        if (recentFixes.size > RECENT_FIXES) recentFixes.removeFirst()
+        synchronized(recentFixes) {
+            if (recentFixes.any { kotlin.math.abs(it - at) <= withinMs }) return false
+            recentFixes.addLast(at)
+            if (recentFixes.size > RECENT_FIXES) recentFixes.removeFirst()
+        }
         return true
+    }
+
+    private fun isOlderThanNewest(l: Location): Boolean = synchronized(recentFixes) {
+        val at = l.elapsedRealtimeNanos / 1_000_000
+        recentFixes.any { it > at }
     }
 
     override fun onCreate() {
@@ -184,7 +196,7 @@ class TrackingService : Service() {
         active = null
         passiveOn = false
         activityOn = false
-        recentFixes.clear()
+        synchronized(recentFixes) { recentFixes.clear() }
     }
 
     private fun notification(): Notification {
