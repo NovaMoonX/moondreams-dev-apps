@@ -27,6 +27,8 @@ Waybi is the location sharing app (working name; the display name can change). I
 - **It talks to the moondreams-dev-apps Firebase project**, and to the root's emulators locally (`npm run start:emulators` with the suite from the repo root's `firebase.json` ports).
 - **Tracking rules live in the shared core**, `modules/waybi-tracking/core/` (Kotlin Multiplatform, `docs/decisions/2026-12-18-waybi-tracking-core.md`). The Android and iOS adapters carry out its commands and never decide when to track themselves. A change to the rules comes with a fixture in `core/fixtures/` that shows it, and `gradle jvmTest` passes.
 
+- **How the location algorithm works is written down in `docs/waybi/algorithm.md`**, the one plain-words account of when the phone looks, what it keeps and sends, arriving and leaving, Live and day history, with the decision points and the changes over time. **Any PR that changes tracking, detection, sending or Live updates it in the same PR** (owner, Dec 22: "ensure the repo is maintaining a doc for how our algorithm works, decision points, improvements over time, etc"); `scripts/native/checkWaybiAlgorithmDoc.sh` in `Mobile checks` holds a PR to it (`docs/waybi/lanes.md` "The algorithm doc moves with the code").
+
 ## How Waybi is checked
 
 The owner's rule for every app, said on Waybi (Dec 21): standard review and testing, from the design, product and technical side, on all the work; and after every bug or piece of her feedback, a look at how the process could have caught it. The stuck question sheet (#1645) got through because seven PRs skipped the review agents and none opened a sheet on a phone.

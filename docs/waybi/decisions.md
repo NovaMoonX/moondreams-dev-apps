@@ -10,12 +10,20 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 
 - **The update screen's hard block** (#1671, build lane): the gate goes up as soon as Play has a build, hours before phones can update, so for a while people are told to update to a version they can't get yet. Should the gate wait until the update reaches phones (a delay or a check), or is the gap fine for the private beta?
 - **Cloud backup for failed builds** (Angelia PR #140): should Expo's cloud back up any failed build on GitHub's machines, PR builds included, or release builds only? PR builds spend the same monthly Expo allowance.
-- **What counts as Live on the map** (#1677, live lane): how recent a spot must be to show "Live". The live lane's pick: under 15 seconds while moving, under 90 seconds while still.
+- **Coming back from slowed Live above 25%** (#1686, live lane): Live slows at 20% battery (her rule) and comes back only above 25%, so a phone sitting at 20% doesn't switch every minute. The margin is the live lane's addition; confirm or change it.
+- **Which cases make a visit late** (#1707, #1708, live lane): her question of Dec 22, "In what cases could this happen? Can we account for them?", for the late-alert rule below. The live lane answers it.
 
 ## Log
 
 ### Dec 22
 
+- **The Life360-off day starts at about 10:40 AM, not 9:30 AM** (Dec 22): Life360's background use was restricted at 10:37 AM, so the 24 hours run to about 10:40 AM on Dec 23, and the native tracking PRs (#1681, #1672, #1690, #1693, then #1701 and #1707) wait until her screenshots then.
+- **Late arrive and leave alerts** (#1708; her yes at 8:59 AM): a visit under 30 minutes late alerts as it is; from 30 minutes to 3 hours late it alerts with the time it happened; older, or superseded by a newer visit at the same place, it sends nothing. How it works: `algorithm.md` "Visits and alerts".
+- **Who sees a person's day history** (#1607, 8:54 AM): "By default, everyone, except those who are sharing Nothing. Respect 'taking a break' as well. Give users the option to turn off personal history for specific users or circles."
+- **Live that's slowed by the battery is labelled "slowed"** (#1686, 8:54 AM): "Go with 'slowed' for now. In the UI, make it easily accessible for a user to understand what that means."
+- **The Live label window** (#1677, 8:54 AM, agreed): **Live** shows while the spot is under 15 seconds old as the person moves, under 90 seconds while they're still.
+- **Units** (8:54 AM): "Generally, we use miles (give users the option to view in km in their settings). When a user is closer, we shift to smaller unit measurements." Never a bare "m"; minutes are "min".
+- **How the location algorithm works is kept in the repo** ("ensure the repo is maintaining a doc for how our algorithm works, decision points, improvements over time, etc"): `docs/waybi/algorithm.md`, updated in every PR that changes tracking, detection, sending or Live.
 - **The MVP is built in parallel lanes** (her yes at 1:29 AM ET; "Yes, split it up"): phone checks in CI, circle places, Live and **Go Live**, and the main build (her feedback fixes, tracking and the battery test, releases and merges). Waiting PRs get one grouped check on the Mac.
 - **Ownership, labels and one merger** ("Set these up"): each lane owns the files listed in `lanes.md`, shared files need a heads-up through the coordinator, every Waybi issue and PR carries a `lane:*` label, and the build lane alone merges, one at a time with the merge lock.
 - **Five orchestration changes** ("Do all five"): each lane keeps a handoff note in `/mnt/project-files/waybi/lanes/`; each lane subscribes to its own PRs' activity so CI wakes it; questions that can wait go on the lane's task and into this file; an internal-testing release each evening when anything merged; and required checks on main, set up by the owner (steps in `lanes.md`).
@@ -24,6 +32,7 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 
 ### Dec 21
 
+- **Live's pace** (the Live write-up, Dec 21): Live measures every second while moving at any speed and sends every 2 seconds, and slows to the On the map pace at 20% battery or in Battery Saver, never cutting viewers off (#1674, #1675). How it works: `algorithm.md` "Live".
 - **Debug details start closed behind a trigger with an icon, in every app** (from #1654): "i don't like how debug details are initially visible. we should have it as a trigger that expands/opens the view. keep this in mind for all apps", then "it should carry an icon as well". A failure's reason stays inside it for debug viewers.
 - **Shop and landmark labels on the map and Open in maps** join the beta (#1669).
 - **Store screenshots are marketing frames**: one benefit and a short caption per frame on Waybi's plum, eight frames with what sets Waybi apart in the first three, key parts lifted off the screen rather than outlined.
@@ -46,5 +55,6 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 
 ### Dec 18
 
+- **The tracking rules are written once, in Kotlin Multiplatform**, with a fall back to two native cores if it's painful (#1591): reasons and what would change it in `docs/decisions/2026-12-18-waybi-tracking-core.md`.
 - **The MVP**: circles, one-to-one and timed shares, a level and breaks per circle, alerts, 30 days of history, private beta only.
 - **The name Waybi and Pip the owl**, on the flat dusk purple `#B4A8CC` (picked over a deeper plum, which was too dark behind the owl); the design board is the source of truth for every screen.
