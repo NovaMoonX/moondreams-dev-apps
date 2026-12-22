@@ -18,14 +18,14 @@ The one plain-words account of how Waybi decides when the phone looks for a loca
 
 ### The four modes, and how hard each one looks (merged)
 
-| Mode | What it means | Effort (profile) | A fix about every |
-|---|---|---|---|
-| Stopped | Tracking is off | Off | never |
-| Stationary | At one spot (the anchor) | Low power | 5 min |
-| Confirming | A fix landed outside the spot; checking it's a real departure | Balanced | 15 s |
-| Moving, walking or cycling | On a trip | Balanced | 20 s |
-| Moving, driving | Driving activity at 70% confidence or more, or the last fix at 7 m/s (about 16 mph) or faster | Balanced | 10 s |
-| Someone looking (any mode) | A viewer's demand window is open | High accuracy | 5 s |
+| Mode                       | What it means                                                                                 | Effort (profile) | A fix about every |
+| -------------------------- | --------------------------------------------------------------------------------------------- | ---------------- | ----------------- |
+| Stopped                    | Tracking is off                                                                               | Off              | never             |
+| Stationary                 | At one spot (the anchor)                                                                      | Low power        | 5 min             |
+| Confirming                 | A fix landed outside the spot; checking it's a real departure                                 | Balanced         | 15 s              |
+| Moving, walking or cycling | On a trip                                                                                     | Balanced         | 20 s              |
+| Moving, driving            | Driving activity at 70% confidence or more, or the last fix at 7 m/s (about 16 mph) or faster | Balanced         | 10 s              |
+| Someone looking (any mode) | A viewer's demand window is open                                                              | High accuracy    | 5 s               |
 
 - **Android** maps the profiles to the fused location provider's priorities. **iOS** keeps significant changes and visits on whenever tracking runs (so iOS relaunches the app after it was closed), adds standard updates at 100 m accuracy for balanced and best accuracy while someone looks; low power is significant changes and visits alone.
 - **Passive fixes (Android):** a passive request always runs beside the profile (at most one fix every 30 s), so fixes other apps paid for (navigation, Life360) come in free (`samples.passive`). Waybi's own fixes also arrive there as copies; #1681 (open) holds each passive fix 1.5 s so the own copy counts first, instead of the copy being thrown away as out of order.
@@ -52,13 +52,13 @@ A fix measured more than 2 minutes ago, less accurate than 100 m, older than the
 
 ### Which points are kept (merged)
 
-| Reason | When |
-|---|---|
-| Start | The first good fix after tracking starts |
+| Reason    | When                                                                                |
+| --------- | ----------------------------------------------------------------------------------- |
+| Start     | The first good fix after tracking starts                                            |
 | Heartbeat | One point every 15 minutes while stationary, so the last spot never looks abandoned |
-| Moving | Every 25 m or every minute on a trip, whichever comes first |
-| Stop | The arrival point, dated back to when the phone got there |
-| Demand | While someone looks: every 5 m or every 15 s |
+| Moving    | Every 25 m or every minute on a trip, whichever comes first                         |
+| Stop      | The arrival point, dated back to when the phone got there                           |
+| Demand    | While someone looks: every 5 m or every 15 s                                        |
 
 **Freshness** on the phone's own status: fresh after a good fix, stale 20 minutes after the last one, no fix before the first.
 
@@ -85,11 +85,11 @@ For people on the **Live** level, or a running **Go Live** or one-to-one share. 
 
 The core asks for an upload with an urgency; the adapter runs one upload at a time.
 
-| What happened | Urgency | Goes within |
-|---|---|---|
-| The first point waiting | Batched | 5 min |
-| 20 points waiting, a stop kept, tracking stopped, the network came back, or a restore with points waiting | Soon | 30 s |
-| Tracking started, or someone is looking | Now | at once |
+| What happened                                                                                             | Urgency | Goes within |
+| --------------------------------------------------------------------------------------------------------- | ------- | ----------- |
+| The first point waiting                                                                                   | Batched | 5 min       |
+| 20 points waiting, a stop kept, tracking stopped, the network came back, or a restore with points waiting | Soon    | 30 s        |
+| Tracking started, or someone is looking                                                                   | Now     | at once     |
 
 - **Android:** `SyncWorker`, a WorkManager job; a more urgent ask moves a waiting upload earlier, an ask while one runs waits for it, failures back off exponentially and need a network. **iOS:** `Uploader`, its own timers (30 s doubling to an hour) and a network monitor; while still, iOS suspends the app between location events, so uploads go at once in the background time each event gives (a write gets 25 s).
 - **Each batch** is up to 500 points in one multi-path update: `waybi/points/{uid}/{measured time}` per point (a retried batch overwrites, never duplicates) and the newest as `waybi/live/{uid}` with mode and freshness, only when newer than anything sent before. Points are marked uploaded only after the database accepts; a rules refusal is counted and not retried.
@@ -143,19 +143,19 @@ The **Live** label is only for people sharing Live with you; everyone else shows
 
 Each links its entry in [decisions.md](decisions.md); the reasons and alternatives for the big one are in the [tracking core record](../decisions/2026-12-18-waybi-tracking-core.md).
 
-| Decision | What it settles | Entry |
-|---|---|---|
-| One shared core in Kotlin Multiplatform, falling back to two native cores if painful | Rules written once, fixtures in JSON | [Dec 18](decisions.md#dec-18) |
-| 30 days of history | Point removal (#1689) and day history's window | [Dec 18](decisions.md#dec-18) |
-| Life360 on for the 24-hour baseline, then off for a day | How the battery comparison runs; tracking PRs wait until Dec 23, about 10:40 AM ET (moved from 9:30 AM, since Life360 was restricted at 10:37 AM on Dec 22) | [Dec 21](decisions.md#dec-21) |
-| Live's pace: every 2 s while moving, slowed at 20% battery or Battery Saver | The Live rules in #1690 and #1686 | [Dec 21](decisions.md#dec-21) |
-| Live's "slowed" label, explained on a tap | What viewers and sharers read | [Dec 22](decisions.md#dec-22) |
-| The Live label window: under 15 s moving, under 90 s still | When the map says **Live** (#1677) | [Dec 22](decisions.md#dec-22) |
-| The late-alert rule | Which late visits alert, and how (#1708) | [Dec 22](decisions.md#dec-22) |
-| Who sees a day's history | The reader rule and filter after #1698 | [Dec 22](decisions.md#dec-22) |
-| Units: miles, km in settings, smaller units when close | Trip and distance labels | [Dec 22](decisions.md#dec-22) |
-| Coming back from slowed above 25% | The margin in #1686; proposed by the live lane, not yet confirmed by the owner | [Open questions](decisions.md#open-questions) |
-| Which cases make a visit late | What the late-alert rule has to account for | [Open questions](decisions.md#open-questions) |
+| Decision                                                                             | What it settles                                                                                                                                             | Entry                                         |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| One shared core in Kotlin Multiplatform, falling back to two native cores if painful | Rules written once, fixtures in JSON                                                                                                                        | [Dec 18](decisions.md#dec-18)                 |
+| 30 days of history                                                                   | Point removal (#1689) and day history's window                                                                                                              | [Dec 18](decisions.md#dec-18)                 |
+| Life360 on for the 24-hour baseline, then off for a day                              | How the battery comparison runs; tracking PRs wait until Dec 23, about 10:40 AM ET (moved from 9:30 AM, since Life360 was restricted at 10:37 AM on Dec 22) | [Dec 21](decisions.md#dec-21)                 |
+| Live's pace: every 2 s while moving, slowed at 20% battery or Battery Saver          | The Live rules in #1690 and #1686                                                                                                                           | [Dec 21](decisions.md#dec-21)                 |
+| Live's "slowed" label, explained on a tap                                            | What viewers and sharers read                                                                                                                               | [Dec 22](decisions.md#dec-22)                 |
+| The Live label window: under 15 s moving, under 90 s still                           | When the map says **Live** (#1677)                                                                                                                          | [Dec 22](decisions.md#dec-22)                 |
+| The late-alert rule                                                                  | Which late visits alert, and how (#1708)                                                                                                                    | [Dec 22](decisions.md#dec-22)                 |
+| Who sees a day's history                                                             | The reader rule and filter after #1698                                                                                                                      | [Dec 22](decisions.md#dec-22)                 |
+| Units: miles, km in settings, smaller units when close                               | Trip and distance labels                                                                                                                                    | [Dec 22](decisions.md#dec-22)                 |
+| Coming back from slowed above 25%                                                    | The margin in #1686; proposed by the live lane, not yet confirmed by the owner                                                                              | [Open questions](decisions.md#open-questions) |
+| Which cases make a visit late                                                        | What the late-alert rule has to account for                                                                                                                 | [Open questions](decisions.md#open-questions) |
 
 ## Changes over time
 
