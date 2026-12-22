@@ -20,7 +20,7 @@ appId: dev.moondreams.waybi
     end: 50%, 99%
     duration: 400
 - extendedWaitUntil:
-    notVisible: Sign out?
+    notVisible: Sign out\?
     timeout: 5000
 
 # Closed by Back.
@@ -30,7 +30,7 @@ appId: dev.moondreams.waybi
     timeout: 5000
 - back
 - extendedWaitUntil:
-    notVisible: Sign out?
+    notVisible: Sign out\?
     timeout: 5000
 
 # Closed by a tap outside.
@@ -41,7 +41,7 @@ appId: dev.moondreams.waybi
 - tapOn:
     point: 50%, 12%
 - extendedWaitUntil:
-    notVisible: Sign out?
+    notVisible: Sign out\?
     timeout: 5000
 
 # Back pressed before it has finished sliding up, then asked again.
@@ -56,7 +56,7 @@ appId: dev.moondreams.waybi
 # Closed by Cancel: still signed in.
 - tapOn: Cancel
 - extendedWaitUntil:
-    notVisible: Sign out?
+    notVisible: Sign out\?
     timeout: 5000
 - assertVisible: Your account
 - back
