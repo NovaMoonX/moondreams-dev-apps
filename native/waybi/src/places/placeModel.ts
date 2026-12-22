@@ -13,7 +13,10 @@ export const MAX_PLACE_RADIUS_M = 500;
 export const DEFAULT_PLACE_RADIUS_M = 150;
 
 export const PLACE_NAME_LIMIT = 40;
-/** The design holds about 8 places a circle; these keep a list readable and a phone's watched places within reach. */
+/**
+ * The design holds about 8 places a circle; these keep a list readable and a phone's watched places within reach.
+ * Only the app holds to them: the database rules can't count.
+ */
 export const MAX_PLACES_PER_CIRCLE = 25;
 export const MAX_OWN_PLACES = 50;
 
@@ -59,6 +62,8 @@ export type CirclePlace = PlaceFields & {
 
 /** One place as Places lists it: once, whichever circles it is in. */
 export type VisiblePlace = PlaceFields & {
+  /** Unique in a list: a circle copy is the maker's id and the place's, since a place id alone is the client's pick. */
+  key: string;
   pid: string;
   createdBy: string;
   addedByName: string | null;
@@ -173,17 +178,21 @@ export function readQuiet(value: unknown): Record<string, string[]> {
 
 /**
  * Everything Places shows, each place once: the person's own first (their copy is the one they edit), then each
- * circle's places that aren't theirs, a place in two circles listing both. A circle's copy of the person's own place
- * that they left there earlier stays the circle's, so it shows as the circle's.
+ * circle's places, a place in two circles listing both. Copies are matched by maker and id together, so a copy
+ * someone else wrote under the same id stays apart. A copy of the person's own place in a circle their copy no
+ * longer lists (one they left there before) is that circle's, and shows as the circle's.
  */
 export function mergePlaces(
   uid: string,
   own: OwnPlace[],
   byCircle: CirclePlace[][],
 ): VisiblePlace[] {
-  const ownIds = new Set(own.map((place) => place.pid));
+  const listed = new Set(
+    own.flatMap((place) => place.circleIds.map((cid) => `${cid}/${place.pid}`)),
+  );
   const mine: VisiblePlace[] = own.map((place) => ({
     ...pickFields(place),
+    key: `${uid}/${place.pid}`,
     pid: place.pid,
     createdBy: uid,
     addedByName: null,
@@ -192,15 +201,20 @@ export function mergePlaces(
   }));
   const shared = byCircle
     .flat()
-    .filter((place) => !ownIds.has(place.pid))
+    .filter(
+      (place) =>
+        place.createdBy !== uid || !listed.has(`${place.cid}/${place.pid}`),
+    )
     .reduce<Map<string, VisiblePlace>>((found, place) => {
-      const seen = found.get(place.pid);
+      const key = `${place.createdBy === uid ? `${place.cid}:` : ''}${place.createdBy}/${place.pid}`;
+      const seen = found.get(key);
       if (seen) {
         seen.circleIds.push(place.cid);
         return found;
       }
-      return found.set(place.pid, {
+      return found.set(key, {
         ...pickFields(place),
+        key,
         pid: place.pid,
         createdBy: place.createdBy,
         addedByName: place.addedByName || null,
@@ -246,23 +260,35 @@ type SaveInput = {
   uid: string;
   pid: string;
   fields: PlaceFields;
-  /** The circles the place was in before this save (none for a new place). */
+  /** The circles the person's copy listed before this save (none for a new place). */
   circlesBefore: string[];
+  /** The circles it should be in after; any the person isn't in are dropped. */
   circlesAfter: string[];
-  /** The maker's name as their circles know it, kept on each circle's copy. */
+  /** The circles the person is in now (`waybi/userCircles`): no path a rule guards by membership is written for others. */
+  myCircleIds: string[];
+  /** Circles that already hold a copy of this place (one the person left there before and has come back to). */
+  circlesWithCopy: string[];
+  /** The maker's name as their circles know it, kept on each circle's new copy. */
   addedByName: string;
   isNew: boolean;
   /** The database's server timestamp placeholder. */
   stamp: unknown;
 };
 
+const fieldWrites = (prefix: string, values: Record<string, unknown>) =>
+  Object.entries(values).map(([key, value]) => [`${prefix}/${key}`, value]);
+
 /**
- * Saving a place of the person's own: their copy, a whole copy in each circle it joins, the changed fields in each
- * circle it stays in (who added it and when stay as they were), and removal from the circles it left. Members' quiet switches for a removed circle copy
- * are theirs to clear, so they stay; the rules refuse a new one once the copy is gone.
+ * Saving a place of the person's own: their copy; a whole copy in each circle it joins, or only the fields where the
+ * circle already has one; the changed fields in each circle it stays in (who added it and when stay as they were);
+ * and removal from the circles it left. A circle the person is no longer in only loses its line on their copy, since
+ * the rules refuse anything else there.
  */
 export function savePlaceWrites(input: SaveInput): Writes {
-  const { uid, pid, fields, circlesBefore, circlesAfter, stamp } = input;
+  const { uid, pid, fields, myCircleIds, stamp } = input;
+  const isMember = (cid: string) => myCircleIds.includes(cid);
+  const before = input.circlesBefore;
+  const after = input.circlesAfter.filter(isMember);
   const body = {
     name: fields.name,
     kind: fields.kind,
@@ -270,76 +296,69 @@ export function savePlaceWrites(input: SaveInput): Writes {
     lng: fields.lng,
     radiusM: settleRadius(fields.radiusM),
   };
+  const change = { ...body, updatedAt: stamp, updatedBy: uid };
+  const ownPath = `userPlaces/${uid}/${pid}`;
   const own = input.isNew
-    ? {
-        [`userPlaces/${uid}/${pid}`]: {
-          ...body,
-          createdAt: stamp,
-          updatedAt: stamp,
-          ...(circlesAfter.length > 0
-            ? {
-                circles: Object.fromEntries(
-                  circlesAfter.map((cid) => [cid, true]),
-                ),
-              }
-            : {}),
-        },
-      }
-    : {
-        ...Object.fromEntries(
-          Object.entries(body).map(([key, value]) => [
-            `userPlaces/${uid}/${pid}/${key}`,
-            value,
-          ]),
-        ),
-        [`userPlaces/${uid}/${pid}/updatedAt`]: stamp,
-        ...Object.fromEntries(
-          circlesAfter.map((cid) => [
-            `userPlaces/${uid}/${pid}/circles/${cid}`,
-            true,
-          ]),
-        ),
-        ...Object.fromEntries(
-          circlesBefore
-            .filter((cid) => !circlesAfter.includes(cid))
-            .map((cid) => [`userPlaces/${uid}/${pid}/circles/${cid}`, null]),
-        ),
-      };
-  const added = circlesAfter
-    .filter((cid) => !circlesBefore.includes(cid))
-    .map((cid) => [
-      `circlePlaces/${cid}/${pid}`,
-      {
-        ...body,
-        createdBy: uid,
-        addedByName: input.addedByName,
-        createdAt: stamp,
-        updatedAt: stamp,
-        updatedBy: uid,
-      },
-    ]);
-  const kept = circlesAfter
-    .filter((cid) => circlesBefore.includes(cid))
+    ? [
+        [
+          ownPath,
+          {
+            ...body,
+            createdAt: stamp,
+            updatedAt: stamp,
+            ...(after.length > 0
+              ? { circles: Object.fromEntries(after.map((cid) => [cid, true])) }
+              : {}),
+          },
+        ],
+      ]
+    : [
+        ...fieldWrites(ownPath, { ...body, updatedAt: stamp }),
+        ...after.map((cid) => [`${ownPath}/circles/${cid}`, true]),
+        ...before
+          .filter((cid) => !after.includes(cid))
+          .map((cid) => [`${ownPath}/circles/${cid}`, null]),
+      ];
+  const joined = after
+    .filter((cid) => !before.includes(cid))
     .flatMap((cid) =>
-      Object.entries({ ...body, updatedAt: stamp, updatedBy: uid }).map(
-        ([key, value]) => [`circlePlaces/${cid}/${pid}/${key}`, value],
-      ),
+      input.circlesWithCopy.includes(cid)
+        ? fieldWrites(`circlePlaces/${cid}/${pid}`, change)
+        : [
+            [
+              `circlePlaces/${cid}/${pid}`,
+              {
+                ...body,
+                createdBy: uid,
+                addedByName: input.addedByName,
+                createdAt: stamp,
+                updatedAt: stamp,
+                updatedBy: uid,
+              },
+            ],
+          ],
     );
-  const removed = circlesBefore
-    .filter((cid) => !circlesAfter.includes(cid))
+  const kept = after
+    .filter((cid) => before.includes(cid))
+    .flatMap((cid) => fieldWrites(`circlePlaces/${cid}/${pid}`, change));
+  const removed = before
+    .filter((cid) => !after.includes(cid) && isMember(cid))
     .map((cid) => [`circlePlaces/${cid}/${pid}`, null]);
-  return { ...own, ...Object.fromEntries([...added, ...kept, ...removed]) };
+  return Object.fromEntries([...own, ...joined, ...kept, ...removed]);
 }
 
-/** Deleting one of the person's own places: their copy and every circle's copy go together. */
+/** Deleting one of the person's own places: their copy, and the copy in every circle it is in that they're still in. */
 export const removePlaceWrites = (
   uid: string,
   pid: string,
   circleIds: string[],
+  myCircleIds: string[],
 ): Writes => ({
   [`userPlaces/${uid}/${pid}`]: null,
   ...Object.fromEntries(
-    circleIds.map((cid) => [`circlePlaces/${cid}/${pid}`, null]),
+    circleIds
+      .filter((cid) => myCircleIds.includes(cid))
+      .map((cid) => [`circlePlaces/${cid}/${pid}`, null]),
   ),
 });
 

@@ -133,12 +133,15 @@ await check(
   },
 );
 
-await check('a street lookup sends the spot rounded to four decimals', () => {
-  const url = new URL(buildRequestUrl({ kind: 'street', ...spot }, 'k'));
-  assert.equal(url.pathname, '/v1/geocode/reverse');
-  assert.equal(url.searchParams.get('lat'), '40.7128');
-  assert.equal(url.searchParams.get('lon'), '-74.006');
-});
+await check(
+  'a street lookup sends the spot rounded to three decimals, about 110 m',
+  () => {
+    const url = new URL(buildRequestUrl({ kind: 'street', ...spot }, 'k'));
+    assert.equal(url.pathname, '/v1/geocode/reverse');
+    assert.equal(url.searchParams.get('lat'), '40.713');
+    assert.equal(url.searchParams.get('lon'), '-74.006');
+  },
+);
 
 await check(
   'results without a name or a spot are left out, and text is tidied',

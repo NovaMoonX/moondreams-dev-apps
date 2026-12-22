@@ -204,7 +204,7 @@
         "$cid": {
           ".read": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists()",
           "$pid": {
-            ".write": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists() && $pid.matches(/^[A-Za-z0-9_-]{8,64}$/) && ((!data.exists() && newData.child('createdBy').val() === auth.uid) || (data.exists() && data.child('createdBy').val() === auth.uid) || (data.exists() && !root.child('waybi/circles/' + $cid + '/members/' + data.child('createdBy').val()).exists()))",
+            ".write": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists() && $pid.matches(/^[A-Za-z0-9_-]{8,64}$/) && ((!data.exists() && newData.child('createdBy').val() === auth.uid && newData.parent().parent().parent().child('userPlaces/' + auth.uid + '/' + $pid + '/circles/' + $cid).val() === true) || (data.exists() && data.child('createdBy').val() === auth.uid) || (data.exists() && !root.child('waybi/circles/' + $cid + '/members/' + data.child('createdBy').val()).exists()))",
             ".validate": "newData.hasChildren(['name', 'kind', 'lat', 'lng', 'radiusM', 'createdBy', 'addedByName', 'createdAt', 'updatedAt', 'updatedBy'])",
             "name": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
@@ -248,7 +248,7 @@
           "$cid": {
             ".write": "auth != null && auth.uid === $uid && !newData.exists()",
             "$pid": {
-              ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child('waybi/circles/' + $cid + '/members/' + $uid).exists() && root.child('waybi/circlePlaces/' + $cid + '/' + $pid).exists()))",
+              ".write": "auth != null && auth.uid === $uid && $pid.matches(/^[A-Za-z0-9_-]{8,64}$/) && (!newData.exists() || (root.child('waybi/circles/' + $cid + '/members/' + $uid).exists() && root.child('waybi/circlePlaces/' + $cid + '/' + $pid).exists()))",
               ".validate": "newData.val() === true"
             }
           }

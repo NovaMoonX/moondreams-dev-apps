@@ -115,17 +115,64 @@ check(
   },
 );
 
-check('a new place only the person sees writes their copy alone', () => {
-  const writes = savePlaceWrites({
+check(
+  'a copy someone else wrote under the same id stays a place of its own',
+  () => {
+    const c1 = readCirclePlaces('c1', {
+      p1: { ...school, createdBy: 'mom', addedByName: 'Mom' },
+    });
+    const c2 = readCirclePlaces('c2', {
+      p1: { ...school, lat: 41, createdBy: 'ash', addedByName: 'Mom' },
+    });
+    const merged = mergePlaces('me', [], [c1, c2]);
+    assert.deepEqual(
+      merged.map((place) => [place.createdBy, place.circleIds]),
+      [
+        ['mom', ['c1']],
+        ['ash', ['c2']],
+      ],
+    );
+  },
+);
+
+check(
+  "a place the person left with a circle earlier shows as that circle's",
+  () => {
+    const own: OwnPlace[] = [
+      { ...school, pid: 'p1', createdAt: 1, updatedAt: 1, circleIds: [] },
+    ];
+    const c1 = readCirclePlaces('c1', {
+      p1: { ...school, createdBy: 'me', addedByName: 'Nova' },
+    });
+    const merged = mergePlaces('me', own, [c1]);
+    assert.deepEqual(
+      merged.map((place) => [place.isMine, place.circleIds]),
+      [
+        [true, []],
+        [false, ['c1']],
+      ],
+    );
+    assert.equal(new Set(merged.map((place) => place.key)).size, 2);
+  },
+);
+
+const save = (over: Partial<Parameters<typeof savePlaceWrites>[0]>) =>
+  savePlaceWrites({
     uid: 'me',
     pid: 'p1',
     fields: school,
     circlesBefore: [],
     circlesAfter: [],
+    myCircleIds: ['c1', 'c2', 'c3'],
+    circlesWithCopy: [],
     addedByName: 'Nova',
-    isNew: true,
+    isNew: false,
     stamp: STAMP,
+    ...over,
   });
+
+check('a new place only the person sees writes their copy alone', () => {
+  const writes = save({ isNew: true });
   assert.deepEqual(Object.keys(writes), ['userPlaces/me/p1']);
   assert.equal('circles' in (writes['userPlaces/me/p1'] as object), false);
 });
@@ -133,29 +180,15 @@ check('a new place only the person sees writes their copy alone', () => {
 check(
   'adding a place to a circle writes both copies, and editing keeps who added it and when',
   () => {
-    const added = savePlaceWrites({
-      uid: 'me',
-      pid: 'p1',
-      fields: school,
-      circlesBefore: [],
-      circlesAfter: ['c1'],
-      addedByName: 'Nova',
-      isNew: true,
-      stamp: STAMP,
-    });
-    assert.deepEqual(
+    const added = save({ isNew: true, circlesAfter: ['c1'] });
+    assert.equal(
       (added['circlePlaces/c1/p1'] as { createdBy: string }).createdBy,
       'me',
     );
-    const edited = savePlaceWrites({
-      uid: 'me',
-      pid: 'p1',
+    const edited = save({
       fields: { ...school, name: 'Big school', radiusM: 302 },
       circlesBefore: ['c1', 'c2'],
       circlesAfter: ['c1', 'c3'],
-      addedByName: 'Nova',
-      isNew: false,
-      stamp: STAMP,
     });
     assert.equal(edited['circlePlaces/c1/p1/name'], 'Big school');
     assert.equal(edited['circlePlaces/c1/p1/radiusM'], 300);
@@ -171,13 +204,44 @@ check(
   },
 );
 
-check('removing a place takes it out of every circle too', () => {
-  assert.deepEqual(removePlaceWrites('me', 'p1', ['c1', 'c2']), {
-    'userPlaces/me/p1': null,
-    'circlePlaces/c1/p1': null,
-    'circlePlaces/c2/p1': null,
-  });
-});
+check(
+  'a circle the person is no longer in only loses its line on their copy',
+  () => {
+    const writes = save({
+      circlesBefore: ['c1', 'gone'],
+      circlesAfter: ['c1', 'gone'],
+    });
+    assert.equal(writes['userPlaces/me/p1/circles/gone'], null);
+    assert.equal(
+      Object.keys(writes).some((path) => path.startsWith('circlePlaces/gone')),
+      false,
+    );
+  },
+);
+
+check(
+  'coming back to a circle that kept the place changes its copy instead of making a new one',
+  () => {
+    const writes = save({ circlesAfter: ['c1'], circlesWithCopy: ['c1'] });
+    assert.equal('circlePlaces/c1/p1' in writes, false);
+    assert.equal(writes['circlePlaces/c1/p1/name'], 'School');
+    assert.equal(writes['userPlaces/me/p1/circles/c1'], true);
+  },
+);
+
+check(
+  'removing a place takes it out of every circle the person is still in',
+  () => {
+    assert.deepEqual(
+      removePlaceWrites('me', 'p1', ['c1', 'c2', 'gone'], ['c1', 'c2']),
+      {
+        'userPlaces/me/p1': null,
+        'circlePlaces/c1/p1': null,
+        'circlePlaces/c2/p1': null,
+      },
+    );
+  },
+);
 
 check(
   "leaving keeps or takes the person's places, and clears their switches either way",
@@ -209,6 +273,7 @@ check(
   () => {
     const place = {
       ...school,
+      key: 'mom/p',
       pid: 'p',
       createdBy: 'mom',
       addedByName: 'Mom',

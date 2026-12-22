@@ -225,6 +225,7 @@ def places_cases(me, me_tok, places):
         ('places: someone saves a place only they see', 'PUT', f'waybi/userPlaces/{me}/{mine}', own, me_tok, 'allow'),
         ('places: someone adds their place to a circle (both copies together)', 'PATCH', 'waybi',
          {f'userPlaces/{me}/{mine}/circles/{fam}': True, f'userPlaces/{me}/{mine}/updatedAt': sv, f'circlePlaces/{fam}/{mine}': shared}, me_tok, 'allow'),
+        ('places: someone writes a circle copy with no copy of their own listing that circle', 'PUT', f'waybi/circlePlaces/{fam}/{p["other"]}', shared, me_tok, 'deny'),
         ('places: someone lists their place in a circle they aren\'t in', 'PUT', f'waybi/userPlaces/{me}/{mine}/circles/{other}', True, me_tok, 'deny'),
         ('places: someone adds a place to a circle they aren\'t in', 'PUT', f'waybi/circlePlaces/{other}/{mine}', shared, me_tok, 'deny'),
         ('places: someone adds a place in another member\'s name', 'PUT', f'waybi/circlePlaces/{fam}/{mine}x1', {**shared, 'createdBy': u['mom']}, me_tok, 'deny'),

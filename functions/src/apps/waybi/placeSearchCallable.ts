@@ -48,7 +48,7 @@ const reserveFor = (uid: string) => async () => {
 
 /**
  * Finds addresses for what someone typed (with an area rounded to about 11 km), or names the street at a spot
- * (rounded to about 11 m). Geoapify sees only those and this server, never the phone or the person.
+ * (rounded to about 110 m). Geoapify sees only those and this server, never the phone or the person.
  */
 export const searchWaybiPlaces = onCall(
   {
@@ -72,12 +72,14 @@ export const searchWaybiPlaces = onCall(
         { fetch: fetchLike, readSecret, reserve: reserveFor(request.auth.uid) },
         controller.signal,
       );
-      if (result.skipped !== null)
+      const { cause, ...answer } = result;
+      if (answer.skipped !== null)
         logger.warn('waybi.placeSearch.skipped', {
           kind: search.kind,
-          reason: result.skipped,
+          reason: answer.skipped,
+          cause: cause ?? null,
         });
-      return result;
+      return answer;
     } finally {
       clearTimeout(timer);
     }

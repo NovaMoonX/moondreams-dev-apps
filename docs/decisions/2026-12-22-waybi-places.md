@@ -16,7 +16,7 @@ Where does a saved place live, so that a person sees only their own places and t
 - `waybi/circlePlaces/{cid}/{pid}`: the circle's copy, with `createdBy`, `addedByName` (kept, so "Added by Mom" survives her leaving), `updatedBy`. Members read it. Written by its maker while they're a member, or by any member once the maker isn't one (left it with the circle); `createdBy`, `addedByName` and `createdAt` never change.
 - `waybi/placeQuiet/{uid}/{cid}/{pid}: true`: the member's own "People can hear when I'm here" switch turned off (absent = on, the owner's default). Only for a place the circle has.
 - The phone sends every change as one update (`src/places/placeModel.ts` builds it, `src/data/places.ts` sends it), so copies change together. Leaving sends its places part in the same update as the leave: "Take them with me" deletes the circle's copies of the person's places, "Leave them" keeps them.
-- Address search goes through `searchWaybiPlaces` (Geoapify, owner's pick Dec 21), which sends only the typed text and an area rounded to 0.1°, or a spot rounded to 4 decimals for a street name. Google's terms don't allow its Places results on a non-Google map (B.14.2) and limit kept coordinates to 30 days (B.14.3), as the page above quotes.
+- Address search goes through `searchWaybiPlaces` (Geoapify, owner's pick Dec 21), which sends only the typed text and an area rounded to 0.1°, or a spot rounded to 3 decimals (about 110 m) for a street name. Google's terms don't allow its Places results on a non-Google map (B.14.2) and limit kept coordinates to 30 days (B.14.3), as the page above quotes.
 
 ## Why
 

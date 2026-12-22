@@ -82,13 +82,19 @@ export const savePlace = (input: {
   fields: PlaceFields;
   circlesBefore: string[];
   circlesAfter: string[];
+  myCircleIds: string[];
+  circlesWithCopy: string[];
   addedByName: string;
   isNew: boolean;
 }) => send(savePlaceWrites({ ...input, stamp: serverTimestamp() }));
 
 /** Deletes one of the signed-in person's places from everywhere it is. */
-export const removePlace = (uid: string, pid: string, circleIds: string[]) =>
-  send(removePlaceWrites(uid, pid, circleIds));
+export const removePlace = (
+  uid: string,
+  pid: string,
+  circleIds: string[],
+  myCircleIds: string[],
+) => send(removePlaceWrites(uid, pid, circleIds, myCircleIds));
 
 /** Changes a place its maker left with a circle (the rules allow it once the maker is no longer a member). */
 export const changeLeftPlace = (

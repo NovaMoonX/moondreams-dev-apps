@@ -428,16 +428,21 @@ await check(
   },
 );
 
-await check('A removed circle leaves a tombstone', async () => {
-  const db = memoryStore(seed({ c1: { o: member('live') } }));
-  db.set('waybi/circles/c1/members/o', null);
-  await syncMember(db.store, 'c1', 'o');
-  assert.equal(db.get('waybi/circles/c1'), null);
-  assert.equal(db.get('waybi/circleTombstones/c1'), true);
-  const before = db.writes.length;
-  await syncMember(db.store, 'c1', 'o');
-  assert.equal(db.writes.length, before);
-});
+await check(
+  'A removed circle leaves a tombstone and takes its places',
+  async () => {
+    const db = memoryStore(seed({ c1: { o: member('live') } }));
+    db.set('waybi/circlePlaces/c1/p1', { name: 'School', createdBy: 'o' });
+    db.set('waybi/circles/c1/members/o', null);
+    await syncMember(db.store, 'c1', 'o');
+    assert.equal(db.get('waybi/circles/c1'), null);
+    assert.equal(db.get('waybi/circleTombstones/c1'), true);
+    assert.equal(db.get('waybi/circlePlaces/c1'), null);
+    const before = db.writes.length;
+    await syncMember(db.store, 'c1', 'o');
+    assert.equal(db.writes.length, before);
+  },
+);
 
 await check(
   'Someone who joins while the empty circle is being removed keeps it',
@@ -447,12 +452,14 @@ await check(
       if (path === 'waybi/circleTombstones/c1')
         db.set('waybi/circles/c1/members/n', member('live'));
     });
+    db.set('waybi/circlePlaces/c1/p1', { name: 'School', createdBy: 'o' });
     db.set('waybi/circles/c1/members/o', null);
     await syncMember(db.store, 'c1', 'o');
     assert.deepEqual(db.get('waybi/circles/c1/members'), {
       n: member('live'),
     });
     assert.notEqual(db.get('waybi/circles/c1/meta'), null);
+    assert.notEqual(db.get('waybi/circlePlaces/c1'), null);
   },
 );
 

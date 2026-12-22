@@ -1,6 +1,6 @@
 import { isForcedFixture, isRunningInEmulator } from '../../emulator.js';
 import { fetchCapped } from '../../imageSearch/fetchCapped.js';
-import type { FetchLike } from '../../imageSearch/types.js';
+import { type FetchLike, ProviderFailure } from '../../imageSearch/types.js';
 
 export const GEOAPIFY_KEY_NAME = 'GEOAPIFY_API_KEY';
 export const QUERY_MIN = 3;
@@ -25,6 +25,8 @@ export type PlaceSearchSkip = 'noKey' | 'capped' | 'failed';
 export interface PlaceSearchResult {
   places: FoundPlace[];
   skipped: PlaceSearchSkip | null;
+  /** What went wrong, for the server's log only (a status, an error's name): never the address, which holds the key. */
+  cause?: string;
 }
 
 export type PlaceSearchRequest =
@@ -51,9 +53,8 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 /** A tenth of a degree, about 11 km: the area a search leans towards, never the person's spot. */
 export const roundToArea = (value: number) => Math.round(value * 10) / 10;
 
-/** Four decimals, about 11 m: close enough to name the street, never the exact spot. */
-export const roundToStreet = (value: number) =>
-  Math.round(value * 10_000) / 10_000;
+/** Three decimals, about 110 m: close enough to name the street, never where the person stands. */
+export const roundToStreet = (value: number) => Math.round(value * 1000) / 1000;
 
 const toQuery = (value: string) =>
   value.replace(/\s+/g, ' ').trim().slice(0, QUERY_CAP).trim();
@@ -175,9 +176,22 @@ export async function searchPlaces(
       signal,
       maxBytes: MAX_BODY_BYTES,
     });
-    if (response.status !== 200) return { places: [], skipped: 'failed' };
+    if (response.status !== 200)
+      return {
+        places: [],
+        skipped: 'failed',
+        cause: `status_${response.status}`,
+      };
     return { places: readGeoapifyResults(response.text), skipped: null };
-  } catch {
-    return { places: [], skipped: 'failed' };
+  } catch (error) {
+    const cause =
+      error instanceof ProviderFailure
+        ? error.reason
+        : signal.aborted
+          ? 'deadline'
+          : error instanceof SyntaxError
+            ? 'unreadable_answer'
+            : `error_${error instanceof Error ? error.name : 'unknown'}`;
+    return { places: [], skipped: 'failed', cause };
   }
 }
