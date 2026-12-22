@@ -21,6 +21,10 @@ export type Visit = {
   atMs: number;
   pid: string;
   cids?: Record<string, unknown>;
+  /** The phone's clock when it uploaded the visit (#1707). */
+  sentAtMs?: number;
+  /** The server's clock when the visit was written. */
+  recordedAt?: number;
 };
 
 export type AlertChoice = { arrive?: unknown; leave?: unknown } | null;
@@ -51,7 +55,26 @@ export function readVisit(value: unknown): Visit | null {
   const v = value as Partial<Visit> | null;
   if (!v || (v.kind !== 'arrived' && v.kind !== 'left')) return null;
   if (typeof v.atMs !== 'number' || typeof v.pid !== 'string') return null;
-  return { kind: v.kind, atMs: v.atMs, pid: v.pid, cids: v.cids };
+  return {
+    kind: v.kind,
+    atMs: v.atMs,
+    pid: v.pid,
+    cids: v.cids,
+    ...(typeof v.sentAtMs === 'number' ? { sentAtMs: v.sentAtMs } : {}),
+    ...(typeof v.recordedAt === 'number' ? { recordedAt: v.recordedAt } : {}),
+  };
+}
+
+/**
+ * How old the visit is, free of the phone's clock being off: the time it waited on the phone, by the phone's own
+ * clock (`sentAtMs - atMs`), plus the time since the server wrote it. Without `sentAtMs`, the server's clock against
+ * the phone's, with a phone running fast counted as just now.
+ */
+export function visitAgeMs(visit: Visit, nowMs: number): number {
+  if (visit.sentAtMs === undefined) return Math.max(0, nowMs - visit.atMs);
+  const sinceRecorded =
+    visit.recordedAt === undefined ? 0 : Math.max(0, nowMs - visit.recordedAt);
+  return Math.max(0, visit.sentAtMs - visit.atMs) + sinceRecorded;
 }
 
 /** The owner's pick waiting (Dec 22): a viewer hears only the kinds they turned on for this person and place. */
@@ -98,9 +121,7 @@ export async function planVisitAlert(
 ): Promise<VisitAlertPlan> {
   const visit = readVisit(raw);
   if (!visit) return { send: false, reason: 'bad' };
-  // A phone clock running fast makes the age negative: counted as just now. (A slow clock can make a visit look late;
-  // the phone's own send time would fix that, asked of the places lane.)
-  if (Math.max(0, nowMs - visit.atMs) > LATE_AFTER_MS)
+  if (visitAgeMs(visit, nowMs) > LATE_AFTER_MS)
     return { send: false, reason: 'late' };
   const circles = await store.circlesOf(uid);
   const hearing = (

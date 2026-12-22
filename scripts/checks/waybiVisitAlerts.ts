@@ -276,4 +276,37 @@ await check('a phone clock running fast still counts as on time', async () => {
   );
 });
 
+await check(
+  'a phone clock an hour slow still sends a fresh visit, using its own send time',
+  async () => {
+    const slow = 60 * 60_000;
+    const visit = {
+      ...arrived,
+      atMs: NOW - 60_000 - slow,
+      sentAtMs: NOW - slow,
+      recordedAt: NOW,
+    };
+    assert.equal(
+      (await planVisitAlert(store(family()), 'kai', visit, NOW)).send,
+      true,
+    );
+  },
+);
+
+await check(
+  'a visit that waited 40 minutes on the phone is late, whatever its clock says',
+  async () => {
+    const visit = {
+      ...arrived,
+      atMs: NOW + 5_000_000 - 40 * 60_000,
+      sentAtMs: NOW + 5_000_000,
+      recordedAt: NOW,
+    };
+    assert.deepEqual(await planVisitAlert(store(family()), 'kai', visit, NOW), {
+      send: false,
+      reason: 'late',
+    });
+  },
+);
+
 console.log(`waybi visit alert checks passed (${passed})`);
