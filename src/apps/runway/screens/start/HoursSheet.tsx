@@ -1,0 +1,140 @@
+import { useState } from 'react';
+
+import { Button, Input, Label } from '@moondreamsdev/dreamer-ui/components';
+import { Check } from 'lucide-react';
+
+import FormSheet from '@/components/FormSheet';
+import InlineNotice from '@/components/InlineNotice';
+import ModalFooterActions from '@/components/ModalFooterActions';
+import MoneyInput from '@/components/MoneyInput';
+import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { MaskedText } from '@apps/runway/components/MaskedText';
+import { PillGroup } from '@/components/PillGroup';
+import { SETUP_FLOW_WORDS } from '@apps/runway/constants';
+import { toRange, type SetupHours } from '@apps/runway/utils/setupAnswers';
+import {
+  centsToInputValue,
+  formatCentsShort,
+  parseMoneyToCents,
+} from '@/utils/moneyUtils';
+
+const MAX_HOURS = 744;
+
+const readHours = (text: string) => {
+  const value = Number(text);
+  return text.trim() !== '' && value > 0 && value <= MAX_HOURS ? value : null;
+};
+
+interface HoursSheetProps {
+  initial: SetupHours | null;
+  onClose: () => void;
+  onUse: (hours: SetupHours) => void;
+}
+
+function HoursSheet({ initial, onClose, onUse }: HoursSheetProps) {
+  const [rate, setRate] = useState(
+    centsToInputValue(initial?.rateCents ?? null),
+  );
+  const [low, setLow] = useState(initial ? String(initial.lowHours) : '');
+  const [high, setHigh] = useState(initial ? String(initial.highHours) : '');
+  const [keep, setKeep] = useState(String(initial?.keepPercent ?? 85));
+
+  const rateCents = parseMoneyToCents(rate);
+  const lowHours = readHours(low);
+  const highHours = readHours(high);
+  const hours =
+    rateCents !== null &&
+    rateCents > 0 &&
+    lowHours !== null &&
+    highHours !== null &&
+    highHours >= lowHours
+      ? { rateCents, lowHours, highHours, keepPercent: Number(keep) }
+      : null;
+  const range = hours ? toRange(hours) : null;
+
+  return (
+    <FormSheet isOpen onClose={onClose} title={SETUP_FLOW_WORDS.hoursTitle}>
+      <div className='space-y-4'>
+        <p className='text-muted-foreground text-sm'>
+          {SETUP_FLOW_WORDS.hoursBody}
+        </p>
+        <div className='space-y-1'>
+          <Label>{SETUP_FLOW_WORDS.rate}</Label>
+          <MoneyInput
+            value={rate}
+            onChange={setRate}
+            ariaLabel={SETUP_FLOW_WORDS.rate}
+          />
+        </div>
+        <div className='grid grid-cols-2 gap-2'>
+          {[
+            {
+              id: 'low',
+              label: SETUP_FLOW_WORDS.fewest,
+              value: low,
+              set: setLow,
+            },
+            {
+              id: 'high',
+              label: SETUP_FLOW_WORDS.most,
+              value: high,
+              set: setHigh,
+            },
+          ].map((field) => (
+            <div key={field.id} className='flex flex-col justify-end gap-1'>
+              <Label>{field.label}</Label>
+              <Input
+                aria-label={field.label}
+                inputMode='decimal'
+                value={field.value}
+                onChange={(event) => field.set(event.target.value)}
+              />
+            </div>
+          ))}
+        </div>
+        <PillGroup
+          label={SETUP_FLOW_WORDS.reaches}
+          value={keep}
+          onChange={setKeep}
+          options={[
+            { value: '100', label: SETUP_FLOW_WORDS.keepAll },
+            { value: '85', label: SETUP_FLOW_WORDS.keep85 },
+            { value: '80', label: SETUP_FLOW_WORDS.keep80 },
+          ]}
+        />
+        {range && (
+          <InlineNotice tone='success' icon={Check}>
+            <span className='flex items-center justify-between gap-2'>
+              <span className='min-w-0'>
+                <MaskedText>
+                  {SETUP_FLOW_WORDS.hoursResult(
+                    formatCentsShort(range.lowCents),
+                    formatCentsShort(range.highCents),
+                  )}
+                </MaskedText>
+              </span>
+              <ValuesEyeButton />
+            </span>
+          </InlineNotice>
+        )}
+        <p className='text-muted-foreground text-sm'>
+          {SETUP_FLOW_WORDS.hoursNote}
+        </p>
+      </div>
+      <ModalFooterActions
+        note={hours ? undefined : SETUP_FLOW_WORDS.hoursMissing}
+        rightActions={
+          <Button
+            type='button'
+            disabled={!hours}
+            onClick={() => hours && onUse(hours)}
+          >
+            {SETUP_FLOW_WORDS.useRange}
+          </Button>
+        }
+      />
+    </FormSheet>
+  );
+}
+
+export default HoursSheet;

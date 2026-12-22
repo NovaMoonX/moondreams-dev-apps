@@ -564,7 +564,7 @@ interface BudgetStartProps {
   onAdd: (draft: Pick<StartDraft, DraftKind>) => Promise<void>;
   /** Leaves for the choice of how to start. */
   onBack: () => void;
-  /** Leaves Starting out altogether. */
+  /** Leaves the setup altogether. */
   onExit: () => void;
   /** Goes on to the steps without a budget. */
   onStartFresh: () => void;
@@ -577,7 +577,7 @@ export interface BudgetGuards {
   close: () => void;
 }
 
-/** "Start from your budget": pick files or paste text, have an AI read them in one go, then review what it found in the same forms Starting out uses. Nothing is saved until the person adds it. */
+/** "Start from your budget": pick files or paste text, have an AI read them in one go, then review what it found in the same forms Plan uses. Nothing is saved until the person adds it. */
 function BudgetStart({
   onAdd,
   onBack,

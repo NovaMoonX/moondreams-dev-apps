@@ -58,6 +58,7 @@ import { EMAIL_WORDS } from '@apps/runway/components/emailWords';
 import SortingPausedRow from '@apps/runway/components/SortingPausedRow';
 import { getOpenPeriod, isTrackingLevel } from '@apps/runway/engine/level';
 import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
+import SetupDebugRows from '@apps/runway/screens/start/SetupDebugRows';
 import EmailPurchasesScreen from '@apps/runway/screens/plan/EmailPurchasesScreen';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { runwayKeyStore } from '@apps/runway/queries/runwayKeyQueries';
@@ -389,6 +390,7 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
             />
           </ul>
         </ActionSection>
+        <SetupDebugRows />
         <ActionSection caption={SETTINGS_GROUP_WORDS.plan}>
           <SettingsRow
             icon={<Trash2 />}

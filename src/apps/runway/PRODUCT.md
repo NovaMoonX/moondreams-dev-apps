@@ -85,20 +85,16 @@ Tracking is one switch for the whole plan: off is Plan, on is Track. Linking is 
 - **Hidden, not disabled.** What depends on a level you are not using is not on screen: check an amount, card reserves, notes and receipts, balance checks, Needs a home, and Where your cash is. It returns, with its data, when you come back.
 - **Nothing is deleted and nothing is guessed.** A move down keeps everything. A move up asks for what it needs.
 
-### Starting Out, In Detail
+### The Setup, In Detail
 
-- **One thing is required: an income source.** Everything else has a "Later" button, so the first session still ends with a draft for the next income day.
-- **Say where things stand, in any order.** Runway asks one short step at a time:
-  - **Income:** who pays you, how often, and when the next one is due.
-  - **Bills and upcoming expenses:** what is due and when, how much is already set aside for each, and for a loan its balance and rate, so progress bars start true.
-  - **Goals:** the target, and what the goal holds now.
-  - **Money on hand:** what you have right now to plan with, before anything has a job. This starts as Free to Spend.
-  - **Envelopes:** their amounts and, on Track, what each holds now.
-  - **Accounts** *(optional)*: as many as you have, at any bank or app. Each has a name, an institution, a kind (checking, savings, cash management, investment or other), what it holds, and whether it counts toward the money you can plan with. A retirement or brokerage account can be listed and left out of the total. Goals, envelopes and bills can be kept in any account, and one account is your main one, where your pay comes in and where anything not given its own account is counted. Home lists your accounts, and Runway nudges you to say where each item is kept once you have two or more.
+- **One question a page, ending on the next paycheck.** How to use Runway (Plan, Track or Link), how the pay works, when it lands, what it covers first and roughly how much, then that paycheck shown in Must, Should, Want and Free to Spend before anything is added.
+- **Nobody has to know everything.** An amount can be skipped, pay that changes is a low to high range (with an hours calculator), and accounts, routes and the rest are added later from the plan.
+- **Answers are kept.** Leaving and coming back, on this device or another signed in, reopens the same page. A signed-out visitor can go through it and signs in to keep it.
+- **Track ends on one real purchase**, so the person sees what is left change. **Link** looks through the account their pay goes into and asks them to tick what it found.
 - **Money routes** *(optional)*: say which of your accounts money moves between (Capital One A to B, B to Wealthfront) by tapping them on a small map. Runway uses it only to write each payday's transfer list and never moves money.
 - **One line-up screen.** "Where is your money now?" sets what is assigned (goals, bills, envelopes, card reserve) beside what the accounts hold, and what is left over is Free to Spend. If the assignments are more than the accounts hold, it says "Over-assigned $X". The same screen is used when you start to track and when you link an account.
 - **What is missing is said out loud.** Until bills are added, Free to Spend and the lookahead headline say so ("No bills added yet"). They never let a gap in the plan look like a gap in your finances.
-- **Or start from a budget you already keep.** When nothing has been added yet, Starting out offers to read up to five files (CSV, text, Markdown or PDF) or pasted text. An AI reads them and proposes income, bills, envelopes and goals; reading needs a signed-in account (a signed-out visitor sees the option, with a note that it needs signing in, and signing in brings them straight to it); nothing is saved until you add them, a value the documents don't give stays empty and asks you, and each proposal opens in its usual form to check.
+- **Or start from a budget you already keep.** Before anything has been added, the setup offers to read up to five files (CSV, text, Markdown or PDF) or pasted text. An AI reads them and proposes income, bills, envelopes and goals; reading needs a signed-in account (a signed-out visitor is asked to sign in first); nothing is saved until you finish the setup, a value the documents don't give stays empty and asks you, and each proposal opens in its usual form to check.
 - **The starting point is the first entry in history.** The plan cannot be opened as of a date before it.
 
 ### Income, In Detail
@@ -628,7 +624,7 @@ Every change says from when and shows, before it saves, which coming income days
 The "Redesign Runway" milestone, in build order. Nothing here is built yet; [JOURNEYS.md](JOURNEYS.md) walks each journey and [docs/redesigns/runway/](../../../docs/redesigns/runway/README.md) draws it. Onboarding (stage 1) and Home (stage 2) go live together.
 
 - [ ] Stage 0, groundwork: docs ([#1570](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1570)), journeys kept by level and checked ([#1571](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1571)), warmer words and one set of priority marks ([#1572](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1572))
-- [ ] Stage 1, onboarding: starting out ([#1586](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1586)) and the hours calculator in setup (part of [#1587](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1587))
+- [x] Stage 1, onboarding: the new setup ([#1586](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1586)) and the hours calculator in setup (part of [#1587](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1587))
 - [ ] Stage 2, Home: header, Settings and Customize Home ([#1573](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1573)), one row of cards ([#1574](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1574)), the top of Home ([#1575](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1575)), payday on Home ([#1576](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1576))
 - [ ] Stage 3, days and payday: three steps ([#1577](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1577)), notes on the item ([#1578](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1578)), set the amounts ([#1582](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1582)), a missed pay ([#1583](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1583)), earlier pays ([#1585](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1585))
 - [ ] Stage 4, Plan: by priority ([#1579](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1579)), sheets and edit pages ([#1580](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1580)), what a change gives ([#1581](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1581)), shortfalls you can't miss ([#1584](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1584)), pay by the hour in Income (rest of [#1587](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1587))
@@ -661,7 +657,7 @@ The "Redesign Runway" milestone, in build order. Nothing here is built yet; [JOU
 
 ### Next Steps
 
-- [x] Start from a budget you already have: pick up to five files or paste text, an AI reads them in the browser, and you review each income source, bill, envelope and goal in Starting out before anything is added
+- [x] Start from a budget you already have: pick up to five files or paste text, an AI reads them in the browser, and you review each income source, bill, envelope and goal before anything is added
 - [ ] Start from gross pay, with each tax and deduction a percentage or an exact amount
 - [ ] Amounts that are a percentage of what is left at their turn in priority order
 - [ ] Plan consecutive income days together in one sitting

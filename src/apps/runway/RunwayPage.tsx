@@ -1,5 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   History,
   Loader,
@@ -45,12 +52,8 @@ import AccountMovesScreen from '@apps/runway/screens/spend/AccountMovesScreen';
 import RulesScreen from '@apps/runway/screens/spend/RulesScreen';
 import NeedsHomeScreen from '@apps/runway/screens/spend/NeedsHomeScreen';
 import FreeToSpendScreen from '@apps/runway/screens/home/FreeToSpendScreen';
-import DraftHandoff from '@apps/runway/screens/start/DraftHandoff';
-import SignedOutLanding from '@apps/runway/screens/start/SignedOutLanding';
-import SetupLanding from '@apps/runway/screens/start/SetupLanding';
+import SetupFlow from '@apps/runway/screens/start/SetupFlow';
 import SharedReceiptScreen from '@apps/runway/screens/spend/SharedReceiptScreen';
-import StartingOutScreen from '@apps/runway/screens/start/StartingOutScreen';
-import { useStartDraft } from '@apps/runway/utils/startDraft';
 import HomeScreen from '@apps/runway/screens/home/HomeScreen';
 import RuleOverCover from '@apps/runway/components/RuleOverCover';
 import AccountsScreen from '@apps/runway/screens/plan/AccountsScreen';
@@ -81,7 +84,9 @@ import {
   EMAIL_PURCHASES_GATE_ID,
   PLAN_MORE_LABEL,
   RUNWAY_TABS,
+  SETUP_FLOW_WORDS,
 } from '@apps/runway/constants';
+import { dropLeftoverSetup } from '@apps/runway/utils/setupStore';
 import { runwayKeyStore } from '@apps/runway/queries/runwayKeyQueries';
 import { canKeepDeviceSecrets } from '@/lib/security';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -266,8 +271,6 @@ function RunwayContent() {
     isRoutesOpen,
     closeRoutes,
     view,
-    openView,
-    setStartMethod,
     closeView,
     settingsView,
     closeSettingsView,
@@ -422,7 +425,7 @@ function RunwayContent() {
       (keyStatus !== 'ready' || !isPlanLoaded || !isPlanItemsLoaded),
   );
   const [attempt, setAttempt] = useState(0);
-  const startDraft = useStartDraft();
+  const [isInSetup, setIsInSetup] = useState(false);
   const { isScrambled } = useValuesHidden();
 
   useRunwayTheme();
@@ -494,21 +497,7 @@ function RunwayContent() {
     }
 
     if (!user) {
-      if (view === 'start') {
-        return (
-          <div>
-            <StartingOutScreen />
-          </div>
-        );
-      }
-      return (
-        <SignedOutLanding
-          onStart={(isContinuing) => {
-            if (isContinuing) setStartMethod('continue');
-            openView('start');
-          }}
-        />
-      );
+      return <SetupFlow onHold={() => {}} onDone={() => {}} />;
     }
 
     if (isDeletingPlan && keyStatus === 'ready') {
@@ -601,18 +590,6 @@ function RunwayContent() {
               />
             </div>
           </div>
-        </div>
-      );
-    }
-
-    if (startDraft !== null) {
-      return <DraftHandoff draft={startDraft} />;
-    }
-
-    if (view === 'start') {
-      return (
-        <div>
-          <StartingOutScreen />
         </div>
       );
     }
@@ -736,8 +713,13 @@ function RunwayContent() {
       );
     }
 
-    if (setupState !== 'ready') {
-      return <SetupLanding isStarted={setupState === 'started'} />;
+    if (isInSetup || setupState !== 'ready') {
+      return (
+        <SetupFlow
+          onHold={() => setIsInSetup(true)}
+          onDone={() => setIsInSetup(false)}
+        />
+      );
     }
 
     if (sharedId !== null) {
@@ -766,8 +748,16 @@ function RunwayContent() {
     !trustHint.isHolding &&
     historyStatus !== 'failed' &&
     !(historyStatus === 'building' && !isHistoryShown) &&
-    startDraft === null &&
+    !isInSetup &&
     setupState === 'ready';
+  const planSetup = useAppSelector((state) => state.runway.plan?.setup ?? null);
+  const tellLeftover = useEffectEvent(() => {
+    if (dropLeftoverSetup(planSetup))
+      addToast({ title: SETUP_FLOW_WORDS.leftOver, type: 'info' });
+  });
+  useEffect(() => {
+    if (canKeepTabs) tellLeftover();
+  }, [canKeepTabs]);
 
   return (
     <>

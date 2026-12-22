@@ -298,3 +298,18 @@ export function useSetupAnswers(): {
 
   return { answers, save, clear, status: getStatus() };
 }
+
+/** Clears answers given signed out in this browser; true when they held something the plan never took. */
+export const dropLeftoverSetup = (planSetup: unknown): boolean => {
+  const device = readDeviceSetup(
+    readRaw(SETUP_STORAGE_KEY) ?? memory.current,
+    readRaw(START_DRAFT_KEY),
+    Date.now(),
+  );
+  if (device === null) return false;
+  clearDevice();
+  return (
+    device.way !== null &&
+    device.savedAt > (parseSetupAnswers(planSetup, null)?.savedAt ?? -1)
+  );
+};
