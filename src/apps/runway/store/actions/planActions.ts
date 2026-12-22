@@ -18,7 +18,10 @@ import {
   readHomePins,
   withHiddenPins,
 } from '@apps/runway/utils/homePins';
-import { readHomeSections } from '@apps/runway/utils/homeSections';
+import {
+  NEW_PLAN_HOME_SECTIONS,
+  readHomeSections,
+} from '@apps/runway/utils/homeSections';
 import type {
   CardMoveRecord,
   ClosedCard,
@@ -89,7 +92,7 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       bankBackedSeenAt: null,
       horizonNudgeDismissed: null,
       homePins: null,
-      homeSections: null,
+      homeSections: NEW_PLAN_HOME_SECTIONS,
       timeZone: null,
       moneyRoutes: null,
       cardMoves: null,

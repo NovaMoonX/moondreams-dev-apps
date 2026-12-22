@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { CalendarClock, ChevronRight } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -27,13 +27,8 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { GoalSealed } from '@apps/runway/types';
 
-interface HorizonNudgeProps {
-  /** Drawn in its place when no goal is asking, so Home asks one thing at a time. */
-  otherwise?: ReactNode;
-}
-
 /** Asks about the soonest dated goal whose date is near and that no event draws from: "Know what it'll cost?" opens the same which-event step as the goal's sheet; "Don't ask again" keeps it quiet for that goal and date. */
-function HorizonNudge({ otherwise = null }: HorizonNudgeProps) {
+function HorizonNudge() {
   const today = todayAsUtcDate(useNow(60_000));
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -86,7 +81,7 @@ function HorizonNudge({ otherwise = null }: HorizonNudgeProps) {
         (b.version.payload.targetDate ?? 0),
     )[0];
 
-  if (!asking || !isPlanLoaded) return otherwise;
+  if (!asking || !isPlanLoaded) return null;
   const { item, version } = asking;
   const goal = version.payload;
   const targetDate = goal.targetDate ?? today;
