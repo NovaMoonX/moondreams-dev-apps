@@ -18,6 +18,7 @@
     "levels:check": "node --experimental-strip-types --no-warnings scripts/checkLevels.mjs",
     "lint:check": "node scripts/checkLintRules.js",
     "history:check": "node --experimental-strip-types --no-warnings scripts/checkDayHistory.mjs",
+    "day:check": "node --experimental-strip-types --no-warnings scripts/checkDayRows.mjs",
     "packages:check": "expo install --check",
     "person:check": "node --experimental-strip-types --no-warnings scripts/checkPersonPage.mjs",
     "react:check": "node scripts/checkOneReact.js",
