@@ -8,6 +8,7 @@ const MUST_FAIL = {
   'safe-area padding by hand': "import { useSafeAreaInsets } from 'react-native-safe-area-context';\nexport const b = useSafeAreaInsets;\n",
   'a screen guarding its own leave by hand': "import { usePreventRemove } from 'expo-router';\nexport const c = usePreventRemove;\n",
   'a hidden TextInput made clear with a class': "import { TextInput } from 'react-native';\nexport const d = <TextInput className='absolute text-transparent' />;\n",
+  'a hidden TextInput made clear with a transparent colour': "import { TextInput } from 'react-native';\nexport const e = <TextInput style={{ color: 'transparent' }} />;\n",
   "a screen naming Waybi's sharing setting": "export const line = `${2} people · everyone picks their own level`;\n",
 };
 const MUST_PASS = "import { Keyboard } from 'react-native';\nexport const close = () => Keyboard.dismiss();\n";
