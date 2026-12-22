@@ -20,8 +20,14 @@ import dev.moondreams.waybi.tracking.PlacesCodec
 import dev.moondreams.waybi.tracking.PlacesState
 import dev.moondreams.waybi.tracking.Point
 import dev.moondreams.waybi.tracking.Visit
+import dev.moondreams.waybi.tracking.VisitKind
+import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.TaskCompletionSource
+import com.google.android.gms.tasks.Tasks
 import org.json.JSONArray
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Arriving at and leaving places on Android (#1605): runs the core's [PlaceWatch] on its own thread, beside tracking.
@@ -90,6 +96,21 @@ internal object GeofenceController {
             commit(r.state, r.commands)
             sendWaiting()
         }
+        sendLaterIfWaiting(appContext)
+    }
+
+    /** Development builds only: a visit as if the core had confirmed it, recorded and sent the usual way. */
+    fun recordTestVisit(appContext: Context, placeId: String, kind: String) {
+        init(appContext)
+        thread.execute { record(Visit(placeId, VisitKind.valueOf(kind), now(), emptyList())) }
+    }
+
+    /** At a restart or when Waybi opens: a job sends visits still waiting once there's a connection. */
+    fun sendLaterIfWaiting(appContext: Context) {
+        init(appContext)
+        val all = JSONArray(prefs().getString(VISITS, "[]"))
+        val waiting = (0 until all.length()).any { !org.json.JSONObject(all.getString(it)).optBoolean("sent", true) }
+        if (waiting) VisitSendWorker.enqueue(appContext)
     }
 
     /** Tracking stopped: take the fences down; crossings under way are dropped, since nothing can back them now. */
@@ -250,10 +271,13 @@ internal object GeofenceController {
         prefs().edit().putString(VISITS, kept.toString()).apply()
         TrackingController.counters.add("visits.${visit.kind.name.lowercase()}")
         sendWaiting()
+        // Backed by a job that waits for a connection, so an arrival recorded offline goes the moment the phone is back
+        // online, even if Waybi's process has ended by then (not only with the next fix, which can be 16 minutes away).
+        VisitSendWorker.enqueue(context)
     }
 
-    // Visit ids whose write is under way in this process, so a second ask doesn't send the same visit beside it.
-    private val sending = mutableSetOf<String>()
+    // Visit writes under way in this process, by visit id, so a second ask waits on the same write instead of sending it again.
+    private val sending = mutableMapOf<String, Task<Boolean>>()
 
     @Volatile private var lastSendTry = 0L
 
@@ -261,18 +285,24 @@ internal object GeofenceController {
      * Sends each visit kept for the signed-in account that hasn't gone yet, one write each. The rules take a visit
      * once: a refusal means it is already there (or never can be), so it counts as sent either way. A write that
      * can't reach the server waits in the SDK; if the process ends first, the next ask sends it again. On the thread.
+     * Returns one task per visit still waiting, true once it is sent or refused (marked sent by then).
      */
-    private fun sendWaiting() {
-        val uid = TrackingController.uid ?: return
+    private fun sendWaiting(): List<Task<Boolean>> {
+        val uid = TrackingController.uid ?: return emptyList()
         val all = JSONArray(prefs().getString(VISITS, "[]"))
         val waiting = (0 until all.length()).map { org.json.JSONObject(all.getString(it)) }
             .filter { it.optString("uid") == uid && !it.optBoolean("sent", true) }
-        if (waiting.isEmpty()) return
+        if (waiting.isEmpty()) return emptyList()
         FirebaseSetup.ensure(context)
         val root = com.google.firebase.database.FirebaseDatabase.getInstance().reference
-        waiting.forEach { v ->
-            val upload = VisitUpload.of(uid, v) ?: return@forEach markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
-            if (!sending.add(upload.id)) return@forEach
+        return waiting.mapNotNull { v ->
+            val upload = VisitUpload.of(uid, v) ?: run {
+                markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
+                return@mapNotNull null
+            }
+            sending[upload.id]?.let { return@mapNotNull it }
+            val done = TaskCompletionSource<Boolean>()
+            sending[upload.id] = done.task
             root.child(upload.path).setValue(upload.record).addOnCompleteListener { task ->
                 thread.execute {
                     sending.remove(upload.id)
@@ -283,11 +313,32 @@ internal object GeofenceController {
                     if (task.isSuccessful || refused) {
                         TrackingController.counters.add(if (task.isSuccessful) "visits.sent" else "visits.refused")
                         markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
+                        done.setResult(true)
                     } else {
                         TrackingController.counters.add("visits.sendFailed")
+                        done.setResult(false)
                     }
                 }
             }
+            done.task
+        }
+    }
+
+    /**
+     * For [VisitSendWorker]: sends every waiting visit and waits for the writes. True when all went (or were refused,
+     * which means already there); false to try again later.
+     */
+    fun sendWaitingAndWait(appContext: Context): Boolean {
+        init(appContext)
+        val tasks = thread.submit<List<Task<Boolean>>> { sendWaiting() }.get(10, TimeUnit.SECONDS)
+        if (tasks.isEmpty()) return true
+        return try {
+            Tasks.await(Tasks.whenAllComplete(tasks), 45, TimeUnit.SECONDS)
+            tasks.all { it.isSuccessful && it.result == true }
+        } catch (e: TimeoutException) {
+            // Still queued in the SDK: it goes when it can, and the retry checks again.
+            TrackingController.counters.add("visits.sendTimedOut")
+            false
         }
     }
 
