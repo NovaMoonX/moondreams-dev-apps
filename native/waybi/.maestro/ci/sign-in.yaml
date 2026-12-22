@@ -9,8 +9,18 @@ appId: dev.moondreams.waybi
 - takeScreenshot: 02-sign-in
 - tapOn:
     id: emulator-sign-in
-# Home, or, once circles are in (#1656), the start-or-join step that someone in no circle lands on.
+# Sign-in is done once its button is gone. Then: Home, the start-or-join step that someone in no circle lands on
+# (#1656), or the map tabs (#1653), found by the Map tab's id so a renamed tab or a translated title still counts.
 - extendedWaitUntil:
-    visible: Your account|Start a circle or join one
+    notVisible:
+      id: emulator-sign-in
     timeout: 30000
+- runFlow:
+    when:
+      notVisible:
+        id: tab-map
+    commands:
+      - extendedWaitUntil:
+          visible: Your account|Start a circle or join one|Your circles|Map
+          timeout: 20000
 - takeScreenshot: 03-home

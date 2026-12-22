@@ -26,3 +26,9 @@ Rules:
 - Only the `.yaml` files directly in this folder are screens flows; `lib/` holds what they share.
 - A failing screens flow fails the check, with a picture of where it stopped.
 - To check behaviour on every PR, put the steps in `.maestro/ci/smoke.yaml` instead; this folder is for pictures.
+
+Standard flows to reuse when a PR changes these screens (add the `all-screens` label, or touch the flow):
+- `home.yaml`: Home, signed in, with the made-up data.
+- `account.yaml`: **Your account**, top and each section below it; the Distances choice pictured both ways.
+- `sign-in.yaml`: sign-in before the test person is signed in.
+- `returning-in-circle.yaml`: someone already in a circle signs in on a fresh install and lands on the map.
