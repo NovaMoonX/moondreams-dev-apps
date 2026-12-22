@@ -80,6 +80,8 @@ export function PlacesOnMap({
           }
         >
           <View
+            // The map draws rings as a layer, which flows can't see: the picture carries the place's name for them.
+            testID={`place-pin-${place.name}`}
             accessible
             accessibilityRole='button'
             accessibilityLabel={`${place.name}, open the place`}
