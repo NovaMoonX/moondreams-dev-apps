@@ -12,7 +12,12 @@ import QuestionFlow from '@/components/QuestionFlow';
 import { ActionModalProvider } from '@/contexts/ActionModalContext';
 import {
   afterBackLayersClose,
+  closeLayerByAddress,
+  isHistoryStep,
   markReturn,
+  pushAddressStep,
+  stepBackFromLayer,
+  usePageHistory,
   useReturnedSheet,
   useSheetHistory,
 } from '@/hooks/useBackHistory';
@@ -297,6 +302,26 @@ function Page() {
 }
 
 const KEPT_KEY = 'kept-page';
+const KEPT_DOOR = 'keptDoor';
+const useIsDayOpen = () =>
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    () => new URLSearchParams(window.location.search).has('day'),
+  );
+
+// The page-sized screen a door opens over the kept page: Back closes it as a layer, like Runway's day.
+function CoveringDay() {
+  usePageHistory(() => {
+    if (isHistoryStep(KEPT_DOOR)) stepBackFromLayer();
+    else closeLayerByAddress();
+  });
+  return <p>Covering day</p>;
+}
 
 function KeptSheet({ onClose }: { onClose: () => void }) {
   const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
@@ -307,7 +332,8 @@ function KeptSheet({ onClose }: { onClose: () => void }) {
         onClick={() =>
           afterBackLayersClose(() => {
             markReturn(KEPT_KEY, 'sheet');
-            go('/o/elsewhere');
+            pushAddressStep({ day: '1' }, KEPT_DOOR);
+            listeners.forEach((l) => l());
           })
         }
       >
@@ -332,11 +358,13 @@ function KeptPage() {
 
 function Overlays() {
   const path = usePath();
+  const isDayOpen = useIsDayOpen();
   return (
     <>
-      <KeptView isShown={path === '/o/kept'}>
+      <KeptView isShown={path === '/o/kept' && !isDayOpen}>
         <KeptPage />
       </KeptView>
+      {isDayOpen && <CoveringDay />}
       {path !== '/o/kept' && <Screen path={path} />}
     </>
   );

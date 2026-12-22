@@ -49,7 +49,7 @@ function StartedPaymentRows({
 }: StartedPaymentRowsProps) {
   const { user } = useAuth();
   const { confirm } = useActionModal();
-  const { addToast } = useToast();
+  const { addToast, removeToast } = useToast();
   const mask = useMaskedText();
   const [removingId, setRemovingId] = useState<string | null>(null);
 
@@ -105,13 +105,22 @@ function StartedPaymentRows({
     setRemovingId(payment.id);
     try {
       await removeStartedPayment(user.uid, payment.id);
+      const toastId = `started-payment-${payment.id}`;
       addToast({
+        id: toastId,
         title: hasLanded
           ? STARTED_PAYMENT_WORDS.letGone
           : STARTED_PAYMENT_WORDS.removed,
         type: 'success',
         duration: UNDO_WINDOW_MS,
-        action: { label: CARD_WORDS.undo, onClick: () => void undo(payment) },
+        action: {
+          label: CARD_WORDS.undo,
+          // The toast stays up after a tap, and writing the note a second time is refused.
+          onClick: () => {
+            removeToast(toastId);
+            void undo(payment);
+          },
+        },
       });
     } catch (error) {
       addToast({
