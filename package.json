@@ -75,6 +75,8 @@
     "check:waybi-sharing": "tsx scripts/checks/waybiSharing.ts",
     "check:waybi-art": "tsx scripts/checks/waybiArt.ts",
     "make:waybi-art": "tsx scripts/waybi/makeArt.ts",
+    "check:waybi-copy": "tsx scripts/checks/waybiCopy.ts",
+    "make:waybi-copy": "tsx scripts/waybi/makeCopy.ts",
     "check:waybi-retention": "tsx scripts/checks/waybiRetention.ts",
     "check:waybi-retention-emulator": "firebase emulators:exec --only database --project demo-waybi-retention \"tsx scripts/checks/waybiRetentionEmulator.ts\"",
     "check:rtdb-rules": "firebase emulators:exec --only database --project demo-rules-matrix \"python3 scripts/checks/rtdbRules.py\"",
