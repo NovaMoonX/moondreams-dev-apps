@@ -2050,7 +2050,7 @@ export const HOME_CARD_WORDS = {
   billsToday: (count: number) => `${count} bills due today`,
   billsPast: (count: number) => `${count} bills to pay now`,
   billWasDue: (date: string) => `Was due ${date}`,
-  billDueToday: 'Due today',
+  billDueToday: 'Paid it? Mark it here',
   checkEyebrow: 'Autopay',
   checkTitle: (count: number, name: string) =>
     count === 1 ? `Check your ${name} payment` : `Check ${count} payments`,
