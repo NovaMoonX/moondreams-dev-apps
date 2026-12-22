@@ -17,6 +17,7 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 
 ### Dec 22
 
+- **The Life360-off day starts at about 10:40 AM, not 9:30 AM** (Dec 22): Life360's background use was restricted at 10:37 AM, so the 24 hours run to about 10:40 AM on Dec 23, and the native tracking PRs (#1681, #1672, #1690, #1693, then #1701 and #1707) wait until her screenshots then.
 - **Late arrive and leave alerts** (#1708; her yes at 8:59 AM): a visit under 30 minutes late alerts as it is; from 30 minutes to 3 hours late it alerts with the time it happened; older, or superseded by a newer visit at the same place, it sends nothing. How it works: `algorithm.md` "Visits and alerts".
 - **Who sees a person's day history** (#1607, 8:54 AM): "By default, everyone, except those who are sharing Nothing. Respect 'taking a break' as well. Give users the option to turn off personal history for specific users or circles."
 - **Live that's slowed by the battery is labelled "slowed"** (#1686, 8:54 AM): "Go with 'slowed' for now. In the UI, make it easily accessible for a user to understand what that means."
