@@ -1,5 +1,3 @@
-import type { SharingLevel } from '../data/sharing';
-
 import type { CirclePlace, OwnPlace } from './placeModel';
 
 // Which places this phone watches for arriving and leaving (#1605), as plain data the tracking code can register as
@@ -10,7 +8,9 @@ import type { CirclePlace, OwnPlace } from './placeModel';
 export type CircleSharing = {
   cid: string;
   /** Live (`stream`), On the map (`live`) and Arrive & leave (`places`) all include arriving and leaving; Nothing doesn't. */
-  level: SharingLevel;
+  // The same values as `SharingLevel` in src/data/sharing.ts, spelled out so the repo's scripts can check this file
+  // without the app's Firebase packages.
+  level: 'stream' | 'live' | 'places' | 'nothing';
   /** While a break runs, the circle hears nothing. */
   breakUntil: number | null;
 };
