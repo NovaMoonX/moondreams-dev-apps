@@ -1,0 +1,38 @@
+{
+  "versions": [
+    {
+      "id": "light",
+      "name": "LFM2.5-350M",
+      "repo": "LiquidAI/LFM2.5-350M-ONNX",
+      "revision": "main",
+      "dtype": "q4",
+      "isAvailable": false,
+      "sizeBytes": 255000000,
+      "licence": "LFM Open License v1.0",
+      "licenceUrl": "https://www.liquid.ai/lfm-license",
+      "needs": {
+        "minMemoryGb": 4,
+        "needsShaderF16": true,
+        "minBufferBytes": 268435456
+      },
+      "files": []
+    },
+    {
+      "id": "standard",
+      "name": "LFM2.5-1.2B-Instruct",
+      "repo": "LiquidAI/LFM2.5-1.2B-Instruct-ONNX",
+      "revision": "main",
+      "dtype": "q4",
+      "isAvailable": false,
+      "sizeBytes": 760000000,
+      "licence": "LFM Open License v1.0",
+      "licenceUrl": "https://www.liquid.ai/lfm-license",
+      "needs": {
+        "minMemoryGb": 8,
+        "needsShaderF16": true,
+        "minBufferBytes": 536870912
+      },
+      "files": []
+    }
+  ]
+}

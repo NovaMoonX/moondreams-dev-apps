@@ -69,6 +69,8 @@
     "check:pinch-share": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pinchShare.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pinchShareBuild.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pinchShareImport.ts",
     "check:waypoint-balances": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointBalances.ts",
     "check:going-once-share": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/goingOnceShare.ts",
+    "models:publish": "bash scripts/onDeviceText/publish.sh",
+    "check:on-device-text": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/onDeviceText.ts",
     "check:time-ago": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/timeAgo.ts",
     "check:share-fields": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/shareFields.ts",
     "check:gates": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/gates.ts",
@@ -252,6 +254,7 @@
   },
   "dependencies": {
     "@diffusionstudio/piper-wasm": "1.0.0",
+    "@huggingface/transformers": "4.3.2",
     "@moondreamsdev/dreamer-ui": "^1.7.26",
     "@noble/ciphers": "^2.4.0",
     "@reduxjs/toolkit": "^2.12.0",
