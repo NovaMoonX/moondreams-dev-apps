@@ -21,7 +21,6 @@ import {
 import { shareOrDownloadFiles } from '@/utils/fileUtils';
 
 interface TurnLogViewProps {
-  /** The first line of the copy, saying what the log is of. */
   title?: string;
   /** What the screen knows that the events don't say, one per line ("Sage: on"), shown under Running. */
   facts?: string[];

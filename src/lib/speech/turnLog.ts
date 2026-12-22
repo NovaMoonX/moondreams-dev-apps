@@ -1,4 +1,5 @@
 import { generateUuid } from '@/utils/idUtils';
+import { reportFallback } from '@/lib/fallbacks/fallbacks';
 
 export type TurnLogKind =
   /** A sitting began or ended, naming the tab. */
@@ -13,7 +14,6 @@ export type TurnLogKind =
   | 'routed'
   /** A question sent to the assistant. */
   | 'request'
-  /** The background the assistant was given with a question. */
   | 'context'
   | 'latency'
   | 'note'
@@ -105,11 +105,28 @@ const readKept = (): TurnLogEntry[] => {
   }
 };
 
+const reportPageOnly = (stage: string, error: unknown) =>
+  reportFallback({
+    key: 'turn-log-page-only',
+    feature: 'Conversation log',
+    wanted: "keeping the log in this tab's storage",
+    used: 'this page only, so a reload loses it',
+    reason: "the browser refused this tab's storage",
+    cause: {
+      stage,
+      detail:
+        error instanceof Error
+          ? `${error.name}: ${error.message}`
+          : String(error),
+    },
+  });
+
 const readDropped = () => {
   try {
     const dropped = Number(window.sessionStorage.getItem(DROPPED_KEY) ?? '0');
     return Number.isFinite(dropped) && dropped > 0 ? dropped : 0;
-  } catch {
+  } catch (error) {
+    reportPageOnly('reading the count of events let go', error);
     return 0;
   }
 };
@@ -122,7 +139,8 @@ const readTabId = () => {
     const kept = window.sessionStorage.getItem(TAB_KEY);
     tab.id = kept ?? generateUuid().slice(0, 8);
     if (kept === null) window.sessionStorage.setItem(TAB_KEY, tab.id);
-  } catch {
+  } catch (error) {
+    reportPageOnly("reading this tab's id", error);
     tab.id = generateUuid().slice(0, 8);
   }
   return tab.id;
@@ -155,7 +173,10 @@ const saveFrom = (from: number): void => {
   try {
     writeKept(store.entries.slice(from), store.dropped + from);
   } catch (error) {
-    if (!isStorageFull(error)) return;
+    if (!isStorageFull(error)) {
+      reportPageOnly('saving the log', error);
+      return;
+    }
     if (from >= store.entries.length) {
       window.sessionStorage.removeItem(KEY);
       return;
@@ -292,7 +313,7 @@ const formatData = (data: TurnLogData | null) =>
         .map(([key, value]) => `${key}: ${formatValue(value)}`)
         .join(', ')}]`;
 
-/** The log as plain text to paste: the `header` lines, then the events grouped by phrase heard (each `heard` starts a turn), one line per event with its time as mm:ss.t from the first event. */
+/** The log as plain text to paste, in turns that each start at a phrase heard. */
 export const formatTurnLog = (
   entries: TurnLogEntry[],
   header: string[] = [],
