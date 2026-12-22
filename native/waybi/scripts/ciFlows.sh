@@ -41,4 +41,41 @@ if [ "$status" -ne 0 ]; then
   tail -n 80 "${RUNNER_TEMP:-/tmp}/metro.log" 2>/dev/null
   echo "::endgroup::"
 fi
+set +e
+# Screens in light and dark (.maestro/screens/, README there): each flow a PR adds or changes there, or every one with
+# the all-screens label, runs once with the phone light and once dark. Each starts from a fresh install
+# (../ci/signed-in.yaml), so one screen's flow failing doesn't stop the next. Its screenshots go to .qa/ci/screens as
+# <flow>--<screenshot>--light.png and --dark.png, which the PR comment shows side by side.
+screens=()
+if [ "${ALL_SCREENS:-false}" = true ]; then
+  for f in .maestro/screens/*.yaml; do [ -e "$f" ] && screens+=("$(basename "$f" .yaml)"); done
+else
+  for f in ${SCREENS_CHANGED:-}; do
+    case "$f" in */.maestro/screens/*.yaml) [ -e ".maestro/screens/$(basename "$f")" ] && screens+=("$(basename "$f" .yaml)") ;; esac
+  done
+fi
+if [ ${#screens[@]} -gt 0 ]; then
+  mkdir -p "$OUT/screens"
+  for mode in light dark; do
+    adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
+    for name in "${screens[@]}"; do
+      runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
+      echo "::group::Screens: $name ($mode)"
+      (cd .maestro/screens && maestro test "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+      rc=$?
+      cat "$runout/maestro.log"
+      echo "::endgroup::"
+      if [ "$rc" -ne 0 ]; then
+        status=1
+        echo "::error::The screens flow $name failed with the phone $mode."
+        adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$mode.png"
+      fi
+      # Its screenshots, named for the flow and the mode; Maestro's own failure shots stay in the run's files.
+      while IFS= read -r shot; do
+        mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$mode.png"
+      done < <(find .maestro/screens -maxdepth 1 -name '*.png')
+    done
+  done
+  adb shell cmd uimode night no
+fi
 exit "$status"
