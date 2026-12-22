@@ -1,6 +1,7 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import DebugDetails from '@/components/DebugDetails';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
 import { useSalePush } from '@apps/going-once/hooks/useSalePush';
 
@@ -19,10 +20,8 @@ interface PushCapsuleProps {
 
 /** A quiet bar that offers to buzz this phone when someone is interested, asked on its own Turn on tap and never on load. It comes back on a later visit after Not now, up to three times in all, and draws nothing once the phone is reachable or the person turned this sale's push off. */
 function PushCapsule({ saleId, uid }: PushCapsuleProps) {
-  const { isDeviceMissing, stuckNote, isAsking, failure, turnOn } = useSalePush(
-    uid,
-    saleId,
-  );
+  const { isDeviceMissing, stuckNote, isAsking, failure, problem, turnOn } =
+    useSalePush(uid, saleId);
   const [asks, setAsks] = useLocalStorageState(
     `going-once:${uid}:push-asks`,
     NO_ASKS,
@@ -79,6 +78,7 @@ function PushCapsule({ saleId, uid }: PushCapsuleProps) {
       {failure && (
         <p className='text-muted-foreground text-xs text-pretty'>{failure}</p>
       )}
+      {problem && <DebugDetails message={problem} />}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { BellRing } from 'lucide-react';
 
 import AppToggle from '@/components/AppToggle';
+import DebugDetails from '@/components/DebugDetails';
 import InlineNotice from '@/components/InlineNotice';
 import { NOTICE_ACTION_CLASSES } from '@/components/noticeActionClasses';
 import { useSalePush } from '@apps/going-once/hooks/useSalePush';
@@ -31,6 +32,7 @@ function PushSwitch({ saleId, uid }: PushSwitchProps) {
     stuckNote,
     isAsking,
     failure,
+    problem,
     turnOn,
   } = useSalePush(uid, saleId);
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +95,7 @@ function PushSwitch({ saleId, uid }: PushSwitchProps) {
           </div>
         </InlineNotice>
       )}
+      {isDeviceMissing && problem && <DebugDetails message={problem} />}
       {error && (
         <p role='alert' className='text-destructive text-sm'>
           {error}

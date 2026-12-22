@@ -1,6 +1,7 @@
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
+  readTurnOnProblem,
   turnOnDevicePush,
   type DevicePushState,
   type TurnOnResult,
@@ -17,12 +18,14 @@ import { selectIsInquiryPushOff } from '@apps/going-once/store/selectors';
 interface TurnOnAttempt {
   isAsking: boolean;
   result: TurnOnResult | null;
+  problem: string | null;
   tokenAfter: string | null;
 }
 
 const NO_ATTEMPT: TurnOnAttempt = {
   isAsking: false,
   result: null,
+  problem: null,
   tokenAfter: null,
 };
 
@@ -54,13 +57,14 @@ export function useSalePush(uid: string, saleId: string) {
 
   const turnOn = async () => {
     setAttempt({ ...NO_ATTEMPT, isAsking: true });
-    const next = await turnOnDevicePush(uid).catch(() => 'failed' as const);
+    const next = await turnOnDevicePush(uid);
     await queryClient.invalidateQueries({
       queryKey: notificationsQueryKeys.device(uid),
     });
     setAttempt({
       isAsking: false,
       result: next,
+      problem: readTurnOnProblem(),
       tokenAfter: readRememberedToken(uid),
     });
   };
@@ -86,6 +90,7 @@ export function useSalePush(uid: string, saleId: string) {
         : result === null
           ? null
           : getTurnOnFailureText(result),
+    problem: hasFailed ? attempt.problem : null,
     turnOn,
   };
 }
