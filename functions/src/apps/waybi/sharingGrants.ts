@@ -1,7 +1,12 @@
-/** A member's choice for one circle: their spot and places, places only, or nothing. */
-export type SharingLevel = 'live' | 'places' | 'nothing';
+/**
+ * A member's choice for one circle. `stream` is shown as Live (their dot as it moves, plus the spot and places);
+ * `live` is shown as On the map (the spot every few minutes, plus places), the name it had before Live existed;
+ * `places` is Arrive & leave; `nothing` shares nothing.
+ */
+export type SharingLevel = 'stream' | 'live' | 'places' | 'nothing';
 
 export const SHARING_LEVELS: readonly SharingLevel[] = [
+  'stream',
   'live',
   'places',
   'nothing',
@@ -18,7 +23,7 @@ export type MemberRecord = {
 export type Grant = { via: string; from: number };
 
 /** `waybi/access/{owner}/{viewer}`: what a circle lets the viewer see of the owner. Direct shares are not in it. */
-export type AccessGrant = { spot?: Grant; places?: Grant };
+export type AccessGrant = { stream?: Grant; spot?: Grant; places?: Grant };
 
 /** A circle both people are in, with the owner's own record there. */
 export type SharedCircle = { cid: string; owner: MemberRecord };
@@ -50,10 +55,20 @@ export function readAccessGrant(value: unknown): AccessGrant | null {
       ? { via, from }
       : undefined;
   };
-  const spot = read(record.spot);
-  const places = read(record.places);
-  if (!spot && !places) return null;
-  return { ...(spot ? { spot } : {}), ...(places ? { places } : {}) };
+  return withParts(read(record.stream), read(record.spot), read(record.places));
+}
+
+function withParts(
+  stream: Grant | undefined,
+  spot: Grant | undefined,
+  places: Grant | undefined,
+): AccessGrant | null {
+  if (!stream && !spot && !places) return null;
+  return {
+    ...(stream ? { stream } : {}),
+    ...(spot ? { spot } : {}),
+    ...(places ? { places } : {}),
+  };
 }
 
 // The earliest start wins, since every circle grant is open-ended; the lowest id breaks a tie so reruns agree.
@@ -63,27 +78,33 @@ const pickBest = (candidates: Grant[]): Grant | undefined =>
   )[0];
 
 /**
- * The best grant across every circle two people share: a spot from any circle where the owner shares Live, places
- * from any where they share Live or Places only, each starting when that circle's break ends. Null when none does.
+ * The best grant across every circle two people share: Live from any circle where the owner shares Live, a spot from
+ * any where they share Live or On the map, places from any where they share anything, each starting when that
+ * circle's break ends. Null when none does.
  */
 export function bestCircleGrant(shared: SharedCircle[]): AccessGrant | null {
   const toGrant = ({ cid, owner }: SharedCircle): Grant => ({
     via: cid,
     from: owner.breakUntil ?? 0,
   });
-  const spot = pickBest(
-    shared.filter(({ owner }) => owner.level === 'live').map(toGrant),
+  const from = (levels: SharingLevel[]) =>
+    pickBest(
+      shared.filter(({ owner }) => levels.includes(owner.level)).map(toGrant),
+    );
+  return withParts(
+    from(['stream']),
+    from(['stream', 'live']),
+    from(['stream', 'live', 'places']),
   );
-  const places = pickBest(
-    shared.filter(({ owner }) => owner.level !== 'nothing').map(toGrant),
-  );
-  if (!spot && !places) return null;
-  return { ...(spot ? { spot } : {}), ...(places ? { places } : {}) };
 }
 
 const sameGrantPart = (a: Grant | undefined, b: Grant | undefined) =>
   a?.via === b?.via && a?.from === b?.from;
 
 export function isSameGrant(a: AccessGrant | null, b: AccessGrant | null) {
-  return sameGrantPart(a?.spot, b?.spot) && sameGrantPart(a?.places, b?.places);
+  return (
+    sameGrantPart(a?.stream, b?.stream) &&
+    sameGrantPart(a?.spot, b?.spot) &&
+    sameGrantPart(a?.places, b?.places)
+  );
 }
