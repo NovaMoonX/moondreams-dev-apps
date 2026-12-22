@@ -199,6 +199,7 @@ function AccountSheet({
   const [holdsFrom, setHoldsFrom] = useState<'menu' | 'contents' | 'gap'>(
     'menu',
   );
+  const [contentsFrom, setContentsFrom] = useState<'menu' | 'gap'>('menu');
   const [balanceFrom, setBalanceFrom] = useState<'menu' | 'gap' | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [isLinking, setIsLinking] = useState(false);
@@ -323,6 +324,10 @@ function AccountSheet({
   const goTo = (next: typeof view) => {
     setError(null);
     setView(next);
+  };
+  const openContents = (from: 'menu' | 'gap') => {
+    setContentsFrom(from);
+    goTo('contents');
   };
   const openBalance = (from: 'menu' | 'gap') => {
     setBalanceFrom(from);
@@ -925,7 +930,7 @@ function AccountSheet({
     if (row.kind === 'held' || row.kind === 'counted') {
       return getItemOpener(row.id);
     }
-    if (row.kind === 'pending') return () => goTo('contents');
+    if (row.kind === 'pending') return () => openContents('gap');
     return row.open ?? null;
   };
 
@@ -986,6 +991,7 @@ function AccountSheet({
             resultLabel={ACCOUNT_WORDS.gapResult}
             resultCents={-gapCents}
             getOpener={getRowOpener}
+            isShort
           />
           <div className='space-y-1.5'>
             <h3 className='text-muted-foreground text-xs font-medium'>
@@ -1077,7 +1083,7 @@ function AccountSheet({
           }}
           onOpenCard={(cardId) => setOpenCard({ cardId, view: 'menu' })}
           getItemOpener={getItemOpener}
-          onBack={() => goTo('menu')}
+          onBack={() => goTo(contentsFrom)}
           onChooseHolds={() => openHolds('contents')}
         />
       );
@@ -1291,7 +1297,7 @@ function AccountSheet({
               type='button'
               variant='tertiary'
               className='text-foreground! h-auto min-h-11 w-full justify-start gap-3 rounded-none py-2 text-left'
-              onClick={() => goTo('contents')}
+              onClick={() => openContents('menu')}
             >
               <span className='grid w-5 shrink-0 place-items-center [&_svg]:size-4'>
                 <Layers aria-hidden='true' />

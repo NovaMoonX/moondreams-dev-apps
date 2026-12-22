@@ -200,12 +200,14 @@ export function WorkedSum({
   resultLabel,
   resultCents,
   getOpener,
+  isShort = false,
 }: {
   rows: readonly ContentsRow[];
   balanceCents: number | null;
   resultLabel: string;
   resultCents: number;
   getOpener: (row: ContentsRow) => (() => void) | null;
+  isShort?: boolean;
 }) {
   const operands = rows.filter(
     (row) =>
@@ -222,6 +224,9 @@ export function WorkedSum({
     'border-border divide-border bg-card divide-y rounded-2xl border';
   const line =
     'flex min-h-12 items-center justify-between gap-3 px-3 py-2 text-sm';
+  const chevronRoom = operands.some((row) => getOpener(row) !== null) && (
+    <span className='size-4 shrink-0' aria-hidden='true' />
+  );
   return (
     <>
       <ul className={frame}>
@@ -232,6 +237,7 @@ export function WorkedSum({
           <span className='shrink-0 whitespace-nowrap tabular-nums'>
             <SensitiveValue>{formatSigned(balanceCents ?? 0)}</SensitiveValue>
           </span>
+          {chevronRoom}
         </li>
       </ul>
       <div className='space-y-1.5'>
@@ -268,16 +274,29 @@ export function WorkedSum({
               <span className='shrink-0 whitespace-nowrap tabular-nums'>
                 <SensitiveValue>{formatSigned(-otherCents)}</SensitiveValue>
               </span>
+              {chevronRoom}
             </li>
           )}
         </ul>
       </div>
-      <ul className={frame}>
+      <ul
+        className={join(
+          frame,
+          isShort &&
+            'border-(--runway-warning-edge) bg-(--runway-warning-soft)',
+        )}
+      >
         <li className={join(line, 'font-medium')}>
           <span className='min-w-0 flex-1 break-words'>{resultLabel}</span>
-          <span className='shrink-0 whitespace-nowrap tabular-nums'>
+          <span
+            className={join(
+              'shrink-0 text-base font-semibold whitespace-nowrap tabular-nums',
+              isShort && 'text-(--runway-warning-ink)',
+            )}
+          >
             <SensitiveValue>{formatSigned(resultCents)}</SensitiveValue>
           </span>
+          {chevronRoom}
         </li>
       </ul>
     </>

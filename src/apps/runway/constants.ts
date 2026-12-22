@@ -5440,8 +5440,7 @@ export const ACCOUNT_WORDS = {
   notExplained: 'Not explained by your plan',
   unplaced: (amount: string, names: string) =>
     `${amount} for ${names} isn't kept in any account until you choose a main account.`,
-  morePlannedThanBalance: (amount: string) =>
-    `${amount} short of what's planned here`,
+  morePlannedThanBalance: (amount: string) => `${amount} short of the plan`,
   gapTitle: 'Why it’s short',
   gapResult: 'Short',
   gapFixes: 'Ways to close it',
