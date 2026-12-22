@@ -249,7 +249,8 @@ const claimed: { owner: string | null | undefined } = { owner: undefined };
 const isStoredOwner = (uid: string | null) => {
   try {
     return window.sessionStorage.getItem(OWNER_KEY) === uid;
-  } catch {
+  } catch (error) {
+    reportPageOnly('reading whose log this tab holds', error);
     // A page with no storage started its log empty, so its first claim owns it.
     return claimed.owner === undefined;
   }
