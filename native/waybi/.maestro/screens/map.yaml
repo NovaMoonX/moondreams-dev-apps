@@ -10,5 +10,6 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Kai
     timeout: 20000
-- assertVisible: You
+# Your own pin: whether the map shows one ("You") is an open question for the owner (Dec 22), so it is not checked yet.
+- assertVisible: Mom
 - takeScreenshot: 01-family
