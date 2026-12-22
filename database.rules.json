@@ -167,7 +167,7 @@
           ".read": "auth != null && auth.uid === $uid",
           "$vid": {
             ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists()",
-            ".validate": "newData.hasChildren(['kind', 'atMs', 'pid', 'recordedAt']) && (($vid === newData.child('atMs').val() + '-a-' + newData.child('pid').val() && newData.child('kind').val() === 'arrived') || ($vid === newData.child('atMs').val() + '-l-' + newData.child('pid').val() && newData.child('kind').val() === 'left'))",
+            ".validate": "newData.hasChildren(['kind', 'atMs', 'pid', 'sentAtMs', 'recordedAt']) && (($vid === newData.child('atMs').val() + '-a-' + newData.child('pid').val() && newData.child('kind').val() === 'arrived') || ($vid === newData.child('atMs').val() + '-l-' + newData.child('pid').val() && newData.child('kind').val() === 'left'))",
             "kind": {
               ".validate": "newData.val() === 'arrived' || newData.val() === 'left'"
             },
@@ -181,6 +181,9 @@
               "$cid": {
                 ".validate": "newData.val() === true && $cid.matches(/^[A-Za-z0-9_-]{1,64}$/)"
               }
+            },
+            "sentAtMs": {
+              ".validate": "newData.isNumber() && newData.val() >= 1000000000000 && newData.val() <= 9999999999999"
             },
             "recordedAt": {
               ".validate": "newData.val() === now"

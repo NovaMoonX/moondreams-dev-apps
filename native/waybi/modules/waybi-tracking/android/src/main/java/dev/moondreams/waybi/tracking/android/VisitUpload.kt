@@ -7,7 +7,8 @@ import org.json.JSONObject
  * One visit as `waybi/visits/{uid}/{visitId}` keeps it, for the alerts (#1606), agreed with the Live lane on Dec 22:
  * the id is `{atMs}-{a|l}-{pid}` (13-digit time first, so ids sort by time), the record is `kind` (`arrived` or `left`),
  * `atMs`, `pid`, `cids` (the circles that could hear about it when the phone recorded it, a hint the alert checks
- * again) and `recordedAt` (the server's time). No coordinates: the place is found by its id.
+ * again), `sentAtMs` (the phone's clock as it sends, so the server can tell how far it is off) and `recordedAt`
+ * (the server's time). No coordinates: the place is found by its id.
  */
 internal data class VisitUpload(val id: String, val path: String, val record: Map<String, Any>) {
     companion object {
@@ -27,6 +28,8 @@ internal data class VisitUpload(val id: String, val path: String, val record: Ma
                 put("atMs", atMs)
                 put("pid", pid)
                 if (cids.isNotEmpty()) put("cids", cids)
+                // The phone's clock as it sends: beside the server's recordedAt, it shows how far this phone's clock is off.
+                put("sentAtMs", System.currentTimeMillis())
                 put("recordedAt", ServerValue.TIMESTAMP)
             }
             return VisitUpload(id, "waybi/visits/$uid/$id", record)

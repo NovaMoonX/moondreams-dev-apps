@@ -287,7 +287,10 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
     guard pid.range(of: "^[A-Za-z0-9_-]{8,64}$", options: .regularExpression) != nil else { return nil }
     let arrived = (visit["kind"] as? String) == "ARRIVE"
     let id = "\(atMs)-\(arrived ? "a" : "l")-\(pid)"
-    var record: [String: Any] = ["kind": arrived ? "arrived" : "left", "atMs": atMs, "pid": pid, "recordedAt": timestamp]
+    // sentAtMs is the phone's clock as it sends: beside the server's recordedAt, it shows how far this clock is off.
+    var record: [String: Any] = [
+      "kind": arrived ? "arrived" : "left", "atMs": atMs, "pid": pid, "sentAtMs": TrackingController.now(), "recordedAt": timestamp,
+    ]
     let cids = (visit["reportTo"] as? [String]) ?? []
     if !cids.isEmpty { record["cids"] = Dictionary(cids.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) }
     return (id, "waybi/visits/\(uid)/\(id)", record)

@@ -184,7 +184,8 @@ def visit_cases(me, me_tok, other, other_tok):
     """Arrivals and departures (#1605) as the phone sends them: one write per visit, each taken once."""
     pid = f'place{NOW}'
     vid = f'{NOW}-a-{pid}'
-    visit = {'kind': 'arrived', 'atMs': NOW, 'pid': pid, 'cids': {'c1': True}, 'recordedAt': {'.sv': 'timestamp'}}
+    visit = {'kind': 'arrived', 'atMs': NOW, 'pid': pid, 'cids': {'c1': True}, 'sentAtMs': NOW + 1000,
+             'recordedAt': {'.sv': 'timestamp'}}
     left = {**visit, 'kind': 'left'}
     return [
         ('visits: the phone sends an arrival', 'PUT', f'waybi/visits/{me}/{vid}', visit, me_tok, 'allow'),
@@ -202,6 +203,10 @@ def visit_cases(me, me_tok, other, other_tok):
         ('visits: a place id that is not one', 'PUT', f'waybi/visits/{me}/{NOW + 5}-a-x', {**visit, 'atMs': NOW + 5, 'pid': 'x'}, me_tok, 'deny'),
         ('visits: a visit with no circles (the person\'s own day only)', 'PUT', f'waybi/visits/{me}/{NOW + 6}-a-{pid}',
          {k: v for k, v in {**visit, 'atMs': NOW + 6}.items() if k != 'cids'}, me_tok, 'allow'),
+        ('visits: a visit with no send time', 'PUT', f'waybi/visits/{me}/{NOW + 7}-a-{pid}',
+         {k: v for k, v in {**visit, 'atMs': NOW + 7}.items() if k != 'sentAtMs'}, me_tok, 'deny'),
+        ('visits: a send time that is not 13 digits', 'PUT', f'waybi/visits/{me}/{NOW + 8}-a-{pid}',
+         {**visit, 'atMs': NOW + 8, 'sentAtMs': 5}, me_tok, 'deny'),
         ('visits: a phone clock an hour fast still sends', 'PUT', f'waybi/visits/{me}/{NOW + 3600000}-a-{pid}',
          {**visit, 'atMs': NOW + 3600000}, me_tok, 'allow'),
     ]
