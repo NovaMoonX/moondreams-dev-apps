@@ -44,7 +44,7 @@ fi
 set +e
 # Screens in light and dark (.maestro/screens/, README there): each flow a PR adds or changes there, or every one with
 # the all-screens label, runs once with the phone light and once dark. Each starts from a fresh install
-# (../ci/signed-in.yaml), so one screen's flow failing doesn't stop the next. Its screenshots go to .qa/ci/screens as
+# with the made-up data (lib/start.yaml), so one screen's flow failing doesn't stop the next. Its screenshots go to .qa/ci/screens as
 # <flow>--<screenshot>--light.png and --dark.png, which the PR comment shows side by side.
 screens=()
 if [ "${ALL_SCREENS:-false}" = true ]; then

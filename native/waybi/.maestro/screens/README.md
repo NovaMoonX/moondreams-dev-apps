@@ -4,15 +4,20 @@ A flow here gets its screen photographed on the CI emulator in light and dark, w
 **Phone checks on an Android emulator** comment on the PR. Use it to show a screen for review.
 
 1. Add `native/waybi/.maestro/screens/<screen>.yaml`, named for the screen (`places-tab.yaml`).
-2. Start it with `- runFlow: ../ci/signed-in.yaml` (a fresh install, signed in as the test person, on Home), go to the
-   screen, and take a `takeScreenshot` with a short name for each state worth seeing (`01-empty`, `02-one-place`).
+2. Start it with `- runFlow: lib/start.yaml` (a fresh install, signed in as the test person, the made-up data
+   loaded, on Home), go to the screen, and take a `takeScreenshot` with a short name for each state worth seeing
+   (`01-family`, `02-on-a-break`).
 3. Push. The PR's run photographs every flow here that the PR adds or changes, once with the phone light and once dark.
    To run every flow here, add the `all-screens` label and push again.
 
 Rules:
 - Text selectors are patterns, as in `.maestro/ci`: escape `?`, `(`, `)`, `+` and `*` with a backslash, unquoted or in
   single quotes, and quote `"Yes"` and `"No"`. `scripts/maestroLint.sh` checks this before the build.
-- Data the screen needs comes from the flow's own taps (make the circle, add the place) or a dev screen; the emulators
-  start empty on every run.
+- **Made-up data:** `lib/start.yaml` loads `lib/seed.yaml`: two circles (Family and Friends), Kai, Mom on a break
+  from Family, Sam, their spots near Brooklyn and a one-to-one share with Sam (`lib/10-people-circles-spots.js`).
+  Data your screen needs beyond that goes in a new seed file `lib/NN-what.js`, listed in `lib/seed.yaml`, written in
+  the shape the app and the database rules expect. Only made-up names and places; the emulators start empty on every
+  run.
+- Only the `.yaml` files directly in this folder are screens flows; `lib/` holds what they share.
 - A failing screens flow fails the check, with a picture of where it stopped.
 - To check behaviour on every PR, put the steps in `.maestro/ci/smoke.yaml` instead; this folder is for pictures.
