@@ -446,7 +446,7 @@ function HomeCardSheets({
           onClose={close}
           actions={<ValuesEyeButton />}
         >
-          <div className='pb-2'>
+          <div className='pb-2' data-sensitive=''>
             <ActionGroup isRoomy>
               {more.map((entry) => {
                 const Icon = HOME_CARD_ICONS[entry.icon];
