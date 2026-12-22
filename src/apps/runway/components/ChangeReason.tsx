@@ -99,7 +99,7 @@ function ChangeReason({
             disabled={isSaving}
             onClick={() => void flow.save(trimmed === '' ? null : trimmed)}
           >
-            {trimmed === '' ? CHANGE_WORDS.saveWithoutNote : saveLabel}
+            {saveLabel}
           </Button>
         }
       />

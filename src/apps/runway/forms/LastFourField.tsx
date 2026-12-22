@@ -4,7 +4,6 @@ import RevealChip from '@/components/RevealChip';
 
 interface LastFourFieldProps {
   label: string;
-  hint: string;
   skipLabel: string;
   value: string;
   onChange: (value: string) => void;
@@ -14,7 +13,6 @@ interface LastFourFieldProps {
 /** Four digits on a numeric keyboard, or a Skip chip when the person would rather not say. */
 function LastFourField({
   label,
-  hint,
   skipLabel,
   value,
   onChange,
@@ -34,7 +32,6 @@ function LastFourField({
           onChange(event.target.value.replace(/\D/g, '').slice(0, 4))
         }
       />
-      <p className='text-muted-foreground text-xs'>{hint}</p>
       <div>
         <RevealChip onClick={onSkip}>{skipLabel}</RevealChip>
       </div>

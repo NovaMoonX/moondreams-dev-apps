@@ -8,7 +8,6 @@ import ItemSheet from '@apps/runway/components/ItemSheet';
 import {
   HOW_OFTEN_WORDS,
   ITEM_SHEET_R2_WORDS,
-  PACE_STATE_LABELS,
   PACE_WORDS,
   PLAN_SELECT_WORDS,
   PRIORITY_DIAL_WORDS,
@@ -52,26 +51,19 @@ interface GoalRowProps {
   onHold?: () => void;
 }
 
-/** The pace in a few words: "Ahead, reaches it Oct 29", "Behind, $40.00 short by Nov 25". */
-const describePaceShort = (
-  goal: GoalSealed,
-  pace: Pace,
-  savedCents: number,
-) => {
+/** The pace in a few words: "Reaches Oct 29th", "$40 short by Nov 25th". */
+const describePaceShort = (goal: GoalSealed, pace: Pace) => {
   if (pace.isComplete) return PACE_WORDS.completed;
   if (!isSavingFor(goal)) return HOW_OFTEN_WORDS.notBeingAdded;
   if (goal.funding.amount.kind === 'rest') return 'Takes what is left';
   const reaches = pace.reachedOn
-    ? `reaches it ${formatDateOrdinalUTC(pace.reachedOn.on)}`
+    ? `reaches ${formatDateOrdinalUTC(pace.reachedOn.on)}`
     : PACE_WORDS.notReached;
   if (pace.targetDate !== null && pace.state === 'behind') {
     const short = pace.remainingCents - pace.plannedByDateCents;
-    return `${PACE_STATE_LABELS.behind}, ${formatCentsShort(short)} short by ${formatDateOrdinalUTC(pace.targetDate)}`;
+    return `${formatCentsShort(short)} short by ${formatDateOrdinalUTC(pace.targetDate)}`;
   }
-  if (pace.targetDate === null || pace.state === null || savedCents === 0) {
-    return reaches.charAt(0).toUpperCase() + reaches.slice(1);
-  }
-  return `${PACE_STATE_LABELS[pace.state]}, ${reaches}`;
+  return reaches.charAt(0).toUpperCase() + reaches.slice(1);
 };
 
 /** A goal in the plan: its name, what it has saved and its target; it opens the goal's sheet. */
@@ -101,7 +93,7 @@ function GoalRow({
   const progress = `${formatCentsShort(savedCents)} of ${formatCentsShort(goal.targetCents)}`;
   const paceLine =
     startsLine ??
-    `${detailLead === null ? '' : `${detailLead} · `}${describePaceShort(goal, pace, savedCents)}${
+    `${detailLead === null ? '' : `${detailLead} · `}${describePaceShort(goal, pace)}${
       paceDial === null || paceDial === 'want' || !pace.reachedOn
         ? ''
         : ` ${PRIORITY_DIAL_WORDS.paceSuffix[paceDial]}`
@@ -153,7 +145,6 @@ function GoalRow({
           extra={<GoalAccountNote goalId={goalId} />}
           quickChange={{
             label: ITEM_SHEET_R2_WORDS.change,
-            subtitle: ITEM_SHEET_R2_WORDS.changeTargetSub,
             step: 'target',
           }}
           onClose={() => {
