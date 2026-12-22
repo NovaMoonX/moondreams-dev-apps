@@ -7,6 +7,11 @@ const CLEAR_TIMEOUT_MS = 3000;
 const CACHE_OWNER_KEY = 'firestore-cache-owner';
 const SIGNED_OUT_OWNER = 'signed-out';
 
+// One channel both listens and sends: a channel never hears its own post, while another in this tab would,
+// and reloading this tab mid sign-out left the person signed in.
+const resetChannel =
+  typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(RESET_CHANNEL);
+
 function readCacheOwner() {
   try {
     return window.localStorage.getItem(CACHE_OWNER_KEY);
@@ -44,8 +49,7 @@ export function releaseFirestoreLocalData() {
 
 /** Reloads this tab when another tab resets Firestore's saved data, which stops Firestore in every tab. */
 export function reloadOnFirestoreReset() {
-  if (typeof BroadcastChannel === 'undefined') return;
-  new BroadcastChannel(RESET_CHANNEL).onmessage = () => window.location.reload();
+  if (resetChannel) resetChannel.onmessage = () => window.location.reload();
 }
 
 /** Stops Firestore and deletes the data this device saved for it, asking other tabs to reload; the caller must reload too. */
@@ -56,11 +60,7 @@ export async function clearFirestoreLocalData() {
     clearIndexedDbPersistence(db).catch(() => undefined),
     new Promise((resolve) => setTimeout(resolve, CLEAR_TIMEOUT_MS)),
   ]);
-  if (typeof BroadcastChannel !== 'undefined') {
-    const channel = new BroadcastChannel(RESET_CHANNEL);
-    channel.postMessage('reset');
-    channel.close();
-  }
+  resetChannel?.postMessage('reset');
 }
 
 /** Clears the Firestore data this device saves and reloads every open tab; nothing on the server changes. */

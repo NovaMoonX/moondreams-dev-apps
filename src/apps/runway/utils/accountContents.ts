@@ -1,7 +1,10 @@
 import type { SegmentedBarPart } from '@/components/SegmentedBar';
 import { formatCents } from '@/utils/moneyUtils';
 import { ACCOUNT_WORDS } from '@apps/runway/constants';
-import type { WaitingMove } from '@apps/runway/engine/accountShares';
+import type {
+  CardMoneyPart,
+  WaitingMove,
+} from '@apps/runway/engine/accountShares';
 
 const MAX_PARTS = 6;
 export const SMALLER_ID = 'smaller';
@@ -14,6 +17,7 @@ export type ContentsKind =
   | 'unexplained'
   | 'card'
   | 'pending'
+  | 'started'
   | 'waiting'
   | 'arriving'
   | 'passing';
@@ -26,8 +30,12 @@ export interface ContentsRow {
   kind: ContentsKind;
   /** A line under the name, for rows that say what their money is for. */
   detail?: string | null;
-  /** The card a 'card' row stands for, so it leads with its bank's logo and opens its sheet. */
+  /** The card a row's money is for. */
   card?: { id: string; issuer: string; linkId: string | null };
+  /** What a card's money is made of, here or on its way here, adding up to `cents`. */
+  parts?: readonly CardMoneyPart[];
+  /** What a transfer not made yet is for; money with no item is the rest of `cents`. */
+  items?: readonly WaitingMove['items'][number][];
   chip?: string;
   code?: string | null;
   route?: {
@@ -37,24 +45,56 @@ export interface ContentsRow {
   };
   /** What of `cents` is money in the balance, when less: money that has not arrived is a row of the list but no part of the bar. */
   barCents?: number;
-  /** Opens where the transfer is listed, or null when nothing opens it. */
-  open?: (() => void) | null;
+  /** Money on its way into this account for this row, already taken off its bar: shown as its own line in a worked sum. */
+  comingIn?: { fromAccountId: string; cents: number }[];
+  /** Where the transfer is made, one door per payday, card or list it is part of. */
+  doors?: readonly WaitingMove['door'][];
 }
 
-const getBarCents = (row: ContentsRow) => row.barCents ?? row.cents;
+/** Whether a row opens to what its amount is made of, on the same sheet. */
+export const hasBreakdown = (row: ContentsRow) =>
+  row.kind === 'card' ||
+  row.kind === 'pending' ||
+  row.kind === 'started' ||
+  row.kind === 'waiting' ||
+  row.kind === 'arriving' ||
+  row.kind === 'passing';
+
+/** What of a row's money is in the balance now. */
+export const getBarCents = (row: ContentsRow) => row.barCents ?? row.cents;
+
+/** What of an amount has arrived once what is on its way in is taken off; an amount below zero is all here. */
+export const getArrivedCents = (cents: number, arrivingCents: number) =>
+  cents < 0 ? cents : Math.max(0, cents - arrivingCents);
+
+/** Items added up by id, in the order they first appear. */
+export const mergeItems = (items: readonly WaitingMove['items'][number][]) => [
+  ...items
+    .reduce(
+      (byId, item) =>
+        byId.set(item.id, {
+          ...item,
+          cents: item.cents + (byId.get(item.id)?.cents ?? 0),
+        }),
+      new Map<string, WaitingMove['items'][number]>(),
+    )
+    .values(),
+];
 
 export const formatSigned = (cents: number) =>
   cents < 0 ? `−${formatCents(-cents)}` : formatCents(cents);
 
 export const byBiggest = (rows: ContentsRow[]) =>
-  [...rows].sort((a, b) => b.cents - a.cents);
+  [...rows].sort(
+    (a, b) => getBarCents(b) - getBarCents(a) || b.cents - a.cents,
+  );
 
 const getPartLabel = (row: ContentsRow) =>
-  row.kind === 'unexplained'
-    ? ACCOUNT_WORDS.notExplainedShort
-    : (row.chip ?? row.name);
+  row.chip ??
+  (row.kind === 'unexplained' ? ACCOUNT_WORDS.notExplainedShort : row.name);
 
-const isOffBar = (row: ContentsRow) =>
+/** Money on its way in, or waiting on money that is: listed apart, so the rows above it add up to the balance. */
+export const isOffBar = (row: ContentsRow) =>
   (row.kind === 'passing' ||
     row.kind === 'waiting' ||
     row.kind === 'arriving') &&
@@ -65,9 +105,9 @@ export interface PassingThrough {
   viaAccountId: string;
   toAccountId: string;
   cents: number;
-  names: string[];
+  items: WaitingMove['items'];
   codes: string[];
-  door: WaitingMove['door'];
+  doors: WaitingMove['door'][];
 }
 
 /** Money that arrives and leaves again for the same thing, taken out of both lists as one passing row, so the two never add to more than the account holds. */
@@ -108,11 +148,11 @@ export const splitPassing = (
               viaAccountId,
               toAccountId: out.move.otherAccountId,
               cents: shared.reduce((sum, item) => sum + item.cents, 0),
-              names: shared.map((item) => item.name).filter(Boolean),
+              items: shared,
               codes: [into.move.code, out.move.code].flatMap((code) =>
                 code === null ? [] : [code],
               ),
-              door: into.move.door,
+              doors: [into.move.door, out.move.door],
             },
           ];
     }),
@@ -133,8 +173,9 @@ export const splitPassing = (
         : {
             ...found,
             cents: found.cents + entry.cents,
-            names: [...new Set([...found.names, ...entry.names])],
+            items: mergeItems([...found.items, ...entry.items]),
             codes: [...new Set([...found.codes, ...entry.codes])],
+            doors: [...found.doors, ...entry.doors],
           },
     );
   }, new Map<string, PassingThrough>());

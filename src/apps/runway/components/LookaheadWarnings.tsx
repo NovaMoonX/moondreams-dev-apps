@@ -1,10 +1,10 @@
-import { useState, useLayoutEffect } from 'react';
+import { useState } from 'react';
 import { ChevronRight, TriangleAlert } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
-import { clearReturn, readReturn } from '@/hooks/useBackHistory';
+import { useReturnedSheet } from '@/hooks/useBackHistory';
 import DetailSheet from '@/components/DetailSheet';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import SensitiveValue from '@/components/SensitiveValue';
@@ -167,10 +167,8 @@ function LookaheadWarnings({
   const openNoticeEvent =
     emailEvents.find((event) => event.id === openNoticeId) ?? null;
   const notSharedFixes = useNotSharedFixes();
-  const [openAccount, setOpenAccount] = useState<OpenedAccount | null>(() =>
-    readReturn<OpenedAccount>(RETURN_KEY),
-  );
-  useLayoutEffect(() => clearReturn(RETURN_KEY), []);
+  const [openAccount, setOpenAccount] =
+    useReturnedSheet<OpenedAccount>(RETURN_KEY);
   // A bank that stopped sharing leads: every figure for that card or account is stale until it is shared again.
   const rows: WarningRow[] = [
     ...notSharedFixes.map(
@@ -420,9 +418,7 @@ function LookaheadWarnings({
                   isOpen={isAllShown}
                   onClick={() => setIsAllShown((current) => !current)}
                 >
-                  {isAllShown
-                    ? 'Show fewer'
-                    : `Show ${rows.length - FIX_ROWS_SHOWN} more`}
+                  {isAllShown ? 'Show fewer' : `Show all ${rows.length}`}
                 </ShowMoreButton>
               </li>
             )}

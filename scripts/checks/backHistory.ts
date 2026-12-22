@@ -112,6 +112,9 @@ const restartAfterLongSession: Step = async (page) => {
   await page.reload();
   await page.waitForTimeout(600);
 };
+const waitForOutsideAsk: Step = async (page) => {
+  await page.waitForTimeout(1_500);
+};
 const reload: Step = async (page) => {
   await page.reload();
   await page.waitForTimeout(600);
@@ -526,6 +529,21 @@ const overlayJourneys: {
     isRight: ({ path }) => path === '/o/home',
   },
   {
+    name: 'guarded sheet, an outside question over its own, then Escape asks again',
+    steps: [
+      tap('Open guarded sheet'),
+      tap('Notification soon'),
+      escape,
+      waitForOutsideAsk,
+      tap('Stay'),
+      escape,
+    ],
+    isRight: ({ text }) =>
+      text.includes('Typed work') &&
+      text.includes('Discard what you typed?') &&
+      !text.includes('Open the news?'),
+  },
+  {
     name: 'wide-screen form, Back closes it',
     steps: [tap('Open form screen'), back],
     isRight: ({ path, text }) =>
@@ -719,6 +737,29 @@ const overlayJourneys: {
     steps: [tap('Open sheet with door'), tap('Go elsewhere'), back],
     isRight: ({ path, text }) =>
       path === '/o/overlays' && !text.includes('Sheet with door'),
+  },
+  {
+    name: 'sheet door on a kept page, Back reopens the sheet',
+    steps: [
+      tap('Open the kept page'),
+      tap('Open kept sheet'),
+      tap('Leave the kept page'),
+      back,
+    ],
+    isRight: ({ path, text }) =>
+      path === '/o/kept' && text.includes('Kept sheet'),
+  },
+  {
+    name: 'sheet reopened on a kept page, Back closes it',
+    steps: [
+      tap('Open the kept page'),
+      tap('Open kept sheet'),
+      tap('Leave the kept page'),
+      back,
+      back,
+    ],
+    isRight: ({ path, text }) =>
+      path === '/o/kept' && !text.includes('Kept sheet'),
   },
 ];
 const runOverlay = async (
