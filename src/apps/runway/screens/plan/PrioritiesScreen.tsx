@@ -45,6 +45,7 @@ import GoalRow from '@apps/runway/components/GoalRow';
 import HorizonRow from '@apps/runway/components/HorizonRow';
 import type { ItemRowReorder } from '@apps/runway/components/ItemRow';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   PRIORITIES,
   PRIORITIES_WORDS,
@@ -1044,7 +1045,12 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
           : ESTIMATED_EDIT_ROW_HEIGHT;
     const chunkHeight = (chunk: readonly Unit[]) =>
       chunk.reduce((sum, unit) => sum + unitHeight(unit), 0);
-    const headingText = `${PRIORITY_LABELS[section.tier]} · ${count}`;
+    const headingText = (
+      <span className='inline-flex items-center gap-1.5'>
+        <PriorityMark kind={section.tier} />
+        {`${PRIORITY_LABELS[section.tier]} · ${count}`}
+      </span>
+    );
     return (
       <section key={section.tier} className='space-y-2'>
         <SectionDivider
