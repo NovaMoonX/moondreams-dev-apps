@@ -44,6 +44,7 @@ import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
+import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/onboarding/Pip';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
@@ -375,7 +376,8 @@ export default function MapHome() {
   const uid = user?.uid ?? null;
   const inFront = useInFront();
   const [nowMs, refreshNow] = useNow();
-  const serverNow = nowMs + useServerOffset(inFront);
+  const serverOffset = useServerOffset(inFront);
+  const serverNow = nowMs + serverOffset;
   const { addToast } = useToast();
   const circles = useCircles(uid, inFront);
   const [pickedCid, setPickedCid] = useState<string | null>(null);
@@ -404,6 +406,12 @@ export default function MapHome() {
   const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
   const liveReads = useLiveRecords(liveWatched, (id) => names[id] ?? 'someone', inFront, refreshNow);
   const mySpot = uid ? (reads[uid]?.spot ?? null) : null;
+  useReceivedLog(
+    others.map((member) => ({ uid: member.uid, name: names[member.uid] ?? null, level: member.level })),
+    reads,
+    liveReads,
+    serverOffset,
+  );
 
   const people: Person[] = others.map((member) => {
     const read = readsSpot(member) ? reads[member.uid] : undefined;

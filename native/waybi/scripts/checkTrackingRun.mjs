@@ -10,6 +10,7 @@ import {
   cleanNote,
   withTripNote,
 } from '../src/tracking/runLog.ts';
+import { buildReceivedExport, receivedEntry } from '../src/tracking/receivedLog.ts';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -293,6 +294,27 @@ check('a trip note is trimmed, kept with its time and added only to its own trip
     withTripNote(trips, 'nope', 'hi', T0).every((t) => t.notes === undefined),
     'a note for a trip that is not there lands nowhere',
   );
+});
+
+check('the received log records who sent what, its delay and Live slowed, with spots rounded', () => {
+  const spot = (atMs) => ({ lat: 40.712812, lon: -74.006013, accuracyM: 7.6, atMs, updatedAt: atMs + 400 });
+  const a = receivedEntry({ arrivedMs: T0 + 1500, from: 'kyle', name: 'Kyle', kind: 'live', level: 'stream', spot: spot(T0), moving: true, pause: null });
+  const again = receivedEntry({ arrivedMs: T0 + 1900, from: 'kyle', name: 'Kyle', kind: 'live', level: 'stream', spot: spot(T0), moving: true, pause: null });
+  assert.equal(a.key, again.key, 'the same record read again has the same key');
+  const b = receivedEntry({ arrivedMs: T0 + 4000, from: 'kyle', name: 'Kyle', kind: 'live', level: 'stream', spot: spot(T0 + 2000), moving: true, pause: 'battery' });
+  assert.notEqual(a.key, b.key);
+  const c = receivedEntry({ arrivedMs: T0 + MIN, from: 'kyle', name: 'Kyle', kind: 'spot', level: 'stream', spot: spot(T0 + 30_000) });
+  const out = buildReceivedExport([c.entry, b.entry, a.entry]);
+  assert.deepEqual(out.entries.map((e) => e.delayMs), [1500, 2000, 30_000]);
+  assert.equal(out.entries[0].lat, 40.713);
+  assert.equal(out.entries[0].accuracyM, 8);
+  assert.equal(out.entries[0].serverDelayMs, 400);
+  const live = out.people.find((p) => p.kind === 'live');
+  assert.equal(live.count, 2);
+  assert.equal(live.slowed, 1);
+  assert.equal(live.medianGapMs, 2500);
+  assert.equal(live.maxDelayMs, 2000);
+  assert.equal(out.people.find((p) => p.kind === 'spot').count, 1);
 });
 
 console.log(`tracking run math: ${passed} checks passed`);
