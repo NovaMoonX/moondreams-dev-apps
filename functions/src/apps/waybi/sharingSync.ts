@@ -106,7 +106,11 @@ async function readView(
 }
 
 /** Every pair this run settles, as `owner/viewer`, with the grant its circles back now (null for none). */
-function grantsFor(view: View, uid: string): Map<string, AccessGrant | null> {
+function grantsFor(
+  view: View,
+  uid: string,
+  nowMs: number,
+): Map<string, AccessGrant | null> {
   const others = new Set([
     ...view.cidMembers,
     ...(view.isMember ? [] : view.granted),
@@ -118,6 +122,7 @@ function grantsFor(view: View, uid: string): Map<string, AccessGrant | null> {
         const record = roster.get(owner);
         return record && roster.has(viewer) ? [{ cid, owner: record }] : [];
       }),
+      nowMs,
     );
   const wanted = new Map<string, AccessGrant | null>();
   [...others].sort().forEach((other) => {
@@ -255,6 +260,8 @@ export async function syncMember(
   }: { joined?: boolean; log?: SharingLog } = {},
 ): Promise<number> {
   if (joined && (await refuseJoinPastCaps(store, cid, uid, log))) return 0;
+  // One clock for the whole run, so a Go Live ending between passes never reads as a change.
+  const nowMs = Date.now();
   const settle = async (
     view: View,
     round: number,
@@ -267,14 +274,14 @@ export async function syncMember(
       );
     if (view.cidMembers.length === 0 && (view.circleExists || !view.tombstoned))
       await removeEmptyCircle(store, cid, view.tombstoned);
-    const wanted = grantsFor(view, uid);
+    const wanted = grantsFor(view, uid, nowMs);
     const total = written + (await writeChanged(store, wanted));
     const next = await readView(store, cid, uid);
     const settled =
       next.isMember === view.isMember &&
       next.indexed === next.isMember &&
       (next.cidMembers.length > 0 || !next.circleExists) &&
-      sameGrants(wanted, grantsFor(next, uid));
+      sameGrants(wanted, grantsFor(next, uid, nowMs));
     if (settled) {
       if (next.truncated)
         log.warn('waybi.sharing.circleListTruncated', {
