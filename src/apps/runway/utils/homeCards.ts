@@ -668,7 +668,10 @@ const toEmailCards = (input: HomeCardsInput): HomeCard[] => {
             rank: 95,
             icon: 'purchase',
             eyebrow: HOME_CARD_WORDS.placeEyebrow,
-            title: HOME_CARD_WORDS.placeTitle(toPlace),
+            title:
+              placeable > 0
+                ? HOME_CARD_WORDS.placeTitle(placeable)
+                : HOME_CARD_WORDS.sortTitle(toPlace),
             line: HOME_CARD_WORDS.placeLine,
             action: { door: placeable > 0 ? 'place' : 'needsHome' },
           }),

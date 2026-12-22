@@ -2104,6 +2104,8 @@ export const HOME_CARD_WORDS = {
   placeEyebrow: 'Needs a home',
   placeTitle: (count: number) =>
     count === 1 ? '1 purchase to sort' : `${count} purchases to sort`,
+  sortTitle: (count: number) =>
+    count === 1 ? '1 thing to sort' : `${count} things to sort`,
   placeLine: 'They already count. Sorting just makes it exact',
   shortEyebrow: 'Coming up short',
   fixEyebrow: 'Things to fix',

@@ -217,11 +217,14 @@ assert.deepEqual(
 assert.deepEqual(kinds({ toPlace: 2 }), []);
 assert.deepEqual(kinds({ toPlace: 2, level: 'track' }), ['purchasesToPlace']);
 assert.deepEqual(
-  [0, 1].map(
-    (placeable) =>
-      build({ toPlace: 2, placeable, level: 'track' }).cards[0].action.door,
-  ),
-  ['needsHome', 'place'],
+  [0, 1].map((placeable) => {
+    const [card] = build({ toPlace: 2, placeable, level: 'track' }).cards;
+    return [card.action.door, card.title];
+  }),
+  [
+    ['needsHome', '2 things to sort'],
+    ['place', '1 purchase to sort'],
+  ],
 );
 assert.deepEqual(kinds({ ruleIds: ['x'], level: 'track' }), []);
 
