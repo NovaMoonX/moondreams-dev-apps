@@ -14,10 +14,12 @@ import { type ReactNode, useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { isAccountGoneCode } from '@/account/accountGone';
 import {
   PendingDeletionCard,
   usePendingDeletion,
 } from '@/account/PendingDeletion';
+import { signOutDeletedAccount } from '@/account/useAccountGone';
 import {
   addApple,
   addGoogle,
@@ -81,7 +83,8 @@ export default function Account() {
           // Opening the email link changes the account's email, and Firebase then ends this sign-in: the layout
           // takes them to sign-in, and this says why.
           const code = (error as { code?: string }).code;
-          if (code === 'auth/user-token-expired' || code === 'auth/user-disabled' || code === 'auth/user-not-found') {
+          if (isAccountGoneCode(code)) signOutDeletedAccount(current.uid, showError);
+          else if (code === 'auth/user-token-expired') {
             showError('Your account changed, so sign in again to carry on.', error);
           }
         });

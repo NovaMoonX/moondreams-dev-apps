@@ -8,6 +8,7 @@ import {
   type PendingDeletion,
   watchPendingDeletion,
 } from '@/data/accountDeletion';
+import { noteCancelTapped } from '@/account/useAccountGone';
 import { useShowError } from '@/debug/DebugDetails';
 import { CallableError } from '@/lib/firebase/callable';
 
@@ -55,6 +56,7 @@ export function PendingDeletionCard({ pending }: { pending: PendingDeletion }) {
 
   const cancel = async () => {
     setCancelling(true);
+    noteCancelTapped();
     try {
       await cancelAccountDeletion();
       addToast({

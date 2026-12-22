@@ -10,6 +10,13 @@ import {
   requestDeletion,
 } from '../../functions/src/apps/waybi/accountDeletion.ts';
 import { syncMember } from '../../functions/src/apps/waybi/sharingSync.ts';
+import {
+  CANCEL_GRACE_MS,
+  deletionRan,
+  isAccountGoneCode,
+  isRecheckDue,
+  RECHECK_EVERY_MS,
+} from '../../native/waybi/src/account/accountGone.ts';
 
 // Waybi's account deletion: the request and cancel callables' logic and the hourly sweep, run against an in-memory
 // database and a pretend sign-in service.
@@ -368,5 +375,36 @@ await check(
     assert.equal(db.get('waybi/deletions/odd'), null);
   },
 );
+
+// The phone's side (native/waybi/src/account/accountGone.ts): an open app finds out its account was deleted, rather
+// than showing Home as signed in for up to an hour (Mac check of #1660).
+await check('the phone signs out when a reload says the account is gone or turned off, and only then', () => {
+  assert.equal(isAccountGoneCode('auth/user-not-found'), true);
+  assert.equal(isAccountGoneCode('auth/user-disabled'), true);
+  assert.equal(isAccountGoneCode('auth/network-request-failed'), false);
+  assert.equal(isAccountGoneCode('auth/user-token-expired'), false);
+  assert.equal(isAccountGoneCode(undefined), false);
+});
+
+await check('the phone asks on start and on a return, at most once a minute', () => {
+  const now = 10 * DAY;
+  assert.equal(isRecheckDue(null, now), true);
+  assert.equal(isRecheckDue(now - RECHECK_EVERY_MS + 1, now), false);
+  assert.equal(isRecheckDue(now - RECHECK_EVERY_MS, now), true);
+});
+
+await check('a request the sweep took signs the phone out; a cancelled one does not', () => {
+  const now = 20 * DAY;
+  const due = { deleteAt: now - 1000, startedAt: null };
+  const started = { deleteAt: now - 1000, startedAt: now - 500 };
+  const waiting = { deleteAt: now + DAY, startedAt: null };
+  assert.equal(deletionRan(due, null, now, null), true, 'gone after its day');
+  assert.equal(deletionRan(started, null, now, now - 10), true, 'gone once started, even right after a cancel tap');
+  assert.equal(deletionRan(waiting, null, now, null), false, 'gone before its day is a cancel');
+  assert.equal(deletionRan(due, null, now, now - 10), false, 'gone just after a cancel tap here is that cancel');
+  assert.equal(deletionRan(due, null, now, now - CANCEL_GRACE_MS - 1), true, 'an old cancel tap is not this one');
+  assert.equal(deletionRan(due, due, now, null), false, 'still there');
+  assert.equal(deletionRan(null, null, now, null), false, 'never seen one');
+});
 
 console.log(`waybi deletion checks passed (${passed})`);

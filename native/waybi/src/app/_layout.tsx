@@ -14,6 +14,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useCSSVariable } from 'uniwind';
 
+import { useAccountGone } from '@/account/useAccountGone';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
 import { startAppCheck } from '@/lib/firebase/appCheck';
@@ -60,6 +61,8 @@ function Routes() {
   const gate = useVersionGate();
   const background = String(useCSSVariable('--color-background') ?? '');
   const ready = !checking && introSeen !== null;
+  // A deleted account signs out here, wherever the person is in the app.
+  useAccountGone();
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();

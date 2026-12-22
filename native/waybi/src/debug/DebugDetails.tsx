@@ -12,7 +12,7 @@ import { useCanSeeDebugDetails } from './debugAccess';
 // send it on. Share stands in for Copy: it reaches the clipboard and any app without another native module.
 
 type Failure = { title: string; error: unknown; at: number };
-type ShowError = (title: string, error?: unknown) => void;
+export type ShowError = (title: string, error?: unknown) => void;
 
 const ShowErrorContext = createContext<ShowError | null>(null);
 

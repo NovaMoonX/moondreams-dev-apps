@@ -1,13 +1,15 @@
 import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
+import { isRunningInEmulator } from '../../emulator.js';
 import { cancelDeletion, requestDeletion } from './accountDeletion.js';
 import { adminStore } from './deletionAdmin.js';
 
 const CALLABLE_OPTIONS = {
   region: 'us-central1',
   timeoutSeconds: 30,
-  enforceAppCheck: true,
+  // A dev build's debug App Check token is unknown to production, so the emulators skip the check; deployed, it holds.
+  enforceAppCheck: !isRunningInEmulator(),
 } as const;
 
 function signedIn(auth: { uid: string } | undefined): string {
