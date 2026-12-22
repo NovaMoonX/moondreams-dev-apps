@@ -31,6 +31,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
+      # Seconds, not the build's ten minutes: a selector Maestro would read as a different pattern.
+      - name: Check the flows' text selectors
+        run: bash scripts/maestroLint.sh
       - uses: actions/setup-node@v4
         with:
           node-version: 22
