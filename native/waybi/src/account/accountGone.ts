@@ -17,6 +17,25 @@ export function isAccountGoneCode(code: string | undefined): boolean {
   return code === 'auth/user-not-found' || code === 'auth/user-disabled';
 }
 
+/** True when signing out failed only because nobody is signed in any more: another check got there first. */
+export function isAlreadySignedOutCode(code: string | undefined): boolean {
+  return code === 'auth/no-current-user';
+}
+
+/**
+ * Runs `start` once while it is under way: a second call made before it settles gets the same promise. On a cold start
+ * both deletion checks can find the account gone at once, and a second sign-out after the first fails (#1660).
+ */
+export function oneAtATime<T>(start: () => Promise<T>): () => Promise<T> {
+  let running: Promise<T> | null = null;
+  return () => {
+    running ??= start().finally(() => {
+      running = null;
+    });
+    return running;
+  };
+}
+
 /** True when the last check is a minute old or there has been none. */
 export function isRecheckDue(lastCheckedAt: number | null, now: number): boolean {
   return lastCheckedAt === null || now - lastCheckedAt >= RECHECK_EVERY_MS;

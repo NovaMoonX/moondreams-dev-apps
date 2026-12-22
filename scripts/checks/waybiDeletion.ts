@@ -20,6 +20,8 @@ import {
   CANCEL_GRACE_MS,
   deletionRan,
   isAccountGoneCode,
+  isAlreadySignedOutCode,
+  oneAtATime,
   isRecheckDue,
   RECHECK_EVERY_MS,
 } from '../../native/waybi/src/account/accountGone.ts';
@@ -605,6 +607,30 @@ await check(
       ),
       ['savedSearches'],
     );
+  },
+);
+
+
+await check(
+  'two checks that both find the account gone on a cold start sign out once, with no false error',
+  async () => {
+    let started = 0;
+    let signedIn = true;
+    const signOut = oneAtATime(async () => {
+      started += 1;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      if (!signedIn) throw Object.assign(new Error('no user'), { code: 'auth/no-current-user' });
+      signedIn = false;
+    });
+    await Promise.all([signOut(), signOut()]);
+    assert.equal(started, 1);
+    // A later one after the first finished: nobody is signed in, which is not a failure to show.
+    const late = await signOut().then(
+      () => null,
+      (error: { code?: string }) => error.code,
+    );
+    assert.equal(isAlreadySignedOutCode(late ?? undefined), true);
+    assert.equal(isAlreadySignedOutCode('auth/network-request-failed'), false);
   },
 );
 

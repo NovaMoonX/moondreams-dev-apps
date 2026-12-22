@@ -7,6 +7,8 @@ import { AppState } from 'react-native';
 import {
   deletionRan,
   isAccountGoneCode,
+  isAlreadySignedOutCode,
+  oneAtATime,
   isRecheckDue,
   type SeenDeletion,
 } from '@/account/accountGone';
@@ -50,13 +52,17 @@ export function noteCancelTapped() {
   cancelTappedAt = Date.now();
 }
 
+// Both checks can find the account gone on the same cold start; the second waits for the first sign-out.
+const signOutOnce = oneAtATime(() => signOut());
+
 /** Signs out an account the phone found deleted; the sign-in screen says why. */
 export async function signOutDeletedAccount(uid: string, showError: ShowError) {
   setDeletedNotice(true);
   AsyncStorage.removeItem(seenKey(uid)).catch((error) => console.warn('Waybi could not forget a deletion', error));
-  await signOut().catch((error) =>
-    showError("Your Waybi account was deleted, but Waybi couldn't sign you out. Close and reopen the app.", error),
-  );
+  await signOutOnce().catch((error) => {
+    if (isAlreadySignedOutCode((error as { code?: string }).code)) return;
+    showError("Your Waybi account was deleted, but Waybi couldn't sign you out. Close and reopen the app.", error);
+  });
 }
 
 export function useAccountGone() {
