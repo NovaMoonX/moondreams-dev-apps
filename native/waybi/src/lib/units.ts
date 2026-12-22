@@ -1,5 +1,5 @@
 // How far and how long, worded the one way every screen uses (owner, Dec 22): miles by default, kilometers for people
-// who choose them, feet or meters up close, and minutes always "min", so a bare "m" never reads as minutes or miles.
+// who choose them, feet or meters (spelled out) up close, and minutes always "min", so a bare "m" never reads as minutes or miles.
 // Every function takes meters (a place keeps its size in meters whichever unit made it); a radius, a distance between
 // two spots and a slider's readout all go through formatDistance.
 
@@ -33,12 +33,13 @@ const ceilTo = (value: number, step: number) => Math.ceil(value / step - EPSILON
 const tidy = (value: number) => Math.round(value * 100) / 100;
 
 function unitWord(unit: Unit, value: number, long: boolean) {
-  if (!long) return unit;
   const one = value === 1;
+  // Meters are always spelled out: the owner read "20 m" as minutes or miles (Dec 22). "km" is clear enough short.
+  if (unit === 'm') return one ? 'meter' : 'meters';
+  if (!long) return unit;
   if (unit === 'ft') return one ? 'foot' : 'feet';
   if (unit === 'mi') return one ? 'mile' : 'miles';
-  if (unit === 'km') return one ? 'kilometer' : 'kilometers';
-  return one ? 'meter' : 'meters';
+  return one ? 'kilometer' : 'kilometers';
 }
 
 const show = (value: number, unit: Unit, long: boolean) => {
@@ -56,7 +57,7 @@ function far(value: number, unit: 'mi' | 'km', up: boolean, { long = false, fine
 
 /**
  * A distance or a radius: feet under about 0.1 mi, then miles; for metric, meters under 1 km, then kilometers.
- * Feet go in steps of 10 under 100 ft and 50 after it ("350 ft"), meters in steps of 10 ("150 m").
+ * Feet go in steps of 10 under 100 ft and 50 after it ("350 ft"), meters in steps of 10 ("150 meters").
  * null for a distance that isn't a number or is below zero.
  */
 export function formatDistance(meters: number, units: Units, options: FormatOptions = {}): string | null {
@@ -74,7 +75,7 @@ export function formatDistance(meters: number, units: Units, options: FormatOpti
 }
 
 /**
- * How exact a spot is, rounded up so it never claims more than the phone knows: "About 70 ft", "About 20 m".
+ * How exact a spot is, rounded up so it never claims more than the phone knows: "About 70 ft", "About 20 meters".
  * null for an accuracy that isn't a number or is below zero.
  */
 export function formatAccuracy(meters: number, units: Units, options: FormatOptions = {}): string | null {

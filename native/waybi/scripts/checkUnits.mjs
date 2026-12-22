@@ -40,9 +40,9 @@ check('miles and feet: miles from about 0.1 mi, one decimal under 10, whole abov
 });
 
 check('kilometers and meters: meters in tens under 1 km, then km', () => {
-  assert.equal(formatDistance(4, 'metric'), '10 m');
-  assert.equal(formatDistance(90, 'metric'), '90 m');
-  assert.equal(formatDistance(994, 'metric'), '990 m');
+  assert.equal(formatDistance(4, 'metric'), '10 meters');
+  assert.equal(formatDistance(90, 'metric'), '90 meters');
+  assert.equal(formatDistance(994, 'metric'), '990 meters');
   assert.equal(formatDistance(996, 'metric'), '1 km');
   assert.equal(formatDistance(3900, 'metric'), '3.9 km');
   assert.equal(formatDistance(12_400, 'metric'), '12 km');
@@ -54,6 +54,18 @@ check('long words for screen readers and roomy lines', () => {
   assert.equal(formatDistance(3900, 'metric', { long: true }), '3.9 kilometers');
   assert.equal(formatDistance(1000, 'metric', { long: true }), '1 kilometer');
   assert.equal(formatAccuracy(20, 'metric', { long: true }), 'About 20 meters');
+});
+
+// Feedback: the owner read "20 m" as minutes or miles, so short metric distances spell out meters; "km" stays.
+check('meters are spelled out, short or long; km stays short', () => {
+  [0, 10, 90, 300, 990].forEach((meters) => {
+    assert.match(formatDistance(meters, 'metric'), /^\d+ meters$/);
+    assert.match(formatAccuracy(meters, 'metric'), /^About \d+ meters$/);
+  });
+  assert.equal(formatDistance(3900, 'metric'), '3.9 km');
+  [0, 20, 300, 900, 5000].forEach((meters) => {
+    assert.doesNotMatch(formatDistance(meters, 'metric'), /\d m\b/);
+  });
 });
 
 // Bug: the long words were British ("kilometres", "metres") in an app that says "Neighborhood" and defaults to miles.
@@ -72,7 +84,7 @@ check('place-size slider stops read as round figures in either unit', () => {
   );
   assert.deepEqual(
     [100, 150, 300, 500].map((meters) => formatDistance(meters, 'metric')),
-    ['100 m', '150 m', '300 m', '500 m'],
+    ['100 meters', '150 meters', '300 meters', '500 meters'],
   );
   assert.equal(formatDistance(1500, 'metric'), '1.5 km');
 });
@@ -86,7 +98,7 @@ check('fine steps follow a slider under 1 mi, and change nothing from there', ()
   assert.equal(formatDistance(0.99 * MILE, 'imperial', { fine: true }), '1 mi');
   assert.equal(formatDistance(2.43 * MILE, 'imperial', { fine: true }), '2.4 mi');
   assert.equal(formatDistance(350 * FOOT, 'imperial', { fine: true }), '350 ft');
-  assert.equal(formatDistance(250, 'metric', { fine: true }), '250 m');
+  assert.equal(formatDistance(250, 'metric', { fine: true }), '250 meters');
   assert.equal(formatDistance(0.25 * MILE, 'imperial', { fine: true, long: true }), '0.25 miles');
 });
 
@@ -96,10 +108,10 @@ check('accuracy rounds up, so it never claims more than the phone knows', () => 
   assert.equal(formatAccuracy(0, 'imperial'), 'About 10 ft');
   assert.equal(formatAccuracy(120, 'imperial'), 'About 400 ft');
   assert.equal(formatAccuracy(1500, 'imperial'), 'About 1 mi');
-  assert.equal(formatAccuracy(20, 'metric'), 'About 20 m');
-  assert.equal(formatAccuracy(21, 'metric'), 'About 25 m');
-  assert.equal(formatAccuracy(0, 'metric'), 'About 5 m');
-  assert.equal(formatAccuracy(101, 'metric'), 'About 110 m');
+  assert.equal(formatAccuracy(20, 'metric'), 'About 20 meters');
+  assert.equal(formatAccuracy(21, 'metric'), 'About 25 meters');
+  assert.equal(formatAccuracy(0, 'metric'), 'About 5 meters');
+  assert.equal(formatAccuracy(101, 'metric'), 'About 110 meters');
   assert.equal(formatAccuracy(1010, 'metric'), 'About 1.1 km');
 });
 
