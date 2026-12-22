@@ -20,6 +20,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronLeft, ListChecks, Pause, Play, Timer } from 'lucide-react';
 
 import { useTurnLogRecording } from '@/hooks/useTurnLog';
+import { useLeaveQuestion } from '@/hooks/useLeaveQuestion';
 import { useUndoRemoval } from '@/hooks/useUndoRemoval';
 import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import Subview from '@/components/Subview';
@@ -1435,6 +1436,8 @@ function CookingSession({
     }
     return isConfirmed;
   };
+
+  useLeaveQuestion(() => timers.liveCount > 0 || hasUnfinished);
 
   /** With a dish still cooking leaving keeps the session to pick up later, so it asks the same whether or not timers run; once every dish is cooked (or this is the finish tap) it asks only about live timers. */
   const confirmLeave = async (isFinishing: boolean) => {
