@@ -29,10 +29,34 @@ export interface TripMark {
   battery: BatteryRow | null;
 }
 
+/** A line the person typed during a trip ("stopping for gas"), kept with when they typed it. */
+export interface TripNote {
+  atMs: number;
+  text: string;
+}
+
+/** The longest note kept; longer ones are cut there. */
+export const MAX_NOTE_LENGTH = 280;
+
+/** A note as kept: trimmed, spaces folded, at most [MAX_NOTE_LENGTH]; null when nothing is left. */
+export function cleanNote(text: string): string | null {
+  const clean = text.replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE_LENGTH).trim();
+  return clean === '' ? null : clean;
+}
+
+/** `trips` with `text` added to the trip `id` at `atMs`; unchanged when the note is empty or the trip isn't there. */
+export function withTripNote(trips: Trip[], id: string, text: string, atMs: number): Trip[] {
+  const clean = cleanNote(text);
+  if (clean === null) return trips;
+  return trips.map((t) => (t.id === id ? { ...t, notes: [...(t.notes ?? []), { atMs, text: clean }] } : t));
+}
+
 export interface Trip {
   id: string;
   start: TripMark;
   end: TripMark | null;
+  /** What the person noted during the trip, oldest first; the first is often the one typed at Start trip. */
+  notes?: TripNote[];
   /** Worked out once at End trip from the trip's own points, since the newest points move on and a clear deletes them. */
   distanceM?: number | null;
 }
@@ -297,6 +321,9 @@ export function buildRunExport(input: RunExportInput) {
       id: t.id,
       start: t.start,
       end: t.end,
+      notes: [...(t.notes ?? [])]
+        .sort((a, b) => a.atMs - b.atMs)
+        .map((n) => ({ at: iso(n.atMs), atMs: n.atMs, text: n.text })),
       diff: t.end ? tripDiff(t.start, t.end, t.distanceM ?? null) : null,
     })),
     batteryLog: [...input.batteryLog].sort((a, b) => a.atMs - b.atMs),
