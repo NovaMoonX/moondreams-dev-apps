@@ -27,6 +27,7 @@ import type {
   Cents,
   DateOnly,
   MoveDoc,
+  OpenStartedPayment,
   PlanDoc,
   RunwayEncryption,
   StartedPaymentDoc,
@@ -317,17 +318,30 @@ export async function startCardPayment(
   input: { cardId: string; amountCents: Cents; startedOn: DateOnly },
 ): Promise<string> {
   const id = generateUuid();
-  await setDoc(startedPaymentRef(uid, id), {
+  await restoreStartedPayment(uid, encryption, {
+    ...input,
     id,
-    cardId: input.cardId,
-    startedOn: input.startedOn,
     createdAt: Date.now(),
+  });
+  return id;
+}
+
+/** Writes a started payment under its own id: a new one, or one an Undo puts back. */
+export async function restoreStartedPayment(
+  uid: string,
+  encryption: RunwayEncryption,
+  payment: OpenStartedPayment,
+) {
+  await setDoc(startedPaymentRef(uid, payment.id), {
+    id: payment.id,
+    cardId: payment.cardId,
+    startedOn: payment.startedOn,
+    createdAt: payment.createdAt,
     sealed: await sealJson(
-      { amountCents: input.amountCents } satisfies StartedPaymentSealed,
+      { amountCents: payment.amountCents } satisfies StartedPaymentSealed,
       encryption,
     ),
   } satisfies StartedPaymentDoc);
-  return id;
 }
 
 /** Forgets a started payment: one the person didn't make after all, or an Undo. */
