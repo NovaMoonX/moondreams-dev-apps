@@ -1,3 +1,4 @@
+import { WAYBI_PATHS, WAYBI_SUBHEADLINE } from '../../../packages/shared/src/waybi/copy/copy';
 import type { AppId, AppPlatform } from '../types/appCatalog';
 
 export type AppRegistryEntry = {
@@ -174,9 +175,8 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
   {
     id: 'waybi',
     name: 'Waybi',
-    path: '/waybi',
-    description:
-      'Share where you are with the people you pick, as much as you want: a circle for each group in your life, a note when you get home, and a break whenever you need one.',
+    path: WAYBI_PATHS.home,
+    description: WAYBI_SUBHEADLINE,
     platforms: ['mobile'],
     createdAt: '2026-12-18',
     productPage: true,

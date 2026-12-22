@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 
+import { WAYBI_APP_LABELS } from '@shared/waybi/copy';
+
 import { DocList, DocSection, WaybiDoc } from './WaybiDoc';
 import { WAYBI_SUPPORT_EMAIL } from './waybiContent';
 
@@ -23,20 +25,21 @@ export default function WaybiDeleteAccount() {
       <DocSection title='In the app'>
         <ol className='flex list-decimal flex-col gap-1.5 pl-6'>
           <li>
-            Open Waybi and go to <strong>Your account</strong>.
+            Open Waybi and go to <strong>{WAYBI_APP_LABELS.yourAccount}</strong>
+            .
           </li>
           <li>
-            Tap <strong>Delete account</strong>.
+            Tap <strong>{WAYBI_APP_LABELS.deleteAccount}</strong>.
           </li>
           <li>
-            Tap <strong>Delete my account</strong> to confirm.
+            Tap <strong>{WAYBI_APP_LABELS.deleteConfirm}</strong> to confirm.
           </li>
         </ol>
         <p>
           Your circles stop seeing you right away, and your account is removed
           within 14 days. Until then you can tap{' '}
-          <strong>Cancel deletion</strong> on <strong>Your account</strong> to
-          keep it.
+          <strong>{WAYBI_APP_LABELS.cancelDeletion}</strong> on{' '}
+          <strong>{WAYBI_APP_LABELS.yourAccount}</strong> to keep it.
         </p>
       </DocSection>
 

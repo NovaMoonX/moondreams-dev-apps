@@ -24,11 +24,26 @@ export const WAYBI_SUPPORT_EMAIL = 'waybi-support@moondreams.dev';
 /** The one-line privacy promise, under the sign-in buttons and at the end of the store description. */
 export const WAYBI_PRIVACY_PROMISE = 'Only the people you add to a circle can see where you are.';
 
-/** Waybi's pages on the site, the links the stores and the app point to. */
+/** Waybi's pages on the site, as paths for the site's own links. */
+export const WAYBI_PATHS = {
+  home: '/waybi',
+  privacy: '/waybi/privacy',
+  deleteAccount: '/waybi/delete-account',
+} as const;
+
+/** The same pages as full links, for the stores and the app. */
 export const WAYBI_URLS = {
-  home: 'https://apps.moondreams.dev/waybi',
-  privacy: 'https://apps.moondreams.dev/waybi/privacy',
-  deleteAccount: 'https://apps.moondreams.dev/waybi/delete-account',
+  home: `https://apps.moondreams.dev${WAYBI_PATHS.home}`,
+  privacy: `https://apps.moondreams.dev${WAYBI_PATHS.privacy}`,
+  deleteAccount: `https://apps.moondreams.dev${WAYBI_PATHS.deleteAccount}`,
+} as const;
+
+/** Names of the app's own screens and buttons that the web page's steps point to. */
+export const WAYBI_APP_LABELS = {
+  yourAccount: 'Your account',
+  deleteAccount: 'Delete account',
+  deleteConfirm: 'Delete my account',
+  cancelDeletion: 'Cancel deletion',
 } as const;
 
 /**
@@ -58,7 +73,7 @@ export const WAYBI_INTRO: {
     id: 'levels',
     art: 'levels',
     title: 'Each circle sees only what you choose',
-    body: '**Us two** can watch your dot move on the map, while **Family** just gets a note when you get home. You can change it any time.',
+    body: '**Us two** can see your dot on the map, while **Family** just gets a note when you get home. You can change it any time.',
   },
   {
     id: 'break',
@@ -114,4 +129,4 @@ export const WAYBI_LEVELS_SHOWN = ['onMap', 'arriveLeave', 'nothing'] as const s
 
 /** The intro line above the levels on the web page. */
 export const WAYBI_LEVELS_INTRO: RichText =
-  'You pick one of these for each circle, and you can change it any time. Your partner in **Us two** could watch your dot move, while **Family** just hears when you get home.';
+  'You pick one of these for each circle, and you can change it any time. Your partner in **Us two** could see your dot on the map, while **Family** just hears when you get home.';

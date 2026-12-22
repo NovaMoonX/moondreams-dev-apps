@@ -17,6 +17,11 @@ const ROOT = process.cwd();
 const SOURCE = 'packages/shared/src/waybi/copy';
 /** Where a copy could be written out: the app, the shared phone components, the site and the scripts. */
 const PLACES = [
+  'index.html',
+  'native/waybi/android',
+  'native/waybi/ios',
+  'public/manifest.json',
+
   'native/waybi/src',
   'native/waybi/app.config.js',
   'packages/native-ui/src',
@@ -26,7 +31,7 @@ const PLACES = [
   'functions/src',
 ];
 const SKIP = new Set([SOURCE, 'scripts/checks/waybiCopy.ts']);
-const CODE = /\.(ts|tsx|js|jsx|json|py)$/;
+const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|json|py|html|xml|plist|strings)$/;
 /** Shorter pieces (a chip's name, "Waybi") are too common to tell a copy from a coincidence. */
 const MIN = 24;
 
@@ -42,12 +47,14 @@ export function sharedStrings(value: unknown): string[] {
 /** Text as a reader sees it: no **bold** marks, straight quotes, one space. */
 export function plain(text: string): string {
   return text
+    .replace(/\{['"` ]\s*['"`]\}/g, ' ')
     .replace(/\*\*/g, '')
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/\\'/g, "'")
+    .replace(/&apos;|&#39;|[‘’]|\\'/g, "'")
+    .replace(/&quot;|&#34;|[“”]|\\"/g, '"')
+    .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .toLowerCase();
 }
 
 /** The sentences of the shared copy long enough to tell a copy from a coincidence. */
@@ -60,6 +67,18 @@ export function sentences(texts: string[]): string[] {
     }
   }
   return [...found];
+}
+
+/**
+ * Short pieces that still count: the titles people see (a level's title such as "They see you on the map") and
+ * the exact links and address, which a copy would break when they change.
+ */
+export function exactPieces(): string[] {
+  const titles = [
+    ...copy.WAYBI_INTRO.map((page) => page.title),
+    ...Object.values(copy.WAYBI_LEVELS).flatMap((level) => ('title' in level ? [level.title] : [])),
+  ];
+  return [...titles, ...Object.values(copy.WAYBI_URLS), copy.WAYBI_SUPPORT_EMAIL].map(plain);
 }
 
 /** The shared sentences a file's text writes out again. */
@@ -85,11 +104,15 @@ function selfTest(shared: string[]): string[] {
     problems.push('self-test: an import was taken for a copy');
   if (copiesIn("const t = 'Only people in your circles can see you, and you decide who joins.';", shared).length === 0)
     problems.push('self-test: a copied sentence on its own was not found');
+  if (copiesIn('<h3>They don&apos;t see where you are</h3>', shared).length === 0)
+    problems.push('self-test: a level title written with an entity was not found');
+  if (copiesIn("<a href='https://apps.moondreams.dev/waybi/privacy'>", shared).length === 0)
+    problems.push('self-test: a written-out page link was not found');
   return problems;
 }
 
 function main() {
-  const shared = sentences(sharedStrings({ ...copy, WAYBI_STORE_LISTING: copy.WAYBI_STORE_LISTING }));
+  const shared = [...new Set([...sentences(sharedStrings(copy)), ...exactPieces()])];
   const problems = selfTest(shared);
 
   const files = PLACES.flatMap(walk).filter(

@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 
+import { WAYBI_PATHS } from '@shared/waybi/copy';
+
 import { DocList, DocSection, WaybiDoc } from './WaybiDoc';
 import { WAYBI_POLICY_DATE, WAYBI_SUPPORT_EMAIL } from './waybiContent';
 
@@ -127,7 +129,7 @@ export default function WaybiPrivacy() {
           days your Waybi data and phone number are removed for good. Until then
           you can cancel. Daily backups of some account details are kept for 14
           days, so those copies go within 14 days after that. See{' '}
-          <Link to='/waybi/delete-account'>Delete your account</Link>.
+          <Link to={WAYBI_PATHS.deleteAccount}>Delete your account</Link>.
         </p>
       </DocSection>
 
