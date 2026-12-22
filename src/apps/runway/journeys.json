@@ -1,20 +1,12 @@
 {
   "app": "runway",
-  "levels": [
-    "plan",
-    "track",
-    "link"
-  ],
+  "levels": ["plan", "track", "link"],
   "journeys": [
     {
       "id": "coming",
       "name": "Payday's coming",
       "person": "The owner's brother, who plans paycheck to paycheck",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1576,
       "steps": [
         {
@@ -45,11 +37,7 @@
       "id": "payday",
       "name": "Payday",
       "person": "The owner's brother, who plans paycheck to paycheck",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1577,
       "steps": [
         {
@@ -112,11 +100,7 @@
       "id": "missed",
       "name": "Pay didn't show up",
       "person": "The owner's brother, who plans paycheck to paycheck",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1583,
       "steps": [
         {
@@ -159,11 +143,7 @@
       "id": "rent",
       "name": "Rent goes up",
       "person": "The owner, who tracks",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1581,
       "steps": [
         {
@@ -207,11 +187,7 @@
       "id": "paydown",
       "name": "Pay goes down",
       "person": "The owner's brother, who plans paycheck to paycheck",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1581,
       "steps": [
         {
@@ -262,11 +238,7 @@
       "id": "billshort",
       "name": "Not enough for a bill",
       "person": "The owner's brother, who plans paycheck to paycheck",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1582,
       "steps": [
         {
@@ -317,11 +289,7 @@
       "id": "horizon",
       "name": "A big cost comes up short",
       "person": "The owner's brother, who plans paycheck to paycheck",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1584,
       "steps": [
         {
@@ -367,11 +335,7 @@
       "id": "over",
       "name": "Plan asks more than pay",
       "person": "Someone paid once a month",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1574,
       "steps": [
         {
@@ -408,11 +372,7 @@
       "id": "env",
       "name": "Change what an envelope gets",
       "person": "The owner, who tracks",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1581,
       "steps": [
         {
@@ -451,11 +411,7 @@
       "id": "cover",
       "name": "Cover a bill your way",
       "person": "The owner's brother, who plans paycheck to paycheck",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1582,
       "steps": [
         {
@@ -524,11 +480,7 @@
       "id": "adjust",
       "name": "Split a light pay your way",
       "person": "The owner's brother, who plans paycheck to paycheck",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1582,
       "steps": [
         {
@@ -599,11 +551,7 @@
       "id": "edit",
       "name": "Edit an envelope",
       "person": "The owner, who tracks",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1580,
       "steps": [
         {
@@ -663,11 +611,7 @@
       "id": "envdel",
       "name": "Delete an envelope",
       "person": "The owner, who tracks",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1580,
       "steps": [
         {
@@ -703,11 +647,7 @@
       "id": "goaledit",
       "name": "Change a goal's date",
       "person": "Someone paid once a month",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1580,
       "steps": [
         {
@@ -743,11 +683,7 @@
       "id": "cards",
       "name": "Home cards and notices",
       "person": "The owner, who tracks",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1574,
       "steps": [
         {
@@ -776,11 +712,7 @@
       "id": "ask",
       "name": "Ask Runway a question",
       "person": "The owner, who tracks",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1589,
       "steps": [
         {
@@ -828,11 +760,7 @@
       "id": "hours",
       "name": "Pay by the hour",
       "person": "The owner's brother, who plans paycheck to paycheck",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1587,
       "steps": [
         {
@@ -886,11 +814,7 @@
       "id": "start-f",
       "name": "Start from your budget",
       "person": "The owner's brother, who plans paycheck to paycheck",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1586,
       "steps": [
         {
@@ -936,11 +860,7 @@
       "id": "custom",
       "name": "Customize Home",
       "person": "The owner, who tracks",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1573,
       "steps": [
         {
@@ -969,11 +889,7 @@
       "id": "settings",
       "name": "Find Accounts and Settings",
       "person": "Someone paid once a month",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1573,
       "steps": [
         {
@@ -997,11 +913,7 @@
       "id": "buy",
       "name": "Check before buying",
       "person": "The owner, who tracks",
-      "levels": [
-        "plan",
-        "track",
-        "link"
-      ],
+      "levels": ["plan", "track", "link"],
       "issue": 1575,
       "steps": [
         {
@@ -1020,10 +932,7 @@
       "id": "light",
       "name": "Pay came in light",
       "person": "The owner's brother, who plans paycheck to paycheck",
-      "levels": [
-        "plan",
-        "track"
-      ],
+      "levels": ["plan", "track"],
       "issue": 1577,
       "steps": [
         {
@@ -1076,10 +985,7 @@
       "id": "start-r",
       "name": "Start: pay that changes",
       "person": "The owner's brother, who plans paycheck to paycheck",
-      "levels": [
-        "plan",
-        "track"
-      ],
+      "levels": ["plan", "track"],
       "issue": 1586,
       "steps": [
         {
@@ -1164,10 +1070,7 @@
       "id": "start-m",
       "name": "Start: paid monthly",
       "person": "Someone paid once a month",
-      "levels": [
-        "plan",
-        "track"
-      ],
+      "levels": ["plan", "track"],
       "issue": 1586,
       "steps": [
         {
@@ -1212,9 +1115,7 @@
       "id": "first",
       "name": "Your first purchase",
       "person": "Someone paid once a month",
-      "levels": [
-        "track"
-      ],
+      "levels": ["track"],
       "issue": 1586,
       "steps": [
         {
@@ -1264,9 +1165,7 @@
       "id": "purchase",
       "name": "Add a purchase",
       "person": "Someone paid once a month",
-      "levels": [
-        "track"
-      ],
+      "levels": ["track"],
       "issue": null,
       "steps": [
         {
@@ -1305,9 +1204,7 @@
       "id": "start-l",
       "name": "Start with your bank",
       "person": "The owner, who tracks",
-      "levels": [
-        "link"
-      ],
+      "levels": ["link"],
       "issue": 1586,
       "steps": [
         {
@@ -1349,9 +1246,7 @@
       "id": "light-l",
       "name": "Pay came in light",
       "person": "The owner, who tracks",
-      "levels": [
-        "link"
-      ],
+      "levels": ["link"],
       "issue": 1577,
       "steps": [
         {
@@ -1394,9 +1289,7 @@
       "id": "sort",
       "name": "Place purchases",
       "person": "The owner, who tracks",
-      "levels": [
-        "link"
-      ],
+      "levels": ["link"],
       "issue": 1588,
       "steps": [
         {
