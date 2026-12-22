@@ -7,15 +7,11 @@ import type {
 import {
   type CircleSharing,
   circleHears,
-  GEOFENCE_LIMIT,
-  MIN_RING_M,
-  planWatch,
   placesToWatch,
-  type WatchedPlace,
 } from '../../native/waybi/src/places/watchList.ts';
 
 // Which places a phone watches for arriving and leaving (#1605): circles that hear, quiet switches, one fence per
-// place, and the nearest ones when the phone's geofence limit is reached.
+// place.
 
 let passed = 0;
 function check(title: string, run: () => void) {
@@ -176,55 +172,6 @@ check(
         ['fam/me/home', ['fam']],
       ],
     );
-  },
-);
-
-const ring = (count: number): WatchedPlace[] =>
-  Array.from({ length: count }, (_, index) => ({
-    id: `p${String(index).padStart(2, '0')}`,
-    name: `p${index}`,
-    // One more hundredth of a degree north each (about 1.1 km).
-    lat: 40 + index * 0.01,
-    lng: -74,
-    radiusM: 150,
-    reportTo: [],
-  }));
-
-check('every place fits on Android’s limit with no ring', () => {
-  const plan = planWatch(ring(40), at(40, -74), GEOFENCE_LIMIT.android);
-  assert.equal(plan.places.length, 40);
-  assert.equal(plan.ring, null);
-});
-
-check(
-  'on an iPhone the nearest 19 go in, with a ring that stops short of the nearest left out',
-  () => {
-    const places = ring(40).reverse();
-    const plan = planWatch(places, at(40, -74), GEOFENCE_LIMIT.ios);
-    assert.equal(plan.places.length, 19);
-    assert.deepEqual(
-      plan.places.map((place) => place.id),
-      ring(19).map((place) => place.id),
-    );
-    assert.ok(plan.ring);
-    // p19 is about 19 × 1112 m away, less its 150 m size.
-    assert.ok(plan.ring.radiusM > 20_800 && plan.ring.radiusM < 21_000);
-  },
-);
-
-check('the ring never shrinks below the smallest a phone notices', () => {
-  const crowded = ring(30).map((place) => ({ ...place, lat: 40 }));
-  const plan = planWatch(crowded, at(40, -74), GEOFENCE_LIMIT.ios);
-  assert.equal(plan.places.length, 19);
-  assert.equal(plan.ring?.radiusM, MIN_RING_M);
-});
-
-check(
-  'with no spot yet, the first places up to the limit go in and the next spot picks again',
-  () => {
-    const plan = planWatch(ring(30), null, GEOFENCE_LIMIT.ios);
-    assert.equal(plan.places.length, 20);
-    assert.equal(plan.ring, null);
   },
 );
 
