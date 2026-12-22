@@ -1,0 +1,144 @@
+import { useEffect, useMemo, useState } from 'react';
+
+import { useMyCircleIds } from '@/data/circles';
+import {
+  watchCirclePlaces,
+  watchMyPlaces,
+  watchMyQuietPlaces,
+} from '@/data/places';
+import {
+  type CircleMember,
+  type CircleMeta,
+  watchCircleMembers,
+  watchCircleMeta,
+} from '@/data/sharing';
+import { useShowError } from '@/debug/DebugDetails';
+
+import {
+  type CirclePlace,
+  mergePlaces,
+  type OwnPlace,
+  type VisiblePlace,
+} from './placeModel';
+
+export type PlaceCircle = {
+  cid: string;
+  name: string;
+  members: CircleMember[];
+};
+
+export type PlacesView = {
+  /** False until the person's places and every circle's places have been read once. */
+  loaded: boolean;
+  circles: PlaceCircle[];
+  own: OwnPlace[];
+  byCircle: Record<string, CirclePlace[]>;
+  /** Circle places the person turned "People can hear when I'm here" off for, by circle. */
+  quiet: Record<string, string[]>;
+  places: VisiblePlace[];
+  myCircleIds: string[];
+};
+
+/**
+ * Everything Places needs, as it changes: the person's own places, their circles with names and members, each
+ * circle's places and their own quiet switches. A refused or failed read says so once, through `useShowError`.
+ */
+export function usePlaces(uid: string): PlacesView {
+  const showError = useShowError();
+  const { cids, error: circlesError } = useMyCircleIds(uid || null);
+  const [own, setOwn] = useState<{ uid: string; list: OwnPlace[] } | null>(
+    null,
+  );
+  const [quiet, setQuiet] = useState<Record<string, string[]>>({});
+  const [metas, setMetas] = useState<Record<string, CircleMeta | null>>({});
+  const [members, setMembers] = useState<Record<string, CircleMember[]>>({});
+  const [byCircle, setByCircle] = useState<Record<string, CirclePlace[]>>({});
+
+  useEffect(() => {
+    if (circlesError) showError("Couldn't load your circles.", circlesError);
+  }, [circlesError, showError]);
+
+  useEffect(() => {
+    if (!uid) return;
+    const stopOwn = watchMyPlaces(
+      uid,
+      (list) => setOwn({ uid, list }),
+      (error) => showError("Couldn't load your places.", error),
+    );
+    const stopQuiet = watchMyQuietPlaces(uid, setQuiet, (error) =>
+      showError("Couldn't load your place settings.", error),
+    );
+    return () => {
+      stopOwn();
+      stopQuiet();
+    };
+  }, [uid, showError]);
+
+  const idsKey = (cids ?? []).slice().sort().join(',');
+  useEffect(() => {
+    if (idsKey === '') return;
+    const stops = idsKey.split(',').flatMap((cid) => [
+      watchCircleMeta(
+        cid,
+        (meta) => setMetas((all) => ({ ...all, [cid]: meta })),
+        (error) => showError("Couldn't load one of your circles.", error),
+      ),
+      watchCircleMembers(
+        cid,
+        (list) => setMembers((all) => ({ ...all, [cid]: list })),
+        (error) =>
+          showError("Couldn't load who's in one of your circles.", error),
+      ),
+      watchCirclePlaces(
+        cid,
+        (list) => setByCircle((all) => ({ ...all, [cid]: list })),
+        (error) =>
+          showError("Couldn't load one of your circles' places.", error),
+      ),
+    ]);
+    return () => stops.forEach((stop) => stop());
+  }, [idsKey, showError]);
+
+  const ids = useMemo(() => (idsKey === '' ? [] : idsKey.split(',')), [idsKey]);
+  const ownList = own !== null && own.uid === uid ? own.list : null;
+  const circles = useMemo(
+    () =>
+      ids
+        .filter((cid) => cid in members)
+        .map((cid) => ({
+          cid,
+          name: metas[cid]?.name ?? '',
+          members: members[cid],
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [ids, metas, members],
+  );
+  const shared = useMemo(
+    () =>
+      Object.fromEntries(
+        ids.filter((cid) => cid in byCircle).map((cid) => [cid, byCircle[cid]]),
+      ),
+    [ids, byCircle],
+  );
+  const places = useMemo(
+    () =>
+      mergePlaces(
+        uid,
+        ownList ?? [],
+        circles.map(({ cid }) => shared[cid] ?? []),
+      ),
+    [uid, ownList, circles, shared],
+  );
+  return {
+    loaded:
+      ownList !== null &&
+      cids !== null &&
+      ids.every((cid) => cid in byCircle && cid in members),
+    circles,
+    own: ownList ?? [],
+    byCircle: shared,
+    quiet,
+    places,
+    myCircleIds: ids,
+  };
+}

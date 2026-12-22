@@ -1,0 +1,393 @@
+import { Button, Input, Screen, Sheet } from '@moondreams/native-ui';
+import { router } from 'expo-router';
+import { LocateFixed, Map as MapIcon } from 'lucide-react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { useCSSVariable } from 'uniwind';
+
+import { useAuth } from '@/auth/AuthProvider';
+import {
+  BackButton,
+  Copy,
+  goBack,
+  GroupHeading,
+  useAndroidBack,
+} from '@/circles/parts';
+import { type FoundAddress, searchAddresses, streetAt } from '@/data/places';
+import { type LiveSpot, watchLiveSpot } from '@/data/spots';
+import { useShowError } from '@/debug/DebugDetails';
+import { Pip } from '@/onboarding/Pip';
+import { Group, PlaceRow } from '@/places/parts';
+import {
+  MAX_OWN_PLACES,
+  placesAt,
+  type Spot,
+  type VisiblePlace,
+} from '@/places/placeModel';
+import { type PlaceCircle, usePlaces } from '@/places/usePlaces';
+
+// Adding a place (walkthrough steps 2 to 4): where the person is now first, since it is the quickest, then a search,
+// then a pin dropped by hand. Search goes through our server (owner, Dec 21), after three letters and a pause.
+
+const SEARCH_AFTER = 3;
+const PAUSE_MS = 350;
+/** A spot older than this is still offered, but said to be the last one Waybi has. */
+const FRESH_MS = 10 * 60_000;
+/** Where a pin starts when Waybi has no spot for the person at all. */
+const NO_SPOT: Spot = { lat: 39.5, lng: -98.5 };
+
+const toSpot = (spot: LiveSpot): Spot => ({ lat: spot.lat, lng: spot.lon });
+
+const openEdit = (params: Record<string, string>) =>
+  router.push({ pathname: '/places/edit', params: { mode: 'new', ...params } });
+
+const openPlace = (place: VisiblePlace) =>
+  router.replace({ pathname: '/places/[key]', params: { key: place.key } });
+
+function useMySpot(uid: string) {
+  const showError = useShowError();
+  const [spot, setSpot] = useState<LiveSpot | null | undefined>(undefined);
+  useEffect(() => {
+    if (!uid) return;
+    return watchLiveSpot(uid, setSpot, (error) => {
+      setSpot(null);
+      showError("Couldn't read where you are.", error);
+    });
+  }, [uid, showError]);
+  return spot;
+}
+
+/** The street at the person's spot, asked once per spot; null while asking or when it can't be named. */
+function useStreet(spot: Spot | null) {
+  const [street, setStreet] = useState<{ key: string; name: string } | null>(
+    null,
+  );
+  const key = spot ? `${spot.lat.toFixed(3)},${spot.lng.toFixed(3)}` : '';
+  useEffect(() => {
+    if (!spot || key === '') return;
+    let current = true;
+    streetAt(spot)
+      .then((answer) => {
+        const first = answer.places[0];
+        if (current && first) setStreet({ key, name: first.name });
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+    // The street is asked again only when the spot moves by about 100 m.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return street?.key === key ? street.name : null;
+}
+
+type SearchState =
+  | { kind: 'idle' }
+  | { kind: 'searching'; query: string }
+  | { kind: 'found'; query: string; places: FoundAddress[] }
+  | { kind: 'failed'; query: string };
+
+function useAddressSearch(query: string, near: Spot | null): SearchState {
+  const showError = useShowError();
+  const [state, setState] = useState<SearchState>({ kind: 'idle' });
+  const typed = query.trim();
+  useEffect(() => {
+    if (typed.length < SEARCH_AFTER) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      setState({ kind: 'searching', query: typed });
+      searchAddresses(typed, near)
+        .then((answer) => {
+          if (!current) return;
+          if (answer.skipped !== null) {
+            setState({ kind: 'failed', query: typed });
+            showError(
+              "Address search isn't working right now. You can drop a pin instead.",
+              new Error(`The search answered with nothing: ${answer.skipped}`),
+            );
+            return;
+          }
+          setState({ kind: 'found', query: typed, places: answer.places });
+        })
+        .catch((error: unknown) => {
+          if (!current) return;
+          setState({ kind: 'failed', query: typed });
+          showError(
+            "Couldn't search for addresses. Check your connection, or drop a pin instead.",
+            error,
+          );
+        });
+    }, PAUSE_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+    // `near` is rounded to about 11 km on the server, so a small move needn't search again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typed, showError]);
+  if (typed.length < SEARCH_AFTER) return { kind: 'idle' };
+  return state.kind !== 'idle' && state.query === typed
+    ? state
+    : { kind: 'searching', query: typed };
+}
+
+/** "Near Maple Ave and 4th St", or how fresh the spot is when Waybi can't name the street. */
+function spotLine(spot: LiveSpot, street: string | null, now: number) {
+  const where = street ? `Near ${street}` : 'Your spot on the map';
+  return now - spot.atMs > FRESH_MS
+    ? `${where} · the last spot Waybi has`
+    : where;
+}
+
+function circleName(circles: PlaceCircle[], cid: string) {
+  return circles.find((circle) => circle.cid === cid)?.name ?? '';
+}
+
+export default function AddPlace() {
+  const { user } = useAuth();
+  const uid = user?.uid ?? '';
+  const { places, circles, own, loaded } = usePlaces(uid);
+  const live = useMySpot(uid);
+  const mySpot = live ? toSpot(live) : null;
+  const street = useStreet(mySpot);
+  const [query, setQuery] = useState('');
+  const search = useAddressSearch(query, mySpot);
+  const [here, setHere] = useState<VisiblePlace[] | null>(null);
+  const [now] = useState(() => Date.now());
+  const ink = String(useCSSVariable('--color-secondary-foreground') ?? '');
+  useAndroidBack(goBack);
+
+  const isFull = loaded && own.length >= MAX_OWN_PLACES;
+  const typed = query.trim().toLowerCase();
+  const fromCircles = useMemo(
+    () =>
+      typed.length < SEARCH_AFTER
+        ? []
+        : places.filter(
+            (place) =>
+              !place.isMine && place.name.toLowerCase().includes(typed),
+          ),
+    [places, typed],
+  );
+
+  const useWhereIAm = () => {
+    if (!mySpot || !live) return;
+    const inside = placesAt(mySpot, places);
+    if (inside.length > 0) {
+      setHere(inside);
+      return;
+    }
+    openEdit({ lat: String(mySpot.lat), lng: String(mySpot.lng) });
+  };
+
+  const first = here?.[0] ?? null;
+  const firstCircle = first?.circleIds[0]
+    ? circleName(circles, first.circleIds[0])
+    : '';
+
+  return (
+    <Screen className='gap-4 pt-14'>
+      <BackButton />
+      <View className='gap-1'>
+        <Text
+          accessibilityRole='header'
+          className='font-title text-foreground text-[30px] leading-[35px]'
+        >
+          Add a place
+        </Text>
+        <Text className='text-muted-foreground font-sans text-sm'>
+          Only you see it until you add it to a circle.
+        </Text>
+      </View>
+
+      {isFull ? (
+        <Text className='text-foreground font-sans text-base'>
+          {`You have ${MAX_OWN_PLACES} places, the most Waybi keeps for one person. Remove one to add another.`}
+        </Text>
+      ) : (
+        <>
+          <Pressable
+            testID='use-where-i-am'
+            accessibilityRole='button'
+            disabled={!live}
+            onPress={useWhereIAm}
+            className='bg-muted flex-row items-center gap-3 rounded-[20px] px-4 py-3.5'
+          >
+            <View className='bg-secondary size-[46px] items-center justify-center rounded-[14px]'>
+              <LocateFixed size={22} color={ink} strokeWidth={2} />
+            </View>
+            <View className='min-w-0 flex-1'>
+              <Text className='font-sans-extrabold text-foreground text-[17px]'>
+                Use where I am now
+              </Text>
+              <Text className='text-muted-foreground font-sans text-sm'>
+                {live
+                  ? spotLine(live, street, now)
+                  : live === null
+                    ? "Waybi doesn't have your spot yet. Search for the place instead."
+                    : 'Finding your spot…'}
+              </Text>
+            </View>
+          </Pressable>
+          {live ? (
+            <Text className='text-muted-foreground -mt-2 text-center font-sans text-[13px]'>
+              {`Your phone knows where you are to within about ${Math.max(5, Math.round(live.accuracyM))} m.`}
+            </Text>
+          ) : null}
+
+          <Input
+            testID='place-search'
+            value={query}
+            onChangeText={setQuery}
+            placeholder='Search an address or place'
+            returnKeyType='search'
+            autoCorrect={false}
+            accessibilityLabel='Search an address or place'
+          />
+
+          {fromCircles.length > 0 ? (
+            <View className='gap-1.5'>
+              <GroupHeading>Already in your circles</GroupHeading>
+              <Group>
+                {fromCircles.map((place, index) => (
+                  <PlaceRow
+                    key={place.key}
+                    kind={place.kind}
+                    name={place.name}
+                    line={`In **${circleName(circles, place.circleIds[0])}**${place.addedByName ? `, added by ${place.addedByName}` : ''}`}
+                    isLast={index === fromCircles.length - 1}
+                    onPress={() => openPlace(place)}
+                  />
+                ))}
+              </Group>
+            </View>
+          ) : null}
+
+          {search.kind === 'searching' ? (
+            <Text className='text-muted-foreground font-sans text-sm'>
+              Searching…
+            </Text>
+          ) : null}
+          {search.kind === 'found' ? (
+            <View className='gap-1.5' testID='address-results'>
+              <GroupHeading>Addresses</GroupHeading>
+              {search.places.length === 0 ? (
+                <Text className='text-muted-foreground font-sans text-sm'>
+                  {`Nothing found for "${search.query}". Try a street and town, or drop a pin.`}
+                </Text>
+              ) : (
+                <Group>
+                  {search.places.map((found, index) => (
+                    <PlaceRow
+                      key={found.id}
+                      kind='pin'
+                      name={found.name}
+                      line={found.detail || ' '}
+                      isLast={index === search.places.length - 1}
+                      onPress={() =>
+                        openEdit({
+                          lat: String(found.lat),
+                          lng: String(found.lng),
+                        })
+                      }
+                    />
+                  ))}
+                </Group>
+              )}
+              <Text className='text-muted-foreground text-center font-sans text-[11px]'>
+                Search by Geoapify · © OpenStreetMap
+              </Text>
+            </View>
+          ) : null}
+
+          <Pressable
+            testID='drop-a-pin'
+            accessibilityRole='button'
+            onPress={() => {
+              const start = mySpot ?? NO_SPOT;
+              openEdit({ lat: String(start.lat), lng: String(start.lng) });
+            }}
+            className='flex-row items-center gap-3 py-1'
+          >
+            <View className='bg-secondary size-9 items-center justify-center rounded-[11px]'>
+              <MapIcon size={18} color={ink} strokeWidth={2} />
+            </View>
+            <View className='min-w-0 flex-1'>
+              <Text className='font-sans-extrabold text-foreground text-base'>
+                Drop a pin on the map instead
+              </Text>
+              <Text className='text-muted-foreground font-sans text-[13px]'>
+                For a spot with no address
+              </Text>
+            </View>
+          </Pressable>
+        </>
+      )}
+
+      <Sheet
+        isOpen={here !== null}
+        onClose={() => setHere(null)}
+        footer={
+          first ? (
+            <View className='gap-2'>
+              <Button
+                size='full'
+                onPress={() => {
+                  setHere(null);
+                  openPlace(first);
+                }}
+              >
+                {first.isMine ? `Open ${first.name}` : `Use ${first.name}`}
+              </Button>
+              <Button
+                variant='tertiary'
+                className='w-full'
+                onPress={() => {
+                  setHere(null);
+                  if (mySpot)
+                    openEdit({
+                      lat: String(mySpot.lat),
+                      lng: String(mySpot.lng),
+                    });
+                }}
+              >
+                Save my own place here
+              </Button>
+            </View>
+          ) : null
+        }
+      >
+        {first ? (
+          <View
+            className='flex-row items-center gap-3 pb-1'
+            testID='already-here'
+          >
+            <View className='bg-dusk size-14 items-center justify-center rounded-full'>
+              <Pip size={42} />
+            </View>
+            <View className='min-w-0 flex-1 gap-0.5'>
+              <Text className='font-title text-foreground text-xl'>
+                <Copy
+                  text={
+                    first.isMine
+                      ? `You're at **${first.name}**`
+                      : `**${firstCircle}** already has **${first.name}** here`
+                  }
+                />
+              </Text>
+              <Text className='text-muted-foreground font-sans text-sm'>
+                <Copy
+                  text={
+                    first.isMine
+                      ? "It's one of your places already."
+                      : `${first.addedByName ? `Added by ${first.addedByName}. ` : ''}It's under **From ${firstCircle}** in **Places**, so you can use it as it is.`
+                  }
+                />
+              </Text>
+            </View>
+          </View>
+        ) : null}
+      </Sheet>
+    </Screen>
+  );
+}
