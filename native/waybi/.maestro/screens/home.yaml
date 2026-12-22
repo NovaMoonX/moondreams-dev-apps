@@ -1,0 +1,8 @@
+# Home with the made-up data loaded: checks lib/start.yaml and the seed work, and shows what a signed-in Home looks like.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible: Your account
+    timeout: 20000
+- takeScreenshot: 01-home
