@@ -11,6 +11,7 @@ import {
   ArrowUpDown,
   ChevronDown,
   ListOrdered,
+  Loader,
   TriangleAlert,
 } from 'lucide-react';
 
@@ -377,14 +378,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
               figureKind='payment'
               onOpen={() => setOpenBillId(item.id)}
               detailOverride={
-                dueFirst.isFirst
-                  ? PRIORITIES_WORDS.dueFirst(
-                      dueFirst.cutoffOn === null ||
-                        dueFirst.cutoffOn === Infinity
-                        ? null
-                        : formatDateOrdinalUTC(dueFirst.cutoffOn),
-                    )
-                  : null
+                dueFirst.isFirst ? PRIORITIES_WORDS.dueFirstLabel : null
               }
               reorder={reorder}
               isHighlighted={isHighlighted}
@@ -572,7 +566,6 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
     onClose: () => setEdit(null),
     isBusy: isSaving,
     title: PRIORITIES_WORDS.discardTitle,
-    message: PRIORITIES_WORDS.discardMessage,
   });
 
   useEffect(() => {
@@ -626,16 +619,8 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
     return () => window.clearTimeout(timer);
   }, [flashedIds]);
 
-  const getPlacedNote = (itemId: string, tier: Priority, list: string[]) => {
-    const index = list.indexOf(itemId);
-    const where =
-      index === 0
-        ? PRIORITIES_WORDS.placedTop(PRIORITY_LABELS[tier])
-        : index === list.length - 1
-          ? PRIORITIES_WORDS.placedEnd(PRIORITY_LABELS[tier])
-          : PRIORITIES_WORDS.placedAbove(nameOf(list[index + 1]));
-    return PRIORITIES_WORDS.placed(nameOf(itemId), where);
-  };
+  const getPlacedNote = (itemId: string) =>
+    PRIORITIES_WORDS.placed(nameOf(itemId));
 
   const flashPlaced = (tier: Priority, itemId: string) => {
     setFolds((current) => ({ ...current, [tier]: true }));
@@ -658,7 +643,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
     patchEdit((current) => ({
       ...current,
       working: { ...without, [tier]: nextList },
-      note: getPlacedNote(lifted, tier, nextList),
+      note: getPlacedNote(lifted),
       moved: current.moved.includes(lifted)
         ? current.moved
         : [...current.moved, lifted],
@@ -697,7 +682,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
     patchEdit((current) => ({
       ...current,
       working: next,
-      note: getPlacedNote(itemId, landedIn, next[landedIn]),
+      note: getPlacedNote(itemId),
       moved: current.moved.includes(itemId)
         ? current.moved
         : [...current.moved, itemId],
@@ -977,9 +962,11 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
   const getStatus = () => {
     if (lookahead === null) {
       return (
-        <p className='text-muted-foreground min-h-5 text-sm'>
-          {PRIORITIES_WORDS.checking}
-        </p>
+        <Loader
+          className='text-muted-foreground h-5 w-5 animate-spin'
+          role='status'
+          aria-label='Loading'
+        />
       );
     }
     if (comingDays.length === 0) {
@@ -1125,9 +1112,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
                                 )}
                               </SensitiveValue>
                               <HelpTip title={PRIORITIES_WORDS.shortWordTitle}>
-                                {PRIORITIES_WORDS.shortTip(
-                                  formatCents(shortCents),
-                                )}
+                                {PRIORITIES_WORDS.shortTip}
                               </HelpTip>
                             </span>
                           </span>
@@ -1165,7 +1150,11 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
   const getBody = () => {
     if (!isLoaded) {
       return (
-        <p className='text-muted-foreground text-sm'>Getting your plan.</p>
+        <Loader
+          className='text-muted-foreground h-5 w-5 animate-spin'
+          role='status'
+          aria-label='Loading'
+        />
       );
     }
     if (total === 0) {
@@ -1209,13 +1198,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
               {PRIORITIES_WORDS.cancelMove}
             </Button>
           </div>
-        ) : (
-          edit !== null && (
-            <p className='text-muted-foreground text-sm [@media(max-height:500px)]:hidden'>
-              {PRIORITIES_WORDS.reorderHint}
-            </p>
-          )
-        )}
+        ) : null}
         {getSections().map(renderSection)}
         {isSearching &&
           !order.sections.some((section) =>
@@ -1351,12 +1334,11 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
           <div className={PINNED_FOOTER_CLASS}>
             <ModalFooterActions
               note={
-                <span className='[@media(max-height:500px)]:hidden'>
-                  {edit.note ??
-                    (isDirty
-                      ? PRIORITIES_WORDS.saveNote
-                      : PRIORITIES_WORDS.nothingMoved)}
-                </span>
+                edit.note === null ? undefined : (
+                  <span className='[@media(max-height:500px)]:hidden'>
+                    {edit.note}
+                  </span>
+                )
               }
               cancelAction={
                 <Button
@@ -1392,9 +1374,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
               note={
                 saved.error ?? (
                   <span className='[@media(max-height:500px)]:hidden'>
-                    {saved.status === 'restored'
-                      ? PRIORITIES_WORDS.restoredDetail
-                      : saved.detail}
+                    {saved.status === 'restored' ? null : saved.detail}
                   </span>
                 )
               }
