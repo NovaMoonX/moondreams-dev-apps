@@ -4,6 +4,7 @@ import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
 import EntryTile from '@/components/EntryTile';
 import { useAppSelector } from '@/store';
+import { useLeaveQuestion } from '@/hooks/useLeaveQuestion';
 import SwipeViews, { type SwipeViewsHandle } from '@/components/SwipeViews';
 import PlanOverview from '@apps/runway/components/PlanOverview';
 import {
@@ -61,6 +62,7 @@ function PlanScreen() {
   const swipeRef = useRef<SwipeViewsHandle<PlanSection>>(null);
   const selectLockRef = useRef<PlanSelectLock | null>(null);
   const { confirm } = useActionModal();
+  useLeaveQuestion(() => (selectLockRef.current?.count ?? 0) > 0);
   const sections = isTracking ? trackedSections : untrackedSections;
 
   const select = async (section: PlanSection) => {

@@ -78,7 +78,6 @@ function SplitEditor({
   return (
     <div className='space-y-3'>
       <BackLink onBack={onBack} />
-      <p className='text-muted-foreground text-sm'>{SPEND_WORDS.splitIntro}</p>
       <MultiPillGroup
         label={SPEND_WORDS.envelope}
         options={envelopes.map((envelope) => ({

@@ -37,6 +37,8 @@ export interface ContentsRow {
   };
   /** What of `cents` is money in the balance, when less: money that has not arrived is a row of the list but no part of the bar. */
   barCents?: number;
+  /** Money on its way into this account for this row, already taken off its bar: shown as its own line in a worked sum. */
+  comingIn?: { fromAccountId: string; cents: number }[];
   /** Opens where the transfer is listed, or null when nothing opens it. */
   open?: (() => void) | null;
 }

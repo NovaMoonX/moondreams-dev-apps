@@ -43,6 +43,20 @@ function firebaseMessagingSwConfig(): Plugin {
   };
 }
 
+// Names the build being served, published in the same deploy as its files. Not precached, so an open page always reads the live one.
+function versionFile(): Plugin {
+  return {
+    name: 'version-file',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ version: process.env.SITE_VERSION ?? 'dev' }),
+      });
+    },
+  };
+}
+
 // A phone on the same Wi-Fi can only use a private LAN address; VPN and Tailscale interfaces (100.x) get no QR.
 function isPrivateLanUrl(url: string) {
   const host = new URL(url).hostname;
@@ -59,6 +73,7 @@ export default defineConfig({
     tailwindcss(),
     qrcode({ filter: isPrivateLanUrl }),
     firebaseMessagingSwConfig(),
+    versionFile(),
     VitePWA({
       injectRegister: null, // Handles registration manually
       manifest: false, // Disables auto single-manifest injection

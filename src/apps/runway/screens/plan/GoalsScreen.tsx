@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { ChevronRight, CircleCheck, Target, TriangleAlert } from 'lucide-react';
+import {
+  ChevronRight,
+  CircleCheck,
+  Loader,
+  Target,
+  TriangleAlert,
+} from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -228,15 +234,17 @@ function GoalsScreen() {
   const getBody = () => {
     if (!isLoaded) {
       return (
-        <p className='text-muted-foreground text-sm'>Getting your goals.</p>
+        <Loader
+          className='text-muted-foreground h-5 w-5 animate-spin'
+          role='status'
+          aria-label='Loading'
+        />
       );
     }
     if (goals.length === 0) {
       return (
         <EmptyCard icon={<Target className='h-5 w-5' />}>
-          A goal is money you are saving toward, like a trip or a new laptop.
-          Add one with a target and a date, and see what it takes each income
-          day.
+          Save toward a trip or a new laptop.
         </EmptyCard>
       );
     }

@@ -45,6 +45,7 @@ import {
   getExtras,
   withExtras,
 } from '@apps/runway/engine/parts';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   BILL_WORDS,
   FORM_FLOW_WORDS,
@@ -160,7 +161,11 @@ interface GroupSheetProps {
 }
 
 const startingOptions = [
-  ...PRIORITIES.map((value) => ({ value, label: PRIORITY_LABELS[value] })),
+  ...PRIORITIES.map((value) => ({
+    value,
+    label: PRIORITY_LABELS[value],
+    icon: <PriorityMark kind={value} size='small' />,
+  })),
   { value: 'none' as const, label: GROUP_WORDS.noPriority },
 ];
 

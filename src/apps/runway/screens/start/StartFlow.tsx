@@ -74,7 +74,7 @@ const KIND_WORDS: Record<
   income: {
     step: 'income',
     ask: START_WORDS.incomeAsk,
-    help: START_WORDS.incomeHelp,
+    help: null,
     add: START_WORDS.addIncome,
     addAnother: START_WORDS.addAnotherIncome,
     search: 'Search your income',
@@ -84,11 +84,11 @@ const KIND_WORDS: Record<
   bill: {
     step: 'bills',
     ask: START_WORDS.billsAsk,
-    help: START_WORDS.billsHelp,
+    help: null,
     add: START_WORDS.addBill,
     addAnother: START_WORDS.addAnotherBill,
     search: 'Search your bills',
-    empty: START_WORDS.billsEmpty,
+    empty: null,
     noun: ['bill', 'bills'],
   },
   envelope: {
@@ -98,17 +98,17 @@ const KIND_WORDS: Record<
     add: START_WORDS.addEnvelope,
     addAnother: START_WORDS.addAnotherEnvelope,
     search: 'Search your envelopes',
-    empty: START_WORDS.envelopesEmpty,
+    empty: null,
     noun: ['envelope', 'envelopes'],
   },
   goal: {
     step: 'goals',
     ask: START_WORDS.goalsAsk,
-    help: START_WORDS.goalsHelp,
+    help: null,
     add: START_WORDS.addGoal,
     addAnother: START_WORDS.addAnotherGoal,
     search: 'Search your goals',
-    empty: START_WORDS.goalsEmpty,
+    empty: null,
     noun: ['goal', 'goals'],
   },
 };
@@ -133,7 +133,6 @@ interface StartFlowProps {
   standContent?: (openStand: () => void) => ReactNode;
   isStandDone?: boolean;
   doneAsk: string;
-  doneHelp: string;
   /** The step's body; `finish` leaves Starting out and then runs what it is given. */
   doneContent: (finish: (then?: () => void) => void) => ReactNode;
   /** Replaces the final Done button, for the step that asks for a sign-in. */
@@ -178,7 +177,6 @@ function StartFlow({
   standContent,
   isStandDone = false,
   doneAsk,
-  doneHelp,
   doneContent,
   doneAction,
   remove,
@@ -416,7 +414,7 @@ function StartFlow({
     if (step === 'stand') {
       return {
         ask: START_WORDS.standAsk,
-        help: START_WORDS.standHelp,
+        help: null,
         content: standContent?.(() => openForm('stand')),
         isDone: isStandDone,
         isRequired: false,
@@ -424,7 +422,7 @@ function StartFlow({
     }
     return {
       ask: doneAsk,
-      help: doneHelp,
+      help: null,
       content: doneContent(leave),
       isDone: true,
       isRequired: false,
