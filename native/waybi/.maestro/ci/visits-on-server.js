@@ -1,3 +1,4 @@
+/* global http, output */
 // visits-offline.yaml: the test arrival is in waybi/visits/{uid} on the database emulator, read as its owner.
 const PROJECT = 'moondreams-dev-apps';
 const owner = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
