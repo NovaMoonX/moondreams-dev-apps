@@ -68,6 +68,8 @@ export type VisiblePlace = PlaceFields & {
   createdBy: string;
   addedByName: string | null;
   isMine: boolean;
+  /** A circle's copy its maker left with that circle: anyone there can change it, and it stands apart per circle. */
+  isLeft: boolean;
   circleIds: string[];
 };
 
@@ -179,13 +181,15 @@ export function readQuiet(value: unknown): Record<string, string[]> {
 /**
  * Everything Places shows, each place once: the person's own first (their copy is the one they edit), then each
  * circle's places, a place in two circles listing both. Copies are matched by maker and id together, so a copy
- * someone else wrote under the same id stays apart. A copy of the person's own place in a circle their copy no
- * longer lists (one they left there before) is that circle's, and shows as the circle's.
+ * someone else wrote under the same id stays apart. A copy whose maker has left that circle (the person themselves
+ * included, when their own copy no longer lists it) belongs to that circle alone and shows on its own, since anyone
+ * there can change it and it can drift from the maker's other copies.
  */
 export function mergePlaces(
   uid: string,
   own: OwnPlace[],
   byCircle: CirclePlace[][],
+  memberIdsOf: (cid: string) => string[] = () => [],
 ): VisiblePlace[] {
   const listed = new Set(
     own.flatMap((place) => place.circleIds.map((cid) => `${cid}/${place.pid}`)),
@@ -197,6 +201,7 @@ export function mergePlaces(
     createdBy: uid,
     addedByName: null,
     isMine: true,
+    isLeft: false,
     circleIds: place.circleIds,
   }));
   const shared = byCircle
@@ -206,7 +211,10 @@ export function mergePlaces(
         place.createdBy !== uid || !listed.has(`${place.cid}/${place.pid}`),
     )
     .reduce<Map<string, VisiblePlace>>((found, place) => {
-      const key = `${place.createdBy === uid ? `${place.cid}:` : ''}${place.createdBy}/${place.pid}`;
+      const isLeft =
+        place.createdBy === uid ||
+        !memberIdsOf(place.cid).includes(place.createdBy);
+      const key = `${isLeft ? `${place.cid}:` : ''}${place.createdBy}/${place.pid}`;
       const seen = found.get(key);
       if (seen) {
         seen.circleIds.push(place.cid);
@@ -219,6 +227,7 @@ export function mergePlaces(
         createdBy: place.createdBy,
         addedByName: place.addedByName || null,
         isMine: false,
+        isLeft,
         circleIds: [place.cid],
       });
     }, new Map());

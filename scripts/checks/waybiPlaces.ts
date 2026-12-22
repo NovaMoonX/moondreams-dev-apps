@@ -103,7 +103,7 @@ check(
     const c2 = readCirclePlaces('c2', {
       p1: { ...school, createdBy: 'mom', addedByName: 'Mom' },
     });
-    const merged = mergePlaces('me', own, [c1, c2]);
+    const merged = mergePlaces('me', own, [c1, c2], () => ['me', 'mom']);
     assert.deepEqual(
       merged.map((place) => [place.pid, place.isMine, place.circleIds]),
       [
@@ -124,7 +124,7 @@ check(
     const c2 = readCirclePlaces('c2', {
       p1: { ...school, lat: 41, createdBy: 'ash', addedByName: 'Mom' },
     });
-    const merged = mergePlaces('me', [], [c1, c2]);
+    const merged = mergePlaces('me', [], [c1, c2], () => ['me', 'mom', 'ash']);
     assert.deepEqual(
       merged.map((place) => [place.createdBy, place.circleIds]),
       [
@@ -283,6 +283,28 @@ check(
     assert.equal(canChangePlace('me', place, ['me', 'mom']), false);
     assert.equal(canChangePlace('me', place, ['me']), true);
     assert.equal(canChangePlace('mom', place, ['me', 'mom']), true);
+  },
+);
+
+check(
+  'a place its maker left with one circle stands apart from the same place in a circle they are still in',
+  () => {
+    const c1 = readCirclePlaces('c1', {
+      p1: { ...school, radiusM: 300, createdBy: 'mom', addedByName: 'Mom' },
+    });
+    const c2 = readCirclePlaces('c2', {
+      p1: { ...school, createdBy: 'mom', addedByName: 'Mom' },
+    });
+    const merged = mergePlaces('me', [], [c1, c2], (cid) =>
+      cid === 'c1' ? ['me'] : ['me', 'mom'],
+    );
+    assert.deepEqual(
+      merged.map((place) => [place.isLeft, place.circleIds, place.radiusM]),
+      [
+        [true, ['c1'], 300],
+        [false, ['c2'], 150],
+      ],
+    );
   },
 );
 
