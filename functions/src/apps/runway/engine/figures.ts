@@ -716,7 +716,7 @@ export function computeFigures(input: FiguresInput): Figures {
     input.purchases,
     twinned,
     today,
-    getStartedOut(bankOwed, input.cards, input.accounts),
+    getStartedOut(bankOwed, input.cards, input.accounts, input.accountBalances),
   );
   const bankBacking = getBankBacking(level, ledger, position);
   const ledgerOnly = deriveBalances(
