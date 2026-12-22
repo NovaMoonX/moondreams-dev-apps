@@ -471,3 +471,14 @@ A change that touches a journey is walked at every level it lists, in every stat
 2. Rules, listed under the envelope each one sends to.
 3. New rule. Pick a store you buy from.
 4. Pick its envelope and save.
+
+## `move` Move money between accounts
+
+- **For:** The owner, who tracks. From any tab, through Accounts.
+- **Levels:** Plan, Track, Link
+- **Built by:** [#1588](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1588)
+- **By level:** Below Link the move is planned only, with no memo code and nothing to watch at the bank.
+
+1. Accounts, with the total first. Open the one the money leaves.
+2. The balance, what is waiting and what is in it. Move money is the first tile.
+3. How much, then where to, then a last look at what changes.

@@ -1376,6 +1376,30 @@
           "screen": "AddRuleSheet"
         }
       ]
+    }    ,
+    {
+      "id": "move",
+      "name": "Move money between accounts",
+      "person": "The owner, who tracks",
+      "levels": ["plan", "track", "link"],
+      "issue": 1588,
+      "steps": [
+        {
+          "say": "Accounts, with the total first. Open the one the money leaves.",
+          "tap": "Checking A",
+          "screen": "AccountsScreen"
+        },
+        {
+          "say": "The balance, what is waiting and what is in it. Move money is the first tile.",
+          "tap": "Move money",
+          "screen": "AccountSheet"
+        },
+        {
+          "say": "How much, then where to, then a last look at what changes.",
+          "tap": "Next",
+          "screen": "MoveMoneySheet"
+        }
+      ]
     }
   ]
 }

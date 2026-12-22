@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Children, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   ArrowDown,
@@ -17,6 +17,7 @@ import BackHeading from '@/components/BackHeading';
 import SearchInput from '@/components/SearchInput';
 import SegmentedBar from '@/components/SegmentedBar';
 import CodeChip from '@/components/CodeChip';
+import HelpTip from '@/components/HelpTip';
 import SensitiveValue from '@/components/SensitiveValue';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
@@ -157,12 +158,36 @@ function RowMark({ row }: { row: ContentsRow }) {
 function RowFrame({
   open,
   isTintedByParent = false,
+  help = null,
+  label,
   children,
 }: {
   open: (() => void) | null;
   isTintedByParent?: boolean;
+  /** A help control beside the name: the row's button is then laid under its content, since buttons don't nest. */
+  help?: ReactNode;
+  label?: string;
   children: ReactNode;
 }) {
+  if (open !== null && help !== null) {
+    const [mark, name, ...rest] = Children.toArray(children);
+    return (
+      <div className='relative flex min-h-14 items-center gap-3 px-3 py-2 text-sm'>
+        <Button
+          type='button'
+          variant='base'
+          data-row-frame
+          aria-label={label}
+          className='absolute inset-0 h-full w-full'
+          onClick={open}
+        />
+        {mark}
+        {name}
+        <span className='relative mr-auto'>{help}</span>
+        {rest}
+      </div>
+    );
+  }
   return open === null ? (
     <div className='flex min-h-14 items-center gap-3 px-3 py-2'>{children}</div>
   ) : (
@@ -474,14 +499,11 @@ function AccountContentsView({
   return (
     <div className='space-y-4'>
       <BackHeading onBack={onBack} title={ACCOUNT_WORDS.holdsTitle} />
-      <SheetHead
-        label={ACCOUNT_WORDS.contentsBalance}
-        figure={
-          balanceCents === null
-            ? ACCOUNT_WORDS.noBalance
-            : formatCents(balanceCents)
-        }
-      />
+      {balanceCents === null && (
+        <p className='text-muted-foreground text-sm'>
+          {ACCOUNT_WORDS.noBalance}
+        </p>
+      )}
       {entries.length > 0 && (
         <SegmentedBar
           parts={entries.map((entry) => entry.part)}
@@ -526,11 +548,23 @@ function AccountContentsView({
                         'hover:bg-muted/60 has-[[data-row-frame]:active]:bg-muted/60',
                     )}
                   >
-                    <RowFrame open={open} isTintedByParent>
+                    <RowFrame
+                      open={open}
+                      isTintedByParent
+                      help={
+                        row.kind === 'pending' ? (
+                          <HelpTip title={row.name}>
+                            <p>{ACCOUNT_WORDS.whyPending}</p>
+                          </HelpTip>
+                        ) : null
+                      }
+                      label={row.name}
+                    >
                       <RowMark row={row} />
                       <span
                         className={join(
-                          'min-w-0 flex-1 text-left text-sm break-words',
+                          'min-w-0 text-left text-sm break-words',
+                          row.kind !== 'pending' && 'flex-1',
                           row.kind === 'unexplained' && 'text-muted-foreground',
                         )}
                       >

@@ -5109,7 +5109,11 @@ export const ACCOUNT_WORDS = {
   sectionTitle: 'Accounts',
   add: 'Add an account',
   emptyTitle:
-    'Add the accounts your money sits in, and say which goals, envelopes and bills each one holds.',
+    'Name the accounts your money sits in, or link your bank and they fill in.',
+  linkBank: 'Link a bank',
+  allMoney: 'All your money',
+  allMoneyBar: 'Your money by account',
+  count: (count: number) => (count === 1 ? '1 account' : `${count} accounts`),
   pullsFrom: 'Cards and bills pull from it',
   noBalance: 'No balance yet',
   unknown: 'Not known yet',
@@ -5142,7 +5146,6 @@ export const ACCOUNT_WORDS = {
   chipCardFrom: (card: string, from: string) => `${card}, from ${from}`,
   frontPassing: (amount: string) => `${amount} passing through`,
   frontToMove: (amount: string) => `${amount} to move`,
-  frontComing: (amount: string) => `${amount} coming`,
   waitingMovesTo: (name: string) => `Moves to ${name}`,
   whyWaiting:
     'Money here that is for something kept in another account, until you make the transfer.',
@@ -5152,7 +5155,7 @@ export const ACCOUNT_WORDS = {
   unplaced: (amount: string, names: string) =>
     `${amount} for ${names} isn't kept in any account until you choose a main account.`,
   morePlannedThanBalance: (amount: string) =>
-    `Your plan keeps ${amount} more here than the balance.`,
+    `${amount} more is set aside here than it holds.`,
   gapTitle: 'Why it’s short',
   gapResult: 'Short',
   sumComingIn: 'On its way in',
@@ -5202,6 +5205,20 @@ export const ACCOUNT_WORDS = {
     `${bankLine} ·\u00a0${amount}\u00a0short`,
   rowPulledFrom: (bankLine: string) => `${bankLine} ·\u00a0Pays\u00a0bills`,
   contentsBar: "What's in this account, by size",
+  history: 'History',
+  refresh: 'Refresh',
+  update: 'Update',
+  more: 'More',
+  moveIt: 'Move it',
+  move: 'Move',
+  moveIn: (amount: string) => `Move ${amount} in`,
+  moveInSub: 'From another account',
+  updateSetAside: 'Update what’s set aside',
+  belowZeroBand: 'Below zero',
+  moreSub: 'Change, payday route, archive',
+  actTo: (name: string) => `to ${name}`,
+  fromBank: (when: string) => `From your bank · ${when}`,
+  stillPending: (amount: string) => `${amount}\u00a0still pending`,
   contentsSearch: 'Search what is in here',
   contentsNoMatch: 'Nothing in here matches that.',
   contentsBalance: 'Balance',
@@ -5386,11 +5403,19 @@ export const ACCOUNT_WORDS = {
 } as const;
 
 export const ROUTE_WORDS = {
-  title: 'Money routes',
+  title: 'Payday route',
+  yourPay: 'Your pay',
+  keeps: 'Keeps',
+  changeRoute: 'Change the route',
+  noneTitle: 'No route yet',
+  noneSub: 'Say how your pay travels and payday lists the transfers to make.',
+  setRoute: 'Set the route',
+  otherRoutes: (count: number) =>
+    count === 1 ? '1 more route' : `${count} more routes`,
   lead: 'How do you move money between your accounts?',
   subtitle:
     'Runway uses this to write your payday transfer list. It never moves money itself.',
-  doorRow: 'How you move money',
+  doorRow: 'Payday route',
   doorRowSub: 'Routes between your accounts',
   doorNotSet: 'Not set yet',
   doorSheetSub: 'Change how money moves between accounts',
@@ -6203,10 +6228,12 @@ export const PAIR_WORDS = {
   loading: 'Getting your moves.',
   rowName: (from: string, to: string) => `${from} to ${to}`,
   cardPaymentRow: (card: string) => `Payment to ${card}`,
-  sheetTransfer: (from: string, to: string) =>
-    `You moved this from ${from} to ${to}.`,
-  sheetCardPayment: (from: string, card: string) =>
-    `You paid ${card} from ${from}.`,
+  moveLabel: 'Move',
+  leftFrom: (name: string) => `Left ${name}`,
+  arrivedIn: (name: string) => `Arrived in ${name}`,
+  moneyOut: 'Money out',
+  moneyIn: 'Money in',
+  cardPayment: 'Card payment',
   waitingTitle: 'Waiting to pair',
   pairedTitle: 'Paired',
   waitingCardPayment: 'Your bank calls this a card payment',
@@ -7047,6 +7074,13 @@ export const MOVE_MONEY_WORDS = {
   tooMuch: (name: string) => `That is more than ${name} has.`,
   showToCheck: (name: string) => `Show amounts to check what ${name} has.`,
   reviewHeading: 'What changes',
+  step: (step: number, count: number) => `Step ${step} of ${count}`,
+  sentence: (amount: string, from: string, to: string) =>
+    `${amount} from ${from} to ${to}`,
+  neverMoves:
+    'Runway never moves money itself. Make this transfer at your bank.',
+  pickFrom: 'Pick where it comes from',
+  back: 'Back',
   codeHeading: 'Memo code',
   change: (before: string, after: string) => `${before} → ${after}`,
   codeHelp: 'Add this code to the transfer’s memo.',
