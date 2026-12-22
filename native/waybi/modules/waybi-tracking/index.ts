@@ -39,6 +39,8 @@ export interface TrackingStatus {
  * refuses any other, and a refused upload holds back every point after it (`npm run stopped:check`).
  */
 export type StoppedReason = 'location-off' | 'precise-off' | 'background-off';
+/** Whether the phone sends Live: off, at the Live pace, or slowed to every few minutes (src/live/liveState.ts). */
+export type LiveMode = 'OFF' | 'ON' | 'SLOWED';
 
 interface NativeTracking {
   start(): Promise<void>;
@@ -46,6 +48,11 @@ interface NativeTracking {
   getStatus(): TrackingStatus;
   getRecentPoints(limit: number): TrackedPoint[];
   setDemand(untilMs: number): Promise<void>;
+  setLive(
+    mode: LiveMode,
+    untilMs: number,
+    pausedReason: 'battery' | 'saver' | null,
+  ): Promise<void>;
   clearData(): Promise<void>;
   configureUploads(
     emulatorHost: string | null,
@@ -111,6 +118,15 @@ export const getTrackingStatus = () => need().getStatus();
 export const getRecentPoints = (limit = 50) => need().getRecentPoints(limit);
 /** Asks for fresher spots until `untilMs`, as a viewer would; a time in the past ends it. */
 export const setTrackingDemand = (untilMs: number) => need().setDemand(untilMs);
+/**
+ * Tells tracking whether to send Live until `untilMs`; the app renews it while it holds, and tracking turns Live off
+ * by itself when it runs out. `pausedReason` says why it is slowed, for the sharer's and viewers' wording.
+ */
+export const setTrackingLive = (
+  mode: LiveMode,
+  untilMs: number,
+  pausedReason: 'battery' | 'saver' | null = null,
+) => need().setLive(mode, untilMs, mode === 'SLOWED' ? pausedReason : null);
 /**
  * Tells the native side how the app set up Firebase (the local emulator in development, and which App Check
  * provider), so uploads that run while JavaScript isn't running go to the same place with the same check.

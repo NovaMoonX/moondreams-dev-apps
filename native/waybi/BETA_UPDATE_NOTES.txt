@@ -16,6 +16,8 @@ Next version (0.1.2):
 - Zoom in to see the names of shops, cafes and landmarks around your people.
 - Open someone's spot in your own maps app to see what's around them. Your maps app gets the spot, never their name.
 - Places, History and Sharing have their own tabs, with more coming. Your account and the tracking test are under Sharing.
+- If your phone stops Waybi's location service, Waybi keeps updating your spot in the background instead of going quiet until you open it.
+- Where you stop after a trip now always reaches the people you share with, even if your signal drops just then.
 - Opening Waybi for the first time starts with Pip's welcome, and on shorter phones the welcome's words no longer hide behind the buttons.
 - If location is turned off (for Waybi or for your whole phone), or set to only while using the app or to an approximate spot, Waybi notices the next time you open it, pauses sharing, tells your circles why and shows how to turn it back on. Your account stays one tap away.
 - When notifications or motion are off, Home shows one short line on what they add, with a way to turn them on; close it and it stays away for a week.

@@ -21,6 +21,11 @@ public final class WaybiTrackingModule: Module {
       TrackingController.shared.send(["type": "demand", "untilMs": Int64(untilMs)])
     }
 
+    AsyncFunction("setLive") { (mode: String, untilMs: Double, pausedReason: String?) in
+      guard ["OFF", "ON", "SLOWED"].contains(mode), untilMs.isFinite else { return }
+      TrackingController.shared.setLive(mode: mode, untilMs: Int64(untilMs), pausedReason: pausedReason)
+    }
+
     AsyncFunction("clearData") { TrackingController.shared.clearData() }
 
     // On iOS the app's JavaScript and the uploads share one Firebase setup in the same process: React Native

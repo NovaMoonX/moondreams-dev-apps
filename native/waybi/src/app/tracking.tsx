@@ -282,7 +282,7 @@ export default function TrackingTest() {
               key={name}
               label={name}
               value={
-                name.startsWith('profileMs.')
+                /Ms(\.|$)/.test(name)
                   ? `${(value / 60_000).toFixed(1)} min`
                   : String(value)
               }

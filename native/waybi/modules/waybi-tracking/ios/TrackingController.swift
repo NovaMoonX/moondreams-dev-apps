@@ -49,6 +49,15 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     }
   )
 
+  private lazy var liveUploader = LiveUploader(queue: queue, store: store)
+
+  /// From the app (src/live/liveState.ts): Live on, slowed or off until [untilMs]. Off also clears the record.
+  func setLive(mode: String, untilMs: Int64, pausedReason: String?) {
+    // Turning Live off removes the record in commit, after any point already queued.
+    queue.async { self.liveUploader.pausedReason = mode == "SLOWED" ? pausedReason : nil }
+    send(["type": "live", "mode": mode, "untilMs": untilMs])
+  }
+
   private override init() {
     super.init()
     // Before any event can be queued, so no queue is needed here.
@@ -219,6 +228,10 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     store.state = next["state"] as? String
     if (before["profile"] as? String) != (next["profile"] as? String) { store.flush() }
     for c in (next["commands"] as? [[String: Any]]) ?? [] { run(c) }
+    // However Live ended (the app, its end time, Stop), its record goes, after any last point sent above. Signed
+    // out, uid is already nil and the record can't be removed any more (the app clears Live before signing out).
+    let liveBefore = (before["liveMode"] as? String) ?? "OFF"
+    if liveBefore != "OFF" && (next["liveMode"] as? String) == "OFF" { liveUploader.clear(uid: uid) }
   }
 
   private func run(_ c: [String: Any]) {
@@ -239,6 +252,10 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     case "wake": scheduleWake(atMs: (c["atMs"] as? NSNumber)?.doubleValue)
     case "demand": store.count(c["untilMs"] is NSNull ? "demand.ended" : "demand.applied")
     case "discard": store.count("discarded.\(((c["reason"] as? String) ?? "").lowercased())")
+    case "live":
+      let moving = (c["moving"] as? Bool) ?? false
+      store.count(moving ? "live.moving" : "live.still")
+      if let point = c["point"] as? [String: Any] { liveUploader.send(point: point, moving: moving, uid: uid) }
     default: break
     }
   }

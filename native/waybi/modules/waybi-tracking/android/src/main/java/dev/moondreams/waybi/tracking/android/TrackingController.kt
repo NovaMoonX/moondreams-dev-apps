@@ -7,16 +7,23 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.ActivityRecognition
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import com.google.firebase.auth.FirebaseAuth
 import dev.moondreams.waybi.tracking.Command
 import dev.moondreams.waybi.tracking.Event
+import dev.moondreams.waybi.tracking.LiveMode
 import dev.moondreams.waybi.tracking.Mode
+import dev.moondreams.waybi.tracking.Point
 import dev.moondreams.waybi.tracking.Profile
+import dev.moondreams.waybi.tracking.Source
 import dev.moondreams.waybi.tracking.State
 import dev.moondreams.waybi.tracking.StateCodec
 import dev.moondreams.waybi.tracking.TrackingEngine
@@ -38,6 +45,9 @@ internal object TrackingController {
 
     /** The reasons the database rules accept on `waybi/live/{uid}/stopped`; any other would refuse the whole batch. */
     val STOPPED_REASONS = setOf("location-off", "precise-off", "background-off")
+    private const val DOWN_SINCE = "serviceDownSinceMs"
+    private const val ACTIVITY_INTERVAL_MS = 60_000L
+    private const val RETRY_EVERY_MS = 15 * 60_000L
 
     private val engine = TrackingEngine()
     private val thread = Executors.newSingleThreadExecutor { Thread(it, "waybi-tracking") }
@@ -56,6 +66,10 @@ internal object TrackingController {
     // Asked Android to start the service and it hasn't attached yet: a profile chosen meanwhile reaches it in attach().
     @Volatile private var serviceStarting = false
     private var profileSinceElapsed = SystemClock.elapsedRealtime()
+    private var lastRetryElapsed = 0L
+    // What the fallback asked for in this process, so the frequent activity updates don't ask again (and reset it).
+    private var fallbackRequest: Pair<Profile, Long>? = null
+    private var fallbackActivity = false
 
     @Synchronized
     fun init(appContext: Context) {
@@ -91,7 +105,8 @@ internal object TrackingController {
                 if (signedIn == null && state.mode != Mode.STOPPED) {
                     saveStoppedReason(null)
                     val r = engine.process(state, Event.Stop(now()))
-                    commit(r.state, r.commands)
+                    // Signed out, the record can't be removed any more (the app clears Live before signing out).
+                    commit(r.state, r.commands, account = null)
                 }
                 store.keepOnly(signedIn)
                 counters.add(if (signedIn == null) "account.signedOut" else "account.signedIn")
@@ -162,17 +177,75 @@ internal object TrackingController {
     fun attach(s: TrackingService) {
         service = s
         serviceStarting = false
-        // The service may start after the core chose a profile: give it the current one.
-        thread.execute { s.applyProfile(state.profile, state.intervalMs) }
+        thread.execute {
+            endFallback()
+            // The service may start after the core chose a profile: give it the current one.
+            s.applyProfile(state.profile, state.intervalMs)
+        }
     }
 
     /** The service couldn't go into the foreground and stopped: no start is under way any more. */
     fun startFailed() {
         serviceStarting = false
+        thread.execute { if (state.mode != Mode.STOPPED && service == null) keepGoingWithoutService() }
     }
 
     fun detach(s: TrackingService) {
-        if (service === s) service = null
+        if (service !== s) return
+        service = null
+        // Gone while tracking (not stopped by the core): carry on without it rather than go quiet.
+        thread.execute { if (state.mode != Mode.STOPPED && service == null && !serviceStarting) keepGoingWithoutService() }
+    }
+
+    /**
+     * A wake, an activity update or a fallback fix with the service gone: make sure tracking goes on at the rate Android
+     * allows an app in the background, and now and then try the service again, since some of these moments allow it.
+     */
+    fun checkService() {
+        thread.execute { if (state.mode != Mode.STOPPED && service == null && !serviceStarting) keepGoingWithoutService() }
+    }
+
+    /** A location from the service or the fallback, timed on the same clock as every event. */
+    fun sample(location: Location, passive: Boolean, fallback: Boolean = false) {
+        counters.add(
+            when {
+                fallback -> "samples.fallback"
+                passive -> "samples.passive"
+                else -> "samples.requested"
+            },
+        )
+        val source = when {
+            passive -> Source.PASSIVE
+            location.provider == "gps" -> Source.GPS
+            location.provider == "network" -> Source.NETWORK
+            else -> Source.FUSED
+        }
+        val now = now()
+        // Location.time comes from the fix's own clock (satellite time for GPS), which can disagree with the phone's by
+        // seconds; the age since the fix on the elapsed-time clock puts every fix and every event on one clock.
+        val ageMs = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000
+        val atMs = if (location.elapsedRealtimeNanos > 0 && ageMs >= 0) now - ageMs else location.time
+        val point = Point(
+            atMs = atMs,
+            lat = location.latitude,
+            lon = location.longitude,
+            accuracyM = if (location.hasAccuracy()) location.accuracy.toDouble() else 9_999.0,
+            speedMps = if (location.hasSpeed()) location.speed.toDouble() else null,
+            source = source,
+        )
+        send(Event.Sample(now, point))
+    }
+
+    /** Fixes from the fallback request: dropped once the service is back, since it has its own. */
+    fun fallbackFixes(locations: List<Location>) {
+        if (service != null) return
+        if (state.mode == Mode.STOPPED) {
+            // A request left over from before tracking stopped (the process died before it was removed): remove it.
+            thread.execute { endFallback() }
+            return
+        }
+        locations.forEach { sample(it, passive = false, fallback = true) }
+        checkService()
     }
 
     fun recentPoints(limit: Int) = store.recent(limit)
@@ -213,7 +286,7 @@ internal object TrackingController {
 
     // ---- carrying out the core's commands ----------------------------------------------------
 
-    private fun commit(next: State, commands: List<Command>) {
+    private fun commit(next: State, commands: List<Command>, account: String? = uid) {
         val before = state
         state = next
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(STATE, StateCodec.encode(next)).apply()
@@ -229,6 +302,8 @@ internal object TrackingController {
                 counters.add("errors.command")
             }
         }
+        // However Live ended (the app, its end time, Stop), its record goes, after any last point sent above.
+        if (before.liveMode != LiveMode.OFF && next.liveMode == LiveMode.OFF) LiveUploader.clear(context, account)
     }
 
     private fun run(c: Command) {
@@ -239,6 +314,7 @@ internal object TrackingController {
                     service?.applyProfile(Profile.OFF, 0)
                     // Activity updates go through Play services and outlive the service: always remove them.
                     runCatching { ActivityRecognition.getClient(context).removeActivityUpdates(ActivityReceiver.pendingIntent(context)) }
+                    endFallback()
                     context.stopService(Intent(context, TrackingService::class.java))
                 } else {
                     val s = service
@@ -247,7 +323,10 @@ internal object TrackingController {
                     when {
                         s != null -> s.applyProfile(c.profile, c.intervalMs)
                         serviceStarting -> counters.add("profile.beforeService")
-                        else -> counters.add("errors.serviceMissing")
+                        else -> {
+                            counters.add("errors.serviceMissing")
+                            keepGoingWithoutService(c.profile, c.intervalMs)
+                        }
                     }
                 }
             }
@@ -263,7 +342,77 @@ internal object TrackingController {
             is Command.ScheduleWake -> scheduleWake(c.atMs)
             is Command.ApplyDemandWindow -> counters.add(if (c.expiresAtMs == null) "demand.ended" else "demand.applied")
             is Command.DiscardSample -> counters.add("discarded.${c.reason.name.lowercase()}")
+            is Command.SendLive -> {
+                counters.add("live.${if (c.moving) "moving" else "still"}")
+                LiveUploader.send(context, c.point, c.moving, uid)
+            }
         }
+    }
+
+    /**
+     * Runs on the tracking thread. Without the foreground service Android still delivers locations to a pending intent,
+     * a few times an hour in the background, so the core's profile goes there until the service is back; the time it
+     * took counts as serviceDownMs.
+     */
+    private fun keepGoingWithoutService(profile: Profile = state.profile, intervalMs: Long = state.intervalMs) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.contains(DOWN_SINCE)) {
+            prefs.edit().putLong(DOWN_SINCE, now()).apply()
+            counters.add("fallback.started")
+        }
+        if (profile != Profile.OFF && profile != Profile.PASSIVE && fallbackRequest != profile to intervalMs) {
+            fallbackRequest = profile to intervalMs
+            val priority = if (profile == Profile.LOW_POWER) Priority.PRIORITY_LOW_POWER else Priority.PRIORITY_BALANCED_POWER_ACCURACY
+            val interval = intervalMs.coerceAtLeast(60_000)
+            // A cached fix older than the core accepts would only be turned away as too old.
+            val request = LocationRequest.Builder(priority, interval).setMaxUpdateAgeMillis(60_000).build()
+            try {
+                // Asked again with the same pending intent, this replaces the earlier fallback request.
+                LocationServices.getFusedLocationProviderClient(context).requestLocationUpdates(request, LocationReceiver.pendingIntent(context))
+                    .addOnFailureListener {
+                        thread.execute { fallbackRequest = null }
+                        counters.add("errors.fallbackLocation")
+                    }
+            } catch (e: SecurityException) {
+                fallbackRequest = null
+                counters.add("errors.permission")
+            }
+        }
+        if (!fallbackActivity && activityAllowed()) {
+            fallbackActivity = true
+            runCatching {
+                ActivityRecognition.getClient(context).requestActivityUpdates(ACTIVITY_INTERVAL_MS, ActivityReceiver.pendingIntent(context))
+                    .addOnFailureListener {
+                        thread.execute { fallbackActivity = false }
+                        counters.add("errors.activity")
+                    }
+            }.onFailure {
+                fallbackActivity = false
+                counters.add("errors.activity")
+            }
+        }
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (lastRetryElapsed == 0L || nowElapsed - lastRetryElapsed >= RETRY_EVERY_MS) {
+            lastRetryElapsed = nowElapsed
+            counters.add("fallback.retries")
+            startService(needBackground = true)
+        }
+    }
+
+    private fun endFallback() {
+        fallbackRequest = null
+        fallbackActivity = false
+        runCatching { LocationServices.getFusedLocationProviderClient(context).removeLocationUpdates(LocationReceiver.pendingIntent(context)) }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.contains(DOWN_SINCE)) return
+        counters.add("serviceDownMs", (now() - prefs.getLong(DOWN_SINCE, now())).coerceAtLeast(0))
+        prefs.edit().remove(DOWN_SINCE).apply()
+        lastRetryElapsed = 0L
+    }
+
+    private fun activityAllowed(): Boolean {
+        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Manifest.permission.ACTIVITY_RECOGNITION else "com.google.android.gms.permission.ACTIVITY_RECOGNITION"
+        return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun countProfileTime(previous: Profile) {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.location.LocationManager
 import androidx.core.location.LocationManagerCompat
 import dev.moondreams.waybi.tracking.Event
+import dev.moondreams.waybi.tracking.LiveMode
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -57,6 +58,16 @@ class WaybiTrackingModule : Module() {
         Function("getRecentPoints") { limit: Int ->
             TrackingController.init(context)
             TrackingController.recentPoints(limit.coerceIn(1, 500))
+        }
+
+        // Live from the app's own rule (src/live/liveState.ts): OFF, ON or SLOWED until `untilMs`, renewed while it holds.
+        AsyncFunction("setLive") { mode: String, untilMs: Double, pausedReason: String? ->
+            TrackingController.init(context)
+            val live = LiveMode.entries.firstOrNull { it.name == mode } ?: return@AsyncFunction
+            if (!untilMs.isFinite()) return@AsyncFunction
+            LiveUploader.setPausedReason(context, if (live == LiveMode.SLOWED) pausedReason else null)
+            // Turning Live off removes the record in TrackingController.commit, after any point already queued.
+            TrackingController.send(Event.Live(TrackingController.now(), live, untilMs.toLong()))
         }
 
         // For the test screen's demand runs until viewers send real demand windows (#1603).
