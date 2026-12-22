@@ -2156,7 +2156,8 @@ export const HOME_CARD_WORDS = {
       : 'Add them so your plan counts them',
   moreEyebrow: 'Also waiting',
   moreTitle: (count: number) => `${count} more to do`,
-  moreLine: (names: readonly string[]) => nameList(names),
+  moreLine: (first: string, others: number) =>
+    others === 0 ? first : `${first}, and ${others} more`,
   failed: 'That didn’t save. Try again.',
   close: 'Close',
   closed: 'Card closed',

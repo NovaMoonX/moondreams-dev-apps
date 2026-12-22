@@ -53,7 +53,11 @@ function CardDots({ ids, index, onShow }: CardDotsProps) {
   const showAt = (at: number) =>
     onShow(ids[Math.max(0, Math.min(ids.length - 1, at))]);
   return (
-    <div role='group' aria-label={HOME_CARD_WORDS.group(position)}>
+    <div
+      role='group'
+      aria-label={HOME_CARD_WORDS.group(position)}
+      className='shrink-0'
+    >
       <Button
         type='button'
         variant='base'
@@ -76,14 +80,14 @@ function CardDots({ ids, index, onShow }: CardDotsProps) {
           <span
             key={id}
             className={join(
-              'block h-2 rounded-full',
+              'block h-2 shrink-0 rounded-full',
               at === index ? 'bg-foreground w-5' : 'bg-foreground/20 w-2',
             )}
             aria-hidden='true'
           />
         ))}
         <span
-          className='text-muted-foreground text-xs tabular-nums'
+          className='text-muted-foreground text-xs whitespace-nowrap tabular-nums'
           aria-hidden='true'
         >
           {position}

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import HelpTip from '@/components/HelpTip';
 import SegmentedControl from '@/components/SegmentedControl';
@@ -165,7 +166,12 @@ function Figure({
         {label}
       </span>
       <span className='flex w-full items-center justify-between gap-3'>
-        <span className='min-w-0 text-4xl leading-tight font-semibold tracking-tight break-words tabular-nums'>
+        <span
+          className={join(
+            'min-w-0 leading-tight font-semibold tracking-tight break-words tabular-nums',
+            value.length > 11 ? 'text-3xl max-[359px]:text-2xl' : 'text-4xl',
+          )}
+        >
           {isSet ? <SensitiveValue>{value}</SensitiveValue> : value}
         </span>
         <ChevronRight

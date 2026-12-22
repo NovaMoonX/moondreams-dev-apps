@@ -28,7 +28,7 @@ import LogoCredit from '@/components/LogoCredit';
 import { PillGroup } from '@/components/PillGroup';
 import Subview from '@/components/Subview';
 import SettingsRowWithSwitch from '@/components/SettingsRow';
-import SummaryEditor from '@/components/SummaryEditor';
+import FormSheet from '@/components/FormSheet';
 import TrustBrowserRow from '@/components/TrustBrowserRow';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useAuth } from '@/hooks/useAuth';
@@ -235,6 +235,7 @@ function SettingsScreen({ onClose, onOpenDoneForYou }: SettingsScreenProps) {
     addTo: OpenLink | null;
   } | null>(null);
 
+  const [isStanceOpen, setIsStanceOpen] = useState(false);
   const choose = async (next: Stance) => {
     if (!user) return;
     setError(null);
@@ -302,31 +303,13 @@ function SettingsScreen({ onClose, onOpenDoneForYou }: SettingsScreenProps) {
         </ul>
         <ActionSection caption={SETTINGS_GROUP_WORDS.planning}>
           <div className='border-border divide-border divide-y rounded-2xl border'>
-            <SummaryEditor
-              label='Planning stance'
-              summary={STANCE_LABELS[stance]}
-              placeholder=''
-              title='Planning stance'
+            <SettingsRow
+              isMiddle
               icon={<Gauge />}
-              groupPosition='first'
-              shouldFocus={false}
-            >
-              <PillGroup
-                label='Planning stance'
-                options={stanceOptions}
-                value={stance}
-                onChange={(next) => void choose(next)}
-              />
-              <InlineNotice tone='info'>{STANCE_HELP[stance]}</InlineNotice>
-              <p className='text-muted-foreground text-sm'>
-                {SETTINGS_GROUP_WORDS.rangeNote}
-              </p>
-              {error && (
-                <p className='text-destructive text-sm' role='alert'>
-                  {error}
-                </p>
-              )}
-            </SummaryEditor>
+              label='Planning stance'
+              value={STANCE_LABELS[stance]}
+              onOpen={() => setIsStanceOpen(true)}
+            />
             <SettingsRow
               isGrouped
               icon={<Activity />}
@@ -501,6 +484,31 @@ function SettingsScreen({ onClose, onOpenDoneForYou }: SettingsScreenProps) {
           addTo={linking.addTo}
           onClose={() => setLinking(null)}
         />
+      )}
+      {isStanceOpen && (
+        <FormSheet
+          isOpen
+          title='Planning stance'
+          onClose={() => setIsStanceOpen(false)}
+        >
+          <div className='space-y-4 pb-2'>
+            <PillGroup
+              label='Planning stance'
+              options={stanceOptions}
+              value={stance}
+              onChange={(next) => void choose(next)}
+            />
+            <InlineNotice tone='info'>{STANCE_HELP[stance]}</InlineNotice>
+            <p className='text-muted-foreground text-sm'>
+              {SETTINGS_GROUP_WORDS.rangeNote}
+            </p>
+            {error && (
+              <p className='text-destructive text-sm' role='alert'>
+                {error}
+              </p>
+            )}
+          </div>
+        </FormSheet>
       )}
     </Subview>
   );

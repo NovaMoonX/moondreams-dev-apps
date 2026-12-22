@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  ArrowRight,
   CircleCheck,
   Clock,
   Landmark,
@@ -61,6 +60,7 @@ import {
   selectListedDays,
   selectResolvedPlan,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { HOME_CARD_ICONS } from '@apps/runway/screens/home/homeCardIcons';
 import type { HomeCard, HomeCardAction } from '@apps/runway/utils/homeCards';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
@@ -448,21 +448,24 @@ function HomeCardSheets({
         >
           <div className='pb-2'>
             <ActionGroup isRoomy>
-              {more.map((entry) => (
-                <ActionRow
-                  key={entry.id}
-                  isGrouped
-                  isRoomy
-                  hasChevron
-                  icon={entry.need === 'act' ? <ArrowRight /> : <Clock />}
-                  label={entry.title}
-                  subtitle={entry.line === '' ? undefined : entry.line}
-                  onClick={() => {
-                    close();
-                    onRun(entry.action);
-                  }}
-                />
-              ))}
+              {more.map((entry) => {
+                const Icon = HOME_CARD_ICONS[entry.icon];
+                return (
+                  <ActionRow
+                    key={entry.id}
+                    isGrouped
+                    isRoomy
+                    hasChevron
+                    icon={<Icon />}
+                    label={entry.title}
+                    subtitle={entry.line === '' ? undefined : entry.line}
+                    onClick={() => {
+                      close();
+                      onRun(entry.action);
+                    }}
+                  />
+                );
+              })}
             </ActionGroup>
           </div>
         </FormSheet>

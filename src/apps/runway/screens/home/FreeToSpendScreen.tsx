@@ -368,199 +368,192 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
               </Button>
             )}
           </div>
-          <Button
-            type='button'
-            variant='tertiary'
-            aria-expanded={isSumOpen}
-            className='text-foreground! border-border bg-card h-auto min-h-12 w-full justify-start gap-3 rounded-2xl border px-3! text-left font-medium'
-            onClick={() => setIsSumOpen(!isSumOpen)}
-          >
-            <Info
-              className='text-muted-foreground size-4 shrink-0'
-              aria-hidden='true'
-            />
-            <span className='flex-1'>{FREE_SUM_WORDS.howWeGotHere}</span>
-            <ChevronDown
-              className={join(
-                'text-muted-foreground size-4 shrink-0',
-                isSumOpen && 'rotate-180',
-              )}
-              aria-hidden='true'
-            />
-          </Button>
-          {isSumOpen && (
-            <div className='space-y-4'>
-              {figure.kind === 'unknown' ? null : (
-                <div className='border-border bg-card divide-border divide-y rounded-2xl border text-sm'>
-                  {rows.map((row) => {
-                    const cells = [
-                      <span
-                        key='sign'
-                        className='text-muted-foreground text-center'
+          {figure.kind !== 'unknown' && (
+            <Button
+              type='button'
+              variant='tertiary'
+              aria-expanded={isSumOpen}
+              className='text-foreground! border-border bg-card h-auto min-h-12 w-full justify-start gap-3 rounded-2xl border px-3! text-left font-medium'
+              onClick={() => setIsSumOpen(!isSumOpen)}
+            >
+              <Info
+                className='text-muted-foreground size-4 shrink-0'
+                aria-hidden='true'
+              />
+              <span className='flex-1'>{FREE_SUM_WORDS.howWeGotHere}</span>
+              <ChevronDown
+                className={join(
+                  'text-muted-foreground size-4 shrink-0',
+                  isSumOpen && 'rotate-180',
+                )}
+                aria-hidden='true'
+              />
+            </Button>
+          )}
+          {isSumOpen && figure.kind !== 'unknown' && (
+            <div className='border-border bg-card divide-border divide-y rounded-2xl border text-sm'>
+              {rows.map((row) => {
+                const cells = [
+                  <span
+                    key='sign'
+                    className='text-muted-foreground text-center'
+                    aria-hidden='true'
+                  >
+                    {row.sign}
+                  </span>,
+                  <span
+                    key='name'
+                    className={join(
+                      'min-w-0 text-left',
+                      row.isEmphasised && 'font-medium',
+                    )}
+                  >
+                    {row.name}
+                    {row.help && (
+                      <span className='relative z-10 ml-1 inline-block align-middle'>
+                        <HelpTip title={row.name}>{row.help}</HelpTip>
+                      </span>
+                    )}
+                  </span>,
+                  <span
+                    key='value'
+                    className={join(
+                      'text-right whitespace-nowrap tabular-nums',
+                      row.isEmphasised
+                        ? 'text-base font-semibold'
+                        : 'font-medium',
+                    )}
+                  >
+                    <SensitiveValue>{row.value}</SensitiveValue>
+                  </span>,
+                  <span key='chevron' className='flex justify-center'>
+                    {row.view && (
+                      <ChevronRight
+                        className='text-muted-foreground h-4 w-4'
                         aria-hidden='true'
-                      >
-                        {row.sign}
-                      </span>,
-                      <span
-                        key='name'
-                        className={join(
-                          'min-w-0 text-left',
-                          row.isEmphasised && 'font-medium',
-                        )}
-                      >
-                        {row.name}
-                        {row.help && (
-                          <span className='relative z-10 ml-1 inline-block align-middle'>
-                            <HelpTip title={row.name}>{row.help}</HelpTip>
-                          </span>
-                        )}
-                      </span>,
-                      <span
-                        key='value'
-                        className={join(
-                          'text-right whitespace-nowrap tabular-nums',
-                          row.isEmphasised
-                            ? 'text-base font-semibold'
-                            : 'font-medium',
-                        )}
-                      >
-                        <SensitiveValue>{row.value}</SensitiveValue>
-                      </span>,
-                      <span key='chevron' className='flex justify-center'>
-                        {row.view && (
-                          <ChevronRight
-                            className='text-muted-foreground h-4 w-4'
-                            aria-hidden='true'
-                          />
-                        )}
-                      </span>,
-                    ];
-                    const rowClass =
-                      'grid min-h-12 grid-cols-[1.25rem_minmax(0,1fr)_auto_1rem] items-center gap-x-2 px-3 py-2';
-                    const { view: rowView } = row;
-                    return (
-                      <div key={row.name}>
-                        {rowView && row.help ? (
-                          <div className={join(rowClass, 'relative')}>
-                            {cells}
-                            <Button
-                              type='button'
-                              variant='tertiary'
-                              size='stripped'
-                              className='absolute inset-0 size-full rounded-none'
-                              aria-label={`${row.name}. See what makes it up`}
-                              onClick={() => openHeldView(rowView)}
-                            />
-                          </div>
-                        ) : rowView ? (
-                          <Button
-                            type='button'
-                            variant='tertiary'
-                            size='stripped'
-                            className={join(
-                              rowClass,
-                              'text-foreground! grid! w-full text-left font-normal',
-                            )}
-                            aria-label={`${row.name}. See what makes it up`}
-                            onClick={() => openHeldView(rowView)}
-                          >
-                            {cells}
-                          </Button>
-                        ) : (
-                          <div className={rowClass}>{cells}</div>
-                        )}
+                      />
+                    )}
+                  </span>,
+                ];
+                const rowClass =
+                  'grid min-h-12 grid-cols-[1.25rem_minmax(0,1fr)_auto_1rem] items-center gap-x-2 px-3 py-2';
+                const { view: rowView } = row;
+                return (
+                  <div key={row.name}>
+                    {rowView && row.help ? (
+                      <div className={join(rowClass, 'relative')}>
+                        {cells}
+                        <Button
+                          type='button'
+                          variant='tertiary'
+                          size='stripped'
+                          className='absolute inset-0 size-full rounded-none'
+                          aria-label={`${row.name}. See what makes it up`}
+                          onClick={() => openHeldView(rowView)}
+                        />
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-              <ActionGroup isRoomy>
-                {isStartOpen && !isBankBacked && (
-                  <ActionRow
-                    isGrouped
-                    isRoomy
-                    hasChevron
-                    icon={<Wallet />}
-                    label={
-                      startDate === null
-                        ? 'Say where things stand'
-                        : 'Change what you started with'
-                    }
-                    onClick={() => setSheetKey((current) => (current ?? 0) + 1)}
-                  />
-                )}
-                {isTrackingLevel(level) && (
-                  <ActionRow
-                    isGrouped
-                    isRoomy
-                    hasChevron
-                    icon={<Calculator />}
-                    label={CHECK_WORDS.open}
-                    subtitle={ENVELOPE_SPEND_WORDS.checkSub}
-                    onClick={() => openCheckAmount(null)}
-                  />
-                )}
-                {isTrackingLevel(level) && !isBankBacked && (
-                  <ActionRow
-                    isGrouped
-                    isRoomy
-                    hasChevron
-                    icon={<Landmark />}
-                    label={BALANCE_CHECK_WORDS.open}
-                    subtitle={BALANCE_CHECK_WORDS.openSub}
-                    onClick={openCheckBalance}
-                  />
-                )}
-                <LevelGate level='link'>
-                  <ActionRow
-                    isGrouped
-                    isRoomy
-                    hasChevron
-                    icon={<WalletCards />}
-                    label={CASH_POSITION_WORDS.open}
-                    onClick={openCashPosition}
-                  />
-                  <ActionRow
-                    isGrouped
-                    isRoomy
-                    hasChevron
-                    icon={<ArrowDownLeft />}
-                    label={FREE_SUM_WORDS.moneyIn}
-                    subtitle={
-                      monthMoneyIn.length === 0
-                        ? undefined
-                        : mask(
-                            FREE_SUM_WORDS.moneyInSub(
-                              sumIn(true),
-                              sumIn(false),
-                            ),
-                          )
-                    }
-                    onClick={openMoneyIn}
-                  />
-                  {onItsWayCents > 0 && (
-                    <ActionRow
-                      isGrouped
-                      isRoomy
-                      hasChevron
-                      icon={<Clock />}
-                      label={FREE_SUM_WORDS.onItsWay}
-                      subtitle={mask(
-                        FREE_SUM_WORDS.onItsWaySub(formatCents(onItsWayCents)),
-                      )}
-                      onClick={openMoneyIn}
-                    />
-                  )}
-                </LevelGate>
-                {isTrackingLevel(level) && (
-                  <FreeToSpendAlertsRow onOpen={openFreeAlerts} />
-                )}
-              </ActionGroup>
+                    ) : rowView ? (
+                      <Button
+                        type='button'
+                        variant='tertiary'
+                        size='stripped'
+                        className={join(
+                          rowClass,
+                          'text-foreground! grid! w-full text-left font-normal',
+                        )}
+                        aria-label={`${row.name}. See what makes it up`}
+                        onClick={() => openHeldView(rowView)}
+                      >
+                        {cells}
+                      </Button>
+                    ) : (
+                      <div className={rowClass}>{cells}</div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
           {isTrackingLevel(level) && (
             <MoneyChart today={today} lookahead={lookahead} />
           )}
+          <ActionGroup isRoomy>
+            {isStartOpen && !isBankBacked && (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<Wallet />}
+                label={
+                  startDate === null
+                    ? 'Say where things stand'
+                    : 'Change what you started with'
+                }
+                onClick={() => setSheetKey((current) => (current ?? 0) + 1)}
+              />
+            )}
+            {isTrackingLevel(level) && (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<Calculator />}
+                label={CHECK_WORDS.open}
+                subtitle={ENVELOPE_SPEND_WORDS.checkSub}
+                onClick={() => openCheckAmount(null)}
+              />
+            )}
+            {isTrackingLevel(level) && !isBankBacked && (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<Landmark />}
+                label={BALANCE_CHECK_WORDS.open}
+                subtitle={BALANCE_CHECK_WORDS.openSub}
+                onClick={openCheckBalance}
+              />
+            )}
+            <LevelGate level='link'>
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<WalletCards />}
+                label={CASH_POSITION_WORDS.open}
+                onClick={openCashPosition}
+              />
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<ArrowDownLeft />}
+                label={FREE_SUM_WORDS.moneyIn}
+                subtitle={
+                  monthMoneyIn.length === 0
+                    ? undefined
+                    : mask(FREE_SUM_WORDS.moneyInSub(sumIn(true), sumIn(false)))
+                }
+                onClick={openMoneyIn}
+              />
+              {onItsWayCents > 0 && (
+                <ActionRow
+                  isGrouped
+                  isRoomy
+                  hasChevron
+                  icon={<Clock />}
+                  label={FREE_SUM_WORDS.onItsWay}
+                  subtitle={mask(
+                    FREE_SUM_WORDS.onItsWaySub(formatCents(onItsWayCents)),
+                  )}
+                  onClick={openMoneyIn}
+                />
+              )}
+            </LevelGate>
+            {isTrackingLevel(level) && (
+              <FreeToSpendAlertsRow onOpen={openFreeAlerts} />
+            )}
+          </ActionGroup>
         </div>
       )}
     </Subview>

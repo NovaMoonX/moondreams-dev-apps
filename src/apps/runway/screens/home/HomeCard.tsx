@@ -1,23 +1,4 @@
-import {
-  ArrowLeftRight,
-  Banknote,
-  CalendarClock,
-  CalendarDays,
-  ChevronRight,
-  CircleCheck,
-  Clock,
-  CreditCard,
-  FilePen,
-  Landmark,
-  Lightbulb,
-  Mail,
-  Receipt,
-  ShoppingBag,
-  Sparkles,
-  Tag,
-  TriangleAlert,
-  X,
-} from 'lucide-react';
+import { ChevronRight, X } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -25,30 +6,8 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import SensitiveValue from '@/components/SensitiveValue';
 import WorkingRing from '@/components/WorkingRing';
 import { HOME_CARD_WORDS } from '@apps/runway/constants';
-import type {
-  HomeCard as HomeCardData,
-  HomeCardIcon,
-} from '@apps/runway/utils/homeCards';
-
-const ICONS: Record<HomeCardIcon, typeof Banknote> = {
-  pay: Banknote,
-  coming: CalendarDays,
-  late: Clock,
-  bank: Landmark,
-  bill: Receipt,
-  card: CreditCard,
-  move: ArrowLeftRight,
-  email: Mail,
-  purchase: ShoppingBag,
-  warning: TriangleAlert,
-  horizon: CalendarClock,
-  account: Landmark,
-  done: CircleCheck,
-  rule: Tag,
-  draft: FilePen,
-  nudge: Lightbulb,
-  new: Sparkles,
-};
+import { HOME_CARD_ICONS } from '@apps/runway/screens/home/homeCardIcons';
+import type { HomeCard as HomeCardData } from '@apps/runway/utils/homeCards';
 
 const TONES: Record<HomeCardData['tone'], { card: string; icon: string }> = {
   plain: {
@@ -76,7 +35,7 @@ interface HomeCardProps {
 }
 
 function HomeCard({ card, isBusy = false, onOpen, onClose }: HomeCardProps) {
-  const Icon = ICONS[card.icon];
+  const Icon = HOME_CARD_ICONS[card.icon];
   const look = TONES[card.tone];
   const text = (value: string) =>
     hasFigure(value) ? <SensitiveValue>{value}</SensitiveValue> : value;
