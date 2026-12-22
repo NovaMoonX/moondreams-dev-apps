@@ -17,6 +17,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
+import { memberShows } from '@/data/breakTimes';
 import { type Freshness, nextChangeAtMs, personFreshness, spotTimeMs } from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
 import {
@@ -28,9 +29,13 @@ import {
 } from '@/data/sharing';
 import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
+import { liveDetail, readLiveDot, readsFor } from '@/live/liveDot';
+import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
+import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { storeLabelLayer } from '@/map/storeLabels';
+import { useLiveRecords } from '@/map/useLiveRecords';
 import { Pip } from '@/onboarding/Pip';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
@@ -313,11 +318,6 @@ function nameOf(member: CircleMember): string | null {
   return name !== '' && !name.includes('@') ? name : null;
 }
 
-// Nobody shows as Live yet: Live is a sharing level still to be built, and only a person on it shows as Live, while
-// their updates keep arriving (owner, Dec 21: https://claude.ai/artifact/JmKRt5ZhEu1kMZgRqb3313). Everyone else,
-// including today's `live` level ("On the map"), shows their spot's age. Read the member's level here once it exists.
-const IS_LIVE_LEVEL = false;
-
 type Person = {
   member: CircleMember;
   name: string | null;
@@ -327,6 +327,11 @@ type Person = {
   spotMs: number | null;
   loading: boolean;
   failed: boolean;
+  /** For someone sharing Live with the viewer: what they're doing, or why Live is slowed or paused. */
+  liveLine: string | null;
+  slowed: boolean;
+  /** When **Live** gives way to the spot's age. */
+  liveUntilMs: number | null;
 };
 
 const ChevronDown = ({ color }: { color: string }) => (
@@ -359,6 +364,7 @@ export default function MapHome() {
   const [pickedCid, setPickedCid] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [inviting, setInviting] = useState(false);
+  const [explainingSlowed, setExplainingSlowed] = useState(false);
   const [mapsFor, setMapsFor] = useState<{ uid: string; isOpen: boolean } | null>(null);
   const circle = circles.list.find(({ cid }) => cid === pickedCid) ?? circles.list[0] ?? null;
   const circleName = circle?.meta?.name ?? 'Your circle';
@@ -367,35 +373,45 @@ export default function MapHome() {
     () => (circle?.members ?? []).filter((member) => member.uid !== uid).sort((a, b) => a.joinedAt - b.joinedAt),
     [circle, uid],
   );
-  // Only a member who puts this circle on the map (level `live`) and isn't on a break lets it see their spot; anyone
-  // else's spot isn't read here, even where another circle shares it. A spot is read again a few seconds after a
-  // break ends.
-  const seesSpot = (member: CircleMember) =>
-    member.level === 'live' && (member.breakUntil === null || member.breakUntil <= serverNow);
-  const readsSpot = (member: CircleMember) =>
-    seesSpot(member) && (member.breakUntil === null || member.breakUntil + BREAK_GRACE_MS <= serverNow);
+  // What the rules let this circle see of each member (`readsFor`), even where another circle shares more. Each is
+  // read again a few seconds after a break ends.
+  const afterGrace = (member: CircleMember) =>
+    member.breakUntil === null || member.breakUntil + BREAK_GRACE_MS <= serverNow;
+  const seesSpot = (member: CircleMember) => readsFor(memberShows(member, serverNow)).spot;
+  const seesLive = (member: CircleMember) => readsFor(memberShows(member, serverNow)).live;
+  const readsSpot = (member: CircleMember) => seesSpot(member) && afterGrace(member);
+  const readsLive = (member: CircleMember) => seesLive(member) && afterGrace(member);
   const watched = [...(uid ? [uid] : []), ...others.filter(readsSpot).map((member) => member.uid)];
+  const liveWatched = others.filter(readsLive).map((member) => member.uid);
   const names = useMemo(() => Object.fromEntries(others.map((member) => [member.uid, nameOf(member)])), [others]);
   const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
+  const liveReads = useLiveRecords(liveWatched, (id) => names[id] ?? 'someone', inFront, refreshNow);
   const mySpot = uid ? (reads[uid]?.spot ?? null) : null;
 
   const people: Person[] = others.map((member) => {
     const read = readsSpot(member) ? reads[member.uid] : undefined;
-    const spot = read?.spot ?? null;
+    const liveRead = readsLive(member) ? liveReads[member.uid] : undefined;
+    const dot = readsLive(member)
+      ? readLiveDot({ live: liveRead?.record ?? null, latest: read?.spot ?? null }, serverNow)
+      : null;
+    const spot = dot ? dot.spot : (read?.spot ?? null);
     const spotMs = spot ? spotTimeMs(spot) : null;
-    const freshness = personFreshness(
-      { atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: IS_LIVE_LEVEL },
-      serverNow,
-    );
+    const byAge = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false }, serverNow);
+    const freshness = byAge !== 'break' && dot?.isLive ? 'live' : byAge;
     const onBreak = freshness === 'break';
+    const sees = seesSpot(member) || seesLive(member);
+    const pending = (seesSpot(member) && read === undefined) || (seesLive(member) && liveRead === undefined);
     return {
       member,
       name: names[member.uid] ?? null,
-      freshness: seesSpot(member) || onBreak ? freshness : 'none',
+      freshness: sees || onBreak ? freshness : 'none',
       spot: onBreak ? null : spot,
       spotMs: onBreak ? null : spotMs,
-      loading: seesSpot(member) && read === undefined,
-      failed: read?.failed ?? false,
+      loading: sees && spot === null && pending,
+      failed: spot === null && !pending && ((read?.failed ?? false) || (liveRead?.failed ?? false)),
+      liveLine: dot && !onBreak ? liveDetail(dot, viewerPausedLine) : null,
+      slowed: !onBreak && (dot?.slowed ?? false),
+      liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
     };
   });
   const pinned = people.filter((person) => person.spot !== null);
@@ -404,8 +420,9 @@ export default function MapHome() {
   // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
   const nextChange = Math.min(
     ...people.flatMap((person) =>
-      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: IS_LIVE_LEVEL })],
+      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false })],
     ),
+    ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
     ...others.flatMap(({ breakUntil }) =>
       breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
     ),
@@ -473,7 +490,7 @@ export default function MapHome() {
     ...pinned.map((person) => ({ uid: person.member.uid, spot: person.spot as LiveSpot })),
   ];
   const holders = spotsToFrame.map((entry) => entry.uid).sort().join(',');
-  const allRead = watched.every((id) => id in reads);
+  const allRead = watched.every((id) => id in reads) && liveWatched.every((id) => id in liveReads);
   const hasHolders = holders !== '';
   useEffect(() => {
     if (frameFor === null || !hasHolders || allRead || waitedFor === frameFor) return;
@@ -566,16 +583,16 @@ export default function MapHome() {
           {pinned.map((person) => {
             const spot = person.spot as LiveSpot;
             return (
-              <ViewAnnotation
+              <LiveDotPin
                 key={`${person.member.uid}${pinsKey}`}
                 id={person.member.uid}
                 lngLat={[spot.lon, spot.lat]}
                 onPress={() => goTo(spot)}
               >
-                <View accessibilityLabel={person.name ?? UNNAMED}>
+                <View accessibilityLabel={`${person.name ?? UNNAMED}${person.freshness === 'live' ? ', Live' : ''}`}>
                   <PersonAvatar uid={person.member.uid} name={person.name} freshness={person.freshness} onMap />
                 </View>
-              </ViewAnnotation>
+              </LiveDotPin>
             );
           })}
           {mySpot ? (
@@ -700,6 +717,8 @@ export default function MapHome() {
                 nowMs={serverNow}
                 onPress={person.spot ? () => goTo(person.spot as LiveSpot) : undefined}
                 onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
+                liveLine={person.liveLine}
+                onExplainLive={person.slowed ? () => setExplainingSlowed(true) : undefined}
               />
             )}
           />
@@ -741,6 +760,20 @@ export default function MapHome() {
         onClose={() => setMapsFor(null)}
         nowMs={serverNow}
       />
+
+      <Sheet
+        isOpen={explainingSlowed}
+        onClose={() => setExplainingSlowed(false)}
+        title='Live slowed'
+        description={slowedExplainer('them', Platform.OS === 'ios' ? 'ios' : 'android')}
+        footer={
+          <Button size='full' onPress={() => setExplainingSlowed(false)}>
+            Got it
+          </Button>
+        }
+      >
+        <View />
+      </Sheet>
 
       <Sheet
         isOpen={inviting}

@@ -1,0 +1,54 @@
+# Kai's Live dot on the map (#1677): Kai shares Live with Family, so the map reads Kai's Live record and shows **Live**
+# while it keeps coming, moves the dot as it changes, and says when Live is slowed, with a tap to explain it. Kai's
+# record is written again just before each picture (lib/30-live.js), since Live shows only while it is under 15 seconds old.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+
+# Walking: Kai's dot with its green ring, and Live in the list ("On the move" shows only while Live does).
+- runScript:
+    file: lib/30-live.js
+    env:
+      STEP: '1'
+- extendedWaitUntil:
+    visible: On the move
+    timeout: 10000
+- takeScreenshot: 01-live-dot
+
+# A few steps on: the dot glides to the new spot and is still Live.
+- runScript:
+    file: lib/30-live.js
+    env:
+      STEP: '2'
+- waitForAnimationToEnd
+- assertVisible: On the move
+- takeScreenshot: 02-live-dot-moved
+
+# Kai's battery is low: Live is slowed, the list says why, and the info button explains it.
+- runScript:
+    file: lib/30-live.js
+    env:
+      STEP: '2'
+      PAUSED: battery
+- extendedWaitUntil:
+    visible: 'Live slowed: their battery is low'
+    timeout: 10000
+- assertNotVisible: On the move
+- takeScreenshot: 03-live-slowed
+- tapOn:
+    id: live-slowed-info
+- extendedWaitUntil:
+    visible: Their phone is low on battery.*
+    timeout: 5000
+- takeScreenshot: 04-slowed-explainer
+- tapOn: Got it
+- extendedWaitUntil:
+    notVisible: Their phone is low on battery.*
+    timeout: 5000

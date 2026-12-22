@@ -74,6 +74,8 @@ jobs:
       - run: npm run history:check
       # Whether the phone sends Live: circles, Go Live, breaks, Nothing and the battery rule, on a fixed clock.
       - run: npm run live:check
+      # What a viewer sees of a Live sharer: who is read, the Live label windows, slowed and paused, on a fixed clock.
+      - run: npm run live-dot:check
       # Bundles the JavaScript the way a build would (Metro, packages/, Uniwind's classes, one React) without the Android SDK.
       - run: npx expo export --platform android --output-dir "$RUNNER_TEMP/waybi-export"
         env:

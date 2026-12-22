@@ -14,7 +14,9 @@ Rules:
 - Text selectors are patterns, as in `.maestro/ci`: escape `?`, `(`, `)`, `+` and `*` with a backslash, unquoted or in
   single quotes, and quote `"Yes"` and `"No"`. `scripts/maestroLint.sh` checks this before the build.
 - **Made-up data:** `lib/start.yaml` loads `lib/seed.yaml`: two circles (Family and Friends), Kai, Mom on a break
-  from Family, Sam, their spots near Brooklyn and a one-to-one share with Sam (`lib/10-people-circles-spots.js`).
+  from Family, Sam, their spots near Brooklyn and a one-to-one share with Sam (`lib/10-people-circles-spots.js`), and
+  Kai's Live record (`lib/30-live.js`, which a flow runs again just before a picture of **Live**, with `STEP` to move
+  Kai and `PAUSED` to slow or pause it).
   Data your screen needs beyond that goes in a new seed file `lib/NN-what.js`, listed in `lib/seed.yaml`, written in
   the shape the app and the database rules expect. Only made-up names and places; the emulators start empty on every
   run.
@@ -32,3 +34,4 @@ Standard flows to reuse when a PR changes these screens (add the `all-screens` l
 - `account.yaml`: **Your account**, top and each section below it; the Distances choice pictured both ways.
 - `sign-in.yaml`: sign-in before the test person is signed in.
 - `returning-in-circle.yaml`: someone already in a circle signs in on a fresh install and lands on the map.
+- `live-dot.yaml`: Kai's Live dot on the map, moving, then slowed with its explainer open.
