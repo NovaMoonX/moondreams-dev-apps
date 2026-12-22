@@ -49,7 +49,12 @@ function Section({
   action,
 }: {
   /** A link at the heading's right end. */
-  action?: { label: string; testID: string; onPress: () => void };
+  action?: {
+    label: string;
+    a11yLabel: string;
+    testID: string;
+    onPress: () => void;
+  };
   title: string;
   places: VisiblePlace[];
   circles: PlaceCircle[];
@@ -72,8 +77,10 @@ function Section({
           <Pressable
             testID={action.testID}
             accessibilityRole='button'
+            accessibilityLabel={action.a11yLabel}
             onPress={action.onPress}
-            className='ml-auto min-h-11 justify-center pr-1'
+            hitSlop={{ left: 12, right: 8 }}
+            className='ml-auto min-h-11 justify-center px-1'
           >
             <Text className='font-sans-bold text-primary mt-2 text-sm'>
               {action.label}
@@ -299,6 +306,7 @@ export default function Places() {
               title='Yours'
               action={{
                 label: 'Who hears',
+                a11yLabel: 'Who hears about your places',
                 testID: 'open-your-places',
                 onPress: () => router.push('/places/yours'),
               }}

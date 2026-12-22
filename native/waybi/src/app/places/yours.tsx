@@ -54,10 +54,11 @@ function PlaceWithCircles({
   isLast: boolean;
   onPress: () => void;
 }) {
-  const names = circles
-    .filter((circle) => place.circleIds.includes(circle.cid))
-    .map((circle) => circle.name);
-  const shown = names.slice(0, PILLS_AT);
+  const inCircles = circles.filter((circle) =>
+    place.circleIds.includes(circle.cid),
+  );
+  const names = inCircles.map((circle) => circle.name);
+  const shown = inCircles.slice(0, PILLS_AT);
   const more = names.length - shown.length;
   return (
     <Pressable
@@ -81,8 +82,8 @@ function PlaceWithCircles({
         </Text>
         <View className='flex-row flex-wrap gap-1.5'>
           {names.length === 0 ? <Pill label='Only you' isOn={false} /> : null}
-          {shown.map((name) => (
-            <Pill key={name} label={name} isOn />
+          {shown.map((circle) => (
+            <Pill key={circle.cid} label={circle.name} isOn />
           ))}
           {more > 0 ? <Pill label={`+${more}`} isOn={false} /> : null}
         </View>
@@ -98,7 +99,14 @@ export default function YourPlaces() {
   const { loaded, places, circles, byCircle } = view;
   const putInCircle = usePutInCircle(view, uid);
   const [isOpen, setIsOpen] = useState(false);
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  // The sheet's place, kept while it slides closed so its title doesn't go blank.
+  const [sheet, setSheet] = useState<{
+    key: string;
+    name: string;
+    isOpen: boolean;
+  } | null>(null);
+  const close = () =>
+    setSheet((now) => (now ? { ...now, isOpen: false } : now));
   const [busy, setBusy] = useState(false);
   const primary = String(useCSSVariable('--color-primary') ?? '');
   useAndroidBack(goBack);
@@ -108,7 +116,9 @@ export default function YourPlaces() {
   const shown = canFold && !isOpen ? mine.slice(0, FOLD_AT) : mine;
   const hidden = mine.length - shown.length;
   // The sheet follows the place as it changes; a place removed elsewhere closes it.
-  const opened = mine.find((place) => place.key === openKey) ?? null;
+  const opened = sheet?.isOpen
+    ? (mine.find((place) => place.key === sheet.key) ?? null)
+    : null;
 
   return (
     <Screen className='gap-4 pt-14'>
@@ -141,12 +151,15 @@ export default function YourPlaces() {
               place={place}
               circles={circles}
               isLast={index === shown.length - 1 && !canFold}
-              onPress={() => setOpenKey(place.key)}
+              onPress={() =>
+                setSheet({ key: place.key, name: place.name, isOpen: true })
+              }
             />
           ))}
           {canFold ? (
             <Pressable
               accessibilityRole='button'
+              accessibilityState={{ expanded: isOpen }}
               onPress={() => setIsOpen((open) => !open)}
               className='min-h-11 flex-row items-center gap-1.5 py-2'
             >
@@ -168,14 +181,10 @@ export default function YourPlaces() {
 
       <Sheet
         isOpen={opened !== null}
-        onClose={() => setOpenKey(null)}
-        title={opened?.name ?? ''}
+        onClose={close}
+        title={opened?.name ?? sheet?.name ?? ''}
         footer={
-          <Button
-            testID='your-place-done'
-            size='full'
-            onPress={() => setOpenKey(null)}
-          >
+          <Button testID='your-place-done' size='full' onPress={close}>
             Done
           </Button>
         }
@@ -194,8 +203,11 @@ export default function YourPlaces() {
               disabled={busy}
               onChange={async (cid, isOn) => {
                 setBusy(true);
-                await putInCircle(opened, cid, isOn);
-                setBusy(false);
+                try {
+                  await putInCircle(opened, cid, isOn);
+                } finally {
+                  setBusy(false);
+                }
               }}
               emptyLine={`Once you're in a circle, you can add **${opened.name}** to it here.`}
             />

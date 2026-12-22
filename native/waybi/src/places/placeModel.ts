@@ -422,3 +422,22 @@ export const canChangePlace = (
   place: VisiblePlace,
   memberIds: string[],
 ) => place.createdBy === uid || !memberIds.includes(place.createdBy);
+
+/**
+ * The person's circles that already hold their copy of a place, so saving there changes fields rather than writing a
+ * whole copy. `goneFrom` names a circle whose copy was just removed but may still be in the last read (Undo).
+ */
+export const circlesWithOwnCopy = (
+  byCircle: Record<string, CirclePlace[]>,
+  myCircleIds: string[],
+  pid: string,
+  uid: string,
+  goneFrom?: string,
+) =>
+  myCircleIds.filter(
+    (cid) =>
+      cid !== goneFrom &&
+      (byCircle[cid] ?? []).some(
+        (copy) => copy.pid === pid && copy.createdBy === uid,
+      ),
+  );
