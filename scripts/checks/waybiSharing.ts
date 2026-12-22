@@ -30,6 +30,8 @@ async function check(title: string, run: () => void | Promise<void>) {
   passed += 1;
 }
 
+type SharedCircleArg = Parameters<typeof bestCircleGrant>[0][number];
+
 const member = (
   level: MemberRecord['level'],
   breakUntil: number | null = null,
@@ -170,60 +172,54 @@ await check('A change only to Live is a different grant', () => {
   assert.deepEqual(readAccessGrant(live), live);
 });
 
-await check('Go Live grants Live for a while, on any level but Nothing', () => {
+await check('Go Live points apart from Live, on any level but Nothing', () => {
   const now = 1_000_000;
-  assert.deepEqual(
-    bestCircleGrant(
-      [{ cid: 'c1', owner: member('places', null, now + 5_000) }],
-      now,
-    )?.stream,
-    { via: 'c1', from: 0 },
-  );
-  assert.equal(
-    bestCircleGrant(
-      [{ cid: 'c1', owner: member('nothing', null, now + 5_000) }],
-      now,
-    )?.stream,
-    undefined,
-  );
-  assert.equal(
-    bestCircleGrant([{ cid: 'c1', owner: member('live', null, now - 1) }], now)
-      ?.stream,
-    undefined,
-  );
-  assert.equal(
-    bestCircleGrant(
-      [{ cid: 'c1', owner: member('live', now + 9_000, now + 5_000) }],
-      now,
-    )?.stream,
-    undefined,
-  );
+  const grant = (owner: MemberRecord) =>
+    bestCircleGrant([{ cid: 'c1', owner }], now);
+  assert.deepEqual(grant(member('places', null, now + 5_000)), {
+    goLive: { via: 'c1', from: 0 },
+    places: { via: 'c1', from: 0 },
+  });
+  assert.equal(grant(member('nothing', null, now + 5_000)), null);
+  assert.equal(grant(member('live', null, now - 1))?.goLive, undefined);
+  assert.deepEqual(grant(member('live', now + 9_000, now + 5_000))?.goLive, {
+    via: 'c1',
+    from: 0,
+  });
 });
 
-await check(
-  'A circle on Live with no break beats a Go Live, which beats one on a break',
-  () => {
-    const now = 1_000_000;
-    const goLive = { cid: 'g', owner: member('live', null, now + 5_000) };
-    assert.equal(
-      bestCircleGrant([goLive, { cid: 'l', owner: member('stream') }], now)
-        ?.stream?.via,
-      'l',
-    );
-    assert.equal(
-      bestCircleGrant(
-        [goLive, { cid: 'b', owner: member('stream', now + 9_000) }],
-        now,
-      )?.stream?.via,
-      'g',
-    );
-    assert.deepEqual(
-      bestCircleGrant([{ cid: 'b', owner: member('stream', now + 9_000) }], now)
-        ?.stream,
-      { via: 'b', from: now + 9_000 },
-    );
-  },
-);
+await check('A Go Live never moves the open-ended Live grant', () => {
+  const now = 1_000_000;
+  const grant = bestCircleGrant(
+    [
+      { cid: 'a', owner: member('stream', now + 9_000) },
+      { cid: 'b', owner: member('live', null, now + 5_000) },
+    ],
+    now,
+  );
+  assert.deepEqual(grant?.stream, { via: 'a', from: now + 9_000 });
+  assert.deepEqual(grant?.goLive, { via: 'b', from: 0 });
+});
+
+await check('A Go Live not on a break wins, then the longest', () => {
+  const now = 1_000_000;
+  const pick = (circles: SharedCircleArg[]) =>
+    bestCircleGrant(circles, now)?.goLive?.via;
+  assert.equal(
+    pick([
+      { cid: 'a', owner: member('live', now + 1_000, now + 9_000) },
+      { cid: 'b', owner: member('live', null, now + 5_000) },
+    ]),
+    'b',
+  );
+  assert.equal(
+    pick([
+      { cid: 'a', owner: member('live', null, now + 9_000) },
+      { cid: 'b', owner: member('live', null, now + 5_000) },
+    ]),
+    'a',
+  );
+});
 
 await check('A Go Live record is read with its end time', () => {
   assert.deepEqual(

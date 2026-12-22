@@ -48,10 +48,10 @@ def seed_sharing(me, live, point, stream):
     writes it: membership by the invite callable, `access` by the sharing trigger. A stale `access` node stands for the
     seconds before the trigger catches up, and must never let a read through on its own."""
     s = {k: f'{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
-                                   'goLiveBreak', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
+                                   'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
                                    'ownerLeft', 'direct', 'expired', 'stranger')}
     c = {k: f'c-{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
-                                     'goLiveBreak', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
+                                     'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
                                      'ownerLeft')}
     hour = 3600000
     member = lambda level, **extra: {'joinedAt': NOW, 'level': level, **extra}
@@ -64,6 +64,7 @@ def seed_sharing(me, live, point, stream):
         'goLiveOver': {s['goLiveOver']: member('places', goLive={'until': NOW - 1000, 'startedAt': NOW - hour}), me: member('live')},
         'goLiveNothing': {s['goLiveNothing']: member('nothing', goLive={'until': NOW + hour, 'startedAt': NOW}), me: member('live')},
         'goLiveBreak': {s['goLiveBreak']: member('live', breakUntil=NOW + hour, goLive={'until': NOW + hour, 'startedAt': NOW}), me: member('live')},
+        'goLiveBreakOver': {s['goLiveBreakOver']: member('live', breakUntil=NOW - 60000, goLive={'until': NOW + hour, 'startedAt': NOW - hour}), me: member('live')},
         'places': {s['places']: member('places'), me: member('live')},
         'nothing': {s['nothing']: member('nothing'), me: member('live')},
         'onBreak': {s['onBreak']: member('live', breakUntil=NOW + hour), me: member('live')},
@@ -79,7 +80,7 @@ def seed_sharing(me, live, point, stream):
         # since moved to Places only or Nothing, left, or removed `me` hold a stale grant the rule must see through.
         # Every grant also carries a stale Live part: only a circle still on Live, with no break, may honour it.
         grant = {'via': c[k], 'from': NOW + hour if k in ('onBreak', 'streamBreak', 'goLiveBreak') else 0}
-        call('PUT', f'waybi/access/{s[k]}/{me}', {'stream': grant, 'spot': grant, 'places': grant}, 'owner')
+        call('PUT', f'waybi/access/{s[k]}/{me}', {'stream': grant, 'goLive': {'via': c[k], 'from': 0}, 'spot': grant, 'places': grant}, 'owner')
     call('PUT', f'waybi/direct/{s["direct"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
     call('PUT', f'waybi/direct/{s["expired"]}/{me}', {'until': NOW - 1000, 'createdAt': NOW - hour}, 'owner')
     call('PUT', f'waybi/directTo/{me}/{s["direct"]}', {'until': NOW + hour}, 'owner')
@@ -137,6 +138,8 @@ def sharing_cases(me, me_tok, sharing):
         ('go live: an ended Go Live cannot be read Live, with no cleanup run', 'GET', f'waybi/stream/{s["goLiveOver"]}', None, me_tok, 'deny'),
         ('go live: a Go Live never reaches a circle set to Nothing', 'GET', f'waybi/stream/{s["goLiveNothing"]}', None, me_tok, 'deny'),
         ('go live: a Go Live never reaches a circle on a break', 'GET', f'waybi/stream/{s["goLiveBreak"]}', None, me_tok, 'deny'),
+        ('go live: a Go Live is read again once a break inside it ends', 'GET', f'waybi/stream/{s["goLiveBreakOver"]}', None, me_tok, 'allow'),
+        ('go live: a Go Live grant alone never reads a circle on On the map as Live once it ends', 'GET', f'waybi/stream/{s["live"]}', None, me_tok, 'deny'),
         ('go live: a Go Live gives no On the map spot to Arrive & leave', 'GET', f'waybi/live/{s["goLive"]}', None, me_tok, 'deny'),
         ('go live: a member starts a Go Live for an hour with a note', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}/goLive', {'until': NOW + hour, 'startedAt': sv, 'note': 'Out until midnight'}, me_tok, 'allow'),
         ('go live: a member stops their Go Live', 'DELETE', f'waybi/circles/{c["live"]}/members/{me}/goLive', None, me_tok, 'allow'),

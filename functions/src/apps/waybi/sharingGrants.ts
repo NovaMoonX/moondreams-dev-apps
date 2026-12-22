@@ -25,7 +25,13 @@ export type MemberRecord = {
 export type Grant = { via: string; from: number };
 
 /** `waybi/access/{owner}/{viewer}`: what a circle lets the viewer see of the owner. Direct shares are not in it. */
-export type AccessGrant = { stream?: Grant; spot?: Grant; places?: Grant };
+export type AccessGrant = {
+  stream?: Grant;
+  /** A circle with a running Go Live: Live until it ends, which the rules check at each read. */
+  goLive?: Grant;
+  spot?: Grant;
+  places?: Grant;
+};
 
 /** A circle both people are in, with the owner's own record there. */
 export type SharedCircle = { cid: string; owner: MemberRecord };
@@ -68,20 +74,19 @@ export function readAccessGrant(value: unknown): AccessGrant | null {
       ? { via, from }
       : undefined;
   };
-  return withParts(read(record.stream), read(record.spot), read(record.places));
+  return withParts({
+    stream: read(record.stream),
+    goLive: read(record.goLive),
+    spot: read(record.spot),
+    places: read(record.places),
+  });
 }
 
-function withParts(
-  stream: Grant | undefined,
-  spot: Grant | undefined,
-  places: Grant | undefined,
-): AccessGrant | null {
-  if (!stream && !spot && !places) return null;
-  return {
-    ...(stream ? { stream } : {}),
-    ...(spot ? { spot } : {}),
-    ...(places ? { places } : {}),
-  };
+function withParts(parts: AccessGrant): AccessGrant | null {
+  const kept = Object.fromEntries(
+    Object.entries(parts).filter(([, grant]) => grant !== undefined),
+  ) as AccessGrant;
+  return Object.keys(kept).length === 0 ? null : kept;
 }
 
 // The earliest start wins, since every circle grant is open-ended; the lowest id breaks a tie so reruns agree.
@@ -91,13 +96,13 @@ const pickBest = (candidates: Grant[]): Grant | undefined =>
   )[0];
 
 /**
- * The best grant across every circle two people share: Live from any circle where the owner shares Live or is in a
- * running Go Live (never one set to Nothing), a spot from any where they share Live or On the map, places from any
- * where they share anything, each starting when that circle's break ends. Null when none does.
+ * The best grant across every circle two people share: Live from any circle where the owner shares Live, a spot from
+ * any where they share Live or On the map, places from any where they share anything, each starting when that
+ * circle's break ends; and, apart, the circle with a running Go Live, which the rules honour only until it ends and
+ * never during a break or on Nothing. Null when none does.
  *
- * Live prefers a circle that is on Live with no break running, since it never ends; then the Go Live that runs
- * longest, which stops when it ends; then a circle on Live whose break ends first. The rules re-check whichever is
- * picked, so a stale pick only refuses, and the phone clears a finished Go Live, which runs this again.
+ * The Go Live part is its own pointer so the open-ended ones never change when a Go Live starts or ends: a break or
+ * an end time passing writes nothing, and each part stays right between writes.
  */
 export function bestCircleGrant(
   shared: SharedCircle[],
@@ -111,40 +116,32 @@ export function bestCircleGrant(
     pickBest(
       shared.filter(({ owner }) => levels.includes(owner.level)).map(toGrant),
     );
-  return withParts(
-    liveGrant(shared, nowMs, toGrant),
-    from(['stream', 'live']),
-    from(['stream', 'live', 'places']),
-  );
+  return withParts({
+    stream: from(['stream']),
+    goLive: goLiveGrant(shared, nowMs),
+    spot: from(['stream', 'live']),
+    places: from(['stream', 'live', 'places']),
+  });
 }
 
-function liveGrant(
-  shared: SharedCircle[],
-  nowMs: number,
-  toGrant: (circle: SharedCircle) => Grant,
-): Grant | undefined {
-  const onLive = shared.filter(({ owner }) => owner.level === 'stream');
-  const runningNow = pickBest(
-    onLive.map(toGrant).filter((grant) => grant.from <= nowMs),
-  );
-  if (runningNow) return runningNow;
-  const goLive = shared
+// One not on a break now beats one on a break, then the one that runs longest, then the lowest id.
+function goLiveGrant(shared: SharedCircle[], nowMs: number): Grant | undefined {
+  const onBreak = ({ owner }: SharedCircle) =>
+    (owner.breakUntil ?? 0) > nowMs ? 1 : 0;
+  const best = shared
     .filter(
       ({ owner }) =>
         owner.level !== 'nothing' &&
         owner.goLiveUntil !== null &&
-        owner.goLiveUntil > nowMs &&
-        (owner.breakUntil ?? 0) <= nowMs,
+        owner.goLiveUntil > nowMs,
     )
-    .sort((a, b) =>
-      a.owner.goLiveUntil === b.owner.goLiveUntil
-        ? a.cid < b.cid
-          ? -1
-          : 1
-        : (b.owner.goLiveUntil ?? 0) - (a.owner.goLiveUntil ?? 0),
+    .sort(
+      (a, b) =>
+        onBreak(a) - onBreak(b) ||
+        (b.owner.goLiveUntil ?? 0) - (a.owner.goLiveUntil ?? 0) ||
+        (a.cid < b.cid ? -1 : 1),
     )[0];
-  if (goLive) return { via: goLive.cid, from: 0 };
-  return pickBest(onLive.map(toGrant));
+  return best ? { via: best.cid, from: 0 } : undefined;
 }
 
 const sameGrantPart = (a: Grant | undefined, b: Grant | undefined) =>
@@ -153,6 +150,7 @@ const sameGrantPart = (a: Grant | undefined, b: Grant | undefined) =>
 export function isSameGrant(a: AccessGrant | null, b: AccessGrant | null) {
   return (
     sameGrantPart(a?.stream, b?.stream) &&
+    sameGrantPart(a?.goLive, b?.goLive) &&
     sameGrantPart(a?.spot, b?.spot) &&
     sameGrantPart(a?.places, b?.places)
   );

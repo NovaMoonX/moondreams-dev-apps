@@ -47,10 +47,13 @@ export type GoLive = { until: number; note: string | null };
 /** The longest a Go Live can run from when it starts (the rules refuse more). */
 export const MAX_GO_LIVE_MS = 24 * 60 * 60 * 1000;
 
-/** The longest note a Go Live or a one-to-one share can carry (the rules refuse more). */
+/** The longest note a Go Live or a one-to-one share can carry (the rules refuse more); with no note, leave `note` out. */
 export const MAX_GO_LIVE_NOTE_LENGTH = 80;
 
-/** `waybi/direct/{owner}/{viewer}`, or the viewer's copy at `waybi/directTo/{viewer}/{owner}`; a Go Live with one person may carry a note. */
+/**
+ * `waybi/direct/{owner}/{viewer}`, or the viewer's copy at `waybi/directTo/{viewer}/{owner}`. A Go Live with one person
+ * keeps its note on the owner's record, which both may read; the viewer's copy holds only the end time, so its `note` is null.
+ */
 export type DirectShare = {
   otherUid: string;
   until: number;
