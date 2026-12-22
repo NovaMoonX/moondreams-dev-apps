@@ -1241,6 +1241,7 @@ export const CONFIRM_WORDS = {
 } as const;
 
 export const CORRECT_WORDS = {
+  untickedNote: 'Items you change are unticked on the checklist.',
   door: 'Correct this day',
   sheetTitle: 'Correct this day',
   review: 'See what changes',
@@ -1772,6 +1773,7 @@ export const PAID_FROM_WORDS = {
 
 /** A bill's share of one paycheck: changing what this pay puts toward it, and keeping that for every pay. */
 export const PAY_SHARE_WORDS = {
+  withheld: 'Saved. Only this pay changed.',
   action: "Change this pay's share",
   savingToward: (cents: string, total: string, due: string) =>
     `Saving up · ${cents} of ${total} · due\u00a0${due}`,
@@ -3142,6 +3144,7 @@ export const OVER_FIX_WORDS = {
 
 /** Moving money out of an envelope or goal to another envelope or goal, or Free to Spend. */
 export const MOVE_WORDS = {
+  needsPlace: 'Pick where it goes.',
   open: "Move what's left",
   title: (name: string) => `Move money from ${name}`,
   amount: 'Amount to move',
@@ -3753,7 +3756,7 @@ export const ITEM_SHEET_R2_WORDS = {
   resumeSub: 'From the next income day',
   paidFromFreeText: (amount: string) => `${amount} from Free to Spend`,
   paidTodayFromFreeText: (amount: string) =>
-    `Paid today, ${amount} from Free to Spend`,
+    `If paid today, ${amount} from Free to Spend`,
   stopsAt: (amount: string) => `Stops filling at ${amount}`,
   fullStopsAt: (amount: string) => `Full · stops at ${amount}`,
   fullAt: (amount: string) => `Full\u00a0at\u00a0${amount}`,
@@ -4945,7 +4948,7 @@ export const HELD_WORDS = {
 
 /** Round 7 package G9: while amounts are hidden, one neutral door stands in for the plan's warnings. */
 export const NEEDS_LOOK_WORDS = {
-  title: 'Needs a look',
+  title: 'Something needs a look',
   door: 'Show amounts to see it',
   short: 'Needs a look',
 } as const;
@@ -6671,6 +6674,7 @@ export const GROUP_MEMBERS_WORDS = {
 
 /** Picking several bills, envelopes or goals in one Plan view and changing them together. */
 export const PLAN_SELECT_WORDS = {
+  nothing: (noun: readonly [string, string]) => `Tap the ${noun[1]} to change`,
   noun: {
     bills: ['bill', 'bills'],
     envelopes: ['envelope', 'envelopes'],

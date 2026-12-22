@@ -797,6 +797,7 @@ function BillShareView({
           </>
         ) : (
           <>
+            <p className='text-sm'>{PAY_SHARE_WORDS.withheld}</p>
             <div className='flex flex-wrap gap-2'>
               <Button
                 type='button'
