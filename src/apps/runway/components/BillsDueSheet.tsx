@@ -28,8 +28,7 @@ function BillsDueSheet({ onClose }: { onClose: () => void }) {
   const openBill = bills.find(({ item }) => item.id === openBillId) ?? null;
   const hadRows = useRef(false);
   const isAnyDue =
-    lookahead === null ||
-    lookahead.due.length + lookahead.dueCosts.length > 0;
+    lookahead === null || lookahead.due.length + lookahead.dueCosts.length > 0;
 
   useEffect(() => {
     if (lookahead === null) return;
