@@ -32,7 +32,7 @@ if [ ${#shots[@]} -gt 0 ]; then
   # Plain file names, so each raw link works as written (Maestro's failure shot has an emoji and spaces in its name).
   names=()
   for f in "${shots[@]}"; do
-    n="$(basename "$f" .png | tr -c 'A-Za-z0-9._-' '-' | cut -c1-40).png"
+    n="$(basename "$f" .png | tr -d '\n' | tr -c 'A-Za-z0-9._-' '-' | cut -c1-40).png"
     cp "$f" "$WT/$dir/$n"; names+=("$n")
   done
   git -C "$WT" add "$dir"
