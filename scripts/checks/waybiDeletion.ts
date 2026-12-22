@@ -8,7 +8,9 @@ import {
   type DeletionStore,
   DELETION_DELAY_MS,
   deleteDueAccounts,
+  NODES_NOT_KEYED_BY_PERSON,
   PERSON_DOCUMENT_COLLECTIONS,
+  PERSON_KEYS_UNDER_OTHERS,
   PERSON_NODES,
   PERSON_NODES_HANDLED_APART,
   requestDeletion,
@@ -25,7 +27,9 @@ import {
   missing,
   personCollectionsInFirestoreRules,
   personNodesInDatabaseRules,
+  waybiNodesInCode,
 } from './waybiPersonNodes.ts';
+import { execFileSync } from 'node:child_process';
 
 // Waybi's account deletion: the request and cancel callables' logic and the hourly sweep, run against an in-memory
 // database and a pretend sign-in service.
@@ -184,11 +188,36 @@ async function seedWorld() {
         gone: { b: { until: 50 * DAY } },
       },
       inviteMisses: { gone: { count: 2 } },
+      // Their id under others': an alert a asked for about them and one about b, their ask to a and b's ask to a,
+      // and a's day history switches naming them and b.
+      alertsFor: {
+        gone: { a: { kept: true } },
+        a: {
+          gone: { place1234: { arrive: true, leave: true, updatedAt: 1 } },
+          b: { place1234: { arrive: true, leave: false, updatedAt: 1 } },
+        },
+      },
+      checkIns: {
+        gone: { a: { kept: true } },
+        a: { gone: { askedAt: 1 }, b: { askedAt: 1 } },
+      },
+      historyOff: {
+        gone: { people: { a: true } },
+        a: { people: { gone: true, b: true } },
+      },
       // One record in every other per-person node, so a node dropped from the list is caught here too.
       ...Object.fromEntries(
         PERSON_NODES.filter(
           (node) =>
-            !['live', 'points', 'userCircles', 'inviteMisses'].includes(node),
+            ![
+              'live',
+              'points',
+              'userCircles',
+              'inviteMisses',
+              'alertsFor',
+              'checkIns',
+              'historyOff',
+            ].includes(node),
         ).map((node) => [node, { gone: { kept: true }, a: { kept: true } }]),
       ),
     },
@@ -298,6 +327,25 @@ await check(
     assert.equal(db.get('waybi/directTo/a/gone'), null);
     assert.equal(db.get('waybi/direct/b/gone'), null);
     assert.notEqual(db.get('waybi/direct/b/a'), null);
+    // Their id under the others' alerts, check-in asks and day history switches is gone; the rest stays.
+    PERSON_KEYS_UNDER_OTHERS.forEach((path) => {
+      assert.equal(db.get(path('a', 'gone')), null, path('a', 'gone'));
+    });
+    assert.notEqual(db.get('waybi/alertsFor/a/b'), null);
+    assert.notEqual(db.get('waybi/checkIns/a/b'), null);
+    assert.equal(db.get('waybi/historyOff/a/people/b'), true);
+    // Nothing anywhere in the database still names them, as a key or a value.
+    const naming: string[] = [];
+    const walk = (node: unknown, path: string) => {
+      if (node === 'gone') naming.push(path);
+      if (typeof node !== 'object' || node === null) return;
+      Object.entries(node).forEach(([key, child]) => {
+        if (key === 'gone') naming.push(`${path}/${key}`);
+        walk(child, `${path}/${key}`);
+      });
+    };
+    walk(db.get('waybi'), 'waybi');
+    assert.deepEqual(naming, [], 'still names the deleted person');
     assert.notEqual(db.get('waybi/directTo/a/b'), null);
     // The log names four characters of the uid and counts, never a place.
     const done = lines.find((line) => line.event === 'waybi.deletion.deleted');
@@ -479,6 +527,44 @@ await check(
     );
   },
 );
+
+await check(
+  "every waybi/<node> the app or functions name is deleted with the account or listed as not a person's",
+  () => {
+    const files = execFileSync(
+      'git',
+      ['ls-files', 'functions/src', 'native/waybi/src'],
+      { encoding: 'utf8', cwd: new URL('../..', import.meta.url) },
+    )
+      .split('\n')
+      .filter((file) => /\.(ts|tsx)$/.test(file));
+    const named = new Set(
+      files.flatMap((file) =>
+        waybiNodesInCode(
+          readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'),
+        ),
+      ),
+    );
+    const unlisted = missing([...named].sort(), [
+      ...listedNodes,
+      ...NODES_NOT_KEYED_BY_PERSON,
+    ]);
+    assert.deepEqual(
+      unlisted,
+      [],
+      `add ${unlisted.join(', ')} to PERSON_NODES (or NODES_NOT_KEYED_BY_PERSON) in functions/src/apps/waybi/accountDeletion.ts`,
+    );
+  },
+);
+
+await check('the code scan finds a node the rules keep Admin-only', () => {
+  assert.deepEqual(
+    waybiNodesInCode(
+      'root.child(`waybi/breaks/${uid}`); ref: "/waybi/alertsFor/{viewer}"',
+    ),
+    ['alertsFor', 'breaks'],
+  );
+});
 
 await check(
   'every /apps/waybi/<collection>/{uid} in firestore.rules is deleted with the account',

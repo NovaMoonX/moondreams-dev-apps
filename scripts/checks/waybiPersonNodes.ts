@@ -41,3 +41,14 @@ export function personCollectionsInFirestoreRules(rules: string): string[] {
 /** What the rules key by the person that the lists don't name. */
 export const missing = (found: string[], listed: readonly string[]) =>
   found.filter((name) => !listed.includes(name));
+
+/**
+ * Every `waybi/<node>` a source file names as a path (`waybi/breaks/${uid}`, `'/waybi/alertsFor/{viewer}'`), sorted.
+ * Catches a node the rules leave Admin-only (`.read: false`), which the rules scan can't see as the person's.
+ */
+export function waybiNodesInCode(source: string): string[] {
+  const found = [
+    ...source.matchAll(/['"`]\/?waybi\/([A-Za-z][A-Za-z0-9]*)\b/g),
+  ].map((match) => match[1]);
+  return [...new Set(found)].sort();
+}

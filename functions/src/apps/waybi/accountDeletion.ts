@@ -61,11 +61,35 @@ export const PERSON_NODES = [
   'visits', // place arrivals and leavings (#1707)
   'devices', // push tokens (#1705)
   'alertsFor', // alerts waiting for them (#1708)
-  'checkIns', // asks to check in, to and from them (#1711)
+  'checkIns', // asks to check in made to them (#1711); theirs to others are in PERSON_KEYS_UNDER_OTHERS
   'userPlaces', // their own places (#1697)
   'placeQuiet', // places they hear nothing about (#1697)
   'userCircles', // which circles they are in, removed after leaving each
   'inviteMisses', // wrong invite codes counted (#1655)
+  'historyShared', // the shared copy of their day history (#1698)
+  'historyOff', // whom they turned day history off for (#1698)
+  'breaks', // their breaks kept for day history, server-only (#1698)
+] as const;
+
+/**
+ * Their id as the second key under someone else's: what others asked to hear about them, the asks to check in they
+ * made, and others' day history switches that name them. Cleared for everyone they were in a circle with, shared
+ * with or were granted by, read before they leave.
+ */
+export const PERSON_KEYS_UNDER_OTHERS = [
+  (other: string, uid: string) => `waybi/alertsFor/${other}/${uid}`, // #1708
+  (other: string, uid: string) => `waybi/checkIns/${other}/${uid}`, // #1711
+  (other: string, uid: string) => `waybi/historyOff/${other}/people/${uid}`, // #1698
+] as const;
+
+/**
+ * Top-level nodes that are not keyed by a person, so the code scan in `check:waybi-deletion` leaves them alone.
+ */
+export const NODES_NOT_KEYED_BY_PERSON = [
+  'circles',
+  'circleTombstones',
+  'circlePlaces', // circle-owned: settled by the places lane's leave-or-take rule
+  'meta',
 ] as const;
 
 /**
@@ -212,6 +236,35 @@ async function endDirectShares(store: SharingStore, uid: string) {
   return viewers.length + owners.length;
 }
 
+/** Everyone whose data can name them: circle members, both sides of direct shares and of grants. */
+async function contactsOf(store: SharingStore, uid: string) {
+  const cids = keysOf(await store.read(`waybi/userCircles/${uid}`));
+  const lists = await Promise.all([
+    ...cids.map((cid) =>
+      store.read(`waybi/circles/${cid}/members`).then(keysOf),
+    ),
+    store.read(`waybi/direct/${uid}`).then(keysOf),
+    store.read(`waybi/directTo/${uid}`).then(keysOf),
+    store.read(`waybi/access/${uid}`).then(keysOf),
+  ]);
+  return [...new Set(lists.flat())].filter((other) => other !== uid).sort();
+}
+
+/** Clears their id under each contact's alerts, check-in asks and day history switches. */
+async function clearUnderOthers(
+  store: SharingStore,
+  uid: string,
+  contacts: string[],
+) {
+  await Promise.all(
+    contacts.flatMap((other) =>
+      PERSON_KEYS_UNDER_OTHERS.map((path) =>
+        store.write(path(other, uid), null),
+      ),
+    ),
+  );
+}
+
 /** Clears any grant left naming them, both ways, after the circles have settled. */
 async function clearGrants(store: SharingStore, uid: string) {
   const viewers = keysOf(await store.read(`waybi/access/${uid}`));
@@ -223,7 +276,8 @@ async function clearGrants(store: SharingStore, uid: string) {
 
 /**
  * Deletes one due account: out of every circle (an emptied circle is removed the way leaving removes it), every
- * direct share both ways, every grant, everything under their own id (`PERSON_NODES`) and their Waybi documents in
+ * direct share both ways, every grant, their id under their contacts' alerts, asks and switches
+ * (`PERSON_KEYS_UNDER_OTHERS`), everything under their own id (`PERSON_NODES`) and their Waybi documents in
  * Firestore, then the sign-in account with its phone
  * number. The request goes last, so a run that fails part way leaves it started and the next sweep finishes the job;
  * every step is safe to run again. Returns null when the request was cancelled or isn't due.
@@ -236,9 +290,11 @@ export async function deleteAccount(
   log: SharingLog,
 ): Promise<DeletedAccount | null> {
   if (!(await claim(store, uid, now))) return null;
+  const contacts = await contactsOf(store, uid);
   const circles = await leaveCircles(store, uid, log);
   const shares = await endDirectShares(store, uid);
   await clearGrants(store, uid);
+  await clearUnderOthers(store, uid, contacts);
   await Promise.all(personPaths(uid).map((path) => store.write(path, null)));
   await Promise.all(
     personDocuments(uid).map((path) => account.deleteDocument(path)),
