@@ -17,6 +17,7 @@ import PhotoSetPicker from '@/components/forms/PhotoSetPicker';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import QuestionFlow from '@/components/QuestionFlow';
 import Subview from '@/components/Subview';
+import { useLeaveQuestion } from '@/hooks/useLeaveQuestion';
 import { usePhotoSetUploads } from '@/hooks/usePhotoSetUploads';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { useUndoRemoval } from '@/hooks/useUndoRemoval';
@@ -436,13 +437,16 @@ function ThingSteps({
     onLeave();
   };
 
+  const asksToKeep = () =>
+    resume === null &&
+    (creation.current !== null ||
+      uploads.uploads.length > 0 ||
+      saveError !== null);
+  useLeaveQuestion(asksToKeep);
+
   const requestLeave = () => {
     saveAnswers();
-    const hasWork =
-      creation.current !== null ||
-      uploads.uploads.length > 0 ||
-      saveError !== null;
-    if (!hasWork || resume !== null) {
+    if (!asksToKeep()) {
       onLeave();
       return;
     }

@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { useQuery } from '@tanstack/react-query';
 
 import { PillGroup } from '@/components/PillGroup';
 import FormSheet from '@/components/FormSheet';
@@ -10,10 +11,12 @@ import ExternalLinkText from '@/components/ExternalLinkText';
 import GatesClosedNote from '@/components/GatesClosedNote';
 import Subview from '@/components/Subview';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import { devicePushQueryOptions } from '@/lib/notifications/notificationsQueries';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { formatDateUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { FriendsCalendarsSheet } from '@apps/a-list/components/friends/FriendsCalendarsSheet';
+import OpeningAlertsSheet from '@apps/a-list/components/alerts/OpeningAlertsSheet';
 import EmailTicketsRow from '@apps/a-list/components/email/EmailTicketsRow';
 import {
   CostSheet,
@@ -36,7 +39,13 @@ import { joinNames } from '@apps/a-list/utils/friendShowings';
 import { getTicketPriceKind } from '@apps/a-list/utils/ticketPrice';
 
 type SettingsSheetName =
-  'cost' | 'start' | 'ticketPrice' | 'releases' | 'goals' | 'friends';
+  | 'cost'
+  | 'start'
+  | 'ticketPrice'
+  | 'releases'
+  | 'openingAlerts'
+  | 'goals'
+  | 'friends';
 
 function getCostSummary(membership: MembershipProfile) {
   const base = `${formatCents(membership.monthlyCostCents)} a month`;
@@ -65,19 +74,29 @@ function getFriendsSummary(names: string[]) {
 
 interface MembershipSettingsSubviewProps {
   membership: MembershipProfile;
+  /** Opens with the Notifications group in view. */
+  isAtNotifications?: boolean;
   onClose: () => void;
 }
 
 function MembershipSettingsSubview({
   membership,
+  isAtNotifications = false,
   onClose,
 }: MembershipSettingsSubviewProps) {
+  const notificationsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isAtNotifications)
+      notificationsRef.current?.scrollIntoView({ block: 'center' });
+  }, [isAtNotifications]);
   const canShowReleases = useIsGateOpen('a-list', CALENDAR_RELEASES_GATE_ID);
   const isEmailOpen = useIsGateOpen('a-list', EMAIL_TICKETS_GATE_ID);
   const [openSheet, setOpenSheet] = useState<SettingsSheetName | null>(null);
   const dispatch = useAppDispatch();
   const people = useAppSelector(selectSharedPeople);
   const { addToast } = useToast();
+  const deviceState = useQuery(devicePushQueryOptions(membership.uid)).data;
+  const isDeviceReachable = deviceState === undefined || deviceState === 'on';
   const isReleasesShown = membership.showReleasesOnCalendar !== false;
   const save = async (fields: Partial<MembershipEditableFields>) => {
     try {
@@ -143,6 +162,23 @@ function MembershipSettingsSubview({
             />
           )}
         </SettingsGroup>
+        <div ref={notificationsRef}>
+          <SettingsGroup title='Notifications'>
+            <SettingsRow
+              icon='📣'
+              title='Opening soon'
+              description={
+                !membership.openingAlerts?.isOn
+                  ? 'Off'
+                  : isDeviceReachable
+                    ? 'Thursday mornings'
+                    : 'Off on this device'
+              }
+              hasChevron
+              onClick={() => setOpenSheet('openingAlerts')}
+            />
+          </SettingsGroup>
+        </div>
         <SettingsGroup title='Shared with you'>
           <SettingsRow
             icon='👯'
@@ -231,10 +267,13 @@ function MembershipSettingsSubview({
             <p className='text-muted-foreground text-sm text-pretty'>
               {isReleasesShown
                 ? 'The day a movie on your watchlist opens gets a dashed gold outline, until you plan it.'
-                : 'Your calendar shows only what you’ve planned. The Watchlist still shows what opens this week.'}
+                : 'Your calendar shows only what you’ve planned. The Watchlist still shows what’s opening soon.'}
             </p>
           </div>
         </FormSheet>
+      )}
+      {openSheet === 'openingAlerts' && (
+        <OpeningAlertsSheet {...sheetProps} onSave={save} />
       )}
       {openSheet === 'friends' && (
         <FriendsCalendarsSheet uid={membership.uid} onClose={closeSheet} />

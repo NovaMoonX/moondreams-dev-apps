@@ -8,6 +8,16 @@ A-List Tracker is a phone-first companion for an AMC Stubs A-List membership. It
 
 A friend just joined A-List. The membership is a flat monthly fee, so its value only shows up over time — and only if you remember what each ticket would have cost, including the upcharge for IMAX or Dolby. A notes app or spreadsheet can hold that, but it can't make a month of movies feel like a month of movies. This app keeps the math honest and the calendar fun.
 
+## Who It Is For
+
+### The member who goes most weeks
+
+Sees one or two movies a week and plans the week ahead on the calendar. Wants to know the membership is paying for itself, and never wants to be asked the same thing twice.
+
+### The member who waits for a few big ones
+
+Keeps a short watchlist and goes when something on it opens. Wants to hear in time to pick a showing, and never wants a notification about a movie already seen or planned.
+
 ## How it Works
 
 1. **Set up your membership** — A short welcome, the perks your membership covers, then one question per step: your monthly cost before tax, the total on your bill with tax (skippable), and the day your membership started (it tells you how long you've been a member). The app gauges your tax rate from the first two and tracks the total as your monthly cost. Then set your weekly and monthly watch goals, and add the AMC theaters you go to (skippable). Closing the setup lands on the app's entry page, where you can re-enter or go home.
@@ -55,6 +65,7 @@ Generic trackers log what you watched; this one logs what it *cost* and what the
 - [x] Rewatches: Every viewing is its own entry, so the same movie can appear many times.
 - [x] Watchlist: Search and add movies with release date, preferred format, priority (Must See / Want to See / If I Have Time), seen status, and date watched or planned.
 - [x] Opening Tab: The watchlist opens on a tab of movies releasing in the next seven days, with a count so they can't be missed.
+- [x] Opening Notification: Off until you turn it on from the Watchlist. On Thursday morning it names the movies on your list opening in the seven days from Friday that you haven't seen or planned, and stays quiet when there are none. Tapping it opens the movie, or just those movies when there are several, as they are now: planned, seen, or moved to another day.
 - [x] Mark as Paid: Format, ticket price, standard-format price for premium showings, the convenience fee you skipped (filled in from past tickets at that theater and format, with past fees as one-tap chips) and the tax amount (filled in from your usual rate at that theater), all in dollars as on the AMC receipt.
 - [x] Edit & Remove Viewings: Fix a price, format, date or fee, or delete a viewing; the calendar, watchlist and savings update to match.
 - [x] Mark as Seen: A prompt after a planned movie ends that updates the watchlist and takes an optional star rating.

@@ -15,6 +15,7 @@ import { EmulatorStatus } from '@components/EmulatorStatus';
 import { useAuth } from '@hooks/useAuth';
 import { useHideOnScroll } from '@hooks/useHideOnScroll';
 import { useNetworkStatus } from '@hooks/useNetworkStatus';
+import { usePushMessages } from '@hooks/usePushMessages';
 import { useReminderToasts } from '@hooks/useReminderToasts';
 import { useSwipeRight } from '@hooks/useSwipeRight';
 import { useUpdateReady } from '@hooks/useUpdateReady';
@@ -149,6 +150,7 @@ function Layout() {
     };
   }, [isHeaderHidden, isBannerVisible]);
   useReminderToasts();
+  usePushMessages();
 
   useEffect(() => {
     console.log(`MoonDreams Dev Apps v${SITE_VERSION}`);

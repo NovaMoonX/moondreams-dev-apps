@@ -31,6 +31,8 @@ export interface PushContent {
   body: string;
   /** Absolute, on the app's own origin: what a tap opens. */
   url: string;
+  /** Shows it in the page when the site is in front, where the browser shows no notification; for a push with no other sign on screen. */
+  isShownInPage?: boolean;
 }
 
 /** The error codes with which FCM says a device token will never work again: the app was removed, the browser's permission was withdrawn or the token was replaced. */
@@ -84,6 +86,8 @@ async function removeDeadTokens(
 export interface PushReport {
   /** Devices addressed. */
   devices: number;
+  /** Devices the push service accepted it for. */
+  reached: number;
   /** Every device that was still good failed; nothing reached the person, and trying again can help. */
   isFailure: boolean;
 }
@@ -113,12 +117,13 @@ export async function sendPushReport(
   );
 
   if (devices.length === 0) {
-    return { devices: 0, isFailure: false };
+    return { devices: 0, reached: 0, isFailure: false };
   }
 
   const { responses } = await messaging.sendEachForMulticast({
     tokens: devices.map((device) => device.token),
     notification: { title: content.title, body: content.body },
+    ...(content.isShownInPage ? { data: { showInPage: 'true' } } : {}),
     webpush: { fcmOptions: { link: content.url } },
   });
   const dead = getDeadTokens(devices, responses);
@@ -130,12 +135,23 @@ export async function sendPushReport(
     await removeDeadTokens(firestore, dead);
   }
 
+  const refusals = responses.flatMap(({ error }) =>
+    error && !DEAD_TOKEN_CODES.includes(error.code) ? [error.code] : [],
+  );
+  if (refusals.length > 0) {
+    logger.warn('Push not accepted for some devices', { codes: refusals });
+  }
+
   const isFailure =
     dead.length < devices.length &&
     devices.every(
       (device, index) => dead.includes(device) || !responses[index]?.success,
     );
-  return { devices: devices.length, isFailure };
+  return {
+    devices: devices.length,
+    reached: responses.filter(({ success }) => success).length,
+    isFailure,
+  };
 }
 
 /** Sends one push to every device registered under the given people (`userDevices/{uid}.fcmTokens`) and returns how many devices it addressed. The one sender both scheduled functions use. */
