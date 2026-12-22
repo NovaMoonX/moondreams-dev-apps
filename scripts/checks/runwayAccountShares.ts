@@ -3,12 +3,21 @@ import assert from 'node:assert/strict';
 import {
   getAccountShares,
   type AccountSharesInput,
+  type CardMoneyHere,
   type SharePurchase,
   type ShareItemInput,
   type WaitingMoveInput,
 } from '../../src/apps/runway/engine/accountShares.ts';
-import { splitPassing } from '../../src/apps/runway/utils/accountContents.ts';
-import { getCashPosition } from '../../src/apps/runway/engine/cash.ts';
+import {
+  getArrivedCents,
+  mergeItems,
+  splitPassing,
+} from '../../src/apps/runway/utils/accountContents.ts';
+import {
+  getCashPosition,
+  getStartedOut,
+} from '../../src/apps/runway/engine/cash.ts';
+import { getBankOwedByCard } from '../../src/apps/runway/engine/cards.ts';
 import type { OpenAccount } from '../../src/apps/runway/types.ts';
 
 const day = (d: number) => Date.UTC(2026, 11, d);
@@ -106,7 +115,14 @@ interface Setup {
   purchases?: SharePurchase[];
   covered?: Record<string, number>;
   waiting?: WaitingMoveInput[];
+  started?: AccountSharesInput['startedPayments'];
+  startedOut?: AccountSharesInput['startedOut'];
+  leftPurchaseIds?: AccountSharesInput['leftPurchaseIds'];
+  today?: number;
 }
+
+const withoutParts = (money: readonly CardMoneyHere[]) =>
+  money.map(({ cardId, cents, itemIds }) => ({ cardId, cents, itemIds }));
 
 const sumKind = (setup: Setup, kind: ShareItemInput['kind']) =>
   setup.items
@@ -143,6 +159,7 @@ const run = (setup: Setup) => {
       .filter((entry) => entry.kind === 'envelope')
       .map((entry) => entry.id),
     purchases: setup.purchases ?? [],
+    startedOut: setup.startedOut,
   });
   const input: AccountSharesInput = {
     accounts: setup.accounts,
@@ -160,6 +177,10 @@ const run = (setup: Setup) => {
     cards: setup.cards ?? [],
     purchases: setup.purchases ?? [],
     waitingMoves: setup.waiting,
+    startedPayments: setup.started,
+    leftPurchaseIds: setup.leftPurchaseIds,
+    today: setup.today ?? day(60),
+    startedOut: setup.startedOut,
   };
   const shares = getAccountShares(input);
   const free =
@@ -170,6 +191,15 @@ const run = (setup: Setup) => {
         position.envelopesCents -
         coveredCents;
   assert.equal(shares.freeCents, free, 'the shares add up to Free to Spend');
+  shares.accounts
+    .flatMap((entry) => entry.cardMoney)
+    .forEach((money) =>
+      assert.equal(
+        money.parts.reduce((sum, part) => sum + part.cents, 0),
+        money.cents,
+        'a card figure is always the sum of its parts',
+      ),
+    );
   const byId = Object.fromEntries(
     shares.accounts.map((entry) => [entry.accountId, entry]),
   );
@@ -214,7 +244,7 @@ const cardSetup = (extra: Partial<Setup> = {}): Setup => ({
 
 {
   const { byId, shares } = run(cardSetup());
-  assert.deepEqual(byId.c.cardMoney, [
+  assert.deepEqual(withoutParts(byId.c.cardMoney), [
     { cardId: 'card', cents: 15_000, itemIds: ['groceries'] },
   ]);
   assert.equal(byId.c.freeCents, 80_000 - 20_000 - 15_000);
@@ -245,7 +275,7 @@ const cardSetup = (extra: Partial<Setup> = {}): Setup => ({
       ],
     }),
   );
-  assert.deepEqual(byId.b.cardMoney, [
+  assert.deepEqual(withoutParts(byId.b.cardMoney), [
     { cardId: 'card', cents: 10_000, itemIds: [] },
   ]);
   assert.equal(byId.c.cardMoney[0].cents, 5_000);
@@ -306,7 +336,7 @@ const cardSetup = (extra: Partial<Setup> = {}): Setup => ({
       ],
     }),
   );
-  assert.deepEqual(byId.b.cardMoney, [
+  assert.deepEqual(withoutParts(byId.b.cardMoney), [
     { cardId: 'card', cents: 15_000, itemIds: ['groceries'] },
   ]);
   assert.equal(byId.c.cardMoney.length, 0);
@@ -740,6 +770,475 @@ const hop = (
     splitPassing([], [waiting('w', 10_000, null)], 'b').passing.length,
     0,
     'a hop already done is the plain waiting row',
+  );
+  assert.deepEqual(
+    split.passing.map((p) => [
+      p.items.reduce((sum, item) => sum + item.cents, 0),
+      p.doors.length,
+    ]),
+    [[30_000, 2]],
+    'what passes through opens to the items that add up to it, with a door for each side',
+  );
+  assert.deepEqual(
+    [
+      getArrivedCents(10_000, 4_000),
+      getArrivedCents(10_000, 12_000),
+      getArrivedCents(-3_000, 0),
+      getArrivedCents(-3_000, 4_000),
+    ],
+    [6_000, 0, -3_000, -3_000],
+    'an amount below zero keeps its own figure, so the list still adds up',
+  );
+  assert.deepEqual(
+    mergeItems([
+      { id: 'x', name: 'X', cents: 100 },
+      { id: 'y', name: 'Y', cents: 50 },
+      { id: 'x', name: 'X', cents: 25 },
+    ]).map((item) => [item.id, item.cents]),
+    [
+      ['x', 125],
+      ['y', 50],
+    ],
+  );
+}
+
+const pay = (
+  id: string,
+  date: number,
+  from: string,
+  cents: number,
+  extra: Partial<SharePurchase> = {},
+): SharePurchase => ({
+  ...charge(id, date, 'x', []),
+  paidByCardId: null,
+  accountId: from,
+  amountCents: cents,
+  category: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT',
+  ...extra,
+});
+
+const needCents = (shares: ReturnType<typeof run>['shares'], cardId: string) =>
+  shares.cardNeeds
+    .filter((need) => need.cardId === cardId)
+    .flatMap((need) => need.transfers)
+    .reduce((sum, one) => sum + one.cents, 0);
+
+const leanSetup = (bCents: number | null, extra: Partial<Setup>): Setup => ({
+  accounts: [account('a', 200_000), account('b', bCents)],
+  main: 'a',
+  assigned: {},
+  items: [],
+  reserve: { card: 40_000, other: 30_000 },
+  cards: [
+    { id: 'card', payFromAccountId: 'b' },
+    { id: 'other', payFromAccountId: 'b' },
+  ],
+  ...extra,
+});
+const bankOf = (...ids: string[]) =>
+  ids.map((id) => ({
+    id,
+    cents: 19_000,
+    availableCents: null,
+    limitCents: null,
+    hasInstantBalance: null,
+    asOf: day(9),
+  }));
+const sinceCharges = [
+  charge('new1', day(3), 'card', [['food', 40_000]]),
+  charge('new2', day(4), 'other', [['food', 30_000]]),
+];
+
+// Money moved for a statement that has since been paid is gone: what the card owes since waits where its envelopes are kept.
+{
+  const setup = leanSetup(19_000, {
+    purchases: [
+      ...sinceCharges,
+      ...move('m', day(8), 'a', 'b', 50_000),
+      pay('p', day(9), 'b', 50_000),
+    ],
+  });
+  const { byId, shares } = run(setup);
+  assert.deepEqual(byId.b.cardMoney, [], 'b holds nothing for the new charges');
+  assert.equal(byId.b.freeCents, 19_000, 'so the lean account is not short');
+  assert.equal(byId.a.freeCents, 130_000);
+  assert.equal(
+    shares.cardNeeds.reduce(
+      (sum, need) => sum + need.transfers.reduce((t, one) => t + one.cents, 0),
+      0,
+    ),
+    70_000,
+    'all of it still has to move',
+  );
+}
+
+// The same when the bank gives the payment no category but Runway paired it with the card.
+{
+  const { byId } = run(
+    leanSetup(19_000, {
+      purchases: [
+        ...sinceCharges,
+        ...move('m', day(8), 'a', 'b', 50_000),
+        pay('p', day(9), 'b', 50_000, {
+          category: null,
+          pairKind: 'cardPayment',
+          pairedWithId: 'credit',
+        }),
+      ],
+    }),
+  );
+  assert.deepEqual(byId.b.cardMoney, []);
+}
+
+// A transfer made after a payment is for what is owed now, and says where it came from.
+{
+  const { byId, shares } = run(
+    leanSetup(25_000, {
+      purchases: [
+        ...sinceCharges,
+        ...move('old', day(5), 'a', 'b', 50_000),
+        pay('p', day(6), 'b', 50_000),
+        ...move('new', day(8), 'a', 'b', 25_000),
+      ],
+    }),
+  );
+  assert.deepEqual(byId.b.cardMoney, [
+    {
+      cardId: 'card',
+      cents: 25_000,
+      parts: [
+        {
+          kind: 'moved',
+          purchaseId: 'new-out',
+          otherAccountId: 'a',
+          on: day(8),
+          cents: 25_000,
+        },
+      ],
+      itemIds: ['food'],
+    },
+  ]);
+  assert.equal(byId.b.freeCents, 0);
+  assert.deepEqual(
+    byId.a.cardMoney.find((money) => money.cardId === 'card')?.parts,
+    [
+      { kind: 'charge', purchaseId: 'new1', itemId: 'food', cents: 40_000 },
+      {
+        kind: 'moved',
+        purchaseId: 'new-out',
+        otherAccountId: 'b',
+        on: day(8),
+        cents: -25_000,
+      },
+    ],
+  );
+  assert.equal(needCents(shares, 'card'), 15_000);
+}
+
+// Moved money is never more than the account still holds, whatever took the rest; an unknown balance sets no limit.
+{
+  const purchases = [...sinceCharges, ...move('m', day(8), 'a', 'b', 50_000)];
+  const { byId, shares } = run(leanSetup(12_000, { purchases }));
+  assert.equal(byId.b.cardMoney[0].cents, 12_000);
+  assert.equal(byId.b.freeCents, 0, 'never short from money that has gone');
+  assert.equal(needCents(shares, 'card') + needCents(shares, 'other'), 58_000);
+  const unknown = run(leanSetup(null, { purchases }));
+  assert.equal(
+    unknown.byId.b.cardMoney.reduce((sum, money) => sum + money.cents, 0),
+    50_000,
+  );
+}
+
+// What was moved for a payment already started stays that card's until it leaves, never another card's.
+{
+  const purchases = [...sinceCharges, ...move('m', day(8), 'a', 'b', 19_000)];
+  const started = [{ cardId: 'other', cents: 19_000, on: day(9) }];
+  const { byId, shares } = run(leanSetup(19_000, { purchases, started }));
+  assert.deepEqual(
+    byId.b.cardMoney.map(({ cardId, cents }) => [cardId, cents]),
+    [['other', 19_000]],
+  );
+  assert.equal(byId.b.freeCents, 0);
+  assert.equal(needCents(shares, 'card'), 40_000);
+  assert.equal(needCents(shares, 'other'), 11_000);
+
+  // The card's bank balance already dropped, so nothing is owed on it: still no other card's money.
+  const dropped = run(
+    leanSetup(19_000, { purchases, started, reserve: { card: 40_000 } }),
+  );
+  assert.deepEqual(dropped.byId.b.cardMoney, []);
+  assert.equal(needCents(dropped.shares, 'card'), 40_000);
+}
+
+// A started payment its card no longer asks for is still leaving the account it is paid from, so that money is not free there.
+{
+  const linked = (id: string, extra: Partial<OpenAccount> = {}) =>
+    account(id, 19_000, { linkId: 'link', ...extra });
+  const owed = (heldCents: number, hasLeft = false) => ({
+    other: {
+      postedCents: heldCents,
+      pendingCents: 0,
+      heldCents,
+      waiting: [
+        {
+          payment: {
+            id: 's',
+            cardId: 'other',
+            amountCents: 19_000,
+            startedOn: day(9),
+            createdAt: 1,
+          },
+          hasLeft,
+          hasOtherLanded: false,
+        },
+      ],
+      landedNotLeft: [],
+      leftPurchaseIds: [],
+    },
+  });
+  const cards = [{ id: 'other', payFromAccountId: 'b' }];
+  const accounts = [linked('a'), linked('b')];
+  const banks = bankOf('a', 'b');
+  assert.deepEqual(getStartedOut(owed(0), cards, accounts, banks), [
+    { cardId: 'other', accountId: 'b', cents: 19_000 },
+  ]);
+  assert.deepEqual(
+    getStartedOut(owed(5_000), cards, accounts, banks),
+    [{ cardId: 'other', accountId: 'b', cents: 14_000 }],
+    'only what the card does not hold back itself',
+  );
+  assert.deepEqual(getStartedOut(owed(19_000), cards, accounts, banks), []);
+  assert.deepEqual(
+    getStartedOut(owed(0, true), cards, accounts, banks),
+    [],
+    'money that has left is already out of the balance',
+  );
+  assert.deepEqual(
+    getStartedOut(owed(0), cards, [linked('a'), account('b', 19_000)], banks),
+    [],
+    'a typed balance never shows a payment leave, so it is not waited for',
+  );
+  assert.deepEqual(
+    getStartedOut(
+      owed(0),
+      cards,
+      [linked('a'), linked('b', { countedTowardTotal: false })],
+      banks,
+    ),
+    [],
+  );
+
+  const { byId, shares } = run({
+    accounts,
+    main: 'a',
+    assigned: {},
+    items: [],
+    cards,
+    started: [{ cardId: 'other', cents: 19_000, on: day(9) }],
+    startedOut: getStartedOut(owed(0), cards, accounts, banks),
+  });
+  assert.equal(byId.b.freeCents, 0);
+  assert.deepEqual(byId.b.startedOut, [{ cardId: 'other', cents: 19_000 }]);
+  assert.equal(byId.a.freeCents, 19_000);
+  assert.equal(shares.freeCents, 19_000);
+}
+
+// A transfer for the next statement that lands before this one's payment is not what that payment used.
+{
+  const one = (bCents: number, purchases: SharePurchase[]) =>
+    run(
+      leanSetup(bCents, {
+        reserve: { card: 30_000 },
+        purchases: [
+          charge('new', day(3), 'card', [['food', 30_000]]),
+          ...purchases,
+        ],
+      }),
+    );
+  const exact = one(30_000, [
+    ...move('old', day(1), 'a', 'b', 40_000),
+    ...move('next', day(15), 'a', 'b', 30_000),
+    pay('p', day(16), 'b', 40_000),
+  ]);
+  assert.equal(exact.byId.b.cardMoney[0].cents, 30_000);
+  assert.equal(exact.byId.b.freeCents, 0);
+  assert.equal(needCents(exact.shares, 'card'), 0, 'not asked for twice');
+
+  const twoCards = one(30_000, [
+    ...move('old1', day(1), 'a', 'b', 40_000),
+    ...move('old2', day(2), 'a', 'b', 20_000),
+    ...move('next', day(15), 'a', 'b', 30_000),
+    pay('p1', day(16), 'b', 40_000),
+    pay('p2', day(18), 'b', 20_000),
+  ]);
+  assert.equal(needCents(twoCards.shares, 'card'), 0);
+
+  const lumped = one(30_000, [
+    ...move('old', day(1), 'a', 'b', 60_000),
+    ...move('next', day(15), 'a', 'b', 30_000),
+    pay('p1', day(16), 'b', 40_000),
+    pay('p2', day(18), 'b', 20_000),
+  ]);
+  assert.equal(needCents(lumped.shares, 'card'), 0, 'one move, two payments');
+
+  const sameEachTime = one(30_000, [
+    ...move('old', day(1), 'a', 'b', 30_000),
+    ...move('next', day(15), 'a', 'b', 30_000),
+    pay('p', day(16), 'b', 30_000),
+  ]);
+  assert.equal(needCents(sameEachTime.shares, 'card'), 0, 'the same amount');
+}
+
+// A payment the account shows and no card does yet leaves the card asking, so what was moved for it still answers that.
+{
+  const setup = (extra: SharePurchase[], today: number) =>
+    leanSetup(0, {
+      reserve: { card: 50_000 },
+      today,
+      purchases: [
+        charge('c', day(1), 'card', [['food', 50_000]]),
+        ...move('m', day(8), 'a', 'b', 50_000),
+        pay('p', day(9), 'b', 50_000),
+        ...extra,
+      ],
+    });
+  assert.equal(needCents(run(setup([], day(10))).shares, 'card'), 0);
+  const refund = charge('cr', day(11), 'card', [], { amountCents: -50_000 });
+  assert.equal(
+    needCents(run(setup([refund], day(12))).shares, 'card'),
+    0,
+    'a refund of the same amount is not the payment',
+  );
+  const credit = {
+    ...refund,
+    category: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT',
+  };
+  const twin = pay('p2', day(9), 'b', 50_000);
+  assert.equal(
+    needCents(run(setup([credit, twin], day(12))).shares, 'card'),
+    50_000,
+    'one credit answers for one payment',
+  );
+  assert.equal(
+    needCents(run(setup([credit], day(12))).shares, 'card'),
+    50_000,
+    'once the card shows it, what it still owes is new',
+  );
+  assert.equal(
+    needCents(run(setup([], day(40))).shares, 'card'),
+    50_000,
+    'never waited for past the window',
+  );
+}
+
+// Money moved in for a bill that has since left is not card money, so it never makes the account short.
+{
+  const bill = pay('rent', day(9), 'b', 50_000, { category: 'RENT' });
+  const setup = (bCents: number, heldCents: number) =>
+    run(
+      leanSetup(bCents, {
+        assigned: { water: heldCents },
+        accounts: [
+          account('a', 200_000),
+          account('b', bCents, { holds: ['water'] }),
+        ],
+        items: [item('water', 'bill')],
+        purchases: [
+          ...sinceCharges,
+          ...move('m', day(8), 'a', 'b', 50_000),
+          { ...bill, source: 'link' },
+        ],
+      }),
+    );
+  const short = setup(19_000, 10_000);
+  assert.equal(short.byId.b.freeCents, 0);
+  assert.equal(
+    short.byId.b.cardMoney.reduce((sum, money) => sum + money.cents, 0),
+    9_000,
+  );
+}
+
+// A bill takes what had arrived by its day, never a later move for a card, however old an unused one is.
+{
+  const { byId, shares } = run(
+    leanSetup(50_000, {
+      accounts: [
+        account('a', 200_000),
+        account('b', 50_000, { holds: ['rent'] }),
+      ],
+      assigned: { rent: 150_000 },
+      items: [item('rent', 'bill')],
+      reserve: { card: 50_000 },
+      purchases: [
+        charge('c', day(1), 'card', [['food', 50_000]]),
+        ...move('old', day(2), 'a', 'b', 10_000),
+        pay('rent-out', day(5), 'b', 150_000, { category: 'RENT' }),
+        ...move('new', day(8), 'a', 'b', 50_000),
+      ],
+    }),
+  );
+  assert.equal(byId.b.cardMoney[0].cents, 50_000);
+  assert.equal(needCents(shares, 'card'), 0);
+}
+
+// A started payment matched on both sides, on one side only, or paid as another amount.
+{
+  const cards = [{ id: 'card', payFromAccountId: 'b' }];
+  const accounts = [
+    account('a', 0, { linkId: 'link' }),
+    account('b', 0, { linkId: 'link' }),
+  ];
+  const owedFor = (postedCents: number, purchases: SharePurchase[]) =>
+    getBankOwedByCard({
+      cards: [{ id: 'card', postedCents }],
+      purchases,
+      started: [
+        {
+          id: 's',
+          cardId: 'card',
+          amountCents: 40_000,
+          startedOn: day(9),
+          createdAt: 1,
+        },
+      ],
+      today: day(11),
+    });
+  const outFor = (postedCents: number, purchases: SharePurchase[]) =>
+    getStartedOut(
+      owedFor(postedCents, purchases),
+      cards,
+      accounts,
+      bankOf('a', 'b'),
+    ).map((entry) => entry.cents);
+  const credit = (cents: number) =>
+    pay('credit', day(10), 'x', -cents, {
+      paidByCardId: 'card',
+      accountId: null,
+      source: 'link',
+    });
+  const debit = (cents: number) =>
+    pay('debit', day(10), 'b', cents, { source: 'link' });
+  assert.deepEqual(outFor(30_000, [credit(40_000)]), [40_000], 'all of it');
+  assert.deepEqual(outFor(30_000, [credit(40_000), debit(40_000)]), []);
+  assert.deepEqual(
+    owedFor(30_000, [credit(40_000), debit(40_000)]).card.leftPurchaseIds,
+    ['debit'],
+  );
+  assert.deepEqual(
+    outFor(70_000, [{ ...credit(40_000), category: null }]),
+    [],
+    'a refund of the same amount is not the payment',
+  );
+  assert.deepEqual(outFor(0, [credit(38_000), debit(38_000)]), []);
+  assert.deepEqual(outFor(70_000, []), [], 'the card still holds it back');
+  assert.equal(
+    owedFor(70_000, [debit(40_000)]).card.leftPurchaseIds[0],
+    'debit',
+  );
+  assert.deepEqual(
+    getStartedOut(owedFor(0, []), cards, accounts, bankOf('a')),
+    [],
+    'no balance from the bank yet',
   );
 }
 
