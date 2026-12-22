@@ -23,6 +23,8 @@ import {
 } from '../../modules/waybi-tracking';
 import { APP_VERSION } from '@/constants/version';
 import { useShowError } from '@/debug/DebugDetails';
+import { formatAccuracy } from '@/lib/units';
+import { useUnits } from '@/lib/useUnits';
 import {
   type BatteryDrain,
   batteryDrain,
@@ -154,6 +156,7 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 export default function TrackingTest() {
+  const units = useUnits();
   const { addToast } = useToast();
   const showError = useShowError();
   // One read of the native side: the status, the latest points and when they were read.
@@ -509,7 +512,7 @@ export default function TrackingTest() {
       </View>
 
       <View className='gap-2'>
-        <Label description='Sends one file with the counters, the battery log, every trip and the latest 500 points: their times and accuracies, with spots rounded to about 100 m. That still shows roughly where you spend the night, so send it only to people you trust.'>
+        <Label description='Sends one file with the counters, the battery log, every trip and the latest 500 points: their times and accuracies, with spots rounded to about 100 meters. That still shows roughly where you spend the night, so send it only to people you trust.'>
           Run log
         </Label>
         <Button
@@ -538,7 +541,7 @@ export default function TrackingTest() {
           label='Last fix'
           value={
             last
-              ? `${ago(last.atMs, readAt)}, ±${Math.round(last.accuracyM)} m, ${last.source}`
+              ? `${ago(last.atMs, readAt)}, ${formatAccuracy(last.accuracyM, units)?.toLowerCase() ?? 'accuracy unknown'}, ${last.source}`
               : 'none yet'
           }
         />
@@ -637,7 +640,7 @@ export default function TrackingTest() {
             <Row
               key={p.atMs}
               label={`${new Date(p.atMs).toLocaleTimeString()} · ${p.reason ?? ''}`}
-              value={`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} ±${Math.round(p.accuracyM)} m${p.uploaded ? ' ✓' : ''}`}
+              value={`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} ${formatAccuracy(p.accuracyM, units)?.toLowerCase() ?? 'accuracy unknown'}${p.uploaded ? ' ✓' : ''}`}
             />
           ))
         )}
