@@ -399,7 +399,9 @@ function CardSheet({
     if (card.archivedAt !== null) {
       return CARD_WORDS.archivedOn(formatDateOrdinal(card.archivedAt));
     }
-    if (notSharedFact !== null) return notSharedFact;
+    if (notSharedFact !== null) {
+      return [notSharedFact, getDueFact()].filter(Boolean).join(' \u00b7 ');
+    }
     if (reserveCents < 0) return CARD_WORDS.creditFact;
     const dueFact = getDueFact();
     if (dueFact !== null || isDueWarning) return dueFact;

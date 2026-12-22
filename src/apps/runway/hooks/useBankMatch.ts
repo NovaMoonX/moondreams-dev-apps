@@ -352,6 +352,8 @@ async function tickMove(
   }
 }
 
+const getPairToastId = (outId: string) => `runway-paired-${outId}`;
+
 /** Pairs money out with the money in it is the other side of, one after another, and says so in one toast with an Undo that sends them all back to Needs a home; Resolves with how many paired; a pair another device changed first is skipped, or throws when `shouldThrow`. */
 export function usePairAccountsWithUndo() {
   const { addToast } = useToast();
@@ -459,6 +461,7 @@ export function usePairAccountsWithUndo() {
         ? await rememberHandPair(uid, done[0].out, done[0].into)
         : null;
     addToast({
+      id: getPairToastId(done[0].out.id),
       title: mask(
         done.length === 1
           ? getTitle(done[0])
@@ -483,7 +486,7 @@ export function usePairAccountsWithUndo() {
 
 /** Sends one pair back to Needs a home, with a toast whose Undo pairs it again. Throws when it did not save, for the caller to show. */
 export function useUnpairAccounts() {
-  const { addToast } = useToast();
+  const { addToast, removeToast } = useToast();
   const accounts = useAppSelector((state) => state.runway.accounts);
   const cardNameOf = getCardNamer(useAppSelector(selectAllCards));
   const pairAccounts = usePairAccountsWithUndo();
@@ -500,6 +503,8 @@ export function useUnpairAccounts() {
       pair.into,
       describeAccountPair(pair.out, pair.into, pair.kind, names, true),
     );
+    // The pairing's own toast still offers to undo what was just undone.
+    removeToast(getPairToastId(pair.out.id));
     addToast({
       title: PAIR_WORDS.unpaired,
       type: 'success',

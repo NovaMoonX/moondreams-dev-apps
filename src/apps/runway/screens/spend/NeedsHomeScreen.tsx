@@ -64,6 +64,7 @@ import {
   describePurchaseAssigned,
   describePurchaseKeptFree,
   describePurchaseReturned,
+  getPaidWithName,
 } from '@apps/runway/utils/purchaseText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { borrowPurchaseBrand } from '@apps/runway/engine/purchaseBrands';
@@ -79,8 +80,7 @@ const useSourceName = () => {
   const cards = useAppSelector((state) => state.runway.cards);
   const accounts = useAppSelector((state) => state.runway.accounts);
   return (purchase: OpenPurchase) =>
-    cards.find((card) => card.id === purchase.paidByCardId)?.name ??
-    accounts.find((account) => account.id === purchase.accountId)?.name ??
+    getPaidWithName(purchase, cards, accounts) ??
     (purchase.source === 'email'
       ? EMAIL_WORDS.fromEmail
       : NEEDS_HOME_WORDS.fromBank);

@@ -7,6 +7,7 @@ import {
   History,
   Landmark,
   ListChecks,
+  CircleHelp,
   Pencil,
   RefreshCw,
   Route,
@@ -618,6 +619,11 @@ function AccountSheet({
   const countedOnWayCents = isBelowZero
     ? onWayCents
     : Math.max(0, gapCents - (shortCents ?? gapCents));
+  // A short account with nothing free has nothing to give, so its move starts as money coming in.
+  const openMoveMoney = () => {
+    const isShort = hasGapWarning || need.shortCents !== null;
+    setMoveWay(isShort && (share?.freeCents ?? 0) <= 0 ? 'in' : 'out');
+  };
   const getHeadWarning = () => {
     if (isHidden) return null;
     if (need.isCovered && onWayCents > 0) {
@@ -707,7 +713,11 @@ function AccountSheet({
     if (section === undefined) return null;
     return () => {
       onClose();
-      afterBackLayersClose(() => void showOnPlan(section[0], { itemId }));
+      const show = () => void showOnPlan(section[0], { itemId });
+      // Stepping back over the open sheets would close Accounts too, and Back has to return to it.
+      if (new URLSearchParams(window.location.search).has('more'))
+        return show();
+      afterBackLayersClose(show);
     };
   };
   const getRowOpener = (row: ContentsRow): (() => void) | null => {
@@ -837,9 +847,7 @@ function AccountSheet({
           }
           onUpdateBalance={isBankBalance ? null : () => openBalance('gap')}
           onChooseHolds={() => openHolds('gap')}
-          onMoveMoney={
-            openAccounts.length >= 2 ? () => setMoveWay('out') : null
-          }
+          onMoveMoney={openAccounts.length >= 2 ? () => openMoveMoney() : null}
           onAccept={acceptBalance}
         />
       );
@@ -971,7 +979,7 @@ function AccountSheet({
         key: 'move',
         icon: <ArrowLeftRight />,
         label: MOVE_MONEY_WORDS.tile,
-        onClick: () => setMoveWay('out'),
+        onClick: () => openMoveMoney(),
       },
       hasHistory && {
         key: 'history',
@@ -1064,8 +1072,8 @@ function AccountSheet({
             <ActionRow
               isGrouped
               hasChevron
-              icon={<Pencil />}
-              label={ACCOUNT_WORDS.updateSetAside}
+              icon={<CircleHelp />}
+              label={ACCOUNT_WORDS.seeWhyShort}
               onClick={() => goTo('gap')}
             />
           </ActionGroup>

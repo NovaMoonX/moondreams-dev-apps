@@ -2251,7 +2251,8 @@ function PurchaseFormBody({
             }}
             details={[
               ...EXTRAS.flatMap<OptionalDetail>(({ key, words, maxLength }) => {
-                const text = extras[key];
+                // A door can open a detail the purchase doesn't have yet; it is only written once one is picked.
+                const text = extras[key] ?? (key === openExtra ? '' : null);
                 if (text === null) return [];
                 if (key === 'group') {
                   const name =
@@ -2527,11 +2528,13 @@ function PurchaseFormBody({
       isOpen={isOpen}
       onClose={requestClose}
       title={
-        preset !== null
-          ? PURCHASE_COST_WORDS.addRow
-          : isRefund
-            ? SPEND_WORDS.refundSheetTitle
-            : SPEND_WORDS.sheetTitle
+        startAt !== undefined && editing
+          ? getPurchaseTitle(editing, nameOf, isHidden)
+          : preset !== null
+            ? PURCHASE_COST_WORDS.addRow
+            : isRefund
+              ? SPEND_WORDS.refundSheetTitle
+              : SPEND_WORDS.sheetTitle
       }
       actions={<ValuesEyeButton />}
     >

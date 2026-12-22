@@ -26,16 +26,12 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { useNow } from '@/hooks/useNow';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import { getCardsOwedCents } from '@apps/runway/utils/cardText';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import {
   setOpenItemRequest,
   useOpenItemRequest,
 } from '@apps/runway/utils/openItemRequest';
-import {
-  selectPendingByCard,
-  toPostedByCard,
-} from '@apps/runway/store/selectors/cardPendingSelectors';
+import { selectCardsToPayCents } from '@apps/runway/store/selectors/cardPendingSelectors';
 import { getListedCards } from '@apps/runway/engine/moveTick';
 
 function CardsScreen() {
@@ -55,7 +51,7 @@ function CardsScreen() {
 
   // An archived card that still waits to be paid stays listed, so it can be paid off.
   const cards = getListedCards(allCards, balances.reserveByCard);
-  const pendingByCard = useAppSelector(selectPendingByCard);
+  const toPayCents = useAppSelector(selectCardsToPayCents);
   const startAdding = () =>
     canLink ? setAddStep('pick') : setFormKey((current) => (current ?? 0) + 1);
 
@@ -85,14 +81,7 @@ function CardsScreen() {
               {CARD_WORDS.reserveLabel}
             </p>
             <p className='text-4xl font-semibold tracking-tight break-words tabular-nums'>
-              <SensitiveValue>
-                {formatCents(
-                  getCardsOwedCents(
-                    cards,
-                    toPostedByCard(balances.reserveByCard, pendingByCard),
-                  ),
-                )}
-              </SensitiveValue>
+              <SensitiveValue>{formatCents(toPayCents)}</SensitiveValue>
             </p>
             <p className='text-muted-foreground text-sm'>
               {CARD_WORDS.count(cards.length)}

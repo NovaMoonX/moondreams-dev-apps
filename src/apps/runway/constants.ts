@@ -4512,7 +4512,7 @@ export const SPEND_FILTER_WORDS = {
   cards: 'Cards',
   accounts: 'Accounts',
   where: 'Envelope',
-  needsHome: 'Needs a home',
+  needsHome: 'Not sorted yet',
   freeToSpend: 'Free to Spend',
   amount: 'Amount',
   amountLabel: 'Amount range',
@@ -5581,7 +5581,7 @@ export const ACCOUNT_WORDS = {
   moveIn: (amount: string) => `Move ${amount} in`,
   moveInSub: 'From another account',
   moveInSubOnWay: (amount: string) => `On top of the ${amount} on its way`,
-  updateSetAside: 'Update what’s set aside',
+  seeWhyShort: 'See why it’s short',
   belowZeroBand: 'Below zero',
   moreSub: 'Change, payday route, archive',
   actTo: (name: string) => `to ${name}`,
@@ -6545,6 +6545,10 @@ export const PLACE_WORDS = {
   always: (merchant: string) => `Always put ${merchant} here`,
   alwaysSub: 'You can change it later',
   put: (envelope: string) => `Put it in ${envelope}`,
+  nothingLeft: (envelope: string, from: string | null) =>
+    from === null
+      ? `${envelope} has nothing left. You’ll choose how to cover this.`
+      : `${envelope} has nothing left. This comes from ${from}.`,
   pick: 'Pick an envelope',
   another: 'Another envelope',
   skip: 'Skip for now',
