@@ -138,6 +138,13 @@
           }
         }
       },
+      "checkIns": {
+        "$owner": {
+          "$asker": {
+            ".read": "auth != null && (auth.uid === $owner || auth.uid === $asker)"
+          }
+        }
+      },
       "circles": {
         "$cid": {
           "meta": {

@@ -316,6 +316,13 @@ def main():
         ('waybi devices: removes another person\'s device', 'DELETE', f'waybi/devices/{other}/install-abc123', None, me_tok, 'deny'),
         ('waybi devices: writes the whole device list at once (one install at a time only)', 'PUT', f'waybi/devices/{me}', {'install-abc123': {'token': 'x', 'platform': 'ios', 'updatedAt': {'.sv': 'timestamp'}}}, me_tok, 'deny'),
         ('waybi devices: a token longer than FCM makes', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'x' * 4097, 'platform': 'ios', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        # Ask to check in (#1679): written only by functions; the asked person and the asker read it.
+        ('waybi check-ins: the asked person reads an ask', 'GET', f'waybi/checkIns/{me}/{other}', None, me_tok, 'allow'),
+        ('waybi check-ins: the asker reads their ask', 'GET', f'waybi/checkIns/{other}/{me}', None, me_tok, 'allow'),
+        ('waybi check-ins: someone else reads an ask', 'GET', f'waybi/checkIns/{other}/someone-else', None, me_tok, 'deny'),
+        ('waybi check-ins: reads every ask to a person', 'GET', f'waybi/checkIns/{other}', None, me_tok, 'deny'),
+        ('waybi check-ins: the app writes an ask', 'PUT', f'waybi/checkIns/{other}/{me}', {'askedAt': 1}, me_tok, 'deny'),
+        ('waybi check-ins: the app answers an ask', 'PUT', f'waybi/checkIns/{me}/{other}', {'askedAt': 1, 'answer': 'ok'}, me_tok, 'deny'),
         ('waybi devices: reads who owns an install', 'GET', 'waybi/meta/deviceOwners/install-abc123', None, me_tok, 'deny'),
     ] + sharing_cases(me, me_tok, sharing)
 
