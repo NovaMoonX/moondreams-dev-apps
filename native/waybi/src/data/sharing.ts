@@ -16,6 +16,10 @@ export const SHARING_LEVELS: readonly SharingLevel[] = [
   'nothing',
 ];
 
+/** Whether a level lets the circle see the member's spot: Live and On the map both do. */
+export const sharesSpot = (level: SharingLevel) =>
+  level === 'stream' || level === 'live';
+
 /** The longest a direct share can run from when it is written (the rules refuse more). */
 export const MAX_DIRECT_SHARE_MS = 7 * 24 * 60 * 60 * 1000;
 
