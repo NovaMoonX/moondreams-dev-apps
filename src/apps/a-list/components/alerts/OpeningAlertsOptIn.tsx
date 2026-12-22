@@ -11,7 +11,7 @@ import { useAListOverlay } from '@apps/a-list/hooks/useAListOverlay';
 import { updateMembership } from '@apps/a-list/store/actions/membershipActions';
 import type { MembershipProfile } from '@apps/a-list/types';
 
-const SETTINGS_PATH = '/a-list?view=settings';
+const SETTINGS_PATH = '/a-list?view=settings-notifications';
 
 interface OpeningAlertsOptInProps {
   membership: MembershipProfile;
@@ -68,7 +68,7 @@ function OpeningAlertsOptIn({
       return;
     }
     if (window.location.pathname === '/a-list') {
-      openOverlay({ kind: 'membership' });
+      openOverlay({ kind: 'membership', section: 'notifications' });
       return;
     }
     afterBackLayersClose(() => void navigate(SETTINGS_PATH));
@@ -76,8 +76,8 @@ function OpeningAlertsOptIn({
 
   const decline = async () => {
     const toastId = addToast({
-      title: 'Okay, we won’t notify you',
-      description: 'Turn it on any time in Membership, under Notifications.',
+      title: 'Okay, this stays off',
+      description: 'Turn it on in Membership, under Notifications.',
       action: {
         label: 'Show me',
         onClick: () => void showSettings(),

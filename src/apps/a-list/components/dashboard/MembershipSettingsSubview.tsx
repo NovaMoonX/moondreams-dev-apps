@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { useQuery } from '@tanstack/react-query';
@@ -74,13 +74,21 @@ function getFriendsSummary(names: string[]) {
 
 interface MembershipSettingsSubviewProps {
   membership: MembershipProfile;
+  /** Opens with the Notifications group in view. */
+  isAtNotifications?: boolean;
   onClose: () => void;
 }
 
 function MembershipSettingsSubview({
   membership,
+  isAtNotifications = false,
   onClose,
 }: MembershipSettingsSubviewProps) {
+  const notificationsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isAtNotifications)
+      notificationsRef.current?.scrollIntoView({ block: 'center' });
+  }, [isAtNotifications]);
   const canShowReleases = useIsGateOpen('a-list', CALENDAR_RELEASES_GATE_ID);
   const isEmailOpen = useIsGateOpen('a-list', EMAIL_TICKETS_GATE_ID);
   const [openSheet, setOpenSheet] = useState<SettingsSheetName | null>(null);
@@ -154,21 +162,23 @@ function MembershipSettingsSubview({
             />
           )}
         </SettingsGroup>
-        <SettingsGroup title='Notifications'>
-          <SettingsRow
-            icon='📣'
-            title='Opening soon'
-            description={
-              !membership.openingAlerts?.isOn
-                ? 'Off'
-                : isDeviceReachable
-                  ? 'Thursday mornings'
-                  : 'Off on this device'
-            }
-            hasChevron
-            onClick={() => setOpenSheet('openingAlerts')}
-          />
-        </SettingsGroup>
+        <div ref={notificationsRef}>
+          <SettingsGroup title='Notifications'>
+            <SettingsRow
+              icon='📣'
+              title='Opening soon'
+              description={
+                !membership.openingAlerts?.isOn
+                  ? 'Off'
+                  : isDeviceReachable
+                    ? 'Thursday mornings'
+                    : 'Off on this device'
+              }
+              hasChevron
+              onClick={() => setOpenSheet('openingAlerts')}
+            />
+          </SettingsGroup>
+        </div>
         <SettingsGroup title='Shared with you'>
           <SettingsRow
             icon='👯'

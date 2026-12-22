@@ -155,7 +155,14 @@ function PushOptInRow({
               <p>{doneText}</p>
             ) : (
               <>
-                <div className='space-y-3'>{body}</div>
+                {/* The modal focuses this first, so a repeated Enter never answers with a no that is saved. */}
+                <div
+                  className='space-y-3 outline-none'
+                  tabIndex={onDecline ? -1 : undefined}
+                  data-modal-action={onDecline ? 'true' : undefined}
+                >
+                  {body}
+                </div>
                 {!isStuck && (
                   <p className='text-muted-foreground text-xs'>{note}</p>
                 )}

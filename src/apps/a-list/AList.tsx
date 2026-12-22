@@ -61,6 +61,7 @@ import {
 // Page-sized screens live in the URL so a reload lands on them; drawers and the add flow stay in memory.
 const A_LIST_URL_VIEWS = [
   'settings',
+  'settings-notifications',
   'email',
   'settings-email',
   'projection',
@@ -73,6 +74,8 @@ type AListUrlView = (typeof A_LIST_URL_VIEWS)[number];
 
 const toUrlOverlay = (view: AListUrlView): AListOverlay => {
   if (view === 'settings') return { kind: 'membership' };
+  if (view === 'settings-notifications')
+    return { kind: 'membership', section: 'notifications' };
   if (view === 'email') return { kind: 'emailTickets' };
   if (view === 'settings-email')
     return { kind: 'emailTickets', returnTo: 'membership' };
@@ -82,7 +85,10 @@ const toUrlOverlay = (view: AListUrlView): AListOverlay => {
 };
 
 const toUrlView = (overlay: AListOverlay): AListUrlView | null => {
-  if (overlay.kind === 'membership') return 'settings';
+  if (overlay.kind === 'membership')
+    return overlay.section === 'notifications'
+      ? 'settings-notifications'
+      : 'settings';
   if (overlay.kind === 'emailTickets')
     return overlay.returnTo === 'membership' ? 'settings-email' : 'email';
   if (overlay.kind === 'tickets') return `${overlay.view}-tickets`;
@@ -348,6 +354,7 @@ function AList() {
       {overlay?.kind === 'membership' && (
         <MembershipSettingsSubview
           membership={membership}
+          isAtNotifications={overlay.section === 'notifications'}
           onClose={closeOverlay}
         />
       )}
