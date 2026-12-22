@@ -56,11 +56,9 @@ function SetupSteps({ progress }: { progress: SetupProgress }) {
                 {step.title}
                 {isDone && <span className='sr-only'> done</span>}
               </span>
-              {(isDone || isNext) && (
+              {isDone && (
                 <span className='text-muted-foreground block text-sm'>
-                  {isDone
-                    ? `${count} ${COUNTS[step.key][count === 1 ? 0 : 1]}`
-                    : step.hint}
+                  {`${count} ${COUNTS[step.key][count === 1 ? 0 : 1]}`}
                 </span>
               )}
             </span>
