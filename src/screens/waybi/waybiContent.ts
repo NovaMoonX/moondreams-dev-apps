@@ -13,7 +13,8 @@ export const WAYBI_TAGLINE = 'Location sharing that feels right.';
 
 /**
  * The line under the tagline. It carries the proof the tagline leaves open (owner, Dec 21: "let the subheadline
- * directly underneath explain why"): private circles you invite, how much each sees, and breaks.
+ * directly underneath explain why"): private circles you invite, how much each sees, and breaks. The owner
+ * picked it on Dec 21 over a shorter line without breaks.
  */
 export const WAYBI_SUBHEADLINE =
   'Invite your people into private circles. Each circle sees as much as you choose: your dot on the map, a note when you arrive or leave, or a pause while you take a break.';
