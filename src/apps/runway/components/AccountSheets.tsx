@@ -7,13 +7,15 @@ import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 export type OpenedAccount = {
   accountId: string;
   view: 'menu' | 'change' | 'balance' | 'gap' | 'contents';
+  /** The rows open inside that view, outermost first. */
+  rowIds?: readonly string[];
 };
 
 interface AccountSheetsProps {
   accounts: readonly OpenAccount[];
   open: OpenedAccount | null;
   onChange: (open: OpenedAccount | null) => void;
-  /** Names this host for `readReturn`, so a day opened from the sheet returns to it on Back. */
+  /** Names this host for `useReturnedSheet`, so a day opened from the sheet returns to it on Back. */
   returnKey?: string;
 }
 
@@ -42,14 +44,19 @@ function AccountSheets({
     <AccountSheet
       account={opened}
       startView={open.view}
+      startRowIds={open.rowIds}
       onClose={() => onChange(null)}
       onChange={() => onChange({ accountId: opened.id, view: 'change' })}
       onLeaveForDay={
         returnKey === undefined
           ? undefined
-          : (dayKey, view) =>
+          : (dayKey, view, rowIds) =>
               afterBackLayersClose(() => {
-                const back: OpenedAccount = { accountId: opened.id, view };
+                const back: OpenedAccount = {
+                  accountId: opened.id,
+                  view,
+                  rowIds,
+                };
                 markReturn(returnKey, back);
                 void openDayAbove(dayKey);
               })
