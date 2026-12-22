@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 
 import { type Shows, memberShows } from '@/data/breakTimes';
 import { type Freshness, nextChangeAtMs, personFreshness, spotTimeMs } from '@/data/freshness';
+import { liveFor } from '@/data/liveFor';
 import { watchPatiently } from '@/data/patientWatch';
 import {
   type CircleMember,
@@ -35,8 +36,10 @@ const RANK: Record<Shows, number> = { live: 0, goLive: 1, spot: 2, places: 3, on
 export type PersonCircle = { cid: string; meta: CircleMeta | null; member: CircleMember };
 
 export type PersonView = {
-  /** Their circles with the viewer have loaded (or failed), so "not in a circle with you" is known. */
+  /** Their circles with the viewer and the one-to-one shares have loaded (or failed), so "not in a circle with you" is
+   * known. */
   loaded: boolean;
+  /** Their name from the circle shown, else from any other circle of the viewer's they're in; null if none has one. */
   name: string | null;
   circle: PersonCircle | null;
   /** A one-to-one share they're running to the viewer. */
@@ -101,7 +104,7 @@ export function usePerson(viewer: string | null, id: string, pickedCid: string |
   const [cids, setCids] = useState<string[] | null>(null);
   const [metas, setMetas] = useState<Record<string, CircleMeta | null>>({});
   const [members, setMembers] = useState<Record<string, CircleMember[] | 'failed'>>({});
-  const [shares, setShares] = useState<DirectShare[]>([]);
+  const [shares, setShares] = useState<DirectShare[] | null>(null);
 
   // The clock moves on whenever the app comes back to the front or the page is shown again.
   const navigation = useNavigation();
@@ -131,9 +134,10 @@ export function usePerson(viewer: string | null, id: string, pickedCid: string |
         showError("Couldn't load your circles.", error);
       },
     );
-    const stopShares = watchSharesWithMe(viewer, setShares, (error) =>
-      showError("Couldn't load who shares with you one to one.", error),
-    );
+    const stopShares = watchSharesWithMe(viewer, setShares, (error) => {
+      setShares([]);
+      showError("Couldn't load who shares with you one to one.", error);
+    });
     return () => {
       stopIds();
       stopShares();
@@ -160,22 +164,27 @@ export function usePerson(viewer: string | null, id: string, pickedCid: string |
   }, [idsKey, inFront]);
 
   const serverNow = nowMs + offset;
-  const loaded = cids !== null && cids.every((cid) => cid in members);
+  const loaded = cids !== null && cids.every((cid) => cid in members) && shares !== null;
 
+  const found = useMemo(
+    (): PersonCircle[] =>
+      (cids ?? []).flatMap((cid) => {
+        const list = members[cid];
+        const member = list === undefined || list === 'failed' ? undefined : list.find((m) => m.uid === id);
+        return member ? [{ cid, meta: metas[cid] ?? null, member }] : [];
+      }),
+    [cids, members, metas, id],
+  );
   const circle = useMemo((): PersonCircle | null => {
-    const found = (cids ?? []).flatMap((cid) => {
-      const list = members[cid];
-      const member = list === undefined || list === 'failed' ? undefined : list.find((m) => m.uid === id);
-      return member ? [{ cid, meta: metas[cid] ?? null, member }] : [];
-    });
     const picked = found.find((entry) => entry.cid === pickedCid);
     if (picked) return picked;
     return (
-      found.sort((a, b) => RANK[memberShows(a.member, serverNow)] - RANK[memberShows(b.member, serverNow)])[0] ?? null
+      [...found].sort((a, b) => RANK[memberShows(a.member, serverNow)] - RANK[memberShows(b.member, serverNow)])[0] ??
+      null
     );
-  }, [cids, members, metas, id, pickedCid, serverNow]);
+  }, [found, pickedCid, serverNow]);
 
-  const share = shares.find((entry) => entry.otherUid === id && entry.until > serverNow) ?? null;
+  const share = shares?.find((entry) => entry.otherUid === id && entry.until > serverNow) ?? null;
   const circleShows = circle ? memberShows(circle.member, serverNow) : null;
   const shows: Shows | null = share ? 'live' : circleShows;
   const breakUntil = !share && circleShows === 'onBreak' ? (circle?.member.breakUntil ?? null) : null;
@@ -195,7 +204,8 @@ export function usePerson(viewer: string | null, id: string, pickedCid: string |
     wanted.length > 0 && spot === null ? (wanted.every((read) => read?.failed) ? wanted[0]?.failed : null) : null;
   const failedSpot = failure != null;
   const reported = useRef(false);
-  const name = nameOf(circle?.member);
+  // The circle shown may hold no name for them while another of the viewer's circles does.
+  const name = nameOf(circle?.member) ?? found.map((entry) => nameOf(entry.member)).find((n) => n !== null) ?? null;
   useEffect(() => {
     if (failure == null) {
       reported.current = false;
@@ -203,10 +213,10 @@ export function usePerson(viewer: string | null, id: string, pickedCid: string |
     }
     if (reported.current) return;
     reported.current = true;
-    showError(`Couldn't load ${name ? `${name}’s` : 'their'} spot.`, failure);
+    showError(`Couldn't load ${name ? `${name}'s` : 'their'} spot.`, failure);
   }, [failure, name, showError]);
 
-  const isLiveLevel = shows === 'live' || shows === 'goLive';
+  const isLiveLevel = liveFor(circle?.member, share, serverNow);
   const spotMs = spot ? spotTimeMs(spot) : null;
   const seesSpot = shows === 'live' || shows === 'spot' || shows === 'goLive';
   const freshness: Freshness =

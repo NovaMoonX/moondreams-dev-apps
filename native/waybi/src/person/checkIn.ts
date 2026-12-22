@@ -4,6 +4,9 @@ import { CallableError, callFunction } from '@/lib/firebase/callable';
 // their own tap shares anything (functions/src/apps/waybi/checkInCallables.ts). A refusal carries its reason in
 // `details.reason`.
 
+/** The server takes one ask from the same person to the same person this often. */
+export const ASK_GAP_MS = 10 * 60 * 1000;
+
 /** Asks `to` how they are. `delivered` is false when no phone of theirs could hear the push. */
 export const askToCheckIn = (to: string) => callFunction<{ delivered: boolean }>('askWaybiCheckIn', { to });
 
@@ -31,4 +34,14 @@ export function refusalLine(error: unknown, name: string | null): string | null 
     default:
       return null;
   }
+}
+
+/** The plain line for any other failure, worded for what went wrong rather than always blaming the connection. */
+export function askFailedLine(error: unknown, name: string | null): string {
+  const who = name ?? 'them';
+  const code = error instanceof CallableError ? error.code : null;
+  if (code === 'functions/unauthenticated') return `Couldn't ask ${who}: you're signed out. Sign in again, then try.`;
+  if (code === 'functions/invalid-argument')
+    return `Couldn't ask ${who}: Waybi couldn't tell who to ask. Close this page, open ${who} again and try.`;
+  return `Couldn't ask ${who} to check in. Check your connection, then try again.`;
 }

@@ -1,6 +1,7 @@
 # A person's page (MVP 12), on the seeded data (../seed.js): Kai at Live in Family with a fresh spot, then Mom on a
-# break from Family. Opened from the map's people list, photographed, and left with Back. Directions leaves the app
-# and Ask to check in needs the Functions emulator, so neither is tapped. Ends on the map with the list folded.
+# break from Family. Opened from the map's people list, it is a sheet over the map; tapping Kai first flies the map to
+# Kai and sets the list at its middle height. Photographed, and closed with Back. Directions leaves the app and Ask to
+# check in needs the Functions emulator, so neither is tapped. Ends on the map with the list at its middle height.
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
@@ -49,11 +50,9 @@ appId: dev.moondreams.waybi
 - back
 - waitForAnimationToEnd
 
-# The list was opened up from its title; Back folds it on the map.
+# Back closed the sheet and left the map as it was (Kai's tap had already set the list at its middle height).
 - assertVisible:
     id: map-screen
-- back
-- waitForAnimationToEnd
 - assertVisible:
     id: tab-map
 - assertVisible:
