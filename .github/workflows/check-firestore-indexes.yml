@@ -86,6 +86,7 @@ jobs:
       - run: npm run check:a-list-email
       - run: npm run check:waybi-sharing
       - run: npm run check:waybi-art
+      - run: npm run check:waybi-retention
   check_shared:
     runs-on: ubuntu-latest
     steps:

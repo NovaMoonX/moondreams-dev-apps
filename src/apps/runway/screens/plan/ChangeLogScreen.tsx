@@ -120,7 +120,7 @@ function ChangeLogScreen({ onClose }: ChangeLogScreenProps) {
     if (isFailed) {
       return (
         <p className='text-muted-foreground text-sm'>
-          The change log did not load. Nothing was changed.
+          The change log did not load.
         </p>
       );
     }
@@ -141,7 +141,7 @@ function ChangeLogScreen({ onClose }: ChangeLogScreenProps) {
     if (visible.length === 0) {
       return (
         <p className='text-muted-foreground text-sm'>
-          Nothing in {range} matches that. Search covers only the window shown.
+          Nothing in {range} matches that.
         </p>
       );
     }
@@ -167,8 +167,7 @@ function ChangeLogScreen({ onClose }: ChangeLogScreenProps) {
         )}
         {changes.length >= MAX_WINDOW_CHANGES && (
           <p className='text-muted-foreground text-sm'>
-            This window has more than {MAX_WINDOW_CHANGES} changes; the newest
-            are shown. Pick a shorter window to see the rest.
+            Showing the newest {MAX_WINDOW_CHANGES}.
           </p>
         )}
       </div>
@@ -247,10 +246,6 @@ function ChangeLogScreen({ onClose }: ChangeLogScreenProps) {
                 }}
                 placeholder='Search this window'
               />
-              <p className='text-muted-foreground text-xs'>
-                Search covers only the changes in this window. Entries are
-                sealed, so older windows are read one at a time.
-              </p>
             </div>
           )}
           {getBody()}

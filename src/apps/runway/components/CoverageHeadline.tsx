@@ -8,7 +8,6 @@ import {
   CONFIRM_FLOW_WORDS,
   DRAFT_WORDS,
   HOME_WORDS,
-  ITEM_SHEET_R2_WORDS,
 } from '@apps/runway/constants';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import { describeCoverage } from '@apps/runway/utils/lookaheadText';
@@ -73,12 +72,6 @@ export function HoldsThroughLine({
             <span className='ml-1 inline-flex align-middle'>{help}</span>
           )}
         </span>
-        {lookahead.undated.length > 0 && (
-          <span className='text-muted-foreground font-normal'>
-            {' · '}
-            {ITEM_SHEET_R2_WORDS.holdsThroughUndated}
-          </span>
-        )}
       </p>
     </div>
   );
