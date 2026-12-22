@@ -18,7 +18,24 @@ appId: dev.moondreams.waybi
     visible: "Start a circle.*"
     timeout: 10000
 
-# Make one, picking a suggested name.
+# Leaving with a name picked asks first, and Discard leaves (the guard once caught its own leave, #1656).
+- tapOn: "Start a circle.*"
+- extendedWaitUntil:
+    visible: Name your circle
+    timeout: 5000
+- tapOn: Friends
+- back
+- extendedWaitUntil:
+    visible: Leave without making the circle?
+    timeout: 5000
+- tapOn: Discard
+- extendedWaitUntil:
+    visible: "Start a circle.*"
+    timeout: 5000
+- assertNotVisible: Name your circle
+- takeScreenshot: circles-02a-discarded
+
+# Make one, picking a suggested name; Make circle leaves for the ready step (it once spun forever, #1656).
 - tapOn: "Start a circle.*"
 - extendedWaitUntil:
     visible: Name your circle

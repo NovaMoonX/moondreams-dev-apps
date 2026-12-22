@@ -1,7 +1,7 @@
 import { Button, Screen } from '@moondreams/native-ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Share, Text, View } from 'react-native';
+import { Share, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
@@ -34,6 +34,8 @@ import { CelebrateScene } from '@/onboarding/scenes/CelebrateScene';
 // which they can skip.
 
 const SEES: Record<SharingLevel, (name: string) => string> = {
+  stream: (name) =>
+    `**${name}** sees your dot move as you go, every few seconds. You can change it any time.`,
   live: (name) =>
     `**${name}** sees your dot move on the map, whenever they look. You can change it any time.`,
   places: (name) =>
@@ -124,10 +126,14 @@ function Started({
     run().catch((error: unknown) =>
       showError("Couldn't open sharing. Try again.", error),
     );
+  // On a narrow phone or with large text, Pip and the top space pushed the code card off the first view (320 dp at
+  // 1.3 font size, Mac emulator check on #1656): the code comes first there.
+  const { width, height, fontScale } = useWindowDimensions();
+  const compact = width < 360 || height / fontScale < 640;
 
   return (
     <Screen
-      className='gap-5 px-6 pt-[92px]'
+      className={compact ? 'gap-5 px-6 pt-10' : 'gap-5 px-6 pt-[92px]'}
       footer={
         <View className='gap-2'>
           <Button
@@ -145,7 +151,7 @@ function Started({
         </View>
       }
     >
-      <ReadyPip />
+      {compact ? null : <ReadyPip />}
       <View className='gap-2.5'>
         <Text
           accessibilityRole='header'

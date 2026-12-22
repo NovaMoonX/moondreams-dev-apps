@@ -3,6 +3,9 @@ const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
 const nativeRules = require('../eslint.native.cjs');
 
+const LEAVE_GUARD =
+  'Use useLeaveGuard (src/lib/useLeaveGuard.ts): a usePreventRemove callback that leaves while its guard is still on is caught by it again, and the screen never leaves.';
+
 const LEVEL_WORD =
   'Say what the circle sees of the person ("They see you on the map"), never "level" (.claude/rules/waybi.md).';
 
@@ -25,6 +28,26 @@ module.exports = defineConfig([
         ...['JSXText[value=/\\blevels?\\b/i]', 'Literal[value=/\\blevels?\\b/i]', 'TemplateElement[value.raw=/\\blevels?\\b/i]'].map(
           (selector) => ({ selector, message: LEVEL_WORD }),
         ),
+      ],
+    },
+  },
+  {
+    // The one way to ask before leaving a screen. The shared restricted imports are repeated, as above.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/useLeaveGuard.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            ...nativeRules.rules['no-restricted-imports'][1].paths,
+            ...['expo-router', '@react-navigation/native', '@react-navigation/core'].map((name) => ({
+              name,
+              importNames: ['usePreventRemove'],
+              message: LEAVE_GUARD,
+            })),
+          ],
+        },
       ],
     },
   },

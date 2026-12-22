@@ -10,6 +10,7 @@ import {
   onCall,
 } from 'firebase-functions/v2/https';
 
+import { isRunningInEmulator } from '../../emulator.js';
 import {
   cleanName,
   CODE_ALPHABET,
@@ -26,10 +27,13 @@ if (getApps().length === 0) {
   initializeApp();
 }
 
+// App Check is required on every deployed call. The emulators can't check a development build's debug token (only
+// the real App Check service knows it), so there every call would be refused and no invite could be tested locally
+// (Mac emulator check on #1656).
 const CALLABLE_OPTIONS = {
   region: 'us-central1',
   timeoutSeconds: 30,
-  enforceAppCheck: true,
+  enforceAppCheck: !isRunningInEmulator(),
 } as const;
 
 function adminStore(): InviteStore {

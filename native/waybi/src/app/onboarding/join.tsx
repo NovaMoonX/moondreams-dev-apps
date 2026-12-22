@@ -161,7 +161,12 @@ export default function JoinWithCode() {
             text: code.length > 0 ? formatCode(code) : 'empty',
           }}
           testID='invite-code-input'
-          className='absolute inset-0 font-sans text-transparent'
+          className='absolute inset-0 font-sans'
+          // Android draws a TextInput's text over the boxes unless its colour is set in `style` (text-transparent
+          // isn't applied to it there; Mac emulator check on #1656).
+          style={{ color: 'transparent' }}
+          selectionColor='transparent'
+          underlineColorAndroid='transparent'
         />
       </View>
       {look ? (
