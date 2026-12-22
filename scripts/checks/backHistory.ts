@@ -738,6 +738,29 @@ const overlayJourneys: {
     isRight: ({ path, text }) =>
       path === '/o/overlays' && !text.includes('Sheet with door'),
   },
+  {
+    name: 'sheet door on a kept page, Back reopens the sheet',
+    steps: [
+      tap('Open the kept page'),
+      tap('Open kept sheet'),
+      tap('Leave the kept page'),
+      back,
+    ],
+    isRight: ({ path, text }) =>
+      path === '/o/kept' && text.includes('Kept sheet'),
+  },
+  {
+    name: 'sheet reopened on a kept page, Back closes it',
+    steps: [
+      tap('Open the kept page'),
+      tap('Open kept sheet'),
+      tap('Leave the kept page'),
+      back,
+      back,
+    ],
+    isRight: ({ path, text }) =>
+      path === '/o/kept' && !text.includes('Kept sheet'),
+  },
 ];
 const runOverlay = async (
   { name, steps, isRight }: (typeof overlayJourneys)[number],
