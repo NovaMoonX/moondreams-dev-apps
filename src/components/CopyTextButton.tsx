@@ -92,8 +92,19 @@ function CopyTextButton({
           aria-hidden='true'
         />
       )}
-      <span aria-live='polite' className={isIconOnly ? 'sr-only' : undefined}>
-        {isCopied ? copiedLabel : label}
+      {/* Both labels share one cell, so the button keeps its width when the words change. */}
+      <span className={isIconOnly ? 'sr-only' : 'grid justify-items-center'}>
+        <span aria-live='polite' className='col-start-1 row-start-1'>
+          {isCopied ? copiedLabel : label}
+        </span>
+        {!isIconOnly && (
+          <span
+            aria-hidden='true'
+            className='invisible col-start-1 row-start-1'
+          >
+            {isCopied ? label : copiedLabel}
+          </span>
+        )}
       </span>
     </Button>
   );

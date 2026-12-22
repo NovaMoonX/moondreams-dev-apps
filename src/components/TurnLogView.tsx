@@ -102,7 +102,7 @@ function TurnLogView({
           variant='tertiary'
           size='sm'
           rounded='full'
-          className="text-muted-foreground! relative ml-auto h-8 gap-1 px-3! text-[13px] after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
+          className="text-muted-foreground! relative -mr-3 ml-auto h-8 gap-1 px-3! text-[13px] after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
           disabled={entries.length === 0}
           onClick={clearTurnLog}
         >
