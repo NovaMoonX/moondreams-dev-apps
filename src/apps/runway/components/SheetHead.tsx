@@ -5,6 +5,8 @@ import { TriangleAlert } from 'lucide-react';
 
 import HelpTip from '@/components/HelpTip';
 import { MaskedText } from '@apps/runway/components/MaskedText';
+import PriorityMark from '@apps/runway/components/PriorityMark';
+import type { Priority } from '@apps/runway/types';
 
 interface SheetHeadProps {
   /** What the figure is ("Next payment", "Saved", "Left"). */
@@ -15,6 +17,7 @@ interface SheetHeadProps {
   suffix?: string;
   /** The one short fact under the figure. */
   fact?: string | null;
+  priority?: Priority | null;
   /** A caveat about the fact (where a date comes from), behind a help icon at its end. */
   factHelp?: { title: string; body: ReactNode } | null;
   /** A close deadline ("Due tomorrow"), drawn as the card's own warning band at its foot, never mixed with status. */
@@ -40,6 +43,7 @@ function SheetHead({
   figure,
   suffix,
   fact,
+  priority,
   isFactFresh = false,
   factHelp,
   warning,
@@ -104,6 +108,13 @@ function SheetHead({
       {fact && (
         <p className='text-muted-foreground mt-1.5 flex items-start gap-1 text-sm break-words'>
           <span className='line-clamp-3 min-w-0'>
+            {priority && (
+              <PriorityMark
+                kind={priority}
+                size='small'
+                className='mr-1.5 align-text-bottom'
+              />
+            )}
             {isFactFresh && (
               <span
                 className='bg-success mr-1.5 inline-block size-1.5 rounded-full align-middle'
