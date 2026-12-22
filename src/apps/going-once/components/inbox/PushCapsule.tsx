@@ -29,11 +29,7 @@ function PushCapsule({ saleId, uid }: PushCapsuleProps) {
   );
 
   // Not now puts off only this bar: the Sale tab's switch keeps the same Turn on for as long as the device is missing.
-  if (
-    !isDeviceMissing ||
-    asks >= MAX_ASKS ||
-    dismissedThisVisit.has(uid)
-  )
+  if (!isDeviceMissing || asks >= MAX_ASKS || dismissedThisVisit.has(uid))
     return null;
 
   const isStuck = device === 'blocked' || device === 'unsupported';
