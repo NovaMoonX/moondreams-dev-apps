@@ -1,0 +1,13 @@
+# Someone already in a circle signs in on a fresh install and lands on the map. On Android they once landed on a blank
+# screen with only the gear (Home redirected only to /map; the same cause as #1729), found by the dark screens run.
+appId: dev.moondreams.waybi
+---
+# Signed in once, with the made-up circles: the test person is now in Family and Friends.
+- runFlow: lib/start.yaml
+# A fresh install (open.yaml clears the app), then sign-in again.
+- runFlow: ../ci/signed-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 20000
+- takeScreenshot: 01-map
