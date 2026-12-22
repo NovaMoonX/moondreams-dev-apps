@@ -410,8 +410,8 @@ function SideSheet({ isOpen, onOpen, ...panelProps }: SideSheetProps) {
         return;
       }
       slide.settle(true, speed);
-      setIsPulled(false);
       onOpen?.();
+      setIsPulled(false);
     },
     onCancel: () => putAway(),
   });
