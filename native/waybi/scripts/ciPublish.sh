@@ -8,6 +8,8 @@ set -uo pipefail
 OUT=.qa/ci
 SLUG="$GITHUB_REPOSITORY"
 MARK='<!-- waybi-phone-checks -->'
+# A run stopped by a newer push leaves the comment to that push's run, instead of calling the PR failed.
+[ "$OUTCOME" = cancelled ] && { echo "Run cancelled; the comment is left as it was."; exit 0; }
 shopt -s nullglob
 shots=()
 # Maestro keeps the flows' screenshots in its dated folder under .qa/ci; gather them all, oldest first.

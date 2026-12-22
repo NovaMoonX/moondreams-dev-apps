@@ -135,7 +135,7 @@ jobs:
           echo "Build ${build} min, emulator and flows ${flows} min." >> "$GITHUB_STEP_SUMMARY"
           [ "$total" -le "$LIMIT_MINUTES" ] || { echo "::error::The phone checks took ${total} minutes, over the ${LIMIT_MINUTES}-minute limit."; exit 1; }
       - name: Screenshots and the result on the PR
-        if: always() && steps.flows.outcome != 'skipped'
+        if: always() && !cancelled() && steps.flows.outcome != 'skipped'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
