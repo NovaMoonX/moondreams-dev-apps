@@ -65,6 +65,37 @@ const stepFailures = (step: Step, screens: Set<string>) => {
     : [...words, `screen "${step.screen}" is not a component in the app`];
 };
 
+const sectionsIn = (md: string) =>
+  new Map(
+    md
+      .split(/^##+ (?=`)/m)
+      .slice(1)
+      .map((section) => [section.match(/^`([^`]+)`/)?.[1] ?? '', section]),
+  );
+
+const describeStep = ({ say, planned, issue }: Step) =>
+  planned === undefined
+    ? String(say)
+    : `${say} (coming: ${planned}, #${issue})`;
+
+/** Where a journey's written steps differ from its data; the words, the "coming" mark and the issue all count. */
+const writtenStepFailures = (journey: Journey, section: string) => {
+  const written = [...section.matchAll(/^\d+\. (.+)$/gm)].map(([, text]) =>
+    text.trim(),
+  );
+  const steps = (journey.steps ?? []).map(describeStep);
+  if (written.length !== steps.length) {
+    return [
+      `has ${steps.length} steps but JOURNEYS.md lists ${written.length}`,
+    ];
+  }
+  return steps.flatMap((step, index) =>
+    step === written[index]
+      ? []
+      : [`step ${index + 1} differs from JOURNEYS.md`],
+  );
+};
+
 const checkApp = (app: string) => {
   const dir = `${APPS_DIR}/${app}`;
   const file = `${dir}/journeys.json`;
@@ -75,7 +106,8 @@ const checkApp = (app: string) => {
   const md = existsSync(`${dir}/JOURNEYS.md`)
     ? readFileSync(`${dir}/JOURNEYS.md`, 'utf8')
     : null;
-  const mdIds = [...(md ?? '').matchAll(/^##+ `([^`]+)`/gm)].map((m) => m[1]);
+  const sections = sectionsIn(md ?? '');
+  const mdIds = [...sections.keys()];
   const ids = journeys.map((journey) => journey.id);
 
   const fileFailures = [
@@ -115,6 +147,9 @@ const checkApp = (app: string) => {
           (failure) => `step ${index + 1} ${failure}`,
         ),
       ),
+      ...(sections.has(journey.id)
+        ? writtenStepFailures(journey, sections.get(journey.id)!)
+        : []),
     ].filter((failure) => failure !== null);
     return failures.map(
       (failure) => `${file}: journey "${journey.id}" ${failure}`,
