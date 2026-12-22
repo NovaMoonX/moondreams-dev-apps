@@ -36,6 +36,7 @@ import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   BILL_EVERY_UNIT_LABELS,
   BILL_EVERY_UNITS,
@@ -68,6 +69,7 @@ import {
   MAX_NAME_LENGTH,
   PRIORITIES,
   PRIORITY_LABELS,
+  PRIORITY_MEANINGS,
   PART_OF_WORDS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -186,11 +188,7 @@ import type {
   Priority,
   Schedule,
 } from '@apps/runway/types';
-import {
-  getIntervalMonths,
-  occurrences,
-  toPayOn,
-} from '@apps/runway/engine/schedule';
+import { getIntervalMonths, occurrences } from '@apps/runway/engine/schedule';
 import {
   describeDueAnswer,
   describeEveryMonths,
@@ -394,6 +392,8 @@ const EMPTY_BILL: BillSealed = {
 const priorityOptions = PRIORITIES.map((value) => ({
   value,
   label: PRIORITY_LABELS[value],
+  detail: PRIORITY_MEANINGS[value],
+  icon: <PriorityMark kind={value} size='small' />,
 }));
 const frequencyOptions = BILL_FREQUENCIES.map((value) => ({
   value,
@@ -486,13 +486,6 @@ const toRepeatAnswers = (
   }
   const frequency = BILL_FREQUENCIES.find((kind) => kind === schedule.kind);
   return frequency ? { frequency, everyCount: '', everyUnit: 'months' } : null;
-};
-
-const getSavingAmount = (data: BillFormData) => {
-  const amount = parseAmountDraft(data.amount);
-  return amount === null || amount.highCents <= 0
-    ? null
-    : formatCents(amount.highCents);
 };
 
 const describeRepeatAnswer = (data: BillFormData) => {
@@ -1227,7 +1220,6 @@ function BillFormBody({
           <RangeAmountField
             isHero
             label={FORM_FLOW_WORDS.amount}
-            hint=''
             side='expense'
             planStance={planStance}
             value={formData.amount}
@@ -1346,19 +1338,6 @@ function BillFormBody({
               </div>
             </div>
           )}
-          {getEveryMonths(formData) !== null &&
-            formData.paidFrom !== 'lastBefore' && (
-              <p className='text-muted-foreground text-sm text-pretty'>
-                <MaskedText>
-                  {FORM_FLOW_WORDS.savingUpNote(
-                    getSavingAmount(formData),
-                    dueDate === undefined
-                      ? null
-                      : formatDateOrdinalUTC(dueDate),
-                  )}
-                </MaskedText>
-              </p>
-            )}
           {draft?.repeatNote && (
             <p className='text-muted-foreground text-sm text-pretty'>
               <MaskedText>{draft.repeatNote}</MaskedText>
@@ -1401,14 +1380,6 @@ function BillFormBody({
                       moveOn();
                     }}
                   />
-                )}
-                {formData.payOnDay !== null && dueDate !== undefined && (
-                  <p className='text-muted-foreground text-sm text-pretty'>
-                    {FORM_FLOW_WORDS.payOnNote(
-                      formatDateOrdinalUTC(toPayOn(dueDate, formData.payOnDay)),
-                      formatDateOrdinalUTC(dueDate),
-                    )}
-                  </p>
                 )}
               </div>
             ),
@@ -1592,7 +1563,6 @@ function BillFormBody({
                 label={BILL_SET_ASIDE_WORDS.addAmount}
                 value={formData.setAside}
                 onChange={(setAside) => set({ setAside })}
-                hint={BILL_SET_ASIDE_WORDS.addHint}
               />
             ),
           } satisfies QuestionStep,
@@ -1638,7 +1608,13 @@ function BillFormBody({
       id: 'priority',
       title: FORM_FLOW_WORDS.priorityTitle,
       summaryLabel: FORM_FLOW_WORDS.priority,
-      summaryValue: PRIORITY_LABELS[getPriority(formData)],
+      summaryValue: (
+        <span className='inline-flex items-center gap-1.5'>
+          <PriorityMark kind={getPriority(formData)} size='small' />
+          {PRIORITY_LABELS[getPriority(formData)]}
+        </span>
+      ),
+      summaryText: PRIORITY_LABELS[getPriority(formData)],
       isAnswered: true,
       isPreAnswered: true,
       render: ({ moveOn }) => (

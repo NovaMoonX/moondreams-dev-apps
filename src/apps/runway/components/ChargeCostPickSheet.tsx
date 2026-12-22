@@ -103,9 +103,6 @@ function ChargeCostPickSheet({
     >
       <div className='space-y-3 pb-4'>
         <BackLink label={NEEDS_HOME_WORDS.bulkPickTitle} onBack={onBack} />
-        <p className='text-muted-foreground text-sm'>
-          {PURCHASE_COST_WORDS.whichCostSub(itemName)}
-        </p>
         <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
           {payments.map((payment) => (
             <ItemRow
@@ -156,11 +153,11 @@ function ChargeCostPickSheet({
                 </span>
               }
               name={PURCHASE_COST_WORDS.newCost}
-              detail={PURCHASE_COST_WORDS.newCostSub(newCostName)}
+              detail={PURCHASE_COST_WORDS.newCostSub}
               isPrivate={false}
               isAction
               onOpen={() => (isBusy ? undefined : onNewCost())}
-              ariaLabel={`${PURCHASE_COST_WORDS.newCost}, ${PURCHASE_COST_WORDS.newCostSub(newCostName)}`}
+              ariaLabel={`${PURCHASE_COST_WORDS.newCost}, ${PURCHASE_COST_WORDS.newCostSub}`}
             />
           )}
           <ItemRow
