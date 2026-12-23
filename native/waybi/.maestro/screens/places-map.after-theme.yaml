@@ -1,0 +1,10 @@
+# After the phone switches theme with places on the map (Mac check, Dec 22: a place's picture then sat on top of a
+# person's pin and stayed there): the places and the people are both still there, with a picture to compare.
+appId: dev.moondreams.waybi
+---
+- extendedWaitUntil:
+    visible:
+      id: place-pin-Home
+    timeout: 15000
+- assertVisible: Kai
+- takeScreenshot: 01-after-theme
