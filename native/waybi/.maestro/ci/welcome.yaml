@@ -1,0 +1,11 @@
+# Pip's welcome is what a fresh install shows, never sign-in, and its words sit above its buttons (#1661).
+appId: dev.moondreams.waybi
+---
+- assertNotVisible: Keep an eye out for your people, privately.
+- assertVisible: Welcome to Waybi
+- assertVisible:
+    id: welcome-line
+    above:
+      text: Get started
+- assertVisible: I already have an account
+- takeScreenshot: first-run-welcome

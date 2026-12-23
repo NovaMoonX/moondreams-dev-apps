@@ -1,0 +1,54 @@
+# Opens the development build on Metro from a clean install. The emulator reaches the runner, where Metro runs, at
+# 10.0.2.2. The launch link loads it straight away; if the launcher's server list shows instead, the flow types the
+# address into it.
+appId: dev.moondreams.waybi
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+# If Android still says something isn't responding, wait for it rather than closing it.
+- runFlow:
+    when:
+      visible: .*isn.t responding
+    commands:
+      - tapOn: Wait
+# disableOnboarding=1 marks the development menu's first-run note as seen, so the menu doesn't open over the app.
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1
+# The link opens the app or, now and then, only the launcher's server list (run 7 of #1652 sat on that list for four
+# minutes because this check ran before the list had drawn). Wait for one or the other before deciding. A slow first
+# bundle load can take over a minute (#1720 and #1722 stopped at 60 seconds with the welcome drawn just after), so the
+# wait matches the one below; it ends as soon as either shows.
+- extendedWaitUntil:
+    visible: Connect|Get started|Continue|Go home
+    timeout: 240000
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+# If the development menu still opens over the app (its first-run note, or the menu itself), close it.
+- extendedWaitUntil:
+    visible: Get started|Continue|Go home
+    timeout: 240000
+- runFlow:
+    when:
+      visible: Continue
+    commands:
+      - tapOn: Continue
+- runFlow:
+    when:
+      visible: Go home
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: Get started
+    timeout: 20000
+- takeScreenshot: 01-welcome
+# The CI build keeps the dev menu from opening at launch (scripts/ciDevMenu.sh); if it is up anyway, close it (#1716).
+- runFlow:
+    when:
+      visible: Toggle performance monitor
+    commands:
+      - back
