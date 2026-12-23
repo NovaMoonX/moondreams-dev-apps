@@ -11,6 +11,7 @@ import type { Recipe, RecipeCare } from './pinchTypes.js';
 export interface CareText {
   fridge: string;
   freezer: string;
+  doesNotFreeze: boolean;
   reheat: string;
   tip: string;
 }
@@ -18,6 +19,7 @@ export interface CareText {
 export const EMPTY_CARE_TEXT: CareText = {
   fridge: '',
   freezer: '',
+  doesNotFreeze: false,
   reheat: '',
   tip: '',
 };
@@ -38,21 +40,65 @@ const asText = (value: unknown, max: number) => {
 export const toCare = (
   parts: Partial<Record<keyof RecipeCare, unknown>> | null | undefined,
 ): RecipeCare | null => {
+  const doesNotFreeze = parts?.doesNotFreeze === true;
   const care: RecipeCare = {
     fridgeDays: asDays(parts?.fridgeDays),
-    freezerDays: asDays(parts?.freezerDays),
+    freezerDays: doesNotFreeze ? null : asDays(parts?.freezerDays),
+    doesNotFreeze,
     reheat: asText(parts?.reheat, MAX_CARE_REHEAT_LENGTH),
     tip: asText(parts?.tip, MAX_CARE_TIP_LENGTH),
   };
-  const result = Object.values(care).every((part) => part === null)
+  const result = Object.values(care).every(
+    (part) => part === null || part === false,
+  )
     ? null
     : care;
 
   return result;
 };
 
+/** A revision's care. An answer without `doesNotFreeze` comes from a server that doesn't know the key, so it can't mean "it freezes now". */
+export const toRevisedCare = (value: unknown, previous: RecipeCare | null) => {
+  if (typeof value !== 'object' || value === null) return null;
+  const parts = value as Partial<Record<keyof RecipeCare, unknown>>;
+  return toCare({
+    ...parts,
+    doesNotFreeze:
+      'doesNotFreeze' in parts
+        ? parts.doesNotFreeze
+        : parts.freezerDays == null && previous?.doesNotFreeze === true,
+  });
+};
+
 export const getRecipeCare = (recipe: { care?: Recipe['care'] }) =>
   toCare(recipe.care);
+
+const isFreezerKnown = (care: RecipeCare) =>
+  care.doesNotFreeze || care.freezerDays !== null;
+
+/** Whether care says how long the dish keeps, whether it freezes and how to reheat it; a tip is extra. */
+export const isCareComplete = (care: RecipeCare | null) =>
+  care !== null &&
+  care.fridgeDays !== null &&
+  isFreezerKnown(care) &&
+  care.reheat !== null;
+
+/** Adds only the parts `care` lacks, so nothing already there is replaced. */
+export const fillCareGaps = (
+  care: RecipeCare | null,
+  filler: RecipeCare | null,
+): RecipeCare | null => {
+  if (care === null || filler === null) return care ?? filler;
+  const freezerFrom = isFreezerKnown(care) ? care : filler;
+
+  return {
+    fridgeDays: care.fridgeDays ?? filler.fridgeDays,
+    freezerDays: freezerFrom.freezerDays,
+    doesNotFreeze: freezerFrom.doesNotFreeze,
+    reheat: care.reheat ?? filler.reheat,
+    tip: care.tip ?? filler.tip,
+  };
+};
 
 export const formatCareDays = (days: number) => {
   if (days >= CARE_DAYS_PER_MONTH && days % CARE_DAYS_PER_MONTH === 0) {
@@ -69,6 +115,7 @@ export const formatCareDays = (days: number) => {
 export const getCareText = (care: RecipeCare | null): CareText => ({
   fridge: care?.fridgeDays != null ? String(care.fridgeDays) : '',
   freezer: care?.freezerDays != null ? String(care.freezerDays) : '',
+  doesNotFreeze: care?.doesNotFreeze ?? false,
   reheat: care?.reheat ?? '',
   tip: care?.tip ?? '',
 });
@@ -83,6 +130,7 @@ export const parseCareText = (text: CareText) =>
   toCare({
     fridgeDays: parseDays(text.fridge),
     freezerDays: parseDays(text.freezer),
+    doesNotFreeze: text.doesNotFreeze,
     reheat: text.reheat,
     tip: text.tip,
   });
@@ -90,7 +138,7 @@ export const parseCareText = (text: CareText) =>
 export const getCareProblem = (text: CareText) => {
   const badDays = [
     !isDaysText(text.fridge) && 'fridge',
-    !isDaysText(text.freezer) && 'freezer',
+    !text.doesNotFreeze && !isDaysText(text.freezer) && 'freezer',
   ].filter((part) => part !== false);
   if (badDays.length > 0) {
     return `Use whole days from 1 to ${MAX_CARE_DAYS} for the ${badDays.join(' and ')}`;
@@ -114,7 +162,9 @@ export const getCareSummary = (text: CareText) => {
   };
   const parts = [
     getDaysPart('Fridge', text.fridge),
-    getDaysPart('freezer', text.freezer),
+    text.doesNotFreeze
+      ? "doesn't freeze well"
+      : getDaysPart('freezer', text.freezer),
     text.reheat.trim() !== '' && 'reheating',
     text.tip.trim() !== '' && 'tip',
   ].filter((part) => part !== false);
@@ -132,6 +182,9 @@ export const getLeftoversLine = (care: RecipeCare | null) => {
     care?.freezerDays != null &&
       `${formatCareDays(care.freezerDays)} in the freezer`,
   ].filter((part) => part !== false);
+  if (parts.length === 0) {
+    return care?.doesNotFreeze ? "Leftovers don't freeze well" : null;
+  }
 
-  return parts.length === 0 ? null : `Leftovers keep ${parts.join(', ')}`;
+  return `Leftovers keep ${parts.join(', ')}${care?.doesNotFreeze ? ", and don't freeze well" : ''}`;
 };
