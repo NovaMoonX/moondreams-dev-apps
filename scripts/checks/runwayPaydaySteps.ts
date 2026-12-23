@@ -72,6 +72,8 @@ const steps = getPaydaySteps(
     billCover: null,
     lookahead: null,
     freeToSpendCents: 0,
+    heldByBill: {},
+    sinceByBill: {},
   },
 );
 const names = (rows: { line: RecordLine }[]) =>
@@ -100,6 +102,8 @@ const covering = (coveredCents: number, shortCents: number) => ({
   today: TODAY,
   billPayments: {},
   freeToSpendCents: 0,
+  heldByBill: {},
+  sinceByBill: {},
   billCover: {
     payments: [{ billId: 'rent', dueOn: day(5), coveredCents, shortCents }],
   } as unknown as BillCover,
@@ -159,6 +163,7 @@ const missedBill = (
     dueOn,
     totalCents: 1000,
     heldNowCents: 200,
+    fundedCents: 0,
     parts: [],
     paid: null,
     ...extra,
@@ -182,6 +187,17 @@ const missed = getMissedPay(
   },
   day(1),
   0,
+  {
+    heldByBill: {
+      before: 200,
+      earlier: 200,
+      settled: 200,
+      after: 200,
+      free: 200,
+      partly: 200,
+    },
+    sinceByBill: {},
+  },
 );
 assert.equal(missed.nextOn, day(28));
 assert.deepEqual(
@@ -211,13 +227,21 @@ const lateAfter = (freeToSpendCents: number | null, heldNowCents = 200) =>
     null,
     day(17),
     freeToSpendCents,
+    { heldByBill: { late: heldNowCents }, sinceByBill: {} },
   ).bills.map(({ shortCents, coveredBy }) => [shortCents, coveredBy]);
 assert.deepEqual(lateAfter(0), [[800, 'setAside']]);
 assert.deepEqual(lateAfter(5000), [[0, 'free']]);
 assert.deepEqual(lateAfter(0, 1000), [[0, 'setAside']], 'covered since: zero');
-assert.deepEqual(lateAfter(null), [], 'no money read, no figure');
+assert.deepEqual(
+  lateAfter(null),
+  [[800, 'setAside']],
+  'no money read counts as none',
+);
 assert.equal(
-  getMissedPay(pay(14), [pay(14)], {}, null, day(1), 0).until,
+  getMissedPay(pay(14), [pay(14)], {}, null, day(1), 0, {
+    heldByBill: {},
+    sinceByBill: {},
+  }).until,
   day(14 + 31),
   'with no later pay it looks a month past the missed one',
 );

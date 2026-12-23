@@ -16,6 +16,7 @@ import EmptyCard from '@/components/EmptyCard';
 import KeptViews, { KeptView } from '@/components/KeptViews';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useDoneForYouToast } from '@/hooks/useDoneForYouToast';
+import { leaveEntryToReopen } from '@/hooks/useBackHistory';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -783,7 +784,22 @@ function RunwayContent() {
   );
 }
 
+const isReloadOnDay = () => {
+  const [load] = performance.getEntriesByType(
+    'navigation',
+  ) as PerformanceNavigationTiming[];
+  return (
+    load?.type === 'reload' &&
+    new URL(load.name).searchParams.has('day') &&
+    new URLSearchParams(window.location.search).has('day')
+  );
+};
+
 function RunwayPage() {
+  // A reload strips the open day's mark from its entry, so its layer would push a second one and Back would do nothing once.
+  useLayoutEffect(() => {
+    if (isReloadOnDay()) leaveEntryToReopen('day');
+  }, []);
   return (
     <ValuesHiddenProvider scopeId='runway'>
       <RunwayUrlStateProvider>

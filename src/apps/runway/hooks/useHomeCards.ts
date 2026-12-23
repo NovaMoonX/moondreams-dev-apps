@@ -38,6 +38,7 @@ import {
   shouldNudgeHorizon,
 } from '@apps/runway/engine/horizonGoal';
 import { getListedCards } from '@apps/runway/engine/moveTick';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
 import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
 import { useAutoChecks } from '@apps/runway/hooks/useAutoPay';
@@ -210,6 +211,7 @@ export function useHomeCards() {
   const bills = useAppSelector((state) => selectBills(state, today));
   const billCover = useAppSelector(selectBillCover);
   const billShorts = useBillShorts(today, lookahead, dueBills);
+  const billFacts = useBillFillFacts(today, null);
   const hasSpare = useCoverPlaces(today, []).length > 0;
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
@@ -421,6 +423,7 @@ export function useHomeCards() {
         billCover,
         today,
         balances.hasMoney ? balances.freeToSpendCents : null,
+        billFacts,
       );
       if (today >= until) return [];
       const shortCents = bills.reduce((sum, bill) => sum + bill.shortCents, 0);

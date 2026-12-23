@@ -96,6 +96,8 @@ export interface PaydayContext {
   billCover: BillFillFacts['billCover'];
   lookahead: BillFillFacts['lookahead'];
   freeToSpendCents: BillFillFacts['freeToSpendCents'];
+  heldByBill: BillFillFacts['heldByBill'];
+  sinceByBill: BillFillFacts['sinceByBill'];
 }
 
 export interface PaydayBillRow {
@@ -196,7 +198,13 @@ export const getRowShortCents = (
   nextPayOn: number | null,
   context: Pick<
     PaydayContext,
-    'today' | 'billCover' | 'lookahead' | 'billPayments' | 'freeToSpendCents'
+    | 'today'
+    | 'billCover'
+    | 'lookahead'
+    | 'billPayments'
+    | 'freeToSpendCents'
+    | 'heldByBill'
+    | 'sinceByBill'
   >,
 ) =>
   isWaiting && payment && (nextPayOn === null || payment.dueOn <= nextPayOn)

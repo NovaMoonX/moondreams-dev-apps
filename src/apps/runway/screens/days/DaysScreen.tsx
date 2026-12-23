@@ -171,6 +171,7 @@ function DaysScreen() {
     showDaysView,
     addRequest,
     clearAdd,
+    showOnPlan,
   } = useRunwayUrlState();
   const isCalendar = daysView === 'calendar';
   const { isHidden } = useValuesHidden();
@@ -366,7 +367,15 @@ function DaysScreen() {
             (days.length > 0 || dueText) && (
               <HoldsThroughLine
                 due={
-                  dueText && { ...dueText, onOpen: () => setIsDueOpen(true) }
+                  dueText && {
+                    ...dueText,
+                    onOpen: () => {
+                      if (dueText.claimedId === null) return setIsDueOpen(true);
+                      void showOnPlan('bills', {
+                        itemId: dueText.claimedId,
+                      });
+                    },
+                  }
                 }
                 lookahead={lookahead}
                 today={today}

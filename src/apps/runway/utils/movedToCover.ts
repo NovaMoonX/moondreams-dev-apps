@@ -1,20 +1,25 @@
 import { hashText } from '@apps/runway/engine/fingerprint';
 
-const keyFor = (dayId: string) => `runway-moved-to-cover:${hashText(dayId)}`;
+const keyFor = (uid: string, dayId: string) =>
+  `runway-moved-to-cover:${uid}:${hashText(dayId)}`;
 
 /** Whether this device moved money to cover a skipped pay; stored as a digest only. */
-export function isMovedToCover(dayId: string): boolean {
+export function isMovedToCover(uid: string, dayId: string): boolean {
   try {
-    return localStorage.getItem(keyFor(dayId)) !== null;
+    return localStorage.getItem(keyFor(uid, dayId)) !== null;
   } catch {
     return false;
   }
 }
 
-export function setMovedToCover(dayId: string, hasMoved: boolean): void {
+export function setMovedToCover(
+  uid: string,
+  dayId: string,
+  hasMoved: boolean,
+): void {
   try {
-    if (hasMoved) localStorage.setItem(keyFor(dayId), 'true');
-    else localStorage.removeItem(keyFor(dayId));
+    if (hasMoved) localStorage.setItem(keyFor(uid, dayId), 'true');
+    else localStorage.removeItem(keyFor(uid, dayId));
   } catch {
     // Storage is unavailable, so the note about moved money is left out.
   }

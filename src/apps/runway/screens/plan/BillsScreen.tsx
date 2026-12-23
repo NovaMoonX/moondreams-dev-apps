@@ -59,6 +59,7 @@ import {
   getBillStartsOn,
   isUndatedBill,
 } from '@apps/runway/utils/billText';
+import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
@@ -109,6 +110,7 @@ function BillsScreen() {
   const lookahead = useDeferredLookahead(today, isLoaded);
   const dueCosts = useDueCostRows(lookahead, today);
   const dueBills = useDueBillEntries(lookahead, today);
+  const billShorts = useBillShorts(today, lookahead, dueBills);
   const { checks } = useAutoChecks();
   const hasDue = dueBills.length + dueCosts.length + checks.length > 0;
   const groups = useAppSelector((state) => selectGroups(state, today));
@@ -244,7 +246,9 @@ function BillsScreen() {
   );
   const shownDueOn =
     openBillId === null
-      ? (dueBills.find(({ billId }) => billId === openBill?.item.id)?.dueOn ??
+      ? (billShorts.find(({ itemId }) => itemId === openBill?.item.id)
+          ?.openDueOn ??
+        dueBills.find(({ billId }) => billId === openBill?.item.id)?.dueOn ??
         null)
       : openDueOn;
   const shownPayment =

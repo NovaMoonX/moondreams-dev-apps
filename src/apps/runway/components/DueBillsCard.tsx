@@ -523,10 +523,10 @@ function DueBillsCard({
     (payments[entry.billId] ?? []).find(
       (payment) => payment.dueOn === entry.dueOn,
     ) ?? null;
-  const getShortCents = (entry: DueBill) =>
+  const shortOf = (entry: DueBill) =>
     billShorts.find(
       ({ itemId, dueOn }) => itemId === entry.billId && dueOn === entry.dueOn,
-    )?.shortCents ?? 0;
+    );
   const rows: (
     | DueRow
     | { kind: 'check'; check: AutoCheck }
@@ -608,12 +608,12 @@ function DueBillsCard({
       <DueBillRow
         due={entry}
         payment={paymentOf(entry)}
-        shortCents={getShortCents(entry)}
+        shortCents={shortOf(entry)?.shortCents ?? 0}
         emoji={payload ? emojiOf(payload.emoji, payload.groupId) : null}
         today={today}
         onOpen={() =>
           onOpenBill
-            ? onOpenBill(entry.billId, entry.dueOn)
+            ? onOpenBill(entry.billId, shortOf(entry)?.openDueOn ?? entry.dueOn)
             : void showOnPlan('bills', { itemId: entry.billId })
         }
       />

@@ -3,6 +3,8 @@ import { Wallet } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import { getFreeDrawnCents } from '@apps/runway/utils/billFill';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import type { SetAmountsPlace } from '@apps/runway/components/SetAmountsView';
 import {
@@ -48,6 +50,7 @@ export function useCoverPlaces(
   freeCents?: Cents,
 ): SetAmountsPlace[] {
   const balances = useAppSelector(selectBalances);
+  const drawnCents = getFreeDrawnCents(useBillFillFacts(today, null));
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const emojiOf = useLiveEmojiResolver();
@@ -68,7 +71,7 @@ export function useCoverPlaces(
       </span>
     ),
     hasCents: balances.hasMoney
-      ? Math.max(0, freeCents ?? balances.freeToSpendCents)
+      ? Math.max(0, (freeCents ?? balances.freeToSpendCents) - drawnCents)
       : 0,
     floor: 0,
     suggestedCents: 0,

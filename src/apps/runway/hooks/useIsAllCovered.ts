@@ -1,3 +1,5 @@
+import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useSkippedPicks } from '@apps/runway/hooks/useSkippedPicks';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import { selectListedDays } from '@apps/runway/store/selectors/runwaySelectors';
@@ -13,5 +15,15 @@ export function useIsAllCovered(today: DateOnly, lookahead: Lookahead | null) {
       (day) => day.on <= today && day.status !== 'notArrived',
     ),
   );
-  return !isPayWaiting && skipped.length === 0 && isPlanCovered(lookahead);
+  const billShorts = useBillShorts(
+    today,
+    lookahead,
+    useDueBillEntries(lookahead, today),
+  );
+  return (
+    !isPayWaiting &&
+    skipped.length === 0 &&
+    billShorts.length === 0 &&
+    isPlanCovered(lookahead)
+  );
 }

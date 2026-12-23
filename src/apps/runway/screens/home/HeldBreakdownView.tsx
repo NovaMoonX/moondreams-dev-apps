@@ -12,6 +12,7 @@ import ItemRow from '@apps/runway/components/ItemRow';
 import { HELD_BREAKDOWN_WORDS } from '@apps/runway/constants';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { getPaymentShortCents } from '@apps/runway/utils/billFill';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { BILL_COVER_DAYS } from '@apps/runway/engine/billCover';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
@@ -97,7 +98,8 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
   const { leaveViewForTab, openItemAt } = useRunwayUrlState();
   const mask = useMaskedText();
   const { billCover } = balances;
-  const billFacts = useBillFillFacts(today, null);
+  const lookahead = useDeferredLookahead(today, true);
+  const billFacts = useBillFillFacts(today, lookahead);
 
   const openOnPlan = async (
     section: PlanSection,

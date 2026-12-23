@@ -29,10 +29,7 @@ import {
   type CoverTarget,
 } from '@apps/runway/hooks/useCoverMoves';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import {
-  selectBillPayments,
-  selectBills,
-} from '@apps/runway/store/selectors/runwaySelectors';
+import { selectBills } from '@apps/runway/store/selectors/runwaySelectors';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import {
   getCoverState,
@@ -80,20 +77,7 @@ function CoverFromSheet({
   const today = todayAsUtcDate();
   const { addToast } = useToast();
   const mask = useMaskedText();
-  // A late bill's shortfall has Free to Spend counted in it already, so moving it in would change nothing.
-  const isFreeCounted = useAppSelector((state) =>
-    (selectBillPayments(state, today)[target.id] ?? []).some(
-      (payment) =>
-        payment.paid === null &&
-        payment.dueOn < today &&
-        payment.heldNowCents < payment.totalCents,
-    ),
-  );
-  const places = useCoverPlaces(
-    today,
-    [target.id],
-    isFreeCounted ? 0 : undefined,
-  );
+  const places = useCoverPlaces(today, [target.id]);
   const isBill = useAppSelector((state) =>
     selectBills(state, today).some(({ item }) => item.id === target.id),
   );

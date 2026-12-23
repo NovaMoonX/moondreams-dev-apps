@@ -1,4 +1,5 @@
 import {
+  getClaimedPayments,
   getPaymentShortCents,
   type BillFillFacts,
 } from '@apps/runway/utils/billFill';
@@ -816,8 +817,13 @@ const toEmailCards = (input: HomeCardsInput): HomeCard[] => {
 export interface BillShort {
   itemId: string;
   name: string;
+  /** The row it belongs to: the oldest unpaid payment of a bill to pay now. */
   dueOn: number;
+  /** The first of its payments that is short, the one to open. */
+  openDueOn: number;
   shortCents: Cents;
+  /** A payment not yet due whose money an older one has taken. */
+  isClaimed: boolean;
 }
 
 const describeBillShort = (short: BillShort): FixRow => ({
@@ -829,46 +835,84 @@ const describeBillShort = (short: BillShort): FixRow => ({
   line: HOME_CARD_WORDS.dueOn(formatDateOrdinalUTC(short.dueOn)),
 });
 
-/** The payments that fall before the next pay or are due already and stay short with everything Free to Spend can do. */
+/** The payments that fall before the next pay, are due already, or lost their money to an older one, and stay short with everything Free to Spend can do. A bill to pay now is one entry for all of its missed payments. */
 export const getBillShorts = (
   facts: BillFillFacts,
   comingDays: readonly { on: number }[],
-  dueBills: readonly { billId: string; dueOn: number }[] = [],
+  dueBills: readonly {
+    billId: string;
+    dueOn: number;
+    laterDueOn?: readonly number[];
+  }[] = [],
   names: Readonly<Record<string, string>> = {},
 ): BillShort[] => {
   const nextPayOn =
     comingDays.find((day) => day.on >= facts.today)?.on ??
     Number.POSITIVE_INFINITY;
-  const covered = (facts.billCover?.payments ?? []).filter(
-    ({ payOn }) => payOn < nextPayOn,
-  );
-  const dueOnly = dueBills.filter(
-    (due) =>
-      Object.hasOwn(names, due.billId) &&
-      !covered.some(
-        ({ billId, dueOn }) => billId === due.billId && dueOn === due.dueOn,
-      ),
-  );
-  const candidates = [
-    ...covered,
-    ...dueOnly.map(({ billId, dueOn }) => ({
-      billId,
-      dueOn,
-      name: names[billId],
-      shortCents: 0,
-    })),
-  ];
-  return candidates.flatMap(({ billId, name, dueOn, shortCents }) => {
+  const getShort = (billId: string, dueOn: number, fallbackCents: Cents) => {
     const payment = facts.payments[billId]?.find(
       (entry) => entry.dueOn === dueOn,
     );
-    const short = payment
+    return payment
       ? getPaymentShortCents(billId, payment, facts)
-      : shortCents;
-    return short > 0
-      ? [{ itemId: billId, name, dueOn, shortCents: short }]
+      : fallbackCents;
+  };
+  const toShort = (
+    billId: string,
+    name: string,
+    dueOns: readonly number[],
+    isClaimed: boolean,
+    fallbackCents: Cents = 0,
+  ): BillShort[] => {
+    const shorts = dueOns
+      .map((dueOn) => ({
+        dueOn,
+        cents: getShort(billId, dueOn, fallbackCents),
+      }))
+      .filter((entry) => entry.cents > 0);
+    return shorts.length > 0
+      ? [
+          {
+            itemId: billId,
+            name,
+            dueOn: dueOns[0],
+            openDueOn: shorts[0].dueOn,
+            shortCents: shorts.reduce((sum, entry) => sum + entry.cents, 0),
+            isClaimed,
+          },
+        ]
       : [];
-  });
+  };
+  const due = dueBills
+    .filter((bill) => Object.hasOwn(names, bill.billId))
+    .map((bill) => ({
+      billId: bill.billId,
+      dueOns: [bill.dueOn, ...(bill.laterDueOn ?? [])],
+    }));
+  const isListed = (billId: string, dueOn: number) =>
+    due.some((bill) => bill.billId === billId && bill.dueOns.includes(dueOn));
+  const covered = (facts.billCover?.payments ?? []).filter(
+    ({ billId, dueOn, payOn }) => payOn < nextPayOn && !isListed(billId, dueOn),
+  );
+  const claimed = getClaimedPayments(facts).filter(
+    ({ billId, dueOn }) =>
+      Object.hasOwn(names, billId) &&
+      !isListed(billId, dueOn) &&
+      !covered.some(
+        (entry) => entry.billId === billId && entry.dueOn === dueOn,
+      ),
+  );
+  return [
+    ...due.flatMap(({ billId, dueOns }) =>
+      toShort(billId, names[billId], dueOns, false),
+    ),
+    ...covered.flatMap(({ billId, name, dueOn, shortCents }) =>
+      toShort(billId, name, [dueOn], false, shortCents),
+    ),
+    ...claimed.flatMap(({ billId, dueOn }) =>
+      toShort(billId, names[billId], [dueOn], true),
+    ),
+  ];
 };
 
 /** What the plan is short, each thing named once, so the count on Home and the list it opens never differ. */

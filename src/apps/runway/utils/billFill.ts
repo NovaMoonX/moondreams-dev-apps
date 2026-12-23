@@ -1,4 +1,4 @@
-import { DAY_MS } from '@apps/runway/engine/dates';
+import { DAY_MS, startOfUtcDay } from '@apps/runway/engine/dates';
 import { START_DAY_KEY } from '@apps/runway/engine/engineConstants';
 import type { BillCover } from '@apps/runway/engine/billCover';
 import type { BillPayment } from '@apps/runway/engine/demands';
@@ -209,16 +209,26 @@ export interface BillFillFacts {
   billCover: Pick<BillCover, 'payments'> | null;
   /** Null until the plan has looked ahead; the pays then count at their planned shares. */
   lookahead: Pick<Lookahead, 'steps'> | null;
-  /** Every bill's payments, so late ones share the same Free to Spend. */
+  /** Every bill's payments, so they share one pool per bill and one Free to Spend. */
   payments: Readonly<Record<string, readonly BillPayment[]>>;
-  /** What Mark paid would draw on; null while no money has been read. */
+  /** What Mark paid would draw on; null while no money has been read, which counts as none. */
   freeToSpendCents: Cents | null;
+  heldByBill: Readonly<Record<string, Cents>>;
+  /** The day each bill's payments count from; an earlier one never marked paid takes nothing. */
+  sinceByBill: Readonly<Record<string, DateOnly>>;
 }
 
 export interface PaymentStanding {
   payment: BillPayment;
   cover: { coveredCents: Cents; shortCents: Cents } | null;
 }
+
+export const getBillSince = (
+  createdAt: number,
+  startDate: DateOnly | null,
+  recentFrom: DateOnly | null,
+): DateOnly =>
+  Math.max(startOfUtcDay(createdAt), startDate ?? 0, recentFrom ?? 0);
 
 const toStandingKey = (billId: string, dueOn: DateOnly) => `${billId}_${dueOn}`;
 
@@ -243,90 +253,212 @@ const withHeld = (payment: BillPayment, heldCents: Cents): BillPayment => {
   };
 };
 
-/** Payments past their pay-on day, on what is held now. Late ones take Free to Spend oldest first, so the same money never covers two; null is a late one with no money read. */
-const getPassedStandings = ({
-  today,
-  billCover,
-  payments,
-  freeToSpendCents,
-}: BillFillFacts) =>
-  Object.entries(payments)
-    .flatMap(([billId, list]) =>
-      list
-        .filter((payment) => payment.paid === null && payment.payOn < today)
-        .map((payment) => ({ billId, payment })),
+/** What a bill holds, given to its unpaid payments oldest first, with what each is then missing. */
+const shareHeld = (
+  billId: string,
+  list: readonly BillPayment[],
+  { today, billCover, heldByBill, sinceByBill }: BillFillFacts,
+) =>
+  list
+    .filter(
+      (payment) =>
+        payment.paid === null && payment.dueOn >= (sinceByBill[billId] ?? 0),
     )
-    .sort(
-      (a, b) =>
-        a.payment.dueOn - b.payment.dueOn || a.billId.localeCompare(b.billId),
-    )
-    .reduce<{
-      claimed: Record<string, Cents>;
-      freeCents: Cents;
-      standings: Record<string, PaymentStanding | null>;
-    }>(
-      (acc, { billId, payment }) => {
-        const claimedCents = acc.claimed[billId] ?? 0;
-        const unclaimedCents = Math.max(0, payment.heldNowCents - claimedCents);
+    .sort((a, b) => a.dueOn - b.dueOn)
+    .reduce<{ left: Cents; shares: HeldShare[] }>(
+      (acc, payment) => {
+        const heldCents = Math.min(payment.totalCents, acc.left);
+        const isDue = payment.dueOn <= today;
         const isLate = payment.dueOn < today;
-        const heldCents = isLate
-          ? unclaimedCents
-          : Math.max(payment.fundedCents, unclaimedCents);
+        // Only the next one: the pays still ahead refill the later ones once the older is paid.
+        const isNext = !isDue && acc.shares.every((share) => share.isDue);
+        const claimedCents = isNext
+          ? Math.max(
+              0,
+              Math.min(payment.fundedCents, payment.totalCents) - heldCents,
+            )
+          : 0;
         const partsCents = isLate
           ? 0
           : payment.parts.reduce((sum, part) => sum + part.cents, 0);
-        const gapCents = Math.max(
-          0,
-          payment.totalCents - heldCents - partsCents,
-        );
-        const coveredCents = isLate
-          ? Math.min(gapCents, acc.freeCents)
-          : Math.min(
-              gapCents,
-              getCoverEntry(billCover, billId, payment.dueOn)?.coveredCents ??
-                0,
-            );
-        const held = withHeld(payment, heldCents);
-        const standing = {
-          payment: isLate ? { ...held, parts: [] } : held,
-          cover: { coveredCents, shortCents: gapCents - coveredCents },
-        };
+        // Past the days worked out, later pays are unknown: only what another payment took is missing.
+        const gapCents =
+          !isDue && payment.isBeyondHorizon === true
+            ? claimedCents
+            : Math.max(0, payment.totalCents - heldCents - partsCents);
         return {
-          claimed: {
-            ...acc.claimed,
-            [billId]:
-              claimedCents + Math.min(payment.totalCents, unclaimedCents),
-          },
-          freeCents: acc.freeCents - (isLate ? coveredCents : 0),
-          standings: {
-            ...acc.standings,
-            [toStandingKey(billId, payment.dueOn)]:
-              isLate && freeToSpendCents === null ? null : standing,
-          },
+          left: acc.left - heldCents,
+          shares: [
+            ...acc.shares,
+            {
+              billId,
+              payment,
+              isDue,
+              isLate,
+              claimedCents,
+              heldCents,
+              gapCents,
+              entry: isLate
+                ? null
+                : getCoverEntry(billCover, billId, payment.dueOn),
+            },
+          ],
         };
       },
-      {
-        claimed: {},
-        freeCents: Math.max(0, freeToSpendCents ?? 0),
-        standings: {},
-      },
-    ).standings;
+      { left: Math.max(0, heldByBill[billId] ?? 0), shares: [] },
+    ).shares;
 
-/** A payment as it stands today and what Free to Spend does for it. The pays and the cover count money up to the pay-on day only, so past it what is held now is read instead. Null when no figure can be given. */
+interface HeldShare {
+  billId: string;
+  payment: BillPayment;
+  isDue: boolean;
+  isLate: boolean;
+  heldCents: Cents;
+  /** What the pays counted toward it that an older payment has taken. */
+  claimedCents: Cents;
+  gapCents: Cents;
+  entry: ReturnType<typeof getCoverEntry>;
+}
+
+/** All of Free to Spend, the cover's included: payments due by today first, a bill at a time from the one waiting longest, then what the cover holds for later ones, then what a later payment lost to an older one. */
+const shareFree = (
+  shares: readonly HeldShare[],
+  { billCover, freeToSpendCents }: BillFillFacts,
+) => {
+  const coverList = billCover?.payments ?? [];
+  const reservedCents = coverList.reduce(
+    (sum, entry) => sum + entry.coveredCents,
+    0,
+  );
+  const due = shares.filter((share) => share.isDue);
+  const later = shares.filter((share) => !share.isDue);
+  const firstDueOn = (billId: string) =>
+    Math.min(
+      ...due
+        .filter((share) => share.billId === billId)
+        .map((share) => share.payment.dueOn),
+    );
+  const wants = [
+    ...[...due]
+      .sort(
+        (a, b) =>
+          firstDueOn(a.billId) - firstDueOn(b.billId) ||
+          a.billId.localeCompare(b.billId) ||
+          a.payment.dueOn - b.payment.dueOn,
+      )
+      .map((share) => ({ share, limitCents: share.gapCents })),
+    ...coverList.flatMap((entry) =>
+      later
+        .filter(
+          (share) =>
+            share.billId === entry.billId &&
+            share.payment.dueOn === entry.dueOn,
+        )
+        .map((share) => ({ share, limitCents: entry.coveredCents })),
+    ),
+    ...[...later]
+      .sort(
+        (a, b) =>
+          a.payment.dueOn - b.payment.dueOn || a.billId.localeCompare(b.billId),
+      )
+      .map((share) => ({ share, limitCents: share.claimedCents })),
+  ];
+  const walked = wants.reduce<{ left: Cents; covered: Map<HeldShare, Cents> }>(
+    (acc, { share, limitCents }) => {
+      const soFarCents = acc.covered.get(share) ?? 0;
+      const takenCents = Math.min(
+        acc.left,
+        limitCents,
+        share.gapCents - soFarCents,
+      );
+      acc.covered.set(share, soFarCents + takenCents);
+      return { left: acc.left - takenCents, covered: acc.covered };
+    },
+    {
+      left: Math.max(0, (freeToSpendCents ?? 0) + reservedCents),
+      covered: new Map(),
+    },
+  );
+  const takenCents = [...walked.covered.values()].reduce(
+    (sum, cents) => sum + cents,
+    0,
+  );
+  return {
+    covered: walked.covered,
+    drawnCents: Math.max(0, takenCents - reservedCents),
+  };
+};
+
+/** Not yet due, and an older payment has some of what was meant for it. */
+const hasLost = (share: HeldShare, coveredCents: Cents) =>
+  !share.isDue &&
+  (share.claimedCents > 0 ||
+    coveredCents < Math.min(share.gapCents, share.entry?.coveredCents ?? 0));
+
+const toStanding = (share: HeldShare, coveredCents: Cents): PaymentStanding => {
+  const held = withHeld(share.payment, share.heldCents);
+  const hasCover =
+    share.isDue || share.entry !== null || share.claimedCents > 0;
+  return {
+    payment: share.isLate ? { ...held, parts: [] } : held,
+    cover: hasCover
+      ? { coveredCents, shortCents: share.gapCents - coveredCents }
+      : null,
+  };
+};
+
+const readStandings = (facts: BillFillFacts) => {
+  const shares = Object.entries(facts.payments).flatMap(([billId, list]) =>
+    shareHeld(billId, list, facts),
+  );
+  const free = shareFree(shares, facts);
+  return {
+    standings: new Map(
+      shares.map((share) => [
+        toStandingKey(share.billId, share.payment.dueOn),
+        toStanding(share, free.covered.get(share) ?? 0),
+      ]),
+    ),
+    claimed: shares
+      .filter((share) => hasLost(share, free.covered.get(share) ?? 0))
+      .map(({ billId, payment }) => ({ billId, dueOn: payment.dueOn })),
+    freeDrawnCents: free.drawnCents,
+  };
+};
+
+const standingsCache = new WeakMap<
+  BillFillFacts,
+  ReturnType<typeof readStandings>
+>();
+
+const getStandings = (facts: BillFillFacts) => {
+  const cached = standingsCache.get(facts);
+  if (cached) return cached;
+  const result = readStandings(facts);
+  standingsCache.set(facts, result);
+  return result;
+};
+
+/** A payment as it stands on what its bill holds now and what Free to Spend does for it; a paid one, or one from before the bill counts, is as planned. */
 export const getPaymentStanding = (
   billId: string,
   payment: BillPayment,
   facts: BillFillFacts,
-): PaymentStanding | null => {
-  const planned = {
+): PaymentStanding =>
+  (payment.paid === null
+    ? getStandings(facts).standings.get(toStandingKey(billId, payment.dueOn))
+    : undefined) ?? {
     payment,
     cover: getCoverEntry(facts.billCover, billId, payment.dueOn),
   };
-  if (payment.paid !== null || payment.payOn >= facts.today) return planned;
-  const passed = getPassedStandings(facts);
-  const key = toStandingKey(billId, payment.dueOn);
-  return Object.hasOwn(passed, key) ? passed[key] : planned;
-};
+
+/** Payments not yet due that an older one has taken money from. */
+export const getClaimedPayments = (facts: BillFillFacts) =>
+  getStandings(facts).claimed;
+
+/** The Free to Spend the shortfalls already count on, so nothing else is offered it. */
+export const getFreeDrawnCents = (facts: BillFillFacts): Cents =>
+  getStandings(facts).freeDrawnCents;
 
 /** One bill's payment filled from what the plan knows now, the figures every row and sheet about it reads. */
 export const getPaymentFill = (
@@ -335,23 +467,21 @@ export const getPaymentFill = (
   facts: BillFillFacts,
 ) => {
   const standing = getPaymentStanding(billId, payment, facts);
-  return standing === null
-    ? null
-    : getBillFill(
-        standing.payment,
-        standing.cover,
-        facts.today,
-        facts.lookahead === null
-          ? null
-          : Object.fromEntries(
-              facts.lookahead.steps.map((step) => [
-                step.dayKey,
-                step.lines
-                  .filter((line) => line.itemId === billId)
-                  .reduce((sum, line) => sum + line.cents, 0),
-              ]),
-            ),
-      );
+  return getBillFill(
+    standing.payment,
+    standing.cover,
+    facts.today,
+    facts.lookahead === null
+      ? null
+      : Object.fromEntries(
+          facts.lookahead.steps.map((step) => [
+            step.dayKey,
+            step.lines
+              .filter((line) => line.itemId === billId)
+              .reduce((sum, line) => sum + line.cents, 0),
+          ]),
+        ),
+  );
 };
 
 /** What a payment is short once every pay and Free to Spend have done what they can. */

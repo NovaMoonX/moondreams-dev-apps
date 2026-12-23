@@ -1,9 +1,11 @@
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import type { BillShort } from '@apps/runway/utils/homeCards';
 import {
   COVERAGE_WORDS,
   FIX_WORDS,
   HOME_CARD_WORDS,
+  NEEDS_LOOK_WORDS,
   HORIZON_WARN_DAYS,
 } from '@apps/runway/constants';
 import { DAY_MS } from '@apps/runway/engine/dates';
@@ -44,15 +46,14 @@ export function describeCoverage(lookahead: Lookahead, today: number) {
   return { isClear: true, text: COVERAGE_WORDS.clear };
 }
 
-/** The bills due today or late, said in place of the coverage line so it never claims they are covered. Hidden amounts say only that they are due. */
+/** The bills due today or late, or short because an older payment took their money, said in place of the coverage line so it never claims they are covered. Hidden amounts give no figure. */
 export function describeDueBills(
   dueBills: Lookahead['due'],
-  shorts: readonly { itemId: string; dueOn: number; shortCents: number }[],
+  shorts: readonly BillShort[],
   isHidden: boolean,
 ) {
   const [first] = dueBills;
-  if (!first) return null;
-  if (isHidden) {
+  if (isHidden && first) {
     const isPast = dueBills.some((bill) => bill.isOverdue);
     const getText = () => {
       if (dueBills.length > 1) {
@@ -62,24 +63,29 @@ export function describeDueBills(
       }
       return HOME_CARD_WORDS[isPast ? 'billPast' : 'billToday'](first.name);
     };
-    return { isShort: false, text: getText() };
+    return { isShort: false, text: getText(), claimedId: null };
   }
-  const short = shorts.filter((entry) =>
+  const dueShort = shorts.filter((entry) =>
     dueBills.some(
       (bill) => bill.billId === entry.itemId && bill.dueOn === entry.dueOn,
     ),
   );
+  const short =
+    dueShort.length > 0 ? dueShort : shorts.filter((entry) => entry.isClaimed);
   if (short.length === 0) return null;
+  const claimedId = dueShort.length > 0 || first ? null : short[0].itemId;
+  if (isHidden)
+    return { isShort: false, text: NEEDS_LOOK_WORDS.title, claimedId };
   const amount = formatCentsShort(
     short.reduce((sum, entry) => sum + entry.shortCents, 0),
   );
-  const name = dueBills.find((bill) => bill.billId === short[0].itemId)?.name;
   return {
     isShort: true,
     text:
       short.length === 1
-        ? COVERAGE_WORDS.billShort(name ?? first.name, amount)
+        ? COVERAGE_WORDS.billShort(short[0].name, amount)
         : COVERAGE_WORDS.billsShort(short.length, amount),
+    claimedId,
   };
 }
 

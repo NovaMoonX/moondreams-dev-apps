@@ -319,7 +319,14 @@ const electricShort = {
     },
   ],
   billShorts: [
-    { itemId: 'e', name: 'Electric', dueOn: day(3), shortCents: 86000 },
+    {
+      itemId: 'e',
+      name: 'Electric',
+      dueOn: day(3),
+      openDueOn: day(3),
+      isClaimed: false,
+      shortCents: 86000,
+    },
   ],
 };
 const [billShort, ...others] = build({
@@ -342,7 +349,14 @@ assert.equal(several.action.door, 'fixes');
 const dueElectric = {
   ...electricShort,
   billShorts: [
-    { itemId: 'e', name: 'Electric', dueOn: TODAY, shortCents: 86000 },
+    {
+      itemId: 'e',
+      name: 'Electric',
+      dueOn: TODAY,
+      openDueOn: TODAY,
+      isClaimed: false,
+      shortCents: 86000,
+    },
   ],
   dueBills: [{ billId: 'e', name: 'Electric', dueOn: TODAY, isOverdue: false }],
 };
@@ -357,7 +371,14 @@ const laterShort = build({
   ...dueElectric,
   billShorts: [
     ...dueElectric.billShorts,
-    { itemId: 'w', name: 'Water', dueOn: day(3), shortCents: 4000 },
+    {
+      itemId: 'w',
+      name: 'Water',
+      dueOn: day(3),
+      openDueOn: day(3),
+      isClaimed: false,
+      shortCents: 4000,
+    },
   ],
 }).cards;
 assert.deepEqual(
@@ -399,6 +420,8 @@ assert.deepEqual(
       lookahead: null,
       payments: {},
       freeToSpendCents: 0,
+      heldByBill: {},
+      sinceByBill: {},
       billCover: {
         payments: [
           ['a', 0, 500],
@@ -441,6 +464,8 @@ const shortsOf = (heldNowCents: number, freeToSpendCents: number | null) => {
         e: [heldBill(day(-1))],
       } as unknown as Record<string, BillPayment[]>,
       freeToSpendCents,
+      heldByBill: { e: heldNowCents },
+      sinceByBill: {},
     },
     [{ on: day(7) }],
     [{ billId: 'e', dueOn: day(-1) }],
@@ -453,7 +478,11 @@ assert.deepEqual(
 );
 assert.deepEqual(shortsOf(10000, 500000), []);
 assert.deepEqual(shortsOf(36000, 0), [], 'after covering it is zero');
-assert.deepEqual(shortsOf(10000, null), []);
+assert.deepEqual(
+  shortsOf(10000, null).map(({ shortCents }) => shortCents),
+  [26000],
+  'no money read counts as none',
+);
 const lateCard = build({
   billShorts: shortsOf(10000, 0),
   dueBills: [
@@ -718,6 +747,8 @@ const coming = (step: number, at: number, paidOn: number | null = null) =>
       billCover: null,
       lookahead: null,
       freeToSpendCents: 0,
+      heldByBill: {},
+      sinceByBill: {},
     },
   );
 
@@ -770,7 +801,14 @@ const dueToday = [
   { billId: 'e', name: 'Electric', dueOn: day(0), isOverdue: false },
 ];
 const shortToday = [
-  { itemId: 'e', name: 'Electric', dueOn: day(0), shortCents: 36000 },
+  {
+    itemId: 'e',
+    name: 'Electric',
+    dueOn: day(0),
+    openDueOn: day(0),
+    isClaimed: false,
+    shortCents: 36000,
+  },
 ];
 const cardOf = (extra: Partial<HomeCardsInput>) => {
   const [card] = build({ dueBills: dueToday, ...extra }).cards;
@@ -792,15 +830,18 @@ const dueEntries = dueToday.map((bill) => ({
 assert.deepEqual(describeDueBills(dueEntries, shortToday, false), {
   isShort: true,
   text: 'Electric is $360 short',
+  claimedId: null,
 });
 assert.equal(describeDueBills(dueEntries, [], false), null);
 assert.deepEqual(describeDueBills(dueEntries, shortToday, true), {
   isShort: false,
   text: 'Electric is due today',
+  claimedId: null,
 });
 assert.deepEqual(describeDueBills(dueEntries, [], true), {
   isShort: false,
   text: 'Electric is due today',
+  claimedId: null,
 });
 
 console.log('Runway Home cards checks passed');

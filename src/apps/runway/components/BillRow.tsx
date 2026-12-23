@@ -1,5 +1,6 @@
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { getPaymentStanding } from '@apps/runway/utils/billFill';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { useState } from 'react';
 import { CreditCard } from 'lucide-react';
 
@@ -119,13 +120,11 @@ const useReadiness = (
   payment: BillPayment | null,
   today: number,
 ) => {
-  const facts = useBillFillFacts(today, null);
+  const lookahead = useDeferredLookahead(today, true);
+  const facts = useBillFillFacts(today, lookahead);
   if (payment === null) return { lead: null };
   const standing = getPaymentStanding(billId, payment, facts);
-  return describeBillReadiness(
-    standing?.payment ?? payment,
-    standing?.cover ?? null,
-  );
+  return describeBillReadiness(standing.payment, standing.cover);
 };
 
 /** A bill in the plan: its name, when it is next due and its amount; it opens the bill's sheet. */

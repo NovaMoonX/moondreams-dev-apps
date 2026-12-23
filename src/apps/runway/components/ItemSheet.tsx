@@ -112,6 +112,8 @@ import {
   getFillShortCents,
   getPaymentFill,
   getPaymentShortCents,
+  getFreeDrawnCents,
+  getPaymentStanding,
 } from '@apps/runway/utils/billFill';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
@@ -251,11 +253,7 @@ import {
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getBillCardName } from '@apps/runway/utils/cardText';
-import {
-  selectBalances,
-  selectBillCover,
-} from '@apps/runway/store/selectors/billCoverSelectors';
-import { getCoveredCents } from '@apps/runway/engine/billCover';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import { resolveSpill } from '@apps/runway/engine/spill';
 import { formatCents } from '@/utils/moneyUtils';
 import { formatList } from '@/utils/formatUtils';
@@ -721,14 +719,14 @@ function ItemSheet({
   const isSelfPaying = useIsSelfPaying(itemId, payment?.dueOn ?? null, today);
   const isAutopayBill = useIsSelfPaying(itemId, null, today);
   const billSetAsideCents = payment?.fundedCents ?? Math.max(0, heldCents);
-  const billCover = useAppSelector(selectBillCover);
   const hasSpare = useCoverPlaces(today, [itemId]).length > 0;
   const billLookahead = useDeferredLookahead(today, kind === 'bill');
   const billFacts = useBillFillFacts(today, billLookahead);
   const billCoveredCents =
     payment === null || payment === undefined
       ? 0
-      : getCoveredCents(billCover, itemId, payment.dueOn);
+      : (getPaymentStanding(itemId, payment, billFacts).cover?.coveredCents ??
+        0);
   const matchedPurchase = useAppSelector((state) =>
     state.runway.purchases.reduce<OpenPurchase | null>(
       (newest, purchase) =>
@@ -1917,12 +1915,14 @@ function ItemSheet({
   const getMarkPaidSub = (due: NonNullable<typeof payment>) => {
     if (paidWithCard !== null) return CARD_WORDS.chargedTo(paidWithCard);
     if (paid.needsAmount) return undefined;
-    const dueCoveredCents = getCoveredCents(billCover, itemId, due.dueOn);
+    const dueCoveredCents =
+      getPaymentStanding(itemId, due, billFacts).cover?.coveredCents ?? 0;
     const fromFreeCents = due.totalCents - due.heldNowCents - dueCoveredCents;
     if (fromFreeCents <= 0) return undefined;
     const isAhead = due.dueOn > today;
     const gapFromFreeCents = hasMoney
-      ? fromFreeCents - Math.max(0, freeToSpendCents)
+      ? fromFreeCents -
+        Math.max(0, freeToSpendCents - getFreeDrawnCents(billFacts))
       : 0;
     const gapCents =
       due.payOn < today

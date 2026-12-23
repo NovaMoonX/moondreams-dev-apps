@@ -64,6 +64,7 @@ import {
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getMissedPay } from '@apps/runway/utils/missedPay';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import {
   isMovedToCover,
   setMovedToCover,
@@ -149,6 +150,7 @@ function NotArrivedView({
   const [shortFix, setShortFix] = useState<CoverTarget | null>(null);
   const [isSetting, setIsSetting] = useState(false);
 
+  const billFacts = useBillFillFacts(today, null);
   const {
     nextOn,
     until,
@@ -160,6 +162,7 @@ function NotArrivedView({
     cover,
     today,
     hasMoney ? freeCents : null,
+    billFacts,
   );
   const isOneTime = getOneTimePayIds(plan).has(day.payLineId);
   const names = new Map(
@@ -243,9 +246,7 @@ function NotArrivedView({
   const places = useCoverPlaces(
     today,
     needed.map((row) => row.id),
-    due.some(({ dueOn, shortCents }) => dueOn < today && shortCents > 0)
-      ? 0
-      : freeCents,
+    freeCents,
   );
   const { amounts, isReady: isChosen } = getCoverState(places, need, choice);
   const takes = choice.isOther || need === 0 ? [] : getTakes(places, amounts);
@@ -303,7 +304,7 @@ function NotArrivedView({
         await toPutBackStep(user.uid, await getRunwayEncryption(user.uid), ref),
       );
       justPlanned.delete(plannedKey);
-      setMovedToCover(plannedKey, false);
+      setMovedToCover(user.uid, day.dayKey, false);
     } catch (undoError) {
       addToast({ title: fail(undoError), type: 'error' });
     }
@@ -334,7 +335,7 @@ function NotArrivedView({
           onClick: () => void putBack(undo),
         },
       });
-      setMovedToCover(plannedKey, takes.length > 0);
+      setMovedToCover(user.uid, day.dayKey, takes.length > 0);
       rememberPlanned(plannedKey, {
         toastId,
         hasMoved: takes.length > 0,
@@ -358,7 +359,7 @@ function NotArrivedView({
 
   const getFooterNote = () => {
     if (isSkipped) {
-      return !isUndoLive && isMovedToCover(plannedKey)
+      return !isUndoLive && isMovedToCover(user?.uid ?? '', day.dayKey)
         ? MISSED_PAY_WORDS.movedStays
         : undefined;
     }

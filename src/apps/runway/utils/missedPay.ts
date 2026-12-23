@@ -1,7 +1,11 @@
 import type { BillCover } from '@apps/runway/engine/billCover';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { addUtcDays } from '@apps/runway/engine/dates';
-import { getPaymentShortCents } from '@apps/runway/utils/billFill';
+import {
+  getPaymentShortCents,
+  getPaymentStanding,
+  type BillFillFacts,
+} from '@apps/runway/utils/billFill';
 import type { Cents, DateOnly } from '@apps/runway/types';
 
 /** How far ahead "until the next pay" reaches when no other pay is coming. */
@@ -23,6 +27,7 @@ export function getMissedPay(
   cover: Pick<BillCover, 'payments'> | null,
   today: DateOnly,
   freeToSpendCents: Cents | null,
+  held: Pick<BillFillFacts, 'heldByBill' | 'sinceByBill'>,
 ) {
   const next = comingDays.find(
     (coming) => coming.on > missed.on && coming.dayKey !== missed.dayKey,
@@ -30,35 +35,34 @@ export function getMissedPay(
   const nextOn = next?.on ?? null;
   const until = nextOn ?? addUtcDays(missed.on, NO_NEXT_PAY_DAYS);
   const toMissedBill = (id: string, payment: BillPayment): MissedBill => {
-    const { dueOn, paid, totalCents, heldNowCents, parts } = payment;
+    const { dueOn, paid, totalCents, parts } = payment;
     if (paid !== null) return { id, dueOn, shortCents: 0, coveredBy: 'paid' };
+    const facts: BillFillFacts = {
+      today,
+      billCover: cover,
+      lookahead: null,
+      payments,
+      freeToSpendCents,
+      heldByBill: held.heldByBill,
+      sinceByBill: held.sinceByBill,
+    };
+    const standing = getPaymentStanding(id, payment, facts);
+    const heldCents = standing.payment.fundedCents;
     if (dueOn < today) {
-      const shortCents = getPaymentShortCents(id, payment, {
-        today,
-        billCover: cover,
-        lookahead: null,
-        payments,
-        freeToSpendCents,
-      });
+      const shortCents = getPaymentShortCents(id, payment, facts);
       return {
         id,
         dueOn,
         shortCents,
         coveredBy:
-          shortCents === 0 && heldNowCents < totalCents ? 'free' : 'setAside',
+          shortCents === 0 && heldCents < totalCents ? 'free' : 'setAside',
       };
     }
     const gapCents = Math.max(
       0,
-      parts.reduce(
-        (left, { cents }) => left - cents,
-        totalCents - heldNowCents,
-      ),
+      parts.reduce((left, { cents }) => left - cents, totalCents - heldCents),
     );
-    const coveredCents =
-      cover?.payments.find(
-        (entry) => entry.billId === id && entry.dueOn === dueOn,
-      )?.coveredCents ?? 0;
+    const coveredCents = standing.cover?.coveredCents ?? 0;
     return {
       id,
       dueOn,
@@ -69,12 +73,7 @@ export function getMissedPay(
   const bills = Object.entries(payments)
     .flatMap(([id, list]) =>
       list
-        .filter(
-          ({ dueOn, paid }) =>
-            dueOn >= missed.on &&
-            dueOn < until &&
-            (paid !== null || dueOn >= today || freeToSpendCents !== null),
-        )
+        .filter(({ dueOn }) => dueOn >= missed.on && dueOn < until)
         .map((payment) => toMissedBill(id, payment)),
     )
     .sort((a, b) => a.dueOn - b.dueOn);
