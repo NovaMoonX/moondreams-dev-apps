@@ -16,6 +16,8 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 
 ### Dec 22
 
+- **A one-to-one share leaves out the day's history** (6:58 PM ET): "for 1-to-1 shares, leave out day history. People want that, and they can create a circle with 2 people."
+- **Your own pin keeps Pip, marked as you** (6:58 PM ET): "it should use the owl, make it clear to the user that it's them in some way in the UI ... once users are able to upload a photo, it can be a photo of them." Built in #1757.
 - **The MVP is built in parallel lanes** (her yes at 1:29 AM ET; "Yes, split it up"): phone checks in CI, circle places, Live and **Go Live**, and the main build (her feedback fixes, tracking and the battery test, releases and merges). Waiting PRs get one grouped check on the Mac.
 - **Ownership, labels and one merger** ("Set these up"): each lane owns the files listed in `lanes.md`, shared files need a heads-up through the coordinator, every Waybi issue and PR carries a `lane:*` label, and the build lane alone merges, one at a time with the merge lock.
 - **Five orchestration changes** ("Do all five"): each lane keeps a handoff note in `/mnt/project-files/waybi/lanes/`; each lane subscribes to its own PRs' activity so CI wakes it; questions that can wait go on the lane's task and into this file; an internal-testing release each evening when anything merged; and required checks on main, set up by the owner (steps in `lanes.md`).
