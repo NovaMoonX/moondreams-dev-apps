@@ -20,7 +20,12 @@ import { CARE_HELD } from './writeRecipeCare.js';
 import type { CareContent, WrittenCare } from './writeRecipeCare.js';
 
 export type FillCareOutcome =
-  | { status: 'ok'; care: RecipeCare | null }
+  | {
+      status: 'ok';
+      care: RecipeCare | null;
+      /** The history entry an Undo takes back; null when nothing was filled in or the history is full. */
+      noteId: string | null;
+    }
   | { status: 'notFound' }
   | { status: 'held' }
   | { status: 'unavailable' };
@@ -60,7 +65,7 @@ const toContent = async (
   care: getRecipeCare(recipe),
 });
 
-/** Fills only what a saved recipe's keeping details lack and records it as the person's own edit, with Undo while the recipe's history has room. */
+/** Fills only what a saved recipe's keeping details lack and records it as Claude's edit at the person's ask, with Undo while the recipe's history has room. */
 export async function fillSavedRecipeCare(
   firestore: Firestore,
   {
@@ -79,7 +84,8 @@ export async function fillSavedRecipeCare(
   const found = toLiveRecipe(await recipeRef.get());
   if (!found) return { status: 'notFound' };
   const stored = getRecipeCare(found.recipe);
-  if (isCareComplete(stored)) return { status: 'ok', care: stored };
+  if (isCareComplete(stored))
+    return { status: 'ok', care: stored, noteId: null };
 
   const filled = await write(await toContent(firestore, uid, found.recipe));
   if (filled === CARE_HELD) return { status: 'held' };
@@ -101,16 +107,19 @@ export async function fillSavedRecipeCare(
       const current = before.care ?? null;
       const care = fillCareGaps(current, filled);
       const changes = getRecipeChanges(before, { ...before, care }, new Map());
-      if (changes.length === 0) return { status: 'ok', care: current };
+      if (changes.length === 0) {
+        return { status: 'ok', care: current, noteId: null };
+      }
 
       transaction.update(recipeRef, { care, updatedAt: now });
-      if (notes.data().count < SOFT_MAX_RECIPE_NOTES) {
-        const noteId = randomUUID();
+      const noteId =
+        notes.data().count < SOFT_MAX_RECIPE_NOTES ? randomUUID() : null;
+      if (noteId !== null) {
         const note: RecipeNote = {
           id: noteId,
           recipeId,
           kind: 'TWEAK',
-          text: 'Filled in with Claude',
+          text: null,
           changes,
           cookId: null,
           stepIndex: null,
@@ -119,7 +128,7 @@ export async function fillSavedRecipeCare(
           previous: changes.every(isUnrestoredLine) ? null : before,
           resolvedAt: null,
           resolvedBy: null,
-          by: { kind: 'you', name: null },
+          by: { kind: 'you', name: 'Claude' },
           createdAt: now,
           updatedAt: now,
         };
@@ -128,7 +137,7 @@ export async function fillSavedRecipeCare(
           note,
         );
       }
-      return { status: 'ok', care };
+      return { status: 'ok', care, noteId };
     },
   );
 }

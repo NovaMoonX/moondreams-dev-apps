@@ -36,7 +36,9 @@ export const fillPinchRecipeCare = onCall(
     timeoutSeconds: 60,
     cors: SERVED_ORIGINS,
   },
-  async (request): Promise<{ care: RecipeCare | null }> => {
+  async (
+    request,
+  ): Promise<{ care: RecipeCare | null; noteId: string | null }> => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
     const recipeId = (request.data as { recipeId?: unknown } | null)?.recipeId;
@@ -67,6 +69,6 @@ export const fillPinchRecipeCare = onCall(
       throw new HttpsError('unavailable', 'Try again later.');
     }
 
-    return { care: outcome.care };
+    return { care: outcome.care, noteId: outcome.noteId };
   },
 );

@@ -3628,7 +3628,7 @@ assert.equal(
       doesNotFreeze: true,
     }),
   ),
-  "Your call. Your recipe says it doesn't freeze well; this starts at 3 months.",
+  "Your call. Your recipe says it doesn't freeze well, so this starts at just 1 month.",
   "the freezer hint says the recipe doesn't freeze well",
 );
 assert.match(
@@ -4604,14 +4604,12 @@ assert.ok(
 
 assert.deepEqual(
   [
-    isBulkMeal({ servings: 4, care: null, hasStock: false }),
-    isBulkMeal({ servings: 5, care: null, hasStock: false }),
-    isBulkMeal({ servings: 2, care: careOf(3, 90), hasStock: false }),
-    isBulkMeal({ servings: 2, care: careOf(3, null), hasStock: false }),
-    isBulkMeal({ servings: 2, care: null, hasStock: true }),
+    isBulkMeal({ servings: 4, hasStock: false }),
+    isBulkMeal({ servings: 5, hasStock: false }),
+    isBulkMeal({ servings: 2, hasStock: true }),
   ],
-  [false, true, true, false, true],
-  'a bulk meal is five or more servings, a recipe that says it freezes, or one already put away; fridge time alone is not a signal',
+  [false, true, true],
+  'a bulk meal is five or more servings or one already put away; keeping times are estimated for every recipe, so they are no signal',
 );
 assert.deepEqual(
   [6, 4, 0, 1, -1.5, 498, 5.5].map(getPutAwayServings),

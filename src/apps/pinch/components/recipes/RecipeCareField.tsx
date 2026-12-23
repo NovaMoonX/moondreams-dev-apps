@@ -5,6 +5,7 @@ import AppToggle from '@/components/AppToggle';
 import Field, { COMPACT_INPUT_CLASS } from '@/components/forms/Field';
 import SummaryEditor from '@/components/SummaryEditor';
 import type { SummaryGroupPosition } from '@/components/summaryGroup';
+import CareEstimateNote from '@apps/pinch/components/recipes/CareEstimateNote';
 import {
   CARE_DAYS_PER_MONTH,
   MAX_CARE_DAYS,
@@ -59,9 +60,16 @@ interface RecipeCareFieldProps {
   value: CareText;
   onChange: (value: CareText) => void;
   position: SummaryGroupPosition;
+  /** Whether an AI worked some of it out and the person hasn't changed it. */
+  isEstimate: boolean;
 }
 
-function RecipeCareField({ value, onChange, position }: RecipeCareFieldProps) {
+function RecipeCareField({
+  value,
+  onChange,
+  position,
+  isEstimate,
+}: RecipeCareFieldProps) {
   const problem = getCareProblem(value);
   const set = (patch: Partial<CareText>) => onChange({ ...value, ...patch });
 
@@ -76,6 +84,7 @@ function RecipeCareField({ value, onChange, position }: RecipeCareFieldProps) {
       problem={problem}
       lines={2}
     >
+      {isEstimate && <CareEstimateNote />}
       <div className='grid grid-cols-2 gap-3'>
         <DaysInput
           label='Fridge'
@@ -106,9 +115,7 @@ function RecipeCareField({ value, onChange, position }: RecipeCareFieldProps) {
         <AppToggle
           aria-label="Doesn't freeze well"
           checked={value.doesNotFreeze}
-          onCheckedChange={(doesNotFreeze) =>
-            set({ doesNotFreeze, freezer: '' })
-          }
+          onCheckedChange={(doesNotFreeze) => set({ doesNotFreeze })}
         />
       </label>
       <Field label='Reheat' isCompact>

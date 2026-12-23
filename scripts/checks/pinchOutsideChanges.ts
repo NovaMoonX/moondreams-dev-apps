@@ -2391,6 +2391,21 @@ const line = (name: string, extra: Fields = {}) => ({
       .care,
     { fridgeDays: null, freezerDays: 30 },
   );
+  const long = 'Warm it slowly. '.repeat(30);
+  assert.deepEqual(
+    await add(
+      shape.parse({
+        title: 'Pie',
+        care: { ...whole, fridgeDays: 3.5, reheat: long },
+      }).care,
+      unused,
+    ),
+    {
+      care: { ...whole, reheat: long.trim().slice(0, 300) },
+      isSaid: false,
+    },
+    'a value sent slightly wrong is trimmed or rounded, never replaced by an estimate',
+  );
   assert.equal(shape.safeParse({ title: 'Pie', care: 'a week' }).success, true);
 
   const seeded = (care: unknown, extra: Fields = {}) =>
@@ -2411,19 +2426,21 @@ const line = (name: string, extra: Fields = {}) => ({
       .map(([, data]) => data);
 
   const partial = seeded({ ...whole, reheat: null, fridgeDays: 5 });
-  assert.deepEqual(await fill(partial, async () => whole), {
-    status: 'ok',
-    care: { ...whole, fridgeDays: 5 },
-  });
+  const outcome = await fill(partial, async () => whole);
   assert.equal(partial.docs.get(`${K}/recipes/r1`)?.updatedAt, NOW);
   const [note] = notesOf(partial);
-  assert.equal(note.text, 'Filled in with Claude');
-  assert.deepEqual(note.by, { kind: 'you', name: null });
+  assert.deepEqual(outcome, {
+    status: 'ok',
+    care: { ...whole, fridgeDays: 5 },
+    noteId: note.id,
+  });
+  assert.deepEqual(note.by, { kind: 'you', name: 'Claude' });
   assert.ok((note.changes as string[]).length > 0 && note.previous);
 
   assert.deepEqual(await fill(seeded(whole), unused), {
     status: 'ok',
     care: whole,
+    noteId: null,
   });
   const gapless = seeded({ ...whole, reheat: null });
   await fill(gapless, async () => ({ ...whole, reheat: null }));

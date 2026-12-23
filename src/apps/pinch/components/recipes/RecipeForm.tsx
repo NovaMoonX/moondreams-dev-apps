@@ -49,6 +49,7 @@ import AiChangeFinder from '@/components/AiChangeFinder';
 import { useChangeFinder } from '@/hooks/useChangeFinder';
 import NutritionReview from '@apps/pinch/components/recipes/NutritionReview';
 import CategoryField from '@apps/pinch/components/shared/CategoryField';
+import CareEstimateNote from '@apps/pinch/components/recipes/CareEstimateNote';
 import RecipeCareField from '@apps/pinch/components/recipes/RecipeCareField';
 import RecipeCollectionsField from '@apps/pinch/components/recipes/RecipeCollectionsField';
 import {
@@ -707,11 +708,20 @@ function RecipeForm({
           prepMinutes: isValidMinutes(prep) ? prep : null,
           cookMinutes: isValidMinutes(cook) ? cook : null,
           freezerDays,
+          servings: formData.basics.servings,
         },
         [...collections, ...formData.collections.added],
         formData.collections.ids,
       ),
-    [protein, prep, cook, freezerDays, collections, formData.collections],
+    [
+      protein,
+      prep,
+      cook,
+      freezerDays,
+      formData.basics.servings,
+      collections,
+      formData.collections,
+    ],
   );
 
   const isBlankByHand =
@@ -854,6 +864,7 @@ function RecipeForm({
             value={props.value as RecipeFormData['care']}
             onChange={props.onValueChange}
             position={position}
+            isEstimate={isCareEstimateShown}
           />
         ),
       },
@@ -906,13 +917,7 @@ function RecipeForm({
           >
             {row.render(props, position)}
             {row.name === 'care' && isCareEstimateShown && (
-              <p
-                className='text-muted-foreground pr-4 pb-3 pl-16 text-xs text-pretty'
-                role='status'
-              >
-                The recipe didn&apos;t say everything about how it keeps, so we
-                filled in the rest. Change anything that looks off.
-              </p>
+              <CareEstimateNote className='pr-4 pb-3 pl-16' />
             )}
           </div>
         ),

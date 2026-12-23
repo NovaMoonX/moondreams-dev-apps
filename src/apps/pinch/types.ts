@@ -580,7 +580,7 @@ export type RecipeSnapshot = Pick<
 /** Who made a recorded change: the person on this device, an outside assistant reached through Helm (its own name), or Nomos (named by the app that shows it). */
 export interface RecipeNoteBy {
   kind: 'you' | 'assistant' | 'nomos';
-  /** The assistant's name for 'assistant' and 'nomos'; null for 'you'. */
+  /** The assistant's name for 'assistant' and 'nomos'; null for 'you', unless the person had Claude make the edit here in Pinch, which it then names. */
   name: string | null;
 }
 

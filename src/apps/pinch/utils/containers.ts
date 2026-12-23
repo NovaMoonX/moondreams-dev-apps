@@ -1,6 +1,7 @@
 import { toLocalDateInputValue } from '@/utils/dateInputUtils';
 import { formatList } from '@/utils/formatUtils';
 import {
+  CONTAINER_POOR_FREEZE_DAYS,
   BULK_MEAL_SERVINGS,
   CONTAINER_EAT_SOON_DAYS,
   CONTAINER_FREEZER_DATE_DAYS,
@@ -168,10 +169,13 @@ export const getEatByDefault = (
   const today = getLocalTodayDate(now);
   const recipeDays =
     (move === 'FREEZER' ? care?.freezerDays : care?.fridgeDays) ?? null;
+  const doesNotFreeze = move === 'FREEZER' && care?.doesNotFreeze === true;
   const getDays = () => {
     if (move === 'THAW') {
       return Math.min(CONTAINER_THAWED_DAYS, recipeDays ?? usual.fridge);
     }
+    if (doesNotFreeze)
+      return Math.min(CONTAINER_POOR_FREEZE_DAYS, usual.freezer);
     return recipeDays ?? (move === 'FREEZER' ? usual.freezer : usual.fridge);
   };
   const days = getDays();
@@ -197,10 +201,14 @@ export const getEatByDefault = (
       recipeDays !== null &&
       (move !== 'THAW' || recipeDays < CONTAINER_THAWED_DAYS),
     isFromSettings:
-      !isKept && move !== 'THAW' && recipeDays === null && days !== builtIn,
+      !isKept &&
+      move !== 'THAW' &&
+      recipeDays === null &&
+      !doesNotFreeze &&
+      days !== builtIn,
     isKept,
     wasPast,
-    doesNotFreeze: move === 'FREEZER' && care?.doesNotFreeze === true,
+    doesNotFreeze,
   };
 
   return result;
@@ -215,7 +223,7 @@ export const getEatByHint = (move: EatByMove, preset: EatByDefault) => {
     return `Your call. Taken from the ${move === 'FREEZER' ? 'freezer' : 'fridge'} time in your recipe.`;
   }
   if (preset.doesNotFreeze) {
-    return `Your call. Your recipe says it doesn't freeze well; this starts at ${formatCareDays(preset.days)}.`;
+    return `Your call. Your recipe says it doesn't freeze well, so this starts at just ${formatCareDays(preset.days)}.`;
   }
   if (move === 'THAW') {
     return `Your call. Once thawed, this starts at ${formatCareDays(preset.days)}.`;
@@ -251,14 +259,8 @@ export const getMoveForPlace = (
   return from === 'FREEZER' ? 'THAW' : 'FRIDGE';
 };
 
-export const isBulkMeal = (input: {
-  servings: number;
-  care: RecipeCare | null;
-  hasStock: boolean;
-}) =>
-  input.servings >= BULK_MEAL_SERVINGS ||
-  input.care?.freezerDays != null ||
-  input.hasStock;
+export const isBulkMeal = (input: { servings: number; hasStock: boolean }) =>
+  input.servings >= BULK_MEAL_SERVINGS || input.hasStock;
 
 export const getPutAwayServings = (left: number) =>
   Math.min(MAX_CONTAINER_SERVINGS, Math.max(1, Math.floor(left)));
@@ -876,6 +878,8 @@ interface BulkToastInput {
   skipped: SkipCounts;
   /** The dates a move gave its boxes. */
   eatBys: number[];
+  /** Names of what went in the freezer though its recipe doesn't freeze well. */
+  poorFreezers?: string | null;
   /** What the boxes were, for the line under the title. */
   names: string | null;
   now?: number;
@@ -888,6 +892,7 @@ export const getBulkToast = ({
   changed,
   skipped,
   eatBys,
+  poorFreezers = null,
   names,
   now = Date.now(),
 }: BulkToastInput) => {
@@ -900,6 +905,7 @@ export const getBulkToast = ({
 
   const lines = [
     action.kind === 'MOVE' ? getMoveDatesText(eatBys, now) : null,
+    poorFreezers === null ? null : `Won't freeze well: ${poorFreezers}.`,
     getSkippedText(skipped),
   ].filter((line) => line !== null);
   return {

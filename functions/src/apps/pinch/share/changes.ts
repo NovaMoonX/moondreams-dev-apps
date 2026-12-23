@@ -865,20 +865,27 @@ export const UPDATE_RECIPE_SHAPE = {
     ),
 };
 
+// The value is settled before it is checked, since a published schema can't hold a computed `.catch`.
 const careDays = z
-  .number()
-  .int()
-  .min(1)
-  .max(MAX_CARE_DAYS)
-  .nullish()
-  .catch(null);
+  .preprocess((value) => {
+    const days = typeof value === 'number' ? Math.floor(value) : null;
+    return days !== null && days >= 1 && days <= MAX_CARE_DAYS ? days : null;
+  }, z.number().int().min(1).max(MAX_CARE_DAYS).nullable())
+  .optional();
 
-const careText = (max: number) => z.string().max(max).nullish().catch(null);
+const careText = (max: number) =>
+  z
+    .preprocess(
+      (value) =>
+        typeof value === 'string' ? value.trim().slice(0, max) : null,
+      z.string().max(max).nullable(),
+    )
+    .optional();
 
 /** The guide on one line, since Helm lists each field on its own line. */
 const CARE_RULES = RECIPE_CARE_GUIDE.replace(/^- /, '').replaceAll('\n- ', ' ');
 
-/** A value out of range reads as not sent, so it never fails the add. */
+/** A value of the wrong size is trimmed or rounded, and dropped only when it can't be used, so it never fails the add and an estimate never replaces what was sent. */
 const careShape = z
   .object({
     fridgeDays: careDays,

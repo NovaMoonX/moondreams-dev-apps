@@ -58,7 +58,7 @@ import {
   getLineStock,
   type LineStock,
 } from '@apps/pinch/utils/packages';
-import { getRecipeCare, isCareComplete } from '@apps/pinch/utils/recipeCare';
+import { getRecipeCare } from '@apps/pinch/utils/recipeCare';
 import { hasCover } from '@apps/pinch/utils/recipeCover';
 import {
   formatMinutes,
@@ -525,10 +525,10 @@ function RecipeFront({
         </FormSection>
       )}
 
-      {care && isCareComplete(care) ? (
-        <RecipeCareSection care={care} />
+      {recipe.isArchived ? (
+        care && <RecipeCareSection care={care} />
       ) : (
-        <RecipeCareFill key={recipe.id} recipe={recipe} />
+        <RecipeCareFill key={recipe.id} uid={uid} recipe={recipe} />
       )}
 
       {isPriced ? (

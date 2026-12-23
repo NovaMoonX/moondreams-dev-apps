@@ -9,10 +9,10 @@ const readSecret = createOptionalSecretReader({
   fetch: (url, init) => fetch(url, init),
 });
 
-// Ends before the add stops waiting, so the turn's cost is recorded while the call is still open.
-const MAX_MILLIS = 9_000;
+// Leaves the add's own wait room for the limit check before the turn and its cost record after it.
+const MAX_MILLIS = 8_000;
 
-/** The keeping details of a recipe an assistant is adding; null on any failure or limit. The key is read at run time, since the functions that add recipes don't bind it. */
+/** The keeping details of a recipe an assistant is adding; null on any failure or limit. The key is read at run time, so an adder that doesn't bind it still works. */
 export const fillAssistantRecipeCare = async (
   uid: string,
   content: CareContent,
