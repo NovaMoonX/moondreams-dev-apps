@@ -43,6 +43,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **A place from someone in your circle:** "Added by …", your **People can hear when I'm here** switch flips at once and stays, and only its maker can change it.
 - [ ] **Take your place out of a circle:** a toast with **Undo** puts it back.
 - [ ] **Remove a place:** asks first, then it's gone from Places and the screen goes back.
+- [ ] **Map with places:** the picked circle's places show as rings with their pictures, people's pins sit on top of them (also after switching light and dark), and tapping a place's picture opens it.
 - [ ] **Map tab:** the picked circle's places (yours among them) show as rings with their picture in the middle; switching circles changes which circle's places show; tapping a picture opens the place.
 
 ## Location and notifications
