@@ -27,6 +27,8 @@ Throwaway Playwright scripts in your scratchpad, built on `.claude/skills/build-
 
 ## Checks
 
+**Checked against the app's people (owner, Dec 23, every app):** read the PR's `**Checked against personas:**` line against the app's `PRODUCT.md` "Who It Is For" (`native/<app>/PRODUCT.md` for a phone app) and walk the change as each person it says it touches, and as the one who uses the app least (Waybi: Linda, the observer, who shares nothing). A person it affects but doesn't name, a "no change" that isn't true, or something a person never wants to see is a finding.
+
 **Waybi's principles (owner, Dec 23), on every Waybi PR that changes what people get** (the app, its server functions, its web pages or the copy they share; not tests, CI flows, scripts or docs): read the PR's `## How this meets Waybi's principles` section against the diff and [`docs/waybi/principles.md`](../../docs/waybi/principles.md). Each of **Simple**, **Transparent** and **Trustworthy** gets a line that is true of the change; a line that claims more than the diff does, a "No change" where the change does touch that principle (a new setting is a Simple question, anything about who sees what is a Transparent and a Trustworthy one), or a pull against a principle that isn't an item for the owner is a finding.
 
 You wear the **product designer** hat. **Phone first** (390×844, then 320×568, 390×560 and 844×390), then 1280 for **every changed surface, not only where you expect it to differ** (a drawer on a phone is a modal or an inline row from `sm`, and the same control is laid out again), light and dark. Measure; screenshots alone miss most of this. Groups:
