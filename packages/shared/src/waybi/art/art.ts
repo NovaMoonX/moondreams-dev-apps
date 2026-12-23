@@ -710,10 +710,10 @@ const levelOnMap: Art = {
   ],
 };
 
-/** Arrive & leave: no dot at all, just a note when you get to a saved place or leave it. */
+/** Arrive & leave: no dot at all, just a notification when you get to a saved place or leave it. */
 const levelArriveLeave: Art = {
   about:
-    'Arrive & leave: a dashed path ending at the Home pin and a "Got home" note with a bell, Pip in the corner.',
+    'Arrive & leave: a dashed path ending at the Home pin and a "Got home" notification with a bell, Pip in the corner.',
   width: 342,
   height: 200,
   card: 'tint',
