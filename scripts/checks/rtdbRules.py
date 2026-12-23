@@ -433,6 +433,20 @@ def main():
         ('waybi writes a Live record with a made-up update time', 'PUT', f'waybi/stream/{me}', {**stream, 'updatedAt': 1}, me_tok, 'deny'),
         ('waybi writes another member\'s Live record', 'PUT', f'waybi/stream/{other}', stream, me_tok, 'deny'),
         ('waybi reads own Live record', 'GET', f'waybi/stream/{me}', None, me_tok, 'allow'),
+        # Why a spot stopped moving: the app marks its own spot when a permission is turned off, and the tracker's
+        # next upload, which replaces the whole spot, carries the mark while tracking stays stopped.
+        ('waybi marks its own spot stopped because location is off (the app\'s update of `stopped`)', 'PATCH', f'waybi/live/{me}', {'stopped': 'location-off'}, me_tok, 'allow'),
+        ('waybi marks its own spot stopped because precise location is off', 'PATCH', f'waybi/live/{me}', {'stopped': 'precise-off'}, me_tok, 'allow'),
+        ('waybi marks its own spot stopped because location is only while using', 'PATCH', f'waybi/live/{me}', {'stopped': 'background-off'}, me_tok, 'allow'),
+        ('waybi uploads a batch that keeps the stopped mark on the latest spot', 'PATCH', 'waybi',
+         {f'points/{me}/{int(at) + 1}': point, f'live/{me}': {**live, 'atMs': int(at) + 1, 'stopped': 'location-off'}}, me_tok, 'allow'),
+        ('waybi clears the stopped mark (the app\'s update of `stopped` to null)', 'PATCH', f'waybi/live/{me}', {'stopped': None}, me_tok, 'allow'),
+        ('waybi marks its own spot stopped with a reason the app never sends', 'PATCH', f'waybi/live/{me}', {'stopped': 'battery-low'}, me_tok, 'deny'),
+        ('waybi uploads a batch whose latest spot has an unknown stopped reason', 'PATCH', 'waybi',
+         {f'points/{me}/{int(at) + 2}': point, f'live/{me}': {**live, 'atMs': int(at) + 2, 'stopped': 'x'}}, me_tok, 'deny'),
+        ('waybi marks another member\'s spot stopped', 'PATCH', f'waybi/live/{other}', {'stopped': 'location-off'}, me_tok, 'deny'),
+        ('waybi signed out marks a spot stopped', 'PATCH', f'waybi/live/{me}', {'stopped': 'location-off'}, None, 'deny'),
+        ('waybi marks a spot that was never uploaded (nothing to mark yet)', 'PATCH', f'waybi/live/fresh-{NOW}', {'stopped': 'location-off'}, token(f'fresh-{NOW}'), 'deny'),
         ('waybi writes a point with no reason', 'PUT', f'waybi/points/{me}/{at}', {k: v for k, v in point.items() if k != 'reason'}, me_tok, 'deny'),
         # Push devices (#1606): each phone keeps its own token under its account; only the owner reads or writes them.
         ('waybi devices: saves this phone\'s token', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'fcm-token', 'platform': 'android', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),

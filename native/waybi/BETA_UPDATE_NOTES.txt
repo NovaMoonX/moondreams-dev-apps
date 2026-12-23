@@ -1,21 +1,11 @@
 Beta update notes
 
-Current version: 0.1.1
+Current version: 0.1.3
 
 Each PR adds what changed for people here, short and warm. A PR labeled `ota` puts its bullets under "Shipped over the air" with
 its update number instead (people already have those, so the next What's new leaves them out). The PR that bumps the version
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
-Next version (0.1.2):
-- Start a circle: give it a name, pick what it sees, then send your people the link or read them the six-character code.
-- Join a circle with an invite code, or just open the link on your phone. You pick what the circle sees once you're in.
-- "Your circles" on Home shows who's in each circle, lets you change what it sees and invite more people, or leave it.
-- Waybi now opens on a map of your circle: everyone who shares their spot with you, and how long ago each one was seen.
-- Each person shows how long ago their spot came in ("Just now", "4 min ago"), and fades once it's getting old.
-- Switch circles from the top of the map, and see who's taking a break.
-- Zoom in to see the names of shops, cafes and landmarks around your people.
-- Open someone's spot in your own maps app to see what's around them. Your maps app gets the spot, never their name.
-- Places, History and Sharing have their own tabs, with more coming. Your account and the tracking test are under Sharing.
-- Opening Waybi for the first time starts with Pip's welcome, and on shorter phones the welcome's words no longer hide behind the buttons.
+Next version (0.1.4):
 
 Shipped over the air:

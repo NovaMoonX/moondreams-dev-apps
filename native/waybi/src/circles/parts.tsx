@@ -127,21 +127,19 @@ export function GroupHeading({ children }: { children: string }) {
   );
 }
 
-/** The choices of what a circle sees, as radio rows with a line under each; `choices` adds Live where it's offered. */
+/** The choices of what a circle sees, as radio rows with a line under each. */
 export function LevelOptions({
   value,
   onChange,
   circleName,
-  choices = LEVEL_CHOICES,
 }: {
   value: SharingLevel;
   onChange: (level: SharingLevel) => void;
   circleName?: string;
-  choices?: readonly { level: SharingLevel; title: string; body: string }[];
 }) {
   return (
     <View accessibilityRole='radiogroup' className='gap-2'>
-      {choices.map((choice) => {
+      {LEVEL_CHOICES.map((choice) => {
         const picked = choice.level === value;
         // On a circle that exists, "places you share" names it, as ScreenCircleLevel does.
         const body =

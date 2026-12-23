@@ -38,10 +38,8 @@ export const CIRCLE_NAME_SUGGESTIONS = [
 export const CIRCLE_NAME_LIMIT = 60;
 
 /**
- * The three choices for what a circle sees, never the level's own name. The titles and lines match the shared Waybi copy
- * in #1735 (packages/shared/src/waybi/copy, WAYBI_LEVELS): once that merges, read them from there instead of keeping
- * this copy. The last choice is named Hidden, since it says what the person is (owner, Dec 22), and its line says what
- * they keep, seeing their people (owner, Dec 21).
+ * The four choices for what a circle sees, in the words of the canvas (never the level's own name). The last one
+ * leads with what the person keeps, seeing their people, as well as what the circle no longer sees (owner, Dec 22).
  */
 export const LEVEL_CHOICES: readonly {
   level: SharingLevel;
@@ -50,21 +48,27 @@ export const LEVEL_CHOICES: readonly {
   chip: string;
 }[] = [
   {
+    level: 'stream',
+    title: 'They see you move, live',
+    body: 'Your dot moves with you, every few seconds while you travel. Uses more battery.',
+    chip: 'Live',
+  },
+  {
     level: 'live',
     title: 'They see you on the map',
-    body: 'Your dot shows where you are, updated every few minutes.',
+    body: 'Your dot moves as you do, whenever they look.',
     chip: 'On the map',
   },
   {
     level: 'places',
     title: 'They hear when you come and go',
-    body: 'No dot, just a note when you get to one of your places or leave it.',
+    body: 'No dot. They get a note when you get to or leave places you share, like home.',
     chip: 'Arrive & leave',
   },
   {
     level: 'nothing',
-    title: "They don't see where you are",
-    body: 'You still see where your family or friends are, and your own spot stays with you.',
+    title: "You see them, they don't see you",
+    body: 'You stay in the circle and still see what they share with you, like their dot on the map.',
     chip: 'Hidden',
   },
 ];

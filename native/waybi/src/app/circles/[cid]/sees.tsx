@@ -17,23 +17,17 @@ import {
   useOtherCircles,
 } from '@/circles/useCircleSees';
 import { type BreakChoice, onBreak } from '@/data/breakTimes';
-import { LEVEL_CHOICES, OFFLINE_LINE, OfflineError, peopleLine, useCircle, useMyCircleIds } from '@/data/circles';
+import { OFFLINE_LINE, OfflineError, peopleLine, useCircle, useMyCircleIds } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
-import { LIVE_CHOICE, liveBatteryNote } from '@/live/liveCopy';
+import { liveBatteryNote } from '@/live/liveCopy';
 
 // What a circle sees (canvas ScreenCircleLevel, #1599): what this circle sees of the person, a break from it, and
 // the places it hears about. Every choice is written at once to the person's own member record, so there is nothing
 // unsaved to lose by leaving. A break is per circle: the line under it says what the person's other circles still get.
 
-// Wherever Nothing is explained it says what the person keeps: seeing their people without sharing their own location
-// (owner, Dec 21). LEVEL_CHOICES (src/data/circles.ts) belongs to another PR, so this screen words its own.
-const NOTHING_BODY =
-  'You stay in the circle and still see your family or friends, like their dot on the map, without sharing your own location.';
-const CHOICES = [
-  { level: 'stream' as const, ...LIVE_CHOICE },
-  ...LEVEL_CHOICES.map((choice) => (choice.level === 'nothing' ? { ...choice, body: NOTHING_BODY } : choice)),
-];
+// The choices come from LEVEL_CHOICES (src/data/circles.ts), the same words as onboarding; their new wording waits on
+// the owner's pick in #1758 and lands there, so this screen follows it with no change here.
 
 const BREAKS: { choice: BreakChoice; label: string; testID: string }[] = [
   { choice: 'hour', label: '1 hour', testID: 'take-break-hour' },
@@ -129,7 +123,7 @@ export default function CircleSeesScreen() {
         {mine ? (
           <>
             <GroupHeading>{`What ${name} can see`}</GroupHeading>
-            <LevelOptions value={mine.level} onChange={pick} circleName={name} choices={CHOICES} />
+            <LevelOptions value={mine.level} onChange={pick} circleName={name} />
 
             {breakUntil !== null ? (
               <>

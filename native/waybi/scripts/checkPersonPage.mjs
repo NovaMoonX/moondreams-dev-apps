@@ -70,12 +70,14 @@ check('no directions on a break, with no spot, or with a broken fix', () => {
 });
 
 check('How close rounds up to a step and never claims more than the phone knows', () => {
-  assert.equal(howClose(4), 'Within 10 m');
-  assert.equal(howClose(12), 'Within 20 m');
-  assert.equal(howClose(20), 'Within 20 m');
-  assert.equal(howClose(480), 'Within 500 m');
-  assert.equal(howClose(1000), 'Within 1 km');
-  assert.equal(howClose(2400), 'Within 3 km');
+  assert.equal(howClose(4), 'Within 30 ft');
+  assert.equal(howClose(12), 'Within 50 ft');
+  assert.equal(howClose(140), 'Within 500 ft');
+  assert.equal(howClose(480), 'Within 0.3 mi');
+  assert.equal(howClose(40_000), 'Within 25 mi');
+  assert.equal(howClose(4, 'metric'), 'Within 10 meters');
+  assert.equal(howClose(480, 'metric'), 'Within 500 meters');
+  assert.equal(howClose(2400, 'metric'), 'Within 3 km');
   assert.equal(howClose(null), null);
   assert.equal(howClose(Number.NaN), null);
   assert.equal(howClose(-1), null);
