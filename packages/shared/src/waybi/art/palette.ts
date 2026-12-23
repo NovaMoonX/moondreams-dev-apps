@@ -1,0 +1,68 @@
+import type { ArtPalette } from './types';
+
+// The roles' colours, the same values as the app's tokens in native/waybi/global.css (light and dark).
+// `npm run check:waybi-art` fails when one differs, so a colour changed in the app changes here in the same PR.
+export const ART_PALETTE: { light: ArtPalette; dark: ArtPalette } = {
+  light: {
+    bg: '#FFFFFF',
+    tint: '#ECE8F3',
+    onTint: '#463A5E',
+    surface: '#F6F5F8',
+    sheet: '#FFFFFF',
+    ink: '#1E1A26',
+    muted: '#625C6E',
+    line: '#E4E1EA',
+    primary: '#463A5E',
+    onPrimary: '#FFFFFF',
+    icon: '#B4A8CC',
+    live: '#1F7A52',
+    liveRing: '#D5EDE1',
+    stale: '#9A6212',
+    fig: '#3F3A4D',
+    figSoft: '#D6D1DF',
+    road: '#FFFFFF',
+    park: '#E1EAE2',
+  },
+  dark: {
+    bg: '#16131D',
+    tint: '#2F2840',
+    onTint: '#C8BCE0',
+    surface: '#211C2B',
+    sheet: '#211C2B',
+    ink: '#EEEBF3',
+    muted: '#A49EB0',
+    line: '#342D41',
+    primary: '#C8BCE0',
+    onPrimary: '#1C1726',
+    icon: '#B4A8CC',
+    live: '#5FCB97',
+    liveRing: '#1E3A2D',
+    stale: '#E8B65A',
+    fig: '#5A5070',
+    figSoft: '#4A4258',
+    road: '#2E2739',
+    park: '#1F2B24',
+  },
+};
+
+/** Which app token each role reads, so the app's renderer and the check agree. */
+export const ART_TOKENS = {
+  bg: '--color-background',
+  tint: '--color-secondary',
+  onTint: '--color-secondary-foreground',
+  surface: '--color-muted',
+  sheet: '--color-popover',
+  ink: '--color-foreground',
+  muted: '--color-muted-foreground',
+  line: '--color-border',
+  primary: '--color-primary',
+  onPrimary: '--color-primary-foreground',
+  icon: '--color-dusk',
+  live: '--color-live',
+  liveRing: '--color-live-ring',
+  stale: '--color-stale',
+  fig: '--color-fig',
+  figSoft: '--color-fig-soft',
+  road: '--color-road',
+  park: '--color-park',
+} as const satisfies Record<keyof ArtPalette, `--color-${string}`>;

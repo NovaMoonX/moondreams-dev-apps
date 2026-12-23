@@ -1,3 +1,4 @@
+import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import type { ReactNode } from 'react';
 import { type ColorValue, PixelRatio, Text, View } from 'react-native';
@@ -7,6 +8,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
+import { usePendingDeletion } from '@/account/PendingDeletion';
+import { useAuth } from '@/auth/AuthProvider';
+import { showOnce } from '@/permissions/shownThisRun';
 import { LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '@/ui/tabBar';
 
 // The signed-in home: Map, Places, History and Sharing, as the canvas board "Map home" draws the bar. The selected
@@ -61,6 +65,13 @@ function TabLabel({ color, children }: { color: ColorValue; children: string }) 
 export default function TabsLayout() {
   // The permission asks open from the steps after sign-in (src/onboarding/afterSignIn.ts), in order, before the circle
   // step; the tabs no longer redirect to them, which raced that step and let a new person reach a circle unasked.
+  // Someone who signs back in during the 14 days sees the day their account goes and Cancel deletion first, on
+  // Your account. Decided once a run, the first time the request is read, so asking from Your account later doesn't
+  // send them there again.
+  const { user } = useAuth();
+  const deletion = usePendingDeletion(user?.uid ?? null);
+  if (deletion.loaded && showOnce('deletion-check') && deletion.pending)
+    return <Redirect href='/account' />;
   return <Home />;
 }
 
