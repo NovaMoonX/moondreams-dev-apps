@@ -28,6 +28,7 @@ import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { memberShows } from '@/data/breakTimes';
 import { type Freshness, nextChangeAtMs, personFreshness, spotTimeMs } from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
+import { useCirclePhotos, useMyPhoto } from '@/data/photos';
 import {
   type CircleMember,
   type CircleMeta,
@@ -375,6 +376,7 @@ const CenterIcon = ({ color }: { color: string }) => (
 export default function MapHome() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
+  const myPhoto = useMyPhoto(uid).photo;
   const inFront = useInFront();
   const [nowMs, refreshNow] = useNow();
   const serverOffset = useServerOffset(inFront);
@@ -386,6 +388,8 @@ export default function MapHome() {
   const [explainingSlowed, setExplainingSlowed] = useState(false);
   const [mapsFor, setMapsFor] = useState<{ uid: string; isOpen: boolean } | null>(null);
   const circle = circles.list.find(({ cid }) => cid === pickedCid) ?? circles.list[0] ?? null;
+  // Photos of the people in the circle on show; anyone without one keeps their initial.
+  const photos = useCirclePhotos(circle?.cid ?? null);
   const circleName = circle?.meta?.name ?? 'Your circle';
 
   const others = useMemo(
@@ -640,6 +644,7 @@ export default function MapHome() {
                   <PersonAvatar
                     uid={person.member.uid}
                     name={person.name}
+                    photo={photos[person.member.uid] ?? null}
                     freshness={person.freshness}
                     slowed={person.slowed}
                     onMap
@@ -650,7 +655,7 @@ export default function MapHome() {
           })}
           {mySpot ? (
             <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
-              <MyPin />
+              <MyPin photo={myPhoto} />
             </ViewAnnotation>
           ) : null}
         </Map>
@@ -776,6 +781,7 @@ export default function MapHome() {
               <PersonRow
                 uid={person.member.uid}
                 name={person.name}
+                photo={photos[person.member.uid] ?? null}
                 level={person.member.level}
                 freshness={person.freshness}
                 spotMs={person.spotMs}
