@@ -111,8 +111,24 @@ export function readLiveDot(
   };
 }
 
-/** How long a dot takes to glide to its next spot. */
+/** How long a dot takes to glide to its next spot when it isn't following a stream of updates. */
 export const GLIDE_MS = 800;
+/**
+ * The longest a glide is stretched to fill the gap until the next update. Live sends every 2 seconds while moving, so
+ * a dot that glides for the whole gap keeps moving instead of hopping and waiting (owner, Dec 23 drive: pins didn't
+ * update smoothly; #1784).
+ */
+export const GLIDE_MAX_MS = 2_500;
+
+/**
+ * How long the glide to a new spot lasts, from how long ago the last one landed: as long as that gap while updates
+ * come in a stream (up to GLIDE_MAX_MS), so the dot is always on its way; GLIDE_MS for a first or a lone update.
+ * `following` is true when the dot is in a stream, and then it moves at a steady pace instead of easing out.
+ */
+export function glideFor(sinceLastMs: number | null): { ms: number; following: boolean } {
+  if (sinceLastMs === null || sinceLastMs > GLIDE_MAX_MS) return { ms: GLIDE_MS, following: false };
+  return { ms: Math.max(sinceLastMs, GLIDE_MS), following: true };
+}
 /**
  * How often a gliding dot is drawn again. iPhone moves the pin as a real view, so it can follow every frame; Android
  * draws pins into the map's own data (a symbol per pin), which the map lays out again on a worker each time a pin moves,
@@ -130,15 +146,20 @@ export function glideFrame(
   elapsedMs: number,
   drawnAtMs: number | null,
   frameMs: number,
+  glideMs: number = GLIDE_MS,
 ): { draw: boolean; t: number; done: boolean } {
-  const done = elapsedMs >= GLIDE_MS;
+  const done = elapsedMs >= glideMs;
   const due = drawnAtMs === null || elapsedMs - drawnAtMs >= frameMs - FRAME_SLACK_MS;
-  return { draw: done || due, t: Math.min(Math.max(elapsedMs, 0) / GLIDE_MS, 1), done };
+  return { draw: done || due, t: Math.min(Math.max(elapsedMs, 0) / glideMs, 1), done };
 }
 
-/** Where a gliding dot is drawn a share `t` (0 to 1) of the way from `from` to `to`, easing out at the end. */
-export function glideAt(from: [number, number], to: [number, number], t: number): [number, number] {
-  const share = 1 - (1 - Math.min(Math.max(t, 0), 1)) ** 2;
+/**
+ * Where a gliding dot is drawn a share `t` (0 to 1) of the way from `from` to `to`: easing out at the end, or at a
+ * steady pace when `following` a stream of updates, so it doesn't slow down and speed up at every update.
+ */
+export function glideAt(from: [number, number], to: [number, number], t: number, following = false): [number, number] {
+  const clamped = Math.min(Math.max(t, 0), 1);
+  const share = following ? clamped : 1 - (1 - clamped) ** 2;
   return [from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share];
 }
 
