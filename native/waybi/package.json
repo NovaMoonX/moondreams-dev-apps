@@ -40,6 +40,7 @@
     "live-dot:check": "node --experimental-strip-types --no-warnings scripts/checkLiveDot.mjs",
     "units:check": "node --experimental-strip-types --no-warnings scripts/checkUnits.mjs && node scripts/checkBareM.mjs",
     "bars:check": "node --experimental-strip-types --no-warnings scripts/checkSystemBars.mjs"
+    "invite:check": "node --experimental-strip-types --no-warnings scripts/checkInviteReady.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/fredoka": "^0.4.1",
