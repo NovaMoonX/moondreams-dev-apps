@@ -1,0 +1,18 @@
+# Waybi help center
+
+Short answers to what people ask, grown from the owner's feedback (`../feedback-log.md`). Each answer is written at about a 5th grade reading level, in Waybi's soft, simple voice, and says what to do in the fewest steps.
+
+**Every answer comes to the owner for review before it's published** (owner, Dec 23): the PR that adds or changes one lists it under "Items for Nova before merge" with its section, question, full answer, any links and the feedback it came from. This holds until she says she no longer needs to review them.
+
+**Where people read it:** proposed as a Help page on Waybi's site (apps.moondreams.dev/waybi/help) with a **Help** link in the app; the owner decides on the first help PR, and the web lane builds the page after that.
+
+## Sections
+
+| Section                                                | What goes here                                                              |
+| ------------------------------------------------------ | --------------------------------------------------------------------------- |
+| [Getting started](getting-started.md)                  | Installing, signing in, making or joining a circle, inviting people.        |
+| [Sharing and privacy](sharing-and-privacy.md)          | What each level shows, breaks, Hidden, who sees you, deleting your account. |
+| [When something looks wrong](something-looks-wrong.md) | Someone isn't showing up, a dot is old, a note didn't come.                 |
+| [Battery](battery.md)                                  | How much battery Waybi uses and how to keep it low.                         |
+
+Each answer is a `## Question?` heading followed by the answer. The question is in the person's words; the answer starts with the thing to do or the plain fact, then the steps.
