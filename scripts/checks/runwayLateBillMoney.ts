@@ -1,0 +1,548 @@
+// Money moved into a bill after its pay-on or due day stays with that payment: `npm run check:runway-engine`.
+import assert from 'node:assert/strict';
+
+import {
+  computeFigures,
+  toFiguresInput,
+  type FiguresInput,
+} from '../../src/apps/runway/engine/figures.ts';
+import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
+import { selectLookahead } from '../../src/apps/runway/store/selectors/lookaheadSelectors.ts';
+import type { RootState } from '../../src/store/index.ts';
+import type {
+  OpenDay,
+  OpenMove,
+  OpenRecord,
+  OpenVersion,
+  PlanItemDoc,
+  Schedule,
+} from '../../src/apps/runway/types.ts';
+
+/** Dec 2026 and the first months of 2027. */
+const d = (month: number, day: number) =>
+  Date.UTC(month > 6 ? 2026 : 2027, month - 1, day);
+const start = d(11, 20);
+const never = { onDate: null, afterCount: null };
+const exact = (cents: number) => ({ lowCents: cents, highCents: cents });
+
+const item = (
+  id: string,
+  kind: PlanItemDoc['kind'],
+  parentId: string | null = null,
+): PlanItemDoc => ({
+  id,
+  kind,
+  parentId,
+  createdAt: start,
+  endedAt: null,
+  archivedAt: null,
+  heldReleasedOn: null,
+  becameItemId: null,
+});
+
+const version = (itemId: string, kind: string, payload: object) =>
+  ({
+    id: `v_${itemId}`,
+    itemId,
+    kind,
+    createdAt: start,
+    effectiveFrom: start,
+    effectiveUntil: null,
+    payload,
+  }) as unknown as OpenVersion;
+
+const monthly: Schedule = {
+  kind: 'monthly',
+  anchor: d(1, 1),
+  monthDays: [1],
+};
+const once: Schedule = { kind: 'once', anchor: d(1, 1), monthDays: [] };
+const weekly: Schedule = { kind: 'weekly', anchor: d(1, 1), monthDays: [] };
+
+const move = (id: string, kind: string, date: number, payload: object) =>
+  ({
+    id,
+    kind,
+    date,
+    refId: kind === 'start' ? null : 'rent',
+    reversesMoveId: null,
+    createdAt: date,
+    payload,
+  }) as unknown as OpenMove;
+const begin = (cents: number) =>
+  move('start', 'start', start, { amountCents: cents, holding: 'money' });
+const moved = (date: number, cents = 120_000) =>
+  move(`t_${date}`, 'transfer', date, {
+    fromId: null,
+    toId: 'rent',
+    cents,
+    note: null,
+    isOutside: false,
+  });
+const takenBack = (date: number, of: OpenMove) =>
+  ({
+    ...of,
+    id: `back_${of.id}`,
+    date,
+    createdAt: date,
+    reversesMoveId: of.id,
+  }) as OpenMove;
+const paid = (dueOn: number, paidOn: number, cents = 120_000) =>
+  move(`p_${dueOn}`, 'billPaid', dueOn, {
+    amountCents: cents,
+    paidOn,
+    fromFreeCents: 0,
+  });
+
+/** A confirmed pay day that set `cents` aside for the bill. */
+const confirmedPay = (on: number, cents: number) => ({
+  day: {
+    id: `pay_${on}`,
+    payLineId: 'line',
+    sourceId: 'job',
+    expectedOn: on,
+    arrivedOn: on,
+    confirmedAt: on,
+    status: 'confirmed',
+    doneLineIds: [],
+    moveNotes: {},
+    override: {
+      pairings: null,
+      holdResolutions: {},
+      payloads: {},
+      billCents: {},
+      horizonCents: null,
+    },
+  } as OpenDay,
+  record: {
+    id: `rec_${on}`,
+    dayId: `pay_${on}`,
+    kind: 'confirmed',
+    createdAt: on,
+    payload: {
+      arrivedCents: 0,
+      lines: [
+        {
+          lineId: `pay_${on}:rent`,
+          itemId: 'rent',
+          cents,
+          repaysFree: false,
+          costId: null,
+        },
+      ],
+    },
+  } as unknown as OpenRecord,
+});
+
+interface Case {
+  today: number;
+  moves?: OpenMove[];
+  schedule?: Schedule;
+  payOnDay?: number | null;
+  /** A ranged bill; the exact $1,200 otherwise. */
+  amount?: { lowCents: number; highCents: number };
+  startCents?: number;
+  pays?: ReturnType<typeof confirmedPay>[];
+  /** A monthly pay still to come, on this day of the month. */
+  comingPay?: { day: number; cents: number };
+  /** At Link, the bank's figure for the one account. */
+  bankCents?: number;
+  level?: 'plan' | 'track' | 'link';
+}
+
+const inputOf = (o: Case): FiguresInput => {
+  const level = o.level ?? 'plan';
+  const pay = o.comingPay;
+  return toFiguresInput({
+    today: o.today,
+    zone: null,
+    plan: {
+      startDate: start,
+      stance: 'conservative',
+      trackingPeriods:
+        level === 'plan'
+          ? []
+          : [
+              {
+                from: start,
+                to: null,
+                linkedFrom: level === 'link' ? start : null,
+              },
+            ],
+    },
+    items: [
+      item('rent', 'bill'),
+      ...(pay ? [item('job', 'source'), item('line', 'payLine', 'job')] : []),
+    ],
+    versions: [
+      version('rent', 'bill', {
+        name: 'Rent',
+        emoji: null,
+        priority: 'must',
+        orderIndex: 1,
+        amount: o.amount ?? exact(120_000),
+        timing: { kind: 'date', schedule: o.schedule ?? monthly },
+        ending: never,
+        fundedBy: { kind: 'suggested' },
+        stanceOverride: null,
+        groupId: null,
+        payOnDay: o.payOnDay ?? null,
+      }),
+      ...(pay
+        ? [
+            version('job', 'source', { name: 'Job', pairings: [] }),
+            version('line', 'payLine', {
+              name: 'Pay',
+              accountId: null,
+              schedule: {
+                kind: 'monthly',
+                anchor: d(12, pay.day),
+                monthDays: [pay.day],
+              },
+              amount: exact(pay.cents),
+              ending: never,
+              stanceOverride: null,
+              pairings: [],
+            }),
+          ]
+        : []),
+    ],
+    days: (o.pays ?? []).map((entry) => entry.day),
+    records: (o.pays ?? []).map((entry) => entry.record),
+    moves: [begin(o.startCents ?? 500_000), ...(o.moves ?? [])],
+    purchases: [],
+    needsHome: [],
+    cards: [],
+    savedAccounts:
+      o.bankCents === undefined
+        ? []
+        : [
+            {
+              id: 'checking',
+              createdAt: start,
+              updatedAt: start,
+              archivedAt: null,
+              linkId: 'bank',
+              name: 'Checking',
+              institution: 'Bank',
+              kind: 'checking',
+              countedTowardTotal: true,
+              isPullAccount: true,
+              lastFour: '1111',
+              balanceCents: null,
+              balanceOn: null,
+              holds: [],
+              apyBps: null,
+              interestDay: null,
+            },
+          ],
+    accountBalances:
+      o.bankCents === undefined
+        ? []
+        : [
+            {
+              id: 'checking',
+              asOf: o.today,
+              cents: o.bankCents,
+              availableCents: null,
+              limitCents: null,
+              hasInstantBalance: null,
+            },
+          ],
+    startedPayments: [],
+    closing: null,
+  });
+};
+
+/** Free to Spend, then each of the first payments as `[funded, covered by Free to Spend]`. */
+const read = (o: Case, count = 2) => {
+  const figures = computeFigures(inputOf(o));
+  return [
+    figures.balances.freeToSpendCents,
+    ...figures.detail.payments.rent
+      .slice(0, count)
+      .map((payment) => [
+        payment.fundedCents,
+        figures.billCover.payments.find(
+          (entry) => entry.dueOn === payment.dueOn,
+        )?.coveredCents ?? 0,
+      ]),
+  ];
+};
+
+const lookaheadFor = (o: Case) => {
+  const input = inputOf(o);
+  const state = {
+    runway: {
+      ...input,
+      isLoaded: true,
+      links: [],
+      matchKeys: {},
+      matchSources: {},
+      closingFor: 'none',
+      loadDay: o.today,
+      failedRebuild: null,
+    },
+  } as unknown as RootState;
+  return selectLookahead(state, o.today);
+};
+
+const dec20 = moved(d(12, 20));
+const jan3 = moved(d(1, 3));
+const payOn = { payOnDay: 15 };
+
+// Monthly, paid on the 15th, moved Dec 20th: January holds it, February is covered and not funded.
+const early = { ...payOn, today: d(12, 20), moves: [dec20] };
+const held = [260_000, [120_000, 0], [0, 120_000]];
+assert.deepEqual(read(early), held);
+assert.deepEqual(
+  read({ ...early, moves: [dec20, paid(d(1, 1), d(12, 20))] }),
+  held,
+  'once paid, February is not funded by money already spent',
+);
+
+// No pay-on day, moved late on Jan 3rd; then the same with a pay-on day.
+const late = { today: d(1, 3), moves: [jan3] };
+assert.deepEqual(read(late), held);
+assert.deepEqual(
+  read({ ...late, moves: [jan3, paid(d(1, 1), d(1, 3))] }),
+  held,
+);
+assert.deepEqual(read({ ...payOn, ...late }), held);
+
+// One-time bill moved after its pay-on day, then paid.
+const single = { ...early, schedule: once };
+assert.deepEqual(read(single, 1), [380_000, [120_000, 0]]);
+assert.deepEqual(
+  read({ ...single, moves: [dec20, paid(d(1, 1), d(12, 20))] }, 1),
+  [380_000, [120_000, 0]],
+);
+
+// Bigger than the payment: the rest goes to the next.
+assert.deepEqual(read({ ...early, moves: [moved(d(12, 20), 200_000)] }), [
+  260_000,
+  [200_000, 0],
+  [80_000, 40_000],
+]);
+
+// Partial: Free to Spend covers what is missing.
+assert.deepEqual(read({ ...early, moves: [moved(d(12, 20), 50_000)] }), [
+  260_000,
+  [50_000, 70_000],
+  [0, 120_000],
+]);
+
+// Taken back: nothing is funded and both are covered.
+assert.deepEqual(
+  read({ ...early, moves: [dec20, takenBack(d(12, 20), dec20)] }),
+  [260_000, [0, 120_000], [0, 120_000]],
+);
+
+// Weekly, two payments late: the older takes the move first, the next the rest.
+assert.deepEqual(
+  read(
+    { schedule: weekly, today: d(1, 9), moves: [moved(d(1, 9), 180_000)] },
+    3,
+  ),
+  [0, [180_000, 0], [60_000, 0], [0, 120_000]],
+);
+// Weekly, the first paid on its day: a move after it belongs to the second.
+assert.deepEqual(
+  read({
+    schedule: weekly,
+    today: d(1, 3),
+    moves: [moved(d(1, 1)), paid(d(1, 1), d(1, 1)), moved(d(1, 3))],
+  }),
+  [0, [120_000, 0], [120_000, 0]],
+);
+
+// A pay that lands after the move is the next payment's; one before it stays, and the surplus moves on.
+assert.deepEqual(
+  read({ ...early, today: d(12, 22), pays: [confirmedPay(d(12, 22), 60_000)] }),
+  [260_000, [120_000, 0], [60_000, 60_000]],
+);
+assert.deepEqual(read({ ...early, pays: [confirmedPay(d(12, 1), 60_000)] }), [
+  260_000,
+  [180_000, 0],
+  [60_000, 60_000],
+]);
+assert.deepEqual(
+  read({ ...late, today: d(1, 5), pays: [confirmedPay(d(1, 5), 60_000)] }),
+  [260_000, [120_000, 0], [60_000, 60_000]],
+);
+
+// Track, and Link, where Free to Spend follows the bank's figure.
+assert.deepEqual(read({ ...early, level: 'track' }), held);
+assert.deepEqual(read({ ...early, level: 'link', bankCents: 500_000 }), held);
+assert.deepEqual(read({ ...late, level: 'link', bankCents: 500_000 }), held);
+
+// A payment never marked paid takes a late move only for 15 days, so a later one is the next payment's.
+const junDue = (o: Case) => {
+  const figures = computeFigures(inputOf(o));
+  return [
+    figures.balances.freeToSpendCents,
+    ...figures.detail.payments.rent
+      .slice(5, 7)
+      .map((payment) => payment.fundedCents),
+  ];
+};
+assert.deepEqual(
+  junDue({ today: d(6, 20), moves: [moved(d(6, 20))] }),
+  [380_000, 0, 120_000],
+);
+assert.deepEqual(
+  junDue({ today: d(6, 10), moves: [moved(d(6, 10))] }),
+  [260_000, 120_000, 0],
+  'still listed as late, June takes it',
+);
+assert.deepEqual(
+  computeFigures(
+    inputOf({ schedule: weekly, today: d(2, 26), moves: [moved(d(2, 26))] }),
+  )
+    .detail.payments.rent.slice(5, 8)
+    .map((payment) => [payment.dueOn, payment.fundedCents]),
+  [
+    [d(2, 5), 0],
+    [d(2, 12), 120_000],
+    [d(2, 19), 0],
+  ],
+  'weekly: only one still within its 15 days takes it',
+);
+
+// A skipped payment with a later one paid is no longer owed.
+assert.deepEqual(
+  read(
+    { today: d(2, 20), moves: [paid(d(2, 1), d(2, 1)), moved(d(2, 20))] },
+    3,
+  ),
+  [260_000, [0, 0], [0, 0], [120_000, 0]],
+);
+
+// Paid for more than planned, out of the money moved in: nothing is left for February.
+assert.deepEqual(
+  read({
+    today: d(1, 3),
+    moves: [moved(d(1, 3), 150_000), paid(d(1, 1), d(1, 3), 150_000)],
+  }),
+  [230_000, [150_000, 0], [0, 120_000]],
+);
+// Paid for less: the rest is February's.
+assert.deepEqual(
+  read({
+    today: d(1, 3),
+    moves: [moved(d(1, 3)), paid(d(1, 1), d(1, 3), 90_000)],
+  }),
+  [290_000, [120_000, 0], [30_000, 90_000]],
+);
+// A ranged bill paid under the planned figure leaves the difference too.
+assert.deepEqual(
+  read({
+    amount: { lowCents: 90_000, highCents: 150_000 },
+    today: d(1, 3),
+    moves: [moved(d(1, 3), 150_000), paid(d(1, 1), d(1, 3), 100_000)],
+  }),
+  [250_000, [150_000, 0], [50_000, 100_000]],
+);
+
+// Paid early, then money moved before the due day: it settles the paid payment, as `settlePaid` reads it.
+assert.deepEqual(read({ ...early, moves: [paid(d(1, 1), d(12, 15)), dec20] }), [
+  260_000,
+  [120_000, 0],
+  [0, 120_000],
+]);
+
+// Random plans from a fixed seed. A skipped payment (late, with a later one paid) still shows its pays' shares, so it is left out.
+const random = (seed: number) => {
+  const next = (state: number) => (state * 48_271) % 2_147_483_647;
+  const states = Array.from({ length: 40 }).reduce<number[]>(
+    (acc) => [...acc, next(acc[acc.length - 1])],
+    [next(seed)],
+  );
+  return (at: number, below: number) => states[at] % below;
+};
+Array.from({ length: 400 }, (_, index) => {
+  const pick = random(1_000 + index * 7_919);
+  const today = d(12, 1) + pick(0, 100) * DAY_MS;
+  const span = (today - start) / DAY_MS;
+  const at = (slot: number) => start + pick(slot, span + 1) * DAY_MS;
+  const schedule = [monthly, once, weekly][pick(1, 3)];
+  const gap = schedule === weekly ? 7 : 31;
+  const moves = [0, 1, 2]
+    .slice(0, pick(2, 4))
+    .map((n) => moved(at(3 + n), [50_000, 120_000, 200_000][pick(6 + n, 3)]));
+  const marks = [0, 1, 2, 3].flatMap((n) => {
+    const dueOn =
+      schedule === weekly ? d(1, 1) + n * gap * DAY_MS : d(n + 1, 1);
+    const on = dueOn + (pick(9 + n, 45) - 20) * DAY_MS;
+    const cents = [90_000, 120_000, 150_000][pick(13 + n, 3)];
+    return pick(17 + n, 2) === 0 && on >= start && on <= today
+      ? [paid(dueOn, on, cents)]
+      : [];
+  });
+  const pays = [0, 1]
+    .slice(0, pick(21, 3))
+    .map((n) => confirmedPay(at(22 + n), [30_000, 60_000][pick(24 + n, 2)]));
+  const figures = computeFigures(
+    inputOf({
+      today,
+      schedule,
+      payOnDay: schedule === weekly ? null : [null, 15, 25][pick(26, 3)],
+      amount:
+        pick(27, 3) === 0
+          ? { lowCents: 90_000, highCents: 150_000 }
+          : undefined,
+      startCents: 900_000,
+      moves: [
+        ...new Map(
+          [...moves, ...marks].map((entry) => [entry.id, entry]),
+        ).values(),
+      ],
+      pays: [...new Map(pays.map((entry) => [entry.day.id, entry])).values()],
+    }),
+  );
+  const balances = figures.balances;
+  const payments = figures.detail.payments.rent;
+  const lastPaidDue = Math.max(
+    ...payments.flatMap((payment) => (payment.paid ? [payment.dueOn] : [])),
+  );
+  const shown = payments
+    .filter(
+      (payment) =>
+        payment.paid === null &&
+        !(payment.dueOn < lastPaidDue && payment.dueOn < today),
+    )
+    .reduce(
+      (sum, payment) => sum + Math.min(payment.fundedCents, payment.totalCents),
+      0,
+    );
+  const held = figures.detail.assignedByItem.rent ?? 0;
+  assert.ok(shown <= Math.max(0, held), `plan ${index}: ${shown} > ${held}`);
+  assert.equal(
+    balances.freeToSpendCents,
+    balances.moneyOnHandCents - balances.assignedToBillsCents,
+    `plan ${index}`,
+  );
+  return index;
+});
+
+// Lookahead: February, no longer funded by January's money, is asked of its pay and named short there.
+const tight = {
+  ...early,
+  startCents: 150_000,
+  comingPay: { day: 28, cents: 50_000 },
+};
+const [firstProblem] = lookaheadFor(tight).problems;
+assert.deepEqual(
+  firstProblem.kind === 'short' && [firstProblem.on, firstProblem.shortBy],
+  [d(12, 28), 70_000],
+);
+const askedOfFirstPay = (o: Case) =>
+  lookaheadFor(o).steps[0].lines.find((line) => line.itemId === 'rent')?.cents;
+assert.equal(askedOfFirstPay(tight), 50_000);
+assert.equal(
+  askedOfFirstPay({ ...late, comingPay: { day: 15, cents: 200_000 } }),
+  120_000,
+  'a late move is not counted toward the next payment by the draft',
+);
+
+console.log('runway late bill money: ok');

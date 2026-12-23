@@ -45,6 +45,8 @@ export interface CardPaid {
 export interface BillProgressInput {
   funded: FundedDay[];
   paid: PaidPayment[];
+  /** The plan's starting day, beside money a bill holds: a payment due before it is never late. */
+  startDate?: DateOnly;
   /** A Horizon item's paid payments; missing for a bill. */
   costPaid?: CostPaidEntry[];
   /** The confirmed days that gave back a Horizon item's fronted payment; missing when none did. */
@@ -380,13 +382,6 @@ export function collectFunded(
     }, {});
   return result;
 }
-
-/** The confirmed days that fund a payment: those after `after` through `through`. */
-export const fundedInWindow = (
-  funded: readonly FundedDay[],
-  after: number,
-  through: number,
-) => funded.filter((entry) => entry.on > after && entry.on <= through);
 
 /** The days that really set money aside, not the starting amount. */
 export const countFundedDays = (funded: readonly FundedDay[]) =>

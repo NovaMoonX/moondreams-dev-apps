@@ -7,7 +7,7 @@ import type {
   HORIZON_DRAFT_CADENCES,
   PAIRING_DRAFT_CADENCES,
 } from './engineConstants.js';
-import { START_DAY_KEY } from './engineConstants.js';
+import { CLOSING_SETTLE_DAYS, START_DAY_KEY } from './engineConstants.js';
 import type {
   BillFundedBy,
   Cents,
@@ -27,15 +27,16 @@ import type {
 
 import {
   DAY_MS,
+  addUtcDays,
   addUtcMonths,
   daysInUtcMonth,
   payLineIdOfDayKey,
+  startOfUtcDay,
 } from './dates.js';
 import type { GoalCover } from './horizonGoal.js';
 import { allocate, percentOf, percentShares } from './money.js';
 import {
   countFundedDays,
-  fundedInWindow,
   getHeldForPayment,
   NO_PROGRESS,
   sumFunded,
@@ -153,6 +154,8 @@ export interface DraftBillInput {
   ending: Ending;
   fundedBy: BillFundedBy;
   payOnDay?: number | null;
+  /** The day the plan is read on, for a caller that passes no `today` option: an unpaid late payment takes the money moved in up to it. */
+  today?: DateOnly;
   /** The bill's versions in order, when it changes over time: each payment takes the one in force on its due day, and the fields above stand for a bill with none. */
   stretches?: readonly DraftBillStretch[];
   /** Cents a day must give this bill by day key, whatever the funding says; the rest of a payment is spread over its other eligible days. */
@@ -668,6 +671,22 @@ export interface BillPayment {
   paid: PaidPayment | null;
 }
 
+/** The entries less `owedCents`, taken from the oldest first. */
+const lessOwed = (list: FundedDay[], owedCents: Cents): FundedDay[] =>
+  owedCents <= 0
+    ? list
+    : [...list]
+        .sort((a, b) => a.on - b.on)
+        .reduce<{ owed: Cents; kept: FundedDay[] }>(
+          ({ owed, kept }, entry) => {
+            const took = Math.min(owed, entry.cents);
+            if (entry.cents > took)
+              kept.push({ ...entry, cents: entry.cents - took });
+            return { owed: owed - took, kept };
+          },
+          { owed: owedCents, kept: [] },
+        ).kept;
+
 /** A spread bill's first payment after the horizon, when it repeats every few months: its saving starts before the plan reaches its due date. */
 const getDueBeyond = (stretch: DraftBillStretch, horizon: number) => {
   const interval = getIntervalMonths(stretch.schedule);
@@ -885,30 +904,114 @@ export function planBillPayments(
       };
     });
   }
+  const today = options.today ?? bill.today;
+  const trackedFrom = Math.max(
+    startOfUtcDay(bill.createdAt),
+    progress.startDate ?? options.startDate ?? 0,
+  );
   const ordered = isInDayOrder(chronological);
   const first = getFirstNeeded(pays, options.firstDayOn);
   const isCarried = (entry: FundedDay) =>
     entry.isMoved === true || entry.dayKey === START_DAY_KEY;
   const hasMoved = progress.funded.some(isCarried);
-  // Money moved into the bill, or held on the start day, is not tied to one window: what a payment leaves of it is there for the next.
+  // Money moved in or held at the start counts up to the later of the due day and the day paid. A pay's share keeps its pay-day window.
+  const lastPaidDue = dueList.reduce(
+    (last, { dueOn }) => (paidByDue.has(dueOn) ? dueOn : last),
+    -Infinity,
+  );
+  /** Past due and unpaid with a later payment paid: the money goes to that one, so this one takes none of it. */
+  const isSkipped = (dueOn: DateOnly) =>
+    !paidByDue.has(dueOn) &&
+    dueOn < lastPaidDue &&
+    today !== undefined &&
+    dueOn < today;
+  /** An unpaid payment takes a late move only while every history window still lists it as late. */
+  const getSettledOn = (dueOn: DateOnly) => {
+    const paid = paidByDue.get(dueOn);
+    if (paid) return paid.paidOn;
+    if (today === undefined || dueOn < trackedFrom) return dueOn;
+    return Math.min(today, addUtcDays(dueOn, CLOSING_SETTLE_DAYS));
+  };
+  const movedThrough = !hasMoved
+    ? pays
+    : dueList.reduce<number[]>((acc, { dueOn }) => {
+        const previous = acc[acc.length - 1] ?? -Infinity;
+        acc.push(
+          isSkipped(dueOn)
+            ? previous
+            : Math.max(previous, dueOn, getSettledOn(dueOn)),
+        );
+        return acc;
+      }, []);
+  const windows = dueList.map((_, index) =>
+    progress.funded.filter((entry) => {
+      const edges = isCarried(entry) ? movedThrough : pays;
+      return (
+        entry.on > (edges[index - 1] ?? -Infinity) && entry.on <= edges[index]
+      );
+    }),
+  );
+  /** What a mark took of the money set aside; one made before the starting day took none. */
+  const getUsed = (paid: PaidPayment) =>
+    paid.paidOn < (progress.startDate ?? -Infinity)
+      ? 0
+      : paid.amountCents - paid.fromFreeCents;
+  // What a payment leaves of the money moved in or held at the start is there for the next; a paid one leaves all it did not use.
   const carriedIn = dueList.reduce<{ into: Cents[]; spare: Cents }>(
-    (acc, { payOn, stretch }, index) => {
-      if (!hasMoved) return { into: [...acc.into, 0], spare: 0 };
-      const inWindow = fundedInWindow(
-        progress.funded,
-        index === 0 ? -Infinity : pays[index - 1],
-        payOn,
+    (acc, { dueOn, stretch }, index) => {
+      if (!hasMoved && paidByDue.size === 0) {
+        acc.into.push(0);
+        return { into: acc.into, spare: 0 };
+      }
+      const inWindow = windows[index];
+      if (isSkipped(dueOn)) {
+        acc.into.push(0);
+        return { into: acc.into, spare: acc.spare };
+      }
+      const total = sumFunded(inWindow) + acc.spare;
+      const paid = paidByDue.get(dueOn);
+      const left = Math.max(
+        0,
+        total - (paid ? getUsed(paid) : figuresOf(stretch).amountCents),
       );
       const movedCents = sumFunded(inWindow.filter(isCarried));
-      const over =
-        sumFunded(inWindow) + acc.spare - figuresOf(stretch).amountCents;
+      acc.into.push(acc.spare);
       return {
-        into: [...acc.into, acc.spare],
-        spare: Math.min(movedCents + acc.spare, Math.max(0, over)),
+        into: acc.into,
+        spare: paid ? left : Math.min(movedCents + acc.spare, left),
       };
     },
     { into: [], spare: 0 },
   ).into;
+  const heldCents =
+    sumFunded(progress.funded) -
+    progress.paid.reduce((sum, mark) => sum + getUsed(mark), 0);
+  // Unpaid payments never show more between them than the bill holds, the earliest first.
+  const isAsFunded = !hasMoved && paidByDue.size === 0;
+  const filled = dueList.reduce<{
+    list: { carried: Cents; confirmed: FundedDay[] }[];
+    left: Cents;
+  }>(
+    ({ list, left }, { dueOn, stretch }, index) => {
+      const confirmed = windows[index];
+      const carried = Math.max(0, carriedIn[index]);
+      if (isAsFunded || paidByDue.has(dueOn) || isSkipped(dueOn)) {
+        list.push({ carried, confirmed });
+        return { list, left };
+      }
+      const funded = sumFunded(confirmed) + carried;
+      const counted = Math.min(funded, figuresOf(stretch).amountCents);
+      const excess = counted > left ? funded - Math.max(0, left) : 0;
+      const kept = Math.max(0, carried - excess);
+      const entry = {
+        carried: kept,
+        confirmed: lessOwed(confirmed, excess - (carried - kept)),
+      };
+      list.push(entry);
+      return { list, left: left - counted };
+    },
+    { list: [], left: heldCents },
+  ).list;
   const result = dueList
     .slice(first)
     .map(({ dueOn, payOn, stretch }, offset) => {
@@ -922,8 +1025,8 @@ export function planBillPayments(
             indexAfter(chronological, payOn),
           )
         : chronological.filter((day) => day.on > previous && day.on <= payOn);
-      const confirmed = fundedInWindow(progress.funded, previous, payOn);
-      const fundedCents = sumFunded(confirmed) + carriedIn[index];
+      const { carried, confirmed } = filled[index];
+      const fundedCents = sumFunded(confirmed) + carried;
       const paid = paidByDue.get(dueOn) ?? null;
       const eligible = getEligibleDays(
         window,
@@ -973,7 +1076,7 @@ export function planBillPayments(
         fundedCents,
         fundedDays: countFundedDays(confirmed),
         funded: confirmed,
-        carriedInCents: carriedIn[index],
+        carriedInCents: carried,
         isBeyondHorizon: payOn > horizon,
         ...getHeld(dueOn, fundedCents, paid, figures),
         paid,
