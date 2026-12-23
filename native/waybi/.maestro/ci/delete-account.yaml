@@ -1,0 +1,100 @@
+# Delete account, end to end on Android against the Firebase emulators (#1660): ask from Your account, see the day,
+# then the sweep runs while the app is closed. On the next cold start the phone signs out once and the sign-in
+# screen says the account was deleted, without the false "couldn't sign you out" error the Mac saw on Dec 22 (both of
+# the phone's checks found the account gone at once and the second sign-out failed). scripts/emulatorDeletion.js
+# plays the sweep. Its own phone account, so the test person the other flows share is never deleted.
+# Run: npm run start:emulators (with the root's emulators, Functions included), then maestro test .maestro/ci/delete-account.yaml
+appId: dev.moondreams.waybi
+env:
+  PHONE: '2025550188'
+---
+- runScript:
+    file: scripts/emulatorPhone.js
+    env:
+      STEP: seed
+- launchApp:
+    clearState: true
+    stopApp: true
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible: I already have an account
+    timeout: 180000
+- tapOn: I already have an account
+- runFlow:
+    file: subflows/sign-in-by-phone.yaml
+    env:
+      PHONE: ${PHONE}
+- runFlow: subflows/past-asks.yaml
+- tapOn:
+    id: tab-sharing
+- tapOn: Your account
+- scrollUntilVisible:
+    element: Delete account
+    direction: DOWN
+- tapOn: Delete account
+- extendedWaitUntil:
+    visible: Delete your account
+    timeout: 10000
+- takeScreenshot: delete-account-01-what-goes
+- tapOn: Delete my account
+# The question, with its own "Delete my account" under the screen's.
+- extendedWaitUntil:
+    visible: Delete your account\?
+    timeout: 10000
+- tapOn:
+    text: Delete my account
+    index: 1
+# Back on Your account, the day it runs and Cancel deletion at the top. The screen is still scrolled to where Delete
+# account was, so scroll back up to the card.
+- extendedWaitUntil:
+    visible: Waybi deletes your account on .*
+    timeout: 30000
+- runScript:
+    file: scripts/emulatorDeletion.js
+    env:
+      STEP: peek
+- scrollUntilVisible:
+    element: Cancel deletion
+    direction: UP
+    timeout: 20000
+- assertVisible: Waybi deletes your account on .*
+- takeScreenshot: delete-account-02-asked
+
+# The sweep starts while the app is open: the card says so, and the phone remembers the request it saw.
+- runScript:
+    file: scripts/emulatorDeletion.js
+    env:
+      STEP: start
+- extendedWaitUntil:
+    visible: Waybi is deleting your account
+    timeout: 20000
+
+# The sweep finishes with the app closed; then a cold start.
+- stopApp
+- runScript:
+    file: scripts/emulatorDeletion.js
+    env:
+      STEP: finish
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible: Your Waybi account was deleted.
+    timeout: 120000
+# Both checks have had time to run; the false error would show by now.
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible: .*couldn.t sign you out.*
+- takeScreenshot: delete-account-03-signed-out
