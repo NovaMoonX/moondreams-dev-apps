@@ -64,7 +64,6 @@ import {
 } from '@apps/pinch/utils/cooks';
 import { getCellDayKey } from '@apps/pinch/utils/dayKeys';
 import { isBulkMeal } from '@apps/pinch/utils/containers';
-import { getRecipeCare } from '@apps/pinch/utils/recipeCare';
 import { isStarred } from '@apps/pinch/utils/favorites';
 import { joinSourceNames } from '@apps/pinch/utils/shopping';
 
@@ -288,7 +287,6 @@ function RecipeDrawer({
   const plannedChangeIds = (recipeNotes ?? [])
     .filter(isOpenChange)
     .map((note) => note.id);
-  const care = getRecipeCare(recipe);
   const recipeCollections = getRecipeCollections(recipe, collections);
   const collectionsPill = getCollectionsPill(
     recipeCollections.map((collection) => collection.label),
@@ -310,7 +308,7 @@ function RecipeDrawer({
   const canPutAway =
     stockError === null &&
     (cookSummary !== undefined ||
-      isBulkMeal({ servings: recipe.servings, care, hasStock }));
+      isBulkMeal({ servings: recipe.servings, hasStock }));
 
   const getViewBody = () => {
     if (view === 'photo') {

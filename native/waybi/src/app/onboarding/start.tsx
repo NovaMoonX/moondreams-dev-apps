@@ -16,6 +16,7 @@ import {
   CIRCLE_NAME_SUGGESTIONS,
   type CircleInTheMaking,
   circleMade,
+  prefetchInvite,
   leaveCircle,
   OFFLINE_LINE,
   OfflineError,
@@ -84,6 +85,8 @@ export default function StartCircle() {
         (await startCircle(user, trimmed, level, cids?.length ?? 0));
       inFlight.current = making;
       await circleMade(making);
+      // The ready screen shows the code: start asking for it now, so it's there or nearly there when the screen opens.
+      prefetchInvite(making.cid);
       leave(() =>
         router.replace({
           pathname: '/onboarding/ready',
