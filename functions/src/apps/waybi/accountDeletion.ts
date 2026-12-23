@@ -67,6 +67,7 @@ export const PERSON_NODES = [
   'placeQuiet', // places they hear nothing about (#1697)
   'userCircles', // which circles they are in, removed after leaving each
   'inviteMisses', // wrong invite codes counted (#1655)
+  'myPhoto', // their photo for their own pin (#1765)
   'historyShared', // the shared copy of their day history (#1698)
   'historyOff', // whom they turned day history off for (#1698)
   'breaks', // their breaks kept for day history, server-only (#1698)
@@ -92,6 +93,7 @@ export const NODES_NOT_KEYED_BY_PERSON = [
   'circlePlaces', // circle-owned: settled by the places lane's leave-or-take rule
   'circleInvites', // keyed by circle: its current code; the sweep removes a code the person made (#1655)
   'invites', // keyed by code: a code the person made goes with them, the rest stay with their circles (#1655)
+  'circlePhotos', // keyed by circle: leaving a circle removes their copy there (#1765)
   'meta',
 ] as const;
 
