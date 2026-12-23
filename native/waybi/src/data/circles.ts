@@ -63,7 +63,7 @@ export const LEVEL_CHOICES: readonly {
   {
     level: 'places',
     title: 'They hear when you come and go',
-    body: 'No dot. They get a note when you get to or leave places you share, like home.',
+    body: "No dot. They're notified when you get to or leave places you share, like home.",
     chip: 'Arrive & leave',
   },
   {

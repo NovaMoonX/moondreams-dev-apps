@@ -76,6 +76,7 @@
     "check:waybi-art": "tsx scripts/checks/waybiArt.ts",
     "make:waybi-art": "tsx scripts/waybi/makeArt.ts",
     "check:waybi-copy": "tsx scripts/checks/waybiCopy.ts",
+    "check:notification-words": "tsx scripts/checks/notificationWords.ts --self-test && tsx scripts/checks/notificationWords.ts",
     "make:waybi-copy": "tsx scripts/waybi/makeCopy.ts",
     "check:waybi-deletion": "tsx scripts/checks/waybiDeletion.ts",
     "check:waybi-place-search": "tsx scripts/checks/waybiPlaceSearch.ts",
