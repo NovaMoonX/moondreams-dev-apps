@@ -98,7 +98,7 @@ function selfTest(shared: string[]): string[] {
   if (copiesIn(sample, shared).length === 0) problems.push('self-test: a copied subheadline was not found');
   if (copiesIn("import { WAYBI_SUBHEADLINE } from '@shared/waybi/copy';", shared).length > 0)
     problems.push('self-test: an import was taken for a copy');
-  if (copiesIn("const t = 'Each circle sees as much as you choose: your dot on the map, a note when you arrive or leave, or a pause while you take a break.';", shared).length === 0)
+  if (copiesIn("const t = 'Each circle sees as much as you choose: your dot on the map, a notification when you arrive or leave, or a pause while you take a break.';", shared).length === 0)
     problems.push('self-test: a copied sentence on its own was not found');
   if (copiesIn('<p>Only the people you add to a circle can see where you are.</p>', shared).length === 0)
     problems.push('self-test: a copied privacy promise in markup was not found');
