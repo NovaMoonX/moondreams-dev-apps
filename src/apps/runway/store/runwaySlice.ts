@@ -68,6 +68,7 @@ export interface LastPayRead {
   before: DateOnly;
   day: OpenDay | null;
   records: OpenRecord[];
+  isCapped: boolean;
   error: string | null;
   isOffline: boolean;
 }

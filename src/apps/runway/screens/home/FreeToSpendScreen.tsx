@@ -369,6 +369,7 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                   isHidden,
                   isAllCovered,
                   isBeforeFirstPay,
+                  isBankBacked,
                 )}
               />
             </p>

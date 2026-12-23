@@ -602,12 +602,13 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     if (!uid || keyStatus !== 'ready' || !needsLastPay) return;
     if (recentFrom === null) return;
 
-    const run = { isCurrent: true };
+    const run = { isCurrent: true, isAnswered: false };
     const read = () =>
       openRunwayEncryption(uid)
         .then((encryption) => readLastConfirmedDay(uid, encryption, recentFrom))
         .then((found) => {
           if (!run.isCurrent) return;
+          run.isAnswered = true;
           dispatch(
             setLastPay({
               ...found,
@@ -624,18 +625,22 @@ export function useRunwaySync(uid: string | null, attempt: number) {
             setLastPay({
               day: null,
               records: [],
+              isCapped: false,
               before: recentFrom,
               error: error instanceof Error ? error.message : String(error),
               isOffline: !navigator.onLine,
             }),
           );
         });
+    const retry = () => {
+      if (!run.isAnswered) void read();
+    };
     void read();
-    window.addEventListener('online', read);
+    window.addEventListener('online', retry);
 
     return () => {
       run.isCurrent = false;
-      window.removeEventListener('online', read);
+      window.removeEventListener('online', retry);
     };
   }, [uid, keyStatus, needsLastPay, recentFrom, dispatch]);
 

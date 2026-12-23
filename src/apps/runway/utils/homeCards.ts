@@ -267,14 +267,16 @@ export function getPaySplit(
 
 export type ThisPayPick<T> =
   | { kind: 'pay'; pay: T }
-  | { kind: 'loading' | 'failed' }
+  | { kind: 'loading' | 'failed' | 'unfound' }
   | { kind: 'none'; next: T | null };
 
 /**
  * The pay This pay shows: the newest confirmed or landed one in the window, else the one read from before it.
  * `none` only when the plan is known to hold no confirmed pay.
  */
-export function pickThisPay<T extends { on: number; status: string }>({
+export function pickThisPay<
+  T extends { on: number; status: string; arrivedOn?: number | null },
+>({
   today,
   isLoaded,
   confirmed,
@@ -289,10 +291,10 @@ export function pickThisPay<T extends { on: number; status: string }>({
   /** Oldest first. */
   open: readonly T[];
   needsEarlier: boolean;
-  earlier: { pay: T | null; hasFailed: boolean } | null;
+  earlier: { pay: T | null; hasFailed: boolean; isCapped: boolean } | null;
 }): ThisPayPick<T> {
   if (!isLoaded) return { kind: 'loading' };
-  const done = confirmed.find((day) => day.on <= today);
+  const done = confirmed.find((day) => (day.arrivedOn ?? day.on) <= today);
   const landed = open
     .filter((day) => day.on <= today && day.status !== 'notArrived')
     .at(-1);
@@ -302,6 +304,7 @@ export function pickThisPay<T extends { on: number; status: string }>({
     if (earlier === null) return { kind: 'loading' };
     if (earlier.hasFailed) return { kind: 'failed' };
     if (earlier.pay) return { kind: 'pay', pay: earlier.pay };
+    if (earlier.isCapped) return { kind: 'unfound' };
   }
   return { kind: 'none', next: open.find((day) => day.on > today) ?? null };
 }
@@ -351,11 +354,11 @@ export const isPlanCovered = (lookahead: Lookahead | null) =>
   lookahead.undated.length === 0 &&
   lookahead.horizonShort.length === 0;
 
-/** False while any envelope holds nothing, so no line says the fun stuff is taken care of over an empty one. */
-export const isEveryEnvelopeHeld = (
+/** False while an envelope was never given money; one spent down to nothing still has its ledger entry. */
+export const isEveryEnvelopeFunded = (
   envelopeIds: readonly string[],
   assignedByItem: Readonly<Record<string, Cents>>,
-) => envelopeIds.every((id) => (assignedByItem[id] ?? 0) > 0);
+) => envelopeIds.every((id) => assignedByItem[id] !== undefined);
 
 /** The plan's shortfalls gathered to one line per item, soonest first. */
 export function groupShortsByItem(

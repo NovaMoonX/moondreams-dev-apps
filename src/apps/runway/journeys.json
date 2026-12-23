@@ -1071,7 +1071,7 @@
       "id": "start-m",
       "name": "Start: paid monthly",
       "person": "Someone paid once a month",
-      "levels": ["plan", "track"],
+      "levels": ["plan"],
       "issue": 1586,
       "steps": [
         {

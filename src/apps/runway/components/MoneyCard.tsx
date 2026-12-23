@@ -97,6 +97,7 @@ function MoneyCard({ today, rangeNote, lookahead }: MoneyCardProps) {
               isHidden,
               isAllCovered,
               isBeforeFirstPay,
+              isBankBacked,
             )}
           />
           {rangeNote !== null && !isHidden && (
@@ -283,7 +284,13 @@ function ThisPay({ today }: { today: DateOnly }) {
     open: listed.open,
     needsEarlier,
     earlier:
-      read === null ? null : { pay: last, hasFailed: read.error !== null },
+      read === null
+        ? null
+        : {
+            pay: last,
+            hasFailed: read.error !== null,
+            isCapped: read.isCapped,
+          },
   });
   const pay = picked.kind === 'pay' ? picked.pay : null;
   const isEarlier = pay !== null && pay.dayKey === last?.dayKey;
@@ -307,6 +314,13 @@ function ThisPay({ today }: { today: DateOnly }) {
         {picked.next
           ? MONEY_CARD_WORDS.firstPay(formatDateOrdinalUTC(picked.next.on))
           : MONEY_CARD_WORDS.noPay}
+      </p>
+    );
+  }
+  if (picked.kind === 'unfound') {
+    return (
+      <p className='text-muted-foreground text-sm'>
+        {MONEY_CARD_WORDS.unfoundPay}
       </p>
     );
   }

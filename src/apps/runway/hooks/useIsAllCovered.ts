@@ -8,14 +8,14 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly } from '@apps/runway/types';
 import {
-  isEveryEnvelopeHeld,
+  isEveryEnvelopeFunded,
   isPlanCovered,
 } from '@apps/runway/utils/homeCards';
 import { useAppSelector } from '@/store';
 
 /**
- * What the line under Free to Spend may claim today. All covered: a pay has been confirmed, every envelope holds
- * money, and nothing is short, undated, due, skipped or waiting on a pay.
+ * What the line under Free to Spend may claim today. All covered: a pay has been confirmed, every envelope has been
+ * given money, and nothing is short, undated, due, skipped or waiting on a pay.
  */
 export function useIsAllCovered(today: DateOnly, lookahead: Lookahead | null) {
   const skipped = useSkippedPicks(today);
@@ -34,7 +34,7 @@ export function useIsAllCovered(today: DateOnly, lookahead: Lookahead | null) {
       !isPayWaiting &&
       skipped.length === 0 &&
       isPlanCovered(lookahead) &&
-      isEveryEnvelopeHeld(
+      isEveryEnvelopeFunded(
         envelopes.map(({ item }) => item.id),
         balances.assignedByItem,
       ),

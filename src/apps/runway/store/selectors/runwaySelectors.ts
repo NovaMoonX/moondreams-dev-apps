@@ -412,7 +412,8 @@ export const selectConfirmedEver = (
   if (!selectNeedsLastPay(state)) return 'no';
   const read = selectLastPayRead(state);
   if (read === null || read.error !== null) return 'unknown';
-  return read.day ? 'yes' : 'no';
+  if (read.day) return 'yes';
+  return read.isCapped ? 'unknown' : 'no';
 };
 
 /** The confirmed days' ids among every day read, as one string, or null until the days are read; the records listener restarts when it changes, and reads ahead of a wider window before it is shown. */

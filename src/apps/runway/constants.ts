@@ -2031,7 +2031,10 @@ export const MONEY_CARD_WORDS = {
     `No balance yet for ${nameList(names)}`,
   thisPayLine: (date: string) => `Where every dollar of your ${date} pay goes.`,
   firstPay: (date: string) => `Your first pay comes ${date}.`,
+  firstPayBank: (date: string) =>
+    `What your bank holds now, less what’s set aside. Your first pay comes ${date}.`,
   loadingPay: 'Getting your pay.',
+  unfoundPay: 'No pay is confirmed lately.',
   failedPay: 'We couldn’t read your last pay.',
   offlinePay: 'Your last pay shows when you’re back online.',
   weekSpend: (amount: string) => `${amount} to spend each week.`,

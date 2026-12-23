@@ -377,9 +377,8 @@ A change that touches a journey is walked at every level it lists, in every stat
 ## `start-m` Start: paid monthly
 
 - **For:** Someone paid once a month. Paid once a month, like a school or city job.
-- **Levels:** Plan, Track
+- **Levels:** Plan
 - **Built by:** [#1586](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1586)
-- **By level:** the same at each.
 
 1. Once a month is its own choice.
 2. Type the monthly pay.
