@@ -1,5 +1,6 @@
 import {
   Button,
+  cn,
   Input,
   Screen,
   Sheet,
@@ -31,6 +32,8 @@ import {
 import { useAuth } from '@/auth/AuthProvider';
 import { configureGoogle, signOut } from '@/auth/signIn';
 import { useShowError } from '@/debug/DebugDetails';
+import { formatDistance } from '@/lib/units';
+import { setUnits, useUnits } from '@/lib/useUnits';
 
 // "Your account": the ways this person can sign in (Google, Apple, a phone number), a reminder to add a phone number
 // until there is one, and, for Apple's hidden email, a way to add a real one. Adding a way never asks twice: it opens
@@ -73,6 +76,7 @@ export default function Account() {
   const [email, setEmail] = useState('');
   const deletion = usePendingDeletion(user?.uid ?? null);
   const destructive = String(useCSSVariable('--color-destructive') ?? '');
+  const units = useUnits();
 
   // Back from adding a phone number or opening an email link: read the account again.
   useFocusEffect(
@@ -228,6 +232,65 @@ export default function Account() {
           />
         </View>
       ) : null}
+
+      <View accessibilityRole='radiogroup' className='gap-2'>
+        <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
+          DISTANCES
+        </Text>
+        {(
+          [
+            ['imperial', 'Miles and feet'],
+            ['metric', 'Kilometers and meters'],
+          ] as const
+        ).map(([choice, title]) => {
+          const picked = units === choice;
+          return (
+            <Pressable
+              key={choice}
+              accessibilityRole='radio'
+              accessibilityState={{ checked: picked }}
+              onPress={() =>
+                setUnits(choice).catch((error) =>
+                  showError(
+                    "Couldn't save your choice, so it may not stay after Waybi restarts.",
+                    error,
+                  ),
+                )
+              }
+              className={cn(
+                'min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:opacity-80',
+                picked ? 'bg-secondary' : 'bg-muted',
+              )}
+            >
+              <View className='flex-1'>
+                <Text
+                  className={cn(
+                    'font-sans-bold text-base',
+                    picked ? 'text-secondary-foreground' : 'text-foreground',
+                  )}
+                >
+                  {title}
+                </Text>
+                <Text
+                  className={cn(
+                    'font-sans text-sm',
+                    picked
+                      ? 'text-secondary-foreground'
+                      : 'text-muted-foreground',
+                  )}
+                >
+                  {`Up close ${formatDistance(90, choice)}, farther off ${formatDistance(3900, choice)}`}
+                </Text>
+              </View>
+              <View className='border-primary size-5 items-center justify-center rounded-full border-2'>
+                {picked ? (
+                  <View className='bg-primary size-2.5 rounded-full' />
+                ) : null}
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
 
       <Sheet
         isOpen={emailOpen}

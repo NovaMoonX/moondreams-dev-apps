@@ -393,6 +393,18 @@ await check('A circle nobody is left in is removed', async () => {
   assert.equal(db.get('waybi/userCircles/o'), null);
 });
 
+await check('A removed circle takes its invite code with it', async () => {
+  const db = memoryStore(seed({ c1: { o: member('live') } }));
+  db.set('waybi/invites/K7Q4MD', { cid: 'c1', usesLeft: 20 });
+  db.set('waybi/invites/OTHER2', { cid: 'c2', usesLeft: 20 });
+  db.set('waybi/circleInvites/c1', { code: 'K7Q4MD', expiresAt: 1 });
+  db.set('waybi/circles/c1/members/o', null);
+  await syncMember(db.store, 'c1', 'o');
+  assert.equal(db.get('waybi/invites/K7Q4MD'), null);
+  assert.equal(db.get('waybi/circleInvites/c1'), null);
+  assert.notEqual(db.get('waybi/invites/OTHER2'), null);
+});
+
 await check(
   "A whole circle deleted at once still clears each member's grants",
   async () => {
@@ -523,16 +535,21 @@ await check(
   },
 );
 
-await check('A removed circle leaves a tombstone', async () => {
-  const db = memoryStore(seed({ c1: { o: member('live') } }));
-  db.set('waybi/circles/c1/members/o', null);
-  await syncMember(db.store, 'c1', 'o');
-  assert.equal(db.get('waybi/circles/c1'), null);
-  assert.equal(db.get('waybi/circleTombstones/c1'), true);
-  const before = db.writes.length;
-  await syncMember(db.store, 'c1', 'o');
-  assert.equal(db.writes.length, before);
-});
+await check(
+  'A removed circle leaves a tombstone and takes its places',
+  async () => {
+    const db = memoryStore(seed({ c1: { o: member('live') } }));
+    db.set('waybi/circlePlaces/c1/p1', { name: 'School', createdBy: 'o' });
+    db.set('waybi/circles/c1/members/o', null);
+    await syncMember(db.store, 'c1', 'o');
+    assert.equal(db.get('waybi/circles/c1'), null);
+    assert.equal(db.get('waybi/circleTombstones/c1'), true);
+    assert.equal(db.get('waybi/circlePlaces/c1'), null);
+    const before = db.writes.length;
+    await syncMember(db.store, 'c1', 'o');
+    assert.equal(db.writes.length, before);
+  },
+);
 
 await check(
   'Someone who joins while the empty circle is being removed keeps it',
@@ -542,12 +559,14 @@ await check(
       if (path === 'waybi/circleTombstones/c1')
         db.set('waybi/circles/c1/members/n', member('live'));
     });
+    db.set('waybi/circlePlaces/c1/p1', { name: 'School', createdBy: 'o' });
     db.set('waybi/circles/c1/members/o', null);
     await syncMember(db.store, 'c1', 'o');
     assert.deepEqual(db.get('waybi/circles/c1/members'), {
       n: member('live'),
     });
     assert.notEqual(db.get('waybi/circles/c1/meta'), null);
+    assert.notEqual(db.get('waybi/circlePlaces/c1'), null);
   },
 );
 

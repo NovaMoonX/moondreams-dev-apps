@@ -1,4 +1,5 @@
 import {
+  removeCircleInvites,
   syncMember,
   type SharingLog,
   type SharingStore,
@@ -89,6 +90,8 @@ export const NODES_NOT_KEYED_BY_PERSON = [
   'circles',
   'circleTombstones',
   'circlePlaces', // circle-owned: settled by the places lane's leave-or-take rule
+  'circleInvites', // keyed by circle: its current code; the sweep removes a code the person made (#1655)
+  'invites', // keyed by code: a code the person made goes with them, the rest stay with their circles (#1655)
   'meta',
 ] as const;
 
@@ -206,11 +209,33 @@ async function claim(store: SharingStore, uid: string, now: number) {
   return record !== null && record.startedAt !== null && record.deleteAt <= now;
 }
 
-/** Removes the person from each circle they are in; the sharing sync settles grants and removes emptied circles. */
+/** Whether a circle's current invite code was made by this person (it carries their id and their name). */
+async function inviteMadeBy(store: SharingStore, cid: string, uid: string) {
+  const entry = await store.read(`waybi/circleInvites/${cid}`);
+  const code =
+    typeof entry === 'object' && entry !== null
+      ? (entry as Record<string, unknown>).code
+      : null;
+  if (typeof code !== 'string') return false;
+  const invite = await store.read(`waybi/invites/${code}`);
+  return (
+    typeof invite === 'object' &&
+    invite !== null &&
+    (invite as Record<string, unknown>).createdBy === uid
+  );
+}
+
+/**
+ * Removes the person from each circle they are in; the sharing sync settles grants and removes emptied circles. A
+ * circle's invite code that they made goes first, since it holds their id and name; the next member to invite gets a
+ * fresh one.
+ */
 async function leaveCircles(store: SharingStore, uid: string, log: SharingLog) {
   const cids = keysOf(await store.read(`waybi/userCircles/${uid}`)).sort();
   await cids.reduce(async (previous, cid) => {
     await previous;
+    if (await inviteMadeBy(store, cid, uid))
+      await removeCircleInvites(store, cid);
     await store.write(`waybi/circles/${cid}/members/${uid}`, null);
     await syncMember(store, cid, uid, { log });
   }, Promise.resolve());

@@ -80,9 +80,16 @@ runs:
         out="$RUNNER_TEMP/$APP-$PLATFORM-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.$ext"
         log="$RUNNER_TEMP/$APP-$PLATFORM-build.log"
         if [ "$PLATFORM" = ios ]; then xcodebuild -version; fi
-        rc=0
-        GOOGLE_SERVICES_JSON="$PWD/google-services.json" GOOGLE_SERVICE_INFO_PLIST="$PWD/GoogleService-Info.plist" \
-          eas build --local --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --output "$out" 2>&1 | tee "$log" || rc=$?
+        # A failed download (Gradle's plugin portal or Maven Central refusing or timing out, as on Dec 22 when 0.1.2's
+        # first build failed in 22 s) gets two more tries a minute apart; any other failure goes on to the fallback.
+        for attempt in 1 2 3; do
+          rc=0
+          GOOGLE_SERVICES_JSON="$PWD/google-services.json" GOOGLE_SERVICE_INFO_PLIST="$PWD/GoogleService-Info.plist" \
+            eas build --local --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --output "$out" 2>&1 | tee "$log" || rc=$?
+          [ "$rc" -eq 0 ] && break
+          grep -qE "could not resolve plugin artifact|Could not resolve all|Could not GET|Could not HEAD|Received status code (429|5[0-9][0-9])|Read timed out|Connection reset" "$log" || break
+          [ "$attempt" -lt 3 ] && { echo "::warning::The $PLATFORM build couldn't download a dependency (try $attempt of 3); trying again in a minute."; sleep 60; }
+        done
         # eas sets the next number on EAS's remote counter before it builds, so local and cloud builds share one sequence.
         number=$(sed -E 's/\x1b\[[0-9;]*m//g' "$log" | grep -oE '(Incremented|Initialized) (buildNumber|versionCode) (from [^ ]+ to|with) [0-9]+' | tail -1 | grep -oE '[0-9]+$' || true)
         if [ "$PLATFORM" = ios ] && [ -s "$out" ]; then

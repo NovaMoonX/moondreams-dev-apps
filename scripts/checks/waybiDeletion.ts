@@ -190,6 +190,29 @@ async function seedWorld() {
         gone: { b: { until: 50 * DAY } },
       },
       inviteMisses: { gone: { count: 2 } },
+      // Family's current code is one they made, so it holds their id and name; a's code for another circle stays.
+      circleInvites: {
+        family: { code: 'GONE2345', expiresAt: 50 * DAY },
+        other: { code: 'AAAA2345', expiresAt: 50 * DAY },
+      },
+      invites: {
+        GONE2345: {
+          cid: 'family',
+          createdBy: 'gone',
+          inviterName: 'Gone',
+          createdAt: 1,
+          expiresAt: 50 * DAY,
+          usesLeft: 5,
+        },
+        AAAA2345: {
+          cid: 'other',
+          createdBy: 'a',
+          inviterName: 'A',
+          createdAt: 1,
+          expiresAt: 50 * DAY,
+          usesLeft: 5,
+        },
+      },
       // Their id under others': an alert a asked for about them and one about b, their ask to a and b's ask to a,
       // and a's day history switches naming them and b.
       alertsFor: {
@@ -329,6 +352,12 @@ await check(
     assert.equal(db.get('waybi/directTo/a/gone'), null);
     assert.equal(db.get('waybi/direct/b/gone'), null);
     assert.notEqual(db.get('waybi/direct/b/a'), null);
+    // The invite code they made for family is gone with its entry, so the next member to invite gets a new one;
+    // a's code stays.
+    assert.equal(db.get('waybi/invites/GONE2345'), null);
+    assert.equal(db.get('waybi/circleInvites/family'), null);
+    assert.notEqual(db.get('waybi/invites/AAAA2345'), null);
+    assert.notEqual(db.get('waybi/circleInvites/other'), null);
     // Their id under the others' alerts, check-in asks and day history switches is gone; the rest stays.
     PERSON_KEYS_UNDER_OTHERS.forEach((path) => {
       assert.equal(db.get(path('a', 'gone')), null, path('a', 'gone'));

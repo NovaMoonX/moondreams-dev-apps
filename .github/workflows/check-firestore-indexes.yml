@@ -19,6 +19,7 @@ on:
       - 'scripts/native/expoBuildBudget.ts'
       - 'scripts/native/expoProjects.json'
       - 'native/*/eas-project.json'
+      - 'native/waybi/src/places/**'
       - 'scripts/seeds/**'
       - 'docs/conventions/pipeline.md'
       - '.claude/settings.json'
@@ -81,7 +82,14 @@ jobs:
       - run: npm run check:a-list-email
       - run: npm run check:waybi-sharing
       - run: npm run check:waybi-deletion
+      - run: npm run check:waybi-place-search
+      - run: npm run check:waybi-places
       - run: npm run check:waybi-retention
+      - run: npm run check:waybi-invites
+      - run: npm run check:waybi-push
+      - run: npm run check:waybi-check-in
+      - run: npm run check:waybi-visit-alerts
+      - run: npm run check:waybi-history
   check_shared:
     runs-on: ubuntu-latest
     steps:
