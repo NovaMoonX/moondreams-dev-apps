@@ -1,6 +1,7 @@
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useEffect, useMemo, useState } from 'react';
 
+import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { getFirstMoneyDay } from '@apps/runway/engine/horizonLinks';
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -12,6 +13,7 @@ import SummaryRow from '@/components/SummaryRow';
 import PickOrCreate, { NEW_CHOICE } from '@/components/forms/PickOrCreate';
 import DraftRestoredNotice from '@/components/DraftRestoredNotice';
 import HelpTip from '@/components/HelpTip';
+import FormScreen from '@/components/FormScreen';
 import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -57,6 +59,7 @@ import {
   MAX_PURCHASE_CENTS,
   CARD_WORDS,
   FORM_DRAFT_PREFIX,
+  EDIT_PAGE_WORDS,
   FORM_FLOW_WORDS,
   PAID_FROM_WORDS,
   INCOME_ENDING_LABELS,
@@ -129,6 +132,10 @@ import BackLink from '@/components/BackLink';
 import ChoiceCard from '@apps/runway/components/ChoiceCard';
 import QuickChange from '@apps/runway/components/QuickChange';
 import { isCardFeeBill } from '@apps/runway/engine/cardFees';
+import type {
+  FormSubpage,
+  RenderFormPage,
+} from '@apps/runway/forms/edit/EditPageParts';
 import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
 import { selectResolvedPlan } from '@apps/runway/store/selectors/runwaySelectors';
@@ -324,6 +331,8 @@ export interface BillFromCost {
 type Bring = 'yes' | 'no';
 
 interface BillFormProps {
+  page?: RenderFormPage;
+  subpage?: FormSubpage;
   isOpen: boolean;
   onClose: () => void;
   /** Where Cancel and Discard go, when that is not where a save goes (back to the sheet the form came from). */
@@ -694,6 +703,8 @@ function BillFormBody({
   startsOn,
   noun = 'bill',
   openStep = null,
+  page,
+  subpage,
   draft,
   presetGroupId,
   fromCost,
@@ -863,6 +874,8 @@ function BillFormBody({
     return () => observer.disconnect();
   }, [changesEl]);
   const [isSaving, setIsSaving] = useState(false);
+  const getLiveEmoji = useLiveEmojiResolver();
+  const Shell = page ? FormScreen : FormSheet;
   const set = (patch: Partial<BillFormData>) =>
     setFormData((current) => ({ ...current, ...patch }));
   const [isPayOnDayShown, setIsPayOnDayShown] = useState(
@@ -1331,7 +1344,7 @@ function BillFormBody({
                   variant='outline'
                   aria-label={FORM_FLOW_WORDS.everyCount}
                   placeholder={formData.everyUnit === 'years' ? '2' : '3'}
-                  autoFocus
+                  autoFocus={!page}
                   value={formData.everyCount}
                   onChange={(event) => set({ everyCount: event.target.value })}
                 />
@@ -2104,7 +2117,7 @@ function BillFormBody({
   });
   const quickStep = steps.find((step) => step.id === openStep) ?? null;
   const isQuick = !!editing && openStep !== null;
-  const isAsking = !questions.hasReviewed;
+  const isAsking = !page && !questions.hasReviewed;
   const isFirstDate =
     isQuick && editing?.payload.timing.schedule.anchor === null;
   const shownBlocker = editing ? editBlocker : blocker;
@@ -2304,10 +2317,17 @@ function BillFormBody({
   };
 
   return (
-    <FormSheet
+    <Shell
       isOpen={isOpen}
-      onClose={requestClose}
-      title={editing ? formData.name.trim() || title : title}
+      onClose={subpage?.onBack ?? requestClose}
+      title={
+        subpage?.title ??
+        (page
+          ? EDIT_PAGE_WORDS.title(formData.name.trim() || title)
+          : editing
+            ? formData.name.trim() || title
+            : title)
+      }
       actions={<ValuesEyeButton />}
     >
       <ChangeSteps
@@ -2322,7 +2342,19 @@ function BillFormBody({
                 onDismiss={kept.hideNotice}
               />
             )}
-            {isQuick && quickStep ? (
+            {page ? (
+              page({
+                steps: questions.steps,
+                name: formData.name.trim() || title,
+                emoji: formData.emoji,
+                fallbackEmoji: getLiveEmoji(
+                  null,
+                  formData.group.choice || null,
+                ),
+                onEmoji: (emoji) => set({ emoji }),
+                isDirty,
+              })
+            ) : isQuick && quickStep ? (
               <QuickChange
                 step={quickStep}
                 flow={questions}
@@ -2372,77 +2404,95 @@ function BillFormBody({
                 }
               />
             )}
-            {!(isQuick && quickStep) && changeSection}
-            <ModalFooterActions
-              note={
-                error ??
-                flow.error ??
-                maskNote(isAsking ? questions.blocker : shownBlocker) ??
-                flow.warningHint ??
-                (isChangesHidden && !isAsking && !flow.isUnchanged
-                  ? PAID_FROM_WORDS.seeChanges
-                  : null)
-              }
-              cancelAction={
-                <Button
-                  type='button'
-                  variant='secondary'
-                  onClick={requestClose}
-                  disabled={isSaving}
-                >
-                  Cancel
-                </Button>
-              }
-              rightActions={
-                isAsking ? (
-                  <Button
-                    type='button'
-                    disabled={!questions.open?.isAnswered}
-                    onClick={questions.advance}
-                  >
-                    {FORM_FLOW_WORDS.next}
-                  </Button>
-                ) : (
-                  <Button
-                    type='button'
-                    loading={isSaving}
-                    disabled={
-                      isSaving ||
-                      shownBlocker !== null ||
-                      (isFirstDate && dueDate === undefined)
-                    }
-                    onClick={() => {
-                      if (isFirstDate) {
-                        void flow.save(null);
-                        return;
-                      }
-                      if (editing) {
-                        if (flow.isMoneyless) void flow.save(null);
-                        else flow.setStep('reason');
-                        return;
-                      }
-                      void handleSubmit();
-                    }}
-                  >
-                    {isFirstDate
-                      ? 'Save'
-                      : editing
-                        ? flow.isMoneyless
+            {!(isQuick && quickStep) &&
+              (!page || (isDirty && !subpage)) &&
+              changeSection}
+            {subpage === undefined && (
+              <div
+                className={
+                  page
+                    ? 'sm:bg-popover sm:sticky sm:-bottom-6 sm:z-10 sm:-mb-6 sm:pt-3 sm:pb-6'
+                    : 'contents'
+                }
+              >
+                <ModalFooterActions
+                  note={
+                    page && !isDirty
+                      ? undefined
+                      : (error ??
+                        flow.error ??
+                        maskNote(isAsking ? questions.blocker : shownBlocker) ??
+                        flow.warningHint ??
+                        (isChangesHidden && !isAsking && !flow.isUnchanged
+                          ? PAID_FROM_WORDS.seeChanges
+                          : null))
+                  }
+                  cancelAction={
+                    !page && (
+                      <Button
+                        type='button'
+                        variant='secondary'
+                        onClick={requestClose}
+                        disabled={isSaving}
+                      >
+                        Cancel
+                      </Button>
+                    )
+                  }
+                  rightActions={
+                    isAsking ? (
+                      <Button
+                        type='button'
+                        disabled={!questions.open?.isAnswered}
+                        onClick={questions.advance}
+                      >
+                        {FORM_FLOW_WORDS.next}
+                      </Button>
+                    ) : (
+                      <Button
+                        type='button'
+                        loading={isSaving}
+                        disabled={
+                          isSaving ||
+                          shownBlocker !== null ||
+                          (isFirstDate && dueDate === undefined)
+                        }
+                        onClick={() => {
+                          if (isFirstDate) {
+                            void flow.save(null);
+                            return;
+                          }
+                          if (editing) {
+                            if (flow.isMoneyless) void flow.save(null);
+                            else flow.setStep('reason');
+                            return;
+                          }
+                          void handleSubmit();
+                        }}
+                      >
+                        {isFirstDate
                           ? 'Save'
-                          : CHANGE_WORDS.review
-                        : fromCost
-                          ? MAKE_BILL_WORDS.primary
-                          : draft?.initial
-                            ? 'Save'
-                            : 'Add'}
-                  </Button>
-                )
-              }
-            />
+                          : editing
+                            ? flow.isMoneyless || (page && !isDirty)
+                              ? page
+                                ? EDIT_PAGE_WORDS.save
+                                : 'Save'
+                              : CHANGE_WORDS.review
+                            : fromCost
+                              ? MAKE_BILL_WORDS.primary
+                              : draft?.initial
+                                ? 'Save'
+                                : 'Add'}
+                      </Button>
+                    )
+                  }
+                />
+              </div>
+            )}
           </div>
         </ChangeFlowContext>
       </ChangeSteps>
-    </FormSheet>
+    </Shell>
   );
 }
 

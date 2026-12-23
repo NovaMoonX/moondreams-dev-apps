@@ -1,0 +1,334 @@
+import { useState } from 'react';
+
+import { Button, Textarea } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+
+import InlineNotice from '@/components/InlineNotice';
+import { PillGroup } from '@/components/PillGroup';
+import { useAuth } from '@/hooks/useAuth';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useAppSelector } from '@/store';
+import { getErrorMessage } from '@/utils/errorUtils';
+import { formatCents } from '@/utils/moneyUtils';
+import EffectPreview from '@apps/runway/components/EffectPreview';
+import {
+  DELETE_WORDS,
+  MOVE_WORDS,
+  PAIRING_STOP_WORDS,
+} from '@apps/runway/constants';
+import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
+import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import {
+  archiveItem,
+  restoreArchivedItem,
+} from '@apps/runway/store/actions/itemActions';
+import {
+  moveLeftover,
+  newTransferMoveId,
+} from '@apps/runway/store/actions/transferActions';
+import {
+  selectAccounts,
+  selectEnvelopes,
+  selectGoals,
+  selectMainAccountId,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { getHolderMoveRoute } from '@apps/runway/engine/holderMoves';
+import { isTrackingLevel } from '@apps/runway/engine/level';
+import type { HeldChoice } from '@apps/runway/engine/endings';
+import type { ItemKind } from '@apps/runway/types';
+
+const FREE = 'free';
+const KEEP = 'keep';
+
+interface DeleteItemScreenProps {
+  itemId: string;
+  kind: ItemKind;
+  name: string;
+  heldCents: number;
+  eachPay: string | null;
+  pairedNames: string[];
+  paidFirstNames: string[];
+  onCancel: () => void;
+  onPause: (() => void) | null;
+  onDeleted: () => void;
+}
+
+function DeleteItemScreen({
+  itemId,
+  kind,
+  name,
+  heldCents,
+  eachPay,
+  pairedNames,
+  paidFirstNames,
+  onCancel,
+  onPause,
+  onDeleted,
+}: DeleteItemScreenProps) {
+  const { user } = useAuth();
+  const { addToast } = useToast();
+  const mask = useMaskedText();
+  const undoMove = useUndoTransfer();
+  const level = useAppSelector(selectLevel);
+  const accounts = useAppSelector(selectAccounts);
+  const mainAccountId = useAppSelector(selectMainAccountId);
+  const today = todayAsUtcDate();
+  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const goals = useAppSelector((state) => selectGoals(state, today));
+  const header = useAppSelector(
+    (state) => state.runway.items.find((item) => item.id === itemId) ?? null,
+  );
+  const emojiOf = useLiveEmojiResolver();
+  const isWaiting = kind === 'goal' && heldCents > 0;
+  const [pick, setPick] = useState<string | null>(isWaiting ? null : FREE);
+  const [isElsewhere, setIsElsewhere] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const amount = formatCents(heldCents);
+
+  const others =
+    kind === 'bill'
+      ? []
+      : [
+          ...(isTrackingLevel(level) ? envelopes : []),
+          ...goals.filter(({ version }) => version.payload.state !== 'paused'),
+        ].filter(({ item }) => item.id !== itemId);
+  const options = [
+    { value: FREE, label: DELETE_WORDS.free },
+    ...others.map(({ item, version }) => ({
+      value: item.id,
+      label: version.payload.name,
+      emoji:
+        emojiOf(version.payload.emoji, version.payload.groupId) ?? undefined,
+    })),
+    { value: KEEP, label: DELETE_WORDS.keep },
+  ];
+
+  const remove = async () => {
+    if (!user || isSaving || pick === null) return;
+    setIsSaving(true);
+    setError(null);
+    const toId = pick === FREE || pick === KEEP ? null : pick;
+    const heldReleasedOn = header?.heldReleasedOn ?? null;
+    const isMoving = heldCents > 0 && toId !== null;
+    const moveId = newTransferMoveId();
+    const route = getHolderMoveRoute({
+      level,
+      fromId: itemId,
+      toId,
+      isOutside: false,
+      accounts,
+      mainAccountId,
+    });
+    const toName =
+      options.find(({ value }) => value === toId)?.label ??
+      MOVE_WORDS.freeToSpend;
+    const undoText = MOVE_WORDS.undone(amount, name, toName);
+    const getChoice = (): HeldChoice | null => {
+      if (heldCents <= 0 || isMoving) return null;
+      return pick === KEEP ? 'keep' : 'free';
+    };
+    try {
+      if (!navigator.onLine) throw new Error(MOVE_WORDS.offline);
+      const encryption = await getRunwayEncryption(user.uid);
+      const movedOn = isMoving
+        ? await moveLeftover(user.uid, encryption, {
+            moveId,
+            fromId: itemId,
+            toId,
+            cents: heldCents,
+            isOutside: false,
+            route,
+            leftCents: heldCents,
+            note: null,
+            summary: MOVE_WORDS.summary(amount, name, toName),
+            undoText,
+          })
+        : null;
+      const takeBack = async () => {
+        if (movedOn === null) return;
+        await undoMove({
+          moveId,
+          bill: null,
+          cost: null,
+          date: movedOn,
+          fromId: itemId,
+          toId,
+          cents: heldCents,
+          note: null,
+          isOutside: false,
+          route,
+          undoText,
+        });
+      };
+      const isWritten = await archiveItem(
+        user.uid,
+        encryption,
+        {
+          itemId,
+          summary: DELETE_WORDS.summary(name),
+          note: note?.trim() || null,
+          heldChoice: getChoice(),
+        },
+        today,
+      ).catch(async (archiveError: unknown) => {
+        await takeBack();
+        throw archiveError;
+      });
+      if (!isWritten) {
+        await takeBack();
+        setError(DELETE_WORDS.changed);
+        return;
+      }
+      const restore = async () => {
+        const isRestored = await restoreArchivedItem(user.uid, encryption, {
+          itemId,
+          archivedAt: today,
+          heldReleasedOn,
+          summary: DELETE_WORDS.restoredLine(name),
+        });
+        if (!isRestored) {
+          addToast({ title: DELETE_WORDS.changed, type: 'info' });
+          return;
+        }
+        await takeBack();
+        addToast({ title: DELETE_WORDS.restored(name), type: 'success' });
+      };
+      addToast({
+        title: DELETE_WORDS.deleted(name),
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: DELETE_WORDS.undo,
+          onClick: () =>
+            void restore().catch((restoreError: unknown) =>
+              addToast({
+                title: getErrorMessage(restoreError, DELETE_WORDS.failed),
+                type: 'error',
+              }),
+            ),
+        },
+      });
+      onDeleted();
+    } catch (deleteError) {
+      setError(getErrorMessage(deleteError, DELETE_WORDS.failed));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const getSentence = () => {
+    if (heldCents <= 0) return DELETE_WORDS.nothing(name);
+    if (kind === 'bill') return DELETE_WORDS.billHolds(name, amount);
+    const holds = DELETE_WORDS.holds(name, amount);
+    return `${holds} ${isWaiting ? DELETE_WORDS.where : DELETE_WORDS.toFree}`;
+  };
+
+  return (
+    <div className='space-y-4'>
+      <div className='space-y-2'>
+        <p className='text-lg font-medium'>{mask(getSentence())}</p>
+        {eachPay !== null && (
+          <p className='text-muted-foreground text-sm'>
+            {mask(DELETE_WORDS.eachPay(eachPay))}
+          </p>
+        )}
+        <p className='text-muted-foreground text-sm'>
+          {kind === 'envelope' && isTrackingLevel(level)
+            ? DELETE_WORDS.purchases(name)
+            : DELETE_WORDS.history}
+        </p>
+      </div>
+      {heldCents > 0 && (isWaiting || isElsewhere) && (
+        <PillGroup
+          label={DELETE_WORDS.where}
+          options={options}
+          value={pick}
+          onChange={setPick}
+        />
+      )}
+      {heldCents > 0 && !isWaiting && !isElsewhere && (
+        <Button
+          type='button'
+          variant='secondary'
+          className='min-h-11 w-full'
+          onClick={() => setIsElsewhere(true)}
+        >
+          {DELETE_WORDS.elsewhere}
+        </Button>
+      )}
+      <EffectPreview
+        changeJson={JSON.stringify({
+          kind: 'archive',
+          itemId,
+          archivedAt: today,
+        })}
+        emptyText=''
+        isCompact
+      />
+      {pairedNames.length > 0 && (
+        <InlineNotice tone='info'>
+          {PAIRING_STOP_WORDS.stops(pairedNames)}
+        </InlineNotice>
+      )}
+      {paidFirstNames.length > 0 && (
+        <InlineNotice tone='info'>
+          {PAIRING_STOP_WORDS.payStops(paidFirstNames)}
+        </InlineNotice>
+      )}
+      {note === null ? (
+        <Button type='button' variant='tertiary' onClick={() => setNote('')}>
+          {DELETE_WORDS.addNote}
+        </Button>
+      ) : (
+        <Textarea
+          aria-label={DELETE_WORDS.note}
+          rows={2}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+        />
+      )}
+      {error !== null && <InlineNotice tone='warning'>{error}</InlineNotice>}
+      <div className='space-y-2'>
+        {onPause && (
+          <Button
+            type='button'
+            variant='secondary'
+            className='min-h-11 w-full'
+            onClick={onPause}
+          >
+            {DELETE_WORDS.pause}
+          </Button>
+        )}
+        <Button
+          type='button'
+          variant='destructive'
+          className='min-h-11 w-full'
+          loading={isSaving}
+          disabled={isSaving || pick === null}
+          onClick={() => void remove()}
+        >
+          {pick === null
+            ? mask(DELETE_WORDS.pick(amount))
+            : DELETE_WORDS.title(name)}
+        </Button>
+        <Button
+          type='button'
+          variant='tertiary'
+          className='min-h-11 w-full'
+          disabled={isSaving}
+          onClick={onCancel}
+        >
+          {DELETE_WORDS.cancel}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export default DeleteItemScreen;

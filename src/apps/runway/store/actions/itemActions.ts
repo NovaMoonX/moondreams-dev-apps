@@ -1396,6 +1396,49 @@ export async function archiveItem(
 }
 
 /**
+ * Undoes `archiveItem`, only while the archive is still the one this device wrote. History is
+ * append-only, so it adds a line instead of removing the archive's.
+ */
+export async function restoreArchivedItem(
+  uid: string,
+  encryption: RunwayEncryption,
+  input: {
+    itemId: string;
+    archivedAt: number;
+    heldReleasedOn: DateOnly | null;
+    summary: string;
+  },
+): Promise<boolean> {
+  const changeId = generateUuid();
+  const sealed = await sealJson<ChangeSealed>(
+    { summary: input.summary, note: null },
+    encryption,
+  );
+  const headerRef = itemPath(uid, 'items', input.itemId);
+  const written = await runHeldTransaction(uid, async (transaction) => {
+    const snapshot = await transaction.get(headerRef);
+    if (!snapshot.exists()) return false;
+    const header = snapshot.data() as Partial<PlanItemDoc>;
+    if ((header.archivedAt ?? null) !== input.archivedAt) return false;
+    const entry: ChangeDoc = {
+      id: changeId,
+      kind: 'planChange',
+      createdAt: Date.now(),
+      effectiveFrom: input.archivedAt,
+      itemIds: [input.itemId],
+      sealed,
+    };
+    transaction.update(headerRef, {
+      archivedAt: null,
+      heldReleasedOn: input.heldReleasedOn,
+    });
+    transaction.set(itemPath(uid, 'changes', changeId), entry);
+    return true;
+  });
+  return written;
+}
+
+/**
  * Releases what a stopped item kept: from `releasedOn` it is Free to Spend. Only a header that is
  * stopped and still keeps its money is changed, so a second tap or another device writes nothing;
  * returns whether this call wrote it.

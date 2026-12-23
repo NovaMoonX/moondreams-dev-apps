@@ -68,6 +68,8 @@ export const SCHEDULE_LABELS: Record<(typeof SCHEDULE_KINDS)[number], string> =
   };
 
 export const LOOKAHEAD_MONTHS = 12;
+/** The furthest a goal's date may be, so a mistyped year is refused. */
+export const GOAL_DATE_LIMIT_YEARS = 30;
 
 /** Days of income and bills the stance cushion adds up. */
 export const CUSHION_DAYS = 30;

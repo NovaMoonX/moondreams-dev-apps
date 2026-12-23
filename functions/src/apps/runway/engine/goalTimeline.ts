@@ -1,9 +1,13 @@
 // Generated from src/apps/runway/engine/goalTimeline.ts by scripts/checks/serverCopies.ts. Do not edit; run npm run connections:vendor.
 import type { GoalSealed, GoalVersion, PlanItemDoc } from '../runwayTypes.js';
 
-import { DAY_MS } from './dates.js';
+import { addUtcMonths, DAY_MS } from './dates.js';
+import { GOAL_DATE_LIMIT_YEARS } from './engineConstants.js';
 import { isSavingFor, type PaceStretch } from './pace.js';
 import { getVersionStretches } from './resolve.js';
+
+export const getLastGoalDate = (today: number) =>
+  addUtcMonths(today, GOAL_DATE_LIMIT_YEARS * 12);
 
 /** A goal's version while it holds: `from` inclusive, `until` exclusive, null when it holds on. */
 export interface GoalStretch {
