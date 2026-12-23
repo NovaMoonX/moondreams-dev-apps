@@ -18,13 +18,18 @@ appId: dev.moondreams.waybi
     visible:
       id: watch-only-note
     timeout: 15000
+# The circle's people loaded under the note.
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 15000
 - takeScreenshot: 02-map-watching
 - tapOn:
     id: tab-sharing
 - extendedWaitUntil:
-    visible:
-      id: watch-only-note
+    visible: The map shows who you see.*
     timeout: 10000
+- assertVisible:
+    id: watch-only-note
 - takeScreenshot: 03-sharing-watching
 - tapOn:
     id: tab-map
