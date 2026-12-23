@@ -9,6 +9,8 @@ Applies on top of `CLAUDE.md`, `docs/conventions/` and `.claude/rules/native.md`
 
 **Waybi is built in lanes: read [`docs/waybi/lanes.md`](../../docs/waybi/lanes.md) before touching shared code** (who owns which files, the shared files that need a heads-up, how a PR is handed to the build lane, the one merger and the evening release), and [`docs/waybi/decisions.md`](../../docs/waybi/decisions.md) before asking the owner anything (her decisions, newest first, and the open questions).
 
+**Every change is weighed against Waybi's principles, [simple, transparent and trustworthy](../../docs/waybi/principles.md)** (owner, Dec 23), and every Waybi PR has a `## How this meets Waybi's principles` section with a line each (CI's `Waybi PR sections` check and the product and design reviewers check it). **The owner's feedback goes in [`docs/waybi/feedback-log.md`](../../docs/waybi/feedback-log.md)**: a PR that answers it carries the `feedback` label and updates its entry, and a report a person could meet too gets a help answer that comes to her for review first.
+
 Waybi is the location sharing app (working name; the display name can change). Its product doc is the owner's location app doc (v0.4); its plan is the owner's [Native apps plan](https://claude.ai/artifact/Ai1kDjLj7TVXcXgyTf2TWC).
 
 - **Its ids are permanent.** App id `waybi` (this folder), iOS bundle id and Android package `dev.moondreams.waybi`. Never change them in `app.config.js`; the App Store and Play records are tied to them. The display name (`name`) can change.
