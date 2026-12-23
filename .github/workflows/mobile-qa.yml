@@ -1,0 +1,238 @@
+name: Mobile phone checks
+# Waybi's Maestro flows on an Android emulator for every PR that changes the app or the shared components (#1533,
+# .claude/rules/waybi.md "How Waybi is checked"): a development build talks to the Firebase emulators, Metro serves
+# its JavaScript, and .maestro/ci/smoke.yaml signs in a test person, closes a question every way and types into a
+# field under the keyboard. Screenshots and the flow's log are attached to the run. iOS stays on the owner's Mac.
+# No paths filter on the trigger: the job can be a required check on main, and a PR outside the app still gets a
+# passing result (the changes job below says whether the app changed; the phone checks are skipped when it didn't).
+on:
+  pull_request:
+  # Pushes to main only build the app, so setup-gradle saves the Gradle cache that pull requests restore (it saves
+  # only from main); the emulator, the flows and the PR comment are for pull requests.
+  push:
+    branches: [main]
+    paths:
+      - 'native/waybi/**'
+      - 'packages/native-ui/**'
+      - '.github/workflows/mobile-qa.yml'
+# Read only. The one step that writes (screenshots and the PR comment) is its own job, so no install script, Gradle
+# plugin or installer in the phone-check job can read a token that writes.
+permissions:
+  contents: read
+concurrency:
+  group: mobile-qa-${{ github.head_ref }}
+  cancel-in-progress: true
+env:
+  # The limit the check stays under: the job fails past it, and the summary reports the time each part took.
+  LIMIT_MINUTES: 40
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+      screens: ${{ steps.filter.outputs.screens_files }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          # The screens flows this PR adds or changes run in light and dark (native/waybi/.maestro/screens/README.md).
+          list-files: shell
+          filters: |
+            screens:
+              - added|modified: 'native/waybi/.maestro/screens/*.yaml'
+            app:
+              - 'native/waybi/**'
+              - 'packages/native-ui/**'
+              - '.github/workflows/mobile-qa.yml'
+              # The Functions emulator loads every function, so shared server code can break Waybi's callables too.
+              - 'functions/src/apps/waybi/**'
+              - 'functions/src/appKeys/**'
+              - 'functions/package.json'
+              - 'functions/package-lock.json'
+              - 'scripts/appKeys/**'
+  waybi-android-flows:
+    needs: changes
+    # A fork's PR gets no secrets, so it can't build with the Firebase config.
+    if: needs.changes.outputs.app == 'true' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    outputs:
+      outcome: ${{ steps.flows.outcome }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: native/waybi
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
+      # Seconds, not the build's ten minutes: a selector Maestro would read as a different pattern.
+      - name: Check the flows' text selectors
+        run: bash scripts/maestroLint.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            native/waybi/package-lock.json
+            functions/package-lock.json
+      # Two JDKs: 21 for the Firebase emulators (firebase-tools 15 needs Java 21 or newer), and 17, set last so it is the
+      # default, for the Android build.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Gradle waits out repository rate limits
+        run: |
+          home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$home"
+          printf '%s\n' systemProp.org.gradle.internal.repository.max.tentatives=6 \
+            systemProp.org.gradle.internal.repository.initial.backoff=2000 >> "$home/gradle.properties"
+      - name: Let the emulator use KVM
+        working-directory: .
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Firebase config files
+        env:
+          JSON_B64: ${{ secrets.WAYBI_GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          [ -n "$JSON_B64" ] || { echo "::error::The WAYBI_GOOGLE_SERVICES_JSON_B64 secret is missing (npm run release:setup in native/waybi)."; exit 1; }
+          echo "$JSON_B64" | base64 -d > google-services.json
+      - name: Install packages
+        run: |
+          npm ci
+      - name: Build the development app for Android
+        run: |
+          npx expo prebuild --platform android --no-install
+          bash scripts/ciDevMenu.sh
+          # Gradle's plugin and Maven downloads sometimes fail to resolve on the runner (foojay plugin, kotlin-gradle-plugin;
+          # seen on several Waybi PRs Dec 21-22). Build again, once, only when the failure is a download that didn't resolve.
+          build() { (cd android && ./gradlew --console=plain :app:assembleDebug -PreactNativeArchitectures=x86_64) 2>&1 | tee "$RUNNER_TEMP/gradle.log"; return "${PIPESTATUS[0]}"; }
+          # Maven Central's 429s last minutes on a busy runner pool (the map's plugins hit it twice in 20 s), so wait 1, then
+          # 3 minutes between tries; what was downloaded stays cached, so each try asks for less.
+          for wait in 60 180 0; do
+            build && break
+            grep -qiE "could not resolve|was not found in any of the following sources|Could not GET|Read timed out|429" "$RUNNER_TEMP/gradle.log" || exit 1
+            [ "$wait" -gt 0 ] || { echo "::error::Gradle couldn't download its dependencies after three tries (Maven Central rate limits)."; exit 1; }
+            echo "::warning::Gradle couldn't download a dependency; building again in ${wait} seconds."
+            sleep "$wait"
+          done
+          echo "BUILT=$(date +%s)" >> "$GITHUB_ENV"
+        env:
+          EXPO_NO_TELEMETRY: '1'
+      # Circle invites and Delete account go through the server's callables, so the Functions emulator runs too, with
+      # the development keyring the root's npm run emulators pins (no production secret is ever read here).
+      - name: Build the server functions for the emulator
+        working-directory: .
+        run: |
+          npm ci --prefix functions --no-audit --no-fund
+          npm --prefix functions run build
+          npx --yes tsx@4 scripts/appKeys/pinDevKeyrings.ts
+      - name: Start the Firebase emulators and Metro
+        if: github.event_name == 'pull_request'
+        run: |
+          (cd ../.. && JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" npx --yes firebase-tools@15.27.0 emulators:start --only auth,firestore,database,functions --project moondreams-dev-apps > "$RUNNER_TEMP/emulators.log" 2>&1 &)
+          EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true CI=1 npx expo start --dev-client --port 8081 > "$RUNNER_TEMP/metro.log" 2>&1 &
+          for i in $(seq 1 90); do curl -sf http://127.0.0.1:9099/ >/dev/null && curl -sf http://127.0.0.1:8081/status >/dev/null && break; sleep 2; done
+          # Stop here, with the emulators' own log, when they didn't come up: the flows would only fail later at sign-in.
+          curl -sf http://127.0.0.1:9099/ >/dev/null || { echo "::error::The Firebase Auth emulator didn't start."; tail -n 60 "$RUNNER_TEMP/emulators.log"; exit 1; }
+          # Every emulator, Functions included, is up only once the log says so; a function that fails to load stops here
+          # with the log, not later at a circle invite with an unclear error.
+          for i in $(seq 1 60); do grep -q "All emulators ready" "$RUNNER_TEMP/emulators.log" && break; sleep 2; done
+          grep -q "All emulators ready" "$RUNNER_TEMP/emulators.log" || { echo "::error::The Firebase emulators didn't all start."; tail -n 80 "$RUNNER_TEMP/emulators.log"; exit 1; }
+          if grep -qiE "Failed to load function|functions: Failed" "$RUNNER_TEMP/emulators.log"; then
+            echo "::error::A server function failed to load in the emulator."; grep -iE -A5 "Failed to load|functions: Failed" "$RUNNER_TEMP/emulators.log" | head -n 60; exit 1
+          fi
+          grep -cE "functions\[" "$RUNNER_TEMP/emulators.log" | sed 's/^/Functions loaded: /'
+          curl -sf http://127.0.0.1:8081/status
+          # Bundle once now, so the app's first open doesn't wait on it.
+          curl -sf -o /dev/null "http://127.0.0.1:8081/index.bundle?platform=android&dev=true&minify=false" || echo "::warning::Metro's first bundle didn't finish; the app will ask again."
+      - name: Install Maestro
+        if: github.event_name == 'pull_request'
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          "$HOME/.maestro/bin/maestro" --version
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Run the flows on the Android emulator
+        if: github.event_name == 'pull_request'
+        id: flows
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
+          ALL_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') }}
+          DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+          MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disk-size: 6000M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          working-directory: native/waybi
+          script: bash scripts/ciFlows.sh
+      - name: Time taken
+        if: always()
+        run: |
+          now=$(date +%s)
+          total=$(( (now - STARTED) / 60 )); build=$(( (${BUILT:-$now} - STARTED) / 60 )); flows=$(( (now - ${BUILT:-$now}) / 60 ))
+          echo "### Waybi phone checks: ${total} min (limit ${LIMIT_MINUTES})" >> "$GITHUB_STEP_SUMMARY"
+          echo "Build ${build} min, emulator and flows ${flows} min." >> "$GITHUB_STEP_SUMMARY"
+          [ "$total" -le "$LIMIT_MINUTES" ] || { echo "::error::The phone checks took ${total} minutes, over the ${LIMIT_MINUTES}-minute limit."; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: waybi-android-flows
+          path: |
+            native/waybi/.qa/ci/
+            ${{ runner.temp }}/metro.log
+            ${{ runner.temp }}/emulators.log
+          if-no-files-found: ignore
+      # The screenshots and log alone, for the publish job.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: waybi-flows-results
+          path: native/waybi/.qa/ci/
+          if-no-files-found: ignore
+
+  # The only job that writes: it puts the screenshots on the pr-screenshots branch and keeps one comment on the PR.
+  # It runs nothing from the app's dependencies.
+  publish:
+    needs: waybi-android-flows
+    if: always() && !cancelled() && github.event_name == 'pull_request' && needs.waybi-android-flows.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: native/waybi/scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: waybi-flows-results
+          path: native/waybi/.qa/ci
+        continue-on-error: true
+      - name: Screenshots and the result on the PR
+        working-directory: native/waybi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # skipped here means a step before the flows failed (the build, the emulators or Metro).
+          OUTCOME: ${{ needs.waybi-android-flows.outputs.outcome || 'skipped' }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ciPublish.sh || echo "::warning::The screenshots didn't reach the PR; they are in the run's files."

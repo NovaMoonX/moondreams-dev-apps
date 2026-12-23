@@ -208,7 +208,7 @@ function CostShareView({
           hint={
             isCapped ? (
               <MaskedText>
-                {HORIZON_WORDS.costShareCapped(costName, formatCents(maxCents))}
+                {HORIZON_WORDS.costShareCapped(formatCents(maxCents))}
               </MaskedText>
             ) : undefined
           }

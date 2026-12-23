@@ -1,4 +1,3 @@
-import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   Archive,
@@ -40,6 +39,7 @@ import HeldChoiceList from '@apps/runway/components/HeldChoiceList';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import MonthDayGrid from '@apps/runway/components/MonthDayGrid';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   ACCOUNT_WORDS,
   AUTO_PAY_WORDS,
@@ -55,6 +55,7 @@ import {
 import AddHereDoor from '@apps/runway/components/AddHereDoor';
 import { getPullAccounts } from '@apps/runway/engine/accounts';
 import { getBillPins } from '@apps/runway/engine/billShare';
+import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { HeldChoice } from '@apps/runway/engine/endings';
 import { isTrackingLevel } from '@apps/runway/engine/level';
@@ -353,13 +354,11 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
             key: 'payOn' as const,
             icon: <CalendarDays />,
             label: PLAN_SELECT_WORDS.payOn,
-            subtitle: PLAN_SELECT_WORDS.payOnSub,
           },
           {
             key: 'paidFrom' as const,
             icon: <Wallet />,
             label: PLAN_SELECT_WORDS.paidFrom,
-            subtitle: PLAN_SELECT_WORDS.paidFromSub,
           },
           ...(hasPaidWith
             ? [
@@ -367,7 +366,6 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
                   key: 'paidWith' as const,
                   icon: <CreditCard />,
                   label: PLAN_SELECT_WORDS.paidWith,
-                  subtitle: PLAN_SELECT_WORDS.paidWithSub,
                 },
               ]
             : []),
@@ -377,7 +375,6 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
       key: 'priority' as const,
       icon: <Layers />,
       label: PLAN_SELECT_WORDS.priority,
-      subtitle: PLAN_SELECT_WORDS.prioritySub,
     },
   ];
 
@@ -430,7 +427,6 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
                 key={row.key}
                 icon={row.icon}
                 label={row.label}
-                subtitle={row.subtitle}
                 hasChevron
                 onClick={() => setSheet(row.key)}
               />
@@ -945,6 +941,7 @@ function PrioritySheet({
         options={PRIORITIES.map((value) => ({
           value,
           label: PRIORITY_LABELS[value],
+          icon: <PriorityMark kind={value} size='small' />,
         }))}
         value={choice}
         onChange={setChoice}

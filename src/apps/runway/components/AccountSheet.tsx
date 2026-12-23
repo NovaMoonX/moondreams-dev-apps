@@ -45,9 +45,16 @@ import {
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
-import AccountContentsView from '@apps/runway/components/AccountContentsView';
+import AccountContentsView, {
+  WorkedSum,
+} from '@apps/runway/components/AccountContentsView';
 import {
+  getArrivedCents,
+  getBarCents,
   getContentsParts,
+  hasBreakdown,
+  isOffBar,
+  mergeItems,
   splitPassing,
 } from '@apps/runway/utils/accountContents';
 import type { ContentsRow } from '@apps/runway/utils/accountContents';
@@ -96,15 +103,22 @@ import {
   setAccountHolds,
   setMainAccount,
 } from '@apps/runway/store/actions/accountActions';
+import AccountRowBreakdown from '@apps/runway/components/AccountRowBreakdown';
+import PairSheet from '@apps/runway/components/PairSheet';
+import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
 import CardSheets from '@apps/runway/components/CardSheets';
 import type { OpenedCard } from '@apps/runway/components/CardSheets';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
 import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { selectCardMoveRows } from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
+import { selectStoppedHolding } from '@apps/runway/store/selectors/stoppedSelectors';
 import { selectBankBacking } from '@apps/runway/store/selectors/balanceSelectors';
+import { selectAccountGaps } from '@apps/runway/store/selectors/accountGapSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
+  selectAccountPairs,
   selectAccountHoldings,
   selectAccounts,
   selectAllCards,
@@ -133,12 +147,15 @@ interface AccountSheetProps {
   account: OpenAccount;
   /** Opens on the balance question, or on what is planned beyond the balance, instead of the menu. */
   startView?: 'menu' | 'balance' | 'gap' | 'contents';
+  /** The rows of that view to open on, outermost first. */
+  startRowIds?: readonly string[];
   onClose: () => void;
   onChange: () => void;
-  /** Opens a day over the screen and notes this sheet (in `view`), so Back from the day reopens it. Without it the sheet closes and the day replaces it. */
+  /** Opens a day over the screen and notes this sheet (in `view`, with `rowIds` open), so Back from the day reopens it. Without it the sheet closes and the day replaces it. */
   onLeaveForDay?: (
     dayKey: string,
     view: 'menu' | 'balance' | 'gap' | 'contents',
+    rowIds?: readonly string[],
   ) => void;
 }
 
@@ -146,6 +163,7 @@ interface AccountSheetProps {
 function AccountSheet({
   account,
   startView = 'menu',
+  startRowIds = [],
   onClose,
   onChange,
   onLeaveForDay,
@@ -168,11 +186,21 @@ function AccountSheet({
   const events = useAppSelector((state) =>
     selectOpenHorizonItems(state, today),
   );
+  const stoppedEnvelopes = useAppSelector((state) =>
+    selectStoppedHolding(state, today, 'envelope'),
+  );
+  const stoppedBills = useAppSelector((state) =>
+    selectStoppedHolding(state, today, 'bill'),
+  );
+  const stoppedGoals = useAppSelector((state) =>
+    selectStoppedHolding(state, today, 'goal'),
+  );
   const isBacked = useAppSelector(selectBankBacking).isBacked;
   const shares = useAppSelector((state) =>
     selectAccountSharesWaiting(state, today),
   );
   const balances = useAppSelector(selectBalances);
+  const gaps = useAppSelector((state) => selectAccountGaps(state, today));
   const assignedByItem = balances.assignedByItem;
   const mainAccountId = useAppSelector(selectMainAccountId);
   const isMain = mainAccountId === account.id;
@@ -194,7 +222,9 @@ function AccountSheet({
   const [picked, setPicked] = useState<ReadonlySet<string>>(
     () => new Set(account.holds),
   );
-  const [holdsFrom, setHoldsFrom] = useState<'menu' | 'contents'>('menu');
+  const [holdsFrom, setHoldsFrom] = useState<'menu' | 'contents' | 'gap'>(
+    'menu',
+  );
   const [balanceFrom, setBalanceFrom] = useState<'menu' | 'gap' | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [isLinking, setIsLinking] = useState(false);
@@ -202,16 +232,27 @@ function AccountSheet({
   const [isMovingMoney, setIsMovingMoney] = useState(false);
   const routes = useAppSelector(selectRouteMemories);
   const moneyRoutes = useAppSelector(selectOpenRoutes);
-  const { openRoutes, openDay, openView, showPurchaseOnSpend, showOnPlan } =
-    useRunwayUrlState();
+  const { openRoutes, openDay, openView, showOnPlan } = useRunwayUrlState();
   const movesIn = useAppSelector((state) =>
     selectIsLedgerReady(state) ? selectHomeMoves(state, today) : null,
   );
   const allCards = useAppSelector(selectAllCards);
   const cardMoveRows = useAppSelector(selectCardMoveRows);
+  const bankOwedByCard = useAppSelector(selectBankOwedByCard);
   const cardNameOf = getCardNamer(allCards);
   const allPurchases = useAppSelector(selectAllPurchases);
+  const accountPairs = useAppSelector(selectAccountPairs);
+  const [openPurchaseId, setOpenPurchaseId] = useState<string | null>(null);
+  const openPair = accountPairs.find(
+    ({ out, into }) => out.id === openPurchaseId || into.id === openPurchaseId,
+  );
   const [openCard, setOpenCard] = useState<OpenedCard | null>(null);
+  const [gapRowId, setGapRowId] = useState<string | null>(
+    startView === 'gap' ? (startRowIds[0] ?? null) : null,
+  );
+  const [contentsRowIds, setContentsRowIds] = useState<readonly string[]>(
+    startView === 'contents' ? startRowIds : [],
+  );
   const [error, setError] = useState<string | null>(null);
 
   const nameOf = (id: string) =>
@@ -348,7 +389,7 @@ function AccountSheet({
     work: (uid: string) => Promise<void>,
     failure: string,
     success: string | null,
-    next: 'menu' | 'contents' = 'menu',
+    next: 'menu' | 'contents' | 'gap' = 'menu',
   ) => {
     if (!user || isBusy) return;
     setError(null);
@@ -497,7 +538,7 @@ function AccountSheet({
       return next;
     });
 
-  const openHolds = (from: 'menu' | 'contents') => {
+  const openHolds = (from: 'menu' | 'contents' | 'gap') => {
     setPicked(new Set(account.holds));
     setSearch('');
     setHoldsFrom(from);
@@ -554,6 +595,11 @@ function AccountSheet({
             emoji: looks.get(line.id)?.emoji ?? null,
             cents: line.cents,
             kind,
+            detail: [
+              ...stoppedEnvelopes,
+              ...stoppedBills,
+              ...stoppedGoals,
+            ].find((row) => row.itemId === line.id)?.fact,
           },
         ];
   const cardOf = (cardId: string) => {
@@ -562,12 +608,16 @@ function AccountSheet({
       ? undefined
       : { id: card.id, issuer: card.issuer, linkId: card.linkId };
   };
-  const openWaiting = (door: WaitingDoor) => () => {
+  const openWaiting = (door: WaitingDoor) => {
     if (door.kind === 'card')
       setOpenCard({ cardId: door.cardId, view: 'moves' });
     else if (door.kind === 'payday') {
       if (onLeaveForDay) {
-        onLeaveForDay(door.dayKey, view === 'contents' ? 'contents' : 'menu');
+        if (view === 'contents')
+          onLeaveForDay(door.dayKey, 'contents', contentsRowIds);
+        else if (view === 'gap')
+          onLeaveForDay(door.dayKey, 'gap', gapRowId ? [gapRowId] : []);
+        else onLeaveForDay(door.dayKey, 'menu');
         return;
       }
       onClose();
@@ -602,6 +652,14 @@ function AccountSheet({
         ),
       ];
       const otherName = accountNameOf(otherId);
+      const cents = moves.reduce((sum, move) => sum + move.cents, 0);
+      const { door } = moves[0];
+      const cardMoney =
+        door.kind === 'card'
+          ? shares.accounts
+              .find((entry) => entry.accountId === otherId)
+              ?.cardMoney.find((entry) => entry.cardId === door.cardId)
+          : undefined;
       return {
         id: `${kind}-${key}`,
         name:
@@ -609,21 +667,25 @@ function AccountSheet({
             ? ACCOUNT_WORDS.waitingTo(otherName)
             : ACCOUNT_WORDS.comingFrom(otherName),
         chip:
-          moves[0].door.kind === 'card'
-            ? cardChipOf(moves[0].door.cardId, otherName)
+          door.kind === 'card'
+            ? cardChipOf(door.cardId, otherName)
             : kind === 'waiting'
               ? ACCOUNT_WORDS.chipToMove(otherName)
               : ACCOUNT_WORDS.chipComing(otherName),
         emoji: null,
-        cents: moves.reduce((sum, move) => sum + move.cents, 0),
+        cents,
         kind,
+        card: door.kind === 'card' ? cardOf(door.cardId) : undefined,
         detail: names.length > 0 ? joinNames(names) : null,
         route: {
           fromAccountId: kind === 'waiting' ? own.accountId : otherId,
           toAccountId: kind === 'waiting' ? otherId : own.accountId,
           codes: [...new Set(moves.flatMap((move) => move.code ?? []))],
         },
-        open: openWaiting(moves[0].door),
+        ...(cardMoney?.cents === cents
+          ? { parts: cardMoney.parts }
+          : { items: mergeItems(moves.flatMap((move) => move.items)) }),
+        doors: moves.map((move) => move.door),
       };
     });
   };
@@ -656,10 +718,37 @@ function AccountSheet({
       0,
       split.arriving.reduce((sum, move) => sum + move.cents, 0) - absorbedCents,
     );
-    const withArriving = (row: ContentsRow): ContentsRow => ({
-      ...row,
-      barCents: Math.max(0, row.cents - (arrivingByItem.get(row.id) ?? 0)),
-    });
+    const withArriving = (row: ContentsRow): ContentsRow => {
+      const barCents = getArrivedCents(
+        row.cents,
+        arrivingByItem.get(row.id) ?? 0,
+      );
+      const sources = split.arriving.flatMap((move) =>
+        move.items
+          .filter((item) => item.id === row.id)
+          .map((item) => ({
+            fromAccountId: move.otherAccountId,
+            cents: item.cents,
+          })),
+      );
+      const comingIn = sources.reduce<
+        { fromAccountId: string; cents: number }[]
+      >((list, source) => {
+        const room =
+          row.cents - barCents - list.reduce((sum, c) => sum + c.cents, 0);
+        const cents = Math.min(source.cents, room);
+        if (cents <= 0) return list;
+        const same = list.find(
+          (entry) => entry.fromAccountId === source.fromAccountId,
+        );
+        return same === undefined
+          ? [...list, { fromAccountId: source.fromAccountId, cents }]
+          : list.map((entry) =>
+              entry === same ? { ...entry, cents: entry.cents + cents } : entry,
+            );
+      }, []);
+      return { ...row, barCents, comingIn };
+    };
     const waitingRows = toWaitingRows(split.leaving, own, 'waiting');
     const waitingBarLeft = Math.max(
       0,
@@ -685,13 +774,14 @@ function AccountSheet({
         codes: entry.codes,
       },
       barCents: 0,
-      open: openWaiting(entry.door),
+      items: entry.items,
+      doors: entry.doors,
     }));
     const cardCodeOf = (cardId: string) =>
       cardMoveRows.find(
         (row) => row.cardId === cardId && row.fromAccountId === own.accountId,
       )?.code ?? null;
-    return [
+    const rows: ContentsRow[] = [
       ...own.held.flatMap((line) => toNamedRow(line, 'held').map(withArriving)),
       ...own.counted.flatMap((line) =>
         toNamedRow(line, 'counted').map(withArriving),
@@ -712,6 +802,7 @@ function AccountSheet({
           cents: entry.cents,
           kind: 'card',
           card: cardOf(entry.cardId),
+          parts: entry.parts,
           code: movesTo === undefined ? null : cardCodeOf(entry.cardId),
           detail:
             movesTo === undefined
@@ -731,6 +822,15 @@ function AccountSheet({
             },
           ]
         : []),
+      ...own.startedOut.map((entry) => ({
+        id: `started-${entry.cardId}`,
+        name: ACCOUNT_WORDS.startedOut(cardNameOf(entry.cardId)),
+        emoji: null,
+        cents: entry.cents,
+        kind: 'started' as const,
+        card: cardOf(entry.cardId),
+        detail: ACCOUNT_WORDS.startedOutSub,
+      })),
       ...(own.freeCents !== null && (own.freeCents >= 0 || isUnscaled)
         ? [
             {
@@ -748,6 +848,30 @@ function AccountSheet({
         ...toWaitingRows(cardArrivals, own, 'arriving'),
       ].map((row) => ({ ...row, barCents: 0 })),
     ];
+    // Transfers through several accounts can leave a little no row covers; it is said, so the list always adds up.
+    const restCents =
+      own.freeCents === null || own.balanceCents === null
+        ? 0
+        : rows
+            .filter((row) => row.kind !== 'free' && !isOffBar(row))
+            .reduce(
+              (left, row) => left - getBarCents(row),
+              own.balanceCents - own.freeCents,
+            );
+    return restCents === 0
+      ? rows
+      : [
+          ...rows,
+          {
+            id: 'rest',
+            name: ACCOUNT_WORDS.sumOther,
+            chip: ACCOUNT_WORDS.sumOther,
+            detail: ACCOUNT_WORDS.whyRest,
+            emoji: null,
+            cents: restCents,
+            kind: 'unexplained',
+          },
+        ];
   };
   const notExplained = breakdown.notExplainedCents;
   const contentsRows: ContentsRow[] = [
@@ -802,14 +926,7 @@ function AccountSheet({
         : sumOf('arriving') > 0
           ? ACCOUNT_WORDS.frontComing(formatCents(sumOf('arriving')))
           : null;
-  const gapCents =
-    share !== null
-      ? share.freeCents !== null && share.freeCents < 0
-        ? -share.freeCents
-        : 0
-      : notExplained !== null && notExplained < 0
-        ? -notExplained
-        : 0;
+  const gapCents = gaps[account.id] ?? 0;
   const isGapAccepted = useIsBalanceAccepted(
     user?.uid ?? null,
     account.id,
@@ -830,25 +947,22 @@ function AccountSheet({
       <Button
         type='button'
         variant='tertiary'
-        className='text-foreground! h-auto min-h-14 w-full items-start justify-start gap-3 rounded-2xl border border-(--runway-warning-edge) bg-(--runway-warning-soft) p-3! text-left font-normal whitespace-normal'
+        className='text-foreground! h-auto min-h-11 w-full items-center justify-start gap-3 rounded-2xl border border-(--runway-warning-edge) bg-(--runway-warning-soft) px-3! py-1.5 text-left font-normal whitespace-normal'
         onClick={() => goTo('gap')}
       >
-        <TriangleAlert
-          className='mt-0.5 h-4 w-4 shrink-0 text-(--runway-warning-ink)'
+        <span
+          className='grid size-8 shrink-0 place-items-center rounded-full bg-(--runway-warning-edge)/40 text-(--runway-warning-ink)'
           aria-hidden='true'
-        />
-        <span className='min-w-0 flex-1'>
-          <span className='block text-sm font-medium text-(--runway-warning-ink)'>
-            <MaskedText>
-              {ACCOUNT_WORDS.morePlannedThanBalance(formatCents(gapCents))}
-            </MaskedText>
-          </span>
-          <span className='text-muted-foreground block text-sm'>
-            {ACCOUNT_WORDS.gapDoorSub}
-          </span>
+        >
+          <TriangleAlert className='h-4 w-4' />
+        </span>
+        <span className='min-w-0 flex-1 text-sm font-medium'>
+          <MaskedText>
+            {ACCOUNT_WORDS.morePlannedThanBalance(formatCents(gapCents))}
+          </MaskedText>
         </span>
         <ChevronRight
-          className='text-muted-foreground mt-0.5 h-4 w-4 shrink-0'
+          className='text-muted-foreground h-4 w-4 shrink-0'
           aria-hidden='true'
         />
       </Button>
@@ -877,12 +991,11 @@ function AccountSheet({
 
   const acceptBalance = () => {
     if (!user || account.balanceCents === null) return;
-    const rowGap = holdings?.unassignedCents ?? null;
     const undo = setBalanceAccepted(
       user.uid,
       account.id,
       account.balanceCents,
-      rowGap !== null && rowGap < 0 ? [gapCents, -rowGap] : [gapCents],
+      [gapCents],
     );
     goTo('menu');
     const state = { hasRun: false };
@@ -900,6 +1013,77 @@ function AccountSheet({
       },
     });
   };
+
+  const getItemOpener = (itemId: string) => {
+    const idsOf = (list: readonly { item: { id: string } }[]) =>
+      list.map(({ item }) => item.id);
+    const stoppedIdsOf = (list: readonly { itemId: string }[]) =>
+      list.map((row) => row.itemId);
+    const section = (
+      [
+        ['goals', [...idsOf(goals), ...stoppedIdsOf(stoppedGoals)]],
+        ['horizon', idsOf(events)],
+        ['envelopes', [...idsOf(envelopes), ...stoppedIdsOf(stoppedEnvelopes)]],
+        ['bills', [...idsOf(bills), ...stoppedIdsOf(stoppedBills)]],
+      ] as const
+    ).find(([, ids]) => ids.includes(itemId));
+    if (section === undefined) return null;
+    return () => {
+      onClose();
+      afterBackLayersClose(() => void showOnPlan(section[0], { itemId }));
+    };
+  };
+  const getRowOpener = (row: ContentsRow): (() => void) | null => {
+    if (hasBreakdown(row)) return () => setGapRowId(row.id);
+    if (row.kind === 'held' || row.kind === 'counted') {
+      return getItemOpener(row.id);
+    }
+    return null;
+  };
+
+  const pendingIds = new Set((share?.pending ?? []).map((entry) => entry.id));
+  const renderBreakdown = (
+    row: ContentsRow,
+    back: { title: string; onBack: () => void },
+  ) => (
+    <AccountRowBreakdown
+      key={row.id}
+      row={row}
+      backTitle={back.title}
+      holds={account.holds}
+      isMain={isMain}
+      purchases={allPurchases}
+      pendingIds={pendingIds}
+      looks={looks}
+      owed={row.card === undefined ? undefined : bankOwedByCard[row.card.id]}
+      accountNameOf={accountNameOf}
+      cardNameOf={cardNameOf}
+      getItemOpener={getItemOpener}
+      onOpenDoor={openWaiting}
+      onOpenPurchase={setOpenPurchaseId}
+      onOpenCard={(cardId, cardView) => setOpenCard({ cardId, view: cardView })}
+      onBack={back.onBack}
+    />
+  );
+  // Back lands on the row that was opened, for a keyboard or a screen reader.
+  const closeRow = (rowId: string | undefined, close: () => void) => {
+    close();
+    if (rowId === undefined) return;
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>(
+          `[data-row-id="${CSS.escape(rowId)}"] button`,
+        )
+        ?.focus({ preventScroll: true }),
+    );
+  };
+  const gapRow = allContentsRows.find((row) => row.id === gapRowId);
+  // A row can go while it is open (its charge moved to another card): what was opened from it closes too.
+  const goneIndex = contentsRowIds.findIndex(
+    (id) => !allContentsRows.some((row) => row.id === id),
+  );
+  const openedRowIds =
+    goneIndex === -1 ? contentsRowIds : contentsRowIds.slice(0, goneIndex);
 
   const getBody = () => {
     if (view === 'balance' && !isBankBalance) {
@@ -948,16 +1132,28 @@ function AccountSheet({
         </div>
       );
     }
+    if (view === 'gap' && gapRow !== undefined) {
+      return renderBreakdown(gapRow, {
+        title: ACCOUNT_WORDS.gapTitle,
+        onBack: () => closeRow(gapRow.id, () => setGapRowId(null)),
+      });
+    }
     if (view === 'gap' && gapCents > 0) {
       return (
         <div className='space-y-4'>
           {viewTitle(ACCOUNT_WORDS.gapTitle)}
-          <p className='text-muted-foreground text-sm'>
-            <MaskedText>
-              {ACCOUNT_WORDS.gapLead(formatCents(gapCents))}
-            </MaskedText>
-          </p>
-          {(gapMoveDay !== null || !isBankBalance) && (
+          <WorkedSum
+            rows={allContentsRows}
+            balanceCents={account.balanceCents}
+            resultLabel={ACCOUNT_WORDS.gapResult}
+            resultCents={-gapCents}
+            getOpener={getRowOpener}
+            isShort
+          />
+          <div className='space-y-1.5'>
+            <h3 className='text-muted-foreground text-xs font-medium'>
+              {ACCOUNT_WORDS.gapFixes}
+            </h3>
             <ActionGroup>
               {gapMoveDay !== null && (
                 <ActionRow
@@ -992,11 +1188,26 @@ function AccountSheet({
                   onClick={() => openBalance('gap')}
                 />
               )}
+              <ActionRow
+                isGrouped
+                hasChevron
+                icon={<ListChecks />}
+                label={ACCOUNT_WORDS.chooseHolds}
+                subtitle={ACCOUNT_WORDS.gapHoldsSub}
+                onClick={() => openHolds('gap')}
+              />
+              {openAccounts.length >= 2 && (
+                <ActionRow
+                  isGrouped
+                  hasChevron
+                  icon={<ArrowLeftRight />}
+                  label={MOVE_MONEY_WORDS.title}
+                  subtitle={ACCOUNT_WORDS.gapMoveSub}
+                  onClick={() => setIsMovingMoney(true)}
+                />
+              )}
             </ActionGroup>
-          )}
-          <p className='text-muted-foreground text-sm'>
-            {ACCOUNT_WORDS.gapUnseen}
-          </p>
+          </div>
           <ModalFooterActions
             note={ACCOUNT_WORDS.gapUseNote}
             rightActions={
@@ -1019,32 +1230,15 @@ function AccountSheet({
               {unplacedNotice}
             </>
           }
-          pendingPurchases={allPurchases.filter((purchase) =>
-            (share?.pending ?? []).some((entry) => entry.id === purchase.id),
-          )}
-          looks={looks}
-          onOpenPurchase={(purchaseId) => {
-            onClose();
-            afterBackLayersClose(() => void showPurchaseOnSpend(purchaseId));
-          }}
-          onOpenCard={(cardId) => setOpenCard({ cardId, view: 'menu' })}
-          getItemOpener={(itemId) => {
-            const section = (
-              [
-                ['goals', goals],
-                ['horizon', events],
-                ['envelopes', envelopes],
-                ['bills', bills],
-              ] as const
-            ).find(([, list]) => list.some(({ item }) => item.id === itemId));
-            if (section === undefined) return null;
-            return () => {
-              onClose();
-              afterBackLayersClose(
-                () => void showOnPlan(section[0], { itemId }),
-              );
-            };
-          }}
+          renderBreakdown={renderBreakdown}
+          openedIds={openedRowIds}
+          onOpenRow={(rowId) => setContentsRowIds([...openedRowIds, rowId])}
+          onCloseRow={() =>
+            closeRow(openedRowIds.at(-1), () =>
+              setContentsRowIds(openedRowIds.slice(0, -1)),
+            )
+          }
+          getItemOpener={getItemOpener}
           onBack={() => goTo('menu')}
           onChooseHolds={() => openHolds('contents')}
         />
@@ -1383,6 +1577,11 @@ function AccountSheet({
       onClose={closeAsking}
       title={account.name}
       actions={<ValuesEyeButton />}
+      viewKey={[
+        view,
+        ...(view === 'gap' && gapRow !== undefined ? [gapRow.id] : []),
+        ...(view === 'contents' ? openedRowIds : []),
+      ].join('/')}
     >
       {getBody()}
       {isMovingMoney && (
@@ -1399,6 +1598,20 @@ function AccountSheet({
         />
       )}
       <CardSheets cards={allCards} open={openCard} onChange={setOpenCard} />
+      {openPair !== undefined && (
+        <PairSheet pair={openPair} onClose={() => setOpenPurchaseId(null)} />
+      )}
+      {openPurchaseId !== null && openPair === undefined && (
+        <PurchaseScreen
+          key={openPurchaseId}
+          purchaseId={openPurchaseId}
+          fallback={
+            allPurchases.find((entry) => entry.id === openPurchaseId) ?? null
+          }
+          onOpen={setOpenPurchaseId}
+          onClose={() => setOpenPurchaseId(null)}
+        />
+      )}
     </FormSheet>
   );
 }

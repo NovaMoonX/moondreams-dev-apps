@@ -304,7 +304,7 @@ const getBlocker = (
   if (!hasAmount) {
     return data.amount.mode === 'range'
       ? 'Enter a low amount and a higher top amount.'
-      : 'Enter the amount that lands in your account.';
+      : 'Enter the amount that goes into your account.';
   }
   if (data.frequency === null) return 'Pick how often it arrives.';
   if (fromDateInputValue(data.startDate) === undefined) return 'Pick the date.';
@@ -678,7 +678,6 @@ function IncomeFormBody({
         <RangeAmountField
           isHero
           label={FORM_FLOW_WORDS.takeHome}
-          hint={isEditing ? '' : FORM_FLOW_WORDS.howOftenNext}
           side='income'
           planStance={planStance}
           value={formData.amount}

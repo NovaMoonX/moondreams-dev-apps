@@ -144,7 +144,7 @@ export const FEATURE_GATES: FeatureGateEntry[] = [
     defaultRollout: 'off',
     isServerEnforced: false,
     warning:
-      'Each change asked for sends the recipe and the request to Claude to change, which may search the web for a link, and costs a little. Spoken requests are heard by Deepgram, or by the browser’s own recognition when that can’t start; Pinch keeps nothing that is spoken.',
+      'Each change asked for sends the recipe and the request to Claude to change, which may search the web for a link, and costs a little. Spoken requests are heard by Deepgram when Pepper in cooking is on too and Keep listening on this device is off, and otherwise by the browser’s own recognition; Pinch keeps nothing that is spoken.',
   },
 ];
 

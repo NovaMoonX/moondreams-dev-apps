@@ -845,6 +845,9 @@ export const CONTAINER_THAWED_DAYS = 2;
 export const CONTAINER_EAT_SOON_DAYS = 1;
 /** A freezer row names its eat-by only once it is this close, or past; before that it says when it was frozen. */
 export const CONTAINER_FREEZER_DATE_DAYS = 7;
+/** Where a freezer date starts for a recipe that doesn't freeze well, when the person's own usual time is longer. */
+export const CONTAINER_POOR_FREEZE_DAYS = 30;
+
 export const BULK_MEAL_SERVINGS = 5;
 export const CONTAINER_SITTING_SERVINGS = 2;
 /** Counted by the client only; the rules do not count documents. */
@@ -989,6 +992,8 @@ export const COOK_WAKE_TIMER_GRACE_MS = 2 * 60_000;
 export const COOK_TALKING_HOLD_MS = 2_000;
 /** The most that hold adds past the window's own end, so endless room noise never keeps it open. */
 export const COOK_TALKING_HOLD_MAX_MS = 8_000;
+/** A cloud turn waits this long through a pause mid-question, since the service itself says when a turn ends. */
+export const COOK_CLOUD_PAUSE_MS = 5_000;
 /** "Keep listening" runs to a fixed deadline; commands don't extend it. */
 export const COOK_LOCK_MS = 15 * 60_000;
 

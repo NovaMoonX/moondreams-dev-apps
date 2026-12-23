@@ -111,7 +111,7 @@ function PatternSheet({ patternId, onClose, onChange }: PatternSheetProps) {
           isDisabled={isBusy}
           onClick={() => {
             onClose();
-            onChange(() => void answers.accept(pattern));
+            onChange(() => void answers.changed(pattern));
           }}
         />
       )}
@@ -131,6 +131,18 @@ function PatternSheet({ patternId, onClose, onChange }: PatternSheetProps) {
           subtitle={HELM_COPY.noticedItsRightSubtitle}
           isDisabled={isBusy}
           onClick={() => done(answers.confirm(pattern))}
+        />
+      )}
+      {isAskedNow && pattern.handling === 'askOnly' && onChange && (
+        <ActionRow
+          icon={<Clock />}
+          label={HELM_COPY.noticedYes.changeTime}
+          subtitle={HELM_COPY.noticedCareChangeSubtitle}
+          isDisabled={isBusy}
+          onClick={() => {
+            onClose();
+            onChange(() => void answers.changed(pattern));
+          }}
         />
       )}
       {isAskedNow && pattern.handling !== 'askOnly' && (

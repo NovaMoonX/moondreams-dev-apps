@@ -4,15 +4,38 @@ on:
   pull_request:
     paths:
       - 'native/**'
+      - 'database.rules.json'
       - 'packages/shared/**'
       - 'packages/native-ui/**'
       - '.github/workflows/mobile-checks.yml'
+      # The Gradle workflow check below reads every mobile workflow.
+      - '.github/workflows/mobile-*.yml'
+      - 'scripts/native/checkGradleWorkflows.sh'
+  # Also runs on main (and weekly so the cache never ages out): setup-gradle saves its cache only from main, so pull requests
+  # restore it instead of fetching every plugin from Maven Central, which rate-limits GitHub's runners (429).
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'packages/shared/**'
+      - 'packages/native-ui/**'
+      - '.github/workflows/mobile-checks.yml'
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: mobile-checks-${{ github.head_ref }}
+  group: mobile-checks-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 jobs:
+  gradle-workflows:
+    # Each workflow that sets up Gradle runs on main (so its cache exists) and waits out Maven Central's rate limits.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/native/checkGradleWorkflows.sh
   waybi:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -32,6 +55,37 @@ jobs:
       # The shared rules still catch hand-made keyboard and safe-area padding (native/eslint.native.cjs).
       - run: npm run lint:check
       - run: npm run react:check
+      # Directions and the words at the top of a person's page (src/lib/directions.ts, src/person/).
+      - run: npm run person:check
+      # How fresh a spot is, on a fixed clock: a spot past the live threshold never reads as live.
+      - run: npm run freshness:check
+      # A refused spot read is tried again at 2, 5 and 15 seconds before anyone sees an error.
+      - run: npm run map-reads:check
+      # The map frames everyone in the circle on show, clear of the people sheet, and stops once the person moves it.
+      - run: npm run map-frame:check
+      # Open in maps hands another app the spot and a place or time label, never the person's name; shop names wait for street level.
+      - run: npm run open-in-maps:check
+      # Where Waybi opens: the welcome on a fresh install, sign-in after it, home when signed in; every guard names its redirect.
+      - run: npm run -s routing:check
+      # Share end times and the "who sees you" list (src/data/shareTimes.ts).
+      - run: npm run shares:check
+      # Break end times and what a circle sees of each member (src/data/breakTimes.ts).
+      - run: npm run levels:check
+      # A person's day as stops and trips from their kept points, on a fixed clock.
+      - run: npm run history:check
+      # Whether the phone sends Live: circles, Go Live, breaks, Nothing and the battery rule, on a fixed clock.
+      - run: npm run live:check
+      # What a viewer sees of a Live sharer: who is read, the Live label windows, slowed and paused, on a fixed clock.
+      - run: npm run live-dot:check
+      # A spot's stopped reasons are one list in the rules, the app and both trackers.
+      - run: npm run stopped:check
+      # Debug details start closed: screens reach debug viewers only through DebugBlock's Details row or useShowError.
+      - run: npm run debug:check
+      # Whether the phone sends Live: circles, Go Live, breaks, Nothing and the battery rule, on a fixed clock.
+      # Distances in miles or kilometres, minutes as "min", and no bare "m" after a number in src/ (src/lib/units.ts).
+      - run: npm run -s units:check
+      # Where Waybi opens: the welcome on a fresh install, sign-in after it, home when signed in; every guard names its redirect.
+      - run: npm run tracking:check
       # Bundles the JavaScript the way a build would (Metro, packages/, Uniwind's classes, one React) without the Android SDK.
       - run: npx expo export --platform android --output-dir "$RUNNER_TEMP/waybi-export"
         env:
@@ -53,4 +107,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
+      # Maven Central answers bursts from GitHub's shared runners with 429 Too Many Requests. Gradle's default (3 tries,
+      # 1s then 2s apart) gives up within 3 seconds and drops the repository for the rest of the build; this waits up to
+      # about a minute (6 tries, 2s doubling) per file instead. scripts/native/checkGradleWorkflows.sh requires it.
+      - name: Gradle waits out repository rate limits
+        run: |
+          home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$home"
+          printf '%s\n' systemProp.org.gradle.internal.repository.max.tentatives=6 \
+            systemProp.org.gradle.internal.repository.initial.backoff=2000 >> "$home/gradle.properties"
       - run: gradle jvmTest --console=plain

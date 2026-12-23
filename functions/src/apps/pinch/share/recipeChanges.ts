@@ -600,6 +600,20 @@ const getDaysLine = (
   return [`${label} ${formatCareDays(before)} → ${formatCareDays(after)}`];
 };
 
+const getFreezerLines = (before: Normalized, after: Normalized) => {
+  if (after.care?.doesNotFreeze) {
+    return before.care?.doesNotFreeze ? [] : ["doesn't freeze well"];
+  }
+  if (before.care?.doesNotFreeze && after.care?.freezerDays == null) {
+    return ["no longer marked as doesn't freeze well"];
+  }
+  return getDaysLine(
+    'freezer time',
+    before.care?.freezerDays,
+    after.care?.freezerDays,
+  );
+};
+
 const getCareChanges = (before: Normalized, after: Normalized) => {
   const lines = [
     ...getDaysLine(
@@ -607,11 +621,7 @@ const getCareChanges = (before: Normalized, after: Normalized) => {
       before.care?.fridgeDays,
       after.care?.fridgeDays,
     ),
-    ...getDaysLine(
-      'freezer time',
-      before.care?.freezerDays,
-      after.care?.freezerDays,
-    ),
+    ...getFreezerLines(before, after),
     ...getTextPartLine('reheating', before.care?.reheat, after.care?.reheat),
     ...getTextPartLine('tip', before.care?.tip, after.care?.tip),
   ];

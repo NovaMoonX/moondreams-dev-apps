@@ -140,7 +140,13 @@ problems.push(...brandProblems);
 // worker, so a preview never falls back to the app's own description for a page that shows something else.
 const routesSource = readFileSync('src/routes/AppRoutes.tsx', 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
 const routePaths = Array.from(routesSource.matchAll(/\bpath:\s*(['"`])([^'"`]+)\1/g), (match) => match[2]);
-const pagePrefixes = WEB_APP_REGISTRY.flatMap((app) =>
+// A phone app (native/<id>/) has site pages only for the links it shares (mobile-design.md "Links people share").
+const phoneAppIds = existsSync('native')
+  ? readdirSync('native', { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && existsSync(`native/${entry.name}/app.config.js`))
+      .map((entry) => entry.name)
+  : [];
+const pagePrefixes = [...WEB_APP_REGISTRY, ...phoneAppIds.map((id) => ({ id }))].flatMap((app) =>
   routePaths
     .filter((path) => path.startsWith(`${app.id}/`))
     .map((path) => ({ app, prefix: `/${path.split(/(?=:)/)[0]}` })),
@@ -162,12 +168,22 @@ const readNothing = [
 ].filter((problem): problem is string => problem !== null);
 problems.push(...readNothing.map((problem) => `Route check read nothing: ${problem}`));
 
-// A phone-only app has no pages on the site: a route or a src/apps folder for it would be a page nothing links to.
-const mobileOnlyProblems = MOBILE_APP_REGISTRY.filter((app) => !getAppPlatforms(app).includes('web')).flatMap((app) => [
+// A phone app has no pages on the site but the links it shares (mobile-design.md "Links people share"): a route that
+// isn't one, or a src/apps folder for it, would be a page nothing links to. Phone apps are found by their native/<id>/
+// folder, so one the site registry doesn't list yet is checked too.
+const phoneOnlyIds = [
+  ...new Set([
+    ...MOBILE_APP_REGISTRY.filter((app) => !getAppPlatforms(app).includes('web')).map((app) => app.id),
+    ...phoneAppIds.filter((id) => !WEB_APP_REGISTRY.some((app) => app.id === id)),
+  ]),
+];
+const isSharedLinkRoute = (id: string, path: string) =>
+  workerById.get(id)?.pages?.some((page) => `/${path}`.startsWith(page.prefix)) ?? false;
+const mobileOnlyProblems = phoneOnlyIds.flatMap((id) => [
   ...routePaths
-    .filter((path) => path === app.id || path.startsWith(`${app.id}/`))
-    .map((path) => `${app.id}: is a phone-only app but src/routes/AppRoutes.tsx has a route ${path}`),
-  existsSync(`src/apps/${app.id}`) ? `${app.id}: is a phone-only app but has site code in src/apps/${app.id}/` : null,
+    .filter((path) => (path === id || path.startsWith(`${id}/`)) && !isSharedLinkRoute(id, path))
+    .map((path) => `${id}: is a phone-only app but src/routes/AppRoutes.tsx has a route ${path} that isn't a link it shares`),
+  existsSync(`src/apps/${id}`) ? `${id}: is a phone-only app but has site code in src/apps/${id}/` : null,
 ]).filter((problem): problem is string => problem !== null);
 problems.push(...mobileOnlyProblems);
 
@@ -179,7 +195,7 @@ const routeProblems = [
     .filter(({ prefix }) => !pagePrefixes.some((page) => page.prefix === prefix))
     .map(({ id, prefix }) => `${id}: cloudflare-worker.js has a pages entry for ${prefix}, which no route in AppRoutes.tsx serves`),
   ...workerApps
-    .filter((entry) => !WEB_APP_REGISTRY.some((app) => app.id === entry.id))
+    .filter((entry) => !WEB_APP_REGISTRY.some((app) => app.id === entry.id) && !phoneAppIds.includes(entry.id))
     .map((entry) => `cloudflare-worker.js lists ${entry.id}, which is not a site app in APP_REGISTRY`),
   ...sharePrefixes
     .filter((prefix) => !workerPrefixes.some((page) => page.prefix === prefix))
@@ -188,7 +204,7 @@ const routeProblems = [
 
 problems.push(...routeProblems);
 
-// Text on a themed fill must stay readable in light and dark. The top strip (OfflineBanner: offline, slow, "New version ready · Restart")
+// Text on a themed fill must stay readable in light and dark. The top strip (OfflineBanner: offline, slow, "New version ready · Update")
 // is `primary` with `primary-foreground`, and its button is that pair swapped, so one ratio covers both. A pair the theme sets
 // but this script cannot measure is a failure, never a skip, or the check would pass by reading nothing.
 const MIN_CONTRAST = 4.5;

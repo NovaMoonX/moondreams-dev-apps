@@ -106,7 +106,11 @@ async function readView(
 }
 
 /** Every pair this run settles, as `owner/viewer`, with the grant its circles back now (null for none). */
-function grantsFor(view: View, uid: string): Map<string, AccessGrant | null> {
+function grantsFor(
+  view: View,
+  uid: string,
+  nowMs: number,
+): Map<string, AccessGrant | null> {
   const others = new Set([
     ...view.cidMembers,
     ...(view.isMember ? [] : view.granted),
@@ -118,6 +122,7 @@ function grantsFor(view: View, uid: string): Map<string, AccessGrant | null> {
         const record = roster.get(owner);
         return record && roster.has(viewer) ? [{ cid, owner: record }] : [];
       }),
+      nowMs,
     );
   const wanted = new Map<string, AccessGrant | null>();
   [...others].sort().forEach((other) => {
@@ -160,8 +165,9 @@ async function writeChanged(
 }
 
 /**
- * Removes a circle nobody is left in. The tombstone goes first, so no client can make a circle under the id again
- * (the create rule refuses one), and the delete is a transaction that gives up when anyone is in the circle by then.
+ * Removes a circle nobody is left in, with its invite code and any places left in it. The tombstone goes first, so no
+ * client can make a circle under the id again (the create rule refuses one), and the delete is a transaction that gives
+ * up when anyone is in the circle by then.
  */
 async function removeEmptyCircle(
   store: SharingStore,
@@ -169,9 +175,22 @@ async function removeEmptyCircle(
   tombstoned: boolean,
 ) {
   if (!tombstoned) await store.write(tombstonePath(cid), true);
-  await store.transaction(`waybi/circles/${cid}`, (current) =>
+  const removed = await store.transaction(`waybi/circles/${cid}`, (current) =>
     keysOf(childOf(current, 'members')).length === 0 ? null : undefined,
   );
+  // Places left with the circle go with it: nobody can read them any more, and they hold where people live.
+  if (removed) await store.transaction(`waybi/circlePlaces/${cid}`, () => null);
+  if (removed) await removeCircleInvites(store, cid);
+}
+
+/** Removes a circle's invite code and its entry, so a code never outlives its circle. */
+export async function removeCircleInvites(store: SharingStore, cid: string) {
+  const entry = await store.read(`waybi/circleInvites/${cid}`);
+  if (entry === null) return;
+  const code = childOf(entry, 'code');
+  if (typeof code === 'string')
+    await store.write(`waybi/invites/${code}`, null);
+  await store.write(`waybi/circleInvites/${cid}`, null);
 }
 
 /**
@@ -240,6 +259,8 @@ export async function syncMember(
   }: { joined?: boolean; log?: SharingLog } = {},
 ): Promise<number> {
   if (joined && (await refuseJoinPastCaps(store, cid, uid, log))) return 0;
+  // One clock for the whole run, so a Go Live ending between passes never reads as a change.
+  const nowMs = Date.now();
   const settle = async (
     view: View,
     round: number,
@@ -252,14 +273,14 @@ export async function syncMember(
       );
     if (view.cidMembers.length === 0 && (view.circleExists || !view.tombstoned))
       await removeEmptyCircle(store, cid, view.tombstoned);
-    const wanted = grantsFor(view, uid);
+    const wanted = grantsFor(view, uid, nowMs);
     const total = written + (await writeChanged(store, wanted));
     const next = await readView(store, cid, uid);
     const settled =
       next.isMember === view.isMember &&
       next.indexed === next.isMember &&
       (next.cidMembers.length > 0 || !next.circleExists) &&
-      sameGrants(wanted, grantsFor(next, uid));
+      sameGrants(wanted, grantsFor(next, uid, nowMs));
     if (settled) {
       if (next.truncated)
         log.warn('waybi.sharing.circleListTruncated', {
