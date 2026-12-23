@@ -42,7 +42,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly } from '@apps/runway/types';
 import {
-  getNextRepeat,
+  getNextPayOn,
   getPaySplit,
   getWeekSpend,
   pickThisPay,
@@ -279,7 +279,6 @@ function ThisPay({ today }: { today: DateOnly }) {
   const isRetrying = useSteadyBusy(
     useAppSelector((state) => state.runway.isRetryingLastPay),
   );
-  const versions = useAppSelector((state) => state.runway.versions);
   const { isHidden } = useValuesHidden();
   const listed = useAppSelector((state) => selectListedDays(state, today));
   const isLoaded = useAppSelector(selectIsLedgerReady);
@@ -378,14 +377,6 @@ function ThisPay({ today }: { today: DateOnly }) {
         </p>
       );
     }
-    const schedule = versions
-      .flatMap((version) =>
-        version.kind === 'payLine' && version.itemId === pay.payLineId
-          ? [version]
-          : [],
-      )
-      .sort((a, b) => a.createdAt - b.createdAt)
-      .at(-1)?.payload.schedule;
     const wantIds = new Set(
       envelopes
         .filter(({ version }) => version.payload.priority === 'want')
@@ -393,10 +384,7 @@ function ThisPay({ today }: { today: DateOnly }) {
     );
     const weekCents = getWeekSpend({
       payOn: pay.on,
-      nextOn:
-        listed.open.find(
-          (day) => day.on > pay.on && day.status !== 'notArrived',
-        )?.on ?? (schedule ? getNextRepeat(schedule, pay.on) : null),
+      nextOn: getNextPayOn(listed.open, pay.on),
       freeCents,
       wantCents: lines
         .filter((line) => !line.repaysFree && wantIds.has(line.itemId))

@@ -13,7 +13,7 @@ import {
   type HomeCardPay,
   type HomeCardsInput,
   isPlanCovered,
-  getNextRepeat,
+  getNextPayOn,
   getWeekSpend,
   isEveryEnvelopeFunded,
   pickThisPay,
@@ -623,14 +623,6 @@ assert.equal(getWeekSpend({ ...WEEK, nextOn: day(28) }), 44700);
 assert.equal(getWeekSpend({ ...WEEK, nextOn: day(27) }), null);
 assert.equal(getWeekSpend({ ...WEEK, nextOn: null }), null);
 assert.equal(getWeekSpend({ ...WEEK, freeCents: -5 }), null);
-const onSchedule = (kind: Schedule['kind']) =>
-  getNextRepeat(
-    { kind, anchor: utc(11, 31), monthDays: kind === 'monthly' ? [31] : [] },
-    utc(11, 31),
-  );
-assert.equal(onSchedule('monthly'), Date.UTC(2027, 0, 31));
-assert.equal(onSchedule('once'), null);
-
 // Nothing is "taken care of" before the first pay, over an overspent envelope or one never given money.
 const FOOD = [{ id: 'food', takesMoney: true }];
 assert.equal(isEveryEnvelopeFunded(FOOD, { food: 1 }, { food: 1 }), true);
@@ -672,11 +664,14 @@ const readThisPay = ({
   made,
   today,
   from,
+  stopped,
 }: {
   lines: PayLine[];
   made: OpenDay[];
   today: number;
   from: number;
+  /** Asks for the weekly figure too, over a pay that goes on, ended or was archived. */
+  stopped?: { endsOn: number | null; archivedAt: number | null };
 }) => {
   const days = made.filter((d) => d.expectedOn >= from);
   const base: RunwayState = {
@@ -685,7 +680,11 @@ const readThisPay = ({
     shown: { from, closing: null, startDate: START },
     daysFrom: from,
     days,
-    items: lines.map(({ id }) => ({ ...PAY_ITEMS[0], id })),
+    items: lines.map(({ id }) => ({
+      ...PAY_ITEMS[0],
+      id,
+      archivedAt: stopped?.archivedAt ?? null,
+    })),
     versions: lines.map(({ id, kind, anchor }) => ({
       id: `v${id}`,
       itemId: id,
@@ -701,7 +700,7 @@ const readThisPay = ({
           monthDays: kind === 'monthly' ? [31] : [],
         },
         amount: { lowCents: 214000, highCents: 214000 },
-        ending: { onDate: null, afterCount: null },
+        ending: { onDate: stopped?.endsOn ?? null, afterCount: null },
         pairings: [],
       },
     })) as unknown as OpenVersion[],
@@ -738,7 +737,20 @@ const readThisPay = ({
       isCapped: read.isCapped,
     },
   });
+  const week =
+    stopped && picked.kind === 'pay'
+      ? getWeekSpend({
+          payOn: picked.pay.on,
+          nextOn: getNextPayOn(
+            selectListedDays(state, today).open,
+            picked.pay.on,
+          ),
+          freeCents: 179000,
+          wantCents: 0,
+        })
+      : undefined;
   return {
+    ...(stopped ? { week } : {}),
     needsEarlier,
     ever: selectConfirmedEver(state),
     shown:
@@ -831,6 +843,24 @@ assert.deepEqual(
   }),
   { needsEarlier: false, ever: 'no', shown: 'none' },
 );
+
+for (const [name, stopped, week] of [
+  ['goes on', { endsOn: null, archivedAt: null }, 40400],
+  ['ended', { endsOn: utc(11, 31), archivedAt: null }, null],
+  ['archived', { endsOn: null, archivedAt: JAN(2) }, null],
+] as const) {
+  assert.deepEqual(
+    readThisPay({
+      lines: [MONTHLY],
+      made: [paidDay('m', utc(11, 31))],
+      today: JAN(5),
+      from: JAN(1),
+      stopped,
+    }),
+    { week, needsEarlier: true, ever: 'yes', shown: 'm 2026-12-31' },
+    name,
+  );
+}
 
 const OLD_PLAN: RunwayState = {
   ...runwayReducer(undefined, { type: '@@check' }),

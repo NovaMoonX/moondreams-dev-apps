@@ -19,7 +19,6 @@ import type {
   SubscriptionTask,
 } from '@apps/runway/engine/bankNotices';
 import { DAY_MS } from '@apps/runway/engine/dates';
-import { occurrences } from '@apps/runway/engine/schedule';
 import type {
   HorizonShort,
   Lookahead,
@@ -31,7 +30,6 @@ import type {
   Level,
   MoneyRange,
   Priority,
-  Schedule,
 } from '@apps/runway/types';
 import { formatDayTitle } from '@apps/runway/utils/dayTitle';
 import {
@@ -332,14 +330,12 @@ export function getWeekSpend({
   return week > 0 ? week : null;
 }
 
-/** The day a pay's own schedule comes round again after `payOn`; null for a one-time or irregular pay. */
-export const getNextRepeat = (schedule: Schedule, payOn: number) =>
-  occurrences(
-    schedule,
-    { onDate: null, afterCount: null },
-    payOn + DAY_MS,
-    payOn + 400 * DAY_MS,
-  )[0] ?? null;
+/** The next coming pay's day after `payOn`; null when none is coming, as after a pay that ended. */
+export const getNextPayOn = (
+  open: readonly { on: number; status: string }[],
+  payOn: number,
+) =>
+  open.find((day) => day.on > payOn && day.status !== 'notArrived')?.on ?? null;
 
 /** Every envelope holds nothing below zero, and each that takes money was given some; one spent down to nothing still counts. */
 export const isEveryEnvelopeFunded = (
