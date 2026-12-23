@@ -168,13 +168,22 @@ const readNothing = [
 ].filter((problem): problem is string => problem !== null);
 problems.push(...readNothing.map((problem) => `Route check read nothing: ${problem}`));
 
-// A phone-only app has no pages on the site: a route or a src/apps folder for it would be a page nothing links to.
-const mobileOnlyProblems = MOBILE_APP_REGISTRY.filter((app) => !getAppPlatforms(app).includes('web')).flatMap((app) => [
+// A phone app has no pages on the site but the links it shares (mobile-design.md "Links people share"): a route that
+// isn't one, or a src/apps folder for it, would be a page nothing links to. Phone apps are found by their native/<id>/
+// folder, so one the site registry doesn't list yet is checked too.
+const phoneOnlyIds = [
+  ...new Set([
+    ...MOBILE_APP_REGISTRY.filter((app) => !getAppPlatforms(app).includes('web')).map((app) => app.id),
+    ...phoneAppIds.filter((id) => !WEB_APP_REGISTRY.some((app) => app.id === id)),
+  ]),
+];
+const isSharedLinkRoute = (id: string, path: string) =>
+  workerById.get(id)?.pages?.some((page) => `/${path}`.startsWith(page.prefix)) ?? false;
+const mobileOnlyProblems = phoneOnlyIds.flatMap((id) => [
   ...routePaths
-    .filter((path) => path === app.id || path.startsWith(`${app.id}/`))
-    .filter((path) => !workerById.get(app.id)?.pages?.some((page) => `/${path}`.startsWith(page.prefix)))
-    .map((path) => `${app.id}: is a phone-only app but src/routes/AppRoutes.tsx has a route ${path} that isn't a shared link`),
-  existsSync(`src/apps/${app.id}`) ? `${app.id}: is a phone-only app but has site code in src/apps/${app.id}/` : null,
+    .filter((path) => (path === id || path.startsWith(`${id}/`)) && !isSharedLinkRoute(id, path))
+    .map((path) => `${id}: is a phone-only app but src/routes/AppRoutes.tsx has a route ${path} that isn't a link it shares`),
+  existsSync(`src/apps/${id}`) ? `${id}: is a phone-only app but has site code in src/apps/${id}/` : null,
 ]).filter((problem): problem is string => problem !== null);
 problems.push(...mobileOnlyProblems);
 

@@ -142,7 +142,7 @@ const APP_REGISTRY = [
     title: 'Waybi - Moondreams Dev Apps',
     path: '/waybi',
     description:
-      'Location sharing that feels right. Invite your people into private circles, and choose how much each circle sees.',
+      'Invite your people into private circles, and choose how much each circle sees: your dot on the map, a note when you arrive or leave, or a break.',
     image: 'https://moondreams-dev-apps.web.app/banners/by-app/banner-waybi.png',
     pages: [
       {
@@ -151,7 +151,7 @@ const APP_REGISTRY = [
         prefix: '/waybi/join/',
         title: "You're invited to a circle on Waybi",
         description:
-          'Location sharing that feels right. Open the invite in Waybi to see who is in the circle and join.',
+          'Open the invite in Waybi to see who is in the circle and join.',
       },
     ],
   },

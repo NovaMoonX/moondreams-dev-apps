@@ -12,17 +12,18 @@ export const INVITE_PATH_PREFIX = '/waybi/join/';
 /** The app's own link scheme, which opens the app straight from the invite page's button. */
 export const APP_SCHEME_JOIN = 'waybi://join/';
 
+/** Waybi's tagline (owner, Dec 21), for the page's banner text; the banner image carries it too. */
+export const WAYBI_TAGLINE = 'Location sharing that feels right.';
+
 /** The app's id on Android and iOS. */
 export const WAYBI_APP_ID = 'dev.moondreams.waybi';
 
 const CODE_PATTERN = new RegExp(`^[${INVITE_CODE_CHARS}]{6}$`);
 
-/** Six characters of an invite code from what a link or a person gave; spaces, dashes and case don't matter. */
+/** An invite code from what a link or a person gave; spaces, dashes and case don't matter. A longer value stays long,
+ * so a mistyped link reads as broken rather than as someone else's code. */
 export const cleanInviteCode = (value: string) =>
-  value
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '')
-    .slice(0, 6);
+  value.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /** Whether a cleaned code could be an invite (it may still have run out or never existed). */
 export const isInviteCode = (code: string) => CODE_PATTERN.test(code);
@@ -40,7 +41,7 @@ export const appJoinLink = (code: string) =>
   `${APP_SCHEME_JOIN}${cleanInviteCode(code)}`;
 
 /**
- * Android's way to open the app from a web page: the app if it's installed, otherwise the store page. Chrome follows
+ * Android's way to open the app from a web page: the app if it's installed, otherwise `fallbackUrl`. Chrome follows
  * an intent link from a tap, where a plain waybi:// link does nothing when the app is missing.
  */
 export const androidIntentLink = (code: string, fallbackUrl: string) =>

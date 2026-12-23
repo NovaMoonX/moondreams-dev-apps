@@ -11,6 +11,7 @@ import {
   formatInviteCode,
   inviteUrl,
   isInviteCode,
+  WAYBI_TAGLINE,
 } from '@shared/waybi/invite';
 
 // The page an invite link opens when Waybi isn't on the phone, or on a computer (owner, Dec 22: a real link people can
@@ -18,7 +19,10 @@ import {
 // open the app before this page loads. It shows only the code from the link: never the circle's name or members,
 // since anyone a message is forwarded to can open it.
 
-const PLUM = '#463A5E';
+// Waybi's plum, and its light dusk for dark mode, where the plum would be too dark to read.
+const PLUM_TEXT = 'text-[#463A5E] dark:text-[#C8BCE0]';
+const PLUM_BUTTON =
+  'bg-[#463A5E] text-white dark:bg-[#C8BCE0] dark:text-[#1D1828]';
 
 type Platform = 'android' | 'ios' | 'other';
 
@@ -55,22 +59,25 @@ export default function WaybiJoin() {
   const isValid = isInviteCode(code);
   const isAppMissing = searchParams.get('app') === 'missing';
   const platform = getPlatform();
-  const [isCopied, setIsCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>(
+    'idle',
+  );
 
   const copyCode = async () => {
     try {
       await navigator.clipboard.writeText(formatInviteCode(code));
-      setIsCopied(true);
+      setCopyState('copied');
     } catch {
-      setIsCopied(false);
+      setCopyState('failed');
     }
+    setTimeout(() => setCopyState('idle'), 4000);
   };
 
   return (
     <main className='mx-auto flex w-full max-w-xl flex-col gap-6 px-5 pt-6 pb-12'>
       <img
         src='/banners/by-app/banner-waybi.png'
-        alt='Waybi. Location sharing that feels right.'
+        alt={`Waybi. ${WAYBI_TAGLINE}`}
         width={1024}
         height={500}
         className='w-full rounded-3xl'
@@ -88,21 +95,28 @@ export default function WaybiJoin() {
           </div>
 
           <section
-            aria-label='Your invite code'
+            aria-labelledby='waybi-invite-code'
             className='bg-muted/40 flex flex-col items-center gap-3 rounded-3xl px-5 py-6'
           >
-            <div className='text-muted-foreground text-sm font-semibold'>
+            <div
+              id='waybi-invite-code'
+              className='text-muted-foreground text-sm font-semibold'
+            >
               Your invite code
             </div>
             <div
-              className='font-mono text-4xl font-bold tracking-[0.15em]'
-              style={{ color: PLUM }}
+              className={`font-mono text-4xl font-bold tracking-[0.15em] select-all ${PLUM_TEXT}`}
             >
               {formatInviteCode(code)}
             </div>
             <Button variant='outline' size='sm' onClick={copyCode}>
-              {isCopied ? 'Copied' : 'Copy the code'}
+              {copyState === 'copied' ? 'Copied' : 'Copy the code'}
             </Button>
+            <p aria-live='polite' className='text-muted-foreground text-sm'>
+              {copyState === 'failed'
+                ? "Couldn't copy it. Press and hold the code to select it."
+                : ''}
+            </p>
           </section>
 
           {platform === 'other' ? (
@@ -111,13 +125,20 @@ export default function WaybiJoin() {
               Waybi under <strong>Join with an invite</strong>.
             </p>
           ) : (
-            <a
-              href={getOpenLink(code, platform)}
-              className='flex min-h-12 items-center justify-center rounded-full px-6 text-lg font-bold text-white !no-underline'
-              style={{ backgroundColor: PLUM }}
-            >
-              Open in Waybi
-            </a>
+            <div className='flex flex-col gap-2'>
+              <a
+                href={getOpenLink(code, platform)}
+                className={`flex min-h-12 items-center justify-center rounded-full px-6 text-lg font-bold !no-underline ${PLUM_BUTTON}`}
+              >
+                Open in Waybi
+              </a>
+              {platform === 'ios' ? (
+                <p className='text-muted-foreground text-center text-sm'>
+                  This opens Waybi if it&apos;s on this iPhone. If it
+                  isn&apos;t, Safari can&apos;t open it.
+                </p>
+              ) : null}
+            </div>
           )}
 
           <section className='flex flex-col gap-3'>
