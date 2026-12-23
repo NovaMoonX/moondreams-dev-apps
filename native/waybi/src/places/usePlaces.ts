@@ -41,14 +41,14 @@ export type PlacesView = {
   failedCircleIds: string[];
 };
 
+/** How long a refused circle read waits to see whether the person just left that circle. */
+const LEFT_GRACE_MS = 3000;
+
 /**
  * Everything Places needs, as it changes: the person's own places, their circles with names and members, each
  * circle's places and their own quiet switches. A refused or failed read says so once, through `useShowError`.
  * With `enabled` false (the map while the app isn't in front) nothing is read; reading starts again when it's true.
  */
-/** How long a refused circle read waits to see whether the person just left that circle. */
-const LEFT_GRACE_MS = 3000;
-
 export function usePlaces(
   uid: string,
   { enabled = true }: { enabled?: boolean } = {},
