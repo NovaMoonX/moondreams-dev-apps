@@ -17,7 +17,11 @@ import { usePlanTotals } from '@apps/runway/hooks/useGroupFigures';
 import { describePlanTotal } from '@apps/runway/utils/billText';
 import ItemRow from '@apps/runway/components/ItemRow';
 import ItemSheet from '@apps/runway/components/ItemSheet';
-import { ITEM_SHEET_R2_WORDS, SCHEDULE_LABELS } from '@apps/runway/constants';
+import {
+  HOURLY_WORDS,
+  ITEM_SHEET_R2_WORDS,
+  SCHEDULE_LABELS,
+} from '@apps/runway/constants';
 import { describeRange } from '@apps/runway/utils/rangeText';
 import { payLineIdOfDayKey, todayAsUtcDate } from '@apps/runway/engine/dates';
 import { toMerchantKey } from '@apps/runway/engine/rules';
@@ -190,7 +194,12 @@ function PayLineRow({
   const stance = effectiveStance(planStance, payLine.stanceOverride);
   const cents = pick(stance, payLine.amount, 'income');
   const amount = formatCents(cents);
-  const timing = describeTiming(payLine);
+  const timing = [
+    describeTiming(payLine),
+    payLine.hourly ? HOURLY_WORDS.rowWord : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const depositBrand = useDepositBrand(itemId);
   const { isHidden } = useValuesHidden();
   const nextWord =
@@ -232,7 +241,9 @@ function PayLineRow({
               : 'Each pay'
           }
           figure={amount}
-          fact={[timing, describeEnding(payLine)].filter(Boolean).join(' · ')}
+          fact={[describeTiming(payLine), describeEnding(payLine)]
+            .filter(Boolean)
+            .join(' · ')}
           help={describeRange(
             payLine.amount,
             stance,

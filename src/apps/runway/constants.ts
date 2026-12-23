@@ -2555,6 +2555,7 @@ export const SETUP_FLOW_WORDS = {
   keep80: 'About 80%',
   hoursResult: (low: string, high: string) =>
     `About ${low} to ${high} a paycheck`,
+  hoursResultOne: (amount: string) => `About ${amount} a paycheck`,
   hoursNote: 'Your pay stub shows what comes out for taxes and benefits.',
   useRange: 'Use this range',
   hoursMissing: 'Add how often, your rate and both hours first',
@@ -7866,3 +7867,16 @@ export const MOVE_TODO_WORDS = {
   paydayRoute: 'Payday route',
   paydayRouteNotSet: 'Set how money moves on payday',
 } as const;
+
+export const HOURLY_WORDS = {
+  sameEach: 'Same each time',
+  aRange: 'A range',
+  byHour: 'By the hour',
+  /** After how often it arrives, on the pay's row. */
+  rowWord: 'by the hour',
+  changeLabel: 'Pay from',
+  typed: 'a typed amount',
+  missing: 'Add how often, your rate and both hours',
+  basis: (low: number, high: number, rate: string) =>
+    `${low === high ? low : `${low} to ${high}`} hours a week at ${rate}`,
+};

@@ -3,6 +3,7 @@ import { DAY_MS, daysInUtcMonth } from '@apps/runway/engine/dates';
 import { buildComingDays } from '@apps/runway/engine/comingDays';
 import { ENVELOPE_ORDER_STEP } from '@apps/runway/engine/engineConstants';
 import { allocate } from '@apps/runway/engine/money';
+import { settleHourly } from '@apps/runway/engine/hourlyPay';
 import { occurrences } from '@apps/runway/engine/schedule';
 import { rollForward } from '@apps/runway/lib/budgetDraft';
 import type { CreateIncomeInput } from '@apps/runway/store/actions/itemActions';
@@ -638,16 +639,23 @@ const toPlanDocs = (drafts: SetupDrafts, today: DateOnly) => {
     };
     const line = {
       item: toItem(id, 'payLine', sourceId, index),
-      version: toVersion(id, 'payLine', value.startDate, index, {
-        name: value.payLineName,
-        schedule: value.schedule,
-        amount: value.amount,
-        ending: value.ending,
-        stanceOverride: value.stanceOverride,
-        accountId: value.accountId,
-        pairings: [],
-        isKeptFree: null,
-      }),
+      version: toVersion(
+        id,
+        'payLine',
+        value.startDate,
+        index,
+        settleHourly({
+          name: value.payLineName,
+          schedule: value.schedule,
+          amount: value.amount,
+          ending: value.ending,
+          stanceOverride: value.stanceOverride,
+          accountId: value.accountId,
+          pairings: [],
+          isKeptFree: null,
+          hourly: value.hourly ?? null,
+        }),
+      ),
     };
     return isNew ? [source, line] : [line];
   });

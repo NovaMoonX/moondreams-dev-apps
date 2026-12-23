@@ -272,10 +272,10 @@ A change that touches a journey is walked at every level it lists, in every stat
 2. Each source of pay.
 3. Pick By the hour.
 4. Your rate.
-5. Fewest hours in a paycheck.
+5. Fewest hours a week.
 6. And the most.
 7. How much reaches your bank. The range works itself out.
-8. It starts from a paycheck, a date or today. Save.
+8. Save. It starts today; Plan a change starts it later.
 9. Acme now reads as hourly, with its range.
 
 ## `start-f` Start from your budget

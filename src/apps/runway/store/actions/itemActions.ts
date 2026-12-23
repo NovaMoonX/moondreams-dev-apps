@@ -14,6 +14,7 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatRange } from '@apps/runway/utils/rangeText';
 import { describeBillTiming } from '@apps/runway/utils/billText';
 import { getExtras } from '@apps/runway/engine/parts';
+import { settleHourly } from '@apps/runway/engine/hourlyPay';
 import { getNextVersionId } from '@apps/runway/engine/horizon';
 import {
   addLink,
@@ -60,6 +61,7 @@ import type {
   Sealed,
   SourceSealed,
   Stance,
+  Hourly,
 } from '@apps/runway/types';
 
 type PlanWrite =
@@ -213,6 +215,8 @@ export interface CreateIncomeInput {
   accountId: string | null;
   /** True when a one-time pay is kept free: only what it pays first comes out of it. */
   isKeptFree: boolean | null;
+  /** The hours the amount was worked out from; missing or null for a typed amount. */
+  hourly?: Hourly | null;
   schedule: Schedule;
   ending: Ending;
   /** The first day this income is in the plan: its first payday, so a pay that starts later is part of an event from that day. */
@@ -251,7 +255,7 @@ export async function createIncome(
     name: input.sourceName,
     pairings: [],
   };
-  const payLinePayload: PayLineSealed = {
+  const payLinePayload: PayLineSealed = settleHourly({
     name: input.payLineName,
     schedule: input.schedule,
     amount: input.amount,
@@ -260,7 +264,8 @@ export async function createIncome(
     accountId: input.accountId,
     pairings: [],
     isKeptFree: input.isKeptFree === true ? true : null,
-  };
+    hourly: input.hourly ?? null,
+  });
   const changePayload: ChangeSealed = { summary: getSummary(input) };
 
   const [sourceSealed, payLineSealed, changeSealed] = await Promise.all([
@@ -829,7 +834,12 @@ export async function changeItem(
   const [changeSealed, ...versionsSealed] = await Promise.all([
     sealJson(changePayload, encryption),
     ...stretches.map((stretch) =>
-      sealJson(withGroup(stretch.payload), encryption),
+      sealJson(
+        input.kind === 'payLine'
+          ? settleHourly(stretch.payload as PayLineSealed)
+          : withGroup(stretch.payload),
+        encryption,
+      ),
     ),
   ]);
   const base = input.kind === 'horizon' ? input.baseVersionId : undefined;

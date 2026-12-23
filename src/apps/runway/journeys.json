@@ -761,7 +761,7 @@
           "screen": "IncomeForm"
         },
         {
-          "say": "Fewest hours in a paycheck.",
+          "say": "Fewest hours a week.",
           "tap": "Fewest hours",
           "screen": "IncomeForm"
         },
@@ -776,7 +776,7 @@
           "screen": "IncomeForm"
         },
         {
-          "say": "It starts from a paycheck, a date or today. Save.",
+          "say": "Save. It starts today; Plan a change starts it later.",
           "tap": "Save",
           "screen": "IncomeForm"
         },

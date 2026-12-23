@@ -17,6 +17,7 @@ import {
   PAID_FROM_WORDS,
   PRIORITY_LABELS,
   SCHEDULE_LABELS,
+  HOURLY_WORDS,
 } from '@apps/runway/constants';
 import {
   describeBillTiming,
@@ -29,7 +30,7 @@ import {
   describeCostWhen,
   formatDateRangeOrdinalUTC,
 } from '@apps/runway/utils/horizonText';
-import { formatRange } from '@apps/runway/utils/rangeText';
+import { describeHourly, formatRange } from '@apps/runway/utils/rangeText';
 import type {
   BillSealed,
   CostPaidMark,
@@ -289,6 +290,13 @@ const getParts = (
     return [
       ...base,
       diff('Amount', lineBefore.amount, lineAfter.amount, formatRange),
+      diff(
+        HOURLY_WORDS.changeLabel,
+        lineBefore.hourly ?? null,
+        lineAfter.hourly ?? null,
+        (value) =>
+          value === null ? HOURLY_WORDS.typed : describeHourly(value),
+      ),
       diff('Repeats', lineBefore.schedule, lineAfter.schedule, (value) =>
         value.anchor === null
           ? SCHEDULE_LABELS[value.kind]

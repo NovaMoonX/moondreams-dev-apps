@@ -112,6 +112,7 @@ import NextFillRow from '@apps/runway/components/NextFillRow';
 import BillFillRow from '@apps/runway/components/BillFillRow';
 import BillFillView from '@apps/runway/components/BillFillView';
 import { getBillFill } from '@apps/runway/utils/billFill';
+import { describeHourly } from '@apps/runway/utils/rangeText';
 import SetHeldView from '@apps/runway/components/SetHeldView';
 import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
 import ItemHistoryView from '@apps/runway/components/ItemHistoryView';
@@ -1844,6 +1845,7 @@ function ItemSheet({
     figure?: string;
     fact?: string;
     priority?: Priority;
+    secondFact?: string | null;
   } => {
     if (itemKind === 'payLine') {
       const pay = payload as PayLineSealed;
@@ -1859,6 +1861,7 @@ function ItemSheet({
             'income',
           ),
         ),
+        secondFact: pay.hourly ? describeHourly(pay.hourly) : null,
       };
     }
     if (itemKind === 'bill') {
@@ -2197,7 +2200,7 @@ function ItemSheet({
         suffix={figureSuffix}
         fact={fact ?? ownHero.fact}
         priority={factPriority ?? (fact ? undefined : ownHero.priority)}
-        secondFact={secondFact}
+        secondFact={secondFact ?? ownHero.secondFact}
         help={help}
       />
       {extra}

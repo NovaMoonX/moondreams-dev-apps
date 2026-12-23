@@ -126,6 +126,7 @@ export function toIncomeValue(
     stanceOverride: null,
     accountId: null,
     isKeptFree: null,
+    hourly: null,
     schedule,
     ending: { onDate: null, afterCount: null },
     startDate: anchor ?? today,

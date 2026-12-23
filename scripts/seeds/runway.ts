@@ -2358,6 +2358,16 @@ async function writeSeedIncome(
     ending: { onDate: null, afterCount: 6 },
     stanceOverride: null,
     isKeptFree: null,
+    // 40 hours at $26.75 every other week is the same $2,140.00, so no figure moves.
+    hourly:
+      uid === FIXTURE_USERS.partnerOne.uid
+        ? {
+            rateCents: 2_675,
+            minutesLow: 2_400,
+            minutesHigh: 2_400,
+            keepPercent: 100,
+          }
+        : null,
     accountId: payAccountId,
     pairings: [
       {
@@ -2374,6 +2384,7 @@ async function writeSeedIncome(
     ending: { onDate: null, afterCount: null },
     stanceOverride: null,
     isKeptFree: null,
+    hourly: null,
     accountId: null,
     pairings: [
       {
@@ -2395,6 +2406,7 @@ async function writeSeedIncome(
     ending: { onDate: null, afterCount: null },
     stanceOverride: null,
     isKeptFree: null,
+    hourly: null,
     accountId: freelanceAccountId,
     pairings: [
       {

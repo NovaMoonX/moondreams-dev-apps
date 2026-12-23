@@ -16,7 +16,7 @@ import type {
   FundingRule,
   OpenVersion,
   PlanItemDoc,
-} from '../../src/apps/runway/types/index.ts';
+} from '../../src/apps/runway/types.ts';
 
 const utc = (year: number, month: number, day: number) =>
   Date.UTC(year, month - 1, day);

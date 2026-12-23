@@ -262,6 +262,7 @@ const PAY_LINE_SEALED_FIELDS = {
   accountId: 'never',
   pairings: 'never',
   isKeptFree: 'never',
+  hourly: 'never',
 } satisfies Record<keyof PayLineSealed, ShareDecision>;
 
 const PAIRING_FIELDS = {

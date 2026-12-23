@@ -299,6 +299,15 @@ export interface SourceSealed {
   pairings: Pairing[];
 }
 
+/** A pay worked out from a rate and a week's hours, held as minutes; the pay's amount is derived from it. */
+export interface Hourly {
+  rateCents: Cents;
+  minutesLow: number;
+  minutesHigh: number;
+  /** The share of gross pay that reaches the bank, in whole percent. */
+  keepPercent: number;
+}
+
 export interface PayLineSealed {
   name: string;
   schedule: Schedule;
@@ -312,6 +321,8 @@ export interface PayLineSealed {
   pairings: Pairing[];
   /** A one-time pay kept free of the plan's shares: only what it pays first comes out of it; a version written before it existed has none. */
   isKeptFree: boolean | null;
+  /** The hours `amount` was worked out from; null for a typed amount, and on a version written before it existed. */
+  hourly: Hourly | null;
 }
 
 /** What a funding line asks for: money, basis points of the day's money, or what the pool then holds. */
