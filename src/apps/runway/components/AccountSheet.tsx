@@ -291,7 +291,9 @@ function AccountSheet({
       ? ACCOUNT_WORDS.apyFact(formatApy(account.apyBps))
       : null,
     account.isPullAccount && !(isBankBalance && pendingCents > 0)
-      ? ACCOUNT_WORDS.pullsFrom
+      ? level === 'plan'
+        ? ACCOUNT_WORDS.pullsFromAtPlan
+        : ACCOUNT_WORDS.pullsFrom
       : null,
   ].filter((fact): fact is string => fact !== null);
   const bankLine =

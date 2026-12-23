@@ -3077,11 +3077,15 @@ export const DELETE_PLAN_WORDS = {
   rowHelp: 'Remove everything and start over.',
   title: 'Delete your plan',
   goes: "This deletes your plan, every change, day and purchase. It can't be undone.",
+  goesNoPurchases:
+    "This deletes your plan, every change and every day. It can't be undone.",
   kept: 'Your account stays, and you can start a new plan afterwards.',
   phraseLabel: `Type "${DELETE_PLAN_PHRASE}" to confirm`,
   confirmTitle: 'Delete your plan for good?',
   confirmMessage:
     'This removes your plan, every change, every day and every purchase, and the key that opens them. There is no undo.',
+  confirmMessageNoPurchases:
+    'This removes your plan, every change and every day, and the key that opens them. There is no undo.',
   confirmText: 'Delete everything',
   offline:
     "You're offline. Connect to the internet to delete your plan; nothing has been removed.",
@@ -5483,6 +5487,7 @@ export const ACCOUNT_WORDS = {
   allMoneyBar: 'Your money by account',
   count: (count: number) => (count === 1 ? '1 account' : `${count} accounts`),
   pullsFrom: 'Cards and bills pull from it',
+  pullsFromAtPlan: 'Bills come out of it',
   noBalance: 'No balance yet',
   unknown: 'Not known yet',
   unknownSub: 'Add a balance to every account above to see it',
@@ -5640,6 +5645,9 @@ export const ACCOUNT_WORDS = {
   pullLabel: 'Cards and bills',
   pullYes: 'Yes, they pull from it',
   pullNo: 'No',
+  pullTitleAtPlan: 'Do your bills come out of it?',
+  pullLabelAtPlan: 'Bills',
+  pullYesAtPlan: 'Yes, they come out of it',
   needsName: 'Give it a name.',
   needsInstitution: 'Say which bank holds it.',
   saveAdd: 'Add account',
@@ -5664,6 +5672,8 @@ export const ACCOUNT_WORDS = {
   changeNoLastFour: 'none',
   changePull: (from: string, to: string) =>
     `cards and bills pulling from it ${from} to ${to}`,
+  changePullAtPlan: (from: string, to: string) =>
+    `bills coming out of it ${from} to ${to}`,
   changeYes: 'yes',
   changeNo: 'no',
   changeApy: (from: string, to: string) => `APY ${from} to ${to}`,
@@ -5797,6 +5807,7 @@ export const ACCOUNT_WORDS = {
   balanceNeeded: 'Type an amount.',
   balanceSame: 'That is already the balance for today.',
   needsPull: 'Say whether cards and bills pull from it.',
+  needsPullAtPlan: 'Say whether your bills come out of it.',
   institutionsUsed: 'Banks you already use',
 } as const;
 
