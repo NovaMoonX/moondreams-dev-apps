@@ -6,6 +6,8 @@ import { Image, Platform, Text, useColorScheme, View } from 'react-native';
 import { Phone } from 'lucide-react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { WAYBI_PRIVACY_PROMISE } from '@shared/waybi/copy';
+
 import { ACCOUNT_DELETED_LINE } from '@/account/accountGone';
 import { useAccountDeletedNotice } from '@/account/useAccountGone';
 import { AppleLink, GoogleButton } from '@/auth/ProviderButtons';
@@ -98,7 +100,7 @@ export default function SignIn() {
             Use my phone number
           </Button>
           <Text className='text-muted-foreground px-4 text-center font-sans text-sm'>
-            Only the people you add to a circle can see where you are.
+            {WAYBI_PRIVACY_PROMISE}
           </Text>
         </View>
       }
