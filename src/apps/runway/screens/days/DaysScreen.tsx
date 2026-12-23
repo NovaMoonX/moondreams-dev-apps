@@ -73,6 +73,9 @@ const groupByYear = (days: ListedDay[], thisYear: number) =>
     return [...groups, { year, days: [day] }];
   }, []);
 
+const getGroupLabel = (title: string | null, year: number | null) =>
+  [title, year].filter((part) => part !== null).join(' · ');
+
 type DaysView = (typeof DAYS_VIEWS)[number];
 
 const plural = (count: number, word: string) =>
@@ -236,12 +239,14 @@ function DaysScreen() {
           </p>
         ) : (
           <div className='space-y-2'>
-            <SectionDivider label={DAYS_WORDS.coming} />
-            {groupByYear(visibleDays, thisYear).map((group) => (
+            {groupByYear(visibleDays, thisYear).map((group, index) => (
               <div key={group.days[0].dayKey} className='space-y-2'>
-                {group.year !== null && (
-                  <SectionDivider label={String(group.year)} />
-                )}
+                <SectionDivider
+                  label={getGroupLabel(
+                    index === 0 ? DAYS_WORDS.coming : null,
+                    group.year,
+                  )}
+                />
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                   {group.days.map((day) => (
                     <IncomeDayCard
@@ -278,12 +283,10 @@ function DaysScreen() {
             {groupByYear(visibleSettled, thisYear).map((group, index) => (
               <div key={group.days[0].dayKey} className='space-y-2'>
                 <SectionDivider
-                  label={[
-                    index === 0 && DAYS_WORDS.earlier,
-                    group.year !== null && String(group.year),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  label={getGroupLabel(
+                    index === 0 ? DAYS_WORDS.earlier : null,
+                    group.year,
+                  )}
                 />
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                   {group.days.map((day) => (

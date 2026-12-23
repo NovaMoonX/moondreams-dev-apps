@@ -1202,11 +1202,15 @@ export const SET_AMOUNTS_WORDS = {
 
 export const LIGHT_PAY_WORDS = {
   sheetTitle: 'Came in light',
-  heading: (short: string, isOneTime: boolean) =>
-    `${isOneTime ? 'This money' : 'This pay'} came in ${short} light`,
+  heading: (short: string | null, isOneTime: boolean) =>
+    [isOneTime ? 'This money' : 'This pay', 'came in', short, 'light']
+      .filter(Boolean)
+      .join(' '),
   lead: 'No stress. Here’s one way to make it fit. Your essentials stay whole.',
   leadEssential:
     'Here’s one way to make it fit. It has to take from something essential.',
+  leadPart: 'No stress. Here’s a start. Pick where the rest comes from.',
+  leadNone: 'No stress. Pick where it comes from.',
   spare: 'What it had spare takes care of it. Nothing else changes.',
   partSpare: (need: string) =>
     `Some of it was spare. Only ${need} still needs a place.`,
@@ -4540,7 +4544,7 @@ export const DAYS_WORDS = {
   usual: 'Same as usual',
   changed: 'Changed for this pay',
   oneTime: 'One-time money',
-  skipped: 'Skipped',
+  skippedWas: (amount: string) => `Skipped · was ${amount}`,
   allSet: 'All set',
   allBills: 'All set · every bill covered',
   short: (amount: string | null) =>

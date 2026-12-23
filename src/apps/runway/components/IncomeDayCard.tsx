@@ -30,7 +30,6 @@ const weekdayFormatter = new Intl.DateTimeFormat(undefined, {
 
 const getStatusLabel = (day: ListedDay) => {
   if (day.status === 'confirmed') return DAY_STATUS_LABELS.confirmed;
-  if (day.status === 'notArrived') return DAYS_WORDS.skipped;
   return day.isOverdue ? DAY_STATUS_LABELS.overdue : null;
 };
 
@@ -74,9 +73,11 @@ function IncomeDayCard({
       : null,
   );
   const items = useAppSelector((state) => state.runway.items);
-  const cents = record?.arrivedCents ?? pick(stance, day.amount, 'income');
+  const isSkipped = day.status === 'notArrived';
+  const plannedCents = pick(stance, day.amount, 'income');
+  const cents = isSkipped ? 0 : (record?.arrivedCents ?? plannedCents);
   const isRanged =
-    day.status !== 'confirmed' && day.amount.lowCents !== day.amount.highCents;
+    day.status === 'coming' && day.amount.lowCents !== day.amount.highCents;
   const getOutcomeText = () => {
     if (!record) return null;
     const outcome = getDayOutcome({
@@ -98,10 +99,15 @@ function IncomeDayCard({
       ? DAYS_WORDS.short(figure)
       : DAYS_WORDS.light(figure, outcome.coveredBy);
   };
-  const statusLabel =
-    day.status === 'confirmed' && !isConfirmedShown
+  const getStatusText = () => {
+    if (isSkipped) {
+      return DAYS_WORDS.skippedWas(formatCentsShort(plannedCents));
+    }
+    return day.status === 'confirmed' && !isConfirmedShown
       ? getOutcomeText()
       : getStatusLabel(day);
+  };
+  const statusLabel = getStatusText();
   const title = day.sourceName ?? day.payLineName;
   const plain = [
     lead ?? weekdayFormatter.format(day.on),

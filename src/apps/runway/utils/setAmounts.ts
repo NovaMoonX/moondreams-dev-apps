@@ -120,6 +120,41 @@ export const getSuggested = (
     need,
   );
 
+export interface PickPlace extends AmountPlace {
+  /** A Want the suggestion may take from; nothing else is ever picked for the person. */
+  isWant: boolean;
+}
+
+export const takeFromWants = (
+  places: readonly PickPlace[],
+  need: Cents,
+): Record<string, Cents> =>
+  takeInOrder(
+    places.filter((place) => place.isWant),
+    need,
+  );
+
+/** When the Wants cover the need the picks share it; when they don't, each picked Want still gives what was suggested and the other picks share what is left. */
+export function takeForPicks(
+  places: readonly PickPlace[],
+  need: Cents,
+  picked: readonly string[],
+): Record<string, Cents> {
+  const suggested = takeFromWants(places, need);
+  const chosen = places.filter((place) => picked.includes(place.id));
+  if (getTotal(places, suggested) >= need) return takeShared(chosen, need);
+  const kept = Object.fromEntries(
+    chosen.flatMap(({ id }) =>
+      (suggested[id] ?? 0) > 0 ? [[id, suggested[id]] as const] : [],
+    ),
+  );
+  const rest = chosen.filter((place) => !Object.hasOwn(kept, place.id));
+  return {
+    ...takeShared(rest, need - getTotal(places, kept)),
+    ...kept,
+  };
+}
+
 export function getStatus(
   places: readonly AmountPlace[],
   amounts: Amounts,

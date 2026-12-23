@@ -55,9 +55,10 @@ import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
 import {
   getTotal,
-  takeInOrder,
-  takeShared,
+  takeForPicks,
+  takeFromWants,
   type Amounts,
+  type PickPlace,
 } from '@apps/runway/utils/setAmounts';
 
 const FREE_PLACE = 'free';
@@ -75,8 +76,7 @@ interface LightPaySheetProps {
   onClose: () => void;
 }
 
-interface LightPlace extends SetAmountsPlace {
-  /** Where it falls in the suggestion: what can give first. */
+interface LightPlace extends SetAmountsPlace, PickPlace {
   rank: number;
   line: RecordLine | null;
 }
@@ -111,17 +111,17 @@ function LightPaySheet({
   const balances = useAppSelector(selectBalances);
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const emojiOf = useRecordedEmojiResolver();
+  const items = useAppSelector((state) => state.runway.items);
   const [picked, setPicked] = useState<string[] | null>(null);
   const [custom, setCustom] = useState<Amounts | null>(null);
   const [isSetting, setIsSetting] = useState(false);
   const [isAllShown, setIsAllShown] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const title = LIGHT_PAY_WORDS.sheetTitle;
 
   if (!view || isConfirmed) {
     return (
-      <FormSheet isOpen onClose={onClose} title={title}>
+      <FormSheet isOpen onClose={onClose} title={LIGHT_PAY_WORDS.sheetTitle}>
         <p className='text-muted-foreground text-sm'>
           {isConfirmed ? LIGHT_PAY_WORDS.already : LIGHT_PAY_WORDS.gone}
         </p>
@@ -141,6 +141,12 @@ function LightPaySheet({
   const need = Math.max(0, sumLines(lines) - receivedCents);
   const figure = getFreeToSpendFigure(balances);
   const freeCents = figure.kind === 'amount' ? Math.max(0, figure.cents) : 0;
+  const goalIds = new Set(
+    items.flatMap((item) => (item.kind === 'goal' ? [item.id] : [])),
+  );
+  const billLineIds = new Set(
+    draft.lines.flatMap((line) => (line.bill === null ? [] : [line.lineId])),
+  );
   const linePlaces: LightPlace[] = lines
     .filter((line) => line.cents > 0 && !line.repaysFree)
     .map((line) => {
@@ -158,6 +164,11 @@ function LightPaySheet({
         hasCents: line.cents,
         floor: 0,
         suggestedCents: 0,
+        isWant:
+          line.tier === 'want' &&
+          !billLineIds.has(line.lineId) &&
+          !goalIds.has(line.itemId) &&
+          !protectedIds.has(line.lineId),
         rank: getRank(line, protectedIds.has(line.lineId)),
         line,
       };
@@ -174,13 +185,14 @@ function LightPaySheet({
     hasCents: freeCents,
     floor: 0,
     suggestedCents: 0,
+    isWant: false,
     rank: 2,
     line: null,
   };
   const ordered = [...linePlaces, ...(freeCents > 0 ? [freePlace] : [])].sort(
     (a, b) => a.rank - b.rank,
   );
-  const suggested = takeInOrder(ordered, need);
+  const suggested = takeFromWants(ordered, need);
   const places = ordered.map((place) => ({
     ...place,
     suggestedCents: suggested[place.id] ?? 0,
@@ -188,10 +200,7 @@ function LightPaySheet({
   const getAmounts = (): Amounts => {
     if (custom) return custom;
     if (picked === null) return suggested;
-    return takeShared(
-      places.filter((place) => picked.includes(place.id)),
-      need,
-    );
+    return takeForPicks(places, need, picked);
   };
   const amounts = getAmounts();
   const pickedIds =
@@ -209,6 +218,11 @@ function LightPaySheet({
   const isOneTime = getOneTimePayIds(plan).has(day.payLineId);
   const hasHolds = countUnresolvedHolds(draft) > 0;
   const isCovered = covered === need;
+  const getLead = () => {
+    if (isEssentialTaken) return LIGHT_PAY_WORDS.leadEssential;
+    if (isCovered) return LIGHT_PAY_WORDS.lead;
+    return covered > 0 ? LIGHT_PAY_WORDS.leadPart : LIGHT_PAY_WORDS.leadNone;
+  };
 
   const toggle = (id: string) => {
     setCustom(null);
@@ -407,16 +421,16 @@ function LightPaySheet({
 
   return (
     <>
-      <FormSheet isOpen={!isSetting} onClose={onClose} title={title}>
+      <FormSheet
+        isOpen={!isSetting}
+        onClose={onClose}
+        title={LIGHT_PAY_WORDS.heading(
+          isHidden ? null : formatCentsShort(short),
+          isOneTime,
+        )}
+        actions={<ValuesEyeButton />}
+      >
         <div className='space-y-4'>
-          <div className='flex items-start justify-between gap-3'>
-            <h3 className='text-2xl font-semibold break-words'>
-              <MaskedText>
-                {LIGHT_PAY_WORDS.heading(formatCentsShort(short), isOneTime)}
-              </MaskedText>
-            </h3>
-            <ValuesEyeButton />
-          </div>
           {!isHidden && need > 0 && need < short && (
             <p className='text-sm'>
               <MaskedText>
@@ -425,33 +439,16 @@ function LightPaySheet({
             </p>
           )}
           {need > 0 && !custom && (
-            <p className='text-muted-foreground text-sm'>
-              {isEssentialTaken
-                ? LIGHT_PAY_WORDS.leadEssential
-                : LIGHT_PAY_WORDS.lead}
-            </p>
+            <p className='text-muted-foreground text-sm'>{getLead()}</p>
           )}
           {getChoices()}
-          {need > 0 && (
-            <p
-              role='status'
-              className={
-                isCovered
-                  ? 'text-success text-center font-medium'
-                  : 'text-center font-medium'
-              }
-            >
+          {need > 0 && isCovered && (
+            <p role='status' className='text-success text-center font-medium'>
               <MaskedText>
-                {isCovered
-                  ? SET_AMOUNTS_WORDS.covered(
-                      formatCentsShort(covered),
-                      formatCentsShort(need),
-                    )
-                  : SET_AMOUNTS_WORDS.found(
-                      formatCentsShort(covered),
-                      formatCentsShort(need),
-                      formatCentsShort(need - covered),
-                    )}
+                {SET_AMOUNTS_WORDS.covered(
+                  formatCentsShort(covered),
+                  formatCentsShort(need),
+                )}
               </MaskedText>
             </p>
           )}

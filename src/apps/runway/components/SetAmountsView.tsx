@@ -4,6 +4,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import AmountSlider from '@/components/AmountSlider';
+import DebugDetails from '@/components/DebugDetails';
 import FormScreen from '@/components/FormScreen';
 import InlineNotice from '@/components/InlineNotice';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -12,14 +13,12 @@ import RevealChip from '@/components/RevealChip';
 import SensitiveValue from '@/components/SensitiveValue';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import { useCanSeeDebugDetails } from '@lib/debugProfiles/useCanSeeDebugDetails';
 import {
   centsToInputValue,
   formatCents,
   formatCentsShort,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
-import WhyList from '@/components/debug/WhyList';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { SET_AMOUNTS_WORDS } from '@apps/runway/constants';
 import type { Cents } from '@apps/runway/types';
@@ -61,7 +60,6 @@ function SetAmountsView({
   onClose,
 }: SetAmountsViewProps) {
   const { isHidden, isScrambled, toggle } = useValuesHidden();
-  const canSeeDebug = useCanSeeDebugDetails();
   const suggested = getSuggested(places, need);
   const [start] = useState<Amounts>(() => initial ?? suggested);
   const [amounts, setAmounts] = useState<Amounts>(start);
@@ -230,23 +228,14 @@ function SetAmountsView({
           {SET_AMOUNTS_WORDS.reset}
         </Button>
       )}
-      {canSeeDebug && (
-        <details>
-          <summary className='text-muted-foreground min-h-10 cursor-pointer py-2.5 text-xs font-medium'>
-            Behind the scenes
-          </summary>
-          <WhyList
-            rule={`Find ${formatCents(need)}. Suggested beside chosen.`}
-            items={places.map((place) => ({
-              id: place.id,
-              label: place.name,
-              detail: `Holds ${formatCents(place.hasCents)}, floor ${formatCents(place.floor)}`,
-              verdict: `${formatCents(suggested[place.id] ?? 0)} / ${formatCents(amounts[place.id] ?? 0)}`,
-              isChosen: (amounts[place.id] ?? 0) > 0,
-            }))}
-          />
-        </details>
-      )}
+      <DebugDetails
+        title='Behind the scenes'
+        message={`Find ${formatCents(need)}.`}
+        facts={places.map(
+          (place) =>
+            `${place.name}: suggested ${formatCents(suggested[place.id] ?? 0)}, chosen ${formatCents(amounts[place.id] ?? 0)}, holds ${formatCents(place.hasCents)}, floor ${formatCents(place.floor)}`,
+        )}
+      />
     </div>
   );
 

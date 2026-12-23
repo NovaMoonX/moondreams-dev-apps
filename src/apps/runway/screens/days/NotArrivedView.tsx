@@ -350,7 +350,7 @@ function NotArrivedView({
       {!isReady ? (
         <p className='text-muted-foreground text-sm'>Getting this day.</p>
       ) : (
-        <div className='space-y-5'>
+        <div className='space-y-5 pb-5'>
           <div className='flex items-start justify-between gap-3'>
             <h3 className='text-2xl font-semibold wrap-break-word'>
               {need === 0

@@ -25,7 +25,9 @@ export function useDeferredLookahead(today: number, isReady: boolean) {
   }, [isReady]);
 
   const result = useAppSelector((state) =>
-    isReady && isPainted ? selectLookahead(state, today) : null,
+    isReady && (isPainted || painted.isWarm)
+      ? selectLookahead(state, today)
+      : null,
   );
   return result;
 }

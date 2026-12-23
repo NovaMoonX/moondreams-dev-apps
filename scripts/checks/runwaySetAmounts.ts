@@ -9,9 +9,12 @@ import {
   setAmount,
   slideTo,
   splitMoves,
+  takeForPicks,
+  takeFromWants,
   takeInOrder,
   takeShared,
   type AmountPlace,
+  type PickPlace,
 } from '@apps/runway/utils/setAmounts';
 
 const place = (
@@ -84,5 +87,43 @@ assert.equal(
 );
 assert.deepEqual(moves.at(-1), { fromId: 'emergency', toId: 'gas', cents: 52 });
 assert.equal(splitMoves([{ id: 'free', cents: 10 }], []).length, 0);
+
+const pickPlace = (
+  id: string,
+  hasCents: number,
+  isWant: boolean,
+): PickPlace => ({ ...place(id, hasCents), isWant });
+const picks = [
+  pickPlace('games', 3_000, true),
+  pickPlace('dining', 5_000, true),
+  pickPlace('free', 9_000, false),
+  pickPlace('food', 4_000, false),
+];
+const suggestedIds = (amounts: Record<string, number>) =>
+  Object.keys(amounts).filter((id) => amounts[id] > 0);
+
+const enough = takeFromWants(picks, 4_000);
+assert.deepEqual(enough, { games: 3_000, dining: 1_000 });
+assert.equal(getStatus(picks, enough, 4_000).canUse, true);
+
+const partly = takeFromWants(picks, 13_900);
+assert.deepEqual(suggestedIds(partly), ['games', 'dining']);
+assert.equal(getTotal(picks, partly), 8_000);
+assert.equal(13_900 - getTotal(picks, partly), 5_900);
+assert.equal(getStatus(picks, partly, 13_900).canUse, false);
+const finished = takeForPicks(picks, 13_900, ['games', 'dining', 'free']);
+assert.deepEqual(finished, { games: 3_000, dining: 5_000, free: 5_900 });
+assert.equal(getStatus(picks, finished, 13_900).canUse, true);
+assert.deepEqual(takeForPicks(picks, 13_900, ['games', 'dining']), partly);
+
+const noWants = picks.filter((entry) => !entry.isWant);
+assert.deepEqual(takeFromWants(noWants, 5_000), {});
+assert.equal(getStatus(noWants, {}, 5_000).canUse, false);
+assert.deepEqual(takeForPicks(noWants, 5_000, ['free']), { free: 5_000 });
+
+assert.deepEqual(takeForPicks(picks, 4_000, ['games', 'free']), {
+  games: 2_000,
+  free: 2_000,
+});
 
 console.log('check:runway-set-amounts passed');

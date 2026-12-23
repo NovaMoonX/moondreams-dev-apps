@@ -219,7 +219,10 @@ function DaysCalendarView({ today, getShorts }: DaysCalendarViewProps) {
   );
   const incomeCents = useAppSelector((state) =>
     days
-      .filter((day) => incomeDayKeys.includes(day.dayKey))
+      .filter(
+        (day) =>
+          day.status !== 'notArrived' && incomeDayKeys.includes(day.dayKey),
+      )
       .reduce(
         (sum, day) =>
           sum +
