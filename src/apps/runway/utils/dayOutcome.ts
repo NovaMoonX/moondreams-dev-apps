@@ -27,21 +27,28 @@ export function getDayOutcome({
   freeName,
   billIds,
 }: OutcomeInput): DayOutcome {
-  const shortCents = lines.reduce((sum, line) => sum + line.shortBy, 0);
+  // A Want or Should trimmed to fit a light pay is how it was covered, not a shortfall.
+  const shortCents = lines
+    .filter((line) => line.tier === 'must' || billIds.has(line.itemId))
+    .reduce((sum, line) => sum + line.shortBy, 0);
   if (shortCents > 0) return { kind: 'short', cents: shortCents };
   const light = (expectedCents ?? arrivedCents) - arrivedCents;
   if (light > 0) {
     const planned = new Map(
       proposedLines.map((line) => [line.lineId, line.cents]),
     );
-    const [mostCut] = lines
-      .map((line) => ({
+    const sources = [
+      ...lines.map((line) => ({
         name: getLineTitle(line),
         cut: (planned.get(line.lineId) ?? line.cents) - line.cents,
-      }))
+      })),
+      { name: freeName, cut: -freeToSpendCents },
+    ]
       .filter(({ cut }) => cut > 0)
       .sort((a, b) => b.cut - a.cut);
-    const coveredBy = freeToSpendCents < 0 ? freeName : (mostCut?.name ?? null);
+    const [most] = sources;
+    const several = sources.length > 1 ? `${sources.length} places` : null;
+    const coveredBy = several ?? most?.name ?? null;
     return { kind: 'light', cents: light, coveredBy };
   }
   return {

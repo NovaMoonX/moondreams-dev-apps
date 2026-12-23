@@ -1246,7 +1246,10 @@ export const COVER_FROM_WORDS = {
 
 export const MISSED_PAY_WORDS = {
   title: (isOneTime: boolean) => `Without this ${isOneTime ? 'money' : 'pay'}`,
-  skippedTitle: (day: string) => `${day} skipped`,
+  skippedTitle: (isOneTime: boolean) =>
+    isOneTime ? 'Money skipped' : 'Pay skipped',
+  off: (day: string, isOneTime: boolean) =>
+    `The ${day} ${isOneTime ? 'money' : 'pay'} is off your plan.`,
   lead: (until: string | null, isSkipped: boolean) => {
     const when = until === null ? '' : ` until your next pay on ${until}`;
     return isSkipped
@@ -1308,7 +1311,6 @@ export const CONFIRM_WORDS = {
   markNotArrived: 'Did not arrive',
   markedNotArrived: 'Marked as not arrived',
   undoNotArrived: 'Put this day back',
-  notArrivedLine: 'Marked as not arrived. It is off your plan.',
   offline: 'No connection. Nothing was saved.',
   planned: 'Planned',
   arrived: 'Arrived',
@@ -2298,12 +2300,10 @@ export const HOME_CARD_WORDS = {
   lateRunningSub: 'We’ll check again tomorrow',
   lateAsked: 'We’ll check again tomorrow',
   lateNever: 'It’s not coming this time',
-  paySkippedEyebrow: 'Skipped pay',
-  paySkippedCovered: (date: string) => `${date} pay skipped. You’re covered.`,
-  paySkippedShort: (date: string, amount: string | null) =>
-    amount === null
-      ? `${date} pay skipped. Something is still short.`
-      : `${date} pay skipped. ${amount} still short.`,
+  paySkippedEyebrow: (date: string) => `${date} pay skipped`,
+  paySkippedCovered: 'You’re covered',
+  paySkippedShort: (amount: string | null) =>
+    amount === null ? 'Something is still short' : `${amount} still short`,
   paySkippedLine: 'See what it changed',
   lateNeverSub: 'See what’s already covered',
   customize: 'Customize Home',

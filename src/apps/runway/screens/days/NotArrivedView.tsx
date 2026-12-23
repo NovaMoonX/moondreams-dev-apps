@@ -342,7 +342,7 @@ function NotArrivedView({
     );
 
   const title = isSkipped
-    ? MISSED_PAY_WORDS.skippedTitle(dayText)
+    ? MISSED_PAY_WORDS.skippedTitle(isOneTime)
     : MISSED_PAY_WORDS.title(isOneTime);
 
   return (
@@ -375,7 +375,7 @@ function NotArrivedView({
           {isSkipped && (
             <p className='text-muted-foreground flex items-center gap-2 text-sm'>
               <CalendarX className='size-4 shrink-0' aria-hidden='true' />
-              {CONFIRM_WORDS.notArrivedLine}
+              {MISSED_PAY_WORDS.off(dayText, isOneTime)}
             </p>
           )}
           <DebugDetails

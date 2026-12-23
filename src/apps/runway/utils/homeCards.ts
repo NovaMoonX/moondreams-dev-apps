@@ -1042,13 +1042,12 @@ const toSkippedCards = (input: HomeCardsInput): HomeCard[] =>
       rank: isShort ? 21 : 99,
       icon: 'late',
       tone: isShort ? 'warning' : 'plain',
-      eyebrow: HOME_CARD_WORDS.paySkippedEyebrow,
+      eyebrow: HOME_CARD_WORDS.paySkippedEyebrow(date),
       title: isShort
         ? HOME_CARD_WORDS.paySkippedShort(
-            date,
             input.isHidden ? null : formatCentsShort(pay.shortCents),
           )
-        : HOME_CARD_WORDS.paySkippedCovered(date),
+        : HOME_CARD_WORDS.paySkippedCovered,
       line: HOME_CARD_WORDS.paySkippedLine,
       action: { door: 'day', dayKey: pay.dayKey },
       closeIds: isShort ? [] : [id],
