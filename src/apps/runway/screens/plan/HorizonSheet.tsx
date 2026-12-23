@@ -42,6 +42,7 @@ import {
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import ConvertItemView from '@apps/runway/components/ConvertItemView';
 import ConvertLockRow from '@apps/runway/components/ConvertLockRow';
+import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import CostRow from '@apps/runway/components/CostRow';
 import MarkOutsideCostRow from '@apps/runway/components/MarkOutsideCostRow';
 import HorizonBringBackView from '@apps/runway/components/HorizonBringBackView';
@@ -68,6 +69,7 @@ import SheetHead from '@apps/runway/components/SheetHead';
 import {
   CHANGE_REASON_CHIPS,
   CONVERT_WORDS,
+  COVER_FROM_WORDS,
   COST_PAID_WORDS,
   FIX_WORDS,
   HORIZON_END_WORDS,
@@ -141,6 +143,7 @@ import {
   selectStoppedBills,
   selectSpendPurchases,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
 import {
   isCountedAt,
   usePriorityDial,
@@ -184,6 +187,8 @@ function HorizonSheet({
   onClose,
 }: HorizonSheetProps) {
   const { dial } = usePriorityDial();
+  const hasSpare = useCoverPlaces(today, [itemId]).length > 0;
+  const [covering, setCovering] = useState<number | null>(null);
   const balances = useAppSelector(selectBalances);
   const paid = useAppSelector(selectCostPaid)[itemId];
   const goalCover =
@@ -394,6 +399,7 @@ function HorizonSheet({
     addState === null,
     isTakingFromPays,
     putting === null,
+    covering === null,
   ].join();
   // A view swapped in starts at the top, so its back chip is never left under the sticky title.
   useEffect(() => {
@@ -1015,6 +1021,12 @@ function HorizonSheet({
           onClose={onClose}
           closeRef={viewCloseRef}
         />
+      ) : covering !== null ? (
+        <CoverFromSheet
+          host={{ onClose, closeRef: viewCloseRef }}
+          target={{ id: itemId, name: horizon.name, cents: covering }}
+          onClose={() => setCovering(null)}
+        />
       ) : putting ? (
         <PutTowardView
           itemId={itemId}
@@ -1176,10 +1188,25 @@ function HorizonSheet({
                 <MaskedText>{getShortBody()}</MaskedText>
               </p>
               <div className='mt-2 flex flex-wrap gap-2'>
+                {hasSpare && (
+                  <Button
+                    type='button'
+                    size='sm'
+                    className={NOTICE_ACTION_CLASSES.warning}
+                    onClick={() => setCovering(shortfall.shortCents)}
+                  >
+                    {COVER_FROM_WORDS.cover}
+                  </Button>
+                )}
                 <Button
                   type='button'
                   size='sm'
-                  className={NOTICE_ACTION_CLASSES.warning}
+                  variant={hasSpare ? 'tertiary' : undefined}
+                  className={
+                    hasSpare
+                      ? NOTICE_QUIET_CLASSES.warning
+                      : NOTICE_ACTION_CLASSES.warning
+                  }
                   onClick={() =>
                     setPutting({ initialCents: shortfall.shortCents })
                   }

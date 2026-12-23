@@ -9,6 +9,7 @@ import { useAppSelector, type RootState } from '@/store';
 import {
   ACCOUNT_WORDS,
   CARRY_WORDS,
+  CHANGE_GIVES_WORDS,
   CHANGE_WORDS,
   PART_OF_WORDS,
   PAY_SHARE_WORDS,
@@ -32,6 +33,10 @@ import {
   saveDayOverride,
 } from '@apps/runway/store/actions/dayActions';
 import { changeItem } from '@apps/runway/store/actions/itemActions';
+import {
+  useChangeChoices,
+  type SideEdit,
+} from '@apps/runway/forms/useChangeChoices';
 import {
   previewOverrideCarry,
   type PreviewChange,
@@ -64,6 +69,7 @@ import {
   type FromWhenValue,
 } from '@apps/runway/utils/fromWhen';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCents } from '@/utils/moneyUtils';
 import type {
   EnvelopeSealed,
   GoalSealed,
@@ -73,6 +79,14 @@ import type {
 } from '@apps/runway/types';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { getCardNamer } from '@apps/runway/engine/pairing';
+
+const describeSide = ({ current, candidate }: SideEdit) => {
+  const { amount } = candidate.funding;
+  if ('state' in candidate && candidate.state === 'paused') return 'Paused';
+  return amount.kind === 'exact' && current.funding.amount.kind === 'exact'
+    ? `${formatCents(current.funding.amount.cents)} to ${formatCents(amount.cents)} each pay`
+    : 'Updated';
+};
 
 export type ChangeStep = 'form' | 'when' | 'reason';
 
@@ -345,7 +359,7 @@ export function useChangeFlow({
         );
   const plan = isUnchanged ? null : getPlan(allVersions);
 
-  const changeJson =
+  const baseJson =
     isUnchanged || isMoneyless
       ? null
       : getChangeJson(
@@ -362,6 +376,8 @@ export function useChangeFlow({
               }
             : undefined,
         );
+  const choices = useChangeChoices({ itemId, kind, baseJson, span, today });
+  const changeJson = choices.getMergedJson(allVersions);
   const replaced = isMoneyless ? [] : (plan?.replaced ?? []);
   const [warningBox, setWarningBox] = useState<HTMLElement | null>(null);
   const {
@@ -508,6 +524,36 @@ export function useChangeFlow({
             });
         }
       }
+      if (span.kind === 'version') {
+        for (const edit of choices.sideEdits) {
+          const words = `${edit.name}: ${describeSide(edit)}, with the change to ${candidate.name}.`;
+          try {
+            await changeItem(user.uid, encryption, {
+              itemId: edit.itemId,
+              kind: edit.kind,
+              link: null,
+              payload: edit.candidate,
+              newGroup: null,
+              summary: words,
+              note: reason,
+              effectiveFrom: span.effectiveFrom,
+              effectiveUntil: span.effectiveUntil,
+              changeEffectiveFrom: span.effectiveFrom,
+              stretches: choices.planSide(
+                edit,
+                store.getState().runway.versions,
+                span,
+              ),
+            });
+          } catch (sideError) {
+            addToast({
+              title: CHANGE_GIVES_WORDS.sideFailed,
+              description: getErrorMessage(sideError, edit.name),
+              type: 'error',
+            });
+          }
+        }
+      }
       if (afterSave) {
         try {
           const done = await afterSave(
@@ -570,6 +616,7 @@ export function useChangeFlow({
 
   const getBlocker = (formBlocker: string | null) => {
     if (formBlocker !== null) return formBlocker;
+    if (choices.blocker !== null) return choices.blocker;
     if (spanBlocker !== null) return spanBlocker;
     if (isUnchanged) return CHANGE_WORDS.unchanged;
     if (span?.kind === 'day' && candidate !== null)
@@ -604,6 +651,7 @@ export function useChangeFlow({
     effectiveFrom,
     span,
     changeJson,
+    choices,
     days,
     presetDayKey,
     isUnchanged,

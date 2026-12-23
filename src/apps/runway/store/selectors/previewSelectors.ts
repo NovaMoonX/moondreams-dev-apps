@@ -41,6 +41,11 @@ import {
 import { selectLookahead } from '@apps/runway/store/selectors/lookaheadSelectors';
 import {
   computeDraftView,
+  selectBillProgress,
+  selectDraftHeldByItem,
+  selectRefillWaitingIds,
+  selectSettledKey,
+  selectStance,
   type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { ComingDay } from '@apps/runway/engine/comingDays';
@@ -71,6 +76,21 @@ export interface PreviewInputs {
   settledKey: string;
   billProgress: Record<string, BillProgressInput>;
 }
+
+export const getPreviewInputs = (
+  state: RootState,
+  today: number,
+): PreviewInputs => ({
+  items: state.runway.items,
+  versions: state.runway.versions,
+  openDays: state.runway.days,
+  stance: selectStance(state),
+  today,
+  heldByItem: selectDraftHeldByItem(state),
+  waitingIds: selectRefillWaitingIds(state),
+  settledKey: selectSettledKey(state),
+  billProgress: selectBillProgress(state),
+});
 
 export type PreviewVersion = Parameters<typeof layerVersion<OpenVersion>>[1];
 

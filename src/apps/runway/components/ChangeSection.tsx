@@ -2,6 +2,7 @@ import { use } from 'react';
 
 import { useAppSelector } from '@/store';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import ChangeChoicesView from '@apps/runway/components/ChangeChoicesView';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import FromWhenPicker from '@apps/runway/components/FromWhenPicker';
 import PartOfPicker from '@apps/runway/components/PartOfPicker';
@@ -74,6 +75,7 @@ function ChangeSection({
           changeJson={flow.changeJson}
           emptyText={pairedText ?? undefined}
           holds={flow.holds}
+          choices={<ChangeChoicesView choices={flow.choices} />}
           warningActions={value.warningActions}
         />
       )}

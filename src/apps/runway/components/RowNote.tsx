@@ -3,7 +3,9 @@ import { Info } from 'lucide-react';
 
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
-/** The tinted note under a row, in the warning tone only when the item is short. */
+import { useValuesHidden } from '@/hooks/useValuesHidden';
+
+/** The tinted note under a row, in the warning tone only when the item is short and amounts are shown. */
 function RowNote({
   children,
   isWarning,
@@ -11,11 +13,13 @@ function RowNote({
   children: ReactNode;
   isWarning: boolean;
 }) {
+  const { isHidden } = useValuesHidden();
+
   return (
     <p
       className={join(
         'mx-3 mb-3 flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm max-[359px]:mx-2 max-[359px]:px-2',
-        isWarning
+        isWarning && !isHidden
           ? 'bg-(--runway-warning-soft) text-(--runway-warning-ink)'
           : 'bg-accent text-accent-foreground',
       )}

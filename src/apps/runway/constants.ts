@@ -1356,7 +1356,6 @@ export const MAX_PAIRINGS = 20;
 
 /** Income days the effect of a change is worked out for, and how many show before "Show all". */
 export const MAX_PREVIEW_DAYS = 26;
-export const PREVIEW_SHOWN = 3;
 
 /** The rules refuse a change that starts more than ten years out; this stays inside that for a viewer ahead of UTC. */
 export const MAX_CHANGE_DAYS_AHEAD = 3600;
@@ -1376,11 +1375,7 @@ export const CHANGE_WORDS = {
   dateLabel: 'Starts on',
   dateBlocker: 'Pick a day after today, within ten years.',
   previewHeading: 'What this changes',
-  putsInOf: (put: string, asked: string, hasRoom: boolean) =>
-    `${hasRoom ? '' : 'Short: '}${put}\u00A0of\u00A0${asked}`,
-  noLongerAsked: (was: string | null) =>
-    was === null ? 'Gets nothing' : `Gets nothing (was ${was})`,
-  previewNone: 'No income day changes.',
+  previewNone: 'No pay changes.',
   freeNow: 'Left from this day now',
   freeAfter: 'After',
   added: 'Added',
@@ -4072,10 +4067,6 @@ export const FORM_FLOW_WORDS = {
   useFreeDetail: 'The rest stays yours to spend',
   next: 'Next',
   done: 'Done',
-  compactOne: 'One income day changes,',
-  compactMany: (count: number) => `${count} income days change, starting`,
-  compactLeft: 'left from this day.',
-  compactDoor: 'See each income day',
   nameTitle: 'What is it called?',
   name: 'Name',
   priorityTitle: 'How much does it matter?',
@@ -4411,8 +4402,7 @@ export const DELETE_WORDS = {
   toFree: 'Deleting it moves that money to Free\u00a0to\u00a0Spend.',
   billHolds: (name: string, amount: string) =>
     `${name} has ${amount} set aside. Deleting it moves that money to Free\u00a0to\u00a0Spend.`,
-  eachPay: (funding: string) =>
-    `What it gets (${funding}) stays in Free\u00a0to\u00a0Spend.`,
+  eachPay: (funding: string) => `It stops getting ${funding}.`,
   nothing: (name: string) => `${name} holds no money.`,
   purchases: (name: string) =>
     `Its purchases stay in Spend, still marked ${name}.`,
@@ -5153,26 +5143,6 @@ export const ITEM_KIND_NOUNS = {
   horizon: 'event',
 } as const;
 
-/** A preview that names only the items a form lists folds the rest of a day into these lines. */
-export const EFFECT_FOCUS_WORDS = {
-  others: (count: number) =>
-    count === 1 ? '1 other item' : `${count} other items`,
-  toOtherPays: 'Move to your other pays',
-  getMore: 'Get more',
-  change: 'Some get more, some less',
-  lessShort: 'Come up less short',
-  short: (count: number) => (count === 1 ? 'Comes up short' : 'Come up short'),
-} as const;
-
-export const EFFECT_FOLD_WORDS = {
-  removed: (count: number) => `${count} income days go away`,
-  added: (count: number) => `${count} income days are added`,
-  same: (count: number) =>
-    count === 1
-      ? 'One income day: nothing else changes'
-      : `${count} income days: nothing else changes`,
-} as const;
-
 /** Rows of "Things to fix" drawn before "Show N more". */
 export const FIX_ROWS_SHOWN = 12;
 
@@ -5591,16 +5561,6 @@ export const CARRY_WORDS = {
       : `${count} income days kept their old choices`,
   failedBody: (dates: string) =>
     `What you chose for ${dates} did not move to the new date. The change is saved; open the day to choose again.`,
-} as const;
-
-/** The one-line effect of a change when what is left from each day does not move, round 7 review. */
-export const COMPACT_MOVE_WORDS = {
-  movesTo: (from: string, to: string) => `${from} moves to ${to}.`,
-  manyMove: (count: number, first: string) =>
-    `${count} income days move, starting ${first}.`,
-  oneChanges: (on: string) => `One income day changes, ${on}.`,
-  manyChange: (count: number, first: string) =>
-    `${count} income days change, starting ${first}.`,
 } as const;
 
 // Round 7, package G9: a correction that leaves its day short offers the same cover and cuts as Confirm.
@@ -7912,3 +7872,80 @@ export const HOURLY_WORDS = {
   basis: (low: number, high: number, rate: string) =>
     `${low === high ? low : `${low} to ${high}`} hours a week at ${rate}`,
 };
+
+export const CHANGE_GIVES_WORDS = {
+  hidden: (name: string | null) =>
+    name === null
+      ? 'Show amounts to see what this changes.'
+      : `${name} changes. Show amounts to see what gives.`,
+  noPay: 'No pay changes.',
+  free: 'Free to Spend',
+  removedItem: 'Something removed',
+  split: (on: string) => `Your pays split differently from ${on}.`,
+  payIs: (on: string, amount: string, delta: string, isMore: boolean) =>
+    `From ${on}, each pay is ${amount}, ${delta} ${isMore ? 'more' : 'less'}.`,
+  onePayIs: (on: string, amount: string, delta: string, isMore: boolean) =>
+    `The pay on ${on} is ${amount}, ${delta} ${isMore ? 'more' : 'less'}.`,
+  gets: (
+    name: string,
+    delta: string,
+    isMore: boolean,
+    on: string,
+    isOnePay: boolean,
+  ) =>
+    `${name} gets ${delta} ${isMore ? 'more' : 'less'} ${isOnePay ? `on ${on} only` : `each pay from ${on}`}.`,
+  starts: (name: string, amount: string, on: string, isOnePay: boolean) =>
+    isOnePay
+      ? `${name} gets ${amount} on ${on} only.`
+      : `${name} starts on ${on} with ${amount} from each pay.`,
+  stops: (name: string, amount: string, on: string, isOnePay: boolean) =>
+    isOnePay
+      ? `${name} gets nothing on ${on} only, ${amount} less.`
+      : `${name} stops from ${on}, ${amount} back each pay.`,
+  from: (names: string) => `It comes from ${names}.`,
+  to: (names: string) => `It goes to ${names}.`,
+  short: (amount: string) => `That leaves ${amount} short.`,
+  nothingGives: 'Nothing else gets less.',
+  paysAdded: (on: string) => `New pays start on ${on}.`,
+  paysRemoved: (on: string) => `Pays stop from ${on}.`,
+  paysMove: (from: string, to: string) => `Your pay on ${from} moves to ${to}.`,
+  on: {
+    must: 'On your Musts list',
+    should: 'On your Shoulds list',
+    want: 'On your Wants list',
+  },
+  lastOn: {
+    must: 'Last on your Musts list',
+    should: 'Last on your Shoulds list',
+    want: 'Last on your Wants list',
+  },
+  tiers: { must: 'Musts', should: 'Shoulds', want: 'Wants' },
+  getsLess: (names: string, count: number) =>
+    `${names} ${count === 1 ? 'gets' : 'get'} less`,
+  getsMore: 'Gets more',
+  allCovered: 'No change',
+  leftEachPay: (amount: string) => `${amount} a pay`,
+  pay: (amount: string) => `Pay ${amount}`,
+  sameMoney: 'No change',
+  givesCaption: 'What gives, on the first pay',
+  paysCaption: (on: string) => `Every pay from ${on}`,
+  everyAfter: 'And every pay after, until something else changes.',
+  through: (on: string) => `Through ${on}, then it goes back.`,
+  essentialsSafe: 'Every essential stays covered',
+  goalsSafe: 'Your goals get the same as before',
+  freeSame: 'Free to Spend stays the same each pay',
+  seePays: 'See the next pays',
+  moreRows: (count: number) => `Show ${count} more`,
+  fewerRows: 'Show fewer',
+  takeElsewhere: 'Take it from something else',
+  takeReset: 'Go back to what Runway suggests',
+  goalBehind: (name: string) => `${name} falls behind. What would you like?`,
+  letWait: 'Let it wait',
+  letWaitDetail: (amount: string) => `It gets ${amount} less each pay`,
+  pause: 'Pause it',
+  pauseDetail: 'Nothing goes in until you start it again',
+  pickGoal: 'Pick what happens to the goal that falls behind.',
+  sideFailed: 'Saved, but part of your choice did not',
+  debugTitle: 'Behind the scenes',
+  debugMessage: (count: number) => `${count} changed pays.`,
+} as const;

@@ -8,7 +8,7 @@ import type { ShortRow } from '@apps/runway/utils/shortItems';
 function ShortNote({ short }: { short: ShortRow }) {
   const { isHidden } = useValuesHidden();
   return (
-    <RowNote isWarning={!isHidden}>
+    <RowNote isWarning>
       {isHidden
         ? NEEDS_LOOK_WORDS.title
         : SHORT_WORDS.rowShort(
