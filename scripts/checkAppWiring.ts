@@ -140,9 +140,20 @@ problems.push(...brandProblems);
 // worker, so a preview never falls back to the app's own description for a page that shows something else.
 const routesSource = readFileSync('src/routes/AppRoutes.tsx', 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
 const routePaths = Array.from(routesSource.matchAll(/\bpath:\s*(['"`])([^'"`]+)\1/g), (match) => match[2]);
-const pagePrefixes = WEB_APP_REGISTRY.flatMap((app) =>
+// A phone app (native/<id>/) has site pages only for the links it shares (mobile-design.md "Links people share").
+const phoneAppIds = existsSync('native')
+  ? readdirSync('native', { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && existsSync(`native/${entry.name}/app.config.js`))
+      .map((entry) => entry.name)
+  : [];
+// A phone app's product pages (`productPage`) are listed pages for the stores to link to, not shared links: they
+// take no worker pages entry.
+const productPageRoutes = new Set(
+  MOBILE_APP_REGISTRY.filter((app) => app.productPage).flatMap((app) => [`${app.id}/privacy`, `${app.id}/delete-account`]),
+);
+const pagePrefixes = [...WEB_APP_REGISTRY, ...phoneAppIds.map((id) => ({ id }))].flatMap((app) =>
   routePaths
-    .filter((path) => path.startsWith(`${app.id}/`))
+    .filter((path) => path.startsWith(`${app.id}/`) && !productPageRoutes.has(path))
     .map((path) => ({ app, prefix: `/${path.split(/(?=:)/)[0]}` })),
 );
 const sharePrefixes = Array.from(
@@ -162,26 +173,40 @@ const readNothing = [
 ].filter((problem): problem is string => problem !== null);
 problems.push(...readNothing.map((problem) => `Route check read nothing: ${problem}`));
 
-// A phone-only app has no app pages on the site: a route or a src/apps folder for it would be a page nothing links
-// to. The one exception is its product page (`productPage`): exactly these three routes, drawn from
-// src/screens/<id>/, which the stores link to for the privacy policy and account deletion.
+// A phone app has no pages on the site but its product page and the links it shares (mobile-design.md "Links people
+// share"): a route that is neither, or a src/apps folder for it, would be a page nothing links to. Phone apps are found
+// by their native/<id>/ folder too, so one the site registry doesn't list yet is checked. A product page
+// (`productPage`) is exactly these three routes, drawn from src/screens/<id>/, which the stores link to for the
+// privacy policy and account deletion.
 const PRODUCT_PAGE_ROUTES = (id: string) => [id, `${id}/privacy`, `${id}/delete-account`];
-const mobileOnlyProblems = MOBILE_APP_REGISTRY.filter((app) => !getAppPlatforms(app).includes('web')).flatMap((app) => [
-  ...routePaths
-    .filter((path) => path === app.id || path.startsWith(`${app.id}/`))
-    .filter((path) => !(app.productPage && PRODUCT_PAGE_ROUTES(app.id).includes(path)))
-    .map((path) => `${app.id}: is a phone-only app but src/routes/AppRoutes.tsx has a route ${path}`),
-  ...(app.productPage
-    ? [
-        ...PRODUCT_PAGE_ROUTES(app.id)
-          .filter((path) => !routePaths.includes(path))
-          .map((path) => `${app.id}: has a product page but src/routes/AppRoutes.tsx has no route ${path}`),
-        existsSync(`src/screens/${app.id}`) ? null : `${app.id}: has a product page but no src/screens/${app.id}/`,
-        app.path === `/${app.id}` ? null : `${app.id}: its product page lives at /${app.id}, not ${app.path}`,
-      ]
-    : []),
-  existsSync(`src/apps/${app.id}`) ? `${app.id}: is a phone-only app but has site code in src/apps/${app.id}/` : null,
-]).filter((problem): problem is string => problem !== null);
+const phoneOnlyIds = [
+  ...new Set([
+    ...MOBILE_APP_REGISTRY.filter((app) => !getAppPlatforms(app).includes('web')).map((app) => app.id),
+    ...phoneAppIds.filter((id) => !WEB_APP_REGISTRY.some((app) => app.id === id)),
+  ]),
+];
+const isSharedLinkRoute = (id: string, path: string) =>
+  workerById.get(id)?.pages?.some((page) => `/${path}`.startsWith(page.prefix)) ?? false;
+const mobileOnlyProblems = phoneOnlyIds.flatMap((id) => {
+  const app = MOBILE_APP_REGISTRY.find((entry) => entry.id === id);
+  const productPage = app?.productPage ?? false;
+  return [
+    ...routePaths
+      .filter((path) => (path === id || path.startsWith(`${id}/`)) && !isSharedLinkRoute(id, path))
+      .filter((path) => !(productPage && PRODUCT_PAGE_ROUTES(id).includes(path)))
+      .map((path) => `${id}: is a phone-only app but src/routes/AppRoutes.tsx has a route ${path} that isn't its product page or a link it shares`),
+    ...(productPage
+      ? [
+          ...PRODUCT_PAGE_ROUTES(id)
+            .filter((path) => !routePaths.includes(path))
+            .map((path) => `${id}: has a product page but src/routes/AppRoutes.tsx has no route ${path}`),
+          existsSync(`src/screens/${id}`) ? null : `${id}: has a product page but no src/screens/${id}/`,
+          app?.path === `/${id}` ? null : `${id}: its product page lives at /${id}, not ${app?.path}`,
+        ]
+      : []),
+    existsSync(`src/apps/${id}`) ? `${id}: is a phone-only app but has site code in src/apps/${id}/` : null,
+  ];
+}).filter((problem): problem is string => problem !== null);
 problems.push(...mobileOnlyProblems);
 
 const routeProblems = [
@@ -192,7 +217,7 @@ const routeProblems = [
     .filter(({ prefix }) => !pagePrefixes.some((page) => page.prefix === prefix))
     .map(({ id, prefix }) => `${id}: cloudflare-worker.js has a pages entry for ${prefix}, which no route in AppRoutes.tsx serves`),
   ...workerApps
-    .filter((entry) => !WEB_APP_REGISTRY.some((app) => app.id === entry.id))
+    .filter((entry) => !WEB_APP_REGISTRY.some((app) => app.id === entry.id) && !phoneAppIds.includes(entry.id))
     .map((entry) => `cloudflare-worker.js lists ${entry.id}, which is not a site app in APP_REGISTRY`),
   ...sharePrefixes
     .filter((prefix) => !workerPrefixes.some((page) => page.prefix === prefix))
