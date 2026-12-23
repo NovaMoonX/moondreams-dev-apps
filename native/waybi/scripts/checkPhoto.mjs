@@ -56,7 +56,9 @@ check('Your account has the photo row, the map draws photos, and the root keeps 
   assert.match(read('src/app/account.tsx'), /<YourPhotoRow \/>/);
   const map = read('src/app/(tabs)/map.tsx');
   assert.match(map, /useCirclePhotos\(circle\?\.cid/);
-  assert.match(map, /myPhoto \?/);
+  // Your own pin shows your photo: drawn by MyPin, which the map gives it to.
+  assert.match(map, /<MyPin photo=\{myPhoto\} \/>/);
+  assert.match(read('src/map/MyPin.tsx'), /photo \?/);
   assert.match(read('src/app/_layout.tsx'), /useKeepPhotoInCircles\(user\?\.uid/);
 });
 check('the database rules keep photos to their owner and their circles', () => {
