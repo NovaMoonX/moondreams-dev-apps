@@ -19,6 +19,7 @@ import type {
   SubscriptionTask,
 } from '@apps/runway/engine/bankNotices';
 import { DAY_MS } from '@apps/runway/engine/dates';
+import { allocate } from '@apps/runway/engine/money';
 import type {
   HorizonShort,
   Lookahead,
@@ -264,6 +265,83 @@ export function getPaySplit(
   };
 }
 
+export type ThisPayPick<T> =
+  | { kind: 'pay'; pay: T }
+  | { kind: 'loading' | 'failed' }
+  | { kind: 'none'; next: T | null };
+
+/**
+ * The pay This pay shows: the newest confirmed or landed one in the window, else the one read from before it.
+ * `none` only when the plan is known to hold no confirmed pay.
+ */
+export function pickThisPay<T extends { on: number; status: string }>({
+  today,
+  isLoaded,
+  confirmed,
+  open,
+  needsEarlier,
+  earlier,
+}: {
+  today: number;
+  isLoaded: boolean;
+  /** Newest first. */
+  confirmed: readonly T[];
+  /** Oldest first. */
+  open: readonly T[];
+  needsEarlier: boolean;
+  earlier: { pay: T | null; hasFailed: boolean } | null;
+}): ThisPayPick<T> {
+  if (!isLoaded) return { kind: 'loading' };
+  const done = confirmed.find((day) => day.on <= today);
+  const landed = open
+    .filter((day) => day.on <= today && day.status !== 'notArrived')
+    .at(-1);
+  const pay = done && (!landed || done.on >= landed.on) ? done : landed;
+  if (pay) return { kind: 'pay', pay };
+  if (needsEarlier) {
+    if (earlier === null) return { kind: 'loading' };
+    if (earlier.hasFailed) return { kind: 'failed' };
+    if (earlier.pay) return { kind: 'pay', pay: earlier.pay };
+  }
+  return { kind: 'none', next: open.find((day) => day.on > today) ?? null };
+}
+
+const WEEK_KEYS = ['1', '2', '3', '4'];
+
+export const getWeekShares = (
+  freeCents: Cents,
+  wantSpendingCents: Cents,
+): Cents[] =>
+  allocate(
+    freeCents + wantSpendingCents,
+    WEEK_KEYS.map(() => 1),
+    WEEK_KEYS,
+  );
+
+/** A week's share of a pay with four weeks or more to the next; null for a shorter one, an unknown next or nothing to spend. */
+export function getWeekSpend({
+  payOn,
+  nextOn,
+  freeCents,
+  lines,
+  wantEnvelopeIds,
+}: {
+  payOn: number;
+  nextOn: number | null;
+  freeCents: Cents;
+  lines: readonly { itemId: string; cents: Cents; repaysFree?: boolean }[];
+  wantEnvelopeIds: ReadonlySet<string>;
+}): Cents | null {
+  if (nextOn === null || nextOn - payOn < WEEK_KEYS.length * 7 * DAY_MS) {
+    return null;
+  }
+  const wantCents = lines
+    .filter((line) => !line.repaysFree && wantEnvelopeIds.has(line.itemId))
+    .reduce((sum, line) => sum + line.cents, 0);
+  const week = getWeekShares(Math.max(0, freeCents), wantCents).at(-1) ?? 0;
+  return week > 0 ? week : null;
+}
+
 /** Nothing in the plan runs short, lacks a date or is due to pay; false until the walk is ready, so no line promises too early. */
 export const isPlanCovered = (lookahead: Lookahead | null) =>
   lookahead !== null &&
@@ -272,6 +350,12 @@ export const isPlanCovered = (lookahead: Lookahead | null) =>
   lookahead.dueCosts.length === 0 &&
   lookahead.undated.length === 0 &&
   lookahead.horizonShort.length === 0;
+
+/** False while any envelope holds nothing, so no line says the fun stuff is taken care of over an empty one. */
+export const isEveryEnvelopeHeld = (
+  envelopeIds: readonly string[],
+  assignedByItem: Readonly<Record<string, Cents>>,
+) => envelopeIds.every((id) => (assignedByItem[id] ?? 0) > 0);
 
 /** The plan's shortfalls gathered to one line per item, soonest first. */
 export function groupShortsByItem(

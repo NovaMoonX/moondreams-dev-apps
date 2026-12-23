@@ -1096,8 +1096,13 @@
         },
         {
           "say": "The month, planned, and shown as four weeks so Runway helps between paydays.",
-          "tap": null,
+          "tap": "Looks good",
           "screen": "PaycheckPage"
+        },
+        {
+          "say": "Between paydays, This pay on Home says what there is to spend each week.",
+          "tap": null,
+          "screen": "HomeScreen"
         }
       ]
     },

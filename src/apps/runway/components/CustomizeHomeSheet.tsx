@@ -71,7 +71,9 @@ function CustomizeHomeSheet({ newIds = [], onClose }: CustomizeHomeSheetProps) {
                   {newIds.includes(row.id) && <NewBadge />}
                 </span>
                 <span className='text-muted-foreground block text-sm'>
-                  {HOME_SECTIONS_WORDS.about[row.id]}
+                  {row.id === 'envelopes' && !isTrack
+                    ? HOME_SECTIONS_WORDS.envelopesAtPlan
+                    : HOME_SECTIONS_WORDS.about[row.id]}
                 </span>
               </span>
               <span data-no-swipe>

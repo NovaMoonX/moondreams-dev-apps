@@ -2,11 +2,11 @@ import { DEFAULT_PAY_LINE_NAME, PRIORITIES } from '@apps/runway/constants';
 import { DAY_MS, daysInUtcMonth } from '@apps/runway/engine/dates';
 import { buildComingDays } from '@apps/runway/engine/comingDays';
 import { ENVELOPE_ORDER_STEP } from '@apps/runway/engine/engineConstants';
-import { allocate } from '@apps/runway/engine/money';
 import { occurrences } from '@apps/runway/engine/schedule';
 import { rollForward } from '@apps/runway/lib/budgetDraft';
 import type { CreateIncomeInput } from '@apps/runway/store/actions/itemActions';
 import { computeDraftView } from '@apps/runway/store/selectors/runwaySelectors';
+import { getWeekShares } from '@apps/runway/utils/homeCards';
 import {
   hasBankMoney,
   isPickReady,
@@ -576,8 +576,6 @@ export interface PaycheckPreview {
   weeks: Cents[] | null;
 }
 
-const WEEKS = 4;
-
 /** The documents `commitStartDraft` would write for these drafts, opened. */
 const toPlanDocs = (drafts: SetupDrafts, today: DateOnly) => {
   const toItem = (
@@ -756,7 +754,6 @@ export function previewFirstPaycheck(
       name: row.name,
       shortCents: row.wantedCents - row.cents,
     }));
-  const weekKeys = Array.from({ length: WEEKS }, (_, index) => `${index}`);
   return {
     payOn: first.on,
     payCents: moneyCents,
@@ -786,11 +783,7 @@ export function previewFirstPaycheck(
     }),
     weeks:
       answers.payKind === 'monthly'
-        ? allocate(
-            freeToSpend.cents + wantSpending,
-            weekKeys.map(() => 1),
-            weekKeys,
-          )
+        ? getWeekShares(freeToSpend.cents, wantSpending)
         : null,
   };
 }
