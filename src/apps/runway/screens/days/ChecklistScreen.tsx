@@ -67,16 +67,16 @@ import {
 } from '@apps/runway/store/selectors/moveSelectors';
 import {
   selectAccounts,
-  selectBillPayments,
-  selectCostPayments,
   selectEffectiveSplit,
-  selectHorizonItems,
   selectOpenDay,
   selectOpenRoutes,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { useRecordedEmoji } from '@apps/runway/hooks/useItemEmoji';
-import { getPaydaySteps } from '@apps/runway/utils/paydaySteps';
+import {
+  getPaydaySteps,
+  getRowShortCents,
+} from '@apps/runway/utils/paydaySteps';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import type {
@@ -85,8 +85,8 @@ import type {
   HorizonSealed,
   RecordLine,
 } from '@apps/runway/types';
-import { selectSelfPayingBills } from '@apps/runway/store/selectors/autoPaySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import { usePaydayContext } from '@apps/runway/hooks/useComingUp';
 import { needsPaidAmount, useBillPaid } from '@apps/runway/hooks/useBillPaid';
 import { getBillCardName, getCardName } from '@apps/runway/utils/cardText';
 import { getMarkCardId } from '@apps/runway/engine/autoPayWrite';
@@ -511,14 +511,10 @@ function ChecklistScreen({ day, part, nextPayOn }: ChecklistScreenProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const today = todayAsUtcDate(useNow(60_000));
-  const items = useAppSelector((state) => state.runway.items);
-  const payments = useAppSelector((state) => selectBillPayments(state, today));
+  const context = usePaydayContext(today);
   const openDay = useAppSelector((state) => selectOpenDay(state, day.dayKey));
   const doneIds = openDay?.doneLineIds ?? [];
   const moves = useAppSelector((state) => state.runway.moves);
-  const selfPaying = useAppSelector((state) =>
-    selectSelfPayingBills(state, today),
-  );
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const isMarkingRef = useRef(false);
   const done = new Set(doneIds);
@@ -559,23 +555,9 @@ function ChecklistScreen({ day, part, nextPayOn }: ChecklistScreenProps) {
   const isLandingUnknown =
     accounts.length >= 2 &&
     plan.transfers.some((transfer) => transfer.fromAccountId === null);
-  const horizons = useAppSelector((state) => selectHorizonItems(state, today));
-  const costPayments = useAppSelector((state) =>
-    selectCostPayments(state, today),
-  );
   const rows = getPaydaySteps(
     { dayKey: day.dayKey, on: day.on, lines, doneLineIds: doneIds },
-    {
-      today,
-      nextPayOn,
-      billIds: new Set(
-        items.filter((item) => item.kind === 'bill').map((item) => item.id),
-      ),
-      billPayments: payments,
-      selfPaying,
-      horizons,
-      costPayments,
-    },
+    { ...context, nextPayOn },
   );
   const dueCostRows = rows.today.costs;
   const costDoneCount = dueCostRows.filter(
@@ -796,14 +778,10 @@ function ChecklistScreen({ day, part, nextPayOn }: ChecklistScreenProps) {
               isAuto={isAuto}
               isAhead={isAhead}
               isWaiting={isWaiting}
-              shortCents={
-                isWaiting &&
-                payment &&
-                nextPayOn !== null &&
-                payment.dueOn <= nextPayOn
-                  ? payment.totalCents - payment.fundedCents
-                  : 0
-              }
+              shortCents={getRowShortCents(
+                { line, payment, isAuto, isAhead, isWaiting },
+                nextPayOn,
+              )}
               dayKey={day.dayKey}
               onDone={(isDone) => setDone([line.lineId], isDone)}
             />
@@ -834,7 +812,7 @@ function ChecklistScreen({ day, part, nextPayOn }: ChecklistScreenProps) {
 
   return (
     <section aria-label={CHECKLIST_WORDS.title} className='space-y-3'>
-      {ready.length > 0 && (
+      {ready.length > 1 && (
         <div className='border-border flex min-h-12 items-center gap-3 rounded-2xl border bg-(--color-card) px-3'>
           {isAllSettled ? (
             <span className='flex w-5 shrink-0 justify-center text-lg'>

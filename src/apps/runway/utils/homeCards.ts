@@ -37,6 +37,7 @@ import {
   groupProblems,
 } from '@apps/runway/utils/lookaheadText';
 import { describeMinimumShort } from '@apps/runway/utils/cardText';
+import type { ComingUpItem } from '@apps/runway/utils/paydaySteps';
 
 export type HomeCardKind = keyof typeof HOME_CARD_RULES;
 
@@ -64,6 +65,7 @@ export type HomeCardIcon =
 export type HomeCardAction =
   | { door: 'day'; dayKey: string }
   | { door: 'payday'; dayKey: string }
+  | { door: 'bill'; itemId: string }
   | { door: 'latePay'; dayKey: string; cardId: string }
   | { door: 'reconnect'; linkId: string; bank: string }
   | { door: 'billsDue' }
@@ -194,6 +196,7 @@ export interface HomeCardsInput {
     minimumCents: Cents | null;
   }[];
   halfPay: { dayKey: string; step: number } | null;
+  comingUp: ComingUpItem[];
   payMoves: {
     dayKey: string;
     on: number;
@@ -386,9 +389,9 @@ const toHalfPayCards = ({ halfPay }: HomeCardsInput): HomeCard[] =>
           rank: 24,
           icon: 'pay',
           tone: 'pay',
-          eyebrow: HOME_CARD_WORDS.payday,
-          title: HOME_CARD_WORDS.halfTitle(halfPay.step),
-          line: HOME_CARD_WORDS.halfLine,
+          eyebrow: HOME_CARD_WORDS.halfEyebrow(halfPay.step),
+          title: HOME_CARD_WORDS.halfTitle,
+          line: HOME_CARD_WORDS.halfLine(halfPay.step),
           action: { door: 'payday', dayKey: halfPay.dayKey },
         }),
       ]
@@ -643,6 +646,80 @@ const toTodoCards = (input: HomeCardsInput): HomeCard[] => {
     : [];
   return [...pay, ...moves];
 };
+
+const findCovering = (
+  input: HomeCardsInput,
+  { kind, itemId, costId }: ComingUpItem,
+): HomeCardKind | null => {
+  const isShort = input.problems.some(
+    (problem) =>
+      problem.kind === 'short' &&
+      (costId === null ? problem.itemId === itemId : problem.costId === costId),
+  );
+  if (kind === 'card') {
+    if (input.dueCards.some((due) => due.cardId === itemId)) return 'cardDue';
+    return input.cardMoves.some((move) => move.cardId === itemId)
+      ? 'cardMoves'
+      : null;
+  }
+  if (kind === 'cost') {
+    if (input.dueCosts.some((due) => due.costId === costId)) return 'billDue';
+    if (input.horizonShort.some((short) => short.itemId === itemId))
+      return 'horizonShort';
+    return isShort ? 'fix' : null;
+  }
+  if (input.dueBills.some((due) => due.billId === itemId)) return 'billDue';
+  if (input.autoChecks.some((check) => check.billId === itemId))
+    return 'autoCheck';
+  if (input.subscriptionTasks.some((task) => task.billId === itemId))
+    return 'cancelled';
+  return isShort ? 'fix' : null;
+};
+
+const COMING_ICONS = { bill: 'bill', cost: 'horizon', card: 'card' } as const;
+
+const toComingId = ({ itemId, costId, dueOn }: ComingUpItem) =>
+  `comingUp:${costId ?? itemId}:${dueOn}`;
+
+const describeComing = (item: ComingUpItem, isHidden: boolean) => {
+  if (item.shortCents > 0) {
+    return isHidden
+      ? NEEDS_LOOK_WORDS.short
+      : HOME_CARD_WORDS.comingShort(formatCentsShort(item.shortCents));
+  }
+  const amount = isHidden ? null : formatCentsShort(item.cents);
+  return item.isSelfPaying
+    ? HOME_CARD_WORDS.comingPaysItself(amount)
+    : HOME_CARD_WORDS.comingToPay(amount);
+};
+
+const toComingCards = (input: HomeCardsInput): HomeCard[] =>
+  input.comingUp
+    .filter((item) => findCovering(input, item) === null)
+    .sort((a, b) => a.dueOn - b.dueOn || (a.name < b.name ? -1 : 1))
+    .map((item) => {
+      const id = toComingId(item);
+      return toCard({
+        id,
+        kind: 'comingUp',
+        need: 'know',
+        rank: 102,
+        icon: COMING_ICONS[item.kind],
+        closeIds: item.isSelfPaying ? [id] : [],
+        eyebrow: HOME_CARD_WORDS.comingEyebrow,
+        title: HOME_CARD_WORDS.comingItem(
+          item.name,
+          formatDateOrdinalUTC(item.dueOn),
+        ),
+        line: describeComing(item, input.isHidden),
+        action:
+          item.kind === 'card'
+            ? { door: 'cardPay', cardId: item.itemId }
+            : item.kind === 'cost'
+              ? { door: 'horizonShort', itemId: item.itemId }
+              : { door: 'bill', itemId: item.itemId },
+      });
+    });
 
 const toEmailCards = (input: HomeCardsInput): HomeCard[] => {
   const { emailConfirm, overdueEmails, toPlace, level } = input;
@@ -1084,6 +1161,7 @@ export function buildHomeCards(input: HomeCardsInput): {
     ...toBillCards(input),
     ...toCardDueCards(input),
     ...toTodoCards(input),
+    ...toComingCards(input),
     ...toEmailCards(input),
     ...toWarningCards(input),
     ...toKnowCards(input),
@@ -1118,8 +1196,25 @@ export function buildHomeCards(input: HomeCardsInput): {
             closeIds: card.closeIds,
           };
         });
-      return found.length > 0
-        ? found
+      const covered =
+        kind === 'comingUp'
+          ? input.comingUp.flatMap((item) => {
+              const by = findCovering(input, item);
+              return by === null
+                ? []
+                : [
+                    {
+                      id: toComingId(item),
+                      kind,
+                      isShown: false,
+                      reason: `Left to the ${by} card. ${HOME_CARD_RULES[kind]}`,
+                      closeIds: [],
+                    },
+                  ];
+            })
+          : [];
+      return found.length + covered.length > 0
+        ? [...found, ...covered]
         : [
             {
               id: kind,

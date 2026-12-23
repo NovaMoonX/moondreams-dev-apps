@@ -2,8 +2,10 @@ import {
   isSelfPaying,
   type SelfPayingFacts,
 } from '@apps/runway/engine/autoPay';
+import { HORIZON_WORDS } from '@apps/runway/constants';
 import type { BillPayment } from '@apps/runway/engine/demands';
-import { DAY_MS } from '@apps/runway/engine/dates';
+import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
+import { getLineTitle } from '@apps/runway/engine/differences';
 import type { CostPayment } from '@apps/runway/engine/horizon';
 import type {
   HorizonCost,
@@ -170,6 +172,86 @@ export function getPaydaySteps(day: PaydayDay, context: PaydayContext) {
       costs: aheadCosts.filter((row) => isLater(row.payment.dueOn)),
     },
   };
+}
+
+export const getNextPayOn = (on: number, days: readonly { on: number }[]) => {
+  const later = days.map((day) => day.on).filter((other) => other > on);
+  return later.length === 0 ? null : Math.min(...later);
+};
+
+export const getRowShortCents = (
+  { isWaiting, payment }: PaydayBillRow,
+  nextPayOn: number | null,
+) =>
+  isWaiting && payment && nextPayOn !== null && payment.dueOn <= nextPayOn
+    ? payment.totalCents - payment.fundedCents
+    : 0;
+
+export interface ComingUpItem {
+  kind: 'bill' | 'cost' | 'card';
+  itemId: string;
+  costId: string | null;
+  name: string;
+  dueOn: number;
+  cents: number;
+  shortCents: number;
+  isSelfPaying: boolean;
+}
+
+export function getComingUp(
+  walks: readonly { day: PaydayDay; nextPayOn: number | null }[],
+  progress: readonly PaydayProgress[] | null,
+  context: Omit<PaydayContext, 'nextPayOn'>,
+): ComingUpItem[] {
+  const items = walks.flatMap(({ day, nextPayOn }) => {
+    const walked = progress?.find((entry) => entry.dayKey === day.dayKey);
+    if (!walked || walked.step < PAYDAY_DONE_STEP) return [];
+    const { comingUp } = getPaydaySteps(day, {
+      ...context,
+      today: todayAsUtcDate(walked.updatedAt),
+      nextPayOn,
+    });
+    const bills = comingUp.bills.flatMap((row): ComingUpItem[] =>
+      row.payment && row.payment.paid === null
+        ? [
+            {
+              kind: 'bill',
+              itemId: row.line.itemId,
+              costId: null,
+              name: getLineTitle(row.line),
+              dueOn: row.payment.dueOn,
+              cents: row.line.cents,
+              shortCents: getRowShortCents(row, nextPayOn),
+              isSelfPaying: row.isAuto,
+            },
+          ]
+        : [],
+    );
+    const costs = comingUp.costs.flatMap((row): ComingUpItem[] =>
+      row.payment.paid === null
+        ? [
+            {
+              kind: 'cost',
+              itemId: row.line.itemId,
+              costId: row.cost.id,
+              name: HORIZON_WORDS.costLineName(row.cost.name, row.horizon.name),
+              dueOn: row.payment.dueOn,
+              cents: row.payment.totalCents,
+              shortCents: 0,
+              isSelfPaying: false,
+            },
+          ]
+        : [],
+    );
+    return [...bills, ...costs];
+  });
+  return [
+    ...new Map(
+      items
+        .filter((item) => item.dueOn >= context.today)
+        .map((item) => [`${item.costId ?? item.itemId}:${item.dueOn}`, item]),
+    ).values(),
+  ];
 }
 
 export type LineNote = 'short' | 'completes' | 'dueSoon';

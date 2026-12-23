@@ -9,23 +9,10 @@ import CardSheets, {
   type OpenedCard,
 } from '@apps/runway/components/CardSheets';
 import ItemRow from '@apps/runway/components/ItemRow';
-import {
-  CARD_DUE_WARN_DAYS,
-  NEEDS_LOOK_WORDS,
-  PAYDAY_WORDS,
-} from '@apps/runway/constants';
-import { getDueCards } from '@apps/runway/engine/cards';
-import { DAY_MS } from '@apps/runway/engine/dates';
-import { getListedCards } from '@apps/runway/engine/moveTick';
-import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
-import {
-  selectBankDueByCard,
-  selectCardsWithBankDue,
-} from '@apps/runway/store/selectors/cardStatementSelectors';
-import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import { NEEDS_LOOK_WORDS, PAYDAY_WORDS } from '@apps/runway/constants';
+import { useComingCards } from '@apps/runway/hooks/useComingUp';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
-import { getCardName } from '@apps/runway/utils/cardText';
 import { getHomeHorizonShort } from '@apps/runway/utils/lookaheadText';
 
 interface ComingExtrasProps {
@@ -37,29 +24,9 @@ interface ComingExtrasProps {
 function ComingExtras({ today, nextPayOn, onOpenEvent }: ComingExtrasProps) {
   const { isHidden } = useValuesHidden();
   const [openCard, setOpenCard] = useState<OpenedCard | null>(null);
-  const isTrack = useAppSelector((state) => selectLevel(state) !== 'plan');
-  const balances = useAppSelector(selectBalances);
-  const bankDueCards = useAppSelector(selectCardsWithBankDue);
-  const bankDue = useAppSelector(selectBankDueByCard);
   const allCards = useAppSelector(selectAllCards);
-  const moves = useAppSelector((state) => state.runway.moves);
-  const startDate = useAppSelector(
-    (state) => state.runway.plan?.startDate ?? 0,
-  );
+  const cards = useComingCards(today, nextPayOn);
   const lookahead = useDeferredLookahead(today, true);
-  const cards = isTrack
-    ? getDueCards(
-        getListedCards(bankDueCards, balances.reserveByCard),
-        balances.reserveByCard,
-        moves,
-        today,
-        nextPayOn === null
-          ? CARD_DUE_WARN_DAYS
-          : Math.max(0, Math.round((nextPayOn - today) / DAY_MS)),
-        startDate,
-        bankDue,
-      )
-    : [];
   const shorts = getHomeHorizonShort(lookahead, today).filter(
     ({ dueOn }) => nextPayOn === null || dueOn <= nextPayOn,
   );
@@ -94,13 +61,11 @@ function ComingExtras({ today, nextPayOn, onOpenEvent }: ComingExtrasProps) {
           <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
             {cards.map((due) => (
               <ItemRow
-                key={due.card.id}
-                name={getCardName(due.card, allCards)}
+                key={due.cardId}
+                name={due.name}
                 detail={`Due ${formatDateOrdinalUTC(due.dueOn)}`}
-                figure={formatCents(due.waitingCents)}
-                onOpen={() =>
-                  setOpenCard({ cardId: due.card.id, view: 'menu' })
-                }
+                figure={formatCents(due.cents)}
+                onOpen={() => setOpenCard({ cardId: due.cardId, view: 'menu' })}
               />
             ))}
           </ul>

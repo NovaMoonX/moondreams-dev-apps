@@ -38,6 +38,7 @@ import {
 } from '@apps/runway/engine/horizonGoal';
 import { getListedCards } from '@apps/runway/engine/moveTick';
 import { useAutoChecks } from '@apps/runway/hooks/useAutoPay';
+import { useComingUp } from '@apps/runway/hooks/useComingUp';
 import {
   useNoticeWarnings,
   useSubscriptionTasks,
@@ -245,6 +246,7 @@ export function useHomeCards() {
       : listKeptSealedFormDrafts(uid, FORM_DRAFT_PREFIX).join('\n'),
   );
   const [closedMarks] = useState(() => new Map<string, string[]>());
+  const comingUp = useComingUp(today, listed.confirmed, listed.open);
 
   const pendingByCard = useAppSelector(selectPendingByCard);
   const isTrack = level !== 'plan';
@@ -451,6 +453,7 @@ export function useHomeCards() {
       new Set(confirmedDays.split(',')),
       now,
     ),
+    comingUp,
     payMoves: getPayMoves(),
     cardMoves: getWaitingCardMoves(
       moveRows,

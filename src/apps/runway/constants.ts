@@ -1552,12 +1552,18 @@ export const PAYDAY_WORDS = {
   next: (step: number) =>
     step === 1 ? 'Next: today' : step === 2 ? 'Next: coming up' : 'Done',
   finishLater: 'Finish later',
-  todayTitle: 'Today',
-  nothingToday: 'Nothing to do today.',
+  todayTitle: (count: number) => {
+    if (count === 0) return 'Nothing to do today';
+    if (count === 1) return 'One thing to do today';
+    return `${count === 2 ? 'Two' : count} things to do today`;
+  },
   todayNote: 'Anything you don’t tick stays on Home until it’s done.',
-  comingTitle: 'Coming up',
-  comingLead: 'Set aside for before your next pay. Nothing to tick.',
-  comingNote: 'Home tells you on the day each one is due.',
+  comingTitle: 'Coming up from this pay',
+  comingLead: (date: string | null) =>
+    date === null
+      ? 'What this money is set aside for.'
+      : `What this money is set aside for before ${date}.`,
+  comingNote: 'Each one stays on Home until it’s paid or its day passes.',
   nothingComing: 'Nothing else is due before your next pay.',
   notSaved: 'Your place did not save',
   stillToDo: 'Still to do',
@@ -2094,8 +2100,17 @@ export const HOME_CARD_WORDS = {
     return `Today · ${amount ?? 'your pay'}${source}`;
   },
   goThroughIt: 'Go through it',
-  halfTitle: (step: number) => `Step ${step} of 3`,
-  halfLine: 'Pick up where you left off',
+  halfEyebrow: (step: number) => `Payday · step ${step} of 3`,
+  halfTitle: 'Pick up where you left off',
+  halfLine: (step: number) =>
+    step === 2 ? 'Next: what to do today' : 'Next: what’s coming up',
+  comingEyebrow: 'Coming up',
+  comingItem: (name: string, date: string) => `${name}, due ${date}`,
+  comingShort: (amount: string) => `${amount} short`,
+  comingPaysItself: (amount: string | null) =>
+    amount === null ? 'Pays itself' : `${amount} set aside · pays itself`,
+  comingToPay: (amount: string | null) =>
+    amount === null ? 'Pay it by then' : `${amount} set aside · pay it by then`,
   payHere: 'Your pay is here. Go through it',
   paydayIn: (days: number) =>
     days === 1 ? 'Payday tomorrow' : `Payday in ${days} days`,
@@ -2273,6 +2288,8 @@ export const HOME_CARD_RULES = {
   paydayToday: 'A pay is dated today and not confirmed',
   payToConfirm: 'A past pay the bank already shows is not confirmed',
   paydayHalf: 'A pay’s three steps were left before Done',
+  comingUp:
+    'A finished payday listed it as coming up, and it is not paid or past its day',
   payLate: 'A past pay is not confirmed, within the last two weeks',
   reconnect: 'A bank link needs attention',
   billDue: 'A bill or cost is due today or past due and not put off',

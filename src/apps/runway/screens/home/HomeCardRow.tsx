@@ -155,6 +155,9 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
           });
       });
     }
+    if (action.door === 'bill') {
+      return void showOnPlan('bills', { itemId: action.itemId });
+    }
     if (door === 'needsHome') return void openView('needsHome');
     if (door === 'rules') return void openView('rules');
     if (door === 'fixes') return void openFixes();

@@ -16,11 +16,14 @@ import DueBillsCard from '@apps/runway/components/DueBillsCard';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { PAYDAY_WORDS } from '@apps/runway/constants';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
+import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
 import CorrectSheet from '@apps/runway/screens/days/CorrectSheet';
 import ComingExtras from '@apps/runway/screens/days/payday/ComingExtras';
 import PayAnswer from '@apps/runway/screens/days/payday/PayAnswer';
 import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
+import { useTodoCount } from '@apps/runway/screens/days/payday/useTodoCount';
 import { savePaydayStep } from '@apps/runway/store/actions/planActions';
 import {
   selectDraft,
@@ -143,6 +146,12 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
     dueCosts: lookahead.dueCosts.filter((entry) => !listed.has(entry.costId)),
   };
   const confirmed = days.filter((day) => day.status === 'confirmed');
+  const otherBills = useDueBillEntries(otherDue, today);
+  const otherCosts = useDueCostRows(otherDue, today);
+  const todoCount =
+    useTodoCount(days, today, nextPayOn) +
+    otherBills.length +
+    otherCosts.length;
 
   const renderStep = () => {
     if (current) {
@@ -187,16 +196,13 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
     if (step === 2) {
       return (
         <StepGuide
-          title={PAYDAY_WORDS.todayTitle}
+          title={PAYDAY_WORDS.todayTitle(todoCount)}
           primary={{ label: PAYDAY_WORDS.next(2), onClick: () => goTo(3) }}
           onExit={onClose}
           exitLabel={PAYDAY_WORDS.finishLater}
         >
           <div className='space-y-4'>
             <div className='peer space-y-4'>
-              <p className='text-muted-foreground hidden text-sm only:block'>
-                {PAYDAY_WORDS.nothingToday}
-              </p>
               {days.map((day) => (
                 <ChecklistScreen
                   key={day.dayKey}
@@ -256,7 +262,9 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
             />
           </div>
           <p className='text-muted-foreground order-1 hidden text-sm peer-has-[>:not(p)]:block'>
-            {PAYDAY_WORDS.comingLead}
+            {PAYDAY_WORDS.comingLead(
+              nextPayOn === null ? null : formatDateOrdinalUTC(nextPayOn),
+            )}
           </p>
           <p className='text-muted-foreground order-3 hidden text-sm peer-has-[>:not(p)]:block'>
             {PAYDAY_WORDS.comingNote}
