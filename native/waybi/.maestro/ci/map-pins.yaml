@@ -7,6 +7,16 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: signed-in.yaml
+# Someone in no circle lands on start-or-join after sign-in; Maybe later moves on to the map, as in to-account.yaml.
+- extendedWaitUntil:
+    visible: Start a circle or join one|Map
+    timeout: 20000
+    optional: true
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
 - runFlow: map.yaml
 - runFlow: map-theme.yaml
 - runScript:
