@@ -10,10 +10,9 @@ import {
 import { getApp } from '@react-native-firebase/app';
 import { getAuth, reload } from '@react-native-firebase/auth';
 import { router, useFocusEffect } from 'expo-router';
-import { Trash2 } from 'lucide-react-native';
+import { Mail, Phone, Trash2 } from 'lucide-react-native';
 import { type ReactNode, useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { Mail, Phone } from 'lucide-react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { isAccountGoneCode } from '@/account/accountGone';
