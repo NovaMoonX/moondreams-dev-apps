@@ -12,7 +12,7 @@ Short answers to what people ask, grown from the owner's feedback (`../feedback-
 | ------------------------------------------------------ | --------------------------------------------------------------------------- |
 | [Getting started](getting-started.md)                  | Installing, signing in, making or joining a circle, inviting people.        |
 | [Sharing and privacy](sharing-and-privacy.md)          | What each level shows, breaks, Hidden, who sees you, deleting your account. |
-| [When something looks wrong](something-looks-wrong.md) | Someone isn't showing up, a dot is old, a note didn't come.                 |
+| [When something looks wrong](something-looks-wrong.md) | Someone isn't showing up, a dot is old, a notification didn't come.         |
 | [Battery](battery.md)                                  | How much battery Waybi uses and how to keep it low.                         |
 
 Each answer is a `## Question?` heading followed by the answer. The question is in the person's words; the answer starts with the thing to do or the plain fact, then the steps.
