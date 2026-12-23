@@ -807,7 +807,11 @@ function SpendScreen() {
                     purchase={purchase}
                     looks={looks}
                     paidWith={paidWithOf(purchase)}
-                    isUnsorted={purchase.needsHome}
+                    isUnsorted={
+                      purchase.needsHome &&
+                      (purchase.amountCents > 0 ||
+                        filterId === NEEDS_HOME_PLACE)
+                    }
                     emptyWhere={getEmptyWhere(purchase)}
                     isGlance
                     onOpen={() => openPurchase(purchase.id)}

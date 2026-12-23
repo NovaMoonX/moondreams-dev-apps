@@ -245,7 +245,7 @@ export async function mergeOne(
     }
     transaction.update(bankRef, {
       needsHome: false,
-      expenseId: typed.expenseId,
+      expenseId: typed.expenseId ?? bank.expenseId,
       updatedAt,
       sealed,
     });

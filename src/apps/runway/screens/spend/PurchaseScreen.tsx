@@ -37,7 +37,8 @@ import {
   isReceiptTotalRow,
   splitReceiptRow,
 } from '@apps/runway/utils/receiptText';
-import { useAppSelector } from '@/store';
+import { store, useAppSelector } from '@/store';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
@@ -684,6 +685,88 @@ function PurchaseScreen({
     );
   }
 
+  const writeGroup = async (
+    from: OpenPurchase,
+    next: ReturnType<typeof resolvePurchaseGroup>,
+    dropGroupId: string | null,
+  ) => {
+    if (!user) return null;
+    try {
+      const updatedAt = await setPurchaseGroup(
+        user.uid,
+        await getRunwayEncryption(user.uid),
+        from,
+        next,
+        describePurchaseEdit(
+          from,
+          {
+            ...from,
+            paidByCardId: from.paidByCardId ?? null,
+            expenseId: next.expenseId,
+          },
+          nameOf,
+          () => '',
+          (id) =>
+            next.newExpenseName ??
+            store.getState().runway.expenses.find((entry) => entry.id === id)
+              ?.name ??
+            SPEND_WORDS.goneGroup,
+        ),
+        dropGroupId,
+      );
+      return { ...from, expenseId: next.expenseId, updatedAt };
+    } catch (groupError) {
+      addToast({
+        title: getErrorMessage(groupError, SPEND_WORDS.groupFailed),
+        type: 'error',
+      });
+      return null;
+    }
+  };
+
+  const changeGroup = async (
+    next: ReturnType<typeof resolvePurchaseGroup>,
+    title: string,
+  ) => {
+    const from = purchase;
+    const saved = await writeGroup(from, next, null);
+    if (saved === null) return;
+    const undo = () => {
+      const isStartedHere =
+        next.newExpenseName !== null &&
+        !store
+          .getState()
+          .runway.purchases.some(
+            (entry) =>
+              entry.id !== from.id && entry.expenseId === next.expenseId,
+          );
+      void writeGroup(
+        saved,
+        { expenseId: from.expenseId, newExpenseName: null },
+        isStartedHere ? next.expenseId : null,
+      );
+    };
+    addToast({
+      title: mask(title),
+      type: 'success',
+      duration: UNDO_WINDOW_MS,
+      action: { label: NEEDS_HOME_WORDS.undo, onClick: undo },
+    });
+  };
+
+  const saveGroup = (choice: string, newText: string) => {
+    setIsPickingGroup(false);
+    const next = resolvePurchaseGroup(choice, newText, expenses);
+    if (next.expenseId === null || next.expenseId === purchase.expenseId) {
+      return;
+    }
+    const name =
+      next.newExpenseName ??
+      expenses.find((expense) => expense.id === next.expenseId)?.name ??
+      SPEND_WORDS.goneGroup;
+    void changeGroup(next, SPEND_WORDS.groupAdded(name));
+  };
+
   if (group !== null && groupViewFor === purchase.id && openedFromGroup) {
     return (
       <PurchaseScreen
@@ -714,6 +797,13 @@ function PurchaseScreen({
             purchases={groupPurchases}
             isFailed={groupRead.isFailed}
             onBack={() => setGroupViewFor(null)}
+            onTakeOut={() => {
+              setGroupViewFor(null);
+              void changeGroup(
+                { expenseId: null, newExpenseName: null },
+                SPEND_WORDS.groupTakenOut(group.name),
+              );
+            }}
             onOpenPurchase={(id) => {
               if (id !== purchase.id) setOpenedFromGroup(id);
               else setGroupViewFor(null);
@@ -782,39 +872,6 @@ function PurchaseScreen({
       </FormSheet>
     );
   }
-
-  const saveGroup = async (choice: string, newText: string) => {
-    setIsPickingGroup(false);
-    const next = resolvePurchaseGroup(choice, newText, expenses);
-    if (!user || next.expenseId === (purchase.expenseId ?? null)) return;
-    try {
-      await setPurchaseGroup(
-        user.uid,
-        await getRunwayEncryption(user.uid),
-        purchase,
-        next,
-        describePurchaseEdit(
-          purchase,
-          {
-            ...purchase,
-            paidByCardId: purchase.paidByCardId ?? null,
-            expenseId: next.expenseId,
-          },
-          nameOf,
-          () => '',
-          (id) =>
-            next.newExpenseName ??
-            expenses.find((expense) => expense.id === id)?.name ??
-            SPEND_WORDS.goneGroup,
-        ),
-      );
-    } catch (groupError) {
-      addToast({
-        title: getErrorMessage(groupError, SPEND_WORDS.groupFailed),
-        type: 'error',
-      });
-    }
-  };
 
   const openBill = () => {
     if (billRef === null) return;
@@ -1334,7 +1391,7 @@ function PurchaseScreen({
               expenses={expenses}
               choice={purchase.expenseId ?? ''}
               newText=''
-              onDone={(choice, newText) => void saveGroup(choice, newText)}
+              onDone={saveGroup}
               onClose={() => setIsPickingGroup(false)}
             />
           )}

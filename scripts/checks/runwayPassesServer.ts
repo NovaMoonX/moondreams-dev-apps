@@ -279,7 +279,10 @@ const run = async (target: Firestore = firestore) => {
 async function checkBankMerge() {
   const bankId = 'bank-safeway';
   const typedId = 'typed-safeway';
-  const bank = bankDoc(bankId, 4_200, 'Safeway');
+  const bank = {
+    ...bankDoc(bankId, 4_200, 'Safeway'),
+    expenseId: 'group-trip',
+  };
   const typed = typedDoc(typedId, 4_200, 'Safeway', today - 2 * DAY_MS);
   await firestore.doc(`${plan}/purchases/${bankId}`).set(bank);
   await firestore.doc(`${plan}/purchases/${typedId}`).set(typed);
@@ -299,6 +302,11 @@ async function checkBankMerge() {
     `${plan}/purchases/${bankId}`,
   )) as unknown as PurchaseDoc;
   assert.equal(merged.needsHome, false, 'the bank charge left Needs a home');
+  assert.equal(
+    merged.expenseId,
+    'group-trip',
+    'a group picked while the charge waited stays when the typed purchase has none',
+  );
   assert.ok(merged.updatedAt >= bank.updatedAt + 1);
   const sealed = open<PurchaseSealed>(merged.sealed);
   assert.equal(sealed.assignedBy, 'person');

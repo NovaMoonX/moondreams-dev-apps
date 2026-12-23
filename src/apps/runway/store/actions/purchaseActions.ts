@@ -614,14 +614,15 @@ export async function editPurchase(
   await untickPairMove(uid, previous);
 }
 
-/** Puts a purchase in a group, or a new one, and changes nothing else: it stays sorted or waiting as it was. Refuses when the purchase changed first. */
+/** Puts a purchase in a group, or a new one, or in none, and changes nothing else: it stays sorted or waiting as it was. `dropGroupId` removes a group this purchase alone started. Returns the purchase's new `updatedAt`, for an Undo. Refuses when the purchase changed first. */
 export async function setPurchaseGroup(
   uid: string,
   encryption: RunwayEncryption,
   previous: OpenPurchase,
   group: Pick<AddPurchaseInput, 'expenseId' | 'newExpenseName'>,
   summary: string,
-): Promise<void> {
+  dropGroupId: string | null = null,
+): Promise<number> {
   const [changeSealed, expenseSealed] = await Promise.all([
     sealJson({ summary, note: null } satisfies ChangeSealed, encryption),
     sealNewExpense(group, encryption),
@@ -631,6 +632,11 @@ export async function setPurchaseGroup(
   await runHeldTransaction(uid, async (transaction) => {
     await readUnchanged(transaction, uid, previous);
     setNewExpense(transaction, uid, group, expenseSealed, now);
+    if (dropGroupId !== null) {
+      transaction.delete(
+        doc(db, 'apps', 'runway', 'plans', uid, 'expenses', dropGroupId),
+      );
+    }
     transaction.update(purchaseRef(uid, previous.id), {
       expenseId: group.expenseId,
       updatedAt: now,
@@ -647,6 +653,7 @@ export async function setPurchaseGroup(
       } satisfies ChangeDoc,
     );
   });
+  return now;
 }
 
 /** The purchase as stored now (not the store, which lags a write), or null when it is gone. */
@@ -1834,7 +1841,7 @@ export async function mergeBankPurchase(
     writeMark?.();
     transaction.update(purchaseRef(uid, bank.id), {
       needsHome: false,
-      expenseId: typed.expenseId,
+      expenseId: typed.expenseId ?? bank.expenseId,
       updatedAt: now,
       sealed,
     });
