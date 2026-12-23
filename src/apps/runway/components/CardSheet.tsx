@@ -305,6 +305,12 @@ function CardSheet({
   const isReconnect = canLink && link?.status === 'needsAttention';
   const bankLabel = bankName || LINK_WORDS.fallbackBank;
 
+  const getArchiveWaitingText = () =>
+    CARD_WORDS.archiveWaitingText(
+      formatCents(reserveCents),
+      pendingCents > 0 ? formatCents(pendingCents) : null,
+    );
+
   const archive = async (choice: HeldChoice | null) => {
     if (!user || isArchiving) return;
     const feeResult = getFeePlan(store.getState(), {
@@ -352,7 +358,7 @@ function CardSheet({
       title: CARD_WORDS.archiveConfirmTitle(name),
       message:
         reserveCents > 0
-          ? mask(CARD_WORDS.archiveWaitingText(formatCents(reserveCents)))
+          ? mask(getArchiveWaitingText())
           : CARD_WORDS.archiveSub,
       confirmText: CARD_WORDS.archiveConfirmText,
     });
@@ -551,7 +557,7 @@ function CardSheet({
           <ActionTitle>{CARD_FEE_WORDS.archiveTitle(name)}</ActionTitle>
           {reserveCents > 0 && (
             <p className='text-muted-foreground text-sm'>
-              {mask(CARD_WORDS.archiveWaitingText(formatCents(reserveCents)))}
+              {mask(getArchiveWaitingText())}
             </p>
           )}
           <ActionSection

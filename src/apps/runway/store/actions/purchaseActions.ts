@@ -220,7 +220,7 @@ export interface AddedPurchase {
 }
 
 const sealNewExpense = (
-  input: AddPurchaseInput,
+  input: Pick<AddPurchaseInput, 'expenseId' | 'newExpenseName'>,
   encryption: RunwayEncryption,
 ) =>
   input.newExpenseName === null || input.expenseId === null
@@ -233,7 +233,7 @@ const sealNewExpense = (
 const setNewExpense = (
   transaction: Transaction,
   uid: string,
-  input: AddPurchaseInput,
+  input: Pick<AddPurchaseInput, 'expenseId' | 'newExpenseName'>,
   sealed: Sealed | null,
   now: number,
 ) => {
@@ -612,6 +612,41 @@ export async function editPurchase(
     );
   });
   await untickPairMove(uid, previous);
+}
+
+/** Puts a purchase in a group, or a new one, and changes nothing else: it stays sorted or waiting as it was. Refuses when the purchase changed first. */
+export async function setPurchaseGroup(
+  uid: string,
+  encryption: RunwayEncryption,
+  previous: OpenPurchase,
+  group: Pick<AddPurchaseInput, 'expenseId' | 'newExpenseName'>,
+  summary: string,
+): Promise<void> {
+  const [changeSealed, expenseSealed] = await Promise.all([
+    sealJson({ summary, note: null } satisfies ChangeSealed, encryption),
+    sealNewExpense(group, encryption),
+  ]);
+  const changeId = generateUuid();
+  const now = Math.max(Date.now(), previous.updatedAt + 1);
+  await runHeldTransaction(uid, async (transaction) => {
+    await readUnchanged(transaction, uid, previous);
+    setNewExpense(transaction, uid, group, expenseSealed, now);
+    transaction.update(purchaseRef(uid, previous.id), {
+      expenseId: group.expenseId,
+      updatedAt: now,
+    });
+    transaction.set(
+      doc(db, 'apps', 'runway', 'plans', uid, 'changes', changeId),
+      {
+        id: changeId,
+        kind: 'purchaseChange',
+        createdAt: now,
+        effectiveFrom: null,
+        itemIds: getChangeItemIds(previous.lines),
+        sealed: changeSealed,
+      } satisfies ChangeDoc,
+    );
+  });
 }
 
 /** The purchase as stored now (not the store, which lags a write), or null when it is gone. */

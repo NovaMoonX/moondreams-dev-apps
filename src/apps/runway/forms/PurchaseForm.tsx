@@ -23,7 +23,9 @@ import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
 import LinkPreviewCard from '@/components/LinkPreviewCard';
 import RevealChip from '@/components/RevealChip';
-import PickOrCreate, { NEW_CHOICE } from '@/components/forms/PickOrCreate';
+import { NEW_CHOICE } from '@/components/forms/PickOrCreate';
+import PurchaseGroupSheet from '@apps/runway/components/PurchaseGroupSheet';
+import { resolvePurchaseGroup } from '@apps/runway/utils/groupChoice';
 import OptionalDetailRows, {
   type OptionalDetail,
 } from '@/components/forms/OptionalDetailRows';
@@ -46,7 +48,6 @@ import type { ReceiptReading } from '@/lib/receipts/receiptTypes';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
-import { generateUuid } from '@/utils/idUtils';
 import { getWebLinkHost, toWebLink } from '@/utils/urlUtils';
 import { store, useAppSelector } from '@/store';
 import ReceiptFileInput, {
@@ -346,7 +347,7 @@ interface PurchaseFormProps {
   heldReceiptCount?: number;
   /** Money in the bank balance already counts (a waiting bank refund), so Free to Spend is no place for it to go back to. */
   isCountedAlready?: boolean;
-  startAt?: 'split' | 'group';
+  startAt?: 'split';
   /** On a refund being placed: the purchase it starts as a refund of, which the person can still change. */
   presetOriginalId?: string | null;
   /** A picture shared to the app, with what was already read from it: applied on open as if the person had picked it under Read a receipt, read again only when no reading came with it. */
@@ -601,9 +602,7 @@ function PurchaseFormBody({
   } | null>(null);
   const [usualNotesSeen] = useState(readUsualNotesSeen);
   const [originQuery, setOriginQuery] = useState('');
-  const [openExtra, setOpenExtra] = useState<ExtraKey | null>(
-    startAt === 'group' ? 'group' : null,
-  );
+  const [openExtra, setOpenExtra] = useState<ExtraKey | null>(null);
   const [pickedReceipts, setPickedReceipts] = useState<PickedReceipt[] | null>(
     null,
   );
@@ -1146,6 +1145,7 @@ function PurchaseFormBody({
   };
 
   const leaveSplit = () => {
+    if (startAt === 'split' && splitIds.length < 2) return requestClose();
     if (splitIds.length < 2) stopSplit();
     backToForm();
   };
@@ -1173,21 +1173,6 @@ function PurchaseFormBody({
         ids.map((id, index) => [id, (even[index] / 100).toFixed(2)]),
       ),
     );
-  };
-
-  const getGroupChoice = () => {
-    const { group, groupName } = formData.extras;
-    if (group !== NEW_CHOICE) {
-      return { expenseId: group || null, newExpenseName: null };
-    }
-    const name = groupName.trim();
-    if (name === '') return { expenseId: null, newExpenseName: null };
-    const same = expenses.find(
-      (expense) => expense.name.toLowerCase() === name.toLowerCase(),
-    );
-    return same
-      ? { expenseId: same.id, newExpenseName: null }
-      : { expenseId: generateUuid(), newExpenseName: name };
   };
 
   const getShortfall = () => {
@@ -1310,7 +1295,11 @@ function PurchaseFormBody({
       };
       const input = {
         link: toHttpsLink(linkText),
-        ...getGroupChoice(),
+        ...resolvePurchaseGroup(
+          formData.extras.group ?? '',
+          formData.extras.groupName,
+          expenses,
+        ),
         date,
         amountCents: isRefund ? -amount : amount,
         merchant,
@@ -2229,7 +2218,7 @@ function PurchaseFormBody({
                 ? SPEND_WORDS.removeAllReceiptFiles
                 : SPEND_WORDS.removeDetail
             }
-            openKey={openExtra}
+            openKey={openExtra === 'group' ? null : openExtra}
             onOpen={(key) => setOpenExtra(key as ExtraKey)}
             onClose={() => setOpenExtra(null)}
             onRemove={(key) => {
@@ -2266,29 +2255,7 @@ function PurchaseFormBody({
                       label: words.name,
                       value: mask(name),
                       isEmpty: name === '',
-                      render: () => (
-                        <div className='space-y-3'>
-                          <p className='text-muted-foreground text-sm'>
-                            {SPEND_WORDS.groupHint}
-                          </p>
-                          <PickOrCreate
-                            label={SPEND_WORDS.groupLabel}
-                            options={expenses.map((expense) => ({
-                              value: expense.id,
-                              label: expense.name,
-                            }))}
-                            choice={text}
-                            newText={extras.groupName}
-                            onChange={(choice, newText) =>
-                              setExtras({ group: choice, groupName: newText })
-                            }
-                            newPillLabel={SPEND_WORDS.newGroup}
-                            newPlaceholder={words.placeholder}
-                            maxLength={maxLength}
-                            hasPlus={false}
-                          />
-                        </div>
-                      ),
+                      render: () => null,
                     },
                   ];
                 }
@@ -2444,6 +2411,32 @@ function PurchaseFormBody({
                   ]),
             ]}
           />
+          {openExtra === 'group' && (
+            <PurchaseGroupSheet
+              expenses={expenses}
+              choice={extras.group ?? ''}
+              newText={extras.groupName}
+              onDone={(group, groupName) => {
+                const isEmpty =
+                  group === '' ||
+                  (group === NEW_CHOICE && groupName.trim() === '');
+                setExtras(
+                  isEmpty
+                    ? { group: null, groupName: '' }
+                    : { group, groupName },
+                );
+                setOpenExtra(null);
+              }}
+              onRemove={
+                extras.group
+                  ? () => {
+                      setExtras({ group: null, groupName: '' });
+                      setOpenExtra(null);
+                    }
+                  : undefined
+              }
+            />
+          )}
           {effectNote}
           {(EXTRAS.some(({ key }) => extras[key] === null) ||
             pickedReceipts === null) && (

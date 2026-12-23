@@ -63,6 +63,8 @@ import {
 import { afterBackLayersClose, keepEntryFor } from '@/hooks/useBackHistory';
 import type { OpenPurchase, PurchaseLine } from '@apps/runway/types';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
+import PurchaseGroupSheet from '@apps/runway/components/PurchaseGroupSheet';
+import { resolvePurchaseGroup } from '@apps/runway/utils/groupChoice';
 import RuleSheet from '@apps/runway/forms/RuleSheet';
 import {
   findPlacementRun,
@@ -108,7 +110,10 @@ import HorizonSheet from '@apps/runway/screens/plan/HorizonSheet';
 import SheetHead from '@apps/runway/components/SheetHead';
 import { useExpensePurchases } from '@apps/runway/hooks/useExpensePurchases';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
-import { deletePurchase } from '@apps/runway/store/actions/purchaseActions';
+import {
+  deletePurchase,
+  setPurchaseGroup,
+} from '@apps/runway/store/actions/purchaseActions';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { isOpenToPlace } from '@apps/runway/engine/purchases';
@@ -128,6 +133,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   describeEnvelopes,
+  describePurchaseEdit,
   describePurchaseRemoval,
   describePurchaseWhere,
   getPaidWithName,
@@ -224,8 +230,9 @@ function PurchaseScreen({
   const [editTarget, setEditTarget] = useState<{
     key: number;
     purchase: OpenPurchase;
-    startAt?: 'split' | 'group';
+    startAt?: 'split';
   } | null>(null);
+  const [isPickingGroup, setIsPickingGroup] = useState(false);
   const [isMore, setIsMore] = useState(false);
   const [isAskingSource, setIsAskingSource] = useState(false);
   const [groupViewFor, setGroupViewFor] = useState<string | null>(null);
@@ -776,6 +783,39 @@ function PurchaseScreen({
     );
   }
 
+  const saveGroup = async (choice: string, newText: string) => {
+    setIsPickingGroup(false);
+    const next = resolvePurchaseGroup(choice, newText, expenses);
+    if (!user || next.expenseId === (purchase.expenseId ?? null)) return;
+    try {
+      await setPurchaseGroup(
+        user.uid,
+        await getRunwayEncryption(user.uid),
+        purchase,
+        next,
+        describePurchaseEdit(
+          purchase,
+          {
+            ...purchase,
+            paidByCardId: purchase.paidByCardId ?? null,
+            expenseId: next.expenseId,
+          },
+          nameOf,
+          () => '',
+          (id) =>
+            next.newExpenseName ??
+            expenses.find((expense) => expense.id === id)?.name ??
+            SPEND_WORDS.goneGroup,
+        ),
+      );
+    } catch (groupError) {
+      addToast({
+        title: getErrorMessage(groupError, SPEND_WORDS.groupFailed),
+        type: 'error',
+      });
+    }
+  };
+
   const openBill = () => {
     if (billRef === null) return;
     onClose();
@@ -785,7 +825,7 @@ function PurchaseScreen({
     );
   };
 
-  const openEdit = (startAt?: 'split' | 'group') => {
+  const openEdit = (startAt?: 'split') => {
     keepEntryFor('purchase');
     setEditTarget((current) => ({
       key: (current?.key ?? 0) + 1,
@@ -864,7 +904,7 @@ function PurchaseScreen({
               key: 'group',
               icon: <Layers />,
               label: SPEND_WORDS.groupTile,
-              onClick: () => openEdit('group'),
+              onClick: () => setIsPickingGroup(true),
             },
           ]
         : []),
@@ -1289,6 +1329,15 @@ function PurchaseScreen({
             />
           )}
           <ActionTiles tiles={tiles} />
+          {isPickingGroup && (
+            <PurchaseGroupSheet
+              expenses={expenses}
+              choice={purchase.expenseId ?? ''}
+              newText=''
+              onDone={(choice, newText) => void saveGroup(choice, newText)}
+              onClose={() => setIsPickingGroup(false)}
+            />
+          )}
           {isAddingReceipt && (
             <p className='text-muted-foreground text-sm' role='status'>
               {SPEND_WORDS.receiptAdding}

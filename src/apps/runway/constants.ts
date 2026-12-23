@@ -5976,8 +5976,8 @@ export const CARD_WORDS = {
   change: 'Change the card',
   archive: 'Archive',
   archiveSub: 'It stays in your history and leaves the list.',
-  archiveWaitingText: (amount: string) =>
-    `${amount} keeps waiting until you pay this card.`,
+  archiveWaitingText: (amount: string, pending: string | null) =>
+    `${amount}${pending === null ? '' : ` (${pending} pending)`} keeps waiting until you pay this card.`,
   archiveConfirmTitle: (name: string) => `Archive ${name}`,
   archiveConfirmText: 'Archive',
   archived: (name: string) => `${name} archived`,
@@ -6374,6 +6374,7 @@ const getBulkCount = (written: number, total: number) => {
 export const COVER_WORDS = {
   leftToAfter: (left: string, after: string) => `${left} → ${after}`,
   runsOutTo: (names: string) => `Rest from ${names}`,
+  allFrom: (names: string) => `Comes from ${names}`,
   asksHow: 'It asks how to cover the rest',
   alreadyOver: (name: string, over: string, short: string) =>
     `${name} is already ${over} over, so this would add ${short} more.`,
@@ -7534,6 +7535,7 @@ export const MOVE_MONEY_WORDS = {
     'Takes it back in your plan, then move it back in your bank',
   takenBack: (amount: string, from: string, to: string) =>
     `Took back moving ${amount} from ${from} to ${to}`,
+  into: (name: string) => `Into ${name}`,
 } as const;
 
 /** What a move between two accounts says once it needs a bank transfer, and where the account sheet's payday door is told apart from Move money. */

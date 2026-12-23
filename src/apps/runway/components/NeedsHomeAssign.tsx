@@ -522,9 +522,10 @@ function NeedsHomeAssign({
       );
     }
     const detail = describePickDetail(pickedEffect, nameOf, isHidden);
+    const effect = describePickEffect(pickedEffect, isHidden);
     return mask(
       [
-        `${nameOf(picked)} ${describePickEffect(pickedEffect).text}`,
+        ...(effect === null ? [] : [`${nameOf(picked)} ${effect.text}`]),
         ...(detail === null ? [] : [detail]),
       ].join(' · '),
     );
@@ -640,22 +641,24 @@ function NeedsHomeAssign({
         <p className='text-sm font-medium'>{NEEDS_HOME_WORDS.whichTitle}</p>
       )}
       <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-        {likely.map((id) => (
-          <ItemRow
-            key={id}
-            name={nameOf(id)}
-            emoji={looks.get(id)?.emoji ?? null}
-            detailLead={describePickEffect(effectOf(id))}
-            detail={
-              describePickDetail(effectOf(id), nameOf, isHidden) ??
-              NEEDS_HOME_WORDS.sendHere
-            }
-            hiddenAriaLabel={`${nameOf(id)}, ${NEEDS_HOME_WORDS.sendHere}`}
-            ariaLabel={`${nameOf(id)}, ${describePickEffect(effectOf(id)).text}, ${NEEDS_HOME_WORDS.sendHere}`}
-            isAction
-            onOpen={() => send(id)}
-          />
-        ))}
+        {likely.map((id) => {
+          const effect = effectOf(id);
+          const lead = describePickEffect(effect, isHidden);
+          const detail = describePickDetail(effect, nameOf, isHidden);
+          return (
+            <ItemRow
+              key={id}
+              name={nameOf(id)}
+              emoji={looks.get(id)?.emoji ?? null}
+              detailLead={lead}
+              detail={detail ?? NEEDS_HOME_WORDS.sendHere}
+              hiddenAriaLabel={`${nameOf(id)}, ${NEEDS_HOME_WORDS.sendHere}`}
+              ariaLabel={`${nameOf(id)}, ${lead?.text ?? detail}, ${NEEDS_HOME_WORDS.sendHere}`}
+              isAction
+              onOpen={() => send(id)}
+            />
+          );
+        })}
         {onlyEnvelopeId === undefined && (
           <ItemRow
             leading={

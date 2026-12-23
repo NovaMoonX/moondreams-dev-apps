@@ -110,6 +110,11 @@ function MoveMoneySheet({
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  // The write lands in the lists before the sheet closes, so the check step shows the figures Save was tapped on.
+  const [held, setHeld] = useState<{
+    review: { place: Place; text: string | null }[];
+    code: string | null;
+  } | null>(null);
   const [rawError, setRawError] = useState<string | null>(null);
   const [isBillsOpen, setIsBillsOpen] = useState(false);
   const [saved, setSaved] = useState<{
@@ -297,6 +302,8 @@ function MoveMoneySheet({
       ? getHolderMoveCode(moveId, route, accounts)
       : null;
 
+  const shown = held ?? { review, code };
+
   const save = async () => {
     if (
       isSavingRef.current ||
@@ -314,6 +321,7 @@ function MoveMoneySheet({
     const money = formatCents(cents);
     const undoText = MOVE_WORDS.undone(money, fromPlace.name, toPlace.name);
     isSavingRef.current = true;
+    setHeld({ review, code });
     setError(null);
     setRawError(null);
     setIsSaving(true);
@@ -369,6 +377,7 @@ function MoveMoneySheet({
           : getErrorMessage(saveError, MOVE_WORDS.failed),
       );
       isSavingRef.current = false;
+      setHeld(null);
       setIsSaving(false);
     }
   };
@@ -376,6 +385,13 @@ function MoveMoneySheet({
   const bankOf = (accountId: string) =>
     accounts.find((account) => account.id === accountId) ?? null;
   const fromBank = fromPlace === null ? null : bankOf(fromPlace.accountId);
+
+  const intoName =
+    toPlace === null
+      ? null
+      : toPlace.itemId === null
+        ? (bankOf(toPlace.accountId)?.name ?? null)
+        : toPlace.name;
 
   if (saved !== null && route !== null) {
     return (
@@ -450,12 +466,12 @@ function MoveMoneySheet({
               )}
             </MaskedText>
           </h3>
-          {review.length > 0 && (
+          {shown.review.length > 0 && (
             <ul
               className='border-border divide-border bg-card divide-y rounded-2xl border'
               aria-label={MOVE_MONEY_WORDS.reviewHeading}
             >
-              {review.map(({ place, text }) => {
+              {shown.review.map(({ place, text }) => {
                 const bank = bankOf(place.accountId);
                 return (
                   <li key={place.key} className='flex items-center gap-3 p-3'>
@@ -477,7 +493,7 @@ function MoveMoneySheet({
               })}
             </ul>
           )}
-          {code !== null && (
+          {shown.code !== null && (
             <div className='border-border bg-card flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl border p-3'>
               <span className='text-muted-foreground flex items-center gap-1 text-sm font-medium'>
                 {MOVE_MONEY_WORDS.codeHeading}
@@ -485,12 +501,12 @@ function MoveMoneySheet({
                   {MOVE_MONEY_WORDS.codeHelp}
                 </HelpTip>
               </span>
-              <CodeChip code={code} />
+              <CodeChip code={shown.code} />
             </div>
           )}
           {route !== null && (
             <p className='text-muted-foreground text-sm'>
-              {code === null
+              {shown.code === null
                 ? `${MOVE_MONEY_WORDS.neverMoves} ${MOVE_MONEY_WORDS.noCode}.`
                 : MOVE_MONEY_WORDS.neverMoves}
             </p>
@@ -542,7 +558,7 @@ function MoveMoneySheet({
     if (page === 'amount')
       return fromPlace === null ? MOVE_MONEY_WORDS.needFrom : amountBlocker;
     if (page === 'to') return toPlace === null ? MOVE_MONEY_WORDS.needTo : null;
-    return page === 'check' ? blocker : null;
+    return page === 'check' && !isSaving ? blocker : null;
   };
 
   const getPrimary = () => {
@@ -600,8 +616,11 @@ function MoveMoneySheet({
               style={{ width: `${(STEP_OF[page] / STEP_COUNT) * 100}%` }}
             />
           </div>
-          <p className='text-muted-foreground text-xs'>
+          <p className='text-muted-foreground text-xs break-words'>
             {MOVE_MONEY_WORDS.step(STEP_OF[page], STEP_COUNT)}
+            {page === 'amount' && intoName !== null && (
+              <MaskedText>{` · ${MOVE_MONEY_WORDS.into(intoName)}`}</MaskedText>
+            )}
           </p>
         </div>
         {getPage()}

@@ -10,6 +10,7 @@ import {
   ITEM_VIEW_WORDS,
   NEEDS_HOME_WORDS,
   PURCHASE_COST_WORDS,
+  SPEND_FILTER_WORDS,
 } from '@apps/runway/constants';
 import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import ItemRow from '@apps/runway/components/ItemRow';
@@ -33,6 +34,8 @@ interface PurchaseRowProps {
   paidWith?: string | null;
   /** What a row with no envelopes says instead of "Not counted". */
   emptyWhere?: string;
+  /** No home yet, so the row says so in place of the Free to Spend it counts in meanwhile. */
+  isUnsorted?: boolean;
   isGlance?: boolean;
   /** Only the day and the card or account: the screen's own title says the rest. */
   isBrief?: boolean;
@@ -57,6 +60,7 @@ function PurchaseRow({
   looks,
   paidWith = null,
   emptyWhere,
+  isUnsorted = false,
   isBrief = false,
   isGlance = false,
   shareCents = null,
@@ -112,7 +116,12 @@ function PurchaseRow({
             purchase.label?.trim() ? (purchase.merchant?.trim() ?? null) : null,
             refund && !isHidden ? ITEM_VIEW_WORDS.purchaseRefund : null,
           ].filter((fact): fact is string => Boolean(fact))
-        : getPurchaseFacts(purchase, shortEnvelopes, isHidden, emptyWhere);
+        : getPurchaseFacts(
+            isUnsorted ? { ...purchase, lines: [] } : purchase,
+            shortEnvelopes,
+            isHidden,
+            isUnsorted ? SPEND_FILTER_WORDS.needsHome : emptyWhere,
+          );
   const detail = [
     ...(isGlance ? [] : [date, ...(paidWith ? [paidWith] : [])]),
     ...facts,
