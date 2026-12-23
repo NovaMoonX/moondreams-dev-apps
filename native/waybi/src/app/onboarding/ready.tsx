@@ -38,7 +38,7 @@ const SEES: Record<SharingLevel, (name: string) => string> = {
   live: (name) =>
     `**${name}** sees your dot move on the map, whenever they look. You can change it any time.`,
   places: (name) =>
-    `**${name}** won't see your dot. They'll just get a note when you get to or leave places you share, like home. You can change it any time.`,
+    `**${name}** won't see your dot. They'll just be notified when you get to or leave places you share, like home. You can change it any time.`,
   nothing: (name) =>
     `You'll still see what people in **${name}** share with you, and they won't see where you are. You can change it any time.`,
 };
