@@ -34,4 +34,5 @@ Next:
 - [PRODUCT.md](PRODUCT.md): the full product doc (story, how each part works in detail, build plan)
 - [UX.md](UX.md): screens and journeys
 - [TECHNICAL.md](TECHNICAL.md): data model, rules, architecture
+- [how-it-works/](how-it-works/README.md): in plain words, how a recipe gets its keeping details, for reading without the code
 - [ISSUES.md](ISSUES.md): known issues and open work

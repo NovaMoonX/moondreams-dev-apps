@@ -161,6 +161,7 @@ Each PR you drive has one comment that starts with `<!-- pr-status -->`, which y
 
 **Must do before merge**
 - [ ] <red CI, conflicts, a blocking finding, an owner decision, a secret to create> (who: you / owner)
+- [ ] <an item for Nova: a key decision, something that doesn't work as expected or could mislead, a possible concern; never a bug that is being fixed and needs nothing from her> (who: owner)
 
 **Should do**
 - [ ] <optional findings carried, a follow-up worth doing in this PR>

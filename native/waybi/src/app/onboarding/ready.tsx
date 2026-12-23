@@ -139,6 +139,7 @@ function Started({
           <Button
             size='full'
             disabled={invite === null}
+            loading={invite === null && !failed}
             onPress={() =>
               invite && share(() => shareInvite(name, invite.code))
             }
@@ -167,7 +168,11 @@ function Started({
         <Text className='font-sans-extrabold text-muted-foreground text-[13px]'>
           INVITE CODE
         </Text>
-        <CodeBoxes code={invite?.code ?? ''} boxClassName='max-w-[42px]' />
+        <CodeBoxes
+          code={invite?.code ?? ''}
+          boxClassName='max-w-[42px]'
+          loading={invite === null && !failed}
+        />
         {failed && invite === null ? (
           <Button
             size='sm'

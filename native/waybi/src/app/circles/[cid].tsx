@@ -23,6 +23,7 @@ import { SeesLink } from '@/circles/SeesLink';
 import {
   formatCode,
   getInvite,
+  prefetchInvite,
   type Invite,
   inviteFailure,
   leaveCircle,
@@ -54,6 +55,11 @@ export default function CircleScreen() {
   const mine = members?.find((member) => member.uid === uid);
   const lastOne = members !== null && members.length <= 1;
   useAndroidBack(goBack);
+
+  // A member here may tap Invite next: start fetching the code once they're known to be in, so the sheet opens on it.
+  useEffect(() => {
+    if (mine) prefetchInvite(cid);
+  }, [mine, cid]);
 
   // Removed from the circle, or it is gone: its reads are refused, and there is nothing left to show.
   useEffect(() => {
@@ -246,7 +252,11 @@ function InviteSheet({
       }
     >
       <View className='py-2' testID='invite-sheet'>
-        <CodeBoxes code={invite?.code ?? ''} boxClassName='max-w-[42px]' />
+        <CodeBoxes
+          code={invite?.code ?? ''}
+          boxClassName='max-w-[42px]'
+          loading={invite === null}
+        />
       </View>
     </Sheet>
   );
