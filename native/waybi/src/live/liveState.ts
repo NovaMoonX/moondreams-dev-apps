@@ -129,3 +129,11 @@ export const callChanged = (before: LiveCall | null, after: LiveCall) =>
   before.mode !== after.mode ||
   before.pausedReason !== after.pausedReason ||
   (after.mode !== 'OFF' && after.untilMs !== before.untilMs);
+
+/** The battery inputs from the phone's own reading (Android); null on iOS, which reports none yet, so Live never slows there. */
+export function batteryInputs(
+  reading: { levelPct: number; powerSaver?: boolean } | null | undefined,
+): Pick<LiveInputs, 'batteryPct' | 'powerSaver'> {
+  if (!reading || !Number.isFinite(reading.levelPct)) return { batteryPct: null, powerSaver: false };
+  return { batteryPct: Math.round(reading.levelPct), powerSaver: reading.powerSaver === true };
+}
