@@ -7,7 +7,7 @@ import {
   useQueryState,
 } from 'nuqs';
 import { SHARED_PARAM } from '@/lib/sharedFiles';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import {
@@ -269,6 +269,9 @@ export function useRunwayUrlSource() {
   const daysMonth = isMonthKey(requestedDaysMonth) ? requestedDaysMonth : null;
   const showDaysMonth = (month: string | null) =>
     setRequestedDaysMonth(month, { history: 'replace' });
+  const monthUnderDayRef = useRef<string | null>(null);
+  /** The month's list the open day was opened from, or null when it came from anywhere else. */
+  const getMonthUnderDay = () => monthUnderDayRef.current;
 
   const [requestedDaysView, setRequestedDaysView] = useQueryState(
     'daysView',
@@ -440,6 +443,7 @@ export function useRunwayUrlSource() {
   };
 
   const openDay = (dayKey: string) => {
+    monthUnderDayRef.current = daysMonth;
     // A day is drawn under those screens, so from one it opens on its own entry with the screen cleared.
     if (isUnderMoreEntry()) return openDayAbove(dayKey);
     return setRequestedDay(dayKey, { history: 'replace' });
@@ -638,6 +642,7 @@ export function useRunwayUrlSource() {
     showSpendPeriod,
     daysMonth,
     showDaysMonth,
+    getMonthUnderDay,
     daysView,
     showDaysView,
     logSpan,

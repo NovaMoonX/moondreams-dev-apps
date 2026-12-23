@@ -1179,8 +1179,7 @@ export const RECORD_WORDS = {
 
 export const SET_AMOUNTS_WORDS = {
   title: 'Set the amounts',
-  lead: (need: string) =>
-    `Cover the ${need} from wherever you like. Drag a slider or tap an amount to type it.`,
+  lead: (need: string) => `Cover ${need}`,
   amountFor: (name: string) => `Amount from ${name}`,
   typeFor: (name: string) => `Type the amount from ${name}`,
   wasNow: (was: string, now: string) => `${was} → ${now}`,
@@ -1221,7 +1220,6 @@ export const LIGHT_PAY_WORDS = {
   has: (amount: string) => `Has ${amount}`,
   hasThisPay: (amount: string) => `Has ${amount} this pay`,
   showAll: (count: number) => `Show all ${count}`,
-  shareHint: 'It’s your money, so change any pick. Picks share the amount.',
   use: 'Use this',
   done: 'Pay confirmed',
   failed: 'This did not confirm. Nothing was changed.',
@@ -1253,8 +1251,8 @@ export const COVER_FROM_WORDS = {
 export const MISSED_PAY_WORDS = {
   title: (day: string, isOneTime: boolean) =>
     `Without the ${day} ${isOneTime ? 'money' : 'pay'}`,
-  skippedTitle: (isOneTime: boolean) =>
-    isOneTime ? 'Money skipped' : 'Pay skipped',
+  skippedTitle: (day: string, isOneTime: boolean) =>
+    `${day} ${isOneTime ? 'money' : 'pay'} skipped`,
   off: (day: string, isOneTime: boolean) =>
     `The ${day} ${isOneTime ? 'money' : 'pay'} is off your plan.`,
   lead: (until: string | null, isSkipped: boolean) => {
@@ -1266,8 +1264,8 @@ export const MISSED_PAY_WORDS = {
   allCovered: (until: string | null, isSkipped: boolean) =>
     `${isSkipped ? 'Your bills are' : 'You’re'} covered ${until === null ? 'for now' : `until ${until}`}.`,
   covered: 'Already covered',
-  coveredBill: (name: string, due: string, by: 'paid' | 'free' | 'setAside') =>
-    `${name}, ${due}: ${{ paid: 'paid', free: 'covered by Free to Spend', setAside: 'set aside' }[by]}`,
+  coveredBill: (due: string, by: 'paid' | 'free' | 'setAside') =>
+    `Due ${due} · ${{ paid: 'paid', free: 'Free to Spend covers it', setAside: 'set aside' }[by]}`,
   needs: (amount: string, until: string | null) =>
     until === null ? `Needs ${amount}` : `Needs ${amount} before ${until}`,
   due: (day: string) => `Due ${day}`,
@@ -1548,7 +1546,6 @@ export const LINE_NOTE_WORDS = {
     return isSetAside ? `${when} · all set aside` : when;
   },
   ofTotal: (cents: string, total: string) => `${cents} of ${total}`,
-  allOfIt: 'All of it from this pay',
 } as const;
 
 export const DRAFT_WORDS = {
@@ -1699,9 +1696,7 @@ export const PAYDAY_WORDS = {
   todayNote: 'Anything you don’t tick stays on Home until it’s done.',
   comingTitle: 'Coming up from this pay',
   comingLead: (date: string | null) =>
-    date === null
-      ? 'What this money is set aside for.'
-      : `What this money is set aside for before ${date}.`,
+    date === null ? 'What this money is for.' : `Before ${date}`,
   nothingComing: 'Nothing else is due before your next pay.',
   notSaved: 'Your place did not save',
   stillToDo: 'Still to do',
@@ -4671,9 +4666,9 @@ export const DAYS_WORDS = {
   failedMonth: 'These income days did not load.',
   emptyMonth: 'No income confirmed this month.',
   noMatch: 'No income day matches that.',
-  readOnlyNote: (boundary: string) =>
-    `Pays before ${boundary} can't be changed. To fix a balance, correct a pay from ${boundary} on.`,
-  goToRecent: 'Go to recent days',
+  readOnlyNote: (boundary: string) => `Before ${boundary}: view only`,
+  readOnlyHelp: (boundary: string) =>
+    `To fix a balance, correct a pay from ${boundary} on.`,
   nextAllSet: 'All set',
   usual: 'Same as usual',
   changed: 'Changed for this pay',
@@ -4683,11 +4678,10 @@ export const DAYS_WORDS = {
   allBills: 'All set · every bill covered',
   short: (amount: string | null) =>
     amount === null ? 'Something came up short' : `${amount} short`,
-  light: (amount: string | null, coveredBy: string | null) =>
-    [
-      amount === null ? 'Came in light' : `${amount} light`,
-      coveredBy === null ? 'nothing else changed' : `${coveredBy} covered it`,
-    ].join(' · '),
+  light: (amount: string | null, fact: string) =>
+    `${amount === null ? 'Came in light' : `${amount} light`} · ${fact}`,
+  nothingElse: 'nothing else changed',
+  coveredBy: (name: string) => `${name} covered it`,
 } as const;
 
 export const PLAN_VIEW_EMOJI = {

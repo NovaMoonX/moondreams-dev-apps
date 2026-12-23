@@ -77,7 +77,8 @@ interface NeededRow extends CoverTarget {
 
 interface CoveredRow {
   key: string;
-  text: string;
+  name: string;
+  detail: string;
 }
 
 // The skipped page can open while the toast's Undo is still live: it takes the toast's place, money and all.
@@ -191,8 +192,8 @@ function NotArrivedView({
       .filter(({ shortCents }) => shortCents === 0)
       .map(({ id, dueOn, coveredBy }) => ({
         key: `${id}_${dueOn}`,
-        text: MISSED_PAY_WORDS.coveredBill(
-          names.get(id)?.name ?? '',
+        name: names.get(id)?.name ?? '',
+        detail: MISSED_PAY_WORDS.coveredBill(
           formatDateOrdinalUTC(dueOn),
           coveredBy,
         ),
@@ -307,7 +308,14 @@ function NotArrivedView({
               className='flex min-h-11 items-center gap-3 px-3 py-2 text-sm'
             >
               <TickMark variant='soft' />
-              <span className='min-w-0 flex-1 wrap-break-word'>{row.text}</span>
+              <span className='min-w-0 flex-1'>
+                <span className='block font-medium wrap-break-word'>
+                  {row.name}
+                </span>
+                <span className='text-muted-foreground block'>
+                  {row.detail}
+                </span>
+              </span>
             </li>
           ))}
         </ul>
@@ -364,9 +372,10 @@ function NotArrivedView({
       </p>
     );
 
-  const title = isSkipped
-    ? MISSED_PAY_WORDS.skippedTitle(isOneTime)
-    : MISSED_PAY_WORDS.title(formatDateShortUTC(day.on), isOneTime);
+  const title = MISSED_PAY_WORDS[isSkipped ? 'skippedTitle' : 'title'](
+    formatDateShortUTC(day.on),
+    isOneTime,
+  );
 
   return (
     <Subview

@@ -861,7 +861,7 @@ function IncomeDayScreen({ dayKey, onClose }: IncomeDayScreenProps) {
         headerAction={<ValuesEyeButton />}
       >
         {listed?.status === 'confirmed' ? (
-          <ConfirmedDayView day={listed} onClose={onClose} onWalk={walk} />
+          <ConfirmedDayView day={listed} onWalk={walk} />
         ) : (
           <DraftDay
             dayKey={dayKey}

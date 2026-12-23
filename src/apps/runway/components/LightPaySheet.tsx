@@ -492,11 +492,6 @@ function LightPaySheet({
           )}
           {need > 0 && (
             <>
-              {!custom && (
-                <p className='text-muted-foreground text-center text-xs'>
-                  {LIGHT_PAY_WORDS.shareHint}
-                </p>
-              )}
               <Button
                 variant='tertiary'
                 className='min-h-10 w-full gap-1'

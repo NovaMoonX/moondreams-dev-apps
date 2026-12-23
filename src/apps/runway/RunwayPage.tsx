@@ -61,7 +61,6 @@ import SettingsScreen from '@apps/runway/screens/plan/SettingsScreen';
 import PrioritiesScreen from '@apps/runway/screens/plan/PrioritiesScreen';
 import PlanScreen from '@apps/runway/screens/plan/PlanScreen';
 import { useRunwayTheme } from '@apps/runway/useRunwayTheme';
-import { getDayKeyMonth } from '@apps/runway/utils/historyWindow';
 import RunwayUrlStateProvider from '@apps/runway/RunwayUrlStateProvider';
 import {
   useRunwayActiveTab,
@@ -247,6 +246,7 @@ function RunwayContent() {
     openDayKey,
     closeDay,
     showDaysMonth,
+    getMonthUnderDay,
     moreEntry,
     openMoreEntry,
     closeMoreEntry,
@@ -380,14 +380,9 @@ function RunwayContent() {
       selectIsDayOlderThanRecent(state, openDayKey) &&
       state.runway.historyFor === null,
   );
-  const isOpenDayOlder = useAppSelector(
-    (state) =>
-      openDayKey !== null && selectIsDayOlderThanRecent(state, openDayKey),
-  );
-  // An older day takes the place of its month's view in history, so closing it returns there.
+  // A day opened from a month's list takes that list's place in history, so closing it returns there.
   const closeOpenDay = () => {
-    const month =
-      isOpenDayOlder && openDayKey !== null ? getDayKeyMonth(openDayKey) : null;
+    const month = getMonthUnderDay();
     closeDay();
     if (month !== null && activeTab === 'days') showDaysMonth(month);
   };

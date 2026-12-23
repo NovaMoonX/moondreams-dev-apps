@@ -121,7 +121,13 @@ function DayRow({
     return outcome.kind === 'short'
       ? { text: withUnticked(DAYS_WORDS.short(figure)), Mark: TriangleAlert }
       : {
-          text: withUnticked(DAYS_WORDS.light(figure, outcome.coveredBy)),
+          text: DAYS_WORDS.light(
+            figure,
+            unticked ??
+              (outcome.coveredBy === null
+                ? DAYS_WORDS.nothingElse
+                : DAYS_WORDS.coveredBy(outcome.coveredBy)),
+          ),
           Mark: TrendingDown,
         };
   };

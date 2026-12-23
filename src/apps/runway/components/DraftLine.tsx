@@ -233,7 +233,7 @@ function DraftLine({
       return {
         text:
           line.cents === line.bill.totalCents
-            ? LINE_NOTE_WORDS.allOfIt
+            ? null
             : LINE_NOTE_WORDS.ofTotal(
                 formatCentsShort(line.cents),
                 formatCentsShort(line.bill.totalCents),

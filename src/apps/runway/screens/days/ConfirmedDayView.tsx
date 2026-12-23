@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, FileText, Pencil } from 'lucide-react';
+import { FileText, Lock, Pencil } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
@@ -9,12 +9,10 @@ import {
   UnlinkDepositRow,
 } from '@apps/runway/components/DepositFound';
 import EmptyCard from '@/components/EmptyCard';
-import InlineNotice from '@/components/InlineNotice';
-import { NOTICE_ACTION_CLASSES } from '@/components/noticeActionClasses';
+import HelpTip from '@/components/HelpTip';
 import FoldedSection from '@/components/FoldedSection';
 import SectionDivider from '@/components/SectionDivider';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -30,13 +28,11 @@ import {
   PAYDAY_WORDS,
   RECORD_WORDS,
 } from '@apps/runway/constants';
-import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
 import CorrectSheet from '@apps/runway/screens/days/CorrectSheet';
 import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
 import PayDebug from '@apps/runway/screens/days/payday/PayDebug';
 import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
-import { useUntickedCount } from '@apps/runway/screens/days/payday/useTodoCount';
 import WeeklyShare from '@apps/runway/screens/days/payday/WeeklyShare';
 import { getLeftStep } from '@apps/runway/utils/paydaySteps';
 import RecordScreen from '@apps/runway/screens/days/RecordScreen';
@@ -59,14 +55,12 @@ const describeBoundary = (recentFrom: number) =>
 
 interface ConfirmedDayViewProps {
   day: ListedDay;
-  onClose: () => void;
   onWalk: () => void;
 }
 
 /** A confirmed day: what arrived, where it went, and a door to what was planned against it. */
-function ConfirmedDayView({ day, onClose, onWalk }: ConfirmedDayViewProps) {
+function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
   const { nextPayOn } = usePayDays(day.dayKey);
-  const untickedCount = useUntickedCount(day);
   const leftStep = useAppSelector((state) =>
     getLeftStep(state.runway.plan?.paydaySteps ?? null, day.dayKey),
   );
@@ -78,7 +72,6 @@ function ConfirmedDayView({ day, onClose, onWalk }: ConfirmedDayViewProps) {
         version.payload.schedule.kind === 'monthly',
     ),
   );
-  const { showDaysMonth, showTab } = useRunwayUrlState();
   const recentFrom = useAppSelector(selectRecentFrom);
   const [isRecordOpen, setIsRecordOpen] = useState(false);
   const isReady = useAppSelector((state) =>
@@ -151,13 +144,7 @@ function ConfirmedDayView({ day, onClose, onWalk }: ConfirmedDayViewProps) {
         {isCorrectable && (
           <>
             <div className='space-y-3 [&:not(:has(>*+*))]:hidden'>
-              <SectionDivider
-                label={
-                  untickedCount > 0
-                    ? `${PAYDAY_WORDS.stillToDo} · ${DAYS_WORDS.notTicked(untickedCount)}`
-                    : PAYDAY_WORDS.stillToDo
-                }
-              />
+              <SectionDivider label={PAYDAY_WORDS.stillToDo} />
               <ChecklistScreen
                 day={day}
                 part='todo'
@@ -254,21 +241,15 @@ function ConfirmedDayView({ day, onClose, onWalk }: ConfirmedDayViewProps) {
           }
         />
         {!isCorrectable && recentFrom !== null && (
-          <InlineNotice tone='info'>
-            <p>{DAYS_WORDS.readOnlyNote(describeBoundary(recentFrom))}</p>
-            <Button
-              size='sm'
-              className={join('mt-2 gap-1', NOTICE_ACTION_CLASSES.info)}
-              onClick={() => {
-                onClose();
-                showDaysMonth(null);
-                showTab('days');
-              }}
+          <p className='text-muted-foreground flex items-center gap-1.5 text-sm'>
+            <Lock className='h-3.5 w-3.5 shrink-0' aria-hidden='true' />
+            {DAYS_WORDS.readOnlyNote(describeBoundary(recentFrom))}
+            <HelpTip
+              title={DAYS_WORDS.readOnlyNote(describeBoundary(recentFrom))}
             >
-              {DAYS_WORDS.goToRecent}
-              <ChevronRight className='h-4 w-4' aria-hidden='true' />
-            </Button>
-          </InlineNotice>
+              {DAYS_WORDS.readOnlyHelp(describeBoundary(recentFrom))}
+            </HelpTip>
+          </p>
         )}
         {getBody()}
       </div>
