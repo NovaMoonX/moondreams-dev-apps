@@ -1,5 +1,9 @@
 import { getApp } from '@react-native-firebase/app';
-import { initializeAppCheck } from '@react-native-firebase/app-check';
+import {
+  type AppCheck,
+  getToken,
+  initializeAppCheck,
+} from '@react-native-firebase/app-check';
 
 import { configureTrackingUploads } from '../../../modules/waybi-tracking';
 
@@ -9,6 +13,8 @@ import {
   USE_FIREBASE_EMULATORS,
 } from './emulators';
 
+let appCheck: AppCheck | null = null;
+
 /**
  * Every request carries an App Check token: Play Integrity on Android, App Attest (Device Check on older iPhones) on
  * iOS. Development builds and the emulators use the debug provider; register a dev build's debug token (printed in
@@ -16,7 +22,7 @@ import {
  */
 export function startAppCheck(): void {
   const debug = __DEV__ || USE_FIREBASE_EMULATORS;
-  initializeAppCheck(getApp(), {
+  appCheck = initializeAppCheck(getApp(), {
     provider: {
       providerOptions: {
         android: { provider: debug ? 'debug' : 'playIntegrity' },
@@ -37,4 +43,10 @@ export function startAppCheck(): void {
         }
       : {}),
   });
+}
+
+/** A current App Check token, for a request the Firebase SDKs don't make themselves (a callable). */
+export async function appCheckToken(): Promise<string> {
+  if (!appCheck) throw new Error('App Check has not started yet');
+  return (await getToken(appCheck)).token;
 }

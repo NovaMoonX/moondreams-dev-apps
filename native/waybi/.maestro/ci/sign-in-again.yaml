@@ -53,4 +53,7 @@ env:
     visible: Your account
     timeout: 20000
 - assertVisible: Your account
+# The gear alone isn't home: the blank screen on the map branch showed only it (#1653). The tabs must be there too.
+- assertVisible:
+    id: tab-map
 - takeScreenshot: sign-in-again-home
