@@ -68,6 +68,7 @@ export interface LastPayRead {
   before: DateOnly;
   day: OpenDay | null;
   records: OpenRecord[];
+  isCapped: boolean;
   error: string | null;
   isOffline: boolean;
 }
@@ -209,6 +210,8 @@ export interface RunwayState {
   historyFailedFor: string | null;
   /** The last confirmed day from before the recent window, read once when the window holds none. Never summed: it is already inside a closing. */
   lastPay: LastPayRead | null;
+  lastPayAttempt: number;
+  isRetryingLastPay: boolean;
   incoming: HeldLists;
   incomingNeedsHome: OpenPurchase[];
   incomingPeriod: OpenPurchase[];
@@ -456,6 +459,8 @@ const initialState: RunwayState = {
   historyFor: null,
   historyRecordsFor: null,
   lastPay: null,
+  lastPayAttempt: 0,
+  isRetryingLastPay: false,
   historyFailedFor: null,
   incoming: { days: [], records: [], moves: [], purchases: [] },
   incomingNeedsHome: [],
@@ -826,6 +831,11 @@ export const runwaySlice = createSlice({
     },
     setLastPay: (state, action: PayloadAction<LastPayRead>) => {
       state.lastPay = action.payload;
+      state.isRetryingLastPay = false;
+    },
+    retryLastPay: (state) => {
+      state.lastPayAttempt += 1;
+      state.isRetryingLastPay = true;
     },
     clearHistory: (state) => {
       state.historyDays = [];
@@ -958,6 +968,7 @@ export const {
   setHistoryFailed,
   clearHistory,
   setLastPay,
+  retryLastPay,
   setClosing,
   setLoadDay,
   setGuessFrom,

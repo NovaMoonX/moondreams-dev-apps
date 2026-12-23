@@ -1071,7 +1071,7 @@
       "id": "start-m",
       "name": "Start: paid monthly",
       "person": "Someone paid once a month",
-      "levels": ["plan", "track"],
+      "levels": ["plan"],
       "issue": 1586,
       "steps": [
         {
@@ -1095,7 +1095,7 @@
           "screen": "FirstPage"
         },
         {
-          "say": "The month, planned, and shown as four weeks so Runway helps between paydays.",
+          "say": "The month, planned, with about what there is to spend each week, so Runway helps between paydays.",
           "tap": "Looks good",
           "screen": "PaycheckPage"
         },

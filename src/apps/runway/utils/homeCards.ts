@@ -19,7 +19,7 @@ import type {
   SubscriptionTask,
 } from '@apps/runway/engine/bankNotices';
 import { DAY_MS } from '@apps/runway/engine/dates';
-import { allocate } from '@apps/runway/engine/money';
+import { occurrences } from '@apps/runway/engine/schedule';
 import type {
   HorizonShort,
   Lookahead,
@@ -31,6 +31,7 @@ import type {
   Level,
   MoneyRange,
   Priority,
+  Schedule,
 } from '@apps/runway/types';
 import { formatDayTitle } from '@apps/runway/utils/dayTitle';
 import {
@@ -270,14 +271,16 @@ export function getPaySplit(
 
 export type ThisPayPick<T> =
   | { kind: 'pay'; pay: T }
-  | { kind: 'loading' | 'failed' }
+  | { kind: 'loading' | 'failed' | 'unfound' }
   | { kind: 'none'; next: T | null };
 
 /**
  * The pay This pay shows: the newest confirmed or landed one in the window, else the one read from before it.
  * `none` only when the plan is known to hold no confirmed pay.
  */
-export function pickThisPay<T extends { on: number; status: string }>({
+export function pickThisPay<
+  T extends { on: number; status: string; arrivedOn?: number | null },
+>({
   today,
   isLoaded,
   confirmed,
@@ -292,10 +295,10 @@ export function pickThisPay<T extends { on: number; status: string }>({
   /** Oldest first. */
   open: readonly T[];
   needsEarlier: boolean;
-  earlier: { pay: T | null; hasFailed: boolean } | null;
+  earlier: { pay: T | null; hasFailed: boolean; isCapped: boolean } | null;
 }): ThisPayPick<T> {
   if (!isLoaded) return { kind: 'loading' };
-  const done = confirmed.find((day) => day.on <= today);
+  const done = confirmed.find((day) => (day.arrivedOn ?? day.on) <= today);
   const landed = open
     .filter((day) => day.on <= today && day.status !== 'notArrived')
     .at(-1);
@@ -305,45 +308,53 @@ export function pickThisPay<T extends { on: number; status: string }>({
     if (earlier === null) return { kind: 'loading' };
     if (earlier.hasFailed) return { kind: 'failed' };
     if (earlier.pay) return { kind: 'pay', pay: earlier.pay };
+    if (earlier.isCapped) return { kind: 'unfound' };
   }
   return { kind: 'none', next: open.find((day) => day.on > today) ?? null };
 }
 
-const WEEK_KEYS = ['1', '2', '3', '4'];
+const WEEKLY_FROM_DAYS = 28;
 
-export const getWeekShares = (
-  freeCents: Cents,
-  wantSpendingCents: Cents,
-): Cents[] =>
-  allocate(
-    freeCents + wantSpendingCents,
-    WEEK_KEYS.map(() => 1),
-    WEEK_KEYS,
-  );
-
-/** A week's share of a pay with four weeks or more to the next; null for a shorter one, an unknown next or nothing to spend. */
+/** A week's share of what a pay leaves to spend until the next, in whole dollars; null under four weeks, with no next day or nothing to spend. */
 export function getWeekSpend({
   payOn,
   nextOn,
   freeCents,
-  lines,
-  wantEnvelopeIds,
+  wantCents,
 }: {
   payOn: number;
   nextOn: number | null;
   freeCents: Cents;
-  lines: readonly { itemId: string; cents: Cents; repaysFree?: boolean }[];
-  wantEnvelopeIds: ReadonlySet<string>;
+  wantCents: Cents;
 }): Cents | null {
-  if (nextOn === null || nextOn - payOn < WEEK_KEYS.length * 7 * DAY_MS) {
-    return null;
-  }
-  const wantCents = lines
-    .filter((line) => !line.repaysFree && wantEnvelopeIds.has(line.itemId))
-    .reduce((sum, line) => sum + line.cents, 0);
-  const week = getWeekShares(Math.max(0, freeCents), wantCents).at(-1) ?? 0;
+  if (nextOn === null) return null;
+  const days = Math.round((nextOn - payOn) / DAY_MS);
+  if (days < WEEKLY_FROM_DAYS) return null;
+  const spendCents = Math.max(0, freeCents) + wantCents;
+  const week = Math.floor((spendCents * 7) / days / 100) * 100;
   return week > 0 ? week : null;
 }
+
+/** The day a pay's own schedule comes round again after `payOn`; null for a one-time or irregular pay. */
+export const getNextRepeat = (schedule: Schedule, payOn: number) =>
+  occurrences(
+    schedule,
+    { onDate: null, afterCount: null },
+    payOn + DAY_MS,
+    payOn + 400 * DAY_MS,
+  )[0] ?? null;
+
+/** Every envelope holds nothing below zero, and each that takes money was given some; one spent down to nothing still counts. */
+export const isEveryEnvelopeFunded = (
+  envelopes: readonly { id: string; takesMoney: boolean }[],
+  heldByItem: Readonly<Record<string, Cents>>,
+  assignedByItem: Readonly<Record<string, Cents>>,
+) =>
+  envelopes.every(
+    ({ id, takesMoney }) =>
+      (assignedByItem[id] ?? 0) >= 0 &&
+      (!takesMoney || (heldByItem[id] ?? 0) > 0),
+  );
 
 /** Nothing in the plan runs short, lacks a date or is due to pay; false until the walk is ready, so no line promises too early. */
 export const isPlanCovered = (lookahead: Lookahead | null) =>
@@ -353,12 +364,6 @@ export const isPlanCovered = (lookahead: Lookahead | null) =>
   lookahead.dueCosts.length === 0 &&
   lookahead.undated.length === 0 &&
   lookahead.horizonShort.length === 0;
-
-/** False while any envelope holds nothing, so no line says the fun stuff is taken care of over an empty one. */
-export const isEveryEnvelopeHeld = (
-  envelopeIds: readonly string[],
-  assignedByItem: Readonly<Record<string, Cents>>,
-) => envelopeIds.every((id) => (assignedByItem[id] ?? 0) > 0);
 
 /** The plan's shortfalls gathered to one line per item, soonest first. */
 export function groupShortsByItem(

@@ -2030,10 +2030,15 @@ export const MONEY_CARD_WORDS = {
     `No balance yet for ${nameList(names)}`,
   thisPayLine: (date: string) => `Where every dollar of your ${date} pay goes.`,
   firstPay: (date: string) => `Your first pay comes ${date}.`,
+  firstPayBank: (date: string) =>
+    `What your bank holds now, less what’s set aside. Your first pay comes ${date}.`,
   loadingPay: 'Getting your pay.',
+  unfoundPay: 'No recent pay confirmed',
   failedPay: 'We couldn’t read your last pay.',
   offlinePay: 'Your last pay shows when you’re back online.',
-  weekSpend: (amount: string) => `${amount} to spend each week.`,
+  weekSpend: (amount: string) => `About ${amount} to spend each week.`,
+  leftFromPay: 'Left from this pay',
+  tryAgain: 'Try again',
   noPay: 'No pay is planned yet.',
 } as const;
 
@@ -2435,8 +2440,6 @@ export const SETUP_FLOW_WORDS = {
     'These are left out until they have an amount. You can add them on Plan any time.',
   leftOutMore: (count: number) => `${count} more`,
   leftOutFewer: 'Show fewer',
-  week: (index: number) => `Week ${index}`,
-  toSpend: (amount: string) => `${amount} to spend`,
   noPay: 'Add your pay and payday to see your paycheck.',
   addPay: 'Add your pay',
   looksGood: 'Looks good',

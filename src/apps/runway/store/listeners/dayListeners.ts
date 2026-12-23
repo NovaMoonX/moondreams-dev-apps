@@ -5,7 +5,9 @@ import {
   onSnapshot,
   orderBy,
   query,
+  startAfter,
   where,
+  type QueryDocumentSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
 
@@ -71,33 +73,47 @@ export function startDaysListener(
   };
 }
 
-const LAST_PAY_READ = 12;
+const LAST_PAY_PAGE = 12;
+const LAST_PAY_PAGES = 10;
 
-/** The newest confirmed day expected before `before`, with its records, read once; null when there never was one, and throws when this device can't tell. */
+/** The newest confirmed day expected before `before`, with its records, read once. No day and `isCapped` false: there never was one; `isCapped`: none in the newest pages. Throws when this device can't tell. */
 export async function readLastConfirmedDay(
   uid: string,
   encryption: RunwayEncryption,
   before: number,
-): Promise<{ day: OpenDay | null; records: OpenRecord[] }> {
+): Promise<{
+  day: OpenDay | null;
+  records: OpenRecord[];
+  isCapped: boolean;
+}> {
   const days = collection(db, 'apps', 'runway', 'plans', uid, 'days');
-  const older = await getDocs(
-    query(
-      days,
-      where('expectedOn', '<', before),
-      orderBy('expectedOn', 'desc'),
-      limit(LAST_PAY_READ),
-    ),
-  );
-  const found = older.docs.find(
-    (entry) => (entry.data() as IncomeDayDoc).status === 'confirmed',
-  );
-  if (!found) {
-    // An empty answer from the device's own copy says nothing about the server's.
-    if (older.metadata.fromCache || older.size === LAST_PAY_READ) {
+  const findConfirmed = async (
+    pagesLeft: number,
+    after: QueryDocumentSnapshot | null,
+  ): Promise<{ found: QueryDocumentSnapshot | null; isCapped: boolean }> => {
+    const page = await getDocs(
+      query(
+        days,
+        where('expectedOn', '<', before),
+        orderBy('expectedOn', 'desc'),
+        ...(after === null ? [] : [startAfter(after)]),
+        limit(LAST_PAY_PAGE),
+      ),
+    );
+    const found = page.docs.find(
+      (entry) => (entry.data() as IncomeDayDoc).status === 'confirmed',
+    );
+    if (found) return { found, isCapped: false };
+    // An answer from the device's own copy says nothing about the server's.
+    if (page.metadata.fromCache) {
       throw new Error('The last pay is not on this device.');
     }
-    return { day: null, records: [] };
-  }
+    if (page.size < LAST_PAY_PAGE) return { found: null, isCapped: false };
+    if (pagesLeft === 1) return { found: null, isCapped: true };
+    return findConfirmed(pagesLeft - 1, page.docs[page.docs.length - 1]);
+  };
+  const { found, isCapped } = await findConfirmed(LAST_PAY_PAGES, null);
+  if (!found) return { day: null, records: [], isCapped };
   const records = await getDocs(collection(days, found.id, 'records'));
   if (records.empty) throw new Error('The last pay’s split is not here.');
   const day = await openDay(
@@ -112,7 +128,7 @@ export async function readLastConfirmedDay(
       ),
     ),
   );
-  return { day, records: opened };
+  return { day, records: opened, isCapped: false };
 }
 
 /**

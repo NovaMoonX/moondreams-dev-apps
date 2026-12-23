@@ -377,15 +377,14 @@ A change that touches a journey is walked at every level it lists, in every stat
 ## `start-m` Start: paid monthly
 
 - **For:** Someone paid once a month. Paid once a month, like a school or city job.
-- **Levels:** Plan, Track
+- **Levels:** Plan
 - **Built by:** [#1586](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1586)
-- **By level:** the same at each.
 
 1. Once a month is its own choice.
 2. Type the monthly pay.
 3. Pick the day it lands.
 4. Priorities next.
-5. The month, planned, and shown as four weeks so Runway helps between paydays.
+5. The month, planned, with about what there is to spend each week, so Runway helps between paydays.
 6. Between paydays, This pay on Home says what there is to spend each week.
 
 ## `first` Your first purchase

@@ -597,17 +597,19 @@ export function useRunwaySync(uid: string | null, attempt: number) {
   }, [uid, keyStatus, listenFrom, dispatch]);
 
   const needsLastPay = useAppSelector(selectNeedsLastPay);
+  const lastPayAttempt = useAppSelector((state) => state.runway.lastPayAttempt);
 
   useEffect(() => {
     if (!uid || keyStatus !== 'ready' || !needsLastPay) return;
     if (recentFrom === null) return;
 
-    const run = { isCurrent: true };
+    const run = { isCurrent: true, isAnswered: false };
     const read = () =>
       openRunwayEncryption(uid)
         .then((encryption) => readLastConfirmedDay(uid, encryption, recentFrom))
         .then((found) => {
           if (!run.isCurrent) return;
+          run.isAnswered = true;
           dispatch(
             setLastPay({
               ...found,
@@ -618,26 +620,30 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           );
         })
         .catch((error: unknown) => {
-          if (!run.isCurrent) return;
+          if (!run.isCurrent || run.isAnswered) return;
           console.error('The last pay was not read', error);
           dispatch(
             setLastPay({
               day: null,
               records: [],
+              isCapped: false,
               before: recentFrom,
               error: error instanceof Error ? error.message : String(error),
               isOffline: !navigator.onLine,
             }),
           );
         });
+    const retry = () => {
+      if (!run.isAnswered) void read();
+    };
     void read();
-    window.addEventListener('online', read);
+    window.addEventListener('online', retry);
 
     return () => {
       run.isCurrent = false;
-      window.removeEventListener('online', read);
+      window.removeEventListener('online', retry);
     };
-  }, [uid, keyStatus, needsLastPay, recentFrom, dispatch]);
+  }, [uid, keyStatus, needsLastPay, recentFrom, lastPayAttempt, dispatch]);
 
   const level = useAppSelector(selectLevel);
   const linkHistoryRanges = useAppSelector(selectLinkHistoryRanges);
