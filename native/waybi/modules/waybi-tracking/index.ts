@@ -76,6 +76,8 @@ interface NativeTracking {
   getBatteryLog?(sinceMs: number, limit: number): BatteryReading[];
   markBattery?(reason: string): Promise<BatteryReading | null>;
   clearData(): Promise<void>;
+  /** Android only: the database emulator, once per app process (development builds). */
+  useDatabaseEmulator?(host: string, port: number): boolean;
   configureUploads(
     emulatorHost: string | null,
     emulatorPort: number | null,
@@ -164,6 +166,18 @@ export function configureTrackingUploads(options: {
     options.emulatorPort ?? null,
     options.debugAppCheck,
   );
+}
+
+/**
+ * Development builds on Android: points the Realtime Database at the local emulator once per app process, natively,
+ * so a JavaScript reload never applies it a second time (React Native Firebase's own connectDatabaseEmulator does,
+ * and that crashes a development build once the database is in use). Returns false where the phone has no such step
+ * (iOS), so the caller uses React Native Firebase's instead.
+ */
+export function applyDatabaseEmulatorOnce(host: string, port: number): boolean {
+  if (!native?.useDatabaseEmulator) return false;
+  native.useDatabaseEmulator(host, port);
+  return true;
 }
 
 /**

@@ -101,6 +101,11 @@ class WaybiTrackingModule : Module() {
             TrackingController.saveFirebaseSettings(emulatorHost, emulatorPort, debugAppCheck)
         }
 
+        // Development builds only: the database emulator, once per process (FirebaseSetup.useDatabaseEmulator).
+        Function("useDatabaseEmulator") { host: String, port: Int ->
+            FirebaseSetup.useDatabaseEmulator(host, port)
+        }
+
         AsyncFunction("clearData") {
             TrackingController.init(context)
             TrackingController.clearData()
