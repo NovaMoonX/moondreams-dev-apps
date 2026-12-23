@@ -2,7 +2,11 @@ import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
 import { isRunningInEmulator } from '../../emulator.js';
-import { cancelDeletion, requestDeletion } from './accountDeletion.js';
+import {
+  cancelDeletion,
+  requestDeletion,
+  type PlacesChoice,
+} from './accountDeletion.js';
 import { adminStore } from './deletionAdmin.js';
 
 const CALLABLE_OPTIONS = {
@@ -17,13 +21,30 @@ function signedIn(auth: { uid: string } | undefined): string {
   return auth.uid;
 }
 
-/** Asks for the caller's Waybi account to be deleted in 14 days (or returns the request already standing). */
+/** `{ places }` as the app sends it: `leave` or `take`; anything else (an older app sends nothing) counts as `take`. */
+export function placesChoiceOf(data: unknown): PlacesChoice {
+  const places =
+    typeof data === 'object' && data !== null
+      ? (data as Record<string, unknown>).places
+      : undefined;
+  return places === 'leave' ? 'leave' : 'take';
+}
+
+/**
+ * Asks for the caller's Waybi account to be deleted in 14 days (or returns the request already standing), with what
+ * happens to their places in their circles.
+ */
 export const requestWaybiAccountDeletion = onCall(
   CALLABLE_OPTIONS,
   async (request) => {
     const uid = signedIn(request.auth);
     try {
-      const record = await requestDeletion(adminStore(), uid, Date.now());
+      const record = await requestDeletion(
+        adminStore(),
+        uid,
+        Date.now(),
+        placesChoiceOf(request.data),
+      );
       logger.info('waybi.deletion.requested', { uid: uid.slice(0, 4) });
       return { requestedAt: record.requestedAt, deleteAt: record.deleteAt };
     } catch (error) {
