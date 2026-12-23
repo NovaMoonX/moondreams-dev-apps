@@ -188,6 +188,12 @@ const COPIES: Copy[] = [
     },
   },
   {
+    // Waybi's day rule, so the server works out a day exactly as the app reads one (#1607).
+    src: 'native/waybi/src/history/dayHistory.ts',
+    dest: 'functions/src/apps/waybi/dayHistory.ts',
+    importRewrites: {},
+  },
+  {
     src: 'src/utils/stringUtils.ts',
     dest: 'functions/src/vendor/stringUtils.ts',
     importRewrites: {},
