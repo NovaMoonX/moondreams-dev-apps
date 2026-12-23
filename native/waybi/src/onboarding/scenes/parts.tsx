@@ -8,18 +8,18 @@ import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 export const SCENE_FONT = 'Nunito_800ExtraBold';
 
 /**
- * A page's tinted rounded card (the canvas's 342 × 250 board), scaled to the screen's width with its shape kept.
- * Decoration only: hidden from screen readers, since the page's words say the same.
+ * A page's tinted rounded card (the canvas's 342 wide board, 250 high unless `height` says), scaled to the screen's
+ * width with its shape kept. Decoration only: hidden from screen readers, since the page's words say the same.
  */
-export function SceneCard({ children }: { children: ReactNode }) {
+export function SceneCard({ children, height = 250 }: { children: ReactNode; height?: number }) {
   return (
     <View
       className='bg-secondary w-full overflow-hidden rounded-[28px]'
-      style={{ aspectRatio: 342 / 250 }}
+      style={{ aspectRatio: 342 / height }}
       accessibilityElementsHidden
       importantForAccessibility='no-hide-descendants'
     >
-      <Svg width='100%' height='100%' viewBox='0 0 342 250'>
+      <Svg width='100%' height='100%' viewBox={`0 0 342 ${height}`}>
         {children}
       </Svg>
     </View>

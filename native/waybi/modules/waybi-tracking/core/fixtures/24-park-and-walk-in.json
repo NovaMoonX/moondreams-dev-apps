@@ -1,0 +1,333 @@
+{
+  "name": "24-park-and-walk-in",
+  "description": "The Dec 21 drive home, replayed: after parking, a point is still kept about every minute while the person walks in, until three minutes in one 60 m circle end the trip. The stop is dated to when the car parked, so it sorts before those points, and as a new point it waits for upload like any other.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 0,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      },
+      "note": "at the shop"
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 1,
+        "activity": "driving",
+        "confidence": 90
+      },
+      "note": "drives off",
+      "expect": {
+        "mode": "CONFIRMING"
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 10,
+        "north": 0,
+        "east": 200,
+        "accuracy": 10,
+        "speed": 14
+      },
+      "expect": {
+        "mode": "MOVING",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "MOVING",
+            "at": 10
+          },
+          {
+            "type": "profile",
+            "profile": "BALANCED",
+            "interval": 10
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 15,
+        "north": 0,
+        "east": 270,
+        "accuracy": 10,
+        "speed": 14
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 20,
+        "north": 0,
+        "east": 340,
+        "accuracy": 10,
+        "speed": 14
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 25,
+        "north": 0,
+        "east": 410,
+        "accuracy": 10,
+        "speed": 14
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 30,
+        "north": 0,
+        "east": 460,
+        "accuracy": 10,
+        "speed": 8
+      },
+      "note": "slows into the car park",
+      "expect": {
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "MOVING",
+            "at": 30
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 35,
+        "north": 0,
+        "east": 480,
+        "accuracy": 10,
+        "speed": 3
+      },
+      "note": "parks: 20 m from the last kept point, so not kept, but over 60 m from the old centre, so the stop will be dated here",
+      "expect": {
+        "mode": "MOVING",
+        "absent": ["persist"]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 45,
+        "north": 0,
+        "east": 482,
+        "accuracy": 10,
+        "speed": 0
+      },
+      "expect": {
+        "absent": ["persist"]
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 60,
+        "activity": "walking",
+        "confidence": 75
+      },
+      "note": "walks in from the car",
+      "expect": {
+        "mode": "MOVING",
+        "commands": [
+          {
+            "type": "profile",
+            "profile": "BALANCED",
+            "interval": 20
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 80,
+        "north": 0,
+        "east": 484,
+        "accuracy": 10,
+        "speed": 1
+      },
+      "expect": {
+        "absent": ["persist"]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 99,
+        "north": 0,
+        "east": 490,
+        "accuracy": 10,
+        "speed": 1
+      },
+      "note": "a minute since the last kept point: kept, as on the run (10:51:36)",
+      "expect": {
+        "mode": "MOVING",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "MOVING",
+            "at": 99
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 120,
+        "north": 0,
+        "east": 500,
+        "accuracy": 10,
+        "speed": 1
+      },
+      "expect": {
+        "absent": ["persist"]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 144,
+        "north": 0,
+        "east": 518,
+        "accuracy": 10,
+        "speed": 1
+      },
+      "note": "28 m further: kept (10:52:21)",
+      "expect": {
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "MOVING",
+            "at": 144
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 185,
+        "north": 0,
+        "east": 520,
+        "accuracy": 10,
+        "speed": 0
+      },
+      "expect": {
+        "absent": ["persist"]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 208,
+        "north": 0,
+        "east": 521,
+        "accuracy": 10,
+        "speed": 0
+      },
+      "note": "a minute again: kept (10:53:25); still under 3 minutes in the circle",
+      "expect": {
+        "mode": "MOVING",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "MOVING",
+            "at": 208
+          }
+        ],
+        "absent": [
+          {
+            "type": "persist",
+            "reason": "STOP"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "synced",
+        "at": 210
+      },
+      "note": "everything kept so far went up"
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 216,
+        "north": 0,
+        "east": 522,
+        "accuracy": 10,
+        "speed": 0
+      },
+      "note": "3 minutes inside the circle: the stop is kept, dated to the moment the car parked",
+      "expect": {
+        "mode": "STATIONARY",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "STOP",
+            "at": 35
+          },
+          {
+            "type": "sync",
+            "urgency": "SOON"
+          },
+          {
+            "type": "profile",
+            "profile": "LOW_POWER"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "connectivity",
+        "at": 220,
+        "online": true
+      },
+      "note": "the stop is a new point and still waits for upload",
+      "expect": {
+        "commands": [
+          {
+            "type": "sync",
+            "urgency": "SOON"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "synced",
+        "at": 225,
+        "count": 1
+      }
+    },
+    {
+      "event": {
+        "type": "connectivity",
+        "at": 230,
+        "online": true
+      },
+      "note": "nothing left waiting",
+      "expect": {
+        "absent": ["sync"]
+      }
+    }
+  ]
+}
