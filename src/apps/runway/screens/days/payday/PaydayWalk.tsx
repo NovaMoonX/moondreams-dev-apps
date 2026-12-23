@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -16,6 +16,8 @@ import DueBillsCard from '@apps/runway/components/DueBillsCard';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { PAYDAY_WORDS } from '@apps/runway/constants';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import { useAutoChecks } from '@apps/runway/hooks/useAutoPay';
+import { useSubscriptionTasks } from '@apps/runway/hooks/useBankNotices';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
@@ -88,6 +90,28 @@ function ConfirmedPay({ day }: { day: ListedDay }) {
         />
       )}
     </div>
+  );
+}
+
+/** Holds step 2 back until what is left to do can be read, then decides once whether to stop on it. */
+function ArriveAtToday({
+  isReady,
+  onArrive,
+}: {
+  isReady: boolean;
+  onArrive: () => void;
+}) {
+  const latest = useRef(onArrive);
+  useEffect(() => {
+    latest.current = onArrive;
+  });
+  useEffect(() => {
+    if (!isReady) return;
+    const timer = window.setTimeout(() => latest.current(), 0);
+    return () => window.clearTimeout(timer);
+  }, [isReady]);
+  return (
+    <p className='text-muted-foreground text-sm'>{PAYDAY_WORDS.gettingIt}</p>
   );
 }
 
@@ -174,13 +198,27 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
     otherBills.length +
     otherCosts.length;
 
+  const { checks } = useAutoChecks();
+  const subscriptionTasks = useSubscriptionTasks();
+  const isNothingToDo =
+    todoCount + checks.length + subscriptionTasks.length === 0;
+  const [isArriving, setIsArriving] = useState(false);
+  const enterToday = () => {
+    setIsArriving(true);
+    setChosenStep(2);
+  };
+
   const confirmStep = () => {
     if (open.length !== 1) return;
-    setChosenStep(2);
+    enterToday();
     void keep(
       2,
       payDays.map((day) => day.dayKey),
     );
+  };
+  const arrive = () => {
+    setIsArriving(false);
+    if (isNothingToDo) goTo(3);
   };
 
   const renderStep = () => {
@@ -202,7 +240,14 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
           onLight={setLight}
           onPlace={(pay, placed) => setPlacing({ pay, view: placed })}
           onConfirmed={confirmStep}
-          onExit={confirmed.length > 0 ? () => goTo(2) : undefined}
+          onExit={
+            confirmed.length > 0
+              ? () => {
+                  enterToday();
+                  void keep(2);
+                }
+              : undefined
+          }
           exitLabel={PAYDAY_WORDS.notHereYet}
         >
           {confirmed.map((day) => (
@@ -215,7 +260,10 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
       return (
         <StepGuide
           title={PAYDAY_WORDS.steps[0]}
-          primary={{ label: PAYDAY_WORDS.next(1), onClick: () => goTo(2) }}
+          primary={{
+            label: PAYDAY_WORDS.next(isNothingToDo ? 2 : 1),
+            onClick: () => goTo(isNothingToDo ? 3 : 2),
+          }}
         >
           <div className='space-y-2'>
             {days.map((day) => (
@@ -224,6 +272,9 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
           </div>
         </StepGuide>
       );
+    }
+    if (step === 2 && isArriving) {
+      return <ArriveAtToday isReady={lookahead !== null} onArrive={arrive} />;
     }
     if (step === 2) {
       return (
@@ -252,7 +303,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
                 }
               />
             </div>
-            <p className='text-muted-foreground hidden text-sm peer-has-[>:not(p)]:block'>
+            <p className='text-muted-foreground hidden text-sm peer-has-[[role=checkbox]]:block'>
               {PAYDAY_WORDS.todayNote}
             </p>
           </div>

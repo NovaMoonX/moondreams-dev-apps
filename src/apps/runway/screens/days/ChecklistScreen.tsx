@@ -157,6 +157,10 @@ function ChecklistBillRow({
         : (getChecklistProgress(payment) ?? BILL_WORDS.readyToPay);
   const getProgress = () => {
     if (payment === null || isAskingAmount) return setAside;
+    const isPartly =
+      payment.fundedCents > 0 && payment.fundedCents < payment.totalCents;
+    if (payment.paid === null && isPartly && !isAskingAmount)
+      return `${setAside} · ${getDueText(payment.dueOn, today)}`;
     const due = payment.paid === null ? getDueWord(payment.dueOn, today) : null;
     return due === null ? setAside : `${setAside} · ${due}`;
   };
@@ -357,7 +361,7 @@ function ChecklistCostRow({
       );
     if (paid.needsAmount) return COST_PAID_WORDS.rowHint;
     if (line.cents >= payment.totalCents) return BILL_WORDS.readyToPay;
-    return `${formatCentsShort(line.cents)} of ${formatCentsShort(payment.totalCents)} set aside`;
+    return `${formatCentsShort(line.cents)} of ${formatCentsShort(payment.totalCents)} set aside · ${getDueText(payment.dueOn, today)}`;
   };
   const amountPayment = isAsking ? paid.toAmountPayment() : null;
 
@@ -443,6 +447,10 @@ const getDueWord = (dueOn: number, today: number) => {
     ? CHECKLIST_WORDS.dueToday
     : CHECKLIST_WORDS.wasDue(formatDateOrdinalUTC(dueOn));
 };
+
+const getDueText = (dueOn: number, today: number) =>
+  getDueWord(dueOn, today) ??
+  `due\u00a0${formatNearDayUTC(dueOn, today, formatDateOrdinalUTC).replace(/ /g, '\u00a0')}`;
 
 const STAYS_SHOWN = 3;
 

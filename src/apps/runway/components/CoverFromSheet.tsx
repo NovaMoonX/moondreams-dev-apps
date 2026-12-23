@@ -7,8 +7,10 @@ import BackLink from '@/components/BackLink';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import CoverFromPlaces, {
@@ -27,6 +29,8 @@ import {
   type CoverTarget,
 } from '@apps/runway/hooks/useCoverMoves';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import { selectBills } from '@apps/runway/store/selectors/runwaySelectors';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import {
   getCoverState,
   getTakes,
@@ -46,6 +50,8 @@ interface CoverFromSheetProps {
   /** Where leaving that first page goes; closes everything otherwise. */
   onBack?: () => void;
   onCovered?: () => void;
+  /** Closes everything on the way to the bill, where `onClose` would reopen what is behind. */
+  onLeave?: () => void;
   /** Set when an open sheet swaps this in as its own view: `closeRef` is filled with the guarded close while it shows, which also asks for what the view behind it holds (`isDirty`). */
   host?: {
     onClose: () => void;
@@ -62,12 +68,17 @@ function CoverFromSheet({
   isAsked = false,
   onBack = onClose,
   onCovered,
+  onLeave = onClose,
   host,
 }: CoverFromSheetProps) {
   const today = todayAsUtcDate();
   const { addToast } = useToast();
   const mask = useMaskedText();
   const places = useCoverPlaces(today, [target.id]);
+  const isBill = useAppSelector((state) =>
+    selectBills(state, today).some(({ item }) => item.id === target.id),
+  );
+  const { showOnPlan } = useRunwayUrlState();
   const cover = useCoverMoves();
   const [choice, setChoice] = useState<CoverChoice>(NO_COVER_CHOICE);
   const [need] = useState(target.cents);
@@ -144,6 +155,11 @@ function CoverFromSheet({
     return mask(COVER_FROM_WORDS.toGo(formatCentsShort(toGo)));
   };
 
+  const openBill = () => {
+    onLeave();
+    afterBackLayersClose(() => void showOnPlan('bills', { itemId: target.id }));
+  };
+
   const body = (
     <>
       <div className='space-y-4'>
@@ -164,6 +180,14 @@ function CoverFromSheet({
           onChange={setChoice}
           onSet={() => setIsSetting(true)}
           disabled={isSaving}
+          isToGoInFooter
+          nothing={{
+            kind: isBill ? 'bill' : 'other',
+            door:
+              isBill && !host
+                ? { name: target.name, onOpen: openBill }
+                : undefined,
+          }}
         />
       </div>
       <ModalFooterActions

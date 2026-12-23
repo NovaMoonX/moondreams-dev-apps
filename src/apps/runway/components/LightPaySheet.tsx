@@ -239,9 +239,13 @@ function LightPaySheet({
   const hasHolds = countUnresolvedHolds(draft) > 0;
   const isCovered = covered === need;
   const getLead = () => {
-    const needs = LIGHT_PAY_WORDS.needs(
+    const amount = LIGHT_PAY_WORDS.needs(
       isHidden ? null : formatCentsShort(need),
     );
+    const needs =
+      need > 0 && need < short
+        ? `${LIGHT_PAY_WORDS.spareCovers(!isHidden && need * 2 < short)} ${amount}`
+        : amount;
     if (isEssentialTaken) return `${needs} ${LIGHT_PAY_WORDS.takesEssential}`;
     return isCovered ? `${needs} ${LIGHT_PAY_WORDS.essentialsWhole}` : needs;
   };

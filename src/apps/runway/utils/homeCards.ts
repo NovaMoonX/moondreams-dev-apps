@@ -495,6 +495,17 @@ const toPayCards = (input: HomeCardsInput): HomeCard[] => {
   });
 };
 
+const isDue = (
+  short: BillShort,
+  dueBills: readonly { billId: string; dueOn: number }[],
+) =>
+  dueBills.some(
+    (bill) => bill.billId === short.itemId && bill.dueOn === short.dueOn,
+  );
+
+const getDueShorts = ({ billShorts, dueBills }: HomeCardsInput) =>
+  billShorts.filter((short) => isDue(short, dueBills));
+
 const toBillCards = (input: HomeCardsInput): HomeCard[] => {
   const due = [
     ...input.dueBills.map((bill) => ({ ...bill, id: bill.billId })),
@@ -502,6 +513,22 @@ const toBillCards = (input: HomeCardsInput): HomeCard[] => {
   ].sort((a, b) => a.dueOn - b.dueOn);
   const [first] = due;
   const isPast = due.some((entry) => entry.isOverdue);
+  const shorts = input.isHidden ? [] : getDueShorts(input);
+  const shortAmount = formatCentsShort(
+    shorts.reduce((sum, { shortCents }) => sum + shortCents, 0),
+  );
+  const getDueLine = (bill: (typeof due)[number]) => {
+    const line = bill.isOverdue
+      ? HOME_CARD_WORDS.billWasDue(formatDateOrdinalUTC(bill.dueOn))
+      : HOME_CARD_WORDS.billDueToday;
+    return shorts.length > 0
+      ? HOME_CARD_WORDS.billDueShort(shortAmount, line)
+      : line;
+  };
+  const getSeveralLine = () =>
+    shorts.length > 0
+      ? HOME_CARD_WORDS.billsDueShort(shorts.length, due.length, shortAmount)
+      : HOME_CARD_WORDS.purchasesLine(due.map(({ name }) => name));
   const bills: HomeCard[] = first
     ? [
         toCard({
@@ -520,12 +547,7 @@ const toBillCards = (input: HomeCardsInput): HomeCard[] => {
               : isPast
                 ? HOME_CARD_WORDS.billsPast(due.length)
                 : HOME_CARD_WORDS.billsToday(due.length),
-          line:
-            due.length === 1
-              ? first.isOverdue
-                ? HOME_CARD_WORDS.billWasDue(formatDateOrdinalUTC(first.dueOn))
-                : HOME_CARD_WORDS.billDueToday
-              : HOME_CARD_WORDS.purchasesLine(due.map(({ name }) => name)),
+          line: due.length === 1 ? getDueLine(first) : getSeveralLine(),
           action: { door: 'billsDue' },
         }),
       ]
@@ -824,18 +846,23 @@ export const getBillShorts = (
 export const splitFixes = ({
   problems,
   billShorts,
+  dueBills = [],
 }: {
   problems: readonly LookaheadProblem[];
   billShorts: readonly BillShort[];
+  /** Bills the due card holds, which says what they are short itself. */
+  dueBills?: readonly { billId: string; dueOn: number }[];
 }) => {
   const shorts = groupShortsByItem(problems);
   return {
     shorts,
-    billShorts: billShorts.filter(
-      ({ itemId }, index) =>
-        billShorts.findIndex((other) => other.itemId === itemId) === index &&
-        !shorts.some((short) => short.itemId === itemId),
-    ),
+    billShorts: billShorts
+      .filter((short) => !isDue(short, dueBills))
+      .filter(
+        ({ itemId }, index, listed) =>
+          listed.findIndex((other) => other.itemId === itemId) === index &&
+          !shorts.some((short) => short.itemId === itemId),
+      ),
     groups: groupProblems(
       problems.filter(
         (problem) =>
@@ -904,7 +931,13 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
   const rows = toFixRows(input, fixes);
   const overCents = Math.max(0, -(input.freeCents ?? 0));
   const isFixable = rows.length + input.horizonShort.length > 0;
-  const isGivingAway = input.isHidden && (isFixable || overCents > 0);
+  const isDueShort = getDueShorts(input).length > 0;
+  const isGivingAway =
+    input.isHidden && (isFixable || overCents > 0 || isDueShort);
+  const getHiddenDoor = () => {
+    if (isFixable) return 'fixes' as const;
+    return overCents > 0 ? ('freeToSpend' as const) : ('billsDue' as const);
+  };
   const base = {
     need: 'act',
     icon: 'warning',
@@ -921,7 +954,7 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
         eyebrow: HOME_CARD_WORDS.fixEyebrow,
         title: NEEDS_LOOK_WORDS.title,
         line: NEEDS_LOOK_WORDS.door,
-        action: { door: isFixable ? 'fixes' : 'freeToSpend' },
+        action: { door: getHiddenDoor() },
       }),
     ];
   }

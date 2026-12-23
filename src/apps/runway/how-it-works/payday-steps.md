@@ -8,7 +8,7 @@ The pay's page shows the plan for this pay by priority, with one button: "Go thr
 
 ## 2. Today
 
-Only what needs doing today, each with a tick: pay the car insurance ($142, due Jan 5), move $380 to savings. Skip any of them. Whatever is not ticked waits on Home as a card until it is done.
+If there is nothing to do today, the walk goes straight on to step 3 (Back still shows step 2). Only what needs doing today, each with a tick: pay the car insurance ($142, due Jan 5), move $380 to savings. Skip any of them. Whatever is not ticked waits on Home as a card until it is done.
 
 ## 3. Coming up
 

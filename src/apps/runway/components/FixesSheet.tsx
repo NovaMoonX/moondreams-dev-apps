@@ -31,6 +31,7 @@ import {
 import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import { SeenItemSheet } from '@apps/runway/components/DraftLine';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
 import EmailEventSheet from '@apps/runway/components/EmailEventSheet';
 import { describeNoticeWarning } from '@apps/runway/components/emailWords';
@@ -218,9 +219,11 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
   );
   const hasSpare = useCoverPlaces(today, []).length > 0;
   const allBillShorts = useBillShorts(today);
+  const dueBills = useDueBillEntries(lookahead, today);
   const { shorts, billShorts, groups } = splitFixes({
     problems: lookahead?.problems ?? [],
     billShorts: allBillShorts,
+    dueBills,
   });
   // A bank that stopped sharing leads: every figure for that card or account is stale until it is shared again.
   const rows: WarningRow[] = [
@@ -353,6 +356,7 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
               cents: openShort.shortCents,
             }}
             onClose={leaveShort}
+            onLeave={() => setOpenShort(null)}
           />
         ) : (
           <SeenItemSheet

@@ -126,6 +126,7 @@ import KeptInMark from '@apps/runway/components/KeptInMark';
 import SheetHead from '@apps/runway/components/SheetHead';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import {
+  NEEDS_LOOK_WORDS,
   ACCOUNT_WORDS,
   AUTO_PAY_WORDS,
   CARD_WORDS,
@@ -556,6 +557,10 @@ function ItemSheet({
     ].join('\n'),
   );
   const allItemNames = useAppSelector(selectItemNames);
+  const freeToSpendCents = useAppSelector(
+    (state) => selectBalances(state).freeToSpendCents,
+  );
+  const hasMoney = useAppSelector((state) => selectBalances(state).hasMoney);
   const heldCents = useAppSelector(
     (state) => selectBalances(state).assignedByItem[itemId] ?? 0,
   );
@@ -1912,13 +1917,28 @@ function ItemSheet({
     if (paid.needsAmount || due.fundedCents >= due.totalCents) return undefined;
     const dueCoveredCents = getCoveredCents(billCover, itemId, due.dueOn);
     if (due.fundedCents + dueCoveredCents >= due.totalCents) return undefined;
-    const fromFree = formatCentsShort(
-      due.totalCents - due.fundedCents - dueCoveredCents,
+    const fromFreeCents = due.totalCents - due.fundedCents - dueCoveredCents;
+    const isAhead = due.dueOn > today;
+    const gapCents = hasMoney
+      ? fromFreeCents - Math.max(0, freeToSpendCents)
+      : 0;
+    if (gapCents <= 0) {
+      const fromFree = formatCentsShort(fromFreeCents);
+      return mask(
+        isAhead
+          ? ITEM_SHEET_R2_WORDS.paidTodayFromFreeText(fromFree)
+          : ITEM_SHEET_R2_WORDS.paidFromFreeText(fromFree),
+      );
+    }
+    if (isHidden) return NEEDS_LOOK_WORDS.short;
+    // A bill due now states the fill's own shortfall elsewhere on this sheet.
+    const short = formatCentsShort(
+      !isAhead && billShortCents > 0 ? billShortCents : gapCents,
     );
     return mask(
-      due.dueOn > today
-        ? ITEM_SHEET_R2_WORDS.paidTodayFromFreeText(fromFree)
-        : ITEM_SHEET_R2_WORDS.paidFromFreeText(fromFree),
+      isAhead
+        ? ITEM_SHEET_R2_WORDS.shortTodayText(short)
+        : ITEM_SHEET_R2_WORDS.shortToPayText(short),
     );
   };
   const forget = async () => {

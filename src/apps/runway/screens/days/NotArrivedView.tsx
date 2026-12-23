@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
-import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { CalendarX, Undo2 } from 'lucide-react';
 
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -12,11 +11,12 @@ import TickMark from '@/components/TickMark';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import DebugDetails from '@/components/DebugDetails';
 import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { formatDateOrdinalUTC, formatDateShortUTC } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import CoverFromPlaces, {
@@ -57,6 +57,7 @@ import {
   NO_COVER_CHOICE,
   type CoverChoice,
 } from '@apps/runway/utils/coverChoice';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getMissedPay } from '@apps/runway/utils/missedPay';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
@@ -86,9 +87,23 @@ const justPlanned = new Map<
   string,
   {
     toastId: string;
+    expiresAt: number;
+    hasMoved: boolean;
     undo: Awaited<ReturnType<ReturnType<typeof useCoverMoves>>>;
   }
 >();
+
+const rememberPlanned = (
+  key: string,
+  entry: Omit<NonNullable<ReturnType<typeof justPlanned.get>>, 'expiresAt'>,
+) => {
+  justPlanned.set(key, { ...entry, expiresAt: Date.now() + UNDO_WINDOW_MS });
+  window.setTimeout(() => {
+    if (justPlanned.get(key)?.toastId === entry.toastId) {
+      justPlanned.delete(key);
+    }
+  }, UNDO_WINDOW_MS);
+};
 
 /** A pay that is not coming: what is already covered, what still needs money before the next one, where that comes from, and then the day comes off the plan. */
 function NotArrivedView({
@@ -215,6 +230,12 @@ function NotArrivedView({
   );
   const { amounts, isReady: isChosen } = getCoverState(places, need, choice);
   const takes = choice.isOther || need === 0 ? [] : getTakes(places, amounts);
+  const { showOnPlan } = useRunwayUrlState();
+  const firstBill = needed.find((row) => kinds.get(row.id) === 'bill');
+  const openBill = (itemId: string) => {
+    onClose();
+    afterBackLayersClose(() => void showOnPlan('bills', { itemId }));
+  };
   const untilText = nextOn === null ? null : formatDateOrdinalUTC(nextOn);
   const dayText = formatDateOrdinalUTC(day.on);
   const requestClose = useDiscardGuard({
@@ -228,6 +249,20 @@ function NotArrivedView({
     const planned = justPlanned.get(plannedKey);
     if (isSkipped && planned) removeToast(planned.toastId);
   }, [isSkipped, plannedKey, removeToast]);
+  const planned = isSkipped ? justPlanned.get(plannedKey) : undefined;
+  const [expiredToastId, setExpiredToastId] = useState<string | null>(null);
+  const isUndoLive =
+    planned !== undefined && planned.toastId !== expiredToastId;
+  const plannedToastId = planned?.toastId;
+  const plannedExpiresAt = planned?.expiresAt;
+  useEffect(() => {
+    if (plannedToastId === undefined || plannedExpiresAt === undefined) return;
+    const timer = window.setTimeout(
+      () => setExpiredToastId(plannedToastId),
+      Math.max(0, plannedExpiresAt - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [plannedToastId, plannedExpiresAt]);
   const ref = {
     payLineId: day.payLineId,
     sourceId: day.sourceId,
@@ -276,12 +311,11 @@ function NotArrivedView({
           onClick: () => void putBack(undo),
         },
       });
-      justPlanned.set(plannedKey, { toastId, undo });
-      window.setTimeout(() => {
-        if (justPlanned.get(plannedKey)?.toastId === toastId) {
-          justPlanned.delete(plannedKey);
-        }
-      }, UNDO_WINDOW_MS);
+      rememberPlanned(plannedKey, {
+        toastId,
+        hasMoved: takes.length > 0,
+        undo,
+      });
       onClose();
     } catch (saveError) {
       setFrozen(null);
@@ -296,6 +330,13 @@ function NotArrivedView({
       justPlanned.get(plannedKey)?.undo ?? (await moveCover([], [], {})),
     );
     setIsSaving(false);
+  };
+
+  const getFooterNote = () => {
+    if (isSkipped) {
+      return isUndoLive ? undefined : MISSED_PAY_WORDS.movedStays;
+    }
+    return isChosen ? undefined : MISSED_PAY_WORDS.needsPick;
   };
 
   const getCovered = () =>
@@ -373,7 +414,7 @@ function NotArrivedView({
     );
 
   const title = MISSED_PAY_WORDS[isSkipped ? 'skippedTitle' : 'title'](
-    formatDateShortUTC(day.on),
+    dayText,
     isOneTime,
   );
 
@@ -383,12 +424,7 @@ function NotArrivedView({
       title={title}
       onClose={requestClose}
       headerAction={<ValuesEyeButton />}
-      className={join(
-        isOneTime && '[&_h1]:text-xl',
-        isOneTime
-          ? 'max-[359px]:[&_h1]:text-base'
-          : 'max-[359px]:[&_h1]:text-lg',
-      )}
+      className='[&_h1]:text-xl max-[359px]:[&_h1]:text-base'
     >
       {!isReady ? (
         <p className='text-muted-foreground text-sm'>Getting this day.</p>
@@ -409,6 +445,17 @@ function NotArrivedView({
               onChange={setChoice}
               onSet={() => setIsSetting(true)}
               disabled={isSaving}
+              nothing={
+                firstBill
+                  ? {
+                      kind: needed.length === 1 ? 'bill' : 'bills',
+                      door: {
+                        name: firstBill.name,
+                        onOpen: () => openBill(firstBill.id),
+                      },
+                    }
+                  : undefined
+              }
             />
           )}
           {!isSkipped && getNextLine()}
@@ -433,10 +480,7 @@ function NotArrivedView({
       )}
       {isReady && (
         <ModalFooterActions
-          note={
-            error ??
-            (isSkipped || isChosen ? undefined : MISSED_PAY_WORDS.needsPick)
-          }
+          note={error ?? getFooterNote()}
           rightActions={
             isSkipped ? (
               <Button
@@ -446,7 +490,9 @@ function NotArrivedView({
                 onClick={() => void restore()}
               >
                 <Undo2 className='mr-1.5 h-4 w-4' aria-hidden='true' />
-                {CONFIRM_WORDS.undoNotArrived}
+                {isUndoLive && planned?.hasMoved
+                  ? MOVE_WORDS.undo
+                  : CONFIRM_WORDS.undoNotArrived}
               </Button>
             ) : (
               <Button
@@ -470,7 +516,14 @@ function NotArrivedView({
         />
       )}
       {shortFix && (
-        <CoverFromSheet target={shortFix} onClose={() => setShortFix(null)} />
+        <CoverFromSheet
+          target={shortFix}
+          onClose={() => setShortFix(null)}
+          onLeave={() => {
+            setShortFix(null);
+            onClose();
+          }}
+        />
       )}
     </Subview>
   );

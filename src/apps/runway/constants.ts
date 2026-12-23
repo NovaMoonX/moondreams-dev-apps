@@ -1210,6 +1210,8 @@ export const LIGHT_PAY_WORDS = {
       .join(' '),
   needs: (amount: string | null) =>
     `${amount ?? 'Some of it'} still needs a place.`,
+  spareCovers: (isMost: boolean) =>
+    `Spare money covers ${isMost ? 'most' : 'part'} of it.`,
   essentialsWhole: 'Your essentials stay whole.',
   takesEssential: 'It has to take from something essential.',
   spare: 'What it had spare takes care of it. Nothing else changes.',
@@ -1233,8 +1235,16 @@ export const COVER_FROM_WORDS = {
   otherDetail: 'Nothing moves.',
   has: (amount: string) => `You have ${amount}`,
   holds: (amount: string) => `Holds ${amount}`,
-  nothing:
-    'Nothing has money to spare right now. Set less aside for something else first, then come back.',
+  nothing: (kind: 'bill' | 'bills' | 'other') =>
+    `Nothing is set aside to move. ${
+      {
+        bill: 'Pay it when money comes in, or move its due date.',
+        bills: 'Pay them when money comes in, or move a due date.',
+        other: 'Add money when it comes in.',
+      }[kind]
+    }`,
+  openBill: (name: string) => `Open ${name}`,
+  openBillSub: 'Change its due date',
   set: 'Your amounts are set',
   toGo: (amount: string) => `${amount} still to find.`,
   cover: 'Cover it',
@@ -1253,6 +1263,7 @@ export const MISSED_PAY_WORDS = {
     `Without the ${day} ${isOneTime ? 'money' : 'pay'}`,
   skippedTitle: (day: string, isOneTime: boolean) =>
     `${day} ${isOneTime ? 'money' : 'pay'} skipped`,
+  movedStays: 'Any money you moved to cover it stays where it is.',
   off: (day: string, isOneTime: boolean) =>
     `The ${day} ${isOneTime ? 'money' : 'pay'} is off your plan.`,
   lead: (until: string | null, isSkipped: boolean) => {
@@ -1586,7 +1597,7 @@ export const PAY_MORE_WORDS = {
   funds: 'Choose what gets paid first',
   fundsSub: 'For this pay only',
   changesSub: 'What’s different in your plan this time',
-  planSub: 'A new amount or day from here on',
+  planSub: 'Edit it, plan a change or see its history',
   alreadySub: 'Say what came in and go through it',
   without: (isOneTime: boolean) =>
     `Plan without this ${isOneTime ? 'money' : 'pay'}`,
@@ -1709,7 +1720,7 @@ export const PAYDAY_WORDS = {
   sinceLastSub: 'What you’ve spent, on Spend',
   more: 'More for this pay',
   changes: 'What changed since your last pay',
-  planChange: 'Plan a change to this pay',
+  planChange: 'Open this pay on Plan',
   already: 'It already came in',
   weekly: (amount: string) => `About ${amount} a week to spend`,
   weeklyHidden: 'What’s left to spend each week',
@@ -2269,6 +2280,13 @@ export const HOME_CARD_WORDS = {
   billsPast: (count: number) => `${count} bills to pay now`,
   billWasDue: (date: string) => `Was due ${date}`,
   billDueToday: 'Paid it? Mark it here',
+  billDueShort: (amount: string, rest: string) => `${amount} short · ${rest}`,
+  billsDueShort: (short: number, due: number, amount: string) => {
+    if (short === 1) return `1 of them is ${amount} short`;
+    return short === due
+      ? `Together they’re ${amount} short`
+      : `${short} of them are ${amount} short in all`;
+  },
   checkEyebrow: 'Autopay',
   checkTitle: (count: number, name: string) =>
     count === 1 ? `Check your ${name} payment` : `Check ${count} payments`,
@@ -4352,6 +4370,8 @@ export const ITEM_SHEET_R2_WORDS = {
   firstDateNote: 'Nothing is set aside for it until it has a date.',
   resumeSub: 'From the next income day',
   paidFromFreeText: (amount: string) => `${amount} from Free to Spend`,
+  shortToPayText: (amount: string) => `You’re ${amount} short to pay it`,
+  shortTodayText: (amount: string) => `You’re ${amount} short if paid today`,
   paidTodayFromFreeText: (amount: string) =>
     `If paid today, ${amount} from Free to Spend`,
   stopsAt: (amount: string) => `Stops filling at ${amount}`,

@@ -338,6 +338,46 @@ const [several] = build({
 }).cards;
 assert.equal(several.title, '2 things to fix');
 assert.equal(several.action.door, 'fixes');
+const dueElectric = {
+  ...electricShort,
+  billShorts: [
+    { itemId: 'e', name: 'Electric', dueOn: TODAY, shortCents: 86000 },
+  ],
+  dueBills: [{ billId: 'e', name: 'Electric', dueOn: TODAY, isOverdue: false }],
+};
+const dueOnly = build({ ...dueElectric, hasSpare: true }).cards;
+assert.deepEqual(
+  dueOnly.map(({ kind }) => kind),
+  ['billDue'],
+);
+assert.equal(dueOnly[0].line, '$860 short · Paid it? Mark it here');
+assert.equal(splitFixes(dueElectric).billShorts.length, 0);
+const laterShort = build({
+  ...dueElectric,
+  billShorts: [
+    ...dueElectric.billShorts,
+    { itemId: 'w', name: 'Water', dueOn: day(3), shortCents: 4000 },
+  ],
+}).cards;
+assert.deepEqual(
+  laterShort.map(({ title }) => title),
+  ['Electric is due today', 'Water is $40 short'],
+);
+const twoDue = build({
+  ...dueElectric,
+  dueBills: [
+    ...dueElectric.dueBills,
+    { billId: 'r', name: 'Rent', dueOn: TODAY, isOverdue: false },
+  ],
+}).cards;
+assert.equal(twoDue.length, 1);
+assert.equal(twoDue[0].line, '1 of them is $860 short');
+const hiddenDue = build({ ...dueElectric, isHidden: true }).cards;
+assert.doesNotMatch(textOf({ ...dueElectric, isHidden: true }), /\$|short|860/);
+assert.equal(
+  hiddenDue.find(({ kind }) => kind === 'fix')?.action.door,
+  'billsDue',
+);
 const listed = splitFixes({
   ...electricShort,
   problems: [...electricShort.problems, short('r', 'Rent', 2)],
