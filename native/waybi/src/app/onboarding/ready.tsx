@@ -2,10 +2,9 @@ import { Button, Screen } from '@moondreams/native-ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Share, Text, useWindowDimensions, View } from 'react-native';
-import Svg, { Circle, Rect } from 'react-native-svg';
-import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { useMyPhoto } from '@/data/photos';
 import {
   AvatarStack,
   CodeBoxes,
@@ -26,8 +25,7 @@ import {
 } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
-import { Pip } from '@/onboarding/Pip';
-import { CelebrateScene } from '@/onboarding/scenes/CelebrateScene';
+import { WaybiArt } from '@/art/WaybiArt';
 
 // The canvas's OnbReadyStarted and OnbReadyJoined: the step after making a circle (share the link or read out the
 // code) or joining one (pick what it sees). After the person's first circle, the next step is their phone number,
@@ -39,7 +37,7 @@ const SEES: Record<SharingLevel, (name: string) => string> = {
   live: (name) =>
     `**${name}** sees your dot move on the map, whenever they look. You can change it any time.`,
   places: (name) =>
-    `**${name}** won't see your dot. They'll just get a note when you get to or leave places you share, like home. You can change it any time.`,
+    `**${name}** won't see your dot. They'll just be notified when you get to or leave places you share, like home. You can change it any time.`,
   nothing: (name) =>
     `You'll still see what people in **${name}** share with you, and they won't see where you are. You can change it any time.`,
 };
@@ -52,6 +50,7 @@ export default function Ready() {
   const { user } = useAuth();
   const showError = useShowError();
   const { cids, error: listError } = useMyCircleIds(user?.uid ?? null);
+  const { photo } = useMyPhoto(user?.uid ?? null);
   const circle = useCircle(cid);
   const name = circle.meta?.name ?? '';
   const readError = circle.error ?? listError;
@@ -64,7 +63,9 @@ export default function Ready() {
   const goOn = () => {
     const first = (cids?.length ?? 0) <= 1;
     router.dismissTo('/');
-    if (first && !user?.phoneNumber)
+    // After the first circle: your photo (skippable), then your phone number if there isn't one (onboarding/photo.tsx).
+    if (first && !photo) router.push('/onboarding/photo');
+    else if (first && !user?.phoneNumber)
       router.push({ pathname: '/add-phone', params: { from: 'onboarding' } });
   };
 
@@ -152,7 +153,7 @@ function Started({
         </View>
       }
     >
-      {compact ? null : <ReadyPip />}
+      {compact ? null : <WaybiArt id='readyPip' className='h-[180px] w-[220px] self-center' />}
       <View className='gap-2.5'>
         <Text
           accessibilityRole='header'
@@ -203,73 +204,6 @@ function Started({
   );
 }
 
-// Pip on a tinted disc with confetti around it.
-function ReadyPip() {
-  const [primary, live, dusk] = useCSSVariable([
-    '--color-primary',
-    '--color-live',
-    '--color-dusk',
-  ]).map((value) => String(value ?? ''));
-  return (
-    <View
-      className='h-[180px] w-[220px] self-center'
-      accessibilityElementsHidden
-      importantForAccessibility='no-hide-descendants'
-    >
-      <View className='bg-secondary absolute top-2.5 left-[30px] size-40 items-center justify-center rounded-full'>
-        <View style={{ transform: [{ translateY: -7 }] }}>
-          <Pip size={124} />
-        </View>
-      </View>
-      <Svg
-        width={220}
-        height={180}
-        viewBox='0 0 220 180'
-        style={{ position: 'absolute' }}
-      >
-        <Rect
-          x={20}
-          y={30}
-          width={10}
-          height={5}
-          rx={2}
-          fill={primary}
-          transform='rotate(-25 25 32)'
-        />
-        <Rect
-          x={190}
-          y={30}
-          width={10}
-          height={5}
-          rx={2}
-          fill={live}
-          transform='rotate(25 195 32)'
-        />
-        <Circle cx={16} cy={128} r={4.5} fill={live} />
-        <Circle cx={204} cy={128} r={4.5} fill={dusk} />
-        <Rect
-          x={36}
-          y={158}
-          width={9}
-          height={5}
-          rx={2}
-          fill={dusk}
-          transform='rotate(-15 40 160)'
-        />
-        <Rect
-          x={175}
-          y={158}
-          width={9}
-          height={5}
-          rx={2}
-          fill={primary}
-          transform='rotate(15 180 160)'
-        />
-      </Svg>
-    </View>
-  );
-}
-
 function Joined({
   cid,
   name,
@@ -301,7 +235,7 @@ function Joined({
         </Button>
       }
     >
-      <CelebrateScene />
+      <WaybiArt id='celebrate' />
       <View className='gap-2.5'>
         <Text
           accessibilityRole='header'

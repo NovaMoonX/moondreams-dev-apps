@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 
 import { useShowError } from '@/debug/DebugDetails';
 import { askForNotifications, skipAsk } from '@/lib/permissions';
-import { Pip } from '@/onboarding/Pip';
+import { Pip } from '@/art/WaybiArt';
 import { AskScreen } from '@/permissions/AskScreen';
 
 // The notifications ask, as the canvas's OnbNotify board draws it, after the location ask so people know what

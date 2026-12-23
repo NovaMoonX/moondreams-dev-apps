@@ -8,11 +8,14 @@ appId: dev.moondreams.waybi
 - takeScreenshot: 01-top
 # Distances: Miles and feet is the default. Picked or not is on the whole row (a radio), whose accessibility label is
 # its title then its line ("Miles and feet, Up close 300 ft, ..."), so the checks match the row, not the title's text.
+# Centred, so the choice is never left under the Sign out and Done footer, where a tap lands on Done (the photo
+# section from #1765 pushed Distances down to there).
 - scrollUntilVisible:
     element:
       text: Kilometers and meters
     direction: DOWN
     timeout: 15000
+    centerElement: true
     optional: true
 - runFlow:
     when:
