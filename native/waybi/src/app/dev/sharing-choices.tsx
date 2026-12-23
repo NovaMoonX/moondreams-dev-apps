@@ -72,6 +72,13 @@ export default function SharingChoicesPreview() {
     layout?: string;
     picked?: string;
   }>();
+  if (!__DEV__) return <Redirect href='/' />;
+  // Opening the screen again with other words or another pick (the screenshot flow does) reuses it, so the key starts
+  // it over from the new link.
+  return <Choices key={`${params.copy}-${params.layout}-${params.picked}`} {...params} />;
+}
+
+function Choices(params: { copy?: string; layout?: string; picked?: string }) {
   const words = COPY[params.copy === '2' ? '2' : '1'];
   const layout = params.layout === 'b' ? 'b' : 'a';
   const [picked, setPicked] = useState<SharingLevel>(
@@ -79,7 +86,6 @@ export default function SharingChoicesPreview() {
       ? (params.picked as SharingLevel)
       : 'live',
   );
-  if (!__DEV__) return <Redirect href='/' />;
   return (
     <Screen className='gap-4 pt-6'>
       <Text className='font-sans-extrabold text-foreground text-2xl'>
