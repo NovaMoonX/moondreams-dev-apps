@@ -14,6 +14,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useCSSVariable } from 'uniwind';
 
+import { useAccountGone } from '@/account/useAccountGone';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
 import { useRememberTimeZone } from '@/history/timeZone';
@@ -70,6 +71,8 @@ function Routes() {
   const gate = useVersionGate();
   const background = String(useCSSVariable('--color-background') ?? '');
   const ready = !checking && introSeen !== null;
+  // A deleted account signs out here, wherever the person is in the app.
+  useAccountGone();
   // Signed in with no circle yet, Home moves on to start-or-join (or to an invite link that came before sign-in).
   useAfterSignIn(ready && !gate.updateRequired);
   useDeviceToken(user?.uid ?? null);
@@ -100,6 +103,7 @@ function Routes() {
         <Stack.Screen name='(tabs)' />
         <Stack.Screen name='account' />
         <Stack.Screen name='add-phone' />
+        <Stack.Screen name='delete-account' />
         <Stack.Screen name='onboarding/start-or-join' />
         <Stack.Screen name='onboarding/start' />
         <Stack.Screen name='onboarding/join' />
