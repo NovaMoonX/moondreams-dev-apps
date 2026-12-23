@@ -88,7 +88,7 @@ import type {
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { usePaydayContext } from '@apps/runway/hooks/useComingUp';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
-import { getOldestLate } from '@apps/runway/utils/billFill';
+import { getOldestLate, isLeftForOlder } from '@apps/runway/utils/billFill';
 import { needsPaidAmount, useBillPaid } from '@apps/runway/hooks/useBillPaid';
 import { getBillCardName, getCardName } from '@apps/runway/utils/cardText';
 import { getMarkCardId } from '@apps/runway/engine/autoPayWrite';
@@ -315,6 +315,7 @@ function ChecklistBillRow({
             getLineTitle(line),
             payment,
             sheetCardName,
+            paid.getEffect,
           )}
           onMark={(cents) => toggle(true, cents)}
           onClose={() => setIsAsking(false)}
@@ -637,8 +638,22 @@ function ChecklistScreen({
       (row) => row.payment !== null && row.payment.paid === null,
     );
     const hasEarlierLate = (row: (typeof ready)[number]) =>
-      (getOldestLate(row.line.itemId, billFacts)?.dueOn ?? Infinity) <
-      (row.payment?.dueOn ?? 0);
+      row.payment !== null &&
+      isLeftForOlder(
+        row.line.itemId,
+        row.payment.dueOn,
+        new Set(
+          open.flatMap((other) =>
+            other.line.itemId !== row.line.itemId ||
+            other.payment === null ||
+            needsPaidAmount(other.payment) ||
+            isShort(other)
+              ? []
+              : [other.payment.dueOn],
+          ),
+        ),
+        billFacts,
+      );
     const later = open.filter((row) => !isShort(row) && hasEarlierLate(row));
     const short = open.filter(isShort);
     const varying = open.filter(

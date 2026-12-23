@@ -164,6 +164,8 @@ interface UseBillPaidOptions {
   onUndone?: () => void;
   /** A tick that an Undo toast can take back asks no confirm. */
   isQuick?: boolean;
+  /** Always confirms, naming the payment's date, for a payment picked over another. */
+  isDated?: boolean;
 }
 
 /** Marks a bill's payment paid, ahead of its due date or not, or takes the mark back; `isReady` is false until the ledger has loaded. */
@@ -174,6 +176,7 @@ export function useBillPaid({
   onMarked,
   onUndone,
   isQuick = false,
+  isDated = false,
 }: UseBillPaidOptions) {
   const { user } = useAuth();
   const { confirm } = useActionModal();
@@ -238,14 +241,14 @@ export function useBillPaid({
       amountCents ?? payment.totalCents,
     );
     const { fromFreeCents, uses } = effect;
-    const isLate = payment.dueOn < todayAsUtcDate();
+    const isNamed = isDated || payment.dueOn < todayAsUtcDate();
     if (
-      (fromFreeCents > 0 || uses !== null || isLate) &&
+      (fromFreeCents > 0 || uses !== null || isNamed) &&
       !isQuick &&
       amountCents === undefined
     ) {
       const isConfirmed = await confirm({
-        title: isLate
+        title: isNamed
           ? `Mark ${billName} due ${formatDateOrdinalUTC(payment.dueOn)} paid`
           : `Mark ${billName} paid`,
         message: [

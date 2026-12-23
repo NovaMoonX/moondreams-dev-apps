@@ -114,6 +114,7 @@ import {
   getPaymentShortCents,
   getFreeDrawnCents,
   getPaymentStanding,
+  getLateChoice,
   getOldestLate,
   isPassedOver,
 } from '@apps/runway/utils/billFill';
@@ -657,12 +658,8 @@ function ItemSheet({
   const [markedOn, setMarkedOn] = useState<number | null>(null);
   const openedFacts = useBillFillFacts(today, null);
   const oldestLate = getOldestLate(itemId, openedFacts);
-  const isLateFirst =
-    oldestLate !== null &&
-    (openedPayment === null ||
-      (openedPayment.paid === null && oldestLate.dueOn < openedPayment.dueOn));
-  const takenOn =
-    markedOn ?? (isLateFirst ? oldestLate.dueOn : openedPayment?.dueOn);
+  const choice = getLateChoice(openedPayment, oldestLate);
+  const takenOn = markedOn ?? choice.dueOn ?? undefined;
   const payment =
     takenOn === openedPayment?.dueOn
       ? openedPayment
@@ -680,7 +677,16 @@ function ItemSheet({
     },
     onUndone: isOpened ? onUndone : undefined,
   });
+  const paidInstead = useBillPaid({
+    billId: itemId,
+    billName: version?.payload.name ?? '',
+    payment: choice.insteadDueOn === null ? null : openedPayment,
+    onMarked,
+    onUndone,
+    isDated: true,
+  });
   const [isAskingPaid, setIsAskingPaid] = useState(false);
+  const [isAskingInstead, setIsAskingInstead] = useState(false);
   const [isStartOpen, setIsStartOpen] = useState(false);
   const [isFromMore, setIsFromMore] = useState(false);
   const [cameFrom, setCameFrom] = useState<View[]>([]);
@@ -767,6 +773,10 @@ function ItemSheet({
   const paidWithCard =
     isTrackingLevel(level) && payment
       ? getBillCardName(versions, allCards, itemId, payment.dueOn)
+      : null;
+  const paidInsteadCardName =
+    isTrackingLevel(level) && openedPayment
+      ? getBillCardName(versions, allCards, itemId, openedPayment.dueOn)
       : null;
   const itemKind: ItemKind = version.kind ?? kind;
   const billFill =
@@ -2076,15 +2086,33 @@ function ItemSheet({
     : isArchivable
       ? ITEM_TILE_WORDS.moreArchive
       : null;
+  // The caller's figure and date are of the payment it opened on, not of the older one shown.
+  const switchedHero =
+    itemKind === 'bill' && payment !== null && !isOpened
+      ? {
+          label: paid.isPaid
+            ? ITEM_SHEET_R2_WORDS.latePaymentPaid
+            : ITEM_SHEET_R2_WORDS.latePayment,
+          figure: formatCents(payment.totalCents),
+          fact: [
+            ownHero.fact,
+            ITEM_SHEET_R2_WORDS.dueFact(formatDateOrdinalUTC(payment.dueOn)),
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        }
+      : null;
   const menu = (
     <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
       {onBackToCaller && <BackLink onBack={onBackToCaller} />}
       <SheetHead
-        label={figureLabel ?? ownHero.label}
-        figure={figure ?? ownHero.figure}
-        suffix={figureSuffix}
-        fact={fact ?? ownHero.fact}
-        priority={factPriority ?? (fact ? undefined : ownHero.priority)}
+        label={switchedHero?.label ?? figureLabel ?? ownHero.label}
+        figure={switchedHero?.figure ?? figure ?? ownHero.figure}
+        suffix={switchedHero ? undefined : figureSuffix}
+        fact={switchedHero?.fact ?? fact ?? ownHero.fact}
+        priority={
+          factPriority ?? (!switchedHero && fact ? undefined : ownHero.priority)
+        }
         secondFact={secondFact}
         help={help}
       />
@@ -2143,12 +2171,32 @@ function ItemSheet({
             }}
           >
             <Check className='h-4 w-4' aria-hidden='true' />
-            {CHECKLIST_WORDS.markPaid}
+            {payment.dueOn < today
+              ? ITEM_SHEET_R2_WORDS.markDated(
+                  formatDateOrdinalUTC(payment.dueOn),
+                )
+              : CHECKLIST_WORDS.markPaid}
           </Button>
           {getMarkPaidSub(payment) !== undefined && (
             <p className='text-muted-foreground text-center text-[13px]'>
               {getMarkPaidSub(payment)}
             </p>
+          )}
+          {openedPayment !== null && choice.insteadDueOn !== null && (
+            <ActionGroup>
+              <ActionRow
+                isGrouped
+                icon={<Check />}
+                label={ITEM_SHEET_R2_WORDS.markInstead(
+                  formatDateOrdinalUTC(choice.insteadDueOn),
+                )}
+                isDisabled={paidInstead.isBusy}
+                onClick={() => {
+                  if (paidInstead.needsAmount) setIsAskingInstead(true);
+                  else void paidInstead.mark();
+                }}
+              />
+            </ActionGroup>
           )}
         </div>
       )}
@@ -2420,6 +2468,21 @@ function ItemSheet({
             )}
             onMark={paid.mark}
             onClose={() => setIsAskingPaid(false)}
+          />
+        )}
+        {isAskingInstead && openedPayment && (
+          <PaidAmountSheet
+            payment={{
+              ...toBillAmountPayment(
+                payload.name,
+                openedPayment,
+                paidInsteadCardName,
+                paidInstead.getEffect,
+              ),
+              name: `${payload.name} due ${formatDateOrdinalUTC(openedPayment.dueOn)}`,
+            }}
+            onMark={paidInstead.mark}
+            onClose={() => setIsAskingInstead(false)}
           />
         )}
         {isCorrecting && check?.kind === 'amount' && (

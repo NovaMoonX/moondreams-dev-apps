@@ -3406,8 +3406,8 @@ export const PAY_ITEMS_WORDS = {
 export const PAID_HISTORY_WORDS = {
   summary: PAID_HISTORY_ENGINE_WORDS.summary,
   undoText: PAID_HISTORY_ENGINE_WORDS.undoText,
-  confirm: (name: string, due: string, freeCents: string | null) =>
-    `${name}'s ${due} payment goes back to unpaid${freeCents === null ? '' : `, and ${freeCents} returns to Free to Spend`}.`,
+  confirm: (name: string, due: string, amount: string) =>
+    `${name}'s ${due} payment of ${amount} goes back to unpaid.`,
   alreadyTakenBack: (name: string) => `${name} was already taken back`,
   title: 'Payment',
   openMove: 'Open this payment',
@@ -4393,6 +4393,11 @@ export const ITEM_SHEET_R2_WORDS = {
   firstDateNote: 'Nothing is set aside for it until it has a date.',
   resumeSub: 'From the next income day',
   paidFromFreeText: (amount: string) => `${amount} from Free to Spend`,
+  markDated: (date: string) => `Mark ${date} paid`,
+  markInstead: (date: string) => `Mark ${date} paid instead`,
+  latePayment: 'Late payment',
+  latePaymentPaid: 'Payment',
+  dueFact: (date: string) => `due\u00a0${date}`,
   notSetAsideText: (amount: string) => `${amount} isn’t set aside for it`,
   usesNextText: (amount: string, date: string) =>
     `This uses the ${amount} set aside for ${date}`,

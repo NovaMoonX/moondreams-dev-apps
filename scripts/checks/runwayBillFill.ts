@@ -6,7 +6,10 @@ import {
 } from '../../src/apps/runway/engine/autoPayWrite';
 
 import { deriveBalances } from '../../src/apps/runway/engine/balances.ts';
-import { computeBillCover } from '../../src/apps/runway/engine/billCover.ts';
+import {
+  computeBillCover,
+  type BillCover,
+} from '../../src/apps/runway/engine/billCover.ts';
 import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
 import {
   planBillPayments,
@@ -34,6 +37,8 @@ import {
   getFillShortCents,
   getPaymentFill,
   getPaymentShortCents,
+  getLateChoice,
+  isLeftForOlder,
   type BillFillFacts,
 } from '../../src/apps/runway/utils/billFill.ts';
 import { getBillShorts } from '../../src/apps/runway/utils/homeCards.ts';
@@ -689,6 +694,54 @@ const horizon = utc(2027, 10, 1);
     sinceByBill: {},
     ...over,
   });
+  // A waived December never blocks January: December leads, January is still offered and named.
+  assert.deepEqual(getLateChoice(on(13), on(12)), {
+    dueOn: on(12).dueOn,
+    insteadDueOn: on(13).dueOn,
+  });
+  assert.deepEqual(getLateChoice(on(12), on(12)), {
+    dueOn: on(12).dueOn,
+    insteadDueOn: null,
+  });
+  // Shown on December, the header and button are December's: the date differs from the opened one.
+  assert.notEqual(getLateChoice(on(13), on(12)).dueOn, on(13).dueOn);
+  // Two unpaid weekly payments ticked at once: the earlier one in the batch counts as marked.
+  const weekly = facts(
+    { w: [on(12), on(12, { dueOn: utc(2026, 12, 8) })] },
+    {},
+  );
+  const both = new Set([utc(2026, 12, 1), utc(2026, 12, 8)]);
+  assert.equal(isLeftForOlder('w', utc(2026, 12, 8), both, weekly), false);
+  assert.equal(
+    isLeftForOlder('w', utc(2026, 12, 8), new Set([utc(2026, 12, 8)]), weekly),
+    true,
+  );
+
+  // A varying $120 bill Free to Spend already covers says nothing more comes out of it.
+  const varying = on(13, { totalCents: 12_000 });
+  assert.equal(
+    getPaidEffect({
+      today,
+      billId: 'v',
+      payment: varying,
+      amountCents: 12_000,
+      bills: [{ id: 'v', name: 'v', isDated: true }],
+      payments: { v: [varying] },
+      nextPayOn: null,
+      freeToSpendCents: 50_000,
+      billCover: {
+        payments: [
+          {
+            billId: 'v',
+            dueOn: varying.dueOn,
+            coveredCents: 12_000,
+          } as BillCover['payments'][number],
+        ],
+      },
+    }).fromFreeCents,
+    0,
+  );
+
   const shorts = (input: BillFillFacts) =>
     Object.entries(input.payments).flatMap(([id, list]) =>
       list.map((payment) => getPaymentShortCents(id, payment, input)),

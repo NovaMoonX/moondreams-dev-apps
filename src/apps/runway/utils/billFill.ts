@@ -534,6 +534,32 @@ export const getOldestLate = (
     )
     .sort((a, b) => a.dueOn - b.dueOn)[0] ?? null;
 
+/** Which payment a bill's sheet marks first, and the later one it was opened on, still offered beside it. */
+export const getLateChoice = (
+  opened: BillPayment | null,
+  oldestLate: BillPayment | null,
+) =>
+  oldestLate !== null &&
+  (opened === null || (opened.paid === null && oldestLate.dueOn < opened.dueOn))
+    ? { dueOn: oldestLate.dueOn, insteadDueOn: opened?.dueOn ?? null }
+    : { dueOn: opened?.dueOn ?? null, insteadDueOn: null };
+
+/** Whether marking several at once would skip past a late payment of the bill that isn't among them. */
+export const isLeftForOlder = (
+  billId: string,
+  dueOn: DateOnly,
+  batch: ReadonlySet<DateOnly>,
+  { today, payments, sinceByBill }: BillFillFacts,
+) =>
+  (payments[billId] ?? []).some(
+    (older) =>
+      older.paid === null &&
+      older.dueOn < dueOn &&
+      older.dueOn < today &&
+      older.dueOn >= (sinceByBill[billId] ?? 0) &&
+      !batch.has(older.dueOn),
+  );
+
 /** A payment left unpaid while a later one of the same bill was marked paid. */
 export const isPassedOver = (
   payment: BillPayment,
