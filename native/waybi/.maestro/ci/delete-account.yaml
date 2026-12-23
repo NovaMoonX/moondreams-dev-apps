@@ -35,9 +35,12 @@ env:
 - tapOn:
     id: tab-sharing
 - tapOn: Your account
+# Centred, so the row is clear of the Sign out footer even if a section above it settles after the scroll.
 - scrollUntilVisible:
     element: Delete account
     direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
 - tapOn: Delete account
 - extendedWaitUntil:
     visible: Delete your account
