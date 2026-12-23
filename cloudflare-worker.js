@@ -136,6 +136,25 @@ const APP_REGISTRY = [
       },
     ],
   },
+  {
+    id: 'waybi',
+    name: 'Waybi',
+    title: 'Waybi - Moondreams Dev Apps',
+    path: '/waybi',
+    description:
+      'Invite your people into private circles, and choose how much each circle sees: your dot on the map, a note when you arrive or leave, or a break.',
+    image: 'https://moondreams-dev-apps.web.app/banners/by-app/banner-waybi.png',
+    pages: [
+      {
+        // An invite link (packages/shared/src/waybi/invite.ts) carries only the code, and its preview never names the
+        // circle or its members: anyone a message is forwarded to sees it.
+        prefix: '/waybi/join/',
+        title: "You're invited to a circle on Waybi",
+        description:
+          'Open the invite in Waybi to see who is in the circle and join.',
+      },
+    ],
+  },
 ];
 
 // Tells search engines not to list the page or follow its links, and browsers not to send its address as a referrer, even for those that never run its JS (where the same meta tags are added).
