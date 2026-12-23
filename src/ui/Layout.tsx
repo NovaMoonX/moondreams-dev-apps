@@ -26,7 +26,13 @@ import { useSiteNotice } from '@hooks/useSiteNotice';
 import { pruneSharedFiles } from '@/lib/sharedFiles';
 
 /** Pages a visitor opens from a link: the site's menu and account button have no use there, so the header is left off. */
-const PUBLIC_SHARE_PREFIXES = ['/pinch/shared/', '/going-once/s/'];
+const PUBLIC_SHARE_PREFIXES = [
+  '/pinch/shared/',
+  '/going-once/s/',
+  '/waybi/join/',
+];
+// Pages that draw their own header and footer: a phone app's product pages (src/screens/waybi).
+const OWN_CHROME_PREFIXES = ['/waybi'];
 
 /** The title until a page names what it shows; Pinch's shared page swaps in the recipe's name once it loads. */
 const getPageTitle = (pathname: string, appName: string | null) => {
@@ -35,6 +41,7 @@ const getPageTitle = (pathname: string, appName: string | null) => {
   }
   if (pathname.startsWith('/pinch/shared/')) return 'Shared on Pinch';
   if (pathname.startsWith('/going-once/s/')) return 'Things for sale';
+  if (pathname.startsWith('/waybi/join/')) return 'Join a circle on Waybi';
   return appName ? `${appName} - Moondreams Dev Apps` : 'Moondreams Dev Apps';
 };
 
@@ -128,6 +135,9 @@ function Layout() {
   const isPublicShare = PUBLIC_SHARE_PREFIXES.some((prefix) =>
     pathname.startsWith(prefix),
   );
+  const hasOwnChrome = OWN_CHROME_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
   const [navOpenKey, setNavOpenKey] = useState<string | null>(null);
   // Tied to the location it was opened on, so Back or any navigation closes it.
   const isNavOpen = navOpenKey === locationKey;
@@ -159,7 +169,7 @@ function Layout() {
       <FallbackNotices />
 
       {/* header — shifted down while the offline banner occupies the top of the screen; pinned on mobile only, where it slides away while scrolling down and returns on the way up */}
-      {!isPublicShare && (
+      {!isPublicShare && !hasOwnChrome && (
         <div
           data-site-chrome=''
           className={join(
