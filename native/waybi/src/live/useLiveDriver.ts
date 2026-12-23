@@ -7,6 +7,7 @@ import {
   watchMyCircleIds,
   watchMyDirectShares,
 } from '@/data/sharing';
+import { watchPatiently } from '@/data/patientWatch';
 
 import { isTrackingAvailable, setTrackingLive } from '../../modules/waybi-tracking';
 import { callChanged, type LiveCall, nextLookAtMs, planLiveCall } from './liveState';
@@ -44,8 +45,9 @@ export function useLiveDriver(uid: string | null) {
   useEffect(() => {
     if (uid === null || key === '') return;
     const stops = key.split(',').map((cid) =>
-      watchCircleMembers(
-        cid,
+      // Patient: taken out of a circle and put back, the first read is refused; a plain listener stopped for good.
+      watchPatiently<CircleMember[]>(
+        (onValue, onError) => watchCircleMembers(cid, onValue, onError),
         (members) => {
           const me = members.find((member) => member.uid === uid);
           setMine((all) => {

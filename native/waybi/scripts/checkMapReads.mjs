@@ -2,6 +2,8 @@
 // yet, as at the end of a break, must not end the read for good or show an error. Runs on a fake clock with Node's
 // type stripping. Run: npm run -s map-reads:check
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { RETRY_WAITS_MS, watchPatiently } from '../src/data/patientWatch.ts';
 
@@ -66,6 +68,36 @@ const cases = [
     assert.equal(h.log.gaveUp.length, 0);
   }],
   ['the waits are 2, 5 and 15 seconds', () => assert.deepEqual([...RETRY_WAITS_MS], [2_000, 5_000, 15_000])],
+  ['taken out of a circle and put back: the read comes back without a restart', () => {
+    const h = harness(['refuse', { name: 'Map check' }]);
+    watchPatiently(h.watch, (v) => h.log.values.push(v), (e) => h.log.gaveUp.push(e), RETRY_WAITS_MS, h.timers);
+    h.runAll();
+    assert.deepEqual(h.log.values, [{ name: 'Map check' }]);
+    assert.equal(h.log.gaveUp.length, 0);
+  }],
+  // CI on #1779: the map's circle listener died on the refusal when the person was taken out of a circle, and being
+  // put back never brought it back. Every circle name or members read in the app goes through watchPatiently.
+  ['every circle name and members read is patient', () => {
+    const files = [];
+    const walk = (dir) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (/\.tsx?$/.test(name)) files.push(path);
+      }
+    };
+    walk(new URL('../src', import.meta.url).pathname);
+    const bare = files.flatMap((file) =>
+      file.endsWith('data/sharing.ts')
+        ? []
+        : readFileSync(file, 'utf8')
+            .split('\n')
+            .map((line, i) => [line, i + 1])
+            .filter(([line]) => /\bwatchCircle(Meta|Members)\(/.test(line) && !/=>\s*watchCircle(Meta|Members)\(cid, onValue, onError\)/.test(line))
+            .map(([, n]) => `${file.split('/src/')[1]}:${n}`),
+    );
+    assert.deepEqual(bare, [], `read straight, not through watchPatiently: ${bare.join(', ')}`);
+  }],
 ];
 
 const failures = cases.flatMap(([name, run]) => {
