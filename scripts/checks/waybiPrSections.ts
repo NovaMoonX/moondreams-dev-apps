@@ -4,6 +4,9 @@
 //    owner, Dec 23: every Waybi PR shows it was evaluated against them).
 // 2. A PR labelled `feedback` (it answers something the owner reported) adds or changes its entry in
 //    docs/waybi/feedback-log.md, so the log can't fall behind (the owner, Dec 23).
+// 3. Any PR, in every app: each PR or issue its body names is a link, never a bare #1234 (the owner, Dec 23: "Link
+//    each PR. Should always be linked in messages, PRs and issues"; CLAUDE.md "Anything that can be a link is one").
+//    A `Resolves #N` line stays as it is, since GitHub closes the issue from it.
 // Input: PR_BODY, PR_LABELS (comma-separated) and CHANGED (newline-separated paths). `tsx` with --self-test runs the
 // cases below.
 import assert from 'node:assert/strict';
@@ -37,6 +40,20 @@ function section(body: string, heading: string): string | null {
   return (end === -1 ? rest : rest.slice(0, end)).join('\n');
 }
 
+/** Each PR or issue number the body names without a link: not inside a Markdown link, a URL, code or a comment. */
+export function bareReferences(body: string): string[] {
+  const text = body
+    .replace(/\r\n/g, '\n')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/\[[^\]\n]*\]\([^)\s]*\)/g, ' ')
+    .replace(/<[^>\n]*>/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/^\s*(?:resolves|resolved|closes|closed|fixes|fixed)\s+#\d+.*$/gim, ' ');
+  return [...new Set(text.match(/(?<![\w/&#])#\d{3,}\b/g) ?? [])];
+}
+
 /** What is missing, as lines for the job's output; empty when the PR passes. */
 export function problems(
   body: string,
@@ -62,6 +79,11 @@ export function problems(
           );
       });
   }
+  const bare = bareReferences(body);
+  if (bare.length > 0)
+    found.push(
+      `Link every PR and issue the body names, as [#1234](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1234): ${bare.join(', ')} ${bare.length === 1 ? 'is' : 'are'} not linked.`,
+    );
   if (labels.includes('feedback') && !changed.includes(FEEDBACK_LOG))
     found.push(
       `This PR is labelled feedback: add or update its entry in ${FEEDBACK_LOG}.`,
@@ -94,7 +116,16 @@ if (process.argv.includes('--self-test')) {
   assert.equal(problems(good, ['feedback'], app).length, 1);
   assert.deepEqual(problems(good, ['feedback'], [...app, FEEDBACK_LOG]), []);
   assert.deepEqual(problems('', ['feedback'], [FEEDBACK_LOG]), []);
-  console.log('Waybi PR sections: 9 cases pass.');
+  // Bare PR and issue numbers fail in any PR; links, code, comments and closing lines don't.
+  assert.deepEqual(bareReferences('Built on #1663 and #1660.'), ['#1663', '#1660']);
+  assert.deepEqual(
+    bareReferences(
+      'Resolves #1533\n[#1663](https://github.com/o/r/pull/1663), `#1700`, <!-- #1701 -->, https://github.com/o/r/pull/1702#issuecomment-1, <img src="x#1703">, ## Heading, #1 fix',
+    ),
+    [],
+  );
+  assert.equal(problems('See #1767.', [], ['src/screens/runway/x.tsx']).length, 1);
+  console.log('Waybi PR sections: 12 cases pass.');
 } else {
   const labels = (process.env.PR_LABELS ?? '')
     .split(',')
