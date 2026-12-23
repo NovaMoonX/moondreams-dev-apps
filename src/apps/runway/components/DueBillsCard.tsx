@@ -10,7 +10,8 @@ import ShowMoreButton from '@/components/ShowMoreButton';
 import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import AutoAmountSheet from '@apps/runway/components/AutoAmountSheet';
 import { ChargePickerSheet } from '@apps/runway/components/ChargePickerView';
@@ -27,6 +28,7 @@ import {
   DUE_WORDS,
   HORIZON_WORDS,
   ITEM_SHEET_R2_WORDS,
+  NEEDS_LOOK_WORDS,
   PAID_HISTORY_WORDS,
   PURCHASE_COST_WORDS,
 } from '@apps/runway/constants';
@@ -59,6 +61,7 @@ import {
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getBillCardName } from '@apps/runway/utils/cardText';
 import { describeDueDay } from '@apps/runway/utils/billText';
+import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
@@ -80,6 +83,8 @@ type DueRow =
 interface DueBillRowProps {
   due: DueBill;
   payment: BillPayment | null;
+  /** What it is still short by its day, zero when it is covered. */
+  shortCents: Cents;
   emoji: string | null;
   today: number;
   onOpen: () => void;
@@ -103,7 +108,14 @@ const getDueLine = (
 };
 
 /** One bill to pay: its name and when it fell due, the amount, and a quick Mark paid with an Undo toast. */
-function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
+function DueBillRow({
+  due,
+  payment,
+  shortCents,
+  emoji,
+  today,
+  onOpen,
+}: DueBillRowProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const paid = useBillPaid({
@@ -115,6 +127,7 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
   const name = due.name === '' ? AUTO_PAY_WORDS.fallbackBillName : due.name;
   const isUndoing = useRef(false);
   const maskText = useMaskedText();
+  const { isHidden } = useValuesHidden();
   const [isAsking, setIsAsking] = useState(false);
   const sheetCardName = useBillCardName(due.billId, payment?.dueOn ?? null);
 
@@ -144,6 +157,11 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
       isUndoing.current = false;
     }
   };
+
+  const getShortWord = () =>
+    isHidden
+      ? NEEDS_LOOK_WORDS.short
+      : `${formatCentsShort(shortCents)}\u00a0short`;
 
   /** Resolves true once the mark is written or was already there. */
   const markPaid = async (amountCents?: Cents) => {
@@ -218,12 +236,14 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
           <span
             className={join(
               'block text-sm break-words',
-              due.isOverdue
+              due.isOverdue || (shortCents > 0 && !isHidden)
                 ? 'text-(--runway-warning-ink)'
                 : 'text-muted-foreground',
             )}
           >
-            {getDueLine(due, today)}
+            {[getDueLine(due, today), shortCents > 0 && getShortWord()]
+              .filter(Boolean)
+              .join(' · ')}
           </span>
         </span>
       </Button>
@@ -489,6 +509,7 @@ function DueBillsCard({
   const { checks } = useAutoChecks();
   const subscriptionTasks = useSubscriptionTasks();
   const dueBills = useDueBillEntries(lookahead, today);
+  const billShorts = useBillShorts(today);
   const due: DueRow[] = [
     ...dueBills.map((entry) => ({
       kind: 'bill' as const,
@@ -583,6 +604,12 @@ function DueBillsCard({
       <DueBillRow
         due={entry}
         payment={paymentOf(entry)}
+        shortCents={
+          billShorts.find(
+            ({ itemId, dueOn }) =>
+              itemId === entry.billId && dueOn === entry.dueOn,
+          )?.shortCents ?? 0
+        }
         emoji={payload ? emojiOf(payload.emoji, payload.groupId) : null}
         today={today}
         onOpen={() =>
