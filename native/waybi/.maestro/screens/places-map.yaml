@@ -1,0 +1,17 @@
+# The map with the picked circle's places as rings, and the place a ring opens.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: place-pin-Home
+    timeout: 30000
+- takeScreenshot: 01-map
+- tapOn:
+    id: place-pin-Home
+- extendedWaitUntil:
+    visible: WHO HEARS WHEN YOU GET HERE OR LEAVE
+    timeout: 10000
+- takeScreenshot: 02-place
