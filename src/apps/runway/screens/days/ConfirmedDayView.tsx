@@ -188,8 +188,8 @@ function ConfirmedDayView({ day, onClose, onWalk }: ConfirmedDayViewProps) {
             />
           )}
           <UnlinkDepositRow dayKey={day.dayKey} dayOn={day.on} />
-          <PayDebug dayKey={day.dayKey} />
         </ActionGroup>
+        <PayDebug dayKey={day.dayKey} />
         {isCorrectable && leftStep !== null && (
           <div className='bg-background border-border sticky bottom-0 z-10 -mx-(--subview-pad) -mb-(--subview-pad) border-t px-(--subview-pad) pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]'>
             <Button type='button' className='min-h-11 w-full' onClick={onWalk}>

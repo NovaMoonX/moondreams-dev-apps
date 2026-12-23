@@ -120,7 +120,6 @@ interface IncomeDayScreenProps {
   onClose: () => void;
 }
 
-/** How long before its date a pay's walk is offered as the page's next step. */
 const WALK_OPENS_DAYS = 2;
 
 const { option } = DropdownMenuFactories;
@@ -731,8 +730,8 @@ function DraftDay({ dayKey, onClose, onWalk }: DraftDayProps) {
             />
           )}
           <UnlinkDepositRow dayKey={dayKey} dayOn={day.on} />
-          <PayDebug dayKey={dayKey} />
         </ActionGroup>
+        <PayDebug dayKey={dayKey} />
         {(isNear || error) && (
           <div className='bg-background border-border sticky bottom-0 z-10 -mx-(--subview-pad) -mb-(--subview-pad) border-t px-(--subview-pad) pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]'>
             <ModalFooterActions

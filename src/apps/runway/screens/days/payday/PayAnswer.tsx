@@ -43,7 +43,6 @@ import { formatRange } from '@apps/runway/utils/rangeText';
 interface PayAnswerProps {
   view: DraftView;
   today: number;
-  /** Whether this is the only or the last pay of the day still to answer. */
   isLast: boolean;
   onConfirmed: () => void;
   onExit: () => void;

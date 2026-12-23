@@ -1,5 +1,6 @@
 import BackLink from '@/components/BackLink';
 import PlanChangeRow from '@apps/runway/components/PlanChangeRow';
+import { PLAN_CHANGE_WORDS } from '@apps/runway/constants';
 import type { PlanChange } from '@apps/runway/engine/planChanges';
 
 interface PlanChangesViewProps {
