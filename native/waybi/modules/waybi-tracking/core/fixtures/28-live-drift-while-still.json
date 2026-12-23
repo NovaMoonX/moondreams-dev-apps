@@ -1,0 +1,102 @@
+{
+  "name": "28-live-drift-while-still",
+  "description": "Live on while sitting still: a drifted fix far off starts a check for a departure but is not sent to viewers and buys no 1 s GPS; back inside, low power again.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "live",
+        "at": 2,
+        "mode": "on"
+      },
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 1
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 60,
+        "north": 130,
+        "east": 0,
+        "accuracy": 30
+      },
+      "note": "a network fix 130 m off, no speed",
+      "expect": {
+        "mode": "CONFIRMING",
+        "absent": [
+          "live",
+          {
+            "type": "profile",
+            "profile": "HIGH_ACCURACY"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 75,
+        "north": 5,
+        "east": 0,
+        "accuracy": 10
+      },
+      "note": "back inside: it was drift; the minute's still-here goes out from here, not from the drifted fix",
+      "expect": {
+        "mode": "STATIONARY",
+        "commands": [
+          {
+            "type": "profile",
+            "profile": "LOW_POWER",
+            "interval": 60
+          },
+          {
+            "type": "live",
+            "at": 75,
+            "moving": false
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 90,
+        "north": 3,
+        "east": 0,
+        "accuracy": 10,
+        "speed": 1.4
+      },
+      "note": "a still fix that reports walking speed: look sooner",
+      "expect": {
+        "mode": "STATIONARY",
+        "commands": [
+          {
+            "type": "profile",
+            "profile": "BALANCED",
+            "interval": 15
+          }
+        ]
+      }
+    }
+  ]
+}
