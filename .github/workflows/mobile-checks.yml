@@ -92,6 +92,8 @@ jobs:
       - run: npm run -s units:check
       # How often each sharing level says it updates matches the tracker (On the map: about every 5 minutes moving, 15 still).
       - run: npm run -s level-timing:check
+      # A notification is "notified", never "a note" (owner, Dec 23, every app).
+      - run: npm run -s notify-words:check
       # Where Waybi opens: the welcome on a fresh install, sign-in after it, home when signed in; every guard names its redirect.
       - run: npm run tracking:check
       # Bundles the JavaScript the way a build would (Metro, packages/, Uniwind's classes, one React) without the Android SDK.
