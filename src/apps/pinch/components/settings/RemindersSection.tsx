@@ -51,7 +51,7 @@ const isNoteOn = (reminders: PinchSettings['reminders']) =>
 const getLookAheadSummary = (reminders: PinchSettings['reminders']) => {
   const daysAhead = `${reminders.leadDays} ${reminders.leadDays === 1 ? 'day' : 'days'} ahead`;
   return isNoteOn(reminders)
-    ? `${daysAhead} · note at ${formatReminderHour(reminders.hour)}`
+    ? `${daysAhead} · notification at ${formatReminderHour(reminders.hour)}`
     : daysAhead;
 };
 

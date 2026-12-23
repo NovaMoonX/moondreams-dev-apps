@@ -8,8 +8,10 @@ import { WAYBI_POLICY_DATE, WAYBI_SUPPORT_EMAIL } from './waybiContent';
 // Waybi's privacy policy, the page Google Play and the App Store link to. Every line says what the app's code does
 // on main, never what is planned: a PR that changes what Waybi collects, keeps, shows or sends changes this page and
 // WAYBI_POLICY_DATE too (.claude/rules/waybi.md). Places' data and address search (Geoapify, through our server,
-// with the typed text and an area rounded to about 11 km or a spot to about 110 m) are on main (#1685), and the Live
-// level's data (#1682), but no screen uses either yet, so their lines come with the screen PR. Lines waiting on their
+// with the typed text and an area rounded to about 11 km or a spot to about 110 m) are on main (#1685) and now have
+// their screens (#1692), so their lines are below; the Live level's data (#1682) gets its lines with its screen PR.
+// Leaving a circle and deleting your account each ask what happens to your places there (#1695, #1774), and those
+// PRs change the Keeping and deleting lines here and on the deletion page. Lines waiting on their
 // PR: arrive and leave notes (#1604), the map from OpenFreeMap (#1653: it gets the IP address and the map area on screen, never the location),
 // notifications through Firebase and Apple, and Delete account (#1660, which this page and the deletion page already
 // describe). The 30-day path cleanup is on main (#1689, pruneWaybiPoints runs daily), so the path lines say 30 days.
@@ -62,6 +64,10 @@ export default function WaybiPrivacy() {
             circle you&apos;re in. Waybi never uses your camera.
           </li>
           <li>
+            <strong>Your places:</strong> the name, spot and size of each place
+            you add, like Home or Work, and which circles you add it to.
+          </li>
+          <li>
             <strong>Your circles:</strong> who is in them, what each circle can
             see, any break you take, and anyone you share with one to one until
             a time you set.
@@ -82,7 +88,8 @@ export default function WaybiPrivacy() {
         <p>
           People in your circles see only what you picked for that circle: where
           you are now, with how accurate it is, how fast you&apos;re going and
-          whether you&apos;re still, or nothing. Your photo, if you added one,
+          whether you&apos;re still, or nothing. People in a circle see the
+          places you add to it, with your name. Your photo, if you added one,
           shows on your pin for everyone in your circles, whatever they see of
           you. Nobody but you sees the path you took. A share with one person
           ends at the time you set, at most 7 days later. A break, a change to
@@ -124,6 +131,11 @@ export default function WaybiPrivacy() {
             <strong>Expo</strong> delivers app updates and receives your IP
             address and basic app details, never your account.{' '}
             <a href='https://expo.dev/privacy'>Expo&apos;s privacy policy</a>.
+          </li>
+          <li>
+            <strong>Geoapify</strong> finds the address you type when you add a
+            place. Waybi&apos;s server sends it the words you typed and a rough
+            area, never your account.
           </li>
         </DocList>
       </DocSection>

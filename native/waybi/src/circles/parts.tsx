@@ -144,7 +144,7 @@ export function LevelOptions({
         // On a circle that exists, "places you share" names it, as ScreenCircleLevel does.
         const body =
           circleName && choice.level === 'places'
-            ? `No dot. They get a note when you get to or leave places you share with ${circleName}.`
+            ? `No dot. They're notified when you get to or leave places you share with ${circleName}.`
             : choice.body;
         return (
           <Pressable

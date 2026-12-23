@@ -1,7 +1,10 @@
 // Two checks on a Waybi PR's body and labels (.github/workflows/waybi-pr-sections.yml):
-// 1. A PR that changes Waybi (the app, its server functions or its web pages) has a "## How this meets Waybi's
-//    principles" section with a line each for Simple, Transparent and Trustworthy (docs/waybi/principles.md; the
-//    owner, Dec 23: every Waybi PR shows it was evaluated against them).
+// 1. A PR that changes Waybi for the people who use it (the app, its server functions, its web pages or their shared
+//    copy) has a "## How this meets Waybi's principles" section with a line each for Simple, Transparent and
+//    Trustworthy (docs/waybi/principles.md; the owner, Dec 23: every Waybi PR shows it was evaluated against them,
+//    and later the same day: only PRs that affect the product for customers), and a "**Checked against personas:**"
+//    line walking it as each of Waybi's people (native/waybi/PRODUCT.md; the owner, Dec 23, every app). Tests,
+//    fixtures, CI flows, scripts and docs don't count, so a PR that changes only those needs neither.
 // 2. A PR labelled `feedback` (it answers something the owner reported) adds or changes its entry in
 //    docs/waybi/feedback-log.md, so the log can't fall behind (the owner, Dec 23).
 // 3. Any PR, in every app: each PR or issue its body names is a link, never a bare #1234 (the owner, Dec 23: "Link
@@ -14,17 +17,30 @@ import assert from 'node:assert/strict';
 export const PRINCIPLES_HEADING = "## How this meets Waybi's principles";
 export const PRINCIPLES = ['Simple', 'Transparent', 'Trustworthy'] as const;
 export const FEEDBACK_LOG = 'docs/waybi/feedback-log.md';
+export const PERSONAS_LINE = /\*\*Checked against personas:?\*\*:?\s*\S/;
 
-const WAYBI_PATHS = [
-  /^native\/waybi\//,
+// What ships to the people who use Waybi: the app's code, art and native modules, its server functions, its web pages
+// and the copy they share.
+const PRODUCT_PATHS = [
+  /^native\/waybi\/(src|assets|modules)\//,
+  /^native\/waybi\/(app\.config\.js|global\.css|index\.js)$/,
   /^functions\/src\/apps\/waybi\//,
   /^src\/screens\/waybi\//,
   /^packages\/shared\/src\/waybi\//,
 ];
 
-export function touchesWaybi(changed: string[]): boolean {
-  return changed.some((path) =>
-    WAYBI_PATHS.some((pattern) => pattern.test(path)),
+// Inside those folders, what people never get: tests, their fixtures and notes for whoever works on the code.
+const NOT_PRODUCT = [
+  /\.(test|spec)\.[cm]?[jt]sx?$/,
+  /(^|\/)(__tests__|tests?|fixtures)\//,
+  /\.md$/,
+];
+
+export function changesProduct(changed: string[]): boolean {
+  return changed.some(
+    (path) =>
+      PRODUCT_PATHS.some((pattern) => pattern.test(path)) &&
+      !NOT_PRODUCT.some((pattern) => pattern.test(path)),
   );
 }
 
@@ -61,7 +77,7 @@ export function problems(
   changed: string[],
 ): string[] {
   const found: string[] = [];
-  if (touchesWaybi(changed)) {
+  if (changesProduct(changed)) {
     const text = section(body, PRINCIPLES_HEADING);
     if (text === null)
       found.push(
@@ -78,6 +94,10 @@ export function problems(
             `The principles section needs a line for **${name}** with what the change does for it.`,
           );
       });
+    if (!PERSONAS_LINE.test(body))
+      found.push(
+        'Add a "**Checked against personas:**" line: each person in native/waybi/PRODUCT.md the change touches, and what changes for them.',
+      );
   }
   const bare = bareReferences(body);
   if (bare.length > 0)
@@ -93,9 +113,20 @@ export function problems(
 
 if (process.argv.includes('--self-test')) {
   const app = ['native/waybi/src/app/(tabs)/map.tsx'];
-  const good = `## Before\nx\n${PRINCIPLES_HEADING}\n- **Simple:** one tap fewer.\n- **Transparent:** No change, nothing new is shown.\n- **Trustworthy:** the rule still refuses others.\n## Checks\n`;
+  const good = `## Before\nx\n${PRINCIPLES_HEADING}\n- **Simple:** one tap fewer.\n- **Transparent:** No change, nothing new is shown.\n- **Trustworthy:** the rule still refuses others.\n**Checked against personas:** the watcher sees no change.\n## Checks\n`;
   assert.deepEqual(problems(good, [], app), []);
-  assert.equal(problems('## Before\n', [], app).length, 1);
+  assert.equal(problems('## Before\n', [], app).length, 2);
+  assert.equal(
+    problems(
+      good.replace(
+        '**Checked against personas:** the watcher sees no change.\n',
+        '',
+      ),
+      [],
+      app,
+    ).length,
+    1,
+  );
   assert.equal(
     problems(
       good.replace('- **Transparent:** No change, nothing new is shown.\n', ''),
@@ -106,12 +137,12 @@ if (process.argv.includes('--self-test')) {
   );
   assert.equal(
     problems(`${PRINCIPLES_HEADING}\n- **Simple:**\n`, [], app).length,
-    3,
+    4,
   );
   assert.deepEqual(problems('', [], ['src/screens/runway/x.tsx']), []);
   assert.equal(
     problems('', [], ['functions/src/apps/waybi/invites.ts']).length,
-    1,
+    2,
   );
   assert.equal(problems(good, ['feedback'], app).length, 1);
   assert.deepEqual(problems(good, ['feedback'], [...app, FEEDBACK_LOG]), []);
@@ -125,7 +156,26 @@ if (process.argv.includes('--self-test')) {
     [],
   );
   assert.equal(problems('See #1767.', [], ['src/screens/runway/x.tsx']).length, 1);
-  console.log('Waybi PR sections: 12 cases pass.');
+  // Only what people get needs the section: tests, fixtures, CI flows, scripts and docs don't (the owner, Dec 23).
+  assert.deepEqual(
+    problems(
+      '',
+      [],
+      [
+        'native/waybi/.maestro/screens/update-required.yaml',
+        'native/waybi/scripts/checkWayForward.js',
+        'native/waybi/PRODUCT.md',
+        'native/waybi/modules/waybi-tracking/core/fixtures/01-start-first-fix.json',
+        'functions/src/apps/waybi/__tests__/invites.test.ts',
+        'native/waybi/src/data/shareTimes.test.ts',
+        'docs/waybi/principles.md',
+      ],
+    ),
+    [],
+  );
+  assert.equal(problems('', [], ['native/waybi/app.config.js']).length, 2);
+  assert.equal(problems('', [], ['packages/shared/src/waybi/copy/levels.ts']).length, 2);
+  console.log('Waybi PR sections: 17 cases pass.');
 } else {
   const labels = (process.env.PR_LABELS ?? '')
     .split(',')
@@ -141,8 +191,8 @@ if (process.argv.includes('--self-test')) {
     process.exit(1);
   }
   console.log(
-    touchesWaybi(changed)
+    changesProduct(changed)
       ? 'Waybi principles section present.'
-      : 'Not a Waybi PR: no principles section needed.',
+      : 'No change to Waybi for the people who use it: no principles section needed.',
   );
 }
