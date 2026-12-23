@@ -98,6 +98,9 @@ function RecipeCareField({ value, onChange, position }: RecipeCareFieldProps) {
           />
         )}
       </div>
+      <p className='text-muted-foreground text-xs'>
+        {`Whole days. A month is ${CARE_DAYS_PER_MONTH}, so ${CARE_DAYS_PER_MONTH * 3} shows as 3 months.`}
+      </p>
       <label className='flex min-h-10 items-center justify-between gap-3 text-sm'>
         <span>Doesn&apos;t freeze well</span>
         <AppToggle
@@ -108,9 +111,6 @@ function RecipeCareField({ value, onChange, position }: RecipeCareFieldProps) {
           }
         />
       </label>
-      <p className='text-muted-foreground text-xs'>
-        {`Whole days. A month is ${CARE_DAYS_PER_MONTH}, so ${CARE_DAYS_PER_MONTH * 3} shows as 3 months.`}
-      </p>
       <Field label='Reheat' isCompact>
         {() => (
           <Textarea

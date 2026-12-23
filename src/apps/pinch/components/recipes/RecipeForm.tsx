@@ -907,7 +907,7 @@ function RecipeForm({
             {row.render(props, position)}
             {row.name === 'care' && isCareEstimateShown && (
               <p
-                className='text-muted-foreground px-4 pb-3 text-xs text-pretty'
+                className='text-muted-foreground pr-4 pb-3 pl-16 text-xs text-pretty'
                 role='status'
               >
                 The recipe didn&apos;t say everything about how it keeps, so we

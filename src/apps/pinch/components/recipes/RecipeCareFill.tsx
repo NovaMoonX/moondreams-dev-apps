@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { FirebaseError } from 'firebase/app';
+import { LoaderCircle } from 'lucide-react';
 
 import DebugDetails from '@/components/DebugDetails';
 import FormSection from '@/components/FormSection';
@@ -68,6 +69,10 @@ function RecipeCareFill({ recipe }: RecipeCareFillProps) {
     setIsWorking(false);
   };
 
+  const idleLabel = care
+    ? 'Fill in the rest with Claude'
+    : 'Fill in with Claude';
+
   const offer = (
     <div className='space-y-2'>
       <p className='text-muted-foreground text-xs text-pretty'>
@@ -79,13 +84,20 @@ function RecipeCareFill({ recipe }: RecipeCareFillProps) {
         variant='secondary'
         size={care ? 'sm' : undefined}
         className={join(
-          care &&
-            "relative after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']",
+          care
+            ? "relative min-w-44 after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']"
+            : 'min-w-40',
         )}
-        loading={isWorking}
+        aria-disabled={isWorking}
         onClick={() => void handleFill()}
       >
-        {care ? 'Fill in the rest with Claude' : 'Fill in with Claude'}
+        {isWorking && (
+          <LoaderCircle
+            className='mr-2 size-4 motion-safe:animate-spin'
+            aria-hidden='true'
+          />
+        )}
+        {isWorking ? 'Filling it in…' : idleLabel}
       </Button>
       {isPartlyFilled && (
         <p className='text-muted-foreground text-xs text-pretty' role='status'>
