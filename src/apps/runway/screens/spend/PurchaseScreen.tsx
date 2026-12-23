@@ -731,21 +731,12 @@ function PurchaseScreen({
     const from = purchase;
     const saved = await writeGroup(from, next, null);
     if (saved === null) return;
-    const undo = () => {
-      const isStartedHere =
-        next.newExpenseName !== null &&
-        !store
-          .getState()
-          .runway.purchases.some(
-            (entry) =>
-              entry.id !== from.id && entry.expenseId === next.expenseId,
-          );
+    const undo = () =>
       void writeGroup(
         saved,
         { expenseId: from.expenseId, newExpenseName: null },
-        isStartedHere ? next.expenseId : null,
+        next.newExpenseName === null ? null : next.expenseId,
       );
-    };
     addToast({
       title: mask(title),
       type: 'success',

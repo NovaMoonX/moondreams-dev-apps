@@ -627,16 +627,30 @@ export async function setPurchaseGroup(
     sealJson({ summary, note: null } satisfies ChangeSealed, encryption),
     sealNewExpense(group, encryption),
   ]);
+  const groupRef = (id: string) =>
+    doc(db, 'apps', 'runway', 'plans', uid, 'expenses', id);
+  const dropRef = dropGroupId === null ? null : groupRef(dropGroupId);
+  const members =
+    dropGroupId === null
+      ? null
+      : await getDocs(
+          query(
+            collection(db, 'apps', 'runway', 'plans', uid, 'purchases'),
+            where('expenseId', '==', dropGroupId),
+          ),
+        );
+  const isDropShared =
+    members?.docs.some((entry) => entry.id !== previous.id) ?? false;
   const changeId = generateUuid();
   const now = Math.max(Date.now(), previous.updatedAt + 1);
   await runHeldTransaction(uid, async (transaction) => {
     await readUnchanged(transaction, uid, previous);
-    setNewExpense(transaction, uid, group, expenseSealed, now);
-    if (dropGroupId !== null) {
-      transaction.delete(
-        doc(db, 'apps', 'runway', 'plans', uid, 'expenses', dropGroupId),
-      );
+    if (group.expenseId !== null && group.newExpenseName === null) {
+      const stored = await transaction.get(groupRef(group.expenseId));
+      if (!stored.exists()) throw new Error(SPEND_WORDS.groupGone);
     }
+    setNewExpense(transaction, uid, group, expenseSealed, now);
+    if (dropRef !== null && !isDropShared) transaction.delete(dropRef);
     transaction.update(purchaseRef(uid, previous.id), {
       expenseId: group.expenseId,
       updatedAt: now,
