@@ -1,0 +1,33 @@
+# A place's page three ways: one of yours in two circles, one Kai added to Family (with your switch for whether
+# people can hear when you're there, off for this one), and one left with Friends by someone who has gone.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- tapOn:
+    id: tab-places
+- tapOn:
+    id: place-Work
+- extendedWaitUntil:
+    visible: WHO HEARS WHEN YOU GET HERE OR LEAVE
+    timeout: 10000
+- takeScreenshot: 01-yours
+- back
+- scrollUntilVisible:
+    element:
+      id: place-Swim club
+- tapOn:
+    id: place-Swim club
+- extendedWaitUntil:
+    visible: Added by Kai.*
+    timeout: 10000
+- takeScreenshot: 02-from-kai
+- back
+- scrollUntilVisible:
+    element:
+      id: place-Corner cafe
+- tapOn:
+    id: place-Corner cafe
+- extendedWaitUntil:
+    visible: Added by Ash.*
+    timeout: 10000
+- takeScreenshot: 03-left-in-friends
