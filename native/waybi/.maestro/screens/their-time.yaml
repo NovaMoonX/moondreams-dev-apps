@@ -1,0 +1,21 @@
+# What time it is for Kai (#1791, #1793): Kai's phone is in Honolulu (lib/40-zones.js), so Kai's **Open in maps**
+# sheet says what time it is there. The list itself keeps the viewer's own clock.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- tapOn: Open Kai.s spot in your maps app
+- extendedWaitUntil:
+    visible:
+      id: their-time
+    timeout: 10000
+- assertVisible: It.s .* for Kai \(.* time\)
+- takeScreenshot: 01-their-time
+- back
+- waitForAnimationToEnd
