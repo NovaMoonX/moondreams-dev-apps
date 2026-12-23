@@ -1,6 +1,8 @@
 import { DAY_MS } from '@apps/runway/engine/dates';
 import { START_DAY_KEY } from '@apps/runway/engine/engineConstants';
+import type { BillCover } from '@apps/runway/engine/billCover';
 import type { BillPayment } from '@apps/runway/engine/demands';
+import type { Lookahead } from '@apps/runway/engine/lookahead';
 import type { Cents, DateOnly } from '@apps/runway/types';
 
 export type BillFillKind = 'start' | 'moved' | 'pay' | 'cover';
@@ -196,3 +198,38 @@ export function getBillFill(
   };
   return result;
 }
+
+export interface BillFillFacts {
+  today: DateOnly;
+  billCover: Pick<BillCover, 'payments'> | null;
+  /** Null until the plan has looked ahead; the pays then count at their planned shares. */
+  lookahead: Pick<Lookahead, 'steps'> | null;
+}
+
+/** One bill's next payment filled from what the plan knows now, the figures every row and sheet about it reads. */
+export const getPaymentFill = (
+  billId: string,
+  payment: BillPayment,
+  { today, billCover, lookahead }: BillFillFacts,
+) =>
+  getBillFill(
+    payment,
+    billCover?.payments.find(
+      (entry) => entry.billId === billId && entry.dueOn === payment.dueOn,
+    ) ?? null,
+    today,
+    lookahead === null
+      ? null
+      : Object.fromEntries(
+          lookahead.steps.map((step) => [
+            step.dayKey,
+            step.lines
+              .filter((line) => line.itemId === billId)
+              .reduce((sum, line) => sum + line.cents, 0),
+          ]),
+        ),
+  );
+
+/** What a payment is short once every pay and Free to Spend have done what they can. */
+export const getFillShortCents = (fill: BillFill | null): Cents =>
+  fill ? fill.summary.shortCents || fill.summary.behindCents : 0;

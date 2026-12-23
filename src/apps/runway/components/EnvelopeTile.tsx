@@ -43,6 +43,8 @@ import {
 import { isCountedAt } from '@apps/runway/hooks/usePriorityDial';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
 import KeptInMark from '@apps/runway/components/KeptInMark';
+import ShortNote from '@apps/runway/components/ShortNote';
+import type { ShortRow } from '@apps/runway/utils/shortItems';
 import { useIsKeptInAsked } from '@apps/runway/hooks/useHoldsPrompt';
 
 interface EnvelopeTileProps {
@@ -70,6 +72,8 @@ interface EnvelopeTileProps {
   startsOn?: number | null;
   /** Pinned to Home's first tiles: the tile wears a small pin. */
   isPinned?: boolean;
+  /** Set while the item is short, to say so under its row. */
+  short?: ShortRow | null;
   /** While picking several: the row's tap ticks it and the chevron still opens it. */
   select?: { checked: boolean; onChange: (checked: boolean) => void };
   /** Press and hold (right-click on a computer): starts picking several with this one ticked. */
@@ -98,6 +102,7 @@ function EnvelopeTile({
   select,
   onHold,
   hasKeptInMark = false,
+  short = null,
 }: EnvelopeTileProps) {
   const isMarked = useIsKeptInAsked(itemId) && hasKeptInMark;
   const [isOpen, setIsOpen] = useState(false);
@@ -286,6 +291,7 @@ function EnvelopeTile({
               : undefined
           }
           onLongPress={reorder ? undefined : onHold}
+          footnote={short ? <ShortNote short={short} /> : undefined}
         />
       )}
       {(isOpen || request !== null) && (

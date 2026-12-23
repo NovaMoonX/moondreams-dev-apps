@@ -61,10 +61,14 @@ import {
 import { useGoalsSaved } from '@apps/runway/hooks/useGoalsSaved';
 import { describePlanTotal } from '@apps/runway/utils/billText';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import { useShortItems } from '@apps/runway/hooks/useShortItems';
 import { revealItem } from '@apps/runway/utils/revealItem';
 
 function GoalsScreen() {
   const today = todayAsUtcDate(useNow(60_000));
+  const shortById = new Map(
+    useShortItems(today).map((short) => [short.itemId, short]),
+  );
   const isLoaded = useAppSelector(
     (state) =>
       selectIsPlanItemsLoaded(state) &&
@@ -203,6 +207,7 @@ function GoalsScreen() {
         <GoalRow
           key={item.id}
           hasKeptInMark
+          short={shortById.get(item.id)}
           goalId={item.id}
           goal={payload}
           pace={pace}

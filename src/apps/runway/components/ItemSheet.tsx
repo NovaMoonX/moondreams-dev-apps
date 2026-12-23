@@ -111,7 +111,8 @@ import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import NextFillRow from '@apps/runway/components/NextFillRow';
 import BillFillRow from '@apps/runway/components/BillFillRow';
 import BillFillView from '@apps/runway/components/BillFillView';
-import { getBillFill } from '@apps/runway/utils/billFill';
+import { getFillShortCents, getPaymentFill } from '@apps/runway/utils/billFill';
+import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
 import { describeHourly } from '@apps/runway/utils/rangeText';
 import SetHeldView from '@apps/runway/components/SetHeldView';
 import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
@@ -132,6 +133,7 @@ import {
   ACCOUNT_WORDS,
   AUTO_PAY_WORDS,
   CARD_WORDS,
+  COVER_FROM_WORDS,
   CHANGE_WORDS,
   COMING_WORDS,
   CONVERT_WORDS,
@@ -722,6 +724,7 @@ function ItemSheet({
   const isAutopayBill = useIsSelfPaying(itemId, null, today);
   const billSetAsideCents = payment?.fundedCents ?? Math.max(0, heldCents);
   const billCover = useAppSelector(selectBillCover);
+  const hasSpare = useCoverPlaces(today, [itemId]).length > 0;
   const billLookahead = useDeferredLookahead(today, kind === 'bill');
   const billCoveredCents =
     payment === null || payment === undefined
@@ -752,25 +755,13 @@ function ItemSheet({
     payment &&
     billLookahead !== null &&
     (payload as BillSealed).timing.schedule.anchor !== null
-      ? getBillFill(
-          payment,
-          billCover?.payments.find(
-            (entry) => entry.billId === itemId && entry.dueOn === payment.dueOn,
-          ) ?? null,
+      ? getPaymentFill(itemId, payment, {
           today,
-          Object.fromEntries(
-            billLookahead.steps.map((step) => [
-              step.dayKey,
-              step.lines
-                .filter((line) => line.itemId === itemId)
-                .reduce((sum, line) => sum + line.cents, 0),
-            ]),
-          ),
-        )
+          billCover,
+          lookahead: billLookahead,
+        })
       : null;
-  const billShortCents = billFill
-    ? billFill.summary.shortCents || billFill.summary.behindCents
-    : 0;
+  const billShortCents = getFillShortCents(billFill);
   const endedAt = header?.endedAt ?? null;
 
   const goal = itemKind === 'goal' ? (payload as GoalSealed) : null;
@@ -1824,6 +1815,8 @@ function ItemSheet({
     paid.isReady &&
     payment !== null &&
     !(isSelfPaying && !paid.isPaid);
+  const canCoverBill =
+    hasStarted && hasSpare && billShortCents > 0 && (canChange || hasBillRow);
   const payerRows =
     version.kind === 'payLine'
       ? payers
@@ -2232,6 +2225,16 @@ function ItemSheet({
       )}
       {billFill !== null && (
         <BillFillRow fill={billFill} onOpen={() => goTo('fill')} />
+      )}
+      {canCoverBill && (
+        <Button
+          type='button'
+          variant='secondary'
+          className='w-full'
+          onClick={() => goTo('cover')}
+        >
+          {COVER_FROM_WORDS.cover}
+        </Button>
       )}
       {isTrackEnvelope && (
         <Button
@@ -3256,11 +3259,7 @@ function ItemSheet({
       fill={billFill}
       exceptDayKey={fromDayKey}
       onBack={goBack}
-      onCover={
-        canChange && hasStarted && billShortCents > 0
-          ? () => goOn('cover')
-          : undefined
-      }
+      onCover={canChange && canCoverBill ? () => goOn('cover') : undefined}
       onSetAside={
         canChange && payment?.paid === null
           ? () => (hasStarted ? goOn('setAside') : setIsStartOpen(true))

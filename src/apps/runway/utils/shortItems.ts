@@ -1,7 +1,7 @@
 import type { BillCover } from '@apps/runway/engine/billCover';
 import type { DateOnly, Cents } from '@apps/runway/types';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
-import { groupShortsByItem } from '@apps/runway/utils/homeCards';
+import { getBillShorts, groupShortsByItem } from '@apps/runway/utils/homeCards';
 import { getHomeHorizonShort } from '@apps/runway/utils/lookaheadText';
 
 export interface ShortRow {
@@ -28,8 +28,6 @@ export function selectShortItems({
   comingDays,
 }: ShortItemsInput): ShortRow[] {
   if (lookahead === null) return [];
-  const nextPayOn =
-    comingDays.find((day) => day.on >= today)?.on ?? Number.POSITIVE_INFINITY;
   const fromPays = groupShortsByItem(lookahead.problems).map(
     (short): ShortRow => ({
       itemId: short.itemId,
@@ -40,20 +38,15 @@ export function selectShortItems({
       source: 'pay',
     }),
   );
-  const fromBills = (billCover?.payments ?? []).flatMap(
-    (payment): ShortRow[] =>
-      payment.shortCents > 0 && payment.payOn < nextPayOn
-        ? [
-            {
-              itemId: payment.billId,
-              name: payment.name,
-              shortCents: payment.shortCents,
-              on: payment.dueOn,
-              isHorizon: false,
-              source: 'bill',
-            },
-          ]
-        : [],
+  const fromBills = getBillShorts(billCover, comingDays, today).map(
+    (short): ShortRow => ({
+      itemId: short.itemId,
+      name: short.name,
+      shortCents: short.shortCents,
+      on: short.dueOn,
+      isHorizon: false,
+      source: 'bill',
+    }),
   );
   const fromHorizon = getHomeHorizonShort(lookahead, today).map(
     (short): ShortRow => ({

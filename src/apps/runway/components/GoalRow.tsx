@@ -20,6 +20,8 @@ import { getExtras } from '@apps/runway/engine/parts';
 import { useItemEmoji } from '@apps/runway/hooks/useItemEmoji';
 import { describeFundingShort } from '@apps/runway/utils/fundingText';
 import KeptInMark from '@apps/runway/components/KeptInMark';
+import ShortNote from '@apps/runway/components/ShortNote';
+import type { ShortRow } from '@apps/runway/utils/shortItems';
 import { useIsKeptInAsked } from '@apps/runway/hooks/useHoldsPrompt';
 
 interface GoalRowProps {
@@ -45,6 +47,8 @@ interface GoalRowProps {
   /** A warning elsewhere asked for this goal: its sheet is open at this step (null for the sheet itself) until `onRequestDone`. */
   request?: { step: string | null; eventId: string | null } | null;
   onRequestDone?: () => void;
+  /** Set while the item is short, to say so under its row. */
+  short?: ShortRow | null;
   /** While picking several: the row's tap ticks it and the chevron still opens it. */
   select?: { checked: boolean; onChange: (checked: boolean) => void };
   /** Press and hold (right-click on a computer): starts picking several with this one ticked. */
@@ -85,6 +89,7 @@ function GoalRow({
   select,
   onHold,
   hasKeptInMark = false,
+  short = null,
 }: GoalRowProps) {
   const isMarked = useIsKeptInAsked(goalId) && hasKeptInMark;
   const [isOpen, setIsOpen] = useState(false);
@@ -125,6 +130,7 @@ function GoalRow({
             : undefined
         }
         onLongPress={reorder ? undefined : onHold}
+        footnote={short ? <ShortNote short={short} /> : undefined}
       />
       {(isOpen || request !== null) && (
         <ItemSheet

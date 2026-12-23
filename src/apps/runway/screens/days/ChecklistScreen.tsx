@@ -147,13 +147,18 @@ function ChecklistBillRow({
     latest.current = paid;
   });
   const [pending, setPending] = useState<boolean | null>(null);
+  const isAskingAmount =
+    payment !== null && payment.paid === null && needsPaidAmount(payment);
+  const setAside =
+    payment === null
+      ? null
+      : isAskingAmount
+        ? PAID_AMOUNT_WORDS.rowHint
+        : (getChecklistProgress(payment) ?? BILL_WORDS.readyToPay);
   const getProgress = () => {
-    if (!payment) return null;
-    if (payment.paid === null && needsPaidAmount(payment))
-      return PAID_AMOUNT_WORDS.rowHint;
-    const where = getChecklistProgress(payment) ?? BILL_WORDS.readyToPay;
+    if (payment === null || isAskingAmount) return setAside;
     const due = payment.paid === null ? getDueWord(payment.dueOn, today) : null;
-    return due === null ? where : `${where} · ${due}`;
+    return due === null ? setAside : `${setAside} · ${due}`;
   };
   const progress = getProgress();
   const getDetail = () => {
@@ -169,8 +174,13 @@ function ChecklistBillRow({
       );
     return progress;
   };
-  const isUnticked = isAuto || isAhead || isWaiting;
-  const amount = formatCents(line.cents);
+  const isUnticked = isAuto || isAhead || isWaiting || shortCents > 0;
+  const dayAmount = formatCents(line.cents);
+  const amount = formatCents(
+    isAuto || isAhead || isWaiting || !payment
+      ? line.cents
+      : (payment.paid?.amountCents ?? payment.totalCents),
+  );
   const settled = payment ? paid.isPaid : isDone;
   const isChecked = pending ?? settled;
 
@@ -226,6 +236,7 @@ function ChecklistBillRow({
         name={getLineTitle(line)}
         detail={getDetail()}
         isDetailWarning={shortCents > 0 && !isHidden}
+        isDetailInked
         figure={amount}
         slot={
           isUnticked ? (
@@ -265,10 +276,10 @@ function ChecklistBillRow({
           kind='bill'
           today={today}
           figureLabel='From this day'
-          figure={amount}
+          figure={dayAmount}
           fact={[
             `Due\u00a0${formatNearDayUTC(payment.dueOn, today, formatDateOrdinalUTC)}`,
-            progress,
+            setAside,
           ]
             .filter(Boolean)
             .join(' · ')}
@@ -512,6 +523,8 @@ interface ChecklistScreenProps {
   nextPayOn: number | null;
   /** Names the pay over what's coming from it, when a day has more than one. */
   heading?: string;
+  /** The host's own heading already names the list, so a lone group adds none. */
+  isHeaded?: boolean;
 }
 
 /** What to do with the money of a confirmed day: the bills it set money aside for, ready to pay or still waiting for the rest. */
@@ -520,6 +533,7 @@ function ChecklistScreen({
   part,
   nextPayOn,
   heading,
+  isHeaded = false,
 }: ChecklistScreenProps) {
   const record = useAppSelector((state) =>
     selectEffectiveSplit(state, day.dayKey),
@@ -583,6 +597,8 @@ function ChecklistScreen({
   const ready = rows.today.bills;
   const isSettled = (row: (typeof ready)[number]) =>
     row.payment ? row.payment.paid !== null : done.has(row.line.lineId);
+  const isShort = (row: (typeof ready)[number]) =>
+    getRowShortCents(row, nextPayOn, context) > 0;
   const doneCount = ready.filter(isSettled).length;
   const isAllSettled = doneCount === ready.length;
   const hasCosts = dueCostRows.length > 0;
@@ -601,9 +617,12 @@ function ChecklistScreen({
     const open = ready.filter(
       (row) => row.payment !== null && row.payment.paid === null,
     );
-    const varying = open.filter((row) => needsPaidAmount(row.payment));
+    const short = open.filter(isShort);
+    const varying = open.filter(
+      (row) => !isShort(row) && needsPaidAmount(row.payment),
+    );
     const unpaid = open.flatMap((row) =>
-      row.payment === null || needsPaidAmount(row.payment)
+      row.payment === null || needsPaidAmount(row.payment) || isShort(row)
         ? []
         : [{ billId: row.line.itemId, payment: row.payment }],
     );
@@ -611,18 +630,23 @@ function ChecklistScreen({
       .filter(
         (row) =>
           !done.has(row.line.lineId) &&
+          !isShort(row) &&
           !(needsPaidAmount(row.payment) && row.payment?.paid === null),
       )
       .map((row) => row.line.lineId);
-    const varyingNote =
-      varying.length === 0
-        ? undefined
-        : PAID_AMOUNT_WORDS.leftForTick(
-            varying.map((row) => getLineTitle(row.line)),
-          );
+    const namesOf = (left: typeof open) =>
+      left.map((row) => getLineTitle(row.line));
+    const leftNote = [
+      ...(short.length === 0
+        ? []
+        : [PAID_AMOUNT_WORDS.leftShort(namesOf(short))]),
+      ...(varying.length === 0
+        ? []
+        : [PAID_AMOUNT_WORDS.leftForTick(namesOf(varying))]),
+    ].join('. ');
     const dayLines = { dayId: day.dayKey, lineIds };
-    if (varyingNote && unpaid.length === 0 && lineIds.length === 0) {
-      addToast({ title: varyingNote, type: 'info' });
+    if (leftNote && unpaid.length === 0 && lineIds.length === 0) {
+      addToast({ title: leftNote, type: 'info' });
       return;
     }
     isMarkingRef.current = true;
@@ -667,7 +691,7 @@ function ChecklistScreen({
             chargedCards.length === 0
               ? undefined
               : CARD_WORDS.markedAllWith(chargedCards.join(', ')),
-            varyingNote,
+            leftNote,
           ]
             .filter(Boolean)
             .join('. ') || undefined,
@@ -798,6 +822,7 @@ function ChecklistScreen({
               shortCents={getRowShortCents(
                 { line, payment, isAuto, isAhead, isWaiting },
                 nextPayOn,
+                context,
               )}
               dayKey={day.dayKey}
               onDone={(isDone) => setDone([line.lineId], isDone)}
@@ -869,7 +894,11 @@ function ChecklistScreen({
       )}
       {ready.length > 0 && (
         <ChecklistGroup
-          label={CHECKLIST_WORDS.billsGroup}
+          label={
+            isHeaded && hopRows.length === 0 && !hasCosts
+              ? undefined
+              : CHECKLIST_WORDS.billsGroup
+          }
           doneCount={doneCount}
           total={ready.length}
         >
@@ -882,7 +911,7 @@ function ChecklistScreen({
               isDone={done.has(row.line.lineId)}
               isAuto={false}
               isAhead={false}
-              shortCents={getRowShortCents(row, nextPayOn)}
+              shortCents={getRowShortCents(row, nextPayOn, context)}
               dayKey={day.dayKey}
               onDone={(isDone) => setDone([row.line.lineId], isDone)}
             />

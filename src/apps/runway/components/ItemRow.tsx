@@ -103,6 +103,8 @@ interface ItemRowProps {
   slot?: ReactNode;
   /** Press and hold (right-click on a computer) on a row that opens: starts picking several. */
   onLongPress?: () => void;
+  /** Drawn only on a row that opens. */
+  footnote?: ReactNode;
 }
 
 /** A row is a glance: the badge, the name, one muted line, the figure on the right and a chevron. */
@@ -142,6 +144,7 @@ function ItemRow({
   logoItemId = null,
   slot,
   onLongPress,
+  footnote,
 }: ItemRowProps) {
   const { isHidden } = useValuesHidden();
   const longPress = useLongPress(() => onLongPress?.());
@@ -514,6 +517,7 @@ function ItemRow({
         {text}
         {!isAction && chevron}
       </Button>
+      {footnote}
     </li>
   );
 }

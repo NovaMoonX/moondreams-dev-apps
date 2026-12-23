@@ -299,9 +299,6 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
               nextPayOn === null ? null : formatDateOrdinalUTC(nextPayOn),
             )}
           </p>
-          <p className='text-muted-foreground order-3 hidden text-sm peer-has-[>:not(p)]:block'>
-            {PAYDAY_WORDS.comingNote}
-          </p>
         </div>
       </StepGuide>
     );

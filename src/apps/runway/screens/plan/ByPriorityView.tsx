@@ -1,11 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import {
-  ArrowUpDown,
-  Info,
-  ListOrdered,
-  Loader,
-  TriangleAlert,
-} from 'lucide-react';
+import { useState } from 'react';
+import { ArrowUpDown, Info, ListOrdered, Loader } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -14,7 +8,6 @@ import LazyMount from '@/components/LazyMount';
 import SearchInput from '@/components/SearchInput';
 import SensitiveValue from '@/components/SensitiveValue';
 import { useNow } from '@/hooks/useNow';
-import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
@@ -23,16 +16,15 @@ import EnvelopeTile from '@apps/runway/components/EnvelopeTile';
 import GoalRow from '@apps/runway/components/GoalRow';
 import HorizonRow from '@apps/runway/components/HorizonRow';
 import PriorityMark from '@apps/runway/components/PriorityMark';
+import ShortNote from '@apps/runway/components/ShortNote';
 import {
   BILL_WORDS,
   BY_PRIORITY_WORDS,
-  NEEDS_LOOK_WORDS,
   PAYDAY_WORDS,
   PLAN_OVERVIEW_WORDS,
   PRIORITIES_WORDS,
   PRIORITY_LABELS,
   PRIORITY_MEANINGS,
-  SHORT_WORDS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getPartRows } from '@apps/runway/engine/priorities';
@@ -65,7 +57,6 @@ import {
   isUndatedBill,
 } from '@apps/runway/utils/billText';
 import { describePairedBy } from '@apps/runway/utils/fundingText';
-import type { ShortRow } from '@apps/runway/utils/shortItems';
 
 const ROWS_PER_CHUNK = 12;
 /** Below this a plan's lanes are read in one or two screens, and the search would only push the first row down. */
@@ -113,35 +104,8 @@ const useLaneTotals = (today: number): Record<Priority, MoneyRange> => {
   };
 };
 
-function RowNote({
-  children,
-  isWarning,
-}: {
-  children: ReactNode;
-  isWarning: boolean;
-}) {
-  return (
-    <li
-      className={
-        isWarning
-          ? 'flex items-start gap-1.5 pr-3 pb-2 pl-16 text-sm text-(--runway-warning-ink)'
-          : 'text-muted-foreground flex items-start gap-1.5 pr-3 pb-2 pl-16 text-sm'
-      }
-    >
-      {isWarning && (
-        <TriangleAlert
-          className='mt-0.5 h-3.5 w-3.5 shrink-0'
-          aria-hidden='true'
-        />
-      )}
-      <span>{children}</span>
-    </li>
-  );
-}
-
 function ByPriorityView() {
   const today = todayAsUtcDate(useNow(60_000));
-  const { isHidden } = useValuesHidden();
   const { openMoreEntry, showPlanSection } = useRunwayUrlState();
   const { isLoaded, bills, envelopes, goals, horizons, payments, rows, order } =
     usePriorityOrder(today);
@@ -187,26 +151,22 @@ function ByPriorityView() {
     shortById.has(row.itemId) ||
     (row.kind === 'bill' && isSaidByBill(row.itemId));
 
-  const getShortWords = (short: ShortRow) =>
-    isHidden
-      ? NEEDS_LOOK_WORDS.title
-      : SHORT_WORDS.rowShort(
-          formatCentsShort(short.shortCents),
-          formatDateOrdinalUTC(short.on),
-        );
-
   const getNote = (row: PriorityRow) => {
     // An event's row says it itself; a part's note sits under the item's own row.
     if (row.kind === 'horizon' || row.rowId !== row.itemId) return null;
     const short = shortById.get(row.itemId);
     if (short && !(row.kind === 'bill' && isSaidByBill(row.itemId)))
-      return <RowNote isWarning={!isHidden}>{getShortWords(short)}</RowNote>;
+      return (
+        <li>
+          <ShortNote short={short} />
+        </li>
+      );
     if (row.kind !== 'goal') return null;
     const startsOn = goalById.get(row.itemId)?.version.effectiveFrom ?? 0;
     return startsOn > today ? (
-      <RowNote isWarning={false}>
+      <li className='text-muted-foreground pr-3 pb-2 pl-16 text-sm'>
         {BILL_WORDS.startsOn(formatDateOrdinalUTC(startsOn))}
-      </RowNote>
+      </li>
     ) : null;
   };
 

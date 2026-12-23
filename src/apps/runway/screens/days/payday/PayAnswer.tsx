@@ -203,6 +203,17 @@ function PayAnswer({
   };
 
   const note = kept?.error ?? (hasHolds ? CONFIRM_WORDS.holds : null);
+  const primary = getPrimary();
+  const primaryButton = (
+    <Button
+      type='button'
+      className='h-auto min-h-11 w-full whitespace-normal'
+      disabled={primary.isDisabled}
+      onClick={primary.onClick}
+    >
+      {primary.label}
+    </Button>
+  );
 
   return (
     <StepGuide
@@ -214,12 +225,10 @@ function PayAnswer({
           )}
         </MaskedText>
       }
-      primary={getPrimary()}
-      onExit={onExit}
-      exitLabel={exitLabel}
     >
-      <div className='space-y-4'>
+      <div className='space-y-3'>
         {children}
+        {!isAsking && primaryButton}
         {isAsking ? (
           <div className='space-y-3'>
             <AmountHero
@@ -270,6 +279,7 @@ function PayAnswer({
                 </Button>
               </InlineNotice>
             )}
+            {primaryButton}
           </div>
         ) : (
           <Button
@@ -294,6 +304,16 @@ function PayAnswer({
           <p role='alert' className='text-sm'>
             {note}
           </p>
+        )}
+        {onExit && (
+          <Button
+            type='button'
+            variant='tertiary'
+            className='min-h-10 w-full'
+            onClick={onExit}
+          >
+            {exitLabel}
+          </Button>
         )}
       </div>
     </StepGuide>

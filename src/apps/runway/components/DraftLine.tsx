@@ -8,6 +8,7 @@ import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import { describeRange } from '@apps/runway/utils/rangeText';
+import RowNote from '@apps/runway/components/RowNote';
 import ItemRow from '@apps/runway/components/ItemRow';
 import BillShareView from '@apps/runway/components/BillShareView';
 import ItemPayShareView from '@apps/runway/components/ItemPayShareView';
@@ -22,6 +23,7 @@ import {
   HORIZON_WORDS,
   ITEM_SHEET_R2_WORDS,
   ITEM_SHEET_WORDS,
+  LINE_NOTE_WORDS,
   NEEDS_LOOK_WORDS,
   PAY_SHARE_WORDS,
   PRIORITY_LABELS,
@@ -29,6 +31,8 @@ import {
 } from '@apps/runway/constants';
 import { BillSheet } from '@apps/runway/components/BillRow';
 import { resolveCurrentOrNext } from '@apps/runway/engine/resolve';
+import { DAY_MS } from '@apps/runway/engine/dates';
+import { getLineNote } from '@apps/runway/utils/paydaySteps';
 import {
   selectBillPayments,
   selectStance,
@@ -171,32 +175,69 @@ function DraftLine({
     return `${formatCentsShort(line.cents)} of ${formatCentsShort(totalCents)} · due\u00a0${due}`;
   };
   const billShareShort = getBillShareShort();
+  const getHeldText = () =>
+    heldCents > 0
+      ? ITEM_SHEET_R2_WORDS.heldDetail(formatCentsShort(heldCents))
+      : CHECKLIST_R3_WORDS.shortChoose(formatCentsShort(line.shortBy));
+  const getPlainDetail = () => {
+    if (line.cost)
+      return getCostDetail(
+        itemName,
+        line.repaysFree
+          ? HORIZON_WORDS.lineBack
+          : HORIZON_WORDS.lineDue(formatDateOrdinalUTC(line.cost.dueOn)),
+      );
+    if (isDayOnly) return PAY_SHARE_WORDS.changedFor;
+    return billShareShort ?? reason;
+  };
   const getDetail = () => {
     if (isHidden && (state === 'held' || shortText))
       return { text: NEEDS_LOOK_WORDS.short, isStrong: false };
-    if (state === 'held')
-      return {
-        text:
-          heldCents > 0
-            ? ITEM_SHEET_R2_WORDS.heldDetail(formatCentsShort(heldCents))
-            : CHECKLIST_R3_WORDS.shortChoose(formatCentsShort(line.shortBy)),
-        isStrong: true,
-      };
+    if (state === 'held') return { text: getHeldText(), isStrong: true };
     if (shortText) return { text: shortText, isStrong: isWarning };
-    if (line.cost)
-      return {
-        text: getCostDetail(
-          itemName,
-          line.repaysFree
-            ? HORIZON_WORDS.lineBack
-            : HORIZON_WORDS.lineDue(formatDateOrdinalUTC(line.cost.dueOn)),
-        ),
-        isStrong: false,
-      };
-    if (isDayOnly) return { text: PAY_SHARE_WORDS.changedFor, isStrong: false };
-    return { text: billShareShort ?? reason, isStrong: false };
+    return { text: getPlainDetail(), isStrong: false };
   };
   const detail = getDetail();
+  const note =
+    getLineNote(line, today) ?? (isWarning ? ('short' as const) : null);
+  const getNoteText = () => {
+    if (note === null) return null;
+    if (note === 'short') {
+      if (isHidden) return NEEDS_LOOK_WORDS.short;
+      if (state === 'held') return getHeldText();
+      return shortText ?? NEEDS_LOOK_WORDS.short;
+    }
+    if (!line.bill) return null;
+    const { setAsideCents = 0, totalCents, dueOn } = line.bill;
+    if (note === 'completes') {
+      return LINE_NOTE_WORDS.completes(
+        formatNearDayUTC(dueOn, today, formatDateOrdinalUTC),
+      );
+    }
+    return LINE_NOTE_WORDS.dueSoon(
+      Math.round((dueOn - today) / DAY_MS),
+      setAsideCents + line.cents >= totalCents,
+    );
+  };
+  const noteText = getNoteText();
+  // The strip under the row states the fact, so the row's own line says something else.
+  const getRowDetail = () => {
+    if (noteText === null) return detail;
+    if (line.bill && !isDayOnly) {
+      return {
+        text:
+          line.cents === line.bill.totalCents
+            ? LINE_NOTE_WORDS.allOfIt
+            : LINE_NOTE_WORDS.ofTotal(
+                formatCentsShort(line.cents),
+                formatCentsShort(line.bill.totalCents),
+              ),
+        isStrong: false,
+      };
+    }
+    return { text: getPlainDetail(), isStrong: false };
+  };
+  const rowDetail = getRowDetail();
   const amount = formatCents(line.cents);
   const helpLines = [
     pairingShort || billShareShort ? reason : null,
@@ -334,11 +375,20 @@ function DraftLine({
         logoItemId={line.itemId}
         name={name}
         emoji={emoji}
-        detail={detail.text}
-        isDetailStrong={detail.isStrong && !isHidden}
-        isDetailWarning={isShort && state !== 'held' && !isHidden}
+        detail={rowDetail.text}
+        isDetailStrong={rowDetail.isStrong && !isHidden}
+        isDetailWarning={
+          noteText === null && isShort && state !== 'held' && !isHidden
+        }
         figure={amount}
-        ariaLabel={`${name}: ${PRIORITY_LABELS[line.tier]}, ${amount}. ${detail.text}`}
+        ariaLabel={`${name}: ${PRIORITY_LABELS[line.tier]}, ${amount}. ${[rowDetail.text, noteText].filter(Boolean).join('. ')}`}
+        footnote={
+          noteText === null ? undefined : (
+            <RowNote isWarning={note === 'short'}>
+              <MaskedText>{noteText}</MaskedText>
+            </RowNote>
+          )
+        }
         onOpen={kind === null && !line.cost ? undefined : () => setIsOpen(true)}
       />
       {isOpen && line.cost && (

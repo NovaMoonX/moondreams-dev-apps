@@ -49,9 +49,13 @@ import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors'
 import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import { useShortItems } from '@apps/runway/hooks/useShortItems';
 
 function EnvelopesScreen() {
   const today = todayAsUtcDate(useNow(60_000));
+  const shortById = new Map(
+    useShortItems(today).map((short) => [short.itemId, short]),
+  );
   const balances = useAppSelector(selectBalances);
   const waitingIds = useAppSelector(selectRefillWaitingIds);
   const { isHidden } = useValuesHidden();
@@ -151,6 +155,7 @@ function EnvelopesScreen() {
         <EnvelopeTile
           key={item.id}
           hasKeptInMark
+          short={shortById.get(item.id)}
           itemId={item.id}
           envelope={version.payload}
           cents={balances.assignedByItem[item.id] ?? 0}

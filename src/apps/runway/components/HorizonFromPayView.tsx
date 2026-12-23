@@ -296,7 +296,7 @@ function HorizonFromPayView({
     return (
       <CoverFromSheet
         isAsked
-        host={{ onClose: onClose ?? onBack, closeRef }}
+        host={{ onClose: onClose ?? onBack, closeRef, isDirty }}
         target={{ id: itemId, name, cents: covering }}
         onClose={() => setCovering(null)}
         onCovered={onDone}

@@ -15,7 +15,11 @@ import CoverFromPlaces, {
   CoverSetAmounts,
 } from '@apps/runway/components/CoverFromPlaces';
 import { MaskedText } from '@apps/runway/components/MaskedText';
-import { COVER_FROM_WORDS, MOVE_WORDS } from '@apps/runway/constants';
+import {
+  COVER_FROM_WORDS,
+  MOVE_WORDS,
+  SET_AMOUNTS_WORDS,
+} from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   useCoverMoves,
@@ -42,8 +46,12 @@ interface CoverFromSheetProps {
   /** Where leaving that first page goes; closes everything otherwise. */
   onBack?: () => void;
   onCovered?: () => void;
-  /** Set when an open sheet swaps this in as its own view: `closeRef` is filled with the guarded close while it shows. */
-  host?: { onClose: () => void; closeRef?: RefObject<(() => void) | null> };
+  /** Set when an open sheet swaps this in as its own view: `closeRef` is filled with the guarded close while it shows, which also asks for what the view behind it holds (`isDirty`). */
+  host?: {
+    onClose: () => void;
+    closeRef?: RefObject<(() => void) | null>;
+    isDirty?: boolean;
+  };
 }
 
 /** Covers what one thing is short from wherever the person picks, written once with an Undo. */
@@ -66,7 +74,13 @@ function CoverFromSheet({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSetting, setIsSetting] = useState(isSettingFirst);
-  const { amounts, isReady, toGo } = getCoverState(places, need, choice);
+  const {
+    amounts,
+    isReady,
+    toGo,
+    isShort,
+    target: canFind,
+  } = getCoverState(places, need, choice);
   const takes = choice.isOther ? [] : getTakes(places, amounts);
 
   const guard = {
@@ -76,6 +90,7 @@ function CoverFromSheet({
   const requestClose = useDiscardGuard({ ...guard, onClose });
   useDiscardGuard({
     ...guard,
+    isDirty: guard.isDirty || !!host?.isDirty,
     onClose: host?.onClose ?? onClose,
     closeRef: host?.closeRef,
   });
@@ -118,6 +133,14 @@ function CoverFromSheet({
   const getNote = () => {
     if (error) return error;
     if (isReady) return undefined;
+    if (isShort) {
+      return mask(
+        SET_AMOUNTS_WORDS.short(
+          formatCentsShort(canFind),
+          formatCentsShort(need - canFind),
+        ),
+      );
+    }
     return mask(COVER_FROM_WORDS.toGo(formatCentsShort(toGo)));
   };
 

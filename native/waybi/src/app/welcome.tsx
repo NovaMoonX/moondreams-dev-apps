@@ -5,12 +5,10 @@ import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
+import type { WaybiArtId } from '@shared/waybi/art';
+
+import { WaybiArt } from '@/art/WaybiArt';
 import { markIntroSeen } from '@/onboarding/introSeen';
-import { BreakScene } from '@/onboarding/scenes/BreakScene';
-import { CirclesScene } from '@/onboarding/scenes/CirclesScene';
-import { LevelsScene } from '@/onboarding/scenes/LevelsScene';
-import { PlacesScene } from '@/onboarding/scenes/PlacesScene';
-import { WelcomeScene } from '@/onboarding/scenes/WelcomeScene';
 
 // The welcome intro, shown before sign-in the first time Waybi opens on a phone: a welcome from Pip, then four pages
 // on circles, places, what each circle sees and breaks. Words and drawings follow the owner's canvas boards
@@ -22,7 +20,7 @@ import { WelcomeScene } from '@/onboarding/scenes/WelcomeScene';
 // starting or joining a circle, the join code, the ready screens) attach in the signed-in group once circles are
 // built; this intro only explains.
 
-type Page = { title: string; body: string; Scene: ComponentType; extra?: ComponentType };
+type Page = { title: string; body: string; art: WaybiArtId; extra?: ComponentType };
 
 // The welcome drawing is the canvas's 300 × 300 board; a page's card is its 342 × 250 board at the screen's width.
 const WELCOME_ART = { ratio: 1, maxWidth: 300, minHeight: 140 };
@@ -32,23 +30,23 @@ const PAGES: Page[] = [
   {
     title: 'Share with the people you choose',
     body: 'Make a circle for each group in your life, like **Us two** or **Family**. Only people in your circles can see you.',
-    Scene: CirclesScene,
+    art: 'circles',
   },
   {
     title: 'Save the places that matter',
     body: 'Add spots like **Home**, **Work** and **School**, or even **The good taco place**. Your circles can get a note when you arrive or leave, so no one has to text you "are you home yet?"',
-    Scene: PlacesScene,
+    art: 'places',
   },
   {
     title: 'Each circle sees only what you choose',
-    body: '**Us two** can watch your dot move on the map, while **Family** just gets a note when you get home. You can change it any time.',
-    Scene: LevelsScene,
+    body: '**Us two** can see your dot on the map, while **Family** just gets a note when you get home. You can change it any time.',
+    art: 'whoSeesWhat',
     extra: LevelRows,
   },
   {
     title: 'Take a break when you need one',
     body: "Need some space? Pause one circle for a while. They'll see **Taking a break** instead of where you are, and your other circles carry on as usual.",
-    Scene: BreakScene,
+    art: 'break',
   },
 ];
 
@@ -99,7 +97,7 @@ export default function Welcome() {
         <Fade step={step}>
           <View className='flex-1 gap-[26px]'>
             <FitArt {...WELCOME_ART}>
-              <WelcomeScene />
+              <WaybiArt id='welcome' className='w-full' />
             </FitArt>
             <View className='gap-2.5'>
               <Text
@@ -124,7 +122,7 @@ export default function Welcome() {
 
   const page = PAGES[step - 1];
   const last = step === PAGES.length;
-  const { Scene, extra: Extra } = page;
+  const { art, extra: Extra } = page;
   return (
     <Screen
       className='px-6 pt-1'
@@ -145,7 +143,7 @@ export default function Welcome() {
       <Fade step={step}>
         <View className='flex-1 gap-[18px] pt-[18px] pb-4'>
           <FitArt {...PAGE_ART}>
-            <Scene />
+            <WaybiArt id={art} />
           </FitArt>
           <View className='gap-2.5 px-1'>
             <Text
