@@ -46,10 +46,14 @@ if ! maestro test map-pins.yaml --test-output-dir "../../$OUT/map" > "../../$OUT
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
   echo "::endgroup::"
 else
-  on_shot="$(find "../../$OUT/map" -name 'pins-on.png' | head -1)"; off_shot="$(find "../../$OUT/map" -name 'pins-off.png' | head -1)"
+  # Maestro writes a flow's pictures into --test-output-dir or beside the flow, depending on the version; look in both.
+  on_shot="$(find "../../$OUT/map" . -maxdepth 4 -name 'pins-on.png' 2>/dev/null | head -1)"
+  off_shot="$(find "../../$OUT/map" . -maxdepth 4 -name 'pins-off.png' 2>/dev/null | head -1)"
+  # GitHub's Ubuntu 24.04 machines don't come with ImageMagick.
+  command -v compare >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1 || true
   if [ -z "$on_shot" ] || [ -z "$off_shot" ] || ! command -v compare >/dev/null; then
     status=1
-    echo "::error::The pin check couldn't run: its two pictures or ImageMagick's compare are missing."
+    echo "::error::The pin check couldn't run: pins-on ${on_shot:-missing}, pins-off ${off_shot:-missing}, compare $(command -v compare || echo missing)."
   else
     changed=$(compare -metric AE -fuzz 8% <(convert "$on_shot" -crop 1080x980+0+140 +repage png:-) \
       <(convert "$off_shot" -crop 1080x980+0+140 +repage png:-) null: 2>&1 | cut -d' ' -f1)
