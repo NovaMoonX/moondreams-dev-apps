@@ -35,6 +35,7 @@ import { configureGoogle, signOut } from '@/auth/signIn';
 import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { setUnits, useUnits } from '@/lib/useUnits';
+import { YourPhotoRow } from '@/photos/YourPhoto';
 
 // "Your account": the ways this person can sign in (Google, Apple, a phone number), a reminder to add a phone number
 // until there is one, and, for Apple's hidden email, a way to add a real one. Adding a way never asks twice: it opens
@@ -198,6 +199,16 @@ export default function Account() {
           </Text>
         </Pressable>
       )}
+
+      <View className='gap-2'>
+        <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
+          YOUR PHOTO
+        </Text>
+        <YourPhotoRow />
+        <Text className='text-muted-foreground font-sans text-sm'>
+          Your circles see it on your pin. Without one, you&apos;re Pip on your own map and your initial to others.
+        </Text>
+      </View>
 
       <View className='gap-2'>
         <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
