@@ -417,6 +417,18 @@ await check('A circle nobody is left in is removed', async () => {
   assert.equal(db.get('waybi/userCircles/o'), null);
 });
 
+await check('A removed circle takes its invite code with it', async () => {
+  const db = memoryStore(seed({ c1: { o: member('live') } }));
+  db.set('waybi/invites/K7Q4MD', { cid: 'c1', usesLeft: 20 });
+  db.set('waybi/invites/OTHER2', { cid: 'c2', usesLeft: 20 });
+  db.set('waybi/circleInvites/c1', { code: 'K7Q4MD', expiresAt: 1 });
+  db.set('waybi/circles/c1/members/o', null);
+  await syncMember(db.store, 'c1', 'o');
+  assert.equal(db.get('waybi/invites/K7Q4MD'), null);
+  assert.equal(db.get('waybi/circleInvites/c1'), null);
+  assert.notEqual(db.get('waybi/invites/OTHER2'), null);
+});
+
 await check(
   "A whole circle deleted at once still clears each member's grants",
   async () => {
