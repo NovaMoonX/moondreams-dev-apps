@@ -241,15 +241,17 @@ function ItemRow({
               shownDetail
             )}
             {detailNote && (
-              <span
-                className={join(
-                  'inline-block max-w-full truncate align-bottom font-medium',
-                  !isDetailInked && 'text-(--runway-warning-ink)',
-                )}
-              >
+              <>
                 {shownDetail ? '\u00a0· ' : null}
-                {detailNote}
-              </span>
+                <span
+                  className={join(
+                    'inline-block max-w-full truncate align-bottom font-medium',
+                    !isDetailInked && 'text-(--runway-warning-ink)',
+                  )}
+                >
+                  {detailNote}
+                </span>
+              </>
             )}
           </span>
         </span>
