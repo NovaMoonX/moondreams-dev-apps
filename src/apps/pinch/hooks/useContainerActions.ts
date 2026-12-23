@@ -289,6 +289,7 @@ export function useContainerActions(uid: string) {
     action: BulkAction,
     ids: string[],
     getNames: (changedIds: string[]) => string | null,
+    getPoorFreezers: (changedIds: string[]) => string | null = () => null,
   ) =>
     once(`bulk:${action.from}`, async () => {
       const { changed, skipped, error } = await dispatch(
@@ -303,6 +304,7 @@ export function useContainerActions(uid: string) {
         changed: changed.length,
         skipped,
         eatBys: changed.flatMap((entry) => entry.eatBy ?? []),
+        poorFreezers: getPoorFreezers(changed.map((entry) => entry.id)),
         names: getNames(changed.map((entry) => entry.id)),
       });
       addUndoToast(title, description, () => undoClear(changed));
