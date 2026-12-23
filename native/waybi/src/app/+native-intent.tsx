@@ -1,6 +1,7 @@
 import { rememberInviteCode } from '@/onboarding/afterSignIn';
 
-// An invite link (waybi://join/K7Q4MD) opens **Join with an invite** with its code filled in. Signed out, the code
+// An invite link (https://apps.moondreams.dev/waybi/join/K7Q4MD, or the app's own waybi://join/K7Q4MD from the
+// invite page's button) opens **Join with an invite** with its code filled in. Signed out, the code
 // waits until sign-in (src/onboarding/afterSignIn.ts).
 export function redirectSystemPath({
   path,
