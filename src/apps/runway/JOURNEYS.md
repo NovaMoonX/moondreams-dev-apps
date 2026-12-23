@@ -178,7 +178,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 3. Less came in than planned.
 4. Type what came in.
 5. Continue.
-6. Fun money is picked for you. To split it yourself, open Set the amounts yourself. (coming: A lighter pay, #1577)
+6. Fun money is picked for you. To split it yourself, open Set the amounts yourself.
 7. One slider for each Want and Free to Spend, starting from the suggestion. Tap an amount to type it. Fun money: $20.
 8. Dining: $13.
 9. $7 to go. Streaming covers it.
@@ -344,8 +344,8 @@ A change that touches a journey is walked at every level it lists, in every stat
 3. Less came in than planned.
 4. Type what came in.
 5. Continue.
-6. Fun money is picked for you, with its before and after. Everything else is your call. (coming: A lighter pay, #1577)
-7. Now Fun money and Dining share the $40. (coming: A lighter pay, #1577)
+6. Fun money is picked for you, with its before and after. Everything else is your call.
+7. Now Fun money and Dining share the $40.
 8. Then today's to-dos and what's coming up, the same as any payday.
 
 ## `start-r` Start: pay that changes
@@ -438,8 +438,8 @@ A change that touches a journey is walked at every level it lists, in every stat
 1. Your bank shows the pay, a little lighter.
 2. Go through it.
 3. The bank says $2,100. No typing.
-4. Fun money is picked for you. Everything else is your call. (coming: A lighter pay, #1577)
-5. Fun money and Dining share it. (coming: A lighter pay, #1577)
+4. Fun money is picked for you. Everything else is your call.
+5. Fun money and Dining share it.
 6. Then today's to-dos and what's coming up.
 
 ## `sort` Place purchases

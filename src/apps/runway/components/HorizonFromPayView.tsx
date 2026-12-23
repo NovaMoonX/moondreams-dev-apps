@@ -382,8 +382,10 @@ function HorizonFromPayView({
           )}
           {covering !== null && (
             <CoverFromSheet
+              isSettingFirst
               target={{ id: itemId, name, cents: covering }}
               onClose={() => setCovering(null)}
+              onCovered={onDone}
             />
           )}
           {previous !== undefined && previous > 0 && (

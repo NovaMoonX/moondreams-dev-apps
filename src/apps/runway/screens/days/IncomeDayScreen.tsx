@@ -44,7 +44,6 @@ import {
   DRAFT_WORDS,
   HORIZON_WORDS,
   PAY_SHARE_WORDS,
-  ITEM_SHEET_R2_WORDS,
   ITEM_SHEET_WORDS,
   PAYDAY_WORDS,
 } from '@apps/runway/constants';
@@ -52,10 +51,8 @@ import PairingsEditor from '@apps/runway/forms/PairingsEditor';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
   EMPTY_OVERRIDE,
-  markNotArrived,
   saveBillShare,
   saveDayOverride,
-  undoNotArrived,
 } from '@apps/runway/store/actions/dayActions';
 import ConfirmedDayView from '@apps/runway/screens/days/ConfirmedDayView';
 import PayBar from '@apps/runway/screens/days/payday/PayBar';
@@ -146,10 +143,11 @@ const isSameOverride = (a: DayOverrideSealed, b: DayOverrideSealed) =>
 
 interface DraftDayProps extends IncomeDayScreenProps {
   onWalk: () => void;
+  onNotArrived: () => void;
 }
 
 /** What one coming income day does with its money, worked out each time and never stored. */
-function DraftDay({ dayKey, onClose, onWalk }: DraftDayProps) {
+function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const [isEditingFunds, setIsEditingFunds] = useState(false);
@@ -324,35 +322,6 @@ function DraftDay({ dayKey, onClose, onWalk }: DraftDayProps) {
     } catch (saveError) {
       setError(
         getErrorMessage(saveError, 'This did not save. Nothing was changed.'),
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  };
-  const notArrived = async () => {
-    if (!user) return;
-    setError(null);
-    setIsSaving(true);
-    try {
-      const encryption = await getRunwayEncryption(user.uid);
-      const ref = {
-        payLineId: day.payLineId,
-        sourceId: day.sourceId,
-        expectedOn: day.on,
-      };
-      await markNotArrived(user.uid, encryption, ref);
-      addToast({
-        title: CONFIRM_WORDS.markedNotArrived,
-        type: 'success',
-        duration: UNDO_WINDOW_MS,
-        action: {
-          label: ITEM_SHEET_R2_WORDS.undo,
-          onClick: () => void undoNotArrived(user.uid, encryption, ref),
-        },
-      });
-    } catch (markError) {
-      setError(
-        getErrorMessage(markError, 'This did not save. Nothing was changed.'),
       );
     } finally {
       setIsSaving(false);
@@ -622,7 +591,7 @@ function DraftDay({ dayKey, onClose, onWalk }: DraftDayProps) {
     if (value === 'changes') setIsShowingChanges(true);
     if (value === 'undo') setIsReviewingUndo(true);
     if (value === 'walk') onWalk();
-    if (value === 'notArrived') void notArrived();
+    if (value === 'notArrived') onNotArrived();
     if (value === 'plan') {
       onClose();
       afterBackLayersClose(
@@ -799,6 +768,7 @@ function IncomeDayScreen({ dayKey, onClose }: IncomeDayScreenProps) {
     isPaydayWalkRequested(dayKey),
   );
   useEffect(() => clearPaydayWalkRequest(), []);
+  const [isMissing, setIsMissing] = useState(false);
 
   if (listed === null && isOlder) {
     return (
@@ -810,7 +780,7 @@ function IncomeDayScreen({ dayKey, onClose }: IncomeDayScreenProps) {
     );
   }
 
-  if (listed?.status === 'notArrived') {
+  if (listed && (isMissing || listed.status === 'notArrived')) {
     return <NotArrivedView day={listed} onClose={onClose} />;
   }
 
@@ -825,7 +795,12 @@ function IncomeDayScreen({ dayKey, onClose }: IncomeDayScreenProps) {
         {listed?.status === 'confirmed' ? (
           <ConfirmedDayView day={listed} onClose={onClose} onWalk={walk} />
         ) : (
-          <DraftDay dayKey={dayKey} onClose={onClose} onWalk={walk} />
+          <DraftDay
+            dayKey={dayKey}
+            onClose={onClose}
+            onWalk={walk}
+            onNotArrived={() => setIsMissing(true)}
+          />
         )}
       </Subview>
       {isWalking && (

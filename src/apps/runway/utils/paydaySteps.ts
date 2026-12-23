@@ -245,13 +245,20 @@ export function getComingUp(
     );
     return [...bills, ...costs];
   });
-  return [
-    ...new Map(
-      items
-        .filter((item) => item.dueOn >= context.today)
-        .map((item) => [`${item.costId ?? item.itemId}:${item.dueOn}`, item]),
-    ).values(),
-  ];
+  // Two pays on one day each set aside their own share of a bill; a cost already carries its whole amount.
+  const merged = items
+    .filter((item) => item.dueOn >= context.today)
+    .reduce((byDue, item) => {
+      const key = `${item.costId ?? item.itemId}:${item.dueOn}`;
+      const held = byDue.get(key);
+      return byDue.set(
+        key,
+        held && item.kind === 'bill'
+          ? { ...item, cents: held.cents + item.cents }
+          : item,
+      );
+    }, new Map<string, ComingUpItem>());
+  return [...merged.values()];
 }
 
 export type LineNote = 'short' | 'completes' | 'dueSoon';

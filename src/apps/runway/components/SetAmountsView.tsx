@@ -84,11 +84,11 @@ function SetAmountsView({
     status.canUse
       ? SET_AMOUNTS_WORDS.covered(
           formatCentsShort(status.found),
-          formatCentsShort(need),
+          formatCentsShort(status.target),
         )
       : SET_AMOUNTS_WORDS.found(
           formatCentsShort(status.found),
-          formatCentsShort(need),
+          formatCentsShort(status.target),
           formatCentsShort(status.toGo),
         );
 
@@ -241,20 +241,25 @@ function SetAmountsView({
 
   return (
     <FormScreen isOpen onClose={requestClose} title={SET_AMOUNTS_WORDS.title}>
-      {isHidden ? getHiddenBody() : getBody()}
-      {!isHidden && (
-        <ModalFooterActions
-          note={getNote()}
-          rightActions={
-            <Button
-              disabled={!status.canUse}
-              onClick={() => onUse({ ...amounts })}
-            >
-              {SET_AMOUNTS_WORDS.use}
-            </Button>
-          }
-        />
-      )}
+      <div
+        data-set-amounts=''
+        className='sm:[&_.form-footer]:bg-popover sm:[&_.form-footer]:sticky sm:[&_.form-footer]:bottom-0 sm:[&_.form-footer]:z-10'
+      >
+        {isHidden ? getHiddenBody() : getBody()}
+        {!isHidden && (
+          <ModalFooterActions
+            note={getNote()}
+            rightActions={
+              <Button
+                disabled={!status.canUse}
+                onClick={() => onUse({ ...amounts })}
+              >
+                {SET_AMOUNTS_WORDS.use}
+              </Button>
+            }
+          />
+        )}
+      </div>
     </FormScreen>
   );
 }

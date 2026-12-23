@@ -184,6 +184,7 @@ function CoverSheet({
   if (isSetting) {
     return (
       <CoverFromSheet
+        isSettingFirst
         target={{
           id: action.itemId,
           name: action.name,

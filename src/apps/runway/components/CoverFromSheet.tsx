@@ -33,10 +33,18 @@ interface CoverFromSheetProps {
   /** What is short and by how much. */
   target: CoverTarget;
   onClose: () => void;
+  /** The door already said "Set the amounts yourself", so that page is shown first. */
+  isSettingFirst?: boolean;
+  onCovered?: () => void;
 }
 
 /** Covers what one thing is short from wherever the person picks, written once with an Undo. */
-function CoverFromSheet({ target, onClose }: CoverFromSheetProps) {
+function CoverFromSheet({
+  target,
+  onClose,
+  isSettingFirst = false,
+  onCovered,
+}: CoverFromSheetProps) {
   const today = todayAsUtcDate();
   const { addToast } = useToast();
   const mask = useMaskedText();
@@ -46,7 +54,7 @@ function CoverFromSheet({ target, onClose }: CoverFromSheetProps) {
   const [need] = useState(target.cents);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isSetting, setIsSetting] = useState(false);
+  const [isSetting, setIsSetting] = useState(isSettingFirst);
   const { amounts, isReady, toGo } = getCoverState(places, need, choice);
   const takes = choice.isOther ? [] : getTakes(places, amounts);
 
@@ -74,6 +82,7 @@ function CoverFromSheet({ target, onClose }: CoverFromSheetProps) {
         },
       });
       onClose();
+      onCovered?.();
     } catch (saveError) {
       setError(
         isOfflineFailure(saveError)

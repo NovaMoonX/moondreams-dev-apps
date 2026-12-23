@@ -488,17 +488,17 @@
         {
           "say": "Type what came in.",
           "tap": "What came in",
-          "screen": "ConfirmSheet"
+          "screen": "PaydayWalk"
         },
         {
           "say": "Continue.",
           "tap": "Continue",
-          "screen": "ConfirmSheet"
+          "screen": "PaydayWalk"
         },
         {
           "say": "Fun money is picked for you. To split it yourself, open Set the amounts yourself.",
           "tap": "Set the amounts yourself",
-          "planned": "A lighter pay",
+          "screen": "LightPaySheet",
           "issue": 1577
         },
         {
@@ -932,23 +932,23 @@
         {
           "say": "Type what came in.",
           "tap": "What came in",
-          "screen": "ConfirmSheet"
+          "screen": "PaydayWalk"
         },
         {
           "say": "Continue.",
           "tap": "Continue",
-          "screen": "ConfirmSheet"
+          "screen": "PaydayWalk"
         },
         {
           "say": "Fun money is picked for you, with its before and after. Everything else is your call.",
           "tap": "Dining",
-          "planned": "A lighter pay",
+          "screen": "LightPaySheet",
           "issue": 1577
         },
         {
           "say": "Now Fun money and Dining share the $40.",
           "tap": "Use this",
-          "planned": "A lighter pay",
+          "screen": "LightPaySheet",
           "issue": 1577
         },
         {
@@ -1238,13 +1238,13 @@
         {
           "say": "Fun money is picked for you. Everything else is your call.",
           "tap": "Dining",
-          "planned": "A lighter pay",
+          "screen": "LightPaySheet",
           "issue": 1577
         },
         {
           "say": "Fun money and Dining share it.",
           "tap": "Use this",
-          "planned": "A lighter pay",
+          "screen": "LightPaySheet",
           "issue": 1577
         },
         {

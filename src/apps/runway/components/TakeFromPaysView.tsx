@@ -186,8 +186,10 @@ function TakeFromPaysView({
       )}
       {covering !== null && (
         <CoverFromSheet
+          isSettingFirst
           target={{ id: itemId, name: horizon.name, cents: covering }}
           onClose={() => setCovering(null)}
+          onCovered={onBack}
         />
       )}
       <ModalFooterActions

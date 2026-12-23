@@ -1273,10 +1273,15 @@ export const MISSED_PAY_WORDS = {
   perPay: 'Its share for this pay',
   stillShort: 'Still short',
   coverRow: 'Cover',
-  next: (until: string, bills: string[]) =>
-    bills.length === 0
-      ? `Wants take a break until ${until}.`
-      : `Wants take a break until ${until}, and ${bills.join(', ')} catches up from your next pays.`,
+  next: (until: string, bills: string[]) => {
+    const pause = `Wants take a break until ${until}`;
+    if (bills.length === 0) return `${pause}.`;
+    const named =
+      bills.length === 1
+        ? `${bills[0]} catches`
+        : `${bills.slice(0, -1).join(', ')} and ${bills.at(-1)} catch`;
+    return `${pause}, and ${named} up from your next pays.`;
+  },
   needsPick: 'Pick what covers it.',
   plan: 'Plan around it',
   done: 'Planned around it',
@@ -1313,7 +1318,6 @@ export const CONFIRM_WORDS = {
   confirm: 'Confirm',
   confirmed: 'Confirmed',
   markNotArrived: 'Did not arrive',
-  markedNotArrived: 'Marked as not arrived',
   undoNotArrived: 'Put this day back',
   offline: 'No connection. Nothing was saved.',
   planned: 'Planned',

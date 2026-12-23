@@ -19,6 +19,7 @@ import {
   formatCentsShort,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
+import LightPaySheet from '@apps/runway/components/LightPaySheet';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   CONFIRM_WORDS,
@@ -71,6 +72,7 @@ function PayAnswer({
   const [arrivedOn, setArrivedOn] = useState(toDateInputValue(today));
   const [sheetCents, setSheetCents] = useState<Cents | null>(null);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const [lightCents, setLightCents] = useState<Cents | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isAsking = isDifferent || isVarying || deposit !== null;
@@ -158,7 +160,11 @@ function PayAnswer({
         isDisabled,
       };
     if (isLess)
-      return { label: PAYDAY_WORDS.lessNext, onClick: openSheet, isDisabled };
+      return {
+        label: PAYDAY_WORDS.lessNext,
+        onClick: () => setLightCents(arrivedCents),
+        isDisabled,
+      };
     return {
       label: PAYDAY_WORDS.confirm(
         arrivedCents === null ? null : money(arrivedCents),
@@ -270,6 +276,15 @@ function PayAnswer({
           receivedCents={sheetCents}
           onConfirmed={onConfirmed}
           onClose={() => setIsSheetOpen(false)}
+        />
+      )}
+      {lightCents !== null && date !== null && (
+        <LightPaySheet
+          incomeDayKey={day.dayKey}
+          receivedCents={lightCents}
+          arrivedOn={date}
+          onDone={onConfirmed}
+          onClose={() => setLightCents(null)}
         />
       )}
     </>

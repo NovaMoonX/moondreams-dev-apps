@@ -251,6 +251,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
                 day={day}
                 part='coming'
                 nextPayOn={nextPayOn}
+                heading={days.length > 1 ? getPayName(day) : undefined}
               />
             ))}
             <ComingExtras

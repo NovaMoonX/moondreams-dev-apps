@@ -28,6 +28,7 @@ import {
   MISSED_PAY_WORDS,
   MOVE_WORDS,
 } from '@apps/runway/constants';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { addUtcDays, todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { ListedDay } from '@apps/runway/engine/depositDays';
 import {
@@ -86,6 +87,7 @@ function NotArrivedView({
   const { user } = useAuth();
   const { addToast } = useToast();
   const today = todayAsUtcDate();
+  const mask = useMaskedText();
   const isSkipped = day.status === 'notArrived';
   const view = useAppSelector((state) => selectDraft(state, day.dayKey, today));
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
@@ -297,7 +299,7 @@ function NotArrivedView({
         caption={
           isSkipped
             ? MISSED_PAY_WORDS.stillShort
-            : MISSED_PAY_WORDS.needs(formatCentsShort(need), untilText)
+            : mask(MISSED_PAY_WORDS.needs(formatCentsShort(need), untilText))
         }
       >
         <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>

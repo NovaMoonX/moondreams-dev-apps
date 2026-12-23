@@ -255,6 +255,10 @@ function LightPaySheet({
       setError(CONFIRM_COVER_WORDS.coverGone);
       return;
     }
+    if (!navigator.onLine) {
+      setError(CONFIRM_WORDS.offline);
+      return;
+    }
     setError(null);
     setIsSaving(true);
     try {

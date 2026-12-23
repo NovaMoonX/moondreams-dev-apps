@@ -500,10 +500,17 @@ interface ChecklistScreenProps {
   /** `todo` is what there is to do now; `coming` is what the pay set aside for that isn't due yet, with nothing to tick. */
   part: 'todo' | 'coming';
   nextPayOn: number | null;
+  /** Names the pay over what's coming from it, when a day has more than one. */
+  heading?: string;
 }
 
 /** What to do with the money of a confirmed day: the bills it set money aside for, ready to pay or still waiting for the rest. */
-function ChecklistScreen({ day, part, nextPayOn }: ChecklistScreenProps) {
+function ChecklistScreen({
+  day,
+  part,
+  nextPayOn,
+  heading,
+}: ChecklistScreenProps) {
   const record = useAppSelector((state) =>
     selectEffectiveSplit(state, day.dayKey),
   );
@@ -797,6 +804,7 @@ function ChecklistScreen({ day, part, nextPayOn }: ChecklistScreenProps) {
     if (soonCount + laterCount === 0) return null;
     return (
       <div className='space-y-3'>
+        {heading && <SectionDivider label={heading} />}
         {renderQuiet(rows.comingUp)}
         {laterCount > 0 && (
           <FoldedSection label={PAYDAY_WORDS.afterNextPay} count={laterCount}>

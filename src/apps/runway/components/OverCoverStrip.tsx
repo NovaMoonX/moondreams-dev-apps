@@ -183,6 +183,7 @@ function OverCoverStrip({
       </Button>
       {isSetting && (
         <CoverFromSheet
+          isSettingFirst
           target={{ id: itemId, name, cents: overCents }}
           onClose={() => setIsSetting(false)}
         />
