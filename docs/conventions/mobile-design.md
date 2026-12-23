@@ -32,6 +32,7 @@ Misalignment is what people notice first, so it is measured, never eyeballed. "L
 - **A row of fixed boxes (a code's characters, digits) shrinks with the width it's given.** Each box is `flex-1` with a max width and an aspect ratio, never a fixed width, and is checked at 360dp and 375pt: six 46px boxes, a dash and their gaps clipped there (Waybi's invite code).
 - **A scrolling list in a sheet shows that it scrolls**: its height is not a whole number of rows, so a part row peeks out.
 - **Emoji text gets an explicit `lineHeight`**, or iOS clips the taller glyph at large text.
+- **Nothing sits under the system's bars, and foldables are checked folded and unfolded** (`foldables.md`): a bar or footer that adds padding or bigger contents sets its height to fit them, and every check runs with gesture and three-button navigation and on a Galaxy Fold 8 folded and unfolded.
 - **A map fills its space and keeps its controls clear of the system's.** The person's own location, the zoom and the attribution stay visible above sheets and the home bar, and nothing the app draws sits under the status bar or the notch.
 
 ## Links people share
