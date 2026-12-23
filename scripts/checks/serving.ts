@@ -1,10 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { minimatch } from 'minimatch';
 
+import { PRERENDERED_PAGES } from '../../src/prerender/pages';
+
 // A missing build file answered with the page (200, text/html) is stored by the edge and the browser under the
 // file's name, and a screen can't load until that copy expires. This holds the hosting rewrite and the worker to a
 // real 404 kept nowhere, hashed files kept for good, and the page and service worker re-checked on every load.
-// With --live <origin> it asks the deployed site the same questions.
+// With --live <origin> it asks the deployed site the same questions. Pages that must read without scripts
+// (src/prerender/pages.ts) are served from their own prerendered file, and live, their HTML holds their words.
 
 const failures: string[] = [];
 const expect = (isTrue: boolean, message: string) => {
@@ -21,6 +24,15 @@ expect(!isRewritten('/assets/RunwayPage-abc123.js'), 'firebase.json sends a miss
 expect(!isRewritten('/assets/index-abc123.css'), 'firebase.json sends a missing /assets/ stylesheet to the page');
 expect(isRewritten('/runway'), 'firebase.json no longer sends app paths to the page');
 expect(isRewritten('/runway/plan/abc'), 'firebase.json no longer sends deep app paths to the page');
+PRERENDERED_PAGES.forEach(({ path, file }) => {
+  const first = (hosting.rewrites ?? []).find(({ source, regex }) =>
+    source ? minimatch(path, source, { dot: true }) : regex ? new RegExp(regex).test(path) : false,
+  );
+  expect(
+    first?.destination === `/${file}`,
+    `firebase.json serves ${first?.destination ?? 'nothing'} for ${path}, not its prerendered /${file}`,
+  );
+});
 
 type Script = (url: URL, init?: RequestInit) => Response;
 const respond = (body: string, type: string, status = 200) =>
@@ -96,6 +108,20 @@ const checkLive = async (origin: string) => {
   expect(
     /no-cache/.test(version.headers.get('cache-control') ?? ''),
     `live: version.json is kept without re-checking (${version.headers.get('cache-control')})`,
+  );
+
+  await Promise.all(
+    PRERENDERED_PAGES.map(async ({ path, mustSay }) => {
+      const response = await fetch(`${origin}${path}`);
+      const words = (await response.text())
+        .replace(/<style[\s\S]*?<\/style>/g, '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&#x27;|&apos;/g, "'")
+        .replace(/\s+/g, ' ');
+      mustSay
+        .filter((phrase) => !words.includes(phrase))
+        .forEach((phrase) => failures.push(`live: ${path} without scripts doesn't say "${phrase}"`));
+    }),
   );
 
   const entry = (await page.text()).match(/\/assets\/index-[\w-]+\.js/)?.[0];

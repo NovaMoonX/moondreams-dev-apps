@@ -3,8 +3,13 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, Platform, Text, useColorScheme, View } from 'react-native';
+import { Phone } from 'lucide-react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { WAYBI_PRIVACY_PROMISE } from '@shared/waybi/copy';
+
+import { ACCOUNT_DELETED_LINE } from '@/account/accountGone';
+import { useAccountDeletedNotice } from '@/account/useAccountGone';
 import { AppleLink, GoogleButton } from '@/auth/ProviderButtons';
 import {
   signInAsTestPerson,
@@ -28,6 +33,7 @@ export default function SignIn() {
   const scheme = useColorScheme();
   const [busy, setBusy] = useState<Busy>(null);
   const foreground = String(useCSSVariable('--color-foreground') ?? '');
+  const deleted = useAccountDeletedNotice();
 
   const run = async (
     which: Exclude<Busy, null>,
@@ -84,11 +90,17 @@ export default function SignIn() {
               Sign in as a test person
             </Button>
           ) : null}
-          <Button size='sm' variant='tertiary' disabled={busy !== null} onPress={() => router.push('/sign-in-phone')}>
+          <Button
+            size='sm'
+            variant='tertiary'
+            icon={<Phone size={18} color={foreground} strokeWidth={2} />}
+            disabled={busy !== null}
+            onPress={() => router.push('/sign-in-phone')}
+          >
             Use my phone number
           </Button>
           <Text className='text-muted-foreground px-4 text-center font-sans text-sm'>
-            Only the people you add to a circle can see where you are.
+            {WAYBI_PRIVACY_PROMISE}
           </Text>
         </View>
       }
@@ -107,6 +119,11 @@ export default function SignIn() {
       <Text className='text-muted-foreground text-center font-sans text-base'>
         Keep an eye out for your people, privately.
       </Text>
+      {deleted ? (
+        <Text accessibilityRole='alert' className='text-foreground mt-4 text-center font-sans-semibold text-base'>
+          {ACCOUNT_DELETED_LINE}
+        </Text>
+      ) : null}
     </Screen>
   );
 }
