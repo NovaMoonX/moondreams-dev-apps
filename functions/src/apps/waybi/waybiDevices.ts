@@ -74,7 +74,7 @@ export async function pushToWaybi(
       const answer = await messaging.sendEachForMulticast({
         tokens,
         notification: { title: p.title, body: p.body },
-        data: p.path ? { path: p.path } : {},
+        data: { ...(p.data ?? {}), ...(p.path ? { path: p.path } : {}) },
         // An alert that couldn't reach the phone in time is dropped rather than shown late.
         android: {
           priority: 'high',
@@ -82,6 +82,8 @@ export async function pushToWaybi(
           ...(p.collapseKey ? { collapseKey: p.collapseKey } : {}),
         },
         apns: {
+          // Data the app reads without a tap (Look now's wake) also wakes the app in the background on an iPhone.
+          ...(p.data ? { payload: { aps: { contentAvailable: true } } } : {}),
           headers: {
             'apns-expiration': String(
               Math.floor(Date.now() / 1000) + p.ttlSeconds,

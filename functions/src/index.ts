@@ -24,6 +24,8 @@ export { redeemWaybiInvite } from './apps/waybi/inviteCallables.js';
 export { claimWaybiDevice } from './apps/waybi/waybiDevices.js';
 export { askWaybiCheckIn } from './apps/waybi/checkInCallables.js';
 export { answerWaybiCheckIn } from './apps/waybi/checkInCallables.js';
+export { askWaybiLook } from './apps/waybi/lookCallables.js';
+export { answerWaybiLook } from './apps/waybi/lookCallables.js';
 export { sendWaybiVisitAlerts } from './apps/waybi/sendVisitAlerts.js';
 export { updateWaybiHistoryOnUpload } from './apps/waybi/syncHistory.js';
 export { updateWaybiHistoryOnZone } from './apps/waybi/syncHistory.js';

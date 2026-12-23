@@ -1,0 +1,189 @@
+// Look now on the phones, on a fixed clock (src/look/lookModel.ts, #1784): what the person asking sees (waiting, looking,
+// a no that reads the same for Never, the wait before asking again), which Looks keep the looked-at phone on Live, the
+// push wake that turns Live on with Waybi closed, who may ask, and the words for each Looking choice. Its times must
+// match the server's (functions/src/apps/waybi/look.ts), which decides every ask. The app has no test runner, so this
+// runs the pure functions with Node's type stripping. Run: npm run -s look:check
+import assert from 'node:assert/strict';
+
+import * as server from '../../../functions/src/apps/waybi/look.ts';
+import {
+  ANSWER_WITHIN_MS,
+  canAsk,
+  isLooking,
+  isOpenAsk,
+  LOOK_GAP_MS,
+  LOOK_MS,
+  lookingAt,
+  minutesLeft,
+  openAsks,
+  readLookRecord,
+  readLookRecords,
+  readLookSetting,
+  readLookWake,
+  runningLooks,
+  settingCopy,
+  viewerLine,
+  viewerLook,
+  viewerLookChangesAtMs,
+} from '../src/look/lookModel.ts';
+
+const NOW = Date.UTC(2026, 11, 23, 22, 0, 0);
+const MIN = 60 * 1000;
+const ask = (at = NOW) => ({ askedAt: at, state: 'ask', untilMs: null, answeredAt: null });
+const allowed = (until, at = NOW - MIN) => ({ askedAt: at, state: 'allowed', untilMs: until, answeredAt: at });
+const declined = (at = NOW - MIN) => ({ askedAt: at, state: 'declined', untilMs: null, answeredAt: at });
+
+const cases = [
+  [
+    'the phone keeps the server’s times',
+    () => {
+      assert.equal(LOOK_MS, server.LOOK_MS);
+      assert.equal(LOOK_GAP_MS, server.LOOK_GAP_MS);
+      assert.equal(ANSWER_WITHIN_MS, server.ANSWER_WITHIN_MS);
+    },
+  ],
+  [
+    'the phone reads a record the way the server writes it',
+    () => {
+      const written = { askedAt: NOW, state: 'allowed', untilMs: NOW + LOOK_MS, answeredAt: NOW };
+      assert.deepEqual(readLookRecord(written), written);
+      assert.deepEqual(readLookRecord({ askedAt: NOW, state: 'ask' }), ask());
+      assert.equal(readLookRecord({ askedAt: NOW, state: 'peek' }), null);
+      assert.deepEqual(Object.keys(readLookRecords({ a: written, b: 'junk', c: null })), ['a']);
+    },
+  ],
+  ['nothing asked: they may ask', () => assert.deepEqual(viewerLook(null, NOW), { kind: 'none' })],
+  [
+    'an open ask waits, then reads as a no once it can’t be answered',
+    () => {
+      assert.deepEqual(viewerLook(ask(), NOW + MIN), { kind: 'waiting', askedAt: NOW });
+      assert.deepEqual(viewerLook(ask(), NOW + ANSWER_WITHIN_MS + 1), { kind: 'no', askAgainAtMs: NOW + LOOK_GAP_MS });
+      assert.equal(viewerLookChangesAtMs(ask(), NOW), NOW + ANSWER_WITHIN_MS + 1);
+    },
+  ],
+  [
+    'a yes shows Live until it ends, then a wait before asking again',
+    () => {
+      const r = allowed(NOW + LOOK_MS);
+      assert.deepEqual(viewerLook(r, NOW), { kind: 'looking', untilMs: NOW + LOOK_MS });
+      assert.deepEqual(viewerLook(r, NOW + LOOK_MS), { kind: 'ended', askAgainAtMs: NOW + LOOK_MS + LOOK_GAP_MS });
+      assert.deepEqual(viewerLook(r, NOW + LOOK_MS + LOOK_GAP_MS), { kind: 'none' });
+      assert.equal(viewerLookChangesAtMs(r, NOW), NOW + LOOK_MS);
+    },
+  ],
+  [
+    'a no (or a Never) waits LOOK_GAP_MS from the ask',
+    () => {
+      assert.deepEqual(viewerLook(declined(NOW), NOW + MIN), { kind: 'no', askAgainAtMs: NOW + LOOK_GAP_MS });
+      assert.deepEqual(viewerLook(declined(NOW), NOW + LOOK_GAP_MS), { kind: 'none' });
+    },
+  ],
+  [
+    'the phone’s wait before asking again matches the server’s',
+    () => {
+      for (const r of [ask(), allowed(NOW + LOOK_MS), allowed(NOW + MIN), declined(NOW)]) {
+        for (const at of [NOW, NOW + 3 * MIN, NOW + 7 * MIN, NOW + 12 * MIN, NOW + 20 * MIN]) {
+          const phone = viewerLook(r, at);
+          const mayAsk = phone.kind === 'none';
+          const serverRecord = server.readLookRecord(r);
+          assert.equal(mayAsk, server.nextAskAtMs(serverRecord, at) === null, `${r.state} at +${(at - NOW) / MIN} min`);
+        }
+      }
+    },
+  ],
+  [
+    'only a running Look keeps the looked-at phone on Live, and only the asker sees it',
+    () => {
+      const atMe = { mom: allowed(NOW + LOOK_MS), sam: ask(), ana: allowed(NOW - 1), kim: declined() };
+      assert.deepEqual(runningLooks(atMe, NOW), [{ until: NOW + LOOK_MS }]);
+      assert.deepEqual(lookingAt(atMe, NOW), ['mom']);
+      assert.deepEqual(openAsks({ ...atMe, old: ask(NOW - ANSWER_WITHIN_MS - 1) }, NOW), ['sam']);
+      assert.equal(isLooking(atMe.mom, NOW), true);
+      assert.equal(isLooking(atMe.ana, NOW), false);
+      assert.equal(isOpenAsk(atMe.sam, NOW), true);
+    },
+  ],
+  [
+    'a push wakes Live only for this account, only while the Look runs, never longer than one',
+    () => {
+      const data = { wake: 'look', owner: 'kai', untilMs: String(NOW + LOOK_MS) };
+      assert.equal(readLookWake(data, 'kai', NOW), NOW + LOOK_MS);
+      assert.equal(readLookWake(data, 'sam', NOW), null);
+      assert.equal(readLookWake(data, null, NOW), null);
+      assert.equal(readLookWake(data, 'kai', NOW + LOOK_MS), null);
+      assert.equal(readLookWake({ ...data, untilMs: String(NOW + 60 * MIN) }, 'kai', NOW), null);
+      assert.equal(readLookWake({ ...data, wake: 'other' }, 'kai', NOW), null);
+      assert.equal(readLookWake(undefined, 'kai', NOW), null);
+      // The server's own wake reads back.
+      assert.equal(readLookWake(server.lookWake('kai', NOW + LOOK_MS), 'kai', NOW), NOW + LOOK_MS);
+    },
+  ],
+  [
+    'only On the map lets someone ask; Live needs no Look; Arrive & leave, Hidden and a break can’t',
+    () => {
+      assert.equal(canAsk(['spot']), 'yes');
+      assert.equal(canAsk(['spot', 'places']), 'yes');
+      assert.equal(canAsk(['live']), 'alreadyLive');
+      assert.equal(canAsk(['goLive', 'spot']), 'alreadyLive');
+      assert.equal(canAsk(['places']), 'notOnMap');
+      assert.equal(canAsk(['nothing']), 'notOnMap');
+      assert.equal(canAsk(['onBreak']), 'notOnMap');
+      assert.equal(canAsk([]), 'notOnMap');
+    },
+  ],
+  [
+    'Ask me is the default, and the choices say plainly what each one does',
+    () => {
+      assert.equal(readLookSetting(undefined), 'ask');
+      assert.equal(readLookSetting('always'), 'always');
+      assert.equal(settingCopy('ask', 'Robin').label, 'Ask me');
+      assert.match(settingCopy('always', 'Robin').line, /without asking you first/);
+      assert.match(settingCopy('always', 'Robin').line, /notification each time/);
+      assert.match(settingCopy('never', 'Robin').line, /aren't notified/);
+    },
+  ],
+  [
+    'the asker reads who, how long and that only they see it, in min and never "a note"',
+    () => {
+      assert.equal(
+        viewerLine({ kind: 'none' }, 'Kai', NOW),
+        'Kai gets a notification. If they say yes, you see them Live for 5 min. Only you see it.',
+      );
+      assert.equal(
+        viewerLine({ kind: 'looking', untilMs: NOW + 4 * MIN + 1 }, 'Kai', NOW),
+        'You can see Kai Live for 5 more min. Only you can see it.',
+      );
+      assert.equal(
+        viewerLine({ kind: 'no', askAgainAtMs: NOW + 8 * MIN }, 'Kai', NOW),
+        "Kai can't share right now. You can ask again in 8 min.",
+      );
+      assert.equal(minutesLeft(NOW + 1, NOW), 1);
+      const all = [
+        ...['ask', 'always', 'never'].map((s) => settingCopy(s, 'Kai').line),
+        ...[
+          { kind: 'none' },
+          { kind: 'waiting', askedAt: NOW },
+          { kind: 'looking', untilMs: NOW + MIN },
+          { kind: 'ended', askAgainAtMs: NOW + MIN },
+        ].map((l) => viewerLine(l, 'Kai', NOW)),
+      ];
+      for (const line of all) {
+        assert.ok(!/\bnote\b/i.test(line), line);
+        assert.ok(!/\d\s?m\b/.test(line), `bare m in: ${line}`);
+        assert.ok(!/\bminutes?\b/.test(line), `minutes is "min": ${line}`);
+      }
+    },
+  ],
+];
+
+const failures = cases.filter(([name, run]) => {
+  try {
+    run();
+    return false;
+  } catch (error) {
+    console.error(`FAIL ${name}\n${error.message}`);
+    return true;
+  }
+});
+console.log(`Look now checks: ${cases.length - failures.length}/${cases.length} passed`);
+process.exit(failures.length === 0 ? 0 : 1);

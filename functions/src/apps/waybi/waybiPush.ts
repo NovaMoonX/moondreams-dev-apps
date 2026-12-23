@@ -17,6 +17,11 @@ export type WaybiPush = {
   collapseKey?: string;
   /** How long FCM keeps trying a phone that's off before dropping the message. Default an hour, at most 4 weeks. */
   ttlSeconds?: number;
+  /**
+   * Extra data the app reads without a tap, such as Look now's wake (#1784). Short ASCII keys and string values only,
+   * at most 5; `path` is the tap's own and never taken from here.
+   */
+  data?: Record<string, string>;
 };
 
 /** A push after cleaning: words cut, tap and key checked, a lifetime always set. */
@@ -69,6 +74,23 @@ export function readDevices(
   });
 }
 
+/** Data FCM and APNs both carry: keys of letters only, values up to 200 characters, at most 5 pairs. */
+export function cleanData(
+  data: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  if (!data) return undefined;
+  const kept = Object.entries(data)
+    .filter(
+      ([k, v]) =>
+        /^[a-z][A-Za-z]{0,30}$/.test(k) &&
+        k !== 'path' &&
+        typeof v === 'string' &&
+        v.length <= 200,
+    )
+    .slice(0, 5);
+  return kept.length === 0 ? undefined : Object.fromEntries(kept);
+}
+
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
@@ -79,12 +101,14 @@ const cleanKey = (key: string | undefined) =>
 export function cleanPush(push: WaybiPush): CleanPush {
   const path = appPath(push.path);
   const key = cleanKey(push.collapseKey);
+  const data = cleanData(push.data);
   const ttl = push.ttlSeconds ?? DEFAULT_TTL_SECONDS;
   return {
     title: clip(push.title.trim(), MAX_TITLE),
     body: clip(push.body.trim(), MAX_BODY),
     ...(path ? { path } : {}),
     ...(key ? { collapseKey: key } : {}),
+    ...(data ? { data } : {}),
     ttlSeconds: Number.isFinite(ttl)
       ? Math.min(Math.max(0, Math.floor(ttl)), MAX_TTL_SECONDS)
       : DEFAULT_TTL_SECONDS,

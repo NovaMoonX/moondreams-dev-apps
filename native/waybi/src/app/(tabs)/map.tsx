@@ -37,6 +37,7 @@ import {
   watchMyCircleIds,
 } from '@/data/sharing';
 import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
+import { DebugOnly } from '@/debug/DebugBlock';
 import { useShowError } from '@/debug/DebugDetails';
 import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
@@ -45,6 +46,8 @@ import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
+import { canAsk, type LookRecord, lookingAt } from '@/look/lookModel';
+import { watchMyLooks } from '@/look/looks';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
 import { photoUri } from '@/photos/photoModel';
@@ -329,6 +332,20 @@ function useSpots(uids: string[], describe: (uid: string) => string, inFront: bo
 }
 
 /** A member's name as the circle stores it from their sign-in; never an email address. */
+/** The signed-in person's own Looks, by whom they asked (`waybi/lookOut`). */
+function useMyLooks(uid: string | null): Record<string, LookRecord> {
+  const [looks, setLooks] = useState<Record<string, LookRecord>>({});
+  useEffect(() => {
+    if (uid === null) return;
+    const stop = watchMyLooks(uid, setLooks, (error) => console.warn("Map: couldn't read your looks", error));
+    return () => {
+      stop();
+      setLooks({});
+    };
+  }, [uid]);
+  return looks;
+}
+
 function nameOf(member: CircleMember): string | null {
   const name = member.name?.trim() ?? '';
   return name !== '' && !name.includes('@') ? name : null;
@@ -401,7 +418,11 @@ export default function MapHome() {
   const afterGrace = (member: CircleMember) =>
     member.breakUntil === null || member.breakUntil + BREAK_GRACE_MS <= serverNow;
   const seesSpot = (member: CircleMember) => readsFor(memberShows(member, serverNow)).spot;
-  const seesLive = (member: CircleMember) => readsFor(memberShows(member, serverNow)).live;
+  // A running Look (#1784) lets only this viewer read that person's Live record until it ends.
+  const myLooks = useMyLooks(uid);
+  const looking = lookingAt(myLooks, serverNow);
+  const seesLive = (member: CircleMember) =>
+    readsFor(memberShows(member, serverNow)).live || looking.includes(member.uid);
   const readsSpot = (member: CircleMember) => seesSpot(member) && afterGrace(member);
   const readsLive = (member: CircleMember) => seesLive(member) && afterGrace(member);
   const watched = [...(uid ? [uid] : []), ...others.filter(readsSpot).map((member) => member.uid)];
@@ -452,6 +473,7 @@ export default function MapHome() {
       person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false })],
     ),
     ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
+    ...Object.values(myLooks).flatMap(({ untilMs }) => (untilMs !== null && untilMs > serverNow ? [untilMs] : [])),
     ...others.flatMap(({ breakUntil }) =>
       breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
     ),
@@ -788,22 +810,39 @@ export default function MapHome() {
             }
             ItemSeparatorComponent={() => <View className='bg-border ml-[58px] h-px' />}
             renderItem={({ item: person }: { item: Person }) => (
-              <PersonRow
-                uid={person.member.uid}
-                name={person.name}
-                photo={photos[person.member.uid] ?? null}
-                level={person.member.level}
-                freshness={person.freshness}
-                spotMs={person.spotMs}
-                breakUntil={person.member.breakUntil}
-                loading={person.loading}
-                failed={person.failed}
-                nowMs={serverNow}
-                onPress={person.spot ? () => goTo(person.spot as LiveSpot) : undefined}
-                onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
-                liveLine={person.liveLine}
-                onExplainLive={person.slowed ? () => setExplainingSlowed(true) : undefined}
-              />
+              <View>
+                <PersonRow
+                  uid={person.member.uid}
+                  name={person.name}
+                  photo={photos[person.member.uid] ?? null}
+                  level={person.member.level}
+                  freshness={person.freshness}
+                  spotMs={person.spotMs}
+                  breakUntil={person.member.breakUntil}
+                  loading={person.loading}
+                  failed={person.failed}
+                  nowMs={serverNow}
+                  onPress={person.spot ? () => goTo(person.spot as LiveSpot) : undefined}
+                  onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
+                  liveLine={person.liveLine}
+                  onExplainLive={person.slowed ? () => setExplainingSlowed(true) : undefined}
+                />
+                {/* Look now is for debug viewers until it's checked on phones (an item on its PR). */}
+                {looking.includes(person.member.uid) || canAsk([memberShows(person.member, serverNow)]) === 'yes' ? (
+                  <DebugOnly fallback={null}>
+                    <Pressable
+                      testID={`look-now-${person.member.uid}`}
+                      accessibilityRole='button'
+                      onPress={() => router.push(`/look/${person.member.uid}`)}
+                      className='ml-[58px] min-h-11 justify-center pb-2'
+                    >
+                      <Text className='font-sans-extrabold text-primary text-sm'>
+                        {looking.includes(person.member.uid) ? 'Looking now' : 'Look now'}
+                      </Text>
+                    </Pressable>
+                  </DebugOnly>
+                ) : null}
+              </View>
             )}
           />
         </BottomSheet>

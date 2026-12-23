@@ -8,6 +8,9 @@ import {
   watchMyDirectShares,
 } from '@/data/sharing';
 
+import { type LookRecord, runningLooks } from '@/look/lookModel';
+import { watchLooksAtMe } from '@/look/looks';
+
 import { isTrackingAvailable, setTrackingLive } from '../../modules/waybi-tracking';
 import { callChanged, type LiveCall, nextLookAtMs, planLiveCall } from './liveState';
 
@@ -15,13 +18,14 @@ type Mine = Pick<CircleMember, 'level' | 'breakUntil' | 'goLive'>;
 
 /**
  * Turns Live sending on and off for the signed-in person, from their own records: a circle on Live, a running Go Live
- * or a one-to-one share turns it on (src/live/liveState.ts). It renews the lease while Live holds and looks again
+ * a one-to-one share or a running Look at them turns it on (src/live/liveState.ts). It renews the lease while Live holds and looks again
  * when a break, Go Live or share ends. Battery isn't read yet, so Live is never slowed by this app (an item on the PR).
  */
 export function useLiveDriver(uid: string | null) {
   const [cids, setCids] = useState<string[]>([]);
   const [mine, setMine] = useState<Record<string, Mine>>({});
   const [shares, setShares] = useState<DirectShare[]>([]);
+  const [looks, setLooks] = useState<Record<string, LookRecord>>({});
   const [tick, setTick] = useState(0);
   const last = useRef<LiveCall | null>(null);
   const wasBatteryLow = useRef(false);
@@ -31,11 +35,14 @@ export function useLiveDriver(uid: string | null) {
     const report = (what: string) => (error: Error) => console.warn(`Live: couldn't read ${what}`, error);
     const stopIds = watchMyCircleIds(uid, setCids, report('your circles'));
     const stopShares = watchMyDirectShares(uid, setShares, report('your one-to-one shares'));
+    const stopLooks = watchLooksAtMe(uid, setLooks, report('who is looking at you'));
     return () => {
       stopIds();
       stopShares();
+      stopLooks();
       setCids([]);
       setShares([]);
+      setLooks({});
       setMine({});
     };
   }, [uid]);
@@ -69,6 +76,7 @@ export function useLiveDriver(uid: string | null) {
     const inputs = {
       myCircles: Object.values(mine),
       myDirectShares: shares,
+      myLooks: runningLooks(looks, Date.now()),
       batteryPct: null,
       powerSaver: false,
       wasBatteryLow: wasBatteryLow.current,
@@ -84,7 +92,7 @@ export function useLiveDriver(uid: string | null) {
     }
     const timer = setTimeout(() => setTick((n) => n + 1), Math.max(1000, nextLookAtMs(inputs) - inputs.nowMs));
     return () => clearTimeout(timer);
-  }, [uid, mine, shares, tick]);
+  }, [uid, mine, shares, looks, tick]);
 
   // Signing out turns Live off, so this phone never keeps sending for the last account.
   useEffect(() => {
