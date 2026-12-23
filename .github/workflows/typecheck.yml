@@ -29,3 +29,4 @@ jobs:
       - run: npm ci --prefix functions
       - run: npm run typecheck
       - run: npm run check:journeys
+      - run: npm run check:app-people
