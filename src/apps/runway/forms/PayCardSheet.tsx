@@ -34,6 +34,7 @@ import { isFlag, isText, readDraftFields } from '@apps/runway/forms/draftParse';
 
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -43,6 +44,11 @@ import {
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import { getMinimumDue } from '@apps/runway/engine/cards';
 import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
+import {
+  getCardPendingCents,
+  getCardToPayCents,
+  selectPendingByCard,
+} from '@apps/runway/store/selectors/cardPendingSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import type { CardPaymentCovers, OpenCard } from '@apps/runway/types';
 import {
@@ -95,6 +101,14 @@ function PayCardSheet({ card, onClose, onCancel }: PayCardSheetProps) {
   const cards = useAppSelector(selectAllCards);
   const balances = useAppSelector(selectBalances);
   const reserveCents = Math.max(0, balances.reserveByCard[card.id] ?? 0);
+  const pendingCents = getCardPendingCents(
+    useAppSelector(selectPendingByCard),
+    card.id,
+    reserveCents,
+  );
+  // What has only pended isn't asked for yet; with nothing posted, all of it can still be paid.
+  const toPayCents =
+    getCardToPayCents(reserveCents, pendingCents) || reserveCents;
   const name = getCardName(card, cards);
   const bankDueCard =
     useAppSelector(selectCardsWithBankDue).find(
@@ -119,7 +133,7 @@ function PayCardSheet({ card, onClose, onCancel }: PayCardSheetProps) {
     ),
   );
   const [initial] = useState(() => ({
-    amount: reserveCents > 0 ? centsToInputValue(reserveCents) : '',
+    amount: toPayCents > 0 ? centsToInputValue(toPayCents) : '',
     day: toDateInputValue(today),
   }));
   const draftKey = `${FORM_DRAFT_PREFIX}pay-card:${card.id}`;
@@ -145,7 +159,7 @@ function PayCardSheet({ card, onClose, onCancel }: PayCardSheetProps) {
   const paidCents =
     cents !== null && cents > 0 && cents <= MAX_PURCHASE_CENTS ? cents : null;
   const paidOn = fromDateInputValue(day) ?? null;
-  const isBelowFull = paidCents !== null && paidCents < reserveCents;
+  const isBelowFull = paidCents !== null && paidCents < toPayCents;
   const getCovers = (): CardPaymentCovers => {
     if (!isBelowFull) return 'full';
     if (minimumCents !== null)
@@ -156,7 +170,7 @@ function PayCardSheet({ card, onClose, onCancel }: PayCardSheetProps) {
   const handleAmountChange = (value: string) => {
     setAmount(value);
     const next = parseMoneyToCents(value);
-    if (next !== null && next >= reserveCents) setIsMinimum(false);
+    if (next !== null && next >= toPayCents) setIsMinimum(false);
   };
   // A payment before tracking started, or inside months already added up, would count nowhere.
   const floor = useAppSelector((state) =>
@@ -169,15 +183,15 @@ function PayCardSheet({ card, onClose, onCancel }: PayCardSheetProps) {
     ),
   );
   const quickAmounts =
-    minimumCents !== null && minimumCents < reserveCents
+    minimumCents !== null && minimumCents < toPayCents
       ? [
           {
             text: mask(CARD_WORDS.minimumQuick(formatCents(minimumCents))),
             cents: minimumCents,
           },
           {
-            text: mask(CARD_WORDS.everythingQuick(formatCents(reserveCents))),
-            cents: reserveCents,
+            text: mask(CARD_WORDS.everythingQuick(formatCents(toPayCents))),
+            cents: toPayCents,
           },
         ]
       : [];
@@ -327,6 +341,13 @@ function PayCardSheet({ card, onClose, onCancel }: PayCardSheetProps) {
             onChange={handleAmountChange}
             disabled={isSaving}
           />
+          {toPayCents < reserveCents && (
+            <p className='text-muted-foreground text-center text-sm text-pretty'>
+              <MaskedText>
+                {CARD_WORDS.morePending(formatCents(reserveCents - toPayCents))}
+              </MaskedText>
+            </p>
+          )}
           {quickAmounts.length > 0 && (
             <SuggestionChips
               label={CARD_WORDS.quickAmounts}

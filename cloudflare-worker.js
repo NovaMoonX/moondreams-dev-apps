@@ -289,7 +289,6 @@ export default {
     const modelFile = await fetchModelFile(request, url, env);
     if (modelFile) return modelFile;
 
-
     if (url.pathname === '/.well-known/apple-app-site-association') {
       return appleAppSiteAssociation();
     }

@@ -1,6 +1,6 @@
 import { formatDateOrdinalUTC, formatList } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
-import { NEEDS_LOOK_WORDS } from '@apps/runway/constants';
+import { NEEDS_LOOK_WORDS, RECAP_WORDS } from '@apps/runway/constants';
 import { DAY_MS, dayInZone } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 
@@ -285,7 +285,7 @@ export function buildRecap(input: RecapInput): Recap {
       : null;
   const getHeadline = () => {
     if (needs.length === 0) return 'Nothing needs you today';
-    if (input.areAmountsHidden) return NEEDS_LOOK_WORDS.title;
+    if (input.areAmountsHidden) return RECAP_WORDS.needsYou;
     return `${needs.length} ${needs.length === 1 ? 'thing needs' : 'things need'} you`;
   };
   const result: Recap = {

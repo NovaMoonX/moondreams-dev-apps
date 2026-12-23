@@ -6,7 +6,9 @@ import { ASK_WORDS } from '@apps/runway/constants';
 
 function AskSettings() {
   const model = useOnDeviceText();
-  if (model.fit === null) return null;
+  const isOffered =
+    model.fit !== null && (model.isStored || model.fit.block !== 'unoffered');
+  if (!isOffered) return null;
 
   return (
     <ActionSection caption={ASK_WORDS.settingsCaption}>

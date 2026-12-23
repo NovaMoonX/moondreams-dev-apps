@@ -6076,6 +6076,7 @@ export const CARD_WORDS = {
   minimumQuick: (amount: string) => `Minimum ${amount}`,
   everythingQuick: (amount: string) => `Everything waiting ${amount}`,
   quickAmounts: 'Or pay',
+  morePending: (amount: string) => `${amount} more is still pending`,
   minimumDueOn: (when: string) => `Due ${when}`,
   minimumWasDue: (when: string) => `Was due ${when}`,
   minimumPaid: 'Paid',
@@ -7598,6 +7599,7 @@ export const RECAP_WORDS = {
   name: 'Morning recap',
   greeting: (name: string | null) =>
     name === null ? 'Good morning' : `Good morning, ${name}`,
+  needsYou: 'Needs you',
   numbers: 'Your numbers',
   sinceYesterday: 'Since yesterday',
   start: 'Start the day',
