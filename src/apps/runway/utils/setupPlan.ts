@@ -578,6 +578,16 @@ export interface PaycheckPreview {
 
 const WEEKS = 4;
 
+/** A month's money to spend, split into even weeks. */
+export const toWeekShares = (cents: Cents) => {
+  const keys = Array.from({ length: WEEKS }, (_, index) => `${index}`);
+  return allocate(
+    cents,
+    keys.map(() => 1),
+    keys,
+  );
+};
+
 /** The documents `commitStartDraft` would write for these drafts, opened. */
 const toPlanDocs = (drafts: SetupDrafts, today: DateOnly) => {
   const toItem = (
@@ -756,7 +766,6 @@ export function previewFirstPaycheck(
       name: row.name,
       shortCents: row.wantedCents - row.cents,
     }));
-  const weekKeys = Array.from({ length: WEEKS }, (_, index) => `${index}`);
   return {
     payOn: first.on,
     payCents: moneyCents,
@@ -786,11 +795,7 @@ export function previewFirstPaycheck(
     }),
     weeks:
       answers.payKind === 'monthly'
-        ? allocate(
-            freeToSpend.cents + wantSpending,
-            weekKeys.map(() => 1),
-            weekKeys,
-          )
+        ? toWeekShares(freeToSpend.cents + wantSpending)
         : null,
   };
 }

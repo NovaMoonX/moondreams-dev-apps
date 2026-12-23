@@ -28,8 +28,10 @@ import {
   HOME_CARD_WORDS,
   LINK_WORDS,
 } from '@apps/runway/constants';
+import { getHalfDonePay } from '@apps/runway/utils/paydaySteps';
 import { getMinimumDue, getDueCards } from '@apps/runway/engine/cards';
 import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
+import { getMissedPay } from '@apps/runway/utils/missedPay';
 import {
   getLinkedEventId,
   getTargetDateSetOn,
@@ -37,6 +39,7 @@ import {
 } from '@apps/runway/engine/horizonGoal';
 import { getListedCards } from '@apps/runway/engine/moveTick';
 import { useAutoChecks } from '@apps/runway/hooks/useAutoPay';
+import { useComingUp } from '@apps/runway/hooks/useComingUp';
 import {
   useNoticeWarnings,
   useSubscriptionTasks,
@@ -61,6 +64,7 @@ import {
 } from '@apps/runway/store/runwaySlice';
 import {
   selectBalances,
+  selectBillCover,
   selectDrawnBankBacking,
 } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
@@ -81,6 +85,7 @@ import {
 import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import {
   selectAllCards,
+  selectComingDays,
   selectAllHorizonItems,
   selectBills,
   selectClosedCardIds,
@@ -97,6 +102,7 @@ import {
   selectIsPlanItemsLoaded,
   selectIsRecordsReady,
   selectLinkedDeposit,
+  selectBillPayments,
   selectListedDays,
   selectNeedsHomeSections,
   selectRulesNeedingHome,
@@ -151,7 +157,11 @@ export function useHomeCards() {
   const hasEverHadIncome = useAppSelector(selectHasEverHadIncome);
   const lookahead = useDeferredLookahead(today, isLedgerReady);
   const balances = useAppSelector(selectBalances);
+  const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const listed = useAppSelector((state) => selectListedDays(state, today));
+  const billPayments = useAppSelector((state) =>
+    selectBillPayments(state, today),
+  );
   const bankShown = useAppSelector((state) =>
     selectListedDays(state, today)
       .open.filter((day) => selectLinkedDeposit(state, day.dayKey) !== null)
@@ -196,6 +206,7 @@ export function useHomeCards() {
   const holds = useHoldsPrompt();
   const rules = useAppSelector((state) => selectRulesNeedingHome(state, today));
   const bills = useAppSelector((state) => selectBills(state, today));
+  const billCover = useAppSelector(selectBillCover);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const goalIds = new Set(goals.map(({ item }) => item.id));
@@ -213,6 +224,13 @@ export function useHomeCards() {
   const versions = useAppSelector((state) => state.runway.versions);
   const hasConfirmedDay = useAppSelector((state) =>
     state.runway.days.some((day) => day.status === 'confirmed'),
+  );
+  // One string, so the store's answer compares equal until a day is confirmed.
+  const confirmedDays = useAppSelector((state) =>
+    state.runway.days
+      .filter((day) => day.status === 'confirmed')
+      .map((day) => day.id)
+      .join(),
   );
   const backing = useAppSelector(selectDrawnBankBacking);
   const isBankReady = useAppSelector(
@@ -237,6 +255,7 @@ export function useHomeCards() {
       : listKeptSealedFormDrafts(uid, FORM_DRAFT_PREFIX).join('\n'),
   );
   const [closedMarks] = useState(() => new Map<string, string[]>());
+  const comingUp = useComingUp(today, listed.confirmed, listed.open);
 
   const pendingByCard = useAppSelector(selectPendingByCard);
   const isTrack = level !== 'plan';
@@ -388,6 +407,29 @@ export function useHomeCards() {
     isLedgerReady &&
     lookahead !== null;
 
+  const skippedPays = listed.open
+    .filter((day) => day.status === 'notArrived')
+    .flatMap((day) => {
+      const { until, bills } = getMissedPay(
+        day,
+        comingDays,
+        billPayments,
+        billCover,
+      );
+      if (today >= until) return [];
+      const shortCents = bills.reduce((sum, bill) => sum + bill.shortCents, 0);
+      return [{ dayKey: day.dayKey, on: day.on, shortCents }];
+    });
+
+  const nextPayOn =
+    comingDays.find((day) => day.on >= today)?.on ?? Number.POSITIVE_INFINITY;
+  const billShorts = (billCover?.payments ?? []).flatMap(
+    ({ billId, name, dueOn, payOn, shortCents }) =>
+      shortCents > 0 && payOn < nextPayOn
+        ? [{ itemId: billId, name, dueOn, shortCents }]
+        : [],
+  );
+
   const { cards, why } = buildHomeCards({
     today,
     isHidden,
@@ -405,6 +447,7 @@ export function useHomeCards() {
         amount: day.amount,
         isBankShown: shownDays.includes(day.dayKey),
       })),
+    skippedPays,
     reconnects: links
       .filter((link) => link.status === 'needsAttention')
       .map((link) => ({
@@ -413,6 +456,12 @@ export function useHomeCards() {
       })),
     notShared,
     problems: lookahead?.problems ?? [],
+    billShorts,
+    hasSpare:
+      (balances.hasMoney && balances.freeToSpendCents > 0) ||
+      [...envelopes, ...goals].some(
+        ({ item }) => (balances.assignedByItem[item.id] ?? 0) > 0,
+      ),
     horizonShort: getHomeHorizonShort(lookahead, today),
     undated: lookahead?.undated ?? [],
     incomeEndsOn: lookahead?.incomeEndsOn ?? null,
@@ -438,6 +487,12 @@ export function useHomeCards() {
         getCardPendingCents(pendingByCard, due.card.id, due.waitingCents),
       ),
     })),
+    halfPay: getHalfDonePay(
+      plan?.paydaySteps ?? null,
+      new Set(confirmedDays.split(',')),
+      now,
+    ),
+    comingUp,
     payMoves: getPayMoves(),
     cardMoves: getWaitingCardMoves(
       moveRows,

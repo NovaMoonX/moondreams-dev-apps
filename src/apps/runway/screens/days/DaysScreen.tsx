@@ -48,8 +48,10 @@ import {
   selectIsPlanItemsLoaded,
   selectIsRecordsReady,
   selectListedDays,
+  selectResolvedPlan,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
 import { describeRangeBasis } from '@apps/runway/utils/rangeText';
 import { type ListedDay } from '@apps/runway/engine/depositDays';
 
@@ -70,6 +72,9 @@ const groupByYear = (days: ListedDay[], thisYear: number) =>
     }
     return [...groups, { year, days: [day] }];
   }, []);
+
+const getGroupLabel = (title: string | null, year: number | null) =>
+  [title, year].filter((part) => part !== null).join(' · ');
 
 type DaysView = (typeof DAYS_VIEWS)[number];
 
@@ -96,7 +101,34 @@ function DaysScreen() {
   const cushion = useAppSelector((state) => selectStanceCushion(state, today));
   const rangeSides = useAppSelector((state) => selectRangeSides(state, today));
   const stance = useAppSelector(selectStance);
-  const days = allDays.slice(0, COMING_DAYS_CAP);
+  const isPastSkip = (day: ListedDay) =>
+    day.status === 'notArrived' && day.on < today;
+  const comingDays = allDays.filter((day) => !isPastSkip(day));
+  const earlier = [...confirmed, ...allDays.filter(isPastSkip)].sort(
+    (a, b) => b.on - a.on,
+  );
+  const days = comingDays.slice(0, COMING_DAYS_CAP);
+  const plan = useAppSelector((state) => selectResolvedPlan(state, today));
+  const oneTimeIds = getOneTimePayIds(plan);
+  const openDays = useAppSelector((state) => state.runway.days);
+  const changedKeys = new Set(
+    openDays
+      .filter((day) =>
+        Object.values(day.override).some(
+          (value) => value !== null && Object.keys(value).length > 0,
+        ),
+      )
+      .map((day) => day.id),
+  );
+  const nextKey = days.find(
+    (day) => day.status === 'coming' && !day.isOverdue,
+  )?.dayKey;
+  const getPhrase = (day: ListedDay) => {
+    if (oneTimeIds.has(day.payLineId)) return DAYS_WORDS.oneTime;
+    if (changedKeys.has(day.dayKey)) return DAYS_WORDS.changed;
+    if (!lookahead) return undefined;
+    return day.dayKey === nextKey ? DAYS_WORDS.nextAllSet : DAYS_WORDS.usual;
+  };
   const cushionParts = cushion
     ? [
         cushion.sourceCount > 0 && plural(cushion.sourceCount, 'source'),
@@ -146,11 +178,11 @@ function DaysScreen() {
   const visibleDays =
     hasFold && !isExpanded ? days.slice(0, COMING_DAYS_PREVIEW) : days;
 
-  const hasSettledFold = confirmed.length > SETTLED_DAYS_PREVIEW + 3;
+  const hasSettledFold = earlier.length > SETTLED_DAYS_PREVIEW;
   const visibleSettled =
     hasSettledFold && !isSettledExpanded
-      ? confirmed.slice(0, SETTLED_DAYS_PREVIEW)
-      : confirmed;
+      ? earlier.slice(0, SETTLED_DAYS_PREVIEW)
+      : earlier;
 
   const swipeRef = useRef<SwipeViewsHandle<DaysView>>(null);
 
@@ -189,7 +221,7 @@ function DaysScreen() {
         </p>
       );
     }
-    if (days.length === 0 && confirmed.length === 0) {
+    if (days.length === 0 && earlier.length === 0) {
       return (
         <EmptyCard icon={<CalendarDays className='h-5 w-5' />}>
           No income days yet
@@ -207,17 +239,21 @@ function DaysScreen() {
           </p>
         ) : (
           <div className='space-y-2'>
-            {groupByYear(visibleDays, thisYear).map((group) => (
+            {groupByYear(visibleDays, thisYear).map((group, index) => (
               <div key={group.days[0].dayKey} className='space-y-2'>
-                {group.year !== null && (
-                  <SectionDivider label={String(group.year)} />
-                )}
+                <SectionDivider
+                  label={getGroupLabel(
+                    index === 0 ? DAYS_WORDS.coming : null,
+                    group.year,
+                  )}
+                />
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                   {group.days.map((day) => (
                     <IncomeDayCard
                       key={day.dayKey}
                       day={day}
                       shorts={getShorts(day.dayKey)}
+                      phrase={getPhrase(day)}
                       onOpen={() => openDay(day.dayKey)}
                     />
                   ))}
@@ -234,25 +270,23 @@ function DaysScreen() {
                   : `Show ${days.length - COMING_DAYS_PREVIEW} more`}
               </ShowMoreButton>
             )}
-            {allDays.length > COMING_DAYS_CAP && (
+            {comingDays.length > COMING_DAYS_CAP && (
               <p className='text-muted-foreground text-sm'>
-                Showing the next {COMING_DAYS_CAP} of {allDays.length} income
+                Showing the next {COMING_DAYS_CAP} of {comingDays.length} income
                 days. Later ones appear as these pass.
               </p>
             )}
           </div>
         )}
-        {confirmed.length > 0 && (
+        {earlier.length > 0 && (
           <div className='space-y-2'>
             {groupByYear(visibleSettled, thisYear).map((group, index) => (
               <div key={group.days[0].dayKey} className='space-y-2'>
                 <SectionDivider
-                  label={[
-                    index === 0 && DAYS_WORDS.confirmed,
-                    group.year !== null && String(group.year),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  label={getGroupLabel(
+                    index === 0 ? DAYS_WORDS.earlier : null,
+                    group.year,
+                  )}
                 />
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                   {group.days.map((day) => (
@@ -273,7 +307,7 @@ function DaysScreen() {
               >
                 {isSettledExpanded
                   ? 'Show fewer'
-                  : `Show ${confirmed.length - SETTLED_DAYS_PREVIEW} earlier`}
+                  : DAYS_WORDS.seeAll(earlier.length)}
               </ShowMoreButton>
             )}
           </div>
@@ -282,7 +316,7 @@ function DaysScreen() {
     );
   };
 
-  const hasDays = isLoaded && (days.length > 0 || confirmed.length > 0);
+  const hasDays = isLoaded && (days.length > 0 || earlier.length > 0);
   const canSwipe = hasDays && earlierMonth === null;
 
   const renderView = (view: DaysView) => (

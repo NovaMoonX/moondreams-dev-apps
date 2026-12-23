@@ -1,12 +1,10 @@
 # Payday in three short steps
 
-Coming with [#1577](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1577), with Home's payday cards in [#1576](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1576) and [#1574](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1574); not built yet. Today you confirm the money on the pay's page and tick a checklist.
-
 The pay's page shows the plan for this pay by priority, with one button: "Go through it · 3 short steps". The steps are named at the top.
 
 ## 1. Your pay
 
-"Your pay: $2,140", from Acme. Choose "All $2,140 is here" or "A different amount came in", which asks how much. Less than planned leads to the light pay choices (see [setting the amounts](setting-the-amounts.md)). At Link the amount comes from your bank.
+"Your pay: $2,140", from Acme. Choose "All $2,140 is here" or "A different amount came in", which asks how much. Less than planned leads to the light pay choices (see [setting the amounts](setting-the-amounts.md)). When two pays land on one day and only one has come, "Not here yet" goes on with the one that has. At Link the amount comes from your bank.
 
 ## 2. Today
 

@@ -1,5 +1,5 @@
 import BeforeAfterRow from '@/components/BeforeAfterRow';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { getLineTitle } from '@apps/runway/engine/differences';
@@ -23,6 +23,8 @@ interface RecordLineRowProps {
   note?: string | null;
   /** A heading above already says the line got less, so a hidden row doesn't repeat it. */
   isShortSaidAbove?: boolean;
+  /** A bill's gap is a shortfall at any priority; a Want or Should only got less. */
+  isBill?: boolean;
 }
 
 /** One line of a confirmed day, as it was kept with the name it had then. */
@@ -31,6 +33,7 @@ function RecordLineRow({
   plannedCents,
   note,
   isShortSaidAbove = false,
+  isBill = false,
 }: RecordLineRowProps) {
   const mask = useMaskedText();
   const emoji = useRecordedEmoji(line.emoji, line.itemId);
@@ -43,7 +46,9 @@ function RecordLineRow({
       ? null
       : isHidden
         ? RECORD_WORDS.shortHidden
-        : RECORD_WORDS.short(formatCents(line.shortBy));
+        : (isBill || line.tier === 'must'
+            ? RECORD_WORDS.short
+            : RECORD_WORDS.less)(formatCentsShort(line.shortBy));
 
   if (isChanged) {
     return (

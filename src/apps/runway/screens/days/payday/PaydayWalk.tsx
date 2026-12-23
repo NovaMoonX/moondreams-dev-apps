@@ -1,0 +1,360 @@
+import { useState } from 'react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
+
+import StepGuide from '@/components/StepGuide';
+import Subview from '@/components/Subview';
+import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
+import { useAppSelector } from '@/store';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCentsShort } from '@/utils/moneyUtils';
+import DueBillsCard from '@apps/runway/components/DueBillsCard';
+import { MaskedText } from '@apps/runway/components/MaskedText';
+import { PAYDAY_WORDS } from '@apps/runway/constants';
+import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
+import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
+import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
+import ConfirmSheet from '@apps/runway/screens/days/ConfirmSheet';
+import CorrectSheet from '@apps/runway/screens/days/CorrectSheet';
+import ComingExtras from '@apps/runway/screens/days/payday/ComingExtras';
+import PayAnswer, {
+  type KeptAnswer,
+  type LightPay,
+} from '@apps/runway/screens/days/payday/PayAnswer';
+import LightPaySheet from '@apps/runway/components/LightPaySheet';
+import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
+import { useTodoCount } from '@apps/runway/screens/days/payday/useTodoCount';
+import { savePaydayStep } from '@apps/runway/store/actions/planActions';
+import {
+  selectDraft,
+  selectEffectiveSplit,
+  selectIsDayCorrectable,
+  selectStance,
+  type DraftView,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import { effectiveStance } from '@apps/runway/engine/stance';
+import { getLeftStep, PAYDAY_DONE_STEP } from '@apps/runway/utils/paydaySteps';
+import type { ListedDay } from '@apps/runway/engine/depositDays';
+
+const getPayName = (day: ListedDay) => day.sourceName ?? day.payLineName;
+
+function ConfirmedPay({ day }: { day: ListedDay }) {
+  const [isCorrecting, setIsCorrecting] = useState(false);
+  const record = useAppSelector((state) =>
+    selectEffectiveSplit(state, day.dayKey),
+  );
+  const isCorrectable = useAppSelector((state) =>
+    selectIsDayCorrectable(state, day.dayKey),
+  );
+  return (
+    <div className='border-border flex min-h-14 items-center gap-3 rounded-2xl border bg-(--color-card) px-3 py-2'>
+      <span className='min-w-0 flex-1'>
+        <span className='block font-medium break-words'>
+          {getPayName(day)}
+          {record && (
+            <MaskedText>{` · ${formatCentsShort(record.arrivedCents)}`}</MaskedText>
+          )}
+        </span>
+        <span className='text-muted-foreground block text-sm'>
+          {day.arrivedOn === null
+            ? PAYDAY_WORDS.confirmed
+            : PAYDAY_WORDS.cameIn(formatDateOrdinalUTC(day.arrivedOn))}
+        </span>
+      </span>
+      {isCorrectable && record && (
+        <Button
+          type='button'
+          variant='secondary'
+          size='sm'
+          className='min-h-10 shrink-0'
+          onClick={() => setIsCorrecting(true)}
+        >
+          {PAYDAY_WORDS.changeIt}
+        </Button>
+      )}
+      {isCorrecting && record && (
+        <CorrectSheet
+          key={record.recordId}
+          dayKey={day.dayKey}
+          base={record}
+          onClose={() => setIsCorrecting(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+interface PaydayWalkProps {
+  dayKey: string;
+  onClose: () => void;
+}
+
+function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
+  const { user } = useAuth();
+  const { addToast } = useToast();
+  const { showOnPlan } = useRunwayUrlState();
+  const { today, days: payDays, nextPayOn } = usePayDays(dayKey);
+  const progress = useAppSelector(
+    (state) => state.runway.plan?.paydaySteps ?? null,
+  );
+  const [chosenStep, setChosenStep] = useState<number | null>(null);
+  const confirmed = payDays.filter((day) => day.status === 'confirmed');
+  const open = payDays.filter((day) => day.status !== 'confirmed');
+  // A second pay that hasn't come never holds back the steps of the one that has.
+  const reached = chosenStep ?? getLeftStep(progress, dayKey) ?? 1;
+  const current =
+    reached > 1 && confirmed.length > 0 ? null : (open[0] ?? null);
+  const days = current ? payDays : confirmed;
+  const view = useAppSelector((state) =>
+    current ? selectDraft(state, current.dayKey, today) : null,
+  );
+  const lookahead = useDeferredLookahead(today, true);
+  // One string, so the store's answer compares equal until a line really changes.
+  const listedIds = useAppSelector((state) =>
+    days
+      .flatMap((day) =>
+        (selectEffectiveSplit(state, day.dayKey)?.lines ?? []).flatMap(
+          (line) => (line.cents > 0 ? [line.costId ?? line.itemId] : []),
+        ),
+      )
+      .join(),
+  );
+  const planStance = useAppSelector(selectStance);
+  const [light, setLight] = useState<LightPay | null>(null);
+  const [kept, setKept] = useState<KeptAnswer | null>(null);
+  const [placing, setPlacing] = useState<{
+    pay: LightPay;
+    view: DraftView;
+  } | null>(null);
+  const step = current ? 1 : reached;
+
+  const keep = async (
+    next: number,
+    confirmedKeys = confirmed.map(({ dayKey: key }) => key),
+  ) => {
+    if (!user) return;
+    try {
+      await savePaydayStep(
+        user.uid,
+        await getRunwayEncryption(user.uid),
+        confirmedKeys,
+        next,
+      );
+    } catch (saveError) {
+      console.error('Payday step did not save', saveError);
+      addToast({ title: PAYDAY_WORDS.notSaved, type: 'error' });
+    }
+  };
+  const goTo = (next: number) => {
+    setChosenStep(next);
+    void keep(next);
+  };
+  const leaveFor = (go: () => void) => {
+    onClose();
+    afterBackLayersClose(go);
+  };
+
+  const listed = new Set(listedIds.split(','));
+  const otherDue = lookahead && {
+    ...lookahead,
+    due: lookahead.due.filter((entry) => !listed.has(entry.billId)),
+    dueCosts: lookahead.dueCosts.filter((entry) => !listed.has(entry.costId)),
+  };
+  const otherBills = useDueBillEntries(otherDue, today);
+  const otherCosts = useDueCostRows(otherDue, today);
+  const todoCount =
+    useTodoCount(days, today, nextPayOn) +
+    otherBills.length +
+    otherCosts.length;
+
+  const confirmStep = () => {
+    if (open.length !== 1) return;
+    setChosenStep(2);
+    void keep(
+      2,
+      payDays.map((day) => day.dayKey),
+    );
+  };
+
+  const renderStep = () => {
+    if (current) {
+      if (!view) {
+        return (
+          <p className='text-muted-foreground text-sm'>
+            {PAYDAY_WORDS.gettingIt}
+          </p>
+        );
+      }
+      return (
+        <PayAnswer
+          key={current.dayKey}
+          view={view}
+          today={today}
+          kept={kept?.dayKey === current.dayKey ? kept : null}
+          onKeep={setKept}
+          onLight={setLight}
+          onPlace={(pay, placed) => setPlacing({ pay, view: placed })}
+          onConfirmed={confirmStep}
+          onExit={confirmed.length > 0 ? () => goTo(2) : undefined}
+          exitLabel={PAYDAY_WORDS.notHereYet}
+        >
+          {confirmed.map((day) => (
+            <ConfirmedPay key={day.dayKey} day={day} />
+          ))}
+        </PayAnswer>
+      );
+    }
+    if (step === 1) {
+      return (
+        <StepGuide
+          title={PAYDAY_WORDS.steps[0]}
+          primary={{ label: PAYDAY_WORDS.next(1), onClick: () => goTo(2) }}
+        >
+          <div className='space-y-2'>
+            {days.map((day) => (
+              <ConfirmedPay key={day.dayKey} day={day} />
+            ))}
+          </div>
+        </StepGuide>
+      );
+    }
+    if (step === 2) {
+      return (
+        <StepGuide
+          title={PAYDAY_WORDS.todayTitle(todoCount)}
+          primary={{ label: PAYDAY_WORDS.next(2), onClick: () => goTo(3) }}
+          onExit={onClose}
+          exitLabel={PAYDAY_WORDS.finishLater}
+        >
+          <div className='space-y-4'>
+            <div className='peer space-y-4'>
+              {days.map((day) => (
+                <ChecklistScreen
+                  key={day.dayKey}
+                  day={day}
+                  part='todo'
+                  nextPayOn={nextPayOn}
+                />
+              ))}
+              <DueBillsCard
+                lookahead={otherDue}
+                today={today}
+                overflow='sheet'
+                onOpenBill={(itemId) =>
+                  leaveFor(() => void showOnPlan('bills', { itemId }))
+                }
+              />
+            </div>
+            <p className='text-muted-foreground hidden text-sm peer-has-[>:not(p)]:block'>
+              {PAYDAY_WORDS.todayNote}
+            </p>
+          </div>
+        </StepGuide>
+      );
+    }
+    return (
+      <StepGuide
+        title={PAYDAY_WORDS.comingTitle}
+        primary={{
+          label: PAYDAY_WORDS.next(3),
+          onClick: () => {
+            void keep(PAYDAY_DONE_STEP);
+            onClose();
+          },
+        }}
+        onExit={onClose}
+        exitLabel={PAYDAY_WORDS.finishLater}
+      >
+        <div className='flex flex-col gap-4'>
+          <div className='peer order-2 space-y-4'>
+            <p className='text-muted-foreground hidden text-sm only:block'>
+              {PAYDAY_WORDS.nothingComing}
+            </p>
+            {days.map((day) => (
+              <ChecklistScreen
+                key={day.dayKey}
+                day={day}
+                part='coming'
+                nextPayOn={nextPayOn}
+                heading={days.length > 1 ? getPayName(day) : undefined}
+              />
+            ))}
+            <ComingExtras
+              today={today}
+              nextPayOn={nextPayOn}
+              onOpenEvent={(itemId) =>
+                leaveFor(() => void showOnPlan('horizon', { itemId }))
+              }
+            />
+          </div>
+          <p className='text-muted-foreground order-1 hidden text-sm peer-has-[>:not(p)]:block'>
+            {PAYDAY_WORDS.comingLead(
+              nextPayOn === null ? null : formatDateOrdinalUTC(nextPayOn),
+            )}
+          </p>
+          <p className='text-muted-foreground order-3 hidden text-sm peer-has-[>:not(p)]:block'>
+            {PAYDAY_WORDS.comingNote}
+          </p>
+        </div>
+      </StepGuide>
+    );
+  };
+
+  return (
+    <Subview
+      title={PAYDAY_WORDS.payday}
+      overlay
+      onClose={onClose}
+      onBack={step > 1 ? () => setChosenStep(step - 1) : undefined}
+      headerAction={<ValuesEyeButton />}
+    >
+      <ol aria-label={PAYDAY_WORDS.stepsLabel} className='mb-4 flex gap-2'>
+        {PAYDAY_WORDS.steps.map((name, index) => (
+          <li
+            key={name}
+            aria-current={index + 1 === step ? 'step' : undefined}
+            className={join(
+              'flex-1 border-t-4 pt-1.5 text-xs whitespace-nowrap',
+              index + 1 <= step ? 'border-primary' : 'border-muted',
+              index + 1 === step ? 'font-semibold' : 'text-muted-foreground',
+            )}
+          >
+            {index + 1} {name}
+          </li>
+        ))}
+      </ol>
+      {renderStep()}
+      {light && (
+        <LightPaySheet
+          incomeDayKey={light.dayKey}
+          receivedCents={light.cents}
+          arrivedOn={light.arrivedOn}
+          onDone={() => {
+            setLight(null);
+            confirmStep();
+          }}
+          onClose={() => setLight(null)}
+        />
+      )}
+      {placing && (
+        <ConfirmSheet
+          view={view?.day.dayKey === placing.pay.dayKey ? view : placing.view}
+          stance={effectiveStance(planStance, placing.view.day.stanceOverride)}
+          receivedCents={placing.pay.cents}
+          arrivedOn={placing.pay.arrivedOn}
+          onConfirmed={confirmStep}
+          onClose={() => setPlacing(null)}
+        />
+      )}
+    </Subview>
+  );
+}
+
+export default PaydayWalk;

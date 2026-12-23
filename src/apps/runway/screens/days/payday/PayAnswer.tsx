@@ -1,0 +1,303 @@
+import { useState } from 'react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+
+import AmountHero from '@/components/AmountHero';
+import FoldedDateField from '@/components/FoldedDateField';
+import InlineNotice from '@/components/InlineNotice';
+import RevealChip from '@/components/RevealChip';
+import StepGuide from '@/components/StepGuide';
+import { useAuth } from '@/hooks/useAuth';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { useAppSelector } from '@/store';
+import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
+import { getErrorMessage } from '@/utils/errorUtils';
+import {
+  centsToInputValue,
+  formatCents,
+  formatCentsShort,
+  parseMoneyToCents,
+} from '@/utils/moneyUtils';
+import { MaskedText } from '@apps/runway/components/MaskedText';
+import {
+  CONFIRM_WORDS,
+  DEPOSIT_WORDS,
+  PAYDAY_WORDS,
+} from '@apps/runway/constants';
+import { countUnresolvedHolds } from '@apps/runway/engine/confirm';
+import { effectiveStance } from '@apps/runway/engine/stance';
+import { describeDepositLinked } from '@apps/runway/engine/pairing';
+import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import { confirmDay } from '@apps/runway/store/actions/dayActions';
+import { unlinkDeposit } from '@apps/runway/store/actions/purchaseActions';
+import {
+  selectLinkedDeposit,
+  selectStance,
+  type DraftView,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import type { Cents } from '@apps/runway/types';
+import { isOfflineFailure } from '@apps/runway/utils/offlineText';
+import { formatRange } from '@apps/runway/utils/rangeText';
+
+export interface LightPay {
+  dayKey: string;
+  cents: Cents;
+  arrivedOn: number;
+}
+
+/** What the person has said about a pay, kept by the walk because confirming it takes this step away while the write is on its way. */
+export interface KeptAnswer {
+  dayKey: string;
+  typed: string | null;
+  arrivedOn: string;
+  isDifferent: boolean;
+  error: string | null;
+}
+
+interface PayAnswerProps {
+  view: DraftView;
+  today: number;
+  kept: KeptAnswer | null;
+  onKeep: (answer: KeptAnswer) => void;
+  onLight: (light: LightPay) => void;
+  /** More came in than planned: opens the sheet that places it. */
+  onPlace: (pay: LightPay, view: DraftView) => void;
+  onConfirmed: () => void;
+  onExit?: () => void;
+  exitLabel?: string;
+  children: React.ReactNode;
+}
+
+function PayAnswer({
+  view,
+  today,
+  kept,
+  onKeep,
+  onLight,
+  onPlace,
+  onConfirmed,
+  onExit,
+  exitLabel,
+  children,
+}: PayAnswerProps) {
+  const { user } = useAuth();
+  const { addToast } = useToast();
+  const { isHidden } = useValuesHidden();
+  const { day, draft } = view;
+  const deposit = useAppSelector((state) =>
+    selectLinkedDeposit(state, day.dayKey),
+  );
+  const planStance = useAppSelector(selectStance);
+  const isVarying = day.amount.lowCents !== day.amount.highCents;
+  const [isDifferent, setIsDifferent] = useState(kept?.isDifferent ?? false);
+  const [typed, setTyped] = useState<string | null>(kept?.typed ?? null);
+  const [arrivedOn, setArrivedOn] = useState(
+    kept?.arrivedOn ?? toDateInputValue(today),
+  );
+  const [isSaving, setIsSaving] = useState(false);
+  const isAsking = isDifferent || isVarying || deposit !== null;
+  const bankText =
+    deposit === null ? '' : centsToInputValue(-deposit.amountCents);
+  const text = typed ?? bankText;
+  const arrivedCents = isAsking ? parseMoneyToCents(text) : draft.moneyCents;
+  const hasAmount = arrivedCents !== null && arrivedCents > 0;
+  const isLess = hasAmount && arrivedCents < draft.moneyCents;
+  const isMore = hasAmount && arrivedCents > draft.moneyCents;
+  const date = fromDateInputValue(arrivedOn) ?? null;
+  const hasHolds = countUnresolvedHolds(draft) > 0;
+  const money = (cents: Cents) => (isHidden ? null : formatCentsShort(cents));
+
+  const keep = (error: string | null = null) =>
+    onKeep({ dayKey: day.dayKey, typed, arrivedOn, isDifferent, error });
+  const sendTo = (open: (pay: LightPay) => void) => {
+    if (arrivedCents === null || date === null) return;
+    keep();
+    open({ dayKey: day.dayKey, cents: arrivedCents, arrivedOn: date });
+  };
+
+  const confirm = async () => {
+    if (!user || arrivedCents === null || date === null) return;
+    keep();
+    setIsSaving(true);
+    try {
+      const encryption = await getRunwayEncryption(user.uid);
+      await confirmDay(user.uid, encryption, {
+        day: {
+          payLineId: day.payLineId,
+          sourceId: day.sourceId,
+          expectedOn: day.on,
+        },
+        draft,
+        names: view.items,
+        stance: effectiveStance(planStance, day.stanceOverride),
+        fingerprint: view.fingerprint,
+        overrideFingerprint: view.overrideFingerprint,
+        arrivedOn: date,
+        arrivedCents,
+        note: null,
+        edits: {},
+        lineNotes: {},
+        coverCents: 0,
+      });
+      setIsSaving(false);
+      onConfirmed();
+    } catch (confirmError) {
+      const message = isOfflineFailure(confirmError)
+        ? CONFIRM_WORDS.offline
+        : getErrorMessage(
+            confirmError,
+            'This did not confirm. Nothing was changed.',
+          );
+      keep(message);
+      addToast({
+        title: CONFIRM_WORDS.failedTitle,
+        description: message,
+        type: 'error',
+      });
+      setIsSaving(false);
+    }
+  };
+
+  const notThis = async () => {
+    if (!user || !deposit) return;
+    try {
+      await unlinkDeposit(
+        user.uid,
+        await getRunwayEncryption(user.uid),
+        deposit,
+        describeDepositLinked(deposit, day.on, true),
+      );
+      setTyped(null);
+      addToast({ title: DEPOSIT_WORDS.unlinked, type: 'success' });
+    } catch (unlinkError) {
+      addToast({
+        title: PAYDAY_WORDS.notThisFailed,
+        description: getErrorMessage(unlinkError, DEPOSIT_WORDS.unlinkFailed),
+        type: 'error',
+      });
+    }
+  };
+
+  const getPrimary = () => {
+    const isDisabled = isSaving || hasHolds || date === null || date > today;
+    if (!isAsking)
+      return {
+        label: PAYDAY_WORDS.allHere(money(draft.moneyCents)),
+        onClick: () => void confirm(),
+        isDisabled,
+      };
+    if (isLess)
+      return {
+        label: PAYDAY_WORDS.lessNext,
+        onClick: () => sendTo(onLight),
+        isDisabled,
+      };
+    return {
+      label: PAYDAY_WORDS.confirm(
+        arrivedCents === null ? null : money(arrivedCents),
+      ),
+      onClick: () => void confirm(),
+      isDisabled: isDisabled || !hasAmount,
+    };
+  };
+
+  const note = kept?.error ?? (hasHolds ? CONFIRM_WORDS.holds : null);
+
+  return (
+    <StepGuide
+      title={
+        <MaskedText>
+          {PAYDAY_WORDS.payTitle(
+            formatCentsShort(draft.moneyCents),
+            day.sourceName ?? day.payLineName,
+          )}
+        </MaskedText>
+      }
+      primary={getPrimary()}
+      onExit={onExit}
+      exitLabel={exitLabel}
+    >
+      <div className='space-y-4'>
+        {children}
+        {isAsking ? (
+          <div className='space-y-3'>
+            <AmountHero
+              label={PAYDAY_WORDS.howMuch}
+              value={text}
+              onChange={setTyped}
+              focusOnOpen={isDifferent && typed === null}
+              disabled={isSaving}
+              hint={
+                deposit !== null ? (
+                  PAYDAY_WORDS.fromBank
+                ) : isVarying ? (
+                  <MaskedText>
+                    {PAYDAY_WORDS.usually(formatRange(day.amount))}
+                  </MaskedText>
+                ) : undefined
+              }
+            />
+            {deposit !== null && (
+              <div className='flex justify-center'>
+                <RevealChip onClick={() => void notThis()}>
+                  {PAYDAY_WORDS.notThis}
+                </RevealChip>
+              </div>
+            )}
+            {isMore && (
+              <InlineNotice
+                tone='success'
+                title={
+                  isHidden ? undefined : (
+                    <MaskedText>
+                      {PAYDAY_WORDS.moreTitle(
+                        formatCents(arrivedCents - draft.moneyCents),
+                      )}
+                    </MaskedText>
+                  )
+                }
+              >
+                <p>{PAYDAY_WORDS.moreBody}</p>
+                <Button
+                  type='button'
+                  variant='secondary'
+                  size='sm'
+                  className='mt-2 min-h-10'
+                  onClick={() => sendTo((pay) => onPlace(pay, view))}
+                >
+                  {PAYDAY_WORDS.placeIt}
+                </Button>
+              </InlineNotice>
+            )}
+          </div>
+        ) : (
+          <Button
+            type='button'
+            variant='secondary'
+            className='min-h-11 w-full'
+            disabled={isSaving}
+            onClick={() => setIsDifferent(true)}
+          >
+            {PAYDAY_WORDS.different}
+          </Button>
+        )}
+        <FoldedDateField
+          label={PAYDAY_WORDS.arrivedOn}
+          value={arrivedOn}
+          onChange={setArrivedOn}
+          todayValue={toDateInputValue(today)}
+          max={toDateInputValue(today)}
+          disabled={isSaving}
+        />
+        {note && (
+          <p role='alert' className='text-sm'>
+            {note}
+          </p>
+        )}
+      </div>
+    </StepGuide>
+  );
+}
+
+export default PayAnswer;

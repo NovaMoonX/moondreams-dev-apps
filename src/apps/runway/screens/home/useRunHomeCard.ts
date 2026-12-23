@@ -4,6 +4,7 @@ import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { HOME_CARD_WORDS } from '@apps/runway/constants';
 import { useReconnectLink } from '@apps/runway/hooks/useReconnectLink';
 import type { HomeCardAction } from '@apps/runway/utils/homeCards';
+import { requestPaydayWalk } from '@apps/runway/utils/paydaySteps';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 const PLAN_SECTION_BY_DRAFT = {
@@ -43,6 +44,13 @@ export function useRunHomeCard({
   const run = (action: HomeCardAction) => {
     const { door } = action;
     if (action.door === 'day') return void openDay(action.dayKey);
+    if (action.door === 'payday') {
+      requestPaydayWalk(action.dayKey);
+      return void openDay(action.dayKey);
+    }
+    if (action.door === 'bill') {
+      return void showOnPlan('bills', { itemId: action.itemId });
+    }
     if (action.door === 'reconnect') {
       if (networkStatus === 'offline') {
         return void addToast({ title: HOME_CARD_WORDS.offline, type: 'info' });

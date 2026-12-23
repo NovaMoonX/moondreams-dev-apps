@@ -13,14 +13,12 @@ import InlineNotice from '@/components/InlineNotice';
 import { NOTICE_ACTION_CLASSES } from '@/components/noticeActionClasses';
 import FoldedSection from '@/components/FoldedSection';
 import SectionDivider from '@/components/SectionDivider';
-import Subview from '@/components/Subview';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
-import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import CoverageHeadline from '@apps/runway/components/CoverageHeadline';
 import RecordLineRow from '@apps/runway/components/RecordLineRow';
@@ -29,13 +27,17 @@ import {
   CORRECT_WORDS,
   DAYS_WORDS,
   ITEM_SHEET_R2_WORDS,
+  PAYDAY_WORDS,
   RECORD_WORDS,
 } from '@apps/runway/constants';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
-import { formatDayTitle } from '@apps/runway/utils/dayTitle';
 import CorrectSheet from '@apps/runway/screens/days/CorrectSheet';
 import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
+import PayDebug from '@apps/runway/screens/days/payday/PayDebug';
+import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
+import WeeklyShare from '@apps/runway/screens/days/payday/WeeklyShare';
+import { getLeftStep } from '@apps/runway/utils/paydaySteps';
 import RecordScreen from '@apps/runway/screens/days/RecordScreen';
 import {
   selectEffectiveSplit,
@@ -57,10 +59,23 @@ const describeBoundary = (recentFrom: number) =>
 interface ConfirmedDayViewProps {
   day: ListedDay;
   onClose: () => void;
+  onWalk: () => void;
 }
 
 /** A confirmed day: what arrived, where it went, and a door to what was planned against it. */
-function ConfirmedDayView({ day, onClose }: ConfirmedDayViewProps) {
+function ConfirmedDayView({ day, onClose, onWalk }: ConfirmedDayViewProps) {
+  const { nextPayOn } = usePayDays(day.dayKey);
+  const leftStep = useAppSelector((state) =>
+    getLeftStep(state.runway.plan?.paydaySteps ?? null, day.dayKey),
+  );
+  const isMonthly = useAppSelector((state) =>
+    state.runway.versions.some(
+      (version) =>
+        version.kind === 'payLine' &&
+        version.itemId === day.payLineId &&
+        version.payload.schedule.kind === 'monthly',
+    ),
+  );
   const { showDaysMonth, showTab } = useRunwayUrlState();
   const recentFrom = useAppSelector(selectRecentFrom);
   const [isRecordOpen, setIsRecordOpen] = useState(false);
@@ -92,59 +107,70 @@ function ConfirmedDayView({ day, onClose }: ConfirmedDayViewProps) {
       );
     }
     const { freeToSpendCents, lines } = record;
-    const otherLines = isCorrectable
-      ? lines.filter((line) => !(billIds.has(line.itemId) && line.cents > 0))
-      : lines;
-    const funded = otherLines.filter((line) => line.shortBy === 0);
-    const unfunded = otherLines.filter((line) => line.shortBy > 0);
+    const funded = lines.filter((line) => line.shortBy === 0);
+    const unfunded = lines.filter((line) => line.shortBy > 0);
     const dayLeft = <CoverageHeadline freeCents={freeToSpendCents} />;
     const fundedList = (
-      <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+      <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
         {funded.map((line) => (
           <RecordLineRow key={line.lineId} line={line} />
         ))}
       </ul>
     );
+    const wantCents = lines
+      .filter(
+        (line) =>
+          line.tier === 'want' && !line.costId && !billIds.has(line.itemId),
+      )
+      .reduce((sum, line) => sum + line.cents, 0);
+    const wentTo = (
+      <div className='space-y-3'>
+        {funded.length > 0 && fundedList}
+        {dayLeft}
+        {unfunded.length > 0 && (
+          <div className='space-y-2'>
+            <SectionDivider label={RECORD_WORDS.shortHeading} />
+            <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
+              {unfunded.map((line) => (
+                <RecordLineRow
+                  key={line.lineId}
+                  line={line}
+                  isBill={billIds.has(line.itemId)}
+                  isShortSaidAbove
+                />
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    );
     return (
       <div className='space-y-4'>
-        {isCorrectable && <ChecklistScreen day={day} lines={lines} />}
+        {isCorrectable && (
+          <>
+            <div className='space-y-3 [&:not(:has(>*+*))]:hidden'>
+              <SectionDivider label={PAYDAY_WORDS.stillToDo} />
+              <ChecklistScreen day={day} part='todo' nextPayOn={nextPayOn} />
+            </div>
+            <div className='space-y-3 [&:not(:has(>*+*))]:hidden'>
+              <SectionDivider label={PAYDAY_WORDS.comingTitle} />
+              <ChecklistScreen day={day} part='coming' nextPayOn={nextPayOn} />
+            </div>
+          </>
+        )}
+        {isMonthly && <WeeklyShare cents={freeToSpendCents + wantCents} />}
         {lines.length === 0 ? (
           <EmptyCard icon={<FileText className='h-5 w-5' />}>
             Nothing was set to be funded from this day.
           </EmptyCard>
+        ) : isCorrectable ? (
+          <FoldedSection label={PAYDAY_WORDS.whereItWent} count={lines.length}>
+            {wentTo}
+          </FoldedSection>
         ) : (
-          <div className='space-y-4'>
-            {isCorrectable && funded.length > 0 ? (
-              <div className='space-y-2'>
-                <FoldedSection
-                  label={ITEM_SHEET_R2_WORDS.setAsideHeading}
-                  count={funded.length}
-                >
-                  {fundedList}
-                </FoldedSection>
-                {dayLeft}
-              </div>
-            ) : (
-              <div className='space-y-2'>
-                <SectionDivider label={ITEM_SHEET_R2_WORDS.setAsideHeading} />
-                {funded.length > 0 && fundedList}
-                {dayLeft}
-              </div>
-            )}
-            {unfunded.length > 0 && (
-              <div className='space-y-2'>
-                <SectionDivider label={RECORD_WORDS.shortHeading} />
-                <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-                  {unfunded.map((line) => (
-                    <RecordLineRow
-                      key={line.lineId}
-                      line={line}
-                      isShortSaidAbove
-                    />
-                  ))}
-                </ul>
-              </div>
-            )}
+          <div className='space-y-2'>
+            <SectionDivider label={ITEM_SHEET_R2_WORDS.setAsideHeading} />
+            {wentTo}
           </div>
         )}
         <ActionGroup isRoomy>
@@ -168,16 +194,20 @@ function ConfirmedDayView({ day, onClose }: ConfirmedDayViewProps) {
           )}
           <UnlinkDepositRow dayKey={day.dayKey} dayOn={day.on} />
         </ActionGroup>
+        <PayDebug dayKey={day.dayKey} />
+        {isCorrectable && leftStep !== null && (
+          <div className='bg-background border-border sticky bottom-0 z-10 -mx-(--subview-pad) -mb-(--subview-pad) border-t px-(--subview-pad) pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]'>
+            <Button type='button' className='min-h-11 w-full' onClick={onWalk}>
+              {PAYDAY_WORDS.resume}
+            </Button>
+          </div>
+        )}
       </div>
     );
   };
 
   return (
-    <Subview
-      title={formatDayTitle(day.on)}
-      onClose={onClose}
-      headerAction={<ValuesEyeButton />}
-    >
+    <>
       <div className='space-y-4'>
         <div className='border-border bg-accent rounded-2xl border p-4'>
           <p className='text-muted-foreground text-sm font-medium break-words'>
@@ -192,7 +222,7 @@ function ConfirmedDayView({ day, onClose }: ConfirmedDayViewProps) {
             {[
               CONFIRM_WORDS.confirmed,
               day.arrivedOn !== null
-                ? `arrived ${formatDateOrdinalUTC(day.arrivedOn)}`
+                ? `came in ${formatDateOrdinalUTC(day.arrivedOn)}`
                 : null,
               record?.kind === 'correction'
                 ? CORRECT_WORDS.corrected.toLowerCase()
@@ -243,7 +273,7 @@ function ConfirmedDayView({ day, onClose }: ConfirmedDayViewProps) {
           onClose={() => setIsRecordOpen(false)}
         />
       )}
-    </Subview>
+    </>
   );
 }
 

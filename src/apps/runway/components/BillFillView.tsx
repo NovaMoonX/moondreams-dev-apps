@@ -10,7 +10,7 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
-import { BILL_FILL_WORDS } from '@apps/runway/constants';
+import { BILL_FILL_WORDS, COVER_FROM_WORDS } from '@apps/runway/constants';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import type { BillFill, BillFillStep } from '@apps/runway/utils/billFill';
@@ -20,6 +20,8 @@ interface BillFillViewProps {
   /** An income day the pay rows never lead to, because the sheet was opened from it. */
   exceptDayKey?: string;
   onBack: () => void;
+  /** Absent where nothing is short or the person cannot move money from here. */
+  onCover?: () => void;
   /** Absent where the person cannot set money aside from here. */
   onSetAside?: () => void;
 }
@@ -78,6 +80,7 @@ function BillFillView({
   fill,
   exceptDayKey,
   onBack,
+  onCover,
   onSetAside,
 }: BillFillViewProps) {
   const mask = useMaskedText();
@@ -287,6 +290,11 @@ function BillFillView({
           <InlineNotice tone={notice.tone}>
             <MaskedText>{notice.text}</MaskedText>
           </InlineNotice>
+        )}
+        {!isHidden && notice?.tone === 'warning' && onCover && (
+          <Button type='button' className='w-full' onClick={onCover}>
+            {COVER_FROM_WORDS.cover}
+          </Button>
         )}
         {!isHidden && notice?.tone === 'warning' && onSetAside && (
           <Button

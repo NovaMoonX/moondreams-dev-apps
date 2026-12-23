@@ -36,7 +36,9 @@ import {
   HORIZON_WORDS,
   MAX_PURCHASE_CENTS,
   PAY_SHARE_WORDS,
+  SET_AMOUNTS_WORDS,
 } from '@apps/runway/constants';
+import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import type { ComingDay } from '@apps/runway/engine/comingDays';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { saveHorizonFromPay } from '@apps/runway/store/actions/dayActions';
@@ -105,6 +107,7 @@ function HorizonFromPayView({
   );
   const [amount, setAmount] = useState(openingAmount);
   const [isSaving, setIsSaving] = useState(false);
+  const [covering, setCovering] = useState<number | null>(null);
   const isDirty = amount !== openingAmount || dayKey !== openingDayKey;
   const requestBack = useDiscardGuard({
     isDirty,
@@ -116,7 +119,7 @@ function HorizonFromPayView({
     isDirty,
     isBusy: isSaving,
     onClose: onClose ?? onBack,
-    closeRef,
+    closeRef: covering === null ? closeRef : undefined,
   });
 
   const [isAllShown, setIsAllShown] = useState(false);
@@ -289,6 +292,18 @@ function HorizonFromPayView({
     }
   };
 
+  if (covering !== null) {
+    return (
+      <CoverFromSheet
+        isAsked
+        host={{ onClose: onClose ?? onBack, closeRef }}
+        target={{ id: itemId, name, cents: covering }}
+        onClose={() => setCovering(null)}
+        onCovered={onDone}
+      />
+    );
+  }
+
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
       <BackLink onBack={requestBack} />
@@ -366,6 +381,17 @@ function HorizonFromPayView({
             />
           </ClearOfFooter>
           <EffectPreview changeJson={changeJson} isStandingQuiet />
+          {target !== null && target > 0 && (
+            <Button
+              type='button'
+              variant='tertiary'
+              className='min-h-10 w-full'
+              disabled={isSaving}
+              onClick={() => setCovering(target)}
+            >
+              {SET_AMOUNTS_WORDS.fromNow}
+            </Button>
+          )}
           {previous !== undefined && previous > 0 && (
             <ActionGroup>
               <ActionRow

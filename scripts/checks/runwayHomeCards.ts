@@ -14,6 +14,8 @@ import {
   type HomeCardsInput,
   isPlanCovered,
 } from '@apps/runway/utils/homeCards';
+import { getComingUp, type PaydayDay } from '@apps/runway/utils/paydaySteps';
+import type { BillPayment } from '@apps/runway/engine/demands';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import { getMoneySentence } from '@apps/runway/utils/balanceText';
 
@@ -27,9 +29,12 @@ const NOTHING: HomeCardsInput = {
   freeCents: 0,
   hasConfirmedPay: true,
   openPays: [],
+  skippedPays: [],
   reconnects: [],
   notShared: [],
   problems: [],
+  billShorts: [],
+  hasSpare: false,
   horizonShort: [],
   undated: [],
   incomeEndsOn: null,
@@ -39,6 +44,8 @@ const NOTHING: HomeCardsInput = {
   autoChecks: [],
   subscriptionTasks: [],
   dueCards: [],
+  halfPay: null,
+  comingUp: [],
   payMoves: null,
   cardMoves: [],
   emailConfirm: null,
@@ -239,6 +246,14 @@ assert.deepEqual(kinds({ openPays: [pay(0), pay(0, { dayKey: 'other' })] }), [
 ]);
 assert.match(textOf({ openPays: [pay(0, { isBankShown: true })] }), /is here/);
 assert.deepEqual(kinds({ openPays: [pay(2)] }), ['payComing']);
+assert.deepEqual(
+  kinds({ skippedPays: [{ dayKey: 'a', on: day(-1), shortCents: 0 }] }),
+  ['paySkipped'],
+);
+assert.match(
+  textOf({ skippedPays: [{ dayKey: 'a', on: day(-1), shortCents: 500 }] }),
+  /Bills are .* short/,
+);
 assert.deepEqual(kinds({ openPays: [pay(3)] }), []);
 assert.deepEqual(kinds({ openPays: [pay(-1, { isBankShown: true })] }), [
   'payToConfirm',
@@ -285,6 +300,46 @@ assert.equal(
   )?.action.door,
   'fixes',
 );
+
+assert.equal(
+  build({ ...coverable, freeCents: 49999, hasSpare: true }).cards.find(
+    (card) => card.kind === 'fix',
+  )?.action.door,
+  'coverFrom',
+);
+
+const electricShort = {
+  problems: [
+    {
+      kind: 'noIncome' as const,
+      on: day(3),
+      billId: 'e',
+      name: 'Electric',
+      reason: 'noIncome' as const,
+      shortBy: 86000,
+    },
+  ],
+  billShorts: [
+    { itemId: 'e', name: 'Electric', dueOn: day(3), shortCents: 86000 },
+  ],
+};
+const [billShort, ...others] = build({
+  ...electricShort,
+  hasSpare: true,
+}).cards;
+assert.equal(others.length, 0);
+assert.equal(billShort.title, 'Electric is $860 short');
+assert.equal(billShort.action.door, 'coverFrom');
+const [nothingSpare] = build(electricShort).cards;
+assert.equal(nothingSpare.title, 'Electric is $860 short');
+assert.equal(nothingSpare.action.door, 'fixes');
+const [several] = build({
+  ...electricShort,
+  problems: [...electricShort.problems, short('r', 'Rent', 2)],
+  hasSpare: true,
+}).cards;
+assert.equal(several.title, '2 things to fix');
+assert.equal(several.action.door, 'fixes');
 
 const picks = [
   {
@@ -484,5 +539,106 @@ assert.equal(isPlanCovered(CLEAR), true);
 for (const key of Object.keys(CLEAR)) {
   assert.equal(isPlanCovered({ ...CLEAR, [key]: [{}] }), false, key);
 }
+
+const half = build({
+  halfPay: { dayKey: 'pay_-1', step: 2 },
+  payMoves: { ...EVERY_ACT.payMoves!, dayKey: 'pay_-1' },
+}).cards;
+assert.deepEqual(
+  half.map((card) => [card.kind, card.eyebrow, card.title, card.line]),
+  [
+    [
+      'paydayHalf',
+      'Payday · step 2 of 3',
+      'Pick up where you left off',
+      'Next: what to do today',
+    ],
+  ],
+);
+assert.deepEqual(half[0].action, { door: 'payday', dayKey: 'pay_-1' });
+
+const comingLine = (itemId: string, name: string, cents: number) => ({
+  lineId: itemId,
+  itemId,
+  name,
+  cents,
+});
+const comingWalks = [
+  {
+    day: {
+      dayKey: 'p1',
+      on: day(-1),
+      lines: [comingLine('phone', 'Phone', 3400)],
+      doneLineIds: [],
+    } as unknown as PaydayDay,
+    nextPayOn: day(13),
+  },
+];
+const coming = (step: number, at: number, paidOn: number | null = null) =>
+  getComingUp(
+    comingWalks,
+    [{ dayKey: 'p1', step, updatedAt: day(-1) + DAY_MS / 2 }],
+    {
+      today: at,
+      billIds: new Set(['phone']),
+      billPayments: {
+        phone: [
+          {
+            dueOn: day(5),
+            totalCents: 3400,
+            fundedCents: 3400,
+            paid: paidOn === null ? null : { paidOn },
+          } as unknown as BillPayment,
+        ],
+      },
+      selfPaying: {},
+      horizons: [],
+      costPayments: {},
+    },
+  );
+
+assert.deepEqual(coming(3, TODAY), [], 'nothing before Done');
+const phone = coming(4, TODAY);
+assert.equal(phone.length, 1, 'shown after Done');
+assert.equal(phone[0].cents, 3400);
+assert.equal(coming(4, day(5)).length, 1, 'still there on its day');
+assert.deepEqual(coming(4, TODAY, TODAY), [], 'gone once paid');
+assert.deepEqual(coming(4, day(6)), [], 'gone after its day');
+
+const byHand = build({ comingUp: phone }).cards[0];
+assert.equal(byHand.kind, 'comingUp');
+assert.deepEqual(byHand.closeIds, [], 'a bill paid by hand has no close');
+assert.equal(byHand.action.door, 'bill');
+const auto = { ...phone[0], isSelfPaying: true };
+const closable = build({ comingUp: [auto] }).cards[0];
+assert.equal(closable.need, 'know');
+assert.equal(closable.closeIds.length, 1);
+assert.deepEqual(
+  kinds({ comingUp: [auto], closedIds: closable.closeIds }),
+  [],
+  'a closed card stays closed',
+);
+const beside = build({
+  comingUp: phone,
+  dueBills: [
+    { billId: 'phone', name: 'Phone', dueOn: day(5), isOverdue: false },
+  ],
+});
+assert.deepEqual(
+  beside.cards.map(({ kind }) => kind),
+  ['billDue'],
+  'no second card beside billDue',
+);
+assert.ok(
+  beside.why.some(
+    (entry) =>
+      entry.kind === 'comingUp' && entry.reason.includes('billDue card'),
+  ),
+);
+assert.doesNotMatch(textOf({ comingUp: phone, isHidden: true }), /\$/);
+assert.deepEqual(kinds({ comingUp: phone, openPays: [pay(0)] }), [
+  'paydayToday',
+  'comingUp',
+]);
 
 console.log('Runway Home cards checks passed');

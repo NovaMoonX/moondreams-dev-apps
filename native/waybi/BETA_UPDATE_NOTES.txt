@@ -6,6 +6,8 @@ Each PR adds what changed for people here, short and warm. A PR labeled `ota` pu
 its update number instead (people already have those, so the next What's new leaves them out). The PR that bumps the version
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
+Next version (0.1.2):
+- Your account shows Google's and Apple's logos and a phone icon beside each way to sign in.
 Next version (0.1.4):
 
 Shipped over the air:

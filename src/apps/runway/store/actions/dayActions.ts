@@ -1,4 +1,7 @@
-import { runHeldTransaction } from '@apps/runway/store/actions/heldTransaction';
+import {
+  runHeldTransaction,
+  type TransactionStep,
+} from '@apps/runway/store/actions/heldTransaction';
 import { doc, setDoc } from 'firebase/firestore';
 
 import { db } from '@lib/firebase/config';
@@ -492,57 +495,54 @@ export async function confirmDay(
   });
 }
 
-async function moveDay(
+async function toDayStep(
   uid: string,
   encryption: RunwayEncryption,
   day: DayRef,
   from: DayStatus,
   to: DayStatus,
   refusal: string,
-): Promise<void> {
+): Promise<TransactionStep> {
   const dayId = toDayKey(day.payLineId, day.expectedOn);
   const ref = dayRef(uid, dayId);
   const sealedEmpty =
     from === 'draft' ? await sealJson(EMPTY_OVERRIDE, encryption) : null;
-  await runHeldTransaction(uid, async (transaction) => {
+  return async (transaction) => {
     const snapshot = await transaction.get(ref);
     const existing = snapshot.exists()
       ? (snapshot.data() as Partial<IncomeDayDoc>)
       : null;
     const status = existing?.status ?? 'draft';
     if (status !== from) throw new Error(refusal);
-    if (existing) {
-      transaction.update(ref, { status: to });
-      return;
-    }
-    transaction.set(ref, {
-      id: dayId,
-      payLineId: day.payLineId,
-      sourceId: day.sourceId,
-      expectedOn: day.expectedOn,
-      arrivedOn: null,
-      status: to,
-      createdAt: Date.now(),
-      confirmedAt: null,
-      doneLineIds: [],
-      moveNotes: null,
-      sealed: sealedEmpty,
-    } satisfies IncomeDayDoc);
-  }).catch((error: unknown) => {
-    throw asRaceMessage(
-      error,
-      'This day was settled on another device. Nothing was changed.',
-    );
-  });
+    return () => {
+      if (existing) {
+        transaction.update(ref, { status: to });
+        return;
+      }
+      transaction.set(ref, {
+        id: dayId,
+        payLineId: day.payLineId,
+        sourceId: day.sourceId,
+        expectedOn: day.expectedOn,
+        arrivedOn: null,
+        status: to,
+        createdAt: Date.now(),
+        confirmedAt: null,
+        doneLineIds: [],
+        moveNotes: null,
+        sealed: sealedEmpty,
+      } satisfies IncomeDayDoc);
+    };
+  };
 }
 
-/** Takes a day off the plan. Its draft disappears and no records are written; undoing it puts the draft back. */
-export function markNotArrived(
+/** Takes a day off the plan as one step of a transaction. Its draft disappears and no records are written; undoing it puts the draft back. */
+export const toNotArrivedStep = (
   uid: string,
   encryption: RunwayEncryption,
   day: DayRef,
-): Promise<void> {
-  return moveDay(
+) =>
+  toDayStep(
     uid,
     encryption,
     day,
@@ -550,14 +550,14 @@ export function markNotArrived(
     'notArrived',
     'This day was already settled, maybe on another device. Nothing was changed.',
   );
-}
 
-export function undoNotArrived(
+/** Puts a day marked as not coming back on the plan as one step of a transaction. */
+export const toPutBackStep = (
   uid: string,
   encryption: RunwayEncryption,
   day: DayRef,
-): Promise<void> {
-  return moveDay(
+) =>
+  toDayStep(
     uid,
     encryption,
     day,
@@ -565,7 +565,6 @@ export function undoNotArrived(
     'draft',
     'This day is no longer marked as not arrived.',
   );
-}
 
 export interface CorrectDayInput {
   dayId: string;

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -11,7 +11,12 @@ import { formatCents } from '@/utils/moneyUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
 import EffectPreview from '@apps/runway/components/EffectPreview';
-import { HORIZON_WORDS, PAY_SHARE_WORDS } from '@apps/runway/constants';
+import {
+  HORIZON_WORDS,
+  PAY_SHARE_WORDS,
+  SET_AMOUNTS_WORDS,
+} from '@apps/runway/constants';
+import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { changeItem } from '@apps/runway/store/actions/itemActions';
 import type {
@@ -29,7 +34,12 @@ interface TakeFromPaysViewProps {
   itemId: string;
   horizon: HorizonSealed;
   today: number;
+  /** What the item is short now, offered to be covered from money already held. */
+  shortCents?: number | null;
   onBack: () => void;
+  onClose: () => void;
+  /** Filled with the cover view's guarded close while it is open, for the sheet's own close. */
+  closeRef?: RefObject<(() => void) | null>;
 }
 
 /** The view a Horizon item's sheet swaps in to take the rest from the person's pays: what that moves on each pay comes first, then the choice. */
@@ -37,12 +47,16 @@ function TakeFromPaysView({
   itemId,
   horizon,
   today,
+  shortCents = null,
   onBack,
+  onClose,
+  closeRef,
 }: TakeFromPaysViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [covering, setCovering] = useState<number | null>(null);
   const changeJson = JSON.stringify({
     kind: 'version',
     version: {
@@ -155,6 +169,17 @@ function TakeFromPaysView({
     [itemId],
   );
 
+  if (covering !== null) {
+    return (
+      <CoverFromSheet
+        host={{ onClose, closeRef }}
+        target={{ id: itemId, name: horizon.name, cents: covering }}
+        onClose={() => setCovering(null)}
+        onCovered={onBack}
+      />
+    );
+  }
+
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
       <BackLink onBack={onBack} />
@@ -164,6 +189,17 @@ function TakeFromPaysView({
         emptyText={HORIZON_WORDS.effectNone}
         shortNote={shortNote}
       />
+      {shortCents !== null && shortCents > 0 && (
+        <Button
+          type='button'
+          variant='tertiary'
+          className='min-h-10 w-full'
+          disabled={isSaving}
+          onClick={() => setCovering(shortCents)}
+        >
+          {SET_AMOUNTS_WORDS.fromNow}
+        </Button>
+      )}
       <ModalFooterActions
         note={error}
         cancelAction={

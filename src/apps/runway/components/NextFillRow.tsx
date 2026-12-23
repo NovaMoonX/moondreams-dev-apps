@@ -34,6 +34,8 @@ interface NextFillRowProps {
   canCover: boolean;
   /** A yearly envelope's exact amount when it has no max; the strip shows once it already holds that much. */
   stopAtCents: Cents | null;
+  /** Opens the host sheet's own view for setting what each place gives. */
+  onSetAmounts: () => void;
 }
 
 const getFillMark = (isOver: boolean) =>
@@ -59,6 +61,7 @@ function NextFillRow({
   exceptDayKey,
   canCover,
   stopAtCents,
+  onSetAmounts,
 }: NextFillRowProps) {
   const mask = useMaskedText();
   const { isHidden } = useValuesHidden();
@@ -148,6 +151,7 @@ function NextFillRow({
             name={name}
             heldCents={heldCents}
             isAlone={fill === null}
+            onSetAmounts={onSetAmounts}
           />
         )}
         {hasFull && (

@@ -16,8 +16,8 @@ A change that touches a journey is walked at every level it lists, in every stat
 
 1. Two days before payday, a card on Home mentions it, after anything that needs you. It has a close button, since there is nothing to do yet.
 2. A look at what this pay will do. Car insurance has its note right on its row. If the pay comes early, you can go through it now.
-3. Check your bank. One tap if it is all there. (coming: Step 1: your pay, #1577)
-4. From here it is the same as payday: today's to-dos, then what's coming up. (coming: Step 2: today, #1577)
+3. Check your bank. One tap if it is all there.
+4. From here it is the same as payday: today's to-dos, then what's coming up.
 
 ## `payday` Payday
 
@@ -31,10 +31,10 @@ A change that touches a journey is walked at every level it lists, in every stat
 
 1. On payday, the first card on Home says so. Every card is the same size.
 2. The plan for this pay. Essentials open by themselves because car insurance has a note: it is due Jan 5, and this pay finishes setting it aside.
-3. Three short steps, named at the top. First, the pay itself. (coming: Step 1: your pay, #1577)
-4. Step 2 is only what to do today. Tick what you have done. Anything left stays on Home. (coming: Step 2: today, #1577)
-5. Car insurance is ticked. Moving savings can wait, and Home will keep a card for it. (coming: Step 2: today, #1577)
-6. Step 3 is a short list of what this money is set aside for. Nothing to tick: each one stays on Home until it is paid or its day passes. (coming: Step 3: coming up, #1577)
+3. Three short steps, named at the top. First, the pay itself.
+4. Step 2 is only what to do today. Tick what you have done. Anything left stays on Home.
+5. Car insurance is ticked. Moving savings can wait, and Home will keep a card for it.
+6. Step 3 is a short list of what this money is set aside for. Nothing to tick: each one stays on Home until it is paid or its day passes.
 7. Back on the pay, which now leads with what is still to do and what is coming up. Where it went is folded below.
 8. Home now opens on what is still to do: moving your savings. Done takes the card away, and the next one slides in.
 9. Next is Moving, which is coming up short. Cards that need you come first. Heads-ups like the phone bill come after, each with a close button.
@@ -49,9 +49,9 @@ A change that touches a journey is walked at every level it lists, in every stat
 
 1. The pay is a day late. Home says so kindly, with no red.
 2. Three plain answers.
-3. What is already covered, what needs money before the next pay, and where it could come from. Nothing is picked for you. (coming: Without this pay, #1583)
-4. Free to Spend covers most of it. Pick where the rest comes from. (coming: Without this pay, #1583)
-5. Covered. The note under it says how February's rent catches up. (coming: Without this pay, #1583)
+3. What is already covered, what needs money before the next pay, and where it could come from. Nothing is picked for you.
+4. Free to Spend covers most of it. Pick where the rest comes from.
+5. Covered. The note under it says how February's rent catches up.
 6. Home says you are covered until Jan 16.
 
 ## `rent` Rent goes up
@@ -97,9 +97,9 @@ A change that touches a journey is walked at every level it lists, in every stat
 3. Type what it will be.
 4. Just this paycheck.
 5. See what changes.
-6. Two bills are short, named with amounts. Savings and the fun stuff pause. You pick how to cover the rest. (coming: Not enough for a bill, #1582)
-7. Free to Spend covers it. (coming: Not enough for a bill, #1582)
-8. Every bill is covered this pay.
+6. Home says which bill is short and by how much, and offers to cover it.
+7. Free to Spend covers it.
+8. The warning is gone from Home, with an Undo.
 
 ## `horizon` A big cost comes up short
 
@@ -113,8 +113,8 @@ A change that touches a journey is walked at every level it lists, in every stat
 2. In Plan, the Horizon pill carries the same dot.
 3. Moving says $230 short on its own row, before you open it.
 4. Each cost, what is set aside, and two ways to close the gap.
-5. Wants are picked first, just this once. The last $30 is yours to pick, or set the amounts yourself. (coming: Cover an event, #1582)
-6. Covered. (coming: Cover an event, #1582)
+5. Wants are picked first, just this once. The last $30 is yours to pick, or set the amounts yourself. (coming: Cover an event, #1584)
+6. Covered. (coming: Cover an event, #1584)
 7. Moving reads covered, and the dots and the Home card are gone.
 
 ## `over` Plan asks more than pay
@@ -156,12 +156,12 @@ A change that touches a journey is walked at every level it lists, in every stat
 3. Type what it will be.
 4. Just this paycheck.
 5. See what changes.
-6. $60 to cover. Pick whole places, or set the amounts yourself. (coming: Not enough for a bill, #1582)
-7. One slider for each place. Tap an amount to type it. Free to Spend: $40. (coming: Set the amounts, #1582)
-8. Emergency fund: $20. (coming: Set the amounts, #1582)
-9. All $60 is found. (coming: Set the amounts, #1582)
-10. Your amounts show on the page, with a way to change them. (coming: Not enough for a bill, #1582)
-11. Every bill is covered this pay.
+6. Home says the bill is $60 short. Open it to pick whole places, or set the amounts yourself.
+7. One slider for each place. Tap an amount to type it. Free to Spend: $40.
+8. Emergency fund: $20.
+9. All $60 is found.
+10. Your amounts show on the sheet, with a way to change them.
+11. The warning is gone from Home, with an Undo.
 
 ## `adjust` Split a light pay your way
 
@@ -175,15 +175,15 @@ A change that touches a journey is walked at every level it lists, in every stat
 
 1. Open today's pay.
 2. Go through it.
-3. Less came in than planned. (coming: Step 1: your pay, #1577)
+3. Less came in than planned.
 4. Type what came in.
 5. Continue.
-6. Fun money is picked for you. To split it yourself, open Set the amounts yourself. (coming: A lighter pay, #1577)
-7. One slider for each Want and Free to Spend, starting from the suggestion. Tap an amount to type it. Fun money: $20. (coming: Set the amounts, #1582)
-8. Dining: $13. (coming: Set the amounts, #1582)
-9. $7 to go. Streaming covers it. (coming: Set the amounts, #1582)
-10. All $40 is found. Back to the suggested amounts is one tap if you change your mind. (coming: Set the amounts, #1582)
-11. Then today's to-dos and what's coming up, the same as any payday. (coming: Step 2: today, #1577)
+6. Fun money is picked for you. To split it yourself, open Set the amounts yourself.
+7. One slider for each Want and Free to Spend, starting from the suggestion. Tap an amount to type it. Fun money: $20.
+8. Dining: $13.
+9. $7 to go. Streaming covers it.
+10. All $40 is found. Back to the suggested amounts is one tap if you change your mind.
+11. Then today's to-dos and what's coming up, the same as any payday.
 
 ## `edit` Edit an envelope
 
@@ -351,12 +351,12 @@ A change that touches a journey is walked at every level it lists, in every stat
 
 1. Open today's pay.
 2. Go through it.
-3. Less came in than planned. (coming: Step 1: your pay, #1577)
+3. Less came in than planned.
 4. Type what came in.
 5. Continue.
-6. Fun money is picked for you, with its before and after. Everything else is your call. (coming: A lighter pay, #1577)
-7. Now Fun money and Dining share the $40. (coming: A lighter pay, #1577)
-8. Then today's to-dos and what's coming up, the same as any payday. (coming: Step 2: today, #1577)
+6. Fun money is picked for you, with its before and after. Everything else is your call.
+7. Now Fun money and Dining share the $40.
+8. Then today's to-dos and what's coming up, the same as any payday.
 
 ## `start-r` Start: pay that changes
 
@@ -447,10 +447,10 @@ A change that touches a journey is walked at every level it lists, in every stat
 
 1. Your bank shows the pay, a little lighter.
 2. Go through it.
-3. The bank says $2,100. No typing. (coming: Step 1: your pay, #1577)
-4. Fun money is picked for you. Everything else is your call. (coming: A lighter pay, #1577)
-5. Fun money and Dining share it. (coming: A lighter pay, #1577)
-6. Then today's to-dos and what's coming up. (coming: Step 2: today, #1577)
+3. The bank says $2,100. No typing.
+4. Fun money is picked for you. Everything else is your call.
+5. Fun money and Dining share it.
+6. Then today's to-dos and what's coming up.
 
 ## `sort` Place purchases
 

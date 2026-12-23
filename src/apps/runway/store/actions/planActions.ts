@@ -22,6 +22,7 @@ import {
   NEW_PLAN_HOME_SECTIONS,
   readHomeSections,
 } from '@apps/runway/utils/homeSections';
+import { withPaydayStep } from '@apps/runway/utils/paydaySteps';
 import type {
   CardMoveRecord,
   ClosedCard,
@@ -108,6 +109,7 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       recapOffAt: null,
       recapSeenOn: null,
       recapSnapshots: null,
+      paydaySteps: null,
     } satisfies PlanSealedFields,
     encryption,
   );
@@ -201,6 +203,7 @@ export async function setNotify(
         recapOffAt: current.recapOffAt ?? null,
         recapSeenOn: current.recapSeenOn ?? null,
         recapSnapshots: current.recapSnapshots ?? null,
+        paydaySteps: current.paydaySteps ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -233,6 +236,7 @@ export type SealedPatch = Partial<
     | 'recapOffAt'
     | 'recapSeenOn'
     | 'recapSnapshots'
+    | 'paydaySteps'
   >
 >;
 
@@ -275,6 +279,7 @@ export async function sealPlanFields(
       recapOffAt: current.recapOffAt ?? null,
       recapSeenOn: current.recapSeenOn ?? null,
       recapSnapshots: current.recapSnapshots ?? null,
+      paydaySteps: current.paydaySteps ?? null,
       ...patch,
     } satisfies PlanSealedFields,
     encryption,
@@ -410,6 +415,29 @@ export async function setClosedCards(
   );
 }
 
+/** Records the step reached for each income day, never moving one back. */
+export async function savePaydayStep(
+  uid: string,
+  encryption: RunwayEncryption,
+  dayKeys: readonly string[],
+  step: number,
+) {
+  // Unstamped: no figure is worked out from it.
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({
+      paydaySteps: withPaydayStep(
+        current.paydaySteps ?? [],
+        dayKeys,
+        step,
+        Date.now(),
+      ),
+    }),
+    false,
+  );
+}
+
 /** Adds to the Home sections whose content the person has been shown. */
 export async function markHomeSectionsSeen(
   uid: string,
@@ -485,6 +513,7 @@ export async function dismissHorizonNudge(
         recapOffAt: current.recapOffAt ?? null,
         recapSeenOn: current.recapSeenOn ?? null,
         recapSnapshots: current.recapSnapshots ?? null,
+        paydaySteps: current.paydaySteps ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );

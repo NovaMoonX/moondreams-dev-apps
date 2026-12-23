@@ -4,6 +4,7 @@ import {
   Clock,
   Landmark,
   ListChecks,
+  SlidersHorizontal,
   Sun,
   XCircle,
 } from 'lucide-react';
@@ -15,7 +16,6 @@ import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { afterBackLayersClose } from '@/hooks/useBackHistory';
-import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
@@ -33,10 +33,9 @@ import HorizonPlanView from '@apps/runway/components/HorizonPlanView';
 import MainAccountSheet from '@apps/runway/components/MainAccountSheet';
 import TrackInviteSheet from '@apps/runway/components/TrackInviteSheet';
 import {
-  CONFIRM_WORDS,
   HOME_CARD_WORDS,
   HORIZON_WORDS,
-  ITEM_SHEET_R2_WORDS,
+  SET_AMOUNTS_WORDS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import BillForm from '@apps/runway/forms/BillForm';
@@ -45,14 +44,11 @@ import GoalForm from '@apps/runway/forms/GoalForm';
 import HorizonForm, { type HorizonSeed } from '@apps/runway/forms/HorizonForm';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
 import { useShortfallMove } from '@apps/runway/hooks/useShortfallMove';
-import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import EmailOverdueScreen from '@apps/runway/screens/home/EmailOverdueScreen';
 import HeldInPromptScreen from '@apps/runway/screens/link/HeldInPromptScreen';
 import EmailPurchasesScreen from '@apps/runway/screens/plan/EmailPurchasesScreen';
-import {
-  markNotArrived,
-  undoNotArrived,
-} from '@apps/runway/store/actions/dayActions';
+import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
+import NotArrivedView from '@apps/runway/screens/days/NotArrivedView';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
@@ -75,8 +71,6 @@ function LatePaySheet({
   onClose,
   onRunningLate,
 }: SheetProps & { dayKey: string; onRunningLate: () => void }) {
-  const { user } = useAuth();
-  const { addToast } = useToast();
   const { openDay } = useRunwayUrlState();
   const today = todayAsUtcDate(useNow(60_000));
   const day = useAppSelector((state) =>
@@ -85,44 +79,23 @@ function LatePaySheet({
     ),
   );
   const isLink = useAppSelector((state) => selectLevel(state) === 'link');
-  const [isBusy, setIsBusy] = useState(false);
+  const [isNever, setIsNever] = useState(false);
   if (!day) return null;
+  if (isNever) {
+    return (
+      <NotArrivedView
+        day={day}
+        isOverlay
+        onClose={onClose}
+        onBack={() => setIsNever(false)}
+      />
+    );
+  }
 
   const openPay = () => {
     onClose();
     void openDay(dayKey);
   };
-  const markNever = async () => {
-    if (!user || isBusy) return;
-    setIsBusy(true);
-    try {
-      const encryption = await getRunwayEncryption(user.uid);
-      const ref = {
-        payLineId: day.payLineId,
-        sourceId: day.sourceId,
-        expectedOn: day.on,
-      };
-      await markNotArrived(user.uid, encryption, ref);
-      addToast({
-        title: CONFIRM_WORDS.markedNotArrived,
-        type: 'success',
-        duration: UNDO_WINDOW_MS,
-        action: {
-          label: ITEM_SHEET_R2_WORDS.undo,
-          onClick: () => void undoNotArrived(user.uid, encryption, ref),
-        },
-      });
-      openPay();
-    } catch (error) {
-      console.error('Marking the pay as not coming failed', error);
-      addToast({
-        title: getErrorMessage(error, HOME_CARD_WORDS.failed),
-        type: 'error',
-      });
-      setIsBusy(false);
-    }
-  };
-
   return (
     <FormSheet
       isOpen
@@ -169,8 +142,8 @@ function LatePaySheet({
             icon={<XCircle />}
             label={HOME_CARD_WORDS.lateNever}
             subtitle={HOME_CARD_WORDS.lateNeverSub}
-            isDisabled={isBusy}
-            onClick={() => void markNever()}
+            hasChevron
+            onClick={() => setIsNever(true)}
           />
         </ActionGroup>
       </div>
@@ -189,6 +162,7 @@ function CoverSheet({
   const { isHidden } = useValuesHidden();
   const coverShortfall = useShortfallMove();
   const [isBusy, setIsBusy] = useState(false);
+  const [isSetting, setIsSetting] = useState(false);
 
   const cover = async () => {
     if (isBusy) return;
@@ -216,6 +190,21 @@ function CoverSheet({
     }
   };
 
+  if (isSetting) {
+    return (
+      <CoverFromSheet
+        isSettingFirst
+        target={{
+          id: action.itemId,
+          name: action.name,
+          cents: action.cents,
+        }}
+        onBack={() => setIsSetting(false)}
+        onClose={onClose}
+      />
+    );
+  }
+
   return (
     <FormSheet
       isOpen
@@ -235,6 +224,15 @@ function CoverSheet({
             )}
             isDisabled={isBusy}
             onClick={() => void cover()}
+          />
+          <ActionRow
+            isGrouped
+            isRoomy
+            hasChevron
+            icon={<SlidersHorizontal />}
+            label={SET_AMOUNTS_WORDS.door}
+            isDisabled={isBusy}
+            onClick={() => setIsSetting(true)}
           />
           <ActionRow
             isGrouped
@@ -401,6 +399,14 @@ function HomeCardSheets({
       );
     }
     if (open.door === 'billsDue') return <BillsDueSheet onClose={close} />;
+    if (open.door === 'coverFrom') {
+      return (
+        <CoverFromSheet
+          target={{ id: open.itemId, name: open.name, cents: open.cents }}
+          onClose={close}
+        />
+      );
+    }
     if (open.door === 'cover') {
       return <CoverSheet action={open} onClose={close} />;
     }

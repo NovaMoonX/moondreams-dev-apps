@@ -92,6 +92,8 @@ export interface PlanSealedFields {
   recapOffAt: number | null;
   recapSeenOn: DateOnly | null;
   recapSnapshots: RecapSnapshot[] | null;
+  /** How far the person got through each income day's three steps. Null until one is started; a plan sealed before it existed lacks the key. */
+  paydaySteps: PaydayProgress[] | null;
 }
 
 export interface RecapSnapshot {
@@ -103,6 +105,13 @@ export interface RecapSnapshot {
   overIds: string[];
   /** `billId:dueOn` of each payment marked paid. */
   paidKeys: string[];
+}
+
+export interface PaydayProgress {
+  dayKey: string;
+  /** The step reached: 2 or 3, and 4 once done. */
+  step: number;
+  updatedAt: number;
 }
 
 export interface ClosedCard {

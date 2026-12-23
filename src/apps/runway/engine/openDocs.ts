@@ -432,6 +432,7 @@ export function openPlan(
     recapOffAt: null,
     recapSeenOn: null,
     recapSnapshots: null,
+    paydaySteps: null,
   };
   const result: OpenPlan = {
     uid: plan.uid,
@@ -471,6 +472,7 @@ export function openPlan(
     recapOffAt: fields.recapOffAt ?? null,
     recapSeenOn: fields.recapSeenOn ?? null,
     recapSnapshots: fields.recapSnapshots ?? null,
+    paydaySteps: fields.paydaySteps ?? null,
   };
   return result;
 }

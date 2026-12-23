@@ -111,6 +111,7 @@ import type {
   ClosingSealed,
   ClosingDoc,
   ClosedCard,
+  PaydayProgress,
 } from '@apps/runway/types';
 
 const PLAN_SEALED_FIELDS_FIELDS = {
@@ -135,7 +136,14 @@ const PLAN_SEALED_FIELDS_FIELDS = {
   recapOffAt: 'notUseful',
   recapSeenOn: 'notUseful',
   recapSnapshots: 'notUseful',
+  paydaySteps: 'notUseful',
 } satisfies Record<keyof PlanSealedFields, ShareDecision>;
+
+const PAYDAY_PROGRESS_FIELDS = {
+  dayKey: 'notUseful',
+  step: 'notUseful',
+  updatedAt: 'notUseful',
+} satisfies Record<keyof PaydayProgress, ShareDecision>;
 
 const CLOSED_CARD_FIELDS = {
   id: 'notUseful',
@@ -1111,6 +1119,7 @@ export const SHARE_FIELDS = {
   MoneyRoute: MONEY_ROUTE_FIELDS,
   RefillMark: REFILL_MARK_FIELDS,
   ClosedCard: CLOSED_CARD_FIELDS,
+  PaydayProgress: PAYDAY_PROGRESS_FIELDS,
   HoldsPromptChoice: HOLDS_PROMPT_CHOICE_FIELDS,
   PlanNotify: PLAN_NOTIFY_FIELDS,
   HomeSectionSetting: HOME_SECTION_SETTING_FIELDS,
@@ -1222,7 +1231,8 @@ export const SHARE_FIELDS = {
 
 /** Exported types that are not stored, so have no fields to decide. */
 export const NOT_STORED: Record<string, string> = {
-  RefillMarkPatch: 'a change to the kept refillMarks, built on the device and merged into the plan',
+  RefillMarkPatch:
+    'a change to the kept refillMarks, built on the device and merged into the plan',
   MatchBrand: 'opened view of the logo and website kept in MatchSealed',
   OpenPlan: 'decrypted view of PlanDoc',
   OpenAccount: 'decrypted view of AccountDoc',

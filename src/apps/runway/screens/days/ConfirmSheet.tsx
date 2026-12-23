@@ -44,6 +44,7 @@ import {
   CONFIRM_WORDS,
   DRAFT_WORDS,
   FORM_FLOW_WORDS,
+  PAYDAY_WORDS,
   MAX_NOTE_LENGTH,
   RUNWAY_SEARCH_THRESHOLD,
   VARIES_HINT,
@@ -74,7 +75,8 @@ import {
   selectResolvedPlan,
   type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { Cents, Stance } from '@apps/runway/types';
+import type { Cents, DateOnly, Stance } from '@apps/runway/types';
+import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
 import { formatRange } from '@apps/runway/utils/rangeText';
 
@@ -85,8 +87,12 @@ interface ConfirmFormData {
 }
 
 interface ConfirmSheetProps {
+  onConfirmed?: () => void;
   view: DraftView;
   stance: Stance;
+  /** The amount already answered before the sheet opened. */
+  receivedCents?: Cents | null;
+  arrivedOn?: DateOnly;
   onClose: () => void;
 }
 
@@ -104,12 +110,18 @@ const toInputs = (
     ),
   );
 
-const isOfflineFailure = (error: unknown) =>
-  !navigator.onLine ||
-  /offline|unavailable/i.test(error instanceof Error ? error.message : '');
+const toStartText = (cents: Cents | null) =>
+  cents === null ? '' : centsToInputValue(cents);
 
 /** Asks the amount that arrived and the day it did, and confirms the day. When less arrives it offers to cover the difference from Free to Spend and proposes what gets less; nothing moves without a tap. Needs a connection: the day and its two records are written together. */
-function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
+function ConfirmSheet({
+  view,
+  stance,
+  receivedCents = null,
+  arrivedOn: openingArrivedOn,
+  onClose,
+  onConfirmed,
+}: ConfirmSheetProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const { isHidden } = useValuesHidden();
@@ -127,14 +139,13 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
   );
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const isVarying = day.amount.lowCents !== day.amount.highCents;
+  const getStartCents = () => {
+    if (deposit !== null) return -deposit.amountCents;
+    return isVarying ? null : draft.moneyCents;
+  };
   const initialData: ConfirmFormData = {
-    amount:
-      deposit !== null
-        ? centsToInputValue(-deposit.amountCents)
-        : isVarying
-          ? ''
-          : centsToInputValue(draft.moneyCents),
-    arrivedOn: toDateInputValue(today),
+    amount: toStartText(receivedCents ?? getStartCents()),
+    arrivedOn: toDateInputValue(openingArrivedOn ?? today),
     note: '',
   };
   const [formData, setFormData] = useState<ConfirmFormData>(initialData);
@@ -309,6 +320,7 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
         ),
         coverCents: cover,
       });
+      onConfirmed?.();
       onClose();
     } catch (confirmError) {
       const message = isOfflineFailure(confirmError)
@@ -323,7 +335,7 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
       }
       if (confirmError instanceof DayChangedElsewhere || !isMounted.current) {
         addToast({
-          title: 'This day did not confirm',
+          title: CONFIRM_WORDS.failedTitle,
           description: message,
           type: 'error',
         });
@@ -493,7 +505,7 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
         </SummaryRow>
       )}
       <FoldedDateField
-        label={FORM_FLOW_WORDS.arrivedOn}
+        label={PAYDAY_WORDS.arrivedOn}
         value={formData.arrivedOn}
         onChange={(arrivedOn) => setField({ arrivedOn })}
         todayValue={toDateInputValue(today)}

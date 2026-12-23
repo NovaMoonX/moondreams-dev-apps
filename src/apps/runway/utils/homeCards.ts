@@ -37,6 +37,7 @@ import {
   groupProblems,
 } from '@apps/runway/utils/lookaheadText';
 import { describeMinimumShort } from '@apps/runway/utils/cardText';
+import type { ComingUpItem } from '@apps/runway/utils/paydaySteps';
 
 export type HomeCardKind = keyof typeof HOME_CARD_RULES;
 
@@ -63,6 +64,8 @@ export type HomeCardIcon =
 
 export type HomeCardAction =
   | { door: 'day'; dayKey: string }
+  | { door: 'payday'; dayKey: string }
+  | { door: 'bill'; itemId: string }
   | { door: 'latePay'; dayKey: string; cardId: string }
   | { door: 'reconnect'; linkId: string; bank: string }
   | { door: 'billsDue' }
@@ -82,6 +85,7 @@ export type HomeCardAction =
       cents: Cents;
       dayKey: string;
     }
+  | { door: 'coverFrom'; itemId: string; name: string; cents: Cents }
   | { door: 'horizonShort'; itemId: string }
   | { door: 'spend' }
   | { door: 'doneForYou' }
@@ -158,6 +162,8 @@ export interface HomeCardsInput {
   hasConfirmedPay: boolean;
   /** Pays not confirmed and not marked as not coming, overdue ones included, oldest first. */
   openPays: HomeCardPay[];
+  /** Pays marked as not coming whose gap is still open, with what bills due in it lack. */
+  skippedPays: { dayKey: string; on: number; shortCents: Cents }[];
   reconnects: { linkId: string; bank: string }[];
   notShared: {
     kind: 'card' | 'account';
@@ -166,6 +172,10 @@ export interface HomeCardsInput {
     name: string;
   }[];
   problems: LookaheadProblem[];
+  /** Bills short before the next pay, which no pay can still help. */
+  billShorts: BillShort[];
+  /** Whether an envelope, a goal or Free to Spend holds money that could cover one. */
+  hasSpare: boolean;
   /** Already held to the ones due soon enough for Home. */
   horizonShort: HorizonShort[];
   undated: { billId: string; name: string }[];
@@ -194,6 +204,8 @@ export interface HomeCardsInput {
     waitingCents: Cents;
     minimumCents: Cents | null;
   }[];
+  halfPay: { dayKey: string; step: number } | null;
+  comingUp: ComingUpItem[];
   payMoves: {
     dayKey: string;
     on: number;
@@ -379,6 +391,24 @@ const describeAmount = ({ lowCents, highCents }: MoneyRange) =>
   lowCents === highCents
     ? formatCentsShort(lowCents)
     : `${formatCentsShort(lowCents)} to\u00A0${formatCentsShort(highCents)}`;
+
+const toHalfPayCards = ({ halfPay }: HomeCardsInput): HomeCard[] =>
+  halfPay
+    ? [
+        toCard({
+          id: `paydayHalf:${halfPay.dayKey}`,
+          kind: 'paydayHalf',
+          need: 'act',
+          rank: 24,
+          icon: 'pay',
+          tone: 'pay',
+          eyebrow: HOME_CARD_WORDS.halfEyebrow(halfPay.step),
+          title: HOME_CARD_WORDS.halfTitle,
+          line: HOME_CARD_WORDS.halfLine(halfPay.step),
+          action: { door: 'payday', dayKey: halfPay.dayKey },
+        }),
+      ]
+    : [];
 
 const toPayCards = (input: HomeCardsInput): HomeCard[] => {
   const { today, isHidden, openPays } = input;
@@ -576,30 +606,32 @@ const toCardDueCards = (input: HomeCardsInput): HomeCard[] =>
 
 const toTodoCards = (input: HomeCardsInput): HomeCard[] => {
   const { payMoves, cardMoves, isHidden } = input;
-  const pay: HomeCard[] = payMoves
-    ? [
-        toCard({
-          id: `payMoves:${payMoves.dayKey}`,
-          kind: 'payMoves',
-          need: 'act',
-          rank: 50,
-          icon: 'move',
-          eyebrow: HOME_CARD_WORDS.todoEyebrow(
-            formatDateOrdinalUTC(payMoves.on),
-          ),
-          title: HOME_CARD_WORDS.todoTitle(
-            payMoves.count,
-            isHidden ? null : formatCentsShort(payMoves.cents),
-            payMoves.isSavings,
-          ),
-          line:
-            payMoves.count === 1 && payMoves.toName !== null
-              ? HOME_CARD_WORDS.todoOneLine(payMoves.names, payMoves.toName)
-              : HOME_CARD_WORDS.todoLine,
-          action: { door: 'day', dayKey: payMoves.dayKey },
-        }),
-      ]
-    : [];
+  // The half-done walk's card already opens this pay's to-dos.
+  const pay: HomeCard[] =
+    payMoves && input.halfPay?.dayKey !== payMoves.dayKey
+      ? [
+          toCard({
+            id: `payMoves:${payMoves.dayKey}`,
+            kind: 'payMoves',
+            need: 'act',
+            rank: 50,
+            icon: 'move',
+            eyebrow: HOME_CARD_WORDS.todoEyebrow(
+              formatDateOrdinalUTC(payMoves.on),
+            ),
+            title: HOME_CARD_WORDS.todoTitle(
+              payMoves.count,
+              isHidden ? null : formatCentsShort(payMoves.cents),
+              payMoves.isSavings,
+            ),
+            line:
+              payMoves.count === 1 && payMoves.toName !== null
+                ? HOME_CARD_WORDS.todoOneLine(payMoves.names, payMoves.toName)
+                : HOME_CARD_WORDS.todoLine,
+            action: { door: 'day', dayKey: payMoves.dayKey },
+          }),
+        ]
+      : [];
   const [move] = cardMoves;
   const moves: HomeCard[] = move
     ? [
@@ -627,6 +659,81 @@ const toTodoCards = (input: HomeCardsInput): HomeCard[] => {
     : [];
   return [...pay, ...moves];
 };
+
+const findCovering = (
+  input: HomeCardsInput,
+  { kind, itemId, costId }: ComingUpItem,
+): HomeCardKind | null => {
+  const isShort = input.problems.some(
+    (problem) =>
+      problem.kind === 'short' &&
+      (costId === null ? problem.itemId === itemId : problem.costId === costId),
+  );
+  if (kind === 'card') {
+    if (input.dueCards.some((due) => due.cardId === itemId)) return 'cardDue';
+    return input.cardMoves.some((move) => move.cardId === itemId)
+      ? 'cardMoves'
+      : null;
+  }
+  if (kind === 'cost') {
+    if (input.dueCosts.some((due) => due.costId === costId)) return 'billDue';
+    if (input.horizonShort.some((short) => short.itemId === itemId))
+      return 'horizonShort';
+    return isShort ? 'fix' : null;
+  }
+  if (input.dueBills.some((due) => due.billId === itemId)) return 'billDue';
+  if (input.autoChecks.some((check) => check.billId === itemId))
+    return 'autoCheck';
+  if (input.subscriptionTasks.some((task) => task.billId === itemId))
+    return 'cancelled';
+  return isShort ? 'fix' : null;
+};
+
+const COMING_ICONS = { bill: 'bill', cost: 'horizon', card: 'card' } as const;
+
+const toComingId = ({ itemId, costId, dueOn }: ComingUpItem) =>
+  `comingUp:${costId ?? itemId}:${dueOn}`;
+
+const describeComing = (item: ComingUpItem, isHidden: boolean) => {
+  if (item.shortCents > 0) {
+    return isHidden
+      ? NEEDS_LOOK_WORDS.short
+      : HOME_CARD_WORDS.comingShort(formatCentsShort(item.shortCents));
+  }
+  const amount = isHidden ? null : formatCentsShort(item.cents);
+  if (item.kind !== 'bill') return HOME_CARD_WORDS.comingOwed(amount);
+  return item.isSelfPaying
+    ? HOME_CARD_WORDS.comingPaysItself(amount)
+    : HOME_CARD_WORDS.comingToPay(amount);
+};
+
+const toComingCards = (input: HomeCardsInput): HomeCard[] =>
+  input.comingUp
+    .filter((item) => findCovering(input, item) === null)
+    .sort((a, b) => a.dueOn - b.dueOn || (a.name < b.name ? -1 : 1))
+    .map((item) => {
+      const id = toComingId(item);
+      return toCard({
+        id,
+        kind: 'comingUp',
+        need: 'know',
+        rank: 102,
+        icon: COMING_ICONS[item.kind],
+        closeIds: item.isSelfPaying ? [id] : [],
+        eyebrow: HOME_CARD_WORDS.comingEyebrow,
+        title: HOME_CARD_WORDS.comingItem(
+          item.name,
+          formatDateOrdinalUTC(item.dueOn),
+        ),
+        line: describeComing(item, input.isHidden),
+        action:
+          item.kind === 'card'
+            ? { door: 'cardPay', cardId: item.itemId }
+            : item.kind === 'cost'
+              ? { door: 'horizonShort', itemId: item.itemId }
+              : { door: 'bill', itemId: item.itemId },
+      });
+    });
 
 const toEmailCards = (input: HomeCardsInput): HomeCard[] => {
   const { emailConfirm, overdueEmails, toPlace, placeable, level } = input;
@@ -683,6 +790,33 @@ const toEmailCards = (input: HomeCardsInput): HomeCard[] => {
   return [...confirm, ...overdue, ...place];
 };
 
+interface BillShort {
+  itemId: string;
+  name: string;
+  dueOn: number;
+  shortCents: Cents;
+}
+
+const describeBillShort = (short: BillShort): FixRow => ({
+  eyebrow: HOME_CARD_WORDS.shortEyebrow,
+  title: HOME_CARD_WORDS.shortTitle(
+    short.name,
+    formatCentsShort(short.shortCents),
+  ),
+  line: HOME_CARD_WORDS.dueOn(formatDateOrdinalUTC(short.dueOn)),
+});
+
+/** One row per bill, leaving out any the pay's own shortfall already names. */
+const listBillShorts = (
+  { billShorts }: HomeCardsInput,
+  shorts: readonly ShortItem[],
+) =>
+  billShorts.filter(
+    ({ itemId }, index) =>
+      billShorts.findIndex((other) => other.itemId === itemId) === index &&
+      !shorts.some((short) => short.itemId === itemId),
+  );
+
 interface FixRow {
   eyebrow: string;
   title: string;
@@ -716,8 +850,13 @@ const toFixRows = (input: HomeCardsInput, shorts: ShortItem[]): FixRow[] => {
       asRow(LINK_WORDS.notSharedTitle(fix.bankName, fix.name)),
     ),
     ...shorts.map(describeShort),
+    ...listBillShorts(input, shorts).map(describeBillShort),
     ...groupProblems(
-      input.problems.filter((problem) => problem.kind !== 'short'),
+      input.problems.filter(
+        (problem) =>
+          problem.kind !== 'short' &&
+          !input.billShorts.some(({ itemId }) => itemId === problem.billId),
+      ),
     ).map((group) => {
       const { before, figure, after } = describeGroupShort(group);
       return asRow(`${before}${figure ?? ''}${after}`);
@@ -800,16 +939,31 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
   const [first] = rows;
   if (!first) return [...over, ...horizon];
   const nextPay = input.openPays.find((pay) => pay.on >= input.today);
-  const covered = shorts.find(
+  const nextShorts = shorts.filter(
+    (short) => !short.isCost && short.firstDayKey === nextPay?.dayKey,
+  );
+  const covered = nextShorts.find(
     (short) =>
-      !short.isCost &&
-      short.firstDayKey === nextPay?.dayKey &&
-      input.freeCents !== null &&
-      input.freeCents >= short.firstShortBy,
+      input.freeCents !== null && input.freeCents >= short.firstShortBy,
   );
   const more = rows.length - 1;
   const lead = covered ? describeShort(covered) : first;
   const isOne = rows.length === 1;
+  const [coverable] =
+    isOne && input.hasSpare
+      ? [
+          ...listBillShorts(input, shorts).map((short) => ({
+            itemId: short.itemId,
+            name: short.name,
+            cents: short.shortCents,
+          })),
+          ...nextShorts.map((short) => ({
+            itemId: short.itemId,
+            name: short.name,
+            cents: short.firstShortBy,
+          })),
+        ]
+      : [];
   const fix = toCard({
     ...base,
     id: 'fix',
@@ -833,7 +987,9 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
           cents: covered.firstShortBy,
           dayKey: covered.firstDayKey,
         }
-      : { door: 'fixes' },
+      : coverable
+        ? { door: 'coverFrom', ...coverable }
+        : { door: 'fixes' },
     otherAction: covered ? { door: 'fixes' } : null,
   });
   return [...over, fix, ...horizon];
@@ -1048,6 +1204,30 @@ const toReconnectCards = (input: HomeCardsInput): HomeCard[] =>
     }),
   );
 
+const toSkippedCards = (input: HomeCardsInput): HomeCard[] =>
+  input.skippedPays.map((pay) => {
+    const date = formatDateOrdinalUTC(pay.on);
+    const id = `paySkipped:${pay.dayKey}`;
+    const isShort = pay.shortCents > 0;
+    return toCard({
+      id,
+      kind: 'paySkipped',
+      need: isShort ? 'act' : 'know',
+      rank: isShort ? 21 : 99,
+      icon: 'late',
+      tone: isShort ? 'warning' : 'plain',
+      eyebrow: HOME_CARD_WORDS.paySkippedEyebrow(date),
+      title: isShort
+        ? HOME_CARD_WORDS.paySkippedShort(
+            input.isHidden ? null : formatCentsShort(pay.shortCents),
+          )
+        : HOME_CARD_WORDS.paySkippedCovered,
+      line: HOME_CARD_WORDS.paySkippedLine,
+      action: { door: 'day', dayKey: pay.dayKey },
+      closeIds: isShort ? [] : [id],
+    });
+  });
+
 /** Act cards past the cap fold into one card that holds them, so none is dropped. */
 const capActs = (acts: HomeCard[]): HomeCard[] => {
   if (acts.length <= HOME_CARD_CAP) return acts;
@@ -1076,11 +1256,14 @@ export function buildHomeCards(input: HomeCardsInput): {
   why: HomeCardReason[];
 } {
   const candidates = [
+    ...toHalfPayCards(input),
     ...toPayCards(input),
+    ...toSkippedCards(input),
     ...toReconnectCards(input),
     ...toBillCards(input),
     ...toCardDueCards(input),
     ...toTodoCards(input),
+    ...toComingCards(input),
     ...toEmailCards(input),
     ...toWarningCards(input),
     ...toKnowCards(input),
@@ -1115,8 +1298,25 @@ export function buildHomeCards(input: HomeCardsInput): {
             closeIds: card.closeIds,
           };
         });
-      return found.length > 0
-        ? found
+      const covered =
+        kind === 'comingUp'
+          ? input.comingUp.flatMap((item) => {
+              const by = findCovering(input, item);
+              return by === null
+                ? []
+                : [
+                    {
+                      id: toComingId(item),
+                      kind,
+                      isShown: false,
+                      reason: `Left to the ${by} card. ${HOME_CARD_RULES[kind]}`,
+                      closeIds: [],
+                    },
+                  ];
+            })
+          : [];
+      return found.length + covered.length > 0
+        ? [...found, ...covered]
         : [
             {
               id: kind,
