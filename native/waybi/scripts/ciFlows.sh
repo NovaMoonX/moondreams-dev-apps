@@ -16,9 +16,27 @@ sleep 15
 cd .maestro/ci
 status=0
 maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
+# Delete account end to end, cold start included (#1660), on its own phone account and in its own run, after the smoke
+# flow so the shared test person is untouched.
+mkdir -p "../../$OUT/delete-account"
+if ! maestro test delete-account.yaml --test-output-dir "../../$OUT/delete-account" > "../../$OUT/delete-account.log" 2>&1; then
+  status=1
+  echo "::error::Delete account's flow failed (log: delete-account.log)."
+  # What was on screen and what the app said, since the step names only the line it stopped at.
+  echo "::group::Delete account: on screen when it stopped"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
+  echo "::endgroup::"
+  echo "::group::Delete account: the server functions' log"
+  grep -iE "deletion|Deletion" "${RUNNER_TEMP:-/tmp}/emulators.log" 2>/dev/null | tail -n 40
+  echo "::endgroup::"
+  echo "::group::Delete account: the app's log"
+  adb logcat -d | grep -E "ReactNativeJS" | tail -n 60
+  echo "::endgroup::"
+fi
 cd ../..
 # The whole log goes in the job output too, since the run's artifact can be slow to reach.
 echo "::group::Maestro log"; cat "$OUT/maestro.log"; echo "::endgroup::"
+echo "::group::Delete account log"; cat "$OUT/delete-account.log" 2>/dev/null; echo "::endgroup::"
 # One line per step, in order and nested flows included, so a failure names the exact step it stopped at.
 for f in $(find "$OUT" -maxdepth 3 -name "commands*.json" 2>/dev/null); do
   echo "::group::Steps in $f"
