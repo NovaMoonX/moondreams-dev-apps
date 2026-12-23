@@ -152,21 +152,26 @@ export function useAskQuestion(
     if (isBusy) return;
     setIsBusy(true);
     const slow = window.setTimeout(() => setIsSlow(true), SLOW_MS);
-    const result = await answerQuestion(question, topicId);
-    window.clearTimeout(slow);
-    if (isGone.current) return;
-    setPairs(
-      keepAskPair(uid, {
-        id: generateUuid(),
-        topicId: result.trace.topicId,
-        question,
-        answer: result.answer?.text ?? null,
-        door: result.answer?.door ?? null,
-      }),
-    );
-    setTrace(result.trace);
-    setIsSlow(false);
-    setIsBusy(false);
+    try {
+      const result = await answerQuestion(question, topicId);
+      if (isGone.current) return;
+      setPairs(
+        keepAskPair(uid, {
+          id: generateUuid(),
+          topicId: result.trace.topicId,
+          question,
+          answer: result.answer?.text ?? null,
+          door: result.answer?.door ?? null,
+        }),
+      );
+      setTrace(result.trace);
+    } finally {
+      window.clearTimeout(slow);
+      if (!isGone.current) {
+        setIsSlow(false);
+        setIsBusy(false);
+      }
+    }
   };
 
   return { pairs, ask, isBusy, isSlow, trace };
