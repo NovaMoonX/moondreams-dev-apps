@@ -499,6 +499,7 @@ export async function seedPinchScale(
         care: {
           fridgeDays: 4,
           freezerDays: 90,
+          doesNotFreeze: false,
           reheat: 'Warm it in a covered pan over low heat, about 10 minutes.',
           tip: 'Keep any sauce in its own container.',
         },
@@ -506,7 +507,24 @@ export async function seedPinchScale(
     }
     if (index % 4 === 1) {
       return {
-        care: { fridgeDays: 3, freezerDays: null, reheat: null, tip: null },
+        care: {
+          fridgeDays: 3,
+          freezerDays: null,
+          doesNotFreeze: false,
+          reheat: null,
+          tip: null,
+        },
+      };
+    }
+    if (index % 4 === 2) {
+      return {
+        care: {
+          fridgeDays: 2,
+          freezerDays: null,
+          doesNotFreeze: true,
+          reheat: 'Serve cold, no reheating needed.',
+          tip: null,
+        },
       };
     }
     return {};
