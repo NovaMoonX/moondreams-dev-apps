@@ -99,7 +99,13 @@ const makeRecipe = (id: string, overrides: Partial<Recipe> = {}): Recipe => ({
   nutritionOverride: { calories: 987, protein: 1, carbs: 2, fat: 3 },
   source: 'AI_LINK',
   sourceId: 'src-secret',
-  care: { fridgeDays: 3, freezerDays: null, reheat: 'Low heat', tip: null },
+  care: {
+    fridgeDays: 3,
+    freezerDays: null,
+    doesNotFreeze: false,
+    reheat: 'Low heat',
+    tip: null,
+  },
   collectionIds: ['col-secret'],
   categories: [],
   links: [],
@@ -489,6 +495,7 @@ check('the public fields are kept as they are', () => {
   assert.deepEqual(shared.care, {
     fridgeDays: 3,
     freezerDays: null,
+    doesNotFreeze: false,
     reheat: 'Low heat',
     tip: null,
   });
@@ -610,10 +617,32 @@ check('a recipe written before care and links shares as none', () => {
   assert.deepEqual(copy.links, []);
 });
 
+check("a share carries that a dish doesn't freeze well", () => {
+  const copy = buildSharedRecipe(
+    makeRecipe('r-no-freeze', {
+      care: {
+        fridgeDays: 3,
+        freezerDays: null,
+        doesNotFreeze: true,
+        reheat: null,
+        tip: null,
+      },
+    }),
+    ingredientsById,
+  );
+  assert.equal(copy.care?.doesNotFreeze, true);
+});
+
 check('care with nothing in it shares as none', () => {
   const copy = buildSharedRecipe(
     makeRecipe('r-empty-care', {
-      care: { fridgeDays: null, freezerDays: null, reheat: null, tip: null },
+      care: {
+        fridgeDays: null,
+        freezerDays: null,
+        doesNotFreeze: false,
+        reheat: null,
+        tip: null,
+      },
     }),
     ingredientsById,
   );
