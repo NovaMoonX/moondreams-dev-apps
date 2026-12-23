@@ -67,7 +67,7 @@ object FixtureRunner {
     private val eventFields = mapOf(
         "start" to setOf(), "stop" to setOf(), "tick" to setOf(),
         "sample" to setOf("north", "east", "accuracy", "speed", "source", "measuredAt"),
-        "activity" to setOf("activity", "confidence"),
+        "activity" to setOf("activity", "confidence", "sure"),
         "demand" to setOf("until"),
         "connectivity" to setOf("online"),
         "synced" to setOf("count"),
@@ -105,7 +105,12 @@ object FixtureRunner {
             "start" -> Event.Start(now)
             "stop" -> Event.Stop(now)
             "sample" -> Event.Sample(now, point(o, at))
-            "activity" -> Event.ActivityChange(now, Activity.valueOf(o.getValue("activity").jsonPrimitive.content.uppercase()), o["confidence"]?.jsonPrimitive?.int ?: 90)
+            "activity" -> Event.ActivityChange(
+                now,
+                Activity.valueOf(o.getValue("activity").jsonPrimitive.content.uppercase()),
+                o["confidence"]?.jsonPrimitive?.int ?: 90,
+                o["sure"]?.jsonPrimitive?.booleanOrNull,
+            )
             "tick" -> Event.Tick(now)
             "demand" -> Event.Demand(now, ms(o.getValue("until")))
             "connectivity" -> Event.Connectivity(now, o.getValue("online").jsonPrimitive.booleanOrNull!!)
@@ -132,7 +137,7 @@ object FixtureRunner {
         is Command.ScheduleWake -> obj("type" to "wake", "at" to c.atMs?.let { sec(it) })
         is Command.ApplyDemandWindow -> obj("type" to "demand", "until" to c.expiresAtMs?.let { sec(it) })
         is Command.DiscardSample -> obj("type" to "discard", "reason" to c.reason.name)
-        is Command.SendLive -> obj("type" to "live", "at" to sec(c.point.atMs), "moving" to c.moving)
+        is Command.SendLive -> obj("type" to "live", "at" to sec(c.point.atMs), "moving" to c.moving, "travel" to c.travel?.name)
     }
 
     private fun matches(got: JsonObject, want: JsonObject): Boolean = want.all { (k, v) ->

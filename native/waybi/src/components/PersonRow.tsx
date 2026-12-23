@@ -1,5 +1,14 @@
 import { cn } from '@moondreams/native-ui';
-import { BatteryLow, InfoIcon, MapIcon } from 'lucide-react-native';
+import {
+  BatteryLow,
+  Bike,
+  Car,
+  InfoIcon,
+  type LucideIcon,
+  MapIcon,
+  PersonRunning,
+  PersonWalking,
+} from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -7,6 +16,7 @@ import { useCSSVariable } from 'uniwind';
 import { FreshnessBadge } from '@/components/FreshnessBadge';
 import { type Freshness, formatAge, formatClock } from '@/data/freshness';
 import type { SharingLevel } from '@/data/sharing';
+import { TRAVEL_LABEL, type Travel } from '@/live/liveDot';
 import { photoUri, type StoredPhoto } from '@/photos/photoModel';
 
 const TONES = ['bg-avatar-1', 'bg-avatar-2', 'bg-avatar-3', 'bg-avatar-4'] as const;
@@ -25,6 +35,8 @@ type AvatarProps = {
   name: string | null;
   freshness: Freshness;
   slowed?: boolean;
+  /** How they're getting around, when every check for the sign holds (`travelSign`, src/live/liveDot.ts). */
+  travel?: Travel | null;
   onMap?: boolean;
   /** Their photo, shown in place of their initial (src/photos/photoModel.ts). */
   photo?: StoredPhoto | null;
@@ -46,14 +58,48 @@ function SlowedBadge() {
   );
 }
 
+const TRAVEL_ICON: Record<Travel, LucideIcon> = {
+  walking: PersonWalking,
+  running: PersonRunning,
+  cycling: Bike,
+  vehicle: Car,
+};
+
+/**
+ * How a person is getting around, tucked into the pin's lower left as the slowed badge is into its lower right, so
+ * both fit and Android's picture of the pin includes it.
+ */
+function TravelBadge({ travel }: { travel: Travel }) {
+  const ink = String(useCSSVariable('--color-foreground') ?? '');
+  const Icon = TRAVEL_ICON[travel];
+  return (
+    <View
+      testID={`pin-travel-${travel}`}
+      accessibilityLabel={TRAVEL_LABEL[travel]}
+      className='bg-popover border-border absolute bottom-0 left-0 h-5 w-5 items-center justify-center rounded-full border-2'
+    >
+      <Icon size={12} color={ink} strokeWidth={2.5} />
+    </View>
+  );
+}
+
 /**
  * A person's round 44pt avatar with their initial. On the map its ring says how fresh the spot is: plum for recent,
  * outside the avatar, and a dashed amber ring for getting old and a gray one for last known, both faded, so an old
  * spot never looks live. A green ring with a halo is for Live, only while a Live sharer's updates keep coming
  * (`src/live/liveDot.ts`). A slowed Live sharer's pin adds a low-battery badge and keeps the ring for its spot's age.
+ * A sign for how they're getting around (walking, running, cycling, in a vehicle) shows only when the phone is sure.
  * In the list only an old spot and a break are marked, unfaded; the badge says the rest.
  */
-export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false, photo = null }: AvatarProps) {
+export function PersonAvatar({
+  uid,
+  name,
+  freshness,
+  slowed = false,
+  travel = null,
+  onMap = false,
+  photo = null,
+}: AvatarProps) {
   const initial = (name?.trim()[0] ?? '?').toUpperCase();
   const onBreak = freshness === 'break';
   const isOld = freshness === 'gettingOld' || freshness === 'lastKnown';
@@ -84,11 +130,12 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = fal
   );
   if (!onMap) return avatar;
   const pin = mapRing(freshness, avatar);
-  if (!slowed) return pin;
+  if (!slowed && travel === null) return pin;
   return (
     <View>
       {pin}
-      <SlowedBadge />
+      {slowed ? <SlowedBadge /> : null}
+      {travel !== null ? <TravelBadge travel={travel} /> : null}
     </View>
   );
 }

@@ -9,6 +9,7 @@ import com.google.android.gms.location.DetectedActivity
 import com.google.android.gms.location.LocationResult
 import dev.moondreams.waybi.tracking.Activity
 import dev.moondreams.waybi.tracking.Event
+import dev.moondreams.waybi.tracking.TrackingConfig
 
 /** The wake the core asked for. */
 class WakeReceiver : BroadcastReceiver() {
@@ -44,20 +45,29 @@ class ActivityReceiver : BroadcastReceiver() {
         if (!ActivityRecognitionResult.hasResult(intent)) return
         val result = ActivityRecognitionResult.extractResult(intent) ?: return
         val best = result.mostProbableActivity
+        // ON_FOOT doesn't say walking or running, so the likelier of the two is taken, and the travel sign counts only
+        // that one's own confidence: on foot at 90 but walking at 50 isn't sure of walking.
+        val running = result.getActivityConfidence(DetectedActivity.RUNNING)
+        val walking = result.getActivityConfidence(DetectedActivity.WALKING)
         val activity = when (best.type) {
             DetectedActivity.STILL -> Activity.STILL
-            DetectedActivity.ON_FOOT, DetectedActivity.WALKING, DetectedActivity.RUNNING -> Activity.WALKING
+            DetectedActivity.WALKING -> Activity.WALKING
+            DetectedActivity.RUNNING -> Activity.RUNNING
+            DetectedActivity.ON_FOOT -> if (running > walking) Activity.RUNNING else Activity.WALKING
             DetectedActivity.ON_BICYCLE -> Activity.CYCLING
             DetectedActivity.IN_VEHICLE -> Activity.DRIVING
             else -> Activity.UNKNOWN
         }
+        val sure = if (best.type == DetectedActivity.ON_FOOT) maxOf(running, walking) >= TRAVEL_CONFIDENCE else null
         TrackingController.init(context)
         TrackingController.counters.add("activity.updates")
-        TrackingController.send(Event.ActivityChange(TrackingController.now(), activity, best.confidence))
+        TrackingController.send(Event.ActivityChange(TrackingController.now(), activity, best.confidence, sure))
         TrackingController.checkService()
     }
 
     companion object {
+        private val TRAVEL_CONFIDENCE = TrackingConfig().travelConfidence
+
         fun pendingIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
             context, 1, Intent(context, ActivityReceiver::class.java),
             // Mutable: Play services adds the result to the intent.

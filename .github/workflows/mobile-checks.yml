@@ -83,6 +83,8 @@ jobs:
       - run: npm run live:check
       # What a viewer sees of a Live sharer: who is read, the Live label windows, slowed and paused, on a fixed clock.
       - run: npm run live-dot:check
+      # The travel sign on a pin: the phone was sure, the speed fits, under 2 minutes old, Live or On the map only.
+      - run: npm run travel-sign:check
       # A spot's stopped reasons are one list in the rules, the app and both trackers.
       - run: npm run stopped:check
       # Debug details start closed: screens reach debug viewers only through DebugBlock's Details row or useShowError.

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.int
@@ -22,7 +23,7 @@ import kotlinx.serialization.json.put
  * come back as JSON. Swift then handles only strings and dictionaries, never Kotlin's types.
  *
  * Event: `{"type": "sample", "nowMs": 1, "atMs": 1, "lat": 0.0, "lon": 0.0, "accuracyM": 10.0,
- * "speedMps": 1.2, "source": "GPS"}`; other types `start`, `stop`, `tick`, `activity` (`activity`,
+ * "speedMps": 1.2, "source": "GPS"}`; other types `start`, `stop`, `tick`, `activity` (`activity`, `sure` optional,
  * `confidence`), `demand` (`untilMs`), `connectivity` (`online`), `synced` (`count`, optional), `live` (`mode`: OFF, ON, SLOWED; `untilMs`, renewed by the app while it holds).
  *
  * Reply: `{"state": "<saved state>", "mode": "MOVING", "profile": "BALANCED", "intervalMs": 10000,
@@ -30,7 +31,8 @@ import kotlinx.serialization.json.put
  * "commands": [{"type": "profile", "profile": "BALANCED", "intervalMs": 10000}, {"type": "persist",
  * "reason": "MOVING", "point": {...}}, {"type": "sync", "urgency": "SOON"}, {"type": "freshness",
  * "status": "FRESH"}, {"type": "wake", "atMs": 1 | null}, {"type": "demand", "untilMs": 1 | null},
- * {"type": "discard", "reason": "TOO_OLD"}, {"type": "live", "moving": true, "point": {...}}]}`.
+ * {"type": "discard", "reason": "TOO_OLD"}, {"type": "live", "moving": true, "point": {...},
+ * "travel": "walking" (only when sure)}]}`.
  */
 class JsonEngine {
     private val engine = TrackingEngine()
@@ -66,7 +68,12 @@ class JsonEngine {
                     source = o["source"]?.jsonPrimitive?.content?.let { Source.valueOf(it) } ?: Source.FUSED,
                 ),
             )
-            "activity" -> Event.ActivityChange(now, Activity.valueOf(o.getValue("activity").jsonPrimitive.content), o.getValue("confidence").jsonPrimitive.int)
+            "activity" -> Event.ActivityChange(
+                now,
+                Activity.valueOf(o.getValue("activity").jsonPrimitive.content),
+                o.getValue("confidence").jsonPrimitive.int,
+                o["sure"]?.jsonPrimitive?.booleanOrNull,
+            )
             "demand" -> Event.Demand(now, o.getValue("untilMs").jsonPrimitive.long)
             "connectivity" -> Event.Connectivity(now, o.getValue("online").jsonPrimitive.content == "true")
             "synced" -> Event.Synced(now, (o["count"] as? JsonPrimitive)?.intOrNull)
@@ -95,7 +102,10 @@ class JsonEngine {
             is Command.ScheduleWake -> { put("type", "wake"); put("atMs", nullable(c.atMs)) }
             is Command.ApplyDemandWindow -> { put("type", "demand"); put("untilMs", nullable(c.expiresAtMs)) }
             is Command.DiscardSample -> { put("type", "discard"); put("reason", c.reason.name) }
-            is Command.SendLive -> { put("type", "live"); put("moving", c.moving); put("point", point(c.point)) }
+            is Command.SendLive -> {
+                put("type", "live"); put("moving", c.moving); put("point", point(c.point))
+                c.travel?.let { put("travel", it.name.lowercase()) }
+            }
         }
     }
 

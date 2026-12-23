@@ -94,8 +94,21 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         else -> config.liveStillSendMs
     }
 
+    /** How they're getting around, when the sensor has been sure of it for [TrackingConfig.travelSureMs]. */
+    private fun travel(s: State, nowMs: Long): Travel? {
+        val since = s.activitySureSinceMs ?: return null
+        if (nowMs - since < config.travelSureMs) return null
+        return when (s.activity) {
+            Activity.WALKING -> Travel.WALKING
+            Activity.RUNNING -> Travel.RUNNING
+            Activity.CYCLING -> Travel.CYCLING
+            Activity.DRIVING -> Travel.VEHICLE
+            Activity.STILL, Activity.UNKNOWN -> null
+        }
+    }
+
     private fun sendLive(s: State, p: Point, moving: Boolean, nowMs: Long, out: MutableList<Command>): State {
-        out += Command.SendLive(p, moving)
+        out += Command.SendLive(p, moving, if (moving) travel(s, nowMs) else null)
         return s.copy(liveSent = p, liveSentMs = nowMs)
     }
 
@@ -198,7 +211,15 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
     }
 
     private fun activity(state: State, event: Event.ActivityChange, out: MutableList<Command>): State {
-        var s = state.copy(activity = event.activity, activityConfidence = event.confidence)
+        val sure = event.sure ?: (event.confidence >= config.travelConfidence)
+        // The time it has been sure runs on while the sensor keeps saying the same thing; any change starts it again.
+        val keepsOn = sure && state.activitySureSinceMs != null && state.activity == event.activity
+        val sureSince = if (!sure) null else if (keepsOn) state.activitySureSinceMs else event.nowMs
+        var s = state.copy(
+            activity = event.activity,
+            activityConfidence = event.confidence,
+            activitySureSinceMs = sureSince,
+        )
         if (s.mode == Mode.STOPPED) return s
         val moving = movingActivity(s)
         s = when {
@@ -287,7 +308,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         min(config.maxLeaveRadiusM, max(config.leaveRadiusM, anchor.accuracyM + p.accuracyM))
 
     private fun movingActivity(s: State) =
-        s.activity in setOf(Activity.WALKING, Activity.CYCLING, Activity.DRIVING) && s.activityConfidence >= config.movingActivityConfidence
+        s.activity in setOf(Activity.WALKING, Activity.RUNNING, Activity.CYCLING, Activity.DRIVING) && s.activityConfidence >= config.movingActivityConfidence
 
     private fun stillActivity(s: State) =
         s.activity == Activity.STILL && s.activityConfidence >= config.stillActivityConfidence

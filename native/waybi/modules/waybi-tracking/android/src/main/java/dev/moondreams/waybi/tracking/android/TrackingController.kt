@@ -393,7 +393,8 @@ internal object TrackingController {
             is Command.DiscardSample -> counters.add("discarded.${c.reason.name.lowercase()}")
             is Command.SendLive -> {
                 counters.add("live.${if (c.moving) "moving" else "still"}")
-                LiveUploader.send(context, c.point, c.moving, uid)
+                c.travel?.let { counters.add("live.travel.${it.name.lowercase()}") }
+                LiveUploader.send(context, LiveUploader.Update(c.point, c.moving, c.travel), uid)
             }
         }
     }

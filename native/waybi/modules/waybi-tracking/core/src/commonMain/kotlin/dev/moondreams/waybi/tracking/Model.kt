@@ -14,8 +14,17 @@ enum class Mode { STOPPED, STATIONARY, CONFIRMING, MOVING }
 @Serializable
 enum class Profile { OFF, PASSIVE, LOW_POWER, BALANCED, HIGH_ACCURACY }
 
+/** What the phone's motion sensor says. RUNNING counts as moving wherever WALKING does, kept apart for the travel sign. */
 @Serializable
-enum class Activity { STILL, WALKING, CYCLING, DRIVING, UNKNOWN }
+enum class Activity { STILL, WALKING, RUNNING, CYCLING, DRIVING, UNKNOWN }
+
+/**
+ * How the person is getting around, for the small sign on their pin, sent with a Live update only when the motion
+ * sensor has been sure of it for a while ([TrackingConfig.travelSureMs]). VEHICLE is any car, bus or the like; the
+ * viewer checks the speed too (`travelSign`, src/live/liveDot.ts).
+ */
+@Serializable
+enum class Travel { WALKING, RUNNING, CYCLING, VEHICLE }
 
 @Serializable
 enum class Source { GPS, NETWORK, FUSED, PASSIVE }
@@ -59,7 +68,16 @@ sealed interface Event {
     data class Start(override val nowMs: Long) : Event
     data class Stop(override val nowMs: Long) : Event
     data class Sample(override val nowMs: Long, val point: Point) : Event
-    data class ActivityChange(override val nowMs: Long, val activity: Activity, val confidence: Int) : Event
+    /**
+     * The motion sensor's latest guess. [sure] says whether the platform counts [confidence] as high enough for the
+     * travel sign (iPhone: medium or high); null leaves it to [TrackingConfig.travelConfidence] (Android's 0 to 100).
+     */
+    data class ActivityChange(
+        override val nowMs: Long,
+        val activity: Activity,
+        val confidence: Int,
+        val sure: Boolean? = null,
+    ) : Event
 
     /** The wake the core asked for with [Command.ScheduleWake] (or any later time). */
     data class Tick(override val nowMs: Long) : Event
@@ -94,9 +112,10 @@ sealed interface Command {
 
     /**
      * Write [point] to this person's Live record now, straight from the service rather than in a batch; [moving] says
-     * whether the phone is on the move, for the viewer's "Still here" line.
+     * whether the phone is on the move, for the viewer's "Still here" line; [travel] is how they're getting around, only
+     * while moving and only when the sensor has been sure of it long enough, else null.
      */
-    data class SendLive(val point: Point, val moving: Boolean) : Command
+    data class SendLive(val point: Point, val moving: Boolean, val travel: Travel? = null) : Command
 
     /** A sample was ignored, for the test screen's counters. */
     data class DiscardSample(val reason: DiscardReason) : Command
@@ -120,6 +139,8 @@ data class State(
     val stillCenterKept: Boolean = true,
     val activity: Activity = Activity.UNKNOWN,
     val activityConfidence: Int = 0,
+    /** Since when the sensor has said [activity] sure enough for the travel sign, without a break; null while unsure. */
+    val activitySureSinceMs: Long? = null,
     val demandStartedMs: Long? = null,
     val demandUntilMs: Long? = null,
     val demandCooldownUntilMs: Long? = null,

@@ -3,12 +3,13 @@ import Foundation
 /// Writes this person's Live record, `waybi/stream/{uid}`, as Android's `LiveUploader` does: straight from tracking
 /// when the core asks (its `live` command), never through the batched upload. TrackingController's commit removes the
 /// record whenever the core turns Live off. One write is in flight at a time and
-/// only the newest point waits behind it. Everything runs on the tracking queue.
+/// only the newest point waits behind it. `travel` (walking, running, cycling, vehicle) goes only when the core is sure
+/// of it, for the sign on the pin. Everything runs on the tracking queue.
 final class LiveUploader {
   private let queue: DispatchQueue
   private let store: TrackingStore
   private var inFlight = false
-  private var waiting: (point: [String: Any], moving: Bool, uid: String)?
+  private var waiting: (point: [String: Any], moving: Bool, travel: String?, uid: String)?
 
   private static let pausedKey = "waybi.live.pausedReason"
 
@@ -24,17 +25,17 @@ final class LiveUploader {
     self.store = store
   }
 
-  func send(point: [String: Any], moving: Bool, uid: String?) {
+  func send(point: [String: Any], moving: Bool, travel: String?, uid: String?) {
     guard let uid else {
       store.count("live.signedOut")
       return
     }
     if inFlight {
-      waiting = (point, moving, uid)
+      waiting = (point, moving, travel, uid)
       store.count("live.coalesced")
       return
     }
-    write(point: point, moving: moving, uid: uid)
+    write(point: point, moving: moving, travel: travel, uid: uid)
   }
 
   /// Live ended: the record goes, so nothing stale is left for anyone the rules still let in.
@@ -48,7 +49,7 @@ final class LiveUploader {
     if !sent { store.count("live.clearFailed") }
   }
 
-  private func write(point: [String: Any], moving: Bool, uid: String) {
+  private func write(point: [String: Any], moving: Bool, travel: String?, uid: String) {
     guard Uploader.firebaseConfigured else {
       store.count("live.notReady")
       return
@@ -63,6 +64,7 @@ final class LiveUploader {
     ]
     if let speed = point["speedMps"], !(speed is NSNull) { record["speedMps"] = speed }
     if let pausedReason { record["paused"] = pausedReason }
+    if let travel { record["travel"] = travel }
     inFlight = true
     let sent = FirebaseBridge.update(["waybi/stream/\(uid)": record]) { [weak self] error in
       self?.queue.async {
@@ -81,6 +83,6 @@ final class LiveUploader {
     inFlight = false
     guard let next = waiting else { return }
     waiting = nil
-    write(point: next.point, moving: next.moving, uid: next.uid)
+    write(point: next.point, moving: next.moving, travel: next.travel, uid: next.uid)
   }
 }

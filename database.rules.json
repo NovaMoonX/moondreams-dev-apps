@@ -82,6 +82,9 @@
           "moving": {
             ".validate": "newData.isBoolean()"
           },
+          "travel": {
+            ".validate": "newData.isString() && (newData.val() === 'walking' || newData.val() === 'running' || newData.val() === 'cycling' || newData.val() === 'vehicle')"
+          },
           "paused": {
             ".validate": "newData.isString() && (newData.val() === 'battery' || newData.val() === 'saver' || newData.val() === 'closed' || newData.val() === 'locationOff')"
           },

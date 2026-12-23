@@ -27,6 +27,10 @@ data class TrackingConfig(
     val minMovingSpeedMps: Double = 0.8,
     val movingActivityConfidence: Int = 70,
     val stillActivityConfidence: Int = 80,
+    /** The travel sign on a pin needs the sensor at least this sure (Android's DetectedActivity confidence)... */
+    val travelConfidence: Int = 75,
+    /** ...and saying the same thing without a break for this long. */
+    val travelSureMs: Long = 30_000,
     /** Staying inside this circle for [stopDwellMs] ends a trip. */
     val stopRadiusM: Double = 60.0,
     val stopDwellMs: Long = 180_000,
