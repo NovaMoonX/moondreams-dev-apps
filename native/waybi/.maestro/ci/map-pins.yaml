@@ -18,7 +18,8 @@ appId: dev.moondreams.waybi
     commands:
       - tapOn: Maybe later
 - runFlow: map.yaml
-- runFlow: map-theme.yaml
+# The pin check first, while the circle exists: once map-theme.yaml takes the circle away, the map stops listening to
+# it (a permission error), and putting it back doesn't bring the listener back.
 - runScript:
     file: scripts/mapPins.js
 - tapOn:
@@ -38,7 +39,5 @@ appId: dev.moondreams.waybi
     file: scripts/wait.js
 - waitForAnimationToEnd
 - takeScreenshot: pins-off
-- runScript:
-    file: scripts/mapPins.js
-    env:
-      MODE: clear
+# map-theme.yaml puts Robin Map's spot back, switches the theme and takes the circle away at the end.
+- runFlow: map-theme.yaml
