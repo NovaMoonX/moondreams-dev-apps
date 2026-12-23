@@ -8,7 +8,7 @@ public final class WaybiTrackingModule: Module {
 
     AsyncFunction("start") { TrackingController.shared.start() }
 
-    AsyncFunction("stop") { TrackingController.shared.stop() }
+    AsyncFunction("stop") { (reason: String?) in TrackingController.shared.stop(reason: reason) }
 
     Function("getStatus") { () -> [String: Any] in TrackingController.shared.status() }
 
@@ -21,6 +21,11 @@ public final class WaybiTrackingModule: Module {
       TrackingController.shared.send(["type": "demand", "untilMs": Int64(untilMs)])
     }
 
+    AsyncFunction("setLive") { (mode: String, untilMs: Double, pausedReason: String?) in
+      guard ["OFF", "ON", "SLOWED"].contains(mode), untilMs.isFinite else { return }
+      TrackingController.shared.setLive(mode: mode, untilMs: Int64(untilMs), pausedReason: pausedReason)
+    }
+
     AsyncFunction("clearData") { TrackingController.shared.clearData() }
 
     // On iOS the app's JavaScript and the uploads share one Firebase setup in the same process: React Native
@@ -30,6 +35,16 @@ public final class WaybiTrackingModule: Module {
 
     AsyncFunction("requestPermission") { (promise: Promise) in
       TrackingController.shared.requestPermission { promise.resolve($0) }
+    }
+
+    AsyncFunction("getPermissions") { () -> [String: Any] in Permissions.current() }.runOnQueue(.main)
+
+    AsyncFunction("getNotificationPermission") { (promise: Promise) in
+      Permissions.notifications { promise.resolve($0) }
+    }
+
+    AsyncFunction("requestNotificationPermission") { (promise: Promise) in
+      Permissions.requestNotifications { promise.resolve($0) }
     }
   }
 }

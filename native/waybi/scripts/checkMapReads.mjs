@@ -1,0 +1,83 @@
+// A refused read is tried again before anyone is told (src/data/patientWatch.ts): a grant the server hasn't written
+// yet, as at the end of a break, must not end the read for good or show an error. Runs on a fake clock with Node's
+// type stripping. Run: npm run -s map-reads:check
+import assert from 'node:assert/strict';
+
+import { RETRY_WAITS_MS, watchPatiently } from '../src/data/patientWatch.ts';
+
+/** A clock that runs only when told, and a watch whose answers the case scripts. */
+function harness(answers) {
+  const pending = [];
+  const timers = {
+    setTimeout: (run, ms) => {
+      const timer = { run, ms, cleared: false };
+      pending.push(timer);
+      return timer;
+    },
+    clearTimeout: (timer) => {
+      timer.cleared = true;
+    },
+  };
+  const log = { starts: 0, values: [], gaveUp: [], waits: [] };
+  const watch = (onValue, onError) => {
+    const answer = answers[log.starts] ?? 'refuse';
+    log.starts += 1;
+    if (answer === 'refuse') onError(new Error('permission_denied'));
+    else onValue(answer);
+    return () => {};
+  };
+  const runNext = () => {
+    const timer = pending.shift();
+    if (timer && !timer.cleared) {
+      log.waits.push(timer.ms);
+      timer.run();
+    }
+    return timer !== undefined;
+  };
+  const runAll = () => {
+    while (runNext());
+  };
+  return { timers, log, watch, runAll, runNext };
+}
+
+const cases = [
+  ['a grant written during the waits is read, and nobody sees an error', () => {
+    const h = harness(['refuse', 'refuse', { at: 1 }]);
+    watchPatiently(h.watch, (v) => h.log.values.push(v), (e) => h.log.gaveUp.push(e), RETRY_WAITS_MS, h.timers);
+    h.runAll();
+    assert.deepEqual(h.log.values, [{ at: 1 }]);
+    assert.equal(h.log.gaveUp.length, 0);
+    assert.deepEqual(h.log.waits, [2_000, 5_000]);
+  }],
+  ['a read still refused after every wait is reported once', () => {
+    const h = harness([]);
+    watchPatiently(h.watch, () => {}, (e) => h.log.gaveUp.push(e), RETRY_WAITS_MS, h.timers);
+    h.runAll();
+    assert.equal(h.log.starts, RETRY_WAITS_MS.length + 1);
+    assert.deepEqual(h.log.waits, [...RETRY_WAITS_MS]);
+    assert.equal(h.log.gaveUp.length, 1);
+  }],
+  ['stopping during a wait starts nothing again', () => {
+    const h = harness([]);
+    const stop = watchPatiently(h.watch, () => {}, (e) => h.log.gaveUp.push(e), RETRY_WAITS_MS, h.timers);
+    stop();
+    h.runAll();
+    assert.equal(h.log.starts, 1);
+    assert.equal(h.log.gaveUp.length, 0);
+  }],
+  ['the waits are 2, 5 and 15 seconds', () => assert.deepEqual([...RETRY_WAITS_MS], [2_000, 5_000, 15_000])],
+];
+
+const failures = cases.flatMap(([name, run]) => {
+  try {
+    run();
+    return [];
+  } catch (error) {
+    return [`${name}: ${error.message}`];
+  }
+});
+if (failures.length > 0) {
+  console.error(`Map reads are wrong:\n  ${failures.join('\n  ')}`);
+  process.exit(1);
+}
+console.log(`Map reads OK: ${cases.length} cases on a fake clock.`);
