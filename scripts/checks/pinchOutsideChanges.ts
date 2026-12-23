@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 
+import { z } from 'zod';
+
+import { fillSavedRecipeCare } from '../../functions/src/apps/pinch/care/fillSavedRecipeCare.ts';
+import type { WrittenCare } from '../../functions/src/apps/pinch/care/writeRecipeCare.ts';
 import {
+  ADD_RECIPE_SHAPE,
   addRecipe,
   addTips,
   addToShoppingList,
@@ -2319,6 +2324,130 @@ const line = (name: string, extra: Fields = {}) => ({
   assert.equal((await search('nothing like it')).results.length, 0);
   assert.equal((await search('ライス')).opened?.id, 'curry');
   assert.equal((await search('Crème de Pepe soup')).opened?.id, 'soup');
+}
+
+// Keeping details: an add takes what the assistant sent, fills only the gaps and never fails over them; a saved recipe fills the same way, with Undo.
+{
+  const whole = {
+    fridgeDays: 3,
+    freezerDays: 60,
+    doesNotFreeze: false,
+    reheat: 'Warm on the stove.',
+    tip: null,
+  };
+  const FILLED = 'Pinch filled in how it keeps';
+  const add = async (
+    care: unknown,
+    fill: () => Promise<typeof whole | null>,
+    waitMs?: number,
+  ) => {
+    const store = createStore();
+    const data = dataOf(
+      await addRecipe(
+        store.firestore,
+        ctx(NOW),
+        { title: 'Fish pie', care },
+        undefined,
+        fill,
+        waitMs,
+      ),
+    );
+    return {
+      care: store.docs.get(`${K}/recipes/${data.recipeId}`)?.care,
+      isSaid: data.reply.lines.includes(FILLED),
+    };
+  };
+  const unused = () => assert.fail('complete care asks no model');
+  assert.deepEqual(await add(whole, unused), { care: whole, isSaid: false });
+  const wet = {
+    ...whole,
+    freezerDays: null,
+    doesNotFreeze: true,
+  };
+  assert.deepEqual(await add(wet, unused), { care: wet, isSaid: false });
+  assert.deepEqual(
+    await add({ fridgeDays: 2, doesNotFreeze: true }, async () => whole),
+    { care: { ...wet, fridgeDays: 2 }, isSaid: true },
+  );
+  assert.deepEqual(await add(undefined, async () => whole), {
+    care: whole,
+    isSaid: true,
+  });
+  for (const fill of [
+    async () => null,
+    () => Promise.reject(new Error('down')),
+    () => new Promise<null>(() => {}),
+  ]) {
+    assert.deepEqual(await add(undefined, fill, 20), {
+      care: null,
+      isSaid: false,
+    });
+  }
+
+  const shape = z.object(ADD_RECIPE_SHAPE);
+  assert.equal(shape.parse({ title: 'Pie' }).care, undefined);
+  assert.deepEqual(
+    shape.parse({ title: 'Pie', care: { fridgeDays: 900, freezerDays: 30 } })
+      .care,
+    { fridgeDays: null, freezerDays: 30 },
+  );
+  assert.equal(shape.safeParse({ title: 'Pie', care: 'a week' }).success, true);
+
+  const seeded = (care: unknown, extra: Fields = {}) =>
+    createStore({ [`${K}/recipes/r1`]: recipe({ care, ...extra }) });
+  const fill = (
+    store: ReturnType<typeof createStore>,
+    write: () => Promise<WrittenCare>,
+  ) =>
+    fillSavedRecipeCare(store.firestore, {
+      uid: UID,
+      recipeId: 'r1',
+      now: NOW,
+      write,
+    });
+  const notesOf = (store: ReturnType<typeof createStore>) =>
+    [...store.docs.entries()]
+      .filter(([path]) => path.startsWith(`${K}/notes/`))
+      .map(([, data]) => data);
+
+  const partial = seeded({ ...whole, reheat: null, fridgeDays: 5 });
+  assert.deepEqual(await fill(partial, async () => whole), {
+    status: 'ok',
+    care: { ...whole, fridgeDays: 5 },
+  });
+  assert.equal(partial.docs.get(`${K}/recipes/r1`)?.updatedAt, NOW);
+  const [note] = notesOf(partial);
+  assert.equal(note.text, 'Filled in with Claude');
+  assert.deepEqual(note.by, { kind: 'you', name: null });
+  assert.ok((note.changes as string[]).length > 0 && note.previous);
+
+  assert.deepEqual(await fill(seeded(whole), unused), {
+    status: 'ok',
+    care: whole,
+  });
+  const gapless = seeded({ ...whole, reheat: null });
+  await fill(gapless, async () => ({ ...whole, reheat: null }));
+  assert.equal(notesOf(gapless).length, 0);
+  assert.equal(gapless.docs.get(`${K}/recipes/r1`)?.updatedAt, NOW - 1000);
+  assert.equal((await fill(seeded(null), async () => 'held')).status, 'held');
+  assert.equal(
+    (await fill(seeded(null), async () => null)).status,
+    'unavailable',
+  );
+  assert.equal(
+    (await fill(seeded(null, { isArchived: true }), unused)).status,
+    'notFound',
+  );
+  const gone = seeded(null);
+  assert.equal(
+    (
+      await fill(gone, async () => {
+        gone.docs.delete(`${K}/recipes/r1`);
+        return whole;
+      })
+    ).status,
+    'notFound',
+  );
 }
 
 console.log('check:pinch-outside passed');

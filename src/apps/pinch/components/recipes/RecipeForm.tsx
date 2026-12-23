@@ -175,7 +175,11 @@ import {
   isWhyAsked,
 } from '@apps/pinch/utils/recipeChanges';
 import { readaptLine } from '@apps/pinch/utils/units';
-import { getCareProblem, parseCareText } from '@apps/pinch/utils/recipeCare';
+import {
+  getCareProblem,
+  getCareText,
+  parseCareText,
+} from '@apps/pinch/utils/recipeCare';
 import { getShownCover, hasCover } from '@apps/pinch/utils/recipeCover';
 import {
   hasLinksProblem,
@@ -793,6 +797,11 @@ function RecipeForm({
     [sources, sourceCounts, initialData.sourceChoice.choice],
   );
 
+  const isCareEstimateShown =
+    initialRead?.recipe.isCareEstimate === true &&
+    JSON.stringify(formData.care) ===
+      JSON.stringify(getCareText(initialRead.recipe.care));
+
   const fields = useMemo(() => {
     const groupRows: {
       name: string;
@@ -896,6 +905,15 @@ function RecipeForm({
             data-change-key={row.name === 'sourceChoice' ? 'source' : row.name}
           >
             {row.render(props, position)}
+            {row.name === 'care' && isCareEstimateShown && (
+              <p
+                className='text-muted-foreground px-4 pb-3 text-xs text-pretty'
+                role='status'
+              >
+                The recipe didn&apos;t say everything about how it keeps, so we
+                filled in the rest. Change anything that looks off.
+              </p>
+            )}
           </div>
         ),
       });
@@ -1185,6 +1203,7 @@ function RecipeForm({
     tracking,
     adaptedIds,
     units,
+    isCareEstimateShown,
     liveMarks,
     aiMarkedIds,
     plannedChanges,

@@ -73,6 +73,7 @@ export interface EatByDefault {
   isFromSettings: boolean;
   isKept: boolean;
   wasPast: boolean;
+  doesNotFreeze: boolean;
 }
 
 export const isValidContainerServings = (servings: number) =>
@@ -199,6 +200,7 @@ export const getEatByDefault = (
       !isKept && move !== 'THAW' && recipeDays === null && days !== builtIn,
     isKept,
     wasPast,
+    doesNotFreeze: move === 'FREEZER' && care?.doesNotFreeze === true,
   };
 
   return result;
@@ -211,6 +213,9 @@ export const getEatByHint = (move: EatByMove, preset: EatByDefault) => {
   }
   if (preset.isFromRecipe) {
     return `Your call. Taken from the ${move === 'FREEZER' ? 'freezer' : 'fridge'} time in your recipe.`;
+  }
+  if (preset.doesNotFreeze) {
+    return `Your call. Your recipe says it doesn't freeze well; this starts at ${formatCareDays(preset.days)}.`;
   }
   if (move === 'THAW') {
     return `Your call. Once thawed, this starts at ${formatCareDays(preset.days)}.`;

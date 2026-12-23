@@ -695,6 +695,8 @@ export interface RecipeIngredient {
 export interface RecipeCare {
   fridgeDays: number | null;
   freezerDays: number | null;
+  /** True when the dish doesn't freeze well, which leaves `freezerDays` null; false with a null `freezerDays` means nobody has said. Care saved before it lacks the key, which reads as false. */
+  doesNotFreeze: boolean;
   reheat: string | null;
   tip: string | null;
 }

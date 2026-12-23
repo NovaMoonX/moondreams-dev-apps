@@ -16,6 +16,7 @@ import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useAppSelector } from '@/store';
 import LineStockMarker from '@apps/pinch/components/pantry/LineStockMarker';
+import RecipeCareFill from '@apps/pinch/components/recipes/RecipeCareFill';
 import RecipeCareSection from '@apps/pinch/components/recipes/RecipeCareSection';
 import RecipeEntryRows from '@apps/pinch/components/recipes/RecipeEntryRows';
 import type { WrittenNoteKind } from '@apps/pinch/components/notes/NoteKindPills';
@@ -57,7 +58,7 @@ import {
   getLineStock,
   type LineStock,
 } from '@apps/pinch/utils/packages';
-import { getRecipeCare } from '@apps/pinch/utils/recipeCare';
+import { getRecipeCare, isCareComplete } from '@apps/pinch/utils/recipeCare';
 import { hasCover } from '@apps/pinch/utils/recipeCover';
 import {
   formatMinutes,
@@ -524,7 +525,11 @@ function RecipeFront({
         </FormSection>
       )}
 
-      {care && <RecipeCareSection care={care} />}
+      {care && isCareComplete(care) ? (
+        <RecipeCareSection care={care} />
+      ) : (
+        <RecipeCareFill key={recipe.id} recipe={recipe} />
+      )}
 
       {isPriced ? (
         <>
