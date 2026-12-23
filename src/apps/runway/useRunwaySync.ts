@@ -45,6 +45,7 @@ import {
   startVersionsListener,
 } from '@apps/runway/store/listeners/itemListeners';
 import {
+  readLastConfirmedDay,
   startDaysListener,
   startRecordsListener,
 } from '@apps/runway/store/listeners/dayListeners';
@@ -96,6 +97,7 @@ import {
   selectConfirmedDayIds,
   selectIsLedgerReady,
   selectLinkHistoryRanges,
+  selectNeedsLastPay,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import {
@@ -135,6 +137,7 @@ import {
   clearPeriodPurchases,
   setHistoryDays,
   setHistoryFailed,
+  setLastPay,
   setHistoryRecords,
   setLinkHistoryPurchases,
   setPeriodFailed,
@@ -592,6 +595,49 @@ export function useRunwaySync(uid: string | null, attempt: number) {
       stops.current.forEach((stop) => stop());
     };
   }, [uid, keyStatus, listenFrom, dispatch]);
+
+  const needsLastPay = useAppSelector(selectNeedsLastPay);
+
+  useEffect(() => {
+    if (!uid || keyStatus !== 'ready' || !needsLastPay) return;
+    if (recentFrom === null) return;
+
+    const run = { isCurrent: true };
+    const read = () =>
+      openRunwayEncryption(uid)
+        .then((encryption) => readLastConfirmedDay(uid, encryption, recentFrom))
+        .then((found) => {
+          if (!run.isCurrent) return;
+          dispatch(
+            setLastPay({
+              ...found,
+              before: recentFrom,
+              error: null,
+              isOffline: false,
+            }),
+          );
+        })
+        .catch((error: unknown) => {
+          if (!run.isCurrent) return;
+          console.error('The last pay was not read', error);
+          dispatch(
+            setLastPay({
+              day: null,
+              records: [],
+              before: recentFrom,
+              error: error instanceof Error ? error.message : String(error),
+              isOffline: !navigator.onLine,
+            }),
+          );
+        });
+    void read();
+    window.addEventListener('online', read);
+
+    return () => {
+      run.isCurrent = false;
+      window.removeEventListener('online', read);
+    };
+  }, [uid, keyStatus, needsLastPay, recentFrom, dispatch]);
 
   const level = useAppSelector(selectLevel);
   const linkHistoryRanges = useAppSelector(selectLinkHistoryRanges);

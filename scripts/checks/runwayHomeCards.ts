@@ -13,7 +13,22 @@ import {
   type HomeCardPay,
   type HomeCardsInput,
   isPlanCovered,
+  getWeekSpend,
+  isEveryEnvelopeHeld,
+  pickThisPay,
 } from '@apps/runway/utils/homeCards';
+import {
+  emptyClosing,
+  getLastClosableMonth,
+} from '@apps/runway/engine/closings';
+import { getListedDays } from '@apps/runway/engine/depositDays';
+import { readHistory } from '@apps/runway/store/historyView';
+import type {
+  OpenDay,
+  OpenVersion,
+  PlanItemDoc,
+  Schedule,
+} from '@apps/runway/types';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import { getMoneySentence } from '@apps/runway/utils/balanceText';
 
@@ -479,5 +494,134 @@ assert.equal(isPlanCovered(CLEAR), true);
 for (const key of Object.keys(CLEAR)) {
   assert.equal(isPlanCovered({ ...CLEAR, [key]: [{}] }), false, key);
 }
+
+// This pay keeps the last confirmed pay after its month closes, and says "first pay" only when there never was one.
+const START = Date.UTC(2026, 11, 23);
+const PAY_ITEMS = [
+  {
+    id: 'p',
+    kind: 'payLine',
+    parentId: null,
+    createdAt: START,
+    endedAt: null,
+    archivedAt: null,
+  },
+] as unknown as PlanItemDoc[];
+const PAY_SCHEDULES: Record<string, { schedule: Schedule; paid: number[] }> = {
+  monthly: {
+    schedule: {
+      kind: 'monthly',
+      anchor: Date.UTC(2026, 11, 31),
+      monthDays: [31],
+    },
+    paid: [Date.UTC(2026, 11, 31)],
+  },
+  biweekly: {
+    schedule: {
+      kind: 'everyOtherWeek',
+      anchor: Date.UTC(2026, 11, 31),
+      monthDays: [],
+    },
+    paid: [Date.UTC(2026, 11, 31), Date.UTC(2027, 0, 14)],
+  },
+};
+for (const [name, { schedule, paid }] of Object.entries(PAY_SCHEDULES)) {
+  const versions = [
+    {
+      id: 'v',
+      itemId: 'p',
+      kind: 'payLine',
+      effectiveFrom: START,
+      effectiveUntil: null,
+      createdAt: START,
+      payload: {
+        name: 'Pay',
+        schedule,
+        amount: { lowCents: 214000, highCents: 214000 },
+        ending: { onDate: null, afterCount: null },
+        pairings: [],
+      },
+    },
+  ] as unknown as OpenVersion[];
+  const confirmed = paid.map(
+    (on) =>
+      ({
+        id: `p_${new Date(on).toISOString().slice(0, 10).replaceAll('-', '')}`,
+        payLineId: 'p',
+        sourceId: null,
+        expectedOn: on,
+        arrivedOn: on,
+        status: 'confirmed',
+      }) as unknown as OpenDay,
+  );
+  for (const date of [1, 5, 16, 27]) {
+    const today = Date.UTC(2027, 0, date);
+    const month = getLastClosableMonth(today);
+    const history = readHistory({
+      isPlanLoaded: true,
+      startDate: START,
+      dirtyFrom: null,
+      closing: month < '2026-12' ? null : emptyClosing(month, START),
+      closingFor: 'none',
+      loadDay: today,
+      failedRebuild: null,
+    });
+    assert.equal(history.status, 'ready', `${name} ${date}`);
+    if (history.status !== 'ready') continue;
+    const made = confirmed.filter((day) => day.expectedOn <= today);
+    const windowDays = made.filter((day) => day.expectedOn >= history.from);
+    const listed = getListedDays(PAY_ITEMS, versions, today, windowDays);
+    const older = getListedDays(PAY_ITEMS, versions, today, made).confirmed[0];
+    const needsEarlier = windowDays.length === 0 && START < history.from;
+    const pick = (earlier: { pay: typeof older; hasFailed: boolean } | null) =>
+      pickThisPay({ today, isLoaded: true, ...listed, needsEarlier, earlier });
+    const shown = pick({ pay: older, hasFailed: false });
+    assert.equal(
+      shown.kind === 'pay' && shown.pay.on,
+      Math.max(...made.map((day) => day.expectedOn)),
+      `${name} ${date}`,
+    );
+    if (needsEarlier) {
+      assert.equal(pick(null).kind, 'loading', `${name} ${date}`);
+      assert.equal(pick({ pay: older, hasFailed: true }).kind, 'failed');
+    }
+  }
+}
+// The monthly pay really does leave the window, or the loop above proves nothing.
+assert.ok(getLastClosableMonth(Date.UTC(2027, 0, 16)) >= '2026-12');
+const NEVER = {
+  today: TODAY,
+  isLoaded: true,
+  confirmed: [],
+  open: [{ on: day(9), status: 'coming' }],
+  needsEarlier: false,
+  earlier: null,
+};
+assert.equal(pickThisPay(NEVER).kind, 'none');
+assert.equal(pickThisPay({ ...NEVER, isLoaded: false }).kind, 'loading');
+
+// A week's share only for a pay four weeks or more from the next.
+const WEEK = {
+  payOn: TODAY,
+  nextOn: day(28),
+  freeCents: 100000,
+  lines: [
+    { itemId: 'fun', cents: 79000 },
+    { itemId: 'rent', cents: 100000 },
+  ],
+  wantEnvelopeIds: new Set(['fun']),
+};
+assert.equal(getWeekSpend(WEEK), 44750);
+assert.equal(getWeekSpend({ ...WEEK, nextOn: day(14) }), null);
+assert.equal(getWeekSpend({ ...WEEK, nextOn: null }), null);
+assert.equal(getWeekSpend({ ...WEEK, freeCents: -5, lines: [] }), null);
+
+// Nothing is "taken care of" before the first pay or over an empty envelope.
+assert.equal(isEveryEnvelopeHeld(['food'], { food: 1 }), true);
+assert.equal(isEveryEnvelopeHeld(['food', 'gas'], { food: 1 }), false);
+assert.equal(
+  getMoneySentence(amount(100), 'Dec 31st', false, false, true),
+  'Your first pay comes Dec 31st.',
+);
 
 console.log('Runway Home cards checks passed');

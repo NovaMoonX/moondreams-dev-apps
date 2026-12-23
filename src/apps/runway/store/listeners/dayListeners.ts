@@ -1,6 +1,9 @@
 import {
   collection,
+  getDocs,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   where,
   type Unsubscribe,
@@ -66,6 +69,50 @@ export function startDaysListener(
     sequence.latest += 1;
     stop();
   };
+}
+
+const LAST_PAY_READ = 12;
+
+/** The newest confirmed day expected before `before`, with its records, read once; null when there never was one, and throws when this device can't tell. */
+export async function readLastConfirmedDay(
+  uid: string,
+  encryption: RunwayEncryption,
+  before: number,
+): Promise<{ day: OpenDay | null; records: OpenRecord[] }> {
+  const days = collection(db, 'apps', 'runway', 'plans', uid, 'days');
+  const older = await getDocs(
+    query(
+      days,
+      where('expectedOn', '<', before),
+      orderBy('expectedOn', 'desc'),
+      limit(LAST_PAY_READ),
+    ),
+  );
+  const found = older.docs.find(
+    (entry) => (entry.data() as IncomeDayDoc).status === 'confirmed',
+  );
+  if (!found) {
+    // An empty answer from the device's own copy says nothing about the server's.
+    if (older.metadata.fromCache || older.size === LAST_PAY_READ) {
+      throw new Error('The last pay is not on this device.');
+    }
+    return { day: null, records: [] };
+  }
+  const records = await getDocs(collection(days, found.id, 'records'));
+  if (records.empty) throw new Error('The last pay’s split is not here.');
+  const day = await openDay(
+    { ...(found.data() as IncomeDayDoc), id: found.id },
+    createSealedReader(encryption, openJson),
+  );
+  const opened = await Promise.all(
+    records.docs.map((entry) =>
+      openRecord(
+        { ...(entry.data() as DayRecordDoc), id: entry.id },
+        encryption,
+      ),
+    ),
+  );
+  return { day, records: opened };
 }
 
 /**

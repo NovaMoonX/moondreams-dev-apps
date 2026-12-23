@@ -386,6 +386,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 3. Pick the day it lands.
 4. Priorities next.
 5. The month, planned, and shown as four weeks so Runway helps between paydays.
+6. Between paydays, This pay on Home says what there is to spend each week.
 
 ## `first` Your first purchase
 

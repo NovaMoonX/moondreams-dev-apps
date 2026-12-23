@@ -1973,6 +1973,7 @@ export const HOME_SECTIONS_WORDS = {
     envelopes: 'What is left to spend in each',
     nextIncome: 'When it comes and what it brings',
   },
+  envelopesAtPlan: 'What each one gets',
   dotNote: 'A dot on Customize Home means something new can show here.',
   done: 'Done',
   newItems: 'something new',
@@ -2029,6 +2030,10 @@ export const MONEY_CARD_WORDS = {
     `No balance yet for ${nameList(names)}`,
   thisPayLine: (date: string) => `Where every dollar of your ${date} pay goes.`,
   firstPay: (date: string) => `Your first pay comes ${date}.`,
+  loadingPay: 'Getting your pay.',
+  failedPay: 'We couldn’t read your last pay.',
+  offlinePay: 'Your last pay shows when you’re back online.',
+  weekSpend: (amount: string) => `${amount} to spend each week.`,
   noPay: 'No pay is planned yet.',
 } as const;
 

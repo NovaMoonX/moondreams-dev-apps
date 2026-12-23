@@ -172,7 +172,7 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
   const figure = getFreeToSpendFigure(balances);
   const today = todayAsUtcDate(now);
   const lookahead = useDeferredLookahead(today, isLedgerReady);
-  const isAllCovered = useIsAllCovered(today, lookahead);
+  const { isAllCovered, isBeforeFirstPay } = useIsAllCovered(today, lookahead);
   const getTakeBackView = () => {
     const { assignedToEnvelopesCents, assignedToGoalsCents } = balances;
     if (figure.kind !== 'over') return null;
@@ -368,6 +368,7 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                   nextPayOn === null ? null : formatDateOrdinalUTC(nextPayOn),
                   isHidden,
                   isAllCovered,
+                  isBeforeFirstPay,
                 )}
               />
             </p>

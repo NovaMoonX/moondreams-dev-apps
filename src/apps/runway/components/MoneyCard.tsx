@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import DebugDetails from '@/components/DebugDetails';
 import HelpTip from '@/components/HelpTip';
 import SegmentedControl from '@/components/SegmentedControl';
 import SensitiveValue from '@/components/SensitiveValue';
@@ -11,7 +12,8 @@ import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   HOME_WORDS,
@@ -26,10 +28,19 @@ import {
   selectAccounts,
   selectDraft,
   selectEffectiveSplit,
+  selectEnvelopes,
+  selectLastPay,
+  selectLastPayRead,
+  selectNeedsLastPay,
+  selectIsLedgerReady,
   selectListedDays,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly } from '@apps/runway/types';
-import { getPaySplit } from '@apps/runway/utils/homeCards';
+import {
+  getPaySplit,
+  getWeekSpend,
+  pickThisPay,
+} from '@apps/runway/utils/homeCards';
 import { useIsAllCovered } from '@apps/runway/hooks/useIsAllCovered';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import { selectDrawnBankBacking } from '@apps/runway/store/selectors/billCoverSelectors';
@@ -50,7 +61,7 @@ interface MoneyCardProps {
 }
 
 function MoneyCard({ today, rangeNote, lookahead }: MoneyCardProps) {
-  const isAllCovered = useIsAllCovered(today, lookahead);
+  const { isAllCovered, isBeforeFirstPay } = useIsAllCovered(today, lookahead);
   const isBankBacked = useAppSelector(selectDrawnBankBacking).isBacked;
   const balances = useAppSelector(selectBalances);
   const isPlan = useAppSelector((state) => selectLevel(state) === 'plan');
@@ -80,7 +91,13 @@ function MoneyCard({ today, rangeNote, lookahead }: MoneyCardProps) {
         />
         <p className='text-muted-foreground text-sm text-pretty'>
           <SensitiveText
-            text={getMoneySentence(figure, nextDate, isHidden, isAllCovered)}
+            text={getMoneySentence(
+              figure,
+              nextDate,
+              isHidden,
+              isAllCovered,
+              isBeforeFirstPay,
+            )}
           />
           {rangeNote !== null && !isHidden && (
             <span className='ml-1 inline-block align-middle'>
@@ -252,16 +269,28 @@ function ThisPay({ today }: { today: DateOnly }) {
   const { openDay } = useRunwayUrlState();
   const { isHidden } = useValuesHidden();
   const listed = useAppSelector((state) => selectListedDays(state, today));
-  const confirmed = listed.confirmed.find((day) => day.on <= today);
-  const landed =
-    listed.open
-      .filter((day) => day.on <= today && day.status !== 'notArrived')
-      .at(-1) ?? null;
-  const pay =
-    confirmed && (!landed || confirmed.on >= landed.on) ? confirmed : landed;
-  const record = useAppSelector((state) =>
+  const isLoaded = useAppSelector(selectIsLedgerReady);
+  const needsEarlier = useAppSelector(selectNeedsLastPay);
+  const read = useAppSelector(selectLastPayRead);
+  const last = useAppSelector((state) => selectLastPay(state, today).pay);
+  const lastSplit = useAppSelector(
+    (state) => selectLastPay(state, today).split,
+  );
+  const picked = pickThisPay({
+    today,
+    isLoaded,
+    confirmed: listed.confirmed,
+    open: listed.open,
+    needsEarlier,
+    earlier:
+      read === null ? null : { pay: last, hasFailed: read.error !== null },
+  });
+  const pay = picked.kind === 'pay' ? picked.pay : null;
+  const isEarlier = pay !== null && pay.dayKey === last?.dayKey;
+  const windowRecord = useAppSelector((state) =>
     pay ? selectEffectiveSplit(state, pay.dayKey) : null,
   );
+  const record = isEarlier ? lastSplit : windowRecord;
   const view = useAppSelector((state) =>
     pay && pay.status !== 'confirmed'
       ? selectDraft(state, pay.dayKey, today)
@@ -270,18 +299,50 @@ function ThisPay({ today }: { today: DateOnly }) {
   const lines = record?.lines ?? view?.draft.lines ?? null;
   const freeCents =
     record?.freeToSpendCents ?? view?.draft.freeToSpend.cents ?? 0;
+  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
 
-  if (!pay || lines === null) {
-    const next = listed.open.find((day) => day.on > today);
+  if (picked.kind === 'none') {
     return (
       <p className='text-muted-foreground text-sm'>
-        {next
-          ? MONEY_CARD_WORDS.firstPay(formatDateOrdinalUTC(next.on))
+        {picked.next
+          ? MONEY_CARD_WORDS.firstPay(formatDateOrdinalUTC(picked.next.on))
           : MONEY_CARD_WORDS.noPay}
       </p>
     );
   }
+  if (picked.kind === 'failed') {
+    return (
+      <div className='space-y-2'>
+        <p className='text-muted-foreground text-sm'>
+          {read?.isOffline
+            ? MONEY_CARD_WORDS.offlinePay
+            : MONEY_CARD_WORDS.failedPay}
+        </p>
+        <DebugDetails message={read?.error ?? ''} />
+      </div>
+    );
+  }
+  if (!pay || lines === null) {
+    return (
+      <p className='text-muted-foreground text-sm'>
+        {MONEY_CARD_WORDS.loadingPay}
+      </p>
+    );
+  }
 
+  const weekCents = getWeekSpend({
+    payOn: pay.on,
+    nextOn:
+      listed.open.find((day) => day.on > pay.on && day.status !== 'notArrived')
+        ?.on ?? null,
+    freeCents,
+    lines,
+    wantEnvelopeIds: new Set(
+      envelopes
+        .filter(({ version }) => version.payload.priority === 'want')
+        .map(({ item }) => item.id),
+    ),
+  });
   const split = getPaySplit(lines, freeCents);
   // Hidden amounts must not give away that the pay runs short.
   const isShort = split.shortCents > 0 && !isHidden;
@@ -302,6 +363,13 @@ function ThisPay({ today }: { today: DateOnly }) {
       <p className='text-muted-foreground text-sm'>
         {MONEY_CARD_WORDS.thisPayLine(date)}
       </p>
+      {weekCents !== null && (
+        <p className='text-sm font-medium'>
+          <MaskedText>
+            {MONEY_CARD_WORDS.weekSpend(formatCentsShort(weekCents))}
+          </MaskedText>
+        </p>
+      )}
       <div
         className='bg-muted flex h-3 gap-0.5 overflow-hidden rounded-full'
         aria-hidden='true'

@@ -83,6 +83,7 @@ import {
   selectAllCards,
   selectAllHorizonItems,
   selectBills,
+  selectConfirmedEver,
   selectClosedCardIds,
   selectEnvelopes,
   selectGoals,
@@ -211,9 +212,7 @@ export function useHomeCards() {
   });
   const events = useAppSelector((state) => selectAllHorizonItems(state, today));
   const versions = useAppSelector((state) => state.runway.versions);
-  const hasConfirmedDay = useAppSelector((state) =>
-    state.runway.days.some((day) => day.status === 'confirmed'),
-  );
+  const confirmedEver = useAppSelector(selectConfirmedEver);
   const backing = useAppSelector(selectDrawnBankBacking);
   const isBankReady = useAppSelector(
     (state) =>
@@ -393,7 +392,7 @@ export function useHomeCards() {
     isHidden,
     level,
     freeCents: balances.hasMoney ? balances.freeToSpendCents : null,
-    hasConfirmedPay: listed.confirmed.length > 0,
+    hasConfirmedPay: confirmedEver === 'yes',
     openPays: listed.open
       .filter(
         (day) => day.status !== 'notArrived' && day.status !== 'confirmed',
@@ -475,7 +474,7 @@ export function useHomeCards() {
     horizonNudge: getHorizonNudge(),
     isTrackInvited:
       level === 'plan' &&
-      hasConfirmedDay &&
+      confirmedEver === 'yes' &&
       (plan?.trackingPeriods.length ?? 0) === 0 &&
       !isTrackDismissed,
     isBankBackedNew:
