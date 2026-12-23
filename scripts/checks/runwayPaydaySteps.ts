@@ -11,6 +11,7 @@ import {
   getLeftStep,
   getLineNote,
   getPaydaySteps,
+  getRowShortCents,
   withPaydayStep,
 } from '@apps/runway/utils/paydaySteps';
 
@@ -28,6 +29,7 @@ const payment = (
     dueOn,
     totalCents: 1000,
     fundedCents: 1000,
+    parts: [],
     paid: null,
     ...extra,
   }) as BillPayment;
@@ -65,6 +67,8 @@ const steps = getPaydaySteps(
     selfPaying: { auto: { paysItself: true } },
     horizons: [],
     costPayments: {},
+    billCover: null,
+    lookahead: null,
   },
 );
 const names = (rows: { line: RecordLine }[]) =>
@@ -76,6 +80,33 @@ assert.deepEqual(
 );
 assert.deepEqual(names(steps.comingUp.bills), ['ahead', 'auto', 'short']);
 assert.deepEqual(names(steps.later.bills), ['later']);
+
+// $5 of a $10 bill is in; another pay today still brings $3 and Free to Spend covers $1.
+const waitingRow = {
+  line: line('rent'),
+  payment: payment(day(5), {
+    fundedCents: 500,
+    funded: [{ dayKey: 'pay', on: day(0), cents: 500 }],
+    parts: [{ day: { dayKey: 'other', on: day(0) }, cents: 300, gapCents: 0 }],
+  } as unknown as Partial<BillPayment>),
+  isWaiting: true,
+  isAuto: false,
+  isAhead: false,
+};
+const covering = (coveredCents: number, shortCents: number) => ({
+  today: TODAY,
+  billCover: {
+    payments: [{ billId: 'rent', dueOn: day(5), coveredCents, shortCents }],
+  } as unknown as BillCover,
+  lookahead: null,
+});
+assert.equal(
+  getRowShortCents(waitingRow, day(14), covering(100, 100)),
+  100,
+  'short only by what no pay and no Free to Spend can bring',
+);
+assert.equal(getRowShortCents(waitingRow, day(14), covering(200, 0)), 0);
+assert.equal(getRowShortCents(waitingRow, day(3), covering(100, 100)), 0);
 
 const NOW = Date.UTC(2026, 11, 31, 12);
 const started = withPaydayStep([], ['a', 'b'], 2, NOW);

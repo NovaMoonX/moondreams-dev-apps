@@ -1237,7 +1237,8 @@ export const COVER_FROM_WORDS = {
   otherDetail: 'Nothing moves.',
   has: (amount: string) => `You have ${amount}`,
   holds: (amount: string) => `Holds ${amount}`,
-  nothing: 'Nothing has money to spare right now.',
+  nothing:
+    'Nothing has money to spare right now. Set less aside for something else first, then come back.',
   set: 'Your amounts are set',
   toGo: (amount: string) => `${amount} still to find.`,
   cover: 'Cover it',
@@ -1785,6 +1786,10 @@ export const PAID_AMOUNT_WORDS = {
     names.length === 1
       ? `${names[0]} varies, so tick it to say what it came to`
       : `${names.length} bills vary, so tick each to say what it came to`,
+  leftShort: (names: readonly string[]) =>
+    names.length === 1
+      ? `${names[0]} is short, so open it to cover it or mark it paid`
+      : `${names.length} bills are short, so open each to cover it or mark it paid`,
 } as const;
 
 export const BILL_WORDS = {

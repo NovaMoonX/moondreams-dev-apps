@@ -42,8 +42,12 @@ interface CoverFromSheetProps {
   /** Where leaving that first page goes; closes everything otherwise. */
   onBack?: () => void;
   onCovered?: () => void;
-  /** Set when an open sheet swaps this in as its own view: `closeRef` is filled with the guarded close while it shows. */
-  host?: { onClose: () => void; closeRef?: RefObject<(() => void) | null> };
+  /** Set when an open sheet swaps this in as its own view: `closeRef` is filled with the guarded close while it shows, which also asks for what the view behind it holds (`isDirty`). */
+  host?: {
+    onClose: () => void;
+    closeRef?: RefObject<(() => void) | null>;
+    isDirty?: boolean;
+  };
 }
 
 /** Covers what one thing is short from wherever the person picks, written once with an Undo. */
@@ -76,6 +80,7 @@ function CoverFromSheet({
   const requestClose = useDiscardGuard({ ...guard, onClose });
   useDiscardGuard({
     ...guard,
+    isDirty: guard.isDirty || !!host?.isDirty,
     onClose: host?.onClose ?? onClose,
     closeRef: host?.closeRef,
   });

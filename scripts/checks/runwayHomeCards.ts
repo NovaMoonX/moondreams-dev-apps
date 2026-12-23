@@ -7,7 +7,9 @@ import {
   HOME_CARD_CAP,
   buildHomeCards,
   getPaySplit,
+  getBillShorts,
   groupShortsByItem,
+  splitFixes,
   withClosedCards,
   withoutClosedCards,
   type HomeCardPay,
@@ -15,6 +17,7 @@ import {
   isPlanCovered,
 } from '@apps/runway/utils/homeCards';
 import { getComingUp, type PaydayDay } from '@apps/runway/utils/paydaySteps';
+import type { BillCover } from '@apps/runway/engine/billCover';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import { getMoneySentence } from '@apps/runway/utils/balanceText';
@@ -335,6 +338,41 @@ const [several] = build({
 }).cards;
 assert.equal(several.title, '2 things to fix');
 assert.equal(several.action.door, 'fixes');
+const listed = splitFixes({
+  ...electricShort,
+  problems: [...electricShort.problems, short('r', 'Rent', 2)],
+});
+assert.deepEqual(
+  [
+    ...listed.shorts.map(({ name }) => name),
+    ...listed.billShorts.map(({ name }) => name),
+    ...listed.groups,
+  ],
+  ['Rent', 'Electric'],
+  'Things to fix lists each thing Home counted, once',
+);
+assert.deepEqual(
+  getBillShorts(
+    {
+      payments: [
+        ['a', 0, 500],
+        ['b', 0, 0],
+        ['c', 14, 500],
+      ].map(([billId, payOn, shortCents]) => ({
+        billId,
+        name: billId,
+        dueOn: day(5),
+        payOn: day(Number(payOn)),
+        gapCents: shortCents,
+        coveredCents: 0,
+        shortCents,
+      })),
+    } as unknown as BillCover,
+    [{ on: day(-7) }, { on: day(7) }],
+    TODAY,
+  ).map(({ itemId }) => itemId),
+  ['a'],
+);
 
 const picks = [
   {
@@ -589,6 +627,8 @@ const coming = (step: number, at: number, paidOn: number | null = null) =>
       selfPaying: {},
       horizons: [],
       costPayments: {},
+      billCover: null,
+      lookahead: null,
     },
   );
 

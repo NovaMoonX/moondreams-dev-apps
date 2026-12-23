@@ -169,8 +169,13 @@ function ChecklistBillRow({
       );
     return progress;
   };
-  const isUnticked = isAuto || isAhead || isWaiting;
-  const amount = formatCents(line.cents);
+  const isUnticked = isAuto || isAhead || isWaiting || shortCents > 0;
+  const dayAmount = formatCents(line.cents);
+  const amount = formatCents(
+    isAuto || isAhead || isWaiting || !payment
+      ? line.cents
+      : (payment.paid?.amountCents ?? payment.totalCents),
+  );
   const settled = payment ? paid.isPaid : isDone;
   const isChecked = pending ?? settled;
 
@@ -265,7 +270,7 @@ function ChecklistBillRow({
           kind='bill'
           today={today}
           figureLabel='From this day'
-          figure={amount}
+          figure={dayAmount}
           fact={[
             `Due\u00a0${formatNearDayUTC(payment.dueOn, today, formatDateOrdinalUTC)}`,
             progress,
@@ -583,6 +588,8 @@ function ChecklistScreen({
   const ready = rows.today.bills;
   const isSettled = (row: (typeof ready)[number]) =>
     row.payment ? row.payment.paid !== null : done.has(row.line.lineId);
+  const isShort = (row: (typeof ready)[number]) =>
+    getRowShortCents(row, nextPayOn, context) > 0;
   const doneCount = ready.filter(isSettled).length;
   const isAllSettled = doneCount === ready.length;
   const hasCosts = dueCostRows.length > 0;
@@ -601,9 +608,12 @@ function ChecklistScreen({
     const open = ready.filter(
       (row) => row.payment !== null && row.payment.paid === null,
     );
-    const varying = open.filter((row) => needsPaidAmount(row.payment));
+    const short = open.filter(isShort);
+    const varying = open.filter(
+      (row) => !isShort(row) && needsPaidAmount(row.payment),
+    );
     const unpaid = open.flatMap((row) =>
-      row.payment === null || needsPaidAmount(row.payment)
+      row.payment === null || needsPaidAmount(row.payment) || isShort(row)
         ? []
         : [{ billId: row.line.itemId, payment: row.payment }],
     );
@@ -611,18 +621,23 @@ function ChecklistScreen({
       .filter(
         (row) =>
           !done.has(row.line.lineId) &&
+          !isShort(row) &&
           !(needsPaidAmount(row.payment) && row.payment?.paid === null),
       )
       .map((row) => row.line.lineId);
-    const varyingNote =
-      varying.length === 0
-        ? undefined
-        : PAID_AMOUNT_WORDS.leftForTick(
-            varying.map((row) => getLineTitle(row.line)),
-          );
+    const namesOf = (left: typeof open) =>
+      left.map((row) => getLineTitle(row.line));
+    const leftNote = [
+      ...(short.length === 0
+        ? []
+        : [PAID_AMOUNT_WORDS.leftShort(namesOf(short))]),
+      ...(varying.length === 0
+        ? []
+        : [PAID_AMOUNT_WORDS.leftForTick(namesOf(varying))]),
+    ].join('. ');
     const dayLines = { dayId: day.dayKey, lineIds };
-    if (varyingNote && unpaid.length === 0 && lineIds.length === 0) {
-      addToast({ title: varyingNote, type: 'info' });
+    if (leftNote && unpaid.length === 0 && lineIds.length === 0) {
+      addToast({ title: leftNote, type: 'info' });
       return;
     }
     isMarkingRef.current = true;
@@ -667,7 +682,7 @@ function ChecklistScreen({
             chargedCards.length === 0
               ? undefined
               : CARD_WORDS.markedAllWith(chargedCards.join(', ')),
-            varyingNote,
+            leftNote,
           ]
             .filter(Boolean)
             .join('. ') || undefined,
@@ -798,6 +813,7 @@ function ChecklistScreen({
               shortCents={getRowShortCents(
                 { line, payment, isAuto, isAhead, isWaiting },
                 nextPayOn,
+                context,
               )}
               dayKey={day.dayKey}
               onDone={(isDone) => setDone([line.lineId], isDone)}
@@ -882,7 +898,7 @@ function ChecklistScreen({
               isDone={done.has(row.line.lineId)}
               isAuto={false}
               isAhead={false}
-              shortCents={getRowShortCents(row, nextPayOn)}
+              shortCents={getRowShortCents(row, nextPayOn, context)}
               dayKey={day.dayKey}
               onDone={(isDone) => setDone([row.line.lineId], isDone)}
             />

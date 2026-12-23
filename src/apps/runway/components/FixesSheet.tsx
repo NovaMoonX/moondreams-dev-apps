@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChevronRight, TriangleAlert } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -21,13 +21,17 @@ import {
 } from '@apps/runway/constants';
 import {
   getHomeHorizonShort,
-  groupProblems,
   type ProblemGroup,
 } from '@apps/runway/utils/lookaheadText';
 import {
-  groupShortsByItem,
+  splitFixes,
+  type BillShort,
   type ShortItem,
 } from '@apps/runway/utils/homeCards';
+import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
+import { SeenItemSheet } from '@apps/runway/components/DraftLine';
+import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
 import EmailEventSheet from '@apps/runway/components/EmailEventSheet';
 import { describeNoticeWarning } from '@apps/runway/components/emailWords';
 import NoticeWarningRow from '@apps/runway/components/NoticeWarningRow';
@@ -49,6 +53,7 @@ import {
 import {
   selectAccounts,
   selectAllCards,
+  selectBillPayments,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import ProblemRow from '@apps/runway/components/ProblemRow';
@@ -64,11 +69,13 @@ interface FixesSheetProps {
 type WarningRow =
   | { kind: 'plan'; group: ProblemGroup }
   | { kind: 'short'; short: ShortItem }
+  | { kind: 'billShort'; short: BillShort }
   | { kind: 'notShared'; fix: NotSharedFix }
   | { kind: 'notice'; warning: NoticeWarning };
 
 const getRowKey = (row: WarningRow) => {
   if (row.kind === 'notice') return `notice:${row.warning.eventId}`;
+  if (row.kind === 'billShort') return `billShort:${row.short.itemId}`;
   if (row.kind === 'short') return `short:${row.short.key}`;
   if (row.kind === 'notShared')
     return `notShared:${row.fix.kind}:${row.fix.id}`;
@@ -112,21 +119,19 @@ function IncomeEndRow({ text }: { text: string }) {
   );
 }
 
-function ShortRow({ short }: { short: ShortItem }) {
-  const { openDay } = useRunwayUrlState();
-  const amount = formatCentsShort(short.firstShortBy);
-  const date = formatDateOrdinalUTC(short.firstOn);
-  const isOne = short.count === 1;
+interface ShortRowProps {
+  title: ReactNode;
+  line: ReactNode;
+  onOpen: () => void;
+}
 
+function ShortRow({ title, line, onOpen }: ShortRowProps) {
   return (
     <Button
       type='button'
       variant='tertiary'
       className='text-foreground! h-auto min-h-14 w-full items-start justify-start gap-3 rounded-none p-3! text-left font-normal whitespace-normal'
-      onClick={() => {
-        keepEntryFor('fixes');
-        openDay(short.firstDayKey);
-      }}
+      onClick={onOpen}
     >
       <span
         className='grid size-9 shrink-0 place-items-center rounded-full bg-(--runway-warning-soft) text-(--runway-warning-ink) shadow-[inset_0_0_0_1px_var(--runway-warning-edge)]'
@@ -135,23 +140,9 @@ function ShortRow({ short }: { short: ShortItem }) {
         <TriangleAlert className='h-4 w-4' />
       </span>
       <span className='min-w-0 flex-1'>
-        <span className='block font-medium break-words'>
-          {isOne ? (
-            <SensitiveValue>
-              {HOME_CARD_WORDS.shortTitle(short.name, amount)}
-            </SensitiveValue>
-          ) : (
-            HOME_CARD_WORDS.shortTimesTitle(short.name, short.count)
-          )}
-        </span>
+        <span className='block font-medium break-words'>{title}</span>
         <span className='text-muted-foreground block text-sm break-words'>
-          {isOne ? (
-            HOME_CARD_WORDS.shortOn(date)
-          ) : (
-            <SensitiveValue>
-              {HOME_CARD_WORDS.shortTimesLine(amount, date)}
-            </SensitiveValue>
-          )}
+          {line}
         </span>
       </span>
       <ChevronRight
@@ -159,6 +150,40 @@ function ShortRow({ short }: { short: ShortItem }) {
         aria-hidden='true'
       />
     </Button>
+  );
+}
+
+function PayShortRow({ short }: { short: ShortItem }) {
+  const { openDay } = useRunwayUrlState();
+  const amount = formatCentsShort(short.firstShortBy);
+  const date = formatDateOrdinalUTC(short.firstOn);
+  const isOne = short.count === 1;
+
+  return (
+    <ShortRow
+      title={
+        isOne ? (
+          <SensitiveValue>
+            {HOME_CARD_WORDS.shortTitle(short.name, amount)}
+          </SensitiveValue>
+        ) : (
+          HOME_CARD_WORDS.shortTimesTitle(short.name, short.count)
+        )
+      }
+      line={
+        isOne ? (
+          HOME_CARD_WORDS.shortOn(date)
+        ) : (
+          <SensitiveValue>
+            {HOME_CARD_WORDS.shortTimesLine(amount, date)}
+          </SensitiveValue>
+        )
+      }
+      onOpen={() => {
+        keepEntryFor('fixes');
+        openDay(short.firstDayKey);
+      }}
+    />
   );
 }
 
@@ -181,18 +206,30 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
   const notSharedFixes = useNotSharedFixes();
   const [openAccount, setOpenAccount] =
     useReturnedSheet<OpenedAccount>(RETURN_KEY);
-  const problems = lookahead?.problems ?? [];
+  const [openShort, setOpenShort] = useState<BillShort | null>(null);
+  const shortPayment = useAppSelector((state) =>
+    openShort === null
+      ? null
+      : (selectBillPayments(state, today)[openShort.itemId]?.find(
+          (payment) => payment.dueOn === openShort.dueOn,
+        ) ?? null),
+  );
+  const hasSpare = useCoverPlaces(today, []).length > 0;
+  const allBillShorts = useBillShorts(today);
+  const { shorts, billShorts, groups } = splitFixes({
+    problems: lookahead?.problems ?? [],
+    billShorts: allBillShorts,
+  });
   // A bank that stopped sharing leads: every figure for that card or account is stale until it is shared again.
   const rows: WarningRow[] = [
     ...notSharedFixes.map(
       (fix) => ({ kind: 'notShared', fix }) satisfies WarningRow,
     ),
-    ...groupShortsByItem(problems).map(
-      (short) => ({ kind: 'short', short }) satisfies WarningRow,
+    ...shorts.map((short) => ({ kind: 'short', short }) satisfies WarningRow),
+    ...billShorts.map(
+      (short) => ({ kind: 'billShort', short }) satisfies WarningRow,
     ),
-    ...groupProblems(
-      problems.filter((problem) => problem.kind !== 'short'),
-    ).map((group) => ({ kind: 'plan', group }) satisfies WarningRow),
+    ...groups.map((group) => ({ kind: 'plan', group }) satisfies WarningRow),
     ...getHomeHorizonShort(lookahead, today).map(
       (short) =>
         ({
@@ -217,6 +254,10 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
     if (fix.kind === 'card') setPaying({ cardId: fix.id, view: 'menu' });
     else setOpenAccount({ accountId: fix.id, view: 'menu' });
   };
+  const leaveShort = () => {
+    setOpenShort(null);
+    if (rows.length > 1) openFixes();
+  };
   const endsText =
     incomeEndsOn === null
       ? null
@@ -233,14 +274,32 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
       >
         {isFixesOpen && isHidden && <NeedsALookRow />}
         {isFixesOpen && !isHidden && rows.length > 0 && (
-          <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+          <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
             {shown.map((row) => (
               <li
                 key={getRowKey(row)}
                 className='first:[&>button]:rounded-t-2xl last:[&>button]:rounded-b-2xl'
               >
                 {row.kind === 'short' ? (
-                  <ShortRow short={row.short} />
+                  <PayShortRow short={row.short} />
+                ) : row.kind === 'billShort' ? (
+                  <ShortRow
+                    title={
+                      <SensitiveValue>
+                        {HOME_CARD_WORDS.shortTitle(
+                          row.short.name,
+                          formatCentsShort(row.short.shortCents),
+                        )}
+                      </SensitiveValue>
+                    }
+                    line={HOME_CARD_WORDS.dueOn(
+                      formatDateOrdinalUTC(row.short.dueOn),
+                    )}
+                    onOpen={() => {
+                      closeFixes();
+                      setOpenShort(row.short);
+                    }}
+                  />
                 ) : row.kind === 'notShared' ? (
                   <NotSharedFixRow
                     fix={row.fix}
@@ -283,6 +342,26 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
         onChange={setOpenAccount}
         returnKey={RETURN_KEY}
       />
+      {openShort !== null &&
+        (hasSpare ? (
+          <CoverFromSheet
+            target={{
+              id: openShort.itemId,
+              name: openShort.name,
+              cents: openShort.shortCents,
+            }}
+            onClose={leaveShort}
+          />
+        ) : (
+          <SeenItemSheet
+            itemId={openShort.itemId}
+            kind='bill'
+            today={today}
+            payment={shortPayment}
+            onBack={leaveShort}
+            onClose={leaveShort}
+          />
+        ))}
       {openNoticeEvent !== null && (
         <EmailEventSheet
           event={openNoticeEvent}

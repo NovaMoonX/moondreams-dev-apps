@@ -7,7 +7,10 @@ import { DAY_MS } from '@apps/runway/engine/dates';
 import type { ListedDay } from '@apps/runway/engine/depositDays';
 import { getListedCards } from '@apps/runway/engine/moveTick';
 import { selectSelfPayingBills } from '@apps/runway/store/selectors/autoPaySelectors';
-import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectBalances,
+  selectBillCover,
+} from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   getCardPendingCents,
   getCardToPayCents,
@@ -26,6 +29,7 @@ import {
   selectEffectiveSplit,
   selectHorizonItems,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { getCardName } from '@apps/runway/utils/cardText';
 import {
   getComingUp,
@@ -46,6 +50,8 @@ export function usePaydayContext(today: number) {
   const costPayments = useAppSelector((state) =>
     selectCostPayments(state, today),
   );
+  const billCover = useAppSelector(selectBillCover);
+  const lookahead = useDeferredLookahead(today, true);
   return {
     today,
     billIds: new Set(
@@ -55,6 +61,8 @@ export function usePaydayContext(today: number) {
     selfPaying,
     horizons,
     costPayments,
+    billCover,
+    lookahead,
   };
 }
 

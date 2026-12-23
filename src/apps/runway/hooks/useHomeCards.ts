@@ -38,6 +38,8 @@ import {
   shouldNudgeHorizon,
 } from '@apps/runway/engine/horizonGoal';
 import { getListedCards } from '@apps/runway/engine/moveTick';
+import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
 import { useAutoChecks } from '@apps/runway/hooks/useAutoPay';
 import { useComingUp } from '@apps/runway/hooks/useComingUp';
 import {
@@ -207,6 +209,8 @@ export function useHomeCards() {
   const rules = useAppSelector((state) => selectRulesNeedingHome(state, today));
   const bills = useAppSelector((state) => selectBills(state, today));
   const billCover = useAppSelector(selectBillCover);
+  const billShorts = useBillShorts(today);
+  const hasSpare = useCoverPlaces(today, []).length > 0;
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const goalIds = new Set(goals.map(({ item }) => item.id));
@@ -421,15 +425,6 @@ export function useHomeCards() {
       return [{ dayKey: day.dayKey, on: day.on, shortCents }];
     });
 
-  const nextPayOn =
-    comingDays.find((day) => day.on >= today)?.on ?? Number.POSITIVE_INFINITY;
-  const billShorts = (billCover?.payments ?? []).flatMap(
-    ({ billId, name, dueOn, payOn, shortCents }) =>
-      shortCents > 0 && payOn < nextPayOn
-        ? [{ itemId: billId, name, dueOn, shortCents }]
-        : [],
-  );
-
   const { cards, why } = buildHomeCards({
     today,
     isHidden,
@@ -457,11 +452,7 @@ export function useHomeCards() {
     notShared,
     problems: lookahead?.problems ?? [],
     billShorts,
-    hasSpare:
-      (balances.hasMoney && balances.freeToSpendCents > 0) ||
-      [...envelopes, ...goals].some(
-        ({ item }) => (balances.assignedByItem[item.id] ?? 0) > 0,
-      ),
+    hasSpare,
     horizonShort: getHomeHorizonShort(lookahead, today),
     undated: lookahead?.undated ?? [],
     incomeEndsOn: lookahead?.incomeEndsOn ?? null,

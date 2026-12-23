@@ -7,6 +7,11 @@ import type { BillPayment } from '@apps/runway/engine/demands';
 import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import type { CostPayment } from '@apps/runway/engine/horizon';
+import {
+  getFillShortCents,
+  getPaymentFill,
+  type BillFillFacts,
+} from '@apps/runway/utils/billFill';
 import type {
   HorizonCost,
   HorizonSealed,
@@ -89,6 +94,8 @@ export interface PaydayContext {
     version: { payload: HorizonSealed };
   }[];
   costPayments: Readonly<Record<string, readonly CostPayment[]>>;
+  billCover: BillFillFacts['billCover'];
+  lookahead: BillFillFacts['lookahead'];
 }
 
 export interface PaydayBillRow {
@@ -183,12 +190,14 @@ export const getNextPayOn = (on: number, days: readonly { on: number }[]) => {
   return later.length === 0 ? null : Math.min(...later);
 };
 
+/** What a bill due by the next pay is short, the figure its own sheet shows. */
 export const getRowShortCents = (
-  { isWaiting, payment }: PaydayBillRow,
+  { line, isWaiting, payment }: PaydayBillRow,
   nextPayOn: number | null,
+  facts: BillFillFacts,
 ) =>
   isWaiting && payment && (nextPayOn === null || payment.dueOn <= nextPayOn)
-    ? payment.totalCents - payment.fundedCents
+    ? getFillShortCents(getPaymentFill(line.itemId, payment, facts))
     : 0;
 
 export interface ComingUpItem {
@@ -225,7 +234,7 @@ export function getComingUp(
               name: getLineTitle(row.line),
               dueOn: row.payment.dueOn,
               cents: row.payment.fundedCents,
-              shortCents: getRowShortCents(row, nextPayOn),
+              shortCents: getRowShortCents(row, nextPayOn, context),
               isSelfPaying: row.isAuto,
             },
           ]

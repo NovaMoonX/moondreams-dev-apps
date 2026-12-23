@@ -18,6 +18,7 @@ import type {
   NoticeWarning,
   SubscriptionTask,
 } from '@apps/runway/engine/bankNotices';
+import type { BillCover } from '@apps/runway/engine/billCover';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import type {
   HorizonShort,
@@ -787,7 +788,7 @@ const toEmailCards = (input: HomeCardsInput): HomeCard[] => {
   return [...confirm, ...overdue, ...place];
 };
 
-interface BillShort {
+export interface BillShort {
   itemId: string;
   name: string;
   dueOn: number;
@@ -803,16 +804,47 @@ const describeBillShort = (short: BillShort): FixRow => ({
   line: HOME_CARD_WORDS.dueOn(formatDateOrdinalUTC(short.dueOn)),
 });
 
-/** One row per bill, leaving out any the pay's own shortfall already names. */
-const listBillShorts = (
-  { billShorts }: HomeCardsInput,
-  shorts: readonly ShortItem[],
-) =>
-  billShorts.filter(
-    ({ itemId }, index) =>
-      billShorts.findIndex((other) => other.itemId === itemId) === index &&
-      !shorts.some((short) => short.itemId === itemId),
+/** The payments that fall before the next pay and stay short with everything Free to Spend can do. */
+export const getBillShorts = (
+  billCover: Pick<BillCover, 'payments'> | null,
+  comingDays: readonly { on: number }[],
+  today: number,
+): BillShort[] => {
+  const nextPayOn =
+    comingDays.find((day) => day.on >= today)?.on ?? Number.POSITIVE_INFINITY;
+  return (billCover?.payments ?? []).flatMap(
+    ({ billId, name, dueOn, payOn, shortCents }) =>
+      shortCents > 0 && payOn < nextPayOn
+        ? [{ itemId: billId, name, dueOn, shortCents }]
+        : [],
   );
+};
+
+/** What the plan is short, each thing named once, so the count on Home and the list it opens never differ. */
+export const splitFixes = ({
+  problems,
+  billShorts,
+}: {
+  problems: readonly LookaheadProblem[];
+  billShorts: readonly BillShort[];
+}) => {
+  const shorts = groupShortsByItem(problems);
+  return {
+    shorts,
+    billShorts: billShorts.filter(
+      ({ itemId }, index) =>
+        billShorts.findIndex((other) => other.itemId === itemId) === index &&
+        !shorts.some((short) => short.itemId === itemId),
+    ),
+    groups: groupProblems(
+      problems.filter(
+        (problem) =>
+          problem.kind !== 'short' &&
+          !billShorts.some(({ itemId }) => itemId === problem.billId),
+      ),
+    ),
+  };
+};
 
 interface FixRow {
   eyebrow: string;
@@ -836,7 +868,10 @@ const describeShort = (short: ShortItem): FixRow => {
   };
 };
 
-const toFixRows = (input: HomeCardsInput, shorts: ShortItem[]): FixRow[] => {
+const toFixRows = (
+  input: HomeCardsInput,
+  { shorts, billShorts, groups }: ReturnType<typeof splitFixes>,
+): FixRow[] => {
   const asRow = (title: string): FixRow => ({
     eyebrow: HOME_CARD_WORDS.fixEyebrow,
     title,
@@ -847,14 +882,8 @@ const toFixRows = (input: HomeCardsInput, shorts: ShortItem[]): FixRow[] => {
       asRow(LINK_WORDS.notSharedTitle(fix.bankName, fix.name)),
     ),
     ...shorts.map(describeShort),
-    ...listBillShorts(input, shorts).map(describeBillShort),
-    ...groupProblems(
-      input.problems.filter(
-        (problem) =>
-          problem.kind !== 'short' &&
-          !input.billShorts.some(({ itemId }) => itemId === problem.billId),
-      ),
-    ).map((group) => {
+    ...billShorts.map(describeBillShort),
+    ...groups.map((group) => {
       const { before, figure, after } = describeGroupShort(group);
       return asRow(`${before}${figure ?? ''}${after}`);
     }),
@@ -870,8 +899,9 @@ const toFixRows = (input: HomeCardsInput, shorts: ShortItem[]): FixRow[] => {
 };
 
 const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
-  const shorts = groupShortsByItem(input.problems);
-  const rows = toFixRows(input, shorts);
+  const fixes = splitFixes(input);
+  const { shorts, billShorts } = fixes;
+  const rows = toFixRows(input, fixes);
   const overCents = Math.max(0, -(input.freeCents ?? 0));
   const isFixable = rows.length + input.horizonShort.length > 0;
   const isGivingAway = input.isHidden && (isFixable || overCents > 0);
@@ -949,7 +979,7 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
   const [coverable] =
     isOne && input.hasSpare
       ? [
-          ...listBillShorts(input, shorts).map((short) => ({
+          ...billShorts.map((short) => ({
             itemId: short.itemId,
             name: short.name,
             cents: short.shortCents,
