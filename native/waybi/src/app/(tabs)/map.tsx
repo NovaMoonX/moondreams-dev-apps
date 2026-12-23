@@ -46,6 +46,7 @@ import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/onboarding/Pip';
+import { RequiredBanner } from '@/permissions/RequiredBanner';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
 // at their spot, and a sheet listing them with how fresh each spot is (src/data/freshness.ts), redrawn whenever what
@@ -748,6 +749,7 @@ export default function MapHome() {
                   {hasCircle ? <Text className='font-sans text-muted-foreground text-sm'>{countLine}</Text> : null}
                 </Pressable>
                 {circles.failed && circles.list.length > 0 ? couldntLoad : null}
+                <RequiredBanner className='mb-2' />
               </View>
             }
             ListEmptyComponent={

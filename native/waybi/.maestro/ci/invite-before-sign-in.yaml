@@ -1,0 +1,30 @@
+# An invite link opened on a fresh install before signing in (how a partner joins): after sign-in the location ask
+# comes first, then the notifications ask, and only then Join with an invite with the code filled in (owner, Dec 23:
+# in 0.1.3 the join step raced the ask and a partner reached the circle never asked). Starts from a clean install.
+appId: dev.moondreams.waybi
+---
+- runFlow: open.yaml
+- openLink: waybi://join/K7Q4MD
+- extendedWaitUntil:
+    visible: I already have an account
+    timeout: 30000
+- tapOn: I already have an account
+- extendedWaitUntil:
+    visible:
+      id: emulator-sign-in
+    timeout: 20000
+- tapOn:
+    id: emulator-sign-in
+- extendedWaitUntil:
+    visible: Waybi keeps an eye out
+    timeout: 30000
+- takeScreenshot: invite-01-location-ask
+- tapOn: Not now
+- extendedWaitUntil:
+    visible: Know when they get home
+    timeout: 15000
+- tapOn: Not now
+- extendedWaitUntil:
+    visible: Join with an invite
+    timeout: 20000
+- takeScreenshot: invite-02-join

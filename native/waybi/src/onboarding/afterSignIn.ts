@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useAuth } from '@/auth/AuthProvider';
 import { useMyCircleIds } from '@/data/circles';
 import { usePermissionsFirst } from '@/lib/permissions';
-import { permissionsShown } from '@/permissions/shownThisRun';
+import { showOnce } from '@/permissions/shownThisRun';
 
 // The steps after sign-in. Someone with no circle is taken to **Start a circle or join one** when they land on Home (the map);
 // an invite link opened before sign-in waits here and opens **Join with an invite** once they are in. "Maybe later"
@@ -15,8 +15,6 @@ export const HOME_PATHS = ['/', '/map'];
 
 let pendingInviteCode: string | null = null;
 let laterThisRun = false;
-// Whether the person has been off Home since the app started, which a permission screen they put off proves.
-let leftHomeThisRun = false;
 
 /** Keeps a code from an invite link until the person is signed in. */
 export function rememberInviteCode(code: string) {
@@ -33,17 +31,7 @@ export function skipCirclesForNow() {
   laterThisRun = true;
 }
 
-/**
- * Permissions first: the location and notification asks go here, ahead of the circle step, and return the screen to
- * open while one is still unanswered (their lane fills this in). Null means none is waiting.
- */
-function permissionsStep(): Href | null {
-  return null;
-}
-
 function nextStep(hasCircle: boolean): Href | null {
-  const permissions = permissionsStep();
-  if (permissions) return permissions;
   if (pendingInviteCode) {
     const code = pendingInviteCode;
     pendingInviteCode = null;
@@ -57,7 +45,7 @@ export function useAfterSignIn(showing: boolean) {
   const { user } = useAuth();
   const { cids } = useMyCircleIds(user?.uid ?? null);
   const pathname = usePathname();
-  // The tabs show the permission screens first; the circle step waits until none is left, so the two never race.
+  // The permission screens still waiting, in order: the location ask, the missing-location screen, the notifications ask.
   const permissions = usePermissionsFirst('/map');
   const sentFor = useRef<string | null>(null);
   const signedInAs = useRef<string | null>(null);
@@ -74,17 +62,17 @@ export function useAfterSignIn(showing: boolean) {
   }, [user]);
 
   useEffect(() => {
-    if (!HOME_PATHS.includes(pathname)) leftHomeThisRun = true;
-  }, [pathname]);
-
-  useEffect(() => {
-    // A permission screen already shown and put off with Not now doesn't hold the circle step back once the person is
-    // back on Home from it; on the render that opens it they are still on Home, so that alone never counts.
-    const permissionsDone =
-      !permissions.checking &&
-      (permissions.route === null || (permissionsShown(permissions.route) && leftHomeThisRun));
-    // Home is the map tab since the tabs open first (#1729), so `/map` counts as Home as well as `/`.
-    if (!showing || !permissionsDone || !user || cids === null || !HOME_PATHS.includes(pathname)) return;
+    if (!showing || permissions.checking || !user || cids === null || !HOME_PATHS.includes(pathname)) return;
+    // Permissions first, on every path into the app (sign-in, an invite link, a later open): each ask opens once per
+    // run from Home, and the circle step waits until each one still waiting has opened. Each ask goes back to Home
+    // when answered or put off, which runs this again for the next. Opening here, in an effect, and not from the
+    // tabs' render, is what keeps the two from racing (owner, Dec 23: a partner reached a circle never asked).
+    if (permissions.route) {
+      if (showOnce(permissions.route)) {
+        router.push(permissions.route);
+        return;
+      }
+    }
     // Once per sign-in: coming back to Home later never pushes the step again.
     if (sentFor.current === user.uid && !pendingInviteCode) return;
     sentFor.current = user.uid;

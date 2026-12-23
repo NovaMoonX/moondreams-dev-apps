@@ -1,12 +1,9 @@
-import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import type { ReactNode } from 'react';
 import { type ColorValue, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
-import { usePermissionsFirst } from '@/lib/permissions';
-import { showOnce } from '@/permissions/shownThisRun';
 
 // The signed-in home: Map, Places, History and Sharing, as the canvas board "Map home" draws the bar. The selected
 // tab's icon sits in a lavender pill. The bar keeps clear of the home indicator itself.
@@ -58,11 +55,8 @@ function TabLabel({ color, children }: { color: ColorValue; children: string }) 
 }
 
 export default function TabsLayout() {
-  // Before the tabs, once: the location ask (whose Continue starts tracking), the missing-permission screen, the
-  // notifications ask. Each goes back to the map when done.
-  const { route } = usePermissionsFirst('/map');
-  // Each opens at most once per run, so "Not now" goes on to the map instead of bringing it straight back.
-  if (route && showOnce(route)) return <Redirect href={route} />;
+  // The permission asks open from the steps after sign-in (src/onboarding/afterSignIn.ts), in order, before the circle
+  // step; the tabs no longer redirect to them, which raced that step and let a new person reach a circle unasked.
   return <Home />;
 }
 

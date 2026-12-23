@@ -381,9 +381,10 @@ async function keepInStep(missing: Missing | null) {
 }
 
 /**
- * Where a signed-in person goes before the rest of the app, or null once nothing is left to ask: the location ask
- * the first time, the missing-permission screen while a required permission is off, and the notifications ask once.
- * Each screen goes on to `next` when it is done.
+ * The ask a signed-in person sees before the rest of the app, or null once none is left: the location ask, then the
+ * notifications ask, each once (Continue or Not now answers it). Each screen goes on to `next` when it is done. A
+ * location ask answered short of what Waybi needs goes on to the missing-location screen by itself; one put off with
+ * Not now doesn't block anything, and the map and the Sharing tab say what's missing (RequiredBanner) instead.
  */
 export function usePermissionsFirst(next: string): { checking: boolean; route: Href | null } {
   const { state, error } = usePermissionRead();
@@ -391,7 +392,6 @@ export function usePermissionsFirst(next: string): { checking: boolean; route: H
   if (!state) return { checking: !error, route: null };
   const params = { next };
   if (state.location === 'not-asked') return { checking: false, route: { pathname: '/location-ask', params } };
-  if (requiredMissing(state)) return { checking: false, route: { pathname: '/location-needed', params } };
   if (state.notifications === 'not-asked') return { checking: false, route: { pathname: '/notify-ask', params } };
   return { checking: false, route: null };
 }
