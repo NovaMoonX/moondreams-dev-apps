@@ -163,6 +163,7 @@ function ExpenseView({
               key={entry.id}
               purchase={entry}
               looks={looks}
+              isUnsorted={entry.needsHome && entry.amountCents > 0}
               onOpen={() => onOpenPurchase(entry.id)}
             />
           ))}
