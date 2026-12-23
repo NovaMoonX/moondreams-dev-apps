@@ -210,6 +210,7 @@
     "check:batch-jobs": "tsx scripts/checks/batchJobs.ts",
     "check:server-copies": "tsx scripts/checks/serverCopies.ts",
     "check:runway-setup": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwaySetup.ts",
+    "check:runway-set-amounts": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwaySetAmounts.ts",
     "check:runway-home-cards": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayHomeCards.ts",
     "check:runway-payday-steps": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayPaydaySteps.ts",
     "check:runway-server-parity": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayServerParity.ts",

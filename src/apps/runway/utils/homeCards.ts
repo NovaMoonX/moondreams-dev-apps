@@ -159,6 +159,8 @@ export interface HomeCardsInput {
   hasConfirmedPay: boolean;
   /** Pays not confirmed and not marked as not coming, overdue ones included, oldest first. */
   openPays: HomeCardPay[];
+  /** Pays marked as not coming whose gap is still open, with what bills due in it lack. */
+  skippedPays: { dayKey: string; on: number; shortCents: Cents }[];
   reconnects: { linkId: string; bank: string }[];
   notShared: {
     kind: 'card' | 'account';
@@ -1127,6 +1129,30 @@ const toReconnectCards = (input: HomeCardsInput): HomeCard[] =>
     }),
   );
 
+const toSkippedCards = (input: HomeCardsInput): HomeCard[] =>
+  input.skippedPays.map((pay) => {
+    const date = formatDateOrdinalUTC(pay.on);
+    const id = `paySkipped:${pay.dayKey}`;
+    const isShort = pay.shortCents > 0;
+    return toCard({
+      id,
+      kind: 'paySkipped',
+      need: isShort ? 'act' : 'know',
+      rank: isShort ? 21 : 99,
+      icon: 'late',
+      tone: isShort ? 'warning' : 'plain',
+      eyebrow: HOME_CARD_WORDS.paySkippedEyebrow(date),
+      title: isShort
+        ? HOME_CARD_WORDS.paySkippedShort(
+            input.isHidden ? null : formatCentsShort(pay.shortCents),
+          )
+        : HOME_CARD_WORDS.paySkippedCovered,
+      line: HOME_CARD_WORDS.paySkippedLine,
+      action: { door: 'day', dayKey: pay.dayKey },
+      closeIds: isShort ? [] : [id],
+    });
+  });
+
 /** Act cards past the cap fold into one card that holds them, so none is dropped. */
 const capActs = (acts: HomeCard[]): HomeCard[] => {
   if (acts.length <= HOME_CARD_CAP) return acts;
@@ -1157,6 +1183,7 @@ export function buildHomeCards(input: HomeCardsInput): {
   const candidates = [
     ...toHalfPayCards(input),
     ...toPayCards(input),
+    ...toSkippedCards(input),
     ...toReconnectCards(input),
     ...toBillCards(input),
     ...toCardDueCards(input),

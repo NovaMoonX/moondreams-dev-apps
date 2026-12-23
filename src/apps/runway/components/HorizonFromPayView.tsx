@@ -36,7 +36,9 @@ import {
   HORIZON_WORDS,
   MAX_PURCHASE_CENTS,
   PAY_SHARE_WORDS,
+  SET_AMOUNTS_WORDS,
 } from '@apps/runway/constants';
+import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import type { ComingDay } from '@apps/runway/engine/comingDays';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { saveHorizonFromPay } from '@apps/runway/store/actions/dayActions';
@@ -105,6 +107,7 @@ function HorizonFromPayView({
   );
   const [amount, setAmount] = useState(openingAmount);
   const [isSaving, setIsSaving] = useState(false);
+  const [covering, setCovering] = useState<number | null>(null);
   const isDirty = amount !== openingAmount || dayKey !== openingDayKey;
   const requestBack = useDiscardGuard({
     isDirty,
@@ -366,6 +369,23 @@ function HorizonFromPayView({
             />
           </ClearOfFooter>
           <EffectPreview changeJson={changeJson} isStandingQuiet />
+          {target !== null && target > 0 && (
+            <Button
+              type='button'
+              variant='tertiary'
+              className='min-h-10 w-full'
+              disabled={isSaving}
+              onClick={() => setCovering(target)}
+            >
+              {SET_AMOUNTS_WORDS.door}
+            </Button>
+          )}
+          {covering !== null && (
+            <CoverFromSheet
+              target={{ id: itemId, name, cents: covering }}
+              onClose={() => setCovering(null)}
+            />
+          )}
           {previous !== undefined && previous > 0 && (
             <ActionGroup>
               <ActionRow

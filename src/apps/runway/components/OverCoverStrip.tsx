@@ -5,13 +5,18 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import LockedButton from '@/components/LockedButton';
+import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import { useAuth } from '@/hooks/useAuth';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { getFreeToSpendFigure } from '@apps/runway/engine/balances';
-import { MOVE_WORDS, OVER_FIX_WORDS } from '@apps/runway/constants';
+import {
+  MOVE_WORDS,
+  OVER_FIX_WORDS,
+  SET_AMOUNTS_WORDS,
+} from '@apps/runway/constants';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -49,6 +54,7 @@ function OverCoverStrip({
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [isSetting, setIsSetting] = useState(false);
 
   if (heldCents >= 0) return null;
 
@@ -165,6 +171,22 @@ function OverCoverStrip({
           </LockedButton>
         )}
       </div>
+      <Button
+        type='button'
+        variant='tertiary'
+        size='sm'
+        className='-ml-2 min-h-10 px-2'
+        disabled={isSaving}
+        onClick={() => setIsSetting(true)}
+      >
+        {SET_AMOUNTS_WORDS.door}
+      </Button>
+      {isSetting && (
+        <CoverFromSheet
+          target={{ id: itemId, name, cents: overCents }}
+          onClose={() => setIsSetting(false)}
+        />
+      )}
       {error !== null && (
         <p className='text-destructive mt-1.5 text-sm' role='alert'>
           {error}

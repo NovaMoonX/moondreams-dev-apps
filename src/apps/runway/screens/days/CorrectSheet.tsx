@@ -14,7 +14,7 @@ import RevealChip from '@/components/RevealChip';
 import SearchInput from '@/components/SearchInput';
 import { useAuth } from '@/hooks/useAuth';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
-import SensitiveValue from '@/components/SensitiveValue';
+import SensitiveValue, { MASK } from '@/components/SensitiveValue';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { store, useAppSelector } from '@/store';
@@ -99,6 +99,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const openDay = useAppSelector((state) => selectOpenDay(state, dayKey));
   const [step, setStep] = useState<'edit' | 'review'>('edit');
   const [amount, setAmount] = useState(centsToInputValue(base.arrivedCents));
+  const [isAmountOpen, setIsAmountOpen] = useState(false);
   const [lineInputs, setLineInputs] = useState<Record<string, string>>({});
   const [search, setSearch] = useState('');
   const [editingLineId, setEditingLineId] = useState<string | null>(null);
@@ -359,8 +360,12 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
         <div className='space-y-4'>
           <AmountHero
             label={CONFIRM_WORDS.amount}
-            value={amount}
-            onChange={changeAmount}
+            value={isHidden && !isAmountOpen ? '' : amount}
+            emptyText={isHidden && !isAmountOpen ? MASK : undefined}
+            onChange={(text) => {
+              setIsAmountOpen(true);
+              changeAmount(text);
+            }}
             suffix={
               <p className='font-medium'>
                 {DRAFT_WORDS.dayLeft}{' '}

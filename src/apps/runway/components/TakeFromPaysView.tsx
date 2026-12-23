@@ -11,7 +11,12 @@ import { formatCents } from '@/utils/moneyUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
 import EffectPreview from '@apps/runway/components/EffectPreview';
-import { HORIZON_WORDS, PAY_SHARE_WORDS } from '@apps/runway/constants';
+import {
+  HORIZON_WORDS,
+  PAY_SHARE_WORDS,
+  SET_AMOUNTS_WORDS,
+} from '@apps/runway/constants';
+import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { changeItem } from '@apps/runway/store/actions/itemActions';
 import type {
@@ -29,6 +34,8 @@ interface TakeFromPaysViewProps {
   itemId: string;
   horizon: HorizonSealed;
   today: number;
+  /** What the item is short now, offered to be covered from money already held. */
+  shortCents?: number | null;
   onBack: () => void;
 }
 
@@ -37,12 +44,14 @@ function TakeFromPaysView({
   itemId,
   horizon,
   today,
+  shortCents = null,
   onBack,
 }: TakeFromPaysViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [covering, setCovering] = useState<number | null>(null);
   const changeJson = JSON.stringify({
     kind: 'version',
     version: {
@@ -164,6 +173,23 @@ function TakeFromPaysView({
         emptyText={HORIZON_WORDS.effectNone}
         shortNote={shortNote}
       />
+      {shortCents !== null && shortCents > 0 && (
+        <Button
+          type='button'
+          variant='tertiary'
+          className='min-h-10 w-full'
+          disabled={isSaving}
+          onClick={() => setCovering(shortCents)}
+        >
+          {SET_AMOUNTS_WORDS.door}
+        </Button>
+      )}
+      {covering !== null && (
+        <CoverFromSheet
+          target={{ id: itemId, name: horizon.name, cents: covering }}
+          onClose={() => setCovering(null)}
+        />
+      )}
       <ModalFooterActions
         note={error}
         cancelAction={
