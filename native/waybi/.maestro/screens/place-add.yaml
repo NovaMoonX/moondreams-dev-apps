@@ -33,6 +33,11 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: circle-switch-Family
 - takeScreenshot: 04-circles
+# Back from the circles goes back a step to the name and size, with nothing lost; Back again asks before discarding.
+- back
+- extendedWaitUntil:
+    visible: Name this place
+    timeout: 5000
 - back
 - extendedWaitUntil:
     visible: Discard this place\?
