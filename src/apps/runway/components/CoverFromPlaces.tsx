@@ -34,8 +34,10 @@ export function CoverSetAmounts({
   choice,
   onChange,
   onClose,
+  onUsed = onClose,
 }: Pick<CoverFromPlacesProps, 'need' | 'places' | 'choice' | 'onChange'> & {
   onClose: () => void;
+  onUsed?: () => void;
 }) {
   const { isHidden } = useValuesHidden();
   const { amounts, found } = getCoverState(places, need, choice);
@@ -47,7 +49,7 @@ export function CoverSetAmounts({
       onClose={onClose}
       onUse={(next) => {
         onChange({ picked: [], custom: next, isOther: false });
-        onClose();
+        onUsed();
       }}
     />
   );

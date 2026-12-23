@@ -1,4 +1,5 @@
 import { NEW_CHOICE } from '@/components/forms/PickOrCreate';
+import { generateUuid } from '@/utils';
 import { createOptionMatcher } from '@/utils/optionMatchUtils';
 import { isCardFeeGroup } from '@apps/runway/engine/cardFees';
 import type { GroupSealed } from '@apps/runway/types';
@@ -43,6 +44,24 @@ export function resolveGroupChoice(
     },
     name: resolved.label,
   };
+}
+
+export function resolvePurchaseGroup(
+  choice: string,
+  newText: string,
+  groups: readonly { id: string; name: string }[],
+): { expenseId: string | null; newExpenseName: string | null } {
+  if (choice !== NEW_CHOICE) {
+    return { expenseId: choice || null, newExpenseName: null };
+  }
+  const name = newText.trim();
+  if (name === '') return { expenseId: null, newExpenseName: null };
+  const same = groups.find(
+    (group) => group.name.toLowerCase() === name.toLowerCase(),
+  );
+  return same
+    ? { expenseId: same.id, newExpenseName: null }
+    : { expenseId: generateUuid(), newExpenseName: name };
 }
 
 /** A group's new name: refused when it matches another group, otherwise written the way a new group's is. */

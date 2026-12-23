@@ -6,10 +6,10 @@ import {
   CalendarCheck,
   Check,
   CircleSlash,
-  FileText,
   Filter,
   Info,
   Landmark,
+  Mail,
   LoaderCircle,
   MailCheck,
   PlusCircle,
@@ -22,6 +22,7 @@ import {
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
+import ActionTiles from '@/components/ActionTiles';
 import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
 import InlineNotice from '@/components/InlineNotice';
@@ -32,6 +33,10 @@ import { useSteadyBusy } from '@/hooks/useSteadyBusy';
 import { useCanSeeDebugDetails } from '@/lib/debugProfiles/useCanSeeDebugDetails';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinal, formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCents } from '@/utils/moneyUtils';
+import EmailRowBadge from '@apps/runway/components/EmailRowBadge';
+import ItemRow from '@apps/runway/components/ItemRow';
+import SheetHead from '@apps/runway/components/SheetHead';
 import EmailFilterSheet from '@apps/runway/components/EmailFilterSheet';
 import {
   EMAIL_WORDS,
@@ -40,7 +45,11 @@ import {
   stripForwardPrefix,
 } from '@apps/runway/components/emailWords';
 import { MaskedText } from '@apps/runway/components/MaskedText';
-import { selectPurchaseIds } from '@apps/runway/store/selectors/emailSelectors';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import {
+  selectAllPurchases,
+  selectPurchaseIds,
+} from '@apps/runway/store/selectors/emailSelectors';
 import {
   useEmailActions,
   type EmailEventRead,
@@ -163,6 +172,9 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
     (entry) => entry.eventId === event.id,
   );
   const purchaseIds = useAppSelector(selectPurchaseIds);
+  const purchases = useAppSelector(selectAllPurchases);
+  const canSeeDebug = useCanSeeDebugDetails();
+  const mask = useMaskedText();
   const { addToast } = useToast();
   const isAddShown = useSteadyBusy(isAdding) || isAdding;
 
@@ -259,28 +271,65 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
       .finally(() => setIsAdding(false));
   };
 
+  const purchase = hasPurchase
+    ? (purchases.find((entry) => entry.id === event.purchaseId) ?? null)
+    : null;
+  const outcomeWords = isPurchaseRemoved
+    ? EMAIL_WORDS.purchaseRemoved
+    : describeEmailOutcome(event.outcome, bankNotice ?? null);
+  const receivedOn = formatDateOrdinal(event.receivedAt);
+  const subject = stripForwardPrefix(event.subject) || EMAIL_WORDS.noSubject;
+  const readMs =
+    event.savedAt === null
+      ? null
+      : Math.max(0, event.savedAt - event.receivedAt);
+
+  const tiles = [
+    ...(hasPurchase
+      ? [
+          {
+            key: 'purchase',
+            icon: <Receipt />,
+            label: EMAIL_WORDS.purchaseTile,
+            onClick: async () => {
+              const { purchaseId } = event;
+              if (purchaseId === null) return;
+              onClose();
+              closeMoreEntry();
+              await showPurchaseOnSpend(purchaseId);
+            },
+          },
+        ]
+      : []),
+    ...(event.outcome !== 'filtered'
+      ? [
+          {
+            key: 'filter',
+            icon: <Filter />,
+            label: EMAIL_WORDS.filterTile,
+            onClick: () => setIsFiltering(true),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <FormSheet
       isOpen
       isDrawerWhenShort
       onClose={onClose}
-      title={EMAIL_WORDS.emailTitle}
+      title={purchase?.merchant ?? EMAIL_WORDS.emailTitle}
       actions={<ValuesEyeButton />}
     >
       <div className='space-y-4 pb-4'>
-        <EmailHeader event={event} />
-        <div className='space-y-1'>
-          <p className='flex items-start gap-2 text-sm font-medium'>
-            <OutcomeIcon
-              className='text-muted-foreground mt-0.5 h-4 w-4 shrink-0'
-              aria-hidden='true'
-            />
-            <span className='min-w-0 break-words'>
-              {isPurchaseRemoved
-                ? EMAIL_WORDS.purchaseRemoved
-                : describeEmailOutcome(event.outcome, bankNotice ?? null)}
-            </span>
-          </p>
+        <SheetHead
+          label={EMAIL_WORDS.fromEmail}
+          figure={
+            purchase === null ? undefined : formatCents(purchase.amountCents)
+          }
+          fact={`${receivedOn} · ${outcomeWords}`}
+        />
+        <div className='space-y-1 empty:hidden'>
           {noticeLine !== null && (
             <p className='text-muted-foreground pl-6 text-sm'>{noticeLine}</p>
           )}
@@ -301,6 +350,26 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
             </p>
           )}
         </div>
+        <ul className='border-border bg-card divide-border divide-y rounded-2xl border'>
+          <ItemRow
+            name={mask(subject)}
+            nameNode={<MaskedText>{subject}</MaskedText>}
+            nameLines={3}
+            leading={
+              <EmailRowBadge
+                icon={event.outcome === 'notice' ? OutcomeIcon : Mail}
+              />
+            }
+            detail={event.from}
+            isPrivate={false}
+            ariaLabel={
+              hasWholeEmail
+                ? `${EMAIL_WORDS.showWholeEmail}: ${mask(subject)}`
+                : undefined
+            }
+            onOpen={hasWholeEmail ? () => setIsWholeShown(true) : undefined}
+          />
+        </ul>
         {event.snippet && (
           <blockquote className='border-border bg-muted/60 border-l-4 px-3 py-2 text-sm'>
             <p className='line-clamp-6 break-words whitespace-pre-line'>
@@ -321,7 +390,7 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
             />
           </div>
         )}
-        {(hasPurchase || hasWholeEmail || event.outcome !== 'filtered') && (
+        {(canGotIt || match !== null || canMakeBill || canAdd) && (
           <ActionGroup isRoomy>
             {canGotIt && (
               <ActionRow
@@ -376,43 +445,14 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
                 onClick={addAsPurchase}
               />
             )}
-            {hasWholeEmail && (
-              <ActionRow
-                isGrouped
-                isRoomy
-                hasChevron
-                icon={<FileText />}
-                label={EMAIL_WORDS.showWholeEmail}
-                onClick={() => setIsWholeShown(true)}
-              />
-            )}
-            {hasPurchase && (
-              <ActionRow
-                isGrouped
-                isRoomy
-                hasChevron
-                icon={<Receipt />}
-                label={EMAIL_WORDS.openPurchase}
-                onClick={async () => {
-                  const { purchaseId } = event;
-                  if (purchaseId === null) return;
-                  onClose();
-                  closeMoreEntry();
-                  await showPurchaseOnSpend(purchaseId);
-                }}
-              />
-            )}
-            {event.outcome !== 'filtered' && (
-              <ActionRow
-                isGrouped
-                isRoomy
-                hasChevron
-                icon={<Filter />}
-                label={EMAIL_WORDS.filterOut}
-                onClick={() => setIsFiltering(true)}
-              />
-            )}
           </ActionGroup>
+        )}
+        {tiles.length > 0 && <ActionTiles tiles={tiles} />}
+        {canSeeDebug && readMs !== null && (
+          <p className='text-muted-foreground text-xs'>
+            {EMAIL_WORDS.readIn}:{' '}
+            {EMAIL_WORDS.readTook(Math.round(readMs / 1000))}
+          </p>
         )}
       </div>
     </FormSheet>

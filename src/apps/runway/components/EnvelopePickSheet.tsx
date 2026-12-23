@@ -102,23 +102,28 @@ function EnvelopePickSheet({
                   {shown.map(({ item }) => {
                     const name = looks.get(item.id)?.name ?? item.id;
                     const effect = effectOf ? effectOf(item.id) : null;
-                    const lead = effect ? describePickEffect(effect) : null;
+                    const lead = effect
+                      ? describePickEffect(effect, isHidden)
+                      : null;
+                    const runsOut =
+                      effect && !isHidden
+                        ? describeRunsOut(
+                            effect.spillTo,
+                            (id) => looks.get(id)?.name ?? 'An envelope',
+                            lead === null,
+                          )
+                        : null;
                     return (
                       <ItemRow
                         key={item.id}
                         name={name}
                         emoji={looks.get(item.id)?.emoji ?? null}
                         detailLead={lead}
-                        detail={
-                          effect && !isHidden
-                            ? describeRunsOut(
-                                effect.spillTo,
-                                (id) => looks.get(id)?.name ?? 'An envelope',
-                              )
-                            : null
-                        }
-                        isPrivate={lead !== null}
-                        ariaLabel={lead ? `${name}, ${lead.text}` : name}
+                        detail={runsOut}
+                        isPrivate={effect !== null}
+                        ariaLabel={[name, lead?.text ?? runsOut]
+                          .filter(Boolean)
+                          .join(', ')}
                         hiddenAriaLabel={name}
                         isAction
                         onOpen={() => onPick(item.id)}
@@ -134,7 +139,10 @@ function EnvelopePickSheet({
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                   {shownHorizons.map(({ item, version }) => {
                     const name = version.payload.name;
-                    const lead = describePickEffect(horizon.effectOf(item.id));
+                    const lead = describePickEffect(
+                      horizon.effectOf(item.id),
+                      isHidden,
+                    );
                     return (
                       <ItemRow
                         key={item.id}
@@ -142,7 +150,7 @@ function EnvelopePickSheet({
                         emoji={looks.get(item.id)?.emoji ?? null}
                         detailLead={lead}
                         isPrivate
-                        ariaLabel={`${name}, ${lead.text}`}
+                        ariaLabel={lead ? `${name}, ${lead.text}` : name}
                         hiddenAriaLabel={name}
                         isAction
                         onOpen={() => horizon.onPick(item.id)}

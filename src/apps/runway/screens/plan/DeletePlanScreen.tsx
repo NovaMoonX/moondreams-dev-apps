@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import InlineNotice from '@/components/InlineNotice';
-import { Trash2 } from 'lucide-react';
+import { Trash2, TriangleAlert } from 'lucide-react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
+import ModalFooterActions from '@/components/ModalFooterActions';
 import Subview from '@/components/Subview';
 import { useAuth } from '@/hooks/useAuth';
 import { useStore } from 'react-redux';
@@ -71,10 +71,17 @@ function DeletePlanScreen({ onClose, onDeleted }: DeletePlanScreenProps) {
 
   return (
     <Subview overlay title={DELETE_PLAN_WORDS.title} onClose={onClose}>
-      <div className='space-y-4'>
-        <InlineNotice tone='warning' title={DELETE_PLAN_WORDS.goes}>
-          {DELETE_PLAN_WORDS.kept}
-        </InlineNotice>
+      <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
+        <div className='border-destructive/50 bg-destructive/10 text-destructive flex items-start gap-2.5 rounded-xl border p-3 text-sm'>
+          <TriangleAlert
+            className='mt-0.5 h-4 w-4 shrink-0'
+            aria-hidden='true'
+          />
+          <div className='min-w-0 text-pretty'>
+            <p className='font-semibold'>{DELETE_PLAN_WORDS.goes}</p>
+            <p>{DELETE_PLAN_WORDS.kept}</p>
+          </div>
+        </div>
         <div className='space-y-2'>
           <p className='text-muted-foreground block text-xs'>
             {DELETE_PLAN_WORDS.phraseLabel}
@@ -95,16 +102,22 @@ function DeletePlanScreen({ onClose, onDeleted }: DeletePlanScreenProps) {
             {error}
           </p>
         )}
-        <Button
-          type='button'
-          variant='destructive'
-          className='w-full gap-2'
-          disabled={!canDelete}
-          onClick={() => void remove()}
-        >
-          <Trash2 className='h-4 w-4' aria-hidden='true' />
-          <span>{isBusy ? 'Deleting…' : DELETE_PLAN_WORDS.confirmText}</span>
-        </Button>
+        <ModalFooterActions
+          rightActions={
+            <Button
+              type='button'
+              variant='destructive'
+              className='gap-2'
+              disabled={!canDelete}
+              onClick={() => void remove()}
+            >
+              <Trash2 className='h-4 w-4' aria-hidden='true' />
+              <span>
+                {isBusy ? 'Deleting…' : DELETE_PLAN_WORDS.confirmText}
+              </span>
+            </Button>
+          }
+        />
       </div>
     </Subview>
   );

@@ -77,7 +77,7 @@ function StepGuide({
           )}
           {primary && (
             <Button
-              className='min-w-0 flex-1'
+              className='min-w-0 flex-1 max-[360px]:px-2'
               disabled={primary.isDisabled}
               onClick={primary.onClick}
             >

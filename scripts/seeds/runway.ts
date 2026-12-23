@@ -5005,6 +5005,7 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-a',
       cardId: null,
+      category: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT',
     },
     {
       id: 'seed-link-card-payment-in',
@@ -5014,6 +5015,7 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: null,
       cardId: SEED_VENTURE_CARD,
+      category: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT',
     },
     {
       id: 'seed-link-held-out',

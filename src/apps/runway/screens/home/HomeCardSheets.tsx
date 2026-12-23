@@ -15,6 +15,7 @@ import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
@@ -58,6 +59,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { HOME_CARD_ICONS } from '@apps/runway/screens/home/homeCardIcons';
 import type { HomeCard, HomeCardAction } from '@apps/runway/utils/homeCards';
+import PlaceSheet from '@apps/runway/components/PlaceSheet';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 interface SheetProps {
@@ -190,6 +192,7 @@ function CoverSheet({
           name: action.name,
           cents: action.cents,
         }}
+        onBack={() => setIsSetting(false)}
         onClose={onClose}
       />
     );
@@ -421,6 +424,17 @@ function HomeCardSheets({
         <TrackInviteSheet
           onClose={close}
           onDismiss={() => onDismiss('trackInvite')}
+        />
+      );
+    }
+    if (open.door === 'place') {
+      return (
+        <PlaceSheet
+          onClose={close}
+          onSeeAll={() => {
+            close();
+            afterBackLayersClose(() => onRun({ door: 'needsHome' }));
+          }}
         />
       );
     }

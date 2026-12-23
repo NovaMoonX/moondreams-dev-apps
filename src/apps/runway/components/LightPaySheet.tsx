@@ -119,6 +119,9 @@ function LightPaySheet({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // The day reads as confirmed while its write is on the way; a refused one comes back here with every pick kept.
+  if (isSaving && (!view || isConfirmed)) return null;
+
   if (!view || isConfirmed) {
     return (
       <FormSheet isOpen onClose={onClose} title={LIGHT_PAY_WORDS.sheetTitle}>

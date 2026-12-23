@@ -530,14 +530,11 @@ function AccountContentsView({
   return (
     <div className='space-y-4 max-sm:min-h-[calc(92dvh-7.75rem)]'>
       <BackHeading onBack={onBack} title={ACCOUNT_WORDS.holdsTitle} />
-      <SheetHead
-        label={ACCOUNT_WORDS.contentsBalance}
-        figure={
-          balanceCents === null
-            ? ACCOUNT_WORDS.noBalance
-            : formatCents(balanceCents)
-        }
-      />
+      {balanceCents === null && (
+        <p className='text-muted-foreground text-sm'>
+          {ACCOUNT_WORDS.noBalance}
+        </p>
+      )}
       {entries.length > 0 && (
         <SegmentedBar
           parts={entries.map((entry) => entry.part)}

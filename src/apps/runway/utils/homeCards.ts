@@ -75,6 +75,7 @@ export type HomeCardAction =
   | { door: 'emailSetup' }
   | { door: 'emailOverdue' }
   | { door: 'needsHome' }
+  | { door: 'place' }
   | { door: 'fixes' }
   | { door: 'freeToSpend' }
   | {
@@ -212,6 +213,8 @@ export interface HomeCardsInput {
   emailConfirm: { provider: string | null; at: number } | null;
   overdueEmails: number;
   toPlace: number;
+  /** Of those, the purchases that can be placed one at a time. */
+  placeable: number;
   purchasesSince: { merchant: string | null }[];
   doneForYou: { latestId: string; count: number } | null;
   isMainAccountAsked: boolean;
@@ -690,6 +693,7 @@ const describeComing = (item: ComingUpItem, isHidden: boolean) => {
       : HOME_CARD_WORDS.comingShort(formatCentsShort(item.shortCents));
   }
   const amount = isHidden ? null : formatCentsShort(item.cents);
+  if (item.kind === 'card') return HOME_CARD_WORDS.comingCard(amount);
   return item.isSelfPaying
     ? HOME_CARD_WORDS.comingPaysItself(amount)
     : HOME_CARD_WORDS.comingToPay(amount);
@@ -724,7 +728,7 @@ const toComingCards = (input: HomeCardsInput): HomeCard[] =>
     });
 
 const toEmailCards = (input: HomeCardsInput): HomeCard[] => {
-  const { emailConfirm, overdueEmails, toPlace, level } = input;
+  const { emailConfirm, overdueEmails, toPlace, placeable, level } = input;
   const confirm: HomeCard[] = emailConfirm
     ? [
         toCard({
@@ -766,9 +770,12 @@ const toEmailCards = (input: HomeCardsInput): HomeCard[] => {
             rank: 95,
             icon: 'purchase',
             eyebrow: HOME_CARD_WORDS.placeEyebrow,
-            title: HOME_CARD_WORDS.placeTitle(toPlace),
+            title:
+              placeable > 0
+                ? HOME_CARD_WORDS.placeTitle(placeable)
+                : HOME_CARD_WORDS.sortTitle(toPlace),
             line: HOME_CARD_WORDS.placeLine,
-            action: { door: 'needsHome' },
+            action: { door: placeable > 0 ? 'place' : 'needsHome' },
           }),
         ]
       : [];

@@ -6,7 +6,7 @@ import {
   type AccountPairEntry,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
-/** The two sides of a matched move between accounts, its row title and its sentence. */
+/** The two sides of a matched move between accounts and its row title. */
 export const usePairNames = () => {
   const accounts = useAppSelector((state) => state.runway.accounts);
   const cardNameOf = getCardNamer(useAppSelector(selectAllCards));
@@ -20,10 +20,6 @@ export const usePairNames = () => {
         kind === 'cardPayment'
           ? PAIR_WORDS.cardPaymentRow(to)
           : PAIR_WORDS.rowName(from, to),
-      text:
-        kind === 'cardPayment'
-          ? PAIR_WORDS.sheetCardPayment(from, to)
-          : PAIR_WORDS.sheetTransfer(from, to),
     };
   };
 };

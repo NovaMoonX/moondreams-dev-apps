@@ -181,12 +181,11 @@ function TakeFromPaysView({
           disabled={isSaving}
           onClick={() => setCovering(shortCents)}
         >
-          {SET_AMOUNTS_WORDS.door}
+          {SET_AMOUNTS_WORDS.fromNow}
         </Button>
       )}
       {covering !== null && (
         <CoverFromSheet
-          isSettingFirst
           target={{ id: itemId, name: horizon.name, cents: covering }}
           onClose={() => setCovering(null)}
           onCovered={onBack}

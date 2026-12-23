@@ -23,7 +23,9 @@ import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
 import LinkPreviewCard from '@/components/LinkPreviewCard';
 import RevealChip from '@/components/RevealChip';
-import PickOrCreate, { NEW_CHOICE } from '@/components/forms/PickOrCreate';
+import { NEW_CHOICE } from '@/components/forms/PickOrCreate';
+import PurchaseGroupSheet from '@apps/runway/components/PurchaseGroupSheet';
+import { resolvePurchaseGroup } from '@apps/runway/utils/groupChoice';
 import OptionalDetailRows, {
   type OptionalDetail,
 } from '@/components/forms/OptionalDetailRows';
@@ -46,7 +48,6 @@ import type { ReceiptReading } from '@/lib/receipts/receiptTypes';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
-import { generateUuid } from '@/utils/idUtils';
 import { getWebLinkHost, toWebLink } from '@/utils/urlUtils';
 import { store, useAppSelector } from '@/store';
 import ReceiptFileInput, {
@@ -346,6 +347,7 @@ interface PurchaseFormProps {
   heldReceiptCount?: number;
   /** Money in the bank balance already counts (a waiting bank refund), so Free to Spend is no place for it to go back to. */
   isCountedAlready?: boolean;
+  startAt?: 'split';
   /** On a refund being placed: the purchase it starts as a refund of, which the person can still change. */
   presetOriginalId?: string | null;
   /** A picture shared to the app, with what was already read from it: applied on open as if the person had picked it under Read a receipt, read again only when no reading came with it. */
@@ -379,6 +381,7 @@ function PurchaseFormBody({
   isCountedAlready: isCountedProp = false,
   presetOriginalId = null,
   presetReceipt = null,
+  startAt,
 }: PurchaseFormProps & StartOverProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -459,6 +462,9 @@ function PurchaseFormBody({
     editing !== undefined &&
     editing.amountCents > 0 &&
     editingChosen.length > 1;
+  const isSplitOpened =
+    startAt === 'split' && !startsSplit && editingChosen.length === 1;
+  const openedSplitId = isSplitOpened ? editingChosen[0].envelopeId : null;
   const getStartReturnTo = () => {
     if (isCountedAlready) return '';
     if (!editing || editing.amountCents >= 0) return FREE_VALUE;
@@ -470,12 +476,14 @@ function PurchaseFormBody({
         ? (editingChosen[0]?.envelopeId ?? null)
         : presetEnvelopeId,
     isRefund: editing !== undefined && editing.amountCents < 0,
-    isSplit: startsSplit,
+    isSplit: startsSplit || startAt === 'split',
     splitIds: startsSplit
       ? editingChosen.flatMap((line) =>
           line.envelopeId === null ? [] : [line.envelopeId],
         )
-      : [],
+      : openedSplitId !== null
+        ? [openedSplitId]
+        : [],
     shares: startsSplit
       ? Object.fromEntries(
           editingChosen.flatMap((line) =>
@@ -484,7 +492,9 @@ function PurchaseFormBody({
               : [[line.envelopeId, (line.cents / 100).toFixed(2)]],
           ),
         )
-      : ({} as Record<string, string>),
+      : openedSplitId !== null
+        ? { [openedSplitId]: (editingChosen[0].cents / 100).toFixed(2) }
+        : ({} as Record<string, string>),
     originalId: editing?.refundOfId ?? presetOriginalId,
     returnTo: getStartReturnTo(),
     paidByChoice: editing ? (editing.paidByCardId ?? null) : undefined,
@@ -549,7 +559,7 @@ function PurchaseFormBody({
   );
   const [view, setView] = useState<
     'form' | 'split' | 'original' | 'envelopes' | 'read'
-  >('form');
+  >(startAt === 'split' ? 'split' : 'form');
   const [reopenAfter, setReopenAfter] = useState<string | null>(null);
   const [envelopeSearch, setEnvelopeSearch] = useState('');
   const [isRefund, setIsRefund] = useState(
@@ -1135,6 +1145,7 @@ function PurchaseFormBody({
   };
 
   const leaveSplit = () => {
+    if (startAt === 'split' && splitIds.length < 2) return requestClose();
     if (splitIds.length < 2) stopSplit();
     backToForm();
   };
@@ -1162,21 +1173,6 @@ function PurchaseFormBody({
         ids.map((id, index) => [id, (even[index] / 100).toFixed(2)]),
       ),
     );
-  };
-
-  const getGroupChoice = () => {
-    const { group, groupName } = formData.extras;
-    if (group !== NEW_CHOICE) {
-      return { expenseId: group || null, newExpenseName: null };
-    }
-    const name = groupName.trim();
-    if (name === '') return { expenseId: null, newExpenseName: null };
-    const same = expenses.find(
-      (expense) => expense.name.toLowerCase() === name.toLowerCase(),
-    );
-    return same
-      ? { expenseId: same.id, newExpenseName: null }
-      : { expenseId: generateUuid(), newExpenseName: name };
   };
 
   const getShortfall = () => {
@@ -1299,7 +1295,11 @@ function PurchaseFormBody({
       };
       const input = {
         link: toHttpsLink(linkText),
-        ...getGroupChoice(),
+        ...resolvePurchaseGroup(
+          formData.extras.group ?? '',
+          formData.extras.groupName,
+          expenses,
+        ),
         date,
         amountCents: isRefund ? -amount : amount,
         merchant,
@@ -2218,7 +2218,7 @@ function PurchaseFormBody({
                 ? SPEND_WORDS.removeAllReceiptFiles
                 : SPEND_WORDS.removeDetail
             }
-            openKey={openExtra}
+            openKey={openExtra === 'group' ? null : openExtra}
             onOpen={(key) => setOpenExtra(key as ExtraKey)}
             onClose={() => setOpenExtra(null)}
             onRemove={(key) => {
@@ -2240,7 +2240,8 @@ function PurchaseFormBody({
             }}
             details={[
               ...EXTRAS.flatMap<OptionalDetail>(({ key, words, maxLength }) => {
-                const text = extras[key];
+                // A door can open a detail the purchase doesn't have yet; it is only written once one is picked.
+                const text = extras[key] ?? (key === openExtra ? '' : null);
                 if (text === null) return [];
                 if (key === 'group') {
                   const name =
@@ -2254,29 +2255,7 @@ function PurchaseFormBody({
                       label: words.name,
                       value: mask(name),
                       isEmpty: name === '',
-                      render: () => (
-                        <div className='space-y-3'>
-                          <p className='text-muted-foreground text-sm'>
-                            {SPEND_WORDS.groupHint}
-                          </p>
-                          <PickOrCreate
-                            label={SPEND_WORDS.groupLabel}
-                            options={expenses.map((expense) => ({
-                              value: expense.id,
-                              label: expense.name,
-                            }))}
-                            choice={text}
-                            newText={extras.groupName}
-                            onChange={(choice, newText) =>
-                              setExtras({ group: choice, groupName: newText })
-                            }
-                            newPillLabel={SPEND_WORDS.newGroup}
-                            newPlaceholder={words.placeholder}
-                            maxLength={maxLength}
-                            hasPlus={false}
-                          />
-                        </div>
-                      ),
+                      render: () => null,
                     },
                   ];
                 }
@@ -2432,6 +2411,32 @@ function PurchaseFormBody({
                   ]),
             ]}
           />
+          {openExtra === 'group' && (
+            <PurchaseGroupSheet
+              expenses={expenses}
+              choice={extras.group ?? ''}
+              newText={extras.groupName}
+              onDone={(group, groupName) => {
+                const isEmpty =
+                  group === '' ||
+                  (group === NEW_CHOICE && groupName.trim() === '');
+                setExtras(
+                  isEmpty
+                    ? { group: null, groupName: '' }
+                    : { group, groupName },
+                );
+                setOpenExtra(null);
+              }}
+              onRemove={
+                extras.group
+                  ? () => {
+                      setExtras({ group: null, groupName: '' });
+                      setOpenExtra(null);
+                    }
+                  : undefined
+              }
+            />
+          )}
           {effectNote}
           {(EXTRAS.some(({ key }) => extras[key] === null) ||
             pickedReceipts === null) && (
@@ -2516,11 +2521,13 @@ function PurchaseFormBody({
       isOpen={isOpen}
       onClose={requestClose}
       title={
-        preset !== null
-          ? PURCHASE_COST_WORDS.addRow
-          : isRefund
-            ? SPEND_WORDS.refundSheetTitle
-            : SPEND_WORDS.sheetTitle
+        startAt !== undefined && editing
+          ? getPurchaseTitle(editing, nameOf, isHidden)
+          : preset !== null
+            ? PURCHASE_COST_WORDS.addRow
+            : isRefund
+              ? SPEND_WORDS.refundSheetTitle
+              : SPEND_WORDS.sheetTitle
       }
       actions={<ValuesEyeButton />}
     >

@@ -6,6 +6,15 @@ The reference for the "Redesign Runway" milestone. Open it before working on any
 - **`screens/`** holds a light-mode picture of each screen an issue refers to, taken from the walkthrough at 412px wide.
 - The walkthrough uses sample figures (a $2,140 pay from Acme every other Friday). Where it and an issue or `PRODUCT.md` differ, the issue and the docs decide.
 
+## Screens the walkthrough skips
+
+[`spend-cards-accounts.html`](spend-cards-accounts.html) opens in any browser and draws the screens the walkthrough leaves out, as 390 by 844 phone frames with each state captioned, with switches for dark and hidden amounts. [`screens-spend/`](screens-spend/) holds a light picture of every frame and a `-dark` one of each area's main screens.
+
+| Issue | Screens (sections of the page, and file name prefixes in `screens-spend/`) |
+|---|---|
+| #1588 Purchases to place | Placing purchases: `place-*` |
+| #1684 Every other screen | Spend (`spend-*`), a purchase (`purchase-*`, `receipt-*`), groups and rules (`group*`, `rule*`), cards (`card*`), accounts (`account*`), moving money and routes (`move-*`, `routes*`), notifications (`notifications*`), email purchases (`email*`), banks and settings pages (`bank*`, `link-bank*`, `tracking`, `wallet`, `delete-plan`) |
+
 ## Screens by issue
 
 ### #1570 Rewrite the Runway docs for the redesign: principles, people, journeys by level, how it works

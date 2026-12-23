@@ -21,7 +21,10 @@ import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
 import CorrectSheet from '@apps/runway/screens/days/CorrectSheet';
 import ComingExtras from '@apps/runway/screens/days/payday/ComingExtras';
-import PayAnswer from '@apps/runway/screens/days/payday/PayAnswer';
+import PayAnswer, {
+  type LightPay,
+} from '@apps/runway/screens/days/payday/PayAnswer';
+import LightPaySheet from '@apps/runway/components/LightPaySheet';
 import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
 import { useTodoCount } from '@apps/runway/screens/days/payday/useTodoCount';
 import { savePaydayStep } from '@apps/runway/store/actions/planActions';
@@ -112,6 +115,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
       )
       .join(),
   );
+  const [light, setLight] = useState<LightPay | null>(null);
   const [chosenStep, setChosenStep] = useState<number | null>(null);
   const left = getLeftStep(progress, dayKey);
   const step = current ? 1 : (chosenStep ?? left ?? 1);
@@ -153,6 +157,10 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
     otherBills.length +
     otherCosts.length;
 
+  const confirmStep = () => {
+    if (open.length === 1) goTo(2);
+  };
+
   const renderStep = () => {
     if (current) {
       if (!view) {
@@ -168,9 +176,9 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
           view={view}
           today={today}
           isLast={open.length === 1}
-          onConfirmed={() => {
-            if (open.length === 1) goTo(2);
-          }}
+          light={light?.dayKey === current.dayKey ? light : null}
+          onLight={setLight}
+          onConfirmed={confirmStep}
           onExit={onClose}
         >
           {confirmed.map((day) => (
@@ -299,6 +307,18 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
         ))}
       </ol>
       {renderStep()}
+      {light && (
+        <LightPaySheet
+          incomeDayKey={light.dayKey}
+          receivedCents={light.cents}
+          arrivedOn={light.arrivedOn}
+          onDone={() => {
+            setLight(null);
+            confirmStep();
+          }}
+          onClose={() => setLight(null)}
+        />
+      )}
     </Subview>
   );
 }

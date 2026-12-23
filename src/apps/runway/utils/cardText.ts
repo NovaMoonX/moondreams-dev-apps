@@ -24,8 +24,10 @@ import {
   collectCardHistory,
   getCardDueState,
   getNextDueOn,
+  getStatementMinimum,
   type DueCard,
 } from '@apps/runway/engine/cards';
+import { isOwnMoveKind } from '@apps/runway/engine/matching';
 import type {
   CardAnnualFee,
   CardPaymentCovers,
@@ -33,7 +35,10 @@ import type {
   Cents,
   DateOnly,
   OpenCard,
+  OpenCardStatement,
+  OpenLink,
   OpenMove,
+  OpenPurchase,
   OpenVersion,
 } from '@apps/runway/types';
 
@@ -164,16 +169,38 @@ export function isCardDueSoon(
   );
 }
 
+/** What a purchase row on a card's history is called: a credit the bank calls a payment or a move is a payment, any other credit a refund. */
+export const describeCardEntry = (
+  purchase: OpenPurchase,
+  cents: Cents,
+  day: string,
+): { name: string | null; detail: string } => {
+  if (cents >= 0) {
+    return { name: null, detail: CARD_WORDS.historyCharged(day) };
+  }
+  return isOwnMoveKind(purchase) ||
+    (purchase.category ?? '').startsWith('LOAN_PAYMENTS_')
+    ? { name: CARD_WORDS.historyPayment, detail: day }
+    : { name: null, detail: CARD_WORDS.historyRefunded(day) };
+};
+
+/** What waits to be paid across the cards; a card paid ahead counts as nothing, as its row shows. */
+export const getCardsOwedCents = (
+  cards: readonly OpenCard[],
+  reserveByCard: Readonly<Record<string, Cents>>,
+) =>
+  cards.reduce(
+    (sum, card) => sum + Math.max(0, reserveByCard[card.id] ?? 0),
+    0,
+  );
+
 /** What the listed cards owe together, as Home and Plan's Cards header say it; a card paid ahead counts as nothing, as its row shows. While amounts are hidden it always names a figure, so "nothing owed" never gives the total away. */
 export const describeCardsOwed = (
   cards: readonly OpenCard[],
   reserveByCard: Readonly<Record<string, Cents>>,
   isHidden: boolean,
 ) => {
-  const owed = cards.reduce(
-    (sum, card) => sum + Math.max(0, reserveByCard[card.id] ?? 0),
-    0,
-  );
+  const owed = getCardsOwedCents(cards, reserveByCard);
   return owed > 0 || isHidden
     ? CARD_WORDS.totalOwed(formatCents(owed))
     : CARD_WORDS.nothingOwed;
@@ -317,3 +344,43 @@ export const describeCardTakenBack = (
     formatCents(cents),
     formatDateOrdinalUTC(on),
   );
+
+/** Whether the statement view has anything to show: a link that answered, or a statement it sent. */
+export const hasStatementView = (
+  link: OpenLink | null,
+  statement: OpenCardStatement | null,
+) =>
+  link !== null &&
+  link.status === 'active' &&
+  link.cardDetails !== 'needsConsent' &&
+  (link.cardDetails === 'shared' ||
+    link.cardDetails === 'unsupported' ||
+    statement !== null);
+
+/** The statement's one sentence: what was paid, or what is still asked; null when the bank says neither. */
+export function describeStatement(
+  statement: OpenCardStatement | null,
+  today: DateOnly,
+) {
+  if (statement === null) return null;
+  const minimum = getStatementMinimum(statement);
+  if (minimum.kind === 'paid') {
+    const paid = CARD_WORDS.statementPaid(
+      formatCents(minimum.paidCents),
+      dayOf(minimum.paidOn),
+    );
+    const isAll =
+      statement.statementCents !== null &&
+      minimum.paidCents >= statement.statementCents;
+    return `${paid} ${isAll ? CARD_WORDS.statementPaidAll : CARD_WORDS.statementPaidMinimum}`;
+  }
+  if (minimum.kind === 'due') {
+    return minimum.dueOn === null || minimum.dueOn < today
+      ? null
+      : CARD_WORDS.statementDue(
+          formatCents(minimum.cents),
+          formatNearDayUTC(minimum.dueOn, today, dayOf),
+        );
+  }
+  return minimum.kind === 'none' ? CARD_WORDS.statementNothing : null;
+}

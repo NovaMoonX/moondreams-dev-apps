@@ -232,7 +232,7 @@ function ItemRow({
                     detailLead.text
                   )}
                 </span>
-                {shownDetail ? ' · ' : null}
+                {shownDetail ? '\u00a0· ' : null}
               </>
             )}
             {isPrivate && shownDetail ? (
@@ -241,15 +241,17 @@ function ItemRow({
               shownDetail
             )}
             {detailNote && (
-              <span
-                className={join(
-                  'inline-block max-w-full truncate align-bottom font-medium',
-                  !isDetailInked && 'text-(--runway-warning-ink)',
-                )}
-              >
-                {shownDetail ? ' · ' : null}
-                {detailNote}
-              </span>
+              <>
+                {shownDetail ? '\u00a0· ' : null}
+                <span
+                  className={join(
+                    'inline-block max-w-full truncate align-bottom font-medium',
+                    !isDetailInked && 'text-(--runway-warning-ink)',
+                  )}
+                >
+                  {detailNote}
+                </span>
+              </>
             )}
           </span>
         </span>
@@ -277,7 +279,7 @@ function ItemRow({
   const isStacked = Boolean(figure && figureWord);
   const text = (
     <span className={join('block min-w-0 flex-1', !hasDetail && 'pt-2')}>
-      <span className='flex items-start justify-between gap-3'>
+      <span className='flex items-start justify-between gap-3 max-[359px]:gap-2'>
         {isStacked ? (
           <span className='block min-w-0 flex-1'>
             {nameLine}
@@ -331,7 +333,7 @@ function ItemRow({
     />
   );
   const rowClass =
-    'text-foreground! h-auto min-h-16 w-full items-start justify-start gap-3 rounded-none p-3! text-left font-normal whitespace-normal';
+    'text-foreground! h-auto min-h-16 w-full items-start justify-start gap-3 rounded-none max-[359px]:gap-2 max-[359px]:px-2! p-3! text-left font-normal whitespace-normal';
 
   const compactName = (
     <span className='block min-w-0 flex-1 text-sm font-medium break-words'>
@@ -469,7 +471,7 @@ function ItemRow({
     return (
       <li
         data-item-id={itemId}
-        className='flex min-h-16 items-start gap-3 p-3'
+        className='flex min-h-16 items-start gap-3 p-3 max-[359px]:gap-2 max-[359px]:px-2'
         aria-label={ariaLabel}
       >
         {badge}

@@ -389,6 +389,17 @@ export function useRunwayUrlSource() {
     );
   };
 
+  const isUnderMoreEntry = () =>
+    new URLSearchParams(window.location.search).has('more');
+  /** Takes a screen opened over the tabs off the address on a pushed entry, so what a door opens shows at once and Back returns to that screen. */
+  const leaveMoreEntry = () => {
+    const push = { history: 'push' } as const;
+    leaveEntryToReopen('more');
+    [setRequestedMore, setRequestedUnder, setRequestedSettingsView].forEach(
+      (clear) => void clear(null, push),
+    );
+  };
+
   /** The tab's history entry is written before the item's, so Back closes the sheet before it leaves the tab. */
   const showOnPlan = async (
     section: PlanSection,
@@ -401,16 +412,24 @@ export function useRunwayUrlSource() {
         }
       | 'undatedBills',
   ) => {
+    const wasCovered = isUnderMoreEntry();
+    if (wasCovered) {
+      const push = { history: 'push' } as const;
+      leaveMoreEntry();
+      void setRequestedTab('plan', push);
+    }
     // Unconditional: run after a sheet's back steps, this render's `requestedDay` can predate the address.
     await setRequestedDay(null, { history: 'replace' });
     await showPlanSection(section);
     if (target === 'undatedBills') {
-      await goToTab('plan', () => {
+      const openUndated = () => {
         void setRequestedUndatedBills(true, { history: 'replace' });
-      });
+      };
+      if (wasCovered) return openUndated();
+      await goToTab('plan', openUndated);
       return;
     }
-    await showTab('plan');
+    if (!wasCovered) await showTab('plan');
     revealItem(target.itemId);
     await openItemAt(
       target.itemId,
@@ -420,11 +439,26 @@ export function useRunwayUrlSource() {
     );
   };
 
-  const openDay = (dayKey: string) =>
-    setRequestedDay(dayKey, { history: 'replace' });
+  const openDay = (dayKey: string) => {
+    // A day is drawn under those screens, so from one it opens on its own entry with the screen cleared.
+    if (isUnderMoreEntry()) return openDayAbove(dayKey);
+    return setRequestedDay(dayKey, { history: 'replace' });
+  };
   /** Opens a day over the screen a sheet left, on an entry of its own, so Back returns to the screen and the sheet it noted (`markReturn`). */
   const openDayAbove = async (dayKey: string) => {
-    pushAddressStep({ day: dayKey }, DAY_DOOR_STEP);
+    const isCovered = isUnderMoreEntry();
+    if (isCovered) leaveEntryToReopen('more');
+    pushAddressStep(
+      {
+        day: dayKey,
+        ...(isCovered && {
+          more: null,
+          underSettings: null,
+          settingsView: null,
+        }),
+      },
+      DAY_DOOR_STEP,
+    );
     // The day's own layer takes this entry, so one Back returns to the screen under it.
     leaveEntryToReopen('day');
     await setRequestedDay(dayKey, { history: 'replace' });

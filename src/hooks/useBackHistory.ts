@@ -452,8 +452,11 @@ export function stopSteppingBack() {
   isStepStopped = isSteppingBack;
 }
 
-/** Runs `action` once the history entries of every open sheet have been stepped back over (the sheets close as for a back gesture), or at once when none is open, so a route change made from inside a sheet never replaces the sheet's own entry. A call made while another is stepping is ignored, and a sheet that keeps its entry stops the stepping after a few presses. */
-export function afterBackLayersClose(action: () => void) {
+/** Runs `action` once the history entries of every open sheet have been stepped back over (the sheets close as for a back gesture), or at once when none is open, so a route change made from inside a sheet never replaces the sheet's own entry. A call made while another is stepping is ignored, and a sheet that keeps its entry stops the stepping after a few presses. With `keepsPage` it stops at a full-page screen under the sheets, for a door that leaves that screen to be returned to. */
+export function afterBackLayersClose(
+  action: () => void,
+  { keepsPage = false }: { keepsPage?: boolean } = {},
+) {
   if (isSteppingBack) return;
   const step = (stepsLeft: number) => {
     if (isStepStopped) {
@@ -464,7 +467,12 @@ export function afterBackLayersClose(action: () => void) {
     // A kept entry only holds a closing layer's place, and a dead-entry step already under way lands on its own.
     const isLeavingDead = isStepping();
     const isLayerEntry = readEntry().key !== null || readKeptFor() !== null;
-    if ((!isLeavingDead && !isLayerEntry) || stepsLeft === 0) {
+    const entryKey = readEntry().key;
+    const isAtKeptPage =
+      keepsPage &&
+      !isLeavingDead &&
+      layers.some((layer) => layer.key === entryKey && layer.kind === 'page');
+    if (isAtKeptPage || (!isLeavingDead && !isLayerEntry) || stepsLeft === 0) {
       isSteppingBack = false;
       dropReturnMark();
       action();

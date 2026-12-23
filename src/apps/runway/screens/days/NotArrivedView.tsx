@@ -64,6 +64,8 @@ import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
 interface NotArrivedViewProps {
   day: ListedDay;
   onClose: () => void;
+  /** Where Back goes when nothing was recorded; closes the page otherwise. */
+  onBack?: () => void;
   /** Opened from somewhere other than the day's own page. */
   isOverlay?: boolean;
 }
@@ -82,6 +84,7 @@ interface CoveredRow {
 function NotArrivedView({
   day,
   onClose,
+  onBack = onClose,
   isOverlay = false,
 }: NotArrivedViewProps) {
   const { user } = useAuth();
@@ -208,7 +211,7 @@ function NotArrivedView({
     isDirty:
       !isSkipped &&
       (choice.picked.length > 0 || choice.custom !== null || choice.isOther),
-    onClose,
+    onClose: onBack,
     isBusy: isSaving,
   });
   const ref = {

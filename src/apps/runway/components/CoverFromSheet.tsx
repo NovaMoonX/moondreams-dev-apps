@@ -35,6 +35,10 @@ interface CoverFromSheetProps {
   onClose: () => void;
   /** The door already said "Set the amounts yourself", so that page is shown first. */
   isSettingFirst?: boolean;
+  /** Something the person asked for, rather than what the thing is short. */
+  isAsked?: boolean;
+  /** Where leaving that first page goes; closes everything otherwise. */
+  onBack?: () => void;
   onCovered?: () => void;
 }
 
@@ -43,6 +47,8 @@ function CoverFromSheet({
   target,
   onClose,
   isSettingFirst = false,
+  isAsked = false,
+  onBack = onClose,
   onCovered,
 }: CoverFromSheetProps) {
   const today = todayAsUtcDate();
@@ -110,7 +116,9 @@ function CoverFromSheet({
           <div className='flex items-start justify-between gap-3'>
             <h3 className='text-2xl font-semibold break-words'>
               <MaskedText>
-                {COVER_FROM_WORDS.heading(formatCentsShort(need))}
+                {(isAsked ? COVER_FROM_WORDS.asked : COVER_FROM_WORDS.heading)(
+                  formatCentsShort(need),
+                )}
               </MaskedText>
             </h3>
             <ValuesEyeButton />
@@ -149,7 +157,12 @@ function CoverFromSheet({
           places={places}
           choice={choice}
           onChange={setChoice}
-          onClose={() => setIsSetting(false)}
+          onClose={() =>
+            isSettingFirst && choice.custom === null
+              ? onBack()
+              : setIsSetting(false)
+          }
+          onUsed={() => setIsSetting(false)}
         />
       )}
     </>

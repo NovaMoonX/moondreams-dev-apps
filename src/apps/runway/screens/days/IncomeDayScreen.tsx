@@ -781,7 +781,13 @@ function IncomeDayScreen({ dayKey, onClose }: IncomeDayScreenProps) {
   }
 
   if (listed && (isMissing || listed.status === 'notArrived')) {
-    return <NotArrivedView day={listed} onClose={onClose} />;
+    return (
+      <NotArrivedView
+        day={listed}
+        onClose={onClose}
+        onBack={isMissing ? () => setIsMissing(false) : undefined}
+      />
+    );
   }
 
   const walk = () => setIsWalking(true);

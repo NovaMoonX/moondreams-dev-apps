@@ -107,7 +107,7 @@ function SheetHead({
       )}
       {fact && (
         <p className='text-muted-foreground mt-1.5 flex items-start gap-1 text-sm break-words'>
-          <span className='line-clamp-3 min-w-0'>
+          <span className={join('min-w-0', !factHelp && 'line-clamp-3')}>
             {priority && (
               <PriorityMark
                 kind={priority}
@@ -121,13 +121,22 @@ function SheetHead({
                 aria-hidden='true'
               />
             )}
-            <MaskedText>{fact}</MaskedText>
+            {factHelp ? (
+              <>
+                <MaskedText>
+                  {fact.split(' ').slice(0, -1).join(' ')}
+                </MaskedText>{' '}
+                <span className='whitespace-nowrap'>
+                  <MaskedText>{fact.split(' ').at(-1) ?? ''}</MaskedText>
+                  <span className='ml-1 inline-flex align-middle'>
+                    <HelpTip title={factHelp.title}>{factHelp.body}</HelpTip>
+                  </span>
+                </span>
+              </>
+            ) : (
+              <MaskedText>{fact}</MaskedText>
+            )}
           </span>
-          {factHelp && (
-            <span className='inline-flex shrink-0'>
-              <HelpTip title={factHelp.title}>{factHelp.body}</HelpTip>
-            </span>
-          )}
         </p>
       )}
       {secondFact && (

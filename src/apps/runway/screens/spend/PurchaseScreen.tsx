@@ -7,13 +7,20 @@ import {
   Repeat,
   Trash2,
   Undo2,
+  Camera,
+  Ellipsis,
+  ImagePlus,
+  Images,
+  Split,
 } from 'lucide-react';
 
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionGroup from '@/components/ActionGroup';
-import PhotoActionRow from '@/components/PhotoActionRow';
 import ActionRow from '@/components/ActionRow';
+import ActionTiles from '@/components/ActionTiles';
+import BackHeading from '@/components/BackHeading';
+import ChoiceTilesSheet from '@/components/ChoiceTilesSheet';
 import {
   EmailPurchaseNotice,
   EmailPurchaseRows,
@@ -30,7 +37,9 @@ import {
   isReceiptTotalRow,
   splitReceiptRow,
 } from '@apps/runway/utils/receiptText';
-import { useAppSelector } from '@/store';
+import { store, useAppSelector } from '@/store';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
@@ -56,6 +65,8 @@ import {
 import { afterBackLayersClose, keepEntryFor } from '@/hooks/useBackHistory';
 import type { OpenPurchase, PurchaseLine } from '@apps/runway/types';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
+import PurchaseGroupSheet from '@apps/runway/components/PurchaseGroupSheet';
+import { resolvePurchaseGroup } from '@apps/runway/utils/groupChoice';
 import RuleSheet from '@apps/runway/forms/RuleSheet';
 import {
   findPlacementRun,
@@ -77,6 +88,7 @@ import ItemMark from '@apps/runway/components/ItemMark';
 import NeedsHomeAssign from '@apps/runway/components/NeedsHomeAssign';
 import PairOffer from '@apps/runway/components/PairOffer';
 import OrderHistory from '@apps/runway/components/OrderHistory';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import { EMAIL_WORDS } from '@apps/runway/components/emailWords';
 import {
   BankChargeDebug,
@@ -100,7 +112,10 @@ import HorizonSheet from '@apps/runway/screens/plan/HorizonSheet';
 import SheetHead from '@apps/runway/components/SheetHead';
 import { useExpensePurchases } from '@apps/runway/hooks/useExpensePurchases';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
-import { deletePurchase } from '@apps/runway/store/actions/purchaseActions';
+import {
+  deletePurchase,
+  setPurchaseGroup,
+} from '@apps/runway/store/actions/purchaseActions';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { isOpenToPlace } from '@apps/runway/engine/purchases';
@@ -120,6 +135,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   describeEnvelopes,
+  describePurchaseEdit,
   describePurchaseRemoval,
   describePurchaseWhere,
   getPaidWithName,
@@ -216,7 +232,11 @@ function PurchaseScreen({
   const [editTarget, setEditTarget] = useState<{
     key: number;
     purchase: OpenPurchase;
+    startAt?: 'split';
   } | null>(null);
+  const [isPickingGroup, setIsPickingGroup] = useState(false);
+  const [isMore, setIsMore] = useState(false);
+  const [isAskingSource, setIsAskingSource] = useState(false);
   const [groupViewFor, setGroupViewFor] = useState<string | null>(null);
   const receiptChooser = useRef<ReceiptChooser>(null);
   const canTakePhoto = useCanTakePhoto();
@@ -408,8 +428,16 @@ function PurchaseScreen({
     billRef === null
       ? ''
       : (looks.get(billRef.billId)?.name ?? AUTO_PAY_WORDS.fallbackBillName);
+  const chosenLines = purchase.lines.filter((line) => line.via !== 'spill');
+  const isEnvelopeRowShown =
+    !isPlaceable &&
+    !isWaiting &&
+    billRef === null &&
+    !refund &&
+    chosenLines.length > 0;
   const fact = [
     formatDateOrdinalUTC(purchase.date),
+    ...(group !== null && hasGroupLink ? [mask(group.name)] : []),
     ...(purchase.status === 'pending' ? [NEEDS_HOME_WORDS.pending] : []),
     ...(billRef !== null
       ? [
@@ -422,9 +450,11 @@ function PurchaseScreen({
         ? [sourceName]
         : [
             ...(paidWithName === null ? [] : [paidWithName]),
-            ...(facts.length > 0
-              ? facts
-              : [describePurchaseWhere(purchase, envelopes, isHidden)]),
+            ...(isEnvelopeRowShown
+              ? facts.filter((entry) => entry !== envelopes)
+              : facts.length > 0
+                ? facts
+                : [describePurchaseWhere(purchase, envelopes, isHidden)]),
           ]),
   ].join(' · ');
   const note = purchase.note?.trim() || null;
@@ -656,6 +686,81 @@ function PurchaseScreen({
     );
   }
 
+  const writeGroup = async (
+    from: OpenPurchase,
+    next: ReturnType<typeof resolvePurchaseGroup>,
+    dropGroupId: string | null,
+  ) => {
+    if (!user) return null;
+    try {
+      const updatedAt = await setPurchaseGroup(
+        user.uid,
+        await getRunwayEncryption(user.uid),
+        from,
+        next,
+        describePurchaseEdit(
+          from,
+          {
+            ...from,
+            paidByCardId: from.paidByCardId ?? null,
+            expenseId: next.expenseId,
+          },
+          nameOf,
+          () => '',
+          (id) =>
+            next.newExpenseName ??
+            store.getState().runway.expenses.find((entry) => entry.id === id)
+              ?.name ??
+            SPEND_WORDS.goneGroup,
+        ),
+        dropGroupId,
+      );
+      return { ...from, expenseId: next.expenseId, updatedAt };
+    } catch (groupError) {
+      addToast({
+        title: isOfflineFailure(groupError)
+          ? SPEND_WORDS.groupOffline
+          : getErrorMessage(groupError, SPEND_WORDS.groupFailed),
+        type: 'error',
+      });
+      return null;
+    }
+  };
+
+  const changeGroup = async (
+    next: ReturnType<typeof resolvePurchaseGroup>,
+    title: string,
+  ) => {
+    const from = purchase;
+    const saved = await writeGroup(from, next, null);
+    if (saved === null) return;
+    const undo = () =>
+      void writeGroup(
+        saved,
+        { expenseId: from.expenseId, newExpenseName: null },
+        next.newExpenseName === null ? null : next.expenseId,
+      );
+    addToast({
+      title: mask(title),
+      type: 'success',
+      duration: UNDO_WINDOW_MS,
+      action: { label: NEEDS_HOME_WORDS.undo, onClick: undo },
+    });
+  };
+
+  const saveGroup = (choice: string, newText: string) => {
+    setIsPickingGroup(false);
+    const next = resolvePurchaseGroup(choice, newText, expenses);
+    if (next.expenseId === null || next.expenseId === purchase.expenseId) {
+      return;
+    }
+    const name =
+      next.newExpenseName ??
+      expenses.find((expense) => expense.id === next.expenseId)?.name ??
+      SPEND_WORDS.goneGroup;
+    void changeGroup(next, SPEND_WORDS.groupAdded(name));
+  };
+
   if (group !== null && groupViewFor === purchase.id && openedFromGroup) {
     return (
       <PurchaseScreen
@@ -686,6 +791,13 @@ function PurchaseScreen({
             purchases={groupPurchases}
             isFailed={groupRead.isFailed}
             onBack={() => setGroupViewFor(null)}
+            onTakeOut={() => {
+              setGroupViewFor(null);
+              void changeGroup(
+                { expenseId: null, newExpenseName: null },
+                SPEND_WORDS.groupTakenOut(group.name),
+              );
+            }}
             onOpenPurchase={(id) => {
               if (id !== purchase.id) setOpenedFromGroup(id);
               else setGroupViewFor(null);
@@ -728,6 +840,7 @@ function PurchaseScreen({
         editing={editTarget.purchase}
         isCountedAlready={isWaiting}
         heldReceiptCount={receipts.length}
+        startAt={editTarget.startAt}
         onClose={() => setEditTarget(null)}
         onCancel={() => setEditTarget(null)}
       />
@@ -763,42 +876,268 @@ function PurchaseScreen({
     );
   };
 
+  const openEdit = (startAt?: 'split') => {
+    keepEntryFor('purchase');
+    setEditTarget((current) => ({
+      key: (current?.key ?? 0) + 1,
+      purchase,
+      startAt,
+    }));
+  };
   const editRows = (
     <>
       {billRef === null && (
         <ActionRow
           isGrouped
-          isRoomy
           hasChevron
           icon={<Pencil />}
           label={isPlaceable ? NEEDS_HOME_WORDS.moreOptions : SPEND_WORDS.edit}
           isDisabled={isBusy}
-          onClick={() => {
-            keepEntryFor('purchase');
-            setEditTarget((current) => ({
-              key: (current?.key ?? 0) + 1,
-              purchase,
-            }));
-          }}
+          onClick={() => openEdit()}
         />
       )}
     </>
   );
   const isEmail = purchase.source === 'email';
+  const isReceiptFull = receipts.length >= MAX_RECEIPTS_PER_PURCHASE;
+  const addReceiptPhoto = () => {
+    if (isAddingReceipt) return;
+    if (!isReceiptsLoaded) {
+      addToast(
+        receiptsResult.status === 'failed'
+          ? { title: SPEND_WORDS.receiptsLoadFailed, type: 'warning' }
+          : { title: SPEND_WORDS.receiptOpening, type: 'info' },
+      );
+      return;
+    }
+    if (isReceiptFull) {
+      addToast({
+        title: SPEND_WORDS.receiptLimit(MAX_RECEIPTS_PER_PURCHASE),
+        type: 'info',
+      });
+      return;
+    }
+    if (canTakePhoto) setIsAskingSource(true);
+    else receiptChooser.current?.open({ isCamera: false });
+  };
+  const tiles = [
+    ...(billRef === null &&
+    paysRef === null &&
+    !refund &&
+    liveEnvelopes.length >= 2
+      ? [
+          {
+            key: 'split',
+            icon: <Split />,
+            label: SPEND_WORDS.splitTile,
+            onClick: () => openEdit('split'),
+          },
+        ]
+      : []),
+    {
+      key: 'receipt',
+      icon: <ImagePlus />,
+      label: SPEND_WORDS.receiptTile,
+      onClick: addReceiptPhoto,
+    },
+    ...(group !== null && hasGroupLink
+      ? [
+          {
+            key: 'group',
+            icon: <Layers />,
+            label: SPEND_WORDS.groupTile,
+            onClick: () => setGroupViewFor(purchase.id),
+          },
+        ]
+      : group === null && billRef === null
+        ? [
+            {
+              key: 'group',
+              icon: <Layers />,
+              label: SPEND_WORDS.groupTile,
+              onClick: () => setIsPickingGroup(true),
+            },
+          ]
+        : []),
+  ];
+
+  if (isMore) {
+    return (
+      <>
+        {isCostOpen && paysRef !== null && paysHorizon !== null && (
+          <HorizonSheet
+            itemId={paysRef.itemId}
+            horizon={paysHorizon}
+            today={todayAsUtcDate()}
+            stance={stance}
+            openCostId={paysRef.costId}
+            returnLabel={title}
+            onClose={() => setIsCostOpen(false)}
+          />
+        )}
+        <FormSheet
+          isOpen
+          isDrawerWhenShort
+          onClose={onClose}
+          title={title}
+          actions={<ValuesEyeButton />}
+        >
+          <div className='space-y-4 pb-4'>
+            <BackHeading
+              title={SPEND_WORDS.moreLabel}
+              onBack={() => setIsMore(false)}
+            />
+            {bankName !== null && (
+              <p className='text-muted-foreground text-sm'>
+                <MaskedText>{SPEND_WORDS.bankName(bankName)}</MaskedText>
+              </p>
+            )}
+            <ActionGroup
+              caption={isEmail ? SPEND_WORDS.purchaseActionsCaption : undefined}
+            >
+              {!isPlaceable && editRows}
+              {canMakeRule &&
+                (merchantRule === null
+                  ? heldRule === null && suggestion === null
+                  : merchantRule.id !== heldRule?.id) && (
+                  <ActionRow
+                    isGrouped
+                    hasChevron
+                    icon={<Repeat />}
+                    label={
+                      merchantRule !== null
+                        ? RULE_WORDS.yourRule
+                        : isPlacedByHand &&
+                            chosenEnvelopeId !== null &&
+                            purchase.merchant?.trim()
+                          ? RULE_WORDS.alwaysSendTo(
+                              purchase.merchant.trim(),
+                              nameOf(chosenEnvelopeId),
+                            )
+                          : RULE_WORDS.alwaysDo
+                    }
+                    subtitle={
+                      merchantRule !== null
+                        ? describeRuleSentence(merchantRule)
+                        : isPlacedByHand
+                          ? RULE_WORDS.alwaysSendSub
+                          : RULE_WORDS.alwaysDoSub
+                    }
+                    onClick={() =>
+                      merchantRule === null
+                        ? openRuleStep('make', null)
+                        : openRuleStep('edit', merchantRule.id)
+                    }
+                  />
+                )}
+              {placedRule !== null && (
+                <ActionRow
+                  isGrouped
+                  hasChevron
+                  icon={<Repeat />}
+                  label={RULE_WORDS.placedBy(
+                    nameOf(
+                      purchase.lines.find((line) => line.via !== 'spill')
+                        ?.envelopeId ?? placedRule.target,
+                    ),
+                  )}
+                  subtitle={RULE_WORDS.placedBySub(
+                    describeRuleSentence(placedRule),
+                  )}
+                  onClick={() => openRuleStep('edit', placedRule.id)}
+                />
+              )}
+              {suggestion !== null && (
+                <ActionRow
+                  isGrouped
+                  hasChevron
+                  icon={<Repeat />}
+                  label={RULE_WORDS.suggest(purchase.merchant?.trim() ?? '')}
+                  subtitle={RULE_WORDS.suggestSub(
+                    nameOf(suggestion.envelopeId),
+                  )}
+                  onClick={() => openRuleStep('suggest', null)}
+                />
+              )}
+              {isPlaceable && editRows}
+              {paysRef !== null &&
+                paysHorizon !== null &&
+                paysCostName !== null && (
+                  <ActionRow
+                    isGrouped
+                    hasChevron
+                    icon={<HandCoins />}
+                    label={PURCHASE_COST_WORDS.paysFact(
+                      paysCostName,
+                      paysHorizon.name,
+                    )}
+                    subtitle={
+                      isPaysPart
+                        ? PURCHASE_COST_WORDS.partPaysSub
+                        : PURCHASE_COST_WORDS.paysSub
+                    }
+                    onClick={() => setIsCostOpen(true)}
+                  />
+                )}
+              {original && !isHidden && (
+                <ActionRow
+                  isGrouped
+                  hasChevron
+                  icon={<ReceiptText />}
+                  label={`${SPEND_WORDS.refundOf} ${getPurchaseTitle(original, nameOf)}`}
+                  onClick={() => openPurchase(original.id)}
+                />
+              )}
+              {refundedCents > 0 && !isStoreOrder && (
+                <ActionRow
+                  isGrouped
+                  hasChevron={refunds.length === 1}
+                  icon={<Undo2 />}
+                  label={`Refunded so far ${mask(formatCents(refundedCents))}`}
+                  onClick={() => {
+                    if (refunds.length === 1) openPurchase(refunds[0].id);
+                  }}
+                  isDisabled={refunds.length !== 1}
+                />
+              )}
+            </ActionGroup>
+            {isStoreOrder && (
+              <OrderHistory
+                order={purchase}
+                refunds={refunds}
+                mask={mask}
+                onOpen={openPurchase}
+              />
+            )}
+            {isEmail && (
+              <ActionGroup caption={EMAIL_WORDS.emailActionsCaption}>
+                <EmailPurchaseRows purchase={purchase} onFailed={setError} />
+              </ActionGroup>
+            )}
+            {error && (
+              <p className='text-destructive text-sm' role='alert'>
+                {error}
+              </p>
+            )}
+            {purchase.source === 'link' && (
+              <BankChargeDebug purchase={purchase} />
+            )}
+            {isEmail && <EmailMatchDebug purchase={purchase} />}
+            <ActionRow
+              isDestructive
+              icon={<Trash2 />}
+              label={SPEND_WORDS.removeLabel}
+              isDisabled={isBusy}
+              onClick={() => void remove()}
+            />
+          </div>
+        </FormSheet>
+      </>
+    );
+  }
 
   return (
     <>
-      {isCostOpen && paysRef !== null && paysHorizon !== null && (
-        <HorizonSheet
-          itemId={paysRef.itemId}
-          horizon={paysHorizon}
-          today={todayAsUtcDate()}
-          stance={stance}
-          openCostId={paysRef.costId}
-          returnLabel={title}
-          onClose={() => setIsCostOpen(false)}
-        />
-      )}
       <FormSheet
         isOpen
         isDrawerWhenShort
@@ -816,17 +1155,13 @@ function PurchaseScreen({
             }
             figure={refund ? `+${amount}` : amount}
             fact={fact}
-            secondFact={
-              bankName === null ? null : SPEND_WORDS.bankName(bankName)
-            }
           />
           <EmailPurchaseNotice purchase={purchase} onDone={onClose} />
           {billRef !== null && (
-            <ActionGroup isRoomy>
+            <ActionGroup>
               {billRef.billId !== openedFromBillId && (
                 <ActionRow
                   isGrouped
-                  isRoomy
                   hasChevron
                   icon={<ItemMark itemId={billRef.billId} name={billName} />}
                   label={mask(billName)}
@@ -836,7 +1171,6 @@ function PurchaseScreen({
               )}
               <ActionRow
                 isGrouped
-                isRoomy
                 icon={<Undo2 />}
                 label={AUTO_PAY_WORDS.notThisCharge}
                 subtitle={AUTO_PAY_WORDS.notThisChargeSub}
@@ -977,6 +1311,24 @@ function PurchaseScreen({
               />
             </PairOffer>
           )}
+          {(heldRule !== null || (isWaiting && purchase.amountCents > 0)) && (
+            <ActionGroup isRoomy>
+              {heldRule !== null && (
+                <ActionRow
+                  isGrouped
+                  isRoomy
+                  hasChevron
+                  icon={<Repeat />}
+                  label={RULE_WORDS.yourRule}
+                  subtitle={RULE_WORDS.heldSub}
+                  onClick={() => openRuleStep('edit', heldRule.id)}
+                />
+              )}
+              {isWaiting && purchase.amountCents > 0 && (
+                <LeaveOutRow isKeepFree purchase={purchase} onDone={onClose} />
+              )}
+            </ActionGroup>
+          )}
           {!isWaiting && isOpen && (
             <NeedsHomeAssign
               purchase={purchase}
@@ -1003,203 +1355,86 @@ function PurchaseScreen({
               </ActionGroup>
             </div>
           )}
-          <ActionGroup
-            isRoomy
-            caption={isEmail ? SPEND_WORDS.purchaseActionsCaption : undefined}
-          >
-            {!isPlaceable && editRows}
-            {heldRule !== null && (
-              <ActionRow
-                isGrouped
-                isRoomy
-                hasChevron
-                icon={<Repeat />}
-                label={RULE_WORDS.yourRule}
-                subtitle={RULE_WORDS.heldSub}
-                onClick={() => openRuleStep('edit', heldRule.id)}
-              />
-            )}
-            {canMakeRule &&
-              (merchantRule === null
-                ? heldRule === null && suggestion === null
-                : merchantRule.id !== heldRule?.id) && (
-                <ActionRow
-                  isGrouped
-                  isRoomy
-                  hasChevron
-                  icon={<Repeat />}
-                  label={
-                    merchantRule !== null
-                      ? RULE_WORDS.yourRule
-                      : isPlacedByHand &&
-                          chosenEnvelopeId !== null &&
-                          purchase.merchant?.trim()
-                        ? RULE_WORDS.alwaysSendTo(
-                            purchase.merchant.trim(),
-                            nameOf(chosenEnvelopeId),
-                          )
-                        : RULE_WORDS.alwaysDo
-                  }
-                  subtitle={
-                    merchantRule !== null
-                      ? describeRuleSentence(merchantRule)
-                      : isPlacedByHand
-                        ? RULE_WORDS.alwaysSendSub
-                        : RULE_WORDS.alwaysDoSub
-                  }
-                  onClick={() =>
-                    merchantRule === null
-                      ? openRuleStep('make', null)
-                      : openRuleStep('edit', merchantRule.id)
-                  }
-                />
-              )}
-            {isWaiting && purchase.amountCents > 0 && (
-              <LeaveOutRow isKeepFree purchase={purchase} onDone={onClose} />
-            )}
-            {placedRule !== null && (
-              <ActionRow
-                isGrouped
-                isRoomy
-                hasChevron
-                icon={<Repeat />}
-                label={RULE_WORDS.placedBy(
-                  nameOf(
-                    purchase.lines.find((line) => line.via !== 'spill')
-                      ?.envelopeId ?? placedRule.target,
-                  ),
-                )}
-                subtitle={RULE_WORDS.placedBySub(
-                  describeRuleSentence(placedRule),
-                )}
-                onClick={() => openRuleStep('edit', placedRule.id)}
-              />
-            )}
-            {suggestion !== null && (
-              <ActionRow
-                isGrouped
-                isRoomy
-                hasChevron
-                icon={<Repeat />}
-                label={RULE_WORDS.suggest(purchase.merchant?.trim() ?? '')}
-                subtitle={RULE_WORDS.suggestSub(nameOf(suggestion.envelopeId))}
-                onClick={() => openRuleStep('suggest', null)}
-              />
-            )}
-            {isPlaceable && editRows}
-            {paysRef !== null &&
-              paysHorizon !== null &&
-              paysCostName !== null && (
-                <ActionRow
-                  isGrouped
-                  isRoomy
-                  hasChevron
-                  icon={<HandCoins />}
-                  label={PURCHASE_COST_WORDS.paysFact(
-                    paysCostName,
-                    paysHorizon.name,
-                  )}
-                  subtitle={
-                    isPaysPart
-                      ? PURCHASE_COST_WORDS.partPaysSub
-                      : PURCHASE_COST_WORDS.paysSub
-                  }
-                  onClick={() => setIsCostOpen(true)}
-                />
-              )}
-            <PhotoActionRow
-              isGrouped
-              isRoomy
-              label={SPEND_WORDS.addReceiptPhoto}
-              canTakePhoto={canTakePhoto}
-              subtitle={
-                isAddingReceipt
-                  ? SPEND_WORDS.receiptAdding
-                  : receipts.length >= MAX_RECEIPTS_PER_PURCHASE
-                    ? SPEND_WORDS.receiptLimit(MAX_RECEIPTS_PER_PURCHASE)
-                    : SPEND_WORDS.addReceiptSub
+          {isEnvelopeRowShown && (
+            <ActionRow
+              hasChevron
+              icon={
+                chosenLines.length === 1 &&
+                chosenLines[0].envelopeId !== null ? (
+                  <ItemMark
+                    itemId={chosenLines[0].envelopeId}
+                    name={getLineName(chosenLines[0])}
+                  />
+                ) : (
+                  <Split />
+                )
               }
-              isDisabled={
-                !isReceiptsLoaded ||
-                isAddingReceipt ||
-                receipts.length >= MAX_RECEIPTS_PER_PURCHASE
+              label={
+                chosenLines.length > 1
+                  ? SPEND_WORDS.splitAcross(chosenLines.length)
+                  : SPEND_WORDS.inEnvelope(getLineName(chosenLines[0]))
               }
-              onPick={(isCamera) => receiptChooser.current?.open({ isCamera })}
-            />
-            <ReceiptFileInput
-              chooser={receiptChooser}
-              onFiles={(files) => void addReceipts(files)}
-            />
-            {group !== null && hasGroupLink && (
-              <ActionRow
-                isGrouped
-                isRoomy
-                hasChevron
-                icon={<Layers />}
-                label={`${SPEND_WORDS.partOfGroup} ${mask(group.name)}`}
-                subtitle={
-                  groupPurchases === null
-                    ? undefined
-                    : groupPurchases.length === 1
-                      ? '1 purchase'
-                      : `${groupPurchases.length} purchases`
-                }
-                onClick={() => setGroupViewFor(purchase.id)}
-              />
-            )}
-            {original && !isHidden && (
-              <ActionRow
-                isGrouped
-                isRoomy
-                hasChevron
-                icon={<ReceiptText />}
-                label={`${SPEND_WORDS.refundOf} ${getPurchaseTitle(original, nameOf)}`}
-                onClick={() => openPurchase(original.id)}
-              />
-            )}
-            {refundedCents > 0 && !isStoreOrder && (
-              <ActionRow
-                isGrouped
-                isRoomy
-                hasChevron={refunds.length === 1}
-                icon={<Undo2 />}
-                label={`Refunded so far ${mask(formatCents(refundedCents))}`}
-                onClick={() => {
-                  if (refunds.length === 1) openPurchase(refunds[0].id);
-                }}
-                isDisabled={refunds.length !== 1}
-              />
-            )}
-          </ActionGroup>
-          {isStoreOrder && (
-            <OrderHistory
-              order={purchase}
-              refunds={refunds}
-              mask={mask}
-              onOpen={openPurchase}
+              subtitle={SPEND_WORDS.changeEnvelope}
+              isDisabled={isBusy}
+              onClick={() => openEdit()}
             />
           )}
-          {isEmail && (
-            <ActionGroup isRoomy caption={EMAIL_WORDS.emailActionsCaption}>
-              <EmailPurchaseRows purchase={purchase} onFailed={setError} />
-            </ActionGroup>
+          <ActionTiles tiles={tiles} />
+          {isPickingGroup && (
+            <PurchaseGroupSheet
+              expenses={expenses}
+              choice={purchase.expenseId ?? ''}
+              newText=''
+              onDone={saveGroup}
+              onClose={() => setIsPickingGroup(false)}
+            />
+          )}
+          {isAddingReceipt && (
+            <p className='text-muted-foreground text-sm' role='status'>
+              {SPEND_WORDS.receiptAdding}
+            </p>
+          )}
+          <ReceiptFileInput
+            chooser={receiptChooser}
+            onFiles={(files) => void addReceipts(files)}
+          />
+          {isAskingSource && (
+            <ChoiceTilesSheet
+              title={SPEND_WORDS.addReceiptPhoto}
+              choices={[
+                {
+                  key: 'take',
+                  icon: <Camera />,
+                  label: SPEND_WORDS.takePhoto,
+                  onPick: () => {
+                    setIsAskingSource(false);
+                    receiptChooser.current?.open({ isCamera: true });
+                  },
+                },
+                {
+                  key: 'choose',
+                  icon: <Images />,
+                  label: SPEND_WORDS.chooseFromGallery,
+                  onPick: () => {
+                    setIsAskingSource(false);
+                    receiptChooser.current?.open({ isCamera: false });
+                  },
+                },
+              ]}
+              onClose={() => setIsAskingSource(false)}
+            />
           )}
           {error && (
             <p className='text-destructive text-sm' role='alert'>
               {error}
             </p>
           )}
-          {purchase.source === 'link' && (
-            <BankChargeDebug purchase={purchase} />
-          )}
-          {isEmail && <EmailMatchDebug purchase={purchase} />}
           <ActionRow
-            isRoomy
-            isDestructive
-            icon={<Trash2 />}
-            label={SPEND_WORDS.removeLabel}
-            isDisabled={isBusy}
-            onClick={() => void remove()}
+            hasChevron
+            icon={<Ellipsis />}
+            label={SPEND_WORDS.moreLabel}
+            subtitle={SPEND_WORDS.moreSub}
+            onClick={() => setIsMore(true)}
           />
         </div>
       </FormSheet>

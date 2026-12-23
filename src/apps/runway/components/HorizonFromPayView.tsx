@@ -377,12 +377,12 @@ function HorizonFromPayView({
               disabled={isSaving}
               onClick={() => setCovering(target)}
             >
-              {SET_AMOUNTS_WORDS.door}
+              {SET_AMOUNTS_WORDS.fromNow}
             </Button>
           )}
           {covering !== null && (
             <CoverFromSheet
-              isSettingFirst
+              isAsked
               target={{ id: itemId, name, cents: covering }}
               onClose={() => setCovering(null)}
               onCovered={onDone}

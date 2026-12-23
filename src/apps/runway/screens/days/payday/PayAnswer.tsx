@@ -19,7 +19,6 @@ import {
   formatCentsShort,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
-import LightPaySheet from '@apps/runway/components/LightPaySheet';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   CONFIRM_WORDS,
@@ -41,10 +40,19 @@ import {
 import type { Cents } from '@apps/runway/types';
 import { formatRange } from '@apps/runway/utils/rangeText';
 
+export interface LightPay {
+  dayKey: string;
+  cents: Cents;
+  arrivedOn: number;
+}
+
 interface PayAnswerProps {
   view: DraftView;
   today: number;
   isLast: boolean;
+  /** The smaller amount already on its way through the light pay sheet. */
+  light: LightPay | null;
+  onLight: (light: LightPay) => void;
   onConfirmed: () => void;
   onExit: () => void;
   children: React.ReactNode;
@@ -54,6 +62,8 @@ function PayAnswer({
   view,
   today,
   isLast,
+  light,
+  onLight,
   onConfirmed,
   onExit,
   children,
@@ -67,12 +77,15 @@ function PayAnswer({
   );
   const planStance = useAppSelector(selectStance);
   const isVarying = day.amount.lowCents !== day.amount.highCents;
-  const [isDifferent, setIsDifferent] = useState(false);
-  const [typed, setTyped] = useState<string | null>(null);
-  const [arrivedOn, setArrivedOn] = useState(toDateInputValue(today));
+  const [isDifferent, setIsDifferent] = useState(light !== null);
+  const [typed, setTyped] = useState<string | null>(
+    light && centsToInputValue(light.cents),
+  );
+  const [arrivedOn, setArrivedOn] = useState(
+    toDateInputValue(light?.arrivedOn ?? today),
+  );
   const [sheetCents, setSheetCents] = useState<Cents | null>(null);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
-  const [lightCents, setLightCents] = useState<Cents | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isAsking = isDifferent || isVarying || deposit !== null;
@@ -162,7 +175,14 @@ function PayAnswer({
     if (isLess)
       return {
         label: PAYDAY_WORDS.lessNext,
-        onClick: () => setLightCents(arrivedCents),
+        onClick: () => {
+          if (date !== null)
+            onLight({
+              dayKey: day.dayKey,
+              cents: arrivedCents,
+              arrivedOn: date,
+            });
+        },
         isDisabled,
       };
     return {
@@ -276,15 +296,6 @@ function PayAnswer({
           receivedCents={sheetCents}
           onConfirmed={onConfirmed}
           onClose={() => setIsSheetOpen(false)}
-        />
-      )}
-      {lightCents !== null && date !== null && (
-        <LightPaySheet
-          incomeDayKey={day.dayKey}
-          receivedCents={lightCents}
-          arrivedOn={date}
-          onDone={onConfirmed}
-          onClose={() => setLightCents(null)}
         />
       )}
     </>
