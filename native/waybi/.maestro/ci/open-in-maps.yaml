@@ -22,6 +22,10 @@ appId: dev.moondreams.waybi
 - assertVisible:
     id: open-in-maps-go
 - assertVisible: Your maps app gets the spot, never Kai.s name\.
+# Kai's phone is in Honolulu (the dev screen's sample), so the sheet says what time it is for them (#1791).
+- assertVisible:
+    id: their-time
+- assertVisible: It.s .* for Kai \(.* time\)
 - takeScreenshot: 09-open-in-maps
 - back
 - waitForAnimationToEnd
@@ -36,6 +40,9 @@ appId: dev.moondreams.waybi
     visible: Opens your maps app at where Robin was last seen, 2 days ago\.
     timeout: 5000
 - assertVisible: Your maps app gets the spot, never Robin.s name\.
+# Robin's zone isn't known, so no time line shows.
+- assertNotVisible:
+    id: their-time
 - takeScreenshot: 10-open-in-maps-last-seen
 - back
 - waitForAnimationToEnd

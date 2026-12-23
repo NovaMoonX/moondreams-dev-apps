@@ -41,7 +41,8 @@
     "units:check": "node --experimental-strip-types --no-warnings scripts/checkUnits.mjs && node scripts/checkBareM.mjs",
     "photo:check": "node --experimental-strip-types --no-warnings scripts/checkPhoto.mjs",
     "bars:check": "node --experimental-strip-types --no-warnings scripts/checkSystemBars.mjs",
-    "invite:check": "node --experimental-strip-types --no-warnings scripts/checkInviteReady.mjs"
+    "invite:check": "node --experimental-strip-types --no-warnings scripts/checkInviteReady.mjs",
+    "their-time:check": "node --experimental-strip-types --no-warnings scripts/checkTheirTime.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/fredoka": "^0.4.1",

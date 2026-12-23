@@ -5,7 +5,8 @@ Reads are denied at the root (database.rules.json), so every path is private unt
 Today only `appVersion` (the site's version check, read before sign-in), `status/$uid` (presence) and Waybi's paths
 are open: `waybi/live/$uid` (a person's latest spot: the owner, a viewer of an unexpired direct share, or a circle
 member the owner shares On the map or Live with and isn't on a break from), `waybi/stream/$uid` (the Live record:
-the same, but only through a circle the owner keeps on Live), `waybi/points/$uid` (the owner only), circles and their
+the same, but only through a circle the owner keeps on Live), `waybi/points/$uid` (the owner only), `waybi/history/$uid/zone` (a person's time zone: the owner and whoever
+reads their latest spot; the rest of `waybi/history` is the owner's alone), circles and their
 members, each person's circle list, direct shares, and the function-written `waybi/access` and `waybi/directTo`
 (`waybi/circleTombstones` has no client read or write: it retires a removed circle's id; nor have `waybi/invites`,
 `waybi/circleInvites` and `waybi/inviteMisses`, which only the invite callables use), `waybi/deletions/$uid`
@@ -117,6 +118,7 @@ def seed_sharing(me, live, point, stream):
         call('PUT', f'waybi/live/{uid}', live, 'owner')
         call('PUT', f'waybi/stream/{uid}', stream, 'owner')
         call('PUT', f'waybi/points/{uid}/{NOW}', point, 'owner')
+        call('PUT', f'waybi/history/{uid}/zone', 'America/Chicago', 'owner')
     return {'s': s, 'c': c, 'live': live, 'point': point, 'stream': stream}
 
 
@@ -178,6 +180,23 @@ def sharing_cases(me, me_tok, sharing):
         ('go live: a member changes their level while a Go Live runs', 'PATCH', f'waybi/circles/{c["goLive"]}/members/{s["goLive"]}', {'level': 'live'}, tok['goLive'], 'allow'),
         ('live: a member sets their own level to Live', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'level': 'stream'}, me_tok, 'allow'),
         ('live: a member sets their own level back to On the map', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'level': 'live'}, me_tok, 'allow'),
+        # A person's time zone (#1791): read by whoever sees their spot (On the map, Live, a running direct share), so
+        # their page can say what time it is for them; never the rest of their day history, and never Arrive & leave.
+        ('time zone: a circle member reads the zone of someone On the map', 'GET', f'waybi/history/{s["live"]}/zone', None, me_tok, 'allow'),
+        ('time zone: a circle member reads the zone of someone on Live', 'GET', f'waybi/history/{s["stream"]}/zone', None, me_tok, 'allow'),
+        ('time zone: a direct share before its end reads the zone', 'GET', f'waybi/history/{s["direct"]}/zone', None, me_tok, 'allow'),
+        ('time zone: Arrive & leave cannot read the zone (even with a stale grant)', 'GET', f'waybi/history/{s["places"]}/zone', None, me_tok, 'deny'),
+        ('time zone: Nothing cannot read the zone (even with a stale grant)', 'GET', f'waybi/history/{s["nothing"]}/zone', None, me_tok, 'deny'),
+        ('time zone: someone on a break hides their zone', 'GET', f'waybi/history/{s["onBreak"]}/zone', None, me_tok, 'deny'),
+        ('time zone: a direct share past its end cannot read the zone', 'GET', f'waybi/history/{s["expired"]}/zone', None, me_tok, 'deny'),
+        ('time zone: a removed member cannot read the zone', 'GET', f'waybi/history/{s["removedMe"]}/zone', None, me_tok, 'deny'),
+        ('time zone: nobody reads the zone of someone whose deletion is pending', 'GET', f'waybi/history/{s["pending"]}/zone', None, me_tok, 'deny'),
+        ('time zone: a stranger cannot read the zone', 'GET', f'waybi/history/{s["live"]}/zone', None, tok['stranger'], 'deny'),
+        ('time zone: signed out cannot read the zone', 'GET', f'waybi/history/{s["live"]}/zone', None, None, 'deny'),
+        ('time zone: a viewer On the map still cannot read the person\'s whole day history', 'GET', f'waybi/history/{s["live"]}', None, me_tok, 'deny'),
+        ('time zone: a viewer On the map still cannot read the person\'s days', 'GET', f'waybi/history/{s["live"]}/days', None, me_tok, 'deny'),
+        ('time zone: a viewer On the map cannot change the person\'s zone', 'PUT', f'waybi/history/{s["live"]}/zone', 'UTC', me_tok, 'deny'),
+        ('time zone: a member reads every zone', 'GET', 'waybi/history', None, me_tok, 'deny'),
         ('sharing: kept points stay the owner\'s alone, even for a Live viewer', 'GET', f'waybi/points/{s["live"]}', None, me_tok, 'deny'),
         ('sharing: a direct viewer cannot read kept points', 'GET', f'waybi/points/{s["direct"]}', None, me_tok, 'deny'),
         # A pending account deletion: nobody else sees the person, and their phone can't add a spot or day history.
