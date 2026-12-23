@@ -8,6 +8,9 @@ appId: dev.moondreams.waybi
     visible: What does Family see\?
     timeout: 15000
 - takeScreenshot: 01-words-1-small-pictures
+# Leave the screen first: a link to the screen already open keeps its old choices.
+- back
+- waitForAnimationToEnd
 - openLink: waybi://dev/sharing-choices?copy=1&layout=b&picked=stream
 - extendedWaitUntil:
     visible: They see your dot move as you go.*
@@ -16,11 +19,17 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: choice-nothing
 - takeScreenshot: 03-words-1-big-picture-hidden
+# Leave the screen first: a link to the screen already open keeps its old choices.
+- back
+- waitForAnimationToEnd
 - openLink: waybi://dev/sharing-choices?copy=2&layout=a
 - extendedWaitUntil:
     visible: Every few seconds
     timeout: 10000
 - takeScreenshot: 04-words-2-small-pictures
+# Leave the screen first: a link to the screen already open keeps its old choices.
+- back
+- waitForAnimationToEnd
 - openLink: waybi://dev/sharing-choices?copy=2&layout=b&picked=places
 - extendedWaitUntil:
     visible: At your places
