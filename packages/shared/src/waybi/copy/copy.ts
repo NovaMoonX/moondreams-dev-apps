@@ -16,7 +16,7 @@ export const WAYBI_TAGLINE = 'Location sharing that feels right.';
 
 /** The line under the tagline, carrying its proof; the owner kept this one on Dec 21. */
 export const WAYBI_SUBHEADLINE =
-  'Invite your people into private circles. Each circle sees as much as you choose: your dot on the map, a note when you arrive or leave, or a pause while you take a break.';
+  'Invite your people into private circles. Each circle sees as much as you choose: your dot on the map, a notification when you arrive or leave, or a pause while you take a break.';
 
 /** The support address, a Google Workspace alias of the owner's (Dec 21). */
 export const WAYBI_SUPPORT_EMAIL = 'waybi-support@moondreams.dev';
