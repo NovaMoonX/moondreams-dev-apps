@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
+import { usePendingDeletion } from '@/account/PendingDeletion';
+import { useAuth } from '@/auth/AuthProvider';
 import { usePermissionsFirst } from '@/lib/permissions';
 import { showOnce } from '@/permissions/shownThisRun';
 import { LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '@/ui/tabBar';
@@ -65,6 +67,13 @@ export default function TabsLayout() {
   // Before the tabs, once: the location ask (whose Continue starts tracking), the missing-permission screen, the
   // notifications ask. Each goes back to the map when done.
   const { route } = usePermissionsFirst('/map');
+  // Someone who signs back in during the 14 days sees the day their account goes and Cancel deletion first, on
+  // Your account. Decided once a run, the first time the request is read, so asking from Your account later doesn't
+  // send them there again.
+  const { user } = useAuth();
+  const deletion = usePendingDeletion(user?.uid ?? null);
+  if (deletion.loaded && showOnce('deletion-check') && deletion.pending)
+    return <Redirect href='/account' />;
   // Each opens at most once per run, so "Not now" goes on to the map instead of bringing it straight back.
   if (route && showOnce(route)) return <Redirect href={route} />;
   return <Home />;
