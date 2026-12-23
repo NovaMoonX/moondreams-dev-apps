@@ -26,52 +26,79 @@ const check = async (name, run) => {
 let clock = 0;
 const calls = [];
 let fail = false;
-const cache = makeInviteCache(async (cid) => {
-  calls.push(cid);
-  if (fail) throw new Error('offline');
-  return { code: `CODE${calls.length}`, expiresAt: 1 };
-}, () => clock);
+const cache = makeInviteCache(
+  async (cid) => {
+    calls.push(cid);
+    if (fail) throw new Error('offline');
+    return { code: `CODE${calls.length}`, expiresAt: 1 };
+  },
+  () => clock,
+);
 
-await check('a prefetch and the screen that opens next share one request', async () => {
-  cache.prefetch('a');
-  const code = await cache.get('a');
-  assert.equal(code.code, 'CODE1');
-  assert.deepEqual(calls, ['a']);
-});
-await check('a code fetched a minute ago is reused; after the reuse window it is asked again', async () => {
-  clock = 60_000;
-  await cache.get('a');
-  assert.equal(calls.length, 1);
-  clock = INVITE_REUSE_MS + 1;
-  await cache.get('a');
-  assert.equal(calls.length, 2);
-});
-await check('a failed request is forgotten, so Try again asks the server', async () => {
-  fail = true;
-  await assert.rejects(cache.get('b'));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  fail = false;
-  assert.equal((await cache.get('b')).code, 'CODE4');
-});
-await check('a prefetch that fails stays quiet (the screen that needs the code reports it)', async () => {
-  fail = true;
-  cache.prefetch('c');
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  fail = false;
-});
+await check(
+  'a prefetch and the screen that opens next share one request',
+  async () => {
+    cache.prefetch('a');
+    const code = await cache.get('a');
+    assert.equal(code.code, 'CODE1');
+    assert.deepEqual(calls, ['a']);
+  },
+);
+await check(
+  'a code fetched a minute ago is reused; after the reuse window it is asked again',
+  async () => {
+    clock = 60_000;
+    await cache.get('a');
+    assert.equal(calls.length, 1);
+    clock = INVITE_REUSE_MS + 1;
+    await cache.get('a');
+    assert.equal(calls.length, 2);
+  },
+);
+await check(
+  'a failed request is forgotten, so Try again asks the server',
+  async () => {
+    fail = true;
+    await assert.rejects(cache.get('b'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fail = false;
+    assert.equal((await cache.get('b')).code, 'CODE4');
+  },
+);
+await check(
+  'a prefetch that fails stays quiet (the screen that needs the code reports it)',
+  async () => {
+    fail = true;
+    cache.prefetch('c');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fail = false;
+  },
+);
 
-await check('making a circle starts fetching its code before the ready screen opens', () => {
-  const start = read('src/app/onboarding/start.tsx');
-  const prefetch = start.indexOf('prefetchInvite(making.cid)');
-  assert.ok(prefetch > -1, 'start.tsx must call prefetchInvite(making.cid)');
-  assert.ok(prefetch < start.indexOf("pathname: '/onboarding/ready'"), 'prefetch before opening the ready screen');
-});
+await check(
+  'making a circle starts fetching its code before the ready screen opens',
+  () => {
+    const start = read('src/app/onboarding/start.tsx');
+    const prefetch = start.indexOf('prefetchInvite(making.cid)');
+    assert.ok(prefetch > -1, 'start.tsx must call prefetchInvite(making.cid)');
+    assert.ok(
+      prefetch < start.indexOf("pathname: '/onboarding/ready'"),
+      'prefetch before opening the ready screen',
+    );
+  },
+);
 await check("a circle's screen starts fetching the code for a member", () => {
   assert.match(read('src/app/circles/[cid].tsx'), /prefetchInvite\(cid\)/);
 });
 await check('both code screens say the code is on its way', () => {
-  assert.match(read('src/app/onboarding/ready.tsx'), /<CodeBoxes[\s\S]*?loading=\{invite === null/);
-  assert.match(read('src/app/circles/[cid].tsx'), /<CodeBoxes[\s\S]*?loading=\{invite === null/);
+  assert.match(
+    read('src/app/onboarding/ready.tsx'),
+    /<CodeBoxes[\s\S]*?loading=\{invite === null/,
+  );
+  assert.match(
+    read('src/app/circles/[cid].tsx'),
+    /<CodeBoxes[\s\S]*?loading=\{invite === null/,
+  );
   assert.match(read('src/circles/parts.tsx'), /Making your code…/);
 });
 
