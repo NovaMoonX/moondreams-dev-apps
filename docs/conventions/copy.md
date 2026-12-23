@@ -18,8 +18,8 @@ Design rules about how much text a screen shows are in [design-ux.md](design-ux.
 - **Say what happens for the person, not what the setting is called.** "They see your dot move as you go", not
   "Live mode enabled" (owner, Dec 21: "Places only doesn't mean anything to anyone").
 - **Lead with what matters most.** The answer or the action first, the why after it, if at all ([Mailchimp][mc-voice]).
-- **Use the words people use.** "Phone", "spot", "home", "every few minutes"; never codes, field names or our own jargon.
-- **Be specific.** Say how often, who, and what changes: "updates every few minutes" beats "updates regularly".
+- **Use the words people use.** "Phone", "spot", "home", "about every 5 minutes"; never codes, field names or our own jargon.
+- **Be specific.** Say how often, who, and what changes: "updates about every 5 minutes while you move" beats "updates regularly", and it has to be true: check the code before saying how often.
 - **Use the active voice and "you".** "Your circle sees…", not "Location is shared with…" ([Apple HIG][apple]).
 - **One idea per sentence, two sentences per spot.** If it needs more, it needs a picture, a row or a "How it works"
   door (design-ux.md).

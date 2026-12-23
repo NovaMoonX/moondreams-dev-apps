@@ -36,12 +36,12 @@ const PAGES: Page[] = [
   },
   {
     title: 'Save the places that matter',
-    body: 'Add spots like **Home**, **Work** and **School**, or even **The good taco place**. Your circles can get a note when you arrive or leave, so no one has to text you "are you home yet?"',
+    body: 'Add spots like **Home**, **Work** and **School**, or even **The good taco place**. Your circles can be notified when you arrive or leave, so no one has to text you "are you home yet?"',
     Scene: PlacesScene,
   },
   {
     title: 'Each circle sees only what you choose',
-    body: '**Us two** can watch your dot move on the map, while **Family** just gets a note when you get home. You can change it any time.',
+    body: '**Us two** can watch your dot move on the map, while **Family** is just notified when you get home. You can change it any time.',
     Scene: LevelsScene,
     extra: LevelRows,
   },

@@ -25,12 +25,12 @@ const COPY: Record<'1' | '2', Words[]> = {
     {
       level: 'live',
       name: 'On the map',
-      line: 'They see where you are. Your spot updates every few minutes.',
+      line: 'They see where you are. It updates about every 5 minutes while you move, and every 15 when you stay put.',
     },
     {
       level: 'places',
       name: 'Arrive & leave',
-      line: "They don't see your dot. They get a note when you arrive at or leave one of your places, like Home.",
+      line: "They don't see your dot. They're notified when you arrive at or leave one of your places, like Home.",
     },
     {
       level: 'nothing',
@@ -48,14 +48,14 @@ const COPY: Record<'1' | '2', Words[]> = {
     {
       level: 'live',
       name: 'On the map',
-      tag: 'Every few minutes',
+      tag: 'About every 5 min',
       line: 'Your spot on the map.',
     },
     {
       level: 'places',
       name: 'Arrive & leave',
       tag: 'At your places',
-      line: 'A note when you come or go. No dot.',
+      line: "They're notified when you come or go. No dot.",
     },
     {
       level: 'nothing',

@@ -57,13 +57,13 @@ export const LEVEL_CHOICES: readonly {
   {
     level: 'live',
     title: 'They see you on the map',
-    body: 'Your dot moves as you do, whenever they look.',
+    body: 'Your dot on the map updates about every 5 minutes while you move, and every 15 when you stay put.',
     chip: 'On the map',
   },
   {
     level: 'places',
     title: 'They hear when you come and go',
-    body: 'No dot. They get a note when you get to or leave places you share, like home.',
+    body: "No dot. They're notified when you get to or leave places you share, like home.",
     chip: 'Arrive & leave',
   },
   {
