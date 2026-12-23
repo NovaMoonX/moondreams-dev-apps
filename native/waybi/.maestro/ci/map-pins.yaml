@@ -1,0 +1,34 @@
+# The map draws a person's pin (Dec 22: in CI's Android run the map framed Kai but drew no pin at all, before any theme
+# switch). On Android MapLibre draws a pin into the map as a picture, so no selector can see it. This flow takes the
+# map with Robin Map's spot (pins-on) and again once only that spot is taken away (pins-off); scripts/ciFlows.sh
+# compares the map area of the two pictures and fails the run if they're the same, since then no pin was drawn.
+# Also runs the map flow (map.yaml) and the theme switch (map-theme.yaml), which nothing ran in CI before.
+# Run on its own fresh install, after the smoke flow: npm run start:emulators, then maestro test .maestro/ci/map-pins.yaml
+appId: dev.moondreams.waybi
+---
+- runFlow: signed-in.yaml
+- runFlow: map.yaml
+- runFlow: map-theme.yaml
+- runScript:
+    file: scripts/mapPins.js
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible: Robin Map
+    timeout: 20000
+- waitForAnimationToEnd
+- runScript:
+    file: scripts/wait.js
+- takeScreenshot: pins-on
+- runScript:
+    file: scripts/mapPins.js
+    env:
+      MODE: nospot
+- runScript:
+    file: scripts/wait.js
+- waitForAnimationToEnd
+- takeScreenshot: pins-off
+- runScript:
+    file: scripts/mapPins.js
+    env:
+      MODE: clear
