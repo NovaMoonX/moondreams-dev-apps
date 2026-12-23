@@ -26,6 +26,9 @@ if ! maestro test delete-account.yaml --test-output-dir "../../$OUT/delete-accou
   echo "::group::Delete account: on screen when it stopped"
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
   echo "::endgroup::"
+  echo "::group::Delete account: the server functions' log"
+  grep -iE "deletion|Deletion" "${RUNNER_TEMP:-/tmp}/emulators.log" 2>/dev/null | tail -n 40
+  echo "::endgroup::"
   echo "::group::Delete account: the app's log"
   adb logcat -d | grep -E "ReactNativeJS" | tail -n 60
   echo "::endgroup::"

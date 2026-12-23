@@ -18,6 +18,14 @@ var users = found.status === 200 ? json(found.body).users || [] : [];
 if (users.length !== 1) throw new Error('No single account for the phone: ' + found.status + ' ' + found.body);
 var uid = users[0].localId;
 
+if (STEP === 'peek') {
+  // Where the request landed: the app reads the namespace above; the Functions emulator may write another.
+  var here = http.get(request(uid), { headers: owner });
+  var other = http.get('http://localhost:9000/waybi/deletions/' + uid + '.json?ns=' + project, { headers: owner });
+  console.log('deletion request in ' + NS + ': ' + here.body + '; in ' + project + ': ' + other.body);
+  output.requestSeen = here.body !== 'null';
+}
+
 if (STEP === 'start') {
   var now = Date.now();
   var marked = http.request(request(uid), {
