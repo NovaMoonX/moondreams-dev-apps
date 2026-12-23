@@ -1926,7 +1926,7 @@ function CookingSession({
 
   const showDishFromStrip = (recipeId: string) => {
     noteTap(
-      `tap: showed ${entries.find((candidate) => candidate.recipe.id === recipeId)?.recipe.title ?? 'a dish'}`,
+      `showed ${entries.find((candidate) => candidate.recipe.id === recipeId)?.recipe.title ?? 'a dish'}`,
     );
     if (!finishedIds.includes(recipeId)) {
       showRecipe(recipeId);
@@ -2115,7 +2115,7 @@ function CookingSession({
     const { added, skippedCount } = onAddDishes(list);
     recordTurn(
       'action',
-      `added ${added.length} dish${added.length === 1 ? '' : 'es'}${skippedCount > 0 ? `, ${skippedCount} already cooking` : ''}`,
+      `added ${added.map((dish) => recipesById.get(dish.recipeId)?.title ?? 'a dish').join(', ') || 'no dish'}${skippedCount > 0 ? `, ${skippedCount} already cooking` : ''}`,
     );
     if (added.length === 0) {
       closeAdd();
@@ -3962,11 +3962,13 @@ function CookingSession({
       `Cooking ${entries.map((candidate) => candidate.recipe.title).join(' + ')}`,
   );
   useTurnLogRecording(logSession);
-  const shownForLog = isGatherView
-    ? `getting the ingredients out for ${recipe.title}`
-    : isFinishShown
-      ? `finished ${recipe.title}`
-      : `${voiceStep.recipe.title}, step ${voiceStep.stepNumber} of ${voiceStep.recipe.steps.length}`;
+  const shownForLog = isAddView
+    ? 'adding a dish'
+    : isGatherView
+      ? `getting the ingredients out for ${recipe.title}`
+      : isFinishShown
+        ? `finished ${recipe.title}`
+        : `${voiceStep.recipe.title}, step ${voiceStep.stepNumber} of ${voiceStep.recipe.steps.length}`;
   useEffect(() => {
     recordTurn('state', `screen: ${shownForLog}`);
   }, [shownForLog]);
