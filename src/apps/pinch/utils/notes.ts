@@ -301,10 +301,11 @@ export const formatChangeWhen = (at: number) =>
     minute: '2-digit',
   });
 
-/** "You", "Gemini, through Helm", or the assistant's own name for Nomos. An entry with no `by` is the person's. */
+/** "You", "Claude, when you asked", "Gemini, through Helm", or the assistant's own name for Nomos. An entry with no `by` is the person's. */
 export const getChangeWho = (note: Pick<RecipeNote, 'by'>) => {
   const by = note.by ?? null;
-  if (by === null || by.kind === 'you') return 'You';
+  if (by === null) return 'You';
+  if (by.kind === 'you') return by.name ? `${by.name}, when you asked` : 'You';
   if (by.kind === 'assistant')
     return `${by.name ?? 'An assistant'}, through Helm`;
   return by.name ?? "Helm's assistant";
