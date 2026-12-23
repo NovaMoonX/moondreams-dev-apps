@@ -31,12 +31,14 @@ interface RecipeCareSectionProps {
   title?: string;
   /** Draws the lines in one tinted card, for a page that is not a drawer. */
   isCard?: boolean;
+  children?: ReactNode;
 }
 
 function RecipeCareSection({
   care,
   title = 'Keeping it',
   isCard = false,
+  children,
 }: RecipeCareSectionProps) {
   return (
     <FormSection title={title}>
@@ -56,6 +58,11 @@ function RecipeCareSection({
             Keeps {formatCareDays(care.freezerDays)} in the freezer
           </CareLine>
         )}
+        {care.doesNotFreeze && (
+          <CareLine emoji={CONTAINER_PLACE_EMOJIS.FREEZER}>
+            Doesn&apos;t freeze well
+          </CareLine>
+        )}
         {care.reheat !== null && (
           <CareLine emoji='♨️'>
             <span className='text-muted-foreground'>Reheat:</span> {care.reheat}
@@ -63,6 +70,7 @@ function RecipeCareSection({
         )}
         {care.tip !== null && <CareLine emoji='💡'>{care.tip}</CareLine>}
       </ul>
+      {children}
     </FormSection>
   );
 }

@@ -74,7 +74,7 @@ function ChangeEntryView({
   const canGoBack = note.previous != null;
   const canUndo = undoableIds.includes(note.id);
   const heading =
-    note.by == null || note.by.kind === 'you'
+    note.by == null || (note.by.kind === 'you' && !note.by.name)
       ? 'Your edit'
       : `Edit by ${note.by.name ?? 'an assistant'}`;
   const run = async (action: () => Promise<unknown>, done: string) => {
