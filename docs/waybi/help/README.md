@@ -4,6 +4,8 @@ Short answers to what people ask, grown from the owner's feedback (`../feedback-
 
 **Every answer comes to the owner for review before it's published** (owner, Dec 23): the PR that adds or changes one lists it under "Items for Nova before merge" with its section, question, full answer, any links and the feedback it came from. This holds until she says she no longer needs to review them.
 
+**How Waybi works behind the scenes belongs here too** (owner, Dec 23: "This explanation is the type of thing which belongs in our FAQ, btw. It's being transparent with our users."). Whenever a lane explains to the owner how something works out of sight (how a look is counted, how often a spot updates, why an alert waits), it also drafts that explanation as a help entry, in people's words, for her review.
+
 **Where people read it:** proposed as a Help page on Waybi's site (apps.moondreams.dev/waybi/help) with a **Help** link in the app; the owner decides on the first help PR, and the web lane builds the page after that.
 
 ## Sections
