@@ -6,6 +6,7 @@ import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 
 import AmountField from '@/components/AmountField';
 import DraftRestoredNotice from '@/components/DraftRestoredNotice';
+import FormScreen from '@/components/FormScreen';
 import FormSheet from '@/components/FormSheet';
 import SuggestionChips from '@/components/SuggestionChips';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
@@ -25,6 +26,7 @@ import {
 import { useAuth } from '@/hooks/useAuth';
 import { clearFormDraft } from '@lib/app/formDrafts';
 import { store, useAppSelector } from '@/store';
+import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { getEventLink } from '@apps/runway/utils/eventLink';
 import { getOpenQuickPicks } from '@apps/runway/utils/quickPicks';
 import AddHereDoor from '@apps/runway/components/AddHereDoor';
@@ -49,10 +51,11 @@ import {
   CHANGE_WORDS,
   FORM_DRAFT_PREFIX,
   HOLDS_PROMPT_WORDS,
+  EDIT_PAGE_WORDS,
   FORM_FLOW_WORDS,
   CALENDAR_PERIOD_UNITS,
   HOW_OFTEN_WORDS,
-  LOOKAHEAD_MONTHS,
+  GOAL_DATE_WORDS,
   MAX_EMOJI_LENGTH,
   GOAL_QUICK_PICKS,
   QUICK_PICK_COUNT,
@@ -63,7 +66,7 @@ import {
   PRIORITY_MEANINGS,
   PART_OF_WORDS,
 } from '@apps/runway/constants';
-import { addUtcMonths, todayAsUtcDate } from '@apps/runway/engine/dates';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { createGoal } from '@apps/runway/store/actions/itemActions';
 import {
@@ -94,11 +97,17 @@ import {
 import EmojiField from '@/components/EmojiField';
 import { recordHolding } from '@apps/runway/store/actions/moveActions';
 import { getPeriodIndex } from '@apps/runway/engine/calendar';
+import { extendComingDays } from '@apps/runway/engine/comingDays';
+import { getLastGoalDate } from '@apps/runway/engine/goalTimeline';
 import { getNextTierRank } from '@apps/runway/engine/priorities';
 import ChangeSteps from '@apps/runway/components/ChangeSteps';
 import ChangeReason from '@apps/runway/components/ChangeReason';
 import BackLink from '@/components/BackLink';
 import QuickChange from '@apps/runway/components/QuickChange';
+import type {
+  FormSubpage,
+  RenderFormPage,
+} from '@apps/runway/forms/edit/EditPageParts';
 import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
@@ -124,6 +133,8 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly, GoalSealed, Priority } from '@apps/runway/types';
 import { maskSummaries } from '@apps/runway/utils/maskSummaries';
+import { describeFundingShort } from '@apps/runway/utils/fundingText';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import DateInput from '@/components/DateInput';
@@ -170,6 +181,8 @@ const parseGoalDraft = (stored: unknown) =>
   readKeptWithChange(stored, parseGoalDraftFields);
 
 interface GoalFormProps {
+  page?: RenderFormPage;
+  subpage?: FormSubpage;
   isOpen: boolean;
   onClose: () => void;
   /** Where Cancel and Discard go, when that is not where a save goes (back to the sheet the form came from). */
@@ -265,7 +278,6 @@ const getBlocker = (
   hasDays: boolean,
   today: number,
 ) => {
-  const lastDate = addUtcMonths(today, LOOKAHEAD_MONTHS);
   if (data.group.choice === NEW_CHOICE && data.group.newText.trim() === '')
     return FORM_FLOW_WORDS.nameGroup;
   if (data.name.trim() === '') return 'Name the goal.';
@@ -278,8 +290,7 @@ const getBlocker = (
     const date = fromDateInputValue(data.date);
     if (date === undefined || date < today)
       return 'Pick a date that has not passed, or remove it.';
-    if (date > lastDate)
-      return `Pick a date within the next ${LOOKAHEAD_MONTHS} months, which is as far as the income days are planned, or remove it.`;
+    if (date > getLastGoalDate(today)) return GOAL_DATE_WORDS.tooFar;
   }
   return getFundingBlocker(data, hasDays);
 };
@@ -297,6 +308,8 @@ function GoalFormBody({
   startsOn,
   eventId,
   openStep = null,
+  page,
+  subpage,
   draft,
   presetGroupId,
   preset,
@@ -304,6 +317,8 @@ function GoalFormBody({
   const { user } = useAuth();
   const today = todayAsUtcDate();
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const planItems = useAppSelector((state) => state.runway.items);
+  const planVersions = useAppSelector((state) => state.runway.versions);
   const resolvedPlan = useAppSelector((state) =>
     selectResolvedPlan(state, today),
   );
@@ -373,6 +388,8 @@ function GoalFormBody({
   );
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const getLiveEmoji = useLiveEmojiResolver();
+  const Shell = page ? FormScreen : FormSheet;
   const set = (patch: Partial<GoalFormData>) =>
     setFormData((current) => ({ ...current, ...patch }));
 
@@ -404,7 +421,7 @@ function GoalFormBody({
     ) ?? getExtrasBlocker(formData, getPriority(formData));
   const currentCents = parseMoneyToCents(formData.current) ?? 0;
 
-  const lastDate = addUtcMonths(today, LOOKAHEAD_MONTHS);
+  const lastDate = getLastGoalDate(today);
   const date =
     formData.date === null ? null : (fromDateInputValue(formData.date) ?? null);
   const isDateAnswered =
@@ -415,9 +432,13 @@ function GoalFormBody({
     if (date === null || leftCents === 0) return null;
     if (data.often === 'none') return null;
     if (data.often === 'paycheck') {
-      const count = comingDays.filter(
-        (day) => day.on >= today && day.on <= date,
-      ).length;
+      const count = extendComingDays(
+        comingDays,
+        planItems,
+        planVersions,
+        today,
+        [date],
+      ).filter((day) => day.on >= today && day.on <= date).length;
       return data.mode === 'exact' && count > 0
         ? {
             cents: Math.ceil(leftCents / count),
@@ -441,6 +462,16 @@ function GoalFormBody({
           formatCents(suggestion.cents),
           formatDateOrdinalUTC(date),
         );
+  };
+  const getNoDateLine = () => {
+    const funding = buildFundingRule(formData, {
+      comingDays,
+      saved: editing?.payload.funding,
+      today,
+    });
+    return funding === null || funding.cadence.kind === 'none'
+      ? GOAL_DATE_WORDS.noneIdle
+      : GOAL_DATE_WORDS.none(describeFundingShort(funding, [], 'goal'));
   };
   const fundingSteps = buildFundingSteps({
     data: formData,
@@ -471,18 +502,22 @@ function GoalFormBody({
             value={formData.name}
             onChange={(event) => set({ name: event.target.value })}
           />
-          <SuggestionChips
-            label={FORM_FLOW_WORDS.commonGoals}
-            help={FORM_FLOW_WORDS.quickPicksHelp}
-            emptyNote={FORM_FLOW_WORDS.quickPicksEmpty}
-            suggestions={quickPicks.map((pick) => `${pick.emoji} ${pick.name}`)}
-            onPick={(label) => {
-              const found = quickPicks.find(
-                (pick) => `${pick.emoji} ${pick.name}` === label,
-              );
-              if (found) set({ name: found.name, emoji: found.emoji });
-            }}
-          />
+          {!page && (
+            <SuggestionChips
+              label={FORM_FLOW_WORDS.commonGoals}
+              help={FORM_FLOW_WORDS.quickPicksHelp}
+              emptyNote={FORM_FLOW_WORDS.quickPicksEmpty}
+              suggestions={quickPicks.map(
+                (pick) => `${pick.emoji} ${pick.name}`,
+              )}
+              onPick={(label) => {
+                const found = quickPicks.find(
+                  (pick) => `${pick.emoji} ${pick.name}` === label,
+                );
+                if (found) set({ name: found.name, emoji: found.emoji });
+              }}
+            />
+          )}
         </div>
       ),
     },
@@ -538,7 +573,7 @@ function GoalFormBody({
       isAnswered: isDateAnswered,
       blocker:
         date !== null && date > lastDate
-          ? `Pick a date within the next ${LOOKAHEAD_MONTHS} months, which is as far as the income days are planned, or remove it.`
+          ? GOAL_DATE_WORDS.tooFar
           : date !== null && date < today
             ? FORM_FLOW_WORDS.pastDay
             : null,
@@ -552,6 +587,11 @@ function GoalFormBody({
             value={formData.date ?? ''}
             onChange={(event) => set({ date: event.target.value })}
           />
+          {page && !formData.date && (
+            <p className='text-muted-foreground text-sm'>
+              <MaskedText>{getNoDateLine()}</MaskedText>
+            </p>
+          )}
           {formData.date !== null && (
             <div>
               <RevealChip onClick={() => set({ date: null })}>
@@ -826,7 +866,7 @@ function GoalFormBody({
   });
   const quickStep = steps.find((step) => step.id === openStep) ?? null;
   const isQuick = !!editing && openStep !== null;
-  const isAsking = !questions.hasReviewed;
+  const isAsking = !page && !questions.hasReviewed;
   const changeSection =
     editing && questions.hasReviewed ? <ChangeSection isIdleShown /> : null;
   const shownBlocker = editing ? editBlocker : blocker;
@@ -922,10 +962,17 @@ function GoalFormBody({
   };
 
   return (
-    <FormSheet
+    <Shell
       isOpen={isOpen}
-      onClose={requestClose}
-      title={editing ? formData.name.trim() || title : title}
+      onClose={subpage?.onBack ?? requestClose}
+      title={
+        subpage?.title ??
+        (page
+          ? EDIT_PAGE_WORDS.title(formData.name.trim() || title)
+          : editing
+            ? formData.name.trim() || title
+            : title)
+      }
       actions={<ValuesEyeButton />}
     >
       <ChangeSteps
@@ -940,7 +987,19 @@ function GoalFormBody({
                 onDismiss={kept.hideNotice}
               />
             )}
-            {isQuick && quickStep ? (
+            {page ? (
+              page({
+                steps: questions.steps,
+                name: formData.name.trim() || title,
+                emoji: formData.emoji,
+                fallbackEmoji: getLiveEmoji(
+                  null,
+                  formData.group.choice || null,
+                ),
+                onEmoji: (emoji) => set({ emoji }),
+                isDirty,
+              })
+            ) : isQuick && quickStep ? (
               <QuickChange
                 step={quickStep}
                 flow={questions}
@@ -959,62 +1018,80 @@ function GoalFormBody({
                 <QuestionFlow flow={questions} />
               </>
             )}
-            {!(isQuick && quickStep) && changeSection}
-            <ModalFooterActions
-              note={
-                error ??
-                flow.error ??
-                maskNote(isAsking ? questions.blocker : shownBlocker) ??
-                flow.warningHint
-              }
-              cancelAction={
-                <Button
-                  type='button'
-                  variant='secondary'
-                  onClick={requestClose}
-                  disabled={isSaving}
-                >
-                  Cancel
-                </Button>
-              }
-              rightActions={
-                isAsking ? (
-                  <Button
-                    type='button'
-                    disabled={!questions.open?.isAnswered}
-                    onClick={questions.advance}
-                  >
-                    {FORM_FLOW_WORDS.next}
-                  </Button>
-                ) : (
-                  <Button
-                    type='button'
-                    loading={isSaving}
-                    disabled={isSaving || shownBlocker !== null}
-                    onClick={() => {
-                      if (editing) {
-                        if (flow.isMoneyless) void flow.save(null);
-                        else flow.setStep('reason');
-                        return;
-                      }
-                      void handleSubmit();
-                    }}
-                  >
-                    {editing
-                      ? flow.isMoneyless
-                        ? 'Save'
-                        : CHANGE_WORDS.review
-                      : draft?.initial
-                        ? 'Save'
-                        : 'Add'}
-                  </Button>
-                )
-              }
-            />
+            {!(isQuick && quickStep) &&
+              (!page || (isDirty && !subpage)) &&
+              changeSection}
+            {subpage === undefined && (
+              <div
+                className={
+                  page
+                    ? 'sm:bg-popover sm:sticky sm:-bottom-6 sm:z-10 sm:-mb-6 sm:pt-3 sm:pb-6'
+                    : 'contents'
+                }
+              >
+                <ModalFooterActions
+                  note={
+                    page && !isDirty
+                      ? undefined
+                      : (error ??
+                        flow.error ??
+                        maskNote(isAsking ? questions.blocker : shownBlocker) ??
+                        flow.warningHint)
+                  }
+                  cancelAction={
+                    !page && (
+                      <Button
+                        type='button'
+                        variant='secondary'
+                        onClick={requestClose}
+                        disabled={isSaving}
+                      >
+                        Cancel
+                      </Button>
+                    )
+                  }
+                  rightActions={
+                    isAsking ? (
+                      <Button
+                        type='button'
+                        disabled={!questions.open?.isAnswered}
+                        onClick={questions.advance}
+                      >
+                        {FORM_FLOW_WORDS.next}
+                      </Button>
+                    ) : (
+                      <Button
+                        type='button'
+                        loading={isSaving}
+                        disabled={isSaving || shownBlocker !== null}
+                        onClick={() => {
+                          if (editing) {
+                            if (flow.isMoneyless) void flow.save(null);
+                            else flow.setStep('reason');
+                            return;
+                          }
+                          void handleSubmit();
+                        }}
+                      >
+                        {editing
+                          ? flow.isMoneyless || (page && !isDirty)
+                            ? page
+                              ? EDIT_PAGE_WORDS.save
+                              : 'Save'
+                            : CHANGE_WORDS.review
+                          : draft?.initial
+                            ? 'Save'
+                            : 'Add'}
+                      </Button>
+                    )
+                  }
+                />
+              </div>
+            )}
           </div>
         </ChangeFlowContext>
       </ChangeSteps>
-    </FormSheet>
+    </Shell>
   );
 }
 

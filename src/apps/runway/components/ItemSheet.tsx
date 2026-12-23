@@ -40,6 +40,7 @@ import {
   Unlink,
   Waves,
   Wallet,
+  X,
 } from 'lucide-react';
 
 import ActionTiles, { type ActionTile } from '@/components/ActionTiles';
@@ -53,6 +54,8 @@ import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
+import BehindTheScenesRow from '@/components/debug/BehindTheScenesRow';
+import RawDataSheet from '@/components/debug/RawDataSheet';
 import BackHeading from '@/components/BackHeading';
 import BackLink from '@/components/BackLink';
 import HomePinsList from '@apps/runway/components/HomePinsList';
@@ -137,6 +140,8 @@ import {
   CHECKLIST_WORDS,
   FORM_FLOW_WORDS,
   GROUP_WORDS,
+  ITEM_QUICK_WORDS,
+  MOVE_WORDS,
   ITEM_SHEET_R2_WORDS,
   ITEM_TILE_WORDS,
   FROM_SPEND_WORDS,
@@ -176,6 +181,10 @@ import {
   isEnvelopeFull,
   type ConvertKind,
 } from '@apps/runway/engine/convertItem';
+import BillEditScreen from '@apps/runway/forms/edit/BillEditScreen';
+import EnvelopeEditScreen from '@apps/runway/forms/edit/EnvelopeEditScreen';
+import GoalEditScreen from '@apps/runway/forms/edit/GoalEditScreen';
+import { describeFundingShort } from '@apps/runway/utils/fundingText';
 import { addUtcDays, addUtcMonths, DAY_MS } from '@apps/runway/engine/dates';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import {
@@ -325,7 +334,8 @@ type View =
   | 'more'
   | 'fromSpend'
   | 'cover';
-type Phase = 'sheet' | 'change' | 'purchase' | 'purchaseDetail' | 'funds';
+type Phase =
+  'sheet' | 'edit' | 'change' | 'purchase' | 'purchaseDetail' | 'funds';
 
 interface DayActionControls {
   onBack: () => void;
@@ -624,6 +634,7 @@ function ItemSheet({
   const groups = useAppSelector((state) => selectGroups(state, today));
   const [isReleasing, setIsReleasing] = useState(false);
   const [isShowingPayers, setIsShowingPayers] = useState(false);
+  const [isShowingRaw, setIsShowingRaw] = useState(false);
   const payers = useAppSelector(selectPayerMemories);
   const { addToast } = useToast();
   const [isSaving, setIsSaving] = useState(false);
@@ -773,7 +784,9 @@ function ItemSheet({
   const canPlanOnHorizon =
     canChange &&
     header?.archivedAt == null &&
-    (goal !== null || (itemKind === 'envelope' && heldCents > 0));
+    (goal !== null
+      ? (goal.targetDate ?? today) <= addUtcMonths(today, LOOKAHEAD_MONTHS)
+      : itemKind === 'envelope' && heldCents > 0);
   const isPaused = goal !== null && (goal.state ?? 'active') === 'paused';
   const envelope = itemKind === 'envelope' ? (payload as EnvelopeSealed) : null;
   const isUnfunded = (goal ?? envelope)?.funding.cadence.kind === 'none';
@@ -1539,6 +1552,11 @@ function ItemSheet({
 
   const backToSheet = () => setPhase('sheet');
 
+  const isEditable =
+    canChange &&
+    header?.archivedAt == null &&
+    (itemKind === 'envelope' || itemKind === 'goal' || itemKind === 'bill');
+
   if (phase === 'change') {
     if (version.kind === 'bill') {
       return (
@@ -1983,8 +2001,11 @@ function ItemSheet({
       onClick: () => goTo('payItems'),
     },
   ];
-  const fixedTiles = baseTiles.filter((tile): tile is ActionTile => !!tile);
-  const isPlanTile = fixedTiles.length < 3 && planAheadChoices.length > 0;
+  const fixedTiles = isEditable
+    ? []
+    : baseTiles.filter((tile): tile is ActionTile => !!tile);
+  const isPlanTile =
+    !isEditable && fixedTiles.length < 3 && planAheadChoices.length > 0;
   const tiles = isPlanTile
     ? [
         ...fixedTiles,
@@ -1996,8 +2017,31 @@ function ItemSheet({
         },
       ]
     : fixedTiles;
+  const canMove =
+    canChange &&
+    (isTrackEnvelope || (itemKind === 'goal' && hasStarted)) &&
+    isArchivable &&
+    heldCents > 0;
+  const canSetAside =
+    canChange &&
+    itemKind === 'bill' &&
+    header?.archivedAt == null &&
+    payment !== null &&
+    payment.paid === null;
+  const canPause =
+    isStoppable && !!(goal ?? envelope) && !isPaused && !isUnfunded;
   const moreNames: string[] = [
-    canPlanOnHorizon && !linkedEvent && ITEM_TILE_WORDS.moreHorizon,
+    canPlanOnHorizon &&
+      !linkedEvent &&
+      itemKind !== 'goal' &&
+      ITEM_TILE_WORDS.moreHorizon,
+    isEditable &&
+      itemKind === 'envelope' &&
+      canSetHeld &&
+      ITEM_TILE_WORDS.moreSetAmount,
+    isEditable && itemKind === 'goal' && canMove && ITEM_TILE_WORDS.moreMove,
+    isEditable && canSetAside && ITEM_TILE_WORDS.moreSetAside,
+    isEditable && planAheadChoices.length > 0 && ITEM_TILE_WORDS.morePlan,
     isTrackEnvelope && ITEM_TILE_WORDS.moreAlerts,
     isTrackEnvelope && ITEM_TILE_WORDS.moreCheck,
     ...(canConvert ? convertTargets.map((to) => CONVERT_ROWS[to].more) : []),
@@ -2007,12 +2051,146 @@ function ItemSheet({
   ].filter((name) => typeof name === 'string');
   const moreStopName = isStoppable
     ? ITEM_TILE_WORDS.moreStop
-    : isArchivable
+    : isArchivable && !isEditable
       ? ITEM_TILE_WORDS.moreArchive
       : null;
+  const amountStep = isUnfunded ? 'often' : 'amount';
+  const quickRows: {
+    key: string;
+    icon: ReactNode;
+    label: string;
+    subtitle?: string;
+    onClick: () => void;
+  }[] = [
+    itemKind === 'envelope' && {
+      key: 'amount',
+      icon: <Pencil />,
+      label: ITEM_QUICK_WORDS.howMuch,
+      subtitle: envelope ? mask(describeFundingShort(envelope.funding)) : '',
+      onClick: () => openChange(amountStep),
+    },
+    itemKind === 'bill' && {
+      key: 'amount',
+      icon: <Pencil />,
+      label: ITEM_QUICK_WORDS.theAmount,
+      onClick: () => openChange('amount'),
+    },
+    itemKind === 'goal' && {
+      key: 'amount',
+      icon: <Pencil />,
+      label: ITEM_QUICK_WORDS.eachPay,
+      subtitle: goal
+        ? mask(describeFundingShort(goal.funding, [], 'goal'))
+        : '',
+      onClick: () => openChange(amountStep),
+    },
+    itemKind === 'envelope' &&
+      canMove && {
+        key: 'move',
+        icon: <ArrowLeftRight />,
+        label: MOVE_WORDS.open,
+        subtitle: ITEM_QUICK_WORDS.moveSub,
+        onClick: () => goTo('move'),
+      },
+    itemKind === 'goal' &&
+      canSetHeld && {
+        key: 'setHeld',
+        icon: <Coins />,
+        label: ITEM_QUICK_WORDS.putIn,
+        subtitle: ITEM_QUICK_WORDS.putInSub,
+        onClick: () => goTo('setHeld'),
+      },
+    itemKind === 'goal' &&
+      canPlanOnHorizon &&
+      !linkedEvent && {
+        key: 'horizon',
+        icon: <CalendarClock />,
+        label: HORIZON_PLAN_WORDS.door,
+        subtitle: ITEM_QUICK_WORDS.horizonSub,
+        onClick: () => goTo('horizonPlan'),
+      },
+    itemKind === 'goal' &&
+      canPause && {
+        key: 'pause',
+        icon: <Pause />,
+        label: ITEM_QUICK_WORDS.pause,
+        onClick: () => goTo('pause'),
+      },
+    itemKind === 'bill' &&
+      planAheadChoices.includes('stretch') && {
+        key: 'pause',
+        icon: <Pause />,
+        label: ITEM_QUICK_WORDS.pause,
+        subtitle: ITEM_QUICK_WORDS.pauseBillSub,
+        onClick: () => planAheadOn('stretch'),
+      },
+  ].filter((row) => !!row);
+  if (phase === 'edit') {
+    const funding = (goal ?? envelope)?.funding ?? null;
+    const deleting = isArchivable
+      ? {
+          heldCents: holdsMoney && !isReleased ? heldCents : 0,
+          eachPay:
+            funding === null || isUnfunded
+              ? null
+              : describeFundingShort(funding),
+          pairedNames: pairedNames === '' ? [] : pairedNames.split('\n'),
+          paidFirstNames,
+          onPause:
+            itemKind === 'bill' && isStoppable
+              ? () => planAheadOn('stretch')
+              : null,
+        }
+      : null;
+    const shared = { onClose, onCancel: backToSheet, deleting };
+    if (version.kind === 'bill') {
+      return (
+        <BillEditScreen
+          {...shared}
+          editing={{ itemId, payload: version.payload }}
+          presets={{ presetDayKey, presetEventId }}
+        />
+      );
+    }
+    if (version.kind === 'envelope') {
+      return (
+        <EnvelopeEditScreen
+          {...shared}
+          editing={{ itemId, payload: version.payload }}
+          presets={{
+            presetDayKey,
+            presetEventId,
+            startFunding: lastFunding,
+          }}
+        />
+      );
+    }
+    if (version.kind === 'goal') {
+      return (
+        <GoalEditScreen
+          {...shared}
+          editing={{ itemId, payload: version.payload }}
+          presets={{ presetDayKey, presetEventId }}
+        />
+      );
+    }
+  }
+
   const menu = (
     <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
       {onBackToCaller && <BackLink onBack={onBackToCaller} />}
+      {isEditable && (
+        <Button
+          type='button'
+          variant='secondary'
+          size='sm'
+          className='relative min-h-10 gap-1.5 rounded-full px-4'
+          onClick={() => setPhase('edit')}
+        >
+          <Pencil className='h-4 w-4' aria-hidden='true' />
+          {ITEM_TILE_WORDS.edit}
+        </Button>
+      )}
       <SheetHead
         label={figureLabel ?? ownHero.label}
         figure={figure ?? ownHero.figure}
@@ -2104,6 +2282,23 @@ function ItemSheet({
         />
       )}
       <ActionTiles tiles={tiles} />
+      {isEditable && (
+        <ActionSection caption={ITEM_QUICK_WORDS.heading}>
+          <ActionGroup>
+            {quickRows.map((row) => (
+              <ActionRow
+                key={row.key}
+                isGrouped
+                hasChevron
+                icon={row.icon}
+                label={row.label}
+                subtitle={row.subtitle}
+                onClick={row.onClick}
+              />
+            ))}
+          </ActionGroup>
+        </ActionSection>
+      )}
       <ActionGroup>
         {isKeptInFirst && keptInRow}
         {hasBillRow && payment && !paid.isPaid && canPutOff(payment, today) && (
@@ -2168,7 +2363,7 @@ function ItemSheet({
             }}
           />
         )}
-        {canChange && !dayAction && quick && !isPlainEdit && (
+        {canChange && !dayAction && quick && !isPlainEdit && !isEditable && (
           <ActionRow
             isGrouped
             hasChevron
@@ -2178,7 +2373,7 @@ function ItemSheet({
             onClick={() => openChange(quick.step)}
           />
         )}
-        {planAheadChoices.length > 0 && !isPlanTile && (
+        {planAheadChoices.length > 0 && !isPlanTile && !isEditable && (
           <ActionRow
             isGrouped
             hasChevron
@@ -2458,14 +2653,66 @@ function ItemSheet({
           />
         </ActionGroup>
       )}
+      {isEditable && (
+        <Button
+          type='button'
+          variant='secondary'
+          className='min-h-11 w-full'
+          onClick={() => setPhase('edit')}
+        >
+          {ITEM_QUICK_WORDS.editMore[itemKind as 'envelope' | 'bill' | 'goal']}
+        </Button>
+      )}
     </div>
   );
 
   const moreView = (
     <div className='flex flex-1 flex-col gap-4'>
       <BackLink onBack={() => goTo('menu')} />
+      {isEditable && (
+        <ActionGroup>
+          {itemKind === 'envelope' && canSetHeld && (
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<Scale />}
+              label={ITEM_TILE_WORDS.setAmount}
+              onClick={() => openFromMore('setHeld')}
+            />
+          )}
+          {itemKind === 'goal' && canMove && (
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<ArrowLeftRight />}
+              label={MOVE_WORDS.open}
+              onClick={() => openFromMore('move')}
+            />
+          )}
+          {canSetAside && (
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<Coins />}
+              label={ITEM_TILE_WORDS.setAside}
+              onClick={() =>
+                hasStarted ? openFromMore('setAside') : setIsStartOpen(true)
+              }
+            />
+          )}
+          {planAheadChoices.length > 0 && (
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<CalendarPlus />}
+              label={ITEM_TILE_WORDS.planChange}
+              onClick={() => openFromMore('planChoice')}
+            />
+          )}
+        </ActionGroup>
+      )}
       <ActionGroup>
-        {canPlanOnHorizon && !linkedEvent && (
+        {canPlanOnHorizon && !linkedEvent && itemKind !== 'goal' && (
           <ActionRow
             isGrouped
             hasChevron
@@ -2569,7 +2816,7 @@ function ItemSheet({
       </ActionGroup>
       {isArchivable && (
         <ActionGroup>
-          {isStoppable && (goal ?? envelope) && !isPaused && !isUnfunded && (
+          {canPause && (itemKind !== 'goal' || !isEditable) && (
             <ActionRow
               isGrouped
               hasChevron
@@ -2594,13 +2841,15 @@ function ItemSheet({
               }}
             />
           )}
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<Archive />}
-            label={LIFECYCLE_WORDS.archive}
-            onClick={() => openFromMore('archive')}
-          />
+          {!isEditable && (
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<Archive />}
+              label={LIFECYCLE_WORDS.archive}
+              onClick={() => openFromMore('archive')}
+            />
+          )}
         </ActionGroup>
       )}
       {canForget && (
@@ -2614,6 +2863,7 @@ function ItemSheet({
           />
         </ActionGroup>
       )}
+      <BehindTheScenesRow onClick={() => setIsShowingRaw(true)} />
     </div>
   );
 
@@ -3325,7 +3575,21 @@ function ItemSheet({
       isDrawerWhenShort
       onClose={() => (viewCloseRef.current ?? onClose)()}
       title={payload.name}
-      actions={<ValuesEyeButton />}
+      actions={
+        <>
+          <ValuesEyeButton />
+          <Button
+            type='button'
+            variant='tertiary'
+            size='icon'
+            aria-label='Close'
+            onClick={() => (viewCloseRef.current ?? onClose)()}
+            className='text-foreground! ml-2 hidden! size-10 min-w-10 shrink-0 p-0 [@media(pointer:coarse)]:max-sm:inline-flex!'
+          >
+            <X className='h-5 w-5' aria-hidden='true' />
+          </Button>
+        </>
+      }
     >
       <ChangeSteps
         isReason={currentView !== 'menu'}
@@ -3404,6 +3668,18 @@ function ItemSheet({
           title={MEMORY_WORDS.payersTitle}
           rows={payerRows}
           onClose={() => setIsShowingPayers(false)}
+        />
+      )}
+      {isShowingRaw && (
+        <RawDataSheet
+          isOpen
+          onClose={() => setIsShowingRaw(false)}
+          title='Behind the scenes'
+          value={{
+            itemId,
+            header,
+            versions: allVersions.filter((one) => one.itemId === itemId),
+          }}
         />
       )}
       {horizonSeed !== null && (

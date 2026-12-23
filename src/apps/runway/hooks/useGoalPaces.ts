@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 
 import { useAppSelector } from '@/store';
+import { extendComingDays } from '@apps/runway/engine/comingDays';
 import { getGoalPaceStretches } from '@apps/runway/engine/goalTimeline';
 import { getTimelinePace, getTimelineTrack } from '@apps/runway/engine/pace';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
@@ -45,20 +46,30 @@ export function useGoalPaces(today: number) {
       ),
       dayPairings,
     );
-    const incomeDays = comingDays.map((day) => ({
+    const toPaceDay = (day: (typeof comingDays)[number]) => ({
       ...day,
       moneyCents: pick(
         effectiveStance(stance, day.stanceOverride),
         day.amount,
         'income',
       ),
-    }));
+    });
     return goals.map(({ item, version }, index) => {
       const paceStretches = paceStretchesByGoal[index];
       const pace = getTimelinePace(
         paceStretches,
         heldByItem[item.id] ?? 0,
-        incomeDays,
+        extendComingDays(
+          comingDays,
+          items,
+          versions,
+          today,
+          [
+            version.payload.targetDate,
+            ...paceStretches.map(({ goal }) => goal.targetDate),
+          ],
+          dayPairings,
+        ).map(toPaceDay),
         priorDays,
         version.payload,
       );

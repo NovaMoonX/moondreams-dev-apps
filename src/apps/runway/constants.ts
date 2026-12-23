@@ -49,6 +49,7 @@ import {
   ITEM_KINDS,
   LEVELS,
   LINK_STATUSES,
+  GOAL_DATE_LIMIT_YEARS,
   LOOKAHEAD_MONTHS,
   MAX_OCCURRENCES,
   MAX_PURCHASE_LINES,
@@ -4249,6 +4250,28 @@ export const ITEM_TILE_WORDS = {
   moreForget: 'what it learned',
   moreStop: 'ending it',
   moreArchive: 'archiving',
+  moreSetAmount: 'set amount',
+  moreMove: 'move money',
+  moreSetAside: 'set aside',
+  morePlan: 'plan a change',
+} as const;
+
+export const ITEM_QUICK_WORDS = {
+  heading: 'Quick changes',
+  howMuch: 'How much it gets',
+  theAmount: 'The amount',
+  eachPay: 'Each pay',
+  moveSub: 'To another envelope, a goal or Free to Spend',
+  putIn: 'Put money in now',
+  putInSub: 'From Free to Spend or elsewhere',
+  horizonSub: 'When you know what it will cost',
+  pause: 'Pause it',
+  pauseBillSub: 'For a month or more',
+  editMore: {
+    envelope: 'Edit name, emoji, limit and more',
+    bill: 'Edit name, due date and more',
+    goal: 'Edit target, date and more',
+  },
 } as const;
 
 export const FROM_SPEND_WORDS = {
@@ -4323,6 +4346,62 @@ export const BILL_FILL_WORDS = {
   showAmounts: 'Show amounts to see how it fills up',
   openPay: (date: string) => `Open the ${date} pay`,
 } as const;
+
+export const GOAL_DATE_WORDS = {
+  none: (funding: string) =>
+    `No date. ${funding.charAt(0).toUpperCase()}${funding.slice(1)} goes in.`,
+  noneIdle: 'No date, and nothing goes in yet.',
+  tooFar: `Pick a date within ${GOAL_DATE_LIMIT_YEARS} years, or remove it.`,
+};
+
+export const EDIT_PAGE_WORDS = {
+  title: (name: string) => `Edit ${name}`,
+  change: 'Change',
+  changeEmoji: 'Change the emoji',
+  emojiTitle: 'Choose an emoji',
+  stopLimit: 'Stop at a limit',
+  limitOn: (name: string) =>
+    `Once ${name} holds this much, its share stays in Free to Spend until you spend some.`,
+  limitOff: 'It keeps filling every pay.',
+  savedAtOnce: 'Saved as soon as you pick.',
+  hidden: 'Hidden',
+  save: 'Save changes',
+  eachPay: 'Each pay',
+  priority: 'Priority',
+  whatFor: "What it's for",
+  deleteNamed: (name: string) => `Delete ${name}`,
+  saveFirst: 'Save your changes first.',
+};
+
+export const DELETE_WORDS = {
+  title: (name: string) => `Delete ${name}`,
+  holds: (name: string, amount: string) => `${name} holds ${amount}.`,
+  where: 'Where should it go?',
+  toFree: 'Deleting it moves that money to Free\u00a0to\u00a0Spend.',
+  billHolds: (name: string, amount: string) =>
+    `${name} has ${amount} set aside. Deleting it moves that money to Free\u00a0to\u00a0Spend.`,
+  eachPay: (funding: string) =>
+    `What it gets (${funding}) stays in Free\u00a0to\u00a0Spend.`,
+  nothing: (name: string) => `${name} holds no money.`,
+  purchases: (name: string) =>
+    `Its purchases stay in Spend, still marked ${name}.`,
+  history: 'Its history is kept.',
+  elsewhere: 'Move it somewhere else',
+  free: 'Free to Spend',
+  keep: 'Leave it set aside',
+  pause: 'Pause it instead',
+  pick: (amount: string) => `Pick where the ${amount} goes`,
+  addNote: 'Add a note',
+  note: 'Note',
+  cancel: 'Keep it',
+  deleted: (name: string) => `Deleted ${name}`,
+  undo: 'Undo',
+  restored: (name: string) => `${name} is back`,
+  restoredLine: (name: string) => `${name}: brought back.`,
+  summary: (name: string) => `${name}: deleted.`,
+  changed: 'It was changed on another device. Nothing was changed here.',
+  failed: 'This did not save. Nothing was changed.',
+};
 
 export const ITEM_SHEET_R2_WORDS = {
   moreDetails: 'More details',
