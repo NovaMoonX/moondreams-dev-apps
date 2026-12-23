@@ -63,8 +63,13 @@ export type ItemMoneyEntry =
 
 export type ItemMoneyRow = ItemMoneyEntry & { heldAfterCents: Cents };
 
-const newestFirst = (a: ItemMoneyEntry, b: ItemMoneyEntry) =>
-  b.on - a.on || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+/** Newest day first; within a day, the last one made first. */
+const byNewest =
+  (madeAt: ReadonlyMap<string, number>) =>
+  (a: ItemMoneyEntry, b: ItemMoneyEntry) =>
+    b.on - a.on ||
+    (madeAt.get(b.id) ?? 0) - (madeAt.get(a.id) ?? 0) ||
+    (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
 /** What moved one item's money in the loaded ledger, newest first, from the inputs the balances sum. A bill's paid payments are `paid` entries for what they took from what it set aside. */
 export function collectItemMoney(
@@ -234,7 +239,27 @@ export function collectItemMoney(
     ...moves,
     ...paid,
     ...billPaid,
-  ].sort(newestFirst);
+  ].sort(
+    byNewest(
+      new Map([
+        // A corrected pay keeps the time it was first confirmed.
+        ...[...input.records]
+          .sort((a, b) => b.createdAt - a.createdAt)
+          .map((record): [string, number] => [
+            `pay_${record.dayId}`,
+            record.createdAt,
+          ]),
+        ...(input.purchases ?? []).map((entry): [string, number] => [
+          entry.id,
+          entry.createdAt,
+        ]),
+        ...input.moves.flatMap((move): [string, number][] => [
+          [move.id, move.createdAt],
+          [`${move.id}_${itemId}`, move.createdAt],
+        ]),
+      ]),
+    ),
+  );
   return result;
 }
 

@@ -60,9 +60,11 @@ import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelecto
 import { selectBillPaymentsWithMove } from '@apps/runway/store/selectors/lateBillSelectors';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import {
-  describeLateSplit,
+  describeLateRows,
+  describeLateToast,
   getLateBillSplit,
   getLateDueOns,
+  getNextUnpaidDueOn,
 } from '@apps/runway/utils/lateBill';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
@@ -638,8 +640,12 @@ function MoveMoneySheet({
           route,
         },
       })[toId] ?? [];
-    const next = payments.find((payment) => payment.dueOn >= today);
-    return getLateBillSplit(payments, lateDueOns, next?.dueOn ?? null, today);
+    return getLateBillSplit(
+      payments,
+      lateDueOns,
+      getNextUnpaidDueOn(payments, today),
+      today,
+    );
   };
   const latePreview = getLatePreview();
   const review =
@@ -692,10 +698,7 @@ function MoveMoneySheet({
         title: mask(
           latePreview === null
             ? MOVE_MONEY_WORDS.moved(money, toPlace.name)
-            : LATE_BILL_WORDS.moved(
-                MOVE_MONEY_WORDS.moved(money, toPlace.name),
-                describeLateSplit(latePreview),
-              ),
+            : describeLateToast(latePreview, true, money),
         ),
         type: 'success',
         duration: UNDO_WINDOW_MS,
@@ -835,11 +838,19 @@ function MoveMoneySheet({
               })}
             </ul>
             {latePreview !== null && (
-              <p className='text-sm'>
-                <MaskedText>
-                  {LATE_BILL_WORDS.after(describeLateSplit(latePreview))}
-                </MaskedText>
-              </p>
+              <dl className='space-y-1 text-sm'>
+                <dt className='text-muted-foreground'>
+                  {LATE_BILL_WORDS.after}
+                </dt>
+                {describeLateRows(latePreview).map((row) => (
+                  <dd key={row.key} className='flex justify-between gap-3'>
+                    <span>{row.name}</span>
+                    <span className='font-medium tabular-nums'>
+                      <MaskedText>{row.text}</MaskedText>
+                    </span>
+                  </dd>
+                ))}
+              </dl>
             )}
             {code === null && route !== null && (
               <p className='text-muted-foreground text-sm'>

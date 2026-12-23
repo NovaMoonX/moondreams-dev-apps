@@ -3423,40 +3423,47 @@ export const BILL_SET_ASIDE_WORDS = {
     `${name} was added, but what is set aside for it did not record. Open the bill and choose Set aside amount.`,
 } as const;
 
-const nameLatePayments = (count: number, date: string) =>
-  count === 1 ? `${date} payment` : `${count} late payments`;
-
 export const LATE_BILL_WORDS = {
-  name: nameLatePayments,
-  first: (count: number, date: string, held: string, total: string): string =>
+  late: (count: number, date: string, short: string | null) => {
+    const what =
+      count === 1 ? `${date} is late` : `${count} late payments from ${date}`;
+    return short === null
+      ? `${what}, but the money is ready`
+      : `${what}: ${short} short`;
+  },
+  label: (first: string, last: string, count: number) => {
+    if (count === 1) return `For ${first}`;
+    return `For ${first} ${count === 2 ? 'and' : 'to'} ${last} together`;
+  },
+  after: 'After this',
+  rowName: (count: number, date: string) =>
+    count === 1 ? date : `${count} late from ${date}`,
+  rowLate: (short: string | null) =>
+    short === null ? 'Covered' : `${short} short`,
+  rowHeld: (amount: string) => `${amount} set aside`,
+  takes: (amount: string, count: number, date: string) =>
     count === 1
-      ? `Your ${date} payment comes first: ${held} of ${total} set aside.`
-      : `${count} late payments come first, the oldest due ${date}: ${held} of ${total} set aside.`,
-  unpaid: (count: number, date: string, held: string, total: string): string =>
-    count === 1
-      ? `Your ${date} payment is still unpaid: ${held} of ${total} set aside.`
-      : `${count} late payments are still unpaid, the oldest due ${date}: ${held} of ${total} set aside.`,
-  covered: (count: number, date: string) =>
-    count === 1
-      ? `Your ${date} payment is covered. Mark it paid when it's done.`
-      : `Your ${count} late payments from ${date} are covered. Mark them paid when they're done.`,
-  together: (date: string, total: string) =>
-    `The amount below counts that together with your ${date} payment of ${total}.`,
-  amount: 'Set aside in all',
-  split: (
-    late: string,
-    name: string,
-    next: { amount: string; date: string } | null,
-  ) =>
-    next === null
-      ? `${late} for your ${name}.`
-      : `${late} for your ${name}, ${next.amount} for your ${next.date} one.`,
-  after: (split: string) => `After this: ${split}`,
-  takes: (amount: string, name: string) =>
-    `That takes ${amount} from your ${name}.`,
-  moved: (action: string, split: string) => `${action}. Now ${split}`,
-  movedRow: (amount: string, on: string, dueOn: string) =>
-    `${amount} you set aside on ${on} went to your ${dueOn} payment.`,
+      ? `Takes ${amount} from your late ${date} payment`
+      : `Takes ${amount} from your ${count} late payments`,
+  toast: (
+    isRaising: boolean,
+    amount: string,
+    count: number,
+    date: string,
+    short: string | null,
+  ) => {
+    const who = count === 1 ? `${date} is` : 'Your late payments are';
+    const state = short === null ? 'covered' : `${short} short`;
+    return `${isRaising ? 'Set aside' : 'Took back'} ${amount}. ${who} ${state}.`;
+  },
+  group: (date: string, isLate: boolean, held: string, total: string) =>
+    `${date}${isLate ? ', late' : ''} · ${held} of ${total}`,
+  movedIn: (date: string) => `Set aside ${date}`,
+  payIn: (date: string) => `From your ${date} pay`,
+  startIn: 'Held when you started',
+  markPaid: (date: string) => `Mark ${date} paid`,
+  markPaidTitle: (date: string) => `Mark ${date} paid?`,
+  notPaid: (date: string) => `Mark ${date} not paid`,
 } as const;
 
 export const PROBLEM_WORDS = {

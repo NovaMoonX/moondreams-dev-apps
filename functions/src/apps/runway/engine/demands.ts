@@ -986,19 +986,20 @@ export function planBillPayments(
   const heldCents =
     sumFunded(progress.funded) -
     progress.paid.reduce((sum, mark) => sum + getUsed(mark), 0);
-  // Unpaid payments never show more between them than the bill holds, the earliest first.
+  // Unpaid payments never show more between them than the bill holds, the earliest first and skipped ones last.
   const isAsFunded = !hasMoved && paidByDue.size === 0;
-  const filled = dueList.reduce<{
-    list: { carried: Cents; confirmed: FundedDay[] }[];
-    left: Cents;
-  }>(
-    ({ list, left }, { dueOn, stretch }, index) => {
-      const confirmed = windows[index];
-      const carried = Math.max(0, carriedIn[index]);
-      if (isAsFunded || paidByDue.has(dueOn) || isSkipped(dueOn)) {
-        list.push({ carried, confirmed });
-        return { list, left };
-      }
+  const unfilled = dueList.map((_, index) => ({
+    carried: Math.max(0, carriedIn[index]),
+    confirmed: windows[index],
+  }));
+  const fillOrder = dueList
+    .map(({ dueOn }, index) => ({ index, isLast: isSkipped(dueOn) }))
+    .sort((a, b) => Number(a.isLast) - Number(b.isLast));
+  const filled = fillOrder.reduce<{ list: typeof unfilled; left: Cents }>(
+    ({ list, left }, { index }) => {
+      const { dueOn, stretch } = dueList[index];
+      const { carried, confirmed } = list[index];
+      if (isAsFunded || paidByDue.has(dueOn)) return { list, left };
       const funded = sumFunded(confirmed) + carried;
       const counted = Math.min(funded, figuresOf(stretch).amountCents);
       const excess = counted > left ? funded - Math.max(0, left) : 0;
@@ -1007,10 +1008,10 @@ export function planBillPayments(
         carried: kept,
         confirmed: lessOwed(confirmed, excess - (carried - kept)),
       };
-      list.push(entry);
+      list[index] = entry;
       return { list, left: left - counted };
     },
-    { list: [], left: heldCents },
+    { list: unfilled, left: heldCents },
   ).list;
   const result = dueList
     .slice(first)
@@ -1033,7 +1034,11 @@ export function planBillPayments(
         stretch.fundedBy,
         bill.oneTimePayLineIds,
       );
-      const left = paid ? 0 : Math.max(0, amountCents - fundedCents);
+      // A skipped payment's pays are asked no more for money a later mark spent.
+      const askedFrom = isSkipped(dueOn)
+        ? sumFunded(windows[index])
+        : fundedCents;
+      const left = paid ? 0 : Math.max(0, amountCents - askedFrom);
       const pairedShares = getPairedShares(
         window,
         payOn > horizon ? toShareByHorizon(left, window, payOn, horizon) : left,

@@ -7,12 +7,21 @@ import {
   type FiguresInput,
 } from '../../src/apps/runway/engine/figures.ts';
 import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
+import {
+  collectItemMoney,
+  withHeldAfter,
+} from '../../src/apps/runway/engine/itemMoney.ts';
+import { selectBalanceInputs } from '../../src/apps/runway/store/selectors/balanceSelectors.ts';
+import { selectBillPaymentsWithMove } from '../../src/apps/runway/store/selectors/lateBillSelectors.ts';
 import { selectLookahead } from '../../src/apps/runway/store/selectors/lookaheadSelectors.ts';
 import {
   describeLateBill,
-  describeLateSplit,
+  describeLateLabel,
+  describeLateRows,
+  describeLateToast,
   getLateBillSplit,
   getLateDueOns,
+  getNextUnpaidDueOn,
 } from '../../src/apps/runway/utils/lateBill.ts';
 import type { RootState } from '../../src/store/index.ts';
 import type {
@@ -276,9 +285,9 @@ const read = (o: Case, count = 2) => {
   ];
 };
 
-const lookaheadFor = (o: Case) => {
+const stateOf = (o: Case) => {
   const input = inputOf(o);
-  const state = {
+  return {
     runway: {
       ...input,
       isLoaded: true,
@@ -290,8 +299,8 @@ const lookaheadFor = (o: Case) => {
       failedRebuild: null,
     },
   } as unknown as RootState;
-  return selectLookahead(state, o.today);
 };
+const lookaheadFor = (o: Case) => selectLookahead(stateOf(o), o.today);
 
 const dec20 = moved(d(12, 20));
 const jan3 = moved(d(1, 3));
@@ -457,7 +466,21 @@ assert.deepEqual(read({ ...early, moves: [paid(d(1, 1), d(12, 15)), dec20] }), [
   [0, 120_000],
 ]);
 
-// Random plans from a fixed seed. A skipped payment (late, with a later one paid) still shows its pays' shares, so it is left out.
+// Money a later paid mark spent is not still shown on the payment it skipped.
+assert.deepEqual(
+  read({
+    today: d(2, 3),
+    startCents: 0,
+    pays: [confirmedPay(d(12, 22), 120_000)],
+    moves: [paid(d(2, 1), d(2, 1))],
+  }).slice(1),
+  [
+    [0, 0],
+    [0, 0],
+  ],
+);
+
+// Random plans from a fixed seed: unpaid payments never show more between them than the bill holds.
 const random = (seed: number) => {
   const next = (state: number) => (state * 48_271) % 2_147_483_647;
   const states = Array.from({ length: 40 }).reduce<number[]>(
@@ -466,7 +489,7 @@ const random = (seed: number) => {
   );
   return (at: number, below: number) => states[at] % below;
 };
-Array.from({ length: 400 }, (_, index) => {
+Array.from({ length: 3_000 }, (_, index) => {
   const pick = random(1_000 + index * 7_919);
   const today = d(12, 1) + pick(0, 100) * DAY_MS;
   const span = (today - start) / DAY_MS;
@@ -508,15 +531,8 @@ Array.from({ length: 400 }, (_, index) => {
   );
   const balances = figures.balances;
   const payments = figures.detail.payments.rent;
-  const lastPaidDue = Math.max(
-    ...payments.flatMap((payment) => (payment.paid ? [payment.dueOn] : [])),
-  );
   const shown = payments
-    .filter(
-      (payment) =>
-        payment.paid === null &&
-        !(payment.dueOn < lastPaidDue && payment.dueOn < today),
-    )
+    .filter((payment) => payment.paid === null)
     .reduce(
       (sum, payment) => sum + Math.min(payment.fundedCents, payment.totalCents),
       0,
@@ -551,7 +567,7 @@ assert.equal(
   'a late move is not counted toward the next payment by the draft',
 );
 
-// What the bill's sheet says beside the next payment while an earlier one is late and unpaid.
+// What the bill's sheet says while an earlier payment is late and unpaid.
 const splitOf = (o: Case, nextDueOn: number) =>
   getLateBillSplit(
     computeFigures(inputOf(o)).detail.payments.rent,
@@ -573,9 +589,9 @@ const lateRent = {
   moves: [moved(d(12, 19), 70_000)],
   pays: [confirmedPay(d(12, 22), 40_000)],
 };
-const setTo = (total: number) => {
-  const difference = total - 110_000;
-  const change =
+/** A raise or a lowering made today, `at` milliseconds into it. */
+const change = (difference: number, at: number) => {
+  const made =
     difference > 0
       ? moved(d(12, 23), difference)
       : move('lower', 'transfer', d(12, 23), {
@@ -586,43 +602,140 @@ const setTo = (total: number) => {
           isOutside: false,
           route: null,
         });
-  return splitOf(
-    { ...lateRent, moves: [...lateRent.moves, change] },
+  return { ...made, id: `${made.id}_${at}`, createdAt: d(12, 23) + at };
+};
+const setTo = (total: number) =>
+  splitOf(
+    { ...lateRent, moves: [...lateRent.moves, change(total - 110_000, 1)] },
     d(1, 20),
   )!;
-};
 const figuresOfSplit = (split: ReturnType<typeof setTo>) => [
   split.lateHeldCents,
-  split.next?.heldCents,
+  split.upcoming[0]?.heldCents,
   split.heldCents,
 ];
+const rowsOf = (split: ReturnType<typeof setTo>) =>
+  describeLateRows(split).map((row) => plain(`${row.name} | ${row.text}`));
 
 const short = splitOf(lateRent, d(1, 20))!;
 assert.deepEqual(figuresOfSplit(short), [70_000, 40_000, 110_000]);
+assert.equal(plain(describeLateBill(short)), 'Dec 20th is late: $500.00 short');
 assert.equal(
-  plain(describeLateBill(short)),
-  'Your Dec 20th payment comes first: $700.00 of $1,200.00 set aside.',
+  plain(describeLateLabel(short)),
+  'For Dec 20th and Jan 20th together',
+);
+assert.deepEqual(rowsOf(short), [
+  'Dec 20th | $500.00 short',
+  'Jan 20th | $400.00 set aside',
+]);
+assert.deepEqual(
+  short.late[0].sources.map((source) => source.cents),
+  [70_000],
 );
 
 const covered = setTo(160_000);
 assert.deepEqual(figuresOfSplit(covered), [120_000, 40_000, 160_000]);
 assert.equal(
   plain(describeLateBill(covered)),
-  "Your Dec 20th payment is covered. Mark it paid when it's done.",
+  'Dec 20th is late, but the money is ready',
 );
 assert.equal(
-  plain(describeLateSplit(covered)),
-  '$1,200.00 for your Dec 20th payment, $400.00 for your Jan 20th one.',
+  plain(describeLateToast(covered, true, '$500.00')),
+  'Set aside $500.00. Dec 20th is covered.',
 );
-assert.deepEqual(
-  covered.moved.map((entry) => entry.cents),
-  [70_000, 50_000],
+assert.equal(
+  plain(describeLateToast(setTo(50_000), false, '$600.00')),
+  'Took back $600.00. Dec 20th is $700.00 short.',
 );
 
 // What is typed is what the two read together, raised or lowered.
 assert.deepEqual(figuresOfSplit(setTo(90_000)), [70_000, 20_000, 90_000]);
 assert.deepEqual(figuresOfSplit(setTo(50_000)), [50_000, 0, 50_000]);
 assert.equal(setTo(200_000).heldCents, 200_000);
+
+// A payment two ahead counts the one between.
+const twoAhead = splitOf(lateRent, d(2, 20))!;
+assert.deepEqual(
+  twoAhead.upcoming.map((entry) => entry.dueOn),
+  [d(1, 20), d(2, 20)],
+);
+assert.equal(
+  plain(describeLateLabel(twoAhead)),
+  'For Dec 20th to Feb 20th together',
+);
+
+// Mark paid takes the late payment, and says what the mark would write.
+const [owed] = computeFigures(inputOf(lateRent)).detail.payments.rent;
+assert.deepEqual([owed.dueOn, owed.heldNowCents], [d(12, 20), 110_000]);
+
+// With a later payment paid, the late figure shows none of the money that paid it.
+const spent = {
+  today: d(2, 3),
+  startCents: 0,
+  pays: [confirmedPay(d(12, 22), 120_000)],
+  moves: [paid(d(2, 1), d(2, 1))],
+};
+assert.equal(splitOf(spent, d(3, 1))?.lateHeldCents ?? 0, 0);
+
+// The next payment a move is previewed against is the first one still unpaid.
+assert.equal(
+  getNextUnpaidDueOn(
+    computeFigures(
+      inputOf({ today: d(12, 20), moves: [paid(d(1, 1), d(12, 15))] }),
+    ).detail.payments.rent,
+    d(12, 20),
+  ),
+  d(2, 1),
+);
+
+// What is previewed is what is read back once written, wherever the move lands in the list, with a save
+// in flight or not, and no payment or running total goes below nothing.
+const written = (moves: OpenMove[]) => ({ ...lateRent, moves });
+Array.from({ length: 300 }, (_, index) => {
+  const pick = random(5_000 + index * 6_271);
+  const steps = [0, 1, 2].reduce<{ made: OpenMove[]; held: number }>(
+    ({ made, held }, n) => {
+      const total = pick(n, 26) * 10_000;
+      return total === held
+        ? { made, held }
+        : { made: [...made, change(total - held, n + 1)], held: total };
+    },
+    { made: [], held: 110_000 },
+  );
+  if (steps.made.length === 0) return index;
+  const earlier = steps.made.slice(0, -1);
+  const last = steps.made[steps.made.length - 1];
+  const before = written([...lateRent.moves, ...earlier]);
+  // The write can be read back ahead of moves made before it.
+  const after = written([last, ...earlier, ...lateRent.moves]);
+  const preview = (o: Case) =>
+    selectBillPaymentsWithMove(stateOf(o), o.today, {
+      ...last,
+      createdAt: o.today,
+    }).rent;
+  const readBack = computeFigures(inputOf(after)).detail.payments.rent;
+  const amounts = (list: typeof readBack) =>
+    list.slice(0, 3).map((payment) => payment.fundedCents);
+  assert.deepEqual(amounts(preview(before)), amounts(readBack), `set ${index}`);
+  assert.deepEqual(
+    amounts(preview(after)),
+    amounts(readBack),
+    `saving ${index}`,
+  );
+  assert.ok(
+    readBack.every((payment) => payment.fundedCents >= 0),
+    `below nothing ${index}`,
+  );
+  const rows = withHeldAfter(
+    collectItemMoney('rent', selectBalanceInputs(stateOf(after))),
+    computeFigures(inputOf(after)).detail.assignedByItem.rent ?? 0,
+  );
+  assert.ok(
+    rows.every((row) => row.heldAfterCents >= 0),
+    `history ${index}: ${rows.map((row) => row.heldAfterCents)}`,
+  );
+  return index;
+});
 
 const twoLate = splitOf(
   { schedule: weekly, today: d(1, 9), moves: [moved(d(1, 9), 180_000)] },
@@ -634,7 +747,7 @@ assert.deepEqual(
 );
 assert.equal(
   plain(describeLateBill(twoLate)),
-  '2 late payments come first, the oldest due Jan 1st: $1,800.00 of $2,400.00 set aside.',
+  '2 late payments from Jan 1st: $600.00 short',
 );
 
 assert.equal(splitOf({ ...lateRent, today: d(12, 19) }, d(12, 20)), null);

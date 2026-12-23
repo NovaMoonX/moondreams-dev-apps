@@ -23,7 +23,6 @@ import {
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import AvailableChip from '@apps/runway/components/AvailableChip';
 import BankBadge from '@apps/runway/components/BankBadge';
 import { MaskedText } from '@apps/runway/components/MaskedText';
@@ -65,8 +64,14 @@ import {
 import type { Cents, MoveRoute, OpenMove } from '@apps/runway/types';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import {
-  describeLateSplit,
+  describeLateBill,
+  describeLateLabel,
+  describeLateRows,
+  describeLateTakes,
+  describeLateToast,
   getLateBillSplit,
+  isLateShort,
+  type LateBillSplit,
 } from '@apps/runway/utils/lateBill';
 import { toAccountChoice } from '@apps/runway/utils/accountText';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
@@ -188,6 +193,7 @@ function SetHeldView({
     account: typeof liveAccount;
     inputs: typeof liveInputs;
     ownFreeCents: Cents | null;
+    lateBefore: LateBillSplit | null;
   } | null>(null);
   const heldCents = frozen?.heldCents ?? liveHeldCents;
   const account = frozen === null ? liveAccount : frozen.account;
@@ -480,10 +486,11 @@ function SetHeldView({
   const store = useStore<RootState>();
   const splitOf = (payments: BillPayment[] | undefined) =>
     getLateBillSplit(payments ?? [], lateDueOns, nextDueOn, today);
-  const lateBefore =
+  const liveLateBefore =
     isLate && runway !== null
       ? splitOf(selectBillPayments(store.getState(), today)[itemId])
       : null;
+  const lateBefore = frozen === null ? liveLateBefore : frozen.lateBefore;
   // Only the amount decides the split, so it is said before a source is picked.
   const latePreview =
     lateBefore !== null && amountBlocker === null
@@ -510,9 +517,10 @@ function SetHeldView({
     lateBefore !== null && latePreview !== null
       ? lateBefore.lateHeldCents - latePreview.lateHeldCents
       : 0;
+  const lastUpcoming = latePreview?.upcoming.at(-1);
   const overCents =
-    latePreview?.next != null
-      ? latePreview.next.heldCents - latePreview.next.totalCents
+    lastUpcoming !== undefined
+      ? lastUpcoming.heldCents - lastUpcoming.totalCents
       : lateBefore === null && paymentCents !== null && target !== null
         ? target - paymentCents
         : 0;
@@ -615,7 +623,7 @@ function SetHeldView({
     setError(null);
     setRawError(null);
     setIsSaving(true);
-    setFrozen({ heldCents, account, inputs, ownFreeCents });
+    setFrozen({ heldCents, account, inputs, ownFreeCents, lateBefore });
     try {
       const encryption = await getRunwayEncryption(user.uid);
       const date = await moveLeftover(user.uid, encryption, {
@@ -633,14 +641,7 @@ function SetHeldView({
       addToast({
         title:
           latePreview !== null
-            ? mask(
-                LATE_BILL_WORDS.moved(
-                  (isRaising
-                    ? BILL_SET_ASIDE_WORDS.moved
-                    : BILL_SET_ASIDE_WORDS.movedBack)(money, name),
-                  describeLateSplit(latePreview),
-                ),
-              )
+            ? mask(describeLateToast(latePreview, isRaising, money))
             : isBill && !isHidden
               ? (isRaising
                   ? BILL_SET_ASIDE_WORDS.moved
@@ -819,15 +820,27 @@ function SetHeldView({
           <MaskedText>{progressNote}</MaskedText>
         </p>
       )}
-      {coverNote !== null && (
+      {lateBefore !== null && (
+        <p
+          className={join(
+            'text-sm font-medium',
+            isLateShort(lateBefore) && !isHidden
+              ? 'text-(--runway-warning-ink)'
+              : 'text-foreground',
+          )}
+        >
+          <MaskedText>{describeLateBill(lateBefore)}</MaskedText>
+        </p>
+      )}
+      {coverNote !== null && lateBefore === null && (
         <p className='text-muted-foreground text-sm'>
           <MaskedText>{coverNote}</MaskedText>
         </p>
       )}
       <AmountHero
         label={
-          isLate
-            ? LATE_BILL_WORDS.amount
+          lateBefore !== null
+            ? describeLateLabel(lateBefore)
             : isBill
               ? BILL_SET_ASIDE_WORDS.amount
               : SET_HELD_WORDS.amount
@@ -836,6 +849,18 @@ function SetHeldView({
         onChange={setAmount}
         disabled={isSaving}
       />
+      {latePreview !== null && lateTaken > 0 && (
+        <p
+          className={join(
+            'text-center text-sm',
+            isHidden ? 'text-foreground' : 'text-(--runway-warning-ink)',
+          )}
+        >
+          <MaskedText>
+            {describeLateTakes(latePreview, formatCents(lateTaken))}
+          </MaskedText>
+        </p>
+      )}
       {!isSaving && (
         <div className='flex justify-center'>
           <AvailableChip
@@ -847,24 +872,17 @@ function SetHeldView({
         </div>
       )}
       {latePreview !== null && (
-        <p className='text-center text-sm' aria-live='polite'>
-          <MaskedText>
-            {LATE_BILL_WORDS.after(describeLateSplit(latePreview))}
-          </MaskedText>
-        </p>
-      )}
-      {latePreview !== null && lateTaken > 0 && (
-        <p className='text-center text-sm text-(--runway-warning-ink)'>
-          <MaskedText>
-            {LATE_BILL_WORDS.takes(
-              formatCents(lateTaken),
-              LATE_BILL_WORDS.name(
-                latePreview.count,
-                formatDateOrdinalUTC(latePreview.firstDueOn),
-              ),
-            )}
-          </MaskedText>
-        </p>
+        <dl className='space-y-1 text-sm' aria-live='polite'>
+          <dt className='text-muted-foreground'>{LATE_BILL_WORDS.after}</dt>
+          {describeLateRows(latePreview).map((row) => (
+            <dd key={row.key} className='flex justify-between gap-3'>
+              <span>{row.name}</span>
+              <span className='font-medium tabular-nums'>
+                <MaskedText>{row.text}</MaskedText>
+              </span>
+            </dd>
+          ))}
+        </dl>
       )}
       {isBill && !isHidden && overCents > 0 && (
         <p className='text-muted-foreground text-center text-sm'>

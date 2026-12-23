@@ -215,25 +215,28 @@ export function collectTransferEntries(
   const reversed = new Set(
     moves.flatMap((move) => (move.reversesMoveId ? [move.reversesMoveId] : [])),
   );
-  return moves.flatMap((move) =>
-    move.kind !== 'transfer' ||
-    move.reversesMoveId ||
-    reversed.has(move.id) ||
-    startDate === null ||
-    move.date < startDate ||
-    (move.payload.fromId === null && move.payload.toId === null)
-      ? []
-      : [
-          {
-            moveId: move.id,
-            on: move.date,
-            fromId: move.payload.fromId,
-            toId: move.payload.toId,
-            cents: move.payload.cents,
-            isOutside: move.payload.isOutside === true,
-          },
-        ],
-  );
+  // Same-day moves apply in the order they were made, not the order they were read.
+  return [...moves]
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .flatMap((move) =>
+      move.kind !== 'transfer' ||
+      move.reversesMoveId ||
+      reversed.has(move.id) ||
+      startDate === null ||
+      move.date < startDate ||
+      (move.payload.fromId === null && move.payload.toId === null)
+        ? []
+        : [
+            {
+              moveId: move.id,
+              on: move.date,
+              fromId: move.payload.fromId,
+              toId: move.payload.toId,
+              cents: move.payload.cents,
+              isOutside: move.payload.isOutside === true,
+            },
+          ],
+    );
 }
 
 /** What outside transfers added to (positive) or took from (negative) the money on hand. */

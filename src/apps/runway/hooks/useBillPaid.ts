@@ -123,6 +123,8 @@ interface UseBillPaidOptions {
   onUndone?: () => void;
   /** A tick that an Undo toast can take back asks no confirm. */
   isQuick?: boolean;
+  /** Names the payment in the confirm, when it is not the one the screen shows. */
+  confirmTitle?: string;
 }
 
 /** Marks a bill's payment paid, ahead of its due date or not, or takes the mark back; `isReady` is false until the ledger has loaded. */
@@ -133,6 +135,7 @@ export function useBillPaid({
   onMarked,
   onUndone,
   isQuick = false,
+  confirmTitle,
 }: UseBillPaidOptions) {
   const { user } = useAuth();
   const { confirm } = useActionModal();
@@ -202,7 +205,7 @@ export function useBillPaid({
     );
     if (unfundedCents > 0 && !isQuick && amountCents === undefined) {
       const isConfirmed = await confirm({
-        title: `Mark ${billName} paid`,
+        title: confirmTitle ?? `Mark ${billName} paid`,
         message: `${mask(formatCents(unfundedCents))} of it is not set aside yet and comes out of Free to Spend. Later income days stop setting this payment aside.`,
         confirmText: CHECKLIST_WORDS.markPaid,
       });
