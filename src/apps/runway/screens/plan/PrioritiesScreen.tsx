@@ -11,7 +11,6 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import ActionRow from '@/components/ActionRow';
-import BackLink from '@/components/BackLink';
 import DetailSheet from '@/components/DetailSheet';
 import EmptyCard from '@/components/EmptyCard';
 import HelpTip from '@/components/HelpTip';
@@ -187,19 +186,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
   );
   const summary = !isDirty
     ? ''
-    : describeReorder(
-        assignments,
-        movedIds,
-        live,
-        originalTiers,
-        nameOf,
-        Object.fromEntries(
-          order.sections.map((section) => [
-            section.tier,
-            section.items.filter(isMovable).map((item) => item.itemId),
-          ]),
-        ) as Tiers,
-      );
+    : describeReorder(assignments, movedIds, live, originalTiers, nameOf, base);
   const savedText = describeSaved(movedIds, live, originalTiers, nameOf);
   const changeJson = isDirty
     ? JSON.stringify({
@@ -348,7 +335,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
   };
 
   const save = async () => {
-    if (isSavingRef.current || !user || live === null || !isDirty) return;
+    if (isSavingRef.current || !user || !isDirty) return;
     isSavingRef.current = true;
     setIsSaving(true);
     setError(null);
@@ -573,7 +560,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
         <div
           className={join(
             'border-border flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2',
-            flashedIds.includes(id) ? 'bg-accent' : 'bg-card',
+            flashedIds.includes(id) ? 'bg-accent' : 'bg-(--color-card)',
           )}
         >
           <span className='min-w-0 flex-1 text-sm font-medium break-words'>
@@ -689,11 +676,6 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
         headerAction={<ValuesEyeButton />}
       >
         <div className='flex min-h-[calc(100dvh-5rem-var(--site-banner-inset,0px))] flex-col gap-4 [@media(max-height:499px)]:min-h-[calc(100dvh-3rem-var(--site-banner-inset,0px))]'>
-          <BackLink
-            onBack={() =>
-              patchEdit((current) => ({ ...current, step: 'edit' }))
-            }
-          />
           <div className='space-y-1'>
             <ActionTitle>{PRIORITIES_WORDS.confirmTitle}</ActionTitle>
             <p className='text-muted-foreground text-sm break-words'>
