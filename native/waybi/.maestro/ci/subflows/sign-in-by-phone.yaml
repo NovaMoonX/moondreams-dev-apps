@@ -1,0 +1,17 @@
+# From sign-in: the phone number, the code the Auth emulator kept, Confirm. Used by sign-in-again.yaml; kept out of the top folder so `maestro test .maestro/ci` runs it only from there.
+appId: dev.moondreams.waybi
+---
+- tapOn: Use my phone number
+- tapOn: Your phone number
+- inputText: ${PHONE}
+- tapOn: Text me a code
+- extendedWaitUntil:
+    visible: Code
+    timeout: 20000
+- runScript:
+    file: ../scripts/emulatorPhone.js
+    env:
+      STEP: code
+- tapOn: Code
+- inputText: ${output.code}
+- tapOn: Confirm

@@ -13,18 +13,86 @@ import dev.moondreams.waybi.tracking.Point
  * Each point carries the account that was signed in when it was kept, and only goes up under
  * that account.
  */
-internal class PointStore(context: Context) : SQLiteOpenHelper(context, "waybi_tracking.db", null, 2) {
+internal class PointStore(context: Context) : SQLiteOpenHelper(context, "waybi_tracking.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE points (at INTEGER PRIMARY KEY, lat REAL NOT NULL, lon REAL NOT NULL, accuracy REAL NOT NULL, " +
                 "speed REAL, source TEXT NOT NULL, reason TEXT NOT NULL, uploaded INTEGER NOT NULL DEFAULT 0, uid TEXT)",
         )
+        createBatteryLog(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // Version 1 had no account column; its points belong to nobody known and never go up.
         if (oldVersion < 2) db.execSQL("ALTER TABLE points ADD COLUMN uid TEXT")
+        if (oldVersion < 3) createBatteryLog(db)
+    }
+
+    private fun createBatteryLog(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS battery (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, level REAL NOT NULL, " +
+                "charge_uah INTEGER, charging INTEGER NOT NULL, plugged TEXT, reason TEXT NOT NULL, mode TEXT, profile TEXT)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS battery_at ON battery (at)")
+    }
+
+    // ---- the battery log (test screen and battery runs) ----------------------------------------
+
+    fun logBattery(b: BatteryReading, reason: String, mode: String?, profile: String?) {
+        val values = ContentValues().apply {
+            put("at", b.atMs)
+            put("level", b.levelPct)
+            b.chargeUah?.let { put("charge_uah", it) } ?: putNull("charge_uah")
+            put("charging", if (b.charging) 1 else 0)
+            b.plugged?.let { put("plugged", it) } ?: putNull("plugged")
+            put("reason", reason)
+            mode?.let { put("mode", it) } ?: putNull("mode")
+            profile?.let { put("profile", it) } ?: putNull("profile")
+        }
+        writableDatabase.insert("battery", null, values)
+        if (++batteryRowsSinceTrim >= TRIM_EVERY) {
+            batteryRowsSinceTrim = 0
+            trimBattery()
+        }
+    }
+
+    /** Battery log rows at or after [sinceMs], newest first. */
+    fun batteryLog(sinceMs: Long, limit: Int): List<Map<String, Any?>> =
+        readableDatabase.rawQuery(
+            "SELECT at, level, charge_uah, charging, plugged, reason, mode, profile FROM battery WHERE at >= ? ORDER BY at DESC, id DESC LIMIT ?",
+            arrayOf(sinceMs.toString(), limit.toString()),
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(
+                        mapOf(
+                            "atMs" to c.getLong(0).toDouble(),
+                            "levelPct" to c.getDouble(1),
+                            "chargeUah" to if (c.isNull(2)) null else c.getLong(2).toDouble(),
+                            "charging" to (c.getInt(3) == 1),
+                            "plugged" to if (c.isNull(4)) null else c.getString(4),
+                            "reason" to c.getString(5),
+                            "mode" to if (c.isNull(6)) null else c.getString(6),
+                            "profile" to if (c.isNull(7)) null else c.getString(7),
+                        ),
+                    )
+                }
+            }
+        }
+
+    fun newestBatteryAt(): Long? =
+        readableDatabase.rawQuery("SELECT MAX(at) FROM battery", null).use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+        }
+
+    private var batteryRowsSinceTrim = 0
+
+    /** A week of battery rows, and never more than [MAX_BATTERY_ROWS] (a busy day of state changes). */
+    private fun trimBattery() {
+        val weekAgo = System.currentTimeMillis() - 7L * 24 * 3600 * 1000
+        writableDatabase.delete("battery", "at < ?", arrayOf(weekAgo.toString()))
+        writableDatabase.execSQL("DELETE FROM battery WHERE id <= (SELECT id FROM battery ORDER BY id DESC LIMIT 1 OFFSET $MAX_BATTERY_ROWS)")
     }
 
     fun keep(point: Point, reason: PersistReason, uid: String?) {
@@ -47,7 +115,17 @@ internal class PointStore(context: Context) : SQLiteOpenHelper(context, "waybi_t
     }
 
     fun recent(limit: Int): List<Map<String, Any?>> =
-        readableDatabase.rawQuery("SELECT at, lat, lon, accuracy, speed, source, reason, uploaded FROM points ORDER BY at DESC LIMIT ?", arrayOf(limit.toString())).use { c ->
+        rows("SELECT at, lat, lon, accuracy, speed, source, reason, uploaded FROM points ORDER BY at DESC LIMIT ?", arrayOf(limit.toString()))
+
+    /** Points kept between two times, oldest first. */
+    fun between(fromMs: Long, toMs: Long, limit: Int): List<Map<String, Any?>> =
+        rows(
+            "SELECT at, lat, lon, accuracy, speed, source, reason, uploaded FROM points WHERE at >= ? AND at <= ? ORDER BY at LIMIT ?",
+            arrayOf(fromMs.toString(), toMs.toString(), limit.toString()),
+        )
+
+    private fun rows(sql: String, args: Array<String>): List<Map<String, Any?>> =
+        readableDatabase.rawQuery(sql, args).use { c ->
             buildList {
                 while (c.moveToNext()) {
                     add(
@@ -139,5 +217,6 @@ internal class PointStore(context: Context) : SQLiteOpenHelper(context, "waybi_t
     private companion object {
         const val TRIM_EVERY = 200
         const val MAX_POINTS = 20_000
+        const val MAX_BATTERY_ROWS = 3_000
     }
 }

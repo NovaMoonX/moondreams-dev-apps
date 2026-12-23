@@ -1,0 +1,54 @@
+import { getDatabase, onValue, ref } from '@react-native-firebase/database';
+
+/**
+ * `waybi/live/{uid}`: the newest spot a person's phone sent, which the database rules let only the people they share
+ * it with read (`.claude/rules/waybi.md`, the sharing grants). `atMs` is when the phone took it; `updatedAt` is when
+ * it reached the server.
+ */
+export type LiveSpot = {
+  lat: number;
+  lon: number;
+  accuracyM: number;
+  atMs: number;
+  updatedAt: number | null;
+};
+
+/** A `waybi/live/{uid}` value, or null when it is missing or not a spot. */
+export function readLiveSpot(value: unknown): LiveSpot | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { lat, lon, accuracyM, atMs, updatedAt } = value as Record<string, unknown>;
+  if (typeof lat !== 'number' || typeof lon !== 'number' || typeof atMs !== 'number') return null;
+  return {
+    lat,
+    lon,
+    accuracyM: typeof accuracyM === 'number' ? accuracyM : 0,
+    atMs,
+    updatedAt: typeof updatedAt === 'number' ? updatedAt : null,
+  };
+}
+
+/** A person's newest spot as it changes; a read the rules refuse reaches `onError` and ends the read. */
+export const watchLiveSpot = (
+  uid: string,
+  onChange: (spot: LiveSpot | null) => void,
+  onError: (error: Error) => void,
+) =>
+  onValue(
+    ref(getDatabase(), `waybi/live/${uid}`),
+    (snapshot) => onChange(readLiveSpot(snapshot.val())),
+    onError,
+  );
+
+/**
+ * How far the server's clock is ahead of this phone's, as the database measures it, so ages are counted in the
+ * server's time; 0 until it is known.
+ */
+export const watchServerTimeOffset = (onChange: (offsetMs: number) => void, onError: (error: Error) => void) =>
+  onValue(
+    ref(getDatabase(), '.info/serverTimeOffset'),
+    (snapshot) => {
+      const offset: unknown = snapshot.val();
+      onChange(typeof offset === 'number' ? offset : 0);
+    },
+    onError,
+  );

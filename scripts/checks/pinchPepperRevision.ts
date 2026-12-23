@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { NEW_CHOICE } from '../../src/components/forms/PickOrCreate.tsx';
 import {
   getInitialData,
+  parseRecipeFormData,
   type IngredientRow,
   type RecipeFormData,
 } from '../../src/apps/pinch/components/recipes/recipeFormModel.ts';
 import type { RecipeRevision } from '../../src/apps/pinch/lib/reviseRecipe.ts';
+import { toRevisedCare } from '../../src/apps/pinch/utils/recipeCare.ts';
 import type {
   Collection,
   ResolvedIngredient,
@@ -96,7 +98,13 @@ const base: RecipeFormData = {
   ],
   steps: ['Melt the butter.', 'Add the salt.', 'Serve.'],
   stepSections: [null, null, null],
-  care: { fridge: '3', freezer: '', reheat: '', tip: '' },
+  care: {
+    fridge: '3',
+    freezer: '',
+    doesNotFreeze: false,
+    reheat: '',
+    tip: '',
+  },
   sourceChoice: { choice: 'src-mom', newText: '' },
   collections: { ids: ['col-weeknight'], added: [] },
 };
@@ -243,15 +251,46 @@ assert.ok(categories.marks.categories);
 assert.deepEqual(categories.data.categories, ['SIDE', 'SNACK']);
 
 const care = apply({
-  care: { fridgeDays: 4, freezerDays: null, reheat: 'Oven', tip: null },
+  care: {
+    fridgeDays: 4,
+    freezerDays: null,
+    doesNotFreeze: false,
+    reheat: 'Oven',
+    tip: null,
+  },
 });
 assert.ok(care.marks.care);
 assert.deepEqual(care.data.care, {
   fridge: '4',
   freezer: '',
+  doesNotFreeze: false,
   reheat: 'Oven',
   tip: '',
 });
+
+const noFreeze = apply({ care: { ...input.care!, doesNotFreeze: true } });
+assert.ok(noFreeze.marks.care, "marking a dish as doesn't freeze is a change");
+assert.equal(noFreeze.data.care.doesNotFreeze, true);
+
+const kept = { ...input.care!, doesNotFreeze: true };
+const answerCare = (care: object) => toRevisedCare(care, kept)?.doesNotFreeze;
+assert.equal(
+  answerCare({ fridgeDays: 3, freezerDays: null }),
+  true,
+  'an answer without the key keeps what the recipe had',
+);
+assert.equal(answerCare({ fridgeDays: 3, freezerDays: 30 }), false);
+assert.equal(
+  answerCare({ fridgeDays: 3, freezerDays: null, doesNotFreeze: false }),
+  false,
+);
+
+const oldCare = { fridge: '3', freezer: '', reheat: '', tip: '' };
+assert.equal(
+  parseRecipeFormData({ ...base, care: oldCare })?.care.doesNotFreeze,
+  false,
+  'a stored draft from before the key still reads',
+);
 
 const known = apply({ source: "MOM'S CARDS" });
 assert.ok(

@@ -57,7 +57,13 @@ const fieldsOf = (plan: ContainerPlan) => {
 const careOf = (
   fridgeDays: number | null,
   freezerDays: number | null,
-): RecipeCare => ({ fridgeDays, freezerDays, reheat: null, tip: null });
+): RecipeCare => ({
+  fridgeDays,
+  freezerDays,
+  doesNotFreeze: false,
+  reheat: null,
+  tip: null,
+});
 
 const NOW = NOON_ON_THE_18TH;
 const toss: BulkAction = { kind: 'TOSS', from: 'FRIDGE' };

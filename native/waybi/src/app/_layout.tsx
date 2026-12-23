@@ -16,8 +16,14 @@ import { useCSSVariable } from 'uniwind';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
+import { useRememberTimeZone } from '@/history/timeZone';
+import { useLiveDriver } from '@/live/useLiveDriver';
 import { startAppCheck } from '@/lib/firebase/appCheck';
+import { useAfterSignIn } from '@/onboarding/afterSignIn';
+import { useDeviceToken } from '@/lib/notifications/deviceToken';
 import { markIntroSeen, useIntroSeen } from '@/onboarding/introSeen';
+import { startRoute } from '@/onboarding/startRoute';
+import { PermissionWatch } from '@/permissions/PermissionWatch';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { useVersionGate } from '@/versionGate/versionGate';
 
@@ -45,6 +51,7 @@ export default function RootLayout() {
         <DebugDetailsProvider>
           <StatusBar style='auto' />
           <Routes />
+          <PermissionWatch />
         </DebugDetailsProvider>
       </AuthProvider>
     </NativeUIProvider>
@@ -56,10 +63,16 @@ export default function RootLayout() {
 // screen.
 function Routes() {
   const { user, checking } = useAuth();
+  // Live sending follows the person's own sharing wherever they are in the app, not only on the map.
+  useLiveDriver(user?.uid ?? null);
   const introSeen = useIntroSeen();
   const gate = useVersionGate();
   const background = String(useCSSVariable('--color-background') ?? '');
   const ready = !checking && introSeen !== null;
+  // Signed in with no circle yet, Home moves on to start-or-join (or to an invite link that came before sign-in).
+  useAfterSignIn(ready && !gate.updateRequired);
+  useDeviceToken(user?.uid ?? null);
+  useRememberTimeZone(user?.uid ?? null);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
@@ -74,18 +87,35 @@ function Routes() {
   if (gate.updateRequired) {
     return <UpdateRequired installed={gate.installed} minimum={gate.minimum} store={gate.store} />;
   }
+  // Every guard names where a blocked screen goes. Without one, Expo Router falls back to the shortest route name
+  // (sign-in beat welcome), not the first screen written here, so a fresh install skipped the intro. Both groups go
+  // to `start`, so signing in and out always lands where startRoute says: a screen that draws something, never one
+  // that only redirects (signing back in by phone on iOS once showed a blank screen, #1653).
+  const start = startRoute({ signedIn: user !== null, introSeen: introSeen === true });
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }}>
-      <Stack.Protected guard={user !== null}>
+      <Stack.Protected guard={user !== null} redirectTo={start}>
         <Stack.Screen name='index' />
+        <Stack.Screen name='(tabs)' />
         <Stack.Screen name='account' />
         <Stack.Screen name='add-phone' />
+        <Stack.Screen name='onboarding/start-or-join' />
+        <Stack.Screen name='onboarding/start' />
+        <Stack.Screen name='onboarding/join' />
+        <Stack.Screen name='onboarding/ready' />
+        <Stack.Screen name='circles/index' />
+        <Stack.Screen name='circles/[cid]' />
+        <Stack.Screen name='tracking' />
+        <Stack.Screen name='location-ask' />
+        <Stack.Screen name='location-needed' />
+        <Stack.Screen name='notify-ask' />
         <Stack.Screen name='dev/components' />
         <Stack.Screen name='dev/keyboard' />
+        <Stack.Screen name='dev/theme' />
       </Stack.Protected>
-      <Stack.Protected guard={user === null}>
-        {/* First of the group, so a phone that hasn't seen the intro opens on it. Once it's seen (Skip, the last
-            page or "I already have an account"), the welcome gives way to sign-in in the same render. */}
+      <Stack.Protected guard={user === null} redirectTo={start}>
+        {/* Once the intro is seen (Skip, the last page or "I already have an account"), the welcome gives way to
+            sign-in in the same render. */}
         <Stack.Protected guard={!introSeen} redirectTo='sign-in'>
           <Stack.Screen name='welcome' />
         </Stack.Protected>
