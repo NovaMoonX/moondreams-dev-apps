@@ -30,6 +30,18 @@
         "function": { "functionId": "helmMcp", "region": "us-central1" }
       },
       {
+        "source": "/waybi",
+        "destination": "/prerendered/waybi.html"
+      },
+      {
+        "source": "/waybi/privacy",
+        "destination": "/prerendered/waybi-privacy.html"
+      },
+      {
+        "source": "/waybi/delete-account",
+        "destination": "/prerendered/waybi-delete-account.html"
+      },
+      {
         "source": "!/assets/**",
         "destination": "/index.html"
       }
