@@ -35,9 +35,9 @@ const SEES: Record<SharingLevel, (name: string) => string> = {
   stream: (name) =>
     `**${name}** sees your dot move as you go, every few seconds. You can change it any time.`,
   live: (name) =>
-    `**${name}** sees your dot on the map. It updates about every 5 minutes while you move. You can change it any time.`,
+    `**${name}** sees your dot move on the map, whenever they look. You can change it any time.`,
   places: (name) =>
-    `**${name}** won't see your dot. They're just notified when you get to or leave places you share, like home. You can change it any time.`,
+    `**${name}** won't see your dot. They'll just be notified when you get to or leave places you share, like home. You can change it any time.`,
   nothing: (name) =>
     `You'll still see what people in **${name}** share with you, and they won't see where you are. You can change it any time.`,
 };
