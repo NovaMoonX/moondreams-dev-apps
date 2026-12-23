@@ -21,26 +21,6 @@ internal object FirebaseSetup {
     @Volatile
     private var done = false
 
-    /** Where the database emulator was applied in this process, or null. Lives as long as the process, so a
-     *  development build's JavaScript reload (which runs src/lib/firebase/emulators.ts again) can't apply it twice. */
-    @Volatile
-    private var databaseEmulator: String? = null
-
-    /**
-     * Points the app's Realtime Database at the local emulator, once per process, before anything reads it. The
-     * JavaScript side calls this on Android instead of React Native Firebase's connectDatabaseEmulator, which makes
-     * the database apply the emulator again on every later read; once a read has started that throws
-     * "Cannot call useEmulator() after instance has already been initialized" on a native thread, where nothing
-     * can catch it, and a development build shows its error screen (seen on CI's phone, Dec 23).
-     * Returns true when this call applied it.
-     */
-    @Synchronized
-    fun useDatabaseEmulator(host: String, port: Int): Boolean {
-        if (databaseEmulator != null) return false
-        databaseEmulator = "$host:$port"
-        return runCatching { FirebaseDatabase.getInstance().useEmulator(host, port) }.isSuccess
-    }
-
     @Synchronized
     fun ensure(context: Context) {
         if (done) return
@@ -57,8 +37,8 @@ internal object FirebaseSetup {
         val port = prefs.getInt(EMULATOR_PORT, 0)
         // Only a development build talks to the emulator; a release build never does, whatever was saved.
         if (debuggable && host != null && port > 0) {
-            // The same once-per-process step the JavaScript side uses, so the two never apply it twice.
-            useDatabaseEmulator(host, port)
+            // Fails if the JavaScript side already pointed this instance at the emulator, which is the same place.
+            runCatching { FirebaseDatabase.getInstance().useEmulator(host, port) }
         }
     }
 }

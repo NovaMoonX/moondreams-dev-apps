@@ -10,8 +10,6 @@ import {
 } from '@react-native-firebase/firestore';
 import { Platform } from 'react-native';
 
-import { applyDatabaseEmulatorOnce } from '../../../modules/waybi-tracking';
-
 /** The repo root's firebase.json emulator ports, so the app and the site share one local suite. */
 export const EMULATOR_PORTS = {
   auth: 9099,
@@ -39,22 +37,14 @@ if (USE_FIREBASE_EMULATORS) {
     getAuth(),
     `http://${FIREBASE_EMULATOR_HOST}:${EMULATOR_PORTS.auth}`,
   );
-  // On Android the tracking module applies it natively, once per process: React Native Firebase's own
-  // connectDatabaseEmulator applies it again on every later read, and after a JavaScript reload that throws on a
-  // native thread ("Cannot call useEmulator() after instance has already been initialized"), crashing the
-  // development build (CI's phone, Dec 23). `npm run database-emulator:check` keeps it that way.
-  if (
-    !applyDatabaseEmulatorOnce(FIREBASE_EMULATOR_HOST, EMULATOR_PORTS.database)
-  ) {
-    try {
-      connectDatabaseEmulator(
-        getDatabase(),
-        FIREBASE_EMULATOR_HOST,
-        EMULATOR_PORTS.database,
-      );
-    } catch {
-      // A background upload already pointed the database at the same emulator in this process.
-    }
+  try {
+    connectDatabaseEmulator(
+      getDatabase(),
+      FIREBASE_EMULATOR_HOST,
+      EMULATOR_PORTS.database,
+    );
+  } catch {
+    // A background upload already pointed the database at the same emulator in this process.
   }
   connectFirestoreEmulator(
     getFirestore(),
