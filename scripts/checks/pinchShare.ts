@@ -151,6 +151,7 @@ check(
       'url',
     ]);
     assert.deepEqual(Object.keys(result.care ?? {}).sort(), [
+      'doesNotFreeze',
       'freezerDays',
       'fridgeDays',
       'reheat',
@@ -396,10 +397,7 @@ check('every text and list cap holds at the cap and one past it', () => {
   assert.deepEqual(sectioned?.steps, ['Dice', 'Boil', 'Drain']);
   assert.equal(sectioned?.stepSections.length, 3);
   assert.equal(sectioned?.stepSections[0], 'Prep');
-  assert.equal(
-    sectioned?.stepSections[1]?.length,
-    L.MAX_STEP_SECTION_LENGTH,
-  );
+  assert.equal(sectioned?.stepSections[1]?.length, L.MAX_STEP_SECTION_LENGTH);
   assert.equal(sectioned?.stepSections[2], null);
   assert.deepEqual(
     toSharedRecipe(recipe({ steps: ['A', 'B'] }))?.stepSections,
