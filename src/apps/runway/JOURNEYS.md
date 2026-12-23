@@ -254,12 +254,22 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **By level:** the same at each.
 
 1. Ask sits in the top bar of every main screen, with its own small face so it reads as someone to ask. A dot marks it until you open it.
-2. The first time, it says plainly what it is: on your phone only, no internet, answers only, and how much space it takes. (coming: Ask Runway, #1589)
-3. It knows you are on Home. Try a question. (coming: Ask Runway, #1589)
-4. The answer comes from your plan on the phone. It can explain, but it can't change anything. (coming: Ask Runway, #1589)
+2. The first time, it says plainly what it is: on your phone only and answers only. When a download is offered, it says how much space it takes.
+3. It knows you are on Home. Try a question.
+4. The answer comes from your plan on the phone. It can explain, but it can't change anything.
 5. Now open a payday.
 6. Ask is in this top bar too.
-7. Here it offers questions about this pay. (coming: Ask Runway, #1589)
+7. Here it offers questions about this pay.
+
+## `recap` Start the morning
+
+- **For:** The owner, who tracks.
+- **Levels:** Plan, Track, Link
+- **Built by:** [#1683](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1683)
+- **By level:** the same at each.
+
+1. The first open before noon starts with what needs you, your numbers and what changed since yesterday. A line opens its screen.
+2. Home, as usual. The recap stays away for the rest of the day, on every device.
 
 ## `hours` Pay by the hour
 

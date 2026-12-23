@@ -72,4 +72,11 @@ export const DEVICE_WRITES: {
     write: 'saveSignedInSetup',
     reason: 'tap: the person signed in from setup to keep what they had typed',
   },
+  {
+    file: 'components/recap/RecapHost.tsx',
+    hook: 'RecapHost',
+    write: 'keepRecap',
+    reason:
+      'device fact: the figures as the person saw them on this open and that the recap showed',
+  },
 ];

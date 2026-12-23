@@ -93,6 +93,7 @@ export type HomeCardAction =
   | { door: 'trackInvite' }
   | { door: 'bankBacked' }
   | { door: 'settings' }
+  | { door: 'ask' }
   | { door: 'draft'; kind: HomeCardDraftKind }
   | {
       door: 'addPick';
@@ -221,6 +222,7 @@ export interface HomeCardsInput {
   isTrackInvited: boolean;
   isBankBackedNew: boolean;
   isSettingsMovedNew: boolean;
+  isAskNew: boolean;
   skippedPicks: HomeCardPick[];
   closedIds: string[];
 }
@@ -318,6 +320,7 @@ const FOR_GOOD_KINDS = [
   'mainAccount',
   'settingsMoved',
   'horizonNudge',
+  'askRunway',
 ];
 const isForGood = (id: string) => FOR_GOOD_KINDS.includes(id.split(':')[0]);
 
@@ -1014,6 +1017,17 @@ const toKnowCards = (input: HomeCardsInput): HomeCard[] => {
       title: HOME_CARD_WORDS.settingsMovedTitle,
       line: HOME_CARD_WORDS.settingsMovedLine,
       action: { door: 'settings' },
+    }),
+    ...know({
+      isShown: input.isAskNew,
+      id: 'askRunway',
+      kind: 'askRunway',
+      rank: 118,
+      icon: 'new',
+      eyebrow: HOME_CARD_WORDS.newEyebrow,
+      title: HOME_CARD_WORDS.askTitle,
+      line: HOME_CARD_WORDS.askLine,
+      action: { door: 'ask' },
     }),
   ];
 };

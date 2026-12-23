@@ -61,6 +61,9 @@ import {
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import BankLogo from '@apps/runway/components/BankLogo';
 import { EMAIL_WORDS } from '@apps/runway/components/emailWords';
+import AskSettings from '@apps/runway/components/ask/AskSettings';
+import RecapDebug from '@apps/runway/components/recap/RecapDebug';
+import RecapSettingsRow from '@apps/runway/components/recap/RecapSettingsRow';
 import SortingPausedRow from '@apps/runway/components/SortingPausedRow';
 import { getOpenPeriod, isTrackingLevel } from '@apps/runway/engine/level';
 import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
@@ -284,7 +287,7 @@ function SettingsScreen({ onClose, onOpenDoneForYou }: SettingsScreenProps) {
             />
           )}
         </div>
-        <ul className='border-border rounded-2xl border px-3'>
+        <ul className='border-border divide-border divide-y rounded-2xl border px-3'>
           <SettingsRowWithSwitch
             icon={<EyeOff className='size-5' />}
             title={SETTINGS_WORDS.hideOnOpen}
@@ -300,7 +303,10 @@ function SettingsScreen({ onClose, onOpenDoneForYou }: SettingsScreenProps) {
               />
             }
           />
+          <RecapSettingsRow />
         </ul>
+        <RecapDebug />
+        <AskSettings />
         <ActionSection caption={SETTINGS_GROUP_WORDS.planning}>
           <div className='border-border divide-border divide-y rounded-2xl border'>
             <SettingsRow

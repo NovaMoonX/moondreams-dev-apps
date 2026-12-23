@@ -57,6 +57,7 @@ const NOTHING: HomeCardsInput = {
   isTrackInvited: false,
   isBankBackedNew: false,
   isSettingsMovedNew: false,
+  isAskNew: false,
   skippedPicks: [],
   closedIds: [],
 };
@@ -173,6 +174,7 @@ const ALL_KNOW: Partial<HomeCardsInput> = {
   level: 'link',
   isBankBackedNew: true,
   isSettingsMovedNew: true,
+  isAskNew: true,
   isPrioritiesAsked: true,
   isTrackInvited: true,
   isMainAccountAsked: true,
@@ -191,6 +193,9 @@ assert.ok(!kinds(ALL_KNOW).includes('unkept'));
 const withAct = kinds({ ...ALL_KNOW, dueBills: EVERY_ACT.dueBills });
 assert.equal(withAct[0], 'billDue');
 assert.equal(withAct.length, HOME_CARD_CAP);
+
+assert.deepEqual(kinds({ isAskNew: true }), ['askRunway']);
+assert.deepEqual(kinds({ isAskNew: true, closedIds: ['askRunway'] }), []);
 
 const rule = build({ level: 'link', ruleIds: ['x', 'y'] }).cards[0];
 assert.deepEqual(rule.closeIds, ['rules:x', 'rules:y']);

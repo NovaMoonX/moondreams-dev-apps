@@ -720,22 +720,19 @@
           "screen": "HomeScreen"
         },
         {
-          "say": "The first time, it says plainly what it is: on your phone only, no internet, answers only, and how much space it takes.",
-          "tap": "Download",
-          "planned": "Ask Runway",
-          "issue": 1589
+          "say": "The first time, it says plainly what it is: on your phone only and answers only. When a download is offered, it says how much space it takes.",
+          "tap": "Start asking",
+          "screen": "AskIntro"
         },
         {
           "say": "It knows you are on Home. Try a question.",
           "tap": "A suggested question",
-          "planned": "Ask Runway",
-          "issue": 1589
+          "screen": "AskConversation"
         },
         {
           "say": "The answer comes from your plan on the phone. It can explain, but it can't change anything.",
           "tap": "Back",
-          "planned": "Ask Runway",
-          "issue": 1589
+          "screen": "AskConversation"
         },
         {
           "say": "Now open a payday.",
@@ -750,8 +747,26 @@
         {
           "say": "Here it offers questions about this pay.",
           "tap": null,
-          "planned": "Ask Runway",
-          "issue": 1589
+          "screen": "AskConversation"
+        }
+      ]
+    },
+    {
+      "id": "recap",
+      "name": "Start the morning",
+      "person": "The owner, who tracks",
+      "levels": ["plan", "track", "link"],
+      "issue": 1683,
+      "steps": [
+        {
+          "say": "The first open before noon starts with what needs you, your numbers and what changed since yesterday. A line opens its screen.",
+          "tap": "Start the day",
+          "screen": "RecapSheet"
+        },
+        {
+          "say": "Home, as usual. The recap stays away for the rest of the day, on every device.",
+          "tap": null,
+          "screen": "HomeScreen"
         }
       ]
     },

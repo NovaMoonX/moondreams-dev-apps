@@ -11,21 +11,13 @@ import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useCanSeeDebugDetails } from '@lib/debugProfiles/useCanSeeDebugDetails';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { HOME_CARD_WORDS } from '@apps/runway/constants';
+import { useAskOpener } from '@apps/runway/components/ask/useAskOpener';
 import { useHomeCards } from '@apps/runway/hooks/useHomeCards';
-import { useReconnectLink } from '@apps/runway/hooks/useReconnectLink';
 import HomeCard from '@apps/runway/screens/home/HomeCard';
 import HomeCardSheets from '@apps/runway/screens/home/HomeCardSheets';
+import { useRunHomeCard } from '@apps/runway/screens/home/useRunHomeCard';
 import WhyTheseCards from '@apps/runway/screens/home/WhyTheseCards';
 import type { HomeCardAction } from '@apps/runway/utils/homeCards';
-import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
-
-const PLAN_SECTION_BY_DRAFT = {
-  bill: 'bills',
-  envelope: 'envelopes',
-  goal: 'goals',
-  income: 'income',
-  card: 'cards',
-} as const;
 
 const focusAfterClose = (nextId: string | null) =>
   requestAnimationFrame(() => {
@@ -103,20 +95,17 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
   const { cards, why, isLoaded, close, undoClose } = useHomeCards();
   const canSeeDebug = useCanSeeDebugDetails();
   const networkStatus = useNetworkStatus();
-  const { reconnect, busyId } = useReconnectLink();
-  const {
-    openDay,
-    openView,
-    openFixes,
-    openMoreEntry,
-    showTab,
-    showOnPlan,
-    showAddOnTab,
-  } = useRunwayUrlState();
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [lastIndex, setLastIndex] = useState(0);
   const [open, setOpen] = useState<HomeCardAction | null>(null);
   const [isWhyOpen, setIsWhyOpen] = useState(false);
+  const ask = useAskOpener('home');
+  const { run, busyId } = useRunHomeCard({
+    close,
+    onOpenAsk: ask.open,
+    onOpenDoneForYou,
+    onOpenSheet: setOpen,
+  });
   const { ref, minHeight } = useKeptHeight(
     uid === null ? null : `runway.homeCardsHeight.${uid}`,
     isLoaded,
@@ -131,47 +120,6 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
   const show = (id: string) => {
     setCurrentId(id);
     setLastIndex(cards.findIndex((card) => card.id === id));
-  };
-
-  const run = (action: HomeCardAction) => {
-    const { door } = action;
-    if (action.door === 'day') return void openDay(action.dayKey);
-    if (action.door === 'reconnect') {
-      if (networkStatus === 'offline') {
-        return void addToast({ title: HOME_CARD_WORDS.offline, type: 'info' });
-      }
-      return void reconnect(action.linkId, action.bank, {
-        isQuietWhenBack: true,
-      }).then((isBack) => {
-        if (isBack)
-          addToast({
-            title: HOME_CARD_WORDS.reconnected(action.bank),
-            type: 'success',
-          });
-      });
-    }
-    if (door === 'needsHome') return void openView('needsHome');
-    if (door === 'rules') return void openView('rules');
-    if (door === 'fixes') return void openFixes();
-    if (door === 'freeToSpend') return void openView('freeToSpend');
-    if (action.door === 'horizonShort') {
-      return void showOnPlan('horizon', { itemId: action.itemId });
-    }
-    if (door === 'spend') return void showTab('spend');
-    if (door === 'doneForYou') return onOpenDoneForYou();
-    if (door === 'priorities') return void openMoreEntry('priorities');
-    if (door === 'settings') {
-      if (networkStatus !== 'offline') void close('settingsMoved');
-      return void openMoreEntry('settings');
-    }
-    if (action.door === 'draft' && action.kind !== 'purchase') {
-      const { kind } = action;
-      if (kind === 'expense' || kind === 'expectedIncome') {
-        return void showAddOnTab(kind, 'days');
-      }
-      return void showAddOnTab(kind, 'plan', PLAN_SECTION_BY_DRAFT[kind]);
-    }
-    setOpen(action);
   };
 
   const dismiss = (id: string) => {
@@ -276,6 +224,7 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
         onDismiss={dismiss}
         onAskLater={(id) => closeCard(id, HOME_CARD_WORDS.lateAsked)}
       />
+      {ask.sheet}
       {isWhyOpen && (
         <WhyTheseCards why={why} onClose={() => setIsWhyOpen(false)} />
       )}

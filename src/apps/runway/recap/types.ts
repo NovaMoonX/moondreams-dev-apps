@@ -1,5 +1,7 @@
 import type { AskDoor, AskPay } from '@apps/runway/ask/types';
-import type { Cents, DateOnly, Level } from '@apps/runway/types';
+import type { Cents, DateOnly, Level, RecapSnapshot } from '@apps/runway/types';
+
+export type { RecapSnapshot };
 
 export interface RecapCard {
   id: string;
@@ -9,18 +11,6 @@ export interface RecapCard {
   title: string;
   line: string;
   door: AskDoor | null;
-}
-
-/** The figures as the person last saw them on a day, which the next morning is compared with. */
-export interface RecapSnapshot {
-  on: DateOnly;
-  takenAt: number;
-  freeCents: Cents | null;
-  allCents: Cents | null;
-  balances: Record<string, Cents>;
-  overIds: string[];
-  /** `billId:dueOn` of each payment marked paid. */
-  paidKeys: string[];
 }
 
 export interface RecapFigures {

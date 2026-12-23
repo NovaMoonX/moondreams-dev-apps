@@ -5,6 +5,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
+import AskButton from '@apps/runway/components/ask/AskButton';
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import EmptyCard from '@/components/EmptyCard';
@@ -548,7 +549,12 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
     <Subview
       title={formatDayTitle(day.on)}
       onClose={onClose}
-      headerAction={<ValuesEyeButton />}
+      headerAction={
+        <div className='flex shrink-0 items-center gap-3'>
+          <AskButton screen='days' isPayday isFaceOnly />
+          <ValuesEyeButton />
+        </div>
+      }
     >
       <div className='space-y-4'>
         <div className='border-border bg-accent rounded-2xl border p-4'>

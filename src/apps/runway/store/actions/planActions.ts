@@ -43,6 +43,7 @@ import {
   unlinkTrackingPeriod,
 } from '@apps/runway/engine/level';
 import type { SetupAnswers } from '@apps/runway/utils/setupAnswers';
+import { keepSnapshots } from '@apps/runway/recap/buildRecap';
 import { openJson, sealJson } from '@apps/runway/security';
 import { getLedgerMark } from '@apps/runway/store/actions/closingActions';
 import {
@@ -53,6 +54,7 @@ import type {
   ChangeDoc,
   ChangeSealed,
   DateOnly,
+  RecapSnapshot,
   HoldsPromptChoice,
   HomeSectionId,
   MoveDoc,
@@ -102,6 +104,10 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       // A plan made now never had the old places, so it isn't told they moved.
       closedCards: [{ id: 'settingsMoved', closedAt: Date.now() }],
       seenHomeSections: [],
+      askSeenAt: null,
+      recapOffAt: null,
+      recapSeenOn: null,
+      recapSnapshots: null,
     } satisfies PlanSealedFields,
     encryption,
   );
@@ -191,6 +197,10 @@ export async function setNotify(
         setup: current.setup ?? null,
         closedCards: current.closedCards ?? null,
         seenHomeSections: current.seenHomeSections ?? null,
+        askSeenAt: current.askSeenAt ?? null,
+        recapOffAt: current.recapOffAt ?? null,
+        recapSeenOn: current.recapSeenOn ?? null,
+        recapSnapshots: current.recapSnapshots ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -219,6 +229,10 @@ export type SealedPatch = Partial<
     | 'setup'
     | 'closedCards'
     | 'seenHomeSections'
+    | 'askSeenAt'
+    | 'recapOffAt'
+    | 'recapSeenOn'
+    | 'recapSnapshots'
   >
 >;
 
@@ -257,6 +271,10 @@ export async function sealPlanFields(
       setup: current.setup ?? null,
       closedCards: current.closedCards ?? null,
       seenHomeSections: current.seenHomeSections ?? null,
+      askSeenAt: current.askSeenAt ?? null,
+      recapOffAt: current.recapOffAt ?? null,
+      recapSeenOn: current.recapSeenOn ?? null,
+      recapSnapshots: current.recapSnapshots ?? null,
       ...patch,
     } satisfies PlanSealedFields,
     encryption,
@@ -329,6 +347,41 @@ export async function setBankBackedSeen(
   encryption: RunwayEncryption,
 ) {
   await patchSealedFields(uid, encryption, { bankBackedSeenAt: Date.now() });
+}
+
+export async function setAskSeen(uid: string, encryption: RunwayEncryption) {
+  // Unstamped, as is every write below: no figure is worked out from what was seen.
+  await patchSealedFields(uid, encryption, { askSeenAt: Date.now() }, false);
+}
+
+export async function setRecapOn(
+  uid: string,
+  encryption: RunwayEncryption,
+  isOn: boolean,
+) {
+  await patchSealedFields(
+    uid,
+    encryption,
+    { recapOffAt: isOn ? null : Date.now() },
+    false,
+  );
+}
+
+export async function keepRecap(
+  uid: string,
+  encryption: RunwayEncryption,
+  snapshot: RecapSnapshot,
+  seenOn: DateOnly | null,
+) {
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({
+      recapSnapshots: keepSnapshots(current.recapSnapshots ?? [], snapshot),
+      ...(seenOn === null ? {} : { recapSeenOn: seenOn }),
+    }),
+    false,
+  );
 }
 
 /** Tells the server which zone the phone is in, so it reads a day's start where the person is. */
@@ -428,6 +481,10 @@ export async function dismissHorizonNudge(
         setup: current.setup ?? null,
         closedCards: current.closedCards ?? null,
         seenHomeSections: current.seenHomeSections ?? null,
+        askSeenAt: current.askSeenAt ?? null,
+        recapOffAt: current.recapOffAt ?? null,
+        recapSeenOn: current.recapSeenOn ?? null,
+        recapSnapshots: current.recapSnapshots ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );

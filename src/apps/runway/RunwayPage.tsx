@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { History, Loader, LockKeyhole, Settings, WifiOff } from 'lucide-react';
 
@@ -38,6 +39,14 @@ import {
   pruneDoneForYou,
   setDoneForYouSeen,
 } from '@apps/runway/store/actions/doneForYouActions';
+import { clearAskVisit } from '@apps/runway/ask/visit';
+import AskButton from '@apps/runway/components/ask/AskButton';
+import RecapHost from '@apps/runway/components/recap/RecapHost';
+import {
+  readRecapStatus,
+  setRecapStatus,
+  subscribeRecapStatus,
+} from '@apps/runway/recap/status';
 import PriorityDial from '@apps/runway/components/PriorityDial';
 import RunwayBottomNav from '@apps/runway/components/RunwayBottomNav';
 import IncomeDayScreen from '@apps/runway/screens/days/IncomeDayScreen';
@@ -208,6 +217,7 @@ function RunwayTabs({
             {RUNWAY_TAB_LABELS[activeTab]}
           </h1>
           <div className='flex shrink-0 items-center gap-3'>
+            <AskButton screen={activeTab} />
             {activeTab === 'plan' && <PriorityDial />}
             {hasFigures && <ValuesEyeButton />}
             <HeaderIconButton
@@ -417,6 +427,8 @@ function RunwayContent() {
     () => () => {
       tabScrolls.clear();
       setOpenItemRequest(null);
+      clearAskVisit();
+      setRecapStatus('pending');
     },
     [],
   );
@@ -450,14 +462,21 @@ function RunwayContent() {
       console.error('Done for you was not marked seen', error),
     );
   };
+  // What the app sorted is said by the morning recap when it opens, so the toast waits for it.
+  const recapStatus = useSyncExternalStore(
+    subscribeRecapStatus,
+    readRecapStatus,
+  );
+  const toastedKey = `runway.doneForYouToasted.${user?.uid ?? ''}`;
   useDoneForYouToast({
     items: doneForYou.items,
     isReady:
+      recapStatus === 'done' &&
       user !== null &&
       keyStatus === 'ready' &&
       isPlanLoaded &&
       doneForYou.isReady,
-    storageKey: `runway.doneForYouToasted.${user?.uid ?? ''}`,
+    storageKey: toastedKey,
     buildTitle: DONE_FOR_YOU_WORDS.summary,
     viewLabel: DONE_FOR_YOU_WORDS.view,
     onView: openDoneForYou,
@@ -781,9 +800,29 @@ function RunwayContent() {
         renderText={(text) => <MaskedText>{text}</MaskedText>}
         titleTrailing={<ValuesEyeButton />}
       />
-      {doneForYou.coverId !== null && (
+      {doneForYou.coverId !== null && recapStatus !== 'open' && (
         <RuleOverCover purchaseId={doneForYou.coverId} onClose={closeCover} />
       )}
+      {user !== null &&
+        keyStatus === 'ready' &&
+        isPlanLoaded &&
+        isPlanItemsLoaded &&
+        setupState === 'ready' &&
+        !isInSetup && (
+          <RecapHost
+            key={user.uid}
+            isClear={
+              view === null &&
+              moreEntry === null &&
+              openDayKey === null &&
+              sharedId === null &&
+              !isRoutesOpen &&
+              !isDoneForYouOpen
+            }
+            toastedKey={toastedKey}
+            onOpenDoneForYou={openDoneForYou}
+          />
+        )}
     </>
   );
 }

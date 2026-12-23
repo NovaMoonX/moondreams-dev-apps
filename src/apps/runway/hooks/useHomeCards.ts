@@ -481,6 +481,7 @@ export function useHomeCards() {
     isBankBackedNew:
       isBankReady && plan?.bankBackedSeenAt === null && backing.isBacked,
     isSettingsMovedNew: hasIncome && (answers?.committedAt ?? null) === null,
+    isAskNew: hasIncome && plan !== null && plan.askSeenAt === null,
     skippedPicks,
     closedIds,
   });

@@ -428,6 +428,10 @@ export function openPlan(
     setup: null,
     closedCards: null,
     seenHomeSections: null,
+    askSeenAt: null,
+    recapOffAt: null,
+    recapSeenOn: null,
+    recapSnapshots: null,
   };
   const result: OpenPlan = {
     uid: plan.uid,
@@ -463,6 +467,10 @@ export function openPlan(
     setup: fields.setup ?? null,
     closedCards: fields.closedCards ?? null,
     seenHomeSections: fields.seenHomeSections ?? null,
+    askSeenAt: fields.askSeenAt ?? null,
+    recapOffAt: fields.recapOffAt ?? null,
+    recapSeenOn: fields.recapSeenOn ?? null,
+    recapSnapshots: fields.recapSnapshots ?? null,
   };
   return result;
 }

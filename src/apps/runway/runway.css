@@ -37,6 +37,10 @@ html.runway-theme {
   --color-tooltip: oklch(0.25 0.03 255);
   --color-tooltip-foreground: oklch(0.99 0.003 250);
 
+  /* Ask Runway's face: the brand's ink into its lift green, the same in light and dark. */
+  --runway-ask-ink: #1d4371;
+  --runway-ask-lift: #1c6b4c;
+
   --runway-selected: var(--color-blue-700);
   --runway-selected-soft: color-mix(in oklab, var(--runway-selected) 10%, var(--color-background));
 
@@ -187,6 +191,31 @@ html.runway-theme.dark {
   --runway-want-tint: #2d2852;
   --runway-free-ink: #ffb78a;
   --runway-free-tint: #43281a;
+}
+
+@keyframes runway-blink {
+  0%,
+  40%,
+  100% {
+    transform: scaleY(1);
+  }
+  55%,
+  85% {
+    transform: scaleY(1);
+  }
+  70% {
+    transform: scaleY(0.12);
+  }
+}
+
+html.runway-theme .runway-blink {
+  animation: runway-blink 700ms ease-in-out 250ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.runway-theme .runway-blink {
+    animation: none;
+  }
 }
 
 /* A bank that came back: its check pops in once. */

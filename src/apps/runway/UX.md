@@ -32,7 +32,7 @@ Horizon (Plan > 🗓️ Horizon) has its own canvas, "Runway UX: Horizon": https
 Each branch arrives with the issue beside it. Until then the app is laid out as "As built today" below shows.
 
 ```
-Every tab's header   Ask (#1589) · eye (hide amounts) · gear → Settings (#1573)
+Every tab's header   eye (hide amounts) · gear → Settings (#1573)
 
 Settings (#1573)     Accounts · What comes first · History · how you use Runway · reminders · hide amounts on open · Delete your plan
                      (Plan › More goes away)
@@ -58,6 +58,9 @@ Spend (Track, Link)  purchases to place stay open until the last one (#1588)
 ### As built today
 
 ```
+Every tab's header   Ask → Ask Runway (sheet; the first time, what it is) · eye · gear
+First open before noon → Morning recap (sheet), then the tab
+
 Sign in
  └─ Plan has a bill, envelope, goal or starting day?
      ├─ No  → Setup (questions, or Start from your budget) → Home
@@ -571,3 +574,9 @@ Home opens on the figures the server worked out ahead of time, so Free to Spend 
 **An envelope at its stop limit reads as full.** When an envelope holds its limit or more (`isEnvelopeFull`), its Plan row shows "$0 a month" over "Full at $500" (one unbroken phrase, so it never splits at 320px) and the sheet's line under the balance reads "Must · Full · stops at $500" at every level, its help leads with the state alone ("Full: it holds $600.00 and stops at $500.00, so nothing goes in until spending brings it under."), and the Envelopes and group totals leave it out, as they leave out a goal at its target; the sheet gains one "Remove limit" row ("Money starts going in again") that asks "Remove the $500 limit?" before writing a new version with no limit and says so in a toast with Undo, which writes the limit back. While amounts are hidden none of this shows (the row, the sheet's line and Remove limit read as for any envelope), since being full tells how the balance compares with the limit; Envelopes sorts a full one by its $0. Below the limit the sheet stays as it was and the form still edits the limit. Converting a goal to an envelope offers "Stop at $X" with the goal's target.
 
 **An envelope waiting to fill again reads like a full one.** Under "Stop filling at" the form has its own folded question, "Start filling again below" (pre-answered "Right away"), asked only when there is a limit and the envelope gets a set amount; its hero takes an amount or, through the "A % of the limit" chip, a whole percent, and "Start again right away" clears it. Removing the limit clears it too. While an envelope holds at least that level and less than its limit and its money was at the limit more recently than below the level (`selectRefillWaitingIds`, with the plan's kept `refillMarks` answering for older months), its Plan row shows "$0 a month" over "Waiting · fills below $125" (no-break spaces, like "Full at $500"), the sheet's line reads "Should · Waiting · fills below $125", its help says "Waiting: it holds $300.00, so nothing goes in until spending brings it under $125.00.", and `isEnvelopeFull` leaves it out of every total and selection count. Below the limit and not waiting, the help reads "Stops filling at $500.00, starts again below $125.00." Nothing about the state shows while amounts are hidden.
+
+## Ask Runway and the morning recap
+
+**Ask.** A small face and "Ask" lead the header of Home, Days, Plan and Spend (face only below 360px and on a payday's page). A dot marks it until it is first opened. The first open explains it once; a download is offered only when a version fits the phone and is available. The sheet says what you are looking at, suggests up to three questions, shows the question and then the answer in large text with a door to the screen it came from, and keeps the last three pairs above for this visit only. Nothing takes focus on open. While amounts are hidden an answer that holds them is masked, with the eye on the sheet. A Home card introduces it once, and Settings holds the download.
+
+**Morning recap.** On the first open before noon it opens by itself once the tabs are showing and no other sheet is: "Good morning" with the first name, the date, what needs you (four rows, the rest behind "and N more"), Free to Spend with All your money and next pay beside it, and what changed since yesterday. "Start the day" closes it; "Turn off morning recaps" and the Settings switch turn it off. A quiet morning says so in one line above the numbers. Offline it says when the figures are from. What the app sorted on its own is a line inside the recap, so its toast is not said a second time.

@@ -87,6 +87,22 @@ export interface PlanSealedFields {
   closedCards: ClosedCard[] | null;
   /** Home sections whose content the person has been shown, so only content that appears later is new. Null until first recorded; a plan sealed before it existed lacks the key. */
   seenHomeSections: HomeSectionId[] | null;
+  // A plan sealed before these four existed lacks their keys.
+  askSeenAt: number | null;
+  recapOffAt: number | null;
+  recapSeenOn: DateOnly | null;
+  recapSnapshots: RecapSnapshot[] | null;
+}
+
+export interface RecapSnapshot {
+  on: DateOnly;
+  takenAt: number;
+  freeCents: Cents | null;
+  allCents: Cents | null;
+  balances: Record<string, Cents>;
+  overIds: string[];
+  /** `billId:dueOn` of each payment marked paid. */
+  paidKeys: string[];
 }
 
 export interface ClosedCard {
