@@ -1,0 +1,18 @@
+# The map tabs' bar with its labels above Android's buttons (owner, Dec 23: on her OnePlus 12 the labels sat under them,
+# and on a folded Galaxy Fold 8 they were cut off). The Map tab, then Sharing.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 20000
+- assertVisible: Map
+- assertVisible: Sharing
+- takeScreenshot: 01-map-tab
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible: Your circles
+    timeout: 10000
+- takeScreenshot: 02-sharing-tab
