@@ -3,7 +3,9 @@ import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { LevelArt } from '@/circles/LevelArt';
+import type { WaybiArtId } from '@shared/waybi/art';
+
+import { WaybiArt } from '@/art/WaybiArt';
 import type { SharingLevel } from '@/data/sharing';
 
 // A development screen (waybi://dev/sharing-choices?copy=1&layout=a) showing the owner's choices for the level picker
@@ -64,6 +66,14 @@ const COPY: Record<'1' | '2', Words[]> = {
       line: 'You still see your family or friends.',
     },
   ],
+};
+
+// Each level's picture, from Waybi's shared drawings (packages/shared/src/waybi/art), the same ones the web page draws.
+const LEVEL_ART: Record<SharingLevel, WaybiArtId> = {
+  stream: 'levelLive',
+  live: 'levelOnMap',
+  places: 'levelArriveLeave',
+  nothing: 'levelHidden',
 };
 
 export default function SharingChoicesPreview() {
@@ -146,13 +156,11 @@ function Choices(params: { copy?: string; layout?: string; picked?: string }) {
                   </Text>
                 </View>
                 {layout === 'a' ? (
-                  <LevelArt level={choice.level} width={64} />
+                  <WaybiArt id={LEVEL_ART[choice.level]} className='w-20 overflow-hidden rounded-xl' />
                 ) : null}
               </View>
               {layout === 'b' && isPicked ? (
-                <View className='items-center'>
-                  <LevelArt level={choice.level} width={280} />
-                </View>
+                <WaybiArt id={LEVEL_ART[choice.level]} />
               ) : null}
             </Pressable>
           );
