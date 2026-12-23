@@ -16,6 +16,8 @@ import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
 
+import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
+
 import {
   type CodeSent,
   dropPendingLink,
@@ -26,6 +28,7 @@ import {
   phoneFailure,
   sendPhoneCode,
 } from './accountLinks';
+import { forgetThisDevice } from '@/lib/notifications/deviceToken';
 
 // Sign-in with Google or Apple through Firebase Auth. The site signs in with Google only; on phones Apple's rule
 // 4.8 asks for a private option beside Google, so Waybi offers both (the owner's decision, the native apps plan).
@@ -121,6 +124,24 @@ export async function signInWithApple(): Promise<SignInResult> {
   }
 }
 
+/**
+ * The local emulators only: signs in a test person with no Google account on the device. The Auth emulator takes an
+ * unsigned token of plain claims in place of Google's, so the Maestro flows in CI (#1533) and a development build on
+ * `npm run start:emulators` get past sign-in. Refused everywhere else.
+ */
+export async function signInAsTestPerson(): Promise<SignInResult> {
+  if (!USE_FIREBASE_EMULATORS) {
+    return failed('Test sign-in only works on the local emulators.', new Error('signInAsTestPerson outside the emulators'));
+  }
+  try {
+    const claims = JSON.stringify({ sub: 'waybi-test-person', email: 'test.person@example.com', email_verified: true, name: 'Test Person' });
+    await signInWithCredential(getAuth(getApp()), GoogleAuthProvider.credential(claims));
+    return { ok: true };
+  } catch (error) {
+    return failed("Couldn't sign in the test person. Is the Auth emulator running?", error);
+  }
+}
+
 /** Signs out of Firebase and of Google, so the next Google sign-in offers the account picker again. */
 export async function signOut(): Promise<void> {
   if (configureGoogle()) {
@@ -128,6 +149,8 @@ export async function signOut(): Promise<void> {
     await GoogleSignin.signOut().catch((error) => console.error('Google sign-out failed', error));
   }
   dropPendingLink();
+  // While still signed in, so the rules let it remove this phone's push row; never waits long when offline.
+  await forgetThisDevice();
   await firebaseSignOut(getAuth(getApp()));
 }
 

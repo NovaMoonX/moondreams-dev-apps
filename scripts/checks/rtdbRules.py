@@ -52,7 +52,7 @@ def seed_sharing(me, live, point, stream):
     seconds before the trigger catches up, and must never let a read through on its own."""
     s = {k: f'{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                    'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
-                                   'ownerLeft', 'direct', 'expired', 'stranger', 'leave')}
+                                   'ownerLeft', 'direct', 'expired', 'stranger', 'leave', 'breakOne')}
     c = {k: f'c-{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                      'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
                                      'ownerLeft', 'leave')}
@@ -86,6 +86,16 @@ def seed_sharing(me, live, point, stream):
         # Every grant also carries a stale Live part: only a circle still on Live, with no break, may honour it.
         grant = {'via': c[k], 'from': NOW + hour if k in ('onBreak', 'streamBreak', 'goLiveBreak') else 0}
         call('PUT', f'waybi/access/{s[k]}/{me}', {'stream': grant, 'goLive': {'via': c[k], 'from': 0}, 'spot': grant, 'places': grant}, 'owner')
+    # A break is per circle (#1599): this owner is on a break from one circle and still On the map in another they
+    # share with `me`, so the trigger points the grant at the other circle and the spot stays readable there.
+    for k, level in (('breakOne', member('live', breakUntil=NOW + hour)), ('breakOneOther', member('live'))):
+        c[k] = f'c-{k}-{NOW}'
+        call('PUT', f'waybi/circles/{c[k]}', {'meta': {'name': k, 'createdBy': me, 'createdAt': NOW},
+                                              'members': {s['breakOne']: level, me: member('live')}}, 'owner')
+        for uid in (s['breakOne'], me):
+            call('PUT', f'waybi/userCircles/{uid}/{c[k]}', True, 'owner')
+    other = {'via': c['breakOneOther'], 'from': 0}
+    call('PUT', f'waybi/access/{s["breakOne"]}/{me}', {'spot': other, 'places': other}, 'owner')
     call('PUT', f'waybi/direct/{s["direct"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
     call('PUT', f'waybi/direct/{s["expired"]}/{me}', {'until': NOW - 1000, 'createdAt': NOW - hour}, 'owner')
     call('PUT', f'waybi/directTo/{me}/{s["direct"]}', {'until': NOW + hour}, 'owner')
@@ -119,6 +129,7 @@ def sharing_cases(me, me_tok, sharing):
         ('sharing: circle member at Places only cannot read the spot (even with a stale Live grant)', 'GET', f'waybi/live/{s["places"]}', None, me_tok, 'deny'),
         ('sharing: circle member at Nothing cannot read the spot (even with a stale grant)', 'GET', f'waybi/live/{s["nothing"]}', None, me_tok, 'deny'),
         ('sharing: owner on a break from the circle cannot be read', 'GET', f'waybi/live/{s["onBreak"]}', None, me_tok, 'deny'),
+        ('sharing: a break from one circle leaves the spot readable through another circle', 'GET', f'waybi/live/{s["breakOne"]}', None, me_tok, 'allow'),
         ('sharing: owner whose break has ended is read again', 'GET', f'waybi/live/{s["breakOver"]}', None, me_tok, 'allow'),
         ('sharing: a direct share before its end reads the spot', 'GET', f'waybi/live/{s["direct"]}', None, me_tok, 'allow'),
         ('sharing: a direct share past its end cannot read', 'GET', f'waybi/live/{s["expired"]}', None, me_tok, 'deny'),
@@ -192,6 +203,8 @@ def sharing_cases(me, me_tok, sharing):
         ('circles: a member lists a circle they are not in', 'PUT', f'waybi/userCircles/{me}/{c["removedMe"]}', True, me_tok, 'deny'),
         ('circles: a member sets their own level to Places only', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'level': 'places'}, me_tok, 'allow'),
         ('circles: a member takes a timed break', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'breakUntil': NOW + hour}, me_tok, 'allow'),
+        ('circles: a member takes a break until they say they\'re back', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'breakUntil': 8_640_000_000_000_000}, me_tok, 'allow'),
+        ('circles: a member writes a break that has no end time', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'breakUntil': 0}, me_tok, 'deny'),
         ('circles: a member ends their break early', 'DELETE', f'waybi/circles/{c["live"]}/members/{me}/breakUntil', None, me_tok, 'allow'),
         ('circles: a member sets a level that doesn\'t exist', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'level': 'invisible'}, me_tok, 'deny'),
         ('circles: a member rewrites when they joined', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'joinedAt': 1}, me_tok, 'deny'),
@@ -420,7 +433,61 @@ def main():
         ('waybi writes a Live record with a made-up update time', 'PUT', f'waybi/stream/{me}', {**stream, 'updatedAt': 1}, me_tok, 'deny'),
         ('waybi writes another member\'s Live record', 'PUT', f'waybi/stream/{other}', stream, me_tok, 'deny'),
         ('waybi reads own Live record', 'GET', f'waybi/stream/{me}', None, me_tok, 'allow'),
+        # Why a spot stopped moving: the app marks its own spot when a permission is turned off, and the tracker's
+        # next upload, which replaces the whole spot, carries the mark while tracking stays stopped.
+        ('waybi marks its own spot stopped because location is off (the app\'s update of `stopped`)', 'PATCH', f'waybi/live/{me}', {'stopped': 'location-off'}, me_tok, 'allow'),
+        ('waybi marks its own spot stopped because precise location is off', 'PATCH', f'waybi/live/{me}', {'stopped': 'precise-off'}, me_tok, 'allow'),
+        ('waybi marks its own spot stopped because location is only while using', 'PATCH', f'waybi/live/{me}', {'stopped': 'background-off'}, me_tok, 'allow'),
+        ('waybi uploads a batch that keeps the stopped mark on the latest spot', 'PATCH', 'waybi',
+         {f'points/{me}/{int(at) + 1}': point, f'live/{me}': {**live, 'atMs': int(at) + 1, 'stopped': 'location-off'}}, me_tok, 'allow'),
+        ('waybi clears the stopped mark (the app\'s update of `stopped` to null)', 'PATCH', f'waybi/live/{me}', {'stopped': None}, me_tok, 'allow'),
+        ('waybi marks its own spot stopped with a reason the app never sends', 'PATCH', f'waybi/live/{me}', {'stopped': 'battery-low'}, me_tok, 'deny'),
+        ('waybi uploads a batch whose latest spot has an unknown stopped reason', 'PATCH', 'waybi',
+         {f'points/{me}/{int(at) + 2}': point, f'live/{me}': {**live, 'atMs': int(at) + 2, 'stopped': 'x'}}, me_tok, 'deny'),
+        ('waybi marks another member\'s spot stopped', 'PATCH', f'waybi/live/{other}', {'stopped': 'location-off'}, me_tok, 'deny'),
+        ('waybi signed out marks a spot stopped', 'PATCH', f'waybi/live/{me}', {'stopped': 'location-off'}, None, 'deny'),
+        ('waybi marks a spot that was never uploaded (nothing to mark yet)', 'PATCH', f'waybi/live/fresh-{NOW}', {'stopped': 'location-off'}, token(f'fresh-{NOW}'), 'deny'),
         ('waybi writes a point with no reason', 'PUT', f'waybi/points/{me}/{at}', {k: v for k, v in point.items() if k != 'reason'}, me_tok, 'deny'),
+        # Push devices (#1606): each phone keeps its own token under its account; only the owner reads or writes them.
+        ('waybi devices: saves this phone\'s token', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'fcm-token', 'platform': 'android', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
+        ('waybi devices: reads own devices', 'GET', f'waybi/devices/{me}', None, me_tok, 'allow'),
+        ('waybi devices: removes own device', 'DELETE', f'waybi/devices/{me}/install-abc123', None, me_tok, 'allow'),
+        ('waybi devices: reads another person\'s devices', 'GET', f'waybi/devices/{other}', None, me_tok, 'deny'),
+        ('waybi devices: saves a token under another person', 'PUT', f'waybi/devices/{other}/install-abc123', {'token': 'x', 'platform': 'ios', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi devices: a made-up platform', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'x', 'platform': 'web', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi devices: a made-up update time', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'x', 'platform': 'ios', 'updatedAt': 1}, me_tok, 'deny'),
+        ('waybi devices: an extra field', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'x', 'platform': 'ios', 'updatedAt': {'.sv': 'timestamp'}, 'name': 'x'}, me_tok, 'deny'),
+        ('waybi devices: an install id too short to be one', 'PUT', f'waybi/devices/{me}/ab', {'token': 'x', 'platform': 'ios', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi devices: removes another person\'s device', 'DELETE', f'waybi/devices/{other}/install-abc123', None, me_tok, 'deny'),
+        ('waybi devices: writes the whole device list at once (one install at a time only)', 'PUT', f'waybi/devices/{me}', {'install-abc123': {'token': 'x', 'platform': 'ios', 'updatedAt': {'.sv': 'timestamp'}}}, me_tok, 'deny'),
+        ('waybi devices: a token longer than FCM makes', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'x' * 4097, 'platform': 'ios', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        # Ask to check in (#1679): written only by functions; the asked person and the asker read it.
+        ('waybi check-ins: the asked person reads an ask', 'GET', f'waybi/checkIns/{me}/{other}', None, me_tok, 'allow'),
+        ('waybi check-ins: the asker reads their ask', 'GET', f'waybi/checkIns/{other}/{me}', None, me_tok, 'allow'),
+        ('waybi check-ins: someone else reads an ask', 'GET', f'waybi/checkIns/{other}/someone-else', None, me_tok, 'deny'),
+        ('waybi check-ins: reads every ask to a person', 'GET', f'waybi/checkIns/{other}', None, me_tok, 'deny'),
+        ('waybi check-ins: the app writes an ask', 'PUT', f'waybi/checkIns/{other}/{me}', {'askedAt': 1}, me_tok, 'deny'),
+        ('waybi check-ins: the app answers an ask', 'PUT', f'waybi/checkIns/{me}/{other}', {'askedAt': 1, 'answer': 'ok'}, me_tok, 'deny'),
+        # Alerts (#1606): what a viewer asked to hear about someone's place; only that viewer reads or writes it.
+        ('waybi alerts: turns on arrive alerts for someone\'s place', 'PUT', f'waybi/alertsFor/{me}/{other}/place-home-1', {'arrive': True, 'leave': False, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
+        ('waybi alerts: reads own alert choices', 'GET', f'waybi/alertsFor/{me}', None, me_tok, 'allow'),
+        ('waybi alerts: reads another viewer\'s alert choices', 'GET', f'waybi/alertsFor/{other}', None, me_tok, 'deny'),
+        ('waybi alerts: writes another viewer\'s choice', 'PUT', f'waybi/alertsFor/{other}/{me}/place-home-1', {'arrive': True, 'leave': True, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi alerts: alerts about yourself', 'PUT', f'waybi/alertsFor/{me}/{me}/place-home-1', {'arrive': True, 'leave': True, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi alerts: a choice that is not yes or no', 'PUT', f'waybi/alertsFor/{me}/{other}/place-home-1', {'arrive': 'yes', 'leave': False, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi alerts: turns alerts off', 'DELETE', f'waybi/alertsFor/{me}/{other}/place-home-1', None, me_tok, 'allow'),
+        ('waybi devices: reads who owns an install', 'GET', 'waybi/meta/deviceOwners/install-abc123', None, me_tok, 'deny'),
+        # Day history (#1607): worked out by a function; the owner sets their time zone and reads their own days.
+        ('waybi history: sets own time zone', 'PUT', f'waybi/history/{me}/zone', 'America/New_York', me_tok, 'allow'),
+        ('waybi history: sets a zone with a plus sign', 'PUT', f'waybi/history/{me}/zone', 'Etc/GMT+5', me_tok, 'allow'),
+        ('waybi history: a zone that is not a name', 'PUT', f'waybi/history/{me}/zone', 'New York; rm', me_tok, 'deny'),
+        ('waybi history: a zone that is a number', 'PUT', f'waybi/history/{me}/zone', 5, me_tok, 'deny'),
+        ('waybi history: sets another person\'s zone', 'PUT', f'waybi/history/{other}/zone', 'UTC', me_tok, 'deny'),
+        ('waybi history: reads own days', 'GET', f'waybi/history/{me}/days', None, me_tok, 'allow'),
+        ('waybi history: reads another person\'s days', 'GET', f'waybi/history/{other}/days', None, me_tok, 'deny'),
+        ('waybi history: writes own days', 'PUT', f'waybi/history/{me}/days/2026-12-22', {'zone': 'UTC', 'entries': [], 'computedAt': NOW}, me_tok, 'deny'),
+        ('waybi history: writes something else under own history', 'PUT', f'waybi/history/{me}/note', 'x', me_tok, 'deny'),
+        ('waybi history: reads the history cursor', 'GET', f'waybi/meta/historyCursor/{me}', None, me_tok, 'deny'),
     ] + sharing_cases(me, me_tok, sharing) + places_cases(me, me_tok, places)
 
     failures = 0

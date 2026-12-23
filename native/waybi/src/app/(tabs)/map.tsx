@@ -9,9 +9,9 @@ import {
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
-import { useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, Linking, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -25,19 +25,26 @@ import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
+import { memberShows } from '@/data/breakTimes';
 import { type Freshness, nextChangeAtMs, personFreshness, spotTimeMs } from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
 import {
   type CircleMember,
   type CircleMeta,
-  sharesSpot,
   watchCircleMembers,
   watchCircleMeta,
   watchMyCircleIds,
 } from '@/data/sharing';
 import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
+import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
+import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
+import { LiveDotPin } from '@/map/LiveDotPin';
+import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
+import { storeLabelLayer } from '@/map/storeLabels';
+import { useLiveRecords } from '@/map/useLiveRecords';
+import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/onboarding/Pip';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
@@ -116,6 +123,8 @@ function mapLayers(c: MapColors): LayerSpecification[] {
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': c.road, 'line-width': roadWidth(1.4) },
       },
+      // Under road and place names, so those win where labels would overlap.
+      storeLabelLayer({ label: c.label, halo: c.halo }) as StyleSpecification['layers'][number],
       {
         id: 'road-name',
         type: 'symbol',
@@ -323,11 +332,6 @@ function nameOf(member: CircleMember): string | null {
   return name !== '' && !name.includes('@') ? name : null;
 }
 
-// Nobody shows as Live yet: Live is a sharing level still to be built, and only a person on it shows as Live, while
-// their updates keep arriving (owner, Dec 21: https://claude.ai/artifact/JmKRt5ZhEu1kMZgRqb3313). Everyone else,
-// including today's `live` level ("On the map"), shows their spot's age. Read the member's level here once it exists.
-const IS_LIVE_LEVEL = false;
-
 type Person = {
   member: CircleMember;
   name: string | null;
@@ -337,7 +341,16 @@ type Person = {
   spotMs: number | null;
   loading: boolean;
   failed: boolean;
+  /** For someone sharing Live with the viewer: what they're doing, or why Live is slowed or paused. */
+  liveLine: string | null;
+  slowed: boolean;
+  /** When **Live** gives way to the spot's age. */
+  liveUntilMs: number | null;
 };
+
+/** What a screen reader says for a person's pin: their name, and Live or why it is slowed. */
+const pinLabel = ({ name, freshness, slowed, liveLine }: Person) =>
+  [name ?? UNNAMED, freshness === 'live' ? 'Live' : null, slowed ? liveLine : null].filter(Boolean).join(', ');
 
 const ChevronDown = ({ color }: { color: string }) => (
   <Svg width={16} height={16} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2.5} strokeLinecap='round' strokeLinejoin='round'>
@@ -363,12 +376,14 @@ export default function MapHome() {
   const uid = user?.uid ?? null;
   const inFront = useInFront();
   const [nowMs, refreshNow] = useNow();
-  const serverNow = nowMs + useServerOffset(inFront);
+  const serverOffset = useServerOffset(inFront);
+  const serverNow = nowMs + serverOffset;
   const { addToast } = useToast();
   const circles = useCircles(uid, inFront);
   const [pickedCid, setPickedCid] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const [inviting, setInviting] = useState(false);
+  const [explainingSlowed, setExplainingSlowed] = useState(false);
+  const [mapsFor, setMapsFor] = useState<{ uid: string; isOpen: boolean } | null>(null);
   const circle = circles.list.find(({ cid }) => cid === pickedCid) ?? circles.list[0] ?? null;
   const circleName = circle?.meta?.name ?? 'Your circle';
 
@@ -376,44 +391,62 @@ export default function MapHome() {
     () => (circle?.members ?? []).filter((member) => member.uid !== uid).sort((a, b) => a.joinedAt - b.joinedAt),
     [circle, uid],
   );
-  // Only a member who puts this circle on the map (level `live`) and isn't on a break lets it see their spot; anyone
-  // else's spot isn't read here, even where another circle shares it. A spot is read again a few seconds after a
-  // break ends.
-  const seesSpot = (member: CircleMember) =>
-    sharesSpot(member.level) && (member.breakUntil === null || member.breakUntil <= serverNow);
-  const readsSpot = (member: CircleMember) =>
-    seesSpot(member) && (member.breakUntil === null || member.breakUntil + BREAK_GRACE_MS <= serverNow);
+  // What the rules let this circle see of each member (`readsFor`), even where another circle shares more. Each is
+  // read again a few seconds after a break ends.
+  const afterGrace = (member: CircleMember) =>
+    member.breakUntil === null || member.breakUntil + BREAK_GRACE_MS <= serverNow;
+  const seesSpot = (member: CircleMember) => readsFor(memberShows(member, serverNow)).spot;
+  const seesLive = (member: CircleMember) => readsFor(memberShows(member, serverNow)).live;
+  const readsSpot = (member: CircleMember) => seesSpot(member) && afterGrace(member);
+  const readsLive = (member: CircleMember) => seesLive(member) && afterGrace(member);
   const watched = [...(uid ? [uid] : []), ...others.filter(readsSpot).map((member) => member.uid)];
+  const liveWatched = others.filter(readsLive).map((member) => member.uid);
   const names = useMemo(() => Object.fromEntries(others.map((member) => [member.uid, nameOf(member)])), [others]);
   const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
+  const liveReads = useLiveRecords(liveWatched, (id) => names[id] ?? 'someone', inFront, refreshNow);
   const mySpot = uid ? (reads[uid]?.spot ?? null) : null;
+  useReceivedLog(
+    others.map((member) => ({ uid: member.uid, name: names[member.uid] ?? null, level: member.level })),
+    reads,
+    liveReads,
+    serverOffset,
+  );
 
   const people: Person[] = others.map((member) => {
     const read = readsSpot(member) ? reads[member.uid] : undefined;
-    const spot = read?.spot ?? null;
+    const liveRead = readsLive(member) ? liveReads[member.uid] : undefined;
+    const dot = readsLive(member)
+      ? readLiveDot({ live: liveRead?.record ?? null, latest: read?.spot ?? null }, serverNow)
+      : null;
+    const spot = dot ? dot.spot : (read?.spot ?? null);
     const spotMs = spot ? spotTimeMs(spot) : null;
-    const freshness = personFreshness(
-      { atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: IS_LIVE_LEVEL },
-      serverNow,
-    );
+    const byAge = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false }, serverNow);
+    const freshness = byAge !== 'break' && dot?.isLive ? 'live' : byAge;
     const onBreak = freshness === 'break';
+    const sees = seesSpot(member) || seesLive(member);
+    const pending = (seesSpot(member) && read === undefined) || (seesLive(member) && liveRead === undefined);
     return {
       member,
       name: names[member.uid] ?? null,
-      freshness: seesSpot(member) || onBreak ? freshness : 'none',
+      freshness: sees || onBreak ? freshness : 'none',
       spot: onBreak ? null : spot,
       spotMs: onBreak ? null : spotMs,
-      loading: seesSpot(member) && read === undefined,
-      failed: read?.failed ?? false,
+      loading: sees && spot === null && pending,
+      failed: spot === null && !pending && ((read?.failed ?? false) || (liveRead?.failed ?? false)),
+      liveLine: dot && !onBreak ? liveDetail(dot, viewerPausedLine) : null,
+      slowed: !onBreak && (dot?.slowed ?? false),
+      liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
     };
   });
   const pinned = people.filter((person) => person.spot !== null);
+  const mapsPerson = mapsFor === null ? null : (people.find((person) => person.member.uid === mapsFor.uid) ?? null);
 
   // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
   const nextChange = Math.min(
     ...people.flatMap((person) =>
-      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: IS_LIVE_LEVEL })],
+      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false })],
     ),
+    ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
     ...others.flatMap(({ breakUntil }) =>
       breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
     ),
@@ -484,7 +517,7 @@ export default function MapHome() {
     ...pinned.map((person) => ({ uid: person.member.uid, spot: person.spot as LiveSpot })),
   ];
   const holders = spotsToFrame.map((entry) => entry.uid).sort().join(',');
-  const allRead = watched.every((id) => id in reads);
+  const allRead = watched.every((id) => id in reads) && liveWatched.every((id) => id in liveReads);
   const hasHolders = holders !== '';
   useEffect(() => {
     if (frameFor === null || !hasHolders || allRead || waitedFor === frameFor) return;
@@ -537,8 +570,21 @@ export default function MapHome() {
     }, [sheetIndex]),
   );
 
+  // Leaving the map tab closes its sheets, so the circle chip opens the picker again on the way back: the sheet
+  // closes when its tab is hidden without telling `onClose`, which left `picking` true and a tap changed nothing.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        setPicking(false);
+        setExplainingSlowed(false);
+      },
+      [],
+    ),
+  );
+
   // Android draws each pin into the style as a picture of its view, taken again only when the view's size changes, so
-  // after a light/dark switch a pin would keep the other theme's colours: each pin is made again for the new theme.
+  // after a light/dark switch, a same-size ring change or a slowed badge a pin would keep its old picture: each pin is
+  // made again for its new look (the theme here, the rest by `pinLook`).
   // Development builds count the style loads for the Maestro theme-switch flow (.maestro/ci/map-theme.yaml): one load
   // however often the theme switches, since a second one is what dropped the pins.
   const pinsKey = `:${scheme}`;
@@ -582,16 +628,23 @@ export default function MapHome() {
           {pinned.map((person) => {
             const spot = person.spot as LiveSpot;
             return (
-              <ViewAnnotation
-                key={`${person.member.uid}${pinsKey}`}
+              <LiveDotPin
+                key={person.member.uid}
                 id={person.member.uid}
                 lngLat={[spot.lon, spot.lat]}
+                lookKey={`${pinsKey}:${pinLook(person)}`}
                 onPress={() => goTo(spot)}
               >
-                <View accessibilityLabel={person.name ?? UNNAMED}>
-                  <PersonAvatar uid={person.member.uid} name={person.name} freshness={person.freshness} onMap />
+                <View accessibilityLabel={pinLabel(person)}>
+                  <PersonAvatar
+                    uid={person.member.uid}
+                    name={person.name}
+                    freshness={person.freshness}
+                    slowed={person.slowed}
+                    onMap
+                  />
                 </View>
-              </ViewAnnotation>
+              </LiveDotPin>
             );
           })}
           {mySpot ? (
@@ -631,7 +684,10 @@ export default function MapHome() {
             <Pressable
               accessibilityRole='button'
               accessibilityLabel='Add someone'
-              onPress={() => setInviting(true)}
+              onPress={() => {
+                // The circle's own page has its invite link and code.
+                if (circle) router.push({ pathname: '/circles/[cid]', params: { cid: circle.cid } });
+              }}
               className='bg-popover border-border h-11 w-11 items-center justify-center rounded-full border'
             >
               <AddPersonIcon color={ink} />
@@ -698,13 +754,25 @@ export default function MapHome() {
               circles.failed && circles.list.length === 0 ? (
                 couldntLoad
               ) : (
-                <Text className='font-sans text-muted-foreground py-4 text-base'>
-                  {loading
-                    ? 'Finding your people…'
-                    : hasCircle
-                      ? "Nobody else is in this circle yet. Once someone joins, they show up here with how long ago their spot was seen."
-                      : 'Once you start or join a circle, the people in it show up here, each with how long ago their spot was seen.'}
-                </Text>
+                <View className='gap-3 py-4'>
+                  <Text className='font-sans text-muted-foreground text-base'>
+                    {loading
+                      ? 'Finding your people…'
+                      : hasCircle
+                        ? "Nobody else is in this circle yet. Once someone joins, they show up here with how long ago their spot was seen."
+                        : 'Once you start or join a circle, the people in it show up here, each with how long ago their spot was seen.'}
+                  </Text>
+                  {!loading && !hasCircle ? (
+                    <Button
+                      testID='map-start-or-join'
+                      size='sm'
+                      className='self-start'
+                      onPress={() => router.push('/onboarding/start-or-join')}
+                    >
+                      Start or join a circle
+                    </Button>
+                  ) : null}
+                </View>
               )
             }
             ItemSeparatorComponent={() => <View className='bg-border ml-[58px] h-px' />}
@@ -720,6 +788,9 @@ export default function MapHome() {
                 failed={person.failed}
                 nowMs={serverNow}
                 onPress={person.spot ? () => goTo(person.spot as LiveSpot) : undefined}
+                onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
+                liveLine={person.liveLine}
+                onExplainLive={person.slowed ? () => setExplainingSlowed(true) : undefined}
               />
             )}
           />
@@ -754,19 +825,28 @@ export default function MapHome() {
         </View>
       </Sheet>
 
+      <OpenInMapsSheet
+        person={mapsPerson}
+        isOpen={mapsFor?.isOpen ?? false}
+        onDone={() => setMapsFor((shown) => (shown === null ? null : { ...shown, isOpen: false }))}
+        onClose={() => setMapsFor(null)}
+        nowMs={serverNow}
+      />
+
       <Sheet
-        isOpen={inviting}
-        onClose={() => setInviting(false)}
-        title='Add someone'
-        description={`Coming soon: invite people to “${circleName}” with a link, or a short code to read out.`}
+        isOpen={explainingSlowed}
+        onClose={() => setExplainingSlowed(false)}
+        title='Live slowed'
+        description={slowedExplainer('them', Platform.OS === 'ios' ? 'ios' : 'android')}
         footer={
-          <Button size='full' onPress={() => setInviting(false)}>
-            OK
+          <Button size='full' onPress={() => setExplainingSlowed(false)}>
+            Got it
           </Button>
         }
       >
         <View />
       </Sheet>
+
     </Screen>
   );
 }

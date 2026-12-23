@@ -462,6 +462,7 @@ export async function writeFinding(
         : null;
     const stateFields = {
       state: 'candidate' as const,
+      confirmedAt: null,
       isLive: true,
       stateAt: now,
       history: [
