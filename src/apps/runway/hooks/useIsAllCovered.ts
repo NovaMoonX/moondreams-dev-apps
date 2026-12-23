@@ -3,6 +3,7 @@ import type { Lookahead } from '@apps/runway/engine/lookahead';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   selectConfirmedEver,
+  selectHeldByItem,
   selectEnvelopes,
   selectListedDays,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -27,6 +28,7 @@ export function useIsAllCovered(today: DateOnly, lookahead: Lookahead | null) {
   const confirmedEver = useAppSelector(selectConfirmedEver);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const balances = useAppSelector(selectBalances);
+  const heldByItem = useAppSelector(selectHeldByItem);
   return {
     isBeforeFirstPay: confirmedEver === 'no' && !isPayWaiting,
     isAllCovered:
@@ -35,7 +37,11 @@ export function useIsAllCovered(today: DateOnly, lookahead: Lookahead | null) {
       skipped.length === 0 &&
       isPlanCovered(lookahead) &&
       isEveryEnvelopeFunded(
-        envelopes.map(({ item }) => item.id),
+        envelopes.map(({ item, version }) => ({
+          id: item.id,
+          takesMoney: version.payload.funding.cadence.kind !== 'none',
+        })),
+        heldByItem,
         balances.assignedByItem,
       ),
   };

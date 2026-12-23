@@ -597,6 +597,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
   }, [uid, keyStatus, listenFrom, dispatch]);
 
   const needsLastPay = useAppSelector(selectNeedsLastPay);
+  const lastPayAttempt = useAppSelector((state) => state.runway.lastPayAttempt);
 
   useEffect(() => {
     if (!uid || keyStatus !== 'ready' || !needsLastPay) return;
@@ -619,7 +620,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           );
         })
         .catch((error: unknown) => {
-          if (!run.isCurrent) return;
+          if (!run.isCurrent || run.isAnswered) return;
           console.error('The last pay was not read', error);
           dispatch(
             setLastPay({
@@ -642,7 +643,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
       run.isCurrent = false;
       window.removeEventListener('online', retry);
     };
-  }, [uid, keyStatus, needsLastPay, recentFrom, dispatch]);
+  }, [uid, keyStatus, needsLastPay, recentFrom, lastPayAttempt, dispatch]);
 
   const level = useAppSelector(selectLevel);
   const linkHistoryRanges = useAppSelector(selectLinkHistoryRanges);

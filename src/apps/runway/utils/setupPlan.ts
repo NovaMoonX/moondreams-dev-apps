@@ -6,7 +6,7 @@ import { occurrences } from '@apps/runway/engine/schedule';
 import { rollForward } from '@apps/runway/lib/budgetDraft';
 import type { CreateIncomeInput } from '@apps/runway/store/actions/itemActions';
 import { computeDraftView } from '@apps/runway/store/selectors/runwaySelectors';
-import { getWeekShares } from '@apps/runway/utils/homeCards';
+import { getWeekSpend } from '@apps/runway/utils/homeCards';
 import {
   hasBankMoney,
   isPickReady,
@@ -572,8 +572,8 @@ export interface PaycheckPreview {
     cents: Cents;
     dueOn: DateOnly;
   }[];
-  /** What is left to spend each week of a monthly pay: Free to Spend and the Want envelopes over four. */
-  weeks: Cents[] | null;
+  /** About what a monthly pay leaves to spend each week: Free to Spend and the Want envelopes over the days to the next. */
+  weekCents: Cents | null;
 }
 
 /** The documents `commitStartDraft` would write for these drafts, opened. */
@@ -681,7 +681,8 @@ export function previewFirstPaycheck(
 ): PaycheckPreview | null {
   const drafts = toDrafts(answers, today);
   const { items, versions } = toPlanDocs(drafts, today);
-  const first = buildComingDays(items, versions, today)[0];
+  const coming = buildComingDays(items, versions, today);
+  const first = coming[0];
   if (!first) return null;
   const heldByItem = !recordsHoldings(answers)
     ? {}
@@ -781,9 +782,14 @@ export function previewFirstPaycheck(
           ]
         : [];
     }),
-    weeks:
+    weekCents:
       answers.payKind === 'monthly'
-        ? getWeekShares(freeToSpend.cents, wantSpending)
+        ? getWeekSpend({
+            payOn: first.on,
+            nextOn: coming.find((day) => day.on > first.on)?.on ?? null,
+            freeCents: freeToSpend.cents,
+            wantCents: wantSpending,
+          })
         : null,
   };
 }
