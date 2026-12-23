@@ -78,6 +78,7 @@
     "check:waybi-places-rules": "firebase emulators:exec --only database --project demo-rules-matrix \"tsx scripts/checks/waybiPlacesRules.ts\"",
     "check:waybi-retention": "tsx scripts/checks/waybiRetention.ts",
     "check:waybi-retention-emulator": "firebase emulators:exec --only database --project demo-waybi-retention \"tsx scripts/checks/waybiRetentionEmulator.ts\"",
+    "check:waybi-history": "tsx scripts/checks/waybiHistoryDays.ts",
     "check:rtdb-rules": "firebase emulators:exec --only database --project demo-rules-matrix \"python3 scripts/checks/rtdbRules.py\"",
     "check:gate-rules": "firebase emulators:exec --only auth,firestore --project demo-gate-rules \"python3 scripts/checks/gateRules.py\"",
     "check:app-config-rules": "firebase emulators:exec --only firestore --project demo-rules-matrix \"python3 scripts/checks/appConfigRules.py\"",
@@ -260,7 +261,11 @@
     "check:waypoint-held-lists": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointHeldLists.ts",
     "check:pinch-held-lists": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pinchHeldLists.ts",
     "check:a-list-held-lists": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/aListHeldLists.ts",
-    "check:going-once-held-lists": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/goingOnceHeldLists.ts"
+    "check:going-once-held-lists": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/goingOnceHeldLists.ts",
+    "check:waybi-invites": "tsx scripts/checks/waybiInvites.ts",
+    "check:waybi-push": "tsx scripts/checks/waybiPush.ts",
+    "check:waybi-check-in": "tsx scripts/checks/waybiCheckIn.ts",
+    "check:waybi-visit-alerts": "tsx scripts/checks/waybiVisitAlerts.ts"
   },
   "dependencies": {
     "@diffusionstudio/piper-wasm": "1.0.0",

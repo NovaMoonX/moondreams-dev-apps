@@ -76,6 +76,7 @@ export interface SharedRecipeLink {
 export interface SharedRecipeCare {
   fridgeDays: number | null;
   freezerDays: number | null;
+  doesNotFreeze: boolean;
   reheat: string | null;
   tip: string | null;
 }
@@ -314,13 +315,19 @@ function toCare(raw: unknown): SharedRecipeCare | null {
     return null;
   }
 
+  const doesNotFreeze = raw.doesNotFreeze === true;
   const care: SharedRecipeCare = {
     fridgeDays: toInt(raw.fridgeDays, 1, SHARE_LIMITS.MAX_CARE_DAYS),
-    freezerDays: toInt(raw.freezerDays, 1, SHARE_LIMITS.MAX_CARE_DAYS),
+    freezerDays: doesNotFreeze
+      ? null
+      : toInt(raw.freezerDays, 1, SHARE_LIMITS.MAX_CARE_DAYS),
+    doesNotFreeze,
     reheat: toText(raw.reheat, SHARE_LIMITS.MAX_CARE_REHEAT_LENGTH),
     tip: toText(raw.tip, SHARE_LIMITS.MAX_CARE_TIP_LENGTH),
   };
-  const isEmpty = Object.values(care).every((value) => value === null);
+  const isEmpty = Object.values(care).every(
+    (value) => value === null || value === false,
+  );
   return isEmpty ? null : care;
 }
 

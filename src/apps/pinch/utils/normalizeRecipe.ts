@@ -58,8 +58,9 @@ export interface ExtractedRecipe {
   steps: string[];
   /** The section each step sits under, index for index with `steps`; the reader groups the steps into sections when the source doesn't. */
   stepSections: (string | null)[];
-  /** Only what the source says, never a guess. */
+  /** What the source says, with the reader's own estimate for what it leaves out. */
   care: RecipeCare | null;
+  isCareEstimate: boolean;
   /** Parts of the recipe the reader could not make out. */
   unread: string[];
   /** Changes the person's guidance made to the reading, in a few words each; empty without guidance. */
@@ -291,6 +292,14 @@ export function normalizeExtractedRecipe(raw: unknown): ExtractedRecipe {
   >;
   const list = (value: unknown) => (Array.isArray(value) ? value : []);
 
+  const care = toCare({
+    fridgeDays: asWholeDays(parsed.fridgeDays),
+    freezerDays: asWholeDays(parsed.freezerDays),
+    doesNotFreeze: parsed.doesNotFreeze,
+    reheat: parsed.reheat,
+    tip: parsed.tip,
+  });
+
   return {
     title: asString(parsed.title)?.slice(0, MAX_RECIPE_TITLE_LENGTH) ?? null,
     servings: asNumber(parsed.servings),
@@ -337,12 +346,8 @@ export function normalizeExtractedRecipe(raw: unknown): ExtractedRecipe {
       .reduce<ExtractedIngredient[]>(mergeOtherMeasures, [])
       .slice(0, MAX_RECIPE_INGREDIENTS),
     ...readSteps(list(parsed.steps)),
-    care: toCare({
-      fridgeDays: asWholeDays(parsed.fridgeDays),
-      freezerDays: asWholeDays(parsed.freezerDays),
-      reheat: parsed.reheat,
-      tip: parsed.tip,
-    }),
+    care,
+    isCareEstimate: care !== null && parsed.isCareEstimate === true,
     unread: list(parsed.unread)
       .flatMap((entry) =>
         asString(entry) ? [asString(entry)!.slice(0, 200)] : [],
