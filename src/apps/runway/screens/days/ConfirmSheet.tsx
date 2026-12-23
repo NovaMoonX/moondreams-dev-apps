@@ -75,7 +75,8 @@ import {
   selectResolvedPlan,
   type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { Cents, Stance } from '@apps/runway/types';
+import type { Cents, DateOnly, Stance } from '@apps/runway/types';
+import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
 import { formatRange } from '@apps/runway/utils/rangeText';
 
@@ -91,6 +92,7 @@ interface ConfirmSheetProps {
   stance: Stance;
   /** The amount already answered before the sheet opened. */
   receivedCents?: Cents | null;
+  arrivedOn?: DateOnly;
   onClose: () => void;
 }
 
@@ -111,15 +113,12 @@ const toInputs = (
 const toStartText = (cents: Cents | null) =>
   cents === null ? '' : centsToInputValue(cents);
 
-const isOfflineFailure = (error: unknown) =>
-  !navigator.onLine ||
-  /offline|unavailable/i.test(error instanceof Error ? error.message : '');
-
 /** Asks the amount that arrived and the day it did, and confirms the day. When less arrives it offers to cover the difference from Free to Spend and proposes what gets less; nothing moves without a tap. Needs a connection: the day and its two records are written together. */
 function ConfirmSheet({
   view,
   stance,
   receivedCents = null,
+  arrivedOn: openingArrivedOn,
   onClose,
   onConfirmed,
 }: ConfirmSheetProps) {
@@ -146,7 +145,7 @@ function ConfirmSheet({
   };
   const initialData: ConfirmFormData = {
     amount: toStartText(receivedCents ?? getStartCents()),
-    arrivedOn: toDateInputValue(today),
+    arrivedOn: toDateInputValue(openingArrivedOn ?? today),
     note: '',
   };
   const [formData, setFormData] = useState<ConfirmFormData>(initialData);
@@ -336,7 +335,7 @@ function ConfirmSheet({
       }
       if (confirmError instanceof DayChangedElsewhere || !isMounted.current) {
         addToast({
-          title: 'This day did not confirm',
+          title: CONFIRM_WORDS.failedTitle,
           description: message,
           type: 'error',
         });

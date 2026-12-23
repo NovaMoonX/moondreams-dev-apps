@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -37,6 +37,9 @@ interface TakeFromPaysViewProps {
   /** What the item is short now, offered to be covered from money already held. */
   shortCents?: number | null;
   onBack: () => void;
+  onClose: () => void;
+  /** Filled with the cover view's guarded close while it is open, for the sheet's own close. */
+  closeRef?: RefObject<(() => void) | null>;
 }
 
 /** The view a Horizon item's sheet swaps in to take the rest from the person's pays: what that moves on each pay comes first, then the choice. */
@@ -46,6 +49,8 @@ function TakeFromPaysView({
   today,
   shortCents = null,
   onBack,
+  onClose,
+  closeRef,
 }: TakeFromPaysViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -164,6 +169,17 @@ function TakeFromPaysView({
     [itemId],
   );
 
+  if (covering !== null) {
+    return (
+      <CoverFromSheet
+        host={{ onClose, closeRef }}
+        target={{ id: itemId, name: horizon.name, cents: covering }}
+        onClose={() => setCovering(null)}
+        onCovered={onBack}
+      />
+    );
+  }
+
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
       <BackLink onBack={onBack} />
@@ -183,13 +199,6 @@ function TakeFromPaysView({
         >
           {SET_AMOUNTS_WORDS.fromNow}
         </Button>
-      )}
-      {covering !== null && (
-        <CoverFromSheet
-          target={{ id: itemId, name: horizon.name, cents: covering }}
-          onClose={() => setCovering(null)}
-          onCovered={onBack}
-        />
       )}
       <ModalFooterActions
         note={error}

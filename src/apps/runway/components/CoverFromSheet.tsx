@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useState, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
+import BackLink from '@/components/BackLink';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
@@ -40,6 +42,8 @@ interface CoverFromSheetProps {
   /** Where leaving that first page goes; closes everything otherwise. */
   onBack?: () => void;
   onCovered?: () => void;
+  /** Set when an open sheet swaps this in as its own view: `closeRef` is filled with the guarded close while it shows. */
+  host?: { onClose: () => void; closeRef?: RefObject<(() => void) | null> };
 }
 
 /** Covers what one thing is short from wherever the person picks, written once with an Undo. */
@@ -50,6 +54,7 @@ function CoverFromSheet({
   isAsked = false,
   onBack = onClose,
   onCovered,
+  host,
 }: CoverFromSheetProps) {
   const today = todayAsUtcDate();
   const { addToast } = useToast();
@@ -63,6 +68,17 @@ function CoverFromSheet({
   const [isSetting, setIsSetting] = useState(isSettingFirst);
   const { amounts, isReady, toGo } = getCoverState(places, need, choice);
   const takes = choice.isOther ? [] : getTakes(places, amounts);
+
+  const guard = {
+    isDirty: choice.custom !== null || choice.picked.length > 0,
+    isBusy: isSaving,
+  };
+  const requestClose = useDiscardGuard({ ...guard, onClose });
+  useDiscardGuard({
+    ...guard,
+    onClose: host?.onClose ?? onClose,
+    closeRef: host?.closeRef,
+  });
 
   const handleCover = async () => {
     setError(null);
@@ -105,52 +121,65 @@ function CoverFromSheet({
     return mask(COVER_FROM_WORDS.toGo(formatCentsShort(toGo)));
   };
 
+  const body = (
+    <>
+      <div className='space-y-4'>
+        <div className='flex items-start justify-between gap-3'>
+          <h3 className='text-2xl font-semibold break-words'>
+            <MaskedText>
+              {(isAsked ? COVER_FROM_WORDS.asked : COVER_FROM_WORDS.heading)(
+                formatCentsShort(need),
+              )}
+            </MaskedText>
+          </h3>
+          {!host && <ValuesEyeButton />}
+        </div>
+        <CoverFromPlaces
+          need={need}
+          places={places}
+          choice={choice}
+          onChange={setChoice}
+          onSet={() => setIsSetting(true)}
+          disabled={isSaving}
+        />
+      </div>
+      <ModalFooterActions
+        note={getNote()}
+        rightActions={
+          takes.length === 0 ? (
+            <Button variant='secondary' onClick={onClose}>
+              {COVER_FROM_WORDS.leave}
+            </Button>
+          ) : (
+            <Button
+              disabled={!isReady || isSaving}
+              loading={isSaving}
+              onClick={() => void handleCover()}
+            >
+              {COVER_FROM_WORDS.cover}
+            </Button>
+          )
+        }
+      />
+    </>
+  );
+
   return (
     <>
-      <FormSheet
-        isOpen={!isSetting}
-        onClose={onClose}
-        title={COVER_FROM_WORDS.title(target.name)}
-      >
-        <div className='space-y-4'>
-          <div className='flex items-start justify-between gap-3'>
-            <h3 className='text-2xl font-semibold break-words'>
-              <MaskedText>
-                {(isAsked ? COVER_FROM_WORDS.asked : COVER_FROM_WORDS.heading)(
-                  formatCentsShort(need),
-                )}
-              </MaskedText>
-            </h3>
-            <ValuesEyeButton />
-          </div>
-          <CoverFromPlaces
-            need={need}
-            places={places}
-            choice={choice}
-            onChange={setChoice}
-            onSet={() => setIsSetting(true)}
-            disabled={isSaving}
-          />
+      {host ? (
+        <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
+          <BackLink onBack={requestClose} />
+          {body}
         </div>
-        <ModalFooterActions
-          note={getNote()}
-          rightActions={
-            takes.length === 0 ? (
-              <Button variant='secondary' onClick={onClose}>
-                {COVER_FROM_WORDS.leave}
-              </Button>
-            ) : (
-              <Button
-                disabled={!isReady || isSaving}
-                loading={isSaving}
-                onClick={() => void handleCover()}
-              >
-                {COVER_FROM_WORDS.cover}
-              </Button>
-            )
-          }
-        />
-      </FormSheet>
+      ) : (
+        <FormSheet
+          isOpen={!isSetting}
+          onClose={requestClose}
+          title={COVER_FROM_WORDS.title(target.name)}
+        >
+          {body}
+        </FormSheet>
+      )}
       {isSetting && (
         <CoverSetAmounts
           need={need}

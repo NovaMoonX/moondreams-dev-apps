@@ -97,9 +97,9 @@ A change that touches a journey is walked at every level it lists, in every stat
 3. Type what it will be.
 4. Just this paycheck.
 5. See what changes.
-6. Two bills are short, named with amounts. Savings and the fun stuff pause. You pick how to cover the rest. (coming: Not enough for a bill, #1582)
-7. Free to Spend covers it. (coming: Not enough for a bill, #1582)
-8. Every bill is covered this pay.
+6. Home says which bill is short and by how much, and offers to cover it.
+7. Free to Spend covers it.
+8. The warning is gone from Home, with an Undo.
 
 ## `horizon` A big cost comes up short
 
@@ -113,8 +113,8 @@ A change that touches a journey is walked at every level it lists, in every stat
 2. In Plan, the Horizon pill carries the same dot.
 3. Moving says $230 short on its own row, before you open it.
 4. Each cost, what is set aside, and two ways to close the gap.
-5. Wants are picked first, just this once. The last $30 is yours to pick, or set the amounts yourself. (coming: Cover an event, #1582)
-6. Covered. (coming: Cover an event, #1582)
+5. Wants are picked first, just this once. The last $30 is yours to pick, or set the amounts yourself. (coming: Cover an event, #1584)
+6. Covered. (coming: Cover an event, #1584)
 7. Moving reads covered, and the dots and the Home card are gone.
 
 ## `over` Plan asks more than pay
@@ -156,12 +156,12 @@ A change that touches a journey is walked at every level it lists, in every stat
 3. Type what it will be.
 4. Just this paycheck.
 5. See what changes.
-6. $60 to cover. Pick whole places, or set the amounts yourself. (coming: Not enough for a bill, #1582)
+6. Home says the bill is $60 short. Open it to pick whole places, or set the amounts yourself.
 7. One slider for each place. Tap an amount to type it. Free to Spend: $40.
 8. Emergency fund: $20.
 9. All $60 is found.
-10. Your amounts show on the page, with a way to change them. (coming: Not enough for a bill, #1582)
-11. Every bill is covered this pay.
+10. Your amounts show on the sheet, with a way to change them.
+11. The warning is gone from Home, with an Undo.
 
 ## `adjust` Split a light pay your way
 

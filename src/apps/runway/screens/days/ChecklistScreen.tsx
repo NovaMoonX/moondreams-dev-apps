@@ -151,7 +151,9 @@ function ChecklistBillRow({
     if (!payment) return null;
     if (payment.paid === null && needsPaidAmount(payment))
       return PAID_AMOUNT_WORDS.rowHint;
-    return getChecklistProgress(payment) ?? BILL_WORDS.readyToPay;
+    const where = getChecklistProgress(payment) ?? BILL_WORDS.readyToPay;
+    const due = payment.paid === null ? getDueWord(payment.dueOn, today) : null;
+    return due === null ? where : `${where} · ${due}`;
   };
   const progress = getProgress();
   const getDetail = () => {
@@ -421,6 +423,14 @@ const getChecklistProgress = (payment: BillPayment) => {
   if (fundedCents <= 0) return null;
   if (fundedCents >= totalCents) return BILL_WORDS.readyToPay;
   return `${formatCentsShort(fundedCents)} of ${formatCentsShort(totalCents)} set aside`;
+};
+
+/** When a bill that is due now or already late was due. */
+const getDueWord = (dueOn: number, today: number) => {
+  if (dueOn > today) return null;
+  return dueOn === today
+    ? CHECKLIST_WORDS.dueToday
+    : CHECKLIST_WORDS.wasDue(formatDateOrdinalUTC(dueOn));
 };
 
 const STAYS_SHOWN = 3;
@@ -801,12 +811,14 @@ function ChecklistScreen({
   if (part === 'coming') {
     const soonCount = rows.comingUp.bills.length + rows.comingUp.costs.length;
     const laterCount = rows.later.bills.length + rows.later.costs.length;
-    if (soonCount + laterCount === 0) return null;
+    const isNextPayIn = nextPayOn !== null && nextPayOn <= today;
+    const isLaterShown = laterCount > 0 && !isNextPayIn;
+    if (soonCount === 0 && !isLaterShown) return null;
     return (
       <div className='space-y-3'>
-        {heading && <SectionDivider label={heading} />}
+        {heading && soonCount > 0 && <SectionDivider label={heading} />}
         {renderQuiet(rows.comingUp)}
-        {laterCount > 0 && (
+        {isLaterShown && (
           <FoldedSection label={PAYDAY_WORDS.afterNextPay} count={laterCount}>
             {renderQuiet(rows.later)}
           </FoldedSection>
@@ -861,17 +873,18 @@ function ChecklistScreen({
           doneCount={doneCount}
           total={ready.length}
         >
-          {ready.map(({ line, payment }) => (
+          {ready.map((row) => (
             <ChecklistBillRow
-              key={line.lineId}
-              line={line}
-              payment={payment}
+              key={row.line.lineId}
+              line={row.line}
+              payment={row.payment}
               today={today}
-              isDone={done.has(line.lineId)}
+              isDone={done.has(row.line.lineId)}
               isAuto={false}
               isAhead={false}
+              shortCents={getRowShortCents(row, nextPayOn)}
               dayKey={day.dayKey}
-              onDone={(isDone) => setDone([line.lineId], isDone)}
+              onDone={(isDone) => setDone([row.line.lineId], isDone)}
             />
           ))}
         </ChecklistGroup>

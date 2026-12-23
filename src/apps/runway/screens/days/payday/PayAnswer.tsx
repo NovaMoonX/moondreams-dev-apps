@@ -29,7 +29,6 @@ import { countUnresolvedHolds } from '@apps/runway/engine/confirm';
 import { effectiveStance } from '@apps/runway/engine/stance';
 import { describeDepositLinked } from '@apps/runway/engine/pairing';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
-import ConfirmSheet from '@apps/runway/screens/days/ConfirmSheet';
 import { confirmDay } from '@apps/runway/store/actions/dayActions';
 import { unlinkDeposit } from '@apps/runway/store/actions/purchaseActions';
 import {
@@ -38,6 +37,7 @@ import {
   type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents } from '@apps/runway/types';
+import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { formatRange } from '@apps/runway/utils/rangeText';
 
 export interface LightPay {
@@ -46,26 +46,39 @@ export interface LightPay {
   arrivedOn: number;
 }
 
+/** What the person has said about a pay, kept by the walk because confirming it takes this step away while the write is on its way. */
+export interface KeptAnswer {
+  dayKey: string;
+  typed: string | null;
+  arrivedOn: string;
+  isDifferent: boolean;
+  error: string | null;
+}
+
 interface PayAnswerProps {
   view: DraftView;
   today: number;
-  isLast: boolean;
-  /** The smaller amount already on its way through the light pay sheet. */
-  light: LightPay | null;
+  kept: KeptAnswer | null;
+  onKeep: (answer: KeptAnswer) => void;
   onLight: (light: LightPay) => void;
+  /** More came in than planned: opens the sheet that places it. */
+  onPlace: (pay: LightPay, view: DraftView) => void;
   onConfirmed: () => void;
-  onExit: () => void;
+  onExit?: () => void;
+  exitLabel?: string;
   children: React.ReactNode;
 }
 
 function PayAnswer({
   view,
   today,
-  isLast,
-  light,
+  kept,
+  onKeep,
   onLight,
+  onPlace,
   onConfirmed,
   onExit,
+  exitLabel,
   children,
 }: PayAnswerProps) {
   const { user } = useAuth();
@@ -77,17 +90,12 @@ function PayAnswer({
   );
   const planStance = useAppSelector(selectStance);
   const isVarying = day.amount.lowCents !== day.amount.highCents;
-  const [isDifferent, setIsDifferent] = useState(light !== null);
-  const [typed, setTyped] = useState<string | null>(
-    light && centsToInputValue(light.cents),
-  );
+  const [isDifferent, setIsDifferent] = useState(kept?.isDifferent ?? false);
+  const [typed, setTyped] = useState<string | null>(kept?.typed ?? null);
   const [arrivedOn, setArrivedOn] = useState(
-    toDateInputValue(light?.arrivedOn ?? today),
+    kept?.arrivedOn ?? toDateInputValue(today),
   );
-  const [sheetCents, setSheetCents] = useState<Cents | null>(null);
-  const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const isAsking = isDifferent || isVarying || deposit !== null;
   const bankText =
     deposit === null ? '' : centsToInputValue(-deposit.amountCents);
@@ -100,14 +108,17 @@ function PayAnswer({
   const hasHolds = countUnresolvedHolds(draft) > 0;
   const money = (cents: Cents) => (isHidden ? null : formatCentsShort(cents));
 
-  const openSheet = () => {
-    setSheetCents(arrivedCents);
-    setIsSheetOpen(true);
+  const keep = (error: string | null = null) =>
+    onKeep({ dayKey: day.dayKey, typed, arrivedOn, isDifferent, error });
+  const sendTo = (open: (pay: LightPay) => void) => {
+    if (arrivedCents === null || date === null) return;
+    keep();
+    open({ dayKey: day.dayKey, cents: arrivedCents, arrivedOn: date });
   };
 
   const confirm = async () => {
     if (!user || arrivedCents === null || date === null) return;
-    setError(null);
+    keep();
     setIsSaving(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);
@@ -132,14 +143,18 @@ function PayAnswer({
       setIsSaving(false);
       onConfirmed();
     } catch (confirmError) {
-      setError(
-        !navigator.onLine
-          ? CONFIRM_WORDS.offline
-          : getErrorMessage(
-              confirmError,
-              'This did not confirm. Nothing was changed.',
-            ),
-      );
+      const message = isOfflineFailure(confirmError)
+        ? CONFIRM_WORDS.offline
+        : getErrorMessage(
+            confirmError,
+            'This did not confirm. Nothing was changed.',
+          );
+      keep(message);
+      addToast({
+        title: CONFIRM_WORDS.failedTitle,
+        description: message,
+        type: 'error',
+      });
       setIsSaving(false);
     }
   };
@@ -175,14 +190,7 @@ function PayAnswer({
     if (isLess)
       return {
         label: PAYDAY_WORDS.lessNext,
-        onClick: () => {
-          if (date !== null)
-            onLight({
-              dayKey: day.dayKey,
-              cents: arrivedCents,
-              arrivedOn: date,
-            });
-        },
+        onClick: () => sendTo(onLight),
         isDisabled,
       };
     return {
@@ -194,111 +202,101 @@ function PayAnswer({
     };
   };
 
-  const note = error ?? (hasHolds ? CONFIRM_WORDS.holds : null);
+  const note = kept?.error ?? (hasHolds ? CONFIRM_WORDS.holds : null);
 
   return (
-    <>
-      <StepGuide
-        title={
-          <MaskedText>
-            {PAYDAY_WORDS.payTitle(
-              formatCentsShort(draft.moneyCents),
-              day.sourceName ?? day.payLineName,
-            )}
-          </MaskedText>
-        }
-        primary={getPrimary()}
-        onExit={isLast ? undefined : onExit}
-      >
-        <div className='space-y-4'>
-          {children}
-          {isAsking ? (
-            <div className='space-y-3'>
-              <AmountHero
-                label={PAYDAY_WORDS.howMuch}
-                value={text}
-                onChange={setTyped}
-                focusOnOpen={isDifferent && typed === null}
-                disabled={isSaving}
-                hint={
-                  deposit !== null ? (
-                    PAYDAY_WORDS.fromBank
-                  ) : isVarying ? (
-                    <MaskedText>
-                      {PAYDAY_WORDS.usually(formatRange(day.amount))}
-                    </MaskedText>
-                  ) : undefined
-                }
-              />
-              {deposit !== null && (
-                <div className='flex justify-center'>
-                  <RevealChip onClick={() => void notThis()}>
-                    {PAYDAY_WORDS.notThis}
-                  </RevealChip>
-                </div>
-              )}
-              {isMore && (
-                <InlineNotice
-                  tone='success'
-                  title={
-                    isHidden ? undefined : (
-                      <MaskedText>
-                        {PAYDAY_WORDS.moreTitle(
-                          formatCents(arrivedCents - draft.moneyCents),
-                        )}
-                      </MaskedText>
-                    )
-                  }
-                >
-                  <p>{PAYDAY_WORDS.moreBody}</p>
-                  <Button
-                    type='button'
-                    variant='secondary'
-                    size='sm'
-                    className='mt-2 min-h-10'
-                    onClick={openSheet}
-                  >
-                    {PAYDAY_WORDS.placeIt}
-                  </Button>
-                </InlineNotice>
-              )}
-            </div>
-          ) : (
-            <Button
-              type='button'
-              variant='secondary'
-              className='min-h-11 w-full'
+    <StepGuide
+      title={
+        <MaskedText>
+          {PAYDAY_WORDS.payTitle(
+            formatCentsShort(draft.moneyCents),
+            day.sourceName ?? day.payLineName,
+          )}
+        </MaskedText>
+      }
+      primary={getPrimary()}
+      onExit={onExit}
+      exitLabel={exitLabel}
+    >
+      <div className='space-y-4'>
+        {children}
+        {isAsking ? (
+          <div className='space-y-3'>
+            <AmountHero
+              label={PAYDAY_WORDS.howMuch}
+              value={text}
+              onChange={setTyped}
+              focusOnOpen={isDifferent && typed === null}
               disabled={isSaving}
-              onClick={() => setIsDifferent(true)}
-            >
-              {PAYDAY_WORDS.different}
-            </Button>
-          )}
-          <FoldedDateField
-            label={PAYDAY_WORDS.arrivedOn}
-            value={arrivedOn}
-            onChange={setArrivedOn}
-            todayValue={toDateInputValue(today)}
-            max={toDateInputValue(today)}
+              hint={
+                deposit !== null ? (
+                  PAYDAY_WORDS.fromBank
+                ) : isVarying ? (
+                  <MaskedText>
+                    {PAYDAY_WORDS.usually(formatRange(day.amount))}
+                  </MaskedText>
+                ) : undefined
+              }
+            />
+            {deposit !== null && (
+              <div className='flex justify-center'>
+                <RevealChip onClick={() => void notThis()}>
+                  {PAYDAY_WORDS.notThis}
+                </RevealChip>
+              </div>
+            )}
+            {isMore && (
+              <InlineNotice
+                tone='success'
+                title={
+                  isHidden ? undefined : (
+                    <MaskedText>
+                      {PAYDAY_WORDS.moreTitle(
+                        formatCents(arrivedCents - draft.moneyCents),
+                      )}
+                    </MaskedText>
+                  )
+                }
+              >
+                <p>{PAYDAY_WORDS.moreBody}</p>
+                <Button
+                  type='button'
+                  variant='secondary'
+                  size='sm'
+                  className='mt-2 min-h-10'
+                  onClick={() => sendTo((pay) => onPlace(pay, view))}
+                >
+                  {PAYDAY_WORDS.placeIt}
+                </Button>
+              </InlineNotice>
+            )}
+          </div>
+        ) : (
+          <Button
+            type='button'
+            variant='secondary'
+            className='min-h-11 w-full'
             disabled={isSaving}
-          />
-          {note && (
-            <p role='alert' className='text-sm'>
-              {note}
-            </p>
-          )}
-        </div>
-      </StepGuide>
-      {isSheetOpen && (
-        <ConfirmSheet
-          view={view}
-          stance={effectiveStance(planStance, day.stanceOverride)}
-          receivedCents={sheetCents}
-          onConfirmed={onConfirmed}
-          onClose={() => setIsSheetOpen(false)}
+            onClick={() => setIsDifferent(true)}
+          >
+            {PAYDAY_WORDS.different}
+          </Button>
+        )}
+        <FoldedDateField
+          label={PAYDAY_WORDS.arrivedOn}
+          value={arrivedOn}
+          onChange={setArrivedOn}
+          todayValue={toDateInputValue(today)}
+          max={toDateInputValue(today)}
+          disabled={isSaving}
         />
-      )}
-    </>
+        {note && (
+          <p role='alert' className='text-sm'>
+            {note}
+          </p>
+        )}
+      </div>
+    </StepGuide>
   );
 }
 

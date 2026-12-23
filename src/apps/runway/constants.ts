@@ -1172,6 +1172,7 @@ export const DAY_STATUS_LABELS = {
 /** A confirmed day is a record of what happened, so a line that got less than planned reads as a past fact. */
 export const RECORD_WORDS = {
   short: (amount: string) => `Was ${amount} short`,
+  less: (amount: string) => `Got ${amount} less`,
   shortHidden: 'Got less than planned',
   shortHeading: 'Got less than planned',
 } as const;
@@ -1262,13 +1263,11 @@ export const MISSED_PAY_WORDS = {
       ? `A few things still need money${when}.`
       : `Okay. Let’s make sure the important things are still covered${when}.`;
   },
-  allCovered: (until: string | null) =>
-    until === null
-      ? 'You’re covered for now.'
-      : `You’re covered until ${until}.`,
+  allCovered: (until: string | null, isSkipped: boolean) =>
+    `${isSkipped ? 'Your bills are' : 'You’re'} covered ${until === null ? 'for now' : `until ${until}`}.`,
   covered: 'Already covered',
-  coveredBill: (name: string, due: string, isPaid: boolean) =>
-    `${name}, ${due}: ${isPaid ? 'paid' : 'set aside'}`,
+  coveredBill: (name: string, due: string, by: 'paid' | 'free' | 'setAside') =>
+    `${name}, ${due}: ${{ paid: 'paid', free: 'covered by Free to Spend', setAside: 'set aside' }[by]}`,
   needs: (amount: string, until: string | null) =>
     until === null ? `Needs ${amount}` : `Needs ${amount} before ${until}`,
   due: (day: string) => `Due ${day}`,
@@ -1319,6 +1318,7 @@ export const CONFIRM_WORDS = {
   adjustedDone: 'Done',
   confirm: 'Confirm',
   confirmed: 'Confirmed',
+  failedTitle: 'This day did not confirm',
   markNotArrived: 'Did not arrive',
   undoNotArrived: 'Put this day back',
   offline: 'No connection. Nothing was saved.',
@@ -1635,6 +1635,7 @@ export const PACE_STATE_LABELS: Record<(typeof PACE_STATES)[number], string> = {
 };
 
 export const PAYDAY_WORDS = {
+  notHereYet: 'Not here yet',
   payday: 'Payday',
   steps: ['Your pay', 'Today', 'Coming up'],
   stepsLabel: 'The three steps',
@@ -1700,6 +1701,8 @@ export const CHECKLIST_WORDS = {
   title: 'Checklist',
   everything: 'Mark everything done',
   everythingShort: 'Mark all done',
+  dueToday: 'due\u00a0today',
+  wasDue: (when: string) => `was due\u00a0${when.replace(/ /g, '\u00a0')}`,
   billsGroup: 'Bills to pay',
   setAsideDue: (when: string) => `Set aside · due\u00a0${when}`,
   costsGroup: 'Costs to pay',
@@ -2219,7 +2222,7 @@ export const HOME_CARD_WORDS = {
   comingShort: (amount: string) => `${amount} short`,
   comingPaysItself: (amount: string | null) =>
     amount === null ? 'Pays itself' : `${amount} set aside · pays itself`,
-  comingCard: (amount: string | null) =>
+  comingOwed: (amount: string | null) =>
     amount === null ? 'Pay it by then' : `${amount} to pay by then`,
   comingToPay: (amount: string | null) =>
     amount === null ? 'Pay it by then' : `${amount} set aside · pay it by then`,
@@ -2385,9 +2388,9 @@ export const HOME_CARD_WORDS = {
   lateAsked: 'We’ll check again tomorrow',
   lateNever: 'It’s not coming this time',
   paySkippedEyebrow: (date: string) => `${date} pay skipped`,
-  paySkippedCovered: 'You’re covered',
+  paySkippedCovered: 'Your bills are covered',
   paySkippedShort: (amount: string | null) =>
-    amount === null ? 'Something is still short' : `${amount} still short`,
+    amount === null ? 'A bill is still short' : `Bills are ${amount} short`,
   paySkippedLine: 'See what it changed',
   lateNeverSub: 'See what’s already covered',
   customize: 'Customize Home',

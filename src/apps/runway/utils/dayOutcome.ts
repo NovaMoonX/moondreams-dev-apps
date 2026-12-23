@@ -37,13 +37,17 @@ export function getDayOutcome({
     const planned = new Map(
       proposedLines.map((line) => [line.lineId, line.cents]),
     );
-    const sources = [
-      ...lines.map((line) => ({
+    const cuts = lines
+      .map((line) => ({
         name: getLineTitle(line),
         cut: (planned.get(line.lineId) ?? line.cents) - line.cents,
-      })),
-      { name: freeName, cut: -freeToSpendCents },
-    ]
+      }))
+      .filter(({ cut }) => cut > 0);
+    const cutCents = cuts.reduce((sum, { cut }) => sum + cut, 0);
+    // What the plan's lines didn't give came out of what the pay would have left free; an older record has no plan to tell by.
+    const freeCents =
+      proposedLines.length > 0 ? light - cutCents : -freeToSpendCents;
+    const sources = [...cuts, { name: freeName, cut: freeCents }]
       .filter(({ cut }) => cut > 0)
       .sort((a, b) => b.cut - a.cut);
     const [most] = sources;

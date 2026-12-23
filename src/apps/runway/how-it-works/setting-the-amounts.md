@@ -1,7 +1,5 @@
 # Setting the amounts yourself
 
-Coming with [#1582](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1582); not built yet. Today Runway suggests what gives and you accept it or change it one line at a time.
-
 The same page opens wherever money has to come from somewhere else: a light pay, a missed pay ([#1583](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1583)), a bill that comes up short and a Horizon cost that is short.
 
 ## How the suggestion is worked out

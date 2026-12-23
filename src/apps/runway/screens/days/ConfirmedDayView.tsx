@@ -111,7 +111,7 @@ function ConfirmedDayView({ day, onClose, onWalk }: ConfirmedDayViewProps) {
     const unfunded = lines.filter((line) => line.shortBy > 0);
     const dayLeft = <CoverageHeadline freeCents={freeToSpendCents} />;
     const fundedList = (
-      <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+      <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
         {funded.map((line) => (
           <RecordLineRow key={line.lineId} line={line} />
         ))}
@@ -132,7 +132,12 @@ function ConfirmedDayView({ day, onClose, onWalk }: ConfirmedDayViewProps) {
             <SectionDivider label={RECORD_WORDS.shortHeading} />
             <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
               {unfunded.map((line) => (
-                <RecordLineRow key={line.lineId} line={line} isShortSaidAbove />
+                <RecordLineRow
+                  key={line.lineId}
+                  line={line}
+                  isBill={billIds.has(line.itemId)}
+                  isShortSaidAbove
+                />
               ))}
             </ul>
           </div>

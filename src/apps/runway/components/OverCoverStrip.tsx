@@ -5,7 +5,6 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import LockedButton from '@/components/LockedButton';
-import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import { useAuth } from '@/hooks/useAuth';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppSelector } from '@/store';
@@ -35,6 +34,7 @@ interface OverCoverStripProps {
   heldCents: Cents;
   /** No next-fill row above it, so it is the box's only line. */
   isAlone: boolean;
+  onSetAmounts: () => void;
 }
 
 /** The quiet choice under an overspent envelope's next fill: one tap moves the overspend in from Free to Spend (with an Undo), or a lock says why Free to Spend can't. */
@@ -43,6 +43,7 @@ function OverCoverStrip({
   name,
   heldCents,
   isAlone,
+  onSetAmounts,
 }: OverCoverStripProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -54,7 +55,6 @@ function OverCoverStrip({
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const [isSetting, setIsSetting] = useState(false);
 
   if (heldCents >= 0) return null;
 
@@ -123,11 +123,13 @@ function OverCoverStrip({
         },
       });
     } catch (saveError) {
-      setError(
-        isOfflineFailure(saveError)
+      // The strip leaves while its move is on the way, so a refusal is said outside it.
+      addToast({
+        title: isOfflineFailure(saveError)
           ? MOVE_WORDS.offline
           : getErrorMessage(saveError, MOVE_WORDS.failed),
-      );
+        type: 'error',
+      });
     } finally {
       isSavingRef.current = false;
       setIsSaving(false);
@@ -177,17 +179,10 @@ function OverCoverStrip({
         size='sm'
         className='-ml-2 min-h-10 px-2'
         disabled={isSaving}
-        onClick={() => setIsSetting(true)}
+        onClick={onSetAmounts}
       >
         {SET_AMOUNTS_WORDS.door}
       </Button>
-      {isSetting && (
-        <CoverFromSheet
-          isSettingFirst
-          target={{ id: itemId, name, cents: overCents }}
-          onClose={() => setIsSetting(false)}
-        />
-      )}
       {error !== null && (
         <p className='text-destructive mt-1.5 text-sm' role='alert'>
           {error}

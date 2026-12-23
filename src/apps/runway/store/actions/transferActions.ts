@@ -1,4 +1,7 @@
-import { runHeldTransaction } from '@apps/runway/store/actions/heldTransaction';
+import {
+  runHeldTransaction,
+  type TransactionStep,
+} from '@apps/runway/store/actions/heldTransaction';
 import { doc, type Transaction } from 'firebase/firestore';
 
 import { db } from '@lib/firebase/config';
@@ -228,11 +231,12 @@ export async function moveLeftover(
   return sealedMove.date;
 }
 
-/** Several moves written together, all or none; one already written is left as it is. Resolves with the day they are dated. */
+/** Several moves, and one more step when given, written together, all or none; a move already written is left as it is. Resolves with the day they are dated. */
 export async function moveSeveral(
   uid: string,
   encryption: RunwayEncryption,
   inputs: readonly MoveLeftoverInput[],
+  step?: TransactionStep,
 ): Promise<DateOnly> {
   const sealed = await Promise.all(
     inputs.map((input) => sealMoveLeftover(encryption, input)),
@@ -241,12 +245,13 @@ export async function moveSeveral(
     ...new Set(inputs.flatMap(({ fromId, toId }) => getItemIds(fromId, toId))),
   ];
   await runHeldTransaction(uid, async (transaction) => {
-    const [plan, items, existing] = await Promise.all([
+    const [plan, items, existing, writeStep] = await Promise.all([
       transaction.get(planRef(uid)),
       Promise.all(itemIds.map((id) => transaction.get(itemRef(uid, id)))),
       Promise.all(
         inputs.map(({ moveId }) => transaction.get(moveRef(uid, moveId))),
       ),
+      step?.(transaction),
     ]);
     const data = plan.data() as Partial<PlanDoc> | undefined;
     if (
@@ -268,19 +273,17 @@ export async function moveSeveral(
         input.fromId ?? input.toId,
       );
     });
+    writeStep?.();
   });
   return sealed[0]?.date ?? todayAsUtcDate();
 }
 
 export type UndoTransferInput = Omit<ChangeMove, 'isUndo'>;
 
-/** Takes a move of money back by appending a move that names it; the move itself stays in the ledger. */
-export async function undoTransfer(
-  uid: string,
+const sealUndo = async (
   encryption: RunwayEncryption,
   moved: UndoTransferInput,
-): Promise<void> {
-  const id = getUndoTransferMoveId(moved.moveId);
+) => {
   const [sealed, change] = await Promise.all([
     sealJson(
       {
@@ -306,22 +309,53 @@ export async function undoTransfer(
       { ...moved, isUndo: true },
     ),
   ]);
+  return { id: getUndoTransferMoveId(moved.moveId), moved, sealed, change };
+};
+
+/** Takes moves of money back, and does one more step when given, all or none: each appends a move that names it and the move itself stays in the ledger. */
+export async function undoSeveral(
+  uid: string,
+  encryption: RunwayEncryption,
+  moves: readonly UndoTransferInput[],
+  step?: TransactionStep,
+): Promise<void> {
+  const undos = await Promise.all(
+    moves.map((moved) => sealUndo(encryption, moved)),
+  );
   await runHeldTransaction(uid, async (transaction) => {
-    const [existing, plan] = await Promise.all([
-      transaction.get(moveRef(uid, id)),
+    const [plan, existing, writeStep] = await Promise.all([
       transaction.get(planRef(uid)),
+      Promise.all(undos.map(({ id }) => transaction.get(moveRef(uid, id)))),
+      step?.(transaction),
     ]);
-    if (existing.exists()) return;
-    markLedgerWrite(transaction, uid, plan.data(), [moved.date]);
-    transaction.set(moveRef(uid, id), {
-      id,
-      kind: 'transfer',
-      date: moved.date,
-      refId: moved.fromId ?? moved.toId,
-      reversesMoveId: moved.moveId,
-      createdAt: Date.now(),
-      sealed,
-    } satisfies MoveDoc);
-    transaction.set(changeRef(uid, change.id), change);
+    const open = undos.filter((_, index) => !existing[index].exists());
+    if (open.length > 0) {
+      markLedgerWrite(
+        transaction,
+        uid,
+        plan.data(),
+        open.map(({ moved }) => moved.date),
+      );
+    }
+    open.forEach(({ id, moved, sealed, change }) => {
+      transaction.set(moveRef(uid, id), {
+        id,
+        kind: 'transfer',
+        date: moved.date,
+        refId: moved.fromId ?? moved.toId,
+        reversesMoveId: moved.moveId,
+        createdAt: Date.now(),
+        sealed,
+      } satisfies MoveDoc);
+      transaction.set(changeRef(uid, change.id), change);
+    });
+    writeStep?.();
   });
 }
+
+/** Takes one move of money back. */
+export const undoTransfer = (
+  uid: string,
+  encryption: RunwayEncryption,
+  moved: UndoTransferInput,
+): Promise<void> => undoSeveral(uid, encryption, [moved]);

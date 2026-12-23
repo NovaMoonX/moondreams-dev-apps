@@ -780,7 +780,11 @@ function IncomeDayScreen({ dayKey, onClose }: IncomeDayScreenProps) {
     );
   }
 
-  if (listed && (isMissing || listed.status === 'notArrived')) {
+  if (
+    listed &&
+    ((isMissing && listed.status !== 'confirmed') ||
+      listed.status === 'notArrived')
+  ) {
     return (
       <NotArrivedView
         day={listed}

@@ -29,7 +29,7 @@ import {
   MOVE_WORDS,
 } from '@apps/runway/constants';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import { addUtcDays, todayAsUtcDate } from '@apps/runway/engine/dates';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { ListedDay } from '@apps/runway/engine/depositDays';
 import {
   useCoverMoves,
@@ -39,13 +39,12 @@ import {
 import { useRecordedEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
-  markNotArrived,
-  undoNotArrived,
+  toNotArrivedStep,
+  toPutBackStep,
 } from '@apps/runway/store/actions/dayActions';
+import { selectPlanWithoutPay } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
-  selectBillPayments,
   selectBills,
-  selectComingDays,
   selectDraft,
   selectIsMovesLoaded,
   selectIsRecordsReady,
@@ -57,7 +56,7 @@ import {
   NO_COVER_CHOICE,
   type CoverChoice,
 } from '@apps/runway/utils/coverChoice';
-import { listBillsDue, NO_NEXT_PAY_DAYS } from '@apps/runway/utils/missedPay';
+import { getMissedPay } from '@apps/runway/utils/missedPay';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
 
@@ -93,8 +92,9 @@ function NotArrivedView({
   const mask = useMaskedText();
   const isSkipped = day.status === 'notArrived';
   const view = useAppSelector((state) => selectDraft(state, day.dayKey, today));
-  const comingDays = useAppSelector((state) => selectComingDays(state, today));
-  const payments = useAppSelector((state) => selectBillPayments(state, today));
+  const { comingDays, payments, cover, freeCents } = useAppSelector((state) =>
+    selectPlanWithoutPay(state, day.dayKey),
+  );
   const bills = useAppSelector((state) => selectBills(state, today));
   const items = useAppSelector((state) => state.runway.items);
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
@@ -102,7 +102,7 @@ function NotArrivedView({
     (state) => selectIsRecordsReady(state) && selectIsMovesLoaded(state),
   );
   const emojiOf = useRecordedEmojiResolver();
-  const cover = useCoverMoves();
+  const moveCover = useCoverMoves();
   const [choice, setChoice] = useState<CoverChoice>(NO_COVER_CHOICE);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,12 +113,11 @@ function NotArrivedView({
   const [shortFix, setShortFix] = useState<CoverTarget | null>(null);
   const [isSetting, setIsSetting] = useState(false);
 
-  const next = comingDays.find(
-    (coming) => coming.on > day.on && coming.dayKey !== day.dayKey,
-  );
-  const nextOn = next?.on ?? null;
-  const until = nextOn ?? addUtcDays(day.on, NO_NEXT_PAY_DAYS);
-  const from = Math.min(day.on, today);
+  const {
+    nextOn,
+    until,
+    bills: missedBills,
+  } = getMissedPay(day, comingDays, payments, cover);
   const isOneTime = getOneTimePayIds(plan).has(day.payLineId);
   const names = new Map(
     bills.map(({ item, version }) => [
@@ -129,9 +128,7 @@ function NotArrivedView({
       },
     ]),
   );
-  const due = listBillsDue(payments, from, until).filter(({ id }) =>
-    names.has(id),
-  );
+  const due = missedBills.filter(({ id }) => names.has(id));
   const kinds = new Map(items.map((item) => [item.id, item.kind]));
   const lines = view?.draft.lines.filter((line) => line.cents > 0) ?? [];
   const otherNeeds = lines.flatMap((line) => {
@@ -181,12 +178,12 @@ function NotArrivedView({
     frozen?.covered ??
     due
       .filter(({ shortCents }) => shortCents === 0)
-      .map(({ id, dueOn, isPaid }) => ({
+      .map(({ id, dueOn, coveredBy }) => ({
         key: `${id}_${dueOn}`,
         text: MISSED_PAY_WORDS.coveredBill(
           names.get(id)?.name ?? '',
           formatDateOrdinalUTC(dueOn),
-          isPaid,
+          coveredBy,
         ),
       }));
   const laterBills = [
@@ -202,6 +199,7 @@ function NotArrivedView({
   const places = useCoverPlaces(
     today,
     needed.map((row) => row.id),
+    freeCents,
   );
   const { amounts, isReady: isChosen } = getCoverState(places, need, choice);
   const takes = choice.isOther || need === 0 ? [] : getTakes(places, amounts);
@@ -225,11 +223,12 @@ function NotArrivedView({
       ? CONFIRM_WORDS.offline
       : getErrorMessage(failure, MOVE_WORDS.failed);
 
-  const putBack = async (undoMoves: () => Promise<unknown>) => {
+  const putBack = async (undo: Awaited<ReturnType<typeof moveCover>>) => {
     if (!user) return;
     try {
-      await undoNotArrived(user.uid, await getRunwayEncryption(user.uid), ref);
-      await undoMoves();
+      await undo(
+        await toPutBackStep(user.uid, await getRunwayEncryption(user.uid), ref),
+      );
     } catch (undoError) {
       addToast({ title: fail(undoError), type: 'error' });
     }
@@ -241,28 +240,23 @@ function NotArrivedView({
     setIsSaving(true);
     setFrozen({ needed, covered });
     try {
-      const undoMoves = await cover(
+      const undo = await moveCover(
         takes,
         needed,
         Object.fromEntries(places.map((place) => [place.id, place.name])),
-      );
-      try {
-        await markNotArrived(
+        await toNotArrivedStep(
           user.uid,
           await getRunwayEncryption(user.uid),
           ref,
-        );
-      } catch (markError) {
-        await undoMoves();
-        throw markError;
-      }
+        ),
+      );
       addToast({
         title: MISSED_PAY_WORDS.done,
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {
           label: MOVE_WORDS.undo,
-          onClick: () => void putBack(undoMoves),
+          onClick: () => void putBack(undo),
         },
       });
       onClose();
@@ -275,7 +269,7 @@ function NotArrivedView({
 
   const restore = async () => {
     setIsSaving(true);
-    await putBack(async () => {});
+    await putBack(await moveCover([], [], {}));
     setIsSaving(false);
   };
 
@@ -359,7 +353,7 @@ function NotArrivedView({
           <div className='flex items-start justify-between gap-3'>
             <h3 className='text-2xl font-semibold wrap-break-word'>
               {need === 0
-                ? MISSED_PAY_WORDS.allCovered(untilText)
+                ? MISSED_PAY_WORDS.allCovered(untilText, isSkipped)
                 : MISSED_PAY_WORDS.lead(untilText, isSkipped)}
             </h3>
             <ValuesEyeButton />

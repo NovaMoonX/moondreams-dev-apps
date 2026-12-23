@@ -30,8 +30,8 @@ import {
 } from '@apps/runway/constants';
 import { getHalfDonePay } from '@apps/runway/utils/paydaySteps';
 import { getMinimumDue, getDueCards } from '@apps/runway/engine/cards';
-import { addUtcDays, DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
-import { listBillsDue, NO_NEXT_PAY_DAYS } from '@apps/runway/utils/missedPay';
+import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
+import { getMissedPay } from '@apps/runway/utils/missedPay';
 import {
   getLinkedEventId,
   getTargetDateSetOn,
@@ -64,6 +64,7 @@ import {
 } from '@apps/runway/store/runwaySlice';
 import {
   selectBalances,
+  selectBillCover,
   selectDrawnBankBacking,
 } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
@@ -84,6 +85,7 @@ import {
 import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import {
   selectAllCards,
+  selectComingDays,
   selectAllHorizonItems,
   selectBills,
   selectClosedCardIds,
@@ -155,6 +157,7 @@ export function useHomeCards() {
   const hasEverHadIncome = useAppSelector(selectHasEverHadIncome);
   const lookahead = useDeferredLookahead(today, isLedgerReady);
   const balances = useAppSelector(selectBalances);
+  const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const listed = useAppSelector((state) => selectListedDays(state, today));
   const billPayments = useAppSelector((state) =>
     selectBillPayments(state, today),
@@ -203,6 +206,7 @@ export function useHomeCards() {
   const holds = useHoldsPrompt();
   const rules = useAppSelector((state) => selectRulesNeedingHome(state, today));
   const bills = useAppSelector((state) => selectBills(state, today));
+  const billCover = useAppSelector(selectBillCover);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const goalIds = new Set(goals.map(({ item }) => item.id));
@@ -406,17 +410,25 @@ export function useHomeCards() {
   const skippedPays = listed.open
     .filter((day) => day.status === 'notArrived')
     .flatMap((day) => {
-      const nextOn =
-        listed.open.find((other) => other.on > day.on)?.on ??
-        addUtcDays(day.on, NO_NEXT_PAY_DAYS);
-      if (today >= nextOn) return [];
-      const shortCents = listBillsDue(
+      const { until, bills } = getMissedPay(
+        day,
+        comingDays,
         billPayments,
-        Math.min(day.on, today),
-        nextOn,
-      ).reduce((sum, bill) => sum + bill.shortCents, 0);
+        billCover,
+      );
+      if (today >= until) return [];
+      const shortCents = bills.reduce((sum, bill) => sum + bill.shortCents, 0);
       return [{ dayKey: day.dayKey, on: day.on, shortCents }];
     });
+
+  const nextPayOn =
+    comingDays.find((day) => day.on >= today)?.on ?? Number.POSITIVE_INFINITY;
+  const billShorts = (billCover?.payments ?? []).flatMap(
+    ({ billId, name, dueOn, payOn, shortCents }) =>
+      shortCents > 0 && payOn < nextPayOn
+        ? [{ itemId: billId, name, dueOn, shortCents }]
+        : [],
+  );
 
   const { cards, why } = buildHomeCards({
     today,
@@ -444,6 +456,12 @@ export function useHomeCards() {
       })),
     notShared,
     problems: lookahead?.problems ?? [],
+    billShorts,
+    hasSpare:
+      (balances.hasMoney && balances.freeToSpendCents > 0) ||
+      [...envelopes, ...goals].some(
+        ({ item }) => (balances.assignedByItem[item.id] ?? 0) > 0,
+      ),
     horizonShort: getHomeHorizonShort(lookahead, today),
     undated: lookahead?.undated ?? [],
     incomeEndsOn: lookahead?.incomeEndsOn ?? null,

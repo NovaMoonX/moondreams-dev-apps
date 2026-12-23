@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import type { RecordLine } from '@apps/runway/types';
+import type { BillCover } from '@apps/runway/engine/billCover';
+import { getMissedPay } from '@apps/runway/utils/missedPay';
 import {
   PAYDAY_DONE_STEP,
   getHalfDonePay,
@@ -30,7 +32,16 @@ const payment = (
     ...extra,
   }) as BillPayment;
 
-const ids = ['due', 'ahead', 'auto', 'short', 'later', 'none', 'zero'];
+const ids = [
+  'due',
+  'dueShort',
+  'ahead',
+  'auto',
+  'short',
+  'later',
+  'none',
+  'zero',
+];
 const steps = getPaydaySteps(
   {
     dayKey: 'pay',
@@ -44,6 +55,7 @@ const steps = getPaydaySteps(
     billIds: new Set(ids),
     billPayments: {
       due: [payment(day(0))],
+      dueShort: [payment(day(0), { fundedCents: 400 })],
       ahead: [payment(day(5))],
       auto: [payment(day(5))],
       short: [payment(day(5), { fundedCents: 400 })],
@@ -57,7 +69,11 @@ const steps = getPaydaySteps(
 );
 const names = (rows: { line: RecordLine }[]) =>
   rows.map((row) => row.line.itemId);
-assert.deepEqual(names(steps.today.bills), ['due', 'none']);
+assert.deepEqual(
+  names(steps.today.bills),
+  ['due', 'dueShort', 'none'],
+  'a short bill due today is still today’s',
+);
 assert.deepEqual(names(steps.comingUp.bills), ['ahead', 'auto', 'short']);
 assert.deepEqual(names(steps.later.bills), ['later']);
 
@@ -85,6 +101,70 @@ assert.deepEqual(getHalfDonePay(on3, new Set(['a', 'b']), NOW + 2), {
 });
 assert.equal(getHalfDonePay(on3, new Set(), NOW), null);
 assert.equal(getHalfDonePay(on3, new Set(['a']), NOW + 15 * DAY_MS), null);
+
+const doneLast = withPaydayStep(
+  withPaydayStep([], ['old'], 2, NOW),
+  ['new'],
+  PAYDAY_DONE_STEP,
+  NOW + 1,
+);
+assert.equal(
+  getHalfDonePay(doneLast, new Set(['old', 'new']), NOW + 2),
+  null,
+  'a finished walk is not followed by an older half-done one',
+);
+
+const pay = (offset: number) => ({ dayKey: `pay_${offset}`, on: day(offset) });
+const missedBill = (
+  dueOn: number,
+  extra: Partial<Record<keyof BillPayment, unknown>> = {},
+) =>
+  ({
+    dueOn,
+    totalCents: 1000,
+    heldNowCents: 200,
+    parts: [],
+    paid: null,
+    ...extra,
+  }) as unknown as BillPayment;
+const missed = getMissedPay(
+  pay(14),
+  [pay(7), pay(28)],
+  {
+    before: [missedBill(day(10))],
+    earlier: [missedBill(day(16), { parts: [{ day: pay(7), cents: 300 }] })],
+    settled: [missedBill(day(17), { paid: { paidOn: day(1) } })],
+    after: [missedBill(day(28))],
+    free: [missedBill(day(18))],
+    partly: [missedBill(day(19))],
+  },
+  {
+    payments: [
+      { billId: 'free', dueOn: day(18), coveredCents: 800 },
+      { billId: 'partly', dueOn: day(19), coveredCents: 100 },
+    ] as BillCover['payments'],
+  },
+);
+assert.equal(missed.nextOn, day(28));
+assert.deepEqual(
+  missed.bills.map(({ id, shortCents, coveredBy }) => [
+    id,
+    shortCents,
+    coveredBy,
+  ]),
+  [
+    ['earlier', 500, 'setAside'],
+    ['settled', 0, 'paid'],
+    ['free', 0, 'free'],
+    ['partly', 700, 'free'],
+  ],
+  'counts what is held, the pays left and what Free to Spend holds',
+);
+assert.equal(
+  getMissedPay(pay(14), [pay(14)], {}, null).until,
+  day(14 + 31),
+  'with no later pay it looks a month past the missed one',
+);
 
 const share = {
   shortBy: 0,

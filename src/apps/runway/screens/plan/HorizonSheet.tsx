@@ -1012,6 +1012,8 @@ function HorizonSheet({
           today={today}
           shortCents={shortfall?.shortCents ?? null}
           onBack={() => setIsTakingFromPays(false)}
+          onClose={onClose}
+          closeRef={viewCloseRef}
         />
       ) : putting ? (
         <PutTowardView

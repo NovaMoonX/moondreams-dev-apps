@@ -4,6 +4,7 @@ import type { RootState } from '@/store';
 import {
   coverBalances,
   getBillCover,
+  planAllBillPayments,
   type CoveredBalances,
 } from '@apps/runway/engine/figures';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -14,9 +15,11 @@ import {
 import { selectUsableSnapshot } from '@apps/runway/store/selectors/figuresSnapshotSelectors';
 import {
   selectBillPayments,
+  selectBillProgress,
   selectBills,
   selectComingDays,
   selectIsLedgerReady,
+  selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
 export type { CoveredBalances };
@@ -39,6 +42,53 @@ export const selectOwnBillCover = createSelector(
     selectToday,
   ],
   getBillCover,
+);
+
+/** The plan as it reads once this pay is off it: the pays left, what they carry for each bill, and what Free to Spend then holds for the bills and keeps. */
+export const selectPlanWithoutPay = createSelector(
+  [
+    (state: RootState) => selectBills(state, todayAsUtcDate()),
+    (state: RootState) => selectComingDays(state, todayAsUtcDate()),
+    selectStance,
+    selectBillProgress,
+    selectToday,
+    (state: RootState) => state.runway.plan?.startDate ?? null,
+    (state: RootState) => state.runway.days,
+    (state: RootState) => state.runway.versions,
+    selectLedgerOnlyBalances,
+    (_state: RootState, dayKey: string) => dayKey,
+  ],
+  (
+    bills,
+    allDays,
+    stance,
+    progress,
+    today,
+    startDate,
+    days,
+    versions,
+    balances,
+    dayKey,
+  ) => {
+    const comingDays = allDays.filter((day) => day.dayKey !== dayKey);
+    const payments = planAllBillPayments(
+      bills,
+      comingDays,
+      stance,
+      progress,
+      today,
+      startDate,
+      days.filter((day) => day.id !== dayKey),
+      versions,
+    );
+    const cover = getBillCover(balances, bills, payments, comingDays, today);
+    return {
+      comingDays,
+      payments,
+      cover,
+      freeCents: balances.freeToSpendCents - cover.coveredCents,
+    };
+  },
 );
 
 const selectOwnBalances = createSelector(

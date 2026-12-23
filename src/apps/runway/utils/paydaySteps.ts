@@ -52,7 +52,7 @@ export const getLeftStep = (
   return step !== null && step < PAYDAY_DONE_STEP ? step : null;
 };
 
-/** The walk left half done most recently on a confirmed day, within two weeks. */
+/** The walk touched last on a confirmed day, when it was left half done within two weeks. */
 export const getHalfDonePay = (
   progress: readonly PaydayProgress[] | null,
   confirmedKeys: ReadonlySet<string>,
@@ -61,12 +61,13 @@ export const getHalfDonePay = (
   const [latest] = (progress ?? [])
     .filter(
       (entry) =>
-        entry.step < PAYDAY_DONE_STEP &&
         entry.updatedAt > now - RESUME_DAYS * DAY_MS &&
         confirmedKeys.has(entry.dayKey),
     )
     .sort((a, b) => b.updatedAt - a.updatedAt);
-  return latest ? { dayKey: latest.dayKey, step: latest.step } : null;
+  return latest && latest.step < PAYDAY_DONE_STEP
+    ? { dayKey: latest.dayKey, step: latest.step }
+    : null;
 };
 
 export interface PaydayDay {
@@ -155,7 +156,10 @@ export function getPaydaySteps(day: PaydayDay, context: PaydayContext) {
   const isLater = (dueOn: number | undefined) =>
     nextPayOn !== null && dueOn !== undefined && dueOn > nextPayOn;
   const quiet = bills.filter(
-    (row) => row.isAhead || row.isAuto || row.isWaiting,
+    ({ isAhead, isAuto, isWaiting, payment }) =>
+      isAhead ||
+      isAuto ||
+      (isWaiting && payment !== null && payment.dueOn > today),
   );
   const aheadCosts = costs.filter((row) => row.payment.dueOn > today);
   return {
@@ -183,7 +187,7 @@ export const getRowShortCents = (
   { isWaiting, payment }: PaydayBillRow,
   nextPayOn: number | null,
 ) =>
-  isWaiting && payment && nextPayOn !== null && payment.dueOn <= nextPayOn
+  isWaiting && payment && (nextPayOn === null || payment.dueOn <= nextPayOn)
     ? payment.totalCents - payment.fundedCents
     : 0;
 
@@ -220,7 +224,7 @@ export function getComingUp(
               costId: null,
               name: getLineTitle(row.line),
               dueOn: row.payment.dueOn,
-              cents: row.line.cents,
+              cents: row.payment.fundedCents,
               shortCents: getRowShortCents(row, nextPayOn),
               isSelfPaying: row.isAuto,
             },
@@ -245,19 +249,13 @@ export function getComingUp(
     );
     return [...bills, ...costs];
   });
-  // Two pays on one day each set aside their own share of a bill; a cost already carries its whole amount.
   const merged = items
     .filter((item) => item.dueOn >= context.today)
-    .reduce((byDue, item) => {
-      const key = `${item.costId ?? item.itemId}:${item.dueOn}`;
-      const held = byDue.get(key);
-      return byDue.set(
-        key,
-        held && item.kind === 'bill'
-          ? { ...item, cents: held.cents + item.cents }
-          : item,
-      );
-    }, new Map<string, ComingUpItem>());
+    .reduce(
+      (byDue, item) =>
+        byDue.set(`${item.costId ?? item.itemId}:${item.dueOn}`, item),
+      new Map<string, ComingUpItem>(),
+    );
   return [...merged.values()];
 }
 

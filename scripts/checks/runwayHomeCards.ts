@@ -33,6 +33,8 @@ const NOTHING: HomeCardsInput = {
   reconnects: [],
   notShared: [],
   problems: [],
+  billShorts: [],
+  hasSpare: false,
   horizonShort: [],
   undated: [],
   incomeEndsOn: null,
@@ -245,7 +247,7 @@ assert.deepEqual(
 );
 assert.match(
   textOf({ skippedPays: [{ dayKey: 'a', on: day(-1), shortCents: 500 }] }),
-  /still short/,
+  /Bills are .* short/,
 );
 assert.deepEqual(kinds({ openPays: [pay(3)] }), []);
 assert.deepEqual(kinds({ openPays: [pay(-1, { isBankShown: true })] }), [
@@ -293,6 +295,46 @@ assert.equal(
   )?.action.door,
   'fixes',
 );
+
+assert.equal(
+  build({ ...coverable, freeCents: 49999, hasSpare: true }).cards.find(
+    (card) => card.kind === 'fix',
+  )?.action.door,
+  'coverFrom',
+);
+
+const electricShort = {
+  problems: [
+    {
+      kind: 'noIncome' as const,
+      on: day(3),
+      billId: 'e',
+      name: 'Electric',
+      reason: 'noIncome' as const,
+      shortBy: 86000,
+    },
+  ],
+  billShorts: [
+    { itemId: 'e', name: 'Electric', dueOn: day(3), shortCents: 86000 },
+  ],
+};
+const [billShort, ...others] = build({
+  ...electricShort,
+  hasSpare: true,
+}).cards;
+assert.equal(others.length, 0);
+assert.equal(billShort.title, 'Electric is $860 short');
+assert.equal(billShort.action.door, 'coverFrom');
+const [nothingSpare] = build(electricShort).cards;
+assert.equal(nothingSpare.title, 'Electric is $860 short');
+assert.equal(nothingSpare.action.door, 'fixes');
+const [several] = build({
+  ...electricShort,
+  problems: [...electricShort.problems, short('r', 'Rent', 2)],
+  hasSpare: true,
+}).cards;
+assert.equal(several.title, '2 things to fix');
+assert.equal(several.action.door, 'fixes');
 
 const picks = [
   {

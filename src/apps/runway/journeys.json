@@ -257,21 +257,19 @@
           "screen": "ChangeSheetView"
         },
         {
-          "say": "Two bills are short, named with amounts. Savings and the fun stuff pause. You pick how to cover the rest.",
-          "tap": "Free to Spend",
-          "planned": "Not enough for a bill",
-          "issue": 1582
+          "say": "Home says which bill is short and by how much, and offers to cover it.",
+          "tap": "The short bill",
+          "screen": "HomeCards"
         },
         {
           "say": "Free to Spend covers it.",
-          "tap": "Apply",
-          "planned": "Not enough for a bill",
-          "issue": 1582
+          "tap": "Cover it",
+          "screen": "HomeCardSheets"
         },
         {
-          "say": "Every bill is covered this pay.",
+          "say": "The warning is gone from Home, with an Undo.",
           "tap": null,
-          "screen": "IncomeDayScreen"
+          "screen": "HomeCards"
         }
       ]
     },
@@ -306,13 +304,13 @@
           "say": "Wants are picked first, just this once. The last $30 is yours to pick, or set the amounts yourself.",
           "tap": "Free to Spend",
           "planned": "Cover an event",
-          "issue": 1582
+          "issue": 1584
         },
         {
           "say": "Covered.",
           "tap": "Cover it",
           "planned": "Cover an event",
-          "issue": 1582
+          "issue": 1584
         },
         {
           "say": "Moving reads covered, and the dots and the Home card are gone.",
@@ -430,10 +428,9 @@
           "screen": "ChangeSheetView"
         },
         {
-          "say": "$60 to cover. Pick whole places, or set the amounts yourself.",
+          "say": "Home says the bill is $60 short. Open it to pick whole places, or set the amounts yourself.",
           "tap": "Set the amounts yourself",
-          "planned": "Not enough for a bill",
-          "issue": 1582
+          "screen": "CoverFromSheet"
         },
         {
           "say": "One slider for each place. Tap an amount to type it. Free to Spend: $40.",
@@ -451,15 +448,14 @@
           "screen": "SetAmountsView"
         },
         {
-          "say": "Your amounts show on the page, with a way to change them.",
-          "tap": "Apply",
-          "planned": "Not enough for a bill",
-          "issue": 1582
+          "say": "Your amounts show on the sheet, with a way to change them.",
+          "tap": "Cover it",
+          "screen": "CoverFromSheet"
         },
         {
-          "say": "Every bill is covered this pay.",
+          "say": "The warning is gone from Home, with an Undo.",
           "tap": null,
-          "screen": "IncomeDayScreen"
+          "screen": "HomeCards"
         }
       ]
     },
@@ -1345,7 +1341,7 @@
           "screen": "AddRuleSheet"
         }
       ]
-    }    ,
+    },
     {
       "id": "move",
       "name": "Move money between accounts",

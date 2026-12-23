@@ -3,7 +3,6 @@ import { ChevronRight } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import SensitiveValue from '@/components/SensitiveValue';
-import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import { MaskedText } from '@apps/runway/components/MaskedText';
@@ -39,13 +38,12 @@ export function CoverSetAmounts({
   onClose: () => void;
   onUsed?: () => void;
 }) {
-  const { isHidden } = useValuesHidden();
   const { amounts, found } = getCoverState(places, need, choice);
   return (
     <SetAmountsView
       need={need}
       places={places}
-      initial={isHidden || found === 0 ? null : amounts}
+      initial={found === 0 ? null : amounts}
       onClose={onClose}
       onUse={(next) => {
         onChange({ picked: [], custom: next, isOther: false });

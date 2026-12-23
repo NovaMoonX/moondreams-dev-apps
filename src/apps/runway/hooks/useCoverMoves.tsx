@@ -10,15 +10,17 @@ import {
   MOVE_WORDS,
   SET_AMOUNTS_WORDS,
 } from '@apps/runway/constants';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getHolderMoveRoute } from '@apps/runway/engine/holderMoves';
 import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
   moveSeveral,
   newTransferMoveId,
-  undoTransfer,
+  undoSeveral,
   type MoveLeftoverInput,
 } from '@apps/runway/store/actions/transferActions';
+import type { TransactionStep } from '@apps/runway/store/actions/heldTransaction';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
@@ -42,6 +44,8 @@ export interface CoverTarget {
 export function useCoverPlaces(
   today: number,
   excludeIds: readonly string[],
+  /** What Free to Spend can give when that differs from what it holds now. */
+  freeCents?: Cents,
 ): SetAmountsPlace[] {
   const balances = useAppSelector(selectBalances);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
@@ -63,7 +67,9 @@ export function useCoverPlaces(
         <Wallet className='size-5' aria-hidden='true' />
       </span>
     ),
-    hasCents: balances.hasMoney ? Math.max(0, balances.freeToSpendCents) : 0,
+    hasCents: balances.hasMoney
+      ? Math.max(0, freeCents ?? balances.freeToSpendCents)
+      : 0,
     floor: 0,
     suggestedCents: 0,
   };
@@ -84,7 +90,7 @@ export function useCoverPlaces(
   ].filter((place) => place.hasCents > 0 && !excludeIds.includes(place.id));
 }
 
-/** Moves what each place gives into what needs it, all at once, and hands back the way to take it all back. */
+/** Moves what each place gives into what needs it, with one more step when given, all at once, and hands back the way to take it all back. */
 export function useCoverMoves() {
   const { user } = useAuth();
   const level = useAppSelector(selectLevel);
@@ -94,6 +100,7 @@ export function useCoverMoves() {
     takes: readonly Take[],
     targets: readonly CoverTarget[],
     names: Record<string, string>,
+    step?: TransactionStep,
   ) => {
     if (!user) throw new Error('Sign in again to move money.');
     const balances = selectBalances(store.getState());
@@ -134,27 +141,29 @@ export function useCoverMoves() {
         };
       },
     );
-    if (inputs.length === 0) return async () => {};
     const encryption = await getRunwayEncryption(user.uid);
-    const date = await moveSeveral(user.uid, encryption, inputs);
-    return async () => {
-      await Promise.all(
-        inputs.map(({ moveId, fromId, toId, cents, route, undoText }) =>
-          undoTransfer(user.uid, encryption, {
-            moveId,
-            bill: null,
-            cost: null,
-            date,
-            fromId,
-            toId,
-            cents,
-            note: null,
-            isOutside: false,
-            route,
-            undoText,
-          }),
-        ),
+    const date =
+      inputs.length > 0 || step
+        ? await moveSeveral(user.uid, encryption, inputs, step)
+        : todayAsUtcDate();
+    return (undoStep?: TransactionStep) =>
+      undoSeveral(
+        user.uid,
+        encryption,
+        inputs.map(({ moveId, fromId, toId, cents, route, undoText }) => ({
+          moveId,
+          bill: null,
+          cost: null,
+          date,
+          fromId,
+          toId,
+          cents,
+          note: null,
+          isOutside: false,
+          route,
+          undoText,
+        })),
+        undoStep,
       );
-    };
   };
 }

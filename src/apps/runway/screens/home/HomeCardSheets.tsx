@@ -82,7 +82,14 @@ function LatePaySheet({
   const [isNever, setIsNever] = useState(false);
   if (!day) return null;
   if (isNever) {
-    return <NotArrivedView day={day} isOverlay onClose={onClose} />;
+    return (
+      <NotArrivedView
+        day={day}
+        isOverlay
+        onClose={onClose}
+        onBack={() => setIsNever(false)}
+      />
+    );
   }
 
   const openPay = () => {
@@ -392,6 +399,14 @@ function HomeCardSheets({
       );
     }
     if (open.door === 'billsDue') return <BillsDueSheet onClose={close} />;
+    if (open.door === 'coverFrom') {
+      return (
+        <CoverFromSheet
+          target={{ id: open.itemId, name: open.name, cents: open.cents }}
+          onClose={close}
+        />
+      );
+    }
     if (open.door === 'cover') {
       return <CoverSheet action={open} onClose={close} />;
     }

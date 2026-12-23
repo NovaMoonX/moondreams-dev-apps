@@ -19,9 +19,11 @@ import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
+import ConfirmSheet from '@apps/runway/screens/days/ConfirmSheet';
 import CorrectSheet from '@apps/runway/screens/days/CorrectSheet';
 import ComingExtras from '@apps/runway/screens/days/payday/ComingExtras';
 import PayAnswer, {
+  type KeptAnswer,
   type LightPay,
 } from '@apps/runway/screens/days/payday/PayAnswer';
 import LightPaySheet from '@apps/runway/components/LightPaySheet';
@@ -32,9 +34,12 @@ import {
   selectDraft,
   selectEffectiveSplit,
   selectIsDayCorrectable,
+  selectStance,
+  type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import { effectiveStance } from '@apps/runway/engine/stance';
 import { getLeftStep, PAYDAY_DONE_STEP } from '@apps/runway/utils/paydaySteps';
 import type { ListedDay } from '@apps/runway/engine/depositDays';
 
@@ -95,12 +100,18 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const { showOnPlan } = useRunwayUrlState();
-  const { today, days, nextPayOn } = usePayDays(dayKey);
+  const { today, days: payDays, nextPayOn } = usePayDays(dayKey);
   const progress = useAppSelector(
     (state) => state.runway.plan?.paydaySteps ?? null,
   );
-  const open = days.filter((day) => day.status !== 'confirmed');
-  const current = open[0] ?? null;
+  const [chosenStep, setChosenStep] = useState<number | null>(null);
+  const confirmed = payDays.filter((day) => day.status === 'confirmed');
+  const open = payDays.filter((day) => day.status !== 'confirmed');
+  // A second pay that hasn't come never holds back the steps of the one that has.
+  const reached = chosenStep ?? getLeftStep(progress, dayKey) ?? 1;
+  const current =
+    reached > 1 && confirmed.length > 0 ? null : (open[0] ?? null);
+  const days = current ? payDays : confirmed;
   const view = useAppSelector((state) =>
     current ? selectDraft(state, current.dayKey, today) : null,
   );
@@ -115,19 +126,26 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
       )
       .join(),
   );
+  const planStance = useAppSelector(selectStance);
   const [light, setLight] = useState<LightPay | null>(null);
-  const [chosenStep, setChosenStep] = useState<number | null>(null);
-  const left = getLeftStep(progress, dayKey);
-  const step = current ? 1 : (chosenStep ?? left ?? 1);
+  const [kept, setKept] = useState<KeptAnswer | null>(null);
+  const [placing, setPlacing] = useState<{
+    pay: LightPay;
+    view: DraftView;
+  } | null>(null);
+  const step = current ? 1 : reached;
 
-  const keep = async (reached: number) => {
+  const keep = async (
+    next: number,
+    confirmedKeys = confirmed.map(({ dayKey: key }) => key),
+  ) => {
     if (!user) return;
     try {
       await savePaydayStep(
         user.uid,
         await getRunwayEncryption(user.uid),
-        days.map((day) => day.dayKey),
-        reached,
+        confirmedKeys,
+        next,
       );
     } catch (saveError) {
       console.error('Payday step did not save', saveError);
@@ -149,7 +167,6 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
     due: lookahead.due.filter((entry) => !listed.has(entry.billId)),
     dueCosts: lookahead.dueCosts.filter((entry) => !listed.has(entry.costId)),
   };
-  const confirmed = days.filter((day) => day.status === 'confirmed');
   const otherBills = useDueBillEntries(otherDue, today);
   const otherCosts = useDueCostRows(otherDue, today);
   const todoCount =
@@ -158,7 +175,12 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
     otherCosts.length;
 
   const confirmStep = () => {
-    if (open.length === 1) goTo(2);
+    if (open.length !== 1) return;
+    setChosenStep(2);
+    void keep(
+      2,
+      payDays.map((day) => day.dayKey),
+    );
   };
 
   const renderStep = () => {
@@ -175,11 +197,13 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
           key={current.dayKey}
           view={view}
           today={today}
-          isLast={open.length === 1}
-          light={light?.dayKey === current.dayKey ? light : null}
+          kept={kept?.dayKey === current.dayKey ? kept : null}
+          onKeep={setKept}
           onLight={setLight}
+          onPlace={(pay, placed) => setPlacing({ pay, view: placed })}
           onConfirmed={confirmStep}
-          onExit={onClose}
+          onExit={confirmed.length > 0 ? () => goTo(2) : undefined}
+          exitLabel={PAYDAY_WORDS.notHereYet}
         >
           {confirmed.map((day) => (
             <ConfirmedPay key={day.dayKey} day={day} />
@@ -317,6 +341,16 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
             confirmStep();
           }}
           onClose={() => setLight(null)}
+        />
+      )}
+      {placing && (
+        <ConfirmSheet
+          view={view?.day.dayKey === placing.pay.dayKey ? view : placing.view}
+          stance={effectiveStance(planStance, placing.view.day.stanceOverride)}
+          receivedCents={placing.pay.cents}
+          arrivedOn={placing.pay.arrivedOn}
+          onConfirmed={confirmStep}
+          onClose={() => setPlacing(null)}
         />
       )}
     </Subview>

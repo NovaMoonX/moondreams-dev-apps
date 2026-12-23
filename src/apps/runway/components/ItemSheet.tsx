@@ -104,6 +104,7 @@ import ConvertItemView, {
 import ConvertLockRow from '@apps/runway/components/ConvertLockRow';
 import MoveLeftoverView from '@apps/runway/components/MoveLeftoverView';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
+import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import NextFillRow from '@apps/runway/components/NextFillRow';
 import BillFillRow from '@apps/runway/components/BillFillRow';
 import BillFillView from '@apps/runway/components/BillFillView';
@@ -322,7 +323,8 @@ type View =
   | 'pins'
   | 'alerts'
   | 'more'
-  | 'fromSpend';
+  | 'fromSpend'
+  | 'cover';
 type Phase = 'sheet' | 'change' | 'purchase' | 'purchaseDetail' | 'funds';
 
 interface DayActionControls {
@@ -504,6 +506,7 @@ const VIEW_NOTES: Record<View, string> = {
   pins: '',
   more: '',
   fromSpend: '',
+  cover: '',
 };
 
 /** What a row opens: the item's figure and a few facts, then everything that can be done with it, each stop showing its effect on the coming income days before it is saved. A change, a purchase or the pairings close the sheet and open their own form. */
@@ -753,6 +756,9 @@ function ItemSheet({
           ),
         )
       : null;
+  const billShortCents = billFill
+    ? billFill.summary.shortCents || billFill.summary.behindCents
+    : 0;
   const endedAt = header?.endedAt ?? null;
 
   const goal = itemKind === 'goal' ? (payload as GoalSealed) : null;
@@ -2040,6 +2046,7 @@ function ItemSheet({
               ? envelope.funding.amount.cents
               : null
           }
+          onSetAmounts={() => goTo('cover')}
         />
       )}
       {billFill !== null && (
@@ -2996,6 +3003,11 @@ function ItemSheet({
       fill={billFill}
       exceptDayKey={fromDayKey}
       onBack={goBack}
+      onCover={
+        canChange && hasStarted && billShortCents > 0
+          ? () => goOn('cover')
+          : undefined
+      }
       onSetAside={
         canChange && payment?.paid === null
           ? () => (hasStarted ? goOn('setAside') : setIsStartOpen(true))
@@ -3335,6 +3347,17 @@ function ItemSheet({
             convertView
           ) : view === 'move' ? (
             moveView
+          ) : view === 'cover' ? (
+            <CoverFromSheet
+              isSettingFirst={itemKind !== 'bill'}
+              host={{ onClose, closeRef: viewCloseRef }}
+              target={{
+                id: itemId,
+                name: payload.name,
+                cents: itemKind === 'bill' ? billShortCents : -heldCents,
+              }}
+              onClose={goBack}
+            />
           ) : view === 'setHeld' ? (
             setHeldView
           ) : view === 'setAside' ? (

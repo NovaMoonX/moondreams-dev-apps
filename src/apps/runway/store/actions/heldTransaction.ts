@@ -261,9 +261,8 @@ const isWatched = (entry: Built, heldDayIds: Set<string>): boolean => {
 
 const isLanded = (token: string) => () => {
   const { held } = store.getState().runway;
-  return HELD_KINDS.every(
-    (kind) =>
-      (held[kind] as HeldWrite<Opened>[]).every((hold) => hold.token !== token),
+  return HELD_KINDS.every((kind) =>
+    (held[kind] as HeldWrite<Opened>[]).every((hold) => hold.token !== token),
   );
 };
 
@@ -286,6 +285,9 @@ const describeWaiting = (token: string) => (): string[] => {
     ];
   });
 };
+
+/** A part of a larger transaction: it does its reads, then hands back its writes. */
+export type TransactionStep = (transaction: Transaction) => Promise<() => void>;
 
 /** A Runway transaction whose moves, days and records show at once, go back if it fails, and are watched until the listeners show them. */
 export async function runHeldTransaction<T>(

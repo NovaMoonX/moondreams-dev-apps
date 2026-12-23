@@ -119,7 +119,7 @@ function HorizonFromPayView({
     isDirty,
     isBusy: isSaving,
     onClose: onClose ?? onBack,
-    closeRef,
+    closeRef: covering === null ? closeRef : undefined,
   });
 
   const [isAllShown, setIsAllShown] = useState(false);
@@ -292,6 +292,18 @@ function HorizonFromPayView({
     }
   };
 
+  if (covering !== null) {
+    return (
+      <CoverFromSheet
+        isAsked
+        host={{ onClose: onClose ?? onBack, closeRef }}
+        target={{ id: itemId, name, cents: covering }}
+        onClose={() => setCovering(null)}
+        onCovered={onDone}
+      />
+    );
+  }
+
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
       <BackLink onBack={requestBack} />
@@ -379,14 +391,6 @@ function HorizonFromPayView({
             >
               {SET_AMOUNTS_WORDS.fromNow}
             </Button>
-          )}
-          {covering !== null && (
-            <CoverFromSheet
-              isAsked
-              target={{ id: itemId, name, cents: covering }}
-              onClose={() => setCovering(null)}
-              onCovered={onDone}
-            />
           )}
           {previous !== undefined && previous > 0 && (
             <ActionGroup>

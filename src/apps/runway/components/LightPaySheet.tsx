@@ -10,6 +10,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import SensitiveValue from '@/components/SensitiveValue';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -113,11 +114,19 @@ function LightPaySheet({
   const emojiOf = useRecordedEmojiResolver();
   const items = useAppSelector((state) => state.runway.items);
   const [picked, setPicked] = useState<string[] | null>(null);
-  const [custom, setCustom] = useState<Amounts | null>(null);
+  const [split, setSplit] = useState<{ need: Cents; amounts: Amounts } | null>(
+    null,
+  );
   const [isSetting, setIsSetting] = useState(false);
   const [isAllShown, setIsAllShown] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const requestClose = useDiscardGuard({
+    isDirty: picked !== null || split !== null,
+    isBusy: isSaving,
+    onClose,
+  });
 
   // The day reads as confirmed while its write is on the way; a refused one comes back here with every pick kept.
   if (isSaving && (!view || isConfirmed)) return null;
@@ -142,6 +151,10 @@ function LightPaySheet({
   const protectedIds = getProtectedLineIds(draft, nextDayOn);
   const short = Math.max(0, draft.moneyCents - receivedCents);
   const need = Math.max(0, sumLines(lines) - receivedCents);
+  // The person's own split stands only for the need it was set for.
+  const custom = split?.need === need ? split.amounts : null;
+  const setCustom = (next: Amounts | null) =>
+    setSplit(next && { need, amounts: next });
   const figure = getFreeToSpendFigure(balances);
   const freeCents = figure.kind === 'amount' ? Math.max(0, figure.cents) : 0;
   const goalIds = new Set(
@@ -430,7 +443,7 @@ function LightPaySheet({
     <>
       <FormSheet
         isOpen={!isSetting}
-        onClose={onClose}
+        onClose={requestClose}
         title={LIGHT_PAY_WORDS.heading(
           isHidden ? null : formatCentsShort(short),
           isOneTime,
@@ -495,7 +508,7 @@ function LightPaySheet({
         <SetAmountsView
           need={need}
           places={places}
-          initial={isHidden ? null : amounts}
+          initial={amounts}
           onClose={() => setIsSetting(false)}
           onUse={(next) => {
             const isSuggested = places.every(
