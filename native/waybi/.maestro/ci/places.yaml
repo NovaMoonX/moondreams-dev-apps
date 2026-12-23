@@ -25,9 +25,10 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Maple Avenue
     timeout: 20000
-- assertVisible: Search by Geoapify · © OpenStreetMap
 - takeScreenshot: places-03-search
+# The credit sits under the results, behind the keyboard until it closes.
 - hideKeyboard
+- assertVisible: Search by Geoapify · © OpenStreetMap
 - tapOn: Maple Avenue
 
 - extendedWaitUntil:
@@ -75,7 +76,9 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Gym is removed
     timeout: 20000
+# Gone from the list (other people's places may still show, so the empty-list line isn't checked).
 - extendedWaitUntil:
-    visible: "Save places like.*"
+    notVisible:
+      id: place-Gym
     timeout: 10000
 - takeScreenshot: places-08-removed

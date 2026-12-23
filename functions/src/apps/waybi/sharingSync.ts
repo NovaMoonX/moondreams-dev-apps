@@ -165,9 +165,9 @@ async function writeChanged(
 }
 
 /**
- * Removes a circle nobody is left in, its invite code and any places left in it. The tombstone goes first, so no
- * client can make a circle under the id again (the create rule refuses one), and the delete is a transaction that
- * gives up when anyone is in the circle by then.
+ * Removes a circle nobody is left in, with its invite code and any places left in it. The tombstone goes first, so no
+ * client can make a circle under the id again (the create rule refuses one), and the delete is a transaction that gives
+ * up when anyone is in the circle by then.
  */
 async function removeEmptyCircle(
   store: SharingStore,
@@ -178,10 +178,10 @@ async function removeEmptyCircle(
   const removed = await store.transaction(`waybi/circles/${cid}`, (current) =>
     keysOf(childOf(current, 'members')).length === 0 ? null : undefined,
   );
-  if (!removed) return;
-  await removeCircleInvites(store, cid);
   // Places left with the circle go with it: nobody can read them any more, and they hold where people live.
-  await store.transaction(`waybi/circlePlaces/${cid}`, () => null);
+  if (removed) await store.transaction(`waybi/circlePlaces/${cid}`, () => null);
+  if (removed) await store.write(`waybi/circlePhotos/${cid}`, null);
+  if (removed) await removeCircleInvites(store, cid);
 }
 
 /** Removes a circle's invite code and its entry, so a code never outlives its circle. */
@@ -272,6 +272,12 @@ export async function syncMember(
         `waybi/userCircles/${uid}/${cid}`,
         view.isMember ? true : null,
       );
+    // Their photo's copy in a circle they left goes with them: only the circle's members could see it.
+    if (
+      !view.isMember &&
+      (await store.read(`waybi/circlePhotos/${cid}/${uid}`)) !== null
+    )
+      await store.write(`waybi/circlePhotos/${cid}/${uid}`, null);
     if (view.cidMembers.length === 0 && (view.circleExists || !view.tombstoned))
       await removeEmptyCircle(store, cid, view.tombstoned);
     const wanted = grantsFor(view, uid, nowMs);

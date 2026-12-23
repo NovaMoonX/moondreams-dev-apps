@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { DebugBlock } from '@/debug/DebugBlock';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
 
@@ -13,9 +14,9 @@ type SiteVersion =
   | { kind: 'read'; version: string | null }
   | { kind: 'failed'; message: string };
 
-// A placeholder until the Sharing tab arrives (who sees you, sharing for a while), with the canvas board's title and
-// line. Until then it is also where Your account, the tracking test and the development screens are reached, with
-// who is signed in, the Firebase project and the site's version, which prove the build reaches Firebase.
+// Who sees you: your circles (each with what it sees of you, invites and leaving) and your account, with the canvas
+// board's title and line, until the full Sharing tab (#1720) lands. Debug users also get the tracking test, and
+// development builds the component screens, with who is signed in, the Firebase project and the site's version.
 export default function Sharing() {
   const { user } = useAuth();
   const [siteVersion, setSiteVersion] = useState<SiteVersion>({ kind: 'reading' });
@@ -40,19 +41,12 @@ export default function Sharing() {
     <Screen inTabs className='gap-2 pt-6'>
       <Text className='font-title text-foreground text-3xl'>Sharing</Text>
       <Text className='font-sans text-muted-foreground text-base'>The map shows who you see. This is who sees you.</Text>
-      <Text className='font-sans text-foreground mt-4 text-base'>
-        Coming soon: each of your circles and what it sees of you, like{' '}
-        <Text className='font-sans-bold'>On the map</Text> or <Text className='font-sans-bold'>Arrive & leave</Text>,
-        and a way to share with one person for a while.
-      </Text>
-
       <View className='mt-8 gap-2'>
+        <Button size='full' onPress={() => router.push('/circles')}>
+          Your circles
+        </Button>
         <Button size='full' variant='outline' onPress={() => router.push('/account')}>
           Your account
-        </Button>
-        {/* In every build for now: the tracking prototype's battery runs use a preview build (#1595). */}
-        <Button size='full' variant='secondary' onPress={() => router.push('/tracking')}>
-          Tracking test
         </Button>
         {__DEV__ ? (
           <>
@@ -66,12 +60,17 @@ export default function Sharing() {
         ) : null}
       </View>
 
-      <View className='mt-6 gap-1 pb-6'>
-        <Text className='font-sans text-muted-foreground text-sm'>
+      <View className='mt-6 pb-6'>
+        <DebugBlock title='This build'>
+          <Button size='sm' variant='secondary' className='self-start' onPress={() => router.push('/tracking')}>
+            Tracking test
+          </Button>
+          <Text className='font-sans text-muted-foreground text-sm'>
           {`Firebase: ${getApp().options.projectId ?? 'unknown project'}${USE_FIREBASE_EMULATORS ? ' (local emulators)' : ''}`}
         </Text>
         <Text className='font-sans text-muted-foreground text-sm'>{versionLine}</Text>
         <Text className='font-sans text-muted-foreground text-sm'>{`Signed in as ${user?.displayName ?? user?.email ?? 'you'}`}</Text>
+        </DebugBlock>
       </View>
     </Screen>
   );

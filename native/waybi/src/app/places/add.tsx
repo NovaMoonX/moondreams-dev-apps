@@ -18,7 +18,7 @@ import { type LiveSpot, watchLiveSpot } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
 import { formatAccuracy } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
-import { Pip } from '@/onboarding/Pip';
+import { Pip } from '@/art/WaybiArt';
 import { Group, PlaceRow } from '@/places/parts';
 import {
   MAX_OWN_PLACES,

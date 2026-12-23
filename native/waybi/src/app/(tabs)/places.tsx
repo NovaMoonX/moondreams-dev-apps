@@ -7,7 +7,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { Copy, GroupHeading } from '@/circles/parts';
-import { Pip } from '@/onboarding/Pip';
+import { Pip } from '@/art/WaybiArt';
 import { circlesLine, Group, PlaceRow } from '@/places/parts';
 import type { VisiblePlace } from '@/places/placeModel';
 import { type PlaceCircle, usePlaces } from '@/places/usePlaces';

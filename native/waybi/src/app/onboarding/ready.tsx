@@ -1,11 +1,10 @@
 import { Button, Screen } from '@moondreams/native-ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Share, Text, View } from 'react-native';
-import Svg, { Circle, Rect } from 'react-native-svg';
-import { useCSSVariable } from 'uniwind';
+import { Share, Text, useWindowDimensions, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { useMyPhoto } from '@/data/photos';
 import {
   AvatarStack,
   CodeBoxes,
@@ -26,18 +25,15 @@ import {
 } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
-import { Pip } from '@/onboarding/Pip';
-import { CelebrateScene } from '@/onboarding/scenes/CelebrateScene';
+import { WaybiArt } from '@/art/WaybiArt';
 
 // The canvas's OnbReadyStarted and OnbReadyJoined: the step after making a circle (share the link or read out the
 // code) or joining one (pick what it sees). After the person's first circle, the next step is their phone number,
 // which they can skip.
 
 const SEES: Record<SharingLevel, (name: string) => string> = {
-  // Placeholder from the places lane's merge of the Live level (#1680) into this stack; the circles lane's own wording
-  // wins when #1656 takes main.
   stream: (name) =>
-    `**${name}** sees your dot move live on the map while you're on the way somewhere. You can change it any time.`,
+    `**${name}** sees your dot move as you go, every few seconds. You can change it any time.`,
   live: (name) =>
     `**${name}** sees your dot move on the map, whenever they look. You can change it any time.`,
   places: (name) =>
@@ -54,6 +50,7 @@ export default function Ready() {
   const { user } = useAuth();
   const showError = useShowError();
   const { cids, error: listError } = useMyCircleIds(user?.uid ?? null);
+  const { photo } = useMyPhoto(user?.uid ?? null);
   const circle = useCircle(cid);
   const name = circle.meta?.name ?? '';
   const readError = circle.error ?? listError;
@@ -66,7 +63,9 @@ export default function Ready() {
   const goOn = () => {
     const first = (cids?.length ?? 0) <= 1;
     router.dismissTo('/');
-    if (first && !user?.phoneNumber)
+    // After the first circle: your photo (skippable), then your phone number if there isn't one (onboarding/photo.tsx).
+    if (first && !photo) router.push('/onboarding/photo');
+    else if (first && !user?.phoneNumber)
       router.push({ pathname: '/add-phone', params: { from: 'onboarding' } });
   };
 
@@ -128,15 +127,20 @@ function Started({
     run().catch((error: unknown) =>
       showError("Couldn't open sharing. Try again.", error),
     );
+  // On a narrow phone or with large text, Pip and the top space pushed the code card off the first view (320 dp at
+  // 1.3 font size, Mac emulator check on #1656): the code comes first there.
+  const { width, height, fontScale } = useWindowDimensions();
+  const compact = width < 360 || height / fontScale < 640;
 
   return (
     <Screen
-      className='gap-5 px-6 pt-[92px]'
+      className={compact ? 'gap-5 px-6 pt-10' : 'gap-5 px-6 pt-[92px]'}
       footer={
         <View className='gap-2'>
           <Button
             size='full'
             disabled={invite === null}
+            loading={invite === null && !failed}
             onPress={() =>
               invite && share(() => shareInvite(name, invite.code))
             }
@@ -149,7 +153,7 @@ function Started({
         </View>
       }
     >
-      <ReadyPip />
+      {compact ? null : <WaybiArt id='readyPip' className='h-[180px] w-[220px] self-center' />}
       <View className='gap-2.5'>
         <Text
           accessibilityRole='header'
@@ -165,7 +169,11 @@ function Started({
         <Text className='font-sans-extrabold text-muted-foreground text-[13px]'>
           INVITE CODE
         </Text>
-        <CodeBoxes code={invite?.code ?? ''} boxClassName='max-w-[42px]' />
+        <CodeBoxes
+          code={invite?.code ?? ''}
+          boxClassName='max-w-[42px]'
+          loading={invite === null && !failed}
+        />
         {failed && invite === null ? (
           <Button
             size='sm'
@@ -193,73 +201,6 @@ function Started({
         )}
       </View>
     </Screen>
-  );
-}
-
-// Pip on a tinted disc with confetti around it.
-function ReadyPip() {
-  const [primary, live, dusk] = useCSSVariable([
-    '--color-primary',
-    '--color-live',
-    '--color-dusk',
-  ]).map((value) => String(value ?? ''));
-  return (
-    <View
-      className='h-[180px] w-[220px] self-center'
-      accessibilityElementsHidden
-      importantForAccessibility='no-hide-descendants'
-    >
-      <View className='bg-secondary absolute top-2.5 left-[30px] size-40 items-center justify-center rounded-full'>
-        <View style={{ transform: [{ translateY: -7 }] }}>
-          <Pip size={124} />
-        </View>
-      </View>
-      <Svg
-        width={220}
-        height={180}
-        viewBox='0 0 220 180'
-        style={{ position: 'absolute' }}
-      >
-        <Rect
-          x={20}
-          y={30}
-          width={10}
-          height={5}
-          rx={2}
-          fill={primary}
-          transform='rotate(-25 25 32)'
-        />
-        <Rect
-          x={190}
-          y={30}
-          width={10}
-          height={5}
-          rx={2}
-          fill={live}
-          transform='rotate(25 195 32)'
-        />
-        <Circle cx={16} cy={128} r={4.5} fill={live} />
-        <Circle cx={204} cy={128} r={4.5} fill={dusk} />
-        <Rect
-          x={36}
-          y={158}
-          width={9}
-          height={5}
-          rx={2}
-          fill={dusk}
-          transform='rotate(-15 40 160)'
-        />
-        <Rect
-          x={175}
-          y={158}
-          width={9}
-          height={5}
-          rx={2}
-          fill={primary}
-          transform='rotate(15 180 160)'
-        />
-      </Svg>
-    </View>
   );
 }
 
@@ -294,7 +235,7 @@ function Joined({
         </Button>
       }
     >
-      <CelebrateScene />
+      <WaybiArt id='celebrate' />
       <View className='gap-2.5'>
         <Text
           accessibilityRole='header'
