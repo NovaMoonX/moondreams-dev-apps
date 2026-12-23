@@ -56,3 +56,20 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     notVisible: Robin Map
     timeout: 10000
+# Zoomed in on someone, Show everyone frames the whole circle again (owner, Dec 23).
+- runScript:
+    file: scripts/mapPins.js
+- extendedWaitUntil:
+    visible: Robin Map
+    timeout: 20000
+- tapOn: Robin Map
+- waitForAnimationToEnd
+- tapOn:
+    id: show-everyone
+- waitForAnimationToEnd
+- assertVisible: Robin Map
+- takeScreenshot: 13-show-everyone
+- runScript:
+    file: scripts/mapPins.js
+    env:
+      MODE: clear

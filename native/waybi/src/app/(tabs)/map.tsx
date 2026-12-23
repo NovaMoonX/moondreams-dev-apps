@@ -373,6 +373,13 @@ const CenterIcon = ({ color }: { color: string }) => (
   </Svg>
 );
 
+/** Four corners: the map widens to fit everyone again. */
+const FitAllIcon = ({ color }: { color: string }) => (
+  <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinecap='round' strokeLinejoin='round'>
+    <Path d='M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5' />
+  </Svg>
+);
+
 export default function MapHome() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
@@ -558,6 +565,15 @@ export default function MapHome() {
     [frameFor, paddingAt],
   );
 
+  // Back to the view that fits everyone on show, after zooming in or moving the map (owner, Dec 23: "once zoomed in,
+  // there's no way to go back to the default, spanned out view to show everyone"). Same frame as the first one.
+  const showEveryone = () => {
+    const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
+    if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 600 });
+    else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 600 });
+  };
+  const canShowEveryone = spotsToFrame.length >= 2;
+
   const centerOnMe = () => {
     if (mySpot) goTo(mySpot);
     else addToast({ title: 'Your spot shows here once your phone has sent one.', type: 'info' });
@@ -718,6 +734,17 @@ export default function MapHome() {
           >
             <Text className='font-sans text-muted-foreground text-[11px]'>© OpenStreetMap · OpenMapTiles · OpenFreeMap</Text>
           </Pressable>
+          {canShowEveryone ? (
+            <Pressable
+              testID='show-everyone'
+              accessibilityRole='button'
+              accessibilityLabel='Show everyone'
+              onPress={showEveryone}
+              className='bg-popover border-border h-11 w-11 items-center justify-center rounded-full border'
+            >
+              <FitAllIcon color={ink} />
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole='button'
             accessibilityLabel='Center on me'
