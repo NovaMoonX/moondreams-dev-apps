@@ -1,7 +1,8 @@
 // Two checks on a Waybi PR's body and labels (.github/workflows/waybi-pr-sections.yml):
 // 1. A PR that changes Waybi (the app, its server functions or its web pages) has a "## How this meets Waybi's
 //    principles" section with a line each for Simple, Transparent and Trustworthy (docs/waybi/principles.md; the
-//    owner, Dec 23: every Waybi PR shows it was evaluated against them).
+//    owner, Dec 23: every Waybi PR shows it was evaluated against them), and a "**Checked against personas:**" line
+//    walking it as each of Waybi's people (native/waybi/PRODUCT.md; the owner, Dec 23, every app).
 // 2. A PR labelled `feedback` (it answers something the owner reported) adds or changes its entry in
 //    docs/waybi/feedback-log.md, so the log can't fall behind (the owner, Dec 23).
 // 3. Any PR, in every app: each PR or issue its body names is a link, never a bare #1234 (the owner, Dec 23: "Link
@@ -14,6 +15,7 @@ import assert from 'node:assert/strict';
 export const PRINCIPLES_HEADING = "## How this meets Waybi's principles";
 export const PRINCIPLES = ['Simple', 'Transparent', 'Trustworthy'] as const;
 export const FEEDBACK_LOG = 'docs/waybi/feedback-log.md';
+export const PERSONAS_LINE = /\*\*Checked against personas:?\*\*:?\s*\S/;
 
 const WAYBI_PATHS = [
   /^native\/waybi\//,
@@ -78,6 +80,10 @@ export function problems(
             `The principles section needs a line for **${name}** with what the change does for it.`,
           );
       });
+    if (!PERSONAS_LINE.test(body))
+      found.push(
+        'Add a "**Checked against personas:**" line: each person in native/waybi/PRODUCT.md the change touches, and what changes for them.',
+      );
   }
   const bare = bareReferences(body);
   if (bare.length > 0)
@@ -93,9 +99,20 @@ export function problems(
 
 if (process.argv.includes('--self-test')) {
   const app = ['native/waybi/src/app/(tabs)/map.tsx'];
-  const good = `## Before\nx\n${PRINCIPLES_HEADING}\n- **Simple:** one tap fewer.\n- **Transparent:** No change, nothing new is shown.\n- **Trustworthy:** the rule still refuses others.\n## Checks\n`;
+  const good = `## Before\nx\n${PRINCIPLES_HEADING}\n- **Simple:** one tap fewer.\n- **Transparent:** No change, nothing new is shown.\n- **Trustworthy:** the rule still refuses others.\n**Checked against personas:** the watcher sees no change.\n## Checks\n`;
   assert.deepEqual(problems(good, [], app), []);
-  assert.equal(problems('## Before\n', [], app).length, 1);
+  assert.equal(problems('## Before\n', [], app).length, 2);
+  assert.equal(
+    problems(
+      good.replace(
+        '**Checked against personas:** the watcher sees no change.\n',
+        '',
+      ),
+      [],
+      app,
+    ).length,
+    1,
+  );
   assert.equal(
     problems(
       good.replace('- **Transparent:** No change, nothing new is shown.\n', ''),
@@ -106,12 +123,12 @@ if (process.argv.includes('--self-test')) {
   );
   assert.equal(
     problems(`${PRINCIPLES_HEADING}\n- **Simple:**\n`, [], app).length,
-    3,
+    4,
   );
   assert.deepEqual(problems('', [], ['src/screens/runway/x.tsx']), []);
   assert.equal(
     problems('', [], ['functions/src/apps/waybi/invites.ts']).length,
-    1,
+    2,
   );
   assert.equal(problems(good, ['feedback'], app).length, 1);
   assert.deepEqual(problems(good, ['feedback'], [...app, FEEDBACK_LOG]), []);
@@ -125,7 +142,7 @@ if (process.argv.includes('--self-test')) {
     [],
   );
   assert.equal(problems('See #1767.', [], ['src/screens/runway/x.tsx']).length, 1);
-  console.log('Waybi PR sections: 12 cases pass.');
+  console.log('Waybi PR sections: 14 cases pass.');
 } else {
   const labels = (process.env.PR_LABELS ?? '')
     .split(',')
