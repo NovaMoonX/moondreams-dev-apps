@@ -141,6 +141,11 @@ data class State(
     val activityConfidence: Int = 0,
     /** Since when the sensor has said [activity] sure enough for the travel sign, without a break; null while unsure. */
     val activitySureSinceMs: Long? = null,
+    /**
+     * The travel sign the last Live update carried during this trip, kept through a red light or stop-and-go traffic,
+     * when the sensor may say still or lose its confidence for a moment (owner, Dec 23: what shows at a red light).
+     */
+    val tripTravel: Travel? = null,
     val demandStartedMs: Long? = null,
     val demandUntilMs: Long? = null,
     val demandCooldownUntilMs: Long? = null,

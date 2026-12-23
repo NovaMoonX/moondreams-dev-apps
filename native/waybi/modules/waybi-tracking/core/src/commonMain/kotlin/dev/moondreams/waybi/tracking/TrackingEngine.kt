@@ -107,9 +107,24 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         }
     }
 
+    /**
+     * The sign this update carries: what the sensor is sure of now. A vehicle sign also stays while the trip goes on and
+     * the sensor says still, isn't sure, or says vehicle again without being sure yet, so a red light or slow traffic
+     * doesn't drop it; any other guess (walking after parking) drops it. Kept only while updates keep coming.
+     */
+    private fun liveTravel(s: State, moving: Boolean, nowMs: Long): Travel? {
+        if (!moving) return null
+        travel(s, nowMs)?.let { return it }
+        val lastAt = s.liveSentMs ?: return null
+        val stopped = s.activity in setOf(Activity.STILL, Activity.UNKNOWN, Activity.DRIVING)
+        val keeps = s.tripTravel == Travel.VEHICLE && stopped && s.mode == Mode.MOVING
+        return if (keeps && nowMs - lastAt <= config.travelKeepMs) Travel.VEHICLE else null
+    }
+
     private fun sendLive(s: State, p: Point, moving: Boolean, nowMs: Long, out: MutableList<Command>): State {
-        out += Command.SendLive(p, moving, if (moving) travel(s, nowMs) else null)
-        return s.copy(liveSent = p, liveSentMs = nowMs)
+        val shown = liveTravel(s, moving, nowMs)
+        out += Command.SendLive(p, moving, shown)
+        return s.copy(liveSent = p, liveSentMs = nowMs, tripTravel = shown)
     }
 
     private fun maybeSendLive(s: State, p: Point, nowMs: Long, out: MutableList<Command>): State {

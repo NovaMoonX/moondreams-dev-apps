@@ -31,6 +31,8 @@ data class TrackingConfig(
     val travelConfidence: Int = 75,
     /** ...and saying the same thing without a break for this long. */
     val travelSureMs: Long = 30_000,
+    /** A trip's travel sign is kept through a stop only while Live updates keep coming at least this often. */
+    val travelKeepMs: Long = 120_000,
     /** Staying inside this circle for [stopDwellMs] ends a trip. */
     val stopRadiusM: Double = 60.0,
     val stopDwellMs: Long = 180_000,
