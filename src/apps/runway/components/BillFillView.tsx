@@ -10,13 +10,18 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
-import { BILL_FILL_WORDS } from '@apps/runway/constants';
+import { BILL_FILL_WORDS, LATE_BILL_WORDS } from '@apps/runway/constants';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import type { BillFill, BillFillStep } from '@apps/runway/utils/billFill';
+import {
+  describeLateBill,
+  type LateBillSplit,
+} from '@apps/runway/utils/lateBill';
 
 interface BillFillViewProps {
   fill: BillFill;
+  lateSplit?: LateBillSplit | null;
   /** An income day the pay rows never lead to, because the sheet was opened from it. */
   exceptDayKey?: string;
   onBack: () => void;
@@ -76,6 +81,7 @@ const FINISH_ICON: Record<Finish, typeof Check> = {
 /** A bill's next payment drawn as a timeline: each pay or move that fills it, solid where the money is in and striped where it is only planned, with what it holds after each, ending on its due day. */
 function BillFillView({
   fill,
+  lateSplit = null,
   exceptDayKey,
   onBack,
   onSetAside,
@@ -147,6 +153,24 @@ function BillFillView({
           {BILL_FILL_WORDS.subtitle(formatCents(summary.totalCents), dueDate)}
         </MaskedText>
       </p>
+      {lateSplit !== null && (
+        <div className='text-muted-foreground space-y-1 text-sm'>
+          <p>
+            <MaskedText>{describeLateBill(lateSplit)}</MaskedText>
+          </p>
+          {lateSplit.moved.map((entry) => (
+            <p key={entry.key}>
+              <MaskedText>
+                {LATE_BILL_WORDS.movedRow(
+                  formatCents(entry.cents),
+                  formatDateOrdinalUTC(entry.on),
+                  formatDateOrdinalUTC(entry.dueOn),
+                )}
+              </MaskedText>
+            </p>
+          ))}
+        </div>
+      )}
       <div className='space-y-3'>
         {isHidden ? (
           <Button

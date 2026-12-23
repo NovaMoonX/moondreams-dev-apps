@@ -8,6 +8,12 @@ import {
 } from '../../src/apps/runway/engine/figures.ts';
 import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
 import { selectLookahead } from '../../src/apps/runway/store/selectors/lookaheadSelectors.ts';
+import {
+  describeLateBill,
+  describeLateSplit,
+  getLateBillSplit,
+  getLateDueOns,
+} from '../../src/apps/runway/utils/lateBill.ts';
 import type { RootState } from '../../src/store/index.ts';
 import type {
   OpenDay,
@@ -544,5 +550,93 @@ assert.equal(
   120_000,
   'a late move is not counted toward the next payment by the draft',
 );
+
+// What the bill's sheet says beside the next payment while an earlier one is late and unpaid.
+const splitOf = (o: Case, nextDueOn: number) =>
+  getLateBillSplit(
+    computeFigures(inputOf(o)).detail.payments.rent,
+    getLateDueOns(lookaheadFor(o), 'rent', o.today),
+    nextDueOn,
+    o.today,
+  );
+const onThe20th: Schedule = {
+  kind: 'monthly',
+  anchor: d(12, 20),
+  monthDays: [20],
+};
+/** Without no-break spaces, and without the year a date carries when it isn't this one. */
+const plain = (text: string) =>
+  text.replace(/\u00a0/g, ' ').replace(/, \d{4}(?!\d)/g, '');
+const lateRent = {
+  schedule: onThe20th,
+  today: d(12, 23),
+  moves: [moved(d(12, 19), 70_000)],
+  pays: [confirmedPay(d(12, 22), 40_000)],
+};
+const setTo = (total: number) => {
+  const difference = total - 110_000;
+  const change =
+    difference > 0
+      ? moved(d(12, 23), difference)
+      : move('lower', 'transfer', d(12, 23), {
+          fromId: 'rent',
+          toId: null,
+          cents: -difference,
+          note: null,
+          isOutside: false,
+          route: null,
+        });
+  return splitOf(
+    { ...lateRent, moves: [...lateRent.moves, change] },
+    d(1, 20),
+  )!;
+};
+const figuresOfSplit = (split: ReturnType<typeof setTo>) => [
+  split.lateHeldCents,
+  split.next?.heldCents,
+  split.heldCents,
+];
+
+const short = splitOf(lateRent, d(1, 20))!;
+assert.deepEqual(figuresOfSplit(short), [70_000, 40_000, 110_000]);
+assert.equal(
+  plain(describeLateBill(short)),
+  'Your Dec 20th payment comes first: $700.00 of $1,200.00 set aside.',
+);
+
+const covered = setTo(160_000);
+assert.deepEqual(figuresOfSplit(covered), [120_000, 40_000, 160_000]);
+assert.equal(
+  plain(describeLateBill(covered)),
+  "Your Dec 20th payment is covered. Mark it paid when it's done.",
+);
+assert.equal(
+  plain(describeLateSplit(covered)),
+  '$1,200.00 for your Dec 20th payment, $400.00 for your Jan 20th one.',
+);
+assert.deepEqual(
+  covered.moved.map((entry) => entry.cents),
+  [70_000, 50_000],
+);
+
+// What is typed is what the two read together, raised or lowered.
+assert.deepEqual(figuresOfSplit(setTo(90_000)), [70_000, 20_000, 90_000]);
+assert.deepEqual(figuresOfSplit(setTo(50_000)), [50_000, 0, 50_000]);
+assert.equal(setTo(200_000).heldCents, 200_000);
+
+const twoLate = splitOf(
+  { schedule: weekly, today: d(1, 9), moves: [moved(d(1, 9), 180_000)] },
+  d(1, 15),
+)!;
+assert.deepEqual(
+  [twoLate.count, twoLate.firstDueOn, ...figuresOfSplit(twoLate)],
+  [2, d(1, 1), 180_000, 0, 180_000],
+);
+assert.equal(
+  plain(describeLateBill(twoLate)),
+  '2 late payments come first, the oldest due Jan 1st: $1,800.00 of $2,400.00 set aside.',
+);
+
+assert.equal(splitOf({ ...lateRent, today: d(12, 19) }, d(12, 20)), null);
 
 console.log('runway late bill money: ok');

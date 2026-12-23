@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useStore } from 'react-redux';
 
 import { ChevronDown, ChevronRight, Lock, Wallet } from 'lucide-react';
 
@@ -23,7 +24,7 @@ import { useNow } from '@/hooks/useNow';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { useAppSelector } from '@/store';
+import { useAppSelector, type RootState } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
 import AvailableChip from '@apps/runway/components/AvailableChip';
@@ -33,6 +34,7 @@ import { MaskedText } from '@apps/runway/components/MaskedText';
 import MoveSavedView from '@apps/runway/components/MoveSavedView';
 import {
   MAX_PURCHASE_CENTS,
+  LATE_BILL_WORDS,
   MOVE_MONEY_WORDS,
   MOVE_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
@@ -55,6 +57,13 @@ import {
 } from '@apps/runway/store/actions/transferActions';
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
+import { selectBillPaymentsWithMove } from '@apps/runway/store/selectors/lateBillSelectors';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
+import {
+  describeLateSplit,
+  getLateBillSplit,
+  getLateDueOns,
+} from '@apps/runway/utils/lateBill';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   selectAccounts,
@@ -606,6 +615,33 @@ function MoveMoneySheet({
       formatCents(after.assignedByItem[place.itemId] ?? 0),
     );
   };
+  const lookahead = useDeferredLookahead(today, toPlace?.kind === 'bill');
+  const store = useStore<RootState>();
+  const getLatePreview = () => {
+    if (toPlace?.kind !== 'bill' || toId === null || !isReady) return null;
+    const lateDueOns = getLateDueOns(lookahead, toId, today);
+    if (lateDueOns.length === 0) return null;
+    const payments =
+      selectBillPaymentsWithMove(store.getState(), today, {
+        id: moveId,
+        kind: 'transfer',
+        date: today,
+        refId: toId,
+        reversesMoveId: null,
+        createdAt: today,
+        payload: {
+          fromId,
+          toId,
+          cents,
+          note: null,
+          isOutside: false,
+          route,
+        },
+      })[toId] ?? [];
+    const next = payments.find((payment) => payment.dueOn >= today);
+    return getLateBillSplit(payments, lateDueOns, next?.dueOn ?? null, today);
+  };
+  const latePreview = getLatePreview();
   const review =
     isReady && fromPlace !== null && toPlace !== null
       ? [
@@ -653,7 +689,14 @@ function MoveMoneySheet({
         route,
       });
       addToast({
-        title: mask(MOVE_MONEY_WORDS.moved(money, toPlace.name)),
+        title: mask(
+          latePreview === null
+            ? MOVE_MONEY_WORDS.moved(money, toPlace.name)
+            : LATE_BILL_WORDS.moved(
+                MOVE_MONEY_WORDS.moved(money, toPlace.name),
+                describeLateSplit(latePreview),
+              ),
+        ),
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {
@@ -791,6 +834,13 @@ function MoveMoneySheet({
                 );
               })}
             </ul>
+            {latePreview !== null && (
+              <p className='text-sm'>
+                <MaskedText>
+                  {LATE_BILL_WORDS.after(describeLateSplit(latePreview))}
+                </MaskedText>
+              </p>
+            )}
             {code === null && route !== null && (
               <p className='text-muted-foreground text-sm'>
                 {MOVE_MONEY_WORDS.noCode}

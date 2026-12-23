@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useStore } from 'react-redux';
 
 import { Check, ChevronDown, LogIn, Lock, Wallet } from 'lucide-react';
 
@@ -15,13 +16,14 @@ import SearchInput from '@/components/SearchInput';
 import { useAuth } from '@/hooks/useAuth';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import { useAppSelector } from '@/store';
+import { useAppSelector, type RootState } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
   centsToInputValue,
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import AvailableChip from '@apps/runway/components/AvailableChip';
 import BankBadge from '@apps/runway/components/BankBadge';
 import { MaskedText } from '@apps/runway/components/MaskedText';
@@ -29,6 +31,7 @@ import MoveSavedView from '@apps/runway/components/MoveSavedView';
 import {
   AVAILABLE_WORDS,
   BILL_SET_ASIDE_WORDS,
+  LATE_BILL_WORDS,
   MAX_PURCHASE_CENTS,
   MOVE_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
@@ -40,6 +43,7 @@ import {
   getAccountMoveRoute,
   getHolderMoveCode,
 } from '@apps/runway/engine/holderMoves';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -47,16 +51,23 @@ import {
   newTransferMoveId,
 } from '@apps/runway/store/actions/transferActions';
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
+import { selectBillPaymentsWithMove } from '@apps/runway/store/selectors/lateBillSelectors';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
+  selectBillPayments,
   selectEnvelopes,
   selectGoals,
   selectItemLooks,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents, MoveRoute, OpenMove } from '@apps/runway/types';
+import type { BillPayment } from '@apps/runway/engine/demands';
+import {
+  describeLateSplit,
+  getLateBillSplit,
+} from '@apps/runway/utils/lateBill';
 import { toAccountChoice } from '@apps/runway/utils/accountText';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
@@ -74,6 +85,9 @@ interface SetHeldViewProps {
   progressNote?: string | null;
   /** A bill's next payment, so a figure above it is said. */
   paymentCents?: Cents | null;
+  /** A bill's late unpaid payments; `heldCents` then covers them and the next one together. */
+  lateDueOns?: number[];
+  nextDueOn?: number | null;
   /** The account that holds it, with what in it is not set aside (null when its balance is not known). */
   account: {
     name: string;
@@ -135,6 +149,8 @@ function SetHeldView({
   coverNote = null,
   progressNote = null,
   paymentCents = null,
+  lateDueOns = [],
+  nextDueOn = null,
   account: passedAccount,
   accountId,
   today,
@@ -144,6 +160,7 @@ function SetHeldView({
   const { user } = useAuth();
   const { addToast } = useToast();
   const { isHidden } = useValuesHidden();
+  const mask = useMaskedText();
   const undoMove = useUndoTransfer();
   const liveInputs = useAppSelector(selectBalanceInputs);
   const level = useAppSelector(selectLevel);
@@ -458,6 +475,47 @@ function SetHeldView({
           ],
         })
       : before;
+  const isLate = lateDueOns.length > 0;
+  const runway = useAppSelector((state) => (isLate ? state.runway : null));
+  const store = useStore<RootState>();
+  const splitOf = (payments: BillPayment[] | undefined) =>
+    getLateBillSplit(payments ?? [], lateDueOns, nextDueOn, today);
+  const lateBefore =
+    isLate && runway !== null
+      ? splitOf(selectBillPayments(store.getState(), today)[itemId])
+      : null;
+  // Only the amount decides the split, so it is said before a source is picked.
+  const latePreview =
+    lateBefore !== null && amountBlocker === null
+      ? splitOf(
+          selectBillPaymentsWithMove(store.getState(), today, {
+            id: moveId,
+            kind: 'transfer',
+            date: today,
+            refId: itemId,
+            reversesMoveId: null,
+            createdAt: today,
+            payload: {
+              fromId: isRaising ? null : itemId,
+              toId: isRaising ? itemId : null,
+              cents,
+              note: null,
+              isOutside: false,
+              route: null,
+            },
+          })[itemId],
+        )
+      : null;
+  const lateTaken =
+    lateBefore !== null && latePreview !== null
+      ? lateBefore.lateHeldCents - latePreview.lateHeldCents
+      : 0;
+  const overCents =
+    latePreview?.next != null
+      ? latePreview.next.heldCents - latePreview.next.totalCents
+      : lateBefore === null && paymentCents !== null && target !== null
+        ? target - paymentCents
+        : 0;
   const figure = (value: Cents) =>
     kind !== 'envelope'
       ? formatCents(value)
@@ -574,11 +632,20 @@ function SetHeldView({
       });
       addToast({
         title:
-          isBill && !isHidden
-            ? (isRaising
-                ? BILL_SET_ASIDE_WORDS.moved
-                : BILL_SET_ASIDE_WORDS.movedBack)(money, name)
-            : SET_HELD_WORDS.moved(name),
+          latePreview !== null
+            ? mask(
+                LATE_BILL_WORDS.moved(
+                  (isRaising
+                    ? BILL_SET_ASIDE_WORDS.moved
+                    : BILL_SET_ASIDE_WORDS.movedBack)(money, name),
+                  describeLateSplit(latePreview),
+                ),
+              )
+            : isBill && !isHidden
+              ? (isRaising
+                  ? BILL_SET_ASIDE_WORDS.moved
+                  : BILL_SET_ASIDE_WORDS.movedBack)(money, name)
+              : SET_HELD_WORDS.moved(name),
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {
@@ -758,7 +825,13 @@ function SetHeldView({
         </p>
       )}
       <AmountHero
-        label={isBill ? BILL_SET_ASIDE_WORDS.amount : SET_HELD_WORDS.amount}
+        label={
+          isLate
+            ? LATE_BILL_WORDS.amount
+            : isBill
+              ? BILL_SET_ASIDE_WORDS.amount
+              : SET_HELD_WORDS.amount
+        }
         value={amount}
         onChange={setAmount}
         disabled={isSaving}
@@ -773,17 +846,31 @@ function SetHeldView({
           />
         </div>
       )}
-      {isBill &&
-        !isHidden &&
-        paymentCents !== null &&
-        target !== null &&
-        target > paymentCents && (
-          <p className='text-muted-foreground text-center text-sm'>
-            {BILL_SET_ASIDE_WORDS.overPayment(
-              formatCents(target - paymentCents),
+      {latePreview !== null && (
+        <p className='text-center text-sm' aria-live='polite'>
+          <MaskedText>
+            {LATE_BILL_WORDS.after(describeLateSplit(latePreview))}
+          </MaskedText>
+        </p>
+      )}
+      {latePreview !== null && lateTaken > 0 && (
+        <p className='text-center text-sm text-(--runway-warning-ink)'>
+          <MaskedText>
+            {LATE_BILL_WORDS.takes(
+              formatCents(lateTaken),
+              LATE_BILL_WORDS.name(
+                latePreview.count,
+                formatDateOrdinalUTC(latePreview.firstDueOn),
+              ),
             )}
-          </p>
-        )}
+          </MaskedText>
+        </p>
+      )}
+      {isBill && !isHidden && overCents > 0 && (
+        <p className='text-muted-foreground text-center text-sm'>
+          {BILL_SET_ASIDE_WORDS.overPayment(formatCents(overCents))}
+        </p>
+      )}
       {!isBill && heldCents < 0 && target !== 0 && (
         <div className='flex justify-center'>
           <RevealChip

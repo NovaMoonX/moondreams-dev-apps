@@ -106,8 +106,14 @@ import MoveLeftoverView from '@apps/runway/components/MoveLeftoverView';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import NextFillRow from '@apps/runway/components/NextFillRow';
 import BillFillRow from '@apps/runway/components/BillFillRow';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import BillFillView from '@apps/runway/components/BillFillView';
 import { getBillFill } from '@apps/runway/utils/billFill';
+import {
+  describeLateBill,
+  getLateBillSplit,
+  getLateDueOns,
+} from '@apps/runway/utils/lateBill';
 import SetHeldView from '@apps/runway/components/SetHeldView';
 import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
 import ItemHistoryView from '@apps/runway/components/ItemHistoryView';
@@ -152,6 +158,7 @@ import {
   MAX_NOTE_LENGTH,
   MEMORY_WORDS,
   BILL_SET_ASIDE_WORDS,
+  LATE_BILL_WORDS,
   SPEND_WORDS,
   SPILL_WORDS,
   ALERT_WORDS,
@@ -228,6 +235,7 @@ import {
 } from '@apps/runway/store/selectors/autoPaySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
+  selectBillPayments,
   selectAccountHoldings,
   selectMainAccountId,
   selectAccounts,
@@ -705,9 +713,17 @@ function ItemSheet({
   ]);
   const isSelfPaying = useIsSelfPaying(itemId, payment?.dueOn ?? null, today);
   const isAutopayBill = useIsSelfPaying(itemId, null, today);
-  const billSetAsideCents = payment?.fundedCents ?? Math.max(0, heldCents);
   const billCover = useAppSelector(selectBillCover);
   const billLookahead = useDeferredLookahead(today, kind === 'bill');
+  const billPayments = useAppSelector(
+    (state) => selectBillPayments(state, today)[itemId],
+  );
+  const lateDueOns = getLateDueOns(billLookahead, itemId, today);
+  const lateSplit = payment
+    ? getLateBillSplit(billPayments ?? [], lateDueOns, payment.dueOn, today)
+    : null;
+  const billSetAsideCents =
+    lateSplit?.heldCents ?? payment?.fundedCents ?? Math.max(0, heldCents);
   const billCoveredCents =
     payment === null || payment === undefined
       ? 0
@@ -2042,6 +2058,11 @@ function ItemSheet({
           }
         />
       )}
+      {lateSplit !== null && (
+        <p className='text-muted-foreground text-sm'>
+          <MaskedText>{describeLateBill(lateSplit)}</MaskedText>
+        </p>
+      )}
       {billFill !== null && (
         <BillFillRow fill={billFill} onOpen={() => goTo('fill')} />
       )}
@@ -2994,6 +3015,7 @@ function ItemSheet({
   const billFillView = billFill ? (
     <BillFillView
       fill={billFill}
+      lateSplit={lateSplit}
       exceptDayKey={fromDayKey}
       onBack={goBack}
       onSetAside={
@@ -3010,12 +3032,19 @@ function ItemSheet({
       name={payload.name}
       heldCents={billSetAsideCents}
       paymentCents={payment?.totalCents ?? null}
+      lateDueOns={lateDueOns}
+      nextDueOn={payment?.dueOn ?? null}
       progressNote={
         payment
-          ? BILL_SET_ASIDE_WORDS.dueNote(
-              formatCents(payment.totalCents),
-              formatDateOrdinalUTC(payment.dueOn),
-            )
+          ? lateSplit
+            ? `${describeLateBill(lateSplit)} ${LATE_BILL_WORDS.together(
+                formatDateOrdinalUTC(payment.dueOn),
+                formatCents(payment.totalCents),
+              )}`
+            : BILL_SET_ASIDE_WORDS.dueNote(
+                formatCents(payment.totalCents),
+                formatDateOrdinalUTC(payment.dueOn),
+              )
           : null
       }
       coverNote={
