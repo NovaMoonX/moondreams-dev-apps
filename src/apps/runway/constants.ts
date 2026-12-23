@@ -1189,7 +1189,7 @@ export const SET_AMOUNTS_WORDS = {
     `${found} of ${need} found · ${toGo} to go`,
   toGo: (toGo: string) => `${toGo} still to find.`,
   short: (found: string, left: string) =>
-    `These places hold ${found} between them, so ${left} stays short.`,
+    `You can cover ${found} of it this way, so ${left} stays short.`,
   nothingToUse: 'Nothing here has money to give yet.',
   reset: 'Back to the suggested amounts',
   use: 'Use these amounts',

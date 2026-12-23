@@ -147,13 +147,18 @@ function ChecklistBillRow({
     latest.current = paid;
   });
   const [pending, setPending] = useState<boolean | null>(null);
+  const isAskingAmount =
+    payment !== null && payment.paid === null && needsPaidAmount(payment);
+  const setAside =
+    payment === null
+      ? null
+      : isAskingAmount
+        ? PAID_AMOUNT_WORDS.rowHint
+        : (getChecklistProgress(payment) ?? BILL_WORDS.readyToPay);
   const getProgress = () => {
-    if (!payment) return null;
-    if (payment.paid === null && needsPaidAmount(payment))
-      return PAID_AMOUNT_WORDS.rowHint;
-    const where = getChecklistProgress(payment) ?? BILL_WORDS.readyToPay;
+    if (payment === null || isAskingAmount) return setAside;
     const due = payment.paid === null ? getDueWord(payment.dueOn, today) : null;
-    return due === null ? where : `${where} · ${due}`;
+    return due === null ? setAside : `${setAside} · ${due}`;
   };
   const progress = getProgress();
   const getDetail = () => {
@@ -273,7 +278,7 @@ function ChecklistBillRow({
           figure={dayAmount}
           fact={[
             `Due\u00a0${formatNearDayUTC(payment.dueOn, today, formatDateOrdinalUTC)}`,
-            progress,
+            setAside,
           ]
             .filter(Boolean)
             .join(' · ')}

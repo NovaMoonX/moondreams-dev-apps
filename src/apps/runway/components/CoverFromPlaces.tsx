@@ -62,8 +62,11 @@ function CoverFromPlaces({
   onSet,
   disabled = false,
 }: CoverFromPlacesProps) {
-  const { amounts, found, toGo, canUse, isShort, target, hasNothing } =
-    getCoverState(places, need, choice);
+  const { amounts, found, canUse, isShort, target, hasNothing } = getCoverState(
+    places,
+    need,
+    choice,
+  );
   const { picked, custom, isOther } = choice;
 
   const toggle = (id: string) =>
@@ -171,7 +174,7 @@ function CoverFromPlaces({
     return SET_AMOUNTS_WORDS.found(
       formatCentsShort(found),
       formatCentsShort(need),
-      formatCentsShort(toGo),
+      formatCentsShort(need - found),
     );
   };
 
