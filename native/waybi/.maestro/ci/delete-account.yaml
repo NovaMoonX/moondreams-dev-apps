@@ -67,6 +67,28 @@ env:
 - assertVisible: Waybi deletes your account on .*
 - takeScreenshot: delete-account-02-asked
 
+# Three cold starts into the pending account. Each goes straight to Your account, and the app must still be there a
+# moment later: the map used to mount and be pulled down mid-start on this path, which crashed MapLibre
+# (ConcurrentModificationException in onMapReady, 1 of 3 CI runs on #1764).
+- repeat:
+    times: 3
+    commands:
+      - stopApp
+      - openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
+      - runFlow:
+          when:
+            visible: Connect
+          commands:
+            - tapOn: http://
+            - inputText: 10.0.2.2:8081
+            - tapOn: Connect
+      - extendedWaitUntil:
+          visible: Waybi deletes your account on .*
+          timeout: 120000
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - assertVisible: Waybi deletes your account on .*
+
 # The sweep starts while the app is open: the card says so, and the phone remembers the request it saw.
 - runScript:
     file: scripts/emulatorDeletion.js
@@ -98,3 +120,7 @@ env:
     timeout: 5000
 - assertNotVisible: .*couldn.t sign you out.*
 - takeScreenshot: delete-account-03-signed-out
+# Still running a moment later: this cold start is where the MapLibre crash was seen.
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible: Your Waybi account was deleted.
