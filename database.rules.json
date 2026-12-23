@@ -44,6 +44,9 @@
           },
           "source": {
             ".validate": "newData.isString() && newData.val().length <= 16"
+          },
+          "stopped": {
+            ".validate": "newData.isString() && (newData.val() === 'location-off' || newData.val() === 'precise-off' || newData.val() === 'background-off')"
           }
         }
       },
@@ -117,6 +120,34 @@
           }
         }
       },
+      "devices": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$install": {
+            ".write": "auth != null && auth.uid === $uid && $install.matches(/^[A-Za-z0-9-]{8,64}$/)",
+            ".validate": "newData.hasChildren(['token', 'platform', 'updatedAt'])",
+            "token": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 4096"
+            },
+            "platform": {
+              ".validate": "newData.val() === 'android' || newData.val() === 'ios'"
+            },
+            "updatedAt": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
+      "checkIns": {
+        "$owner": {
+          "$asker": {
+            ".read": "auth != null && (auth.uid === $owner || auth.uid === $asker)"
+          }
+        }
+      },
       "circles": {
         "$cid": {
           "meta": {
@@ -150,6 +181,9 @@
               "breakUntil": {
                 ".validate": "newData.isNumber() && newData.val() > 0"
               },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+              },
               "goLive": {
                 ".validate": "newData.hasChildren(['until', 'startedAt'])",
                 "until": {
@@ -173,6 +207,18 @@
         }
       },
       "circleTombstones": {
+        ".read": false,
+        ".write": false
+      },
+      "invites": {
+        ".read": false,
+        ".write": false
+      },
+      "circleInvites": {
+        ".read": false,
+        ".write": false
+      },
+      "inviteMisses": {
         ".read": false,
         ".write": false
       },
@@ -217,6 +263,44 @@
           ".read": "auth != null && auth.uid === $owner",
           "$viewer": {
             ".read": "auth != null && auth.uid === $viewer"
+          }
+        }
+      },
+      "alertsFor": {
+        "$viewer": {
+          ".read": "auth != null && auth.uid === $viewer",
+          "$owner": {
+            "$pid": {
+              ".write": "auth != null && auth.uid === $viewer && $owner !== $viewer && $pid.matches(/^[A-Za-z0-9_-]{8,64}$/)",
+              ".validate": "newData.hasChildren(['arrive', 'leave', 'updatedAt'])",
+              "arrive": {
+                ".validate": "newData.isBoolean()"
+              },
+              "leave": {
+                ".validate": "newData.isBoolean()"
+              },
+              "updatedAt": {
+                ".validate": "newData.val() === now"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        }
+      },
+      "history": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "zone": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_+\\/-]{1,64}$/)"
+          },
+          "days": {
+            ".write": false
+          },
+          "$other": {
+            ".validate": false
           }
         }
       },
