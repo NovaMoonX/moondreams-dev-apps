@@ -191,5 +191,37 @@ if [ ${#screens[@]} -gt 0 ]; then
     done
   done
   adb shell cmd uimode night no
+  # Each screen on a Galaxy Fold 8, folded (its cover screen) and unfolded (its inner screen), and with three-button
+  # navigation, light only (docs/conventions/foldables.md; the owner's rule for every app, Dec 23, after the tab bar sat
+  # under Android's buttons on her OnePlus 12 and was cut off on a folded Fold 8). The emulator takes each screen's
+  # size and density (Samsung: cover 5.5 in at 10:16, inner 7.6 in at 4:3; 1248 x 1972 and 1828 x 2448 pixels, about
+  # 475 and 730 dp wide). Three-button navigation is the taller bar, on the Pixel 7's own size. The theme switch and
+  # the pin check run once, above, on the Pixel 7 only.
+  devices=("fold-folded:1248x1972:420:gesture" "fold-unfolded:1828x2448:400:gesture" "three-button::::threebutton")
+  for spec in "${devices[@]}"; do
+    IFS=: read -r dev size density nav <<< "$spec"
+    if [ -n "$size" ]; then adb shell wm size "$size"; adb shell wm density "$density"; fi
+    if [ "$nav" = threebutton ]; then adb shell cmd overlay enable com.android.internal.systemui.navbar.threebutton; sleep 3; fi
+    for name in "${screens[@]}"; do
+      runout="$OUT/screens/run-$dev-$name"; mkdir -p "$runout"
+      echo "::group::Screens: $name ($dev)"
+      (cd .maestro/screens && maestro test "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+      rc=$?
+      cat "$runout/maestro.log"
+      echo "::endgroup::"
+      if [ "$rc" -ne 0 ]; then
+        status=1
+        echo "::error::The screens flow $name failed on $dev."
+        echo "\`$name\` failed on $dev." >> "$OUT/screens/failures.txt"
+        adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$dev.png"
+        echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"
+      fi
+      while IFS= read -r shot; do
+        mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$dev.png"
+      done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
+    done
+    if [ -n "$size" ]; then adb shell wm size reset; adb shell wm density reset; fi
+    if [ "$nav" = threebutton ]; then adb shell cmd overlay disable com.android.internal.systemui.navbar.threebutton; sleep 3; fi
+  done
 fi
 exit "$status"
