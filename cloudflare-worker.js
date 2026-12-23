@@ -233,9 +233,29 @@ function getAppMeta(url) {
   return meta;
 }
 
+// iPhone invite links (https://apps.moondreams.dev/waybi/join/<code>) open Waybi through this file. Firebase Hosting
+// answers the path itself with every path on the site (`/*`) for Waybi, which would send any link to the site into
+// Waybi on an iPhone that has it; the worker answers first with only Waybi's invite pages. Android's
+// /.well-known/assetlinks.json stays Firebase's: an Android app claims its own paths in its intent filter.
+// docs/conventions/mobile-design.md "Links people share".
+const APPLE_APP_SITE_ASSOCIATION = {
+  applinks: {
+    details: [{ appIDs: ['FUN49PYY5V.dev.moondreams.waybi'], components: [{ '/': '/waybi/join/*' }] }],
+  },
+};
+
+const appleAppSiteAssociation = () =>
+  new Response(JSON.stringify(APPLE_APP_SITE_ASSOCIATION), {
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' },
+  });
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+
+    if (url.pathname === '/.well-known/apple-app-site-association') {
+      return appleAppSiteAssociation();
+    }
     const userAgent = request.headers.get('user-agent') || '';
 
     // List of known social crawler User-Agents
