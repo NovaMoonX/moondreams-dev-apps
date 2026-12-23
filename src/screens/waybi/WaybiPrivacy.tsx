@@ -57,6 +57,11 @@ export default function WaybiPrivacy() {
             your account for 30 days, and only you can see it.
           </li>
           <li>
+            <strong>Your photo:</strong> if you add one, a small copy of the
+            photo you pick from your phone, kept for your own pin and for each
+            circle you&apos;re in. Waybi never uses your camera.
+          </li>
+          <li>
             <strong>Your circles:</strong> who is in them, what each circle can
             see, any break you take, and anyone you share with one to one until
             a time you set.
@@ -77,10 +82,11 @@ export default function WaybiPrivacy() {
         <p>
           People in your circles see only what you picked for that circle: where
           you are now, with how accurate it is, how fast you&apos;re going and
-          whether you&apos;re still, or nothing. Nobody but you sees the path
-          you took. A share with one person ends at the time you set, at most 7
-          days later. A break, a change to what a circle sees, or leaving a
-          circle takes effect right away.
+          whether you&apos;re still, or nothing. Your photo, if you added one,
+          shows on your pin for everyone in your circles, whatever they see of
+          you. Nobody but you sees the path you took. A share with one person
+          ends at the time you set, at most 7 days later. A break, a change to
+          what a circle sees, or leaving a circle takes effect right away.
         </p>
       </DocSection>
 
@@ -124,13 +130,15 @@ export default function WaybiPrivacy() {
 
       <DocSection title='Keeping and deleting'>
         <p>
-          Your current spot is replaced each time it updates. Each spot on your
-          path is removed about 30 days after your phone sent it. Everything
-          else is kept while your account is open. When you delete your account
-          in the app, your circles stop seeing you right away, and within 14
-          days your Waybi data and phone number are removed for good. Until then
-          you can cancel. Daily backups of some account details are kept for 14
-          days, so those copies go within 14 days after that. See{' '}
+          Your current spot is replaced each time it updates. Removing your
+          photo deletes it and every copy, and leaving a circle deletes your
+          copy there. Each spot on your path is removed about 30 days after your
+          phone sent it. Everything else is kept while your account is open.
+          When you delete your account in the app, your circles stop seeing you
+          right away, and within 14 days your Waybi data and phone number are
+          removed for good. Until then you can cancel. Daily backups of some
+          account details are kept for 14 days, so those copies go within 14
+          days after that. See{' '}
           <Link to={WAYBI_PATHS.deleteAccount}>Delete your account</Link>.
         </p>
       </DocSection>
