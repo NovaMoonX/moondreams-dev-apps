@@ -36,7 +36,7 @@ const COPY: Record<'1' | '2', Words[]> = {
     },
     {
       level: 'nothing',
-      name: 'Hidden',
+      name: 'Watch only',
       line: "They don't see where you are. You still see your family or friends.",
     },
   ],
@@ -61,7 +61,7 @@ const COPY: Record<'1' | '2', Words[]> = {
     },
     {
       level: 'nothing',
-      name: 'Hidden',
+      name: 'Watch only',
       tag: 'Not shared',
       line: 'You still see your family or friends.',
     },

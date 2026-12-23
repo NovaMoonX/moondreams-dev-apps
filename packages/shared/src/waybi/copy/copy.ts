@@ -50,9 +50,10 @@ export const WAYBI_APP_LABELS = {
 
 /**
  * The sharing levels: `chip` is the level's name wherever the app, the web page or the store listings name it, and
- * `store` its bullet in the store listings. The stored level for Hidden is still `nothing` (`database.rules.json`),
- * as Live's is `stream`. Hidden always says what you still get (owner, Dec 21, `.claude/rules/waybi.md` "Hidden still
- * shows what you get"); the owner picked Hidden over Nothing on Dec 22 because it names your own status.
+ * `store` its bullet in the store listings. The stored level for Watch only is still `nothing` (`database.rules.json`),
+ * as Live's is `stream`. Watch only always says what you still get (owner, Dec 21, `.claude/rules/waybi.md` "Watch
+ * only still shows what you get"). Named Hidden on Dec 22, then Watch only on Dec 23, in the same plain tone as Live
+ * and Arrive & leave (owner: "They should all have the same tone").
  */
 export const WAYBI_LEVELS = {
   live: {
@@ -70,9 +71,9 @@ export const WAYBI_LEVELS = {
       "Arrive & leave: they hear when you get to or leave a place you've saved, like home, school or work, without seeing where you are in between.",
   },
   nothing: {
-    chip: 'Hidden',
+    chip: 'Watch only',
     store:
-      "Hidden: you still see where your family or friends are, and they don't see where you are. You stay close without sharing your own location.",
+      "Watch only: you still see where your family or friends are, and they don't see where you are. You stay close without sharing your own location.",
   },
 } as const;
 

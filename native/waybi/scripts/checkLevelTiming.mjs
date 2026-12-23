@@ -32,4 +32,13 @@ for (const file of files) {
     failed += 1;
   } else console.log(`ok   ${file}`);
 }
+// Each level says its battery cost on its own line, and Live's stands out (owner, Dec 23: "They should stand out so
+// users are clear of the battery commitment for levels where it's relevant").
+const circles = read('src/data/circles.ts');
+const batteries = [...circles.matchAll(/battery: \{ line: '([^']+)', more: (true|false) \}/g)];
+const liveBattery = circles.match(/chip: 'Live',\s*battery: \{ line: '[^']+', more: true \}/);
+if (batteries.length !== 4 || !liveBattery) {
+  console.log(`FAIL src/data/circles.ts: every level needs a battery line, and Live's must stand out (found ${batteries.length})`);
+  failed += 1;
+} else console.log('ok   battery line on every level, Live stands out');
 if (failed) process.exit(1);

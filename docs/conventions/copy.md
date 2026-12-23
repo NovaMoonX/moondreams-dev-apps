@@ -70,5 +70,5 @@ An app adds a short section here only where it differs from the rules above.
 
 Calm and caring, never creepy: it's about the people you love, not about watching anyone. Waybi's guiding principles
 are simple, transparent and trustworthy (owner, Dec 23). So the copy always says who can see what of you, and how
-often it updates. Wherever **Hidden** comes up, say what you keep: you still see where your family or friends are
+often it updates. Wherever **Watch only** comes up, say what you keep: you still see where your family or friends are
 (owner, Dec 21).
