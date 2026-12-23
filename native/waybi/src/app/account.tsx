@@ -13,6 +13,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { Trash2 } from 'lucide-react-native';
 import { type ReactNode, useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { Mail, Phone } from 'lucide-react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { isAccountGoneCode } from '@/account/accountGone';
@@ -30,6 +31,7 @@ import {
   waysIn,
 } from '@/auth/accountLinks';
 import { useAuth } from '@/auth/AuthProvider';
+import { AppleLogo, GoogleLogo } from '@/auth/ProviderButtons';
 import { configureGoogle, signOut } from '@/auth/signIn';
 import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
@@ -40,17 +42,25 @@ import { setUnits, useUnits } from '@/lib/useUnits';
 // that provider's own screen, and the new way joins this same account. At the end, Delete account; once asked, the
 // day it runs with Cancel deletion takes the top of the screen instead.
 
+// Every row leads with the mark of what it is (owner, Dec 21: "Google and Apple should have their appropriate logos,
+// and the phone number can use a phone icon"; app-look.md "An outside product is shown by its own mark"), so `mark` is
+// required: a row with a name and no mark doesn't type-check.
 function Row({
+  mark,
   title,
   value,
   action,
 }: {
+  mark: ReactNode;
   title: string;
   value?: string;
   action?: ReactNode;
 }) {
   return (
-    <View className='bg-muted min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3'>
+    <View className='bg-muted min-h-16 flex-row items-center gap-3 rounded-2xl px-4 py-3'>
+      <View className='bg-background size-10 items-center justify-center rounded-full' accessibilityElementsHidden importantForAccessibility='no'>
+        {mark}
+      </View>
       <View className='flex-1'>
         <Text className='font-sans-bold text-foreground text-base'>
           {title}
@@ -68,6 +78,7 @@ function Row({
 
 export default function Account() {
   const { user, refresh } = useAuth();
+  const foreground = String(useCSSVariable('--color-foreground') ?? '');
   const { addToast } = useToast();
   const { confirm } = useActionModal();
   const showError = useShowError();
@@ -194,6 +205,7 @@ export default function Account() {
           WAYS TO SIGN IN
         </Text>
         <Row
+          mark={<GoogleLogo size={20} />}
           title='Google'
           value={ways.google}
           action={
@@ -203,6 +215,7 @@ export default function Account() {
           }
         />
         <Row
+          mark={<AppleLogo size={20} color={foreground} />}
           title='Apple'
           value={ways.apple}
           action={
@@ -212,6 +225,7 @@ export default function Account() {
           }
         />
         <Row
+          mark={<Phone size={20} color={foreground} strokeWidth={2} />}
           title='Phone number'
           value={ways.phone ? showUsPhone(ways.phone) : undefined}
           action={
@@ -226,6 +240,7 @@ export default function Account() {
             EMAIL
           </Text>
           <Row
+            mark={<Mail size={20} color={foreground} strokeWidth={2} />}
             title='Hidden by Apple'
             value='Add an email you check, so you can always hear from Waybi about your account.'
             action={addLink('Add', () => setEmailOpen(true))}
