@@ -51,7 +51,7 @@ export const LEVELS: { art: WaybiArtId; title: string; body: string }[] = [
   {
     art: 'levelArriveLeave',
     title: 'They hear when you come and go',
-    body: 'No dot, just a note when you get to one of your places or leave it.',
+    body: "No dot. They're notified when you get to one of your places or leave it.",
   },
   {
     art: 'levelHidden',
