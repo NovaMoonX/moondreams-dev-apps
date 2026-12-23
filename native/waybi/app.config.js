@@ -38,7 +38,7 @@ module.exports = {
     slug: 'waybi',
     owner: 'novamoon',
     // Moves with APP_VERSION in src/constants/version.ts; a new version here is a store release (mobile-release.md).
-    version: '0.1.1',
+    version: '0.1.3',
     orientation: 'portrait',
     scheme: 'waybi',
     userInterfaceStyle: 'automatic',
@@ -103,6 +103,8 @@ module.exports = {
       'expo-apple-authentication',
       ...(iosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme }]] : []),
       '@react-native-firebase/app',
+      // The map (docs/decisions/2026-12-21-waybi-map.md): MapLibre's native SDKs, pulled in by its own plugin.
+      '@maplibre/maplibre-react-native',
       [
         'expo-build-properties',
         {

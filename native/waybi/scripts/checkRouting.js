@@ -30,8 +30,8 @@ const { startRoute } = loadTs(path.join(ROOT, 'src/onboarding/startRoute.ts'));
 const CASES = [
   { name: 'a fresh install (nothing saved, signed out)', signedIn: false, introSeen: false, expected: 'welcome' },
   { name: 'signed out after the intro', signedIn: false, introSeen: true, expected: 'sign-in' },
-  { name: 'signed in, intro seen', signedIn: true, introSeen: true, expected: 'index' },
-  { name: 'signed in before the intro existed', signedIn: true, introSeen: false, expected: 'index' },
+  { name: 'signed in, intro seen', signedIn: true, introSeen: true, expected: '(tabs)' },
+  { name: 'signed in before the intro existed', signedIn: true, introSeen: false, expected: '(tabs)' },
 ];
 
 // Each way the signed-in state flips with a stack on screen, and where the stack must land.
@@ -41,33 +41,33 @@ const JOURNEYS = [
     before: { signedIn: false, introSeen: true },
     stack: ['sign-in', 'sign-in-phone'],
     after: { signedIn: true, introSeen: true },
-    expected: 'index',
+    expected: '(tabs)',
   },
   {
     name: 'signed in with Google or Apple from sign-in',
     before: { signedIn: false, introSeen: true },
     stack: ['sign-in'],
     after: { signedIn: true, introSeen: true },
-    expected: 'index',
+    expected: '(tabs)',
   },
   {
     name: 'signed in while the welcome is still up (Android checked the number by itself)',
     before: { signedIn: false, introSeen: false },
     stack: ['welcome'],
     after: { signedIn: true, introSeen: false },
-    expected: 'index',
+    expected: '(tabs)',
   },
   {
     name: 'signed out from Your account',
     before: { signedIn: true, introSeen: true },
-    stack: ['index', 'account'],
+    stack: ['(tabs)', 'account'],
     after: { signedIn: false, introSeen: true },
     expected: 'sign-in',
   },
   {
     name: 'signed out while adding a phone number (the account was removed elsewhere)',
     before: { signedIn: true, introSeen: true },
-    stack: ['index', 'account', 'add-phone'],
+    stack: ['(tabs)', 'account', 'add-phone'],
     after: { signedIn: false, introSeen: true },
     expected: 'sign-in',
   },
@@ -134,6 +134,9 @@ function onlyRedirects(name) {
 
 function screenFiles(dir, prefix = '') {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    // A route group with its own layout, like (tabs), is one screen of the root stack: its layout holds its screens.
+    if (entry.isDirectory() && /^\(.+\)$/.test(entry.name) && fs.existsSync(path.join(dir, entry.name, '_layout.tsx')))
+      return [`${prefix}${entry.name}`];
     if (entry.isDirectory()) return screenFiles(path.join(dir, entry.name), `${prefix}${entry.name}/`);
     if (!/\.tsx$/.test(entry.name) || entry.name.startsWith('_') || entry.name.startsWith('+')) return [];
     return [`${prefix}${entry.name.replace(/\.tsx$/, '')}`];
@@ -156,14 +159,31 @@ const journeyProblems = JOURNEYS.flatMap((j) => {
   return [];
 });
 
+// Someone with no circle is offered Start or join when they land on Home. Home is the tabs' first tab once the tabs open
+// first, so afterSignIn.ts must count that path as Home, or the step never runs (the Mac's check of #1746, Dec 22).
+const tabsLayout = fs.readFileSync(path.join(APP, '(tabs)/_layout.tsx'), 'utf8');
+const firstTab = tabsLayout.match(/<Tabs\.Screen\s+name='([^']+)'/)?.[1];
+const homePaths = (fs.readFileSync(path.join(ROOT, 'src/onboarding/afterSignIn.ts'), 'utf8').match(/HOME_PATHS = \[([^\]]*)\]/)?.[1] ?? '')
+  .split(',')
+  .map((p) => p.trim().replace(/^'|'$/g, ''));
+const homeProblems =
+  firstTab && homePaths.includes(`/${firstTab}`)
+    ? []
+    : [`afterSignIn.ts's HOME_PATHS (${homePaths.join(', ') || 'missing'}) doesn't include "/${firstTab}", where a signed-in person lands, so no one is offered Start or join`];
+
 const problems = [
   ...journeyProblems,
+  ...homeProblems,
   ...CASES.filter((c) => startRoute(c) !== c.expected).map(
     (c) => `${c.name} opens on "${startRoute(c)}", not "${c.expected}"`,
   ),
   ...CASES.map((c) => c.expected)
     .filter((name, index, all) => all.indexOf(name) === index && !declared.includes(name))
     .map((name) => `startRoute can return "${name}", which _layout.tsx doesn't declare`),
+  // The start screen draws something too: a cold start on one that only redirects is the same blank screen (#1653).
+  ...CASES.map((c) => c.expected)
+    .filter((name, index, all) => all.indexOf(name) === index && onlyRedirects(name))
+    .map((name) => `startRoute can open on "${name}", which only renders <Redirect>, so the screen is blank`),
   ...(layout.includes('startRoute(') ? [] : ['_layout.tsx does not decide the start screen with startRoute']),
   ...(guards.length === 0 ? ['_layout.tsx has no Stack.Protected guards'] : []),
   ...guards

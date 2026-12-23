@@ -36,16 +36,27 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     store: store,
     live: { [unowned self] in
       let profile = self.reply["profile"] as? String
+      let mode = (self.reply["mode"] as? String) ?? "STOPPED"
       return Uploader.Live(
-        mode: (self.reply["mode"] as? String) ?? "STOPPED",
+        mode: mode,
         freshness: (self.reply["freshness"] as? String) ?? "NO_FIX",
-        keepsRunning: profile == "BALANCED" || profile == "HIGH_ACCURACY"
+        keepsRunning: profile == "BALANCED" || profile == "HIGH_ACCURACY",
+        stopped: mode == "STOPPED" ? self.stoppedReason : nil
       )
     },
     uploaded: { [unowned self] count in
       self.commit(self.call { try self.engine.process(savedState: self.store.state, eventJson: "{\"type\":\"synced\",\"nowMs\":\(Self.now()),\"count\":\(count)}") })
     }
   )
+
+  private lazy var liveUploader = LiveUploader(queue: queue, store: store)
+
+  /// From the app (src/live/liveState.ts): Live on, slowed or off until [untilMs]. Off also clears the record.
+  func setLive(mode: String, untilMs: Int64, pausedReason: String?) {
+    // Turning Live off removes the record in commit, after any point already queued.
+    queue.async { self.liveUploader.pausedReason = mode == "SLOWED" ? pausedReason : nil }
+    send(["type": "live", "mode": mode, "untilMs": untilMs])
+  }
 
   private override init() {
     super.init()
@@ -71,11 +82,24 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   // MARK: What the app and the app delegate call
 
   func start() {
+    stoppedReason = nil
     send(["type": "start"])
   }
 
-  func stop() {
+  /// `reason` is why the app stopped tracking (a permission turned off), kept until the next start and sent with
+  /// every upload of the latest spot meanwhile, so the upload that follows the stop doesn't wipe it.
+  func stop(reason: String?) {
+    // Saved before the stop is queued: the upload the stop asks for reads it.
+    stoppedReason = reason.flatMap { Self.stoppedReasons.contains($0) ? $0 : nil }
     send(["type": "stop"])
+  }
+
+  /// The reasons the database rules accept on `waybi/live/{uid}/stopped`; any other would refuse the whole batch.
+  static let stoppedReasons: Set<String> = ["location-off", "precise-off", "background-off"]
+  private static let stoppedReasonKey = "waybi.tracking.stoppedReason"
+  private var stoppedReason: String? {
+    get { UserDefaults.standard.string(forKey: Self.stoppedReasonKey).flatMap { Self.stoppedReasons.contains($0) ? $0 : nil } }
+    set { UserDefaults.standard.set(newValue, forKey: Self.stoppedReasonKey) }
   }
 
   /// At launch (also when iOS relaunched the app for a significant change or a visit): carry on if tracking was on.
@@ -187,6 +211,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     if signedIn == before { return }
     defaults.set(signedIn, forKey: Self.lastUidKey)
     if signedIn == nil && (reply["mode"] as? String) != "STOPPED" {
+      stoppedReason = nil
       commit(call { try engine.process(savedState: store.state, eventJson: "{\"type\":\"stop\",\"nowMs\":\(Self.now())}") })
     }
     store.keepOnly(uid: signedIn)
@@ -203,6 +228,10 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     store.state = next["state"] as? String
     if (before["profile"] as? String) != (next["profile"] as? String) { store.flush() }
     for c in (next["commands"] as? [[String: Any]]) ?? [] { run(c) }
+    // However Live ended (the app, its end time, Stop), its record goes, after any last point sent above. Signed
+    // out, uid is already nil and the record can't be removed any more (the app clears Live before signing out).
+    let liveBefore = (before["liveMode"] as? String) ?? "OFF"
+    if liveBefore != "OFF" && (next["liveMode"] as? String) == "OFF" { liveUploader.clear(uid: uid) }
   }
 
   private func run(_ c: [String: Any]) {
@@ -223,6 +252,10 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     case "wake": scheduleWake(atMs: (c["atMs"] as? NSNumber)?.doubleValue)
     case "demand": store.count(c["untilMs"] is NSNull ? "demand.ended" : "demand.applied")
     case "discard": store.count("discarded.\(((c["reason"] as? String) ?? "").lowercased())")
+    case "live":
+      let moving = (c["moving"] as? Bool) ?? false
+      store.count(moving ? "live.moving" : "live.still")
+      if let point = c["point"] as? [String: Any] { liveUploader.send(point: point, moving: moving, uid: uid) }
     default: break
     }
   }
