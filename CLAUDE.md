@@ -21,7 +21,7 @@ The rest of the conventions live in `docs/conventions/`, one file per topic, so 
 | A Dreamer UI component | `dreamer-ui.md` |
 | A new app | `new-app.md` (its "A mobile app" part for a mobile one), `naming.md` while it has no name |
 | A mobile app (`native/**`), `packages/shared`, `packages/native-ui` | `.claude/rules/native.md` (loads itself there), `mobile-design.md` for any screen, `mobile-release.md` for versions, updates, builds and anything the backend changes under installed versions |
-| Any screen, component, copy or CSS | `design-ux.md`, `forms-crud.md` |
+| Any screen, component, copy or CSS | `design-ux.md`, `forms-crud.md`, `copy.md` (the words) |
 | What a feature does for the person, copy, defaults, totals | `product.md` |
 | An app's theme, tokens, colours, shapes | `app-look.md` |
 | An app's logo, banner, brand colours or display font | `brand.md` |

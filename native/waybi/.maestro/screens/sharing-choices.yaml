@@ -1,0 +1,28 @@
+# The owner's choices for the sharing picker, before one ships (owner, Dec 23): two sets of words and two picture
+# layouts, on the development screen waybi://dev/sharing-choices (src/app/dev/sharing-choices.tsx). Light only.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- openLink: waybi://dev/sharing-choices?copy=1&layout=a
+- extendedWaitUntil:
+    visible: What does Family see\?
+    timeout: 15000
+- takeScreenshot: 01-words-1-small-pictures
+- openLink: waybi://dev/sharing-choices?copy=1&layout=b&picked=stream
+- extendedWaitUntil:
+    visible: They see your dot move as you go.*
+    timeout: 10000
+- takeScreenshot: 02-words-1-big-picture-live
+- tapOn:
+    id: choice-nothing
+- takeScreenshot: 03-words-1-big-picture-hidden
+- openLink: waybi://dev/sharing-choices?copy=2&layout=a
+- extendedWaitUntil:
+    visible: Every few seconds
+    timeout: 10000
+- takeScreenshot: 04-words-2-small-pictures
+- openLink: waybi://dev/sharing-choices?copy=2&layout=b&picked=places
+- extendedWaitUntil:
+    visible: At your places
+    timeout: 10000
+- takeScreenshot: 05-words-2-big-picture-arrive

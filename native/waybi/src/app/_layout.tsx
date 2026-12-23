@@ -109,6 +109,7 @@ function Routes() {
         <Stack.Screen name='notify-ask' />
         <Stack.Screen name='dev/components' />
         <Stack.Screen name='dev/keyboard' />
+        <Stack.Screen name='dev/sharing-choices' />
         <Stack.Screen name='dev/theme' />
       </Stack.Protected>
       <Stack.Protected guard={user === null} redirectTo={start}>
