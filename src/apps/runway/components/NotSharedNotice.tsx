@@ -23,7 +23,7 @@ interface NotSharedNoticeProps {
 const ACTION_CLASS =
   "relative max-sm:h-10! max-sm:w-full before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']";
 const PRIMARY_CLASS = `${ACTION_CLASS} ${NOTICE_ACTION_CLASSES.warning}`;
-const QUIET_CLASS = `${ACTION_CLASS} ${NOTICE_QUIET_CLASSES.warning}`;
+const QUIET_CLASS = `${ACTION_CLASS} ${NOTICE_QUIET_CLASSES.warning} no-underline! border! border-current/40! px-3!`;
 
 /** The bank stopped sharing a linked card or account: says so, and offers to share it again or to close it. */
 function NotSharedNotice({

@@ -17,12 +17,15 @@ interface FreeToSpendAlertsProps {
   isStuckShownAbove?: boolean;
   /** True where the screen above already offers to turn notifications on for this device. */
   isOffShownAbove?: boolean;
+  /** True where the section's caption line already says what an alert is. */
+  isHelpShownAbove?: boolean;
 }
 
 /** Free to Spend's alerts, with what this device needs to receive them. */
 function FreeToSpendAlerts({
   isStuckShownAbove = false,
   isOffShownAbove = false,
+  isHelpShownAbove = false,
 }: FreeToSpendAlertsProps) {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
@@ -42,7 +45,9 @@ function FreeToSpendAlerts({
 
   return (
     <div className='space-y-3'>
-      <p className='text-muted-foreground text-sm'>{ALERT_WORDS.freeHelp}</p>
+      {!isHelpShownAbove && (
+        <p className='text-muted-foreground text-sm'>{ALERT_WORDS.freeHelp}</p>
+      )}
       {!isStuckShownAbove && stuckState !== null && (
         <InlineNotice tone='warning'>
           {getDeviceNotificationsText(stuckState)}

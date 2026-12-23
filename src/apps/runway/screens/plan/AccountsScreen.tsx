@@ -1,16 +1,20 @@
 import { useState } from 'react';
-import { Landmark, Plus, Signpost } from 'lucide-react';
+import { Landmark, Signpost } from 'lucide-react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import EmptyCard from '@/components/EmptyCard';
 import FloatingAction from '@/components/FloatingAction';
 import SearchInput from '@/components/SearchInput';
+import SectionDivider from '@/components/SectionDivider';
 import Subview from '@/components/Subview';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import AccountRow from '@apps/runway/components/AccountRow';
+import AccountsTotal from '@apps/runway/components/AccountsTotal';
 import AccountSheets, {
   type OpenedAccount,
 } from '@apps/runway/components/AccountSheets';
@@ -55,6 +59,9 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
   const canLink = useCanLinkBank();
   const [addStep, setAddStep] = useState<'pick' | 'link' | null>(null);
 
+  const startAdding = () =>
+    canLink ? setAddStep('pick') : setFormKey((current) => (current ?? 0) + 1);
+
   const needle = query.trim().toLowerCase();
   const visible =
     needle === ''
@@ -75,7 +82,25 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
     }
     if (accounts.length === 0) {
       return (
-        <EmptyCard icon={<Landmark className='h-5 w-5' />}>
+        <EmptyCard
+          icon={<Landmark className='h-5 w-5' />}
+          action={
+            <div className='flex flex-wrap gap-2'>
+              <Button type='button' onClick={startAdding}>
+                {ACCOUNT_WORDS.add}
+              </Button>
+              {canLink && (
+                <Button
+                  type='button'
+                  variant='secondary'
+                  onClick={() => setAddStep('link')}
+                >
+                  {ACCOUNT_WORDS.linkBank}
+                </Button>
+              )}
+            </div>
+          }
+        >
           {ACCOUNT_WORDS.emptyTitle}
         </EmptyCard>
       );
@@ -86,6 +111,45 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
     );
     return (
       <>
+        <AccountsTotal
+          accounts={accounts}
+          onOpen={(accountId) => setOpen({ accountId, view: 'menu' })}
+        />
+        {accounts.length >= RUNWAY_SEARCH_THRESHOLD && (
+          <SearchInput
+            value={query}
+            onChange={setQuery}
+            placeholder={ACCOUNT_WORDS.searchPlaceholder}
+          />
+        )}
+        {visible.length === 0 ? (
+          <p className='text-muted-foreground text-sm'>
+            {ACCOUNT_WORDS.searchEmpty}
+          </p>
+        ) : (
+          [...new Set(visible.map((account) => account.institution))].map(
+            (bank) => (
+              <div key={bank} className='space-y-2'>
+                <SectionDivider label={bank} />
+                <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+                  {visible
+                    .filter((account) => account.institution === bank)
+                    .map((account) => (
+                      <AccountRow
+                        key={account.id}
+                        account={account}
+                        gapCents={gaps[account.id] ?? 0}
+                        isMain={account.id === mainAccountId}
+                        onOpen={() =>
+                          setOpen({ accountId: account.id, view: 'menu' })
+                        }
+                      />
+                    ))}
+                </ul>
+              </div>
+            ),
+          )
+        )}
         <ActionGroup>
           <ActionRow
             isGrouped
@@ -111,30 +175,6 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
             onClick={openRoutes}
           />
         </ActionGroup>
-        {accounts.length >= RUNWAY_SEARCH_THRESHOLD && (
-          <SearchInput
-            value={query}
-            onChange={setQuery}
-            placeholder={ACCOUNT_WORDS.searchPlaceholder}
-          />
-        )}
-        {visible.length === 0 ? (
-          <p className='text-muted-foreground text-sm'>
-            {ACCOUNT_WORDS.searchEmpty}
-          </p>
-        ) : (
-          <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-            {visible.map((account) => (
-              <AccountRow
-                key={account.id}
-                account={account}
-                gapCents={gaps[account.id] ?? 0}
-                isMain={account.id === mainAccountId}
-                onOpen={() => setOpen({ accountId: account.id, view: 'menu' })}
-              />
-            ))}
-          </ul>
-        )}
       </>
     );
   };
@@ -147,16 +187,12 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
     >
       <div className='space-y-4'>
         {getBody()}
-        {isLoaded && (
+        {isLoaded && accounts.length > 0 && (
           <FloatingAction
             isInSubview
             label={ACCOUNT_WORDS.add}
-            icon={<Plus className='h-5 w-5' aria-hidden='true' />}
-            onClick={() =>
-              canLink
-                ? setAddStep('pick')
-                : setFormKey((current) => (current ?? 0) + 1)
-            }
+            icon={<Landmark className='h-5 w-5' aria-hidden='true' />}
+            onClick={startAdding}
           />
         )}
         {addStep === 'pick' && (

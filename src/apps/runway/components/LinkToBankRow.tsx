@@ -1,7 +1,4 @@
-import { useState } from 'react';
 import { Landmark, RefreshCw } from 'lucide-react';
-
-import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionRow from '@/components/ActionRow';
 import { useAppSelector } from '@/store';
@@ -9,7 +6,7 @@ import { LINK_WORDS } from '@apps/runway/constants';
 import ReconnectRow from '@apps/runway/components/ReconnectRow';
 import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
 import { useReconnectLink } from '@apps/runway/hooks/useReconnectLink';
-import { syncLinks } from '@apps/runway/store/actions/linkActions';
+import { useRefreshLink } from '@apps/runway/hooks/useRefreshLink';
 
 interface LinkToBankRowProps {
   /** The card's or account's `linkId`; null while it is typed by hand. */
@@ -25,8 +22,7 @@ function LinkToBankRow({
   onOpen,
   isNotShared = false,
 }: LinkToBankRowProps) {
-  const { addToast } = useToast();
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const { isRefreshing, refresh } = useRefreshLink(linkId);
   const canLink = useCanLinkBank();
   const { reconnect, busyId } = useReconnectLink();
   const link = useAppSelector(
@@ -60,33 +56,6 @@ function LinkToBankRow({
   }
 
   if (isNotShared) return null;
-
-  const refresh = async () => {
-    if (isRefreshing) return;
-    setIsRefreshing(true);
-    try {
-      const results = await syncLinks({ fresh: true });
-      const mine = results.find((entry) => entry.linkId === linkId);
-      addToast(
-        mine?.state === 'needsAttention'
-          ? { title: LINK_WORDS.needsAttention, type: 'warning' }
-          : mine?.state === 'failed'
-            ? { title: LINK_WORDS.refreshFailed, type: 'error' }
-            : mine?.state === 'ok'
-              ? {
-                  title:
-                    mine.created > 0
-                      ? LINK_WORDS.newInNeedsHome(mine.created)
-                      : LINK_WORDS.refreshed,
-                  type: 'success',
-                }
-              : { title: LINK_WORDS.refreshNothing, type: 'info' },
-      );
-    } catch {
-      addToast({ title: LINK_WORDS.refreshFailed, type: 'error' });
-    }
-    setIsRefreshing(false);
-  };
 
   return (
     <ActionRow

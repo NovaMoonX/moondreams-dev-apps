@@ -1,9 +1,17 @@
 import { useState } from 'react';
 
-import InlineNotice from '@/components/InlineNotice';
+import {
+  CalendarRange,
+  Check,
+  Clock,
+  Landmark,
+  ReceiptText,
+  type LucideIcon,
+} from 'lucide-react';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
-import { PillGroup } from '@/components/PillGroup';
+import ActionGroup from '@/components/ActionGroup';
+import ActionRow from '@/components/ActionRow';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import Subview from '@/components/Subview';
 import { useAuth } from '@/hooks/useAuth';
@@ -14,7 +22,7 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import LevelGate from '@apps/runway/components/LevelGate';
 import { LEVELS, LEVEL_LABELS, TRACKING_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import { getOpenPeriod, isTrackingLevel } from '@apps/runway/engine/level';
+import { getOpenPeriod } from '@apps/runway/engine/level';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { unlinkLink } from '@apps/runway/store/actions/linkActions';
 import {
@@ -29,6 +37,17 @@ import type { Level } from '@apps/runway/types';
 import { isLiveLink } from '@apps/runway/utils/linkText';
 
 const PERIODS_PREVIEW = 3;
+
+const LEVEL_ICONS: Record<Level, LucideIcon> = {
+  plan: CalendarRange,
+  track: ReceiptText,
+  link: Landmark,
+};
+
+function LevelIcon({ level, isCurrent }: { level: Level; isCurrent: boolean }) {
+  const Icon = isCurrent ? Check : LEVEL_ICONS[level];
+  return <Icon />;
+}
 
 interface TrackingScreenProps {
   onClose: () => void;
@@ -99,11 +118,11 @@ function TrackingScreen({ onClose }: TrackingScreenProps) {
     }
   };
 
-  const levelOptions = LEVELS.filter((value) =>
+  const offered = LEVELS.filter((value) =>
     value === 'link'
       ? canLink || level === 'link'
       : !(value === 'track' && level === 'link'),
-  ).map((value) => ({ value, label: LEVEL_LABELS[value] }));
+  );
 
   const choose = (next: Level) => {
     if (next === level) return;
@@ -117,42 +136,48 @@ function TrackingScreen({ onClose }: TrackingScreenProps) {
     <>
       <Subview overlay title={TRACKING_WORDS.title} onClose={onClose}>
         <div className='space-y-4'>
-          <div className='border-border bg-card space-y-3 rounded-2xl border p-4'>
-            <PillGroup
-              label={TRACKING_WORDS.choice}
-              options={levelOptions}
-              value={level}
-              onChange={choose}
-            />
-            <InlineNotice tone='info'>
-              {isTrackingLevel(level)
-                ? TRACKING_WORDS.trackHelp
-                : TRACKING_WORDS.planHelp}
-            </InlineNotice>
-            <LevelGate level='track'>
-              {open && (
-                <p className='text-sm'>
-                  Tracking since {formatDateOrdinalUTC(open.from)}.
-                </p>
-              )}
-            </LevelGate>
-            {error && (
-              <p className='text-destructive text-sm' role='alert'>
-                {error}
+          <ActionGroup isRoomy>
+            {offered.map((value) => (
+              <ActionRow
+                key={value}
+                isGrouped
+                isRoomy
+                hasChevron={value !== level}
+                icon={<LevelIcon level={value} isCurrent={value === level} />}
+                label={LEVEL_LABELS[value]}
+                endNote={value === level ? TRACKING_WORDS.current : null}
+                subtitle={TRACKING_WORDS.levelHelp[value]}
+                onClick={() => choose(value)}
+              />
+            ))}
+          </ActionGroup>
+          <LevelGate level='track'>
+            {open && (
+              <p className='text-muted-foreground px-1 text-sm'>
+                Tracking since {formatDateOrdinalUTC(open.from)}.
               </p>
             )}
-          </div>
+          </LevelGate>
+          {error && (
+            <p className='text-destructive text-sm' role='alert'>
+              {error}
+            </p>
+          )}
           {periods.length > 0 && (
             <div className='space-y-2'>
-              <h2 className='text-muted-foreground px-1 text-xs font-semibold tracking-wide uppercase'>
+              <h2 className='text-muted-foreground px-1 text-sm font-semibold'>
                 {TRACKING_WORDS.history}
               </h2>
               <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                 {shown.map((period) => (
                   <li
                     key={period.from}
-                    className='flex items-start justify-between gap-3 p-3 text-sm'
+                    className='flex items-center gap-3 p-3 text-sm'
                   >
+                    <Clock
+                      className='text-muted-foreground size-4 shrink-0'
+                      aria-hidden='true'
+                    />
                     <span className='min-w-0'>
                       {formatDateOrdinalUTC(period.from)}
                       {period.to === null

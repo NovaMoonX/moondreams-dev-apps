@@ -11,16 +11,11 @@ import { formatCents } from '@/utils/moneyUtils';
 import ItemRow from '@apps/runway/components/ItemRow';
 import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import { NEEDS_HOME_WORDS } from '@apps/runway/constants';
-import { findPurchaseMatches } from '@apps/runway/engine/matching';
 import { useMergeWithUndo } from '@apps/runway/hooks/useBankMatch';
+import { useSameAsOffered } from '@apps/runway/hooks/useSameAsOffered';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { markNotSamePurchase } from '@apps/runway/store/actions/purchaseActions';
-import {
-  selectHistoryDuplicates,
-  selectHistoryPurchases,
-  selectItemLooks,
-  selectLinkWaiting,
-} from '@apps/runway/store/selectors/runwaySelectors';
+import { selectItemLooks } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import { getPurchaseTitle } from '@apps/runway/utils/purchaseText';
 
@@ -30,6 +25,8 @@ interface SameAsChoicesProps {
   title: string;
   toRow: (entry: OpenPurchase) => { name: string; detail: string };
   onDone: () => void;
+  onStart?: () => void;
+  onDeclined?: () => void;
 }
 
 /** The purchases a bank charge may be, when none is clearly it: tapping one makes them one purchase (with an Undo), and "None of these" stops offering them. */
@@ -39,6 +36,8 @@ export function SameAsChoices({
   title,
   toRow,
   onDone,
+  onStart,
+  onDeclined,
 }: SameAsChoicesProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -48,6 +47,7 @@ export function SameAsChoices({
 
   const pick = async (typed: OpenPurchase) => {
     if (!user || busyId !== null) return;
+    onStart?.();
     setBusyId(typed.id);
     setError(null);
     try {
@@ -61,6 +61,7 @@ export function SameAsChoices({
 
   const decline = async () => {
     if (!user || busyId !== null) return;
+    onStart?.();
     setBusyId('none');
     setError(null);
     try {
@@ -71,6 +72,7 @@ export function SameAsChoices({
         ),
       );
       addToast({ title: NEEDS_HOME_WORDS.notSameDone, type: 'success' });
+      onDeclined?.();
     } catch (declineError) {
       setError(getErrorMessage(declineError, NEEDS_HOME_WORDS.failed));
     }
@@ -133,27 +135,22 @@ export function SameAsChoices({
 interface SameAsOfferProps {
   purchase: OpenPurchase;
   onDone: () => void;
+  onStart?: () => void;
+  onDeclined?: () => void;
 }
 
 /** The purchases typed by hand that a waiting bank charge (or a history one the person placed) may be. */
-function SameAsOffer({ purchase, onDone }: SameAsOfferProps) {
-  const waiting = useAppSelector(selectLinkWaiting);
-  const windowPurchases = useAppSelector((state) => state.runway.purchases);
-  const purchases = useAppSelector(selectHistoryPurchases);
-  const historyOffers = useAppSelector(
-    (state) => selectHistoryDuplicates(state).offers,
-  );
+function SameAsOffer({
+  purchase,
+  onDone,
+  onStart,
+  onDeclined,
+}: SameAsOfferProps) {
+  const offered = useSameAsOffered(purchase);
   const looks = useAppSelector(selectItemLooks);
 
   const nameOf = (envelopeId: string) =>
     looks.get(envelopeId)?.name ?? 'An envelope';
-  const offeredIds =
-    findPurchaseMatches(waiting, windowPurchases).offers.get(purchase.id) ??
-    historyOffers.get(purchase.id) ??
-    [];
-  const offered = offeredIds.flatMap((id) =>
-    purchases.filter((entry) => entry.id === id),
-  );
   const toRow = (typed: OpenPurchase) => {
     const difference = purchase.amountCents - typed.amountCents;
     return {
@@ -173,6 +170,8 @@ function SameAsOffer({ purchase, onDone }: SameAsOfferProps) {
       title={NEEDS_HOME_WORDS.sameTitle}
       toRow={toRow}
       onDone={onDone}
+      onStart={onStart}
+      onDeclined={onDeclined}
     />
   );
 }

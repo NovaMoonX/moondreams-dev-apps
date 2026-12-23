@@ -14,6 +14,8 @@ export type ScreenProps = {
   footer?: ReactNode;
   /** Classes for the content area (padding is px-5 unless you set your own). */
   className?: string;
+  /** A tab's screen: the tab bar below already keeps clear of the home indicator, so the content ends at the bar. */
+  inTabs?: boolean;
 };
 
 /**
@@ -21,11 +23,11 @@ export type ScreenProps = {
  * visible while typing, the footer sits on the keys, and nothing is left behind when the keyboard closes. A screen
  * never adds its own (`.claude/rules/native.md`).
  */
-export function Screen({ children, scroll = true, footer, className }: ScreenProps) {
+export function Screen({ children, scroll = true, footer, className, inTabs = false }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const [footerHeight, setFooterHeight] = useState(0);
-  // With a footer, the content ends where the footer starts; without one, above the home indicator.
-  const endPadding = footer ? footerHeight : insets.bottom;
+  // With a footer, the content ends where the footer starts; without one, above the home indicator or the tab bar.
+  const endPadding = footer ? footerHeight : inTabs ? 0 : insets.bottom;
   const sides = { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right };
   // The end padding sits on the content: keyboard-controller's KeyboardAvoidingView sets its own paddingBottom.
   const content = (

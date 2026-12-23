@@ -5,6 +5,7 @@ import type {
   CardMoneyPart,
   WaitingMove,
 } from '@apps/runway/engine/accountShares';
+import type { Cents, Level } from '@apps/runway/types';
 
 const MAX_PARTS = 6;
 export const SMALLER_ID = 'smaller';
@@ -186,9 +187,20 @@ export const splitPassing = (
   };
 };
 
+/** One colour for each part drawn, never shared: a part keeps the colour its place gives it, or takes the next free one. */
+const giveSlots = (drawn: ContentsRow[], rows: ContentsRow[]) =>
+  drawn.reduce((slots, row) => {
+    const taken = new Set(slots.values());
+    const wanted = rows.indexOf(row) % MAX_PARTS;
+    const free = Array.from(
+      { length: MAX_PARTS },
+      (_, step) => (wanted + step) % MAX_PARTS,
+    ).find((slot) => !taken.has(slot));
+    return free === undefined ? slots : slots.set(row.id, free);
+  }, new Map<string, number>());
+
 /** The bar's parts and the rows each stands for; while amounts are hidden every row shows, unfolded, so none reads as empty. */
 export const getContentsParts = (rows: ContentsRow[], isHidden: boolean) => {
-  const slotOf = new Map(rows.map((row, index) => [row.id, index]));
   const onBar = rows
     .filter((row) => getBarCents(row) > 0)
     .sort((a, b) => getBarCents(b) - getBarCents(a));
@@ -200,13 +212,19 @@ export const getContentsParts = (rows: ContentsRow[], isHidden: boolean) => {
         ...(isFolded ? onBar.slice(0, MAX_PARTS) : onBar),
         ...rows.filter(isOffBar),
       ];
+  const slotOf = giveSlots(
+    rows.filter((row) => kept.includes(row) && getBarCents(row) > 0),
+    rows,
+  );
   const keptParts = kept.map((row) => ({
     part: {
       id: row.id,
       label: getPartLabel(row),
       value: getBarCents(row),
       colourIndex:
-        row.kind === 'unexplained' ? null : (slotOf.get(row.id) ?? null),
+        row.kind === 'unexplained' || isHidden
+          ? null
+          : (slotOf.get(row.id) ?? null),
       isFaint: row.kind === 'unexplained',
       isOffBar: isOffBar(row),
     } satisfies SegmentedBarPart,
@@ -243,3 +261,31 @@ export const getContentsParts = (rows: ContentsRow[], isHidden: boolean) => {
         ];
   return [...keptParts, ...foldedParts, ...belowParts];
 };
+
+/** What still has to come into an account that is below zero or holds less than the plan counts: the larger shortfall, less moves recorded into it that have not arrived. `shortCents` is null when nothing is left to move. */
+export function getMoveInNeed({
+  level,
+  balanceCents,
+  gapCents,
+  nettedCents,
+  onWayCents,
+}: {
+  level: Level;
+  balanceCents: Cents;
+  /** 0 when there is none, or the person said to use the balance. */
+  gapCents: Cents;
+  /** The part of `onWayCents` the gap already counts as arrived; a move of free money is never in it. */
+  nettedCents: Cents;
+  onWayCents: Cents;
+}): { shortCents: Cents | null; isCovered: boolean } {
+  const belowCents = Math.max(0, -balanceCents);
+  const gapLeft =
+    gapCents > 0 ? gapCents - Math.max(0, onWayCents - nettedCents) : 0;
+  const belowLeft = belowCents > 0 ? belowCents - onWayCents : 0;
+  const leftCents = Math.max(gapLeft, belowLeft, 0);
+  // A move recorded at Plan writes nothing, so none is offered there.
+  return {
+    shortCents: level === 'plan' || leftCents === 0 ? null : leftCents,
+    isCovered: (gapCents > 0 || belowCents > 0) && leftCents === 0,
+  };
+}

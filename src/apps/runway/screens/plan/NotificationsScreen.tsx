@@ -153,39 +153,40 @@ function NotificationsScreen({ onClose }: NotificationsScreenProps) {
                   )}
                   {isOn && (
                     <div className='space-y-2'>
-                      <p className='text-muted-foreground text-xs'>
-                        {NOTIFY_WORDS.hourLabel}
-                      </p>
-                      <AppSelect
-                        className='max-w-40'
-                        options={HOUR_OPTIONS}
-                        value={String(hour)}
-                        onChange={(next) =>
-                          void save({
-                            hour: Number(next),
-                            timeZone: getDeviceTimeZone(),
-                          })
-                        }
-                      />
-                      {isZoneElsewhere ? (
-                        <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
-                          <p className='text-muted-foreground text-xs'>
-                            {NOTIFY_WORDS.zoneSaved(zoneName || zone || '')}
+                      <div className='flex flex-wrap items-center justify-between gap-2'>
+                        <div className='min-w-0'>
+                          <p className='text-sm font-medium'>
+                            {NOTIFY_WORDS.hourLabel}
                           </p>
-                          <Button
-                            variant='tertiary'
-                            size='sm'
-                            onClick={() => void save({ timeZone: deviceZone })}
-                          >
-                            {NOTIFY_WORDS.switchZone(deviceZoneName)}
-                          </Button>
+                          {zoneName !== '' && (
+                            <p className='text-muted-foreground text-xs'>
+                              {isZoneElsewhere
+                                ? NOTIFY_WORDS.zoneSaved(zoneName)
+                                : NOTIFY_WORDS.zone(zoneName)}
+                            </p>
+                          )}
                         </div>
-                      ) : (
-                        zoneName !== '' && (
-                          <p className='text-muted-foreground text-xs'>
-                            {NOTIFY_WORDS.zone(zoneName)}
-                          </p>
-                        )
+                        <AppSelect
+                          className='w-32 shrink-0'
+                          options={HOUR_OPTIONS}
+                          value={String(hour)}
+                          onChange={(next) =>
+                            void save({
+                              hour: Number(next),
+                              timeZone: getDeviceTimeZone(),
+                            })
+                          }
+                        />
+                      </div>
+                      {isZoneElsewhere && (
+                        <Button
+                          variant='tertiary'
+                          size='sm'
+                          className="relative after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']"
+                          onClick={() => void save({ timeZone: deviceZone })}
+                        >
+                          {NOTIFY_WORDS.switchZone(deviceZoneName)}
+                        </Button>
                       )}
                     </div>
                   )}
@@ -206,10 +207,18 @@ function NotificationsScreen({ onClose }: NotificationsScreenProps) {
           />
         )}
         <LevelGate level='track'>
-          <ActionSection caption={ALERT_WORDS.freeTitle}>
+          <ActionSection
+            caption={ALERT_WORDS.freeTitle}
+            action={
+              <p className='text-muted-foreground text-right text-xs'>
+                {ALERT_WORDS.freeNudge}
+              </p>
+            }
+          >
             <FreeToSpendAlerts
               isStuckShownAbove={canLink}
               isOffShownAbove={isOn}
+              isHelpShownAbove
             />
           </ActionSection>
         </LevelGate>

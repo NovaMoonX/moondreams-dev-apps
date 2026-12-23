@@ -456,6 +456,7 @@ export function useHomeCards() {
       needsHome.moneyIn.length +
       needsHome.maybeTwice.length +
       needsHome.charges.length,
+    placeable: needsHome.maybeTwice.length + needsHome.charges.length,
     purchasesSince: purchases.filter(
       (purchase) =>
         purchase.date >= today - DAY_MS &&

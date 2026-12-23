@@ -136,6 +136,25 @@ const APP_REGISTRY = [
       },
     ],
   },
+  {
+    id: 'waybi',
+    name: 'Waybi',
+    title: 'Waybi - Moondreams Dev Apps',
+    path: '/waybi',
+    description:
+      'Invite your people into private circles, and choose how much each circle sees: your dot on the map, a note when you arrive or leave, or a break.',
+    image: 'https://moondreams-dev-apps.web.app/banners/by-app/banner-waybi.png',
+    pages: [
+      {
+        // An invite link (packages/shared/src/waybi/invite.ts) carries only the code, and its preview never names the
+        // circle or its members: anyone a message is forwarded to sees it.
+        prefix: '/waybi/join/',
+        title: "You're invited to a circle on Waybi",
+        description:
+          'Open the invite in Waybi to see who is in the circle and join.',
+      },
+    ],
+  },
 ];
 
 // Tells search engines not to list the page or follow its links, and browsers not to send its address as a referrer, even for those that never run its JS (where the same meta tags are added).
@@ -248,11 +267,32 @@ async function fetchModelFile(request, url, env) {
   return new Response(object.body, { status: 206, headers });
 }
 
+// iPhone invite links (https://apps.moondreams.dev/waybi/join/<code>) open Waybi through this file. Firebase Hosting
+// answers the path itself with every path on the site (`/*`) for Waybi, which would send any link to the site into
+// Waybi on an iPhone that has it; the worker answers first with only Waybi's invite pages. Android's
+// /.well-known/assetlinks.json stays Firebase's: an Android app claims its own paths in its intent filter.
+// docs/conventions/mobile-design.md "Links people share".
+const APPLE_APP_SITE_ASSOCIATION = {
+  applinks: {
+    details: [{ appIDs: ['FUN49PYY5V.dev.moondreams.waybi'], components: [{ '/': '/waybi/join/*' }] }],
+  },
+};
+
+const appleAppSiteAssociation = () =>
+  new Response(JSON.stringify(APPLE_APP_SITE_ASSOCIATION), {
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' },
+  });
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const modelFile = await fetchModelFile(request, url, env);
     if (modelFile) return modelFile;
+
+
+    if (url.pathname === '/.well-known/apple-app-site-association') {
+      return appleAppSiteAssociation();
+    }
     const userAgent = request.headers.get('user-agent') || '';
 
     // List of known social crawler User-Agents

@@ -44,6 +44,7 @@ const NOTHING: HomeCardsInput = {
   emailConfirm: null,
   overdueEmails: 0,
   toPlace: 0,
+  placeable: 0,
   purchasesSince: [],
   doneForYou: null,
   isMainAccountAsked: false,
@@ -124,6 +125,7 @@ const EVERY_ACT: Partial<HomeCardsInput> = {
   },
   emailConfirm: { provider: 'Gmail', at: 1 },
   toPlace: 3,
+  placeable: 2,
   problems: [short('g', 'Gym', 14)],
   horizonShort: [
     {
@@ -214,6 +216,16 @@ assert.deepEqual(
 );
 assert.deepEqual(kinds({ toPlace: 2 }), []);
 assert.deepEqual(kinds({ toPlace: 2, level: 'track' }), ['purchasesToPlace']);
+assert.deepEqual(
+  [0, 1].map((placeable) => {
+    const [card] = build({ toPlace: 2, placeable, level: 'track' }).cards;
+    return [card.action.door, card.title];
+  }),
+  [
+    ['needsHome', '2 things to sort'],
+    ['place', '1 purchase to sort'],
+  ],
+);
 assert.deepEqual(kinds({ ruleIds: ['x'], level: 'track' }), []);
 
 assert.deepEqual(kinds({ openPays: [pay(0), pay(0, { dayKey: 'other' })] }), [

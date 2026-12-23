@@ -15,6 +15,7 @@ import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import ReconnectRow from '@apps/runway/components/ReconnectRow';
+import BankDot from '@apps/runway/components/BankDot';
 import { HOLDS_PROMPT_WORDS, LINK_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
@@ -402,9 +403,9 @@ function LinkBankScreen({
               </p>
             ) : (
               <>
-                <div className='border-border bg-card space-y-3 rounded-2xl border p-4'>
-                  <p>{LINK_WORDS.trust}</p>
-                </div>
+                <p className='text-lg font-medium text-pretty'>
+                  {LINK_WORDS.intro}
+                </p>
                 {twin ? (
                   <div role='status'>
                     <InlineNotice tone='info'>
@@ -414,9 +415,11 @@ function LinkBankScreen({
                     </InlineNotice>
                   </div>
                 ) : (
-                  <InlineNotice tone='warning'>
-                    {LINK_WORDS.pickEveryAccount}
-                  </InlineNotice>
+                  joinable.length > 0 && (
+                    <InlineNotice tone='warning'>
+                      {LINK_WORDS.pickEveryAccount}
+                    </InlineNotice>
+                  )
                 )}
                 {joinable.length > 0 && (
                   <ul className='border-border divide-border divide-y overflow-hidden rounded-2xl border'>
@@ -439,7 +442,13 @@ function LinkBankScreen({
                             <ActionRow
                               isGrouped
                               hasChevron
-                              icon={<Landmark />}
+                              icon={
+                                <BankDot
+                                  name={bank}
+                                  linkId={link.id}
+                                  fallback={<Landmark />}
+                                />
+                              }
                               label={LINK_WORDS.addToLinkedRow(bank)}
                               subtitle={
                                 twin ? undefined : LINK_WORDS.addToLinkedHelp

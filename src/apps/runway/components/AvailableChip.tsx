@@ -24,11 +24,14 @@ function AvailableChip({
 }: AvailableChipProps) {
   const { isHidden, isScrambled, toggle } = useValuesHidden();
   if (cents === null || isScrambled) return null;
+  // The chip's figure is a button label, so its wrapper is what tells the sheet's eye a figure is here.
   if (isHidden) {
     return (
-      <AvailableAmountChip onClick={toggle}>
-        {AVAILABLE_WORDS.hidden}
-      </AvailableAmountChip>
+      <span className='contents' data-sensitive=''>
+        <AvailableAmountChip onClick={toggle}>
+          {AVAILABLE_WORDS.hidden}
+        </AvailableAmountChip>
+      </span>
     );
   }
   const figure = Math.max(0, cents);
@@ -36,12 +39,14 @@ function AvailableChip({
     return null;
   const amount = formatCents(figure);
   return (
-    <AvailableAmountChip
-      ariaLabel={AVAILABLE_WORDS.allOf(amount)}
-      onClick={() => onUse(centsToInputValue(figure))}
-    >
-      {words(amount)}
-    </AvailableAmountChip>
+    <span className='contents' data-sensitive=''>
+      <AvailableAmountChip
+        ariaLabel={AVAILABLE_WORDS.allOf(amount)}
+        onClick={() => onUse(centsToInputValue(figure))}
+      >
+        {words(amount)}
+      </AvailableAmountChip>
+    </span>
   );
 }
 
