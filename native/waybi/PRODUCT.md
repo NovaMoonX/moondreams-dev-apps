@@ -10,7 +10,7 @@ Waybi's people, written as personas: who they are, what they want from Waybi, wh
 
 - **Who she is.** Late 30s, works full time, keeps the household running. Comfortable with apps, but has no patience for settings.
 - **Goals.** Know her partner and family got where they were going, without texting "are you home yet?". Feel calm, not watchful.
-- **Needs.** Circles she sets up once (one with her partner, one with family), a map she can read at a glance, a note when someone gets home.
+- **Needs.** Circles she sets up once (one with her partner, one with family), a map she can read at a glance, to be notified when someone gets home.
 - **Frustrations.** A dot that looks current but is old; an alert that arrives hours late as if it were new; an app that drains her battery more than others.
 - **In her words.** "I just want to know everyone's okay without having to ask."
 - **Levels she uses.** **On the map** with her partner, **Arrive & leave** with family.
@@ -29,7 +29,7 @@ Waybi's people, written as personas: who they are, what they want from Waybi, wh
 ### Linda, the observer
 
 - **Who she is.** 60s, Maya's mother. Wants to see that her grown children are home safe, but doesn't want to share her own location.
-- **Goals.** See her family's dots and get their arrive and leave notes, sharing nothing herself.
+- **Goals.** See her family's dots and be notified when they arrive or leave, sharing nothing herself.
 - **Needs.** To say up front that she's only going to watch, so Waybi skips the location ask without making her feel she did something wrong. If she later picks a level that needs her location, a clear ask then, and gentle reminders if she says no (owner, Dec 23: only someone who says they'll only watch skips the location screen).
 - **Frustrations.** Being nagged to turn on location; being told something is broken because location is off; the others being told she's "not sharing" as if it were a fault.
 - **In her words.** "I just want to see that they got home. I don't need to be on the map."
@@ -40,7 +40,7 @@ Waybi's people, written as personas: who they are, what they want from Waybi, wh
 
 - **Who they are.** 20s, Maya's younger brother. Fine with family knowing he got home or to work, and no more.
 - **Goals.** Stop the "did you get home?" texts without being tracked all day.
-- **Needs.** Notes at a few shared places, and nothing else about where he is.
+- **Needs.** To have family notified when he arrives at or leaves a few shared places, and nothing else about where he is.
 - **Frustrations.** His dot on anyone's map; a history of where he was all day; not knowing what others can see.
 - **In his words.** "Tell them I'm home. That's it."
 - **Levels he uses.** **Arrive & leave**.
