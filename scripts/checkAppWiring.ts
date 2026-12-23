@@ -140,7 +140,13 @@ problems.push(...brandProblems);
 // worker, so a preview never falls back to the app's own description for a page that shows something else.
 const routesSource = readFileSync('src/routes/AppRoutes.tsx', 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
 const routePaths = Array.from(routesSource.matchAll(/\bpath:\s*(['"`])([^'"`]+)\1/g), (match) => match[2]);
-const pagePrefixes = WEB_APP_REGISTRY.flatMap((app) =>
+// A phone app (native/<id>/) has site pages only for the links it shares (mobile-design.md "Links people share").
+const phoneAppIds = existsSync('native')
+  ? readdirSync('native', { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && existsSync(`native/${entry.name}/app.config.js`))
+      .map((entry) => entry.name)
+  : [];
+const pagePrefixes = [...WEB_APP_REGISTRY, ...phoneAppIds.map((id) => ({ id }))].flatMap((app) =>
   routePaths
     .filter((path) => path.startsWith(`${app.id}/`))
     .map((path) => ({ app, prefix: `/${path.split(/(?=:)/)[0]}` })),
@@ -166,7 +172,8 @@ problems.push(...readNothing.map((problem) => `Route check read nothing: ${probl
 const mobileOnlyProblems = MOBILE_APP_REGISTRY.filter((app) => !getAppPlatforms(app).includes('web')).flatMap((app) => [
   ...routePaths
     .filter((path) => path === app.id || path.startsWith(`${app.id}/`))
-    .map((path) => `${app.id}: is a phone-only app but src/routes/AppRoutes.tsx has a route ${path}`),
+    .filter((path) => !workerById.get(app.id)?.pages?.some((page) => `/${path}`.startsWith(page.prefix)))
+    .map((path) => `${app.id}: is a phone-only app but src/routes/AppRoutes.tsx has a route ${path} that isn't a shared link`),
   existsSync(`src/apps/${app.id}`) ? `${app.id}: is a phone-only app but has site code in src/apps/${app.id}/` : null,
 ]).filter((problem): problem is string => problem !== null);
 problems.push(...mobileOnlyProblems);
@@ -179,7 +186,7 @@ const routeProblems = [
     .filter(({ prefix }) => !pagePrefixes.some((page) => page.prefix === prefix))
     .map(({ id, prefix }) => `${id}: cloudflare-worker.js has a pages entry for ${prefix}, which no route in AppRoutes.tsx serves`),
   ...workerApps
-    .filter((entry) => !WEB_APP_REGISTRY.some((app) => app.id === entry.id))
+    .filter((entry) => !WEB_APP_REGISTRY.some((app) => app.id === entry.id) && !phoneAppIds.includes(entry.id))
     .map((entry) => `cloudflare-worker.js lists ${entry.id}, which is not a site app in APP_REGISTRY`),
   ...sharePrefixes
     .filter((prefix) => !workerPrefixes.some((page) => page.prefix === prefix))

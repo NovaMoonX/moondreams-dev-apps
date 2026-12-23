@@ -34,6 +34,13 @@ Misalignment is what people notice first, so it is measured, never eyeballed. "L
 - **Emoji text gets an explicit `lineHeight`**, or iOS clips the taller glyph at large text.
 - **A map fills its space and keeps its controls clear of the system's.** The person's own location, the zoom and the attribution stay visible above sheets and the home bar, and nothing the app draws sits under the status bar or the notch.
 
+## Links people share
+
+- **A link the app shares is a real https link on the site, never the app's own scheme** (owner, Dec 22, every phone app: "so that sharing these out in the messages shows up actual links. Users can click it"). Messages and chat apps only make `https://` tappable, so an invite, a shared item or anything sent to another person is `https://apps.moondreams.dev/<app>/...`, built in one helper in `packages/shared` that the app and the site both use (Waybi's `packages/shared/src/waybi/invite.ts`). The link carries an id or code and nothing private: a message can be forwarded.
+- **The link opens the app when it's installed.** Android gets an intent filter with `autoVerify` for the path and the site serves `/.well-known/assetlinks.json` with the Play app signing key's SHA-256 (Play Console, **App integrity**, **App signing**); iOS gets the `applinks:` associated domain and the site serves `/.well-known/apple-app-site-association` with the Team ID. Both files ship with the site from `public/.well-known/`.
+- **Without the app, the link opens a page on the site** that says what the link is, shows any code to type in by hand, offers **Open in &lt;app&gt;** (an Android intent link that comes back to the page if the app is missing, the app's scheme on iPhone) and says how to get the app (store badges, or how to join the beta). It is a public page: it shows nothing the link's owner didn't choose to send, and it's left out of search (`useNoIndex`, the worker's unlisted headers).
+- **The link previews with the app's brand.** The app gets an entry in `cloudflare-worker.js`'s `APP_REGISTRY` with its banner (`public/banners/by-app/banner-<id>.png`, `brand.md`) and a `pages` entry for the shared path, whose title and description name what was shared but never private details, since a preview shows to anyone the message reaches.
+
 ## Phone states
 
 What a web screen never has, every mobile plan and review covers.
