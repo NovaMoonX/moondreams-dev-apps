@@ -1,0 +1,30 @@
+# "I only want to see my people" (owner, Dec 23): the location ask offers it under Not now; picked, the person's
+# circles see them as Hidden and the map and Sharing show a calm note with Start sharing, never the "can't see you"
+# warning. The emulator has location granted already (Maestro grants every permission), so the ask is opened by its
+# link here; .maestro/ci/invite-before-sign-in.yaml covers it opening by itself.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- openLink: waybi://location-ask?next=%2Fmap
+- extendedWaitUntil:
+    visible: Waybi keeps an eye out
+    timeout: 15000
+- assertVisible:
+    id: watch-only
+- takeScreenshot: 01-location-ask
+- tapOn:
+    id: watch-only
+- extendedWaitUntil:
+    visible:
+      id: watch-only-note
+    timeout: 15000
+- takeScreenshot: 02-map-watching
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible:
+      id: watch-only-note
+    timeout: 10000
+- takeScreenshot: 03-sharing-watching
+- tapOn:
+    id: tab-map

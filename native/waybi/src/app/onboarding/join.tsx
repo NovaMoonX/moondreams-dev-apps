@@ -5,6 +5,7 @@ import { Check, Link } from 'lucide-react-native';
 import { Text, TextInput, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { useAuth } from '@/auth/AuthProvider';
 import { BackButton, CodeBoxes, goBack, useAndroidBack } from '@/circles/parts';
 import {
   cleanCode,
@@ -15,9 +16,11 @@ import {
   isInviteRefusal,
   joinWithInvite,
   lookUpInvite,
+  setMyLevel,
 } from '@/data/circles';
 import { useShowError } from '@/debug/DebugDetails';
 import { forgetInviteCode } from '@/onboarding/afterSignIn';
+import { readWatchOnly } from '@/permissions/watchOnly';
 
 type Found =
   | { kind: 'none' }
@@ -33,6 +36,7 @@ const people = (count: number) =>
 export default function JoinWithCode() {
   const params = useLocalSearchParams<{ code?: string }>();
   const showError = useShowError();
+  const { user } = useAuth();
   const [code, setCode] = useState(() => cleanCode(params.code ?? ''));
   const [found, setFound] = useState<Found>(() =>
     code.length === 6 ? { kind: 'looking', code } : { kind: 'none' },
@@ -90,6 +94,8 @@ export default function JoinWithCode() {
     setJoining(true);
     try {
       const joined = await joinWithInvite(code);
+      // Someone who only watches joins as Hidden; the next screen still lets them pick.
+      if (user && (await readWatchOnly())) await setMyLevel(user.uid, joined.cid, 'nothing');
       router.replace({
         pathname: '/onboarding/ready',
         params: { cid: joined.cid, joined: '1' },

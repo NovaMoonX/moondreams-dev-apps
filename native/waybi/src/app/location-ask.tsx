@@ -4,6 +4,10 @@ import { useState } from 'react';
 import { useShowError } from '@/debug/DebugDetails';
 import { askForLocation, onLocationReady, requiredMissing, skipAsk } from '@/lib/permissions';
 import { AskScreen } from '@/permissions/AskScreen';
+import { setWatchOnly } from '@/permissions/watchOnly';
+import { useAuth } from '@/auth/AuthProvider';
+import { setMyLevel, useMyCircleIds } from '@/data/circles';
+import { Button } from '@moondreams/native-ui';
 
 // The location ask, as the canvas's ScreenPermission board (and OnbLocation, the same board in onboarding) draws it.
 // Continue shows the system's questions; once everything Waybi needs is granted, tracking starts and the person goes
@@ -12,6 +16,9 @@ import { AskScreen } from '@/permissions/AskScreen';
 export default function LocationAsk() {
   const { next } = useLocalSearchParams<{ next?: string }>();
   const showError = useShowError();
+  const { user } = useAuth();
+  const uid = user?.uid ?? null;
+  const { cids } = useMyCircleIds(uid);
   const [asking, setAsking] = useState(false);
   const goOn = () => {
     if (next) router.replace(next as Href);
@@ -24,6 +31,7 @@ export default function LocationAsk() {
     try {
       const state = await askForLocation();
       if (requiredMissing(state) === null) {
+        await setWatchOnly(false);
         await onLocationReady({ setup: true });
         goOn();
       } else {
@@ -45,6 +53,19 @@ export default function LocationAsk() {
     goOn();
   };
 
+  // Only watching: nothing is asked, and each circle they're in sees them as Hidden. They still see everyone.
+  const watchOnly = async () => {
+    try {
+      await skipAsk('location');
+      await setWatchOnly(true);
+      if (uid) await Promise.all((cids ?? []).map((cid) => setMyLevel(uid, cid, 'nothing')));
+    } catch (error) {
+      showError("Couldn't save that. Try again.", error);
+      return;
+    }
+    goOn();
+  };
+
   return (
     <AskScreen
       title='Waybi keeps an eye out'
@@ -56,6 +77,11 @@ export default function LocationAsk() {
       ]}
       primary={{ label: 'Continue', onPress: ask, loading: asking }}
       onNotNow={notNow}
+      below={
+        <Button testID='watch-only' variant='link' size='sm' className='self-center' onPress={watchOnly}>
+          I only want to see my people
+        </Button>
+      }
     />
   );
 }

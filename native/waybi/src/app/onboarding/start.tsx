@@ -25,6 +25,7 @@ import {
 import { MAX_CIRCLES_PER_PERSON, type SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 import { useLeaveGuard } from '@/lib/useLeaveGuard';
+import { useWatchOnly } from '@/permissions/watchOnly';
 
 // The canvas's OnbStartCircle: name the circle (or pick a suggestion) and choose what it sees, then make it. Leaving
 // with a name typed asks first, since the name would be lost. Offline, making is refused before anything is sent; a
@@ -35,7 +36,9 @@ export default function StartCircle() {
   const { confirm } = useActionModal();
   const showError = useShowError();
   const [name, setName] = useState('');
-  const [level, setLevel] = useState<SharingLevel>('live');
+  // Someone who only watches starts at Hidden; they can still pick another.
+  const watching = useWatchOnly(user?.uid ?? null);
+  const [level, setLevel] = useState<SharingLevel>(watching ? 'nothing' : 'live');
   const [busy, setBusy] = useState(false);
   const inFlight = useRef<CircleInTheMaking | null>(null);
   const trimmed = name.trim();

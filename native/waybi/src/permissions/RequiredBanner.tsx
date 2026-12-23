@@ -2,12 +2,15 @@ import { Button, cn } from '@moondreams/native-ui';
 import { router, usePathname } from 'expo-router';
 import { Text, View } from 'react-native';
 
+import { useAuth } from '@/auth/AuthProvider';
 import { type Missing, requiredMissing, usePermissions } from '@/lib/permissions';
+
+import { useWatchOnly } from './watchOnly';
 
 // What Waybi needs to work and the person skipped or turned down (owner, Dec 23: anything the app needs that is
 // skipped up front is flagged later where it matters). Location is required, so the line sits on the main surface of
 // the map and the Sharing tab, says what doesn't work without it, and opens the screen that fixes it in one tap. It
-// can't be closed: nothing is shared until it is fixed. Encouraged permissions get PermissionNudges instead, which
+// can't be closed: nothing is shared until it is fixed. Someone who chose to only watch gets a calm note instead. Encouraged permissions get PermissionNudges instead, which
 // can be put away.
 
 const LINES: Record<Missing, string> = {
@@ -20,7 +23,28 @@ const LINES: Record<Missing, string> = {
 export function RequiredBanner({ className }: { className?: string }) {
   const state = usePermissions();
   const pathname = usePathname();
+  const { user } = useAuth();
+  const watching = useWatchOnly(user?.uid ?? null);
   const missing = state ? requiredMissing(state) : null;
+  // Only watching is a choice, not a problem: a calm note with a way to start, in place of the warning.
+  if (watching)
+    return (
+      <View testID='watch-only-note' className={cn('bg-muted gap-2 rounded-[18px] px-4 py-3', className)}>
+        <Text className='font-sans-extrabold text-foreground text-base'>{"You're only watching"}</Text>
+        <Text className='text-muted-foreground font-sans text-sm leading-5'>
+          {"Your circles don't see where you are. You still see them."}
+        </Text>
+        <Button
+          testID='watch-only-start'
+          size='sm'
+          variant='outline'
+          className='self-start'
+          onPress={() => router.push({ pathname: '/location-ask', params: { next: pathname } })}
+        >
+          Start sharing
+        </Button>
+      </View>
+    );
   if (!missing) return null;
   return (
     <View testID='required-banner' className={cn('bg-secondary gap-2 rounded-[18px] px-4 py-3', className)}>
