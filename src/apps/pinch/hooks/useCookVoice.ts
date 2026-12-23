@@ -148,6 +148,7 @@ const LINE_MS_PER_CHAR = 70;
 const WINDOW_HOLD_MS = 1000;
 const JUST_INTERRUPTED_MS = 5000;
 const NEW_UTTERANCE_MS = COOK_TALKING_HOLD_MS;
+const PARTIAL_EVERY_MS = 1000;
 // A recognizer still starting is given this long before another tap restarts it.
 const TAP_RESTART_MS = 3000;
 const END_POLL_MS = 250;
@@ -700,6 +701,26 @@ export function useCookVoice({
     setMessage({ id: messageCount.current, text, tone });
   };
 
+  const partial = useRef({ text: '', recorded: '', at: 0 });
+  // Words still in progress, at most one a second, and the last ones whenever the state moves on, so a cut-off phrase shows what was heard.
+  const notePartial = (text: string) => {
+    const words = text.trim();
+    const kept = partial.current;
+    if (words === '' || words === kept.text) return;
+    kept.text = words;
+    if (Date.now() - kept.at < PARTIAL_EVERY_MS) return;
+    kept.at = Date.now();
+    kept.recorded = words;
+    recordTurn('partial', `“${words}”`);
+  };
+  const flushPartial = useCallback(() => {
+    const kept = partial.current;
+    if (kept.text !== '' && kept.text !== kept.recorded) {
+      recordTurn('partial', `“${kept.text}”`, { isLast: true });
+    }
+    partial.current = { text: '', recorded: '', at: 0 };
+  }, []);
+
   const send = useCallback(
     (event: VoiceEvent, options?: { isSilent?: boolean }) => {
       const previous = machineRef.current;
@@ -707,6 +728,14 @@ export function useCookVoice({
       if (next === previous) return;
       machineRef.current = next;
       setMachine(next);
+      if (next.phase !== previous.phase || next.mode !== previous.mode) {
+        flushPartial();
+        recordTurn('state', `${previous.phase} → ${next.phase}`, {
+          event: event.type,
+          mode: next.mode,
+          stopped: next.stopped,
+        });
+      }
       if (next.phase === 'OFF') {
         pepperRoute.current?.cancel();
         clearLines();
@@ -718,7 +747,7 @@ export function useCookVoice({
       const cue = options?.isSilent ? null : getVoiceCue(previous, next);
       if (cue !== null) controls.current.cue(cue);
     },
-    [clearLines],
+    [clearLines, flushPartial],
   );
 
   /** Cuts whatever is being said or queued and opens a window, as if the wake phrase had been heard. */
@@ -885,6 +914,7 @@ export function useCookVoice({
       Date.now() - interruptedAt.current <= JUST_INTERRUPTED_MS;
     const isHeardByCloud = cloudListen.current.isHeardByCloud;
     cloudListen.current.isHeardByCloud = false;
+    partial.current = { text: '', recorded: '', at: 0 };
     recordTurn('heard', `“${alternatives[0]}”`, {
       listener: isHeardByCloud ? 'Deepgram' : 'browser speech recognition',
       phase: heardPhase,
@@ -1044,6 +1074,9 @@ export function useCookVoice({
     },
     onStartFailed: (error) => {
       cloudListen.current.failures += 1;
+      routed('the cloud listener could not start: the browser listens', {
+        detail: describeThrown(error),
+      });
       reportFallback({
         key: CLOUD_LISTEN_FALLBACK_KEY,
         feature: 'Listening',
@@ -1071,6 +1104,7 @@ export function useCookVoice({
     speechLang: langs.speak,
     onFinalTranscript: handleTranscript,
     onInterimTranscript: (text) => {
+      notePartial(text);
       if (text.trim() !== '') {
         const { phase: now } = machineRef.current;
         const state =
@@ -1192,7 +1226,9 @@ export function useCookVoice({
     const fire = () => {
       window.clearTimeout(state.timeoutId);
       state.isArmed = false;
-      if (!isAlarmRinging) cue('start');
+      if (isAlarmRinging) return;
+      recordTurn('state', 'cue: start');
+      cue('start');
     };
     if (dictationKey === null) {
       window.clearTimeout(state.timeoutId);
@@ -1226,7 +1262,9 @@ export function useCookVoice({
       say,
       quiet,
       cue: (kind) => {
-        if (!isAlarmRinging) cue(kind);
+        if (isAlarmRinging) return;
+        recordTurn('state', `cue: ${kind}`);
+        cue(kind);
       },
     };
   });
@@ -1293,6 +1331,14 @@ export function useCookVoice({
 
   const { phase, epoch, lockEndsAt, stopped } = machine;
   const isListening = speech.status === 'listening';
+
+  useEffect(() => {
+    recordTurn('state', `microphone: ${speech.status}`, {
+      isElsewhere: speech.isElsewhere,
+      isCloudTurn: speech.isCloudTurn,
+      error: speech.error,
+    });
+  }, [speech.status, speech.isElsewhere, speech.isCloudTurn, speech.error]);
 
   useEffect(() => {
     // A tap that only started the wait for the wake phrase leaves no turn for a later window to take.
@@ -1675,7 +1721,10 @@ export function useCookVoice({
     isExplainerOpen,
     closeExplainer: () => setIsExplainerOpen(false),
     isSheetOpen,
-    openSheet: () => setIsSheetOpen(true),
+    openSheet: () => {
+      recordTurn('action', 'tap: opened the voice sheet');
+      setIsSheetOpen(true);
+    },
     closeSheet: () => setIsSheetOpen(false),
     connect,
     connectPepper,

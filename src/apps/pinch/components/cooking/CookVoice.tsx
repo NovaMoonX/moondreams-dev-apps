@@ -34,6 +34,7 @@ import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMicrophonePermission } from '@/hooks/useMicrophonePermission';
 import { useNow } from '@/hooks/useNow';
+import { recordTurn } from '@/lib/speech/turnLog';
 import { formatClock } from '@/utils/durationUtils';
 import {
   COOK_LOCK_MS,
@@ -701,6 +702,7 @@ function CookVoiceSheet({
               rounded='full'
               className="text-muted-foreground! relative gap-1.5 px-3! after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
               onClick={() => {
+                recordTurn('action', 'tap: Stop listening');
                 voice.stop();
                 close();
               }}
