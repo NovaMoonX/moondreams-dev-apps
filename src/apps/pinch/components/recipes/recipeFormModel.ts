@@ -548,6 +548,10 @@ export const parseRecipeFormData = (stored: unknown): RecipeFormData | null => {
       amountText: row.amountText ?? null,
     })),
     categories: getCategories({ categories: categories as DishCategory[] }),
+    care: {
+      ...(care as unknown as CareText),
+      doesNotFreeze: care.doesNotFreeze === true,
+    },
     stepSections: (steps as string[]).map((_, index) =>
       Array.isArray(stepSections) && typeof stepSections[index] === 'string'
         ? cleanStepSection(stepSections[index])
