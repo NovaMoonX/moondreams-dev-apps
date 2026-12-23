@@ -19,7 +19,13 @@ export function useBillShorts(
   return getBillShorts(
     facts,
     comingDays,
-    dueBills,
+    // Putting a payment off quiets the ask to pay it, never what it is short.
+    (lookahead?.due ?? []).map((entry) => ({
+      ...entry,
+      isPutOff: !dueBills.some(
+        (bill) => bill.billId === entry.billId && bill.dueOn === entry.dueOn,
+      ),
+    })),
     Object.fromEntries(
       bills.map(({ item, version }) => [item.id, version.payload.name]),
     ),

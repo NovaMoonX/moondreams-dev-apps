@@ -146,6 +146,23 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
       });
   };
 
+  const shortPayments =
+    kind === 'bills' && billFacts.isReady
+      ? billCover.payments.flatMap((entry) => {
+          const payment = billFacts.payments[entry.billId]?.find(
+            ({ dueOn }) => dueOn === entry.dueOn,
+          );
+          const shortCents = payment
+            ? getPaymentShortCents(entry.billId, payment, billFacts)
+            : entry.shortCents;
+          return shortCents > 0 ? [{ ...entry, shortCents }] : [];
+        })
+      : [];
+  const isBillShort = (billId: string) =>
+    (billFacts.payments[billId] ?? []).some(
+      (payment) => getPaymentShortCents(billId, payment, billFacts) > 0,
+    ) || shortPayments.some((payment) => payment.billId === billId);
+
   const getBillDetail = (billId: string, putAside: number, covered: number) => {
     const nextDue = billCover.payments
       .filter(
@@ -158,10 +175,17 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
       );
     const words = HELD_BREAKDOWN_WORDS;
     if (covered === 0) return null;
-    const source =
-      putAside > 0
-        ? words.putAsideAndCovered(formatCents(putAside), formatCents(covered))
-        : words.covered;
+    const getSource = () => {
+      const isShort = isBillShort(billId);
+      if (putAside > 0) {
+        return (isShort ? words.putAsideAndPartly : words.putAsideAndCovered)(
+          formatCents(putAside),
+          formatCents(covered),
+        );
+      }
+      return isShort ? words.partly : words.covered;
+    };
+    const source = getSource();
     return nextDue === null
       ? source
       : `${source} · ${words.due(formatDateOrdinalUTC(nextDue))}`;
@@ -196,19 +220,6 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
     }));
   };
   const rows = getRows().filter((row) => row.cents !== 0);
-  const shortPayments =
-    kind === 'bills'
-      ? billCover.payments.flatMap((entry) => {
-          const payment = billFacts.payments[entry.billId]?.find(
-            ({ dueOn }) => dueOn === entry.dueOn,
-          );
-          const shortCents = payment
-            ? getPaymentShortCents(entry.billId, payment, billFacts)
-            : entry.shortCents;
-          return shortCents > 0 ? [{ ...entry, shortCents }] : [];
-        })
-      : [];
-
   const isPlanned = balances.isStarted && balances.hasMoney;
   const openBillEntry = bills.find(({ item }) => item.id === openBill?.id);
 

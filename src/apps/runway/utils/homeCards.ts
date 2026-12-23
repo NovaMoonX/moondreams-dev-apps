@@ -1,6 +1,7 @@
 import {
   getClaimedPayments,
   getPaymentShortCents,
+  isPassedOver,
   type BillFillFacts,
 } from '@apps/runway/utils/billFill';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -822,8 +823,10 @@ export interface BillShort {
   /** The first of its payments that is short, the one to open. */
   openDueOn: number;
   shortCents: Cents;
-  /** A payment not yet due whose money an older one has taken. */
-  isClaimed: boolean;
+  /** No row asks to pay it (put off, or not yet due with its money taken by an older one), so its shortfall is said on its own. */
+  isUnlisted: boolean;
+  /** A later payment was marked paid with this one left, so paying it leads, not covering it. */
+  isPassedOver: boolean;
 }
 
 const describeBillShort = (short: BillShort): FixRow => ({
@@ -843,6 +846,7 @@ export const getBillShorts = (
     billId: string;
     dueOn: number;
     laterDueOn?: readonly number[];
+    isPutOff?: boolean;
   }[] = [],
   names: Readonly<Record<string, string>> = {},
 ): BillShort[] => {
@@ -861,7 +865,7 @@ export const getBillShorts = (
     billId: string,
     name: string,
     dueOns: readonly number[],
-    isClaimed: boolean,
+    isUnlisted: boolean,
     fallbackCents: Cents = 0,
   ): BillShort[] => {
     const shorts = dueOns
@@ -878,7 +882,12 @@ export const getBillShorts = (
             dueOn: dueOns[0],
             openDueOn: shorts[0].dueOn,
             shortCents: shorts.reduce((sum, entry) => sum + entry.cents, 0),
-            isClaimed,
+            isUnlisted,
+            isPassedOver: (facts.payments[billId] ?? []).some(
+              (payment) =>
+                payment.dueOn === shorts[0].dueOn &&
+                isPassedOver(payment, facts.payments[billId]),
+            ),
           },
         ]
       : [];
@@ -888,6 +897,7 @@ export const getBillShorts = (
     .map((bill) => ({
       billId: bill.billId,
       dueOns: [bill.dueOn, ...(bill.laterDueOn ?? [])],
+      isPutOff: bill.isPutOff === true,
     }));
   const isListed = (billId: string, dueOn: number) =>
     due.some((bill) => bill.billId === billId && bill.dueOns.includes(dueOn));
@@ -903,8 +913,8 @@ export const getBillShorts = (
       ),
   );
   return [
-    ...due.flatMap(({ billId, dueOns }) =>
-      toShort(billId, names[billId], dueOns, false),
+    ...due.flatMap(({ billId, dueOns, isPutOff }) =>
+      toShort(billId, names[billId], dueOns, isPutOff),
     ),
     ...covered.flatMap(({ billId, name, dueOn, shortCents }) =>
       toShort(billId, name, [dueOn], false, shortCents),
@@ -1085,11 +1095,13 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
   const [coverable] =
     isOne && input.hasSpare
       ? [
-          ...billShorts.map((short) => ({
-            itemId: short.itemId,
-            name: short.name,
-            cents: short.shortCents,
-          })),
+          ...billShorts
+            .filter((short) => !short.isPassedOver)
+            .map((short) => ({
+              itemId: short.itemId,
+              name: short.name,
+              cents: short.shortCents,
+            })),
           ...nextShorts.map((short) => ({
             itemId: short.itemId,
             name: short.name,

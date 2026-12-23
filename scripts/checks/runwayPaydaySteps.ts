@@ -197,6 +197,7 @@ const missed = getMissedPay(
       partly: 200,
     },
     sinceByBill: {},
+    isReady: true,
   },
 );
 assert.equal(missed.nextOn, day(28));
@@ -227,7 +228,7 @@ const lateAfter = (freeToSpendCents: number | null, heldNowCents = 200) =>
     null,
     day(17),
     freeToSpendCents,
-    { heldByBill: { late: heldNowCents }, sinceByBill: {} },
+    { heldByBill: { late: heldNowCents }, sinceByBill: {}, isReady: true },
   ).bills.map(({ shortCents, coveredBy }) => [shortCents, coveredBy]);
 assert.deepEqual(lateAfter(0), [[800, 'setAside']]);
 assert.deepEqual(lateAfter(5000), [[0, 'free']]);
@@ -241,6 +242,7 @@ assert.equal(
   getMissedPay(pay(14), [pay(14)], {}, null, day(1), 0, {
     heldByBill: {},
     sinceByBill: {},
+    isReady: true,
   }).until,
   day(14 + 31),
   'with no later pay it looks a month past the missed one',

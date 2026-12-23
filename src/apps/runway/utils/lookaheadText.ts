@@ -71,7 +71,7 @@ export function describeDueBills(
     ),
   );
   const short =
-    dueShort.length > 0 ? dueShort : shorts.filter((entry) => entry.isClaimed);
+    dueShort.length > 0 ? dueShort : shorts.filter((entry) => entry.isUnlisted);
   if (short.length === 0) return null;
   const claimedId = dueShort.length > 0 || first ? null : short[0].itemId;
   if (isHidden)

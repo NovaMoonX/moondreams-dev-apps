@@ -302,7 +302,10 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
                     )}
                     onOpen={() => {
                       closeFixes();
-                      setOpenShort({ ...row.short, isCover: hasSpare });
+                      setOpenShort({
+                        ...row.short,
+                        isCover: hasSpare && !row.short.isPassedOver,
+                      });
                     }}
                   />
                 ) : row.kind === 'notShared' ? (

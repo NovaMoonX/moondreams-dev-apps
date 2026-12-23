@@ -1243,6 +1243,14 @@ export const COVER_FROM_WORDS = {
         other: 'Add money when it comes in.',
       }[kind]
     }`,
+  drawn: (amount: string, names: readonly string[]) =>
+    `${amount} of Free to Spend already goes to ${
+      names.length > 3
+        ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`
+        : names.length > 1
+          ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+          : names[0]
+    }`,
   openBill: (name: string) => `Open ${name}`,
   openBillSub: 'Change its due date',
   set: 'Your amounts are set',
@@ -1813,12 +1821,17 @@ export const PAID_AMOUNT_WORDS = {
   belowRange: (range: string) => `Below its usual ${range}`,
   fromFree: (amount: string) => `${amount} more comes from Free to Spend`,
   stays: (amount: string, name: string) => `${amount} stays with ${name}`,
+  fromFreeOnly: (amount: string) => `${amount} comes from Free to Spend`,
   failed: 'It was not marked paid.',
   alreadyPaid: (name: string) => `${name} is already marked paid.`,
   leftForTick: (names: readonly string[]) =>
     names.length === 1
       ? `${names[0]} varies, so tick it to say what it came to`
       : `${names.length} bills vary, so tick each to say what it came to`,
+  leftLate: (names: readonly string[]) =>
+    names.length === 1
+      ? `${names[0]} has an older payment to mark first, so tick it`
+      : `${names.length} bills have older payments to mark first, so tick each`,
   leftShort: (names: readonly string[]) =>
     names.length === 1
       ? `${names[0]} is short, so open it to cover it or mark it paid`
@@ -4380,6 +4393,9 @@ export const ITEM_SHEET_R2_WORDS = {
   firstDateNote: 'Nothing is set aside for it until it has a date.',
   resumeSub: 'From the next income day',
   paidFromFreeText: (amount: string) => `${amount} from Free to Spend`,
+  notSetAsideText: (amount: string) => `${amount} isn’t set aside for it`,
+  usesNextText: (amount: string, date: string) =>
+    `This uses the ${amount} set aside for ${date}`,
   shortToPayText: (amount: string) => `You’re ${amount} short to pay it`,
   shortTodayText: (amount: string) => `You’re ${amount} short if paid today`,
   paidTodayFromFreeText: (amount: string) =>
@@ -5323,6 +5339,9 @@ export const HELD_BREAKDOWN_WORDS = {
   covered: 'Covered from Free to Spend',
   putAsideAndCovered: (putAside: string, covered: string) =>
     `${putAside} put aside · ${covered} covered from Free to Spend`,
+  partly: 'Partly from Free to Spend, still short',
+  putAsideAndPartly: (putAside: string, fromFree: string) =>
+    `${putAside} put aside · ${fromFree} from Free to Spend, still short`,
   due: (date: string) => `Due ${date}`,
   short: (date: string) => `Short · due ${date}`,
   shortSetStart: 'Set what you have to cover it',

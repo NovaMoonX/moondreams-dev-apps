@@ -87,6 +87,8 @@ import type {
 } from '@apps/runway/types';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { usePaydayContext } from '@apps/runway/hooks/useComingUp';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import { getOldestLate } from '@apps/runway/utils/billFill';
 import { needsPaidAmount, useBillPaid } from '@apps/runway/hooks/useBillPaid';
 import { getBillCardName, getCardName } from '@apps/runway/utils/cardText';
 import { getMarkCardId } from '@apps/runway/engine/autoPayWrite';
@@ -142,6 +144,10 @@ function ChecklistBillRow({
     onUndone: () => onDone(false),
     isQuick: true,
   });
+  const oldestLate = getOldestLate(line.itemId, useBillFillFacts(today, null));
+  // Ticking would take a later payment than the one that is owed first.
+  const hasEarlierLate =
+    payment !== null && oldestLate !== null && oldestLate.dueOn < payment.dueOn;
   const latest = useRef(paid);
   useEffect(() => {
     latest.current = paid;
@@ -199,6 +205,10 @@ function ChecklistBillRow({
       return true;
     }
     if (!paid.isReady || paid.isBusy || next === paid.isPaid) return false;
+    if (next && hasEarlierLate) {
+      setIsOpen(true);
+      return false;
+    }
     if (next && amountCents === undefined && paid.needsAmount) {
       setIsAsking(true);
       return false;
@@ -551,6 +561,7 @@ function ChecklistScreen({
   const { addToast } = useToast();
   const today = todayAsUtcDate(useNow(60_000));
   const context = usePaydayContext(today);
+  const billFacts = useBillFillFacts(today, null);
   const openDay = useAppSelector((state) => selectOpenDay(state, day.dayKey));
   const doneIds = openDay?.doneLineIds ?? [];
   const moves = useAppSelector((state) => state.runway.moves);
@@ -625,12 +636,19 @@ function ChecklistScreen({
     const open = ready.filter(
       (row) => row.payment !== null && row.payment.paid === null,
     );
+    const hasEarlierLate = (row: (typeof ready)[number]) =>
+      (getOldestLate(row.line.itemId, billFacts)?.dueOn ?? Infinity) <
+      (row.payment?.dueOn ?? 0);
+    const later = open.filter((row) => !isShort(row) && hasEarlierLate(row));
     const short = open.filter(isShort);
     const varying = open.filter(
       (row) => !isShort(row) && needsPaidAmount(row.payment),
     );
     const unpaid = open.flatMap((row) =>
-      row.payment === null || needsPaidAmount(row.payment) || isShort(row)
+      row.payment === null ||
+      needsPaidAmount(row.payment) ||
+      isShort(row) ||
+      hasEarlierLate(row)
         ? []
         : [{ billId: row.line.itemId, payment: row.payment }],
     );
@@ -639,12 +657,16 @@ function ChecklistScreen({
         (row) =>
           !done.has(row.line.lineId) &&
           !isShort(row) &&
+          !later.includes(row) &&
           !(needsPaidAmount(row.payment) && row.payment?.paid === null),
       )
       .map((row) => row.line.lineId);
     const namesOf = (left: typeof open) =>
       left.map((row) => getLineTitle(row.line));
     const leftNote = [
+      ...(later.length === 0
+        ? []
+        : [PAID_AMOUNT_WORDS.leftLate(namesOf(later))]),
       ...(short.length === 0
         ? []
         : [PAID_AMOUNT_WORDS.leftShort(namesOf(short))]),

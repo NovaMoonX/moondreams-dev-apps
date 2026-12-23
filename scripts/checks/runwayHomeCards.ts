@@ -324,7 +324,8 @@ const electricShort = {
       name: 'Electric',
       dueOn: day(3),
       openDueOn: day(3),
-      isClaimed: false,
+      isUnlisted: false,
+      isPassedOver: false,
       shortCents: 86000,
     },
   ],
@@ -354,7 +355,8 @@ const dueElectric = {
       name: 'Electric',
       dueOn: TODAY,
       openDueOn: TODAY,
-      isClaimed: false,
+      isUnlisted: false,
+      isPassedOver: false,
       shortCents: 86000,
     },
   ],
@@ -376,7 +378,8 @@ const laterShort = build({
       name: 'Water',
       dueOn: day(3),
       openDueOn: day(3),
-      isClaimed: false,
+      isUnlisted: false,
+      isPassedOver: false,
       shortCents: 4000,
     },
   ],
@@ -416,6 +419,7 @@ assert.deepEqual(
 assert.deepEqual(
   getBillShorts(
     {
+      isReady: true,
       today: TODAY,
       lookahead: null,
       payments: {},
@@ -457,6 +461,7 @@ const shortsOf = (heldNowCents: number, freeToSpendCents: number | null) => {
   });
   return getBillShorts(
     {
+      isReady: true,
       today: TODAY,
       lookahead: null,
       billCover: null,
@@ -806,7 +811,8 @@ const shortToday = [
     name: 'Electric',
     dueOn: day(0),
     openDueOn: day(0),
-    isClaimed: false,
+    isUnlisted: false,
+    isPassedOver: false,
     shortCents: 36000,
   },
 ];

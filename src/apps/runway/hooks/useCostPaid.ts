@@ -426,6 +426,7 @@ export function useCostPaid({
           heldMostCents: cost.isOutside
             ? 0
             : getHeldNow(itemId) + (getGoalNow(itemId)?.heldCents ?? 0),
+          getEffect: null,
           getHeldCents: (amountCents) =>
             cost.isOutside
               ? amountCents

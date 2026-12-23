@@ -26,6 +26,7 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   useCoverMoves,
   useCoverPlaces,
+  useFreeDrawn,
   type CoverTarget,
 } from '@apps/runway/hooks/useCoverMoves';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
@@ -78,6 +79,7 @@ function CoverFromSheet({
   const { addToast } = useToast();
   const mask = useMaskedText();
   const places = useCoverPlaces(today, [target.id]);
+  const drawn = useFreeDrawn(today);
   const isBill = useAppSelector((state) =>
     selectBills(state, today).some(({ item }) => item.id === target.id),
   );
@@ -199,6 +201,16 @@ function CoverFromSheet({
                 : undefined,
           }}
         />
+        {drawn !== null && (
+          <p className='text-muted-foreground text-sm'>
+            {mask(
+              COVER_FROM_WORDS.drawn(
+                formatCentsShort(drawn.cents),
+                drawn.names,
+              ),
+            )}
+          </p>
+        )}
       </div>
       <ModalFooterActions
         note={getNote()}

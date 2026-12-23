@@ -209,6 +209,7 @@ export const getRowShortCents = (
 ) =>
   isWaiting && payment && (nextPayOn === null || payment.dueOn <= nextPayOn)
     ? getPaymentShortCents(line.itemId, payment, {
+        isReady: true,
         ...context,
         payments: context.billPayments,
       })

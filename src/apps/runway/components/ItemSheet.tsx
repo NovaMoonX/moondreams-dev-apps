@@ -114,6 +114,8 @@ import {
   getPaymentShortCents,
   getFreeDrawnCents,
   getPaymentStanding,
+  getOldestLate,
+  isPassedOver,
 } from '@apps/runway/utils/billFill';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
@@ -537,7 +539,7 @@ function ItemSheet({
   startsAtStep,
   presetEventId,
   presetChange,
-  payment = null,
+  payment: openedPayment = null,
   onMarked,
   onUndone,
   presetDayKey,
@@ -651,12 +653,32 @@ function ItemSheet({
   const isAlertsLoaded = useAppSelector((state) => state.runway.isAlertsLoaded);
   const allCards = useAppSelector(selectAllCards);
   const versions = useAppSelector((state) => state.runway.versions);
+  // A late payment comes before whichever one the sheet was opened on, and stays shown once marked.
+  const [markedOn, setMarkedOn] = useState<number | null>(null);
+  const openedFacts = useBillFillFacts(today, null);
+  const oldestLate = getOldestLate(itemId, openedFacts);
+  const isLateFirst =
+    oldestLate !== null &&
+    (openedPayment === null ||
+      (openedPayment.paid === null && oldestLate.dueOn < openedPayment.dueOn));
+  const takenOn =
+    markedOn ?? (isLateFirst ? oldestLate.dueOn : openedPayment?.dueOn);
+  const payment =
+    takenOn === openedPayment?.dueOn
+      ? openedPayment
+      : (openedFacts.payments[itemId]?.find(
+          (entry) => entry.dueOn === takenOn,
+        ) ?? openedPayment);
+  const isOpened = payment?.dueOn === openedPayment?.dueOn;
   const paid = useBillPaid({
     billId: itemId,
     billName: version?.payload.name ?? '',
     payment,
-    onMarked,
-    onUndone,
+    onMarked: () => {
+      if (!isOpened) setMarkedOn(payment?.dueOn ?? null);
+      else onMarked?.();
+    },
+    onUndone: isOpened ? onUndone : undefined,
   });
   const [isAskingPaid, setIsAskingPaid] = useState(false);
   const [isStartOpen, setIsStartOpen] = useState(false);
@@ -1803,6 +1825,20 @@ function ItemSheet({
     !(isSelfPaying && !paid.isPaid);
   const canCoverBill =
     hasStarted && hasSpare && billShortCents > 0 && (canChange || hasBillRow);
+  const isLatePassedOver =
+    hasBillRow &&
+    payment != null &&
+    isPassedOver(payment, billFacts.payments[itemId] ?? []);
+  const coverButton = canCoverBill && (
+    <Button
+      type='button'
+      variant='secondary'
+      className='w-full'
+      onClick={() => goTo('cover')}
+    >
+      {COVER_FROM_WORDS.cover}
+    </Button>
+  );
   const payerRows =
     version.kind === 'payLine'
       ? payers
@@ -1915,9 +1951,16 @@ function ItemSheet({
   const getMarkPaidSub = (due: NonNullable<typeof payment>) => {
     if (paidWithCard !== null) return CARD_WORDS.chargedTo(paidWithCard);
     if (paid.needsAmount) return undefined;
-    const dueCoveredCents =
-      getPaymentStanding(itemId, due, billFacts).cover?.coveredCents ?? 0;
-    const fromFreeCents = due.totalCents - due.heldNowCents - dueCoveredCents;
+    const standing = getPaymentStanding(itemId, due, billFacts);
+    if (isPassedOver(due, billFacts.payments[itemId] ?? [])) {
+      const notSetCents = due.totalCents - standing.payment.fundedCents;
+      return notSetCents <= 0
+        ? undefined
+        : mask(
+            ITEM_SHEET_R2_WORDS.notSetAsideText(formatCentsShort(notSetCents)),
+          );
+    }
+    const { fromFreeCents } = paid.getEffect();
     if (fromFreeCents <= 0) return undefined;
     const isAhead = due.dueOn > today;
     const gapFromFreeCents = hasMoney
@@ -2075,16 +2118,7 @@ function ItemSheet({
       {billFill !== null && (
         <BillFillRow fill={billFill} onOpen={() => goTo('fill')} />
       )}
-      {canCoverBill && (
-        <Button
-          type='button'
-          variant='secondary'
-          className='w-full'
-          onClick={() => goTo('cover')}
-        >
-          {COVER_FROM_WORDS.cover}
-        </Button>
-      )}
+      {!isLatePassedOver && coverButton}
       {isTrackEnvelope && (
         <Button
           type='button'
@@ -2118,6 +2152,7 @@ function ItemSheet({
           )}
         </div>
       )}
+      {isLatePassedOver && coverButton}
       {comingChanges.length > 0 && (
         <ComingChangesRow
           changes={comingChanges}
@@ -2377,7 +2412,12 @@ function ItemSheet({
         )}
         {isAskingPaid && payment && (
           <PaidAmountSheet
-            payment={toBillAmountPayment(payload.name, payment, paidWithCard)}
+            payment={toBillAmountPayment(
+              payload.name,
+              payment,
+              paidWithCard,
+              paid.getEffect,
+            )}
             onMark={paid.mark}
             onClose={() => setIsAskingPaid(false)}
           />

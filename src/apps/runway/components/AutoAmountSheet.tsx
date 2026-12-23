@@ -40,6 +40,7 @@ function AutoAmountSheet({
         isPaid: false,
         heldMostCents: 0,
         getHeldCents: () => 0,
+        getEffect: null,
       }}
       onMark={(amountCents) =>
         correct({ billId, billName, dueOn, amountCents })

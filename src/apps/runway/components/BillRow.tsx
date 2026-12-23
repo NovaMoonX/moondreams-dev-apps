@@ -122,7 +122,7 @@ const useReadiness = (
 ) => {
   const lookahead = useDeferredLookahead(today, true);
   const facts = useBillFillFacts(today, lookahead);
-  if (payment === null) return { lead: null };
+  if (payment === null || !facts.isReady) return { lead: null };
   const standing = getPaymentStanding(billId, payment, facts);
   return describeBillReadiness(standing.payment, standing.cover);
 };

@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 
+import {
+  getHeldFor,
+  toMarkPayload,
+} from '../../src/apps/runway/engine/autoPayWrite';
+
 import { deriveBalances } from '../../src/apps/runway/engine/balances.ts';
 import { computeBillCover } from '../../src/apps/runway/engine/billCover.ts';
 import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
@@ -24,6 +29,7 @@ import {
   getBillFill,
   getClaimedPayments,
   getFreeDrawnCents,
+  getPaidEffect,
   getPaymentStanding,
   getFillShortCents,
   getPaymentFill,
@@ -429,6 +435,7 @@ const horizon = utc(2027, 10, 1);
       { today },
     )[0];
   const factsOf = (payment: ReturnType<typeof phone>): BillFillFacts => ({
+    isReady: true,
     today,
     billCover: {
       payments: [
@@ -487,6 +494,7 @@ const horizon = utc(2027, 10, 1);
     ),
   ) => {
     const facts: BillFillFacts = {
+      isReady: true,
       heldByBill,
       sinceByBill: {},
       today,
@@ -540,6 +548,7 @@ const horizon = utc(2027, 10, 1);
     'no money read counts as none',
   );
   const coveredFacts: BillFillFacts = {
+    isReady: true,
     today,
     billCover: null,
     lookahead: null,
@@ -670,6 +679,7 @@ const horizon = utc(2027, 10, 1);
     heldByBill: Record<string, number>,
     over: Partial<BillFillFacts> = {},
   ): BillFillFacts => ({
+    isReady: true,
     today,
     billCover: null,
     lookahead: null,
@@ -977,6 +987,7 @@ const horizon = utc(2027, 10, 1);
       freeToSpendCents: ledgerFree ?? 0,
     });
     const facts: BillFillFacts = {
+      isReady: true,
       today,
       billCover,
       lookahead: null,
@@ -1019,6 +1030,60 @@ const horizon = utc(2027, 10, 1);
     seen.late += due.length > 0 ? 1 : 0;
     seen.short += due.some((row) => row.short > 0) ? 1 : 0;
     seen.claimed += getClaimedPayments(facts)?.length ? 1 : 0;
+
+    // Mark paid's confirm says the drop its own write then causes.
+    if (plan.ledgerFree !== null) {
+      rows.slice(0, 3).forEach(({ id, payment }) => {
+        const effect = getPaidEffect({
+          today,
+          billId: id,
+          payment,
+          amountCents: payment.totalCents,
+          bills: plan.bills.map((bill) => ({
+            id: bill.id,
+            name: bill.id,
+            isDated: true,
+          })),
+          payments: facts.payments,
+          nextPayOn,
+          freeToSpendCents: facts.freeToSpendCents,
+          billCover: facts.billCover ?? { payments: [] },
+        });
+        const written = toMarkPayload({
+          amountCents: payment.totalCents,
+          fundedCents: getHeldFor(payment, payment.totalCents),
+          paidOn: today,
+          cardId: null,
+          auto: null,
+        });
+        const { facts: after } = readPlan({
+          ...plan,
+          ledgerFree: (plan.ledgerFree ?? 0) - written.fromFreeCents,
+          bills: plan.bills.map((bill) =>
+            bill.id === id
+              ? {
+                  ...bill,
+                  paid: [
+                    ...bill.paid,
+                    move(`mark_${id}`, 'billPaid', {
+                      refId: id,
+                      date: payment.dueOn,
+                      payload: written,
+                    }),
+                  ],
+                }
+              : bill,
+          ),
+        });
+        const dropCents = Math.max(
+          0,
+          (facts.freeToSpendCents ?? 0) - (after.freeToSpendCents ?? 0),
+        );
+        if (dropCents !== effect.fromFreeCents) {
+          fail('g: confirm is not the drop', seed);
+        }
+      });
+    }
 
     plan.bills.forEach(({ id }) => {
       const pool = Math.max(0, facts.heldByBill[id] ?? 0);

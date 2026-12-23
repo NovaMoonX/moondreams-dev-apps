@@ -8,6 +8,7 @@ import InlineNotice from '@/components/InlineNotice';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
@@ -16,6 +17,7 @@ import {
   CHECKLIST_WORDS,
   MAX_PURCHASE_CENTS,
   AUTO_PAY_WORDS,
+  ITEM_SHEET_R2_WORDS,
   PAID_AMOUNT_WORDS,
   VARIES_HINT,
 } from '@apps/runway/constants';
@@ -64,15 +66,28 @@ function PaidAmountSheet({
           {CARD_WORDS.chargedTo(cardName)}
         </InlineNotice>
       );
-    if (paidCents > heldCents)
-      return (
-        <InlineNotice tone='warning'>
-          {heldCents === 0
-            ? PAID_AMOUNT_WORDS.allFromFree
-            : PAID_AMOUNT_WORDS.fromFree(formatCents(paidCents - heldCents))}
-        </InlineNotice>
-      );
-    return leftCents === 0 ? null : (
+    const effect = payment.getEffect?.(paidCents) ?? null;
+    const fromFreeCents = effect?.fromFreeCents ?? paidCents - heldCents;
+    const uses = effect?.uses ?? null;
+    const getFromFreeText = () => {
+      if (fromFreeCents <= 0) return null;
+      if (fromFreeCents === paidCents) return PAID_AMOUNT_WORDS.allFromFree;
+      const amountText = formatCents(fromFreeCents);
+      return heldCents === 0
+        ? PAID_AMOUNT_WORDS.fromFreeOnly(amountText)
+        : PAID_AMOUNT_WORDS.fromFree(amountText);
+    };
+    const lines = [
+      getFromFreeText(),
+      uses &&
+        ITEM_SHEET_R2_WORDS.usesNextText(
+          formatCents(uses.cents),
+          formatDateOrdinalUTC(uses.dueOn),
+        ),
+    ].filter(Boolean);
+    if (lines.length > 0)
+      return <InlineNotice tone='warning'>{lines.join('. ')}</InlineNotice>;
+    return paidCents > heldCents || leftCents === 0 ? null : (
       <InlineNotice tone='info'>
         {PAID_AMOUNT_WORDS.stays(formatCents(leftCents), payment.keeperName)}
       </InlineNotice>

@@ -1,4 +1,6 @@
 import { useAppSelector } from '@/store';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { getHeldFor } from '@apps/runway/engine/autoPayWrite';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
@@ -18,6 +20,13 @@ export interface PaidAmountPayment {
   heldMostCents: Cents;
   /** What a payment of that amount would use from what is set aside; the rest comes out of Free to Spend. */
   getHeldCents: (amountCents: Cents) => Cents;
+  /** What marking it at that amount does to Free to Spend and the next payment's money; null when only the held money says. */
+  getEffect:
+    | ((amountCents: Cents) => {
+        fromFreeCents: Cents;
+        uses: { cents: Cents; dueOn: number } | null;
+      })
+    | null;
   /** Already marked paid, possibly from another screen while the sheet is open. */
   isPaid: boolean;
   /** The card it is charged to; null when it is paid in cash. */
@@ -42,8 +51,14 @@ export const toBillAmountPayment = (
   billName: string,
   payment: BillPayment,
   cardName: string | null,
+  getEffect: PaidAmountPayment['getEffect'] = null,
 ): PaidAmountPayment => ({
-  name: billName === '' ? 'this bill' : billName,
+  getEffect,
+  name: `${billName === '' ? 'this bill' : billName}${
+    payment.dueOn < todayAsUtcDate()
+      ? ` due ${formatDateOrdinalUTC(payment.dueOn)}`
+      : ''
+  }`,
   keeperName: billName === '' ? 'this bill' : billName,
   range: payment.ranged?.range ?? null,
   heldMostCents: payment.heldMostCents,

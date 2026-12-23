@@ -1,6 +1,11 @@
 import { DAY_MS, startOfUtcDay } from '@apps/runway/engine/dates';
 import { START_DAY_KEY } from '@apps/runway/engine/engineConstants';
-import type { BillCover } from '@apps/runway/engine/billCover';
+import {
+  computeBillCover,
+  type BillCover,
+  type BillCoverBill,
+} from '@apps/runway/engine/billCover';
+import { getHeldFor } from '@apps/runway/engine/autoPayWrite';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import type { Cents, DateOnly } from '@apps/runway/types';
@@ -205,6 +210,8 @@ export function getBillFill(
 }
 
 export interface BillFillFacts {
+  /** False until the ledger is read, while the payments here know nothing of what was paid. */
+  isReady: boolean;
   today: DateOnly;
   billCover: Pick<BillCover, 'payments'> | null;
   /** Null until the plan has looked ahead; the pays then count at their planned shares. */
@@ -460,12 +467,88 @@ export const getClaimedPayments = (facts: BillFillFacts) =>
 export const getFreeDrawnCents = (facts: BillFillFacts): Cents =>
   getStandings(facts).freeDrawnCents;
 
+/** What marking a payment paid does: the drop it makes in Free to Spend, once the cover stops reserving for that payment, and what it takes of the money set aside for the bill's next one. */
+export const getPaidEffect = (input: {
+  today: DateOnly;
+  billId: string;
+  payment: BillPayment;
+  amountCents: Cents;
+  bills: readonly BillCoverBill[];
+  payments: Readonly<Record<string, readonly BillPayment[]>>;
+  nextPayOn: DateOnly | null;
+  /** Free to Spend as shown, the cover already taken out; null before any money has been read. */
+  freeToSpendCents: Cents | null;
+  billCover: Pick<BillCover, 'payments'>;
+}) => {
+  const { billId, payment, amountCents, freeToSpendCents } = input;
+  const heldCents = getHeldFor(payment, amountCents);
+  const takenCents = amountCents - heldCents;
+  const next =
+    (input.payments[billId] ?? [])
+      .filter((later) => later.paid === null && later.dueOn > payment.dueOn)
+      .sort((a, b) => a.dueOn - b.dueOn)[0] ?? null;
+  const fromNextCents = Math.max(
+    0,
+    Math.min(next?.fundedCents ?? 0, heldCents - payment.fundedCents),
+  );
+  const uses =
+    next !== null && fromNextCents > 0
+      ? { cents: fromNextCents, dueOn: next.dueOn }
+      : null;
+  if (freeToSpendCents === null) return { fromFreeCents: takenCents, uses };
+  const sumCovered = (entries: BillCover['payments']) =>
+    entries.reduce((sum, entry) => sum + entry.coveredCents, 0);
+  const coveredCents = sumCovered(input.billCover.payments);
+  const after = computeBillCover({
+    today: input.today,
+    bills: input.bills,
+    payments: {
+      ...input.payments,
+      [billId]: (input.payments[billId] ?? []).filter(
+        (entry) => entry.dueOn !== payment.dueOn,
+      ),
+    },
+    nextPayOn: input.nextPayOn,
+    freeToSpendCents: freeToSpendCents + coveredCents - takenCents,
+  });
+  return {
+    fromFreeCents: Math.max(
+      0,
+      takenCents - coveredCents + sumCovered(after.payments),
+    ),
+    uses,
+  };
+};
+
+/** The oldest late payment of a bill still unpaid, the one any Mark paid for the bill takes first. */
+export const getOldestLate = (
+  billId: string,
+  { today, payments, sinceByBill }: BillFillFacts,
+): BillPayment | null =>
+  (payments[billId] ?? [])
+    .filter(
+      (payment) =>
+        payment.paid === null &&
+        payment.dueOn < today &&
+        payment.dueOn >= (sinceByBill[billId] ?? 0),
+    )
+    .sort((a, b) => a.dueOn - b.dueOn)[0] ?? null;
+
+/** A payment left unpaid while a later one of the same bill was marked paid. */
+export const isPassedOver = (
+  payment: BillPayment,
+  list: readonly BillPayment[],
+) =>
+  payment.paid === null &&
+  list.some((later) => later.paid !== null && later.dueOn > payment.dueOn);
+
 /** One bill's payment filled from what the plan knows now, the figures every row and sheet about it reads. */
 export const getPaymentFill = (
   billId: string,
   payment: BillPayment,
   facts: BillFillFacts,
 ) => {
+  if (!facts.isReady) return null;
   const standing = getPaymentStanding(billId, payment, facts);
   return getBillFill(
     standing.payment,
