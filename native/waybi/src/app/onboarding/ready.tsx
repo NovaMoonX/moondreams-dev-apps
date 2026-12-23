@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Share, Text, useWindowDimensions, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { useMyPhoto } from '@/data/photos';
 import {
   AvatarStack,
   CodeBoxes,
@@ -49,6 +50,7 @@ export default function Ready() {
   const { user } = useAuth();
   const showError = useShowError();
   const { cids, error: listError } = useMyCircleIds(user?.uid ?? null);
+  const { photo } = useMyPhoto(user?.uid ?? null);
   const circle = useCircle(cid);
   const name = circle.meta?.name ?? '';
   const readError = circle.error ?? listError;
@@ -61,7 +63,9 @@ export default function Ready() {
   const goOn = () => {
     const first = (cids?.length ?? 0) <= 1;
     router.dismissTo('/');
-    if (first && !user?.phoneNumber)
+    // After the first circle: your photo (skippable), then your phone number if there isn't one (onboarding/photo.tsx).
+    if (first && !photo) router.push('/onboarding/photo');
+    else if (first && !user?.phoneNumber)
       router.push({ pathname: '/add-phone', params: { from: 'onboarding' } });
   };
 
