@@ -75,13 +75,14 @@ export function useCoverPlaces(
   };
   return [
     free,
-    ...envelopes.map(({ item, version }) =>
-      toPlace(
+    ...envelopes.map(({ item, version }) => ({
+      ...toPlace(
         item.id,
         version.payload.name,
         emojiOf(version.payload.emoji, version.payload.groupId),
       ),
-    ),
+      isEssential: version.payload.priority === 'must',
+    })),
     ...goals
       .filter(({ version }) => version.payload.state !== 'paused')
       .map(({ item, version }) =>

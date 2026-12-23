@@ -3,7 +3,10 @@ import { useEffect } from 'react';
 import { useNow } from '@/hooks/useNow';
 import { clearFallback, reportFallback } from '@/lib/fallbacks/fallbacks';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
-import { EMAIL_PURCHASES_GATE_ID } from '@apps/runway/constants';
+import {
+  EMAIL_PURCHASES_GATE_ID,
+  SETTLED_DAYS_PREVIEW,
+} from '@apps/runway/constants';
 import {
   startEmailEventsListener,
   startEmailFiltersListener,
@@ -71,6 +74,7 @@ import { getSpendRange } from '@apps/runway/utils/spendPeriod';
 import {
   getDayKeyMonth,
   getHistoryRange,
+  getTailRange,
 } from '@apps/runway/utils/historyWindow';
 import { getMonthStart } from '@apps/runway/engine/closings';
 import {
@@ -94,8 +98,10 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAwaitingSortIds,
   selectConfirmedDayIds,
+  selectIsDaysLoaded,
   selectIsLedgerReady,
   selectLinkHistoryRanges,
+  selectListedDays,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import {
@@ -691,12 +697,20 @@ export function useRunwaySync(uid: string | null, attempt: number) {
 
   const windowMonth =
     (openDayKey === null ? null : getDayKeyMonth(openDayKey)) ?? daysMonth;
-  const historyRange =
-    windowMonth !== null &&
-    recentFrom !== null &&
-    getMonthStart(windowMonth) < recentFrom
-      ? getHistoryRange(windowMonth, recentFrom)
-      : null;
+  const isShortOfPays = useAppSelector(
+    (state) =>
+      selectIsDaysLoaded(state) &&
+      selectListedDays(state, today).confirmed.length < SETTLED_DAYS_PREVIEW &&
+      recentFrom !== null &&
+      (state.runway.plan?.startDate ?? recentFrom) < recentFrom,
+  );
+  const getOlderRange = () => {
+    if (recentFrom === null) return null;
+    if (windowMonth !== null && getMonthStart(windowMonth) < recentFrom)
+      return getHistoryRange(windowMonth, recentFrom);
+    return isShortOfPays ? getTailRange(recentFrom) : null;
+  };
+  const historyRange = getOlderRange();
   const isHistoryOpen =
     historyRange !== null && (activeTab === 'days' || openDayKey !== null);
   const historyFrom = historyRange?.from ?? 0;

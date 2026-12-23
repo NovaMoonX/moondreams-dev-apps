@@ -1193,6 +1193,7 @@ export const SET_AMOUNTS_WORDS = {
   nothingToUse: 'Nothing here has money to give yet.',
   reset: 'Back to the suggested amounts',
   use: 'Use these amounts',
+  essentials: (count: number) => `Musts and bills (${count})`,
   door: 'Set the amounts yourself',
   fromNow: 'Cover it from money you have now',
   change: 'Change the amounts',
@@ -1208,14 +1209,11 @@ export const LIGHT_PAY_WORDS = {
     [isOneTime ? 'This money' : 'This pay', 'came in', short, 'light']
       .filter(Boolean)
       .join(' '),
-  lead: 'No stress. Here’s one way to make it fit. Your essentials stay whole.',
-  leadEssential:
-    'Here’s one way to make it fit. It has to take from something essential.',
-  leadPart: 'No stress. Here’s a start. Pick where the rest comes from.',
-  leadNone: 'No stress. Pick where it comes from.',
+  needs: (amount: string | null) =>
+    `${amount ?? 'Some of it'} still needs a place.`,
+  essentialsWhole: 'Your essentials stay whole.',
+  takesEssential: 'It has to take from something essential.',
   spare: 'What it had spare takes care of it. Nothing else changes.',
-  partSpare: (need: string) =>
-    `Some of it was spare. Only ${need} still needs a place.`,
   suggested: 'We’d take it from',
   picked: 'Taking it from',
   others: 'Or pick others',
@@ -1252,7 +1250,8 @@ export const COVER_FROM_WORDS = {
 } as const;
 
 export const MISSED_PAY_WORDS = {
-  title: (isOneTime: boolean) => `Without this ${isOneTime ? 'money' : 'pay'}`,
+  title: (day: string, isOneTime: boolean) =>
+    `Without the ${day} ${isOneTime ? 'money' : 'pay'}`,
   skippedTitle: (isOneTime: boolean) =>
     isOneTime ? 'Money skipped' : 'Pay skipped',
   off: (day: string, isOneTime: boolean) =>
@@ -1319,7 +1318,6 @@ export const CONFIRM_WORDS = {
   confirm: 'Confirm',
   confirmed: 'Confirmed',
   failedTitle: 'This day did not confirm',
-  markNotArrived: 'Did not arrive',
   undoNotArrived: 'Put this day back',
   offline: 'No connection. Nothing was saved.',
   planned: 'Planned',
@@ -1535,6 +1533,22 @@ export const DRAFT_CADENCE_WORDS: Record<
   yearly: 'Part of the yearly amount',
 };
 
+export const LINE_NOTE_WORDS = {
+  completes: (due: string) => `This pay finishes it · due\u00a0${due}`,
+  dueSoon: (days: number, isSetAside: boolean) => {
+    const when =
+      days < 0
+        ? 'Past due'
+        : days === 0
+          ? 'Due today'
+          : days === 1
+            ? 'Due tomorrow'
+            : `Due in ${days} days`;
+    return isSetAside ? `${when} · all set aside` : when;
+  },
+  ofTotal: (cents: string, total: string) => `${cents} of ${total}`,
+} as const;
+
 export const DRAFT_WORDS = {
   fundedFrom: 'comes out of',
   outOfMoney: "This day's money ran out before it got to this item",
@@ -1570,6 +1584,17 @@ export const DRAFT_WORDS = {
 } as const;
 
 /** Reviewing and undoing everything the person changed for one income day. */
+export const PAY_MORE_WORDS = {
+  funds: 'Choose what gets paid first',
+  fundsSub: 'For this pay only',
+  changesSub: 'What’s different in your plan this time',
+  planSub: 'A new amount or day from here on',
+  alreadySub: 'Say what came in and go through it',
+  without: (isOneTime: boolean) =>
+    `Plan without this ${isOneTime ? 'money' : 'pay'}`,
+  withoutSub: 'It didn’t come in',
+} as const;
+
 export const DAY_CHANGES_WORDS = {
   action: (count: number) =>
     count === 1
@@ -1675,7 +1700,6 @@ export const PAYDAY_WORDS = {
     date === null
       ? 'What this money is set aside for.'
       : `What this money is set aside for before ${date}.`,
-  comingNote: 'Each one stays on Home until it’s paid or its day passes.',
   nothingComing: 'Nothing else is due before your next pay.',
   notSaved: 'Your place did not save',
   stillToDo: 'Still to do',
@@ -4627,6 +4651,8 @@ export const PAUSE_PAY_WORDS = {
 } as const;
 
 export const DAYS_WORDS = {
+  billsCovered: 'Every bill covered',
+  notTicked: (count: number) => `${count} not ticked off`,
   coming: 'Coming up',
   earlier: 'Earlier',
   seeAll: (count: number) => `See all ${count}`,

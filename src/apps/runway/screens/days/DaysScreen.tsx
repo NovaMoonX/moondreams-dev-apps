@@ -28,7 +28,10 @@ import IncomeDayCard from '@apps/runway/components/IncomeDayCard';
 import { getMonthStart } from '@apps/runway/engine/closings';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
-import { listHistoryMonths } from '@apps/runway/utils/historyWindow';
+import {
+  getTailRange,
+  listHistoryMonths,
+} from '@apps/runway/utils/historyWindow';
 import DaysCalendarView from '@apps/runway/screens/days/DaysCalendarView';
 import EarlierDaysView from '@apps/runway/screens/days/EarlierDaysView';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
@@ -43,7 +46,9 @@ import {
 } from '@apps/runway/store/selectors/lookaheadSelectors';
 import {
   selectHasEverHadIncome,
+  selectHistoryListedDays,
   selectIsDaysLoaded,
+  selectIsHistoryReady,
   selectIsMovesLoaded,
   selectIsPlanItemsLoaded,
   selectIsRecordsReady,
@@ -104,9 +109,27 @@ function DaysScreen() {
   const isPastSkip = (day: ListedDay) =>
     day.status === 'notArrived' && day.on < today;
   const comingDays = allDays.filter((day) => !isPastSkip(day));
-  const earlier = [...confirmed, ...allDays.filter(isPastSkip)].sort(
+  const recentEarlier = [...confirmed, ...allDays.filter(isPastSkip)].sort(
     (a, b) => b.on - a.on,
   );
+  const recentFrom = useAppSelector(selectRecentFrom);
+  const olderDays = useAppSelector((state) =>
+    selectHistoryListedDays(state, today),
+  );
+  const isTailReady = useAppSelector(
+    (state) =>
+      recentFrom !== null &&
+      selectIsHistoryReady(state, getTailRange(recentFrom).key),
+  );
+  // Just after a month turns the recent window holds few pays, so the newest older ones make up the last few.
+  const earlier = [
+    ...recentEarlier,
+    ...(isTailReady
+      ? olderDays
+          .filter((day) => !recentEarlier.some((r) => r.dayKey === day.dayKey))
+          .slice(0, Math.max(0, SETTLED_DAYS_PREVIEW - recentEarlier.length))
+      : []),
+  ];
   const days = comingDays.slice(0, COMING_DAYS_CAP);
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const oneTimeIds = getOneTimePayIds(plan);
@@ -151,7 +174,6 @@ function DaysScreen() {
         ? [{ name: problem.name, shortBy: problem.shortBy }]
         : [],
     );
-  const recentFrom = useAppSelector(selectRecentFrom);
   const startDate = useAppSelector(
     (state) => state.runway.plan?.startDate ?? null,
   );

@@ -24,6 +24,7 @@ import SetAmountsView, {
 import {
   CONFIRM_COVER_WORDS,
   CONFIRM_WORDS,
+  DRAFT_WORDS,
   LIGHT_PAY_WORDS,
   SET_AMOUNTS_WORDS,
 } from '@apps/runway/constants';
@@ -186,6 +187,9 @@ function LightPaySheet({
           !goalIds.has(line.itemId) &&
           !protectedIds.has(line.lineId),
         rank: getRank(line, protectedIds.has(line.lineId)),
+        isEssential:
+          billLineIds.has(line.lineId) ||
+          getRank(line, protectedIds.has(line.lineId)) >= 3,
         line,
       };
     })
@@ -235,10 +239,13 @@ function LightPaySheet({
   const hasHolds = countUnresolvedHolds(draft) > 0;
   const isCovered = covered === need;
   const getLead = () => {
-    if (isEssentialTaken) return LIGHT_PAY_WORDS.leadEssential;
-    if (isCovered) return LIGHT_PAY_WORDS.lead;
-    return covered > 0 ? LIGHT_PAY_WORDS.leadPart : LIGHT_PAY_WORDS.leadNone;
+    const needs = LIGHT_PAY_WORDS.needs(
+      isHidden ? null : formatCentsShort(need),
+    );
+    if (isEssentialTaken) return `${needs} ${LIGHT_PAY_WORDS.takesEssential}`;
+    return isCovered ? `${needs} ${LIGHT_PAY_WORDS.essentialsWhole}` : needs;
   };
+  const leftBefore = draft.freeToSpend.cents;
 
   const toggle = (id: string) => {
     setCustom(null);
@@ -323,13 +330,14 @@ function LightPaySheet({
           aria-label={place.name}
           disabled={isSaving}
           onClick={() => toggle(place.id)}
-          className='flex h-auto min-h-14 w-full items-center gap-3 rounded-none px-3 py-2 text-left'
+          className='flex h-auto min-h-14 w-full items-center gap-3 rounded-none px-3 py-1.5 text-left max-[359px]:gap-2'
         >
           <AppCheckbox
             isDisplayOnly
             checked={isPicked}
             className='opacity-100'
           />
+          {place.mark}
           <span className='min-w-0 flex-1'>
             <span className='block font-medium wrap-break-word'>
               {place.name}
@@ -378,7 +386,22 @@ function LightPaySheet({
   const getChoices = () => {
     if (need === 0) {
       return (
-        <p className='text-muted-foreground text-sm'>{LIGHT_PAY_WORDS.spare}</p>
+        <div className='space-y-2'>
+          <p className='text-muted-foreground text-sm'>
+            {LIGHT_PAY_WORDS.spare}
+          </p>
+          <div className='border-border flex min-h-14 flex-wrap items-center justify-between gap-x-3 rounded-2xl border bg-(--color-card) px-3 py-2'>
+            <span className='font-medium'>{DRAFT_WORDS.dayLeft}</span>
+            <span className='font-semibold tabular-nums'>
+              <SensitiveValue>
+                {LIGHT_PAY_WORDS.wasNow(
+                  formatCentsShort(leftBefore),
+                  formatCentsShort(leftBefore - short),
+                )}
+              </SensitiveValue>
+            </span>
+          </div>
+        </div>
       );
     }
     if (custom) {
@@ -451,15 +474,10 @@ function LightPaySheet({
         actions={<ValuesEyeButton />}
       >
         <div className='space-y-4'>
-          {!isHidden && need > 0 && need < short && (
+          {need > 0 && (
             <p className='text-sm'>
-              <MaskedText>
-                {LIGHT_PAY_WORDS.partSpare(formatCentsShort(need))}
-              </MaskedText>
+              <MaskedText>{getLead()}</MaskedText>
             </p>
-          )}
-          {need > 0 && !custom && (
-            <p className='text-muted-foreground text-sm'>{getLead()}</p>
           )}
           {getChoices()}
           {need > 0 && isCovered && (

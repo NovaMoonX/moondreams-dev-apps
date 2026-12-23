@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { ChevronDown } from 'lucide-react';
 
 import AmountSlider from '@/components/AmountSlider';
 import DebugDetails from '@/components/DebugDetails';
@@ -36,6 +37,8 @@ import {
 export interface SetAmountsPlace extends AmountPlace {
   name: string;
   mark: ReactNode;
+  /** A Must or a bill: starts folded away unless money is already suggested from it. */
+  isEssential?: boolean;
 }
 
 interface SetAmountsViewProps {
@@ -66,6 +69,7 @@ function SetAmountsView({
   const [typing, setTyping] = useState<{ id: string; text: string } | null>(
     null,
   );
+  const [isUnfolded, setIsUnfolded] = useState(false);
   const status = getStatus(places, amounts, need);
   const requestClose = useDiscardGuard({
     isDirty: !isSame(places, amounts, start),
@@ -122,11 +126,21 @@ function SetAmountsView({
     const limit = getLimit(places, amounts, place.id, need);
     const isTyping = typing?.id === place.id;
     return (
-      <li key={place.id} className='space-y-1 px-3 py-3'>
+      <li key={place.id} className='space-y-1 px-3 py-2'>
         <div className='flex items-center gap-3'>
           {place.mark}
-          <span className='min-w-0 flex-1 font-medium wrap-break-word'>
-            {place.name}
+          <span className='min-w-0 flex-1'>
+            <span className='block font-medium wrap-break-word'>
+              {place.name}
+            </span>
+            <span className='text-muted-foreground block text-xs tabular-nums'>
+              <SensitiveValue>
+                {SET_AMOUNTS_WORDS.wasNow(
+                  formatCentsShort(place.hasCents),
+                  formatCentsShort(place.hasCents - cents),
+                )}
+              </SensitiveValue>
+            </span>
           </span>
           {isTyping ? (
             <div
@@ -184,17 +198,16 @@ function SetAmountsView({
           formatValue={(value) => formatCentsShort(value)}
           disabled={room === 0}
         />
-        <p className='text-muted-foreground text-xs tabular-nums'>
-          <SensitiveValue>
-            {SET_AMOUNTS_WORDS.wasNow(
-              formatCentsShort(place.hasCents),
-              formatCentsShort(place.hasCents - cents),
-            )}
-          </SensitiveValue>
-        </p>
       </li>
     );
   };
+
+  const folded =
+    isUnfolded || places.every((place) => place.isEssential)
+      ? []
+      : places.filter(
+          (place) => place.isEssential && (start[place.id] ?? 0) === 0,
+        );
 
   const getBody = () => (
     <div className='space-y-4'>
@@ -214,7 +227,20 @@ function SetAmountsView({
         </InlineNotice>
       )}
       <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
-        {places.map(getRow)}
+        {places.filter((place) => !folded.includes(place)).map(getRow)}
+        {folded.length > 0 && (
+          <li>
+            <Button
+              variant='tertiary'
+              aria-expanded={false}
+              className='text-foreground! min-h-12 w-full justify-between rounded-none px-3 font-medium'
+              onClick={() => setIsUnfolded(true)}
+            >
+              {SET_AMOUNTS_WORDS.essentials(folded.length)}
+              <ChevronDown className='size-4' aria-hidden='true' />
+            </Button>
+          </li>
+        )}
       </ul>
       {!isSame(places, amounts, suggested) && (
         <Button
@@ -240,7 +266,12 @@ function SetAmountsView({
   );
 
   return (
-    <FormScreen isOpen onClose={requestClose} title={SET_AMOUNTS_WORDS.title}>
+    <FormScreen
+      isOpen
+      onClose={requestClose}
+      title={SET_AMOUNTS_WORDS.title}
+      backLabel='Back'
+    >
       <div
         data-set-amounts=''
         className='sm:[&_.form-footer]:bg-popover sm:[&_.form-footer]:sticky sm:[&_.form-footer]:bottom-0 sm:[&_.form-footer]:z-10'
