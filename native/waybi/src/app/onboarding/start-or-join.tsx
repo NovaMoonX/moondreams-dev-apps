@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 
 import { ChoiceRow } from '@/circles/parts';
 import { skipCirclesForNow } from '@/onboarding/afterSignIn';
-import { InviteScene } from '@/onboarding/scenes/InviteScene';
+import { WaybiArt } from '@/art/WaybiArt';
 
 // The canvas's OnbStartJoin: the step after sign-in for someone in no circle yet, also reached from **Your circles**.
 export default function StartOrJoin() {
@@ -24,7 +24,7 @@ export default function StartOrJoin() {
         </Button>
       }
     >
-      <InviteScene />
+      <WaybiArt id='invite' />
       <View className='gap-2.5 px-1'>
         <Text
           accessibilityRole='header'

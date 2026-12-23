@@ -33,4 +33,4 @@ Waybi does what it says, every time, and never more than the person chose.
 
 ## In every PR
 
-Every Waybi PR has a section **`## How this meets Waybi's principles`** with one line each for **Simple**, **Transparent** and **Trustworthy**: what the change does for that principle, or "No change" and why. A change that pulls against a principle says so there and becomes an item for the owner before merge. The product and design reviewers check each line against the diff, and the `Waybi principles` check fails a Waybi PR without the section.
+Every Waybi PR that changes what people get (the app, its server functions, its web pages or the copy they share; not tests, CI flows, scripts or docs) has a section **`## How this meets Waybi's principles`** with one line each for **Simple**, **Transparent** and **Trustworthy**: what the change does for that principle, or "No change" and why. A change that pulls against a principle says so there and becomes an item for the owner before merge. The product and design reviewers check each line against the diff, and the `Waybi principles` check fails a Waybi PR without the section.
