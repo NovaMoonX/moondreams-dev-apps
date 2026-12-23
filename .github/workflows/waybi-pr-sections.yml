@@ -1,7 +1,8 @@
 name: Waybi PR sections
 # Every Waybi PR shows how it meets Waybi's principles (docs/waybi/principles.md), and a PR labelled `feedback` keeps
 # docs/waybi/feedback-log.md up to date (the owner, Dec 23). Runs on every PR; it passes at once for one that touches
-# no Waybi file and has no `feedback` label. Reads only the event and git, so the installation's API limit can't fail it.
+# no Waybi file and has no `feedback` label. In every app, it also fails a body that names a PR or issue as a bare #1234
+# instead of a link (the owner, Dec 23). Reads only the event and git, so the installation's API limit can't fail it.
 on:
   pull_request:
     types:
@@ -26,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: The principles section and the feedback log
+      - name: The principles section, the feedback log and linked PR numbers
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
