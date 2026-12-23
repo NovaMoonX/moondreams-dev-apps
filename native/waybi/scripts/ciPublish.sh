@@ -16,9 +16,11 @@ BOT_MAIL='41898282+github-actions[bot]@users.noreply.github.com'
 [ "$OUTCOME" = cancelled ] && { echo "Run cancelled; the comment is left as it was."; exit 0; }
 
 shots=()
-# Maestro keeps the flows' screenshots in its dated folder under .qa/ci; gather them all, oldest first.
+# Maestro keeps the flows' screenshots in its dated folder under .qa/ci; gather them all, oldest first. Left out: the
+# pin check's pictures (checks/), the theme switch's dark picture (review pictures are light only, Dec 22), and the
+# map flow's own welcome, sign-in and home, which the smoke flow already shows.
 if [ -d "$OUT" ]; then
-  while IFS= read -r f; do shots+=("$f"); done < <(find "$OUT" -path "$OUT/screens" -prune -o -name '*.png' -printf '%T@ %p\n' | sort -n | cut -d' ' -f2-)
+  while IFS= read -r f; do shots+=("$f"); done < <(find "$OUT" \( -path "$OUT/screens" -o -path "$OUT/checks" \) -prune -o -name '*.png' ! -name '*dark*' ! -path "$OUT/map/*/0[123]-*" -printf '%T@ %p\n' | sort -n | cut -d' ' -f2-)
   # Screens flows' pictures (.maestro/screens): <flow>--<shot>--light.png and --dark.png, in name order.
   while IFS= read -r f; do shots+=("$f"); done < <(find "$OUT/screens" -maxdepth 1 -name '*--*--*.png' 2>/dev/null | sort)
 fi
@@ -89,6 +91,9 @@ case "$OUTCOME" in
   skipped) head="**Failed before the flows ran:** the build, the emulators or Metro. The run's log says which step." ;;
   *)
     failed="$(grep -m1 -E '^\[Failed\]' "$OUT/maestro.log" 2>/dev/null || true)"
+    # The map flow (map-pins.yaml) and Delete account run after the smoke flow, each with its own log.
+    [ -z "$failed" ] && failed="$(grep -m1 -E '^\[Failed\]' "$OUT/map.log" 2>/dev/null | sed 's/^/The map flow: /' || true)"
+    [ -z "$failed" ] && failed="$(grep -m1 -E '^\[Failed\]' "$OUT/delete-account.log" 2>/dev/null | sed 's/^/Delete account: /' || true)"
     head="**Failed.** ${failed:-The flows didn't finish; the run's log says where it stopped.}" ;;
 esac
 body="$MARK
