@@ -7,7 +7,7 @@ import { useCSSVariable } from 'uniwind';
 import { getTrackingStatus, isTrackingAvailable } from '../../modules/waybi-tracking';
 import { DebugBlock, DebugRow } from '@/debug/DebugBlock';
 import { getLastTold, usePermissions } from '@/lib/permissions';
-import { Pip } from '@/onboarding/Pip';
+import { Pip } from '@/art/WaybiArt';
 
 // The permission screens' shared layout, as the canvas's ScreenPermission and OnbNotify boards draw it: Pip on the
 // lavender disc, the title and why, a card of short lines, and the main button with a quiet "Not now" under it.

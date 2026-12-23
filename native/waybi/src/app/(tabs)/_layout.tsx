@@ -1,12 +1,18 @@
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import type { ReactNode } from 'react';
-import { type ColorValue, Text, View } from 'react-native';
+import { type ColorValue, PixelRatio, Text, View } from 'react-native';
+// The tab bar is the one bar outside @moondreams/native-ui that meets the system's bottom inset itself.
+// eslint-disable-next-line no-restricted-imports
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
+import { usePendingDeletion } from '@/account/PendingDeletion';
+import { useAuth } from '@/auth/AuthProvider';
 import { usePermissionsFirst } from '@/lib/permissions';
 import { showOnce } from '@/permissions/shownThisRun';
+import { LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '@/ui/tabBar';
 
 // The signed-in home: Map, Places, History and Sharing, as the canvas board "Map home" draws the bar. The selected
 // tab's icon sits in a lavender pill. The bar keeps clear of the home indicator itself.
@@ -51,7 +57,7 @@ function TabIcon({ focused, children }: { focused: boolean; children: ReactNode 
 /** A tab's name in the extra-bold Nunito of the theme's `font-sans-extrabold`, in the bar's tint. */
 function TabLabel({ color, children }: { color: ColorValue; children: string }) {
   return (
-    <Text className='font-sans-extrabold text-xs' style={{ color }}>
+    <Text className='font-sans-extrabold text-xs' style={{ color }} maxFontSizeMultiplier={LABEL_MAX_SCALE}>
       {children}
     </Text>
   );
@@ -61,12 +67,22 @@ export default function TabsLayout() {
   // Before the tabs, once: the location ask (whose Continue starts tracking), the missing-permission screen, the
   // notifications ask. Each goes back to the map when done.
   const { route } = usePermissionsFirst('/map');
+  // Someone who signs back in during the 14 days sees the day their account goes and Cancel deletion first, on
+  // Your account. Decided once a run, the first time the request is read, so asking from Your account later doesn't
+  // send them there again.
+  const { user } = useAuth();
+  const deletion = usePendingDeletion(user?.uid ?? null);
+  if (deletion.loaded && showOnce('deletion-check') && deletion.pending)
+    return <Redirect href='/account' />;
   // Each opens at most once per run, so "Not now" goes on to the map instead of bringing it straight back.
   if (route && showOnce(route)) return <Redirect href={route} />;
   return <Home />;
 }
 
 function Home() {
+  // The bar ends above whatever the system draws at the bottom (gesture bar, three buttons, a folded or unfolded Fold).
+  const insets = useSafeAreaInsets();
+  const barHeight = tabBarContentHeight(PixelRatio.getFontScale()) + insets.bottom;
   const surface = String(useCSSVariable('--color-popover') ?? '');
   const line = String(useCSSVariable('--color-border') ?? '');
   const selected = String(useCSSVariable('--color-secondary-foreground') ?? '');
@@ -87,7 +103,14 @@ function Home() {
         headerShown: false,
         tabBarActiveTintColor: selected,
         tabBarInactiveTintColor: muted,
-        tabBarStyle: { backgroundColor: surface, borderTopColor: line, borderTopWidth: 1, paddingTop: 8 },
+        tabBarStyle: {
+          backgroundColor: surface,
+          borderTopColor: line,
+          borderTopWidth: 1,
+          height: barHeight,
+          paddingTop: TAB_BAR.padTop,
+          paddingBottom: insets.bottom + TAB_BAR.padBottom,
+        },
         tabBarLabel: TabLabel,
       }}
     >
