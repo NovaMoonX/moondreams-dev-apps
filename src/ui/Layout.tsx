@@ -26,7 +26,11 @@ import { useSiteNotice } from '@hooks/useSiteNotice';
 import { pruneSharedFiles } from '@/lib/sharedFiles';
 
 /** Pages a visitor opens from a link: the site's menu and account button have no use there, so the header is left off. */
-const PUBLIC_SHARE_PREFIXES = ['/pinch/shared/', '/going-once/s/'];
+const PUBLIC_SHARE_PREFIXES = [
+  '/pinch/shared/',
+  '/going-once/s/',
+  '/waybi/join/',
+];
 
 /** The title until a page names what it shows; Pinch's shared page swaps in the recipe's name once it loads. */
 const getPageTitle = (pathname: string, appName: string | null) => {
@@ -35,6 +39,7 @@ const getPageTitle = (pathname: string, appName: string | null) => {
   }
   if (pathname.startsWith('/pinch/shared/')) return 'Shared on Pinch';
   if (pathname.startsWith('/going-once/s/')) return 'Things for sale';
+  if (pathname.startsWith('/waybi/join/')) return 'Join a circle on Waybi';
   return appName ? `${appName} - Moondreams Dev Apps` : 'Moondreams Dev Apps';
 };
 

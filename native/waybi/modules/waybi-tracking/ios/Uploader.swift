@@ -28,6 +28,8 @@ final class Uploader {
     let freshness: String
     /// True while standard location updates run, so iOS keeps the app running and a delayed upload still fires.
     let keepsRunning: Bool
+    /// Why the app stopped tracking, while it is stopped; this upload replaces the whole spot, so it goes up too.
+    let stopped: String?
   }
 
   private static let batchSize = 500
@@ -170,6 +172,7 @@ final class Uploader {
       spot["mode"] = state.mode
       spot["freshness"] = state.freshness
       spot["updatedAt"] = FirebaseBridge.serverTimestamp
+      if let stopped = state.stopped { spot["stopped"] = stopped }
       updates["waybi/live/\(uid)"] = spot
     }
     attempt += 1

@@ -113,6 +113,15 @@ export const router = createBrowserRouter([
         },
       },
       {
+        path: 'waybi/join/:code',
+        HydrateFallback: Loading,
+        lazy: async () => {
+          const { default: WaybiJoin } =
+            await import('@screens/waybi/WaybiJoin');
+          return { Component: WaybiJoin };
+        },
+      },
+      {
         path: 'a-list/shared/:shareId',
         HydrateFallback: Loading,
         lazy: async () => {
