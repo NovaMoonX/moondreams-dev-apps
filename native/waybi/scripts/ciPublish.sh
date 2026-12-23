@@ -145,6 +145,14 @@ Nothing should sit under Android's buttons or be cut off at either edge (docs/co
 |---|---|---|---|
 $devices_table"
 fi
+# A tap that did nothing the first time (the flow took a second-tap-<where> picture, then tapped again): could be the
+# emulator, could be a bug people would see, so it is always listed.
+second_taps="$(find "$OUT" -name '*second-tap-*.png' 2>/dev/null | sed 's|.*second-tap-||; s|--.*||; s|\.png$||' | sort -u | paste -sd, - | sed 's/,/, /g')"
+if [ -n "$second_taps" ]; then
+  body+="
+
+**Taps that needed a second try:** $second_taps. The first tap did nothing for 8 seconds; the second worked. This may be the emulator or a bug people would see, so it is checked on a phone."
+fi
 
 # The run's own summary page always gets the same result and screenshots: it needs no API call, so it still shows
 # them when the repo's hourly API allowance is used up (it was, on #1709's first green run).
