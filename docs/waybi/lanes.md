@@ -2,6 +2,8 @@
 
 Waybi's MVP is built by four sessions side by side, one per lane (owner, Dec 22: "Yes, split it up", then "Set these up" and "Do all five"). This page says who owns what, which files need a heads-up before anyone changes them, and how a PR gets from a lane onto main. Every lane reads it before touching shared code, and again when it picks up after a break. The owner's decisions, and the questions still open for her, are in [decisions.md](decisions.md).
 
+Every lane weighs its work against [Waybi's principles](principles.md) (simple, transparent, trustworthy) and gives each PR the section they ask for; feedback from the owner is logged in [feedback-log.md](feedback-log.md), and the PR that answers it updates its entry.
+
 A lane's thread is its Claude Duet thread, and the coordinator is the channel session that briefs the lanes and talks to the owner.
 
 ## The lanes
