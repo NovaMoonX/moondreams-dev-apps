@@ -15,7 +15,6 @@ steps below once, before a build that asks Apple for push permission.
 6. Tell Claude it's done.
 
 Done Dec 22, 1:09 PM ET (the APNs key was already listed). The app's config sets the `aps-environment` entitlement, so the next iOS build (EAS refreshes the provisioning profile) asks Apple for push. iPhones on an older build save no token and get no push messages until they install it; nothing else changes for them.
-6. Tell Claude it's done. The next PR adds the `aps-environment` entitlement and refreshes the provisioning profile on the next iOS build. Until then the iPhone app saves no token and gets no push messages, and nothing else changes.
 
 ## How it works
 
