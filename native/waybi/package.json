@@ -39,6 +39,7 @@
     "live:check": "node --experimental-strip-types --no-warnings scripts/checkLiveState.mjs",
     "live-dot:check": "node --experimental-strip-types --no-warnings scripts/checkLiveDot.mjs",
     "units:check": "node --experimental-strip-types --no-warnings scripts/checkUnits.mjs && node scripts/checkBareM.mjs",
+    "photo:check": "node --experimental-strip-types --no-warnings scripts/checkPhoto.mjs",
     "bars:check": "node --experimental-strip-types --no-warnings scripts/checkSystemBars.mjs",
     "invite:check": "node --experimental-strip-types --no-warnings scripts/checkInviteReady.mjs"
   },
@@ -65,6 +66,8 @@
     "expo-dev-client": "~58.0.23",
     "expo-file-system": "~58.0.18",
     "expo-font": "~58.0.12",
+    "expo-image-manipulator": "~58.0.16",
+    "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.1.1",
     "expo-sharing": "~58.0.24",
