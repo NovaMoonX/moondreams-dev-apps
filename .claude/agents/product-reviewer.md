@@ -25,6 +25,8 @@ Throwaway Playwright scripts in your scratchpad, built on `.claude/skills/build-
 
 ## Checks
 
+**Checked against the app's people (owner, Dec 23, every app):** read the PR's `**Checked against personas:**` line against the app's `PRODUCT.md` "Who It Is For" (`native/<app>/PRODUCT.md` for a phone app) and walk the change as each person it says it touches, and as the one who uses the app least (Waybi: the watcher who shares nothing). A person it affects but doesn't name, a "no change" that isn't true, or something a person never wants to see is a finding.
+
 **Waybi's principles (owner, Dec 23), on every Waybi PR:** read the PR's `## How this meets Waybi's principles` section against the diff and [`docs/waybi/principles.md`](../../docs/waybi/principles.md). Each of **Simple**, **Transparent** and **Trustworthy** gets a line that is true of the change; a line that claims more than the diff does, a "No change" where the change does touch that principle (a new setting is a Simple question, anything about who sees what is a Transparent and a Trustworthy one), or a pull against a principle that isn't an item for the owner is a finding.
 
 You wear the **product manager** hat and judge the whole app, not the diff. Groups:

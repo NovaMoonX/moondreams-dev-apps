@@ -1,7 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 
-// Apps join as they're touched.
-const REQUIRED = ['runway'];
+// Apps join as they're touched. A phone app lives under native/ (owner, Dec 23: every app keeps its personas or major use
+// cases, and design and product reviews check the work against them).
+const REQUIRED: Record<string, string> = {
+  runway: 'src/apps/runway/PRODUCT.md',
+  waybi: 'native/waybi/PRODUCT.md',
+};
 
 const MIN_PEOPLE = 2;
 
@@ -12,8 +16,7 @@ const peopleIn = (doc: string) => {
   return (body.match(/^### .+$/gm) ?? []).length;
 };
 
-const failures = REQUIRED.flatMap((id) => {
-  const path = `src/apps/${id}/PRODUCT.md`;
+const failures = Object.values(REQUIRED).flatMap((path) => {
   if (!existsSync(path)) return [`${path}: missing`];
   const count = peopleIn(readFileSync(path, 'utf8'));
   if (count === null) return [`${path}: no "## Who It Is For" heading`];
@@ -28,4 +31,4 @@ if (failures.length > 0) {
   console.error(failures.join('\n'));
   process.exit(1);
 }
-console.log(`app people: ${REQUIRED.join(', ')} ok`);
+console.log(`app people: ${Object.keys(REQUIRED).join(', ')} ok`);
