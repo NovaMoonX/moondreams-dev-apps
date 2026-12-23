@@ -94,7 +94,7 @@ export function YourPhotoRow() {
     <View className='bg-muted flex-row items-center gap-4 rounded-2xl px-4 py-3'>
       <PhotoCircle photo={photo} size={56} />
       <View className='flex-1 gap-2'>
-        <Button size='sm' variant='secondary' loading={busy || !loaded} onPress={() => void pick()}>
+        <Button size='sm' variant='secondary' loading={busy} disabled={!loaded} onPress={() => void pick()}>
           {photo ? 'Change photo' : 'Add a photo'}
         </Button>
         {photo ? (
