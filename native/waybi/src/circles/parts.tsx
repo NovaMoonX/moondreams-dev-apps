@@ -2,7 +2,7 @@ import { cn } from '@moondreams/native-ui';
 import { router, useFocusEffect } from 'expo-router';
 import { ChevronLeft, ChevronRight, Plus, Ticket } from 'lucide-react-native';
 import { type ReactNode, useCallback } from 'react';
-import { BackHandler, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { formatCode, LEVEL_CHOICES } from '@/data/circles';
@@ -127,7 +127,7 @@ export function GroupHeading({ children }: { children: string }) {
   );
 }
 
-/** The three choices of what a circle sees, as radio rows with a line under each. */
+/** The choices of what a circle sees, as radio rows with a line under each. */
 export function LevelOptions({
   value,
   onChange,
@@ -242,12 +242,16 @@ export function CodeBoxes({
   active = null,
   boxClassName = 'max-w-[46px]',
   hidden = false,
+  loading = false,
 }: {
   code: string;
   active?: number | null;
   boxClassName?: string;
   hidden?: boolean;
+  /** The code is on its way from the server: the boxes say so instead of sitting empty. */
+  loading?: boolean;
 }) {
+  const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const box = (index: number) => (
     <View
       key={index}
@@ -275,13 +279,25 @@ export function CodeBoxes({
       accessibilityLabel={
         code.length > 0
           ? `Invite code ${formatCode(code)}`
-          : 'Invite code, empty'
+          : loading
+            ? 'Making your invite code'
+            : 'Invite code, empty'
       }
-      className='w-full flex-row items-center justify-center gap-[7px]'
+      className='w-full items-center gap-2'
     >
-      {[0, 1, 2].map(box)}
-      <View className='bg-muted-foreground h-[3px] w-3 shrink-0 rounded-sm' />
-      {[3, 4, 5].map(box)}
+      <View className='w-full flex-row items-center justify-center gap-[7px]'>
+        {[0, 1, 2].map(box)}
+        <View className='bg-muted-foreground h-[3px] w-3 shrink-0 rounded-sm' />
+        {[3, 4, 5].map(box)}
+      </View>
+      {loading && code.length === 0 ? (
+        <View className='flex-row items-center gap-2' testID='invite-code-loading'>
+          <ActivityIndicator size='small' color={muted} />
+          <Text className='text-muted-foreground font-sans text-sm'>
+            Making your code…
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }

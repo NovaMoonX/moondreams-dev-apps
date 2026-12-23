@@ -10,6 +10,7 @@ import {
 import { useEffect, useState } from 'react';
 import { Share } from 'react-native';
 
+import { makeInviteCache } from '@/data/inviteCache';
 import { CallableError, callFunction } from '@/lib/firebase/callable';
 
 import {
@@ -38,7 +39,7 @@ export const CIRCLE_NAME_SUGGESTIONS = [
 export const CIRCLE_NAME_LIMIT = 60;
 
 /**
- * The three choices for what a circle sees, in the words of the canvas (never the level's own name). The last one
+ * The four choices for what a circle sees, in the words of the canvas (never the level's own name). The last one
  * leads with what the person keeps, seeing their people, as well as what the circle no longer sees (owner, Dec 22).
  */
 export const LEVEL_CHOICES: readonly {
@@ -47,6 +48,12 @@ export const LEVEL_CHOICES: readonly {
   body: string;
   chip: string;
 }[] = [
+  {
+    level: 'stream',
+    title: 'They see you move, live',
+    body: 'Your dot moves with you, every few seconds while you travel. Uses more battery.',
+    chip: 'Live',
+  },
   {
     level: 'live',
     title: 'They see you on the map',
@@ -243,9 +250,18 @@ export const inviteLink = (code: string) => `waybi://join/${code}`;
 
 export type Invite = { code: string; expiresAt: number };
 
-/** The circle's invite code: the one already out, or a new one once that runs out. */
-export const getInvite = (cid: string) =>
-  callFunction<Invite>('createWaybiInvite', { cid });
+const invites = makeInviteCache((cid) =>
+  callFunction<Invite>('createWaybiInvite', { cid }),
+);
+
+/**
+ * The circle's invite code: the one already out, or a new one once that runs out. A request already on its way, or a
+ * code fetched in the last few minutes, is reused (`inviteCache.ts`).
+ */
+export const getInvite = (cid: string) => invites.get(cid);
+
+/** Starts fetching a circle's code for the screen that shows it next (a new circle's ready screen, Invite). */
+export const prefetchInvite = (cid: string) => invites.prefetch(cid);
 
 export type InviteLook = {
   cid: string;

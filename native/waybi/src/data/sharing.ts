@@ -90,9 +90,10 @@ function readMember(uid: string, value: unknown): CircleMember | null {
     return null;
   const breakUntil =
     typeof record.breakUntil === 'number' ? record.breakUntil : null;
+  const name = typeof record.name === 'string' ? record.name : null;
   return {
     uid,
-    name: typeof record.name === 'string' ? record.name : null,
+    name,
     joinedAt: record.joinedAt,
     level: record.level,
     breakUntil,

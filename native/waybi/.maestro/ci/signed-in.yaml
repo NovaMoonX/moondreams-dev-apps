@@ -1,0 +1,6 @@
+# The start of every screens flow (.maestro/screens/): a fresh install, opened on Metro, signed in as the emulator's
+# test person, on Home. Run it first with runFlow: ../ci/signed-in.yaml.
+appId: dev.moondreams.waybi
+---
+- runFlow: open.yaml
+- runFlow: sign-in.yaml

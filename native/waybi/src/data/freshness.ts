@@ -5,8 +5,8 @@
 //
 // Live is only for someone on the Live sharing level, and only while their updates keep arriving; everyone else
 // shows their spot's age, however new it is (owner, Dec 21: https://claude.ai/artifact/JmKRt5ZhEu1kMZgRqb3313).
-// That level doesn't exist yet (today's `live` value in `SharingLevel` is the one people see as "On the map"), so
-// every caller passes `isLiveLevel: false` until it does.
+// The map works out Live from the Live record itself (`src/live/liveDot.ts`, 15 seconds moving, 90 still) and passes
+// `isLiveLevel: false` here for the age; other screens still pass false until they read that record.
 
 /** Whether the person shares at the Live level (none can yet, so always false for now). */
 export type LiveLevel = { isLiveLevel: boolean };
@@ -85,6 +85,12 @@ export function formatAge(atMs: number, nowMs: number): string {
   if (age < DAY) return `${Math.floor(age / HOUR)} hr ago`;
   const days = Math.floor(age / DAY);
   return days === 1 ? '1 day ago' : `${days} days ago`;
+}
+
+/** A moment with its date, for words kept outside Waybi (a pin in another map app): "Dec 22, 8:20 AM". */
+export function formatSeenAt(ms: number): string {
+  const at = new Date(ms);
+  return `${at.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 }
 
 /** A moment in the phone's own time: "8:20 AM" today, "Mon 8:20 PM" this week, "Dec 3" before that. */

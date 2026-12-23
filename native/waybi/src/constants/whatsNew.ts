@@ -15,6 +15,50 @@ export type WhatsNewRelease = {
 
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    version: '0.1.3',
+    date: '2026-12-22',
+    showModal: true,
+    entries: [
+      {
+        emoji: '🗺️',
+        title: 'Your circle on a map',
+        description:
+          'Waybi opens on a map of the people who share their spot with you, with how long ago each one was seen. Open a spot in your own maps app to see what is around them.',
+      },
+      {
+        emoji: '👋',
+        title: 'Circles',
+        description:
+          'Start a circle and send your people the link or the six-character code, or join one with a code. You pick what each circle sees.',
+      },
+      {
+        emoji: '⚡',
+        title: 'Live',
+        description:
+          'Choose "Live" for a circle and they see you move on the map as it happens. It uses more battery, so it slows to every few minutes when your battery is low.',
+      },
+      {
+        emoji: '📍',
+        title: 'Sharing that keeps going',
+        description:
+          'If your phone stops Waybi in the background, your spot keeps updating. If location is turned off, Waybi pauses sharing, tells your circles why and shows how to turn it back on.',
+      },
+    ],
+  },
+  {
+    version: '0.1.2',
+    date: '2026-12-22',
+    showModal: false,
+    entries: [
+      {
+        emoji: '🦉',
+        title: 'A proper welcome',
+        description:
+          "Opening Waybi for the first time starts with Pip's welcome, and signing back in by phone always lands on Home.",
+      },
+    ],
+  },
+  {
     version: '0.1.1',
     date: '2026-12-21',
     showModal: false,
