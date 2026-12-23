@@ -45,7 +45,7 @@ Design rules about how much text a screen shows are in [design-ux.md](design-ux.
 | location data | where you are, your spot |
 | in real time | every few seconds (or the real time it takes) |
 | frequency, interval | how often |
-| notification (in a sentence) | a note, an alert |
+| a note (for a notification) | notified, a notification, an alert. Never "a note" (owner, Dec 23, every app) |
 | error occurred | what went wrong, in plain words, and what to do |
 
 ## Sources
