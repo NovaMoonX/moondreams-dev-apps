@@ -69,6 +69,8 @@ jobs:
       - run: npm run open-in-maps:check
       # Where Waybi opens: the welcome on a fresh install, sign-in after it, home when signed in; every guard names its redirect.
       - run: npm run -s routing:check
+      # Your photo: its rules, the step after the first circle, Your account and the map (src/photos/).
+      - run: npm run -s photo:check
       # Nothing sits under the system bars: the tab bar fits its labels, every screen uses Screen (docs/conventions/foldables.md).
       - run: npm run -s bars:check
       # The invite code is on its way before its screen opens, and says so while it travels (src/data/inviteCache.ts).
