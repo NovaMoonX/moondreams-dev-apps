@@ -203,11 +203,21 @@ if [ ${#screens[@]} -gt 0 ]; then
   # 475 and 730 dp wide). Three-button navigation is the taller bar, on the Pixel 7's own size. The theme switch and
   # the pin check run once, above, on the Pixel 7 only.
   devices=("fold-folded:1248x1972:420:gesture" "fold-unfolded:1828x2448:400:gesture" "three-button::::threebutton")
+  # Which screens: the ones this PR changed, plus Home and the tab bar. With the all-screens label, every screen once
+  # in light already takes about 11 minutes, and three more passes of all of them would pass the job's 40-minute limit
+  # (#1780's first run), so all-screens adds no extra device pictures beyond those.
+  device_screens=()
+  for name in "${screens[@]}"; do
+    case " ${SCREENS_CHANGED:-} " in
+      *"/.maestro/screens/$name.yaml"*|*"/.maestro/screens/$name.after-theme.yaml"*) device_screens+=("$name") ;;
+      *) case "$name" in home|tab-bar) device_screens+=("$name") ;; esac ;;
+    esac
+  done
   for spec in "${devices[@]}"; do
     IFS=: read -r dev size density nav <<< "$spec"
     if [ -n "$size" ]; then adb shell wm size "$size"; adb shell wm density "$density"; fi
     if [ "$nav" = threebutton ]; then adb shell cmd overlay enable com.android.internal.systemui.navbar.threebutton; sleep 3; fi
-    for name in "${screens[@]}"; do
+    for name in "${device_screens[@]}"; do
       runout="$OUT/screens/run-$dev-$name"; mkdir -p "$runout"
       echo "::group::Screens: $name ($dev)"
       (cd .maestro/screens && maestro test "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
