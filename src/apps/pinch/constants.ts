@@ -927,14 +927,14 @@ export const REMINDER_KINDS: {
     emoji: '🍱',
     title: 'Food to eat soon or past its date',
     description:
-      'One note in the morning that names what is due. The dish names show on your lock screen.',
+      'One notification in the morning that names what is due. The dish names show on your lock screen.',
   },
   {
     key: 'expiring',
     emoji: '🥫',
     title: 'Ingredients about to expire',
     description:
-      'The same morning note also names the ingredients in your pantry that are past their date or about to be. Their names show on your lock screen.',
+      'The same morning notification also names the ingredients in your pantry that are past their date or about to be. Their names show on your lock screen.',
   },
   {
     key: 'timers',
