@@ -15,7 +15,7 @@ export {
 // sentence or a picture of it (owner, Dec 21: "us two, there's like no context about it").
 
 /** The date the privacy policy last changed; change it with the policy's words. */
-export const WAYBI_POLICY_DATE = 'December 22, 2026';
+export const WAYBI_POLICY_DATE = 'December 23, 2026';
 
 /** A run of text with **bold** names, as in the app's intro. */
 export type Rich = string;

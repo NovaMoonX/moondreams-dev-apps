@@ -1,12 +1,13 @@
 import { cn } from '@moondreams/native-ui';
 import { BatteryLow, InfoIcon, MapIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { FreshnessBadge } from '@/components/FreshnessBadge';
 import { type Freshness, formatAge, formatClock } from '@/data/freshness';
 import type { SharingLevel } from '@/data/sharing';
+import { photoUri, type StoredPhoto } from '@/photos/photoModel';
 
 const TONES = ['bg-avatar-1', 'bg-avatar-2', 'bg-avatar-3', 'bg-avatar-4'] as const;
 
@@ -19,7 +20,15 @@ function toneFor(uid: string): (typeof TONES)[number] {
 /** Shown until the circle has a person's name from their sign-in. */
 export const UNNAMED = 'Circle member';
 
-type AvatarProps = { uid: string; name: string | null; freshness: Freshness; slowed?: boolean; onMap?: boolean };
+type AvatarProps = {
+  uid: string;
+  name: string | null;
+  freshness: Freshness;
+  slowed?: boolean;
+  onMap?: boolean;
+  /** Their photo, shown in place of their initial (src/photos/photoModel.ts). */
+  photo?: StoredPhoto | null;
+};
 
 /**
  * A low-battery badge tucked into the pin's lower right while a Live sharer's phone is saving battery. It sits inside
@@ -44,7 +53,7 @@ function SlowedBadge() {
  * (`src/live/liveDot.ts`). A slowed Live sharer's pin adds a low-battery badge and keeps the ring for its spot's age.
  * In the list only an old spot and a break are marked, unfaded; the badge says the rest.
  */
-export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false }: AvatarProps) {
+export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false, photo = null }: AvatarProps) {
   const initial = (name?.trim()[0] ?? '?').toUpperCase();
   const onBreak = freshness === 'break';
   const isOld = freshness === 'gettingOld' || freshness === 'lastKnown';
@@ -56,11 +65,21 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = fal
         freshness === 'gettingOld' && 'border-stale border-[3px] border-dashed',
         freshness === 'lastKnown' && 'border-muted-foreground border-[3px]',
         onMap && isOld && 'opacity-80',
+        photo && 'overflow-hidden',
       )}
     >
-      <Text className={cn('font-sans-extrabold text-base', onBreak ? 'text-muted-foreground' : 'text-avatar-foreground')}>
-        {initial}
-      </Text>
+      {photo ? (
+        // A break keeps the photo but fades it, so "Taking a break" still reads at a glance.
+        <Image
+          source={{ uri: photoUri(photo) }}
+          accessibilityIgnoresInvertColors
+          className={cn('h-full w-full rounded-full', onBreak && 'opacity-50')}
+        />
+      ) : (
+        <Text className={cn('font-sans-extrabold text-base', onBreak ? 'text-muted-foreground' : 'text-avatar-foreground')}>
+          {initial}
+        </Text>
+      )}
     </View>
   );
   if (!onMap) return avatar;
@@ -90,6 +109,7 @@ function mapRing(freshness: Freshness, avatar: ReactNode) {
 type RowProps = {
   uid: string;
   name: string | null;
+  photo?: StoredPhoto | null;
   /** Their level in the circle on show: only `live` lets the viewer see a spot. */
   level: SharingLevel;
   freshness: Freshness;
@@ -140,7 +160,7 @@ function spokenDetail(status: Status, detail: string) {
 }
 
 /** One person in the map's list: avatar, name, what their spot says, and how fresh it is. */
-export function PersonRow({ uid, name, onPress, onOpenInMaps, onExplainLive, ...status }: RowProps) {
+export function PersonRow({ uid, name, photo = null, onPress, onOpenInMaps, onExplainLive, ...status }: RowProps) {
   const detail = detailLine(status);
   const shownName = name ?? UNNAMED;
   const iconColor = String(useCSSVariable('--color-muted-foreground') ?? '');
@@ -155,7 +175,7 @@ export function PersonRow({ uid, name, onPress, onOpenInMaps, onExplainLive, ...
         accessibilityLabel={`${shownName}, ${spokenDetail(status, detail)}`}
         className='min-h-16 min-w-0 flex-1 flex-row items-center gap-3.5 py-2'
       >
-        <PersonAvatar uid={uid} name={name} freshness={status.freshness} />
+        <PersonAvatar uid={uid} name={name} freshness={status.freshness} photo={photo} />
         <View className='min-w-0 flex-1'>
           <Text numberOfLines={1} className='font-sans-extrabold text-foreground text-base'>
             {shownName}
