@@ -6,6 +6,7 @@ import { Text, View } from 'react-native';
 import { DebugIcon } from '@/debug/DebugIcon';
 
 import { PersonRow } from '@/components/PersonRow';
+import { MyPin } from '@/map/MyPin';
 import { type MapsPerson, OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 
 // A development screen (waybi://dev/components) showing every shared piece in Waybi's look, for the PR's light and
@@ -117,6 +118,13 @@ export default function Components() {
       <View className='gap-1'>
         <Label description='As the map lists them, with Open in maps beside each spot on show.'>People</Label>
         <PeopleSample />
+      </View>
+
+      <View className='gap-1'>
+        <Label description='Your own spot on the map, as the map draws it.'>Your pin</Label>
+        <View className='bg-muted items-center rounded-2xl py-6'>
+          <MyPin />
+        </View>
       </View>
 
       <View className='gap-4'>

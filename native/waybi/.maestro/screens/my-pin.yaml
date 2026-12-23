@@ -1,17 +1,15 @@
-# Your own pin on the map (owner, Dec 22): Pip with a "You" tag, so it's clear the owl is you. Centers on your spot
-# (seeded by lib/10-people-circles-spots.js) and takes a picture.
+# Your own pin on the map (owner, Dec 22): Pip with a "You" tag, so it's clear the owl is you. CI's emulator draws no
+# map pins (Android draws them into the map's style as pictures), so the picture comes from the components screen,
+# which shows the same MyPin the map uses (src/map/MyPin.tsx).
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
-- extendedWaitUntil:
-    visible:
-      id: map-screen
-    timeout: 30000
-- tapOn: Center on me
-- waitForAnimationToEnd
-# On Android the pin is drawn as a picture in the map's style, which CI's software renderer can drop, so the tag is
-# looked for, not required; the picture shows it either way.
+- openLink: waybi://dev/components
+- scrollUntilVisible:
+    element:
+      id: my-pin
+    direction: DOWN
+    centerElement: true
 - assertVisible:
     text: You
-    optional: true
 - takeScreenshot: 01-my-pin
