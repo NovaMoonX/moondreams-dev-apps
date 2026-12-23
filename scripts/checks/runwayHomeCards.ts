@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { DAY_MS } from '@apps/runway/engine/dates';
+import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   CLOSED_CARD_DAYS,
   CLOSED_CARD_MAX,
@@ -44,6 +44,10 @@ import {
   selectListedDays,
   selectNeedsLastPay,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  selectCardNextStep,
+  type CardNextStep,
+} from '@apps/runway/store/selectors/cardNextStepSelectors';
 import type { RootState } from '@/store';
 import type { OpenPlan } from '@apps/runway/types';
 
@@ -141,6 +145,7 @@ const EVERY_ACT: Partial<HomeCardsInput> = {
       dueOn: day(2),
       inDays: 2,
       isPastDue: false,
+      nextStep: 'pay' as const,
       waitingCents: 4000,
       minimumCents: null,
     },
@@ -456,6 +461,7 @@ const cardDue = {
   dueOn: day(2),
   inDays: 2,
   isPastDue: false,
+  nextStep: 'pay' as const,
   waitingCents: 19700,
   minimumCents: 2500,
 };
@@ -906,4 +912,76 @@ assert.equal(
   'unfound',
 );
 
+// A card whose money still has to move asks for the move first, from either door.
+const soon = todayAsUtcDate() + 2 * DAY_MS;
+const linkState = (mainAccountId: 'a' | 'b', status = 'good') => {
+  const initial = runwayReducer(undefined, { type: '@@check' });
+  const account = (id: string, isPullAccount: boolean) => ({
+    id,
+    name: id,
+    institution: 'Bank',
+    kind: 'checking',
+    holds: [],
+    linkId: 'l',
+    isPullAccount,
+    countedTowardTotal: true,
+    balanceCents: null,
+    balanceOn: null,
+    archivedAt: null,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const balance = (id: string, cents: number) => ({
+    id,
+    asOf: Date.now(),
+    cents,
+    availableCents: cents,
+    limitCents: null,
+    hasInstantBalance: null,
+  });
+  return {
+    runway: {
+      ...initial,
+      plan: {
+        startDate: START,
+        mainAccountId,
+        trackingPeriods: [{ from: START, to: null, linkedFrom: START }],
+      },
+      accounts: [account('a', false), account('b', true)],
+      cards: [
+        {
+          id: 'v',
+          issuer: 'Visa',
+          name: null,
+          dueDay: new Date(soon).getUTCDate(),
+          payFromAccountId: 'b',
+          linkId: 'l',
+          archivedAt: null,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      links: [{ id: 'l', status, cardDetails: null }],
+      accountBalances: [
+        balance('a', 500000),
+        balance('b', 90000),
+        balance('v', 20375),
+      ],
+    },
+  } as unknown as RootState;
+};
+const stepOf = (state: RootState) => selectCardNextStep(state, 'v', soon, true);
+assert.equal(stepOf(linkState('a')), 'move');
+assert.equal(stepOf(linkState('b')), 'pay');
+assert.equal(stepOf(linkState('a', 'needsAttention')), 'reconnect');
+const doorOf = (nextStep: CardNextStep) =>
+  build({ level: 'link', dueCards: [{ ...cardDue, nextStep }] })
+    .cards.map(({ action }) => action.door)
+    .find((door) => door === 'card' || door === 'cardPay');
+assert.equal(doorOf(stepOf(linkState('a'))), 'card');
+assert.equal(doorOf(stepOf(linkState('b'))), 'cardPay');
+
+// Both waiting counts are named, so the moves are never hidden behind the purchases.
+const waiting = textOf({ level: 'link', toPlace: 28, placeable: 18 });
+assert.match(waiting, /Plus 10 transfers and deposits to check/);
 console.log('Runway Home cards checks passed');

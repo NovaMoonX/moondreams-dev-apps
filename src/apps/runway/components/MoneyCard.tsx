@@ -26,7 +26,10 @@ import {
 } from '@apps/runway/constants';
 import { getFreeToSpendFigure } from '@apps/runway/engine/balances';
 import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
-import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectAllMoneyCents,
+  selectBalances,
+} from '@apps/runway/store/selectors/billCoverSelectors';
 import { retryLastPay } from '@apps/runway/store/runwaySlice';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
@@ -229,6 +232,7 @@ function AllMoney({
   onOpen: () => void;
 }) {
   const balances = useAppSelector(selectBalances);
+  const allCents = useAppSelector(selectAllMoneyCents);
   const missing = useAppSelector((state) =>
     selectAccounts(state)
       .filter((account) => account.balanceCents === null)
@@ -241,9 +245,7 @@ function AllMoney({
     <>
       <Figure
         label={MONEY_CARD_WORDS.all}
-        value={
-          isKnown ? formatCents(balances.moneyOnHandCents) : HOME_WORDS.notSet
-        }
+        value={isKnown ? formatCents(allCents) : HOME_WORDS.notSet}
         isSet={isKnown}
         onOpen={onOpen}
       />

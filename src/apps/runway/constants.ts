@@ -2117,6 +2117,10 @@ export const HOME_CARD_WORDS = {
   sortTitle: (count: number) =>
     count === 1 ? '1 thing to sort' : `${count} things to sort`,
   placeLine: 'They already count. Sorting just makes it exact',
+  placeAlsoLine: (count: number) =>
+    count === 1
+      ? 'Plus 1 transfer or deposit to check'
+      : `Plus ${count} transfers and deposits to check`,
   shortEyebrow: 'Coming up short',
   fixEyebrow: 'Things to fix',
   fixTitle: (count: number) =>
@@ -5491,7 +5495,10 @@ export const ACCOUNT_WORDS = {
   emptyTitle:
     'Name the accounts your money sits in, or link your bank and they fill in.',
   linkBank: 'Link a bank',
-  allMoney: 'All your money',
+  inAccounts: 'In your accounts',
+  onItsWay: (amount: string) => `${amount} on its way to a card`,
+  notCounted: (amount: string) => `${amount} not counted`,
+  isAllMoney: (amount: string) => `${amount} is all your money`,
   allMoneyBar: 'Your money by account',
   count: (count: number) => (count === 1 ? '1 account' : `${count} accounts`),
   pullsFrom: 'Cards and bills pull from it',
@@ -5926,7 +5933,10 @@ export const CARD_MOVE_WORDS = {
     count === 1 ? "Choose where it's kept" : "Choose where they're kept",
   homeRow: (card: string) => `Move money for ${card}`,
   listTitle: 'Move money for your cards',
-  openLabel: (card: string) => `Open ${card}`,
+  moreRoutes: (count: number) =>
+    count === 1 ? '+1 more move' : `+${count} more moves`,
+  openRoute: (card: string, from: string, to: string, more: number) =>
+    `Open ${card}, from ${from} to ${to}${more > 0 ? `, and ${more} more` : ''}`,
 } as const;
 
 export const CARD_WORDS = {
@@ -6606,7 +6616,6 @@ export const PLACE_WORDS = {
   cardTwice: (count: number) => `${count} may be in twice`,
   cardOther: (count: number) =>
     `${count} ${count === 1 ? 'transfer or deposit' : 'transfers and deposits'} to check`,
-  cardAlso: (parts: readonly string[]) => parts.join(' · '),
   whyTitle: 'Why this envelope is first',
   whyRule: 'Your rules are checked first, then past purchases from the store.',
   whyHeld: 'Your rule sends it here',
@@ -6646,6 +6655,13 @@ export const DEPOSIT_WORDS = {
 
 export const PAIR_WORDS = {
   whichTitle: 'Is this a move between your accounts?',
+  moveDoor: 'It’s between my accounts',
+  moveTitle: 'A move between your accounts',
+  moveWaits:
+    'Going to an account Runway sees? Leave this one, and it’s offered to pair when the money shows up there.',
+  heldTitle: 'This looks like a move between your accounts',
+  heldIn: (amount: string, into: string, day: string, from: string) =>
+    `${amount} already arrived in ${into} on ${day}. They pair once ${from} clears this one.`,
   cardWhichTitle: (card: string | null, from: string | null) =>
     `Did you pay ${card ?? 'a card'} from ${from ?? 'one of your accounts'}?`,
   notCardPayment: 'Not a card payment',

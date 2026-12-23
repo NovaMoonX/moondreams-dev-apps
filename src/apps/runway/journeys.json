@@ -900,7 +900,7 @@
           "screen": "SettingsScreen"
         },
         {
-          "say": "Accounts. Home's All your money also opens this.",
+          "say": "Accounts. Home's All your money also opens this; its heading is In your accounts, with a line for what is still pending.",
           "tap": null,
           "screen": "AccountsScreen"
         }
@@ -1289,7 +1289,7 @@
       "issue": 1588,
       "steps": [
         {
-          "say": "A card on Spend, or Needs a home on Home, says how many purchases wait to be placed.",
+          "say": "A card on Spend, or Needs a home on Home, says how many purchases wait to be placed. Transfers and deposits to check have their own door.",
           "tap": "2 purchases to place",
           "screen": "SpendScreen"
         },

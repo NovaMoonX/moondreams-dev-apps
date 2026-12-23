@@ -249,12 +249,15 @@ function PlaceStep({
         onDone={onDone}
         after={skipAndMore}
       >
-        <NeedsHomeAssign
-          purchase={purchase}
-          onStart={start}
-          onDone={onDone}
-          step={{ onSkip: onDone, more }}
-        />
+        {(moveDoor) => (
+          <NeedsHomeAssign
+            purchase={purchase}
+            onStart={start}
+            onDone={onDone}
+            step={{ onSkip: onDone, more }}
+            moveDoor={moveDoor}
+          />
+        )}
       </PairOffer>
     );
   };

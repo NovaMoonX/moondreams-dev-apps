@@ -9,32 +9,9 @@ import {
 import type { CardMovesSealed, DateOnly } from '@apps/runway/types';
 import {
   getMovedSoFar,
-  getOpenMoveCents,
+  getOpenCardMoves,
   isMoveDone,
 } from '@apps/runway/utils/cardMoveRecords';
-
-/** A card's moves still open for a due day: what each still needs after the amounts recorded, a move with nothing left dropped. */
-export const getOpenCardMoves = (
-  rows: readonly CardMoveRow[],
-  saved: CardMovesSealed,
-  landed: ReadonlySet<string>,
-  cardId: string,
-  dueOn: DateOnly | null,
-): CardMoveRow[] =>
-  dueOn === null
-    ? []
-    : rows
-        .filter((row) => row.cardId === cardId)
-        .map((row) => ({
-          ...row,
-          cents: getOpenMoveCents(
-            row.cents,
-            saved.records,
-            { ...row, dueOn },
-            landed,
-          ),
-        }))
-        .filter((row) => row.cents > 0);
 
 /** The cards Home asks about: something still open and the due day not marked "That's all for now". */
 export const getWaitingCardMoves = (

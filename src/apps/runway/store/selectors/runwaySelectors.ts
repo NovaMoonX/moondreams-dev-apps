@@ -1634,7 +1634,7 @@ export const selectSpendPurchases = createSelector(
 );
 
 /** Posted money in held by a pending money out that may be its other side, by the money in's id → the pending purchase. */
-const selectPendingHolds = createSelector(
+export const selectPendingHolds = createSelector(
   [selectKnownPurchases, (state: RootState) => state.runway.needsHome],
   findPendingHolds,
 );
@@ -2023,10 +2023,35 @@ export const selectAwaitingSortCount = createSelector(
 
 export type { NeedsHomeMove };
 
-/** `selectNeedsHome` split for the screen (`toNeedsHomeSections`). */
+/** `selectNeedsHome` split for the screen (`toNeedsHomeSections`), with a charge whose other side has already arrived among the moves rather than the charges. */
 export const selectNeedsHomeSections = createSelector(
-  [selectNeedsHome],
-  toNeedsHomeSections,
+  [
+    selectNeedsHome,
+    selectPendingHolds,
+    (state: RootState) => state.runway.needsHome,
+  ],
+  (list, holds, waiting) => {
+    const sections = toNeedsHomeSections(list);
+    const held = sections.charges.flatMap((out): NeedsHomeMove[] => {
+      const into = waiting.find((entry) => holds.get(entry.id)?.id === out.id);
+      if (into === undefined) return [];
+      const kind =
+        (into.paidByCardId ?? null) === null ? 'transfer' : 'cardPayment';
+      return [
+        {
+          purchase: out,
+          others: [{ purchase: into, kind }],
+          isAmbiguous: false,
+        },
+      ];
+    });
+    const heldIds = new Set(held.map(({ purchase }) => purchase.id));
+    return {
+      ...sections,
+      moves: [...sections.moves, ...held],
+      charges: sections.charges.filter(({ id }) => !heldIds.has(id)),
+    };
+  },
 );
 
 export const selectIsNeedsHomeLoaded = (state: RootState) =>

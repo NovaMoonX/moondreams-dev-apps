@@ -18,6 +18,11 @@ import { isConfirmNoticeDue } from '@/lib/emailForwarding/confirmNotice';
 import { auth } from '@/lib/firebase/config';
 import { store, useAppDispatch, useAppSelector } from '@/store';
 import { waitUntil } from '@/utils/waitUntil';
+import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
+import {
+  selectCardNextStep,
+  type CardNextStep,
+} from '@apps/runway/store/selectors/cardNextStepSelectors';
 import {
   CARD_DUE_WARN_DAYS,
   DONE_FOR_YOU_DAYS,
@@ -264,6 +269,15 @@ export function useHomeCards() {
       )
       .join(),
   ).split(',');
+  const canLink = useCanLinkBank();
+  const nextSteps = useAppSelector((state) =>
+    dueCards
+      .map(
+        (due) =>
+          selectCardNextStep(state, due.card.id, due.dueOn, canLink) ?? '',
+      )
+      .join(),
+  ).split(',');
   const paidDay = listed.confirmed.find(
     (day) => day.dayKey === homeMoves?.dayKey,
   );
@@ -430,6 +444,7 @@ export function useHomeCards() {
       name: getCardName(due.card, allCards),
       dueOn: due.dueOn,
       inDays: due.inDays,
+      nextStep: (nextSteps[index] || null) as CardNextStep,
       isPastDue: due.isPastDue,
       minimumCents: minimums[index] === '' ? null : Number(minimums[index]),
       waitingCents: getCardToPayCents(

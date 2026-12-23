@@ -4960,6 +4960,7 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-a',
       cardId: null,
+      category: 'TRANSFER_OUT_ACCOUNT_TRANSFER',
     },
     {
       id: 'seed-link-transfer-in',
@@ -4969,6 +4970,7 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-b',
       cardId: null,
+      category: 'TRANSFER_IN_ACCOUNT_TRANSFER',
     },
     {
       id: 'seed-link-unclear-out-a',
@@ -4978,6 +4980,7 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-a',
       cardId: null,
+      category: 'TRANSFER_OUT_ACCOUNT_TRANSFER',
     },
     {
       id: 'seed-link-unclear-out-b',
@@ -4987,6 +4990,7 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-a',
       cardId: null,
+      category: 'TRANSFER_OUT_ACCOUNT_TRANSFER',
     },
     {
       id: 'seed-link-unclear-in',
@@ -4996,6 +5000,7 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-b',
       cardId: null,
+      category: 'TRANSFER_IN_ACCOUNT_TRANSFER',
     },
     {
       id: 'seed-link-card-payment-out',
@@ -5025,6 +5030,7 @@ async function writeSeedPurchases(
       status: 'pending',
       accountId: 'seed-account-checking-a',
       cardId: null,
+      category: 'TRANSFER_OUT_ACCOUNT_TRANSFER',
     },
     {
       id: 'seed-link-held-in',
@@ -5034,6 +5040,7 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-b',
       cardId: null,
+      category: 'TRANSFER_IN_ACCOUNT_TRANSFER',
     },
     {
       id: 'seed-link-pending-in',

@@ -1304,11 +1304,14 @@ function PurchaseScreen({
           )}
           {isWaiting && purchase.amountCents > 0 && (
             <PairOffer purchase={purchase} onDone={onClose}>
-              <NeedsHomeAssign
-                purchase={purchase}
-                onDone={onClose}
-                onSuggestRule={keepOpenToSuggest}
-              />
+              {(moveDoor) => (
+                <NeedsHomeAssign
+                  purchase={purchase}
+                  onDone={onClose}
+                  onSuggestRule={keepOpenToSuggest}
+                  moveDoor={moveDoor}
+                />
+              )}
             </PairOffer>
           )}
           {(heldRule !== null || (isWaiting && purchase.amountCents > 0)) && (
@@ -1330,11 +1333,16 @@ function PurchaseScreen({
             </ActionGroup>
           )}
           {!isWaiting && isOpen && (
-            <NeedsHomeAssign
-              purchase={purchase}
-              onDone={onClose}
-              onSuggestRule={keepOpenToSuggest}
-            />
+            <PairOffer purchase={purchase} onDone={onClose}>
+              {(moveDoor) => (
+                <NeedsHomeAssign
+                  purchase={purchase}
+                  onDone={onClose}
+                  onSuggestRule={keepOpenToSuggest}
+                  moveDoor={moveDoor}
+                />
+              )}
+            </PairOffer>
           )}
           {isPlaceable && billChoices.length > 0 && (
             <div className='space-y-2'>

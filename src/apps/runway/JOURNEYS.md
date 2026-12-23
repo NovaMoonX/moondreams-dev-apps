@@ -317,7 +317,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 
 1. The gear sits in every tab's header, below the Moondreams bar with its avatar.
 2. Accounts, what comes first and History lead.
-3. Accounts. Home's All your money also opens this.
+3. Accounts. Home's All your money also opens this; its heading is In your accounts, with a line for what is still pending.
 
 ## `buy` Check before buying
 
@@ -448,7 +448,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **Levels:** Link
 - **Built by:** [#1588](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1588)
 
-1. A card on Spend, or Needs a home on Home, says how many purchases wait to be placed.
+1. A card on Spend, or Needs a home on Home, says how many purchases wait to be placed. Transfers and deposits to check have their own door.
 2. One purchase at a time. An envelope is picked already only when a rule or your history says so, with the reason under it.
 3. The sheet stays open and moves on to the next one. Skip leaves it waiting.
 4. Turn on Always put Venmo here if it should happen on its own from now on, then place it.

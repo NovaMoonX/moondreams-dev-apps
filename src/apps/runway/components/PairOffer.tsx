@@ -1,5 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { ArrowLeftRight } from 'lucide-react';
+
+import ActionGroup from '@/components/ActionGroup';
+import BackHeading from '@/components/BackHeading';
 
 import { useAuth } from '@/hooks/useAuth';
 import { useAppSelector } from '@/store';
@@ -7,13 +11,16 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import ItemRow from '@apps/runway/components/ItemRow';
+import LeaveOutRow from '@apps/runway/components/LeaveOutRow';
 import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import { NEEDS_HOME_WORDS, PAIR_WORDS } from '@apps/runway/constants';
 import { findAccountPairs } from '@apps/runway/engine/matching';
 import { usePairAccountsWithUndo } from '@apps/runway/hooks/useBankMatch';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import {
   selectAllCards,
   selectLostPairs,
+  selectPendingHolds,
   selectRouteMemories,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase, PurchasePairKind } from '@apps/runway/types';
@@ -23,8 +30,8 @@ interface PairOfferProps {
   purchase: OpenPurchase;
   onDone: () => void;
   onStart?: () => void;
-  /** What to ask instead (the envelope or the pay), shown at once when nothing is offered and otherwise behind the button that says it is not a move or card payment. */
-  children: ReactNode;
+  /** What to ask instead (the envelope or the pay), shown at once when nothing is offered and otherwise behind the button that says it is not a move or card payment; as a function it is handed the quiet way back to the move question. */
+  children: ReactNode | ((moveDoor: ReactNode) => ReactNode);
   /** Shown under the offer while it is the question. */
   after?: ReactNode;
 }
@@ -47,6 +54,9 @@ function PairOffer({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isElse, setIsElse] = useState(false);
+  const [isMoveAsked, setIsMoveAsked] = useState(false);
+  const holds = useAppSelector(selectPendingHolds);
+  const mask = useMaskedText();
 
   const waiting = [
     ...waitingList,
@@ -106,7 +116,72 @@ function PairOffer({
     }
   };
 
-  if (!self || offered.length === 0 || isElse) return <>{children}</>;
+  const heldIn =
+    waiting.find((entry) => holds.get(entry.id)?.id === purchase.id) ?? null;
+  const hasOtherSide = self !== undefined && (offered.length > 0 || !!heldIn);
+  const moveDoor =
+    purchase.source === 'link' && isOut ? (
+      <Button
+        type='button'
+        variant='tertiary'
+        className='h-auto min-h-10 w-full gap-2 whitespace-normal'
+        onClick={() => (hasOtherSide ? setIsElse(false) : setIsMoveAsked(true))}
+      >
+        <ArrowLeftRight className='h-4 w-4 shrink-0' aria-hidden='true' />
+        {PAIR_WORDS.moveDoor}
+      </Button>
+    ) : null;
+
+  if (isMoveAsked) {
+    return (
+      <div className='space-y-3'>
+        <BackHeading
+          title={PAIR_WORDS.moveTitle}
+          onBack={() => setIsMoveAsked(false)}
+        />
+        {self && (
+          <p className='text-muted-foreground text-sm'>
+            {PAIR_WORDS.moveWaits}
+          </p>
+        )}
+        <ActionGroup isRoomy>
+          <LeaveOutRow purchase={purchase} onStart={onStart} onDone={onDone} />
+        </ActionGroup>
+        {after}
+      </div>
+    );
+  }
+  if (!hasOtherSide || isElse) {
+    return (
+      <>{typeof children === 'function' ? children(moveDoor) : children}</>
+    );
+  }
+  if (offered.length === 0 && heldIn) {
+    return (
+      <div className='space-y-2'>
+        <p className='text-sm font-medium'>{PAIR_WORDS.heldTitle}</p>
+        <p className='text-muted-foreground text-sm'>
+          {mask(
+            PAIR_WORDS.heldIn(
+              formatCents(purchase.amountCents),
+              getPairSideName(heldIn, accounts, cardNameOf),
+              formatDateOrdinalUTC(heldIn.date),
+              selfSideName,
+            ),
+          )}
+        </p>
+        <Button
+          type='button'
+          variant='secondary'
+          className='w-full'
+          onClick={() => setIsElse(true)}
+        >
+          {PAIR_WORDS.unpair}
+        </Button>
+        {after}
+      </div>
+    );
+  }
   const isCardOffer = offered.every(({ kind }) => kind === 'cardPayment');
   const otherNames = Array.from(
     new Set(
