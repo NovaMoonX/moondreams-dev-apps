@@ -14,6 +14,9 @@ export { rotateAListEmailAddress } from './apps/a-list/email/rotateAListEmailAdd
 export { triggerBoxAction } from './apps/worth-the-wait/triggerBoxAction.js';
 export { syncWaybiCircleMember } from './apps/waybi/syncSharing.js';
 export { syncWaybiDirectShare } from './apps/waybi/syncSharing.js';
+export { requestWaybiAccountDeletion } from './apps/waybi/deletionCallables.js';
+export { cancelWaybiAccountDeletion } from './apps/waybi/deletionCallables.js';
+export { deleteDueWaybiAccounts } from './apps/waybi/deleteDueWaybiAccounts.js';
 export { searchWaybiPlaces } from './apps/waybi/placeSearchCallable.js';
 export { pruneWaybiPoints } from './apps/waybi/prunePoints.js';
 export { createWaybiInvite } from './apps/waybi/inviteCallables.js';
@@ -65,6 +68,7 @@ export { signOutEverywhere } from './auth/signOutEverywhere.js';
 export { streamSpeech } from './voice/streamSpeech.js';
 export { pepperTurn } from './apps/pinch/pepper/pepperTurn.js';
 export { revisePinchRecipe } from './apps/pinch/pepper/revisePinchRecipe.js';
+export { fillPinchRecipeCare } from './apps/pinch/care/fillPinchRecipeCare.js';
 export { deleteHelmData } from './apps/helm/deleteHelmData.js';
 export { runHelmScheduledActions } from './apps/helm/scheduledActions/runHelmScheduledActions.js';
 export { runHelmResearch } from './apps/helm/research/runHelmResearch.js';

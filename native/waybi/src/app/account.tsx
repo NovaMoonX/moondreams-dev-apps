@@ -10,9 +10,17 @@ import {
 import { getApp } from '@react-native-firebase/app';
 import { getAuth, reload } from '@react-native-firebase/auth';
 import { router, useFocusEffect } from 'expo-router';
+import { Mail, Phone, Trash2 } from 'lucide-react-native';
 import { type ReactNode, useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useCSSVariable } from 'uniwind';
 
+import { isAccountGoneCode } from '@/account/accountGone';
+import {
+  PendingDeletionCard,
+  usePendingDeletion,
+} from '@/account/PendingDeletion';
+import { signOutDeletedAccount } from '@/account/useAccountGone';
 import {
   addApple,
   addGoogle,
@@ -22,26 +30,37 @@ import {
   waysIn,
 } from '@/auth/accountLinks';
 import { useAuth } from '@/auth/AuthProvider';
+import { AppleLogo, GoogleLogo } from '@/auth/ProviderButtons';
 import { configureGoogle, signOut } from '@/auth/signIn';
 import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { setUnits, useUnits } from '@/lib/useUnits';
+import { YourPhotoRow } from '@/photos/YourPhoto';
 
 // "Your account": the ways this person can sign in (Google, Apple, a phone number), a reminder to add a phone number
 // until there is one, and, for Apple's hidden email, a way to add a real one. Adding a way never asks twice: it opens
-// that provider's own screen, and the new way joins this same account.
+// that provider's own screen, and the new way joins this same account. At the end, Delete account; once asked, the
+// day it runs with Cancel deletion takes the top of the screen instead.
 
+// Every row leads with the mark of what it is (owner, Dec 21: "Google and Apple should have their appropriate logos,
+// and the phone number can use a phone icon"; app-look.md "An outside product is shown by its own mark"), so `mark` is
+// required: a row with a name and no mark doesn't type-check.
 function Row({
+  mark,
   title,
   value,
   action,
 }: {
+  mark: ReactNode;
   title: string;
   value?: string;
   action?: ReactNode;
 }) {
   return (
-    <View className='bg-muted min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3'>
+    <View className='bg-muted min-h-16 flex-row items-center gap-3 rounded-2xl px-4 py-3'>
+      <View className='bg-background size-10 items-center justify-center rounded-full' accessibilityElementsHidden importantForAccessibility='no'>
+        {mark}
+      </View>
       <View className='flex-1'>
         <Text className='font-sans-bold text-foreground text-base'>
           {title}
@@ -59,12 +78,15 @@ function Row({
 
 export default function Account() {
   const { user, refresh } = useAuth();
+  const foreground = String(useCSSVariable('--color-foreground') ?? '');
   const { addToast } = useToast();
   const { confirm } = useActionModal();
   const showError = useShowError();
   const [busy, setBusy] = useState<'google' | 'apple' | 'email' | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
   const [email, setEmail] = useState('');
+  const deletion = usePendingDeletion(user?.uid ?? null);
+  const destructive = String(useCSSVariable('--color-destructive') ?? '');
   const units = useUnits();
 
   // Back from adding a phone number or opening an email link: read the account again.
@@ -76,7 +98,8 @@ export default function Account() {
           // Opening the email link changes the account's email, and Firebase then ends this sign-in: the layout
           // takes them to sign-in, and this says why.
           const code = (error as { code?: string }).code;
-          if (code === 'auth/user-token-expired' || code === 'auth/user-disabled' || code === 'auth/user-not-found') {
+          if (isAccountGoneCode(code)) signOutDeletedAccount(current.uid, showError);
+          else if (code === 'auth/user-token-expired') {
             showError('Your account changed, so sign in again to carry on.', error);
           }
         });
@@ -157,6 +180,10 @@ export default function Account() {
         </Text>
       </View>
 
+      {deletion.pending ? (
+        <PendingDeletionCard pending={deletion.pending} />
+      ) : null}
+
       {ways.phone ? null : (
         <Pressable
           accessibilityRole='button'
@@ -175,9 +202,20 @@ export default function Account() {
 
       <View className='gap-2'>
         <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
+          YOUR PHOTO
+        </Text>
+        <YourPhotoRow />
+        <Text className='text-muted-foreground font-sans text-sm'>
+          Your circles see it on your pin. Without one, you&apos;re Pip on your own map and your initial to others.
+        </Text>
+      </View>
+
+      <View className='gap-2'>
+        <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
           WAYS TO SIGN IN
         </Text>
         <Row
+          mark={<GoogleLogo size={20} />}
           title='Google'
           value={ways.google}
           action={
@@ -187,6 +225,7 @@ export default function Account() {
           }
         />
         <Row
+          mark={<AppleLogo size={20} color={foreground} />}
           title='Apple'
           value={ways.apple}
           action={
@@ -196,6 +235,7 @@ export default function Account() {
           }
         />
         <Row
+          mark={<Phone size={20} color={foreground} strokeWidth={2} />}
           title='Phone number'
           value={ways.phone ? showUsPhone(ways.phone) : undefined}
           action={
@@ -254,6 +294,7 @@ export default function Account() {
             EMAIL
           </Text>
           <Row
+            mark={<Mail size={20} color={foreground} strokeWidth={2} />}
             title='Hidden by Apple'
             value='Add an email you check, so you can always hear from Waybi about your account.'
             action={addLink('Add', () => setEmailOpen(true))}
@@ -356,6 +397,19 @@ export default function Account() {
           onChangeText={setEmail}
         />
       </Sheet>
+
+      {deletion.loaded && !deletion.pending ? (
+        <Pressable
+          accessibilityRole='button'
+          onPress={() => router.push('/delete-account')}
+          className='bg-muted min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:opacity-80'
+        >
+          <Trash2 size={20} color={destructive} />
+          <Text className='font-sans-bold text-destructive text-base'>
+            Delete account
+          </Text>
+        </Pressable>
+      ) : null}
     </Screen>
   );
 }

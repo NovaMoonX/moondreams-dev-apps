@@ -11,7 +11,7 @@ import {
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -28,6 +28,7 @@ import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { memberShows } from '@/data/breakTimes';
 import { type Freshness, nextChangeAtMs, personFreshness, spotTimeMs } from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
+import { useCirclePhotos, useMyPhoto } from '@/data/photos';
 import {
   type CircleMember,
   type CircleMeta,
@@ -45,7 +46,8 @@ import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
-import { Pip } from '@/onboarding/Pip';
+import { Pip } from '@/art/WaybiArt';
+import { photoUri } from '@/photos/photoModel';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
 
@@ -376,6 +378,7 @@ const CenterIcon = ({ color }: { color: string }) => (
 export default function MapHome() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
+  const myPhoto = useMyPhoto(uid).photo;
   const inFront = useInFront();
   const [nowMs, refreshNow] = useNow();
   const serverOffset = useServerOffset(inFront);
@@ -387,12 +390,14 @@ export default function MapHome() {
   const [explainingSlowed, setExplainingSlowed] = useState(false);
   const [mapsFor, setMapsFor] = useState<{ uid: string; isOpen: boolean } | null>(null);
   const circle = circles.list.find(({ cid }) => cid === pickedCid) ?? circles.list[0] ?? null;
-  const circleName = circle?.meta?.name ?? 'Your circle';
   const placesView = usePlaces(uid ?? '', { enabled: inFront });
   // Away from the map nothing is read, so the list empties; the pictures keep the last full list until the map has
   // read its places again, or MapLibre makes their annotations again and leaves a stray tap target (Android check).
   const [places, setPlaces] = useState(placesView.places);
   if (inFront && placesView.loaded && places !== placesView.places) setPlaces(placesView.places);
+  // Photos of the people in the circle on show; anyone without one keeps their initial.
+  const photos = useCirclePhotos(circle?.cid ?? null);
+  const circleName = circle?.meta?.name ?? 'Your circle';
 
   const others = useMemo(
     () => (circle?.members ?? []).filter((member) => member.uid !== uid).sort((a, b) => a.joinedAt - b.joinedAt),
@@ -647,6 +652,7 @@ export default function MapHome() {
                   <PersonAvatar
                     uid={person.member.uid}
                     name={person.name}
+                    photo={photos[person.member.uid] ?? null}
                     freshness={person.freshness}
                     slowed={person.slowed}
                     onMap
@@ -659,9 +665,14 @@ export default function MapHome() {
             <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
               <View
                 accessibilityLabel='You'
-                className='bg-dusk border-popover h-9 w-9 items-center justify-center rounded-full border-[3px]'
+                className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
               >
-                <Pip size={26} />
+                {/* Your photo in place of Pip, once you've added one (Your account). */}
+                {myPhoto ? (
+                  <Image source={{ uri: photoUri(myPhoto) }} accessibilityIgnoresInvertColors className='h-full w-full' />
+                ) : (
+                  <Pip size={26} />
+                )}
               </View>
             </ViewAnnotation>
           ) : null}
@@ -788,6 +799,7 @@ export default function MapHome() {
               <PersonRow
                 uid={person.member.uid}
                 name={person.name}
+                photo={photos[person.member.uid] ?? null}
                 level={person.member.level}
                 freshness={person.freshness}
                 spotMs={person.spotMs}
