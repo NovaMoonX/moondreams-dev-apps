@@ -36,6 +36,7 @@ import CorrectSheet from '@apps/runway/screens/days/CorrectSheet';
 import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
 import PayDebug from '@apps/runway/screens/days/payday/PayDebug';
 import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
+import { useUntickedCount } from '@apps/runway/screens/days/payday/useTodoCount';
 import WeeklyShare from '@apps/runway/screens/days/payday/WeeklyShare';
 import { getLeftStep } from '@apps/runway/utils/paydaySteps';
 import RecordScreen from '@apps/runway/screens/days/RecordScreen';
@@ -65,6 +66,7 @@ interface ConfirmedDayViewProps {
 /** A confirmed day: what arrived, where it went, and a door to what was planned against it. */
 function ConfirmedDayView({ day, onClose, onWalk }: ConfirmedDayViewProps) {
   const { nextPayOn } = usePayDays(day.dayKey);
+  const untickedCount = useUntickedCount(day);
   const leftStep = useAppSelector((state) =>
     getLeftStep(state.runway.plan?.paydaySteps ?? null, day.dayKey),
   );
@@ -149,8 +151,19 @@ function ConfirmedDayView({ day, onClose, onWalk }: ConfirmedDayViewProps) {
         {isCorrectable && (
           <>
             <div className='space-y-3 [&:not(:has(>*+*))]:hidden'>
-              <SectionDivider label={PAYDAY_WORDS.stillToDo} />
-              <ChecklistScreen day={day} part='todo' nextPayOn={nextPayOn} />
+              <SectionDivider
+                label={
+                  untickedCount > 0
+                    ? `${PAYDAY_WORDS.stillToDo} · ${DAYS_WORDS.notTicked(untickedCount)}`
+                    : PAYDAY_WORDS.stillToDo
+                }
+              />
+              <ChecklistScreen
+                day={day}
+                part='todo'
+                nextPayOn={nextPayOn}
+                isHeaded
+              />
             </div>
             <div className='space-y-3 [&:not(:has(>*+*))]:hidden'>
               <SectionDivider label={PAYDAY_WORDS.comingTitle} />

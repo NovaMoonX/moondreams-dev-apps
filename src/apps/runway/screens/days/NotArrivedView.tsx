@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { CalendarX, Undo2 } from 'lucide-react';
 
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -15,7 +16,7 @@ import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatDateShortUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import CoverFromPlaces, {
@@ -79,6 +80,15 @@ interface CoveredRow {
   text: string;
 }
 
+// The skipped page can open while the toast's Undo is still live: it takes the toast's place, money and all.
+const justPlanned = new Map<
+  string,
+  {
+    toastId: string;
+    undo: Awaited<ReturnType<ReturnType<typeof useCoverMoves>>>;
+  }
+>();
+
 /** A pay that is not coming: what is already covered, what still needs money before the next one, where that comes from, and then the day comes off the plan. */
 function NotArrivedView({
   day,
@@ -87,10 +97,11 @@ function NotArrivedView({
   isOverlay = false,
 }: NotArrivedViewProps) {
   const { user } = useAuth();
-  const { addToast } = useToast();
+  const { addToast, removeToast } = useToast();
   const today = todayAsUtcDate();
   const mask = useMaskedText();
   const isSkipped = day.status === 'notArrived';
+  const plannedKey = `${user?.uid}:${day.dayKey}`;
   const view = useAppSelector((state) => selectDraft(state, day.dayKey, today));
   const { comingDays, payments, cover, freeCents } = useAppSelector((state) =>
     selectPlanWithoutPay(state, day.dayKey),
@@ -212,6 +223,10 @@ function NotArrivedView({
     onClose: onBack,
     isBusy: isSaving,
   });
+  useEffect(() => {
+    const planned = justPlanned.get(plannedKey);
+    if (isSkipped && planned) removeToast(planned.toastId);
+  }, [isSkipped, plannedKey, removeToast]);
   const ref = {
     payLineId: day.payLineId,
     sourceId: day.sourceId,
@@ -229,6 +244,7 @@ function NotArrivedView({
       await undo(
         await toPutBackStep(user.uid, await getRunwayEncryption(user.uid), ref),
       );
+      justPlanned.delete(plannedKey);
     } catch (undoError) {
       addToast({ title: fail(undoError), type: 'error' });
     }
@@ -250,7 +266,7 @@ function NotArrivedView({
           ref,
         ),
       );
-      addToast({
+      const toastId = addToast({
         title: MISSED_PAY_WORDS.done,
         type: 'success',
         duration: UNDO_WINDOW_MS,
@@ -259,6 +275,12 @@ function NotArrivedView({
           onClick: () => void putBack(undo),
         },
       });
+      justPlanned.set(plannedKey, { toastId, undo });
+      window.setTimeout(() => {
+        if (justPlanned.get(plannedKey)?.toastId === toastId) {
+          justPlanned.delete(plannedKey);
+        }
+      }, UNDO_WINDOW_MS);
       onClose();
     } catch (saveError) {
       setFrozen(null);
@@ -269,7 +291,9 @@ function NotArrivedView({
 
   const restore = async () => {
     setIsSaving(true);
-    await putBack(await moveCover([], [], {}));
+    await putBack(
+      justPlanned.get(plannedKey)?.undo ?? (await moveCover([], [], {})),
+    );
     setIsSaving(false);
   };
 
@@ -342,22 +366,30 @@ function NotArrivedView({
 
   const title = isSkipped
     ? MISSED_PAY_WORDS.skippedTitle(isOneTime)
-    : MISSED_PAY_WORDS.title(isOneTime);
+    : MISSED_PAY_WORDS.title(formatDateShortUTC(day.on), isOneTime);
 
   return (
-    <Subview overlay={isOverlay} title={title} onClose={requestClose}>
+    <Subview
+      overlay={isOverlay}
+      title={title}
+      onClose={requestClose}
+      headerAction={<ValuesEyeButton />}
+      className={join(
+        isOneTime && '[&_h1]:text-xl',
+        isOneTime
+          ? 'max-[359px]:[&_h1]:text-base'
+          : 'max-[359px]:[&_h1]:text-lg',
+      )}
+    >
       {!isReady ? (
         <p className='text-muted-foreground text-sm'>Getting this day.</p>
       ) : (
         <div className='space-y-5 pb-5'>
-          <div className='flex items-start justify-between gap-3'>
-            <h3 className='text-2xl font-semibold wrap-break-word'>
-              {need === 0
-                ? MISSED_PAY_WORDS.allCovered(untilText, isSkipped)
-                : MISSED_PAY_WORDS.lead(untilText, isSkipped)}
-            </h3>
-            <ValuesEyeButton />
-          </div>
+          <p className='text-muted-foreground text-sm'>
+            {need === 0
+              ? MISSED_PAY_WORDS.allCovered(untilText, isSkipped)
+              : MISSED_PAY_WORDS.lead(untilText, isSkipped)}
+          </p>
           {getCovered()}
           {getNeeded()}
           {!isSkipped && need > 0 && (

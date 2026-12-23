@@ -1,9 +1,19 @@
+import {
+  CircleCheck,
+  CircleDashed,
+  CircleSlash,
+  TrendingDown,
+  TriangleAlert,
+} from 'lucide-react';
+
 import SensitiveValue from '@/components/SensitiveValue';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { useAppSelector } from '@/store';
 import ItemRow from '@apps/runway/components/ItemRow';
+import { MaskedText } from '@apps/runway/components/MaskedText';
+import { useUntickedCount } from '@apps/runway/screens/days/payday/useTodoCount';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import {
   DAY_STATUS_LABELS,
@@ -74,11 +84,12 @@ function IncomeDayCard({
   );
   const items = useAppSelector((state) => state.runway.items);
   const isSkipped = day.status === 'notArrived';
+  const untickedCount = useUntickedCount(day);
   const plannedCents = pick(stance, day.amount, 'income');
   const cents = isSkipped ? 0 : (record?.arrivedCents ?? plannedCents);
   const isRanged =
     day.status === 'coming' && day.amount.lowCents !== day.amount.highCents;
-  const getOutcomeText = () => {
+  const getOutcome = () => {
     if (!record) return null;
     const outcome = getDayOutcome({
       expectedCents: proposed?.payload.expectedCents ?? null,
@@ -91,20 +102,48 @@ function IncomeDayCard({
         items.flatMap((item) => (item.kind === 'bill' ? [item.id] : [])),
       ),
     });
+    const unticked =
+      untickedCount > 0 ? DAYS_WORDS.notTicked(untickedCount) : null;
+    const join = (text: string | null) =>
+      [text, unticked].filter(Boolean).join(' · ');
     if (outcome.kind === 'allSet') {
-      return outcome.hasBills ? DAYS_WORDS.allBills : DAYS_WORDS.allSet;
+      if (unticked !== null) {
+        return {
+          text: join(outcome.hasBills ? DAYS_WORDS.billsCovered : null),
+          Mark: CircleDashed,
+        };
+      }
+      return {
+        text: outcome.hasBills ? DAYS_WORDS.allBills : DAYS_WORDS.allSet,
+        Mark: CircleCheck,
+      };
     }
     const figure = isHidden ? null : formatCentsShort(outcome.cents);
     return outcome.kind === 'short'
-      ? DAYS_WORDS.short(figure)
-      : DAYS_WORDS.light(figure, outcome.coveredBy);
+      ? { text: join(DAYS_WORDS.short(figure)), Mark: TriangleAlert }
+      : {
+          text: join(DAYS_WORDS.light(figure, outcome.coveredBy)),
+          Mark: TrendingDown,
+        };
   };
+  const getEnding = () => {
+    if (isConfirmedShown) return null;
+    if (isSkipped) {
+      return {
+        text: DAYS_WORDS.skippedWas(formatCentsShort(plannedCents)),
+        Mark: CircleSlash,
+      };
+    }
+    return getOutcome();
+  };
+  const ending = getEnding();
   const getStatusText = () => {
+    if (ending) return ending.text;
     if (isSkipped) {
       return DAYS_WORDS.skippedWas(formatCentsShort(plannedCents));
     }
     return day.status === 'confirmed' && !isConfirmedShown
-      ? getOutcomeText()
+      ? null
       : getStatusLabel(day);
   };
   const statusLabel = getStatusText();
@@ -161,6 +200,19 @@ function IncomeDayCard({
         </span>
       }
       detail={warningLine ? undefined : detail}
+      detailNode={
+        ending && !warningLine && !note ? (
+          <span className='text-muted-foreground flex items-start gap-1.5 text-sm'>
+            <ending.Mark
+              className='mt-0.5 size-3.5 shrink-0'
+              aria-hidden='true'
+            />
+            <span className='min-w-0 text-pretty'>
+              {isPrivate ? <MaskedText>{ending.text}</MaskedText> : ending.text}
+            </span>
+          </span>
+        ) : undefined
+      }
       warningLine={warningLine}
       figure={amount}
       hiddenAriaLabel={`${formatDateOrdinalUTC(day.on)}, ${title}. Amount hidden.${onOpen ? ' Open this day' : ''}`}

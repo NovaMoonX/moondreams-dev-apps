@@ -522,6 +522,8 @@ interface ChecklistScreenProps {
   nextPayOn: number | null;
   /** Names the pay over what's coming from it, when a day has more than one. */
   heading?: string;
+  /** The host's own heading already names the list, so a lone group adds none. */
+  isHeaded?: boolean;
 }
 
 /** What to do with the money of a confirmed day: the bills it set money aside for, ready to pay or still waiting for the rest. */
@@ -530,6 +532,7 @@ function ChecklistScreen({
   part,
   nextPayOn,
   heading,
+  isHeaded = false,
 }: ChecklistScreenProps) {
   const record = useAppSelector((state) =>
     selectEffectiveSplit(state, day.dayKey),
@@ -890,7 +893,11 @@ function ChecklistScreen({
       )}
       {ready.length > 0 && (
         <ChecklistGroup
-          label={CHECKLIST_WORDS.billsGroup}
+          label={
+            isHeaded && hopRows.length === 0 && !hasCosts
+              ? undefined
+              : CHECKLIST_WORDS.billsGroup
+          }
           doneCount={doneCount}
           total={ready.length}
         >
