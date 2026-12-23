@@ -1,4 +1,4 @@
-# "I only want to see my people" (owner, Dec 23): the location ask offers it under Not now; picked, the person's
+# "I only want to see my people" (owner, Dec 23): the location ask offers it under Continue; picked, the person's
 # circles see them as Hidden and the map and Sharing show a calm note with Start sharing, never the "can't see you"
 # warning. The emulator has location granted already (Maestro grants every permission), so the ask is opened by its
 # link here; .maestro/ci/invite-before-sign-in.yaml covers it opening by itself.

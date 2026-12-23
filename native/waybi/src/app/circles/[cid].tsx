@@ -35,6 +35,7 @@ import {
 } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
+import { afterLevelPicked } from '@/permissions/watchOnly';
 
 // One circle: who is in it, what it sees of you, an invite to share, and leaving. Leaving stops every read through
 // the circle at once, both ways.
@@ -68,9 +69,11 @@ export default function CircleScreen() {
   }, [error, showError]);
 
   const pick = (level: SharingLevel) =>
-    setMyLevel(uid, cid, level).catch((failure: unknown) =>
-      showError(`Couldn't change what ${name} sees. Try again.`, failure),
-    );
+    setMyLevel(uid, cid, level)
+      .then(() => afterLevelPicked(level, `/circles/${cid}`))
+      .catch((failure: unknown) =>
+        showError(`Couldn't change what ${name} sees. Try again.`, failure),
+      );
 
   const leave = async () => {
     const sure = await confirm({

@@ -2,11 +2,20 @@ import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import { useShowError } from '@/debug/DebugDetails';
-import { askForLocation, onLocationReady, requiredMissing, skipAsk } from '@/lib/permissions';
+import {
+  askForLocation,
+  onLocationReady,
+  requiredMissing,
+  skipAsk,
+} from '@/lib/permissions';
 import { AskScreen } from '@/permissions/AskScreen';
-import { setWatchOnly } from '@/permissions/watchOnly';
+import {
+  chooseWatchOnly,
+  setWatchMode,
+  useWatchMode,
+} from '@/permissions/watchOnly';
 import { useAuth } from '@/auth/AuthProvider';
-import { setMyLevel, useMyCircleIds } from '@/data/circles';
+import { useMyCircleIds } from '@/data/circles';
 import { Button } from '@moondreams/native-ui';
 
 // The location ask, as the canvas's ScreenPermission board (and OnbLocation, the same board in onboarding) draws it.
@@ -19,6 +28,7 @@ export default function LocationAsk() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
   const { cids } = useMyCircleIds(uid);
+  const watchMode = useWatchMode(uid);
   const [asking, setAsking] = useState(false);
   const goOn = () => {
     if (next) router.replace(next as Href);
@@ -31,11 +41,14 @@ export default function LocationAsk() {
     try {
       const state = await askForLocation();
       if (requiredMissing(state) === null) {
-        await setWatchOnly(false);
+        await setWatchMode(null);
         await onLocationReady({ setup: true });
         goOn();
       } else {
-        router.replace({ pathname: '/location-needed', params: { ...(next ? { next } : {}), from: 'ask' } });
+        router.replace({
+          pathname: '/location-needed',
+          params: { ...(next ? { next } : {}), from: 'ask' },
+        });
       }
     } catch (error) {
       showError("Couldn't ask for your location. Try again.", error);
@@ -44,6 +57,8 @@ export default function LocationAsk() {
     }
   };
 
+  // Not now is only for someone who was watching and started sharing: they go on, and the map and Sharing nudge.
+  // Everyone else's way past this ask is saying they only want to watch (owner, Dec 23).
   const notNow = async () => {
     try {
       await skipAsk('location');
@@ -57,8 +72,7 @@ export default function LocationAsk() {
   const watchOnly = async () => {
     try {
       await skipAsk('location');
-      await setWatchOnly(true);
-      if (uid) await Promise.all((cids ?? []).map((cid) => setMyLevel(uid, cid, 'nothing')));
+      await chooseWatchOnly(uid, cids);
     } catch (error) {
       showError("Couldn't save that. Try again.", error);
       return;
@@ -73,14 +87,25 @@ export default function LocationAsk() {
       lines={[
         { icon: 'people', text: 'Only people you choose can see you.' },
         { icon: 'pause', text: 'Pause or stop sharing any time.' },
-        { icon: 'battery', text: 'It checks in only as often as it needs to, so your battery lasts.' },
+        {
+          icon: 'battery',
+          text: 'It checks in only as often as it needs to, so your battery lasts.',
+        },
       ]}
       primary={{ label: 'Continue', onPress: ask, loading: asking }}
-      onNotNow={notNow}
+      onNotNow={watchMode ? notNow : undefined}
       below={
-        <Button testID='watch-only' variant='link' size='sm' className='self-center' onPress={watchOnly}>
-          I only want to see my people
-        </Button>
+        watchMode === 'watching' ? undefined : (
+          <Button
+            testID='watch-only'
+            variant='link'
+            size='sm'
+            className='self-center'
+            onPress={watchOnly}
+          >
+            I only want to see my people
+          </Button>
+        )
       }
     />
   );

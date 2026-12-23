@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { useMyCircleIds } from '@/data/circles';
 import { usePermissionsFirst } from '@/lib/permissions';
 import { showOnce } from '@/permissions/shownThisRun';
+import { useWatchMode } from '@/permissions/watchOnly';
 
 // The steps after sign-in. Someone with no circle is taken to **Start a circle or join one** when they land on Home (the map);
 // an invite link opened before sign-in waits here and opens **Join with an invite** once they are in. "Maybe later"
@@ -46,7 +47,8 @@ export function useAfterSignIn(showing: boolean) {
   const { cids } = useMyCircleIds(user?.uid ?? null);
   const pathname = usePathname();
   // The permission screens still waiting, in order: the location ask, the missing-location screen, the notifications ask.
-  const permissions = usePermissionsFirst('/map');
+  const watchMode = useWatchMode(user?.uid ?? null);
+  const permissions = usePermissionsFirst('/map', watchMode);
   const sentFor = useRef<string | null>(null);
   const signedInAs = useRef<string | null>(null);
 
@@ -62,7 +64,14 @@ export function useAfterSignIn(showing: boolean) {
   }, [user]);
 
   useEffect(() => {
-    if (!showing || permissions.checking || !user || cids === null || !HOME_PATHS.includes(pathname)) return;
+    if (
+      !showing ||
+      permissions.checking ||
+      !user ||
+      cids === null ||
+      !HOME_PATHS.includes(pathname)
+    )
+      return;
     // Permissions first, on every path into the app (sign-in, an invite link, a later open): each ask opens once per
     // run from Home, and the circle step waits until each one still waiting has opened. Each ask goes back to Home
     // when answered or put off, which runs this again for the next. Opening here, in an effect, and not from the

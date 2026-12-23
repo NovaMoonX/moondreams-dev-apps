@@ -23,7 +23,10 @@ appId: dev.moondreams.waybi
     visible: Waybi keeps an eye out
     timeout: 30000
 - takeScreenshot: invite-01-location-ask
-- tapOn: Not now
+# Putting it off is not a way past the location ask (owner, Dec 23): only "I only want to see my people" is.
+- assertNotVisible: Not now
+- tapOn:
+    id: watch-only
 - extendedWaitUntil:
     visible: Know when they get home
     timeout: 15000

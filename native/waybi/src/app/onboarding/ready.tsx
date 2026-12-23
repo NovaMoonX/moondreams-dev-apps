@@ -24,6 +24,7 @@ import {
 } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
+import { afterLevelPicked } from '@/permissions/watchOnly';
 import { WaybiArt } from '@/art/WaybiArt';
 
 // The canvas's OnbReadyStarted and OnbReadyJoined: the step after making a circle (share the link or read out the
@@ -149,7 +150,9 @@ function Started({
         </View>
       }
     >
-      {compact ? null : <WaybiArt id='readyPip' className='h-[180px] w-[220px] self-center' />}
+      {compact ? null : (
+        <WaybiArt id='readyPip' className='h-[180px] w-[220px] self-center' />
+      )}
       <View className='gap-2.5'>
         <Text
           accessibilityRole='header'
@@ -218,9 +221,11 @@ function Joined({
   const level = mine?.level ?? 'places';
 
   const pick = (next: SharingLevel) =>
-    setMyLevel(uid, cid, next).catch((error: unknown) =>
-      showError(`Couldn't change what ${name} sees. Try again.`, error),
-    );
+    setMyLevel(uid, cid, next)
+      .then(() => afterLevelPicked(next, '/map'))
+      .catch((error: unknown) =>
+        showError(`Couldn't change what ${name} sees. Try again.`, error),
+      );
 
   return (
     <Screen
