@@ -1,5 +1,6 @@
 import { DAY_MS } from '@apps/runway/engine/dates';
 import { START_DAY_KEY } from '@apps/runway/engine/engineConstants';
+import { getHeldFor } from '@apps/runway/engine/autoPayWrite';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import type { Cents, DateOnly } from '@apps/runway/types';
 
@@ -196,3 +197,47 @@ export function getBillFill(
   };
   return result;
 }
+
+/** What marking a payment paid takes from Free to Spend, and from the money set aside for the bill's next one. */
+export const getPaidEffect = (input: {
+  payment: BillPayment;
+  amountCents: Cents;
+  billId: string;
+  payments: Readonly<Record<string, readonly BillPayment[]>>;
+  coveredCents: Cents;
+}) => {
+  const { payment, amountCents } = input;
+  const heldCents = getHeldFor(payment, amountCents);
+  const list = input.payments[input.billId] ?? [];
+  const unpaid = list.filter((entry) => entry.paid === null);
+  // Paying around an older unpaid one or a later paid one moves money on, so nothing is taken from the next.
+  const isInTurn = list.every((entry) =>
+    entry.paid === null
+      ? entry.dueOn >= payment.dueOn
+      : entry.dueOn < payment.dueOn,
+  );
+  const next = !isInTurn
+    ? null
+    : (unpaid
+        .filter((later) => later.dueOn > payment.dueOn)
+        .sort((a, b) => a.dueOn - b.dueOn)[0] ?? null);
+  const overCents = Math.max(
+    0,
+    heldCents - Math.min(payment.fundedCents, payment.totalCents),
+  );
+  // What it takes off the next one's covered amount; spare above that amount goes first.
+  const fromNextCents = next
+    ? Math.max(
+        0,
+        Math.min(next.fundedCents, next.totalCents) -
+          Math.max(0, next.fundedCents - overCents),
+      )
+    : 0;
+  return {
+    fromFreeCents: Math.max(0, amountCents - heldCents - input.coveredCents),
+    uses:
+      next !== null && fromNextCents > 0
+        ? { cents: fromNextCents, dueOn: next.dueOn }
+        : null,
+  };
+};

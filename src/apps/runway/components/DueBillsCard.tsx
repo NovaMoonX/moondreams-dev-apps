@@ -155,7 +155,7 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
     }
     const result = await paid.markWritten(amountCents);
     if (result === null) return false;
-    const { mark: written } = result;
+    const { mark: written, effect } = result;
     if (written === null) {
       addToast({ title: DUE_WORDS.alreadyPaid(name), type: 'info' });
       return true;
@@ -187,13 +187,22 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
       description:
         cardName !== null && due.laterDueOn.length > 0
           ? CARD_WORDS.markedAllWith(cardName)
-          : cardName === null && written.fromFreeCents > 0
-            ? maskText(
-                ITEM_SHEET_R2_WORDS.paidFromFreeText(
-                  formatCents(written.fromFreeCents),
-                ),
-              )
-            : undefined,
+          : maskText(
+              [
+                cardName === null && written.fromFreeCents > 0
+                  ? ITEM_SHEET_R2_WORDS.paidFromFreeText(
+                      formatCents(written.fromFreeCents),
+                    )
+                  : null,
+                effect.uses &&
+                  ITEM_SHEET_R2_WORDS.usesNextText(
+                    formatCents(effect.uses.cents),
+                    formatDateOrdinalUTC(effect.uses.dueOn),
+                  ),
+              ]
+                .filter(Boolean)
+                .join('. '),
+            ) || undefined,
       type: 'success',
       duration: UNDO_WINDOW_MS,
       action: {
@@ -249,7 +258,12 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
       </span>
       {isAsking && payment && (
         <PaidAmountSheet
-          payment={toBillAmountPayment(due.name, payment, sheetCardName)}
+          payment={toBillAmountPayment(
+            due.name,
+            payment,
+            sheetCardName,
+            paid.getEffect,
+          )}
           onMark={markPaid}
           onClose={() => setIsAsking(false)}
         />

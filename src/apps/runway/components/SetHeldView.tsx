@@ -50,7 +50,10 @@ import {
   newTransferMoveId,
 } from '@apps/runway/store/actions/transferActions';
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
-import { selectBillPaymentsWithMove } from '@apps/runway/store/selectors/lateBillSelectors';
+import {
+  selectBillPaymentsWithMove,
+  withMove,
+} from '@apps/runway/store/selectors/lateBillSelectors';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
@@ -61,7 +64,7 @@ import {
   selectItemLooks,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { Cents, MoveRoute, OpenMove } from '@apps/runway/types';
+import type { Cents, MoveRoute } from '@apps/runway/types';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import {
   describeLateBill,
@@ -151,11 +154,11 @@ function SetHeldView({
   kind,
   name,
   heldCents: liveHeldCents,
-  coverNote = null,
-  progressNote = null,
+  coverNote: liveCoverNote = null,
+  progressNote: liveProgressNote = null,
   paymentCents = null,
-  lateDueOns = [],
-  nextDueOn = null,
+  lateDueOns: liveLateDueOns = [],
+  nextDueOn: liveNextDueOn = null,
   account: passedAccount,
   accountId,
   today,
@@ -173,33 +176,40 @@ function SetHeldView({
   const accounts = useAppSelector(selectAccounts);
   const itemLooks = useAppSelector(selectItemLooks);
   const mainAccountId = useAppSelector(selectMainAccountId);
-  const shares = useAppSelector((state) =>
+  const liveShares = useAppSelector((state) =>
     selectAccountSharesWaiting(state, today),
   );
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
+  // The save shows its result in the store at once; the form keeps the figures it asked about until it closes or the save fails.
+  const [frozen, setFrozen] = useState<{
+    heldCents: Cents;
+    shares: typeof liveShares;
+    inputs: typeof liveInputs;
+    coverNote: string | null;
+    progressNote: string | null;
+    lateDueOns: number[];
+    nextDueOn: number | null;
+    lateBefore: LateBillSplit | null;
+    latePreview: LateBillSplit | null;
+  } | null>(null);
+  const heldCents = frozen?.heldCents ?? liveHeldCents;
+  const shares = frozen?.shares ?? liveShares;
+  const inputs = frozen?.inputs ?? liveInputs;
+  const coverNote = frozen === null ? liveCoverNote : frozen.coverNote;
+  const progressNote = frozen === null ? liveProgressNote : frozen.progressNote;
+  const lateDueOns = frozen?.lateDueOns ?? liveLateDueOns;
+  const nextDueOn = frozen === null ? liveNextDueOn : frozen.nextDueOn;
   // The account's own share of Free to Spend is what in it can still be moved, the same figure Move money reads.
   const ownShare =
     accountId === null
       ? undefined
       : shares.accounts.find((entry) => entry.accountId === accountId);
-  const liveAccount =
+  const account =
     passedAccount === null || ownShare === undefined
       ? passedAccount
       : { ...passedAccount, spareCents: ownShare.freeCents };
-  // The save shows its result in the store at once; the form keeps the figures it asked about until the save ends.
-  const [frozen, setFrozen] = useState<{
-    heldCents: Cents;
-    account: typeof liveAccount;
-    inputs: typeof liveInputs;
-    ownFreeCents: Cents | null;
-    lateBefore: LateBillSplit | null;
-  } | null>(null);
-  const heldCents = frozen?.heldCents ?? liveHeldCents;
-  const account = frozen === null ? liveAccount : frozen.account;
-  const inputs = frozen?.inputs ?? liveInputs;
-  const ownFreeCents =
-    frozen === null ? (ownShare?.freeCents ?? null) : frozen.ownFreeCents;
+  const ownFreeCents = ownShare?.freeCents ?? null;
   const [moveId] = useState(newTransferMoveId);
   const isBill = kind === 'bill';
   const [openingAmount] = useState(() =>
@@ -467,18 +477,15 @@ function SetHeldView({
     blocker === null
       ? deriveBalances({
           ...inputs,
-          moves: [
-            ...inputs.moves,
-            {
-              id: moveId,
-              kind: 'transfer',
-              date: today,
-              refId: itemId,
-              reversesMoveId: null,
-              createdAt: today,
-              payload: { fromId, toId, cents, note: null, isOutside, route },
-            } satisfies OpenMove,
-          ],
+          moves: withMove(inputs.moves, {
+            id: moveId,
+            kind: 'transfer',
+            date: today,
+            refId: itemId,
+            reversesMoveId: null,
+            createdAt: today,
+            payload: { fromId, toId, cents, note: null, isOutside, route },
+          }),
         })
       : before;
   const isLate = lateDueOns.length > 0;
@@ -492,7 +499,7 @@ function SetHeldView({
       : null;
   const lateBefore = frozen === null ? liveLateBefore : frozen.lateBefore;
   // Only the amount decides the split, so it is said before a source is picked.
-  const latePreview =
+  const getLatePreview = () =>
     lateBefore !== null && amountBlocker === null
       ? splitOf(
           selectBillPaymentsWithMove(store.getState(), today, {
@@ -513,6 +520,7 @@ function SetHeldView({
           })[itemId],
         )
       : null;
+  const latePreview = frozen === null ? getLatePreview() : frozen.latePreview;
   const lateTaken =
     lateBefore !== null && latePreview !== null
       ? lateBefore.lateHeldCents - latePreview.lateHeldCents
@@ -623,7 +631,17 @@ function SetHeldView({
     setError(null);
     setRawError(null);
     setIsSaving(true);
-    setFrozen({ heldCents, account, inputs, ownFreeCents, lateBefore });
+    setFrozen({
+      heldCents,
+      shares,
+      inputs,
+      coverNote,
+      progressNote,
+      lateDueOns,
+      nextDueOn,
+      lateBefore,
+      latePreview,
+    });
     try {
       const encryption = await getRunwayEncryption(user.uid);
       const date = await moveLeftover(user.uid, encryption, {
@@ -683,10 +701,10 @@ function SetHeldView({
           ? MOVE_WORDS.offline
           : getErrorMessage(saveError, MOVE_WORDS.failed),
       );
+      setFrozen(null);
     } finally {
       isSavingRef.current = false;
       setIsSaving(false);
-      setFrozen(null);
     }
   };
 

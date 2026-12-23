@@ -83,6 +83,7 @@ import type {
 } from '@apps/runway/types';
 import { selectSelfPayingBills } from '@apps/runway/store/selectors/autoPaySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { needsPaidAmount, useBillPaid } from '@apps/runway/hooks/useBillPaid';
 import { getBillCardName, getCardName } from '@apps/runway/utils/cardText';
 import { getMarkCardId } from '@apps/runway/engine/autoPayWrite';
@@ -124,6 +125,7 @@ function ChecklistBillRow({
   const [isOpen, setIsOpen] = useState(false);
   const [isSeeingItem, setIsSeeingItem] = useState(false);
   const { addToast } = useToast();
+  const maskText = useMaskedText();
   const paid = useBillPaid({
     billId: line.itemId,
     billName: getLineTitle(line),
@@ -174,9 +176,11 @@ function ChecklistBillRow({
     }
     const paidCents = payment.paid?.amountCents;
     setPending(next);
-    const isWritten = next ? await paid.mark(amountCents) : await paid.undo();
+    const marked = next ? await paid.markWritten(amountCents) : null;
+    const isWritten = next ? marked !== null : await paid.undo();
     setPending(null);
     if (!isWritten) return false;
+    const uses = marked?.effect.uses ?? null;
     const state = store.getState();
     const cardName = isTrackingLevel(selectLevel(state))
       ? getBillCardName(
@@ -192,6 +196,14 @@ function ChecklistBillRow({
         : cardName === null
           ? ITEM_SHEET_R2_WORDS.markedPaid(getLineTitle(line))
           : CARD_WORDS.markedPaidWith(getLineTitle(line), cardName),
+      description: uses
+        ? maskText(
+            ITEM_SHEET_R2_WORDS.usesNextText(
+              formatCents(uses.cents),
+              formatDateOrdinalUTC(uses.dueOn),
+            ),
+          )
+        : undefined,
       type: 'success',
       duration: UNDO_WINDOW_MS,
       action: {
@@ -272,6 +284,7 @@ function ChecklistBillRow({
             getLineTitle(line),
             payment,
             sheetCardName,
+            paid.getEffect,
           )}
           onMark={(cents) => toggle(true, cents)}
           onClose={() => setIsAsking(false)}

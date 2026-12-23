@@ -422,6 +422,7 @@ export function useCostPaid({
       : {
           name: cost.name,
           keeperName: itemName,
+          getEffect: null,
           range: needsAmount ? cost.amount : null,
           heldMostCents: cost.isOutside
             ? 0

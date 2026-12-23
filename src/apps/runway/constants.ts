@@ -3463,6 +3463,7 @@ export const LATE_BILL_WORDS = {
   startIn: 'Held when you started',
   markPaid: (date: string) => `Mark ${date} paid`,
   markPaidTitle: (date: string) => `Mark ${date} paid?`,
+  markPaidInstead: (date: string) => `Mark ${date} paid instead`,
   notPaid: (date: string) => `Mark ${date} not paid`,
 } as const;
 
@@ -3799,6 +3800,8 @@ export const ITEM_SHEET_R2_WORDS = {
   firstDateNote: 'Nothing is set aside for it until it has a date.',
   resumeSub: 'From the next income day',
   paidFromFreeText: (amount: string) => `${amount} from Free to Spend`,
+  usesNextText: (amount: string, date: string) =>
+    `This uses the ${amount} set aside for ${date}`,
   paidTodayFromFreeText: (amount: string) =>
     `If paid today, ${amount} from Free to Spend`,
   stopsAt: (amount: string) => `Stops filling at ${amount}`,

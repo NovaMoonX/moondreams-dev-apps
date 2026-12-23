@@ -57,11 +57,15 @@ import {
 } from '@apps/runway/store/actions/transferActions';
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
-import { selectBillPaymentsWithMove } from '@apps/runway/store/selectors/lateBillSelectors';
+import {
+  selectBillPaymentsWithMove,
+  withMove,
+} from '@apps/runway/store/selectors/lateBillSelectors';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import {
   describeLateRows,
   describeLateToast,
+  type LateBillSplit,
   getLateBillSplit,
   getLateDueOns,
   getNextUnpaidDueOn,
@@ -74,7 +78,7 @@ import {
   selectGoals,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { Cents, OpenAccount, OpenMove } from '@apps/runway/types';
+import type { Cents, OpenAccount } from '@apps/runway/types';
 import { describeAccountLine } from '@apps/runway/utils/accountText';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 
@@ -344,11 +348,21 @@ function MoveMoneySheet({
   const today = todayAsUtcDate(useNow(60_000));
   const accounts = useAppSelector(selectAccounts);
   const mainAccountId = useAppSelector(selectMainAccountId);
-  const shares = useAppSelector((state) =>
+  const liveShares = useAppSelector((state) =>
     selectAccountSharesWaiting(state, today),
   );
-  const balances = useAppSelector(selectBalances);
-  const inputs = useAppSelector(selectBalanceInputs);
+  const liveBalances = useAppSelector(selectBalances);
+  const liveInputs = useAppSelector(selectBalanceInputs);
+  // The save shows its result in the store at once; the sheet keeps the figures it asked about until it closes or the save fails.
+  const [frozen, setFrozen] = useState<{
+    shares: typeof liveShares;
+    balances: typeof liveBalances;
+    inputs: typeof liveInputs;
+    latePreview: LateBillSplit | null;
+  } | null>(null);
+  const shares = frozen?.shares ?? liveShares;
+  const balances = frozen?.balances ?? liveBalances;
+  const inputs = frozen?.inputs ?? liveInputs;
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const bills = useAppSelector((state) => selectBills(state, today));
@@ -582,25 +596,22 @@ function MoveMoneySheet({
     isReady && (fromId !== null || toId !== null)
       ? deriveBalances({
           ...inputs,
-          moves: [
-            ...inputs.moves,
-            {
-              id: moveId,
-              kind: 'transfer',
-              date: today,
-              refId: fromId ?? toId ?? '',
-              reversesMoveId: null,
-              createdAt: today,
-              payload: {
-                fromId,
-                toId,
-                cents,
-                note: null,
-                isOutside: false,
-                route,
-              },
-            } satisfies OpenMove,
-          ],
+          moves: withMove(inputs.moves, {
+            id: moveId,
+            kind: 'transfer',
+            date: today,
+            refId: fromId ?? toId ?? '',
+            reversesMoveId: null,
+            createdAt: today,
+            payload: {
+              fromId,
+              toId,
+              cents,
+              note: null,
+              isOutside: false,
+              route,
+            },
+          }),
         })
       : before;
   const figures = (place: Place, change: Cents) => {
@@ -647,7 +658,7 @@ function MoveMoneySheet({
       today,
     );
   };
-  const latePreview = getLatePreview();
+  const latePreview = frozen === null ? getLatePreview() : frozen.latePreview;
   const review =
     isReady && fromPlace !== null && toPlace !== null
       ? [
@@ -680,6 +691,7 @@ function MoveMoneySheet({
     setError(null);
     setRawError(null);
     setIsSaving(true);
+    setFrozen({ shares, balances, inputs, latePreview });
     try {
       const encryption = await getRunwayEncryption(user.uid);
       const date = await moveLeftover(user.uid, encryption, {
@@ -737,6 +749,7 @@ function MoveMoneySheet({
       );
       isSavingRef.current = false;
       setIsSaving(false);
+      setFrozen(null);
     }
   };
 

@@ -9,6 +9,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
@@ -17,6 +18,7 @@ import {
   MAX_PURCHASE_CENTS,
   AUTO_PAY_WORDS,
   PAID_AMOUNT_WORDS,
+  ITEM_SHEET_R2_WORDS,
   VARIES_HINT,
 } from '@apps/runway/constants';
 import type { PaidAmountPayment } from '@apps/runway/hooks/paidAmountPayment';
@@ -64,14 +66,23 @@ function PaidAmountSheet({
           {CARD_WORDS.chargedTo(cardName)}
         </InlineNotice>
       );
-    if (paidCents > heldCents)
-      return (
-        <InlineNotice tone='warning'>
-          {heldCents === 0
-            ? PAID_AMOUNT_WORDS.allFromFree
-            : PAID_AMOUNT_WORDS.fromFree(formatCents(paidCents - heldCents))}
-        </InlineNotice>
-      );
+    const uses = payment.getEffect?.(paidCents).uses ?? null;
+    const getFromFreeText = () => {
+      if (paidCents <= heldCents) return null;
+      return heldCents === 0
+        ? PAID_AMOUNT_WORDS.allFromFree
+        : PAID_AMOUNT_WORDS.fromFree(formatCents(paidCents - heldCents));
+    };
+    const lines = [
+      getFromFreeText(),
+      uses &&
+        `${ITEM_SHEET_R2_WORDS.usesNextText(
+          formatCents(uses.cents),
+          formatDateOrdinalUTC(uses.dueOn),
+        )}.`,
+    ].filter(Boolean);
+    if (lines.length > 0)
+      return <InlineNotice tone='warning'>{lines.join(' ')}</InlineNotice>;
     return leftCents === 0 ? null : (
       <InlineNotice tone='info'>
         {PAID_AMOUNT_WORDS.stays(formatCents(leftCents), payment.keeperName)}

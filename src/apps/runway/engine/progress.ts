@@ -102,21 +102,25 @@ export function collectPaid(
   const reversed = new Set(
     moves.flatMap((move) => (move.reversesMoveId ? [move.reversesMoveId] : [])),
   );
-  const result = moves.reduce<Record<string, PaidPayment[]>>((acc, move) => {
-    if (move.kind !== 'billPaid' || move.reversesMoveId || !move.refId)
+  const inMadeOrder = [...moves].sort((a, b) => a.createdAt - b.createdAt);
+  const result = inMadeOrder.reduce<Record<string, PaidPayment[]>>(
+    (acc, move) => {
+      if (move.kind !== 'billPaid' || move.reversesMoveId || !move.refId)
+        return acc;
+      if (reversed.has(move.id)) return acc;
+      (acc[move.refId] ??= []).push({
+        moveId: move.id,
+        dueOn: move.date,
+        amountCents: move.payload.amountCents,
+        paidOn: move.payload.paidOn,
+        fromFreeCents: move.payload.fromFreeCents,
+        cardId: move.payload.cardId ?? null,
+        ...(move.payload.auto ? { auto: move.payload.auto } : {}),
+      });
       return acc;
-    if (reversed.has(move.id)) return acc;
-    (acc[move.refId] ??= []).push({
-      moveId: move.id,
-      dueOn: move.date,
-      amountCents: move.payload.amountCents,
-      paidOn: move.payload.paidOn,
-      fromFreeCents: move.payload.fromFreeCents,
-      cardId: move.payload.cardId ?? null,
-      ...(move.payload.auto ? { auto: move.payload.auto } : {}),
-    });
-    return acc;
-  }, {});
+    },
+    {},
+  );
   return result;
 }
 
@@ -215,7 +219,7 @@ export function collectTransferEntries(
   const reversed = new Set(
     moves.flatMap((move) => (move.reversesMoveId ? [move.reversesMoveId] : [])),
   );
-  // Same-day moves apply in the order they were made, not the order they were read.
+  // In the order made, not the order read.
   return [...moves]
     .sort((a, b) => a.createdAt - b.createdAt)
     .flatMap((move) =>
@@ -283,23 +287,30 @@ const takeOut = (
  * into it, counted from the day it moved, less what a later transfer out of that item took back (the
  * latest money in before it goes first, a pay's included, so lowering a bill lowers what it holds).
  */
+// A day's additions come before its removals: each move's time is its device's clock, which may be wrong.
 export function collectMovedIn(
   entries: readonly TransferEntry[],
   held: Readonly<Record<string, readonly FundedDay[]>> = {},
 ): Record<string, FundedDay[]> {
-  const ordered = entries
+  const steps = entries
     .filter((entry) => entry.cents > 0)
-    .map((entry, index) => ({ entry, index }))
-    .sort((a, b) => a.entry.on - b.entry.on || a.index - b.index)
-    .map(({ entry }) => entry);
-  const days = ordered.reduce<Record<string, FundedDay[]>>(
-    (acc, entry) => {
-      if (entry.fromId !== null && acc[entry.fromId] !== undefined) {
-        acc[entry.fromId] = takeOut(acc[entry.fromId], entry.on, entry.cents);
-      }
-      if (entry.toId !== null) {
-        acc[entry.toId] = [
-          ...(acc[entry.toId] ?? []),
+    .flatMap((entry) => [
+      ...(entry.toId === null
+        ? []
+        : [{ entry, itemId: entry.toId, isRemoval: false }]),
+      ...(entry.fromId === null
+        ? []
+        : [{ entry, itemId: entry.fromId, isRemoval: true }]),
+    ])
+    .sort(
+      (a, b) =>
+        a.entry.on - b.entry.on || Number(a.isRemoval) - Number(b.isRemoval),
+    );
+  const days = steps.reduce<Record<string, FundedDay[]>>(
+    (acc, { entry, itemId, isRemoval }) => {
+      if (!isRemoval) {
+        acc[itemId] = [
+          ...(acc[itemId] ?? []),
           {
             dayKey: `moved_${entry.moveId}`,
             on: entry.on,
@@ -307,6 +318,8 @@ export function collectMovedIn(
             isMoved: true,
           },
         ];
+      } else if (acc[itemId] !== undefined) {
+        acc[itemId] = takeOut(acc[itemId], entry.on, entry.cents);
       }
       return acc;
     },
@@ -404,9 +417,8 @@ export function settlePaid(
   funded: readonly FundedDay[],
   paid: readonly PaidPayment[],
 ): PaidPayment[] {
-  const order = [...paid].sort(
-    (a, b) => a.dueOn - b.dueOn || a.paidOn - b.paidOn,
-  );
+  // By the day paid, then the order made: a later mark never takes money an earlier one already used.
+  const order = [...paid].sort((a, b) => a.paidOn - b.paidOn);
   const settled = order.reduce<{ used: Cents; byId: Map<string, Cents> }>(
     (acc, payment) => {
       const held =

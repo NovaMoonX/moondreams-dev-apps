@@ -62,11 +62,12 @@ export type ItemMoneyEntry =
 
 export type ItemMoneyRow = ItemMoneyEntry & { heldAfterCents: Cents };
 
-/** Newest day first; within a day, the last one made first. */
+/** Newest day first; within a day money in happens before money out, then in the order made, so no total dips. */
 const byNewest =
   (madeAt: ReadonlyMap<string, number>) =>
   (a: ItemMoneyEntry, b: ItemMoneyEntry) =>
     b.on - a.on ||
+    Number(b.cents < 0) - Number(a.cents < 0) ||
     (madeAt.get(b.id) ?? 0) - (madeAt.get(a.id) ?? 0) ||
     (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 

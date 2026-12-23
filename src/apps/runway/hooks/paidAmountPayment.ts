@@ -18,6 +18,13 @@ export interface PaidAmountPayment {
   heldMostCents: Cents;
   /** What a payment of that amount would use from what is set aside; the rest comes out of Free to Spend. */
   getHeldCents: (amountCents: Cents) => Cents;
+  /** What marking it at that amount takes from the next payment's money; null when only a bill can. */
+  getEffect:
+    | ((amountCents: Cents) => {
+        fromFreeCents: Cents;
+        uses: { cents: Cents; dueOn: number } | null;
+      })
+    | null;
   /** Already marked paid, possibly from another screen while the sheet is open. */
   isPaid: boolean;
   /** The card it is charged to; null when it is paid in cash. */
@@ -42,7 +49,9 @@ export const toBillAmountPayment = (
   billName: string,
   payment: BillPayment,
   cardName: string | null,
+  getEffect: PaidAmountPayment['getEffect'] = null,
 ): PaidAmountPayment => ({
+  getEffect,
   name: billName === '' ? 'this bill' : billName,
   keeperName: billName === '' ? 'this bill' : billName,
   range: payment.ranged?.range ?? null,

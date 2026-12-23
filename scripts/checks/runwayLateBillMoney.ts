@@ -11,8 +11,13 @@ import {
   collectItemMoney,
   withHeldAfter,
 } from '../../src/apps/runway/engine/itemMoney.ts';
+import { deriveBalances } from '../../src/apps/runway/engine/balances.ts';
+import { getPaidEffect } from '../../src/apps/runway/utils/billFill.ts';
 import { selectBalanceInputs } from '../../src/apps/runway/store/selectors/balanceSelectors.ts';
-import { selectBillPaymentsWithMove } from '../../src/apps/runway/store/selectors/lateBillSelectors.ts';
+import {
+  selectBillPaymentsWithMove,
+  withMove,
+} from '../../src/apps/runway/store/selectors/lateBillSelectors.ts';
 import { selectLookahead } from '../../src/apps/runway/store/selectors/lookaheadSelectors.ts';
 import {
   describeLateBill,
@@ -27,6 +32,7 @@ import type { RootState } from '../../src/store/index.ts';
 import type {
   OpenDay,
   OpenMove,
+  OpenPurchase,
   OpenRecord,
   OpenVersion,
   PlanItemDoc,
@@ -489,7 +495,7 @@ const random = (seed: number) => {
   );
   return (at: number, below: number) => states[at] % below;
 };
-Array.from({ length: 3_000 }, (_, index) => {
+const planAt = (index: number): Case => {
   const pick = random(1_000 + index * 7_919);
   const today = d(12, 1) + pick(0, 100) * DAY_MS;
   const span = (today - start) / DAY_MS;
@@ -511,24 +517,23 @@ Array.from({ length: 3_000 }, (_, index) => {
   const pays = [0, 1]
     .slice(0, pick(21, 3))
     .map((n) => confirmedPay(at(22 + n), [30_000, 60_000][pick(24 + n, 2)]));
-  const figures = computeFigures(
-    inputOf({
-      today,
-      schedule,
-      payOnDay: schedule === weekly ? null : [null, 15, 25][pick(26, 3)],
-      amount:
-        pick(27, 3) === 0
-          ? { lowCents: 90_000, highCents: 150_000 }
-          : undefined,
-      startCents: 900_000,
-      moves: [
-        ...new Map(
-          [...moves, ...marks].map((entry) => [entry.id, entry]),
-        ).values(),
-      ],
-      pays: [...new Map(pays.map((entry) => [entry.day.id, entry])).values()],
-    }),
-  );
+  return {
+    today,
+    schedule,
+    payOnDay: schedule === weekly ? null : [null, 15, 25][pick(26, 3)],
+    amount:
+      pick(27, 3) === 0 ? { lowCents: 90_000, highCents: 150_000 } : undefined,
+    startCents: 900_000,
+    moves: [
+      ...new Map(
+        [...moves, ...marks].map((entry) => [entry.id, entry]),
+      ).values(),
+    ],
+    pays: [...new Map(pays.map((entry) => [entry.day.id, entry])).values()],
+  };
+};
+Array.from({ length: 3_000 }, (_, index) => {
+  const figures = computeFigures(inputOf(planAt(index)));
   const balances = figures.balances;
   const payments = figures.detail.payments.rent;
   const shown = payments
@@ -546,6 +551,72 @@ Array.from({ length: 3_000 }, (_, index) => {
   );
   return index;
 });
+
+// Marked paid, late or early, for part or all of it: what it used leaves the bill, and the next one too.
+const markedCount = Array.from({ length: 3_000 }, (_, index) => {
+  const plan = planAt(index);
+  const before = computeFigures(inputOf(plan));
+  const payments = before.detail.payments.rent;
+  const unpaid = payments.filter((payment) => payment.paid === null);
+  const pick = random(2_000 + index * 3_571);
+  const payment = unpaid[pick(1, Math.min(3, unpaid.length) || 1)];
+  if (!payment) return 0;
+  const amountCents = Math.round(
+    payment.totalCents * [1, 0.4, 0.75, 1.25][pick(2, 4)],
+  );
+  const effect = getPaidEffect({
+    payment,
+    amountCents,
+    billId: 'rent',
+    payments: before.detail.payments,
+    coveredCents: 0,
+  });
+  const usedCents = amountCents - effect.fromFreeCents;
+  const mark = move(`m_${payment.dueOn}`, 'billPaid', payment.dueOn, {
+    amountCents,
+    paidOn: plan.today,
+    fromFreeCents: effect.fromFreeCents,
+  });
+  const after = computeFigures(
+    inputOf({ ...plan, moves: [...(plan.moves ?? []), mark] }),
+  );
+  const held = after.detail.assignedByItem.rent ?? 0;
+  const shown = after.detail.payments.rent
+    .filter((entry) => entry.paid === null)
+    .reduce(
+      (sum, entry) => sum + Math.min(entry.fundedCents, entry.totalCents),
+      0,
+    );
+  const label = `mark ${index} ${payment.dueOn < plan.today ? 'late' : 'early'}`;
+  assert.ok(shown <= Math.max(0, held), `${label}: ${shown} > ${held}`);
+  assert.equal(
+    held,
+    (before.detail.assignedByItem.rent ?? 0) - usedCents,
+    `${label} held`,
+  );
+  const unpaidBefore = payments.filter((entry) => entry.paid === null);
+  const next = unpaidBefore.find((entry) => entry.dueOn > payment.dueOn);
+  const isInTurn = payments.every((entry) =>
+    entry.paid === null
+      ? entry.dueOn >= payment.dueOn
+      : entry.dueOn < payment.dueOn,
+  );
+  if (next && isInTurn) {
+    const covered = (list: typeof payments) =>
+      Math.min(
+        list.find((entry) => entry.dueOn === next.dueOn)?.fundedCents ?? 0,
+        next.totalCents,
+      );
+    // Money a part payment leaves over moves on, so with nothing used the next one never falls.
+    const change = covered(after.detail.payments.rent) - covered(payments);
+    assert.ok(
+      effect.uses ? change === -effect.uses.cents : change >= 0,
+      `${label} next: ${change}, used ${effect.uses?.cents ?? 0}`,
+    );
+  }
+  return effect.uses ? 1 : 0;
+}).reduce<number>((sum, used) => sum + used, 0);
+assert.ok(markedCount > 20, `marks that used the next one: ${markedCount}`);
 
 // Lookahead: February, no longer funded by January's money, is asked of its pay and named short there.
 const tight = {
@@ -668,6 +739,31 @@ assert.equal(
 const [owed] = computeFigures(inputOf(lateRent)).detail.payments.rent;
 assert.deepEqual([owed.dueOn, owed.heldNowCents], [d(12, 20), 110_000]);
 
+// And says what it takes of the money set aside for the next one.
+const markEffect = getPaidEffect({
+  billId: 'rent',
+  payment: owed,
+  amountCents: owed.totalCents,
+  payments: computeFigures(inputOf(lateRent)).detail.payments,
+  coveredCents: 0,
+});
+assert.deepEqual(markEffect, {
+  fromFreeCents: 10_000,
+  uses: { cents: 40_000, dueOn: d(1, 20) },
+});
+
+// A save in flight already holds the move, so the preview of it is not counted twice.
+const stored = selectBalanceInputs(
+  stateOf({ ...lateRent, moves: [...lateRent.moves, dec20] }),
+);
+const unstored = selectBalanceInputs(stateOf(lateRent));
+assert.deepEqual(
+  deriveBalances({ ...stored, moves: withMove(stored.moves, dec20) })
+    .assignedByItem,
+  deriveBalances({ ...unstored, moves: withMove(unstored.moves, dec20) })
+    .assignedByItem,
+);
+
 // With a later payment paid, the late figure shows none of the money that paid it.
 const spent = {
   today: d(2, 3),
@@ -736,6 +832,121 @@ Array.from({ length: 300 }, (_, index) => {
   );
   return index;
 });
+
+// A day's additions come before its removals, whatever a device's clock says.
+const byClock = (times: number[]) => {
+  const moves = [change(80_000, times[0]), change(-60_000, times[1])];
+  const figures = computeFigures(
+    inputOf(written([...lateRent.moves, ...moves])),
+  );
+  return [
+    figures.detail.assignedByItem.rent,
+    ...figures.detail.payments.rent.slice(0, 2).map((p) => p.fundedCents),
+  ];
+};
+assert.deepEqual(byClock([2, 1]), byClock([1, 2]), 'a clock running behind');
+
+// Any times within a day give the same total held, never more than the bill holds, and no history below nothing.
+Array.from({ length: 300 }, (_, index) => {
+  const pick = random(9_000 + index * 5_381);
+  const made = [0, 1, 2, 3].reduce<{ moves: OpenMove[]; held: number }>(
+    ({ moves, held }, n) => {
+      const total = pick(n, 26) * 10_000;
+      return total === held
+        ? { moves, held }
+        : { moves: [...moves, change(total - held, n + 1)], held: total };
+    },
+    { moves: [], held: 110_000 },
+  );
+  const shuffled = made.moves.map((entry, at) => ({
+    ...entry,
+    createdAt: entry.date + pick(at + 8, 1_000),
+  }));
+  const o = written([...lateRent.moves, ...shuffled]);
+  const figures = computeFigures(inputOf(o));
+  const held = figures.detail.assignedByItem.rent ?? 0;
+  const shown = figures.detail.payments.rent.reduce(
+    (sum, p) => sum + Math.min(p.fundedCents, p.totalCents),
+    0,
+  );
+  assert.equal(held, made.held, `held ${index}`);
+  assert.ok(shown <= held, `shown ${index}: ${shown} > ${held}`);
+  const rows = withHeldAfter(
+    collectItemMoney('rent', selectBalanceInputs(stateOf(o))),
+    held,
+  );
+  assert.ok(
+    rows.every((row) => row.heldAfterCents >= 0),
+    `shuffled history ${index}: ${rows.map((row) => row.heldAfterCents)}`,
+  );
+  return index;
+});
+
+// A pay confirmed days late never sorts above what was spent the day it arrived.
+const envelopeRows = withHeldAfter(
+  collectItemMoney('food', {
+    startDate: start,
+    moves: [],
+    records: [
+      {
+        id: 'r',
+        dayId: 'day',
+        kind: 'confirmed',
+        createdAt: d(1, 9),
+        payload: {
+          arrivedCents: 0,
+          lines: [
+            {
+              lineId: 'day:food',
+              itemId: 'food',
+              cents: 5_000,
+              repaysFree: false,
+              costId: null,
+            },
+          ],
+        },
+      } as unknown as OpenRecord,
+    ],
+    arrivedOn: new Map([['day', d(1, 5)]]),
+    expectedOn: new Map([['day', d(1, 5)]]),
+    purchases: [
+      {
+        id: 'lunch',
+        date: d(1, 5),
+        createdAt: d(1, 5),
+        lines: [{ envelopeId: 'food', cents: 4_000 }],
+      } as unknown as OpenPurchase,
+    ],
+    closing: null,
+  }),
+  1_000,
+);
+assert.deepEqual(
+  envelopeRows.map((row) => [row.kind, row.heldAfterCents]),
+  [
+    ['purchase', 1_000],
+    ['pay', 5_000],
+  ],
+);
+
+// The next one marked paid while an earlier one is late leaves that one late, and says nothing of a later one.
+const january = {
+  ...lateRent,
+  moves: [...lateRent.moves, paid(d(1, 20), d(12, 23))],
+};
+assert.deepEqual(getLateDueOns(lookaheadFor(january), 'rent', january.today), [
+  d(12, 20),
+]);
+assert.equal(
+  getPaidEffect({
+    payment: computeFigures(inputOf(lateRent)).detail.payments.rent[1],
+    amountCents: 120_000,
+    billId: 'rent',
+    payments: computeFigures(inputOf(lateRent)).detail.payments,
+    coveredCents: 0,
+  }).uses,
+  null,
+);
 
 const twoLate = splitOf(
   { schedule: weekly, today: d(1, 9), moves: [moved(d(1, 9), 180_000)] },

@@ -666,12 +666,22 @@ function ItemSheet({
     payment,
     onMarked,
     onUndone,
+    confirmTitle: payment
+      ? LATE_BILL_WORDS.markPaidTitle(formatDateOrdinalUTC(payment.dueOn))
+      : undefined,
+    isAlwaysAsked: true,
   });
+  // The opener's own later payment, markable while an older one stays late.
+  const laterDueOn =
+    oldestLate && payment?.paid === null && payment.dueOn > oldestLate.dueOn
+      ? payment.dueOn
+      : null;
   const owedPaid = useBillPaid({
     billId: itemId,
     billName: version?.payload.name ?? '',
     payment: owed,
-    onMarked,
+    // The host's callbacks tick its own payment's line, not another one marked from its sheet.
+    onMarked: owed?.dueOn === payment?.dueOn ? onMarked : undefined,
     confirmTitle: oldestLate
       ? LATE_BILL_WORDS.markPaidTitle(formatDateOrdinalUTC(oldestLate.dueOn))
       : undefined,
@@ -680,9 +690,10 @@ function ItemSheet({
     billId: itemId,
     billName: version?.payload.name ?? '',
     payment: lateMarked,
-    onUndone,
+    onUndone: lateMarked?.dueOn === payment?.dueOn ? onUndone : undefined,
   });
   const [isAskingPaid, setIsAskingPaid] = useState(false);
+  const [isAskingLaterPaid, setIsAskingLaterPaid] = useState(false);
   const [isStartOpen, setIsStartOpen] = useState(false);
   const [isFromMore, setIsFromMore] = useState(false);
   const [cameFrom, setCameFrom] = useState<View[]>([]);
@@ -2131,6 +2142,22 @@ function ItemSheet({
               {getMarkPaidSub(owed)}
             </p>
           )}
+          {laterDueOn !== null && (
+            <Button
+              type='button'
+              variant='tertiary'
+              className='w-full'
+              disabled={paid.isBusy}
+              onClick={() => {
+                if (paid.needsAmount) setIsAskingLaterPaid(true);
+                else void paid.mark();
+              }}
+            >
+              {LATE_BILL_WORDS.markPaidInstead(
+                formatDateOrdinalUTC(laterDueOn),
+              )}
+            </Button>
+          )}
         </div>
       )}
       {comingChanges.length > 0 && (
@@ -2361,17 +2388,19 @@ function ItemSheet({
             onClick={() => void paid.undo()}
           />
         )}
-        {itemKind === 'bill' && lateMarked && (
-          <ActionRow
-            isGrouped
-            icon={<Undo2 />}
-            label={LATE_BILL_WORDS.notPaid(
-              formatDateOrdinalUTC(lateMarked.dueOn),
-            )}
-            isDisabled={latePaid.isBusy}
-            onClick={() => void latePaid.undo()}
-          />
-        )}
+        {itemKind === 'bill' &&
+          lateMarked &&
+          !(paid.isPaid && lateMarked.dueOn === payment?.dueOn) && (
+            <ActionRow
+              isGrouped
+              icon={<Undo2 />}
+              label={LATE_BILL_WORDS.notPaid(
+                formatDateOrdinalUTC(lateMarked.dueOn),
+              )}
+              isDisabled={latePaid.isBusy}
+              onClick={() => void latePaid.undo()}
+            />
+          )}
         {isChoosingAdd && (
           <ChoiceTilesSheet
             title={FROM_SPEND_WORDS.chooserTitle(payload.name)}
@@ -2403,9 +2432,26 @@ function ItemSheet({
         )}
         {isAskingPaid && owed && (
           <PaidAmountSheet
-            payment={toBillAmountPayment(payload.name, owed, paidWithCard)}
+            payment={toBillAmountPayment(
+              payload.name,
+              owed,
+              paidWithCard,
+              owedPaid.getEffect,
+            )}
             onMark={owedPaid.mark}
             onClose={() => setIsAskingPaid(false)}
+          />
+        )}
+        {isAskingLaterPaid && payment && (
+          <PaidAmountSheet
+            payment={toBillAmountPayment(
+              payload.name,
+              payment,
+              paidWithCard,
+              paid.getEffect,
+            )}
+            onMark={paid.mark}
+            onClose={() => setIsAskingLaterPaid(false)}
           />
         )}
         {isCorrecting && check?.kind === 'amount' && (
