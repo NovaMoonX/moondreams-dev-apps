@@ -236,6 +236,7 @@ function ChecklistBillRow({
         name={getLineTitle(line)}
         detail={getDetail()}
         isDetailWarning={shortCents > 0 && !isHidden}
+        isDetailInked
         figure={amount}
         slot={
           isUnticked ? (

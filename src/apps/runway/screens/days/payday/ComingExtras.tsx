@@ -48,6 +48,7 @@ function ComingExtras({ today, nextPayOn, onOpenEvent }: ComingExtrasProps) {
                     : `${formatCentsShort(short.shortCents)} short · due ${formatDateOrdinalUTC(short.dueOn)}`
                 }
                 isDetailWarning={!isHidden}
+                isDetailInked
                 figure=''
                 onOpen={() => onOpenEvent(short.itemId)}
               />

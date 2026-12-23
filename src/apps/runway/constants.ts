@@ -1548,6 +1548,7 @@ export const LINE_NOTE_WORDS = {
     return isSetAside ? `${when} · all set aside` : when;
   },
   ofTotal: (cents: string, total: string) => `${cents} of ${total}`,
+  allOfIt: 'All of it from this pay',
 } as const;
 
 export const DRAFT_WORDS = {
@@ -1584,7 +1585,6 @@ export const DRAFT_WORDS = {
   undoChoice: 'Undo my choice',
 } as const;
 
-/** Reviewing and undoing everything the person changed for one income day. */
 export const PAY_MORE_WORDS = {
   funds: 'Choose what gets paid first',
   fundsSub: 'For this pay only',
@@ -1596,6 +1596,7 @@ export const PAY_MORE_WORDS = {
   withoutSub: 'It didn’t come in',
 } as const;
 
+/** Reviewing and undoing everything the person changed for one income day. */
 export const DAY_CHANGES_WORDS = {
   action: (count: number) =>
     count === 1

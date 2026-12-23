@@ -231,10 +231,13 @@ function DraftLine({
     if (noteText === null) return detail;
     if (line.bill && !isDayOnly) {
       return {
-        text: LINE_NOTE_WORDS.ofTotal(
-          formatCentsShort(line.cents),
-          formatCentsShort(line.bill.totalCents),
-        ),
+        text:
+          line.cents === line.bill.totalCents
+            ? LINE_NOTE_WORDS.allOfIt
+            : LINE_NOTE_WORDS.ofTotal(
+                formatCentsShort(line.cents),
+                formatCentsShort(line.bill.totalCents),
+              ),
         isStrong: false,
       };
     }
