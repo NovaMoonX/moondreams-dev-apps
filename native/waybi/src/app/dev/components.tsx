@@ -1,7 +1,12 @@
-import { Button, Form, FormFactories, Input, Label, Screen, Textarea, useActionModal, useToast } from '@moondreams/native-ui';
+import { Bug } from 'lucide-react-native';
+import { Button, Disclosure, Form, FormFactories, Input, Label, Screen, Textarea, useActionModal, useToast } from '@moondreams/native-ui';
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
+import { DebugIcon } from '@/debug/DebugIcon';
+
+import { PersonRow } from '@/components/PersonRow';
+import { type MapsPerson, OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 
 // A development screen (waybi://dev/components) showing every shared piece in Waybi's look, for the PR's light and
 // dark screenshots and for trying them with a screen reader. Release builds send it home.
@@ -11,10 +16,50 @@ const PLACE_FORM = [
   FormFactories.textarea({ name: 'note', label: 'Note for your circle', placeholder: 'Ring the side door', characterLimit: 120 }),
 ];
 
+const MINUTE = 60 * 1000;
+
+/** Two people as the map's list shows them, one recent and one last seen days ago, each with Open in maps. */
+function PeopleSample() {
+  const [nowMs] = useState(() => Date.now());
+  const [shown, setShown] = useState<{ person: MapsPerson; isOpen: boolean } | null>(null);
+  const people: (MapsPerson & { uid: string; name: string })[] = [
+    { uid: 'sample-kai', name: 'Kai', spot: { lat: 40.758, lon: -73.9855 }, freshness: 'recent', spotMs: nowMs - 4 * MINUTE },
+    { uid: 'sample-robin', name: 'Robin', spot: { lat: 40.6782, lon: -73.9442 }, freshness: 'lastKnown', spotMs: nowMs - 2 * 24 * 60 * MINUTE },
+  ];
+  return (
+    <View>
+      {people.map((person) => (
+        <PersonRow
+          key={person.uid}
+          uid={person.uid}
+          name={person.name}
+          level='live'
+          freshness={person.freshness}
+          spotMs={person.spotMs}
+          breakUntil={null}
+          loading={false}
+          failed={false}
+          nowMs={nowMs}
+          onPress={() => {}}
+          onOpenInMaps={() => setShown({ person, isOpen: true })}
+        />
+      ))}
+      <OpenInMapsSheet
+        person={shown?.person ?? null}
+        isOpen={shown?.isOpen ?? false}
+        onDone={() => setShown((open) => (open === null ? null : { ...open, isOpen: false }))}
+        onClose={() => setShown(null)}
+        nowMs={nowMs}
+      />
+    </View>
+  );
+}
+
 export default function Components() {
   const { addToast } = useToast();
   const { confirm } = useActionModal();
   const [about, setAbout] = useState('');
+  const [lastAnswer, setLastAnswer] = useState('');
   if (!__DEV__) return <Redirect href='/' />;
 
   const askToRemove = async () => {
@@ -34,7 +79,10 @@ export default function Components() {
       confirm({ title: 'First question', message: 'Close this one any way you like.', confirmText: 'Yes' }),
       confirm({ title: 'Second question', message: 'This one opens once the first has gone.', confirmText: 'Yes' }),
     ]);
-    addToast({ title: `Answered ${answers.map((yes) => (yes ? 'yes' : 'no')).join(' and ')}`, type: 'info' });
+    const said = `Answered ${answers.map((yes) => (yes ? 'yes' : 'no')).join(' and ')}`;
+    addToast({ title: said, type: 'info' });
+    // Also kept on the screen: a toast is gone in four seconds, sooner than a slow emulator's check reads it (#1652).
+    setLastAnswer(said);
   };
 
   return (
@@ -53,12 +101,22 @@ export default function Components() {
         <Button size='full' variant='outline' onPress={askTwice}>
           Ask two questions
         </Button>
+        {lastAnswer ? (
+          <Text testID='last-answer' className='font-sans text-muted-foreground text-base'>
+            {lastAnswer}
+          </Text>
+        ) : null}
         <Button size='full' loading>
           Saving
         </Button>
         <Button size='full' disabled>
           Disabled
         </Button>
+      </View>
+
+      <View className='gap-1'>
+        <Label description='As the map lists them, with Open in maps beside each spot on show.'>People</Label>
+        <PeopleSample />
       </View>
 
       <View className='gap-4'>
@@ -76,6 +134,10 @@ export default function Components() {
           onSubmit={(data) => addToast({ title: `Saved ${String(data.name)}`, type: 'success', action: { label: 'Undo', onClick: () => {} } })}
         />
       </View>
+
+      <Disclosure label='Details' icon={<DebugIcon icon={Bug} />} hint='Shows the rows it holds'>
+        <Text className='text-muted-foreground font-sans text-sm'>Opened in place; closed again every time the screen opens.</Text>
+      </Disclosure>
 
       <Button size='full' variant='secondary' onPress={() => addToast({ title: 'Heads up', description: 'Toasts sit under the status bar.' })}>
         Show a toast
