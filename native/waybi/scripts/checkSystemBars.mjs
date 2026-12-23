@@ -1,0 +1,61 @@
+// Nothing Waybi draws sits under the system's bars (owner, Dec 23, every app: the tab bar's labels were under Android's
+// buttons on a OnePlus 12 and cut off on a folded Galaxy Fold 8). Checks:
+// 1. The tab bar's height fits its contents at every text size it follows, and the tabs layout adds the system's bottom
+//    inset to both the height and the bottom padding.
+// 2. Every screen file draws through `Screen` (or `AskScreen`, which uses it), which owns the safe-area padding, so no
+//    screen places its own content at the edge.
+// 3. No app file pins anything to the bottom edge itself (`position: 'absolute'` with `bottom: 0`) outside
+//    packages/native-ui, whose StickyFooter and Sheet add the inset.
+// Run by `npm run bars:check` and the Mobile checks workflow. docs/conventions/foldables.md has the rules behind it.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '../src/ui/tabBar.ts';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const APP = path.join(ROOT, 'src/app');
+const problems = [];
+
+// 1. The bar's height.
+const contents = (scale) => TAB_BAR.itemPad * 2 + TAB_BAR.icon + TAB_BAR.labelLine * Math.min(scale, LABEL_MAX_SCALE);
+[1, 1.15, 1.3, 2].forEach((scale) => {
+  const room = tabBarContentHeight(scale) - TAB_BAR.padTop - TAB_BAR.padBottom;
+  if (room < contents(scale)) problems.push(`The tab bar is too short for its labels at text size ${scale}.`);
+});
+assert.equal(tabBarContentHeight(0.85), tabBarContentHeight(1), 'a smaller text size keeps the bar at its normal height');
+const layout = fs.readFileSync(path.join(APP, '(tabs)/_layout.tsx'), 'utf8');
+if (!/height:\s*barHeight/.test(layout) || !/tabBarContentHeight\(.*\)\s*\+\s*insets\.bottom/.test(layout))
+  problems.push('(tabs)/_layout.tsx: the tab bar height must be tabBarContentHeight(...) + insets.bottom.');
+if (!/paddingBottom:\s*insets\.bottom\s*\+/.test(layout))
+  problems.push("(tabs)/_layout.tsx: the tab bar's bottom padding must start from insets.bottom.");
+if (!/maxFontSizeMultiplier=\{LABEL_MAX_SCALE\}/.test(layout))
+  problems.push('(tabs)/_layout.tsx: the tab label must cap its text size at LABEL_MAX_SCALE.');
+
+// 2 and 3. Every screen.
+const NOT_SCREENS = new Set(['_layout.tsx', '+native-intent.tsx', 'index.tsx', '+not-found.tsx']);
+const walk = (dir) =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    return entry.isDirectory() ? walk(full) : entry.name.endsWith('.tsx') ? [full] : [];
+  });
+let screens = 0;
+walk(APP).forEach((file) => {
+  const rel = path.relative(APP, file);
+  const source = fs.readFileSync(file, 'utf8');
+  if (rel.startsWith(`dev${path.sep}`) || NOT_SCREENS.has(path.basename(file))) return;
+  screens += 1;
+  if (!/<(Screen|AskScreen)\b/.test(source)) problems.push(`${rel}: draw the screen through Screen, which keeps clear of the system's bars.`);
+});
+walk(path.join(ROOT, 'src')).forEach((file) => {
+  const source = fs.readFileSync(file, 'utf8');
+  if (/position:\s*'absolute'[^}]*\bbottom:\s*0\b/.test(source) && !/insets\.bottom/.test(source))
+    problems.push(`${path.relative(ROOT, file)}: something is pinned to the bottom edge without the system's inset.`);
+});
+
+if (problems.length > 0) {
+  problems.forEach((line) => console.error(`::error::${line}`));
+  process.exit(1);
+}
+console.log(`System bars OK: the tab bar fits at every text size, ${screens} screens draw through Screen, nothing pinned under the bars.`);

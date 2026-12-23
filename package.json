@@ -77,6 +77,7 @@
     "make:waybi-art": "tsx scripts/waybi/makeArt.ts",
     "check:waybi-copy": "tsx scripts/checks/waybiCopy.ts",
     "make:waybi-copy": "tsx scripts/waybi/makeCopy.ts",
+    "check:waybi-deletion": "tsx scripts/checks/waybiDeletion.ts",
     "check:waybi-place-search": "tsx scripts/checks/waybiPlaceSearch.ts",
     "check:waybi-places": "tsx scripts/checks/waybiPlaces.ts",
     "check:waybi-places-rules": "firebase emulators:exec --only database --project demo-rules-matrix \"tsx scripts/checks/waybiPlacesRules.ts\"",
