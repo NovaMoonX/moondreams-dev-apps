@@ -1283,14 +1283,16 @@ export const MISSED_PAY_WORDS = {
   perPay: 'Its share for this pay',
   stillShort: 'Still short',
   coverRow: 'Cover',
-  next: (until: string, bills: string[]) => {
-    const pause = `Wants take a break until ${until}`;
+  next: (pausedUntil: string | null, bills: string[]) => {
+    const pause =
+      pausedUntil === null ? null : `Wants take a break until ${pausedUntil}`;
     if (bills.length === 0) return `${pause}.`;
     const named =
       bills.length === 1
         ? `${bills[0]} catches`
         : `${bills.slice(0, -1).join(', ')} and ${bills.at(-1)} catch`;
-    return `${pause}, and ${named} up from your next pays.`;
+    const caught = `${named} up from your next pays.`;
+    return pause === null ? caught : `${pause}, and ${caught}`;
   },
   needsPick: 'Pick what covers it.',
   plan: 'Plan around it',
@@ -4257,6 +4259,9 @@ export const COVERAGE_WORDS = {
   untilIncomeEndsTail: (on: string) =>
     `covers every bill until your last income day, ${on}`,
   shortLead: 'Short',
+  billShort: (name: string, amount: string) => `${name} is ${amount} short`,
+  billsShort: (count: number, amount: string) =>
+    `${count} bills are ${amount} short`,
   stillShort: (on: string) => `Your plan still comes up short on ${on}.`,
   stillShortOf: (name: string, on: string) =>
     `Your plan already comes up short for ${name} on ${on}, before this change.`,
@@ -4359,6 +4364,11 @@ export const BILL_FILL_WORDS = {
   coveredNote: 'Free to Spend covers the rest until your pays catch up',
   shortNote: (amount: string, date: string) =>
     `${amount} short by ${date}. Set more aside or move the pay to fix it.`,
+  shortCover: (amount: string, date: string) =>
+    `${amount} short by ${date}. Cover it from money you have.`,
+  shortNoPay: (amount: string, date: string) =>
+    `${amount} short by ${date}. Pay it when money comes in, or move its due date.`,
+  fromFree: (amount: string) => `${amount} from Free to Spend`,
   showAmounts: 'Show amounts to see how it fills up',
   openPay: (date: string) => `Open the ${date} pay`,
 } as const;

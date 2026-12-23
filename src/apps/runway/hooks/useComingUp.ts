@@ -52,7 +52,12 @@ export function usePaydayContext(today: number) {
   );
   const billCover = useAppSelector(selectBillCover);
   const lookahead = useDeferredLookahead(today, true);
+  const freeToSpendCents = useAppSelector((state) => {
+    const balances = selectBalances(state);
+    return balances.hasMoney ? balances.freeToSpendCents : null;
+  });
   return {
+    freeToSpendCents,
     today,
     billIds: new Set(
       items.filter((item) => item.kind === 'bill').map((item) => item.id),

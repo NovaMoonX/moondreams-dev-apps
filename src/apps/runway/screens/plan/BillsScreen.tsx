@@ -158,6 +158,7 @@ function BillsScreen() {
   const [query, setQuery] = useState('');
   const [openGroupId, setOpenGroupId] = useState<string | null>(null);
   const [openBillId, setOpenBillId] = useState<string | null>(null);
+  const [openDueOn, setOpenDueOn] = useState<number | null>(null);
 
   const hasSearch = bills.length >= RUNWAY_SEARCH_THRESHOLD;
   const needle = hasSearch ? query.trim().toLowerCase() : '';
@@ -241,11 +242,28 @@ function BillsScreen() {
   const openBill = listed.find(
     ({ item }) => item.id === (openBillId ?? openItem?.itemId),
   );
+  const shownDueOn =
+    openBillId === null
+      ? (dueBills.find(({ billId }) => billId === openBill?.item.id)?.dueOn ??
+        null)
+      : openDueOn;
+  const shownPayment =
+    (openBill &&
+      payments[openBill.item.id]?.find(
+        (entry) => entry.dueOn === shownDueOn,
+      )) ??
+    openBill?.payment ??
+    null;
+  const openRow = (billId: string, dueOn: number | null) => {
+    setOpenBillId(billId);
+    setOpenDueOn(dueOn);
+  };
   const getOpenStep = () => {
     if (!openBill) return undefined;
     const isUndated = isUndatedBill(openBill.payload);
     if (openBillId !== null) return isNarrowed && isUndated ? 'due' : undefined;
     const step = openItem?.step ?? undefined;
+    if (step === 'moveDue') return 'due';
     return step === 'due' && !isUndated ? undefined : step;
   };
 
@@ -282,7 +300,7 @@ function BillsScreen() {
                   comingLine={comingLine}
                   planStance={stance}
                   today={today}
-                  onOpen={() => setOpenBillId(item.id)}
+                  onOpen={() => openRow(item.id, null)}
                   select={
                     isSelecting
                       ? {
@@ -318,7 +336,7 @@ function BillsScreen() {
           <DueBillsCard
             lookahead={lookahead}
             today={today}
-            onOpenBill={setOpenBillId}
+            onOpenBill={openRow}
             overflow='unfold'
           />
           <EmptyCard icon={<Receipt className='h-5 w-5' />}>
@@ -333,7 +351,7 @@ function BillsScreen() {
           <DueBillsCard
             lookahead={lookahead}
             today={today}
-            onOpenBill={setOpenBillId}
+            onOpenBill={openRow}
             overflow='unfold'
           />
         )}
@@ -507,7 +525,7 @@ function BillsScreen() {
           key={openBill.item.id}
           billId={openBill.item.id}
           bill={openBill.payload}
-          payment={openBill.payment}
+          payment={shownPayment}
           planStance={stance}
           today={today}
           startsAtStep={getOpenStep()}

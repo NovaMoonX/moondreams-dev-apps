@@ -300,7 +300,10 @@ export function describeBillFillDoor(
     if (summary.isPartial) return BILL_FILL_WORDS.onTrackSoFar;
     if (summary.shortCents > 0)
       return BILL_FILL_WORDS.shortBy(formatCents(summary.shortCents), date);
-    return isCovered ? BILL_FILL_WORDS.covered : BILL_FILL_WORDS.onTrack(date);
+    if (isCovered) return BILL_FILL_WORDS.covered;
+    return summary.fullOn !== null && summary.fullOn > summary.dueOn
+      ? BILL_FILL_WORDS.allIn
+      : BILL_FILL_WORDS.onTrack(date);
   };
   const getSub = () => {
     if (summary.waitingPays > 0)
@@ -320,7 +323,9 @@ export function describeBillFillDoor(
     if (isHidden) return null;
     if (isCovered) return BILL_FILL_WORDS.freeFills;
     if (isShort) return BILL_FILL_WORDS.noPay;
-    return BILL_FILL_WORDS.allIn;
+    return summary.fullOn !== null && summary.fullOn > summary.dueOn
+      ? null
+      : BILL_FILL_WORDS.allIn;
   };
   return { title: getTitle(), sub: getSub(), isShort, isCovered };
 }

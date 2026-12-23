@@ -54,6 +54,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents, RecordLine } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
+import { getStillToPlace } from '@apps/runway/utils/coverChoice';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
 import {
   getTotal,
@@ -238,9 +239,10 @@ function LightPaySheet({
   const isOneTime = getOneTimePayIds(plan).has(day.payLineId);
   const hasHolds = countUnresolvedHolds(draft) > 0;
   const isCovered = covered === need;
+  const toPlace = getStillToPlace(need, covered);
   const getLead = () => {
     const amount = LIGHT_PAY_WORDS.needs(
-      isHidden ? null : formatCentsShort(need),
+      isHidden ? null : formatCentsShort(toPlace),
     );
     const needs =
       need > 0 && need < short
@@ -382,7 +384,7 @@ function LightPaySheet({
     if (hasHolds) return CONFIRM_WORDS.holds;
     return isCovered ? undefined : (
       <MaskedText>
-        {SET_AMOUNTS_WORDS.toGo(formatCentsShort(need - covered))}
+        {SET_AMOUNTS_WORDS.toGo(formatCentsShort(toPlace))}
       </MaskedText>
     );
   };

@@ -108,7 +108,12 @@ import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import NextFillRow from '@apps/runway/components/NextFillRow';
 import BillFillRow from '@apps/runway/components/BillFillRow';
 import BillFillView from '@apps/runway/components/BillFillView';
-import { getFillShortCents, getPaymentFill } from '@apps/runway/utils/billFill';
+import {
+  getFillShortCents,
+  getPaymentFill,
+  getPaymentShortCents,
+} from '@apps/runway/utils/billFill';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
 import SetHeldView from '@apps/runway/components/SetHeldView';
 import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
@@ -719,6 +724,7 @@ function ItemSheet({
   const billCover = useAppSelector(selectBillCover);
   const hasSpare = useCoverPlaces(today, [itemId]).length > 0;
   const billLookahead = useDeferredLookahead(today, kind === 'bill');
+  const billFacts = useBillFillFacts(today, billLookahead);
   const billCoveredCents =
     payment === null || payment === undefined
       ? 0
@@ -748,11 +754,7 @@ function ItemSheet({
     payment &&
     billLookahead !== null &&
     (payload as BillSealed).timing.schedule.anchor !== null
-      ? getPaymentFill(itemId, payment, {
-          today,
-          billCover,
-          lookahead: billLookahead,
-        })
+      ? getPaymentFill(itemId, payment, billFacts)
       : null;
   const billShortCents = getFillShortCents(billFill);
   const endedAt = header?.endedAt ?? null;
@@ -1914,14 +1916,18 @@ function ItemSheet({
 
   const getMarkPaidSub = (due: NonNullable<typeof payment>) => {
     if (paidWithCard !== null) return CARD_WORDS.chargedTo(paidWithCard);
-    if (paid.needsAmount || due.fundedCents >= due.totalCents) return undefined;
+    if (paid.needsAmount) return undefined;
     const dueCoveredCents = getCoveredCents(billCover, itemId, due.dueOn);
-    if (due.fundedCents + dueCoveredCents >= due.totalCents) return undefined;
-    const fromFreeCents = due.totalCents - due.fundedCents - dueCoveredCents;
+    const fromFreeCents = due.totalCents - due.heldNowCents - dueCoveredCents;
+    if (fromFreeCents <= 0) return undefined;
     const isAhead = due.dueOn > today;
-    const gapCents = hasMoney
+    const gapFromFreeCents = hasMoney
       ? fromFreeCents - Math.max(0, freeToSpendCents)
       : 0;
+    const gapCents =
+      due.payOn < today
+        ? getPaymentShortCents(itemId, due, billFacts)
+        : gapFromFreeCents;
     if (gapCents <= 0) {
       const fromFree = formatCentsShort(fromFreeCents);
       return mask(
@@ -1930,11 +1936,15 @@ function ItemSheet({
           : ITEM_SHEET_R2_WORDS.paidFromFreeText(fromFree),
       );
     }
+    // The fill's box above already says it is short.
+    if (
+      billShortCents > 0 &&
+      (!isAhead || isHidden || gapCents === billShortCents)
+    )
+      return undefined;
     if (isHidden) return NEEDS_LOOK_WORDS.short;
     // A bill due now states the fill's own shortfall elsewhere on this sheet.
-    const short = formatCentsShort(
-      !isAhead && billShortCents > 0 ? billShortCents : gapCents,
-    );
+    const short = formatCentsShort(gapCents);
     return mask(
       isAhead
         ? ITEM_SHEET_R2_WORDS.shortTodayText(short)
@@ -3027,6 +3037,11 @@ function ItemSheet({
       exceptDayKey={fromDayKey}
       onBack={goBack}
       onCover={canChange && canCoverBill ? () => goOn('cover') : undefined}
+      onMoveDue={
+        canChange && payment?.paid === null
+          ? () => openChange('due')
+          : undefined
+      }
       onSetAside={
         canChange && payment?.paid === null
           ? () => (hasStarted ? goOn('setAside') : setIsStartOpen(true))

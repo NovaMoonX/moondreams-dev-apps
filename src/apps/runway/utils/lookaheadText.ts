@@ -3,6 +3,7 @@ import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import {
   COVERAGE_WORDS,
   FIX_WORDS,
+  HOME_CARD_WORDS,
   HORIZON_WARN_DAYS,
 } from '@apps/runway/constants';
 import { DAY_MS } from '@apps/runway/engine/dates';
@@ -41,6 +42,45 @@ export function describeCoverage(lookahead: Lookahead, today: number) {
     };
   }
   return { isClear: true, text: COVERAGE_WORDS.clear };
+}
+
+/** The bills due today or late, said in place of the coverage line so it never claims they are covered. Hidden amounts say only that they are due. */
+export function describeDueBills(
+  dueBills: Lookahead['due'],
+  shorts: readonly { itemId: string; dueOn: number; shortCents: number }[],
+  isHidden: boolean,
+) {
+  const [first] = dueBills;
+  if (!first) return null;
+  if (isHidden) {
+    const isPast = dueBills.some((bill) => bill.isOverdue);
+    const getText = () => {
+      if (dueBills.length > 1) {
+        return HOME_CARD_WORDS[isPast ? 'billsPast' : 'billsToday'](
+          dueBills.length,
+        );
+      }
+      return HOME_CARD_WORDS[isPast ? 'billPast' : 'billToday'](first.name);
+    };
+    return { isShort: false, text: getText() };
+  }
+  const short = shorts.filter((entry) =>
+    dueBills.some(
+      (bill) => bill.billId === entry.itemId && bill.dueOn === entry.dueOn,
+    ),
+  );
+  if (short.length === 0) return null;
+  const amount = formatCentsShort(
+    short.reduce((sum, entry) => sum + entry.shortCents, 0),
+  );
+  const name = dueBills.find((bill) => bill.billId === short[0].itemId)?.name;
+  return {
+    isShort: true,
+    text:
+      short.length === 1
+        ? COVERAGE_WORDS.billShort(name ?? first.name, amount)
+        : COVERAGE_WORDS.billsShort(short.length, amount),
+  };
 }
 
 /** What a change does to how far the plan holds, as one sentence; null when there is nothing to say. */

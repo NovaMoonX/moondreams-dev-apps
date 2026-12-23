@@ -15,6 +15,9 @@ import {
 import {
   getBillFill,
   getFillShortCents,
+  getPaymentFill,
+  getPaymentShortCents,
+  type BillFillFacts,
 } from '../../src/apps/runway/utils/billFill.ts';
 import {
   describeBillFillDoor,
@@ -376,6 +379,152 @@ const horizon = utc(2027, 10, 1);
     paid: null,
   };
   assert.equal(getBillFill(payment, null, today)?.summary.eachCents, 6_858);
+}
+
+// Past the pay-on day, money moved in today counts, though the pays and the cover stop at that day.
+{
+  const phone = (movedCents: number) =>
+    planBillPayments(
+      {
+        ...bill,
+        schedule: {
+          kind: 'monthly',
+          anchor: utc(2026, 12, 18),
+          monthDays: [18],
+        },
+        payOnDay: 14,
+        progress: {
+          funded: [
+            { dayKey: 'a', on: days[0].on, cents: 10_000 },
+            ...(movedCents > 0
+              ? [
+                  {
+                    dayKey: 'moved_m2',
+                    on: today,
+                    cents: movedCents,
+                    isMoved: true,
+                  },
+                ]
+              : []),
+          ],
+          paid: [],
+        },
+      },
+      days.slice(1),
+      horizon,
+      'conservative',
+      { today },
+    )[0];
+  const factsOf = (payment: ReturnType<typeof phone>): BillFillFacts => ({
+    today,
+    billCover: {
+      payments: [
+        {
+          billId: 'phone',
+          name: 'Phone',
+          dueOn: payment.dueOn,
+          payOn: payment.payOn,
+          gapCents: 26_000,
+          coveredCents: 0,
+          shortCents: 26_000,
+        },
+      ],
+    },
+    lookahead: null,
+    payments: { phone: [payment] },
+    freeToSpendCents: 0,
+  });
+  const open = phone(0);
+  assert.equal(open.payOn, utc(2026, 12, 14));
+  assert.equal(getPaymentShortCents('phone', open, factsOf(open)), 26_000);
+  const covered = phone(26_000);
+  assert.equal(covered.fundedCents, 10_000);
+  assert.equal(covered.heldNowCents, 36_000);
+  assert.equal(getPaymentShortCents('phone', covered, factsOf(covered)), 0);
+  assert.equal(
+    getPaymentFill('phone', covered, factsOf(covered))?.summary.coveredCents,
+    0,
+  );
+}
+
+// A late bill takes what it holds and then Free to Spend; several take it oldest first, never the same money twice.
+{
+  const late = (over: Record<string, unknown>) => ({
+    dueOn: utc(2026, 12, 10),
+    payOn: utc(2026, 12, 10),
+    totalCents: 36_000,
+    parts: [],
+    ranged: null,
+    isSavingUp: false,
+    fundedCents: 0,
+    fundedDays: 0,
+    funded: [],
+    heldNowCents: 0,
+    heldMostCents: 0,
+    paid: null,
+    ...over,
+  });
+  const shortsOf = (
+    payments: Record<string, ReturnType<typeof late>[]>,
+    freeToSpendCents: number | null,
+  ) => {
+    const facts: BillFillFacts = {
+      today,
+      billCover: null,
+      lookahead: null,
+      payments,
+      freeToSpendCents,
+    };
+    return Object.entries(payments).flatMap(([id, list]) =>
+      list.map((payment) => getPaymentShortCents(id, payment, facts)),
+    );
+  };
+  const some = late({
+    fundedCents: 10_000,
+    carriedInCents: 10_000,
+    heldNowCents: 10_000,
+  });
+  assert.deepEqual(shortsOf({ e: [some] }, 500_000), [0]);
+  assert.deepEqual(shortsOf({ e: [some] }, 0), [26_000]);
+  assert.deepEqual(
+    shortsOf({ e: [late({ heldNowCents: 36_000 })] }, 0),
+    [0],
+    'moved in today',
+  );
+  assert.deepEqual(shortsOf({ e: [late({})] }, 0), [36_000]);
+  assert.deepEqual(
+    shortsOf(
+      {
+        water: [late({ dueOn: utc(2026, 12, 12) })],
+        power: [late({ dueOn: utc(2026, 12, 8) })],
+      },
+      40_000,
+    ),
+    [32_000, 0],
+  );
+  assert.deepEqual(
+    shortsOf(
+      {
+        e: [
+          late({ heldNowCents: 36_000 }),
+          late({ dueOn, payOn: today - DAY_MS, heldNowCents: 36_000 }),
+        ],
+      },
+      0,
+    ).slice(0, 1),
+    [0],
+  );
+  assert.deepEqual(shortsOf({ e: [some] }, null), [0], 'no money read');
+  const coveredFacts: BillFillFacts = {
+    today,
+    billCover: null,
+    lookahead: null,
+    payments: { e: [some] },
+    freeToSpendCents: 500_000,
+  };
+  const fill = getPaymentFill('e', some, coveredFacts);
+  assert.equal(fill?.summary.coveredCents, 26_000);
+  assert.equal(fill?.summary.setAsideCents, 10_000);
 }
 
 // A bill's History carries what a paid mark took from what was set aside.

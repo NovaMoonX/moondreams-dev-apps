@@ -8,8 +8,7 @@ import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import type { CostPayment } from '@apps/runway/engine/horizon';
 import {
-  getFillShortCents,
-  getPaymentFill,
+  getPaymentShortCents,
   type BillFillFacts,
 } from '@apps/runway/utils/billFill';
 import type {
@@ -96,6 +95,7 @@ export interface PaydayContext {
   costPayments: Readonly<Record<string, readonly CostPayment[]>>;
   billCover: BillFillFacts['billCover'];
   lookahead: BillFillFacts['lookahead'];
+  freeToSpendCents: BillFillFacts['freeToSpendCents'];
 }
 
 export interface PaydayBillRow {
@@ -194,10 +194,16 @@ export const getNextPayOn = (on: number, days: readonly { on: number }[]) => {
 export const getRowShortCents = (
   { line, isWaiting, payment }: PaydayBillRow,
   nextPayOn: number | null,
-  facts: BillFillFacts,
+  context: Pick<
+    PaydayContext,
+    'today' | 'billCover' | 'lookahead' | 'billPayments' | 'freeToSpendCents'
+  >,
 ) =>
   isWaiting && payment && (nextPayOn === null || payment.dueOn <= nextPayOn)
-    ? getFillShortCents(getPaymentFill(line.itemId, payment, facts))
+    ? getPaymentShortCents(line.itemId, payment, {
+        ...context,
+        payments: context.billPayments,
+      })
     : 0;
 
 export interface ComingUpItem {
@@ -308,3 +314,7 @@ export const isPaydayWalkRequested = (dayKey: string) =>
 export const clearPaydayWalkRequest = () => {
   requestedWalk = null;
 };
+
+/** Back from a step goes where Next came from: a step with nothing to do was never shown on the way forward. */
+export const getBackStep = (step: number, isNothingToDo: boolean) =>
+  step === 3 && isNothingToDo ? 1 : step - 1;

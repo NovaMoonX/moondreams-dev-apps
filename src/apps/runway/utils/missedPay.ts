@@ -1,6 +1,7 @@
 import type { BillCover } from '@apps/runway/engine/billCover';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { addUtcDays } from '@apps/runway/engine/dates';
+import { getPaymentShortCents } from '@apps/runway/utils/billFill';
 import type { Cents, DateOnly } from '@apps/runway/types';
 
 /** How far ahead "until the next pay" reaches when no other pay is coming. */
@@ -20,6 +21,8 @@ export function getMissedPay(
   comingDays: readonly { dayKey: string; on: DateOnly }[],
   payments: Record<string, BillPayment[]>,
   cover: Pick<BillCover, 'payments'> | null,
+  today: DateOnly,
+  freeToSpendCents: Cents | null,
 ) {
   const next = comingDays.find(
     (coming) => coming.on > missed.on && coming.dayKey !== missed.dayKey,
@@ -29,6 +32,22 @@ export function getMissedPay(
   const toMissedBill = (id: string, payment: BillPayment): MissedBill => {
     const { dueOn, paid, totalCents, heldNowCents, parts } = payment;
     if (paid !== null) return { id, dueOn, shortCents: 0, coveredBy: 'paid' };
+    if (dueOn < today) {
+      const shortCents = getPaymentShortCents(id, payment, {
+        today,
+        billCover: cover,
+        lookahead: null,
+        payments,
+        freeToSpendCents,
+      });
+      return {
+        id,
+        dueOn,
+        shortCents,
+        coveredBy:
+          shortCents === 0 && heldNowCents < totalCents ? 'free' : 'setAside',
+      };
+    }
     const gapCents = Math.max(
       0,
       parts.reduce(
@@ -50,7 +69,12 @@ export function getMissedPay(
   const bills = Object.entries(payments)
     .flatMap(([id, list]) =>
       list
-        .filter(({ dueOn }) => dueOn >= missed.on && dueOn < until)
+        .filter(
+          ({ dueOn, paid }) =>
+            dueOn >= missed.on &&
+            dueOn < until &&
+            (paid !== null || dueOn >= today || freeToSpendCents !== null),
+        )
         .map((payment) => toMissedBill(id, payment)),
     )
     .sort((a, b) => a.dueOn - b.dueOn);

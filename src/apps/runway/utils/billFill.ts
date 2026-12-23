@@ -209,32 +209,158 @@ export interface BillFillFacts {
   billCover: Pick<BillCover, 'payments'> | null;
   /** Null until the plan has looked ahead; the pays then count at their planned shares. */
   lookahead: Pick<Lookahead, 'steps'> | null;
+  /** Every bill's payments, so late ones share the same Free to Spend. */
+  payments: Readonly<Record<string, readonly BillPayment[]>>;
+  /** What Mark paid would draw on; null while no money has been read. */
+  freeToSpendCents: Cents | null;
 }
 
-/** One bill's next payment filled from what the plan knows now, the figures every row and sheet about it reads. */
+export interface PaymentStanding {
+  payment: BillPayment;
+  cover: { coveredCents: Cents; shortCents: Cents } | null;
+}
+
+const toStandingKey = (billId: string, dueOn: DateOnly) => `${billId}_${dueOn}`;
+
+const getCoverEntry = (
+  billCover: BillFillFacts['billCover'],
+  billId: string,
+  dueOn: DateOnly,
+) =>
+  billCover?.payments.find(
+    (entry) => entry.billId === billId && entry.dueOn === dueOn,
+  ) ?? null;
+
+const withHeld = (payment: BillPayment, heldCents: Cents): BillPayment => {
+  const extraCents = heldCents - payment.fundedCents;
+  if (extraCents === 0) return payment;
+  return {
+    ...payment,
+    fundedCents: heldCents,
+    carriedInCents:
+      extraCents > 0 ? (payment.carriedInCents ?? 0) + extraCents : heldCents,
+    funded: extraCents > 0 ? payment.funded : [],
+  };
+};
+
+/** Payments past their pay-on day, on what is held now. Late ones take Free to Spend oldest first, so the same money never covers two; null is a late one with no money read. */
+const getPassedStandings = ({
+  today,
+  billCover,
+  payments,
+  freeToSpendCents,
+}: BillFillFacts) =>
+  Object.entries(payments)
+    .flatMap(([billId, list]) =>
+      list
+        .filter((payment) => payment.paid === null && payment.payOn < today)
+        .map((payment) => ({ billId, payment })),
+    )
+    .sort(
+      (a, b) =>
+        a.payment.dueOn - b.payment.dueOn || a.billId.localeCompare(b.billId),
+    )
+    .reduce<{
+      claimed: Record<string, Cents>;
+      freeCents: Cents;
+      standings: Record<string, PaymentStanding | null>;
+    }>(
+      (acc, { billId, payment }) => {
+        const claimedCents = acc.claimed[billId] ?? 0;
+        const unclaimedCents = Math.max(0, payment.heldNowCents - claimedCents);
+        const isLate = payment.dueOn < today;
+        const heldCents = isLate
+          ? unclaimedCents
+          : Math.max(payment.fundedCents, unclaimedCents);
+        const partsCents = isLate
+          ? 0
+          : payment.parts.reduce((sum, part) => sum + part.cents, 0);
+        const gapCents = Math.max(
+          0,
+          payment.totalCents - heldCents - partsCents,
+        );
+        const coveredCents = isLate
+          ? Math.min(gapCents, acc.freeCents)
+          : Math.min(
+              gapCents,
+              getCoverEntry(billCover, billId, payment.dueOn)?.coveredCents ??
+                0,
+            );
+        const held = withHeld(payment, heldCents);
+        const standing = {
+          payment: isLate ? { ...held, parts: [] } : held,
+          cover: { coveredCents, shortCents: gapCents - coveredCents },
+        };
+        return {
+          claimed: {
+            ...acc.claimed,
+            [billId]:
+              claimedCents + Math.min(payment.totalCents, unclaimedCents),
+          },
+          freeCents: acc.freeCents - (isLate ? coveredCents : 0),
+          standings: {
+            ...acc.standings,
+            [toStandingKey(billId, payment.dueOn)]:
+              isLate && freeToSpendCents === null ? null : standing,
+          },
+        };
+      },
+      {
+        claimed: {},
+        freeCents: Math.max(0, freeToSpendCents ?? 0),
+        standings: {},
+      },
+    ).standings;
+
+/** A payment as it stands today and what Free to Spend does for it. The pays and the cover count money up to the pay-on day only, so past it what is held now is read instead. Null when no figure can be given. */
+export const getPaymentStanding = (
+  billId: string,
+  payment: BillPayment,
+  facts: BillFillFacts,
+): PaymentStanding | null => {
+  const planned = {
+    payment,
+    cover: getCoverEntry(facts.billCover, billId, payment.dueOn),
+  };
+  if (payment.paid !== null || payment.payOn >= facts.today) return planned;
+  const passed = getPassedStandings(facts);
+  const key = toStandingKey(billId, payment.dueOn);
+  return Object.hasOwn(passed, key) ? passed[key] : planned;
+};
+
+/** One bill's payment filled from what the plan knows now, the figures every row and sheet about it reads. */
 export const getPaymentFill = (
   billId: string,
   payment: BillPayment,
-  { today, billCover, lookahead }: BillFillFacts,
-) =>
-  getBillFill(
-    payment,
-    billCover?.payments.find(
-      (entry) => entry.billId === billId && entry.dueOn === payment.dueOn,
-    ) ?? null,
-    today,
-    lookahead === null
-      ? null
-      : Object.fromEntries(
-          lookahead.steps.map((step) => [
-            step.dayKey,
-            step.lines
-              .filter((line) => line.itemId === billId)
-              .reduce((sum, line) => sum + line.cents, 0),
-          ]),
-        ),
-  );
+  facts: BillFillFacts,
+) => {
+  const standing = getPaymentStanding(billId, payment, facts);
+  return standing === null
+    ? null
+    : getBillFill(
+        standing.payment,
+        standing.cover,
+        facts.today,
+        facts.lookahead === null
+          ? null
+          : Object.fromEntries(
+              facts.lookahead.steps.map((step) => [
+                step.dayKey,
+                step.lines
+                  .filter((line) => line.itemId === billId)
+                  .reduce((sum, line) => sum + line.cents, 0),
+              ]),
+            ),
+      );
+};
 
 /** What a payment is short once every pay and Free to Spend have done what they can. */
 export const getFillShortCents = (fill: BillFill | null): Cents =>
   fill ? fill.summary.shortCents || fill.summary.behindCents : 0;
+
+/** What a payment is short, the one figure every surface shows. */
+export const getPaymentShortCents = (
+  billId: string,
+  payment: BillPayment,
+  facts: BillFillFacts,
+): Cents => getFillShortCents(getPaymentFill(billId, payment, facts));

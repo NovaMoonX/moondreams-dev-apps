@@ -218,8 +218,8 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
         ) ?? null),
   );
   const hasSpare = useCoverPlaces(today, []).length > 0;
-  const allBillShorts = useBillShorts(today);
   const dueBills = useDueBillEntries(lookahead, today);
+  const allBillShorts = useBillShorts(today, lookahead, dueBills);
   const { shorts, billShorts, groups } = splitFixes({
     problems: lookahead?.problems ?? [],
     billShorts: allBillShorts,

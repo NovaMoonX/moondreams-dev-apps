@@ -42,7 +42,11 @@ import {
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { effectiveStance } from '@apps/runway/engine/stance';
-import { getLeftStep, PAYDAY_DONE_STEP } from '@apps/runway/utils/paydaySteps';
+import {
+  getLeftStep,
+  PAYDAY_DONE_STEP,
+  getBackStep,
+} from '@apps/runway/utils/paydaySteps';
 import type { ListedDay } from '@apps/runway/engine/depositDays';
 
 const getPayName = (day: ListedDay) => day.sourceName ?? day.payLineName;
@@ -360,7 +364,11 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
       title={PAYDAY_WORDS.payday}
       overlay
       onClose={onClose}
-      onBack={step > 1 ? () => setChosenStep(step - 1) : undefined}
+      onBack={
+        step > 1
+          ? () => setChosenStep(getBackStep(step, isNothingToDo))
+          : undefined
+      }
       headerAction={<ValuesEyeButton />}
     >
       <ol aria-label={PAYDAY_WORDS.stepsLabel} className='mb-4 flex gap-2'>

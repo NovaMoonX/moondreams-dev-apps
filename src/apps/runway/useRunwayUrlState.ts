@@ -50,6 +50,15 @@ export const RunwayPreviewContext = createContext(false);
 
 const DAY_DOOR_STEP = 'runwayDayDoor';
 
+// The router reads the address once Back is answered and drops a write made while answering it, so a
+// param that Back's own handlers change is written into the address first.
+const writeAddress = (param: string, value: string | null) => {
+  const address = new URL(window.location.href);
+  if (value === null) address.searchParams.delete(param);
+  else address.searchParams.set(param, value);
+  window.history.replaceState(window.history.state, '', address);
+};
+
 /** Runway's open tab and income day, kept in the URL so a reload and a return from another app land on the same tab. Read once for all of Runway by `RunwayUrlStateProvider`; screens read it through `useRunwayUrlState`. */
 export function useRunwayUrlSource() {
   const navigate = useNavigate();
@@ -267,8 +276,10 @@ export function useRunwayUrlSource() {
     parseAsString,
   );
   const daysMonth = isMonthKey(requestedDaysMonth) ? requestedDaysMonth : null;
-  const showDaysMonth = (month: string | null) =>
-    setRequestedDaysMonth(month, { history: 'replace' });
+  const showDaysMonth = (month: string | null) => {
+    writeAddress('daysMonth', month);
+    return setRequestedDaysMonth(month, { history: 'replace' });
+  };
   const monthUnderDayRef = useRef<string | null>(null);
   /** The month's list the open day was opened from, or null when it came from anywhere else. */
   const getMonthUnderDay = () => monthUnderDayRef.current;
@@ -467,6 +478,16 @@ export function useRunwayUrlSource() {
     leaveEntryToReopen('day');
     await setRequestedDay(dayKey, { history: 'replace' });
   };
+  /** Opens a bill from the open day, keeping the day on the entry under it so Back returns to that page. */
+  const showBillOverDay = async (itemId: string, step: string) => {
+    leaveEntryToReopen('day');
+    pushAddressStep({ day: null, tab: 'plan' }, 'runwayBillStep');
+    await setRequestedDay(null, { history: 'replace' });
+    await setRequestedTab('plan', { history: 'replace' });
+    await showPlanSection('bills');
+    revealItem(itemId);
+    await openItemAt(itemId, step);
+  };
   const closeDay = () => {
     if (isHistoryStep(DAY_DOOR_STEP)) {
       stepBackFromLayer();
@@ -477,6 +498,8 @@ export function useRunwayUrlSource() {
       closeLayerByAddress();
       return;
     }
+    writeAddress('day', null);
+    closeLayerByAddress();
     return setRequestedDay(null, { history: 'replace' });
   };
 
@@ -601,6 +624,7 @@ export function useRunwayUrlSource() {
     openDayKey: requestedDay,
     openDay,
     openDayAbove,
+    showBillOverDay,
     closeDay,
     settingsView: requestedSettingsView,
     openSettingsView,

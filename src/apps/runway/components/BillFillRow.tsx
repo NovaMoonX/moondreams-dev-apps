@@ -48,7 +48,7 @@ function BillFillRow({ fill, onOpen }: BillFillRowProps) {
           isHidden
             ? null
             : mask(
-                `${BILL_FILL_WORDS.setAsideNow(formatCents(Math.max(0, summary.setAsideCents)))} ${BILL_FILL_WORDS.ofTotal(formatCents(summary.totalCents))}`,
+                `${summary.shortCents > 0 && summary.coveredCents > 0 ? `${BILL_FILL_WORDS.fromFree(formatCents(summary.coveredCents))}. ` : ''}${BILL_FILL_WORDS.setAsideNow(formatCents(Math.max(0, summary.setAsideCents)))} ${BILL_FILL_WORDS.ofTotal(formatCents(summary.totalCents))}`,
               ),
         ]
           .filter((part) => part !== null)
@@ -88,6 +88,13 @@ function BillFillRow({ fill, onOpen }: BillFillRowProps) {
                 className='runway-fill-planned h-full'
                 style={{ width: `${plannedPercent}%` }}
               />
+            </span>
+          )}
+          {!isHidden && summary.shortCents > 0 && summary.coveredCents > 0 && (
+            <span className='text-muted-foreground mt-1 block text-[13px]'>
+              {mask(
+                BILL_FILL_WORDS.fromFree(formatCents(summary.coveredCents)),
+              )}
             </span>
           )}
           {!isHidden && (

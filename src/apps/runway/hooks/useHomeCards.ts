@@ -209,7 +209,7 @@ export function useHomeCards() {
   const rules = useAppSelector((state) => selectRulesNeedingHome(state, today));
   const bills = useAppSelector((state) => selectBills(state, today));
   const billCover = useAppSelector(selectBillCover);
-  const billShorts = useBillShorts(today);
+  const billShorts = useBillShorts(today, lookahead, dueBills);
   const hasSpare = useCoverPlaces(today, []).length > 0;
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
@@ -419,6 +419,8 @@ export function useHomeCards() {
         comingDays,
         billPayments,
         billCover,
+        today,
+        balances.hasMoney ? balances.freeToSpendCents : null,
       );
       if (today >= until) return [];
       const shortCents = bills.reduce((sum, bill) => sum + bill.shortCents, 0);

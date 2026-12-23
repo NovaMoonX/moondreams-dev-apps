@@ -23,6 +23,7 @@ interface BillFillViewProps {
   /** Absent where nothing is short or the person cannot move money from here. */
   onCover?: () => void;
   /** Absent where the person cannot set money aside from here. */
+  onMoveDue?: () => void;
   onSetAside?: () => void;
 }
 
@@ -82,6 +83,7 @@ function BillFillView({
   onBack,
   onCover,
   onSetAside,
+  onMoveDue,
 }: BillFillViewProps) {
   const mask = useMaskedText();
   const { isHidden, toggle } = useValuesHidden();
@@ -97,20 +99,24 @@ function BillFillView({
     { key: 'due', type: 'due' },
   ];
 
+  const isNoPayLeft = summary.remainingPays === 0;
+  const getShortText = () => {
+    if (!isNoPayLeft) return BILL_FILL_WORDS.shortNote;
+    return onCover ? BILL_FILL_WORDS.shortCover : BILL_FILL_WORDS.shortNoPay;
+  };
   const getNotice = () => {
     if (summary.shortCents > 0)
       return {
         tone: 'warning' as const,
-        text: BILL_FILL_WORDS.shortNote(
-          formatCents(summary.shortCents),
-          dueDate,
-        ),
+        text: getShortText()(formatCents(summary.shortCents), dueDate),
       };
     if (summary.behindCents > 0)
       return {
         tone: 'warning' as const,
         text: BILL_FILL_WORDS.behindNote(formatCents(summary.behindCents)),
       };
+    if (summary.fullOn !== null && summary.fullOn > summary.dueOn)
+      return { tone: 'success' as const, text: BILL_FILL_WORDS.allIn };
     if (summary.fullOn !== null)
       return {
         tone: 'success' as const,
@@ -296,6 +302,15 @@ function BillFillView({
             {COVER_FROM_WORDS.cover}
           </Button>
         )}
+        {!isHidden &&
+          notice?.tone === 'warning' &&
+          isNoPayLeft &&
+          !onCover &&
+          onMoveDue && (
+            <Button type='button' className='w-full' onClick={onMoveDue}>
+              {COVER_FROM_WORDS.openBillSub}
+            </Button>
+          )}
         {!isHidden && notice?.tone === 'warning' && onSetAside && (
           <Button
             type='button'

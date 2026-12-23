@@ -29,7 +29,10 @@ import {
   type CoverTarget,
 } from '@apps/runway/hooks/useCoverMoves';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import { selectBills } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  selectBillPayments,
+  selectBills,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import {
   getCoverState,
@@ -52,6 +55,8 @@ interface CoverFromSheetProps {
   onCovered?: () => void;
   /** Closes everything on the way to the bill, where `onClose` would reopen what is behind. */
   onLeave?: () => void;
+  /** Replaces the usual way to the bill, for a page Back should return to. */
+  onOpenBill?: (itemId: string) => void;
   /** Set when an open sheet swaps this in as its own view: `closeRef` is filled with the guarded close while it shows, which also asks for what the view behind it holds (`isDirty`). */
   host?: {
     onClose: () => void;
@@ -69,12 +74,26 @@ function CoverFromSheet({
   onBack = onClose,
   onCovered,
   onLeave = onClose,
+  onOpenBill,
   host,
 }: CoverFromSheetProps) {
   const today = todayAsUtcDate();
   const { addToast } = useToast();
   const mask = useMaskedText();
-  const places = useCoverPlaces(today, [target.id]);
+  // A late bill's shortfall has Free to Spend counted in it already, so moving it in would change nothing.
+  const isFreeCounted = useAppSelector((state) =>
+    (selectBillPayments(state, today)[target.id] ?? []).some(
+      (payment) =>
+        payment.paid === null &&
+        payment.dueOn < today &&
+        payment.heldNowCents < payment.totalCents,
+    ),
+  );
+  const places = useCoverPlaces(
+    today,
+    [target.id],
+    isFreeCounted ? 0 : undefined,
+  );
   const isBill = useAppSelector((state) =>
     selectBills(state, today).some(({ item }) => item.id === target.id),
   );
@@ -156,8 +175,15 @@ function CoverFromSheet({
   };
 
   const openBill = () => {
+    if (onOpenBill) {
+      onClose();
+      afterBackLayersClose(() => onOpenBill(target.id), { keepsPage: true });
+      return;
+    }
     onLeave();
-    afterBackLayersClose(() => void showOnPlan('bills', { itemId: target.id }));
+    afterBackLayersClose(
+      () => void showOnPlan('bills', { itemId: target.id, step: 'moveDue' }),
+    );
   };
 
   const body = (

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
-import { CircleCheck } from 'lucide-react';
+import { ChevronRight, CircleCheck, TriangleAlert } from 'lucide-react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import SensitiveValue from '@/components/SensitiveValue';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
@@ -41,6 +43,8 @@ interface HoldsThroughLineProps {
   today: number;
   /** A help icon at the end of the line, for what the figure leaves out. */
   help?: ReactNode;
+  /** What is due now and short, shown as a door in place of the coverage line. */
+  due?: { isShort: boolean; text: string; onOpen: () => void } | null;
 }
 
 /** Whether the plan covers every bill and for how long, in one line. A gap is said as a gap in the plan, never as missing money. */
@@ -48,7 +52,30 @@ export function HoldsThroughLine({
   lookahead,
   today,
   help,
+  due = null,
 }: HoldsThroughLineProps) {
+  if (due) {
+    return (
+      <Button
+        type='button'
+        variant='tertiary'
+        className='text-foreground! h-auto min-h-10 w-full justify-start gap-1.5 px-0! py-1 text-left font-medium whitespace-normal'
+        onClick={due.onOpen}
+      >
+        {due.isShort && (
+          <TriangleAlert
+            className='text-warning h-4 w-4 shrink-0'
+            aria-hidden='true'
+          />
+        )}
+        <span className='text-sm'>{due.text}</span>
+        <ChevronRight
+          className='text-muted-foreground h-4 w-4 shrink-0'
+          aria-hidden='true'
+        />
+      </Button>
+    );
+  }
   if (!lookahead.hasBills) {
     return (
       <p className='text-muted-foreground text-sm'>{HOME_WORDS.noBills}</p>

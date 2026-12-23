@@ -1,3 +1,7 @@
+import {
+  getPaymentShortCents,
+  type BillFillFacts,
+} from '@apps/runway/utils/billFill';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import { describeNoticeWarning } from '@apps/runway/components/emailWords';
@@ -18,7 +22,6 @@ import type {
   NoticeWarning,
   SubscriptionTask,
 } from '@apps/runway/engine/bankNotices';
-import type { BillCover } from '@apps/runway/engine/billCover';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import type {
   HorizonShort,
@@ -536,8 +539,8 @@ const toBillCards = (input: HomeCardsInput): HomeCard[] => {
           kind: 'billDue',
           need: 'act',
           rank: 30,
-          icon: 'bill',
-          tone: isPast ? 'warning' : 'plain',
+          icon: shorts.length > 0 ? 'warning' : 'bill',
+          tone: isPast || shorts.length > 0 ? 'warning' : 'plain',
           eyebrow: HOME_CARD_WORDS.billsEyebrow,
           title:
             due.length === 1
@@ -826,20 +829,46 @@ const describeBillShort = (short: BillShort): FixRow => ({
   line: HOME_CARD_WORDS.dueOn(formatDateOrdinalUTC(short.dueOn)),
 });
 
-/** The payments that fall before the next pay and stay short with everything Free to Spend can do. */
+/** The payments that fall before the next pay or are due already and stay short with everything Free to Spend can do. */
 export const getBillShorts = (
-  billCover: Pick<BillCover, 'payments'> | null,
+  facts: BillFillFacts,
   comingDays: readonly { on: number }[],
-  today: number,
+  dueBills: readonly { billId: string; dueOn: number }[] = [],
+  names: Readonly<Record<string, string>> = {},
 ): BillShort[] => {
   const nextPayOn =
-    comingDays.find((day) => day.on >= today)?.on ?? Number.POSITIVE_INFINITY;
-  return (billCover?.payments ?? []).flatMap(
-    ({ billId, name, dueOn, payOn, shortCents }) =>
-      shortCents > 0 && payOn < nextPayOn
-        ? [{ itemId: billId, name, dueOn, shortCents }]
-        : [],
+    comingDays.find((day) => day.on >= facts.today)?.on ??
+    Number.POSITIVE_INFINITY;
+  const covered = (facts.billCover?.payments ?? []).filter(
+    ({ payOn }) => payOn < nextPayOn,
   );
+  const dueOnly = dueBills.filter(
+    (due) =>
+      Object.hasOwn(names, due.billId) &&
+      !covered.some(
+        ({ billId, dueOn }) => billId === due.billId && dueOn === due.dueOn,
+      ),
+  );
+  const candidates = [
+    ...covered,
+    ...dueOnly.map(({ billId, dueOn }) => ({
+      billId,
+      dueOn,
+      name: names[billId],
+      shortCents: 0,
+    })),
+  ];
+  return candidates.flatMap(({ billId, name, dueOn, shortCents }) => {
+    const payment = facts.payments[billId]?.find(
+      (entry) => entry.dueOn === dueOn,
+    );
+    const short = payment
+      ? getPaymentShortCents(billId, payment, facts)
+      : shortCents;
+    return short > 0
+      ? [{ itemId: billId, name, dueOn, shortCents: short }]
+      : [];
+  });
 };
 
 /** What the plan is short, each thing named once, so the count on Home and the list it opens never differ. */

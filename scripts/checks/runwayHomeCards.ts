@@ -16,6 +16,7 @@ import {
   type HomeCardsInput,
   isPlanCovered,
 } from '@apps/runway/utils/homeCards';
+import { describeDueBills } from '@apps/runway/utils/lookaheadText';
 import { getComingUp, type PaydayDay } from '@apps/runway/utils/paydaySteps';
 import type { BillCover } from '@apps/runway/engine/billCover';
 import type { BillPayment } from '@apps/runway/engine/demands';
@@ -394,25 +395,72 @@ assert.deepEqual(
 assert.deepEqual(
   getBillShorts(
     {
-      payments: [
-        ['a', 0, 500],
-        ['b', 0, 0],
-        ['c', 14, 500],
-      ].map(([billId, payOn, shortCents]) => ({
-        billId,
-        name: billId,
-        dueOn: day(5),
-        payOn: day(Number(payOn)),
-        gapCents: shortCents,
-        coveredCents: 0,
-        shortCents,
-      })),
-    } as unknown as BillCover,
+      today: TODAY,
+      lookahead: null,
+      payments: {},
+      freeToSpendCents: 0,
+      billCover: {
+        payments: [
+          ['a', 0, 500],
+          ['b', 0, 0],
+          ['c', 14, 500],
+        ].map(([billId, payOn, shortCents]) => ({
+          billId,
+          name: billId,
+          dueOn: day(5),
+          payOn: day(Number(payOn)),
+          gapCents: shortCents,
+          coveredCents: 0,
+          shortCents,
+        })),
+      } as unknown as BillCover,
+    },
     [{ on: day(-7) }, { on: day(7) }],
-    TODAY,
   ).map(({ itemId }) => itemId),
   ['a'],
 );
+
+// A late bill and one past its pay-on day read what is held now, and Home's card says the same.
+const shortsOf = (heldNowCents: number, freeToSpendCents: number | null) => {
+  const heldBill = (dueOn: number) => ({
+    dueOn,
+    payOn: day(-2),
+    totalCents: 36000,
+    parts: [],
+    fundedCents: Math.min(heldNowCents, 10000),
+    carriedInCents: Math.min(heldNowCents, 10000),
+    heldNowCents,
+    paid: null,
+  });
+  return getBillShorts(
+    {
+      today: TODAY,
+      lookahead: null,
+      billCover: null,
+      payments: {
+        e: [heldBill(day(-1))],
+      } as unknown as Record<string, BillPayment[]>,
+      freeToSpendCents,
+    },
+    [{ on: day(7) }],
+    [{ billId: 'e', dueOn: day(-1) }],
+    { e: 'Electric' },
+  );
+};
+assert.deepEqual(
+  shortsOf(10000, 0).map(({ shortCents }) => shortCents),
+  [26000],
+);
+assert.deepEqual(shortsOf(10000, 500000), []);
+assert.deepEqual(shortsOf(36000, 0), [], 'after covering it is zero');
+assert.deepEqual(shortsOf(10000, null), []);
+const lateCard = build({
+  billShorts: shortsOf(10000, 0),
+  dueBills: [
+    { billId: 'e', name: 'Electric', dueOn: day(-1), isOverdue: true },
+  ],
+}).cards[0];
+assert.match(lateCard.line ?? '', /^\$260 short/);
 
 const picks = [
   {
@@ -669,6 +717,7 @@ const coming = (step: number, at: number, paidOn: number | null = null) =>
       costPayments: {},
       billCover: null,
       lookahead: null,
+      freeToSpendCents: 0,
     },
   );
 
@@ -715,5 +764,43 @@ assert.deepEqual(kinds({ comingUp: phone, openPays: [pay(0)] }), [
   'paydayToday',
   'comingUp',
 ]);
+
+// A short bill due today turns its card to a warning; hidden amounts give nothing away.
+const dueToday = [
+  { billId: 'e', name: 'Electric', dueOn: day(0), isOverdue: false },
+];
+const shortToday = [
+  { itemId: 'e', name: 'Electric', dueOn: day(0), shortCents: 36000 },
+];
+const cardOf = (extra: Partial<HomeCardsInput>) => {
+  const [card] = build({ dueBills: dueToday, ...extra }).cards;
+  return [card.tone, card.icon];
+};
+assert.deepEqual(cardOf({}), ['plain', 'bill']);
+assert.deepEqual(cardOf({ billShorts: shortToday }), ['warning', 'warning']);
+assert.deepEqual(cardOf({ billShorts: shortToday, isHidden: true }), [
+  'plain',
+  'bill',
+]);
+
+// Days never says every bill is covered while one due now is short.
+const dueEntries = dueToday.map((bill) => ({
+  ...bill,
+  payOn: day(0),
+  laterDueOn: [],
+}));
+assert.deepEqual(describeDueBills(dueEntries, shortToday, false), {
+  isShort: true,
+  text: 'Electric is $360 short',
+});
+assert.equal(describeDueBills(dueEntries, [], false), null);
+assert.deepEqual(describeDueBills(dueEntries, shortToday, true), {
+  isShort: false,
+  text: 'Electric is due today',
+});
+assert.deepEqual(describeDueBills(dueEntries, [], true), {
+  isShort: false,
+  text: 'Electric is due today',
+});
 
 console.log('Runway Home cards checks passed');

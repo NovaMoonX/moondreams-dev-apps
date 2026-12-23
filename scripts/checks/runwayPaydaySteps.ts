@@ -5,8 +5,10 @@ import type { BillPayment } from '@apps/runway/engine/demands';
 import type { RecordLine } from '@apps/runway/types';
 import type { BillCover } from '@apps/runway/engine/billCover';
 import { getMissedPay } from '@apps/runway/utils/missedPay';
+import { getStillToPlace } from '@apps/runway/utils/coverChoice';
 import {
   PAYDAY_DONE_STEP,
+  getBackStep,
   getHalfDonePay,
   getLeftStep,
   getLineNote,
@@ -69,6 +71,7 @@ const steps = getPaydaySteps(
     costPayments: {},
     billCover: null,
     lookahead: null,
+    freeToSpendCents: 0,
   },
 );
 const names = (rows: { line: RecordLine }[]) =>
@@ -95,6 +98,8 @@ const waitingRow = {
 };
 const covering = (coveredCents: number, shortCents: number) => ({
   today: TODAY,
+  billPayments: {},
+  freeToSpendCents: 0,
   billCover: {
     payments: [{ billId: 'rent', dueOn: day(5), coveredCents, shortCents }],
   } as unknown as BillCover,
@@ -175,6 +180,8 @@ const missed = getMissedPay(
       { billId: 'partly', dueOn: day(19), coveredCents: 100 },
     ] as BillCover['payments'],
   },
+  day(1),
+  0,
 );
 assert.equal(missed.nextOn, day(28));
 assert.deepEqual(
@@ -191,8 +198,26 @@ assert.deepEqual(
   ],
   'counts what is held, the pays left and what Free to Spend holds',
 );
+// A bill already past due on the skipped-pay page takes Free to Spend and what it holds.
+const lateAfter = (freeToSpendCents: number | null, heldNowCents = 200) =>
+  getMissedPay(
+    pay(14),
+    [pay(28)],
+    {
+      late: [
+        missedBill(day(15), { payOn: day(15), fundedCents: 0, heldNowCents }),
+      ],
+    },
+    null,
+    day(17),
+    freeToSpendCents,
+  ).bills.map(({ shortCents, coveredBy }) => [shortCents, coveredBy]);
+assert.deepEqual(lateAfter(0), [[800, 'setAside']]);
+assert.deepEqual(lateAfter(5000), [[0, 'free']]);
+assert.deepEqual(lateAfter(0, 1000), [[0, 'setAside']], 'covered since: zero');
+assert.deepEqual(lateAfter(null), [], 'no money read, no figure');
 assert.equal(
-  getMissedPay(pay(14), [pay(14)], {}, null).until,
+  getMissedPay(pay(14), [pay(14)], {}, null, day(1), 0).until,
   day(14 + 31),
   'with no later pay it looks a month past the missed one',
 );
@@ -214,5 +239,14 @@ assert.equal(
   'dueSoon',
 );
 assert.equal(getLineNote({ ...share, bill: null }, TODAY), null);
+
+// Back goes where Next came from: a step with nothing to do was passed over on the way in.
+assert.equal(getBackStep(3, true), 1);
+assert.equal(getBackStep(3, false), 2);
+assert.equal(getBackStep(2, true), 1);
+
+// A light pay's lead and footer say one figure.
+assert.equal(getStillToPlace(104200, 4200), 100000);
+assert.equal(getStillToPlace(104200, 104200), 104200);
 
 console.log('Runway payday steps checks passed');
