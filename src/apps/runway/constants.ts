@@ -2603,6 +2603,7 @@ export const SPEND_WORDS = {
   takeOutOfGroup: 'Take this purchase out',
   groupRenamed: 'Group renamed.',
   groupFailed: 'The group could not be saved. Nothing was changed.',
+  groupOffline: 'You are offline, so nothing was changed.',
   groupGone: 'That group is no longer here.',
   groupLoading: 'Getting the group.',
   receipt: 'Receipt',

@@ -39,6 +39,7 @@ import {
 } from '@apps/runway/utils/receiptText';
 import { store, useAppSelector } from '@/store';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
@@ -717,7 +718,9 @@ function PurchaseScreen({
       return { ...from, expenseId: next.expenseId, updatedAt };
     } catch (groupError) {
       addToast({
-        title: getErrorMessage(groupError, SPEND_WORDS.groupFailed),
+        title: isOfflineFailure(groupError)
+          ? SPEND_WORDS.groupOffline
+          : getErrorMessage(groupError, SPEND_WORDS.groupFailed),
         type: 'error',
       });
       return null;
