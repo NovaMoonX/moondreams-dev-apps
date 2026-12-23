@@ -42,7 +42,7 @@ const getOpenLink = (code: string, platform: Platform) => {
 
 function StoreSoon({ store }: { store: string }) {
   return (
-    <div className='border-border flex min-h-12 items-center rounded-2xl border px-4 py-2'>
+    <div className='border-border flex min-h-14 items-center rounded-2xl border px-5 py-2.5'>
       <div className='leading-tight'>
         <div className='text-muted-foreground text-xs'>Coming soon to</div>
         <div className='font-semibold'>{store}</div>
@@ -74,7 +74,7 @@ export default function WaybiJoin() {
   };
 
   return (
-    <main className='mx-auto flex w-full max-w-xl flex-col gap-6 px-5 pt-6 pb-12'>
+    <main className='mx-auto flex w-full max-w-xl flex-col gap-10 px-6 pt-8 pb-16 sm:pt-12'>
       <img
         src='/banners/by-app/banner-waybi.png'
         alt={`Waybi. ${WAYBI_TAGLINE}`}
@@ -85,18 +85,18 @@ export default function WaybiJoin() {
 
       {isValid ? (
         <>
-          <div className='flex flex-col gap-2'>
+          <div className='flex flex-col gap-3'>
             <h1 className='text-3xl leading-tight font-bold'>
               You&apos;re invited to a circle on Waybi
             </h1>
-            <p className='text-muted-foreground text-lg'>
+            <p className='text-muted-foreground text-lg leading-relaxed'>
               Open the invite in Waybi to see who&apos;s in it and join.
             </p>
           </div>
 
           <section
             aria-labelledby='waybi-invite-code'
-            className='bg-muted/40 flex flex-col items-center gap-3 rounded-3xl px-5 py-6'
+            className='bg-muted/40 flex flex-col items-center gap-4 rounded-3xl px-6 pt-8 pb-6'
           >
             <div
               id='waybi-invite-code'
@@ -112,7 +112,10 @@ export default function WaybiJoin() {
             <Button variant='outline' size='sm' onClick={copyCode}>
               {copyState === 'copied' ? 'Copied' : 'Copy the code'}
             </Button>
-            <p aria-live='polite' className='text-muted-foreground text-sm'>
+            <p
+              aria-live='polite'
+              className='text-muted-foreground text-sm empty:-mt-4'
+            >
               {copyState === 'failed'
                 ? "Couldn't copy it. Press and hold the code to select it."
                 : ''}
@@ -120,15 +123,15 @@ export default function WaybiJoin() {
           </section>
 
           {platform === 'other' ? (
-            <p className='text-lg'>
+            <p className='text-lg leading-relaxed'>
               Open this link on your phone to join in Waybi, or type the code in
               Waybi under <strong>Join with an invite</strong>.
             </p>
           ) : (
-            <div className='flex flex-col gap-2'>
+            <div className='flex flex-col gap-3'>
               <a
                 href={getOpenLink(code, platform)}
-                className={`flex min-h-12 items-center justify-center rounded-full px-6 text-lg font-bold !no-underline ${PLUM_BUTTON}`}
+                className={`flex min-h-14 items-center justify-center rounded-full px-6 text-lg font-bold !no-underline ${PLUM_BUTTON}`}
               >
                 Open in Waybi
               </a>
@@ -141,37 +144,37 @@ export default function WaybiJoin() {
             </div>
           )}
 
-          <section className='flex flex-col gap-3'>
+          <section className='border-border flex flex-col gap-4 border-t pt-10'>
             <h2 className='text-xl font-bold'>
               {isAppMissing
                 ? "Waybi isn't on this phone yet"
                 : "Don't have Waybi yet?"}
             </h2>
-            <p>
+            <p className='leading-relaxed'>
               Waybi is in a private beta with friends and family for now. Ask
               the person who invited you to add you as a tester. Once Waybi is
               on your phone, come back to this link or type the code under{' '}
               <strong>Join with an invite</strong>.
             </p>
-            <div className='flex flex-wrap gap-3'>
+            <div className='flex flex-wrap gap-3 pt-2'>
               <StoreSoon store='Google Play' />
               <StoreSoon store='the App Store' />
             </div>
           </section>
         </>
       ) : (
-        <div className='flex flex-col gap-2'>
+        <div className='flex flex-col gap-3'>
           <h1 className='text-3xl leading-tight font-bold'>
             This invite link isn&apos;t complete
           </h1>
-          <p className='text-muted-foreground text-lg'>
+          <p className='text-muted-foreground text-lg leading-relaxed'>
             Ask the person who invited you to send the link again, or to read
             you the six-character code.
           </p>
         </div>
       )}
 
-      <footer className='text-muted-foreground border-border mt-4 border-t pt-4 text-sm'>
+      <footer className='text-muted-foreground border-border border-t pt-6 text-sm'>
         Waybi · A Moondreams Dev app
       </footer>
     </main>
