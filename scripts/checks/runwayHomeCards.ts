@@ -14,6 +14,7 @@ import {
   type HomeCardsInput,
   isPlanCovered,
 } from '@apps/runway/utils/homeCards';
+import { selectShortItems } from '@apps/runway/utils/shortItems';
 import { getComingUp, type PaydayDay } from '@apps/runway/utils/paydaySteps';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
@@ -635,5 +636,76 @@ assert.deepEqual(kinds({ comingUp: phone, openPays: [pay(0)] }), [
   'paydayToday',
   'comingUp',
 ]);
+
+const shortRows = (
+  extra: Partial<Lookahead>,
+  payments: {
+    billId: string;
+    name: string;
+    dueOn: number;
+    payOn: number;
+    shortCents: number;
+  }[] = [],
+) =>
+  selectShortItems({
+    today: TODAY,
+    lookahead: {
+      problems: [],
+      horizonShort: [],
+      ...extra,
+    } as unknown as Lookahead,
+    billCover: {
+      payments: payments.map((payment) => ({
+        ...payment,
+        gapCents: payment.shortCents,
+        coveredCents: 0,
+      })),
+    },
+    comingDays: [{ on: day(7) }],
+  }).map(({ itemId, isHorizon, source }) => [itemId, isHorizon, source]);
+const gas = {
+  billId: 'gas',
+  name: 'Gas',
+  dueOn: TODAY,
+  payOn: TODAY,
+  shortCents: 500,
+};
+assert.deepEqual(shortRows({ problems: [short('gym', 'Gym', 14)] }), [
+  ['gym', false, 'pay'],
+]);
+assert.deepEqual(shortRows({}, [gas]), [['gas', false, 'bill']]);
+assert.deepEqual(shortRows({}, [{ ...gas, payOn: day(7) }]), []);
+assert.deepEqual(
+  shortRows({
+    horizonShort: [
+      {
+        kind: 'later',
+        itemId: 'trip',
+        name: 'Trip',
+        dueOn: day(20),
+        shortCents: 900,
+      },
+      {
+        kind: 'later',
+        itemId: 'far',
+        name: 'Far',
+        dueOn: day(200),
+        shortCents: 900,
+      },
+    ],
+  }),
+  [['trip', true, 'horizon']],
+);
+assert.deepEqual(shortRows({}), []);
+assert.deepEqual(shortRows({}, [{ ...gas, shortCents: 0 }]), []);
+assert.deepEqual(
+  selectShortItems({
+    today: TODAY,
+    lookahead: null,
+    billCover: { payments: [] },
+    comingDays: [],
+  }),
+  [],
+);
 
 console.log('Runway Home cards checks passed');

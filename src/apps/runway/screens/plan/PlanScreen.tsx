@@ -10,6 +10,7 @@ import {
   PlanSelectLockContext,
   type PlanSelectLock,
 } from '@apps/runway/hooks/usePlanSelection';
+import ByPriorityView from '@apps/runway/screens/plan/ByPriorityView';
 import CardsScreen from '@apps/runway/screens/plan/CardsScreen';
 import BillsScreen from '@apps/runway/screens/plan/BillsScreen';
 import EnvelopesScreen from '@apps/runway/screens/plan/EnvelopesScreen';
@@ -36,7 +37,8 @@ function SectionView({ section }: { section: PlanSection }) {
   if (section === 'horizon') return <HorizonScreen />;
   if (section === 'bills') return <BillsScreen />;
   if (section === 'cards') return <CardsScreen />;
-  return <IncomeScreen />;
+  if (section === 'income') return <IncomeScreen />;
+  return <ByPriorityView />;
 }
 
 function PlanScreen() {
@@ -45,13 +47,15 @@ function PlanScreen() {
   const hasIncome = useAppSelector(selectHasEverHadIncome);
   // Cards are part of tracking, like the Spend tab: hidden, not disabled, at Plan.
   const isTracking = isTrackingLevel(useAppSelector(selectLevel));
-  // An old link to the removed More view lands on income.
-  const planSection =
-    !hasIncome ||
-    requestedSection === 'more' ||
-    (requestedSection === 'cards' && !isTracking)
-      ? 'income'
-      : requestedSection;
+  // A plan with no income yet has nothing to rank, so it starts there.
+  const getSection = (): PlanSection => {
+    if (!hasIncome) return 'income';
+    const isGone =
+      requestedSection === 'more' ||
+      (requestedSection === 'cards' && !isTracking);
+    return isGone ? 'priority' : requestedSection;
+  };
+  const planSection = getSection();
 
   const swipeRef = useRef<SwipeViewsHandle<PlanSection>>(null);
   const selectLockRef = useRef<PlanSelectLock | null>(null);
@@ -102,6 +106,7 @@ function PlanScreen() {
           </RunwayPreviewContext.Provider>
         )}
       >
+        {planSection === 'priority' && <ByPriorityView />}
         {planSection === 'envelopes' && <EnvelopesScreen />}
         {planSection === 'goals' && <GoalsScreen />}
         {planSection === 'horizon' && <HorizonScreen />}

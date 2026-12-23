@@ -2,11 +2,12 @@
 /** The pure constants the figures engine and the plan types read. The engine, and the server copy of it, import from here and never from `constants.ts`. */
 
 export const PLAN_SECTIONS = [
+  'priority',
+  'horizon',
   'income',
   'bills',
   'envelopes',
   'goals',
-  'horizon',
   'cards',
   'more',
 ] as const;

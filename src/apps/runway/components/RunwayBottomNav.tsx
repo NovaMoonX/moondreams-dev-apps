@@ -3,8 +3,15 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { CalendarDays, Home, ListChecks, Wallet } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 
+import { useNow } from '@/hooks/useNow';
 import LevelGate from '@apps/runway/components/LevelGate';
-import { RUNWAY_TAB_LABELS, RUNWAY_TABS } from '@apps/runway/constants';
+import {
+  RUNWAY_TAB_LABELS,
+  RUNWAY_TABS,
+  SHORT_WORDS,
+} from '@apps/runway/constants';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { useShortItems } from '@apps/runway/hooks/useShortItems';
 import type { RunwayTab } from '@apps/runway/types';
 
 interface RunwayBottomNavProps {
@@ -20,6 +27,8 @@ const TAB_ICONS: Record<RunwayTab, ReactNode> = {
 };
 
 function RunwayBottomNav({ value, onChange }: RunwayBottomNavProps) {
+  const today = todayAsUtcDate(useNow(60_000));
+  const hasShort = useShortItems(today).length > 0;
   return (
     <nav
       aria-label='Runway sections'
@@ -29,12 +38,17 @@ function RunwayBottomNav({ value, onChange }: RunwayBottomNavProps) {
       <ul className='mx-auto grid max-w-md auto-cols-fr grid-flow-col px-3 py-1.5'>
         {RUNWAY_TABS.map((tab) => {
           const isSelected = value === tab;
+          const isDotted = tab === 'plan' && hasShort;
           const item = (
             <li className='flex justify-center'>
               <Button
                 type='button'
                 variant='tertiary'
-                aria-label={RUNWAY_TAB_LABELS[tab]}
+                aria-label={
+                  isDotted
+                    ? SHORT_WORDS.tabAria(RUNWAY_TAB_LABELS[tab])
+                    : RUNWAY_TAB_LABELS[tab]
+                }
                 aria-current={isSelected ? 'page' : undefined}
                 onClick={() => onChange(tab)}
                 className={join(
@@ -44,7 +58,15 @@ function RunwayBottomNav({ value, onChange }: RunwayBottomNavProps) {
                     : 'text-muted-foreground!',
                 )}
               >
-                {TAB_ICONS[tab]}
+                <span className='relative'>
+                  {TAB_ICONS[tab]}
+                  {isDotted && (
+                    <span
+                      className='border-background absolute -top-0.5 -right-1 size-2.5 rounded-full border-2 bg-(--runway-warning-ink)'
+                      aria-hidden='true'
+                    />
+                  )}
+                </span>
                 {RUNWAY_TAB_LABELS[tab]}
               </Button>
             </li>

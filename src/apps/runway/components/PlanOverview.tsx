@@ -23,6 +23,7 @@ import {
   PLAN_OVERVIEW_WORDS as WORDS,
   PLAN_SECTION_LABELS,
   PLAN_VIEW_EMOJI,
+  SHORT_WORDS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
@@ -30,6 +31,7 @@ import {
   type FigureSegment,
   type OverviewMode,
 } from '@apps/runway/hooks/usePlanOverview';
+import { useShortItems } from '@apps/runway/hooks/useShortItems';
 import type { PlanSection } from '@apps/runway/types';
 
 type ViewSection = Exclude<PlanSection, 'more'>;
@@ -905,6 +907,7 @@ function PlanOverview({ sections, current, onSelect }: PlanOverviewProps) {
   const positionRef = useRef(0);
   const restart = useRestartApp(() => setIsRefreshing(true));
   const { figures, priority } = usePlanOverview(today, mode);
+  const hasHorizonShort = useShortItems(today).some((short) => short.isHorizon);
 
   useEffect(() => {
     if (!isRefreshing) return;
@@ -956,9 +959,24 @@ function PlanOverview({ sections, current, onSelect }: PlanOverviewProps) {
             isThin
             isSelected={current === section}
             className='max-[359px]:px-1! max-sm:px-2'
+            ariaLabel={
+              section === 'horizon' && hasHorizonShort
+                ? SHORT_WORDS.tabAria(PLAN_SECTION_LABELS[section])
+                : undefined
+            }
             onClick={() => onSelect(section)}
           >
-            {PLAN_SECTION_LABELS[section]}
+            {section === 'horizon' && hasHorizonShort ? (
+              <span className='inline-flex items-center gap-1'>
+                {PLAN_SECTION_LABELS[section]}
+                <span
+                  className='size-1.5 rounded-full bg-(--runway-warning-ink)'
+                  aria-hidden='true'
+                />
+              </span>
+            ) : (
+              PLAN_SECTION_LABELS[section]
+            )}
           </Pill>
         ))}
       </PillRow>
@@ -1016,7 +1034,7 @@ function PlanOverview({ sections, current, onSelect }: PlanOverviewProps) {
       pills={pills}
       items={items}
       note={note}
-      lookKey={current}
+      lookKey={`${current}${hasHorizonShort ? ' short' : ''}`}
       settled={settled}
       motion={motion}
       isRefreshing={isRefreshing}

@@ -125,17 +125,18 @@ export {
   START_HOLDINGS,
 };
 
-export const DEFAULT_PLAN_SECTION = 'income' as const;
+export const DEFAULT_PLAN_SECTION = 'priority' as const;
 
 export const PLAN_SECTION_LABELS: Record<
   (typeof PLAN_SECTIONS)[number],
   string
 > = {
+  priority: 'By priority',
+  horizon: 'Horizon',
   income: 'Income',
   bills: 'Bills',
   envelopes: 'Envelopes',
   goals: 'Goals',
-  horizon: 'Horizon',
   cards: 'Cards',
   more: 'More',
 };
@@ -2300,6 +2301,8 @@ export const HOME_CARD_WORDS = {
     count === 1 ? '1 thing to fix' : `${count} things to fix`,
   shortTitle: (name: string, amount: string) => `${name} is ${amount} short`,
   shortOn: (date: string) => `On ${date}`,
+  around: (date: string, isBeforePay: boolean) =>
+    isBeforePay ? `Around ${date}, before your next pay` : `Around ${date}`,
   shortTimesTitle: (name: string, count: number) =>
     `${name} is short on ${count} paydays`,
   shortTimesLine: (amount: string, date: string) =>
@@ -4659,12 +4662,34 @@ export const DAYS_WORDS = {
 } as const;
 
 export const PLAN_VIEW_EMOJI = {
+  priority: '🥇',
   income: '💵',
   bills: '🧾',
   envelopes: '✉️',
   goals: '🎯',
   horizon: '🗓️',
   cards: '💳',
+} as const;
+
+export const BY_PRIORITY_WORDS = {
+  lightPay:
+    'When a pay is light, the fun stuff gives first. Essentials always stay whole.',
+  change: 'Change what comes first',
+  addBill: 'Add a bill',
+} as const;
+
+export const SHORT_WORDS = {
+  tabAria: (label: string) => `${label}, something is short`,
+  rowShort: (amount: string, date: string) => `${amount} short · ${date}`,
+  why: 'Why these count as short',
+  whyRule: (days: number) =>
+    `Short lines on coming pays, bills due or paying before the next pay, and Horizon costs due within ${days} days.`,
+  whyNone: 'Nothing is short.',
+  whySource: {
+    pay: 'A coming pay gives less than it needs',
+    bill: 'Due before the next pay and not covered',
+    horizon: 'A Horizon cost the money set aside does not reach',
+  },
 } as const;
 
 /** The Plan tab's overview: the tiles that open each view, their Monthly | Total switch and the pull that reveals them. */
@@ -5578,6 +5603,12 @@ export const CORRECT_HIDDEN_WORDS = {
 /** Priorities: the order bills, envelopes and goals are funded in when money runs short. */
 export const PRIORITIES_WORDS = {
   title: 'What comes first',
+  intro:
+    'Drag to change what gets paid first. When a pay is light, the bottom gives first.',
+  handle: 'Move',
+  moveTo: (tier: string) => `Move to ${tier}`,
+  emptyLane: 'Drop one here',
+  extrasKeepOrder: 'An item’s extras stay in the order of their levels.',
   allCovered: 'Every coming pay covers everything',
   noIncome: 'No income is coming, so nothing is being funded yet',
   shortOn: (day: string) =>
@@ -5590,19 +5621,13 @@ export const PRIORITIES_WORDS = {
   restLastLabel: 'Goes last',
   restLast: 'Last',
   fixedHidden: 'Fixed',
+  dueFirstWhy:
+    'This is due before your next pay, so it gets its money first and stays here.',
+  restLastWhy: 'This takes whatever is left, so it stays last.',
   searchPlaceholder: 'Search priorities',
   noMatch: 'Nothing matches that.',
   empty:
     'Bills, envelopes and goals you add show up here in the order they are funded.',
-  reorder: 'Reorder',
-  moving: (name: string) => `Moving ${name}`,
-  cancelMove: 'Cancel move',
-  topOf: (tier: string, neighbour: string) =>
-    neighbour === '' ? `Top of ${tier}` : `Top of ${tier}, above ${neighbour}`,
-  topOfAfterBills: (tier: string) => `Top of ${tier}, after bills due first`,
-  endOf: (tier: string) => `End of ${tier}`,
-  above: (name: string) => `Above ${name}`,
-  below: (name: string) => `Below ${name}`,
   gainsMore: (name: string, figure: string | null, when: string) =>
     figure === null
       ? `${name} gets more on ${when}`

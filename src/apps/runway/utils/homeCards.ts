@@ -917,7 +917,7 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
       kind: 'horizonShort',
       rank: 40,
       icon: 'horizon',
-      eyebrow: HOME_CARD_WORDS.horizonEyebrow,
+      eyebrow: HOME_CARD_WORDS.shortEyebrow,
       title:
         short.kind === 'fronted'
           ? FIX_WORDS.frontedSummary(
@@ -929,7 +929,12 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
               short.name,
               formatCentsShort(short.shortCents),
             ),
-      line: HOME_CARD_WORDS.dueOn(formatDateOrdinalUTC(short.dueOn)),
+      line: HOME_CARD_WORDS.around(
+        formatDateOrdinalUTC(short.dueOn),
+        short.dueOn <
+          (input.openPays.find((pay) => pay.on >= input.today)?.on ??
+            short.dueOn),
+      ),
       action: { door: 'horizonShort', itemId: short.itemId },
     }),
   );

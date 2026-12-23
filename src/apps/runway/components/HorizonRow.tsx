@@ -9,7 +9,13 @@ import {
   getLinkSpan,
 } from '@apps/runway/engine/horizonLinks';
 import ItemRow, { type ItemRowReorder } from '@apps/runway/components/ItemRow';
-import { HORIZON_END_WORDS, HORIZON_WORDS } from '@apps/runway/constants';
+import {
+  HORIZON_END_WORDS,
+  HORIZON_WORDS,
+  NEEDS_LOOK_WORDS,
+  SHORT_WORDS,
+} from '@apps/runway/constants';
+import { useShortItems } from '@apps/runway/hooks/useShortItems';
 import HorizonSheet from '@apps/runway/screens/plan/HorizonSheet';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectGoalCovers } from '@apps/runway/store/selectors/overviewSelectors';
@@ -64,6 +70,7 @@ function HorizonRow({
   );
   const { shortfall } = plan;
   const isDone = horizon.state !== 'open';
+  const short = useShortItems(today).find((entry) => entry.itemId === itemId);
   const versions = useAppSelector((state) => state.runway.versions);
   const stops = useAppSelector(selectItemStops);
   const ends = useAppSelector(selectItemEnds);
@@ -85,6 +92,14 @@ function HorizonRow({
       return horizon.state === 'calledOff'
         ? HORIZON_END_WORDS.calledOffOn(on)
         : HORIZON_END_WORDS.doneOn(on);
+    }
+    if (short) {
+      return isHidden
+        ? NEEDS_LOOK_WORDS.title
+        : SHORT_WORDS.rowShort(
+            formatCentsShort(short.shortCents),
+            formatDateOrdinalUTC(short.on),
+          );
     }
     if (shortfall) {
       return isHidden
@@ -117,7 +132,10 @@ function HorizonRow({
         name={horizon.name}
         emoji={horizon.emoji}
         detail={detail}
-        isDetailWarning={shortfall !== null && !isHidden && !isFaded}
+        isDetailWarning={
+          (short !== undefined || shortfall !== null) && !isHidden && !isFaded
+        }
+        isDetailInked={short !== undefined}
         figure={isChangesOnly ? null : left}
         figureWord={
           isDone

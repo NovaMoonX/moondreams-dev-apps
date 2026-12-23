@@ -4,16 +4,24 @@ import { CalendarClock, ChevronDown } from 'lucide-react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import BehindTheScenesRow from '@/components/debug/BehindTheScenesRow';
+import WhyList from '@/components/debug/WhyList';
+import DetailSheet from '@/components/DetailSheet';
 import EmptyCard from '@/components/EmptyCard';
 import FloatingAction from '@/components/FloatingAction';
 import SearchInput from '@/components/SearchInput';
 import SectionHeader from '@/components/SectionHeader';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCents } from '@/utils/moneyUtils';
 import HorizonRow from '@apps/runway/components/HorizonRow';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import {
   HORIZON_END_WORDS,
+  HORIZON_WARN_DAYS,
   HORIZON_WORDS,
+  SHORT_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -21,6 +29,7 @@ import {
   isHorizonCountedAt,
   usePriorityDial,
 } from '@apps/runway/hooks/usePriorityDial';
+import { useShortItems } from '@apps/runway/hooks/useShortItems';
 import HorizonSheet from '@apps/runway/screens/plan/HorizonSheet';
 import HorizonForm from '@apps/runway/forms/HorizonForm';
 import {
@@ -31,6 +40,39 @@ import {
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+
+function ShortReasons({ today }: { today: number }) {
+  const shorts = useShortItems(today);
+  const mask = useMaskedText();
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <>
+      <BehindTheScenesRow
+        label={SHORT_WORDS.why}
+        onClick={() => setIsOpen(true)}
+      />
+      {isOpen && (
+        <DetailSheet
+          isOpen
+          title={SHORT_WORDS.why}
+          onClose={() => setIsOpen(false)}
+        >
+          <WhyList
+            rule={SHORT_WORDS.whyRule(HORIZON_WARN_DAYS)}
+            emptyText={SHORT_WORDS.whyNone}
+            items={shorts.map((short) => ({
+              id: short.itemId,
+              label: short.name,
+              detail: mask(
+                `${SHORT_WORDS.whySource[short.source]} · ${formatCents(short.shortCents)} on ${formatDateOrdinalUTC(short.on)}`,
+              ),
+            }))}
+          />
+        </DetailSheet>
+      )}
+    </>
+  );
+}
 
 function HorizonScreen() {
   const today = todayAsUtcDate(useNow(60_000));
@@ -147,6 +189,7 @@ function HorizonScreen() {
     <div className='space-y-4'>
       <SectionHeader title={HORIZON_WORDS.title} />
       {getBody()}
+      <ShortReasons today={today} />
       <FloatingAction
         label={HORIZON_WORDS.addLabel}
         icon={<CalendarClock className='h-5 w-5' aria-hidden='true' />}
