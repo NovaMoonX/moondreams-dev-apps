@@ -9,7 +9,8 @@ export type ModelRole =
   | 'research'
   | 'converse'
   | 'revise'
-  | 'readEmail';
+  | 'readEmail'
+  | 'recipeCare';
 
 export interface ModelUsage {
   inputTokens: number;
@@ -120,6 +121,12 @@ export const MODELS: Record<ModelRole, ModelSpec> = {
     price: HAIKU_PRICE,
   },
   readEmail: {
+    id: 'claude-haiku-5-5',
+    effort: 'low',
+    hasServerFallback: false,
+    price: HAIKU_PRICE,
+  },
+  recipeCare: {
     id: 'claude-haiku-5-5',
     effort: 'low',
     hasServerFallback: false,
