@@ -15,17 +15,18 @@ appId: dev.moondreams.waybi
     notVisible:
       id: emulator-sign-in
     timeout: 30000
-# A fresh install is asked for location, then notifications, before anything else, whatever comes next (owner, Dec 23:
-# a partner reached a circle in 0.1.3 never asked). Not now on both; the map and Sharing then say what's missing.
-- extendedWaitUntil:
-    visible: Waybi keeps an eye out
-    timeout: 20000
-- takeScreenshot: 03a-location-ask
-- tapOn: Not now
-- extendedWaitUntil:
-    visible: Know when they get home
-    timeout: 15000
-- tapOn: Not now
+# Maestro grants every permission at launch (open.yaml), so the asks show only when a flow launched with nothing
+# granted; then Not now on both. invite-before-sign-in.yaml launches that way and requires them.
+- runFlow:
+    when:
+      visible: Waybi keeps an eye out
+    commands:
+      - takeScreenshot: 03a-location-ask
+      - tapOn: Not now
+      - extendedWaitUntil:
+          visible: Know when they get home
+          timeout: 15000
+      - tapOn: Not now
 - runFlow:
     when:
       notVisible:

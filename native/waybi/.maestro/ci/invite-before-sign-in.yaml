@@ -1,9 +1,13 @@
 # An invite link opened on a fresh install before signing in (how a partner joins): after sign-in the location ask
 # comes first, then the notifications ask, and only then Join with an invite with the code filled in (owner, Dec 23:
-# in 0.1.3 the join step raced the ask and a partner reached the circle never asked). Starts from a clean install.
+# in 0.1.3 a partner reached the circle never asked). Starts from a clean install with nothing granted, as on a
+# real phone.
 appId: dev.moondreams.waybi
 ---
-- runFlow: open.yaml
+- runFlow:
+    file: open.yaml
+    env:
+      OPEN_PERMISSIONS: deny
 - openLink: waybi://join/K7Q4MD
 - extendedWaitUntil:
     visible: I already have an account
