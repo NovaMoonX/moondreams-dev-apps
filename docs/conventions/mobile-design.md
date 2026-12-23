@@ -8,6 +8,7 @@ How a mobile app's screens look and sit, for every app under `native/`. It sits 
 
 - **Screens are built from the shared mobile components first.** `packages/native-ui` ([#1531](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1531), [#1532](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1532)) holds the pieces every app uses (Screen, Sheet, StickyFooter, Button, Input, Label, Form, toast, confirm sheet), with Dreamer UI's names and props where they fit, so a person who knows one app knows the next. A piece an app needs that the set lacks is added to the set when a second app could use it, not drawn inside the app.
 - **A screen never sets its own keyboard or safe-area padding.** `Screen`, `Sheet` and `StickyFooter` own the top and bottom insets and how content moves above the keyboard, so a screen adds no `KeyboardAvoidingView`, raw `Keyboard` listener, keyboard height state or `useSafeAreaInsets()` padding of its own. Angelia hand-wrote keyboard handling in 14 files and each one drifted (a sheet on Android hid its input under the keyboard).
+- **An outside product or a sign-in way is shown by its mark, on a phone too** (`app-look.md` "An outside product is shown by its own mark"; owner, Waybi Your account, Dec 21). Google and Apple use their own logos (Waybi's `src/auth/ProviderButtons.tsx`), a phone number, an email or any other UI idea a `lucide-react-native` icon, never a hand-drawn one; a row takes it as its `mark`, a `Button` as its `icon`. The shared lint rules (`native/eslint.native.cjs`) refuse a sign-in row or button named without one.
 - **Colours, type and spacing come from the set's tokens**, in light and dark, never a hard-coded colour in a screen: Tailwind classes on the token names of `packages/native-ui/theme.css`, which each app sets in its `global.css` (`.claude/rules/native.md` "Styling is Tailwind classes through Uniwind").
 
 ## Alignment
@@ -32,6 +33,7 @@ Misalignment is what people notice first, so it is measured, never eyeballed. "L
 - **A row of fixed boxes (a code's characters, digits) shrinks with the width it's given.** Each box is `flex-1` with a max width and an aspect ratio, never a fixed width, and is checked at 360dp and 375pt: six 46px boxes, a dash and their gaps clipped there (Waybi's invite code).
 - **A scrolling list in a sheet shows that it scrolls**: its height is not a whole number of rows, so a part row peeks out.
 - **Emoji text gets an explicit `lineHeight`**, or iOS clips the taller glyph at large text.
+- **Nothing sits under the system's bars, and foldables are checked folded and unfolded** (`foldables.md`): a bar or footer that adds padding or bigger contents sets its height to fit them, and every check runs with gesture and three-button navigation and on a Galaxy Fold 8 folded and unfolded.
 - **A map fills its space and keeps its controls clear of the system's.** The person's own location, the zoom and the attribution stay visible above sheets and the home bar, and nothing the app draws sits under the status bar or the notch.
 
 ## Links people share
