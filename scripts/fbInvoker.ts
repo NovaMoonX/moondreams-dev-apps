@@ -29,6 +29,24 @@ const callables = exported
   )
   .map(({ name }) => name);
 
+// Every export of a file that defines a callable is opened as one, so a scheduled or trigger function beside it would
+// be opened to anyone too.
+const mixed = [...new Set(exported.map(({ path }) => path))].filter((path) => {
+  const source = readFileSync(`functions/src/${path}.ts`, 'utf8');
+  return (
+    /\bonCall\s*[<(]/.test(source) &&
+    /\bon(Schedule|Request|Document\w*|Value\w*|Object\w*|MessagePublished|TaskDispatched)\s*[<(]/.test(
+      source,
+    )
+  );
+});
+if (mixed.length > 0) {
+  console.error(
+    `${mixed.map((path) => `functions/src/${path}.ts`).join(', ')}: a callable shares its file with another kind of function, which the deploy would open to anyone as a callable. Give the other one its own file.`,
+  );
+  process.exit(1);
+}
+
 // An HTTPS endpoint called with no Google identity. Each one checks its caller itself (a provider's signature, a signed-in token) and answers 401 to anything else.
 const PUBLIC_WEBHOOKS = [
   'runwayPlaidWebhook',
