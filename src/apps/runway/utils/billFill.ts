@@ -59,7 +59,7 @@ export interface BillFill {
   summary: BillFillSummary;
 }
 
-/** How an unpaid bill's next payment fills up: what is in, each pay still to come and what Free to Spend adds, in order with a running total, and when it is met. Null for a paid payment or one with nothing in or planned. */
+/** How an unpaid bill's next payment fills up: what is in, each pay still to come and what Free to Spend adds, in order with a running total, and when it is met. Null for a paid payment, or one with nothing in, planned or short. */
 export function getBillFill(
   payment: BillPayment,
   cover: { coveredCents: Cents; shortCents: Cents } | null,
@@ -71,7 +71,12 @@ export function getBillFill(
   const coverShortCents = cover?.shortCents ?? 0;
   const funded = payment.funded ?? [];
   const planned = payment.parts.filter((part) => part.cents > 0);
-  if (payment.fundedCents <= 0 && planned.length === 0 && coveredCents <= 0)
+  if (
+    payment.fundedCents <= 0 &&
+    planned.length === 0 &&
+    coveredCents <= 0 &&
+    coverShortCents <= 0
+  )
     return null;
 
   const startCents =

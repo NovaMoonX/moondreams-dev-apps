@@ -706,9 +706,17 @@ export function useRunwaySync(uid: string | null, attempt: number) {
   );
   const getOlderRange = () => {
     if (recentFrom === null) return null;
+    const tail = isShortOfPays ? getTailRange(recentFrom) : null;
+    if (
+      tail !== null &&
+      daysMonth === null &&
+      windowMonth !== null &&
+      getMonthStart(windowMonth) >= tail.from
+    )
+      return tail;
     if (windowMonth !== null && getMonthStart(windowMonth) < recentFrom)
       return getHistoryRange(windowMonth, recentFrom);
-    return isShortOfPays ? getTailRange(recentFrom) : null;
+    return tail;
   };
   const historyRange = getOlderRange();
   const isHistoryOpen =

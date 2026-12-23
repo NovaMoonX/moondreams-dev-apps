@@ -12,7 +12,10 @@ import {
   sumTransfers,
   type TransferEntry,
 } from '../../src/apps/runway/engine/progress.ts';
-import { getBillFill } from '../../src/apps/runway/utils/billFill.ts';
+import {
+  getBillFill,
+  getFillShortCents,
+} from '../../src/apps/runway/utils/billFill.ts';
 import {
   describeBillFillDoor,
   describeBillReadiness,
@@ -170,6 +173,17 @@ const horizon = utc(2027, 10, 1);
     null,
     'nothing in or planned draws no door',
   );
+  const bare = getBillFill(
+    { ...payment, parts: [], fundedCents: 0, funded: [] },
+    { coveredCents: 0, shortCents: 36_000 },
+    today,
+  );
+  assert.equal(
+    getFillShortCents(bare),
+    36_000,
+    'a payment nothing has reached is short for all of it, as its row says',
+  );
+  assert.deepEqual(bare?.steps, []);
 }
 
 // The sheet's line counts only money that is confirmed.

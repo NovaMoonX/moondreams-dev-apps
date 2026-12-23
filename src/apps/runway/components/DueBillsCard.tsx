@@ -61,7 +61,9 @@ import {
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getBillCardName } from '@apps/runway/utils/cardText';
 import { describeDueDay } from '@apps/runway/utils/billText';
+import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import { getFillShortCents, getPaymentFill } from '@apps/runway/utils/billFill';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
@@ -510,6 +512,7 @@ function DueBillsCard({
   const subscriptionTasks = useSubscriptionTasks();
   const dueBills = useDueBillEntries(lookahead, today);
   const billShorts = useBillShorts(today);
+  const billCover = useAppSelector(selectBillCover);
   const due: DueRow[] = [
     ...dueBills.map((entry) => ({
       kind: 'bill' as const,
@@ -523,6 +526,19 @@ function DueBillsCard({
     (payments[entry.billId] ?? []).find(
       (payment) => payment.dueOn === entry.dueOn,
     ) ?? null;
+  // The cover looks only at payments still ahead, so a late one is read from its own fill.
+  const getShortCents = (entry: DueBill) => {
+    const payment = paymentOf(entry);
+    if (entry.dueOn < today && payment)
+      return getFillShortCents(
+        getPaymentFill(entry.billId, payment, { today, billCover, lookahead }),
+      );
+    return (
+      billShorts.find(
+        ({ itemId, dueOn }) => itemId === entry.billId && dueOn === entry.dueOn,
+      )?.shortCents ?? 0
+    );
+  };
   const rows: (
     | DueRow
     | { kind: 'check'; check: AutoCheck }
@@ -604,12 +620,7 @@ function DueBillsCard({
       <DueBillRow
         due={entry}
         payment={paymentOf(entry)}
-        shortCents={
-          billShorts.find(
-            ({ itemId, dueOn }) =>
-              itemId === entry.billId && dueOn === entry.dueOn,
-          )?.shortCents ?? 0
-        }
+        shortCents={getShortCents(entry)}
         emoji={payload ? emojiOf(payload.emoji, payload.groupId) : null}
         today={today}
         onOpen={() =>

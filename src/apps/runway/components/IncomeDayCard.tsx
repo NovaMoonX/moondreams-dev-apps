@@ -59,16 +59,16 @@ interface IncomeDayCardProps {
   onOpen?: () => void;
 }
 
-/** One income day as a row: the date, where it comes from, one line and the take-home amount; it opens that day. */
-function IncomeDayCard({
+function DayRow({
   day,
   shorts = [],
   isConfirmedShown = true,
   phrase,
   lead,
   isPrivate = true,
+  untickedCount,
   onOpen,
-}: IncomeDayCardProps) {
+}: IncomeDayCardProps & { untickedCount: number }) {
   const { isHidden } = useValuesHidden();
   const stance = effectiveStance(
     useAppSelector(selectStance),
@@ -84,7 +84,6 @@ function IncomeDayCard({
   );
   const items = useAppSelector((state) => state.runway.items);
   const isSkipped = day.status === 'notArrived';
-  const untickedCount = useUntickedCount(day);
   const plannedCents = pick(stance, day.amount, 'income');
   const cents = isSkipped ? 0 : (record?.arrivedCents ?? plannedCents);
   const isRanged =
@@ -104,12 +103,12 @@ function IncomeDayCard({
     });
     const unticked =
       untickedCount > 0 ? DAYS_WORDS.notTicked(untickedCount) : null;
-    const join = (text: string | null) =>
+    const withUnticked = (text: string | null) =>
       [text, unticked].filter(Boolean).join(' · ');
     if (outcome.kind === 'allSet') {
       if (unticked !== null) {
         return {
-          text: join(outcome.hasBills ? DAYS_WORDS.billsCovered : null),
+          text: withUnticked(outcome.hasBills ? DAYS_WORDS.billsCovered : null),
           Mark: CircleDashed,
         };
       }
@@ -120,9 +119,9 @@ function IncomeDayCard({
     }
     const figure = isHidden ? null : formatCentsShort(outcome.cents);
     return outcome.kind === 'short'
-      ? { text: join(DAYS_WORDS.short(figure)), Mark: TriangleAlert }
+      ? { text: withUnticked(DAYS_WORDS.short(figure)), Mark: TriangleAlert }
       : {
-          text: join(DAYS_WORDS.light(figure, outcome.coveredBy)),
+          text: withUnticked(DAYS_WORDS.light(figure, outcome.coveredBy)),
           Mark: TrendingDown,
         };
   };
@@ -220,6 +219,20 @@ function IncomeDayCard({
       isPrivate={isPrivate}
       onOpen={onOpen}
     />
+  );
+}
+
+function SettledDayRow(props: IncomeDayCardProps) {
+  return <DayRow {...props} untickedCount={useUntickedCount(props.day)} />;
+}
+
+/** One income day as a row: the date, where it comes from, one line and the take-home amount; it opens that day. */
+function IncomeDayCard(props: IncomeDayCardProps) {
+  return props.day.status === 'confirmed' &&
+    props.isConfirmedShown === false ? (
+    <SettledDayRow {...props} />
+  ) : (
+    <DayRow {...props} untickedCount={0} />
   );
 }
 

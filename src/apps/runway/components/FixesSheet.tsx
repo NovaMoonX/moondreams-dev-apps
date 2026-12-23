@@ -206,7 +206,9 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
   const notSharedFixes = useNotSharedFixes();
   const [openAccount, setOpenAccount] =
     useReturnedSheet<OpenedAccount>(RETURN_KEY);
-  const [openShort, setOpenShort] = useState<BillShort | null>(null);
+  const [openShort, setOpenShort] = useState<
+    (BillShort & { isCover: boolean }) | null
+  >(null);
   const shortPayment = useAppSelector((state) =>
     openShort === null
       ? null
@@ -297,7 +299,7 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
                     )}
                     onOpen={() => {
                       closeFixes();
-                      setOpenShort(row.short);
+                      setOpenShort({ ...row.short, isCover: hasSpare });
                     }}
                   />
                 ) : row.kind === 'notShared' ? (
@@ -343,7 +345,7 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
         returnKey={RETURN_KEY}
       />
       {openShort !== null &&
-        (hasSpare ? (
+        (openShort.isCover ? (
           <CoverFromSheet
             target={{
               id: openShort.itemId,
