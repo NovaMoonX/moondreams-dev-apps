@@ -7,5 +7,6 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.4):
+- Add your photo after your first circle, or any time in Your account. Your circles see it on your pin instead of Pip.
 
 Shipped over the air:
