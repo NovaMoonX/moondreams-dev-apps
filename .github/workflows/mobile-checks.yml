@@ -69,6 +69,8 @@ jobs:
       - run: npm run open-in-maps:check
       # Where Waybi opens: the welcome on a fresh install, sign-in after it, home when signed in; every guard names its redirect.
       - run: npm run -s routing:check
+      # The invite code is on its way before its screen opens, and says so while it travels (src/data/inviteCache.ts).
+      - run: npm run -s invite:check
       # Share end times and the "who sees you" list (src/data/shareTimes.ts).
       - run: npm run shares:check
       # Break end times and what a circle sees of each member (src/data/breakTimes.ts).
