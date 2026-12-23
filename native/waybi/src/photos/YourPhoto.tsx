@@ -6,7 +6,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { useMyCircleIds } from '@/data/circles';
 import { removeMyPhoto, saveMyPhoto, useMyPhoto } from '@/data/photos';
 import { useShowError } from '@/debug/DebugDetails';
-import { Pip } from '@/onboarding/Pip';
+import { Pip } from '@/art/WaybiArt';
 import { PhotoTooLargeError, pickPhoto } from '@/photos/pickPhoto';
 import { photoUri, type StoredPhoto } from '@/photos/photoModel';
 

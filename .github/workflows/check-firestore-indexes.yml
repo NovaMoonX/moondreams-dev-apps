@@ -15,6 +15,16 @@ on:
       - 'scripts/fbDeploySmart.ts'
       - '.firebaserc'
       - 'scripts/checks/**'
+      - 'scripts/waybi/**'
+      - 'packages/shared/**'
+      - 'native/waybi/src/**'
+      - 'native/waybi/global.css'
+      - 'native/waybi/assets/pip.svg'
+      - 'public/logos/by-app/logo-waybi.svg'
+      - 'docs/waybi/store-listing.md'
+      - 'native/waybi/app.config.js'
+      - 'packages/native-ui/**'
+      - 'index.html'
       - 'scripts/ownerInbox/**'
       - 'scripts/native/expoBuildBudget.ts'
       - 'scripts/native/expoProjects.json'
@@ -81,6 +91,8 @@ jobs:
       - run: npm run check:going-once-finish
       - run: npm run check:a-list-email
       - run: npm run check:waybi-sharing
+      - run: npm run check:waybi-art
+      - run: npm run check:waybi-copy
       - run: npm run check:waybi-deletion
       - run: npm run check:waybi-place-search
       - run: npm run check:waybi-places
