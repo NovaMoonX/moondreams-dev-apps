@@ -12,6 +12,15 @@ internal class Counters(private val prefs: SharedPreferences) {
     private val values: MutableMap<String, Long> = load()
     private var savedAtElapsed = 0L
 
+    /**
+     * When counting began: the last clear, or the first count on this install. Null on an install that counted before
+     * this was kept, until its next clear.
+     */
+    @Volatile
+    var sinceMs: Long? = prefs.getLong(SINCE, 0L).takeIf { it > 0 }
+        ?: if (prefs.contains(KEY)) null else System.currentTimeMillis().also { prefs.edit().putLong(SINCE, it).apply() }
+        private set
+
     @Synchronized
     fun add(name: String, by: Long = 1) {
         values[name] = (values[name] ?: 0) + by
@@ -27,6 +36,9 @@ internal class Counters(private val prefs: SharedPreferences) {
     @Synchronized
     fun clear() {
         values.clear()
+        val now = System.currentTimeMillis()
+        sinceMs = now
+        prefs.edit().putLong(SINCE, now).apply()
         save()
     }
 
@@ -43,5 +55,6 @@ internal class Counters(private val prefs: SharedPreferences) {
 
     private companion object {
         const val KEY = "counters"
+        const val SINCE = "countersSince"
     }
 }

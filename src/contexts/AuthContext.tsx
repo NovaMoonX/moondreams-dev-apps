@@ -49,6 +49,7 @@ import {
 } from '@/lib/auth/signOutChecks';
 import { keepSignOutNote } from '@/lib/auth/signOutNote';
 import { forgetDeviceSecretsFor } from '@/lib/security';
+import { claimTurnLog } from '@/lib/speech/turnLog';
 import { forgetThisBrowserFor } from '@/lib/security/trustedBrowsers';
 import {
   cacheRememberedPhoto,
@@ -140,6 +141,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       // can be saved as "deleted" and hide that document from the next, so each account starts clean.
       const mustClearSavedData = Boolean(firebaseUser && claimFirestoreLocalData(firebaseUser.uid));
       if (mustClearSavedData || isSwitchingHome) {
+        if (previousUserId !== undefined) claimTurnLog(nextUserId);
         isReloadingRef.current = true;
         if (mustClearSavedData) await clearFirestoreLocalData();
         if (isSwitchingHome) {
@@ -160,6 +162,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           clearFormDrafts(previousUserId);
           clearRememberedDebugAnswer(previousUserId);
         }
+        claimTurnLog(nextUserId);
         clearAppResume();
       }
 
