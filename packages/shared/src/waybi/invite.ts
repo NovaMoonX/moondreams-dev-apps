@@ -12,9 +12,6 @@ export const INVITE_PATH_PREFIX = '/waybi/join/';
 /** The app's own link scheme, which opens the app straight from the invite page's button. */
 export const APP_SCHEME_JOIN = 'waybi://join/';
 
-/** Waybi's tagline (owner, Dec 21), for the page's banner text; the banner image carries it too. */
-export const WAYBI_TAGLINE = 'Location sharing that feels right.';
-
 /** The app's id on Android and iOS. */
 export const WAYBI_APP_ID = 'dev.moondreams.waybi';
 
@@ -32,7 +29,7 @@ export const isInviteCode = (code: string) => CODE_PATTERN.test(code);
 export const formatInviteCode = (code: string) =>
   code.length === 6 ? `${code.slice(0, 3)}-${code.slice(3)}` : code;
 
-/** The link people share: https://apps.moondreams.dev/waybi/join/K7Q4MD. */
+/** The link people share: the site's origin, then /waybi/join/ and the code (K7Q4MD). */
 export const inviteUrl = (code: string) =>
   `${INVITE_ORIGIN}${INVITE_PATH_PREFIX}${cleanInviteCode(code)}`;
 
