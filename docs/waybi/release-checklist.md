@@ -22,12 +22,24 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Ways to sign in:** each way you use shows, with **Add** only beside the ones you don't.
 - [ ] **Add a phone number:** the code box shows within a few seconds of **Text me a code**; once added, the row shows the number and the reminder card is gone, without restarting the app.
 
+## The map
+
+- [ ] **Zoom in to a street** (light, then dark): shop, cafe and landmark names show small and grey from street level, never at city level, and people's pins stay on top of them.
+- [ ] **Open in maps** beside a person whose spot shows: the sheet says how old the spot is; **Open in maps** opens the phone's own map app with a pin labelled "Waybi spot" and a time, never the person's name.
+
 ## Tracking
 
 - [ ] **Tracking test, Start tracking:** asks for location all the time, notifications and physical activity; the tracking notification shows.
 - [ ] **Clear the test data:** asks first; **Clear** empties the counters and says "Cleared the test data".
 - [ ] **Swipe Waybi away, then restart the phone:** tracking comes back on its own.
 
+## Location and notifications
+
+- [ ] **Location ask, then each refusal** (Maestro `location-ask.yaml`): **Don't allow**, **While using the app** and **Allow all the time** each land where the flow expects, and the last goes on to the notifications ask.
+- [ ] **Turn the phone's Location switch off with Waybi open in the background, then open it** (a device check, `.maestro/device/location-phone-switch.yaml`): the blocking screen says location is off for the whole phone, **Turn on location** opens the phone's location page, and switching it back on goes on by itself with tracking running again.
+- [ ] **On the blocking screen, Your account:** opens your account, **Sign out** works, and Back returns to the blocking screen.
+- [ ] **A friend watching you** while you turn location off: they read why your spot stopped, and it still says so after the tracker's next upload.
+- [ ] **Notifications ask after the location ask:** it shows once, and **Not now** keeps it away after reopening Waybi.
 ## Units and words on every screen
 
 - [ ] **Distances:** miles by default, kilometres when chosen in settings; close by, the smaller unit (feet, or metres in km mode). Minutes read "min", never a bare number or "m" (owner, Dec 22: "Is this 20 minutes or 20 miles? ... Design should've caught this").

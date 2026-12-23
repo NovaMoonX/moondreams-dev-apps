@@ -26,7 +26,20 @@
     "release:ota-check": "bash ../../scripts/native/release/releaseOta.sh waybi --check",
     "eas-build-pre-install": "bash scripts/easPreInstall.sh",
     "routing:check": "node scripts/checkRouting.js",
-    "units:check": "node --experimental-strip-types --no-warnings scripts/checkUnits.mjs && node scripts/checkBareM.mjs"
+    "units:check": "node --experimental-strip-types --no-warnings scripts/checkUnits.mjs && node scripts/checkBareM.mjs",
+    "levels:check": "node --experimental-strip-types --no-warnings scripts/checkLevels.mjs",
+    "history:check": "node --experimental-strip-types --no-warnings scripts/checkDayHistory.mjs",
+    "person:check": "node --experimental-strip-types --no-warnings scripts/checkPersonPage.mjs",
+    "freshness:check": "node --experimental-strip-types --no-warnings scripts/checkFreshness.mjs",
+    "map-reads:check": "node --experimental-strip-types --no-warnings scripts/checkMapReads.mjs",
+    "map-frame:check": "node --experimental-strip-types --no-warnings scripts/checkMapFrame.mjs",
+    "open-in-maps:check": "node --experimental-strip-types --no-warnings scripts/checkOpenInMaps.mjs",
+    "stopped:check": "node scripts/checkStoppedReasons.js",
+    "debug:check": "node scripts/checkDebugCollapsed.js",
+    "tracking:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/checkTrackingRun.mjs",
+    "shares:check": "node --experimental-strip-types --no-warnings scripts/checkShares.mjs",
+    "live:check": "node --experimental-strip-types --no-warnings scripts/checkLiveState.mjs",
+    "live-dot:check": "node --experimental-strip-types --no-warnings scripts/checkLiveDot.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/fredoka": "^0.4.1",
@@ -66,12 +79,17 @@
     "react-native-svg": "15.16.0",
     "react-native-worklets": "0.13.3",
     "tailwindcss": "^4.3.5",
-    "uniwind": "^1.14.1"
+    "uniwind": "^1.14.1",
+    "@maplibre/maplibre-react-native": "^11.5.2",
+    "expo-file-system": "~58.0.18",
+    "expo-sharing": "~58.0.24",
+    "lucide-react-native": "1.94.0"
   },
   "devDependencies": {
     "@types/react": "~19.3.4",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
-    "typescript": "~6.0.2"
+    "typescript": "~6.0.2",
+    "@types/geojson": "^7946.0.16"
   }
 }
