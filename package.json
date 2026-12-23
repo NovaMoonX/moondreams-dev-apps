@@ -73,6 +73,7 @@
     "check:share-fields": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/shareFields.ts",
     "check:gates": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/gates.ts",
     "check:waybi-sharing": "tsx scripts/checks/waybiSharing.ts",
+    "check:waybi-deletion": "tsx scripts/checks/waybiDeletion.ts",
     "check:waybi-place-search": "tsx scripts/checks/waybiPlaceSearch.ts",
     "check:waybi-places": "tsx scripts/checks/waybiPlaces.ts",
     "check:waybi-places-rules": "firebase emulators:exec --only database --project demo-rules-matrix \"tsx scripts/checks/waybiPlacesRules.ts\"",
