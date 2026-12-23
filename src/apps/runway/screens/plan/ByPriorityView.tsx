@@ -32,7 +32,6 @@ import {
   PRIORITIES_WORDS,
   PRIORITY_LABELS,
   PRIORITY_MEANINGS,
-  RUNWAY_SEARCH_THRESHOLD,
   SHORT_WORDS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -69,6 +68,8 @@ import { describePairedBy } from '@apps/runway/utils/fundingText';
 import type { ShortRow } from '@apps/runway/utils/shortItems';
 
 const ROWS_PER_CHUNK = 12;
+/** Below this a plan's lanes are read in one or two screens, and the search would only push the first row down. */
+const SEARCH_FROM = 12;
 const ESTIMATED_ROW_HEIGHT = 69;
 
 const toPart = <P extends EnvelopeSealed | GoalSealed>(
@@ -274,12 +275,13 @@ function ByPriorityView() {
         horizon={horizon.version.payload}
         today={today}
         stance={stance}
+        hasFigureWord
       />
     );
   };
 
   const total = rows.size;
-  const hasSearch = total >= RUNWAY_SEARCH_THRESHOLD;
+  const hasSearch = total >= SEARCH_FROM;
   const needle = hasSearch ? query.trim().toLowerCase() : '';
   const lanes = order.sections.map((section) => {
     const all = section.items.flatMap((item) => rows.get(item.itemId) ?? []);

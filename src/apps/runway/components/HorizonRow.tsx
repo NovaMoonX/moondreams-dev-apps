@@ -39,6 +39,8 @@ interface HorizonRowProps {
   isFaded?: boolean;
   /** Opens the sheet from outside the row, so it stays up when the event moves to another list. */
   onOpenItem?: (itemId: string) => void;
+  /** Beside rows that lead with a month's amount, a word under the figure says it is what's set aside. */
+  hasFigureWord?: boolean;
 }
 
 /** An event in the plan: its badge, name, a shortfall or the next cost due, and what is left of the money put toward it; it opens the event's sheet. */
@@ -51,6 +53,7 @@ function HorizonRow({
   isHighlighted = false,
   isFaded = false,
   onOpenItem,
+  hasFigureWord = false,
 }: HorizonRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const { isHidden } = useValuesHidden();
@@ -142,7 +145,9 @@ function HorizonRow({
             ? horizon.state === 'calledOff'
               ? HORIZON_END_WORDS.paid
               : HORIZON_END_WORDS.spent
-            : null
+            : hasFigureWord
+              ? HORIZON_WORDS.setAsideWord
+              : null
         }
         ariaLabel={
           isChangesOnly

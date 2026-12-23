@@ -267,7 +267,7 @@ export function describeBillReadiness(
   const getLead = () => {
     if (shortCents > 0)
       return {
-        text: BILL_WORDS.shortLead(formatCents(shortCents)),
+        text: BILL_WORDS.shortLead(formatCentsShort(shortCents)),
         isOver: true,
       };
     if (totalCents > 0 && fundedCents >= totalCents)

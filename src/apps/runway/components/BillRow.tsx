@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CreditCard } from 'lucide-react';
 
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import CardForm from '@apps/runway/forms/CardForm';
 import { isCardFeeBill } from '@apps/runway/engine/cardFees';
@@ -173,6 +174,7 @@ function BillRow({
     payment?.dueOn ?? null,
     today,
   );
+  const { isHidden } = useValuesHidden();
   const readiness = useReadiness(billId ?? itemId ?? '', payment);
   const detailLead =
     isUndated ||
@@ -202,7 +204,10 @@ function BillRow({
       nameMark={isMarked && <KeptInMark />}
       emoji={emoji}
       detail={shownLine}
-      isDetailWarning={isUndated && detailOverride === null}
+      isDetailWarning={
+        (isUndated && detailOverride === null) ||
+        (detailLead?.isOver === true && !isHidden)
+      }
       detailLead={detailLead}
       figure={amount}
       figureWord={figureWord}

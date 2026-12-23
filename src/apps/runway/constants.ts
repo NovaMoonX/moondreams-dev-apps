@@ -382,6 +382,7 @@ export const PICK_KIND_HEADINGS = {
 } as const;
 
 export const HORIZON_WORDS = {
+  setAsideWord: 'set aside',
   title: 'Horizon',
   addLabel: 'Add to your horizon',
   formTitle: 'Add to your horizon',
@@ -4672,8 +4673,7 @@ export const PLAN_VIEW_EMOJI = {
 } as const;
 
 export const BY_PRIORITY_WORDS = {
-  lightPay:
-    'When a pay is light, the fun stuff gives first. Essentials always stay whole.',
+  lightPay: 'When a pay is light, the fun stuff gives first.',
   change: 'Change what comes first',
   addBill: 'Add a bill',
 } as const;
