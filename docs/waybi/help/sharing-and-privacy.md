@@ -12,3 +12,16 @@ You pick a level for each circle. It decides what the people in that circle see 
 Each circle has its own level, so your family can see you on the map while your friends only hear when you get home.
 
 Need a pause? Take a **break** from a circle. Nobody there sees you until the break ends or you tap **I'm back**.
+
+## What happens to my places if I delete my account?
+
+When you delete your account, Waybi asks what to do with the places you added to your circles. You pick one:
+
+- **Keep them in your circles:** they stay, so the people there can still use them. They show as added by someone who left, without your name, and anyone there can rename, move or remove them.
+- **Delete them with my account:** they come off your circles on the day your account is deleted.
+
+Places you didn't add to a circle are always deleted.
+
+Changed your mind? Tap **Cancel deletion** on **Your account** any time in the 14 days.
+
+More on deleting your account: [Delete your account](https://apps.moondreams.dev/waybi/delete-account).
