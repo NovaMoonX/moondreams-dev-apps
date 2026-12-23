@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native';
 
-import { Pip } from '@/onboarding/Pip';
+import { Pip } from '@/art/WaybiArt';
 
 /**
  * Your own pin on the map: Pip with a "You" tag, so nobody wonders whose owl it is (owner, Dec 22); a photo takes Pip's

@@ -46,7 +46,7 @@ import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { MyPin } from '@/map/MyPin';
-import { Pip } from '@/onboarding/Pip';
+import { Pip } from '@/art/WaybiArt';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
 // at their spot, and a sheet listing them with how fresh each spot is (src/data/freshness.ts), redrawn whenever what
