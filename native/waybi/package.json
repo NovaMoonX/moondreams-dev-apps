@@ -17,7 +17,6 @@
     "lint": "eslint .",
     "levels:check": "node --experimental-strip-types --no-warnings scripts/checkLevels.mjs",
     "level-timing:check": "node scripts/checkLevelTiming.mjs",
-    "notify-words:check": "node scripts/checkNotifyWords.mjs",
     "lint:check": "node scripts/checkLintRules.js",
     "history:check": "node --experimental-strip-types --no-warnings scripts/checkDayHistory.mjs",
     "packages:check": "expo install --check",
