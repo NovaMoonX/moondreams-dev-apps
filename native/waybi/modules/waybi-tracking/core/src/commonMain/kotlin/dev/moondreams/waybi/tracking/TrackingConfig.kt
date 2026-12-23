@@ -55,9 +55,12 @@ data class TrackingConfig(
     val demandCooldownMs: Long = 600_000,
     val demandPersistGapMs: Long = 15_000,
     val demandPersistDistanceM: Double = 5.0,
-    /** Live (owner, Dec 21): measure every second while moving at any speed and send every 2 seconds, or sooner after 10 m. */
+    /**
+     * Live (owner, Dec 21; every second since Dec 23): measure every second while moving at any speed and send each fix.
+     * 900 ms, not 1,000, so a fix that lands a little early is still sent rather than skipped until the next one.
+     */
     val liveSampleIntervalMs: Long = 1_000,
-    val liveMovingSendMs: Long = 2_000,
+    val liveMovingSendMs: Long = 900,
     val liveSendDistanceM: Double = 10.0,
     /** Live while still: no GPS, a low-power fix and a "still here" send every minute. */
     val liveStillIntervalMs: Long = 60_000,

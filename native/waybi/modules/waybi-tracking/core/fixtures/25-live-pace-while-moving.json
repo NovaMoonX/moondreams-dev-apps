@@ -1,6 +1,6 @@
 {
   "name": "25-live-pace-while-moving",
-  "description": "Live on while walking at any speed: high accuracy measured every second, an update sent every 2 seconds or sooner after 10 m, and history kept by the usual rule.",
+  "description": "Live on while walking at any speed: high accuracy measured every second and an update sent with each fix, about every second (owner, Dec 23; was every 2 seconds), and history kept by the usual rule.",
   "steps": [
     {
       "event": {
@@ -74,10 +74,14 @@
         "accuracy": 8,
         "speed": 3
       },
-      "note": "1 s and 3 m later: too soon",
+      "note": "1 s and 3 m later: sent, since Live sends every second",
       "expect": {
-        "absent": [
-          "live"
+        "commands": [
+          {
+            "type": "live",
+            "at": 61,
+            "moving": true
+          }
         ]
       }
     },
@@ -90,7 +94,7 @@
         "accuracy": 8,
         "speed": 3
       },
-      "note": "2 s since the last send",
+      "note": "another second: sent again",
       "expect": {
         "commands": [
           {
@@ -98,6 +102,22 @@
             "at": 62,
             "moving": true
           }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 62.5,
+        "north": 157,
+        "east": 0,
+        "accuracy": 8,
+        "speed": 3
+      },
+      "note": "half a second later and 1 m: too soon",
+      "expect": {
+        "absent": [
+          "live"
         ]
       }
     },
