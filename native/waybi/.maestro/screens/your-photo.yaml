@@ -1,0 +1,31 @@
+# Your photo (0.1.4): the step after your first circle, and the photo row on Your account, with no photo yet. The
+# photo picker itself is the phone's own and isn't photographed.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- openLink: waybi://onboarding/photo
+- extendedWaitUntil:
+    visible: Add your photo
+    timeout: 20000
+- assertVisible: Not now
+- takeScreenshot: 01-step-after-first-circle
+- tapOn: Not now
+# Without a phone number, the phone number step comes next; skip it too.
+- runFlow:
+    when:
+      visible: Not now
+    commands:
+      - tapOn: Not now
+- runFlow:
+    when:
+      visible:
+        id: tab-sharing
+    commands:
+      - tapOn:
+          id: tab-sharing
+- tapOn: Your account
+- extendedWaitUntil:
+    visible: YOUR PHOTO
+    timeout: 10000
+- assertVisible: Add a photo
+- takeScreenshot: 02-your-account
