@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import {
   canChangePlace,
+  circlesWithOwnCopy,
   clampRadius,
   PLACE_SIZE_STOPS,
   distanceM,
@@ -316,6 +317,41 @@ check(
         [false, ['c2'], 150],
       ],
     );
+  },
+);
+
+check(
+  'Undo after taking a place out of a circle writes the circle a whole copy again',
+  () => {
+    // The last read still holds c1's copy, which the take-out just removed.
+    const byCircle = {
+      c1: [{ pid: 'p1', createdBy: 'me' }],
+      c2: [{ pid: 'p1', createdBy: 'me' }],
+    } as unknown as Parameters<typeof circlesWithOwnCopy>[0];
+    const withCopy = circlesWithOwnCopy(
+      byCircle,
+      ['c1', 'c2'],
+      'p1',
+      'me',
+      'c1',
+    );
+    assert.deepEqual(withCopy, ['c2']);
+    const undo = save({
+      circlesBefore: ['c2'],
+      circlesAfter: ['c1', 'c2'],
+      myCircleIds: ['c1', 'c2'],
+      circlesWithCopy: withCopy,
+    });
+    const copy = undo['circlePlaces/c1/p1'] as Record<string, unknown>;
+    assert.equal(copy.createdBy, 'me');
+    assert.equal(copy.addedByName, 'Nova');
+    assert.equal(copy.createdAt, STAMP);
+    assert.equal(undo['userPlaces/me/p1/circles/c1'], true);
+    // Without goneFrom the stale read would only patch fields the rules refuse on a missing copy.
+    assert.deepEqual(circlesWithOwnCopy(byCircle, ['c1', 'c2'], 'p1', 'me'), [
+      'c1',
+      'c2',
+    ]);
   },
 );
 

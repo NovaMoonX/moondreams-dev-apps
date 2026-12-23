@@ -54,9 +54,12 @@ export function circlePolygon(center: Spot, meters: number): GeoJSON.Feature {
   };
 }
 
-/** The zoom at which a circle of `meters` fills `FILL` of a map `width` pixels wide. */
-export function zoomFor(center: Spot, meters: number, width: number) {
-  const metersPerPixel = (2 * meters) / (FILL * Math.max(width, 200));
+/**
+ * The zoom at which a circle of `meters` fills `FILL` of a map's shorter side, so a wide, short map (a place's page)
+ * still shows the whole circle top to bottom.
+ */
+export function zoomFor(center: Spot, meters: number, width: number, height = width) {
+  const metersPerPixel = (2 * meters) / (FILL * Math.max(Math.min(width, height), 120));
   const zoom = Math.log2(
     (METERS_PER_PIXEL_Z0 * Math.cos((center.lat * Math.PI) / 180)) /
       metersPerPixel,
@@ -124,12 +127,12 @@ export function PlaceMap({
       zoomedFor.current = radiusM;
       camera.current?.easeTo({
         center: [center.lng, center.lat],
-        zoom: zoomFor(center, radiusM, width),
+        zoom: zoomFor(center, radiusM, width, height),
         duration: 250,
       });
     }, 120);
     return () => clearTimeout(timer);
-  }, [center, radiusM, width, startZoomedOut]);
+  }, [center, radiusM, width, height, startZoomedOut]);
 
   return (
     <View
@@ -166,7 +169,7 @@ export function PlaceMap({
           ref={camera}
           initialViewState={{
             center: [center.lng, center.lat],
-            zoom: startZoomedOut ? 3 : zoomFor(center, radiusM, 360),
+            zoom: startZoomedOut ? 3 : zoomFor(center, radiusM, 360, height),
           }}
         />
         <GeoJSONSource id='place-ring' data={ring}>

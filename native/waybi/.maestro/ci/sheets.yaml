@@ -1,0 +1,93 @@
+# Every way of closing a question, then opening it again: the matrix that missed the stuck sheet (#1645) and its two
+# later cases (#1648). Sign out's question is the shared confirm sheet; Cancel keeps you signed in.
+# Maestro reads text as a pattern, so the question's ? is escaped: a bare "Sign out?" also matches the Sign out row,
+# and "not visible" could never pass (run 8 of #1652).
+appId: dev.moondreams.waybi
+---
+- runFlow: to-account.yaml
+
+# Closed by dragging it down.
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Sign out\?
+    timeout: 5000
+- takeScreenshot: 04-question
+- swipe:
+    start: 50%, 72%
+    end: 50%, 99%
+    duration: 400
+- extendedWaitUntil:
+    notVisible: Sign out\?
+    timeout: 5000
+
+# Closed by Back.
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Sign out\?
+    timeout: 5000
+- back
+- extendedWaitUntil:
+    notVisible: Sign out\?
+    timeout: 5000
+
+# Closed by a tap outside.
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Sign out\?
+    timeout: 5000
+- tapOn:
+    point: 50%, 12%
+- extendedWaitUntil:
+    notVisible: Sign out\?
+    timeout: 5000
+
+# Back pressed before it has finished sliding up, then asked again.
+- tapOn: Sign out
+- back
+- waitForAnimationToEnd
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Sign out\?
+    timeout: 5000
+
+# Closed by Cancel: still signed in.
+- tapOn: Cancel
+- extendedWaitUntil:
+    notVisible: Sign out\?
+    timeout: 5000
+- assertVisible: Your account
+- back
+
+# Two questions at once: the second opens after the first is dragged away.
+- extendedWaitUntil:
+    visible: See the components
+    timeout: 10000
+- tapOn: See the components
+- scrollUntilVisible:
+    element: Ask two questions
+    direction: DOWN
+- tapOn: Ask two questions
+- extendedWaitUntil:
+    visible: First question
+    timeout: 5000
+- swipe:
+    start: 50%, 72%
+    end: 50%, 99%
+    duration: 400
+- extendedWaitUntil:
+    visible: Second question
+    timeout: 5000
+- takeScreenshot: 05-second-question
+# The toast shows for four seconds, and a tap waits for the screen to settle first (the sheet sliding away, the toast
+# sliding in), which on the emulator ran past it (run 11). Stop waiting after half a second.
+- tapOn:
+    text: "Yes"
+    waitToSettleTimeoutMs: 500
+# The answer stays on the screen under the button (the toast is gone in four seconds, sometimes before a slow
+# emulator reads the screen).
+- extendedWaitUntil:
+    visible:
+      id: last-answer
+      text: Answered no and yes
+    timeout: 10000
+- back

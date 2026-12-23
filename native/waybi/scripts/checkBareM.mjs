@@ -1,16 +1,16 @@
-// Fails when a string in src/ puts a bare "m" after a number ("20 m", `${n}m`): the owner read "Within 20 m" as
-// minutes or miles (Dec 22). Distances go through formatDistance or formatAccuracy and minutes through formatMinutes
-// (src/lib/units.ts), the one place allowed to write metres. Run: npm run -s units:check
+// Fails when src/ puts a bare "m" after a number ("20 m", `${n}m`, or {n} m in JSX text): the owner read "Within 20 m"
+// as minutes or miles (Dec 22). Distances go through formatDistance or formatAccuracy and minutes through formatMinutes
+// (src/lib/units.ts), the one place allowed to write meters. Run: npm run -s units:check
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+
+import { bareMHits } from './bareM.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const SRC = join(ROOT, 'src');
 const ALLOWED = new Set(['src/lib/units.ts']);
 // Hits already on main in a file another lane owns, until it moves them onto formatAccuracy. More than these fails.
 const KNOWN = { 'src/app/tracking.tsx': 2 };
-const STRING = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
-const BARE_M = /(?:\d|\})\s?m(?![\w-])/;
 
 const files = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -24,9 +24,9 @@ const findings = files(SRC)
   .filter((path) => !ALLOWED.has(path))
   .flatMap((path) => {
     const text = readFileSync(join(ROOT, path), 'utf8');
-    const hits = [...text.matchAll(STRING)]
-      .filter((match) => BARE_M.test(match[0]))
-      .map((match) => `${path}:${text.slice(0, match.index).split('\n').length}: ${match[0].slice(0, 80)}`);
+    const hits = bareMHits(text).map(
+      (hit) => `${path}:${text.slice(0, hit.index).split('\n').length}: ${hit.text.slice(0, 80)}`,
+    );
     return hits.length > (KNOWN[path] ?? 0) ? hits : [];
   });
 

@@ -5,7 +5,7 @@ import {
   Screen,
   useActionModal,
 } from '@moondreams/native-ui';
-import { router, useNavigation, usePreventRemove } from 'expo-router';
+import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -24,6 +24,7 @@ import {
 } from '@/data/circles';
 import { MAX_CIRCLES_PER_PERSON, type SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
+import { useLeaveGuard } from '@/lib/useLeaveGuard';
 
 // The canvas's OnbStartCircle: name the circle (or pick a suggestion) and choose what it sees, then make it. Leaving
 // with a name typed asks first, since the name would be lost. Offline, making is refused before anything is sent; a
@@ -36,13 +37,11 @@ export default function StartCircle() {
   const [name, setName] = useState('');
   const [level, setLevel] = useState<SharingLevel>('live');
   const [busy, setBusy] = useState(false);
-  const navigation = useNavigation();
-  const made = useRef(false);
   const inFlight = useRef<CircleInTheMaking | null>(null);
   const trimmed = name.trim();
 
-  usePreventRemove(trimmed.length > 0, ({ data }) => {
-    if (made.current) return navigation.dispatch(data.action);
+  // Once the circle is made, or the person says Discard, the guard is off before the screen leaves (useLeaveGuard).
+  const leave = useLeaveGuard(trimmed.length > 0, (proceed) => {
     void confirm({
       title: 'Leave without making the circle?',
       message: `${trimmed} won't be made.`,
@@ -62,7 +61,7 @@ export default function StartCircle() {
               error,
             ),
           );
-      navigation.dispatch(data.action);
+      proceed();
     });
   });
 
@@ -82,11 +81,12 @@ export default function StartCircle() {
         (await startCircle(user, trimmed, level, cids?.length ?? 0));
       inFlight.current = making;
       await circleMade(making);
-      made.current = true;
-      router.replace({
-        pathname: '/onboarding/ready',
-        params: { cid: making.cid },
-      });
+      leave(() =>
+        router.replace({
+          pathname: '/onboarding/ready',
+          params: { cid: making.cid },
+        }),
+      );
     } catch (error) {
       showError(
         error instanceof OfflineError
