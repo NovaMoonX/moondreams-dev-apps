@@ -51,10 +51,15 @@ env:
 - tapOn:
     text: Delete my account
     index: 1
-# Back on Your account, the day it runs and Cancel deletion at the top.
+# Back on Your account, the day it runs and Cancel deletion at the top. The screen is still scrolled to where Delete
+# account was, so scroll back up to the card.
 - extendedWaitUntil:
-    visible: Cancel deletion
+    visible: Waybi deletes your account on .*
     timeout: 30000
+- scrollUntilVisible:
+    element: Cancel deletion
+    direction: UP
+    timeout: 20000
 - assertVisible: Waybi deletes your account on .*
 - takeScreenshot: delete-account-02-asked
 
