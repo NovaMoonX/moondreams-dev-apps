@@ -16,8 +16,8 @@ export const DELETIONS_PER_SWEEP = 100;
 
 /**
  * What happens to the person's own places in their circles when the account goes: `leave` leaves them for the others
- * (without the person's id or name), `take` removes them. An app that didn't ask (0.1.3 and earlier) sends nothing,
- * which counts as `take`, since a place kept with nobody's choice would outlive the account that made it.
+ * (without the person's id or name), `take` removes them. A request with no answer (the person had no places in a circle) sends nothing,
+ * which counts as `take`.
  */
 export type PlacesChoice = 'leave' | 'take';
 

@@ -21,7 +21,7 @@ function signedIn(auth: { uid: string } | undefined): string {
   return auth.uid;
 }
 
-/** `{ places }` as the app sends it: `leave` or `take`; anything else (an older app sends nothing) counts as `take`. */
+/** `{ places }` as the app sends it: `leave` or `take`; anything else (sent only when the person has places in a circle) counts as `take`. */
 export function placesChoiceOf(data: unknown): PlacesChoice {
   const places =
     typeof data === 'object' && data !== null
