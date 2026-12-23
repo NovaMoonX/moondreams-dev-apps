@@ -16,9 +16,9 @@ import {
   CodeBoxes,
   goBack,
   GroupHeading,
-  LevelOptions,
   useAndroidBack,
 } from '@/circles/parts';
+import { LevelPicker } from '@/circles/LevelPicker';
 import { SeesLink } from '@/circles/SeesLink';
 import {
   formatCode,
@@ -136,7 +136,7 @@ export default function CircleScreen() {
       {mine ? (
         <>
           <GroupHeading>{`What ${name} can see`}</GroupHeading>
-          <LevelOptions value={mine.level} onChange={pick} circleName={name} />
+          <LevelPicker value={mine.level} onChange={pick} circleName={name} />
           <SeesLink cid={cid} name={name} me={mine ?? null} />
         </>
       ) : null}

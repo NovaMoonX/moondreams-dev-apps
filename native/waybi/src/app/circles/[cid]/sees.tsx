@@ -7,7 +7,8 @@ import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { alsoElsewhereLine, breakUntilLine, stillSeesLine } from '@/circles/breakCopy';
-import { BackButton, Copy, goBack, GroupHeading, LevelOptions, useAndroidBack } from '@/circles/parts';
+import { BackButton, Copy, goBack, GroupHeading, useAndroidBack } from '@/circles/parts';
+import { LevelPicker } from '@/circles/LevelPicker';
 import {
   changeLevel,
   startBreak,
@@ -123,7 +124,7 @@ export default function CircleSeesScreen() {
         {mine ? (
           <>
             <GroupHeading>{`What ${name} can see`}</GroupHeading>
-            <LevelOptions value={mine.level} onChange={pick} circleName={name} />
+            <LevelPicker value={mine.level} onChange={pick} circleName={name} />
 
             {breakUntil !== null ? (
               <>

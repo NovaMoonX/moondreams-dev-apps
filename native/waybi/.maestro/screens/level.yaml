@@ -1,4 +1,4 @@
-# What a circle sees (#1599, canvas ScreenCircleLevel): the Family circle's page for the test person, who is On the map
+# A circle's page and what a circle sees (#1599, canvas ScreenCircleLevel): the Family circle's page for the test person, who is On the map
 # there and Arrive & leave in Friends (lib/10-people-circles-spots.js), then the same page on a "Till morning" break
 # (lib/level-break.js), which is ended again before the flow leaves. Nothing in the tabs leads to a circle's page in
 # this stack yet, so it opens the circle by its link and taps through to the screen from there.
@@ -10,6 +10,24 @@ appId: dev.moondreams.waybi
     visible:
       id: circle-sees-link
     timeout: 20000
+# The circle's page: your choice folded to one row, the people in the circle, and room above Invite people and Leave.
+- assertVisible: "On the map"
+- takeScreenshot: circle-page
+- tapOn:
+    id: level-summary
+- extendedWaitUntil:
+    visible: They hear when you come and go
+    timeout: 5000
+- takeScreenshot: circle-page-choices-open
+- tapOn:
+    id: level-summary
+- extendedWaitUntil:
+    notVisible: They hear when you come and go
+    timeout: 5000
+- scrollUntilVisible:
+    element: IN THIS CIRCLE
+    direction: DOWN
+- takeScreenshot: circle-page-bottom
 - tapOn:
     id: circle-sees-link
 - extendedWaitUntil:
