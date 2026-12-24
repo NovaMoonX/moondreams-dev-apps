@@ -70,6 +70,18 @@ export const getLateMarked = (
   return newest ?? null;
 };
 
+/** Whether words about marking this payment have to name it: it is late, or another of the bill's payments is. */
+export const isDueDateNeeded = (
+  lateDueOns: readonly DateOnly[],
+  lateMarked: BillPayment | null,
+  dueOn: DateOnly,
+  today: DateOnly,
+) =>
+  dueOn < today ||
+  [...lateDueOns, lateMarked?.dueOn].some(
+    (on) => on !== undefined && on !== dueOn,
+  );
+
 const getHeld = (payment: BillPayment) =>
   Math.max(0, Math.min(payment.fundedCents, payment.totalCents));
 
@@ -201,11 +213,4 @@ export const describeLateToast = (
     split.count,
     formatDateOrdinalUTC(split.firstDueOn),
     getShort(split),
-  );
-
-export const describeLateTakes = (split: LateBillSplit, amount: string) =>
-  LATE_BILL_WORDS.takes(
-    amount,
-    split.count,
-    formatDateOrdinalUTC(split.firstDueOn),
   );

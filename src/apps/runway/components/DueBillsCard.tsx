@@ -179,7 +179,7 @@ function DueBillRow({
     }
     const result = await paid.markWritten(amountCents);
     if (result === null) return false;
-    const { mark: written, effect } = result;
+    const { mark: written, effect, isNamed } = result;
     if (written === null) {
       addToast({ title: DUE_WORDS.alreadyPaid(name), type: 'info' });
       return true;
@@ -193,39 +193,26 @@ function DueBillRow({
           due.dueOn,
         )
       : null;
-    const laterDates = due.laterDueOn.filter((on) => on !== today);
-    const isDueAgainToday = due.laterDueOn.includes(today);
-    const missedTitle = DUE_WORDS.paidMissed(
-      name,
-      formatDateOrdinalUTC(due.dueOn),
-      laterDates.map(formatDateOrdinalUTC),
-      isDueAgainToday,
+    const stillDue = due.laterDueOn.length;
+    const effectText = maskText(
+      describePaidEffect(effect, formatCentsShort, {
+        isDone: true,
+      }).join(', and '),
     );
+    const getTitle = () => {
+      const date = formatDateOrdinalUTC(due.dueOn);
+      if (cardName === null)
+        return isNamed
+          ? ITEM_SHEET_R2_WORDS.paymentPaid(name, date)
+          : ITEM_SHEET_R2_WORDS.markedPaid(name);
+      return isNamed
+        ? ITEM_SHEET_R2_WORDS.paymentPaidWith(name, date, cardName)
+        : CARD_WORDS.markedPaidWith(name, cardName);
+    };
     addToast({
-      title:
-        due.laterDueOn.length > 0
-          ? missedTitle
-          : cardName === null
-            ? ITEM_SHEET_R2_WORDS.markedPaid(name)
-            : CARD_WORDS.markedPaidWith(name, cardName),
+      title: getTitle(),
       description:
-        [
-          cardName !== null && due.laterDueOn.length > 0
-            ? CARD_WORDS.markedAllWith(cardName)
-            : undefined,
-          maskText(
-            describePaidEffect(
-              effect,
-              formatCents,
-              cardName === null
-                ? (cents) =>
-                    ITEM_SHEET_R2_WORDS.paidFromFreeText(formatCents(cents))
-                : null,
-            ).join('. '),
-          ),
-        ]
-          .filter(Boolean)
-          .join('. ') || undefined,
+        effectText || (stillDue > 0 ? DUE_WORDS.stillDue(stillDue) : undefined),
       type: 'success',
       duration: UNDO_WINDOW_MS,
       action: {

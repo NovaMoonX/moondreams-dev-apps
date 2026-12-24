@@ -339,6 +339,7 @@ export function BillSheet({
             ? 'Next payment'
             : 'Each payment'
       }
+      isNextPayment={payment !== null && payment !== undefined}
       figure={amount}
       fact={fact}
       factPriority={bill.priority}

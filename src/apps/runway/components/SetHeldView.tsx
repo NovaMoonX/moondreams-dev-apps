@@ -1,13 +1,21 @@
 import { useRef, useState } from 'react';
 import { useStore } from 'react-redux';
 
-import { Check, ChevronDown, LogIn, Lock, Wallet } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  LogIn,
+  Lock,
+  TriangleAlert,
+  Wallet,
+} from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import AmountHero from '@/components/AmountHero';
+import ClearOfFooter from '@/components/ClearOfFooter';
 import BackLink from '@/components/BackLink';
 import DebugDetails from '@/components/DebugDetails';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -69,7 +77,6 @@ import {
   describeLateBill,
   describeLateLabel,
   describeLateRows,
-  describeLateTakes,
   describeLateToast,
   getLateBillSplit,
   isLateShort,
@@ -248,7 +255,7 @@ function SetHeldView({
     account === null
       ? null
       : getLock(account.spareCents, cents, isHidden, SET_HELD_WORDS.accountIn);
-  // A counted account's own spare cash is the same money as Free to Spend, so Free to Spend is offered only once the account can't cover it.
+  // What a counted account has not set aside is the same money as Free to Spend, so Free to Spend is offered only once the account can't cover it.
   const isFreeShown =
     !account?.isCounted || (isRaising && !isHidden && accountLock !== null);
   const money = formatCents(cents);
@@ -274,7 +281,7 @@ function SetHeldView({
                     : formatCents(account.spareCents),
                   account.isCounted,
                 )
-              : SET_HELD_WORDS.accountOut.body(money, account.isCounted),
+              : SET_HELD_WORDS.accountOut.body(account.isCounted),
             figure: getFigure(account.spareCents, SET_HELD_WORDS.figureFree),
             lock: isRaising ? accountLock : null,
             spareCents: account.spareCents,
@@ -306,10 +313,8 @@ function SetHeldView({
             title: isRaising
               ? SET_HELD_WORDS.freeOut.title
               : SET_HELD_WORDS.freeIn.title,
-            body: (isRaising
-              ? SET_HELD_WORDS.freeOut
-              : SET_HELD_WORDS.freeIn
-            ).body(money),
+            body: (isRaising ? SET_HELD_WORDS.freeOut : SET_HELD_WORDS.freeIn)
+              .body,
             figure: null,
             lock: null,
             spareCents: null,
@@ -525,10 +530,6 @@ function SetHeldView({
         )
       : null;
   const latePreview = frozen === null ? getLatePreview() : frozen.latePreview;
-  const lateTaken =
-    lateBefore !== null && latePreview !== null
-      ? lateBefore.lateHeldCents - latePreview.lateHeldCents
-      : 0;
   const lastUpcoming = latePreview?.upcoming.at(-1);
   const overCents =
     lastUpcoming !== undefined
@@ -810,7 +811,7 @@ function SetHeldView({
         {isChosen && (
           <Check className='text-primary size-4 shrink-0' aria-hidden='true' />
         )}
-        {isChosen && (
+        {isChosen && option.body !== '' && (
           <span className='text-muted-foreground order-last block w-full basis-full pb-0.5 pl-11 text-[13px] leading-[1.125rem]'>
             <MaskedText>{option.body}</MaskedText>
           </span>
@@ -851,6 +852,12 @@ function SetHeldView({
               : 'text-foreground',
           )}
         >
+          {isLateShort(lateBefore) && (
+            <TriangleAlert
+              className='mr-1.5 inline-block h-4 w-4 align-[-3px]'
+              aria-hidden='true'
+            />
+          )}
           <MaskedText>{describeLateBill(lateBefore)}</MaskedText>
         </p>
       )}
@@ -859,30 +866,20 @@ function SetHeldView({
           <MaskedText>{coverNote}</MaskedText>
         </p>
       )}
-      <AmountHero
-        label={
-          lateBefore !== null
-            ? describeLateLabel(lateBefore)
-            : isBill
-              ? BILL_SET_ASIDE_WORDS.amount
-              : SET_HELD_WORDS.amount
-        }
-        value={amount}
-        onChange={setAmount}
-        disabled={isSaving}
-      />
-      {latePreview !== null && lateTaken > 0 && (
-        <p
-          className={join(
-            'text-center text-sm',
-            isHidden ? 'text-foreground' : 'text-(--runway-warning-ink)',
-          )}
-        >
-          <MaskedText>
-            {describeLateTakes(latePreview, formatCents(lateTaken))}
-          </MaskedText>
-        </p>
-      )}
+      <ClearOfFooter>
+        <AmountHero
+          label={
+            lateBefore !== null
+              ? describeLateLabel(lateBefore)
+              : isBill
+                ? BILL_SET_ASIDE_WORDS.amount
+                : SET_HELD_WORDS.amount
+          }
+          value={amount}
+          onChange={setAmount}
+          disabled={isSaving}
+        />
+      </ClearOfFooter>
       {!isSaving && (
         <div className='flex justify-center'>
           <AvailableChip

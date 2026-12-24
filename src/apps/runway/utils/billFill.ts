@@ -578,44 +578,108 @@ export const getPaidEffect = (input: {
 
 export type PaidEffect = ReturnType<typeof getPaidEffect>;
 
-/** A mark's effect in sentences without their stops: the change to Free to Spend, then what it takes from other payments. */
+type PaidUse = PaidEffect['uses'][number];
+
+const getDueText = (
+  { billId, dueOn }: Pick<PaidUse, 'billId' | 'dueOn'>,
+  nameOf: ((billId: string) => string) | null,
+) =>
+  nameOf
+    ? `${nameOf(billId)}’s ${formatDateOrdinalUTC(dueOn)}`
+    : formatDateOrdinalUTC(dueOn);
+
+/** The payments and Free to Spend a mark takes from, the two largest named when there are more and the rest added up. */
+const getPaidSources = (
+  { fromFreeCents, freeChangeCents, uses }: PaidEffect,
+  money: (cents: Cents) => string,
+) => {
+  // A mark that frees more than it takes from Free to Spend has no money of its own to name there.
+  const freeCents = freeChangeCents < 0 ? fromFreeCents : 0;
+  const sources = [
+    ...uses.map((use) => ({ cents: use.cents, use })),
+    ...(freeCents > 0 ? [{ cents: freeCents, use: null }] : []),
+  ];
+  const largest = [...sources].sort((a, b) => b.cents - a.cents).slice(0, 2);
+  const named =
+    sources.length > 2
+      ? sources.filter((source) => largest.includes(source))
+      : sources;
+  const rest = sources.filter((source) => !named.includes(source));
+  const restCents = rest.reduce((sum, source) => sum + source.cents, 0);
+  const getRestText = rest.every((source) => source.use)
+    ? ITEM_SHEET_R2_WORDS.otherPayments
+    : ITEM_SHEET_R2_WORDS.otherPlaces;
+  return {
+    named,
+    restText: rest.length === 0 ? [] : [getRestText(money(restCents))],
+    freeCents,
+  };
+};
+
+/** Each source of a mark as its own few words, such as "$400 from Jan 20th"; empty when it takes nothing from anywhere else. */
+export const describePaidSources = (
+  effect: PaidEffect,
+  money: (cents: Cents) => string,
+  nameOf: ((billId: string) => string) | null = null,
+): string[] => {
+  const { named, restText } = getPaidSources(effect, money);
+  const words = ITEM_SHEET_R2_WORDS;
+  return [
+    ...named.map(({ cents, use }) =>
+      use === null
+        ? words.paidFromFreeText(money(cents))
+        : words.fromDate(money(cents), getDueText(use, nameOf)),
+    ),
+    ...restText,
+  ];
+};
+
+/** A mark's effect in at most two sentences without their stops: where the money comes from, then what else changes. */
 export const describePaidEffect = (
   effect: PaidEffect,
   money: (cents: Cents) => string,
-  sayFromFree: ((cents: Cents) => string) | null,
+  { isDone }: { isDone: boolean },
   nameOf: ((billId: string) => string) | null = null,
 ): string[] => {
-  const { fromFreeCents, freeChangeCents, uses, unheld } = effect;
-  const getDueText = ({
-    billId,
-    dueOn,
-  }: {
-    billId: string;
-    dueOn: DateOnly;
-  }) =>
-    nameOf
-      ? `${nameOf(billId)}’s ${formatDateOrdinalUTC(dueOn)}`
-      : formatDateOrdinalUTC(dueOn);
-  const getFreeText = () => {
-    if (freeChangeCents === -fromFreeCents)
-      return fromFreeCents > 0 && sayFromFree
-        ? sayFromFree(fromFreeCents)
-        : null;
-    if (freeChangeCents === 0) return null;
-    return freeChangeCents > 0
-      ? ITEM_SHEET_R2_WORDS.freeUpText(money(freeChangeCents))
-      : ITEM_SHEET_R2_WORDS.freeDownText(money(-freeChangeCents));
+  const { fromFreeCents, freeChangeCents, unheld } = effect;
+  const words = ITEM_SHEET_R2_WORDS;
+  const { named, restText, freeCents } = getPaidSources(effect, money);
+  const getSourceText = () => {
+    if (isDone)
+      return describePaidSources(effect, money, nameOf).join(', ') || null;
+    if (named.length === 0) return null;
+    if (named.length === 1 && named[0].use === null)
+      return words.comesFromFree(money(named[0].cents));
+    const texts = named.map(({ cents, use }) => {
+      if (use === null) return words.paidFromFreeText(money(cents));
+      const date = getDueText(use, nameOf);
+      // A date that carries its year reads badly with an ’s on it.
+      return date.includes(',')
+        ? words.fromDate(money(cents), date)
+        : words.datesShare(date, money(cents));
+    });
+    return words.takes(formatList([...texts, ...restText]));
   };
-  return [
-    getFreeText(),
-    ...uses.map((use) =>
-      ITEM_SHEET_R2_WORDS.usesNextText(money(use.cents), getDueText(use)),
-    ),
+  const getNetText = () => {
+    if (freeChangeCents === -fromFreeCents) return null;
+    if (freeChangeCents === 0) return null;
+    if (freeChangeCents > 0) return words.freeUpText(money(freeChangeCents));
+    const getText =
+      freeCents > 0 ? words.freeDownInAllText : words.freeDownText;
+    return getText(money(-freeChangeCents));
+  };
+  const others = [
     unheld.length > 0
-      ? ITEM_SHEET_R2_WORDS.unheldText(
-          formatList(unheld.map(getDueText)),
+      ? words.unheldText(
+          formatList(unheld.map((entry) => getDueText(entry, nameOf))),
           unheld.length === 1,
         )
       : null,
-  ].filter((line): line is string => line !== null);
+    getNetText(),
+  ]
+    .filter((text): text is string => text !== null)
+    .join(', and ');
+  return [getSourceText(), others || null].filter(
+    (line): line is string => line !== null,
+  );
 };

@@ -9,11 +9,18 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { AUTO_PAY_WORDS, ITEM_SHEET_R2_WORDS } from '@apps/runway/constants';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { describePaidEffect } from '@apps/runway/utils/billFill';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { selectLookahead } from '@apps/runway/store/selectors/lookaheadSelectors';
+import {
+  getLateDueOns,
+  getLateMarked,
+  isDueDateNeeded,
+} from '@apps/runway/utils/lateBill';
 import {
   readMatchEffect,
   readMatchInput,
 } from '@apps/runway/utils/paidPreview';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCentsShort } from '@/utils/moneyUtils';
 import { resolvePayFromAccountId } from '@apps/runway/engine/accounts';
 import {
   getMatchedKeys,
@@ -255,11 +262,25 @@ export function usePickCharge() {
       );
       const effectText = effect
         ? maskText(
-            describePaidEffect(effect, formatCents, (cents) =>
-              ITEM_SHEET_R2_WORDS.paidFromFreeText(formatCents(cents)),
-            ).join('. '),
+            describePaidEffect(effect, formatCentsShort, {
+              isDone: true,
+            }).join(', and '),
           )
         : '';
+      const today = todayAsUtcDate();
+      const state = store.getState();
+      const isNamed =
+        (effect?.uses.length ?? 0) > 0 ||
+        isDueDateNeeded(
+          getLateDueOns(selectLookahead(state, today), billId, today),
+          getLateMarked(
+            selectBillPayments(state, today)[billId] ?? [],
+            state.runway.moves,
+            today,
+          ),
+          dueOn,
+          today,
+        );
       const result = await writeMatch(user.uid, {
         purchase,
         billId,
@@ -275,15 +296,19 @@ export function usePickCharge() {
       showMatched(
         user.uid,
         [result],
-        AUTO_PAY_WORDS.pickedOne(chargeName, billName),
-        [
-          effectText,
-          selectLevel(store.getState()) === 'link'
+        AUTO_PAY_WORDS.pickedOne(
+          chargeName,
+          isNamed
+            ? ITEM_SHEET_R2_WORDS.paymentName(
+                billName,
+                formatDateOrdinalUTC(dueOn),
+              )
+            : billName,
+        ),
+        effectText ||
+          (selectLevel(store.getState()) === 'link'
             ? AUTO_PAY_WORDS.pickedRemembers
-            : AUTO_PAY_WORDS.matchedSub,
-        ]
-          .filter(Boolean)
-          .join('. '),
+            : AUTO_PAY_WORDS.matchedSub),
       );
       return true;
     } catch (error) {

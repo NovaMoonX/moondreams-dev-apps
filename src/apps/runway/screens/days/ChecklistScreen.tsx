@@ -252,11 +252,11 @@ function ChecklistBillRow({
     const isWritten = next ? marked !== null : await paid.undo();
     setPending(null);
     if (!isWritten) return false;
-    const effectLines = marked
-      ? describePaidEffect(marked.effect, formatCents, (cents) =>
-          ITEM_SHEET_R2_WORDS.paidFromFreeText(formatCents(cents)),
-        )
-      : [];
+    const effectText = marked
+      ? describePaidEffect(marked.effect, formatCentsShort, {
+          isDone: true,
+        }).join(', and ')
+      : '';
     const state = store.getState();
     const cardName = isTrackingLevel(selectLevel(state))
       ? getBillCardName(
@@ -266,13 +266,21 @@ function ChecklistBillRow({
           payment.dueOn,
         )
       : null;
+    const getTitle = () => {
+      const name = getLineTitle(line);
+      if (!next) return ITEM_SHEET_R2_WORDS.unmarkedPaid(name);
+      const date = formatDateOrdinalUTC(payment.dueOn);
+      if (cardName === null)
+        return marked?.isNamed
+          ? ITEM_SHEET_R2_WORDS.paymentPaid(name, date)
+          : ITEM_SHEET_R2_WORDS.markedPaid(name);
+      return marked?.isNamed
+        ? ITEM_SHEET_R2_WORDS.paymentPaidWith(name, date, cardName)
+        : CARD_WORDS.markedPaidWith(name, cardName);
+    };
     addToast({
-      title: !next
-        ? ITEM_SHEET_R2_WORDS.unmarkedPaid(getLineTitle(line))
-        : cardName === null
-          ? ITEM_SHEET_R2_WORDS.markedPaid(getLineTitle(line))
-          : CARD_WORDS.markedPaidWith(getLineTitle(line), cardName),
-      description: maskText(effectLines.join('. ')) || undefined,
+      title: getTitle(),
+      description: maskText(effectText) || undefined,
       type: 'success',
       duration: UNDO_WINDOW_MS,
       action: {
@@ -792,15 +800,14 @@ function ChecklistScreen({
               : maskText(
                   describePaidEffect(
                     effect,
-                    formatCents,
-                    (cents) =>
-                      ITEM_SHEET_R2_WORDS.paidFromFreeText(formatCents(cents)),
+                    formatCentsShort,
+                    { isDone: true },
                     written.length > 1 ? getBillName : null,
-                  ).join('. '),
+                  ).join(', and '),
                 ) || undefined,
             chargedCards.length === 0
               ? undefined
-              : CARD_WORDS.markedAllWith(chargedCards.join(', ')),
+              : CARD_WORDS.chargedTo(chargedCards.join(', ')),
             leftNote,
           ]
             .filter(Boolean)

@@ -1910,13 +1910,7 @@ export const DUE_WORDS = {
   seeAll: 'See all',
   markPaid: 'Mark paid',
   alreadyPaid: (name: string) => `${name} was already marked paid`,
-  paidMissed: (
-    name: string,
-    due: string,
-    later: readonly string[],
-    isDueAgainToday: boolean,
-  ) =>
-    `Paid ${name}'s ${due} payment. ${later.length + (isDueAgainToday ? 1 : 0)} still due`,
+  stillDue: (count: number) => `${count} still due`,
   openBills: (name: string) => `Open ${name}`,
   undoOffline: (name: string) => `Couldn't undo. ${name} is still paid`,
   undoFailed: "Couldn't undo. Open the bill",
@@ -3490,14 +3484,13 @@ export const AUTO_PAY_WORDS = {
   matchUndoneSummary: (name: string, due: string) =>
     `Undid the match of ${name}'s ${due} payment.`,
   matchedMany: (count: number) => `Matched ${count} charges to their bills`,
-  matchedSub: 'It no longer counts as spending. Undo puts it back.',
+  matchedSub: 'It no longer counts as spending.',
   undo: 'Undo',
   undone: 'Match undone',
   undoFailed: 'The match was not undone',
   pickedOne: (merchant: string | null, name: string) =>
     `Matched ${merchant ?? 'the charge'} to ${name}`,
-  pickedRemembers:
-    'Runway will match charges like it from now on. Undo puts it back.',
+  pickedRemembers: 'Runway will match charges like it from now on.',
   amountSaved: (name: string) => `${name} updated`,
   amountFailed: (name: string) => `${name} was not updated`,
   forgot: (name: string) => `${name} forgot the charges it learned`,
@@ -3967,7 +3960,7 @@ export const SET_HELD_WORDS = {
   },
   freeOut: {
     title: 'From Free to Spend',
-    body: (amount: string) => `Your spare cash goes down by ${amount}.`,
+    body: '',
   },
   outsideOut: {
     title: 'It left the plan',
@@ -3975,20 +3968,20 @@ export const SET_HELD_WORDS = {
   },
   freeIn: {
     title: 'Back to Free to Spend',
-    body: (amount: string) => `Your spare cash goes up by ${amount}.`,
+    body: '',
   },
   accountIn: {
     title: (account: string) => account,
     body: (amount: string, spare: string, isCounted: boolean) =>
-      `Takes ${amount} of the ${spare} free in it. ${isCounted ? `Your spare cash goes down by ${amount}.` : 'Free to Spend stays the same.'}`,
+      `Takes ${amount} of the ${spare} free in it.${isCounted ? '' : ' Free to Spend stays the same.'}`,
     short: (spare: string) => `Only ${spare} in it is free.`,
     none: 'None of it is free.',
     unknown: 'Its balance is not known yet.',
   },
   accountOut: {
     title: (account: string) => account,
-    body: (amount: string, isCounted: boolean) =>
-      `It stays in the account, not set aside. ${isCounted ? `Your spare cash goes up by ${amount}.` : 'Free to Spend stays the same.'}`,
+    body: (isCounted: boolean) =>
+      `It stays in the account, not set aside.${isCounted ? '' : ' Free to Spend stays the same.'}`,
   },
   summaryOutsideIn: (amount: string, name: string) =>
     `Added ${amount} to ${name} from outside the plan.`,
@@ -4062,13 +4055,16 @@ export const BILL_SET_ASIDE_WORDS = {
     `${name} was added, but what is set aside for it did not record. Open the bill and choose Set aside amount.`,
 } as const;
 
+// Word joiners, so hiding the amount leaves the word after it readable.
+const SHORT = '\u2060\u2060 short';
+
 export const LATE_BILL_WORDS = {
   late: (count: number, date: string, short: string | null) => {
     const what =
       count === 1 ? `${date} is late` : `${count} late payments from ${date}`;
     return short === null
       ? `${what}, but the money is ready`
-      : `${what}: ${short} short`;
+      : `${what}: ${short}${SHORT}`;
   },
   /** A row's own line; no figure while amounts are hidden. */
   rowShort: (count: number, date: string, short: string | null) => {
@@ -4090,12 +4086,8 @@ export const LATE_BILL_WORDS = {
   rowName: (count: number, date: string) =>
     count === 1 ? date : `${count} late from ${date}`,
   rowLate: (short: string | null) =>
-    short === null ? 'Covered' : `${short} short`,
+    short === null ? 'Covered' : `${short}${SHORT}`,
   rowHeld: (amount: string) => `${amount} set aside`,
-  takes: (amount: string, count: number, date: string) =>
-    count === 1
-      ? `Takes ${amount} from your late ${date} payment`
-      : `Takes ${amount} from your ${count} late payments`,
   toast: (
     isRaising: boolean,
     amount: string,
@@ -4104,7 +4096,7 @@ export const LATE_BILL_WORDS = {
     short: string | null,
   ) => {
     const who = count === 1 ? `${date} is` : 'Your late payments are';
-    const state = short === null ? 'covered' : `${short} short`;
+    const state = short === null ? 'covered' : `${short}${SHORT}`;
     return `${isRaising ? 'Set aside' : 'Took back'} ${amount}. ${who} ${state}.`;
   },
   group: (date: string, isLate: boolean, held: string, total: string) =>
@@ -4112,6 +4104,8 @@ export const LATE_BILL_WORDS = {
   movedIn: (date: string) => `Set aside ${date}`,
   payIn: (date: string) => `From your ${date} pay`,
   startIn: 'Held when you started',
+  markPaid: (date: string) => `Mark ${date} paid`,
+  markPaidTitle: (date: string) => `Mark ${date} paid?`,
   notPaid: (date: string) => `Mark ${date} not paid`,
 } as const;
 
@@ -4458,21 +4452,27 @@ export const ITEM_SHEET_R2_WORDS = {
   firstDateNote: 'Nothing is set aside for it until it has a date.',
   resumeSub: 'From the next income day',
   paidFromFreeText: (amount: string) => `${amount} from Free to Spend`,
-  markDated: (date: string) => `Mark ${date} paid`,
-  markInstead: (date: string) => `Mark ${date} paid instead`,
   latePayment: 'Late payment',
   latePaymentPaid: 'Payment',
   dueFact: (date: string) => `due\u00a0${date}`,
-  shortToPayText: (amount: string) => `You’re ${amount} short to pay it`,
-  shortTodayText: (amount: string) => `You’re ${amount} short if paid today`,
   freeUpText: (amount: string) => `Free to Spend goes up ${amount}`,
   freeDownText: (amount: string) => `Free to Spend goes down ${amount}`,
   unheldText: (dates: string, isOne: boolean) =>
-    `${dates} ${isOne ? 'stays' : 'stay'} unpaid, and nothing is held for ${isOne ? 'it' : 'them'}`,
-  usesNextText: (amount: string, date: string) =>
-    `This uses the ${amount} set aside for ${date}`,
-  paidTodayFromFreeText: (amount: string) =>
-    `If paid today, ${amount} from Free to Spend`,
+    `${dates} ${isOne ? 'stays' : 'stay'} unpaid`,
+  fromDate: (amount: string, date: string) => `${amount} from ${date}`,
+  datesShare: (date: string, amount: string) => `${date}’s ${amount}`,
+  comesFromFree: (amount: string) => `${amount} comes from Free to Spend`,
+  takes: (sources: string) => `Takes ${sources}`,
+  ifPaidToday: (sources: string) => `If paid today, ${sources}`,
+  otherPayments: (amount: string) => `${amount} from other payments`,
+  otherPlaces: (amount: string) => `${amount} from other places`,
+  nothingElse: 'Nothing else changes.',
+  freeDownInAllText: (amount: string) =>
+    `Free to Spend goes down ${amount} in all`,
+  paymentName: (bill: string, date: string) => `${bill}’s ${date} payment`,
+  paymentPaid: (bill: string, date: string) => `${bill}’s ${date} is paid`,
+  paymentPaidWith: (bill: string, date: string, card: string) =>
+    `${bill}’s ${date} is paid with ${card}`,
   stopsAt: (amount: string) => `Stops filling at ${amount}`,
   fullStopsAt: (amount: string) => `Full · stops at ${amount}`,
   fullAt: (amount: string) => `Full\u00a0at\u00a0${amount}`,
@@ -6403,7 +6403,6 @@ export const CARD_WORDS = {
   chargedTo: (card: string) => `Charged to ${card}`,
   historyStart: 'Owed when tracking started',
   beforeTracking: (day: string) => `Pick ${day} or a later day.`,
-  markedAllWith: (cards: string) => `Charged to ${cards}.`,
   markedPaidWith: (bill: string, card: string) =>
     `Marked ${bill} paid, charged to ${card}`,
   freeWaitingHelp:
