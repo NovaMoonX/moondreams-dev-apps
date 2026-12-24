@@ -1,30 +1,26 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { useAuth } from '@/hooks/useAuth';
+import { useNow } from '@/hooks/useNow';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import {
+  selectBillCover,
+  selectFreeToSpend,
+} from '@apps/runway/store/selectors/billCoverSelectors';
 import { store, useAppSelector } from '@/store';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
-import { describePaidEffect, getPaidEffect } from '@apps/runway/utils/billFill';
+import { describePaidEffect } from '@apps/runway/utils/billFill';
+import { readHandMark, readPaidEffect } from '@apps/runway/utils/paidPreview';
 import {
   CHECKLIST_R3_WORDS,
   CHECKLIST_WORDS,
   PAID_HISTORY_WORDS,
 } from '@apps/runway/constants';
-import {
-  getHeldFor,
-  getMarkCardId,
-  toMarkPayload,
-} from '@apps/runway/engine/autoPayWrite';
-import { stateWithMoves } from '@apps/runway/store/selectors/lateBillSelectors';
-import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { BillPayment } from '@apps/runway/engine/demands';
-import {
-  selectBillCover,
-  selectFreeToSpend,
-} from '@apps/runway/store/selectors/billCoverSelectors';
 import type { Cents, WrittenPaidMark } from '@apps/runway/types';
 import { countMarks } from '@apps/runway/engine/progress';
 import { inTurn } from '@apps/runway/hooks/paidQueue';
@@ -35,7 +31,6 @@ import {
   markBillPaid,
   undoBillPaid,
 } from '@apps/runway/store/actions/moveActions';
-import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectBillPayments,
   selectIsMovesLoaded,
@@ -46,37 +41,21 @@ import {
 export const needsPaidAmount = (payment: BillPayment | null) =>
   payment !== null && payment.ranged !== null;
 
-/** What marking these payments paid today would do to the store's figures. */
-export const readPaidEffect = (
-  marks: Parameters<typeof getPaidEffect>[0]['marks'],
-) => {
-  const state = store.getState();
-  const today = todayAsUtcDate();
-  const next = stateWithMoves(
-    state,
-    marks.map(({ billId, payment, amountCents }) => ({
-      id: `paid_preview_${billId}_${payment.dueOn}`,
-      kind: 'billPaid' as const,
-      date: payment.dueOn,
-      refId: billId,
-      reversesMoveId: null,
-      createdAt: today,
-      payload: toMarkPayload({
-        amountCents,
-        fundedCents: getHeldFor(payment, amountCents),
-        paidOn: today,
-        cardId: null,
-        auto: null,
-      }),
-    })),
-  );
-  const toSide = (source: typeof state) => ({
-    payments: selectBillPayments(source, today),
-    freeCents: selectFreeToSpend(source),
-    cover: selectBillCover(source),
-  });
-  return getPaidEffect({ marks, before: toSide(state), after: toSide(next) });
-};
+/** What marking a payment paid today, in full, changes Free to Spend by, worked out once per change of the figures; 0 where there is nothing to mark or the bill varies. */
+export function useMarkFreeChange(billId: string, dueOn: number | null) {
+  const today = todayAsUtcDate(useNow(60_000));
+  const payments = useAppSelector((state) => selectBillPayments(state, today));
+  const freeCents = useAppSelector(selectFreeToSpend);
+  const cover = useAppSelector(selectBillCover);
+  return useMemo(() => {
+    const payment = payments[billId]?.find((entry) => entry.dueOn === dueOn);
+    if (!payment || payment.paid !== null || needsPaidAmount(payment)) return 0;
+    return readPaidEffect(
+      [{ billId, payment, amountCents: payment.totalCents }],
+      { payments, freeCents, cover },
+    ).freeChangeCents;
+  }, [billId, dueOn, payments, freeCents, cover]);
+}
 
 /** Records a bill's payment paid today, at `amountCents` when given; resolves with what it wrote, or null when the payment was already paid. */
 export async function markPaymentPaid(
@@ -88,23 +67,9 @@ export async function markPaymentPaid(
   amountCents: Cents = payment.totalCents,
 ) {
   const encryption = await getRunwayEncryption(uid);
-  const state = store.getState();
+  const input = readHandMark(billId, payment, amountCents, moves);
   const written = await inTurn(() =>
-    markBillPaid(uid, encryption, {
-      billId,
-      billName,
-      cardId: getMarkCardId(
-        selectLevel(state),
-        state.runway.versions,
-        billId,
-        payment.dueOn,
-      ),
-      dueOn: payment.dueOn,
-      amountCents,
-      fundedCents: getHeldFor(payment, amountCents),
-      paidOn: todayAsUtcDate(),
-      marks: countMarks(moves, billId, payment.dueOn),
-    }),
+    markBillPaid(uid, encryption, { ...input, billName }),
   );
   return written;
 }

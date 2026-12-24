@@ -51,7 +51,6 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import type { CostPayment } from '@apps/runway/engine/horizon';
 import type { PayStays } from '@apps/runway/engine/payTransfers';
-import { countMarks } from '@apps/runway/engine/progress';
 import { useCostPaid } from '@apps/runway/hooks/useCostPaid';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -85,13 +84,9 @@ import type {
 import { selectSelfPayingBills } from '@apps/runway/store/selectors/autoPaySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import {
-  needsPaidAmount,
-  readPaidEffect,
-  useBillPaid,
-} from '@apps/runway/hooks/useBillPaid';
+import { needsPaidAmount, useBillPaid } from '@apps/runway/hooks/useBillPaid';
+import { readHandMark, readPaidEffect } from '@apps/runway/utils/paidPreview';
 import { getBillCardName, getCardName } from '@apps/runway/utils/cardText';
-import { getMarkCardId } from '@apps/runway/engine/autoPayWrite';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import {
   toHopView,
@@ -660,6 +655,10 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
       addToast({ title: varyingNote, type: 'info' });
       return;
     }
+    const getBillName = (billId: string) => {
+      const row = ready.find((entry) => entry.line.itemId === billId);
+      return row ? getLineTitle(row.line) : '';
+    };
     isMarkingRef.current = true;
     setIsMarkingAll(true);
     try {
@@ -673,20 +672,9 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
       const written = await markBillsPaid(
         user.uid,
         encryption,
-        unpaid.map(({ billId, payment }) => ({
-          billId,
-          cardId: getMarkCardId(
-            selectLevel(store.getState()),
-            store.getState().runway.versions,
-            billId,
-            payment.dueOn,
-          ),
-          dueOn: payment.dueOn,
-          amountCents: payment.totalCents,
-          fundedCents: payment.heldNowCents,
-          paidOn: todayAsUtcDate(),
-          marks: countMarks(moves, billId, payment.dueOn),
-        })),
+        unpaid.map(({ billId, payment }) =>
+          readHandMark(billId, payment, payment.totalCents, moves),
+        ),
         dayLines,
       );
       const { cards } = store.getState().runway;
@@ -708,8 +696,12 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
             written.length === 0
               ? undefined
               : maskText(
-                  describePaidEffect(effect, formatCents, (cents) =>
-                    ITEM_SHEET_R2_WORDS.paidFromFreeText(formatCents(cents)),
+                  describePaidEffect(
+                    effect,
+                    formatCents,
+                    (cents) =>
+                      ITEM_SHEET_R2_WORDS.paidFromFreeText(formatCents(cents)),
+                    unpaid.length > 1 ? getBillName : null,
                   ).join('. '),
                 ) || undefined,
             chargedCards.length === 0

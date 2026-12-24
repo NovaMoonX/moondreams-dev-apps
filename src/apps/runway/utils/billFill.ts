@@ -236,6 +236,7 @@ export const getPaidEffect = (input: {
         const isPassedOver = marked.some((dueOn) => dueOn > entry.dueOn);
         return [
           {
+            billId,
             dueOn: entry.dueOn,
             lostCents: toCovered(entry) - toCovered(next),
             isUnheld:
@@ -261,11 +262,11 @@ export const getPaidEffect = (input: {
       0,
     ),
     freeChangeCents: after.freeCents - before.freeCents,
-    uses: others.flatMap(({ dueOn, lostCents }) =>
-      lostCents > 0 ? [{ cents: lostCents, dueOn }] : [],
+    uses: others.flatMap(({ billId, dueOn, lostCents }) =>
+      lostCents > 0 ? [{ billId, cents: lostCents, dueOn }] : [],
     ),
-    unheldDueOns: others.flatMap(({ dueOn, isUnheld }) =>
-      isUnheld ? [dueOn] : [],
+    unheld: others.flatMap(({ billId, dueOn, isUnheld }) =>
+      isUnheld ? [{ billId, dueOn }] : [],
     ),
   };
 };
@@ -277,8 +278,19 @@ export const describePaidEffect = (
   effect: PaidEffect,
   money: (cents: Cents) => string,
   sayFromFree: ((cents: Cents) => string) | null,
+  nameOf: ((billId: string) => string) | null = null,
 ): string[] => {
-  const { fromFreeCents, freeChangeCents, uses, unheldDueOns } = effect;
+  const { fromFreeCents, freeChangeCents, uses, unheld } = effect;
+  const getDueText = ({
+    billId,
+    dueOn,
+  }: {
+    billId: string;
+    dueOn: DateOnly;
+  }) =>
+    nameOf
+      ? `${nameOf(billId)}’s ${formatDateOrdinalUTC(dueOn)}`
+      : formatDateOrdinalUTC(dueOn);
   const getFreeText = () => {
     if (freeChangeCents === -fromFreeCents)
       return fromFreeCents > 0 && sayFromFree
@@ -292,15 +304,12 @@ export const describePaidEffect = (
   return [
     getFreeText(),
     ...uses.map((use) =>
-      ITEM_SHEET_R2_WORDS.usesNextText(
-        money(use.cents),
-        formatDateOrdinalUTC(use.dueOn),
-      ),
+      ITEM_SHEET_R2_WORDS.usesNextText(money(use.cents), getDueText(use)),
     ),
-    unheldDueOns.length > 0
+    unheld.length > 0
       ? ITEM_SHEET_R2_WORDS.unheldText(
-          formatList(unheldDueOns.map(formatDateOrdinalUTC)),
-          unheldDueOns.length === 1,
+          formatList(unheld.map(getDueText)),
+          unheld.length === 1,
         )
       : null,
   ].filter((line): line is string => line !== null);

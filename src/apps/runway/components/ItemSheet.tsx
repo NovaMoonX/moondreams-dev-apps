@@ -207,7 +207,7 @@ import {
   useForgetBillMatch,
 } from '@apps/runway/hooks/useAutoPay';
 import BillNoticeCard from '@apps/runway/components/BillNoticeCard';
-import { useBillPaid } from '@apps/runway/hooks/useBillPaid';
+import { useBillPaid, useMarkFreeChange } from '@apps/runway/hooks/useBillPaid';
 import { useIsSelfPaying } from '@apps/runway/hooks/useSelfPaying';
 import { useHoldsUndo } from '@apps/runway/hooks/useHoldsUndo';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -754,6 +754,7 @@ function ItemSheet({
   const isSelfPaying = useIsSelfPaying(itemId, payment?.dueOn ?? null, today);
   const isAutopayBill = useIsSelfPaying(itemId, null, today);
   const billCover = useAppSelector(selectBillCover);
+  const owedChangeCents = useMarkFreeChange(itemId, owed?.dueOn ?? null);
   const lateSplit = payment
     ? getLateBillSplit(billPayments ?? [], lateDueOns, payment.dueOn, today)
     : null;
@@ -1963,7 +1964,7 @@ function ItemSheet({
     if (paidWithCard !== null) return CARD_WORDS.chargedTo(paidWithCard);
     if (owedPaid.needsAmount) return undefined;
     // What the mark does to Free to Spend, which the confirm says too.
-    const changeCents = owedPaid.getEffect(due.totalCents).freeChangeCents;
+    const changeCents = owedChangeCents;
     if (changeCents === 0) return undefined;
     const change = formatCentsShort(Math.abs(changeCents));
     if (changeCents > 0) return mask(ITEM_SHEET_R2_WORDS.freeUpText(change));
