@@ -62,14 +62,46 @@ export type ItemMoneyEntry =
 
 export type ItemMoneyRow = ItemMoneyEntry & { heldAfterCents: Cents };
 
-/** Newest day first; within a day money in happens before money out, then in the order made, so no total dips. */
+/** Newest day first; within a day the starting amount and pays came first, then everything else in the order made. */
 const byNewest =
   (madeAt: ReadonlyMap<string, number>) =>
   (a: ItemMoneyEntry, b: ItemMoneyEntry) =>
     b.on - a.on ||
-    Number(b.cents < 0) - Number(a.cents < 0) ||
+    Number(isArrival(a)) - Number(isArrival(b)) ||
     (madeAt.get(b.id) ?? 0) - (madeAt.get(a.id) ?? 0) ||
     (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+
+const isArrival = (entry: ItemMoneyEntry) =>
+  entry.kind === 'start' || entry.kind === 'pay';
+
+/** Oldest first. Two devices' clocks can disagree, so money out that would take the total below nothing waits for that day's next money in. */
+const keepAboveNothing = (
+  oldest: readonly ItemMoneyEntry[],
+  openingCents: Cents,
+): ItemMoneyEntry[] =>
+  oldest.reduce<{
+    done: ItemMoneyEntry[];
+    waiting: ItemMoneyEntry[];
+    held: Cents;
+  }>(
+    ({ done, waiting, held }, entry, index) => {
+      const isDayEnd = oldest[index + 1]?.on !== entry.on;
+      const queue = entry.cents > 0 ? [entry, ...waiting] : [...waiting, entry];
+      return queue.reduce(
+        (acc, next) => {
+          if (!isDayEnd && next.cents < 0 && acc.held + next.cents < 0)
+            acc.waiting.push(next);
+          else {
+            acc.done.push(next);
+            acc.held += next.cents;
+          }
+          return acc;
+        },
+        { done, waiting: [] as ItemMoneyEntry[], held },
+      );
+    },
+    { done: [], waiting: [], held: openingCents },
+  ).done;
 
 /** What moved one item's money in the loaded ledger, newest first, from the inputs the balances sum. A bill's paid payments are `paid` entries for what they took from what it set aside. */
 export function collectItemMoney(
@@ -268,7 +300,13 @@ export function withHeldAfter(
   entries: readonly ItemMoneyEntry[],
   heldNowCents: Cents,
 ): ItemMoneyRow[] {
-  return entries.reduce<{ rows: ItemMoneyRow[]; held: Cents }>(
+  const openingCents =
+    heldNowCents - entries.reduce((sum, entry) => sum + entry.cents, 0);
+  const newest = keepAboveNothing(
+    [...entries].reverse(),
+    openingCents,
+  ).reverse();
+  return newest.reduce<{ rows: ItemMoneyRow[]; held: Cents }>(
     (acc, entry) => {
       acc.rows.push({ ...entry, heldAfterCents: acc.held });
       acc.held -= entry.cents;

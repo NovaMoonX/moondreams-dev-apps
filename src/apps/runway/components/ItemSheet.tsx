@@ -2383,7 +2383,11 @@ function ItemSheet({
           <ActionRow
             isGrouped
             icon={<Undo2 />}
-            label={ITEM_SHEET_WORDS.notPaid}
+            label={
+              payment && (oldestLate || lateMarked)
+                ? LATE_BILL_WORDS.notPaid(formatDateOrdinalUTC(payment.dueOn))
+                : ITEM_SHEET_WORDS.notPaid
+            }
             isDisabled={paid.isBusy}
             onClick={() => void paid.undo()}
           />

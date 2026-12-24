@@ -10,7 +10,11 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
+import {
+  formatCents,
+  parseMoneyToCents,
+  formatCentsShort,
+} from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   CARD_WORDS,
@@ -60,21 +64,27 @@ function PaidAmountSheet({
   const getNotice = () => {
     if (paidCents === null || isHidden || isCorrection) return null;
     const effect = payment.getEffect?.(paidCents);
-    const getFromFreeText = (fromFreeCents: number) =>
-      fromFreeCents === paidCents
-        ? PAID_AMOUNT_WORDS.allFromFree
-        : PAID_AMOUNT_WORDS.fromFree(formatCents(fromFreeCents));
-    const getPlainLines = () =>
-      cardName === null && paidCents > heldCents
-        ? [getFromFreeText(paidCents - heldCents)]
-        : [];
-    const lines = effect
-      ? describePaidEffect(
-          effect,
-          formatCents,
-          cardName === null ? getFromFreeText : null,
-        ).map((line) => (line.endsWith('.') ? line : `${line}.`))
+    const getPlainLines = () => {
+      if (cardName !== null || paidCents <= heldCents) return [];
+      const fromFreeCents = paidCents - heldCents;
+      return [
+        fromFreeCents === paidCents
+          ? PAID_AMOUNT_WORDS.allFromFree
+          : PAID_AMOUNT_WORDS.fromFree(formatCents(fromFreeCents)),
+      ];
+    };
+    const sentences = effect
+      ? describePaidEffect(effect, formatCentsShort, {
+          isDone: false,
+          isFreeSaid: cardName === null,
+        })
       : getPlainLines();
+    // The card takes one of the notice's two sentences.
+    const lines = (
+      cardName !== null && sentences.length > 1
+        ? [sentences.join(', and ')]
+        : sentences
+    ).map((line) => (line.endsWith('.') ? line : `${line}.`));
     if (cardName !== null)
       return (
         <InlineNotice tone='info'>

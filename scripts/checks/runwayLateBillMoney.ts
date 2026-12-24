@@ -40,6 +40,8 @@ import {
   toHandMoves,
   toMatchMoves,
 } from '../../src/apps/runway/utils/paidPreview.ts';
+import { maskFigures } from '../../src/apps/runway/utils/maskText.ts';
+import { LATE_BILL_WORDS } from '../../src/apps/runway/constants.ts';
 import type { RootState } from '../../src/store/index.ts';
 import type {
   OpenDay,
@@ -600,7 +602,10 @@ const onThe20th: Schedule = {
 };
 /** Without no-break spaces, and without the year a date carries when it isn't this one. */
 const plain = (text: string) =>
-  text.replace(/\u00a0/g, ' ').replace(/, \d{4}(?!\d)/g, '');
+  text
+    .replace(/,\u00a0\d{4}/g, '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\u2060/g, '');
 const lateRent = {
   schedule: onThe20th,
   today: d(12, 23),
@@ -707,8 +712,8 @@ const effectFrom = (
     before: sideOf(before),
     after: sideOf(after),
   });
-const sayEffect = (effect: ReturnType<typeof effectFrom>) =>
-  describePaidEffect(effect, String, (cents) => `from ${cents}`).map(plain);
+const sayEffect = (effect: ReturnType<typeof effectFrom>, isDone = false) =>
+  describePaidEffect(effect, String, { isDone, isFreeSaid: true }).map(plain);
 /** The confirm's words against the figures they stand for. */
 const checkWords = (
   label: string,
@@ -716,16 +721,10 @@ const checkWords = (
   before: Figures,
   after: Figures,
 ) => {
-  const lines = sayEffect(effectFrom(marked, before, after));
+  const effect = effectFrom(marked, before, after);
   const markedDueOns = marked.map((mark) => mark.payment.dueOn);
   const change =
     after.balances.freeToSpendCents - before.balances.freeToSpendCents;
-  const said = lines.flatMap((line) => {
-    const down = line.match(/^(?:from|Free to Spend goes down) (\d+)$/);
-    const up = line.match(/^Free to Spend goes up (\d+)$/);
-    return down ? [-Number(down[1])] : up ? [Number(up[1])] : [];
-  });
-  assert.deepEqual(said, change === 0 ? [] : [change], `${label} ${lines}`);
   const others = before.detail.payments.rent.flatMap((entry) => {
     const next = after.detail.payments.rent.find(
       (later) => later.dueOn === entry.dueOn,
@@ -747,21 +746,59 @@ const checkWords = (
       },
     ];
   });
-  assert.deepEqual(
-    lines.filter((line) => line.startsWith('This uses')),
-    others
-      .filter((other) => other.lost > 0)
-      .map(
-        (other) => `This uses the ${other.lost} set aside for ${other.date}`,
-      ),
-    `${label} used`,
-  );
+  const lost = others.filter((other) => other.lost > 0);
   const unheld = others.filter((other) => other.isUnheld);
-  const line = lines.find((entry) => entry.includes('nothing is held')) ?? '';
-  assert.equal(line !== '', unheld.length > 0, `${label} unheld`);
-  unheld.forEach((other) =>
-    assert.ok(line.includes(other.date), `${label} unheld ${other.date}`),
-  );
+  const sources = [
+    ...lost.map((other) => ({ cents: other.lost, date: other.date })),
+    ...(change < 0 && effect.fromFreeCents > 0
+      ? [{ cents: effect.fromFreeCents, date: null }]
+      : []),
+  ];
+  [false, true].forEach((isDone) => {
+    const lines = sayEffect(effect, isDone);
+    const text = lines.join(' | ');
+    const at = `${label} ${isDone ? 'done' : 'ahead'}: ${text}`;
+    assert.ok(lines.length <= 2, `${at}: over two sentences`);
+    const down = text.match(/Free to Spend goes down (\d+)/);
+    const up = text.match(/Free to Spend goes up (\d+)/);
+    const fromFree = text.match(
+      /(\d+) (?:comes from|came from|from) Free to Spend/,
+    );
+    const net = down ? -Number(down[1]) : up ? Number(up[1]) : null;
+    // Free to Spend is folded away only as the smallest of three or more sources.
+    if (net !== null) assert.equal(net, change, at);
+    else if (fromFree) assert.equal(-Number(fromFree[1]), change, at);
+    else if (!text.includes('from other places')) assert.equal(change, 0, at);
+    if (net !== null && fromFree)
+      assert.notEqual(Number(fromFree[1]), -change, `${at}: said twice`);
+    const named = [
+      ...text.matchAll(
+        /(\d+) (?:(?:came )?from what’s )?set aside for (\w+ \w+)/g,
+      ),
+    ].map((match) => `${match[2]} ${match[1]}`);
+    const expected = lost.map((other) => `${other.date} ${other.lost}`);
+    if (sources.length <= 2) assert.deepEqual(named, expected, `${at}: used`);
+    else {
+      assert.equal(named.length <= 2, true, at);
+      named.forEach((entry) => assert.ok(expected.includes(entry), at));
+      const total = [
+        ...named.map((entry) => Number(entry.split(' ').at(-1))),
+        ...(fromFree ? [Number(fromFree[1])] : []),
+        Number(text.match(/(\d+) from other/)?.[1] ?? 0),
+      ].reduce((sum, cents) => sum + cents, 0);
+      assert.equal(
+        total,
+        sources.reduce((sum, source) => sum + source.cents, 0),
+        `${at}: folded`,
+      );
+    }
+    const line =
+      lines.find((entry) => entry.includes('nothing set aside')) ?? '';
+    assert.equal(line !== '', unheld.length > 0, `${at}: unheld`);
+    unheld.forEach((other) =>
+      assert.ok(line.includes(other.date), `${at}: unheld ${other.date}`),
+    );
+  });
 };
 
 // Marked paid, late or early, for part or all of it: what it used leaves the bill, and the next one too.
@@ -827,8 +864,8 @@ const saidOf = (dueOn: number) => {
   return sayEffect(effectFrom([{ payment, amountCents }], before, after));
 };
 assert.deepEqual(saidOf(d(12, 20)), [
-  'Free to Spend goes down 50000',
-  'This uses the 40000 set aside for Jan 20th',
+  'Uses the 40000 set aside for Jan 20th and 10000 from Free to Spend',
+  'Free to Spend goes down 50000 in all',
 ]);
 
 // Mark everything paid writes several payments at once, each as a hand mark.
@@ -946,13 +983,40 @@ assert.deepEqual(
       unheld: [{ billId: 'gym', dueOn: d(12, 20) }],
     },
     String,
-    null,
+    { isDone: false, isFreeSaid: false },
     (billId) => ({ rent: 'Rent', gym: 'Gym' })[billId] ?? '',
   ).map(plain),
   [
-    'This uses the 7 set aside for Rent’s Jan 20th',
-    'Gym’s Dec 20th stays unpaid, and nothing is held for it',
+    'Uses the 7 set aside for Rent’s Jan 20th',
+    'Gym’s Dec 20th stays unpaid with nothing set aside',
   ],
+);
+
+// More than two sources name the two largest and add up the rest.
+const manySources = {
+  fromFreeCents: 100,
+  freeChangeCents: -100,
+  uses: [
+    { billId: 'rent', cents: 700, dueOn: d(12, 20) },
+    { billId: 'rent', cents: 30, dueOn: d(1, 20) },
+    { billId: 'rent', cents: 10, dueOn: d(2, 20) },
+  ],
+  unheld: [],
+};
+assert.deepEqual(
+  describePaidEffect(manySources, String, {
+    isDone: true,
+    isFreeSaid: true,
+  }).map(plain),
+  [
+    '700 came from what’s set aside for Dec 20th, 100 from Free to Spend, 40 from other payments',
+  ],
+);
+
+// Hiding amounts leaves the word after one readable.
+assert.equal(
+  plain(maskFigures(LATE_BILL_WORDS.late(1, 'Dec 20th', '$500.00'))),
+  'Dec 20th is late: •••• short',
 );
 
 // A save in flight already holds the move, so the preview of it is not counted twice.
@@ -1141,9 +1205,8 @@ assert.deepEqual(getLateDueOns(lookaheadFor(january), 'rent', january.today), [
   d(12, 20),
 ]);
 assert.deepEqual(saidOf(d(1, 20)), [
-  'Free to Spend goes up 70000',
-  'This uses the 70000 set aside for Dec 20th',
-  'Dec 20th stays unpaid, and nothing is held for it',
+  'Uses the 70000 set aside for Dec 20th',
+  'Dec 20th stays unpaid with nothing set aside, and Free to Spend goes up 70000',
 ]);
 
 const twoLate = splitOf(
@@ -1160,5 +1223,38 @@ assert.equal(
 );
 
 assert.equal(splitOf({ ...lateRent, today: d(12, 19) }, d(12, 20)), null);
+
+// A day's moves read in the order made, each row saying what the bill held right after it.
+Array.from({ length: 300 }, (_, index) => {
+  const pick = random(17_000 + index * 3_209);
+  const made = [0, 1, 2, 3, 4].reduce<{ moves: OpenMove[]; held: number }>(
+    ({ moves, held }, n) => {
+      const total = pick(n, 26) * 10_000;
+      return total === held
+        ? { moves, held }
+        : { moves: [...moves, change(total - held, n + 1)], held: total };
+    },
+    { moves: [], held: 110_000 },
+  );
+  const heldAfter = (count: number) =>
+    computeFigures(
+      inputOf(written([...lateRent.moves, ...made.moves.slice(0, count)])),
+    ).detail.assignedByItem.rent ?? 0;
+  const o = written([...lateRent.moves, ...made.moves]);
+  const rows = withHeldAfter(
+    collectItemMoney('rent', selectBalanceInputs(stateOf(o))),
+    heldAfter(made.moves.length),
+  );
+  const ids = made.moves.map((entry) => entry.id);
+  assert.deepEqual(
+    rows
+      .filter((row) => ids.includes(row.id))
+      .map((row) => [row.id, row.heldAfterCents]),
+    made.moves.map((entry, at) => [entry.id, heldAfter(at + 1)]).reverse(),
+    `made order ${index}`,
+  );
+  assert.equal(rows[0].heldAfterCents, made.held, `newest ${index}`);
+  return index;
+});
 
 console.log('runway late bill money: ok');
