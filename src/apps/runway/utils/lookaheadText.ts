@@ -57,17 +57,21 @@ export function describeDaysLine(
   dueBills: Lookahead['due'],
   shorts: readonly BillShort[],
   isHidden: boolean,
+  lateCostNames: readonly string[] = [],
 ) {
   const due = describeDueBills(dueBills, shorts, isHidden);
   const late = getLateBills(lookahead);
-  const isLateSaid = isHidden && dueBills.some((bill) => bill.isOverdue);
-  if (late.length === 0 || due?.isShort || isLateSaid) return due;
-  const isListed = late.some((bill) =>
-    dueBills.some((entry) => entry.billId === bill.billId),
-  );
+  const names = [...late.map((bill) => bill.name), ...lateCostNames];
+  const hasLateCost = lateCostNames.length > 0;
+  const isLateSaid =
+    isHidden && !hasLateCost && dueBills.some((bill) => bill.isOverdue);
+  if (names.length === 0 || due?.isShort || isLateSaid) return due;
+  const isListed =
+    hasLateCost ||
+    late.some((bill) => dueBills.some((entry) => entry.billId === bill.billId));
   return {
     isShort: true,
-    text: DAYS_WORDS.billsLate(late[0].name, late.length),
+    text: DAYS_WORDS.billsLate(names[0], names.length),
     // A put-off bill isn't in the due list, so its own page opens.
     claimedId: isListed ? null : late[0].billId,
   };

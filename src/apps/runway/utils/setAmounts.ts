@@ -143,6 +143,20 @@ export const takeFromWants = (
     need,
   );
 
+/** Wants first, then the place that covers the rest; nothing else is picked for the person. */
+export const takeWantsThen = (
+  places: readonly PickPlace[],
+  need: Cents,
+  restId: string,
+): Record<string, Cents> =>
+  takeInOrder(
+    [
+      ...places.filter((place) => place.isWant),
+      ...places.filter((place) => place.id === restId),
+    ],
+    need,
+  );
+
 /** When the Wants cover the need the picks share it; when they don't, each picked Want still gives what was suggested and the other picks share what is left. */
 export function takeForPicks(
   places: readonly PickPlace[],

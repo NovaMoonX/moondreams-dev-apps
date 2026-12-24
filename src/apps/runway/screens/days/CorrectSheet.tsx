@@ -80,7 +80,7 @@ import {
   describeHeld,
   previewCorrection,
   previewCorrectionCover,
-  getPayAwayNote,
+  isPayAwayDrop,
   selectIsPayAway,
 } from '@apps/runway/utils/savedPreview';
 import type { Cents, CorrectionChange, DateOnly } from '@apps/runway/types';
@@ -130,9 +130,6 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const cutsId = useId();
   const { isHidden } = useValuesHidden();
   const balances = useAppSelector(selectBalances);
-  const isPayAway = useAppSelector((state) =>
-    selectIsPayAway(state, dayKey, todayAsUtcDate()),
-  );
   // The preview and the give-back read the whole ledger, so any of it changing draws the sheet again.
   const ledger = useAppSelector((state) => state.runway);
   const dayOn = useAppSelector(
@@ -171,6 +168,14 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   }, []);
 
   const arrivedCents = parseMoneyToCents(amount);
+  const isPayAway = useAppSelector((state) =>
+    selectIsPayAway(state, {
+      dayKey,
+      dayOn,
+      arrivedCents: arrivedCents ?? base.arrivedCents,
+      today: todayAsUtcDate(),
+    }),
+  );
   const parsed = Object.entries(lineInputs).map(
     ([lineId, text]) => [lineId, parseMoneyToCents(text)] as const,
   );
@@ -306,22 +311,27 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
           previewCorrection(store.getState(), base, saving),
         )
       : null;
-  const payNote =
-    saved !== null && freeCents !== null
-      ? getPayAwayNote(
-          isPayAway,
-          freeCents,
-          saved.freeAfterCents,
-          Math.max(0, -(saving?.freeToSpendCents ?? 0)),
-        )
-      : null;
+  const isPayNoted =
+    saved !== null &&
+    freeCents !== null &&
+    isPayAwayDrop(
+      isPayAway,
+      freeCents,
+      saved.freeAfterCents,
+      Math.max(0, -(saving?.freeToSpendCents ?? 0)),
+    );
+  // A lowered bill says on its own row what Free to Spend takes over, so the two never read as cancelling.
+  const lowered = new Map(
+    (saving?.changes ?? [])
+      .filter((change) => change.afterCents < change.beforeCents)
+      .map((change) => [change.itemId, change.beforeCents - change.afterCents]),
+  );
+  const heldById = new Map(
+    (saved?.held ?? []).map((entry) => [entry.billId, entry.cents]),
+  );
   const heldNotes = describeHeld(
-    saved?.held ?? [],
-    new Set(
-      (saving?.changes ?? [])
-        .filter((change) => change.afterCents < change.beforeCents)
-        .map((change) => change.itemId),
-    ),
+    (saved?.held ?? []).filter((entry) => !lowered.has(entry.billId)),
+    new Set(),
     isHidden,
   );
 
@@ -385,6 +395,13 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
       return `Saved so far ${formatCents(now)} to ${formatCents(now + delta)}.`;
     }
     if (kind === 'bill') {
+      const heldCents = heldById.get(change.itemId) ?? 0;
+      if (delta < 0 && heldCents > 0) {
+        return CORRECT_COVER_WORDS.lessHeld(
+          formatCents(-delta),
+          heldCents < -delta ? formatCents(heldCents) : null,
+        );
+      }
       return delta > 0
         ? `${formatCents(delta)} more set aside for this bill.`
         : `${formatCents(-delta)} less set aside for this bill.`;
@@ -526,8 +543,11 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
           value={
             Object.hasOwn(lineInputs, editingLine.lineId)
               ? lineInputs[editingLine.lineId]
-              : centsToInputValue(editingLine.cents)
+              : isHidden
+                ? ''
+                : centsToInputValue(editingLine.cents)
           }
+          emptyText={isHidden ? MASK : undefined}
           onChange={(text) =>
             setLineInputs((current) => ({
               ...current,
@@ -593,14 +613,15 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                   freeCents={isGivingBack || room < gap ? room : freeNowCents}
                   freeAfterCents={covering?.freeAfterCents ?? freeNowCents}
                   freeNowCents={freeNowCents}
-                  note={getPayAwayNote(
-                    isPayAway,
-                    freeNowCents,
-                    covering?.freeAfterCents ?? freeNowCents,
-                    cover,
-                  )}
-                  freeLead={
-                    isGivingBack ? CORRECT_COVER_WORDS.freeLead : undefined
+                  note={
+                    isPayAwayDrop(
+                      isPayAway,
+                      freeNowCents,
+                      covering?.freeAfterCents ?? freeNowCents,
+                      cover,
+                    )
+                      ? CONFIRM_FLOW_WORDS.notInBankShort
+                      : null
                   }
                   isHidden={isHidden}
                   isDisabled={isSaving}
@@ -610,7 +631,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
               </div>
             </ActionSection>
           )}
-          {(undoInputs !== null || suggested.length > 0) && (
+          {!isHidden && (undoInputs !== null || suggested.length > 0) && (
             <ActionSection caption={CONFIRM_FLOW_WORDS.suggestCaption}>
               <CutsSection
                 id={cutsId}
@@ -707,9 +728,9 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                               </MaskedText>
                             </p>
                           )}
-                          {!isHidden && payNote !== null && (
+                          {!isHidden && isPayNoted && (
                             <p className='text-muted-foreground text-sm'>
-                              {payNote}
+                              {CONFIRM_FLOW_WORDS.notInBank}
                             </p>
                           )}
                         </>

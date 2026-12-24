@@ -6,11 +6,12 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import AmountHero from '@/components/AmountHero';
 import FoldedDateField from '@/components/FoldedDateField';
 import InlineNotice from '@/components/InlineNotice';
+import { MASK } from '@/components/SensitiveValue';
 import RevealChip from '@/components/RevealChip';
 import StepGuide from '@/components/StepGuide';
 import { useAuth } from '@/hooks/useAuth';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import { useAppSelector } from '@/store';
+import { store, useAppSelector } from '@/store';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
@@ -21,24 +22,38 @@ import {
 } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
+  CONFIRM_COVER_WORDS,
   CONFIRM_WORDS,
+  CONFIRM_FLOW_WORDS,
   DEPOSIT_WORDS,
   PAYDAY_WORDS,
 } from '@apps/runway/constants';
 import { countUnresolvedHolds } from '@apps/runway/engine/confirm';
 import { effectiveStance } from '@apps/runway/engine/stance';
 import { describeDepositLinked } from '@apps/runway/engine/pairing';
+import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { confirmDay } from '@apps/runway/store/actions/dayActions';
 import { unlinkDeposit } from '@apps/runway/store/actions/purchaseActions';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectLinkedDeposit,
+  selectResolvedPlan,
   selectStance,
   type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { formatRange } from '@apps/runway/utils/rangeText';
+import {
+  createLedgerMemo,
+  getPayPlanCents,
+  previewConfirm,
+  selectIsPayAway,
+} from '@apps/runway/utils/savedPreview';
+
+const readSaved = createLedgerMemo<ReturnType<typeof previewConfirm>>();
 
 export interface LightPay {
   dayKey: string;
@@ -62,7 +77,7 @@ interface PayAnswerProps {
   onKeep: (answer: KeptAnswer) => void;
   onLight: (light: LightPay) => void;
   /** More came in than planned: opens the sheet that places it. */
-  onPlace: (pay: LightPay, view: DraftView) => void;
+  onPlace: (pay: LightPay, view: DraftView, isTyped: boolean) => void;
   onConfirmed: () => void;
   onExit?: () => void;
   exitLabel?: string;
@@ -83,7 +98,7 @@ function PayAnswer({
 }: PayAnswerProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
-  const { isHidden } = useValuesHidden();
+  const { isHidden, toggle } = useValuesHidden();
   const { day, draft } = view;
   const deposit = useAppSelector((state) =>
     selectLinkedDeposit(state, day.dayKey),
@@ -104,9 +119,56 @@ function PayAnswer({
   const hasAmount = arrivedCents !== null && arrivedCents > 0;
   const isLess = hasAmount && arrivedCents < draft.moneyCents;
   const isMore = hasAmount && arrivedCents > draft.moneyCents;
+  // A figure filled in from the bank stays behind the mask; one that differs from the plan is never saved unseen.
+  const isMasked = isHidden && typed === null && deposit !== null;
+  const isAwaitingReveal = isMasked && arrivedCents !== draft.moneyCents;
   const date = fromDateInputValue(arrivedOn) ?? null;
   const hasHolds = countUnresolvedHolds(draft) > 0;
   const money = (cents: Cents) => (isHidden ? null : formatCentsShort(cents));
+
+  const ledger = useAppSelector((state) => state.runway);
+  const balances = useAppSelector(selectBalances);
+  const plan = useAppSelector((state) => selectResolvedPlan(state, today));
+  const isLink = useAppSelector((state) => selectLevel(state) === 'link');
+  const isPayAway = useAppSelector((state) =>
+    selectIsPayAway(state, {
+      dayKey: day.dayKey,
+      dayOn: day.on,
+      arrivedCents: arrivedCents ?? draft.moneyCents,
+      today,
+    }),
+  );
+  const stance = effectiveStance(planStance, day.stanceOverride);
+  const getPlanCents = () => {
+    if (!isLink || isPayAway || !hasAmount || isLess || isAwaitingReveal)
+      return 0;
+    if (date === null || date > today || hasHolds) return 0;
+    const saved = readSaved(
+      ledger,
+      [day, stance, view.fingerprint, date, arrivedCents],
+      () =>
+        previewConfirm(store.getState(), {
+          dayId: day.dayKey,
+          day,
+          draft,
+          names: view.items,
+          stance,
+          fingerprint: view.fingerprint,
+          arrivedOn: date,
+          arrivedCents,
+          note: null,
+          edits: {},
+        }),
+    );
+    return getPayPlanCents(
+      isLink,
+      isPayAway,
+      balances.freeToSpendCents,
+      saved.freeAfterCents,
+      saved.held.reduce((sum, entry) => sum + entry.cents, 0),
+    );
+  };
+  const planCents = getPlanCents();
 
   const keep = (error: string | null = null) =>
     onKeep({ dayKey: day.dayKey, typed, arrivedOn, isDifferent, error });
@@ -130,7 +192,7 @@ function PayAnswer({
         },
         draft,
         names: view.items,
-        stance: effectiveStance(planStance, day.stanceOverride),
+        stance,
         fingerprint: view.fingerprint,
         overrideFingerprint: view.overrideFingerprint,
         arrivedOn: date,
@@ -187,6 +249,12 @@ function PayAnswer({
         onClick: () => void confirm(),
         isDisabled,
       };
+    if (isAwaitingReveal)
+      return {
+        label: CONFIRM_COVER_WORDS.show,
+        onClick: toggle,
+        isDisabled: false,
+      };
     if (isLess)
       return {
         label: PAYDAY_WORDS.lessNext,
@@ -205,14 +273,26 @@ function PayAnswer({
   const note = kept?.error ?? (hasHolds ? CONFIRM_WORDS.holds : null);
   const primary = getPrimary();
   const primaryButton = (
-    <Button
-      type='button'
-      className='h-auto min-h-11 w-full whitespace-normal'
-      disabled={primary.isDisabled}
-      onClick={primary.onClick}
-    >
-      {primary.label}
-    </Button>
+    <>
+      <Button
+        type='button'
+        className='h-auto min-h-11 w-full whitespace-normal'
+        disabled={primary.isDisabled}
+        onClick={primary.onClick}
+      >
+        {primary.label}
+      </Button>
+      {planCents > 0 && (
+        <p className='text-muted-foreground text-center text-sm'>
+          <MaskedText>
+            {CONFIRM_FLOW_WORDS.payToPlan(
+              formatCents(planCents),
+              getOneTimePayIds(plan).has(day.payLineId),
+            )}
+          </MaskedText>
+        </p>
+      )}
+    </>
   );
 
   const dateField = (
@@ -246,7 +326,8 @@ function PayAnswer({
           <div className='space-y-3'>
             <AmountHero
               label={PAYDAY_WORDS.howMuch}
-              value={text}
+              value={isMasked ? '' : text}
+              emptyText={isMasked ? MASK : undefined}
               onChange={setTyped}
               focusOnOpen={isDifferent && typed === null}
               disabled={isSaving}
@@ -267,7 +348,7 @@ function PayAnswer({
                 </RevealChip>
               </div>
             )}
-            {isMore && (
+            {isMore && !isAwaitingReveal && (
               <InlineNotice
                 tone='success'
                 title={
@@ -286,7 +367,9 @@ function PayAnswer({
                   variant='secondary'
                   size='sm'
                   className='mt-2 min-h-10'
-                  onClick={() => sendTo((pay) => onPlace(pay, view))}
+                  onClick={() =>
+                    sendTo((pay) => onPlace(pay, view, typed !== null))
+                  }
                 >
                   {PAYDAY_WORDS.placeIt}
                 </Button>

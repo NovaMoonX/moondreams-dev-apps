@@ -11,6 +11,7 @@ import {
   splitMoves,
   takeForPicks,
   takeFromWants,
+  takeWantsThen,
   takeInOrder,
   takeShared,
   type AmountPlace,
@@ -124,6 +125,30 @@ assert.deepEqual(takeForPicks(noWants, 5_000, ['free']), { free: 5_000 });
 assert.deepEqual(takeForPicks(picks, 4_000, ['games', 'free']), {
   games: 2_000,
   free: 2_000,
+});
+
+// Wants enough: Free to Spend gives nothing.
+assert.deepEqual(takeWantsThen(picks, 4_000, 'free'), {
+  games: 3_000,
+  dining: 1_000,
+  free: 0,
+});
+const topped = takeWantsThen(picks, 13_900, 'free');
+assert.deepEqual(topped, { games: 3_000, dining: 5_000, free: 5_900 });
+assert.equal(getStatus(picks, topped, 13_900).canUse, true);
+assert.deepEqual(
+  takeForPicks(picks, 13_900, ['games', 'dining', 'free']),
+  topped,
+);
+const both = takeWantsThen(picks, 20_000, 'free');
+assert.equal(both.free, 9_000);
+assert.equal(20_000 - getTotal(picks, both), 3_000);
+assert.equal(getStatus(picks, both, 20_000).canUse, false);
+// Free to Spend at zero or below isn't a place at all.
+const noFree = picks.filter((entry) => entry.id !== 'free');
+assert.deepEqual(takeWantsThen(noFree, 13_900, 'free'), {
+  games: 3_000,
+  dining: 5_000,
 });
 
 console.log('check:runway-set-amounts passed');
