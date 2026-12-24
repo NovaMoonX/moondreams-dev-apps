@@ -9,7 +9,8 @@ import { WAYBI_POLICY_DATE, WAYBI_SUPPORT_EMAIL } from './waybiContent';
 // on main, never what is planned: a PR that changes what Waybi collects, keeps, shows or sends changes this page and
 // WAYBI_POLICY_DATE too (.claude/rules/waybi.md). Places' data and address search (Geoapify, through our server,
 // with the typed text and an area rounded to about 11 km or a spot to about 110 m) are on main (#1685), and the Live
-// level's data (#1682), but no screen uses either yet, so their lines come with the screen PR. Lines waiting on their
+// level's data (#1682). The street lookup has its line since the map's list uses it (#1791); address search's line
+// comes with the places screens. Lines waiting on their
 // PR: arrive and leave notes (#1604), the map from OpenFreeMap (#1653: it gets the IP address and the map area on screen, never the location),
 // notifications through Firebase and Apple, and Delete account (#1660, which this page and the deletion page already
 // describe). The 30-day path cleanup is on main (#1689, pruneWaybiPoints runs daily), so the path lines say 30 days.
@@ -124,6 +125,17 @@ export default function WaybiPrivacy() {
             <strong>Expo</strong> delivers app updates and receives your IP
             address and basic app details, never your account.{' '}
             <a href='https://expo.dev/privacy'>Expo&apos;s privacy policy</a>.
+          </li>
+          <li>
+            <strong>Geoapify</strong> names the street near a spot, so the
+            people who can see where you are read &quot;Near 2nd Street&quot;
+            when the map on their phone has no name there. It gets the spot
+            rounded to about 360 feet, through Waybi&apos;s server, never who
+            you are.{' '}
+            <a href='https://www.geoapify.com/privacy-policy/'>
+              Geoapify&apos;s privacy policy
+            </a>
+            .
           </li>
         </DocList>
       </DocSection>
