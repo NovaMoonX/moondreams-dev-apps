@@ -148,3 +148,30 @@ export function getDayOutcome({
     hasBills: lines.some((line) => billIds.has(line.itemId)),
   };
 }
+
+/** What a pay with nothing short says under an Earlier heading: no all-clear while any bill is late. */
+export function getSettledNote({
+  late,
+  isAnyLate,
+  untickedCount,
+  hasUnpaid,
+  hasBills,
+}: {
+  late: string | null;
+  isAnyLate: boolean;
+  untickedCount: number;
+  hasUnpaid: boolean;
+  hasBills: boolean;
+}): {
+  words: 'late' | 'asPlanned' | 'billsCovered' | 'allBills' | 'allSet' | null;
+  mark: 'late' | 'unticked' | 'plain' | 'done';
+} {
+  if (late !== null) return { words: 'late', mark: 'late' };
+  const mark = untickedCount > 0 ? 'unticked' : 'done';
+  if (isAnyLate)
+    return { words: 'asPlanned', mark: mark === 'done' ? 'plain' : mark };
+  if (mark === 'unticked')
+    return { words: hasBills ? 'billsCovered' : null, mark };
+  if (hasUnpaid) return { words: 'billsCovered', mark };
+  return { words: hasBills ? 'allBills' : 'allSet', mark };
+}

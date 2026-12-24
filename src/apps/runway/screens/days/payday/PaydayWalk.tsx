@@ -12,14 +12,11 @@ import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
-import DueBillsCard from '@apps/runway/components/DueBillsCard';
+import DueNow from '@apps/runway/components/DueNow';
+import { useDueNow } from '@apps/runway/hooks/useDueNow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { PAYDAY_WORDS } from '@apps/runway/constants';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
-import { useAutoChecks } from '@apps/runway/hooks/useAutoPay';
-import { useSubscriptionTasks } from '@apps/runway/hooks/useBankNotices';
-import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
-import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
 import ConfirmSheet from '@apps/runway/screens/days/ConfirmSheet';
 import CorrectSheet from '@apps/runway/screens/days/CorrectSheet';
@@ -145,15 +142,6 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   );
   const lookahead = useDeferredLookahead(today, true);
   // One string, so the store's answer compares equal until a line really changes.
-  const listedIds = useAppSelector((state) =>
-    days
-      .flatMap((day) =>
-        (selectEffectiveSplit(state, day.dayKey)?.lines ?? []).flatMap(
-          (line) => (line.cents > 0 ? [line.costId ?? line.itemId] : []),
-        ),
-      )
-      .join(),
-  );
   const planStance = useAppSelector(selectStance);
   const [light, setLight] = useState<LightPay | null>(null);
   const [kept, setKept] = useState<KeptAnswer | null>(null);
@@ -189,30 +177,10 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
     afterBackLayersClose(go);
   };
 
-  const listed = new Set(listedIds.split(','));
-  // A pay's rows start at its own day, so what fell due before it is asked about here.
-  const firstPayOn = Math.min(...days.map((day) => day.on));
-  const isAsked = (id: string, dueOn: number) =>
-    !listed.has(id) || dueOn < firstPayOn;
-  const otherDue = lookahead && {
-    ...lookahead,
-    due: lookahead.due.filter((entry) => isAsked(entry.billId, entry.dueOn)),
-    dueCosts: lookahead.dueCosts.filter((entry) =>
-      isAsked(entry.costId, entry.dueOn),
-    ),
-  };
-  const otherBills = useDueBillEntries(otherDue, today);
-  const otherCosts = useDueCostRows(otherDue, today);
-  const carded = [
-    ...otherBills.map((entry) => ({ ...entry, id: entry.billId })),
-    ...otherCosts.map(({ entry }) => ({ ...entry, id: entry.costId })),
-  ];
+  const dueNow = useDueNow(days, lookahead, today);
+  const { carded } = dueNow;
   const todos = useTodoCount(days, today, nextPayOn, carded);
-  const otherCount = otherBills.length + otherCosts.length;
-
-  const { checks } = useAutoChecks();
-  const subscriptionTasks = useSubscriptionTasks();
-  const askCount = otherCount + checks.length + subscriptionTasks.length;
+  const askCount = dueNow.count;
   const isNothingToDo = todos.rows + askCount === 0;
   const [isArriving, setIsArriving] = useState(false);
   const enterToday = () => {
@@ -309,10 +277,9 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
                   carded={carded}
                 />
               ))}
-              <DueBillsCard
-                lookahead={otherDue}
+              <DueNow
+                due={dueNow}
                 today={today}
-                overflow='sheet'
                 onOpenBill={(itemId) =>
                   leaveFor(() => void showOnPlan('bills', { itemId }))
                 }

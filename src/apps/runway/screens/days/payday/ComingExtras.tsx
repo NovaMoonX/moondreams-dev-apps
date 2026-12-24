@@ -25,7 +25,10 @@ function ComingExtras({ today, nextPayOn, onOpenEvent }: ComingExtrasProps) {
   const { isHidden } = useValuesHidden();
   const [openCard, setOpenCard] = useState<OpenedCard | null>(null);
   const allCards = useAppSelector(selectAllCards);
-  const cards = useComingCards(today, nextPayOn);
+  // A past-due card is asked about with what is due now.
+  const cards = useComingCards(today, nextPayOn).filter(
+    (due) => due.dueOn >= today,
+  );
   const lookahead = useDeferredLookahead(today, true);
   const shorts = getHomeHorizonShort(lookahead, today).filter(
     ({ dueOn }) => nextPayOn === null || dueOn <= nextPayOn,

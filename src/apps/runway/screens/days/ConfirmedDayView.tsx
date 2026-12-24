@@ -19,6 +19,10 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import CoverageHeadline from '@apps/runway/components/CoverageHeadline';
+import DueNow from '@apps/runway/components/DueNow';
+import { useDueNow } from '@apps/runway/hooks/useDueNow';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import RecordLineRow from '@apps/runway/components/RecordLineRow';
 import {
   CONFIRM_WORDS,
@@ -60,7 +64,10 @@ interface ConfirmedDayViewProps {
 
 /** A confirmed day: what arrived, where it went, and a door to what was planned against it. */
 function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
-  const { nextPayOn } = usePayDays(day.dayKey);
+  const { today, nextPayOn } = usePayDays(day.dayKey);
+  const lookahead = useDeferredLookahead(today, true);
+  const dueNow = useDueNow([day], lookahead, today);
+  const { showOnPlan } = useRunwayUrlState();
   const leftStep = useAppSelector((state) =>
     getLeftStep(state.runway.plan?.paydaySteps ?? null, day.dayKey),
   );
@@ -149,14 +156,25 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
               nextPayOn={nextPayOn}
               heading={PAYDAY_WORDS.stillToDo}
               isHeaded
-              hasLateInTodo
+              carded={dueNow.carded}
+              due={
+                dueNow.count === 0 ? null : (
+                  <DueNow
+                    due={dueNow}
+                    today={today}
+                    onOpenBill={(itemId) =>
+                      void showOnPlan('bills', { itemId })
+                    }
+                  />
+                )
+              }
             />
             <ChecklistScreen
               day={day}
               part='coming'
               nextPayOn={nextPayOn}
               heading={PAYDAY_WORDS.comingTitle}
-              hasLateInTodo
+              carded={dueNow.carded}
             />
           </>
         )}

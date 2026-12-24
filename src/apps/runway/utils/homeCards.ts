@@ -694,15 +694,34 @@ const toBillCards = (input: HomeCardsInput): HomeCard[] => {
   return [...bills, ...checks, ...cancelled];
 };
 
+/** A card's due words and the sheet it opens, said the same wherever the due card is asked about. */
+export function describeDueCard(
+  due: HomeCardsInput['dueCards'][number],
+  isHidden: boolean,
+) {
+  const title = due.isPastDue
+    ? HOME_CARD_WORDS.cardPast(due.name)
+    : due.inDays === 0
+      ? HOME_CARD_WORDS.cardToday(due.name)
+      : HOME_CARD_WORDS.cardIn(due.name, due.inDays);
+  const line = HOME_CARD_WORDS.cardLine(
+    formatDateOrdinalUTC(due.dueOn),
+    isHidden || due.waitingCents === 0
+      ? null
+      : formatCentsShort(due.waitingCents),
+    isHidden || due.minimumCents === null
+      ? null
+      : describeMinimumShort(due.minimumCents),
+  );
+  const view = due.nextStep === 'pay' ? ('pay' as const) : ('menu' as const);
+  return { title, line, view };
+}
+
 const toCardDueCards = (input: HomeCardsInput): HomeCard[] =>
   input.dueCards.map((due) => {
     const isSoon = due.isPastDue || due.inDays <= CARD_DUE_ACT_DAYS;
     const kind = isSoon ? 'cardDue' : 'cardSoon';
-    const title = due.isPastDue
-      ? HOME_CARD_WORDS.cardPast(due.name)
-      : due.inDays === 0
-        ? HOME_CARD_WORDS.cardToday(due.name)
-        : HOME_CARD_WORDS.cardIn(due.name, due.inDays);
+    const { title, line, view } = describeDueCard(due, input.isHidden);
     return toCard({
       id: `${kind}:${due.cardId}:${due.dueOn}`,
       kind,
@@ -712,17 +731,9 @@ const toCardDueCards = (input: HomeCardsInput): HomeCard[] =>
       tone: due.isPastDue ? 'warning' : 'plain',
       eyebrow: HOME_CARD_WORDS.cardEyebrow,
       title,
-      line: HOME_CARD_WORDS.cardLine(
-        formatDateOrdinalUTC(due.dueOn),
-        input.isHidden || due.waitingCents === 0
-          ? null
-          : formatCentsShort(due.waitingCents),
-        input.isHidden || due.minimumCents === null
-          ? null
-          : describeMinimumShort(due.minimumCents),
-      ),
+      line,
       action: {
-        door: due.nextStep === 'pay' ? 'cardPay' : 'card',
+        door: view === 'pay' ? 'cardPay' : 'card',
         cardId: due.cardId,
       },
     });

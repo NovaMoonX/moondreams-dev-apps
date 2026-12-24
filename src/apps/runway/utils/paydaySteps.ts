@@ -201,33 +201,6 @@ export const isBillRowSettled = (
   !isBillRowLate(row, facts) &&
   (row.payment ? row.payment.paid !== null : done.has(row.line.lineId));
 
-/** For a day's own page: a bill with a late payment still unpaid, or one paid today, stays with what needs doing however far off its next one is. */
-export function withLateToDo(
-  steps: ReturnType<typeof getPaydaySteps>,
-  facts: BillFillFacts,
-): ReturnType<typeof getPaydaySteps> {
-  if (!facts.isReady) return steps;
-  const isLate = (row: PaydayBillRow) => isBillRowLate(row, facts);
-  const isDue = (row: PaydayBillRow) =>
-    isLate(row) ||
-    (facts.payments[row.line.itemId] ?? []).some(
-      ({ dueOn, paid }) => dueOn < facts.today && paid?.paidOn === facts.today,
-    );
-  const moved = [...steps.comingUp.bills, ...steps.later.bills]
-    .filter(isDue)
-    // A late one is owed now, so its tick opens the bill rather than staying hidden.
-    .map((row) =>
-      isLate(row) ? { ...row, isAuto: false, isAhead: false } : row,
-    );
-  const keep = (rows: readonly PaydayBillRow[]) =>
-    rows.filter((row) => !isDue(row));
-  return {
-    today: { ...steps.today, bills: [...steps.today.bills, ...moved] },
-    comingUp: { ...steps.comingUp, bills: keep(steps.comingUp.bills) },
-    later: { ...steps.later, bills: keep(steps.later.bills) },
-  };
-}
-
 /** How many of a pay's rows are still unticked or unpaid. */
 export const countOpenTodos = ({
   bills,
@@ -251,9 +224,28 @@ export interface CardedPayment {
   id: string;
   dueOn: number;
   laterDueOn: number[];
+  isOverdue: boolean;
 }
 
-/** Leaves out the rows whose payment the due card already lists, so one bill is asked about in one place. */
+/** Keeps what the due card asks about: everything late, and anything due now that no pay of the walk has a line for. */
+export function splitDueNow<
+  Bill extends { billId: string; dueOn: number; isOverdue: boolean },
+  Cost extends { costId: string; dueOn: number; isOverdue: boolean },
+  Look extends { due: Bill[]; dueCosts: Cost[] },
+>(lookahead: Look, listedIds: ReadonlySet<string>, firstPayOn: number): Look {
+  // A pay's rows start at its own day, so what fell due before it is asked about in the card.
+  const isAsked = (id: string, entry: { dueOn: number; isOverdue: boolean }) =>
+    entry.isOverdue || !listedIds.has(id) || entry.dueOn < firstPayOn;
+  return {
+    ...lookahead,
+    due: lookahead.due.filter((entry) => isAsked(entry.billId, entry)),
+    dueCosts: lookahead.dueCosts.filter((entry) =>
+      isAsked(entry.costId, entry),
+    ),
+  };
+}
+
+/** Leaves out the rows the due card already asks about: the same payment, or any row of something it lists as late. */
 export function omitCardedRows<
   Row extends { line: RecordLine; payment: { dueOn: number } | null },
 >(rows: readonly Row[], carded: readonly CardedPayment[]) {
@@ -262,7 +254,8 @@ export function omitCardedRows<
       !carded.some(
         (entry) =>
           entry.id === (line.costId ?? line.itemId) &&
-          (payment === null ||
+          (entry.isOverdue ||
+            payment === null ||
             entry.dueOn === payment.dueOn ||
             entry.laterDueOn.includes(payment.dueOn)),
       ),

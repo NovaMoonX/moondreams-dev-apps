@@ -3998,6 +3998,7 @@ export const AVAILABLE_WORDS = {
 
 export const SET_HELD_WORDS = {
   toZero: 'Set it to $0',
+  belowZero: (from: string) => `${from} goes below $0.`,
   title: (name: string) => `What ${name} holds now`,
   amount: 'Holds now',
   needsAmount: 'Enter what it holds.',
@@ -4830,6 +4831,7 @@ export const PAUSE_PAY_WORDS = {
 
 export const DAYS_WORDS = {
   billsCovered: 'Every bill covered',
+  asPlanned: 'Set aside as planned',
   billsLate: (name: string, count: number) =>
     count === 1 ? `${name} is late` : `${count} bills late`,
   notTicked: (count: number) => `${count} not ticked off`,

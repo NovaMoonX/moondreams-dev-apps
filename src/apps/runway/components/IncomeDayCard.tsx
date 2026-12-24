@@ -4,6 +4,7 @@ import {
   CircleSlash,
   TrendingDown,
   TriangleAlert,
+  Wallet,
 } from 'lucide-react';
 
 import SensitiveValue from '@/components/SensitiveValue';
@@ -23,7 +24,12 @@ import {
   MOVE_WORDS,
   NEEDS_LOOK_WORDS,
 } from '@apps/runway/constants';
-import { getDayOutcome, getUnpaidFromPay } from '@apps/runway/utils/dayOutcome';
+import {
+  getDayOutcome,
+  getSettledNote,
+  getUnpaidFromPay,
+} from '@apps/runway/utils/dayOutcome';
+import { getOldestLate } from '@apps/runway/utils/billFill';
 import {
   selectEffectiveSplit,
   selectHistorySplitsByDay,
@@ -41,6 +47,13 @@ const weekdayFormatter = new Intl.DateTimeFormat(undefined, {
   weekday: 'long',
   timeZone: 'UTC',
 });
+
+const SETTLED_MARKS = {
+  late: TriangleAlert,
+  unticked: CircleDashed,
+  plain: Wallet,
+  done: CircleCheck,
+};
 
 const getStatusLabel = (day: ListedDay) => {
   if (day.status === 'confirmed') return DAY_STATUS_LABELS.confirmed;
@@ -131,19 +144,22 @@ function DayRow({
     const withUnticked = (text: string | null) =>
       [text, unticked].filter(Boolean).join(' · ');
     if (outcome.kind === 'allSet') {
-      if (late !== null) return { text: late, Mark: TriangleAlert };
-      if (unticked !== null) {
-        return {
-          text: withUnticked(outcome.hasBills ? DAYS_WORDS.billsCovered : null),
-          Mark: CircleDashed,
-        };
-      }
-      if (hasUnpaid) {
-        return { text: DAYS_WORDS.billsCovered, Mark: CircleCheck };
-      }
+      const note = getSettledNote({
+        late,
+        isAnyLate: [...billIds].some(
+          (id) => getOldestLate(id, billFacts) !== null,
+        ),
+        untickedCount,
+        hasUnpaid,
+        hasBills: outcome.hasBills,
+      });
+      const words =
+        note.words === null || note.words === 'late'
+          ? null
+          : DAYS_WORDS[note.words];
       return {
-        text: outcome.hasBills ? DAYS_WORDS.allBills : DAYS_WORDS.allSet,
-        Mark: CircleCheck,
+        text: late ?? withUnticked(words),
+        Mark: SETTLED_MARKS[note.mark],
       };
     }
     const figure = isHidden ? null : formatCentsShort(outcome.cents);

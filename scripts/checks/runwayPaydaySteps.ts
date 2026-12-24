@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 
 import { DAY_MS } from '@apps/runway/engine/dates';
+import { getDueCards } from '@apps/runway/engine/cards';
 import type { BillPayment } from '@apps/runway/engine/demands';
-import type { RecordLine } from '@apps/runway/types';
+import type { OpenCard, RecordLine } from '@apps/runway/types';
 import type { BillCover } from '@apps/runway/engine/billCover';
 import { getMissedPay, getStillSetAside } from '@apps/runway/utils/missedPay';
-import { getUnpaidFromPay } from '@apps/runway/utils/dayOutcome';
+import {
+  getSettledNote,
+  getUnpaidFromPay,
+} from '@apps/runway/utils/dayOutcome';
 import type { BillFillFacts } from '@apps/runway/utils/billFill';
 import {
   PAYDAY_DONE_STEP,
@@ -17,15 +21,15 @@ import {
   getPaydaySteps,
   getRowShortCents,
   isGroupNote,
-  isQuietBillRow,
   omitCardedItems,
   omitCardedRows,
-  withLateToDo,
+  splitDueNow,
   withPaydayStep,
+  type CardedPayment,
   type PaydayBillRow,
   type PaydayCostRow,
 } from '@apps/runway/utils/paydaySteps';
-import type { Lookahead } from '@apps/runway/engine/lookahead';
+import { findDue, type Lookahead } from '@apps/runway/engine/lookahead';
 import {
   describeDaysLine,
   describeHoldsBlocks,
@@ -406,63 +410,6 @@ assert.deepEqual(unpaidFrom([payment(day(-3))], false), {
   lateNames: [],
 });
 
-// On the day's page a late bill is a thing to do, however far off its next payment is; paid today, it stays there.
-const onPage = (late: BillPayment) =>
-  withLateToDo(
-    getPaydaySteps(
-      { dayKey: 'pay', on: day(-10), lines: [line('power')] },
-      {
-        today: TODAY,
-        nextPayOn: day(14),
-        billIds: new Set(['power']),
-        billPayments: { power: [late, payment(day(5))] },
-        selfPaying: {},
-        horizons: [],
-        costPayments: {},
-        billCover: null,
-        lookahead: null,
-        freeToSpendCents: 0,
-        sinceByBill: {},
-      },
-    ),
-    facts({ power: [late, payment(day(5))] }),
-  );
-const lateSteps = getPaydaySteps(
-  { dayKey: 'pay', on: day(-1), lines: [line('power')] },
-  {
-    today: TODAY,
-    nextPayOn: day(14),
-    billIds: new Set(['power']),
-    billPayments: { power: [payment(day(5))] },
-    selfPaying: {},
-    horizons: [],
-    costPayments: {},
-    billCover: null,
-    lookahead: null,
-    freeToSpendCents: 0,
-    sinceByBill: {},
-  },
-);
-const moved = withLateToDo(
-  lateSteps,
-  facts({ power: [payment(day(-20)), payment(day(5))] }),
-);
-assert.deepEqual(names(moved.today.bills), ['power']);
-assert.equal(moved.today.bills[0].isAhead, false);
-assert.deepEqual(names(moved.comingUp.bills), []);
-assert.deepEqual(
-  names(
-    onPage(payment(day(-20), { paid: { paidOn: TODAY } as never })).today.bills,
-  ),
-  ['power'],
-);
-
-// The next one of a bill paid late today has nothing to tick, though its money went to the late one.
-const [drained] = onPage(
-  payment(day(-20), { paid: { paidOn: TODAY } as never }),
-).today.bills;
-assert.equal(isQuietBillRow(drained, TODAY), true);
-
 // Only an essential or a bill running short opens its group by itself.
 const spare = { ...share, bill: null, shortBy: 1 };
 assert.equal(isGroupNote({ ...spare, tier: 'want' }, TODAY), false);
@@ -474,7 +421,9 @@ const cardRow = (itemId: string, dueOn: number) => ({
   line: line(itemId),
   payment: { dueOn },
 });
-const carded = [{ id: 'rent', dueOn: day(-30), laterDueOn: [day(1)] }];
+const carded = [
+  { id: 'rent', dueOn: day(0), laterDueOn: [day(1)], isOverdue: false },
+];
 assert.deepEqual(
   names(
     omitCardedRows(
@@ -488,7 +437,15 @@ assert.deepEqual(
   ),
   ['rent', 'power'],
 );
-assert.equal(omitCardedRows([cardRow('rent', day(-30))], carded).length, 0);
+assert.equal(omitCardedRows([cardRow('rent', day(0))], carded).length, 0);
+// A late one is asked about in the card alone, whichever payment the pay's row is for.
+assert.equal(
+  omitCardedRows(
+    [cardRow('rent', day(31))],
+    [{ ...carded[0], isOverdue: true }],
+  ).length,
+  0,
+);
 assert.equal(omitCardedRows([cardRow('rent', day(1))], []).length, 1);
 // What the due card asked about isn't listed again with what's coming, even for its next payment.
 assert.equal(omitCardedItems([cardRow('rent', day(30))], carded).length, 0);
@@ -554,7 +511,7 @@ const costTodo = {
 } as unknown as PaydayCostRow;
 const countFor = (
   bills: PaydayBillRow[],
-  cardList: { id: string; dueOn: number; laterDueOn: number[] }[],
+  cardList: CardedPayment[],
   costs = [costTodo],
 ) =>
   countOpenTodos({
@@ -563,7 +520,12 @@ const countFor = (
     hopIds: [],
     done: new Set(),
   }) + cardList.length;
-const rentCard = { id: 'rent', dueOn: day(-30), laterDueOn: [day(-1)] };
+const rentCard = {
+  id: 'rent',
+  dueOn: day(-30),
+  laterDueOn: [day(-1)],
+  isOverdue: true,
+};
 const todos = [todo('rent', day(-1)), todo('power', day(0))];
 assert.equal(countFor(todos, [rentCard]), 3);
 // January paid: Rent leaves the card and February is its one row, still one thing.
@@ -577,5 +539,127 @@ assert.equal(
   countFor([todo('rent', day(-1), true), todo('power', day(0), true)], [], []),
   0,
 );
+
+// One plan, read by the walk's second step, a day's to-dos, Earlier and Home: the same late bills and amounts.
+const planBills = ['rent', 'phone', 'music', 'gym', 'power'].map((id) => ({
+  id,
+  name: id,
+  since: day(-100),
+  isUndated: false,
+}));
+const owed = (dueOn: number, totalCents: number) =>
+  payment(dueOn, { totalCents, payOn: Math.min(dueOn, TODAY) });
+const planPayments = {
+  rent: [owed(day(-6), 30000), owed(day(25), 30000)],
+  phone: [owed(day(-15), 4500), owed(day(15), 4500)],
+  music: [owed(day(-2), 1100)],
+  gym: [owed(day(-4), 2000)],
+  power: [owed(day(9), 8000)],
+};
+const dueCard = (id: string, dueOn: number, waitingCents: number) =>
+  ({ card: { id }, dueOn, waitingCents, isPastDue: dueOn < TODAY }) as never;
+const late = ['phone', 'rent', 'music'];
+(['plan', 'track', 'link'] as const).forEach((level) => {
+  const due = findDue({
+    today: TODAY,
+    bills: planBills.map((bill) => ({
+      ...bill,
+      paysItself: bill.id === 'gym' && level !== 'plan',
+    })),
+    payments: planPayments,
+  });
+  const expected = level === 'plan' ? ['phone', 'rent', 'gym', 'music'] : late;
+  const owedCents = (billId: string) =>
+    planPayments[billId as 'rent'][0].totalCents;
+  // Before Done the walk's pay is today's; after it the same day's page reads the same record.
+  [day(0), day(-1)].forEach((payOn) => {
+    const listedIds = new Set(['rent', 'music', 'gym', 'power']);
+    const asked = splitDueNow(
+      { ...look(due), dueCosts: [] },
+      listedIds,
+      payOn,
+    ).due;
+    const lines = [...listedIds].map((id) => line(id));
+    const rows = omitCardedRows(
+      lines.map((row) => ({
+        line: row,
+        payment: planPayments[row.itemId as 'rent'].at(-1) ?? null,
+      })),
+      asked.map((entry) => ({ ...entry, id: entry.billId })),
+    );
+    assert.deepEqual(
+      asked.map((entry) => entry.billId),
+      expected,
+      `${level} to-dos`,
+    );
+    assert.deepEqual(
+      getLateBills(look(due)).map((entry) => entry.billId),
+      expected,
+      `${level} Home`,
+    );
+    assert.deepEqual(
+      rows.filter(({ line: row }) => expected.includes(row.itemId)),
+      [],
+      `${level} no second row`,
+    );
+    assert.deepEqual(
+      asked.map((entry) => owedCents(entry.billId)),
+      expected.map(owedCents),
+    );
+  });
+  // Earlier names each late bill a pay lists once, and no autopay one.
+  const told = getUnpaidFromPay(
+    { dayKey: 'pay', on: day(-10) },
+    planBills.map((bill) => ({
+      ...line(bill.id),
+      name: bill.id,
+      costName: null,
+    })),
+    new Set(planBills.map((bill) => bill.id)),
+    facts(
+      Object.fromEntries(
+        Object.entries(planPayments).filter(
+          ([id]) => level === 'plan' || id !== 'gym',
+        ),
+      ),
+    ),
+    [],
+  ).lateNames;
+  assert.deepEqual(told.length, expected.length, `${level} Earlier`);
+
+  const cards = getDueCards(
+    [{ id: 'chase' }, { id: 'discover' }] as unknown as OpenCard[],
+    {},
+    [],
+    TODAY,
+    7,
+    0,
+    {
+      chase: dueCard('chase', day(-6), 19700),
+      discover: dueCard('discover', day(3), 22939),
+    },
+  );
+  assert.deepEqual(
+    (level === 'plan' ? [] : cards)
+      .filter((card) => card.isPastDue)
+      .map((card) => card.card.id),
+    level === 'plan' ? [] : ['chase'],
+  );
+});
+
+// No all-clear under an Earlier heading while any bill is late.
+const settled = {
+  late: null,
+  isAnyLate: true,
+  untickedCount: 0,
+  hasUnpaid: true,
+  hasBills: true,
+};
+assert.equal(getSettledNote(settled).words, 'asPlanned');
+assert.equal(
+  getSettledNote({ ...settled, isAnyLate: false }).words,
+  'billsCovered',
+);
+assert.equal(getSettledNote({ ...settled, late: 'x' }).words, 'late');
 
 console.log('Runway payday steps checks passed');

@@ -572,15 +572,26 @@ function SetHeldView({
   const freeChange = getFreeChange();
   const freeIn = (spare: Cents) =>
     `${formatCents(spare)} → ${formatCents(spare + (isRaising ? -cents : cents))}`;
+  // With nothing there to take, no chip offers "Up to $0.00" beside a field that accepts more.
+  const upTo = (spare: Cents) => (spare > 0 ? heldCents + spare : null);
   const getMaxHeld = () => {
     if (place !== null && isRaising)
-      return place.spareCents === null ? null : heldCents + place.spareCents;
+      return place.spareCents === null ? null : upTo(place.spareCents);
     if (account !== null)
       return account.isCounted && account.spareCents !== null
-        ? heldCents + account.spareCents
+        ? upTo(account.spareCents)
         : null;
-    return before.hasMoney ? heldCents + Math.max(0, homeFreeCents) : null;
+    return before.hasMoney ? upTo(homeFreeCents) : null;
   };
+  const getBelowZeroNote = () => {
+    if (!isRaising || blocker !== null || isHidden) return null;
+    if (freeChange !== null && freeChange.spare - cents < 0)
+      return SET_HELD_WORDS.belowZero(freeChange.name);
+    return source === 'free' && (freePreview?.freeAfterCents ?? 0) < 0
+      ? SET_HELD_WORDS.belowZero(MOVE_WORDS.freeToSpend)
+      : null;
+  };
+  const belowZeroNote = getBelowZeroNote();
   const maxHeldCents = getMaxHeld();
   const rows =
     blocker !== null || target === null
@@ -1032,6 +1043,11 @@ function SetHeldView({
             </li>
           ))}
         </ul>
+      )}
+      {belowZeroNote !== null && (
+        <p role='status' className='text-muted-foreground text-sm'>
+          {belowZeroNote}
+        </p>
       )}
       {shortNote !== null && (
         <p role='status' className='text-destructive text-sm'>
