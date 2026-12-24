@@ -56,6 +56,7 @@ import type { Cents, RecordLine } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { previewLightPay } from '@apps/runway/utils/lightPayPreview';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
+import { createLedgerMemo } from '@apps/runway/utils/savedPreview';
 import {
   getRoom,
   getTotal,
@@ -67,6 +68,7 @@ import {
 
 const FREE_PLACE = 'free';
 const OTHERS_SHOWN = 4;
+const readPreview = createLedgerMemo<ReturnType<typeof previewLightPay>>();
 
 interface LightPaySheetProps {
   incomeDayKey: string;
@@ -117,7 +119,7 @@ function LightPaySheet({
   const emojiOf = useRecordedEmojiResolver();
   const items = useAppSelector((state) => state.runway.items);
   // The preview below reads the whole ledger, so any of it changing draws the sheet again.
-  useAppSelector((state) => state.runway);
+  const ledger = useAppSelector((state) => state.runway);
   const [picked, setPicked] = useState<string[] | null>(null);
   const [split, setSplit] = useState<{ need: Cents; amounts: Amounts } | null>(
     null,
@@ -232,21 +234,23 @@ function LightPaySheet({
     return takeForPicks(places, need, picked);
   };
   const asked = getAmounts();
-  const { amounts, moved, also, freeAfterCents } = previewLightPay(
-    store.getState(),
-    {
-      dayId: incomeDayKey,
-      day,
-      draft,
-      names: view.items,
-      stance,
-      fingerprint: view.fingerprint,
-      arrivedOn: arrivedOn ?? today,
-      arrivedCents: receivedCents,
-      note,
-      freeId: FREE_PLACE,
-      amounts: asked,
-    },
+  const { amounts, moved, also, freeAfterCents } = readPreview(
+    ledger,
+    [day, stance, view.fingerprint, arrivedOn, receivedCents, note, asked],
+    () =>
+      previewLightPay(store.getState(), {
+        dayId: incomeDayKey,
+        day,
+        draft,
+        names: view.items,
+        stance,
+        fingerprint: view.fingerprint,
+        arrivedOn: arrivedOn ?? today,
+        arrivedCents: receivedCents,
+        note,
+        freeId: FREE_PLACE,
+        amounts: asked,
+      }),
   );
   const pickedIds =
     picked ??

@@ -1,6 +1,6 @@
 import type { RootState } from '@/store';
-import { formatCentsShort } from '@/utils/moneyUtils';
-import { LIGHT_PAY_WORDS } from '@apps/runway/constants';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import { LIGHT_PAY_WORDS, MOVE_WORDS } from '@apps/runway/constants';
 import {
   buildRecords,
   type BuildRecordsInput,
@@ -14,11 +14,19 @@ import {
   selectBalances,
   selectBillCover,
 } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectBillFillFacts } from '@apps/runway/store/selectors/billFillSelectors';
+import { stateWithMoves } from '@apps/runway/store/selectors/lateBillSelectors';
+import { selectBills } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  getPaymentShortCents,
+  getPaymentStanding,
+} from '@apps/runway/utils/billFill';
 import type {
   Cents,
   CorrectionSealed,
   DateOnly,
   OpenDay,
+  OpenMove,
   OpenRecord,
 } from '@apps/runway/types';
 
@@ -32,6 +40,19 @@ export interface SavedPreview {
   freeAfterCents: Cents;
   held: { billId: string; name: string; cents: Cents }[];
 }
+
+/** Keeps the last answer while the ledger is the same object and the inputs read the same, so a redraw doesn't simulate the save again. */
+export const createLedgerMemo = <T>() => {
+  const last = new WeakMap<object, { key: string; value: T }>();
+  return (ledger: object, inputs: unknown, make: () => T): T => {
+    const key = JSON.stringify(inputs);
+    const found = last.get(ledger);
+    if (found?.key === key) return found.value;
+    const value = make();
+    last.set(ledger, { key, value });
+    return value;
+  };
+};
 
 const withRecord = (state: RootState, record: OpenRecord): RootState => ({
   ...state,
@@ -151,3 +172,90 @@ export const previewCorrection = (
       payload,
     } as OpenRecord),
   );
+
+// Two measures, since a payment can read short of its pace while Free to Spend still has it covered.
+const readBillShorts = (state: RootState, today: DateOnly) => {
+  const facts = selectBillFillFacts(state, today, null);
+  return selectBills(state, today).map(({ item, version }) => {
+    const unpaid = (facts.payments[item.id] ?? []).filter(
+      (payment) => payment.paid === null,
+    );
+    return {
+      billId: item.id,
+      name: version.payload.name,
+      payments: unpaid.map((payment) => ({
+        dueOn: payment.dueOn,
+        pace: getPaymentShortCents(item.id, payment, facts),
+        uncovered:
+          getPaymentStanding(item.id, payment, facts).cover?.shortCents ?? 0,
+      })),
+    };
+  });
+};
+
+export interface FreeMovePreview {
+  /** Both as Home says Free to Spend, what it holds for bills taken off. */
+  freeBeforeCents: Cents;
+  freeAfterCents: Cents;
+  short: { billId: string; name: string; cents: Cents; isMore: boolean }[];
+}
+
+const readFreeMoveMemo = createLedgerMemo<FreeMovePreview>();
+
+const workOutFreeMove = (
+  state: RootState,
+  moves: readonly OpenMove[],
+  today: DateOnly,
+): FreeMovePreview => {
+  const after = stateWithMoves(state, moves);
+  const was = new Map(
+    readBillShorts(state, today).map((bill) => [bill.billId, bill]),
+  );
+  return {
+    freeBeforeCents: selectBalances(state).freeToSpendCents,
+    freeAfterCents: selectBalances(after).freeToSpendCents,
+    short: readBillShorts(after, today).flatMap((bill) => {
+      const before = was.get(bill.billId)?.payments ?? [];
+      // Payment by payment: one getting better never hides another getting worse.
+      const rises = bill.payments.map((payment) => {
+        const earlier = before.find((entry) => entry.dueOn === payment.dueOn);
+        return Math.max(
+          0,
+          payment.pace - (earlier?.pace ?? 0),
+          payment.uncovered - (earlier?.uncovered ?? 0),
+        );
+      });
+      const cents = rises.reduce((sum, rise) => sum + rise, 0);
+      const isMore = before.some((entry) => entry.uncovered > 0);
+      return cents > 0
+        ? [{ billId: bill.billId, name: bill.name, cents, isMore }]
+        : [];
+    }),
+  };
+};
+
+/** What moving money does to Free to Spend and to the bills, before it is saved. */
+export const previewFreeMove = (
+  state: RootState,
+  moves: readonly OpenMove[],
+  today: DateOnly,
+): FreeMovePreview =>
+  readFreeMoveMemo(state.runway, [moves, today], () =>
+    workOutFreeMove(state, moves, today),
+  );
+
+export const describeShort = (
+  short: FreeMovePreview['short'],
+  isHidden: boolean,
+): string | null =>
+  short.length === 0
+    ? null
+    : MOVE_WORDS.leavesShort(
+        short.map(({ name, cents, isMore }) =>
+          MOVE_WORDS.shortBill(
+            name,
+            isHidden ? null : formatCents(cents),
+            isMore,
+          ),
+        ),
+      );

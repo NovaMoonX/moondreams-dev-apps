@@ -84,6 +84,8 @@ import {
   isQuietBillRow,
   withLateToDo,
   getRowShortCents,
+  isBillRowLate,
+  isBillRowSettled,
 } from '@apps/runway/utils/paydaySteps';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import type { BillPayment } from '@apps/runway/engine/demands';
@@ -729,13 +731,21 @@ function ChecklistScreen({
     ({ payment }) => payment.paid,
   ).length;
   // A late bill paid today stays listed, but its next payment isn't something to tick.
-  const ready = rows.today.bills.filter((row) => !isQuietBillRow(row, today));
+  const ready = rows.today.bills.filter(
+    (row) => !isQuietBillRow(row, today) || isBillRowLate(row, billFacts),
+  );
   const isSettled = (row: (typeof ready)[number]) =>
-    row.payment ? row.payment.paid !== null : done.has(row.line.lineId);
+    isBillRowSettled(row, billFacts, done);
   const isShort = (row: (typeof ready)[number]) =>
     getRowShortCents(row, nextPayOn, context) > 0;
   const doneCount = ready.filter(isSettled).length;
-  const isAllSettled = doneCount === ready.length;
+  // Rows left to the due card or a fold count here too.
+  const hasLateBill = [
+    ...found.today.bills,
+    ...found.comingUp.bills,
+    ...found.later.bills,
+  ].some((row) => isBillRowLate(row, billFacts));
+  const isAllSettled = doneCount === ready.length && !hasLateBill;
   const hasCosts = dueCostRows.length > 0;
   const namesBills = hasCosts || accountMoves.length > 0;
 
@@ -1042,10 +1052,7 @@ function ChecklistScreen({
   )
     return null;
   const isNothingOpen =
-    ready.every(isSettled) &&
-    rows.today.bills.every(
-      (row) => getOldestLate(row.line.itemId, billFacts) === null,
-    ) &&
+    isAllSettled &&
     dueCostRows.every(({ payment }) => payment.paid) &&
     hopRows.every((row) => done.has(row.view.lineId));
 
@@ -1056,7 +1063,7 @@ function ChecklistScreen({
           label={isNothingOpen ? PAYDAY_WORDS.doneHeading : heading}
         />
       )}
-      {ready.length > 1 && (
+      {ready.length > 1 && (isAllSettled || doneCount < ready.length) && (
         <div className='border-border flex min-h-12 items-center gap-3 rounded-2xl border bg-(--color-card) px-3'>
           {isAllSettled ? (
             <span className='flex w-5 shrink-0 justify-center text-lg'>
@@ -1110,7 +1117,10 @@ function ChecklistScreen({
               isDone={done.has(row.line.lineId)}
               isAuto={row.isAuto}
               isAhead={row.isAhead}
-              isWaiting={row.isWaiting && !ready.includes(row)}
+              isWaiting={
+                row.isWaiting &&
+                (!ready.includes(row) || isBillRowLate(row, billFacts))
+              }
               shortCents={getRowShortCents(row, nextPayOn, context)}
               dayKey={day.dayKey}
               onDone={(isDone) => setDone([row.line.lineId], isDone)}

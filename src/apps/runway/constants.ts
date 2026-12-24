@@ -3823,6 +3823,10 @@ export const OVER_FIX_WORDS = {
 /** Moving money out of an envelope or goal to another envelope or goal, or Free to Spend. */
 export const MOVE_WORDS = {
   needsPlace: 'Pick where it goes.',
+  shortBill: (name: string, amount: string | null, isMore: boolean) =>
+    amount === null ? name : `${name} ${isMore ? 'another ' : ''}${amount}`,
+  leavesShort: (bills: readonly string[]) =>
+    `This leaves ${formatList([...bills])} short.`,
   open: "Move what's left",
   title: (name: string) => `Move money from ${name}`,
   amount: 'Amount to move',

@@ -189,14 +189,25 @@ export function getPaydaySteps(day: PaydayDay, context: PaydayContext) {
   };
 }
 
+export const isBillRowLate = (row: PaydayBillRow, facts: BillFillFacts) =>
+  facts.isReady && getOldestLate(row.line.itemId, facts) !== null;
+
+/** Paid or ticked with nothing earlier still owed, so a late bill never reads as done. */
+export const isBillRowSettled = (
+  row: PaydayBillRow,
+  facts: BillFillFacts,
+  done: ReadonlySet<string>,
+) =>
+  !isBillRowLate(row, facts) &&
+  (row.payment ? row.payment.paid !== null : done.has(row.line.lineId));
+
 /** For a day's own page: a bill with a late payment still unpaid, or one paid today, stays with what needs doing however far off its next one is. */
 export function withLateToDo(
   steps: ReturnType<typeof getPaydaySteps>,
   facts: BillFillFacts,
 ): ReturnType<typeof getPaydaySteps> {
   if (!facts.isReady) return steps;
-  const isLate = (row: PaydayBillRow) =>
-    getOldestLate(row.line.itemId, facts) !== null;
+  const isLate = (row: PaydayBillRow) => isBillRowLate(row, facts);
   const isDue = (row: PaydayBillRow) =>
     isLate(row) ||
     (facts.payments[row.line.itemId] ?? []).some(

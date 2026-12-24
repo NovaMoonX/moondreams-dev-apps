@@ -1,4 +1,5 @@
 // Generated from src/apps/runway/engine/correct.ts by scripts/checks/serverCopies.ts. Do not edit; run npm run connections:vendor.
+import type { DayTickLists } from './moveDone.js';
 import type {
   Cents,
   CorrectionChange,
@@ -185,4 +186,42 @@ export function keepTicks(
   const changed = new Set(changes.map((change) => change.lineId));
   const result = doneLineIds.filter((id) => !changed.has(id));
   return result;
+}
+
+/** The day's ticks once a correction is written: a changed line loses its own, and an undo's `restore` comes back unless the person has since ticked it off. */
+export function getCorrectedTicks(
+  lists: DayTickLists,
+  changes: readonly CorrectionChange[],
+  restore: DayTickLists | null,
+) {
+  const isHandUndone = new Set(lists.handUndoneLineIds);
+  const merge = (ids: readonly string[], back: readonly string[]) => [
+    ...new Set([...keepTicks(ids, changes), ...back]),
+  ];
+  const restored = (ids: readonly string[]) =>
+    ids.filter((id) => !isHandUndone.has(id));
+  const next: DayTickLists = {
+    doneLineIds: merge(lists.doneLineIds, restored(restore?.doneLineIds ?? [])),
+    handDoneLineIds: merge(
+      lists.handDoneLineIds,
+      restored(restore?.handDoneLineIds ?? []),
+    ),
+    handUndoneLineIds: merge(
+      lists.handUndoneLineIds,
+      restore?.handUndoneLineIds ?? [],
+    ),
+  };
+  const getDropped = (from: readonly string[], to: readonly string[]) =>
+    from.filter((id) => !to.includes(id));
+  return {
+    next,
+    removed: {
+      doneLineIds: getDropped(lists.doneLineIds, next.doneLineIds),
+      handDoneLineIds: getDropped(lists.handDoneLineIds, next.handDoneLineIds),
+      handUndoneLineIds: getDropped(
+        lists.handUndoneLineIds,
+        next.handUndoneLineIds,
+      ),
+    },
+  };
 }

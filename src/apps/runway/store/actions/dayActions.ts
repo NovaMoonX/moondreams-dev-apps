@@ -23,12 +23,13 @@ import {
   buildCorrection,
   getCorrectionCover,
   getCorrectionId,
-  keepTicks,
+  getCorrectedTicks,
   type EffectiveSplit,
 } from '@apps/runway/engine/correct';
 import { toDayKey } from '@apps/runway/engine/dates';
 import { isWithinCover } from '@apps/runway/engine/differences';
 import type { Draft } from '@apps/runway/engine/draft';
+import type { DayTickLists } from '@apps/runway/engine/moveDone';
 import { hashOverride } from '@apps/runway/engine/fingerprint';
 import { hasOwnChoices } from '@apps/runway/engine/moved';
 import { openJson, sealJson } from '@apps/runway/security';
@@ -589,6 +590,8 @@ export interface CorrectDayInput {
   note: string | null;
   /** What the person chose to cover from Free to Spend beyond the cover the day already had. */
   addedCoverCents: Cents;
+  /** The ticks an undo puts back: what the correction it takes back removed. */
+  restoreTicks?: DayTickLists | null;
 }
 
 /**
@@ -601,7 +604,7 @@ export async function correctDay(
   uid: string,
   encryption: RunwayEncryption,
   input: CorrectDayInput,
-): Promise<void> {
+): Promise<DayTickLists> {
   const { dayId, base } = input;
   const sealedPayload = buildCorrection({
     base,
@@ -627,7 +630,7 @@ export async function correctDay(
   const sealed = await sealJson(sealedPayload, encryption);
   const id = getCorrectionId(base.recordId);
   const ref = dayRef(uid, dayId);
-  await runHeldTransaction(uid, async (transaction) => {
+  return runHeldTransaction(uid, async (transaction) => {
     const [daySnapshot, replaced, existing, plan] = await Promise.all([
       transaction.get(ref),
       transaction.get(recordRef(uid, dayId, base.recordId)),
@@ -652,23 +655,24 @@ export async function correctDay(
       sealed,
       supersedesId: base.recordId,
     } satisfies DayRecordDoc);
-    const ticks = day.doneLineIds ?? [];
-    const kept = keepTicks(ticks, sealedPayload.changes);
-    const byHand = day.handDoneLineIds ?? [];
-    const keptByHand = keepTicks(byHand, sealedPayload.changes);
-    const undone = day.handUndoneLineIds ?? [];
-    const keptUndone = keepTicks(undone, sealedPayload.changes);
-    if (
-      kept.length !== ticks.length ||
-      keptByHand.length !== byHand.length ||
-      keptUndone.length !== undone.length
-    ) {
+    const lists: DayTickLists = {
+      doneLineIds: day.doneLineIds ?? [],
+      handDoneLineIds: day.handDoneLineIds ?? [],
+      handUndoneLineIds: day.handUndoneLineIds ?? [],
+    };
+    const { next, removed } = getCorrectedTicks(
+      lists,
+      sealedPayload.changes,
+      input.restoreTicks ?? null,
+    );
+    if (JSON.stringify(next) !== JSON.stringify(lists)) {
       transaction.update(ref, {
-        doneLineIds: kept,
-        handDoneLineIds: keptByHand,
-        handUndoneLineIds: keptUndone,
+        doneLineIds: [...next.doneLineIds],
+        handDoneLineIds: [...next.handDoneLineIds],
+        handUndoneLineIds: [...next.handUndoneLineIds],
       });
     }
+    return removed;
   }).catch((error: unknown) => {
     throw asRaceMessage(error, CORRECT_WORDS.elsewhere);
   });

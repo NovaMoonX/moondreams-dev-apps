@@ -27,7 +27,10 @@ import {
   buildCorrection,
   getEffectiveSplit,
 } from '../../src/apps/runway/engine/correct.ts';
-import { getGiveBack } from '../../src/apps/runway/utils/giveBack.ts';
+import {
+  getGiveBack,
+  readLacks,
+} from '../../src/apps/runway/utils/giveBack.ts';
 import { selectProposedRecord } from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
 import { selectPlanWithoutPay } from '../../src/apps/runway/store/selectors/billCoverSelectors.ts';
 import { getMissedPay } from '../../src/apps/runway/utils/missedPay.ts';
@@ -447,6 +450,12 @@ const sheets = Array.from({ length: 3_000 }, (_, index) => {
     items: after.runway.items,
     moves: after.runway.moves,
     today,
+    lacks: readLacks(
+      after,
+      today,
+      { dayId: first.dayKey, on: day.on },
+      base.lines,
+    ),
   });
   const payload = buildCorrection({
     base,

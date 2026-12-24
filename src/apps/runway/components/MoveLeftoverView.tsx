@@ -1,3 +1,4 @@
+import { useStore } from 'react-redux';
 import { useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -13,7 +14,7 @@ import SearchInput from '@/components/SearchInput';
 import SectionDivider from '@/components/SectionDivider';
 import { useAuth } from '@/hooks/useAuth';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
-import { useAppSelector } from '@/store';
+import { useAppSelector, type RootState } from '@/store';
 import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -63,6 +64,10 @@ import type { Cents, OpenMove } from '@apps/runway/types';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import {
+  describeShort,
+  previewFreeMove,
+} from '@apps/runway/utils/savedPreview';
 
 const FREE = 'free';
 
@@ -98,6 +103,7 @@ function MoveLeftoverView({
   const { addToast } = useToast();
   const mask = useMaskedText();
   const { isHidden } = useValuesHidden();
+  const store = useStore<RootState>();
   const undoMove = useUndoTransfer();
   const inputs = useAppSelector(selectBalanceInputs);
   const level = useAppSelector(selectLevel);
@@ -211,38 +217,46 @@ function MoveLeftoverView({
   });
   const isReady = cents !== null && cents <= leftCents && toName !== null;
   const before = deriveBalances(inputs);
-  const after = isReady
-    ? deriveBalances({
-        ...inputs,
-        moves: [
-          ...inputs.moves,
-          {
-            id: moveId,
-            kind: 'transfer',
-            date: today,
-            refId: envelopeId,
-            reversesMoveId: null,
-            createdAt: today,
-            payload: {
-              fromId: envelopeId,
-              toId,
-              cents,
-              note: null,
-              isOutside: false,
-              route,
-            },
-          } satisfies OpenMove,
-        ],
-      })
-    : before;
+  const transfer: OpenMove | null = isReady
+    ? {
+        id: moveId,
+        kind: 'transfer',
+        date: today,
+        refId: envelopeId,
+        reversesMoveId: null,
+        createdAt: today,
+        payload: {
+          fromId: envelopeId,
+          toId,
+          cents,
+          note: null,
+          isOutside: false,
+          route,
+        },
+      }
+    : null;
+  const after =
+    transfer === null
+      ? before
+      : deriveBalances({ ...inputs, moves: [...inputs.moves, transfer] });
+  const freePreview =
+    transfer === null
+      ? null
+      : previewFreeMove(store.getState(), [transfer], today);
+  const shortNote = describeShort(freePreview?.short ?? [], isHidden);
   const figure = (value: Cents) => describeEnvelopeFigure('track', value).value;
   const change = (from: Cents, to: Cents) => `${figure(from)} → ${figure(to)}`;
   const freeRow = {
     name: MOVE_WORDS.freeToSpendNow,
-    text: change(before.freeToSpendCents, after.freeToSpendCents),
+    text: change(
+      freePreview?.freeBeforeCents ?? 0,
+      freePreview?.freeAfterCents ?? 0,
+    ),
   };
   const isFreeChanging =
-    before.hasMoney && after.freeToSpendCents !== before.freeToSpendCents;
+    before.hasMoney &&
+    freePreview !== null &&
+    freePreview.freeAfterCents !== freePreview.freeBeforeCents;
   const rows = !isReady
     ? []
     : [
@@ -416,6 +430,11 @@ function MoveLeftoverView({
             </li>
           ))}
         </ul>
+      )}
+      {shortNote !== null && (
+        <p role='status' className='text-destructive text-sm'>
+          {shortNote}
+        </p>
       )}
       {isNoting && (
         <NoteTextField

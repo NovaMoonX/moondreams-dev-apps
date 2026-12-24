@@ -72,14 +72,36 @@ import {
 } from '@apps/runway/store/actions/dayActions';
 import {
   selectHeldByItem,
+  selectOpenDay,
   selectProposedRecord,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { getGiveBack } from '@apps/runway/utils/giveBack';
+import { getGiveBack, readLacks } from '@apps/runway/utils/giveBack';
 import {
+  createLedgerMemo,
   describeHeld,
   previewCorrection,
 } from '@apps/runway/utils/savedPreview';
-import type { Cents, CorrectionChange } from '@apps/runway/types';
+import type { Cents, CorrectionChange, DateOnly } from '@apps/runway/types';
+import type { DayTickLists } from '@apps/runway/engine/moveDone';
+
+const readPreview = createLedgerMemo<ReturnType<typeof previewCorrection>>();
+const readLackMemo = createLedgerMemo<ReturnType<typeof readLacks>>();
+
+const readBaseLacks = (
+  ledger: object,
+  base: EffectiveSplit,
+  dayOn: DateOnly | null,
+) => {
+  const today = todayAsUtcDate();
+  return readLackMemo(ledger, [base.recordId, dayOn, today], () =>
+    readLacks(
+      store.getState(),
+      today,
+      { dayId: base.dayId, on: dayOn ?? today },
+      base.lines,
+    ),
+  );
+};
 
 interface CorrectSheetProps {
   dayKey: string;
@@ -102,8 +124,11 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const cutsId = useId();
   const { isHidden } = useValuesHidden();
   const balances = useAppSelector(selectBalances);
-  // The preview below reads the whole ledger, so any of it changing draws the sheet again.
-  useAppSelector((state) => state.runway);
+  // The preview and the give-back read the whole ledger, so any of it changing draws the sheet again.
+  const ledger = useAppSelector((state) => state.runway);
+  const dayOn = useAppSelector(
+    (state) => selectOpenDay(state, dayKey)?.expectedOn ?? null,
+  );
   const emojiOf = useRecordedEmojiResolver();
   const items = useAppSelector((state) => state.runway.items);
   const held = useAppSelector(selectHeldByItem);
@@ -168,6 +193,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
           items,
           moves,
           today: todayAsUtcDate(),
+          lacks: readBaseLacks(ledger, base, dayOn),
         });
   const savedEdits = isKeptFree ? edits : { ...back, ...edits };
   const saving =
@@ -238,7 +264,9 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const blocker = getBlocker();
   const saved =
     step === 'review' && saving !== null && blocker === null
-      ? previewCorrection(store.getState(), base, saving)
+      ? readPreview(ledger, [base.recordId, saving], () =>
+          previewCorrection(store.getState(), base, saving),
+        )
       : null;
   const heldNotes = describeHeld(
     saved?.held ?? [],
@@ -334,7 +362,11 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
     ticked.has(change.lineId),
   );
 
-  const offerUndo = (uid: string, written: EffectiveSplit) =>
+  const offerUndo = (
+    uid: string,
+    written: EffectiveSplit,
+    removed: DayTickLists,
+  ) =>
     addToast({
       title: CORRECT_WORDS.saved,
       type: 'success',
@@ -353,6 +385,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                 ),
                 note: null,
                 addedCoverCents: getDayCover(base),
+                restoreTicks: removed,
               }),
             )
             .catch((undoError: unknown) => {
@@ -384,7 +417,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
     setIsSaving(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);
-      await correctDay(user.uid, encryption, {
+      const removed = await correctDay(user.uid, encryption, {
         dayId: dayKey,
         base,
         arrivedCents,
@@ -393,15 +426,19 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
         addedCoverCents: cover,
       });
       if (saving && Object.keys(back).length > 0) {
-        offerUndo(user.uid, {
-          recordId: getCorrectionId(base.recordId),
-          dayId: base.dayId,
-          kind: 'correction',
-          stance: saving.stance,
-          arrivedCents: saving.arrivedCents,
-          freeToSpendCents: saving.freeToSpendCents,
-          lines: saving.lines,
-        });
+        offerUndo(
+          user.uid,
+          {
+            recordId: getCorrectionId(base.recordId),
+            dayId: base.dayId,
+            kind: 'correction',
+            stance: saving.stance,
+            arrivedCents: saving.arrivedCents,
+            freeToSpendCents: saving.freeToSpendCents,
+            lines: saving.lines,
+          },
+          removed,
+        );
       }
       onClose();
     } catch (saveError) {

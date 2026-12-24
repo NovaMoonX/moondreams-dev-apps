@@ -64,6 +64,7 @@ import {
 } from '@apps/runway/store/selectors/lateBillSelectors';
 import { selectBillFillFacts } from '@apps/runway/store/selectors/billFillSelectors';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
+import { selectFreeToSpend } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
@@ -72,7 +73,7 @@ import {
   selectItemLooks,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { Cents, MoveRoute } from '@apps/runway/types';
+import type { Cents, MoveRoute, OpenMove } from '@apps/runway/types';
 import {
   describeLateBill,
   describeLateLabel,
@@ -86,6 +87,11 @@ import { toAccountChoice } from '@apps/runway/utils/accountText';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import {
+  describeShort,
+  previewFreeMove,
+  type FreeMovePreview,
+} from '@apps/runway/utils/savedPreview';
 
 interface SetHeldViewProps {
   itemId: string;
@@ -178,6 +184,7 @@ function SetHeldView({
   const undoMove = useUndoTransfer();
   const liveInputs = useAppSelector(selectBalanceInputs);
   const level = useAppSelector(selectLevel);
+  const homeFreeCents = useAppSelector(selectFreeToSpend);
   const isLink = level === 'link';
   const accounts = useAppSelector(selectAccounts);
   const itemLooks = useAppSelector(selectItemLooks);
@@ -198,6 +205,7 @@ function SetHeldView({
     nextDueOn: number | null;
     lateBefore: LateBillSplit | null;
     latePreview: LateBillSplit | null;
+    freePreview: FreeMovePreview | null;
   } | null>(null);
   const heldCents = frozen?.heldCents ?? liveHeldCents;
   const shares = frozen?.shares ?? liveShares;
@@ -477,24 +485,26 @@ function SetHeldView({
   };
   const blocker = amountBlocker ?? getSourceBlocker();
 
+  const move: OpenMove = {
+    id: moveId,
+    kind: 'transfer',
+    date: today,
+    refId: itemId,
+    reversesMoveId: null,
+    createdAt: today,
+    payload: { fromId, toId, cents, note: null, isOutside, route },
+  };
   const after =
     blocker === null
-      ? deriveBalances({
-          ...inputs,
-          moves: withMove(inputs.moves, {
-            id: moveId,
-            kind: 'transfer',
-            date: today,
-            refId: itemId,
-            reversesMoveId: null,
-            createdAt: today,
-            payload: { fromId, toId, cents, note: null, isOutside, route },
-          }),
-        })
+      ? deriveBalances({ ...inputs, moves: withMove(inputs.moves, move) })
       : before;
   const isLate = lateDueOns.length > 0;
   const runway = useAppSelector((state) => (isLate ? state.runway : null));
   const store = useStore<RootState>();
+  const getFreePreview = () =>
+    blocker === null ? previewFreeMove(store.getState(), [move], today) : null;
+  const freePreview = frozen === null ? getFreePreview() : frozen.freePreview;
+  const shortNote = describeShort(freePreview?.short ?? [], isHidden);
   const splitOf = (state: RootState) =>
     getLateBillSplit(
       itemId,
@@ -569,7 +579,7 @@ function SetHeldView({
       return account.isCounted && account.spareCents !== null
         ? heldCents + account.spareCents
         : null;
-    return before.hasMoney ? heldCents + before.freeToSpendCents : null;
+    return before.hasMoney ? heldCents + Math.max(0, homeFreeCents) : null;
   };
   const maxHeldCents = getMaxHeld();
   const rows =
@@ -592,11 +602,15 @@ function SetHeldView({
               ]
             : []),
           ...(before.hasMoney &&
-          after.freeToSpendCents !== before.freeToSpendCents
+          freePreview !== null &&
+          freePreview.freeAfterCents !== freePreview.freeBeforeCents
             ? [
                 {
                   name: MOVE_WORDS.freeToSpendNow,
-                  text: change(before.freeToSpendCents, after.freeToSpendCents),
+                  text: change(
+                    freePreview.freeBeforeCents,
+                    freePreview.freeAfterCents,
+                  ),
                 },
               ]
             : []),
@@ -646,6 +660,7 @@ function SetHeldView({
       nextDueOn,
       lateBefore,
       latePreview,
+      freePreview,
     });
     try {
       const encryption = await getRunwayEncryption(user.uid);
@@ -1017,6 +1032,11 @@ function SetHeldView({
             </li>
           ))}
         </ul>
+      )}
+      {shortNote !== null && (
+        <p role='status' className='text-destructive text-sm'>
+          {shortNote}
+        </p>
       )}
       {rawError !== null && <DebugDetails message={rawError} />}
       <ModalFooterActions

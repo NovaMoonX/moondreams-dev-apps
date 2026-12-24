@@ -78,7 +78,11 @@ import {
 import type { Cents, DateOnly, Stance } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
-import { describeHeld, previewConfirm } from '@apps/runway/utils/savedPreview';
+import {
+  createLedgerMemo,
+  describeHeld,
+  previewConfirm,
+} from '@apps/runway/utils/savedPreview';
 import { formatRange } from '@apps/runway/utils/rangeText';
 
 interface ConfirmFormData {
@@ -86,6 +90,8 @@ interface ConfirmFormData {
   arrivedOn: string;
   note: string;
 }
+
+const readPreview = createLedgerMemo<ReturnType<typeof previewConfirm>>();
 
 interface ConfirmSheetProps {
   onConfirmed?: () => void;
@@ -134,7 +140,7 @@ function ConfirmSheet({
   const today = todayAsUtcDate();
   const balances = useAppSelector(selectBalances);
   // The preview below reads the whole ledger, so any of it changing draws the sheet again.
-  useAppSelector((state) => state.runway);
+  const ledger = useAppSelector((state) => state.runway);
   const emojiOf = useRecordedEmojiResolver();
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const deposit = useAppSelector((state) =>
@@ -254,18 +260,23 @@ function ConfirmSheet({
   const blocker = getBlocker();
   const saved =
     blocker === null && arrivedCents !== null && arrivedOn !== null
-      ? previewConfirm(store.getState(), {
-          dayId: day.dayKey,
-          day,
-          draft,
-          names: view.items,
-          stance,
-          fingerprint: view.fingerprint,
-          arrivedOn,
-          arrivedCents,
-          note: null,
-          edits,
-        })
+      ? readPreview(
+          ledger,
+          [day, stance, view.fingerprint, arrivedOn, arrivedCents, edits],
+          () =>
+            previewConfirm(store.getState(), {
+              dayId: day.dayKey,
+              day,
+              draft,
+              names: view.items,
+              stance,
+              fingerprint: view.fingerprint,
+              arrivedOn,
+              arrivedCents,
+              note: null,
+              edits,
+            }),
+        )
       : null;
   const heldNotes = describeHeld(
     saved?.held ?? [],

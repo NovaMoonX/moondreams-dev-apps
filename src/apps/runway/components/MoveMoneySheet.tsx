@@ -73,8 +73,13 @@ import {
   selectGoals,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { Cents } from '@apps/runway/types';
+import type { Cents, OpenMove } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
+import {
+  describeShort,
+  previewFreeMove,
+  type FreeMovePreview,
+} from '@apps/runway/utils/savedPreview';
 
 const freeKey = (accountId: string) => `free:${accountId}`;
 
@@ -119,6 +124,7 @@ function MoveMoneySheet({
     balances: typeof liveBalances;
     inputs: typeof liveInputs;
     latePreview: LateBillSplit | null;
+    freePreview: FreeMovePreview | null;
   } | null>(null);
   const shares = frozen?.shares ?? liveShares;
   const balances = frozen?.balances ?? liveBalances;
@@ -278,28 +284,29 @@ function MoveMoneySheet({
   const isReady = blocker === null && cents !== null;
 
   const before = deriveBalances(inputs);
-  const after =
+  const move: OpenMove | null =
     isReady && (fromId !== null || toId !== null)
-      ? deriveBalances({
-          ...inputs,
-          moves: withMove(inputs.moves, {
-            id: moveId,
-            kind: 'transfer',
-            date: today,
-            refId: fromId ?? toId ?? '',
-            reversesMoveId: null,
-            createdAt: today,
-            payload: {
-              fromId,
-              toId,
-              cents,
-              note: null,
-              isOutside: false,
-              route,
-            },
-          }),
-        })
-      : before;
+      ? {
+          id: moveId,
+          kind: 'transfer',
+          date: today,
+          refId: fromId ?? toId ?? '',
+          reversesMoveId: null,
+          createdAt: today,
+          payload: {
+            fromId,
+            toId,
+            cents,
+            note: null,
+            isOutside: false,
+            route,
+          },
+        }
+      : null;
+  const after =
+    move === null
+      ? before
+      : deriveBalances({ ...inputs, moves: withMove(inputs.moves, move) });
   const figures = (place: Place, change: Cents) => {
     if (place.itemId === null) {
       return place.spareCents === null
@@ -357,6 +364,10 @@ function MoveMoneySheet({
           { place: toPlace, text: figures(toPlace, cents) },
         ]
       : [];
+  const getFreePreview = () =>
+    move === null ? null : previewFreeMove(store.getState(), [move], today);
+  const freePreview = frozen === null ? getFreePreview() : frozen.freePreview;
+  const shortNote = describeShort(freePreview?.short ?? [], isHidden);
   const code =
     isReady && route !== null
       ? getHolderMoveCode(moveId, route, accounts)
@@ -385,7 +396,7 @@ function MoveMoneySheet({
     setError(null);
     setRawError(null);
     setIsSaving(true);
-    setFrozen({ shares, balances, inputs, latePreview });
+    setFrozen({ shares, balances, inputs, latePreview, freePreview });
     try {
       const encryption = await getRunwayEncryption(user.uid);
       const date = await moveLeftover(user.uid, encryption, {
@@ -558,6 +569,26 @@ function MoveMoneySheet({
                 );
               })}
             </ul>
+          )}
+          {before.hasMoney &&
+            freePreview !== null &&
+            freePreview.freeAfterCents !== freePreview.freeBeforeCents && (
+              <p className='flex justify-between gap-3 text-sm'>
+                <span>{MOVE_WORDS.freeToSpendNow}</span>
+                <span className='font-medium tabular-nums'>
+                  <MaskedText>
+                    {MOVE_MONEY_WORDS.change(
+                      formatCents(freePreview.freeBeforeCents),
+                      formatCents(freePreview.freeAfterCents),
+                    )}
+                  </MaskedText>
+                </span>
+              </p>
+            )}
+          {shortNote !== null && (
+            <p role='status' className='text-destructive text-sm'>
+              {shortNote}
+            </p>
           )}
           {latePreview !== null && (
             <dl className='space-y-1 text-sm'>
