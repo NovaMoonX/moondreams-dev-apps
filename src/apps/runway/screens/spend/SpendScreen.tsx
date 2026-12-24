@@ -859,19 +859,18 @@ function SpendScreen() {
         action={
           <div className='flex items-center gap-2'>
             {periodChip}
-            <Button
-              type='button'
-              size='stripped'
-              rounded='full'
-              aria-label={SPEND_WORDS.newPurchase}
-              className={join(
-                'h-10 w-10 shrink-0',
-                SHORT_PHONE_CLASS.onlyShort,
-              )}
-              onClick={openForm}
-            >
-              <ShoppingBag className='h-5 w-5' aria-hidden='true' />
-            </Button>
+            <div className={join('shrink-0', SHORT_PHONE_CLASS.onlyShort)}>
+              <Button
+                type='button'
+                size='stripped'
+                rounded='full'
+                aria-label={SPEND_WORDS.newPurchase}
+                className='h-10 w-10 shrink-0'
+                onClick={openForm}
+              >
+                <ShoppingBag className='h-5 w-5' aria-hidden='true' />
+              </Button>
+            </div>
           </div>
         }
       />

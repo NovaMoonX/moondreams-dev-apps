@@ -6719,7 +6719,7 @@ export const PAIR_WORDS = {
   countAgain: 'Count it again',
   countedAgain: 'Counted again',
   notMatched: (count: number) =>
-    `${count} ${count === 1 ? 'move' : 'moves'} not matched yet`,
+    `${count} ${count === 1 ? 'move' : 'moves'} waiting over 3 days`,
 } as const;
 
 export const MEMORY_WORDS = {
@@ -6741,7 +6741,7 @@ export const MEMORY_WORDS = {
 
 // A phone this short has no room for the floating add pill at rest, so an icon button in the flow stands in.
 export const SHORT_PHONE_CLASS = {
-  onlyShort: 'hidden [@media(max-height:700px)]:inline-flex',
+  onlyShort: 'hidden [@media(max-height:700px)]:block',
   onlyTall: '[@media(max-height:700px)]:hidden',
   tighter: '[@media(max-height:700px)]:space-y-3',
 } as const;
