@@ -33,7 +33,7 @@ export function YouRow({ photo, freshness, spotMs, nowMs, where, onPress }: Prop
       accessibilityRole='button'
       accessibilityLabel={`You. ${line}. Show me on the map`}
       onPress={onPress}
-      className='min-h-14 flex-row items-center gap-3 active:opacity-70'
+      className='min-h-14 flex-row items-center gap-3.5 py-2 active:opacity-70'
     >
       <View className='w-11 items-center'>
         <View className='bg-dusk h-8 w-8 items-center justify-center overflow-hidden rounded-full'>
