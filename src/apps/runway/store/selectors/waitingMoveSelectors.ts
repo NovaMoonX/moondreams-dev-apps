@@ -1,22 +1,41 @@
-import { createSelector } from '@reduxjs/toolkit';
+import { createSelector, lruMemoize } from '@reduxjs/toolkit';
+import { shallowEqual } from 'react-redux';
 
 import type { RootState } from '@/store';
+import {
+  hasBankBalance,
+  resolvePayFromAccountId,
+} from '@apps/runway/engine/accounts';
 import {
   applyWaitingMoves,
   type AccountShares,
   type WaitingMoveInput,
 } from '@apps/runway/engine/accountShares';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import {
+  applyMovedMoney,
+  type TickedMove,
+} from '@apps/runway/engine/movedMoney';
+import { toTickRef } from '@apps/runway/engine/payTransfers';
 import { getCardName } from '@apps/runway/engine/cardNames';
 import { ACCOUNT_WORDS } from '@apps/runway/constants';
 import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
+import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
 import { selectCardMoveRows } from '@apps/runway/store/selectors/cardMoveSelectors';
 import { selectHolderMoveTodos } from '@apps/runway/store/selectors/holderMoveSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
-import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import {
+  selectDayMoveState,
+  selectHomeMoves,
+  selectPayTransfers,
+} from '@apps/runway/store/selectors/moveSelectors';
+import {
+  selectAccounts,
   selectAllCards,
   selectIsLedgerReady,
   selectItemNames,
+  selectListedDays,
+  selectOpenDay,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
 const NO_WAITING: WaitingMoveInput[] = [];
@@ -110,8 +129,120 @@ const selectWaitingMoveInputs = createSelector(
   },
 );
 
-/** The account shares with the transfers still to make laid over them (see `applyWaitingMoves`); a card's money already drawn where it waits is not counted again. Link only: below it nothing is added. */
+const NO_TICKED: TickedMove[] = [];
+
+const selectConfirmed = createSelector(
+  [selectListedDays],
+  (listed) => listed.confirmed,
+);
+
+const SHALLOW = {
+  memoize: lruMemoize,
+  memoizeOptions: { equalityCheck: shallowEqual },
+};
+
+const selectTickedMoves = createSelector(
+  [
+    selectConfirmed,
+    createSelector(
+      [
+        (state: RootState, today: number) =>
+          selectConfirmed(state, today).map((entry) =>
+            selectOpenDay(state, entry.dayKey),
+          ),
+      ],
+      (days) => [...days],
+      SHALLOW,
+    ),
+    createSelector(
+      [
+        (state: RootState, today: number) =>
+          selectConfirmed(state, today).map((entry) =>
+            selectDayMoveState(state, today, entry.dayKey),
+          ),
+      ],
+      (states) => [...states],
+      SHALLOW,
+    ),
+    createSelector(
+      [
+        (state: RootState, today: number) =>
+          selectConfirmed(state, today).map((entry) =>
+            selectPayTransfers(state, today, entry.dayKey),
+          ),
+      ],
+      (plans) => [...plans],
+      SHALLOW,
+    ),
+  ],
+  (confirmed, days, states, plans): TickedMove[] =>
+    confirmed.flatMap((entry, index) => {
+      const day = days[index];
+      const { done, moved } = states[index];
+      return (day?.doneLineIds ?? []).flatMap((lineId): TickedMove[] => {
+        const note = day?.moveNotes[lineId];
+        const hop = plans[index].transfers.find(
+          (transfer) => transfer.lineId === lineId,
+        );
+        const toAccountId = note?.toAccountId ?? hop?.toAccountId;
+        const cents = note?.cents ?? hop?.cents;
+        if (!done.has(lineId) || !toAccountId || cents === undefined) return [];
+        const id = toTickRef(entry.dayKey, lineId);
+        return [
+          {
+            id,
+            fromAccountId: note?.fromAccountId ?? hop?.fromAccountId ?? null,
+            toAccountId,
+            cents: cents - (moved.get(id) ?? 0),
+            tickedOn: note ? todayAsUtcDate(note.tickedAt) : entry.on,
+          },
+        ];
+      });
+    }),
+);
+
+/** The account shares as they stand once money already moved is counted where it is, then the transfers still to make. */
 export const selectAccountSharesWaiting = createSelector(
-  [selectAccountShares, selectWaitingMoveInputs, selectToday],
-  (shares, waiting): AccountShares => applyWaitingMoves(shares, waiting),
+  [
+    selectLevel,
+    selectAccountShares,
+    selectWaitingMoveInputs,
+    selectAccounts,
+    (state: RootState) => state.runway.accountBalances,
+    selectAllPurchases,
+    selectAllCards,
+    (state: RootState, today: number) =>
+      selectLevel(state) === 'link' && selectIsLedgerReady(state)
+        ? selectTickedMoves(state, today)
+        : NO_TICKED,
+    selectToday,
+  ],
+  (
+    level,
+    shares,
+    waiting,
+    accounts,
+    balances,
+    purchases,
+    cards,
+    ticked,
+    today,
+  ): AccountShares => {
+    const laid = applyWaitingMoves(shares, waiting);
+    if (level !== 'link') return laid;
+    return applyMovedMoney(laid, {
+      accounts: accounts.map((account) => ({
+        id: account.id,
+        balanceOn: account.balanceOn,
+        isFromBank: hasBankBalance(account, balances),
+      })),
+      purchases,
+      ticked,
+      cards: cards.map((card) => ({
+        id: card.id,
+        payFromId: resolvePayFromAccountId(card.payFromAccountId, accounts),
+      })),
+      today,
+    });
+  },
 );

@@ -10,6 +10,7 @@ import {
 } from './cards.js';
 import type { CashAccount, StartedOut } from './cash.js';
 import { DAY_MS } from './dates.js';
+import type { MovedMoney } from './movedMoney.js';
 import type {
   Cents,
   DateOnly,
@@ -153,6 +154,7 @@ export interface AccountShare {
   freeCents: Cents | null;
   waitingOut: WaitingMove[];
   waitingIn: WaitingMove[];
+  moved: MovedMoney[];
 }
 
 export interface CardTransfer {
@@ -855,6 +857,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       freeCents: cash.cents === null ? null : cash.cents - placedCents,
       waitingOut: [],
       waitingIn: [],
+      moved: [],
     };
   });
 

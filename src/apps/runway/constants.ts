@@ -5817,6 +5817,18 @@ export const ACCOUNT_WORDS = {
   partUnexplainedSub: 'See this card’s history',
   stillComing: (amount: string) => `${amount} more still coming`,
   notInBalanceYet: 'Not in this balance yet',
+  movedFrom: (name: string) => `Moved from ${name}`,
+  movedTo: (name: string) => `Moved to ${name}`,
+  movedUntil: {
+    shown: (day: string) =>
+      `Moved ${day}. Counted until your bank shows it, for up to 3 days.`,
+    balance: (day: string) =>
+      `Moved ${day}. Counted until this balance catches up.`,
+    typed: (day: string) =>
+      `Moved ${day}. Counted until you enter a balance on a later day.`,
+  },
+  whyMoved:
+    'Money you have already moved that this balance does not show yet. There is nothing left to do.',
   sumBalance: 'Balance',
   sumTakeOut: 'What the plan counts here',
   sumOther: 'Everything else',

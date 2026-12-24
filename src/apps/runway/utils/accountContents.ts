@@ -21,7 +21,8 @@ export type ContentsKind =
   | 'started'
   | 'waiting'
   | 'arriving'
-  | 'passing';
+  | 'passing'
+  | 'moved';
 
 export interface ContentsRow {
   id: string;
@@ -100,7 +101,8 @@ const getPartLabel = (row: ContentsRow) =>
 export const isOffBar = (row: ContentsRow) =>
   (row.kind === 'passing' ||
     row.kind === 'waiting' ||
-    row.kind === 'arriving') &&
+    row.kind === 'arriving' ||
+    row.kind === 'moved') &&
   getBarCents(row) === 0;
 
 export interface PassingThrough {

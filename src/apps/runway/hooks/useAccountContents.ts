@@ -1,4 +1,5 @@
 import { useAppSelector } from '@/store';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { ACCOUNT_WORDS, joinNames } from '@apps/runway/constants';
 import {
@@ -30,7 +31,7 @@ import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waiting
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import { selectStoppedHolding } from '@apps/runway/store/selectors/stoppedSelectors';
-import type { OpenAccount } from '@apps/runway/types';
+import type { Cents, OpenAccount } from '@apps/runway/types';
 import {
   getArrivedCents,
   getBarCents,
@@ -288,6 +289,26 @@ export function useAccountContents(account: OpenAccount, today: number) {
       0,
       split.arriving.reduce((sum, move) => sum + move.cents, 0) - absorbedCents,
     );
+    const movedInCents = own.moved.reduce(
+      (sum, move) => sum + Math.max(0, move.cents),
+      0,
+    );
+    const movedOutCents = own.moved.reduce(
+      (sum, move) => sum + Math.max(0, -move.cents),
+      0,
+    );
+    // Money on its way out again is covered by what is still on its way in, before it takes any of the balance.
+    const passedCents = Math.min(movedInCents, movedOutCents);
+    const notInCents = movedInCents - passedCents;
+    // What the balance itself backs: money still on its way in is taken off the lines before it counts as free.
+    const rawFreeCents =
+      own.freeCents === null ? null : own.freeCents - notInCents;
+    const missingCents = Math.min(
+      notInCents,
+      Math.max(0, -(rawFreeCents ?? 0)),
+    );
+    const hereFreeCents =
+      rawFreeCents === null ? null : rawFreeCents + missingCents;
     const withArriving = (row: ContentsRow): ContentsRow => {
       const barCents = getArrivedCents(
         row.cents,
@@ -401,13 +422,13 @@ export function useAccountContents(account: OpenAccount, today: number) {
         card: cardOf(entry.cardId),
         detail: ACCOUNT_WORDS.startedOutSub,
       })),
-      ...(own.freeCents !== null && (own.freeCents >= 0 || isUnscaled)
+      ...(hereFreeCents !== null && (hereFreeCents >= 0 || isUnscaled)
         ? [
             {
               id: 'free-to-spend',
               name: ACCOUNT_WORDS.freeToSpendLine,
               emoji: null,
-              cents: Math.max(0, own.freeCents),
+              cents: Math.max(0, hereFreeCents),
               kind: 'free' as const,
             },
           ]
@@ -417,21 +438,93 @@ export function useAccountContents(account: OpenAccount, today: number) {
         ...toWaitingRows(split.arriving, own, 'arriving'),
         ...toWaitingRows(cardArrivals, own, 'arriving'),
       ].map((row) => ({ ...row, barCents: 0 })),
+      ...own.moved.reduce<{ left: Cents; list: ContentsRow[] }>(
+        ({ left, list }, move) => {
+          const isComing = move.cents > 0;
+          const cents = Math.abs(move.cents);
+          const passed = isComing ? 0 : Math.min(cents, left);
+          const toRow = (
+            part: string,
+            partCents: Cents,
+            isInBalance: boolean,
+          ): ContentsRow[] =>
+            partCents === 0
+              ? []
+              : [
+                  {
+                    id: `moved-${move.id}${part}`,
+                    name: (isComing
+                      ? ACCOUNT_WORDS.movedFrom
+                      : ACCOUNT_WORDS.movedTo)(
+                      accountNameOf(move.otherAccountId),
+                    ),
+                    emoji: null,
+                    cents: partCents,
+                    kind: 'moved',
+                    detail: ACCOUNT_WORDS.movedUntil[move.until](
+                      formatDateOrdinalUTC(move.movedOn),
+                    ),
+                    ...(isInBalance ? {} : { barCents: 0 }),
+                  },
+                ];
+          return {
+            left: left - passed,
+            list: [
+              ...list,
+              ...(isComing
+                ? toRow('', cents, false)
+                : [
+                    // Money that has left is still part of the balance, past what passes through from elsewhere.
+                    ...toRow('', cents - passed, true),
+                    ...toRow('-passed', passed, false),
+                  ]),
+            ],
+          };
+        },
+        { left: passedCents, list: [] },
+      ).list,
     ];
+    const withMissing = rows.reduce<{ left: number; list: ContentsRow[] }>(
+      ({ left, list }, row) => {
+        const isLine =
+          row.kind === 'held' || row.kind === 'counted' || row.kind === 'card';
+        const cents = isLine
+          ? Math.max(0, Math.min(left, getBarCents(row)))
+          : 0;
+        const [from] = own.moved.filter((move) => move.cents > 0);
+        return {
+          left: left - cents,
+          list: [
+            ...list,
+            cents === 0
+              ? row
+              : {
+                  ...row,
+                  barCents: getBarCents(row) - cents,
+                  comingIn: [
+                    ...(row.comingIn ?? []),
+                    { fromAccountId: from.otherAccountId, cents },
+                  ],
+                },
+          ],
+        };
+      },
+      { left: missingCents, list: [] },
+    ).list;
     // Transfers through several accounts can leave a little no row covers; it is said, so the list always adds up.
     const restCents =
-      own.freeCents === null || own.balanceCents === null
+      hereFreeCents === null || own.balanceCents === null
         ? 0
-        : rows
+        : withMissing
             .filter((row) => row.kind !== 'free' && !isOffBar(row))
             .reduce(
               (left, row) => left - getBarCents(row),
-              own.balanceCents - own.freeCents,
+              own.balanceCents - hereFreeCents,
             );
     return restCents === 0
-      ? rows
+      ? withMissing
       : [
-          ...rows,
+          ...withMissing,
           {
             id: 'rest',
             name: ACCOUNT_WORDS.sumOther,

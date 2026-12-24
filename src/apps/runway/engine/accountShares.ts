@@ -9,6 +9,7 @@ import {
 } from '@apps/runway/engine/cards';
 import type { CashAccount, StartedOut } from '@apps/runway/engine/cash';
 import { DAY_MS } from '@apps/runway/engine/dates';
+import type { MovedMoney } from '@apps/runway/engine/movedMoney';
 import type {
   Cents,
   DateOnly,
@@ -152,6 +153,7 @@ export interface AccountShare {
   freeCents: Cents | null;
   waitingOut: WaitingMove[];
   waitingIn: WaitingMove[];
+  moved: MovedMoney[];
 }
 
 export interface CardTransfer {
@@ -854,6 +856,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       freeCents: cash.cents === null ? null : cash.cents - placedCents,
       waitingOut: [],
       waitingIn: [],
+      moved: [],
     };
   });
 

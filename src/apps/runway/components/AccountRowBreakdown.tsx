@@ -197,7 +197,11 @@ function AccountRowBreakdown({
           }
           detail={[day, ...shareOf(part)].join(' · ')}
           figure={formatSigned(part.cents)}
-          onOpen={() => onOpenPurchase(part.purchaseId)}
+          onOpen={
+            byId.has(part.purchaseId)
+              ? () => onOpenPurchase(part.purchaseId)
+              : undefined
+          }
         />
       ),
     };

@@ -5,6 +5,7 @@ import {
   ChevronRight,
   CircleHelp,
   Clock,
+  ArrowLeftRight,
   CreditCard,
   ListChecks,
 } from 'lucide-react';
@@ -58,6 +59,7 @@ const WHY: Record<ContentsKind, string> = {
   waiting: ACCOUNT_WORDS.whyWaiting,
   arriving: ACCOUNT_WORDS.whyComing,
   passing: ACCOUNT_WORDS.whyPassing,
+  moved: ACCOUNT_WORDS.whyMoved,
 };
 
 const ROWS =
@@ -125,6 +127,13 @@ function RowMark({ row }: { row: ContentsRow }) {
     return (
       <IconTile>
         <CreditCard />
+      </IconTile>
+    );
+  }
+  if (row.kind === 'moved') {
+    return (
+      <IconTile>
+        <ArrowLeftRight />
       </IconTile>
     );
   }
