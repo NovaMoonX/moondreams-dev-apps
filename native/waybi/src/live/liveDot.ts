@@ -38,6 +38,8 @@ export type DotSpot = { lat: number; lon: number; accuracyM: number; atMs: numbe
 export type LiveRecord = {
   spot: DotSpot | null;
   moving: boolean | null;
+  /** Meters a second, as the phone measured it with the spot; null when it didn't. */
+  speedMps: number | null;
   pause: LivePause | null;
   updatedAt: number | null;
 };
@@ -47,7 +49,7 @@ const PAUSES: readonly LivePause[] = ['battery', 'saver', 'closed', 'locationOff
 /** A `waybi/stream/{uid}` value, or null when it is missing or holds neither a spot nor a pause. */
 export function readLiveRecord(value: unknown): LiveRecord | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { lat, lon, accuracyM, atMs, updatedAt, moving, paused } = value as Record<string, unknown>;
+  const { lat, lon, accuracyM, atMs, updatedAt, moving, speedMps, paused } = value as Record<string, unknown>;
   const hasSpot = typeof lat === 'number' && typeof lon === 'number' && typeof atMs === 'number';
   const pause = PAUSES.find((reason) => reason === paused) ?? null;
   if (!hasSpot && pause === null) return null;
@@ -62,6 +64,7 @@ export function readLiveRecord(value: unknown): LiveRecord | null {
         }
       : null,
     moving: typeof moving === 'boolean' ? moving : null,
+    speedMps: hasSpot && typeof speedMps === 'number' && Number.isFinite(speedMps) && speedMps >= 0 ? speedMps : null,
     pause,
     updatedAt: typeof updatedAt === 'number' ? updatedAt : null,
   };
@@ -81,6 +84,8 @@ export type LiveDot = {
   isLive: boolean;
   liveUntilMs: number | null;
   moving: boolean | null;
+  /** The Live record's speed, only while it is the current record. */
+  speedMps: number | null;
   pause: LivePause | null;
   slowed: boolean;
 };
@@ -106,6 +111,7 @@ export function readLiveDot(
     isLive,
     liveUntilMs: isLive ? liveUntilMs : null,
     moving,
+    speedMps: usesLive ? live.speedMps : null,
     pause,
     slowed: pause === 'battery' || pause === 'saver',
   };
