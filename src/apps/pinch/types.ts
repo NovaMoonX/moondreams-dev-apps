@@ -580,7 +580,7 @@ export type RecipeSnapshot = Pick<
 /** Who made a recorded change: the person on this device, an outside assistant reached through Helm (its own name), or Nomos (named by the app that shows it). */
 export interface RecipeNoteBy {
   kind: 'you' | 'assistant' | 'nomos';
-  /** The assistant's name for 'assistant' and 'nomos'; null for 'you'. */
+  /** The assistant's name for 'assistant' and 'nomos'; null for 'you', unless the person had Claude make the edit here in Pinch, which it then names. */
   name: string | null;
 }
 
@@ -695,6 +695,8 @@ export interface RecipeIngredient {
 export interface RecipeCare {
   fridgeDays: number | null;
   freezerDays: number | null;
+  /** True when the dish doesn't freeze well, which leaves `freezerDays` null; false with a null `freezerDays` means nobody has said. Care saved before it lacks the key, which reads as false. */
+  doesNotFreeze: boolean;
   reheat: string | null;
   tip: string | null;
 }

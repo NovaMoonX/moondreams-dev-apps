@@ -20,6 +20,12 @@
   --font-sans-extrabold: 'Nunito_800ExtraBold';
   /* Pip's backdrop: the flat dusk purple the owl always sits on, the same in light and dark. */
   --color-dusk: #B4A8CC;
+  /* A person's avatar on the map and in its list, picked by who they are: the same soft tones in light and dark. */
+  --color-avatar-1: #D8CFE8;
+  --color-avatar-2: #F3E6D2;
+  --color-avatar-3: #D5E3EC;
+  --color-avatar-4: #DCEADF;
+  --color-avatar-foreground: #1E1A26;
 }
 
 @layer theme {
@@ -57,6 +63,9 @@
       --color-dot: #D6D1DF;
       --color-road: #FFFFFF;
       --color-park: #E1EAE2;
+      /* The map's land and water (the canvas's land and water); roads and parks use road and park above. */
+      --color-land: #F1EFF4;
+      --color-water: #DCD6EA;
     }
     @variant dark {
       --color-background: #16131D;
@@ -89,6 +98,8 @@
       --color-dot: #4A4258;
       --color-road: #2E2739;
       --color-park: #1F2B24;
+      --color-land: #1F1A28;
+      --color-water: #2A2442;
     }
   }
 }

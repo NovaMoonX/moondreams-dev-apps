@@ -38,7 +38,7 @@ module.exports = {
     slug: 'waybi',
     owner: 'novamoon',
     // Moves with APP_VERSION in src/constants/version.ts; a new version here is a store release (mobile-release.md).
-    version: '0.1.1',
+    version: '0.1.3',
     orientation: 'portrait',
     scheme: 'waybi',
     userInterfaceStyle: 'automatic',
@@ -91,9 +91,24 @@ module.exports = {
       'expo-font',
       '@react-native-firebase/auth',
       '@react-native-firebase/app-check',
+      // No notification icon yet: the plugin's icon option points at a drawable only expo-notifications makes, so the
+      // white status-bar icon comes with the first alert, with a build to check it (#1606).
+      '@react-native-firebase/messaging',
       'expo-apple-authentication',
       ...(iosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme }]] : []),
       '@react-native-firebase/app',
+      // The map (docs/decisions/2026-12-21-waybi-map.md): MapLibre's native SDKs, pulled in by its own plugin.
+      '@maplibre/maplibre-react-native',
+      // Your photo (Your account and the step after your first circle): picked from the photo library only, never the
+      // camera, so Android uses its own photo picker and asks for no permission.
+      [
+        'expo-image-picker',
+        {
+          photosPermission: 'Waybi uses the photo you pick so the people in your circles know your pin is you.',
+          cameraPermission: false,
+          microphonePermission: false,
+        },
+      ],
       [
         'expo-build-properties',
         {

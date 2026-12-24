@@ -6,6 +6,7 @@ on:
       - 'functions/src/**'
       - 'firestore.indexes.json'
       - 'firestore.rules'
+      - 'database.rules.json'
       - 'firebase.json'
       - 'cloudflare-worker.js'
       - 'scripts/checkRulesSize.ts'
@@ -14,10 +15,21 @@ on:
       - 'scripts/fbDeploySmart.ts'
       - '.firebaserc'
       - 'scripts/checks/**'
+      - 'scripts/waybi/**'
+      - 'packages/shared/**'
+      - 'native/waybi/src/**'
+      - 'native/waybi/global.css'
+      - 'native/waybi/assets/pip.svg'
+      - 'public/logos/by-app/logo-waybi.svg'
+      - 'docs/waybi/store-listing.md'
+      - 'native/waybi/app.config.js'
+      - 'packages/native-ui/**'
+      - 'index.html'
       - 'scripts/ownerInbox/**'
       - 'scripts/native/expoBuildBudget.ts'
       - 'scripts/native/expoProjects.json'
       - 'native/*/eas-project.json'
+      - 'native/waybi/src/places/**'
       - 'scripts/seeds/**'
       - 'docs/conventions/pipeline.md'
       - '.claude/settings.json'
@@ -102,7 +114,18 @@ jobs:
       - run: npm run check:going-once-finish
       - run: npm run check:a-list-email
       - run: npm run check:waybi-sharing
+      - run: npm run check:waybi-art
+      - run: npm run check:waybi-copy
+      - run: npm run check:waybi-deletion
+      - run: npm run check:waybi-place-search
+      - run: npm run check:waybi-places
       - run: npm run check:waybi-retention
+      - run: npm run check:waybi-invites
+      - run: npm run check:waybi-push
+      - run: npm run check:waybi-check-in
+      - run: npm run check:waybi-visit-alerts
+      - run: npm run check:waybi-history
+      - run: npm run check:waybi-live-wanted
   check_shared:
     runs-on: ubuntu-latest
     steps:

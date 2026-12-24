@@ -1,0 +1,61 @@
+# Pins on the map survive a light/dark switch while the map is open (#1653; Mac emulator check, Dec 22: on Android
+# every pin vanished when the theme switched). Run after map.yaml, signed in as the emulator's test person, with the
+# Firebase emulators on this computer: scripts/mapPins.js puts them in a circle with Robin Map, both with a spot.
+#
+# On Android a pin is a picture drawn into the map's style, with its view kept off screen, so no selector can see
+# whether it is drawn. What dropped them was the map loading a second style on the switch, so the development build
+# writes its style-load count on the map (`map-style-loads`) and this flow asserts it stays at one through dark and
+# back, with a screenshot of the pins after each switch for the PR. The switch is waybi://dev/theme (src/app/dev/
+# theme.tsx), which sets the app's night mode the way the system switch does; a runner can switch the whole emulator
+# instead with `adb shell cmd uimode night yes` between flows.
+appId: dev.moondreams.waybi
+---
+- runScript:
+    file: scripts/mapPins.js
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible: Robin Map
+    timeout: 20000
+- waitForAnimationToEnd
+# The line under a name says where they are, never the old "Tap to see where they are" (#1791).
+- assertNotVisible: Tap to see where they are
+- assertNotVisible: Tap to see where they were last
+- assertVisible:
+    id: map-style-loads
+    text: style loads 1, .*
+- takeScreenshot: 09-map-pins-before-switch
+
+- openLink: waybi://dev/theme?to=dark
+- extendedWaitUntil:
+    visible:
+      id: map-style-loads
+      text: style loads 1, dark
+    timeout: 10000
+- assertVisible: Robin Map
+- waitForAnimationToEnd
+- takeScreenshot: 10-map-pins-dark
+
+- openLink: waybi://dev/theme?to=light
+- extendedWaitUntil:
+    visible:
+      id: map-style-loads
+      text: style loads 1, light
+    timeout: 10000
+- assertVisible: Robin Map
+- waitForAnimationToEnd
+- takeScreenshot: 11-map-pins-light
+
+# Back to following the system, and the test person in no circle again for the flows after this one.
+- openLink: waybi://dev/theme?to=system
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 10000
+- runScript:
+    file: scripts/mapPins.js
+    env:
+      MODE: clear
+- extendedWaitUntil:
+    notVisible: Robin Map
+    timeout: 10000

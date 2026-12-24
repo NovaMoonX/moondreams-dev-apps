@@ -12,8 +12,8 @@
     "waybi": {
       "live": {
         "$uid": {
-          ".read": "auth != null && (auth.uid === $uid || (root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').isNumber() && root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').val() > now) || (root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + auth.uid).exists() && (root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/level').val() === 'live' || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/level').val() === 'stream') && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/breakUntil').val() <= now)))",
-          ".write": "auth != null && auth.uid === $uid",
+          ".read": "auth != null && (auth.uid === $uid || (!root.child('waybi/deletions/' + $uid).exists() && ((root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').isNumber() && root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').val() > now) || (root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + auth.uid).exists() && (root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/level').val() === 'live' || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/level').val() === 'stream') && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/breakUntil').val() <= now)))))",
+          ".write": "auth != null && auth.uid === $uid && (!newData.exists() || !root.child('waybi/deletions/' + $uid).exists())",
           ".validate": "newData.hasChildren(['lat', 'lon', 'accuracyM', 'atMs', 'updatedAt'])",
           "atMs": {
             ".validate": "newData.isNumber() && newData.val() > 0"
@@ -44,13 +44,21 @@
           },
           "source": {
             ".validate": "newData.isString() && newData.val().length <= 16"
+          },
+          "stopped": {
+            ".validate": "newData.isString() && (newData.val() === 'location-off' || newData.val() === 'precise-off' || newData.val() === 'background-off')"
           }
+        }
+      },
+      "liveWanted": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid"
         }
       },
       "stream": {
         "$uid": {
-          ".read": "auth != null && (auth.uid === $uid || (root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').isNumber() && root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').val() > now) || (root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + auth.uid).exists() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + $uid + '/level').val() === 'stream' && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + $uid + '/breakUntil').val() <= now)) || (root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + auth.uid).exists() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/level').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/level').val() !== 'nothing' && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/goLive/until').isNumber() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/goLive/until').val() > now && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/breakUntil').val() <= now)))",
-          ".write": "auth != null && auth.uid === $uid",
+          ".read": "auth != null && (auth.uid === $uid || (!root.child('waybi/deletions/' + $uid).exists() && ((root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').isNumber() && root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').val() > now) || (root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + auth.uid).exists() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + $uid + '/level').val() === 'stream' && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + $uid + '/breakUntil').val() <= now)) || (root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + auth.uid).exists() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/level').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/level').val() !== 'nothing' && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/goLive/until').isNumber() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/goLive/until').val() > now && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/breakUntil').val() <= now)))))",
+          ".write": "auth != null && auth.uid === $uid && (!newData.exists() || !root.child('waybi/deletions/' + $uid).exists())",
           ".validate": "newData.hasChildren(['lat', 'lon', 'accuracyM', 'atMs', 'updatedAt']) || newData.hasChildren(['paused', 'updatedAt'])",
           "lat": {
             ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
@@ -90,7 +98,7 @@
       "points": {
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
-          ".write": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && (!newData.exists() || !root.child('waybi/deletions/' + $uid).exists())",
           "$at": {
             ".validate": "$at.matches(/^[0-9]{13}$/) && newData.hasChildren(['lat', 'lon', 'accuracyM', 'reason'])",
             "reason": {
@@ -114,6 +122,34 @@
             "source": {
               ".validate": "newData.isString() && newData.val().length <= 16"
             }
+          }
+        }
+      },
+      "devices": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$install": {
+            ".write": "auth != null && auth.uid === $uid && $install.matches(/^[A-Za-z0-9-]{8,64}$/)",
+            ".validate": "newData.hasChildren(['token', 'platform', 'updatedAt'])",
+            "token": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 4096"
+            },
+            "platform": {
+              ".validate": "newData.val() === 'android' || newData.val() === 'ios'"
+            },
+            "updatedAt": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
+      "checkIns": {
+        "$owner": {
+          "$asker": {
+            ".read": "auth != null && (auth.uid === $owner || auth.uid === $asker)"
           }
         }
       },
@@ -150,6 +186,9 @@
               "breakUntil": {
                 ".validate": "newData.isNumber() && newData.val() > 0"
               },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+              },
               "goLive": {
                 ".validate": "newData.hasChildren(['until', 'startedAt'])",
                 "until": {
@@ -173,6 +212,18 @@
         }
       },
       "circleTombstones": {
+        ".read": false,
+        ".write": false
+      },
+      "invites": {
+        ".read": false,
+        ".write": false
+      },
+      "circleInvites": {
+        ".read": false,
+        ".write": false
+      },
+      "inviteMisses": {
         ".read": false,
         ".write": false
       },
@@ -218,6 +269,177 @@
           "$viewer": {
             ".read": "auth != null && auth.uid === $viewer"
           }
+        }
+      },
+      "alertsFor": {
+        "$viewer": {
+          ".read": "auth != null && auth.uid === $viewer",
+          "$owner": {
+            "$pid": {
+              ".write": "auth != null && auth.uid === $viewer && $owner !== $viewer && $pid.matches(/^[A-Za-z0-9_-]{8,64}$/)",
+              ".validate": "newData.hasChildren(['arrive', 'leave', 'updatedAt'])",
+              "arrive": {
+                ".validate": "newData.isBoolean()"
+              },
+              "leave": {
+                ".validate": "newData.isBoolean()"
+              },
+              "updatedAt": {
+                ".validate": "newData.val() === now"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        }
+      },
+      "history": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "zone": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_+\\/-]{1,64}$/)"
+          },
+          "days": {
+            ".write": false
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "userPlaces": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$pid": {
+            ".write": "auth != null && auth.uid === $uid && $pid.matches(/^[A-Za-z0-9_-]{8,64}$/)",
+            ".validate": "newData.hasChildren(['name', 'kind', 'lat', 'lng', 'radiusM', 'createdAt', 'updatedAt'])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+            },
+            "kind": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-z]{1,16}$/)"
+            },
+            "lat": {
+              ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+            },
+            "lng": {
+              ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+            },
+            "radiusM": {
+              ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 500"
+            },
+            "createdAt": {
+              ".validate": "(data.exists() && newData.val() === data.val()) || (!data.exists() && newData.val() === now)"
+            },
+            "updatedAt": {
+              ".validate": "newData.val() === now"
+            },
+            "circles": {
+              "$cid": {
+                ".validate": "newData.val() === true && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists()"
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
+      "circlePlaces": {
+        "$cid": {
+          ".read": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists()",
+          "$pid": {
+            ".write": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists() && $pid.matches(/^[A-Za-z0-9_-]{8,64}$/) && ((!data.exists() && newData.child('createdBy').val() === auth.uid && newData.parent().parent().parent().child('userPlaces/' + auth.uid + '/' + $pid + '/circles/' + $cid).val() === true) || (data.exists() && data.child('createdBy').val() === auth.uid) || (data.exists() && !root.child('waybi/circles/' + $cid + '/members/' + data.child('createdBy').val()).exists()))",
+            ".validate": "newData.hasChildren(['name', 'kind', 'lat', 'lng', 'radiusM', 'createdBy', 'addedByName', 'createdAt', 'updatedAt', 'updatedBy'])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+            },
+            "kind": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-z]{1,16}$/)"
+            },
+            "lat": {
+              ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+            },
+            "lng": {
+              ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+            },
+            "radiusM": {
+              ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 500"
+            },
+            "createdAt": {
+              ".validate": "(data.exists() && newData.val() === data.val()) || (!data.exists() && newData.val() === now)"
+            },
+            "updatedAt": {
+              ".validate": "newData.val() === now"
+            },
+            "createdBy": {
+              ".validate": "(!data.exists() && newData.val() === auth.uid) || (data.exists() && newData.val() === data.val())"
+            },
+            "addedByName": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60 && (!data.exists() || newData.val() === data.val())"
+            },
+            "updatedBy": {
+              ".validate": "newData.val() === auth.uid"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
+      "placeQuiet": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$cid": {
+            ".write": "auth != null && auth.uid === $uid && !newData.exists()",
+            "$pid": {
+              ".write": "auth != null && auth.uid === $uid && $pid.matches(/^[A-Za-z0-9_-]{8,64}$/) && (!newData.exists() || (root.child('waybi/circles/' + $cid + '/members/' + $uid).exists() && root.child('waybi/circlePlaces/' + $cid + '/' + $pid).exists()))",
+              ".validate": "newData.val() === true"
+            }
+          }
+        }
+      },
+      "myPhoto": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.hasChildren(['jpeg', 'updatedAt'])",
+          "jpeg": {
+            ".validate": "newData.isString() && newData.val().length >= 100 && newData.val().length <= 60000 && newData.val().beginsWith('/9j/')"
+          },
+          "updatedAt": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "circlePhotos": {
+        "$cid": {
+          ".read": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('waybi/circles/' + $cid + '/members/' + $uid).exists())",
+            ".validate": "newData.hasChildren(['jpeg', 'updatedAt'])",
+            "jpeg": {
+              ".validate": "newData.isString() && newData.val().length >= 100 && newData.val().length <= 60000 && newData.val().beginsWith('/9j/')"
+            },
+            "updatedAt": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
+      "deletions": {
+        ".indexOn": ["deleteAt"],
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": false
         }
       }
     }

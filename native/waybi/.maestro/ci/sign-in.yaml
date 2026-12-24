@@ -1,0 +1,43 @@
+# The welcome's "I already have an account" reaches sign-in, and the test person (the Auth emulator only) lands on Home. A broken sign-in fails here.
+appId: dev.moondreams.waybi
+---
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: I already have an account
+# A tap that does nothing is reported, not hidden: on the CI emulator the first tap here has sometimes left the welcome
+# up for 20 seconds (#1704, Dec 22). If sign-in hasn't shown in 8 seconds, the flow takes a second-tap picture (the PR comment
+# lists it under "Taps that needed a second try") and taps once more, as a person would.
+- extendedWaitUntil:
+    visible:
+      id: emulator-sign-in
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: emulator-sign-in
+    commands:
+      - takeScreenshot: second-tap-sign-in
+      - tapOn: I already have an account
+- extendedWaitUntil:
+    visible:
+      id: emulator-sign-in
+    timeout: 20000
+- takeScreenshot: 02-sign-in
+- tapOn:
+    id: emulator-sign-in
+# Sign-in is done once its button is gone. Then: Home, the start-or-join step that someone in no circle lands on
+# (#1656), or the map tabs (#1653), found by the Map tab's id so a renamed tab or a translated title still counts.
+- extendedWaitUntil:
+    notVisible:
+      id: emulator-sign-in
+    timeout: 30000
+- runFlow:
+    when:
+      notVisible:
+        id: tab-map
+    commands:
+      - extendedWaitUntil:
+          visible: Your account|Start a circle or join one|Your circles|Map
+          timeout: 20000
+- takeScreenshot: 03-home

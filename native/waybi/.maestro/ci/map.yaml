@@ -1,0 +1,87 @@
+# The map home (#1601), signed in as the emulator's test person, who is in no circle and has sent no spot: the map,
+# the people sheet opened up and folded by Back (also after one drag from folded to the top), Back on another tab
+# left to that tab, Center on me with no spot of your own, then each tab. It ends on Sharing with Your account in
+# view, where the flows after it start.
+appId: dev.moondreams.waybi
+---
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- takeScreenshot: 06-map
+
+# The people sheet opens up from its title, and Back folds it before leaving the map.
+- tapOn:
+    id: people-sheet-header
+- extendedWaitUntil:
+    visible: Once you start or join a circle.*
+    timeout: 5000
+- takeScreenshot: 07-people-sheet
+- back
+- waitForAnimationToEnd
+- assertVisible:
+    id: map-screen
+- assertVisible:
+    id: tab-map
+
+# Back on another tab is that tab's: with the list opened up and Sharing in front, Back returns to the map rather
+# than folding a list nobody can see. Back on the map then folds it.
+- tapOn:
+    id: people-sheet-header
+- waitForAnimationToEnd
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible: The map shows who you see. This is who sees you.
+    timeout: 5000
+- back
+- waitForAnimationToEnd
+- assertVisible:
+    id: map-screen
+- back
+- waitForAnimationToEnd
+- assertVisible:
+    id: map-screen
+
+# Folded, then dragged to the top in one drag: Back still folds the list instead of leaving Waybi (Mac emulator
+# check, Dec 22: the drag passed the middle snap without the map hearing of it, so Back closed the app). Center on me
+# answering below shows the list came down from the top, where it covers that button.
+- swipe:
+    start: 50%, 50%
+    end: 50%, 92%
+    duration: 400
+- waitForAnimationToEnd
+- takeScreenshot: 07b-sheet-folded
+- swipe:
+    start: 50%, 76%
+    end: 50%, 6%
+    duration: 450
+- waitForAnimationToEnd
+- takeScreenshot: 07c-sheet-dragged-to-top
+- back
+- waitForAnimationToEnd
+- assertVisible:
+    id: map-screen
+- assertVisible:
+    id: people-sheet-header
+
+# No spot of your own yet: Center on me says so rather than doing nothing.
+- tapOn: Center on me
+- extendedWaitUntil:
+    visible: Your spot shows here once your phone has sent one.
+    timeout: 5000
+
+# Places has its screens (#1692); History stays hidden until its screens are built.
+- assertVisible:
+    id: tab-places
+- assertNotVisible:
+    id: tab-history
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible: The map shows who you see. This is who sees you.
+    timeout: 5000
+- assertVisible: Your circles
+- assertVisible: Your account
+- assertNotVisible: Tracking test
+- takeScreenshot: 08-sharing
