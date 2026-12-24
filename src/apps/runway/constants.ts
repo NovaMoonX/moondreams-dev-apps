@@ -1236,7 +1236,7 @@ export const LIGHT_PAY_WORDS = {
   pickFrom: 'Pick what covers it',
   dueNow: 'Due now, so taking from it leaves it short',
   wasNow: (was: string, now: string) => `${was} → ${now}`,
-  stays: (amount: string) => `Stays at ${amount}`,
+  then: 'Then',
   has: (amount: string) => `Has ${amount}`,
   hasThisPay: (amount: string) => `Has ${amount} this pay`,
   showAll: (count: number) => `Show all ${count}`,
@@ -5656,6 +5656,8 @@ export const CONFIRM_FLOW_WORDS = {
   moreBody: 'Added to Free\u00a0to\u00a0Spend.',
   coverCaption: 'Cover the difference',
   coverLead: 'Free\u00a0to\u00a0Spend is',
+  canCover: 'Can cover this:',
+  canCoverPart: 'Can cover part:',
   coverNone: (gap: string) =>
     `Free\u00a0to\u00a0Spend has nothing to cover the ${gap} difference, so some items get less this time.`,
   coverAction: 'Cover it from Free\u00a0to\u00a0Spend',
@@ -5663,6 +5665,7 @@ export const CONFIRM_FLOW_WORDS = {
   coveredAfter: 'Free\u00a0to\u00a0Spend will be',
   coveredStays: 'Free\u00a0to\u00a0Spend stays at',
   notInBank: 'This pay isn’t in your bank yet.',
+  notInBankShort: 'Pay not in bank yet',
   undo: 'Undo',
   suggestCaption: 'What gets less',
   suggestDetail: (planned: string) => `Planned ${planned}`,
@@ -5729,7 +5732,6 @@ export const CORRECT_COVER_WORDS = {
   freeRow: 'Free\u00a0to\u00a0Spend',
   coversDay: (amount: string) => `Covers ${amount} of this day.`,
   now: 'Now',
-  freeLead: 'Once this day gives back what it left, Free\u00a0to\u00a0Spend is',
   coverGone:
     'Free\u00a0to\u00a0Spend is now less than you chose to cover. Choose again before you correct the day.',
 } as const;
@@ -5809,7 +5811,6 @@ export const NEEDS_LOOK_WORDS = {
 /** Round 7b package F2: a cover already taken, when the difference has since grown. */
 export const COVER_GROWN_WORDS = {
   grown: (gap: string) => `The difference is now ${gap}.`,
-  grownHidden: 'The difference has grown since you covered it.',
   coverMore: (amount: string) => `Cover ${amount} instead`,
 } as const;
 

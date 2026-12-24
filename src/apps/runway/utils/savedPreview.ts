@@ -1,10 +1,6 @@
 import type { RootState } from '@/store';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
-import {
-  CONFIRM_FLOW_WORDS,
-  LIGHT_PAY_WORDS,
-  MOVE_WORDS,
-} from '@apps/runway/constants';
+import { LIGHT_PAY_WORDS, MOVE_WORDS } from '@apps/runway/constants';
 import {
   buildRecords,
   type BuildRecordsInput,
@@ -13,8 +9,8 @@ import {
   getCorrectionId,
   type EffectiveSplit,
 } from '@apps/runway/engine/correct';
+import { DAY_MS } from '@apps/runway/engine/dates';
 import { getCoveredCents } from '@apps/runway/engine/billCover';
-import { findDepositDays } from '@apps/runway/engine/matching';
 import {
   selectBalances,
   selectBillCover,
@@ -24,7 +20,6 @@ import { stateWithMoves } from '@apps/runway/store/selectors/lateBillSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectBills,
-  selectDepositDays,
   selectLinkedDeposit,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
@@ -37,7 +32,6 @@ import type {
   DateOnly,
   OpenDay,
   OpenMove,
-  OpenPurchase,
   OpenRecord,
 } from '@apps/runway/types';
 
@@ -254,44 +248,42 @@ export const previewCorrectionCover = (
   gapCents: Cents,
 ) => readCover(state, stateWithCorrection(state, base, payload), gapCents);
 
-// A deposit the person placed some other way still counts as in the bank, as does a pending one.
-const isPayInBank = (state: RootState, dayKey: string, today: DateOnly) => {
-  if (selectLinkedDeposit(state, dayKey) !== null) return true;
-  const { purchases } = state.runway;
-  const unlinked = purchases.map((purchase): OpenPurchase => ({
-    ...purchase,
-    needsHome: true,
-    status: 'posted',
-    assignedBy: null,
-  }));
-  const { clear, offers } = findDepositDays(
-    unlinked,
-    selectDepositDays(state, today),
-    purchases,
-  );
-  return (
-    [...clear.values()].includes(dayKey) ||
-    [...offers.values()].some((dayKeys) => dayKeys.includes(dayKey))
+// Any money in that is near the day and large enough to be some of this pay leaves it untold, however it was sorted.
+const PAY_REACH_MS = 14 * DAY_MS;
+const PAY_PART = 0.1;
+
+const isPayMaybeIn = (state: RootState, pay: PayAsked) => {
+  if (selectLinkedDeposit(state, pay.dayKey) !== null) return true;
+  const from = Math.min(pay.dayOn ?? pay.today, pay.today) - PAY_REACH_MS;
+  return state.runway.purchases.some(
+    (purchase) =>
+      purchase.source === 'link' &&
+      purchase.incomeDayId === null &&
+      purchase.pairedWithId === null &&
+      -purchase.amountCents >= Math.max(1, pay.arrivedCents * PAY_PART) &&
+      purchase.date >= from,
   );
 };
 
-/** Whether this day's pay is missing from what Free to Spend reads; only ever at Link, where it follows the bank. */
-export const selectIsPayAway = (
-  state: RootState,
-  dayKey: string,
-  today: DateOnly,
-) => selectLevel(state) === 'link' && !isPayInBank(state, dayKey, today);
+interface PayAsked {
+  dayKey: string;
+  dayOn: DateOnly | null;
+  /** What the person says came in. */
+  arrivedCents: Cents;
+  today: DateOnly;
+}
 
-/** The reason beside a Free to Spend that drops further than the cover takes, when the pay not being in the bank is why. */
-export const getPayAwayNote = (
+/** Whether this day's pay is surely missing from what Free to Spend reads; only ever at Link, where it follows the bank. */
+export const selectIsPayAway = (state: RootState, pay: PayAsked) =>
+  selectLevel(state) === 'link' && !isPayMaybeIn(state, pay);
+
+/** Whether a Free to Spend that drops further than the cover takes needs the reason that the pay is not in the bank. */
+export const isPayAwayDrop = (
   isPayAway: boolean,
   beforeCents: Cents,
   afterCents: Cents,
   coverCents: Cents,
-) =>
-  isPayAway && beforeCents - afterCents > coverCents
-    ? CONFIRM_FLOW_WORDS.notInBank
-    : null;
+) => isPayAway && beforeCents - afterCents > coverCents;
 
 export interface FreeMovePreview {
   /** Both as Home says Free to Spend, what it holds for bills taken off. */

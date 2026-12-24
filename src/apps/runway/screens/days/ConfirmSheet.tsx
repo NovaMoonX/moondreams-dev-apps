@@ -82,7 +82,7 @@ import {
   describeHeld,
   previewConfirm,
   previewConfirmCover,
-  getPayAwayNote,
+  isPayAwayDrop,
   selectIsPayAway,
 } from '@apps/runway/utils/savedPreview';
 import { formatRange } from '@apps/runway/utils/rangeText';
@@ -144,9 +144,6 @@ function ConfirmSheet({
   const { day, draft } = view;
   const today = todayAsUtcDate();
   const balances = useAppSelector(selectBalances);
-  const isPayAway = useAppSelector((state) =>
-    selectIsPayAway(state, day.dayKey, today),
-  );
   // The preview below reads the whole ledger, so any of it changing draws the sheet again.
   const ledger = useAppSelector((state) => state.runway);
   const emojiOf = useRecordedEmojiResolver();
@@ -188,6 +185,14 @@ function ConfirmSheet({
 
   const arrivedCents = parseMoneyToCents(formData.amount);
   const hasAmount = arrivedCents !== null && arrivedCents > 0;
+  const isPayAway = useAppSelector((state) =>
+    selectIsPayAway(state, {
+      dayKey: day.dayKey,
+      dayOn: day.on,
+      arrivedCents: arrivedCents ?? 0,
+      today,
+    }),
+  );
   const arrivedOn = fromDateInputValue(formData.arrivedOn) ?? null;
   const plannedText = isHidden ? null : formatCentsShort(draft.moneyCents);
   const isOneTime = getOneTimePayIds(plan).has(day.payLineId);
@@ -558,12 +563,16 @@ function ConfirmSheet({
               freeCents={room < gap ? room : freeNowCents}
               freeAfterCents={covering?.freeAfterCents ?? freeNowCents}
               freeNowCents={freeNowCents}
-              note={getPayAwayNote(
-                isPayAway,
-                freeNowCents,
-                covering?.freeAfterCents ?? freeNowCents,
-                cover,
-              )}
+              note={
+                isPayAwayDrop(
+                  isPayAway,
+                  freeNowCents,
+                  covering?.freeAfterCents ?? freeNowCents,
+                  cover,
+                )
+                  ? CONFIRM_FLOW_WORDS.notInBankShort
+                  : null
+              }
               isHidden={isHidden}
               isDisabled={isSaving}
               onCover={() => setCoverChoice(coverable)}
@@ -572,7 +581,7 @@ function ConfirmSheet({
           </div>
         </ActionSection>
       )}
-      {hasAmount && hasCuts && (
+      {!isHidden && hasAmount && hasCuts && (
         <ActionSection caption={CONFIRM_FLOW_WORDS.suggestCaption}>
           {cutsSection}
         </ActionSection>

@@ -21,7 +21,7 @@ import {
 import { previewLightPay } from '../../src/apps/runway/utils/lightPayPreview.ts';
 import {
   previewConfirm,
-  getPayAwayNote,
+  isPayAwayDrop,
   previewConfirmCover,
   selectIsPayAway,
   previewCorrection,
@@ -870,41 +870,74 @@ assert.deepEqual(correctionAt('link', 200_000, 120_000, 150_000), {
   const [first] = selectComingDays(state, today);
   assert.equal(selectPlanWithoutPay(state, first.dayKey).freeCents, 420_000);
 }
-// The reason beside a drop bigger than the cover: said at Link while the deposit is not in, never once it is, never at Plan or Track.
-(
-  [
-    ['link', false, 'This pay isn’t in your bank yet.'],
-    ['link', true, null],
-    ['track', false, null],
-    ['plan', false, null],
-  ] as const
-).forEach(([level, isDeposited, note]) => {
-  const state = levelState(level, 420_000);
-  const [first] = selectComingDays(state, today);
-  const deposit = {
-    id: 'deposit',
+// The reason beside a drop bigger than the cover: at Link, only when no money in could be this pay.
+const moneyIn = (cents: number, date: number, dayKey: string | null = null) =>
+  ({
+    id: `in-${cents}-${date}`,
     source: 'link',
     status: 'posted',
     accountId: 'checking',
-    amountCents: -120_000,
-    date: today,
+    amountCents: -cents,
+    date,
     needsHome: false,
-    incomeDayId: first.dayKey,
+    incomeDayId: dayKey,
+    pairedWithId: null,
     assignedBy: 'app',
-  } as unknown as OpenPurchase;
+  }) as unknown as OpenPurchase;
+
+(
+  [
+    // [level, what came in as money, what the person says came in, is the reason shown]
+    ['link', [], 120_000, true],
+    // Under half the usual $2,000 and in the bank.
+    ['link', [moneyIn(80_000, today)], 80_000, false],
+    // Not in: only a little interest, and a paycheck from five weeks back.
+    [
+      'link',
+      [moneyIn(12, today), moneyIn(200_000, today - 35 * DAY_MS)],
+      80_000,
+      true,
+    ],
+    // Partly in: $500 of the $1,200.
+    ['link', [moneyIn(50_000, today)], 120_000, false],
+    ['track', [], 120_000, false],
+    ['plan', [], 120_000, false],
+  ] as const
+).forEach(([level, purchases, arrivedCents, isShown]) => {
+  const state = levelState(level, 420_000);
+  const [first] = selectComingDays(state, today);
   const read = {
     ...state,
-    runway: { ...state.runway, purchases: isDeposited ? [deposit] : [] },
-  } as RootState;
-  assert.equal(
-    getPayAwayNote(
-      selectIsPayAway(read, first.dayKey, today),
-      270_000,
-      120_000,
-      30_000,
-    ),
-    note,
-  );
+    runway: { ...state.runway, purchases },
+  } as unknown as RootState;
+  const isPayAway = selectIsPayAway(read, {
+    dayKey: first.dayKey,
+    dayOn: first.on,
+    arrivedCents,
+    today,
+  });
+  assert.equal(isPayAwayDrop(isPayAway, 270_000, 120_000, 30_000), isShown);
 });
+// Linked to the day, even in part, leaves it untold.
+{
+  const state = levelState('link', 420_000);
+  const [first] = selectComingDays(state, today);
+  const read = {
+    ...state,
+    runway: {
+      ...state.runway,
+      purchases: [moneyIn(50_000, today, first.dayKey)],
+    },
+  } as unknown as RootState;
+  assert.equal(
+    selectIsPayAway(read, {
+      dayKey: first.dayKey,
+      dayOn: first.on,
+      arrivedCents: 120_000,
+      today,
+    }),
+    false,
+  );
+}
 mock.timers.reset();
 console.log('cover card: the figures at Plan, Track and Link');

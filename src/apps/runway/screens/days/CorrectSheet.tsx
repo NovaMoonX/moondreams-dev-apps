@@ -80,7 +80,7 @@ import {
   describeHeld,
   previewCorrection,
   previewCorrectionCover,
-  getPayAwayNote,
+  isPayAwayDrop,
   selectIsPayAway,
 } from '@apps/runway/utils/savedPreview';
 import type { Cents, CorrectionChange, DateOnly } from '@apps/runway/types';
@@ -130,9 +130,6 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const cutsId = useId();
   const { isHidden } = useValuesHidden();
   const balances = useAppSelector(selectBalances);
-  const isPayAway = useAppSelector((state) =>
-    selectIsPayAway(state, dayKey, todayAsUtcDate()),
-  );
   // The preview and the give-back read the whole ledger, so any of it changing draws the sheet again.
   const ledger = useAppSelector((state) => state.runway);
   const dayOn = useAppSelector(
@@ -171,6 +168,14 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   }, []);
 
   const arrivedCents = parseMoneyToCents(amount);
+  const isPayAway = useAppSelector((state) =>
+    selectIsPayAway(state, {
+      dayKey,
+      dayOn,
+      arrivedCents: arrivedCents ?? base.arrivedCents,
+      today: todayAsUtcDate(),
+    }),
+  );
   const parsed = Object.entries(lineInputs).map(
     ([lineId, text]) => [lineId, parseMoneyToCents(text)] as const,
   );
@@ -306,15 +311,15 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
           previewCorrection(store.getState(), base, saving),
         )
       : null;
-  const payNote =
-    saved !== null && freeCents !== null
-      ? getPayAwayNote(
-          isPayAway,
-          freeCents,
-          saved.freeAfterCents,
-          Math.max(0, -(saving?.freeToSpendCents ?? 0)),
-        )
-      : null;
+  const isPayNoted =
+    saved !== null &&
+    freeCents !== null &&
+    isPayAwayDrop(
+      isPayAway,
+      freeCents,
+      saved.freeAfterCents,
+      Math.max(0, -(saving?.freeToSpendCents ?? 0)),
+    );
   const heldNotes = describeHeld(
     saved?.held ?? [],
     new Set(
@@ -526,8 +531,11 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
           value={
             Object.hasOwn(lineInputs, editingLine.lineId)
               ? lineInputs[editingLine.lineId]
-              : centsToInputValue(editingLine.cents)
+              : isHidden
+                ? ''
+                : centsToInputValue(editingLine.cents)
           }
+          emptyText={isHidden ? MASK : undefined}
           onChange={(text) =>
             setLineInputs((current) => ({
               ...current,
@@ -593,14 +601,15 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                   freeCents={isGivingBack || room < gap ? room : freeNowCents}
                   freeAfterCents={covering?.freeAfterCents ?? freeNowCents}
                   freeNowCents={freeNowCents}
-                  note={getPayAwayNote(
-                    isPayAway,
-                    freeNowCents,
-                    covering?.freeAfterCents ?? freeNowCents,
-                    cover,
-                  )}
-                  freeLead={
-                    isGivingBack ? CORRECT_COVER_WORDS.freeLead : undefined
+                  note={
+                    isPayAwayDrop(
+                      isPayAway,
+                      freeNowCents,
+                      covering?.freeAfterCents ?? freeNowCents,
+                      cover,
+                    )
+                      ? CONFIRM_FLOW_WORDS.notInBankShort
+                      : null
                   }
                   isHidden={isHidden}
                   isDisabled={isSaving}
@@ -610,7 +619,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
               </div>
             </ActionSection>
           )}
-          {(undoInputs !== null || suggested.length > 0) && (
+          {!isHidden && (undoInputs !== null || suggested.length > 0) && (
             <ActionSection caption={CONFIRM_FLOW_WORDS.suggestCaption}>
               <CutsSection
                 id={cutsId}
@@ -707,9 +716,9 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                               </MaskedText>
                             </p>
                           )}
-                          {!isHidden && payNote !== null && (
+                          {!isHidden && isPayNoted && (
                             <p className='text-muted-foreground text-sm'>
-                              {payNote}
+                              {CONFIRM_FLOW_WORDS.notInBank}
                             </p>
                           )}
                         </>
