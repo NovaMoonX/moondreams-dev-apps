@@ -50,6 +50,8 @@ const loadCache = (): Saved => {
   }
 };
 const saved = loadCache();
+console.log(`Saved GitHub answers from the last run: ${Object.keys(saved).length}.`);
+let shown = false;
 const used: Saved = {};
 const reads = { fresh: 0, unchanged: 0 };
 let finished = false;
@@ -75,6 +77,11 @@ const api = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
       ...init.headers,
     },
   });
+  // The first read that had a saved answer says what GitHub did with its ETag, so a run that saves nothing shows why.
+  if (before && !shown) {
+    shown = true;
+    console.log(`First saved read: sent ${before.etag}, got ${response.status} with ${response.headers.get('etag')}.`);
+  }
   if (before && response.status === 304) {
     reads.unchanged += 1;
     used[path] = before;
