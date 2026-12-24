@@ -677,16 +677,27 @@ function ItemSheet({
     },
     onUndone: isOpened ? onUndone : undefined,
   });
-  const paidInstead = useBillPaid({
+  const passedPayment =
+    openedFacts.payments[itemId]?.find(
+      (entry) => entry.dueOn === choice.passedDueOn,
+    ) ?? null;
+  const isInstead = choice.insteadDueOn !== null;
+  const otherPayment = isInstead ? openedPayment : passedPayment;
+  // A passed-over payment isn't the one the opener asked about, so its callbacks stay out of it.
+  const paidOther = useBillPaid({
     billId: itemId,
     billName: version?.payload.name ?? '',
-    payment: choice.insteadDueOn === null ? null : openedPayment,
-    onMarked,
-    onUndone,
+    payment: otherPayment,
+    onMarked: isInstead ? onMarked : undefined,
+    onUndone: isInstead ? onUndone : undefined,
     isDated: true,
   });
   const [isAskingPaid, setIsAskingPaid] = useState(false);
-  const [isAskingInstead, setIsAskingInstead] = useState(false);
+  const [isAskingOther, setIsAskingOther] = useState(false);
+  const markOther = () => {
+    if (paidOther.needsAmount) setIsAskingOther(true);
+    else void paidOther.mark();
+  };
   const [isStartOpen, setIsStartOpen] = useState(false);
   const [isFromMore, setIsFromMore] = useState(false);
   const [cameFrom, setCameFrom] = useState<View[]>([]);
@@ -774,9 +785,9 @@ function ItemSheet({
     isTrackingLevel(level) && payment
       ? getBillCardName(versions, allCards, itemId, payment.dueOn)
       : null;
-  const paidInsteadCardName =
-    isTrackingLevel(level) && openedPayment
-      ? getBillCardName(versions, allCards, itemId, openedPayment.dueOn)
+  const otherCardName =
+    isTrackingLevel(level) && otherPayment
+      ? getBillCardName(versions, allCards, itemId, otherPayment.dueOn)
       : null;
   const itemKind: ItemKind = version.kind ?? kind;
   const billFill =
@@ -2190,14 +2201,29 @@ function ItemSheet({
                 label={ITEM_SHEET_R2_WORDS.markInstead(
                   formatDateOrdinalUTC(choice.insteadDueOn),
                 )}
-                isDisabled={paidInstead.isBusy}
-                onClick={() => {
-                  if (paidInstead.needsAmount) setIsAskingInstead(true);
-                  else void paidInstead.mark();
-                }}
+                isDisabled={paidOther.isBusy}
+                onClick={markOther}
               />
             </ActionGroup>
           )}
+        </div>
+      )}
+      {hasBillRow && passedPayment !== null && (
+        <div className='space-y-1.5'>
+          <Button
+            type='button'
+            className='w-full gap-2'
+            disabled={paidOther.isBusy}
+            onClick={markOther}
+          >
+            <Check className='h-4 w-4' aria-hidden='true' />
+            {ITEM_SHEET_R2_WORDS.markDated(
+              formatDateOrdinalUTC(passedPayment.dueOn),
+            )}
+          </Button>
+          <p className='text-muted-foreground text-center text-[13px]'>
+            {getMarkPaidSub(passedPayment)}
+          </p>
         </div>
       )}
       {isLatePassedOver && coverButton}
@@ -2470,19 +2496,19 @@ function ItemSheet({
             onClose={() => setIsAskingPaid(false)}
           />
         )}
-        {isAskingInstead && openedPayment && (
+        {isAskingOther && otherPayment && (
           <PaidAmountSheet
             payment={{
               ...toBillAmountPayment(
                 payload.name,
-                openedPayment,
-                paidInsteadCardName,
-                paidInstead.getEffect,
+                otherPayment,
+                otherCardName,
+                paidOther.getEffect,
               ),
-              name: `${payload.name} due ${formatDateOrdinalUTC(openedPayment.dueOn)}`,
+              name: `${payload.name} due ${formatDateOrdinalUTC(otherPayment.dueOn)}`,
             }}
-            onMark={paidInstead.mark}
-            onClose={() => setIsAskingInstead(false)}
+            onMark={paidOther.mark}
+            onClose={() => setIsAskingOther(false)}
           />
         )}
         {isCorrecting && check?.kind === 'amount' && (

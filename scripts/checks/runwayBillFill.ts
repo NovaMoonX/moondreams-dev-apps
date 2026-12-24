@@ -698,10 +698,18 @@ const horizon = utc(2027, 10, 1);
   assert.deepEqual(getLateChoice(on(13), on(12)), {
     dueOn: on(12).dueOn,
     insteadDueOn: on(13).dueOn,
+    passedDueOn: null,
   });
   assert.deepEqual(getLateChoice(on(12), on(12)), {
     dueOn: on(12).dueOn,
     insteadDueOn: null,
+    passedDueOn: null,
+  });
+  // Opened on a paid January, December is still offered.
+  assert.deepEqual(getLateChoice(on(13, { paid: {} }), on(12)), {
+    dueOn: on(13).dueOn,
+    insteadDueOn: null,
+    passedDueOn: on(12).dueOn,
   });
   // Shown on December, the header and button are December's: the date differs from the opened one.
   assert.notEqual(getLateChoice(on(13), on(12)).dueOn, on(13).dueOn);
