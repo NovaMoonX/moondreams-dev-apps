@@ -12,22 +12,34 @@ export type PlacesChoice = 'leave' | 'take';
  * The two answers, as the person reads them. `circle` is the circle's name, or "your circles" for every circle at
  * once; `count` is how many places it covers, for "it" or "them".
  */
-export function placesChoices(circle: string, count: number) {
+export function placesChoices(
+  circle: string,
+  count: number,
+  /** Deleting the account rather than leaving one circle: taking them deletes them, and keeping them drops the name. */
+  deleting = false,
+) {
   const one = count === 1;
+  const them = one ? 'it' : 'them';
   return [
     {
       value: 'leave' as const,
       title: one ? `Keep it in ${circle}` : `Keep them in ${circle}`,
-      body: one
-        ? 'Everyone still there keeps it, and anyone there can rename, move or remove it.'
-        : 'Everyone still there keeps them, and anyone there can rename, move or remove them.',
+      body: deleting
+        ? `Everyone still there keeps ${them}, shown as added by someone who left, and anyone there can rename, move or remove ${them}.`
+        : `Everyone still there keeps ${them}, and anyone there can rename, move or remove ${them}.`,
     },
     {
       value: 'take' as const,
-      title: one ? 'Take it with me' : 'Take them with me',
-      body: one
-        ? `It comes off ${circle}. You keep it in **Places**.`
-        : `They come off ${circle}. You keep them in **Places**.`,
+      title: deleting
+        ? one
+          ? 'Delete it with my account'
+          : 'Delete them with my account'
+        : one
+          ? 'Take it with me'
+          : 'Take them with me',
+      body: deleting
+        ? `${one ? 'It comes' : 'They come'} off ${circle} and ${one ? 'is' : 'are'} deleted with the rest of your account.`
+        : `${one ? 'It comes' : 'They come'} off ${circle}. You keep ${them} in **Places**.`,
     },
   ];
 }
@@ -38,15 +50,17 @@ export function PlacesChoiceOptions({
   count,
   value,
   onChange,
+  deleting = false,
 }: {
   circle: string;
   count: number;
   value: PlacesChoice | null;
   onChange: (value: PlacesChoice) => void;
+  deleting?: boolean;
 }) {
   return (
     <View accessibilityRole='radiogroup' className='gap-2'>
-      {placesChoices(circle, count).map((choice) => {
+      {placesChoices(circle, count, deleting).map((choice) => {
         const picked = choice.value === value;
         return (
           <Pressable
