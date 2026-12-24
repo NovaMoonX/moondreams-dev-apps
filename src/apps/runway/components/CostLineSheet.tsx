@@ -1,19 +1,22 @@
 import { useRef, useState } from 'react';
-import { CalendarClock, DoorOpen, Undo2 } from 'lucide-react';
+import { CalendarClock, DoorOpen, PiggyBank, Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import CostShareView from '@apps/runway/components/CostShareView';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import SheetHead from '@apps/runway/components/SheetHead';
 import {
+  CHECKLIST_R3_WORDS,
   HORIZON_WORDS,
   ITEM_SHEET_WORDS,
+  NEEDS_LOOK_WORDS,
   PAY_SHARE_WORDS,
   PRIORITY_LABELS,
 } from '@apps/runway/constants';
@@ -55,20 +58,24 @@ function CostLineSheet({
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const stance = useAppSelector(selectStance);
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
-  const [view, setView] = useState<'menu' | 'change' | 'item'>('menu');
+  const [view, setView] = useState<'menu' | 'change' | 'item' | 'cover'>(
+    'menu',
+  );
+  const { isHidden } = useValuesHidden();
   const shareCloseRef = useRef<(() => void) | null>(null);
   const requestClose = () => (shareCloseRef.current ?? onClose)();
   const found = horizons.find(({ item }) => item.id === line.itemId) ?? null;
   const { cost } = line;
   const cents = formatCents(line.cents);
 
-  if (view === 'item' && found) {
+  if ((view === 'item' || view === 'cover') && found) {
     return (
       <HorizonSheet
         itemId={line.itemId}
         horizon={found.version.payload}
         today={today}
         stance={stance}
+        coverCents={view === 'cover' ? line.shortBy : null}
         onClose={onClose}
       />
     );
@@ -84,6 +91,10 @@ function CostLineSheet({
     rest?.kind === 'onePay' &&
     comingDays.some((entry) => entry.dayKey === rest.dayKey);
   const isPickedPay = isPickComing && rest.dayKey === dayKey;
+  const isShort = line.shortBy > 0;
+  const shortWord = isHidden
+    ? NEEDS_LOOK_WORDS.short
+    : CHECKLIST_R3_WORDS.short(formatCentsShort(line.shortBy));
   const getWhy = () => {
     if (line.repaysFree) return HORIZON_WORDS.lineBackSheet(cleanName, date);
     const total = formatCents(cost.totalCents);
@@ -120,16 +131,30 @@ function CostLineSheet({
             label={ITEM_SHEET_WORDS.fromThisDay}
             figure={cents}
             priority={line.tier}
-            fact={`${PRIORITY_LABELS[line.tier]} · ${
+            fact={[
+              PRIORITY_LABELS[line.tier],
+              isShort && shortWord,
               line.repaysFree
                 ? HORIZON_WORDS.lineBack
-                : HORIZON_WORDS.lineDue(date)
-            }`}
+                : HORIZON_WORDS.lineDue(date),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           />
           <p className='text-sm'>
             <MaskedText>{getWhy()}</MaskedText>
           </p>
           <ActionGroup isRoomy>
+            {found && isShort && !line.repaysFree && (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<PiggyBank />}
+                label={HORIZON_WORDS.putMore}
+                onClick={() => setView('cover')}
+              />
+            )}
             {canChange && !line.repaysFree && (
               <ActionRow
                 isGrouped

@@ -1,7 +1,12 @@
 import { useAppSelector, type RootState } from '@/store';
 import { usePaydayContext } from '@apps/runway/hooks/useComingUp';
 import type { ListedDay } from '@apps/runway/engine/depositDays';
-import { selectPayTransfers } from '@apps/runway/store/selectors/moveSelectors';
+import { getLineTitle } from '@apps/runway/engine/differences';
+import { HORIZON_WORDS } from '@apps/runway/constants';
+import {
+  selectDayMoveState,
+  selectPayTransfers,
+} from '@apps/runway/store/selectors/moveSelectors';
 import {
   selectEffectiveSplit,
   selectIsDayCorrectable,
@@ -9,7 +14,11 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
 import {
+  countOpenTodos,
   getPaydaySteps,
+  isQuietBillRow,
+  omitCardedRows,
+  type CardedPayment,
   type PaydayContext,
 } from '@apps/runway/utils/paydaySteps';
 
@@ -19,40 +28,84 @@ const getDayTodos = (
   day: ListedDay,
   nextPayOn: number | null,
 ) => {
-  const doneLineIds = selectOpenDay(state, day.dayKey)?.doneLineIds ?? [];
+  const { done } = selectDayMoveState(state, context.today, day.dayKey);
   const notes = selectOpenDay(state, day.dayKey)?.moveNotes ?? {};
   const hopIds = new Set([
     ...selectPayTransfers(state, context.today, day.dayKey).transfers.map(
       (transfer) => transfer.lineId,
     ),
-    ...Object.keys(notes).filter((lineId) => doneLineIds.includes(lineId)),
+    ...Object.keys(notes).filter((lineId) => done.has(lineId)),
   ]);
   const { today: rows } = getPaydaySteps(
     {
       dayKey: day.dayKey,
       on: day.on,
       lines: selectEffectiveSplit(state, day.dayKey)?.lines ?? [],
-      doneLineIds,
     },
     { ...context, nextPayOn },
   );
-  return { ...rows, hopIds: [...hopIds], done: new Set(doneLineIds) };
+  return { ...rows, hopIds: [...hopIds], done };
 };
 
 export function useTodoCount(
   days: readonly ListedDay[],
   today: number,
   nextPayOn: number | null,
+  carded: readonly CardedPayment[],
 ) {
   const context = usePaydayContext(today);
-  return useAppSelector((state) =>
-    days.reduce((sum, day) => {
-      const todos = getDayTodos(state, context, day, nextPayOn);
-      return (
-        sum + todos.bills.length + todos.costs.length + todos.hopIds.length
-      );
-    }, 0),
+  const getSum =
+    (count: (todos: ReturnType<typeof getDayTodos>) => number) =>
+    (state: RootState) =>
+      days.reduce((sum, day) => {
+        const todos = getDayTodos(state, context, day, nextPayOn);
+        return (
+          sum +
+          count({
+            ...todos,
+            bills: omitCardedRows(todos.bills, carded),
+            costs: omitCardedRows(todos.costs, carded),
+          })
+        );
+      }, 0);
+  const rows = useAppSelector(
+    getSum(
+      ({ bills, costs, hopIds }) => bills.length + costs.length + hopIds.length,
+    ),
   );
+  const open = useAppSelector(
+    getSum((todos) =>
+      countOpenTodos({
+        ...todos,
+        bills: todos.bills.filter((row) => !isQuietBillRow(row, today)),
+      }),
+    ),
+  );
+  // One string, so the store's answer compares equal until a line really changes.
+  const toPay = useAppSelector((state) =>
+    days
+      .flatMap((day) => {
+        const todos = getDayTodos(state, context, day, nextPayOn);
+        const isDue = (row: {
+          payment: { paid: object | null; dueOn: number } | null;
+        }) =>
+          row.payment !== null &&
+          row.payment.paid === null &&
+          row.payment.dueOn <= today;
+        return [
+          ...omitCardedRows(todos.bills, carded)
+            .filter(isDue)
+            .map((row) => getLineTitle(row.line)),
+          ...omitCardedRows(todos.costs, carded)
+            .filter(isDue)
+            .map((row) =>
+              HORIZON_WORDS.costLineName(row.cost.name, row.horizon.name),
+            ),
+        ];
+      })
+      .join('\n'),
+  );
+  return { rows, open, toPay: toPay === '' ? [] : toPay.split('\n') };
 }
 
 /** How many of a pay's to-dos were never ticked once a later pay has come; 0 before then, and for a pay that can't be changed. */
@@ -67,13 +120,6 @@ export function useUntickedCount(day: ListedDay) {
       !selectIsDayCorrectable(state, day.dayKey)
     )
       return 0;
-    const todos = getDayTodos(state, context, day, nextPayOn);
-    return (
-      todos.bills.filter(({ line, payment }) =>
-        payment ? payment.paid === null : !todos.done.has(line.lineId),
-      ).length +
-      todos.costs.filter(({ payment }) => !payment.paid).length +
-      todos.hopIds.filter((lineId) => !todos.done.has(lineId)).length
-    );
+    return countOpenTodos(getDayTodos(state, context, day, nextPayOn));
   });
 }

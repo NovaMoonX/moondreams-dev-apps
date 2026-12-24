@@ -59,6 +59,9 @@ import {
   getBillStartsOn,
   isUndatedBill,
 } from '@apps/runway/utils/billText';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import { describeLateShort } from '@apps/runway/utils/homeCards';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
@@ -109,6 +112,8 @@ function BillsScreen() {
   const lookahead = useDeferredLookahead(today, isLoaded);
   const dueCosts = useDueCostRows(lookahead, today);
   const dueBills = useDueBillEntries(lookahead, today);
+  const billShorts = useBillShorts(today, lookahead, dueBills);
+  const { isHidden } = useValuesHidden();
   const { checks } = useAutoChecks();
   const hasDue = dueBills.length + dueCosts.length + checks.length > 0;
   const groups = useAppSelector((state) => selectGroups(state, today));
@@ -158,6 +163,7 @@ function BillsScreen() {
   const [query, setQuery] = useState('');
   const [openGroupId, setOpenGroupId] = useState<string | null>(null);
   const [openBillId, setOpenBillId] = useState<string | null>(null);
+  const [openDueOn, setOpenDueOn] = useState<number | null>(null);
 
   const hasSearch = bills.length >= RUNWAY_SEARCH_THRESHOLD;
   const needle = hasSearch ? query.trim().toLowerCase() : '';
@@ -241,11 +247,36 @@ function BillsScreen() {
   const openBill = listed.find(
     ({ item }) => item.id === (openBillId ?? openItem?.itemId),
   );
+  const shownDueOn =
+    openBillId === null
+      ? (billShorts.find(({ itemId }) => itemId === openBill?.item.id)
+          ?.openDueOn ??
+        dueBills.find(({ billId }) => billId === openBill?.item.id)?.dueOn ??
+        null)
+      : openDueOn;
+  const shownPayment =
+    (openBill &&
+      payments[openBill.item.id]?.find(
+        (entry) => entry.dueOn === shownDueOn,
+      )) ??
+    openBill?.payment ??
+    null;
+  const getLateLine = (billId: string) => {
+    const short = billShorts.find(({ itemId }) => itemId === billId);
+    return short?.late
+      ? describeLateShort(short.late, short.shortCents, isHidden)
+      : null;
+  };
+  const openRow = (billId: string, dueOn: number | null) => {
+    setOpenBillId(billId);
+    setOpenDueOn(dueOn);
+  };
   const getOpenStep = () => {
     if (!openBill) return undefined;
     const isUndated = isUndatedBill(openBill.payload);
     if (openBillId !== null) return isNarrowed && isUndated ? 'due' : undefined;
     const step = openItem?.step ?? undefined;
+    if (step === 'moveDue') return 'due';
     return step === 'due' && !isUndated ? undefined : step;
   };
 
@@ -280,9 +311,10 @@ function BillsScreen() {
                   payment={payment}
                   startsOn={startsOn}
                   comingLine={comingLine}
+                  lateLine={getLateLine(item.id)}
                   planStance={stance}
                   today={today}
-                  onOpen={() => setOpenBillId(item.id)}
+                  onOpen={() => openRow(item.id, null)}
                   select={
                     isSelecting
                       ? {
@@ -318,7 +350,7 @@ function BillsScreen() {
           <DueBillsCard
             lookahead={lookahead}
             today={today}
-            onOpenBill={setOpenBillId}
+            onOpenBill={openRow}
             overflow='unfold'
           />
           <EmptyCard icon={<Receipt className='h-5 w-5' />}>
@@ -333,7 +365,7 @@ function BillsScreen() {
           <DueBillsCard
             lookahead={lookahead}
             today={today}
-            onOpenBill={setOpenBillId}
+            onOpenBill={openRow}
             overflow='unfold'
           />
         )}
@@ -507,7 +539,7 @@ function BillsScreen() {
           key={openBill.item.id}
           billId={openBill.item.id}
           bill={openBill.payload}
-          payment={openBill.payment}
+          payment={shownPayment}
           planStance={stance}
           today={today}
           startsAtStep={getOpenStep()}

@@ -1,0 +1,85 @@
+# Your places (#1604, canvas "Your places and who hears"), run once signed in: it makes Family and a place called Gym
+# in it, then the Yours group's Who hears opens the list, each place shows the circles that hear about it, and its
+# sheet changes them. Undo after taking Gym out of Family puts it back. Needs the Functions emulator for the search.
+appId: dev.moondreams.waybi
+---
+- openLink: waybi://circles
+- extendedWaitUntil:
+    visible: "Start a circle.*"
+    timeout: 15000
+- tapOn: "Start a circle.*"
+- extendedWaitUntil:
+    visible: Name your circle
+    timeout: 5000
+- tapOn: Family
+- tapOn: Make circle
+- extendedWaitUntil:
+    visible: Family is ready
+    timeout: 20000
+- tapOn: Go to the map
+- runFlow:
+    when:
+      visible: Add your phone number
+    commands:
+      - tapOn: Not now
+- tapOn:
+    id: tab-places
+- tapOn:
+    id: add-place
+- tapOn:
+    id: place-search
+- inputText: Maple
+- extendedWaitUntil:
+    visible: Maple Avenue
+    timeout: 20000
+- hideKeyboard
+- tapOn: Maple Avenue
+- extendedWaitUntil:
+    visible: Name this place
+    timeout: 5000
+- tapOn: Gym
+- tapOn:
+    id: place-next
+- tapOn:
+    id: circle-switch-Family
+- tapOn:
+    id: save-place
+- extendedWaitUntil:
+    visible: Gym is saved
+    timeout: 20000
+
+- tapOn:
+    id: tab-places
+- tapOn:
+    id: open-your-places
+- extendedWaitUntil:
+    visible: Your places
+    timeout: 10000
+- assertVisible: You decide which circles hear about each one.
+- assertVisible:
+    id: your-place-Gym
+- takeScreenshot: your-places-01-list
+- tapOn:
+    id: your-place-Gym
+- extendedWaitUntil:
+    visible: Who hears when you get here or leave
+    timeout: 5000
+- takeScreenshot: your-places-02-sheet
+# Off, then Undo: Gym is back in Family for the people there too (Undo used to put back only the person's own line).
+- tapOn:
+    id: circle-switch-Family
+- extendedWaitUntil:
+    visible: Gym is out of Family
+    timeout: 10000
+- tapOn: Undo
+- extendedWaitUntil:
+    visible:
+      id: circle-switch-Family
+      checked: true
+    timeout: 10000
+- tapOn:
+    id: your-place-done
+- extendedWaitUntil:
+    visible: 'Gym\. Heard by Family'
+    timeout: 10000
+- back

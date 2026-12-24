@@ -12,7 +12,7 @@ members, each person's circle list, direct shares, and the function-written `way
 (a pending account deletion: its owner reads it, only the deletion callables write it, and while it stands nobody
 else reads the person's spot and their phone adds no spot or day history), and places: each
 person's own (`waybi/userPlaces/$uid`), a circle's (`waybi/circlePlaces/$cid`, its members; changed by its maker, or by
-anyone there once the maker has left it with the circle) and each member's quiet switches (`waybi/placeQuiet/$uid`).
+anyone there once the maker has left it with the circle) and each member's quiet switches (`waybi/placeQuiet/$uid`), and each person's photo (`waybi/myPhoto/$uid`, theirs alone; a copy per circle at `waybi/circlePhotos/$cid/$uid`, read by its members).
 Run by `npm run check:rtdb-rules`, which starts the database emulator with this repo's rules. The emulator accepts
 unsigned tokens, so each caller is a token made here rather than an Auth emulator account.
 """
@@ -331,6 +331,7 @@ def places_cases(me, me_tok, places):
     shared = {**{k: v for k, v in own.items()}, 'createdBy': me, 'addedByName': 'Nova', 'updatedBy': me}
     mine = p['mine']
     edit = lambda who: {'name': 'Renamed', 'updatedAt': sv, 'updatedBy': who}
+    photo = {'jpeg': '/9j/' + 'A' * 200, 'updatedAt': sv}
     return [
         # Who reads a circle's places, and a person's own.
         ('places: a member reads the circle\'s places', 'GET', f'waybi/circlePlaces/{fam}', None, me_tok, 'allow'),
@@ -370,6 +371,24 @@ def places_cases(me, me_tok, places):
         ('places: a member reads another member\'s switches', 'GET', f'waybi/placeQuiet/{me}', None, tok['mom'], 'deny'),
         ('places: a member sets another member\'s switch', 'PUT', f'waybi/placeQuiet/{u["mom"]}/{fam}/{p["mom"]}', True, me_tok, 'deny'),
         ('places: a member sets a switch for a place the circle doesn\'t have', 'PUT', f'waybi/placeQuiet/{me}/{fam}/place-missing-{NOW}', True, me_tok, 'deny'),
+        # A person's photo: their own copy, and a copy in each circle they're in, read only by that circle's members.
+        ('photo: someone saves their own photo', 'PUT', f'waybi/myPhoto/{me}', photo, me_tok, 'allow'),
+        ('photo: someone reads their own photo', 'GET', f'waybi/myPhoto/{me}', None, me_tok, 'allow'),
+        ('photo: someone else reads a person\'s own photo', 'GET', f'waybi/myPhoto/{me}', None, tok['mom'], 'deny'),
+        ('photo: someone saves a photo in another person\'s name', 'PUT', f'waybi/myPhoto/{u["mom"]}', photo, me_tok, 'deny'),
+        ('photo: someone puts their photo in a circle they\'re in', 'PUT', f'waybi/circlePhotos/{fam}/{me}', photo, me_tok, 'allow'),
+        ('photo: a member of the circle reads the photos there', 'GET', f'waybi/circlePhotos/{fam}', None, tok['mom'], 'allow'),
+        ('photo: someone outside the circle reads its photos', 'GET', f'waybi/circlePhotos/{fam}', None, tok['outsider'], 'deny'),
+        ('photo: signed out reads a circle\'s photos', 'GET', f'waybi/circlePhotos/{fam}', None, None, 'deny'),
+        ('photo: someone reads every circle\'s photos', 'GET', 'waybi/circlePhotos', None, me_tok, 'deny'),
+        ('photo: someone puts their photo in a circle they aren\'t in', 'PUT', f'waybi/circlePhotos/{other}/{me}', photo, me_tok, 'deny'),
+        ('photo: a member puts a photo under another member', 'PUT', f'waybi/circlePhotos/{fam}/{u["mom"]}', photo, me_tok, 'deny'),
+        ('photo: someone saves something that isn\'t a JPEG', 'PUT', f'waybi/myPhoto/{me}', {**photo, 'jpeg': 'iVBOR' + 'A' * 200}, me_tok, 'deny'),
+        ('photo: someone saves a photo over 60,000 characters', 'PUT', f'waybi/myPhoto/{me}', {**photo, 'jpeg': '/9j/' + 'A' * 60000}, me_tok, 'deny'),
+        ('photo: someone saves a photo with a made-up time', 'PUT', f'waybi/myPhoto/{me}', {**photo, 'updatedAt': 1}, me_tok, 'deny'),
+        ('photo: someone saves a photo with an extra field', 'PUT', f'waybi/myPhoto/{me}', {**photo, 'note': 'x'}, me_tok, 'deny'),
+        ('photo: someone takes their photo out of a circle', 'DELETE', f'waybi/circlePhotos/{fam}/{me}', None, me_tok, 'allow'),
+        ('photo: someone removes their own photo', 'DELETE', f'waybi/myPhoto/{me}', None, me_tok, 'allow'),
         ('places: someone sets a switch in a circle they aren\'t in', 'PUT', f'waybi/placeQuiet/{me}/{other}/{p["other"]}', True, me_tok, 'deny'),
         ('places: a member writes something other than on into a switch', 'PUT', f'waybi/placeQuiet/{me}/{fam}/{p["mom"]}', 'off', me_tok, 'deny'),
         ('places: a member removes a place its maker left with the circle', 'DELETE', f'waybi/circlePlaces/{fam}/{p["left"]}', None, me_tok, 'allow'),
@@ -502,6 +521,10 @@ def main():
         ('waybi alerts: turns alerts off', 'DELETE', f'waybi/alertsFor/{me}/{other}/place-home-1', None, me_tok, 'allow'),
         ('waybi devices: reads who owns an install', 'GET', 'waybi/meta/deviceOwners/install-abc123', None, me_tok, 'deny'),
         # Day history (#1607): worked out by a function; the owner sets their time zone and reads their own days.
+        # Live kept going with Waybi closed: the person's own level per circle, mirrored by the server for their phone.
+        ('live wanted: a person reads their own', 'GET', f'waybi/liveWanted/{me}', None, me_tok, 'allow'),
+        ('live wanted: someone else reads it', 'GET', f'waybi/liveWanted/{other}', None, me_tok, 'deny'),
+        ('live wanted: a person writes their own', 'PUT', f'waybi/liveWanted/{me}/c1', {'level': 'stream'}, me_tok, 'deny'),
         ('waybi history: sets own time zone', 'PUT', f'waybi/history/{me}/zone', 'America/New_York', me_tok, 'allow'),
         ('waybi history: sets a zone with a plus sign', 'PUT', f'waybi/history/{me}/zone', 'Etc/GMT+5', me_tok, 'allow'),
         ('waybi history: a zone that is not a name', 'PUT', f'waybi/history/{me}/zone', 'New York; rm', me_tok, 'deny'),

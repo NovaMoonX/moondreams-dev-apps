@@ -303,7 +303,6 @@ import {
   getCorrectionId,
   getDayCover,
   getEffectiveSplit,
-  getFreeForCorrection,
   getEffectiveSplits,
   getRecordChain,
   keepTicks,
@@ -5264,6 +5263,8 @@ const version = (
     confirmedAt: null,
     status: 'draft' as const,
     doneLineIds: [],
+    handDoneLineIds: null,
+    handUndoneLineIds: null,
     override: {
       pairings: null,
       holdResolutions: {},
@@ -9298,6 +9299,8 @@ const version = (
       confirmedAt: null,
       status: 'draft',
       doneLineIds: [],
+      handDoneLineIds: null,
+      handUndoneLineIds: null,
       override: {
         pairings: null,
         holdResolutions: {},
@@ -9348,6 +9351,8 @@ const version = (
       confirmedAt: null,
       status: 'draft',
       doneLineIds: [],
+      handDoneLineIds: null,
+      handUndoneLineIds: null,
       override: {
         pairings: null,
         holdResolutions: {},
@@ -10053,6 +10058,8 @@ const version = (
     confirmedAt: null,
     status,
     doneLineIds: [],
+    handDoneLineIds: [],
+    handUndoneLineIds: [],
     moveNotes: {},
     override: {
       pairings: null,
@@ -17654,22 +17661,16 @@ console.log('runway engine: ok');
     'the cut keeps the day within the cover it had',
   );
 
-  // A day that left money gives it back first: Free to Spend for the cover is what remains after that.
+  // A day that left money gives it back first: the cover comes out of what remains after that.
   const left = confirmedOf(45_000);
   const leftSplit = toSplit(left as Exclude<OpenRecord, { kind: 'proposed' }>);
   assert.equal(freeOf([left]), 30_000);
-  const forCover = getFreeForCorrection(freeOf([left]), leftSplit);
-  assert.equal(forCover, 25_000);
   const short = correctionOf(left, 30_000);
-  const shortGap = getCorrectionGap(leftSplit, short.payload.freeToSpendCents);
-  assert.equal(shortGap, 10_000);
   assert.equal(
-    freeOf([left, short]),
-    (forCover ?? 0) - getCoverable(shortGap, forCover),
-    'Free to Spend after the cover is exactly what the cover card says',
+    getCorrectionGap(leftSplit, short.payload.freeToSpendCents),
+    10_000,
   );
-  assert.equal(getFreeForCorrection(null, leftSplit), null);
-  assert.equal(getFreeForCorrection(20_000, coveredSplit), 20_000);
+  assert.equal(freeOf([left, short]), 15_000);
 
   // A closing over each corrected day equals the replay.
   [

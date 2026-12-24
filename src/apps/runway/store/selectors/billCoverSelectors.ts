@@ -107,8 +107,17 @@ export const selectBalances = (state: RootState): CoveredBalances =>
 export const selectDrawnBankBacking = (state: RootState) =>
   selectHeadStart(state)?.bankBacking ?? selectBankBacking(state);
 
+export const selectAllMoneyCents = (state: RootState) =>
+  selectBalances(state).moneyOnHandCents;
+
 export const selectFreeToSpend = (state: RootState) =>
   selectBalances(state).freeToSpendCents;
+
+/** Free to Spend as a mark's words may speak of it; null for a plan that never said what it holds. */
+export const selectSpokenFree = (state: RootState) => {
+  const { isStarted, hasMoney, freeToSpendCents } = selectBalances(state);
+  return isStarted && hasMoney ? freeToSpendCents : null;
+};
 
 /** What one envelope has been assigned since the starting point. */
 export const selectEnvelopeFigure = (state: RootState, itemId: string) =>

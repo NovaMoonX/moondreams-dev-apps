@@ -1,6 +1,7 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { ChevronRight } from 'lucide-react';
+import { CalendarClock, ChevronRight } from 'lucide-react';
 
+import ActionRow from '@/components/ActionRow';
 import AppCheckbox from '@/components/AppCheckbox';
 import SensitiveValue from '@/components/SensitiveValue';
 import SkipQuestionButton from '@/components/SkipQuestionButton';
@@ -26,6 +27,11 @@ interface CoverFromPlacesProps {
   /** The host draws `CoverSetAmounts`, since a sheet has to step aside for it. */
   onSet: () => void;
   disabled?: boolean;
+  nothing?: {
+    kind: Parameters<typeof COVER_FROM_WORDS.nothing>[0];
+    door?: { name: string; onOpen: () => void };
+  };
+  isToGoInFooter?: boolean;
 }
 
 export function CoverSetAmounts({
@@ -62,6 +68,8 @@ function CoverFromPlaces({
   onChange,
   onSet,
   disabled = false,
+  nothing = { kind: 'other' },
+  isToGoInFooter = false,
 }: CoverFromPlacesProps) {
   const { amounts, found, canUse, isShort, target, hasNothing } = getCoverState(
     places,
@@ -173,51 +181,62 @@ function CoverFromPlaces({
     );
   };
 
+  if (hasNothing) {
+    return (
+      <div className='space-y-2'>
+        <p className='text-muted-foreground text-sm'>
+          {COVER_FROM_WORDS.nothing(nothing.kind)}
+        </p>
+        {nothing.door && (
+          <ActionRow
+            hasChevron
+            icon={<CalendarClock />}
+            label={COVER_FROM_WORDS.openBill(nothing.door.name)}
+            subtitle={COVER_FROM_WORDS.openBillSub}
+            onClick={nothing.door.onOpen}
+          />
+        )}
+      </div>
+    );
+  }
+
   return (
     <ActionSection
       caption={custom ? SET_AMOUNTS_WORDS.yours : COVER_FROM_WORDS.pick}
     >
-      {hasNothing ? (
-        <p className='text-muted-foreground text-sm'>
-          {COVER_FROM_WORDS.nothing}
+      {custom ? getYours() : getPicks()}
+      {found > 0 && !(isToGoInFooter && !canUse) && (
+        <p
+          role='status'
+          className={
+            canUse && !isShort
+              ? 'text-success pt-1 text-center text-sm font-medium'
+              : 'pt-1 text-center text-sm font-medium'
+          }
+        >
+          <MaskedText>{getStatusLine()}</MaskedText>
         </p>
-      ) : (
-        <>
-          {custom ? getYours() : getPicks()}
-          {found > 0 && (
-            <p
-              role='status'
-              className={
-                canUse && !isShort
-                  ? 'text-success pt-1 text-center text-sm font-medium'
-                  : 'pt-1 text-center text-sm font-medium'
-              }
-            >
-              <MaskedText>{getStatusLine()}</MaskedText>
-            </p>
-          )}
-          <Button
-            variant='tertiary'
-            className='min-h-10 w-full gap-1'
-            disabled={disabled}
-            onClick={onSet}
-          >
-            {custom ? SET_AMOUNTS_WORDS.change : SET_AMOUNTS_WORDS.door}
-            <ChevronRight className='size-4' aria-hidden='true' />
-          </Button>
-          {!custom && (
-            <SkipQuestionButton
-              label={COVER_FROM_WORDS.other}
-              skippedLabel={COVER_FROM_WORDS.other}
-              note={COVER_FROM_WORDS.otherDetail}
-              isSkipped={isOther}
-              onSkip={() => {
-                if (disabled) return;
-                onChange({ picked: [], custom: null, isOther: !isOther });
-              }}
-            />
-          )}
-        </>
+      )}
+      <Button
+        variant='tertiary'
+        className='min-h-10 w-full gap-1'
+        disabled={disabled}
+        onClick={onSet}
+      >
+        {custom ? SET_AMOUNTS_WORDS.change : SET_AMOUNTS_WORDS.door}
+        <ChevronRight className='size-4' aria-hidden='true' />
+      </Button>
+      {!custom && (
+        <SkipQuestionButton
+          label={COVER_FROM_WORDS.other}
+          skippedLabel={COVER_FROM_WORDS.other}
+          note={COVER_FROM_WORDS.otherDetail}
+          isSkipped={isOther}
+          onSkip={() => {
+            if (disabled) return;
+            onChange({ picked: [], custom: null, isOther: !isOther });
+          }}
+        />
       )}
     </ActionSection>
   );

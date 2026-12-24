@@ -69,13 +69,15 @@ import PayDebug from '@apps/runway/screens/days/payday/PayDebug';
 import PaydayWalk from '@apps/runway/screens/days/payday/PaydayWalk';
 import PriorityGroup from '@apps/runway/screens/days/payday/PriorityGroup';
 import WeeklyShare from '@apps/runway/screens/days/payday/WeeklyShare';
+import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
 import { PRIORITIES } from '@apps/runway/engine/engineConstants';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { getPaySplit } from '@apps/runway/utils/homeCards';
 import {
   clearPaydayWalkRequest,
-  getLineNote,
+  isGroupNote,
+  isShortWarned,
   isPaydayWalkRequested,
 } from '@apps/runway/utils/paydaySteps';
 import NotArrivedView from '@apps/runway/screens/days/NotArrivedView';
@@ -166,6 +168,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
   const [error, setError] = useState<string | null>(null);
   const [isShowingChanges, setIsShowingChanges] = useState(false);
   const [isReviewingUndo, setIsReviewingUndo] = useState(false);
+  const { nextPayOn } = usePayDays(dayKey);
   const [undoError, setUndoError] = useState<{
     text: string;
     raw: string;
@@ -421,7 +424,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
     ),
   );
   const isFix = (line: DraftLineData) =>
-    line.part === null && fixIds.has(line.itemId);
+    line.part === null && fixIds.has(line.itemId) && isShortWarned(line);
   const title = day.sourceName ?? day.payLineName;
 
   const undated = lookahead?.undated ?? [];
@@ -450,6 +453,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
         key={line.lineId}
         line={line}
         isWarning={isFix(line)}
+        dayLeftCents={draft.freeToSpend.cents}
         isOpen={openLineId === line.lineId}
         onOpenChange={(isOpen) => setOpenLineId(isOpen ? line.lineId : null)}
         name={getPartName(envelope.name, line, draft.lines)}
@@ -562,12 +566,8 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
       priority,
       lines,
       totalCents: lines.reduce((sum, line) => sum + line.cents, 0),
-      noteCount: lines.filter(
-        (line) =>
-          isFix(line) ||
-          line.pairing?.state === 'held' ||
-          getLineNote(line, today) !== null,
-      ).length,
+      noteCount: lines.filter((line) => isFix(line) || isGroupNote(line, today))
+        .length,
     };
   }).filter((group) => group.lines.length > 0);
   const isMonthly = planVersions.some(
@@ -576,11 +576,9 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
       version.itemId === day.payLineId &&
       version.payload.schedule.kind === 'monthly',
   );
-  const weekCents =
-    draft.freeToSpend.cents +
-    draft.lines
-      .filter((line) => line.tier === 'want' && !line.bill && !line.cost)
-      .reduce((sum, line) => sum + line.cents, 0);
+  const wantCents = draft.lines
+    .filter((line) => line.tier === 'want' && !line.bill && !line.cost)
+    .reduce((sum, line) => sum + line.cents, 0);
   const isOneTime = getOneTimePayIds(plan).has(day.payLineId);
   const actions = [
     {
@@ -668,7 +666,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
           }
           onCorrect={null}
         />
-        {undated.length > 0 && !day.carriesNoShares && (
+        {day.on <= today && undated.length > 0 && !day.carriesNoShares && (
           <UndatedBillsRow
             names={undated.map(({ name }) => name)}
             label={BILL_WORDS.offPlanTitle(
@@ -698,7 +696,14 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
           </>
         )}
         <CoverageHeadline freeCents={draft.freeToSpend.cents} />
-        {isMonthly && <WeeklyShare cents={weekCents} />}
+        {isMonthly && (
+          <WeeklyShare
+            payOn={day.on}
+            nextOn={nextPayOn}
+            freeCents={draft.freeToSpend.cents}
+            wantCents={wantCents}
+          />
+        )}
         {view.leftOut.length > 0 && (
           <FoldedSection
             label={PAY_SHARE_WORDS.leftOutHeading}
@@ -719,7 +724,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
           </FoldedSection>
         )}
         <ActionGroup isRoomy>
-          {level !== 'plan' && (
+          {level !== 'plan' && day.on <= today && previousOn !== null && (
             <ActionRow
               isGrouped
               isRoomy
@@ -861,7 +866,7 @@ function IncomeDayScreen({ dayKey, onClose }: IncomeDayScreenProps) {
         headerAction={<ValuesEyeButton />}
       >
         {listed?.status === 'confirmed' ? (
-          <ConfirmedDayView day={listed} onClose={onClose} onWalk={walk} />
+          <ConfirmedDayView day={listed} onWalk={walk} />
         ) : (
           <DraftDay
             dayKey={dayKey}

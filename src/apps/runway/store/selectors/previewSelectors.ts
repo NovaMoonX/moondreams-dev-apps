@@ -169,6 +169,8 @@ export const layerDay = (
     confirmedAt: null,
     status: 'draft',
     doneLineIds: [],
+    handDoneLineIds: [],
+    handUndoneLineIds: [],
     moveNotes: {},
     override: {
       pairings: null,
@@ -376,6 +378,8 @@ export interface PreviewDay {
   /** `changed` moves a day's lines or Free to Spend; the others are a day the change adds or takes away. */
   kind: 'changed' | 'added' | 'removed';
   effect: DayEffect;
+  /** What the pay as it stands puts toward each item, which can be less than the item asks for. */
+  givenBefore: Record<string, number>;
   /** Names for the lines, by item id. */
   names: Record<string, { name: string; emoji: string | null }>;
 }
@@ -445,6 +449,18 @@ export function previewChange(
     const after = draftOf(layered, day.dayKey);
     const title = day.sourceName ?? day.payLineName;
     const names = { ...before?.items, ...after?.items };
+    const givenBefore = (before?.draft.lines ?? []).reduce<
+      Record<string, number>
+    >(
+      (given, line) =>
+        line.repaysFree
+          ? given
+          : {
+              ...given,
+              [line.itemId]: (given[line.itemId] ?? 0) + line.cents,
+            },
+      {},
+    );
     if (before && after) {
       const effect = compareDrafts(before.draft, after.draft);
       return effect
@@ -455,6 +471,7 @@ export function previewChange(
               title,
               kind: 'changed',
               effect,
+              givenBefore,
               names,
             },
           ]
@@ -472,6 +489,7 @@ export function previewChange(
             after.draft.freeToSpend.cents,
             'after',
           ),
+          givenBefore,
           names,
         },
       ];
@@ -488,6 +506,7 @@ export function previewChange(
             before.draft.freeToSpend.cents,
             'before',
           ),
+          givenBefore,
           names,
         },
       ];
@@ -822,6 +841,7 @@ export function previewBillShareView(
     paired: getPairedByBill(versions, openDays, coming, stance).get(billId),
     oneTimePayLineIds: getOneTimePayLineIds(versions),
     progress: inputs.billProgress[billId] ?? NO_PROGRESS,
+    today,
   };
   const horizon = addUtcMonths(today, LOOKAHEAD_MONTHS);
   const share = previewBillShare(

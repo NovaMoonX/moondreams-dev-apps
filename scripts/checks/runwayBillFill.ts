@@ -1,23 +1,49 @@
 import assert from 'node:assert/strict';
 
+import { deriveBalances } from '../../src/apps/runway/engine/balances.ts';
+import {
+  computeBillCover,
+  type BillCover,
+} from '../../src/apps/runway/engine/billCover.ts';
 import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
 import {
   planBillPayments,
+  type BillPayment,
   type DraftBillInput,
 } from '../../src/apps/runway/engine/demands.ts';
+import { START_DAY_KEY } from '../../src/apps/runway/engine/engineConstants.ts';
 import { collectItemMoney } from '../../src/apps/runway/engine/itemMoney.ts';
 import {
+  collectFunded,
   collectMovedIn,
+  collectPaid,
+  collectTransferEntries,
+  settlePaid,
   sumFunded,
   sumTransfers,
   type TransferEntry,
 } from '../../src/apps/runway/engine/progress.ts';
-import { getBillFill } from '../../src/apps/runway/utils/billFill.ts';
+import {
+  getBillFill,
+  getFreeDrawnCents,
+  getPaidEffect,
+  getPaymentStanding,
+  getFillShortCents,
+  getPaymentFill,
+  getPaymentShortCents,
+  isFundable,
+  getLateChoice,
+  isLeftForOlder,
+  type BillFillFacts,
+  getPaidFirstIds,
+} from '../../src/apps/runway/utils/billFill.ts';
+import { getBillShorts } from '../../src/apps/runway/utils/homeCards.ts';
+import { describeDueBills } from '../../src/apps/runway/utils/lookaheadText.ts';
 import {
   describeBillFillDoor,
   describeBillReadiness,
 } from '../../src/apps/runway/utils/billText.ts';
-import type { OpenMove } from '../../src/apps/runway/types.ts';
+import type { OpenMove, OpenRecord } from '../../src/apps/runway/types.ts';
 import { formatCents } from '../../src/utils/moneyUtils.ts';
 
 const utc = (year: number, month: number, day: number) =>
@@ -170,6 +196,17 @@ const horizon = utc(2027, 10, 1);
     null,
     'nothing in or planned draws no door',
   );
+  const bare = getBillFill(
+    { ...payment, parts: [], fundedCents: 0, funded: [] },
+    { coveredCents: 0, shortCents: 36_000 },
+    today,
+  );
+  assert.equal(
+    getFillShortCents(bare),
+    36_000,
+    'a payment nothing has reached is short for all of it, as its row says',
+  );
+  assert.deepEqual(bare?.steps, []);
 }
 
 // The sheet's line counts only money that is confirmed.
@@ -364,6 +401,177 @@ const horizon = utc(2027, 10, 1);
   assert.equal(getBillFill(payment, null, today)?.summary.eachCents, 6_858);
 }
 
+// Past the pay-on day, money moved in today counts, though the pays and the cover stop at that day.
+{
+  const phone = (movedCents: number) =>
+    planBillPayments(
+      {
+        ...bill,
+        schedule: {
+          kind: 'monthly',
+          anchor: utc(2026, 12, 18),
+          monthDays: [18],
+        },
+        payOnDay: 14,
+        progress: {
+          funded: [
+            { dayKey: 'a', on: days[0].on, cents: 10_000 },
+            ...(movedCents > 0
+              ? [
+                  {
+                    dayKey: 'moved_m2',
+                    on: today,
+                    cents: movedCents,
+                    isMoved: true,
+                  },
+                ]
+              : []),
+          ],
+          paid: [],
+        },
+      },
+      days.slice(1),
+      horizon,
+      'conservative',
+      { today },
+    )[0];
+  const factsOf = (payment: ReturnType<typeof phone>): BillFillFacts => ({
+    isReady: true,
+    today,
+    billCover: {
+      payments: [
+        {
+          billId: 'phone',
+          name: 'Phone',
+          dueOn: payment.dueOn,
+          payOn: payment.payOn,
+          gapCents: 26_000,
+          coveredCents: 0,
+          shortCents: 26_000,
+        },
+      ],
+    },
+    lookahead: null,
+    payments: { phone: [payment] },
+    freeToSpendCents: 0,
+    sinceByBill: {},
+  });
+  const open = phone(0);
+  assert.equal(open.payOn, utc(2026, 12, 14));
+  assert.equal(getPaymentShortCents('phone', open, factsOf(open)), 26_000);
+  const covered = phone(26_000);
+  assert.equal(covered.fundedCents, 36_000);
+  assert.equal(covered.heldNowCents, 36_000);
+  assert.equal(getPaymentShortCents('phone', covered, factsOf(covered)), 0);
+  assert.equal(
+    getPaymentFill('phone', covered, factsOf(covered))?.summary.coveredCents,
+    0,
+  );
+}
+
+// A late bill takes what it holds and then Free to Spend; several take it oldest first, never the same money twice.
+{
+  const late = (over: Record<string, unknown>) => ({
+    dueOn: utc(2026, 12, 10),
+    payOn: utc(2026, 12, 10),
+    totalCents: 36_000,
+    parts: [],
+    ranged: null,
+    isSavingUp: false,
+    fundedCents: 0,
+    fundedDays: 0,
+    funded: [],
+    heldNowCents: 0,
+    heldMostCents: 0,
+    paid: null,
+    ...over,
+  });
+  const shortsOf = (
+    payments: Record<string, ReturnType<typeof late>[]>,
+    freeToSpendCents: number | null,
+  ) => {
+    const facts: BillFillFacts = {
+      isReady: true,
+      sinceByBill: {},
+      today,
+      billCover: null,
+      lookahead: null,
+      payments,
+      freeToSpendCents,
+    };
+    return Object.entries(payments).flatMap(([id, list]) =>
+      list.map((payment) => getPaymentShortCents(id, payment, facts)),
+    );
+  };
+  const some = late({
+    fundedCents: 10_000,
+    carriedInCents: 10_000,
+    heldNowCents: 10_000,
+  });
+  assert.deepEqual(shortsOf({ e: [some] }, 500_000), [0]);
+  assert.deepEqual(shortsOf({ e: [some] }, 0), [26_000]);
+  assert.deepEqual(
+    shortsOf(
+      {
+        e: [
+          late({
+            fundedCents: 36_000,
+            carriedInCents: 36_000,
+            heldNowCents: 36_000,
+          }),
+        ],
+      },
+      0,
+    ),
+    [0],
+    'moved in today',
+  );
+  assert.deepEqual(shortsOf({ e: [late({})] }, 0), [36_000]);
+  assert.deepEqual(
+    shortsOf(
+      {
+        water: [late({ dueOn: utc(2026, 12, 12) })],
+        power: [late({ dueOn: utc(2026, 12, 8) })],
+      },
+      40_000,
+    ),
+    [32_000, 0],
+  );
+  assert.deepEqual(
+    shortsOf(
+      {
+        e: [
+          late({
+            fundedCents: 36_000,
+            carriedInCents: 36_000,
+            heldNowCents: 36_000,
+          }),
+          late({ dueOn, payOn: today - DAY_MS }),
+        ],
+      },
+      0,
+    ).slice(0, 1),
+    [0],
+  );
+  assert.deepEqual(
+    shortsOf({ e: [some] }, null),
+    [26_000],
+    'no money read counts as none',
+  );
+  const coveredFacts: BillFillFacts = {
+    isReady: true,
+    today,
+    billCover: null,
+    lookahead: null,
+    payments: { e: [some] },
+    freeToSpendCents: 500_000,
+    sinceByBill: {},
+  };
+  const fill = getPaymentFill('e', some, coveredFacts);
+  assert.equal(fill?.summary.coveredCents, 26_000);
+  assert.equal(fill?.summary.setAsideCents, 10_000);
+}
+
 // A bill's History carries what a paid mark took from what was set aside.
 {
   const move = (over: Record<string, unknown>) =>
@@ -457,6 +665,672 @@ const horizon = utc(2027, 10, 1);
     payment.fundedCents,
     14_000,
     'the payment counts what is left after the lowering',
+  );
+}
+
+// $1,000 monthly, today Dec 16, Free to Spend $0: each payment is read with the money the engine put on it.
+{
+  const on = (month: number, extra: Record<string, unknown> = {}) =>
+    ({
+      dueOn: utc(2026, month, 1),
+      payOn: utc(2026, month, 1),
+      totalCents: 100_000,
+      parts: [],
+      fundedCents: 0,
+      funded: [],
+      heldNowCents: 0,
+      paid: null,
+      ...extra,
+    }) as unknown as BillPayment;
+  const jan = (extra: Record<string, unknown> = {}) =>
+    on(13, { payOn: utc(2027, 1, 1), ...extra });
+  const full = (month: number) =>
+    on(month, { fundedCents: 100_000, carriedInCents: 100_000 });
+  const facts = (
+    payments: Record<string, BillPayment[]>,
+    over: Partial<BillFillFacts> = {},
+  ): BillFillFacts => ({
+    isReady: true,
+    today,
+    billCover: null,
+    lookahead: null,
+    payments,
+    freeToSpendCents: 0,
+    sinceByBill: {},
+    ...over,
+  });
+  // A waived December never blocks January: December leads, January is still offered and named.
+  assert.deepEqual(getLateChoice(on(13), on(12)), {
+    dueOn: on(12).dueOn,
+    insteadDueOn: on(13).dueOn,
+    passedDueOn: null,
+  });
+  assert.deepEqual(getLateChoice(on(12), on(12)), {
+    dueOn: on(12).dueOn,
+    insteadDueOn: null,
+    passedDueOn: null,
+  });
+  // Opened on a paid January, December is still offered.
+  assert.deepEqual(getLateChoice(on(13, { paid: {} }), on(12)), {
+    dueOn: on(13).dueOn,
+    insteadDueOn: null,
+    passedDueOn: on(12).dueOn,
+  });
+  // Shown on December, the header and button are December's: the date differs from the opened one.
+  assert.notEqual(getLateChoice(on(13), on(12)).dueOn, on(13).dueOn);
+  // Two unpaid weekly payments ticked at once: the earlier one in the batch counts as marked.
+  const weekly = facts({ w: [on(12), on(12, { dueOn: utc(2026, 12, 8) })] });
+  const both = new Set([utc(2026, 12, 1), utc(2026, 12, 8)]);
+  assert.equal(isLeftForOlder('w', utc(2026, 12, 8), both, weekly), false);
+  assert.equal(
+    isLeftForOlder('w', utc(2026, 12, 8), new Set([utc(2026, 12, 8)]), weekly),
+    true,
+  );
+
+  // A varying $120 bill Free to Spend already covers says nothing more comes out of it.
+  const varying = on(13, { totalCents: 12_000 });
+  const side = {
+    payments: { v: [varying] },
+    freeCents: 50_000,
+    cover: {
+      payments: [
+        {
+          billId: 'v',
+          dueOn: varying.dueOn,
+          coveredCents: 12_000,
+        } as BillCover['payments'][number],
+      ],
+    },
+  };
+  assert.equal(
+    getPaidEffect({
+      marks: [{ billId: 'v', payment: varying, amountCents: 12_000 }],
+      before: side,
+      after: side,
+    }).fromFreeCents,
+    0,
+  );
+
+  const shorts = (input: BillFillFacts) =>
+    Object.entries(input.payments).flatMap(([id, list]) =>
+      list.map((payment) => getPaymentShortCents(id, payment, input)),
+    );
+  const bothLate = [full(11), full(12)];
+  assert.deepEqual(
+    shorts(facts({ e: bothLate })),
+    [0, 0],
+    'two late payments both set aside',
+  );
+  const oneHeld = facts({ e: [full(12), jan()] });
+  assert.equal(
+    getPaymentStanding('e', jan(), oneHeld).payment.fundedCents,
+    0,
+    'the late one’s money is not also the next one’s',
+  );
+  const enough = facts({
+    e: [
+      full(12),
+      jan({ fundedCents: 100_000, carriedInCents: 100_000 }),
+      on(14, { payOn: utc(2027, 2, 1) }),
+    ],
+  });
+  assert.deepEqual(
+    shorts(enough).slice(0, 2),
+    [0, 0],
+    'the late one and the next are both met',
+  );
+  const forgotten = [on(9), full(12)];
+  assert.deepEqual(
+    shorts(
+      facts({ e: forgotten }, { sinceByBill: { e: utc(2026, 10, 1) } }),
+    ).slice(1),
+    [0],
+    'an old one from before the bill counts takes nothing',
+  );
+  assert.deepEqual(
+    shorts(facts({ e: [on(12)] }, { freeToSpendCents: null })),
+    [100_000],
+    'no starting money still names the gap',
+  );
+  const due = [
+    {
+      billId: 'e',
+      dueOn: utc(2026, 11, 1),
+      laterDueOn: [utc(2026, 12, 1)],
+    },
+  ];
+  assert.deepEqual(
+    getBillShorts(
+      facts({ e: [full(11), on(12)] }),
+      [{ on: utc(2026, 12, 29) }],
+      due,
+      { e: 'Electric' },
+    ).map((entry) => [entry.dueOn, entry.openDueOn, entry.shortCents]),
+    [[utc(2026, 11, 1), utc(2026, 12, 1), 100_000]],
+    'a second late payment is listed, one row for the bill',
+  );
+  const shared = facts(
+    {
+      a: [on(12, { totalCents: 30_000 })],
+      b: [on(12, { totalCents: 40_000 })],
+    },
+    { freeToSpendCents: 50_000 },
+  );
+  assert.deepEqual(shorts(shared), [0, 20_000]);
+  assert.equal(
+    getFreeDrawnCents(shared),
+    50_000,
+    'what late bills draw is not offered again',
+  );
+}
+
+// Property check over small plans built by the engine itself.
+{
+  const startDate = utc(2026, 10, 1);
+  const horizonOn = utc(2027, 3, 1);
+  const rngFrom = (seed: number) => {
+    const state = { at: seed };
+    return () => {
+      state.at = (state.at + 0x6d2b79f5) | 0;
+      const a = Math.imul(state.at ^ (state.at >>> 15), 1 | state.at);
+      const b = a ^ (a + Math.imul(a ^ (a >>> 7), 61 | a));
+      return ((b ^ (b >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  const times = <T>(count: number, make: (index: number) => T) =>
+    Array.from({ length: count }, (_, index) => make(index));
+  const sum = (values: readonly number[]) =>
+    values.reduce((total, value) => total + value, 0);
+  const move = (id: string, kind: string, over: Record<string, unknown>) =>
+    ({
+      id,
+      kind,
+      createdAt: 1,
+      reversesMoveId: null,
+      refId: null,
+      date: startDate,
+      ...over,
+    }) as unknown as OpenMove;
+
+  const makePlan = (seed: number) => {
+    const rng = rngFrom(seed);
+    const below = (count: number) => Math.floor(rng() * count);
+    const pick = <T>(list: readonly T[]) => list[below(list.length)];
+    const gap = pick([7, 14]);
+    const first = startDate + below(gap) * DAY_MS;
+    const allPays = times(22, (index) => ({
+      dayKey: `p${index}`,
+      on: first + index * gap * DAY_MS,
+    })).filter((day) => day.on < horizonOn);
+    const pastPays = allPays.filter((day) => day.on <= today && rng() < 0.75);
+    // A past pay is either confirmed or skipped; neither stays among the coming days.
+    const days = allPays.filter((day) => day.on > today);
+    const bills = times(1 + below(3), (index) => {
+      const id = `bill${index}`;
+      const total = pick([5_000, 12_300, 36_000, 100_000]);
+      const kind = pick([
+        'monthly',
+        'monthly',
+        'weekly',
+        'everyOtherWeek',
+        'yearly',
+      ] as const);
+      const anchor = utc(2026, pick([10, 11, 12]), 1 + below(27));
+      const isMonthly = kind === 'monthly';
+      const input: DraftBillInput = {
+        itemId: id,
+        createdAt: rng() < 0.7 ? startDate : startDate + below(70) * DAY_MS,
+        priority: 'must',
+        orderIndex: index,
+        amount: {
+          lowCents: rng() < 0.2 ? Math.floor(total * 0.7) : total,
+          highCents: total,
+        },
+        // A last date soon leaves no next payment after the late ones.
+        ending: {
+          onDate: rng() < 0.2 ? today + (below(30) - 10) * DAY_MS : null,
+          afterCount: null,
+        },
+        payOnDay: isMonthly && rng() < 0.35 ? 1 + below(28) : null,
+        fundedBy: { kind: 'suggested' },
+        schedule:
+          kind === 'yearly'
+            ? {
+                kind: 'everyMonths' as const,
+                anchor,
+                monthDays: [],
+                intervalMonths: 12,
+              }
+            : {
+                kind,
+                anchor,
+                monthDays: isMonthly ? [new Date(anchor).getUTCDate()] : [],
+              },
+      };
+      const past = planBillPayments(input, days, horizonOn).filter(
+        (payment) => payment.dueOn <= today,
+      );
+      const lateCount = below(4);
+      const paid = past.flatMap((payment, at) => {
+        const isLate = at >= past.length - lateCount;
+        if (isLate || rng() < 0.15) return [];
+        return [
+          move(`paid_${id}_${at}`, 'billPaid', {
+            refId: id,
+            date: payment.dueOn,
+            payload: {
+              amountCents: total,
+              paidOn: payment.dueOn,
+              fromFreeCents: 0,
+              cardId: null,
+            },
+          }),
+        ];
+      });
+      const start = pick([0, 0, total, 2 * total, below(total)]);
+      const movedCents = rng() < 0.25 ? 1 + below(2 * total) : 0;
+      return { id, total, input, paid, start, movedCents };
+    });
+    const records = pastPays.map(
+      (day) =>
+        ({
+          id: `r_${day.dayKey}`,
+          dayId: day.dayKey,
+          kind: 'confirmed',
+          createdAt: 1,
+          payload: {
+            stance: 'conservative',
+            arrivedCents: 100_000,
+            freeToSpendCents: 0,
+            lines: bills.flatMap((entry) =>
+              rng() < 0.2
+                ? [
+                    {
+                      lineId: entry.id,
+                      itemId: entry.id,
+                      cents: 1 + below(entry.total),
+                    },
+                  ]
+                : [],
+            ),
+          },
+        }) as unknown as OpenRecord,
+    );
+    // A mark takes from Free to Spend what the bill didn't hold on the day, as Mark paid writes it.
+    const funded = collectFunded(
+      records,
+      new Map(pastPays.map((day) => [day.dayKey, day.on])),
+    );
+    bills.forEach(({ id, start, total, paid }) => {
+      const held = [
+        { dayKey: START_DAY_KEY, on: startDate, cents: start },
+        ...(funded[id] ?? []),
+      ];
+      const settled = settlePaid(
+        held,
+        paid.flatMap((entry) => collectPaid([entry])[id]),
+      );
+      paid.forEach((entry, at) => {
+        Object.assign(entry.payload, {
+          fromFreeCents: Math.min(total, settled[at].fromFreeCents),
+        });
+      });
+    });
+    const top = Math.max(...bills.map((entry) => entry.total));
+    const ledgerFree = pick([null, 0, 0, below(top * 3), below(top)]);
+    const lookShare = rng() < 0.3 ? pick([0, 0.5, 1]) : null;
+    return { days, pastPays, bills, records, ledgerFree, lookShare };
+  };
+
+  /** The facts the app would hand the screens, with `extra` moved into one bill today from outside. */
+  const readPlan = (
+    plan: ReturnType<typeof makePlan>,
+    extra: { billId: string; cents: number } | null = null,
+  ) => {
+    const { days, pastPays, bills, records, ledgerFree } = plan;
+    const transfers = [
+      ...bills.map(({ id, movedCents }) => ({ id, cents: movedCents })),
+      ...(extra ? [{ id: extra.billId, cents: extra.cents }] : []),
+    ].flatMap(({ id, cents }, index) =>
+      cents > 0
+        ? [
+            move(`t${index}`, 'transfer', {
+              date: today,
+              payload: {
+                fromId: null,
+                toId: id,
+                cents,
+                isOutside: true,
+              },
+            }),
+          ]
+        : [],
+    );
+    const moves = [
+      move('start', 'start', { payload: { amountCents: 1_000_000 } }),
+      ...bills.map(({ id, start }) =>
+        move(`start_${id}`, 'start', {
+          refId: id,
+          payload: { amountCents: start },
+        }),
+      ),
+      ...bills.flatMap((entry) => entry.paid),
+      ...transfers,
+    ];
+    const arrivedOn = new Map(pastPays.map((day) => [day.dayKey, day.on]));
+    const balances = deriveBalances({
+      startDate,
+      moves,
+      records,
+      arrivedOn,
+      kinds: Object.fromEntries(bills.map(({ id }) => [id, 'bill' as const])),
+    });
+    const funded = collectFunded(records, arrivedOn);
+    const payments = Object.fromEntries(
+      bills.map(({ id, input, start }) => {
+        const held = collectMovedIn(collectTransferEntries(moves, startDate), {
+          [id]: [
+            { dayKey: START_DAY_KEY, on: startDate, cents: start },
+            ...(funded[id] ?? []),
+          ],
+        })[id];
+        return [
+          id,
+          planBillPayments(
+            {
+              ...input,
+              progress: {
+                funded: held ?? [],
+                paid: settlePaid(held ?? [], collectPaid(moves)[id] ?? []),
+              },
+            },
+            days,
+            horizonOn,
+            'conservative',
+            { today, startDate },
+          ),
+        ];
+      }),
+    );
+    const nextPayOn = days[0]?.on ?? null;
+    const billCover = computeBillCover({
+      today,
+      bills: bills.map(({ id }) => ({ id, name: id, isDated: true })),
+      payments,
+      nextPayOn,
+      freeToSpendCents: ledgerFree ?? 0,
+    });
+    // A look-ahead that gives each coming day only a share of what was planned on it.
+    const lookahead =
+      plan.lookShare === null
+        ? null
+        : ({
+            steps: days.map((day) => ({
+              dayKey: day.dayKey,
+              lines: bills.map(({ id }) => ({
+                itemId: id,
+                cents: Math.floor(
+                  plan.lookShare! *
+                    sum(
+                      payments[id].flatMap((payment) =>
+                        payment.parts
+                          .filter((part) => part.day.dayKey === day.dayKey)
+                          .map((part) => part.cents),
+                      ),
+                    ),
+                ),
+              })),
+            })),
+          } as unknown as BillFillFacts['lookahead']);
+    const facts: BillFillFacts = {
+      isReady: true,
+      today,
+      billCover,
+      lookahead,
+      payments,
+      freeToSpendCents:
+        ledgerFree === null ? null : ledgerFree - billCover.coveredCents,
+      sinceByBill: Object.fromEntries(
+        bills.map(({ id, input }) => [
+          id,
+          Math.max(input.createdAt, startDate),
+        ]),
+      ),
+    };
+    return { facts, nextPayOn, pools: balances.assignedByItem };
+  };
+
+  const open = (facts: BillFillFacts, id: string) =>
+    facts.payments[id].filter(
+      (payment) =>
+        payment.paid === null && payment.dueOn >= facts.sinceByBill[id],
+    );
+  const failures: Record<string, number[]> = {};
+  const fail = (rule: string, seed: number) =>
+    (failures[rule] ??= []).push(seed);
+  const seen = { late: 0, short: 0, moved: 0, looked: 0, outOfReach: 0 };
+
+  times(3000, (index) => index + 1).forEach((seed) => {
+    const plan = makePlan(seed);
+    const { facts, nextPayOn, pools } = readPlan(plan);
+    const rows = plan.bills.flatMap(({ id }) =>
+      open(facts, id).map((payment) => ({
+        id,
+        payment,
+        standing: getPaymentStanding(id, payment, facts),
+        short: getPaymentShortCents(id, payment, facts),
+      })),
+    );
+    const due = rows.filter((row) => row.payment.dueOn <= today);
+    seen.late += due.length > 0 ? 1 : 0;
+    seen.short += due.some((row) => row.short > 0) ? 1 : 0;
+    seen.looked += facts.lookahead === null ? 0 : 1;
+
+    plan.bills.forEach(({ id }) => {
+      const pool = Math.max(0, pools[id] ?? 0);
+      // The engine's own capped figure agrees with the balance it is read from.
+      const [oldest] = open(facts, id);
+      const lastPaidDueOn = Math.max(
+        0,
+        ...facts.payments[id]
+          .filter((payment) => payment.paid !== null)
+          .map((payment) => payment.dueOn),
+      );
+      const isUnsettledBefore = facts.payments[id].some(
+        (payment) =>
+          payment.paid === null && payment.dueOn < facts.sinceByBill[id],
+      );
+      if (
+        oldest &&
+        !isUnsettledBefore &&
+        oldest.dueOn > lastPaidDueOn &&
+        oldest.heldNowCents !== Math.min(oldest.totalCents, pool)
+      ) {
+        fail('pool is assignedByItem', seed);
+      }
+      const drawn = sum(
+        rows
+          .filter((row) => row.id === id)
+          .map((row) =>
+            Math.min(
+              row.payment.totalCents,
+              row.standing?.payment.fundedCents ?? 0,
+            ),
+          ),
+      );
+      if (drawn > pool) fail('a: set aside over the pool', seed);
+    });
+
+    const total = Math.max(
+      0,
+      (facts.freeToSpendCents ?? 0) +
+        sum(
+          (facts.billCover?.payments ?? []).map((entry) => entry.coveredCents),
+        ),
+    );
+    if (
+      sum(rows.map((row) => row.standing?.cover?.coveredCents ?? 0)) > total
+    ) {
+      fail('b: Free to Spend drawn twice', seed);
+    }
+
+    // A floor from the balances alone: what is due can't be met by more than the bills hold, the pays still ahead and Free to Spend.
+    const floorOf = plan.bills.map(({ id }) => {
+      const wanted = sum(
+        open(facts, id)
+          .filter((payment) => payment.dueOn <= today)
+          .map((payment) =>
+            payment.dueOn < today
+              ? payment.totalCents
+              : Math.max(
+                  0,
+                  payment.totalCents -
+                    sum(payment.parts.map((part) => part.cents)),
+                ),
+          ),
+      );
+      return Math.max(0, wanted - Math.max(0, pools[id] ?? 0));
+    });
+    if (sum(due.map((row) => row.short)) < sum(floorOf) - total) {
+      fail('c: false all clear', seed);
+    }
+
+    const tried = new Set<string>();
+    due
+      .filter((row) => row.short > 0)
+      .forEach((row) => {
+        if (!isFundable(row.payment, facts.payments[row.id], today)) {
+          seen.outOfReach += 1;
+          return;
+        }
+        if (tried.has(row.id)) return;
+        tried.add(row.id);
+        seen.moved += 1;
+        // What a door offers: the sum of what moved money can still reach.
+        const offeredCents = sum(
+          due
+            .filter(
+              (other) =>
+                other.id === row.id &&
+                isFundable(other.payment, facts.payments[other.id], today),
+            )
+            .map((other) => other.short),
+        );
+        const after = readPlan(plan, {
+          billId: row.id,
+          cents: offeredCents,
+        }).facts;
+        // The money may land first on an older payment the bill held too little for, so the bill's due shortfall is what has to drop.
+        const dueShortAfter = sum(
+          due
+            .filter((other) => other.id === row.id)
+            .map((other) =>
+              getPaymentShortCents(
+                other.id,
+                after.payments[other.id].find(
+                  (entry) => entry.dueOn === other.payment.dueOn,
+                )!,
+                after,
+              ),
+            ),
+        );
+        const dueShort = sum(
+          due
+            .filter((other) => other.id === row.id)
+            .map((other) => other.short),
+        );
+        if (dueShortAfter > dueShort - offeredCents) {
+          fail('d: still short after', seed);
+        }
+        rows.forEach((other) => {
+          const payment = after.payments[other.id].find(
+            (entry) => entry.dueOn === other.payment.dueOn,
+          )!;
+          const now = getPaymentShortCents(other.id, payment, after);
+          if (other !== row && now > other.short) {
+            fail('d: another got shorter', seed);
+          }
+        });
+      });
+
+    const dueBills = plan.bills.flatMap(({ id }) => {
+      const [head, ...later] = open(facts, id).filter(
+        (payment) => payment.payOn <= today,
+      );
+      return head
+        ? [
+            {
+              billId: id,
+              name: id,
+              dueOn: head.dueOn,
+              payOn: head.payOn,
+              isOverdue: head.dueOn < today,
+              laterDueOn: later.map((payment) => payment.dueOn),
+            },
+          ]
+        : [];
+    });
+    const listed = getBillShorts(
+      facts,
+      plan.days,
+      dueBills,
+      Object.fromEntries(plan.bills.map(({ id }) => [id, id])),
+    );
+    // Which due bills Free to Spend pays ahead of a later one, read from the standings alone.
+    const drawnFirst = [
+      ...new Set(
+        due
+          .filter((row) => (row.standing.cover?.coveredCents ?? 0) > 0)
+          .map((row) => row.id),
+      ),
+    ].sort();
+    const paidFirst = (row: (typeof rows)[number]) => {
+      const held = facts.billCover?.payments.find(
+        (entry) => entry.billId === row.id && entry.dueOn === row.payment.dueOn,
+      );
+      const isShorter =
+        row.payment.dueOn > today &&
+        (row.standing.cover?.shortCents ?? 0) > (held?.shortCents ?? 0);
+      return isShorter ? drawnFirst : [];
+    };
+    rows.forEach((row) => {
+      const named = getPaidFirstIds(row.id, row.payment.dueOn, facts).sort();
+      if (named.join() !== paidFirst(row).join()) fail('e: paid first', seed);
+    });
+    const expectListed = sum(
+      rows
+        .filter(
+          (row) =>
+            row.payment.payOn <= today ||
+            paidFirst(row).length > 0 ||
+            facts.billCover?.payments.some(
+              (entry) =>
+                entry.billId === row.id &&
+                entry.dueOn === row.payment.dueOn &&
+                entry.payOn < (nextPayOn ?? Infinity),
+            ),
+        )
+        .map((row) => row.short),
+    );
+    if (sum(listed.map((entry) => entry.shortCents)) !== expectListed) {
+      fail('e: covered said while short, or the reverse', seed);
+    }
+    if (
+      due.some((row) => row.short > 0) &&
+      describeDueBills(dueBills, listed, false) === null
+    ) {
+      fail('e: Days says nothing', seed);
+    }
+  });
+
+  const found = Object.entries(failures).map(
+    ([rule, seeds]) =>
+      `${rule}: ${seeds.length} (first seeds ${seeds.slice(0, 4).join(', ')})`,
+  );
+  assert.deepEqual(found, [], JSON.stringify(seen));
+  assert.ok(
+    seen.late > 1000 && seen.short > 500 && seen.looked > 500,
+    JSON.stringify(seen),
   );
 }
 

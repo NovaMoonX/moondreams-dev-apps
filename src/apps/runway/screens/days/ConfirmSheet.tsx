@@ -18,7 +18,7 @@ import SummaryRow from '@/components/SummaryRow';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
-import { store, useAppSelector } from '@/store';
+import { store, useAppSelector, type RootState } from '@/store';
 import { useRecordedEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
@@ -49,7 +49,6 @@ import {
   RUNWAY_SEARCH_THRESHOLD,
   VARIES_HINT,
 } from '@apps/runway/constants';
-import { getFreeToSpendFigure } from '@apps/runway/engine/balances';
 import {
   countUnresolvedHolds,
   getProtectedLineIds,
@@ -78,6 +77,14 @@ import {
 import type { Cents, DateOnly, Stance } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
+import {
+  createLedgerMemo,
+  describeHeld,
+  previewConfirm,
+  previewConfirmCover,
+  getPayAwayNote,
+  selectIsPayAway,
+} from '@apps/runway/utils/savedPreview';
 import { formatRange } from '@apps/runway/utils/rangeText';
 
 interface ConfirmFormData {
@@ -85,6 +92,11 @@ interface ConfirmFormData {
   arrivedOn: string;
   note: string;
 }
+
+const readPreview = createLedgerMemo<ReturnType<typeof previewConfirm>>();
+const readWholeCover =
+  createLedgerMemo<ReturnType<typeof previewConfirmCover>>();
+const readCutCover = createLedgerMemo<ReturnType<typeof previewConfirmCover>>();
 
 interface ConfirmSheetProps {
   onConfirmed?: () => void;
@@ -132,6 +144,11 @@ function ConfirmSheet({
   const { day, draft } = view;
   const today = todayAsUtcDate();
   const balances = useAppSelector(selectBalances);
+  const isPayAway = useAppSelector((state) =>
+    selectIsPayAway(state, day.dayKey, today),
+  );
+  // The preview below reads the whole ledger, so any of it changing draws the sheet again.
+  const ledger = useAppSelector((state) => state.runway);
   const emojiOf = useRecordedEmojiResolver();
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const deposit = useAppSelector((state) =>
@@ -207,13 +224,45 @@ function ConfirmSheet({
     );
   const remainder = hasAmount ? getRemainder(arrivedCents, adjusted) : 0;
   const gap = Math.max(0, -remainder);
-  const figure = getFreeToSpendFigure(balances);
-  const freeCents = figure.kind === 'amount' ? figure.cents : null;
-  const coverable = getCoverable(gap, freeCents);
-  const isCoverGone = coverChoice > (freeCents ?? 0);
+  const toSaveInput = (
+    amountCents: Cents,
+    on: DateOnly,
+    lineEdits = edits,
+  ) => ({
+    dayId: day.dayKey,
+    day,
+    draft,
+    names: view.items,
+    stance,
+    fingerprint: view.fingerprint,
+    arrivedOn: on,
+    arrivedCents: amountCents,
+    note: null,
+    edits: lineEdits,
+  });
+  const readRoom = (state: RootState, lineEdits = edits) =>
+    previewConfirmCover(
+      state,
+      toSaveInput(arrivedCents ?? 0, arrivedOn ?? today, lineEdits),
+      gap,
+    );
+  const coverKey = [day, stance, view.fingerprint, arrivedOn, arrivedCents];
+  const whole =
+    gap > 0 && hasAmount && !hasBadLine
+      ? readWholeCover(ledger, [...coverKey, edits], () =>
+          readRoom(store.getState()),
+        )
+      : null;
+  const room = whole?.roomCents ?? 0;
+  const coverable = getCoverable(gap, room);
+  const isCoverGone =
+    whole !== null && Math.min(coverChoice, gap) > Math.max(0, room);
+  const freeNowCents = balances.freeToSpendCents;
   const cover = isCoverGone ? 0 : Math.min(coverChoice, gap);
   const rest = gap - cover;
   const isOfferingCover = rest > 0 && coverable > cover;
+  // Hidden, every gap asks the same way: what Free to Spend can do would give its sign away.
+  const isCoverAsked = isHidden ? rest > 0 : isOfferingCover;
   const isNoticeShown = hasAmount && difference < 0;
   const nextDayOn = comingDays.find((coming) => coming.on > day.on)?.on ?? null;
   const suggestion =
@@ -232,7 +281,7 @@ function ConfirmSheet({
     if (arrivedOn === null || arrivedOn > today)
       return { text: CONFIRM_WORDS.needsDate, door: null };
     if (hasBadLine) return { text: CONFIRM_WORDS.needsLineAmount, door: null };
-    if (isOfferingCover)
+    if (isCoverAsked)
       return {
         text: isNoticeShown
           ? CONFIRM_COVER_WORDS.needsCover
@@ -249,6 +298,38 @@ function ConfirmSheet({
     return null;
   };
   const blocker = getBlocker();
+  // With part covered, the figure is the save once the rest comes off the items.
+  const cutEdits = {
+    ...edits,
+    ...suggestion,
+  };
+  const covering =
+    cover > 0 && rest > 0
+      ? readCutCover(ledger, [...coverKey, cutEdits], () =>
+          readRoom(store.getState(), cutEdits),
+        )
+      : whole;
+  const saved =
+    blocker === null && arrivedCents !== null && arrivedOn !== null
+      ? readPreview(
+          ledger,
+          [day, stance, view.fingerprint, arrivedOn, arrivedCents, edits],
+          () =>
+            previewConfirm(
+              store.getState(),
+              toSaveInput(arrivedCents, arrivedOn),
+            ),
+        )
+      : null;
+  const heldNotes = describeHeld(
+    saved?.held ?? [],
+    new Set(
+      adjusted
+        .filter((line, index) => line.cents < lines[index].cents)
+        .map((line) => line.itemId),
+    ),
+    isHidden,
+  );
 
   const applyCuts = () => {
     setUndoInputs(lineInputs);
@@ -267,7 +348,7 @@ function ConfirmSheet({
     if (
       Object.keys(lineInputs).length === 0 &&
       suggested.length > 0 &&
-      !isOfferingCover
+      !isCoverAsked
     )
       applyCuts();
     setIsChoosing(true);
@@ -284,11 +365,7 @@ function ConfirmSheet({
       arrivedOn === null
     )
       return;
-    const currentFree = getFreeToSpendFigure(selectBalances(store.getState()));
-    if (
-      cover > 0 &&
-      cover > (currentFree.kind === 'amount' ? currentFree.cents : 0)
-    ) {
+    if (cover > 0 && cover > readRoom(store.getState()).roomCents) {
       setCoverChoice(0);
       setError(CONFIRM_COVER_WORDS.coverGone);
       return;
@@ -388,7 +465,7 @@ function ConfirmSheet({
       return CONFIRM_FLOW_WORDS.lessNothingLeft;
     return CONFIRM_FLOW_WORDS.lessGap(
       formatCents(gap),
-      isOfferingCover && cover === 0,
+      isCoverAsked && cover === 0,
     );
   };
 
@@ -478,8 +555,15 @@ function ConfirmSheet({
               gapCents={gap}
               coverableCents={coverable}
               coverCents={cover}
-              freeCents={freeCents ?? 0}
-              freeAfterCents={(freeCents ?? 0) - cover}
+              freeCents={room < gap ? room : freeNowCents}
+              freeAfterCents={covering?.freeAfterCents ?? freeNowCents}
+              freeNowCents={freeNowCents}
+              note={getPayAwayNote(
+                isPayAway,
+                freeNowCents,
+                covering?.freeAfterCents ?? freeNowCents,
+                cover,
+              )}
               isHidden={isHidden}
               isDisabled={isSaving}
               onCover={() => setCoverChoice(coverable)}
@@ -504,6 +588,11 @@ function ConfirmSheet({
             : FORM_FLOW_WORDS.linesAsPlanned}
         </SummaryRow>
       )}
+      {heldNotes.map((note) => (
+        <p key={note} className='text-muted-foreground text-sm'>
+          <MaskedText>{note}</MaskedText>
+        </p>
+      ))}
       <FoldedDateField
         label={PAYDAY_WORDS.arrivedOn}
         value={formData.arrivedOn}

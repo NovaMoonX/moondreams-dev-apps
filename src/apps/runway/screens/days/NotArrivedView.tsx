@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { CalendarX, Undo2 } from 'lucide-react';
+import { CalendarX, ChevronRight, Undo2 } from 'lucide-react';
 
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SensitiveValue from '@/components/SensitiveValue';
@@ -12,11 +12,12 @@ import TickMark from '@/components/TickMark';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import DebugDetails from '@/components/DebugDetails';
 import { useAuth } from '@/hooks/useAuth';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { formatDateOrdinalUTC, formatDateShortUTC } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import CoverFromPlaces, {
@@ -26,10 +27,10 @@ import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import {
   CONFIRM_WORDS,
+  COVER_FROM_WORDS,
   MISSED_PAY_WORDS,
   MOVE_WORDS,
 } from '@apps/runway/constants';
-import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { ListedDay } from '@apps/runway/engine/depositDays';
 import {
@@ -42,8 +43,12 @@ import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
   toNotArrivedStep,
   toPutBackStep,
+  asDayStepRace,
 } from '@apps/runway/store/actions/dayActions';
-import { selectPlanWithoutPay } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectBalances,
+  selectPlanWithoutPay,
+} from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   selectBills,
   selectDraft,
@@ -57,8 +62,14 @@ import {
   NO_COVER_CHOICE,
   type CoverChoice,
 } from '@apps/runway/utils/coverChoice';
-import { getMissedPay } from '@apps/runway/utils/missedPay';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import { getMissedPay, getStillSetAside } from '@apps/runway/utils/missedPay';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import {
+  isMovedToCover,
+  setMovedToCover,
+} from '@apps/runway/utils/movedToCover';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
 
 interface NotArrivedViewProps {
@@ -77,7 +88,9 @@ interface NeededRow extends CoverTarget {
 
 interface CoveredRow {
   key: string;
-  text: string;
+  name: string;
+  detail: string;
+  isLate: boolean;
 }
 
 // The skipped page can open while the toast's Undo is still live: it takes the toast's place, money and all.
@@ -85,9 +98,23 @@ const justPlanned = new Map<
   string,
   {
     toastId: string;
+    expiresAt: number;
+    hasMoved: boolean;
     undo: Awaited<ReturnType<ReturnType<typeof useCoverMoves>>>;
   }
 >();
+
+const rememberPlanned = (
+  key: string,
+  entry: Omit<NonNullable<ReturnType<typeof justPlanned.get>>, 'expiresAt'>,
+) => {
+  justPlanned.set(key, { ...entry, expiresAt: Date.now() + UNDO_WINDOW_MS });
+  window.setTimeout(() => {
+    if (justPlanned.get(key)?.toastId === entry.toastId) {
+      justPlanned.delete(key);
+    }
+  }, UNDO_WINDOW_MS);
+};
 
 /** A pay that is not coming: what is already covered, what still needs money before the next one, where that comes from, and then the day comes off the plan. */
 function NotArrivedView({
@@ -99,7 +126,6 @@ function NotArrivedView({
   const { user } = useAuth();
   const { addToast, removeToast } = useToast();
   const today = todayAsUtcDate();
-  const mask = useMaskedText();
   const isSkipped = day.status === 'notArrived';
   const plannedKey = `${user?.uid}:${day.dayKey}`;
   const view = useAppSelector((state) => selectDraft(state, day.dayKey, today));
@@ -107,6 +133,7 @@ function NotArrivedView({
     selectPlanWithoutPay(state, day.dayKey),
   );
   const bills = useAppSelector((state) => selectBills(state, today));
+  const hasMoney = useAppSelector((state) => selectBalances(state).hasMoney);
   const items = useAppSelector((state) => state.runway.items);
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const isReady = useAppSelector(
@@ -124,11 +151,20 @@ function NotArrivedView({
   const [shortFix, setShortFix] = useState<CoverTarget | null>(null);
   const [isSetting, setIsSetting] = useState(false);
 
+  const billFacts = useBillFillFacts(today, null);
   const {
     nextOn,
     until,
     bills: missedBills,
-  } = getMissedPay(day, comingDays, payments, cover);
+  } = getMissedPay(
+    day,
+    comingDays,
+    payments,
+    cover,
+    today,
+    hasMoney ? freeCents : null,
+    billFacts,
+  );
   const isOneTime = getOneTimePayIds(plan).has(day.payLineId);
   const names = new Map(
     bills.map(({ item, version }) => [
@@ -163,15 +199,20 @@ function NotArrivedView({
       },
     ];
   });
+  const toBillRow = ({ id, dueOn, shortCents }: (typeof due)[number]) => ({
+    id,
+    name: names.get(id)?.name ?? '',
+    emoji: emojiOf(names.get(id)?.emoji ?? null, id),
+    cents: shortCents,
+    detail: MISSED_PAY_WORDS.due(formatDateOrdinalUTC(dueOn)),
+  });
   const billNeeds = due
-    .filter(({ shortCents }) => shortCents > 0)
-    .map(({ id, dueOn, shortCents }) => ({
-      id,
-      name: names.get(id)?.name ?? '',
-      emoji: emojiOf(names.get(id)?.emoji ?? null, id),
-      cents: shortCents,
-      detail: MISSED_PAY_WORDS.due(formatDateOrdinalUTC(dueOn)),
-    }));
+    .filter((entry) => entry.shortCents > 0 && entry.isReachable)
+    .map(toBillRow);
+  // Still short, but only marking it paid or moving its date helps.
+  const outOfReach = due.filter(
+    (entry) => entry.shortCents > 0 && !entry.isReachable,
+  );
   const needed: NeededRow[] =
     frozen?.needed ??
     [...billNeeds, ...otherNeeds].reduce<NeededRow[]>(
@@ -185,18 +226,25 @@ function NotArrivedView({
           : [...rows, row],
       [],
     );
+  const isLateDue = (id: string, dueOn: number) =>
+    dueOn < today && dueOn >= (billFacts.sinceByBill[id] ?? 0);
   const covered: CoveredRow[] =
     frozen?.covered ??
-    due
-      .filter(({ shortCents }) => shortCents === 0)
-      .map(({ id, dueOn, coveredBy }) => ({
-        key: `${id}_${dueOn}`,
-        text: MISSED_PAY_WORDS.coveredBill(
-          names.get(id)?.name ?? '',
-          formatDateOrdinalUTC(dueOn),
-          coveredBy,
-        ),
-      }));
+    [
+      ...getStillSetAside(day, payments, billFacts.sinceByBill)
+        .filter(({ id }) => names.has(id))
+        .map((entry) => ({ ...entry, coveredBy: 'setAside' as const })),
+      ...due.filter(({ shortCents }) => shortCents === 0),
+    ].map(({ id, dueOn, coveredBy }) => ({
+      key: `${id}_${dueOn}`,
+      name: names.get(id)?.name ?? '',
+      isLate: coveredBy !== 'paid' && isLateDue(id, dueOn),
+      detail: MISSED_PAY_WORDS.coveredBill(
+        formatDateOrdinalUTC(dueOn),
+        coveredBy,
+        coveredBy !== 'paid' && isLateDue(id, dueOn),
+      ),
+    }));
   const laterBills = [
     ...new Set(
       lines.flatMap((line) =>
@@ -206,6 +254,7 @@ function NotArrivedView({
       ),
     ),
   ].filter(Boolean);
+  const hasPausedWant = lines.some((line) => line.tier === 'want');
   const need = needed.reduce((sum, row) => sum + row.cents, 0);
   const places = useCoverPlaces(
     today,
@@ -214,6 +263,15 @@ function NotArrivedView({
   );
   const { amounts, isReady: isChosen } = getCoverState(places, need, choice);
   const takes = choice.isOther || need === 0 ? [] : getTakes(places, amounts);
+  const { showOnPlan, showBillOverDay, openDayKey } = useRunwayUrlState();
+  const openBill = (itemId: string) => {
+    onClose();
+    afterBackLayersClose(
+      () => void showOnPlan('bills', { itemId, step: 'moveDue' }),
+    );
+  };
+  const isBillDoor = (id: string) =>
+    !isSkipped && places.length === 0 && kinds.get(id) === 'bill';
   const untilText = nextOn === null ? null : formatDateOrdinalUTC(nextOn);
   const dayText = formatDateOrdinalUTC(day.on);
   const requestClose = useDiscardGuard({
@@ -227,6 +285,20 @@ function NotArrivedView({
     const planned = justPlanned.get(plannedKey);
     if (isSkipped && planned) removeToast(planned.toastId);
   }, [isSkipped, plannedKey, removeToast]);
+  const planned = isSkipped ? justPlanned.get(plannedKey) : undefined;
+  const [expiredToastId, setExpiredToastId] = useState<string | null>(null);
+  const isUndoLive =
+    planned !== undefined && planned.toastId !== expiredToastId;
+  const plannedToastId = planned?.toastId;
+  const plannedExpiresAt = planned?.expiresAt;
+  useEffect(() => {
+    if (plannedToastId === undefined || plannedExpiresAt === undefined) return;
+    const timer = window.setTimeout(
+      () => setExpiredToastId(plannedToastId),
+      Math.max(0, plannedExpiresAt - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [plannedToastId, plannedExpiresAt]);
   const ref = {
     payLineId: day.payLineId,
     sourceId: day.sourceId,
@@ -236,7 +308,7 @@ function NotArrivedView({
   const fail = (failure: unknown) =>
     isOfflineFailure(failure)
       ? CONFIRM_WORDS.offline
-      : getErrorMessage(failure, MOVE_WORDS.failed);
+      : getErrorMessage(asDayStepRace(failure), MOVE_WORDS.failed);
 
   const putBack = async (undo: Awaited<ReturnType<typeof moveCover>>) => {
     if (!user) return;
@@ -245,6 +317,7 @@ function NotArrivedView({
         await toPutBackStep(user.uid, await getRunwayEncryption(user.uid), ref),
       );
       justPlanned.delete(plannedKey);
+      setMovedToCover(user.uid, day.dayKey, false);
     } catch (undoError) {
       addToast({ title: fail(undoError), type: 'error' });
     }
@@ -275,12 +348,12 @@ function NotArrivedView({
           onClick: () => void putBack(undo),
         },
       });
-      justPlanned.set(plannedKey, { toastId, undo });
-      window.setTimeout(() => {
-        if (justPlanned.get(plannedKey)?.toastId === toastId) {
-          justPlanned.delete(plannedKey);
-        }
-      }, UNDO_WINDOW_MS);
+      setMovedToCover(user.uid, day.dayKey, takes.length > 0);
+      rememberPlanned(plannedKey, {
+        toastId,
+        hasMoved: takes.length > 0,
+        undo,
+      });
       onClose();
     } catch (saveError) {
       setFrozen(null);
@@ -297,6 +370,15 @@ function NotArrivedView({
     setIsSaving(false);
   };
 
+  const getFooterNote = () => {
+    if (isSkipped) {
+      return !isUndoLive && isMovedToCover(user?.uid ?? '', day.dayKey)
+        ? MISSED_PAY_WORDS.movedStays
+        : undefined;
+    }
+    return isChosen ? undefined : MISSED_PAY_WORDS.needsPick;
+  };
+
   const getCovered = () =>
     covered.length > 0 && (
       <ActionSection caption={MISSED_PAY_WORDS.covered}>
@@ -307,50 +389,110 @@ function NotArrivedView({
               className='flex min-h-11 items-center gap-3 px-3 py-2 text-sm'
             >
               <TickMark variant='soft' />
-              <span className='min-w-0 flex-1 wrap-break-word'>{row.text}</span>
+              <span className='min-w-0 flex-1'>
+                <span className='block font-medium wrap-break-word'>
+                  {row.name}
+                </span>
+                <span
+                  className={join(
+                    'block',
+                    row.isLate
+                      ? 'text-(--runway-warning-ink)'
+                      : 'text-muted-foreground',
+                  )}
+                >
+                  {row.detail}
+                </span>
+              </span>
             </li>
           ))}
         </ul>
       </ActionSection>
     );
 
+  const getRowFace = (row: NeededRow, door?: string) => (
+    <>
+      <ItemBadge name={row.name} emoji={row.emoji} itemId={row.id} />
+      <span className='min-w-0 flex-1'>
+        <span className='block font-medium wrap-break-word'>{row.name}</span>
+        <span className='text-muted-foreground block text-sm'>
+          {row.detail}
+        </span>
+        {door && <span className='text-primary block text-sm'>{door}</span>}
+      </span>
+      <span className='shrink-0 font-medium tabular-nums'>
+        <SensitiveValue>{formatCentsShort(row.cents)}</SensitiveValue>
+      </span>
+    </>
+  );
+
   const getNeeded = () =>
     needed.length > 0 && (
       <ActionSection
         caption={
-          isSkipped
-            ? MISSED_PAY_WORDS.stillShort
-            : mask(MISSED_PAY_WORDS.needs(formatCentsShort(need), untilText))
+          isSkipped ? MISSED_PAY_WORDS.stillShort : MISSED_PAY_WORDS.needs
         }
       >
         <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
-          {needed.map((row) => (
-            <li
-              key={row.id}
-              className='flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2'
-            >
-              <ItemBadge name={row.name} emoji={row.emoji} itemId={row.id} />
-              <span className='min-w-0 flex-1'>
-                <span className='block font-medium wrap-break-word'>
-                  {row.name}
-                </span>
-                <span className='text-muted-foreground block text-sm'>
-                  {row.detail}
-                </span>
-              </span>
-              <span className='shrink-0 font-medium tabular-nums'>
-                <SensitiveValue>{formatCentsShort(row.cents)}</SensitiveValue>
-              </span>
-              {isSkipped && (
+          {needed.map((row) =>
+            isBillDoor(row.id) ? (
+              <li key={row.id}>
                 <Button
-                  variant='secondary'
-                  size='sm'
-                  className='min-h-10 shrink-0'
-                  onClick={() => setShortFix(row)}
+                  variant='base'
+                  className='flex h-auto min-h-14 w-full flex-wrap items-center justify-start gap-x-3 gap-y-1 rounded-none px-3 py-2 text-left font-normal whitespace-normal'
+                  onClick={() => openBill(row.id)}
                 >
-                  {MISSED_PAY_WORDS.coverRow}
+                  {getRowFace(row, COVER_FROM_WORDS.openBillSub)}
+                  <ChevronRight
+                    className='text-muted-foreground h-4 w-4 shrink-0'
+                    aria-hidden='true'
+                  />
                 </Button>
-              )}
+              </li>
+            ) : (
+              <li
+                key={row.id}
+                className='flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2'
+              >
+                {getRowFace(row)}
+                {isSkipped && (
+                  <Button
+                    variant='secondary'
+                    size='sm'
+                    className='min-h-10 shrink-0'
+                    onClick={() => setShortFix(row)}
+                  >
+                    {MISSED_PAY_WORDS.coverRow}
+                  </Button>
+                )}
+              </li>
+            ),
+          )}
+        </ul>
+      </ActionSection>
+    );
+
+  const openPayment = (itemId: string) => {
+    onClose();
+    afterBackLayersClose(() => void showOnPlan('bills', { itemId }));
+  };
+  const getOutOfReach = () =>
+    outOfReach.length > 0 && (
+      <ActionSection caption={MISSED_PAY_WORDS.stillShort}>
+        <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
+          {outOfReach.map((entry) => (
+            <li key={`${entry.id}_${entry.dueOn}`}>
+              <Button
+                variant='base'
+                className='flex h-auto min-h-14 w-full flex-wrap items-center justify-start gap-x-3 gap-y-1 rounded-none px-3 py-2 text-left font-normal whitespace-normal'
+                onClick={() => openPayment(entry.id)}
+              >
+                {getRowFace(toBillRow(entry), MISSED_PAY_WORDS.openPayment)}
+                <ChevronRight
+                  className='text-muted-foreground h-4 w-4 shrink-0'
+                  aria-hidden='true'
+                />
+              </Button>
             </li>
           ))}
         </ul>
@@ -358,15 +500,20 @@ function NotArrivedView({
     );
 
   const getNextLine = () =>
-    nextOn !== null && (
+    nextOn !== null &&
+    (hasPausedWant || laterBills.length > 0) && (
       <p className='text-muted-foreground text-sm'>
-        {MISSED_PAY_WORDS.next(untilText ?? '', laterBills)}
+        {MISSED_PAY_WORDS.next(
+          hasPausedWant ? (untilText ?? '') : null,
+          laterBills,
+        )}
       </p>
     );
 
-  const title = isSkipped
-    ? MISSED_PAY_WORDS.skippedTitle(isOneTime)
-    : MISSED_PAY_WORDS.title(formatDateShortUTC(day.on), isOneTime);
+  const title = MISSED_PAY_WORDS[isSkipped ? 'skippedTitle' : 'title'](
+    dayText,
+    isOneTime,
+  );
 
   return (
     <Subview
@@ -374,24 +521,32 @@ function NotArrivedView({
       title={title}
       onClose={requestClose}
       headerAction={<ValuesEyeButton />}
-      className={join(
-        isOneTime && '[&_h1]:text-xl',
-        isOneTime
-          ? 'max-[359px]:[&_h1]:text-base'
-          : 'max-[359px]:[&_h1]:text-lg',
-      )}
+      className='[&_h1]:text-xl max-[359px]:[&_h1]:text-base'
     >
       {!isReady ? (
         <p className='text-muted-foreground text-sm'>Getting this day.</p>
       ) : (
         <div className='space-y-5 pb-5'>
+          {!isSkipped && need > 0 && (
+            <p>
+              <span className='block text-4xl font-semibold tabular-nums'>
+                <SensitiveValue>{formatCentsShort(need)}</SensitiveValue>
+              </span>
+              <span className='text-muted-foreground text-sm'>
+                {MISSED_PAY_WORDS.needed(untilText)}
+              </span>
+            </p>
+          )}
           <p className='text-muted-foreground text-sm'>
-            {need === 0
+            {need === 0 &&
+            outOfReach.length === 0 &&
+            !covered.some((row) => row.isLate)
               ? MISSED_PAY_WORDS.allCovered(untilText, isSkipped)
               : MISSED_PAY_WORDS.lead(untilText, isSkipped)}
           </p>
           {getCovered()}
           {getNeeded()}
+          {getOutOfReach()}
           {!isSkipped && need > 0 && (
             <CoverFromPlaces
               need={need}
@@ -400,6 +555,11 @@ function NotArrivedView({
               onChange={setChoice}
               onSet={() => setIsSetting(true)}
               disabled={isSaving}
+              nothing={
+                needed.some((row) => kinds.get(row.id) === 'bill')
+                  ? { kind: needed.length === 1 ? 'bill' : 'bills' }
+                  : undefined
+              }
             />
           )}
           {!isSkipped && getNextLine()}
@@ -424,10 +584,7 @@ function NotArrivedView({
       )}
       {isReady && (
         <ModalFooterActions
-          note={
-            error ??
-            (isSkipped || isChosen ? undefined : MISSED_PAY_WORDS.needsPick)
-          }
+          note={error ?? getFooterNote()}
           rightActions={
             isSkipped ? (
               <Button
@@ -437,7 +594,9 @@ function NotArrivedView({
                 onClick={() => void restore()}
               >
                 <Undo2 className='mr-1.5 h-4 w-4' aria-hidden='true' />
-                {CONFIRM_WORDS.undoNotArrived}
+                {isUndoLive && planned?.hasMoved
+                  ? MOVE_WORDS.undo
+                  : CONFIRM_WORDS.undoNotArrived}
               </Button>
             ) : (
               <Button
@@ -461,7 +620,19 @@ function NotArrivedView({
         />
       )}
       {shortFix && (
-        <CoverFromSheet target={shortFix} onClose={() => setShortFix(null)} />
+        <CoverFromSheet
+          target={shortFix}
+          onClose={() => setShortFix(null)}
+          onLeave={() => {
+            setShortFix(null);
+            onClose();
+          }}
+          onOpenBill={
+            openDayKey === null
+              ? undefined
+              : (itemId) => void showBillOverDay(itemId, 'moveDue')
+          }
+        />
       )}
     </Subview>
   );

@@ -138,6 +138,7 @@ function PlaceSheet({ onClose, onSeeAll }: PlaceSheetProps) {
       isWaiting={live.some((entry) => entry.id === purchase.id)}
       hasNext={findNext(live) < queue.length}
       onDone={advance}
+      onUndone={() => setAt(at)}
       onClose={onClose}
       onSeeAll={onSeeAll}
     />
@@ -150,6 +151,7 @@ interface PlaceStepProps {
   isWaiting: boolean;
   hasNext: boolean;
   onDone: () => void;
+  onUndone: () => void;
   onClose: () => void;
   onSeeAll: () => void;
 }
@@ -160,6 +162,7 @@ function PlaceStep({
   isWaiting,
   hasNext,
   onDone,
+  onUndone,
   onClose,
   onSeeAll,
 }: PlaceStepProps) {
@@ -246,15 +249,19 @@ function PlaceStep({
       <PairOffer
         purchase={purchase}
         onStart={start}
+        onUndone={onUndone}
         onDone={onDone}
         after={skipAndMore}
       >
-        <NeedsHomeAssign
-          purchase={purchase}
-          onStart={start}
-          onDone={onDone}
-          step={{ onSkip: onDone, more }}
-        />
+        {(moveDoor) => (
+          <NeedsHomeAssign
+            purchase={purchase}
+            onStart={start}
+            onDone={onDone}
+            step={{ onSkip: onDone, more }}
+            moveDoor={moveDoor}
+          />
+        )}
       </PairOffer>
     );
   };

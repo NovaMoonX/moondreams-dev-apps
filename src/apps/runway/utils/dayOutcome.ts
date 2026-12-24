@@ -1,5 +1,95 @@
+import { formatCentsShort } from '@/utils/moneyUtils';
+import { DAYS_WORDS } from '@apps/runway/constants';
 import { getLineTitle } from '@apps/runway/engine/differences';
-import type { Cents, RecordLine } from '@apps/runway/types';
+import { getOldestLate, type BillFillFacts } from '@apps/runway/utils/billFill';
+import { CLOSED_DAY_KEY } from '@apps/runway/engine/closings';
+import { START_DAY_KEY } from '@apps/runway/engine/engineConstants';
+import type { FundedDay } from '@apps/runway/engine/progress';
+import type { BillPayment } from '@apps/runway/engine/demands';
+import type { Cents, DateOnly, RecordLine } from '@apps/runway/types';
+
+interface PaidPay {
+  dayKey: string;
+  on: DateOnly;
+  lines: readonly RecordLine[];
+}
+
+const isOpenLineOf = (itemId: string) => (line: RecordLine) =>
+  line.itemId === itemId && (line.cents > 0 || line.shortBy > 0);
+
+// A closed month keeps what each pay set aside under the pay's date alone.
+const isFromPay = (entry: FundedDay, pay: PaidPay) =>
+  entry.dayKey === CLOSED_DAY_KEY
+    ? entry.on === pay.on
+    : entry.dayKey === pay.dayKey;
+
+// Each late bill is told on one listed pay that shows it, so the list never drops it or counts it twice.
+function isLateOnPay(
+  itemId: string,
+  late: BillPayment | null,
+  day: PaidPay,
+  listedPays: readonly PaidPay[],
+) {
+  if (late === null) return false;
+  const funding = (late.funded ?? []).filter(
+    (entry) => !entry.isMoved && entry.dayKey !== START_DAY_KEY,
+  );
+  const pays = [day, ...listedPays]
+    .filter((pay) => pay.lines.some(isOpenLineOf(itemId)))
+    .sort((a, b) => b.on - a.on || a.dayKey.localeCompare(b.dayKey));
+  const lastBeforeDue = pays.find((pay) => pay.on <= late.dueOn);
+  // A funding pay that isn't listed hands the bill to the newest one that is.
+  const owner =
+    pays.find((pay) => funding.some((entry) => isFromPay(entry, pay))) ??
+    (funding.length > 0 ? pays[0] : (lastBeforeDue ?? pays[pays.length - 1]));
+  return owner.dayKey === day.dayKey;
+}
+
+/** The bills a confirmed pay was for that are still unpaid: whether any is, and the names of the late ones by the warnings' own test. */
+export function getUnpaidFromPay(
+  day: { dayKey: string; on: DateOnly },
+  lines: readonly RecordLine[],
+  billIds: ReadonlySet<string>,
+  facts: BillFillFacts,
+  listedPays: readonly PaidPay[],
+) {
+  // Unread payments can't call a bill paid or late.
+  if (!facts.isReady) return { hasUnpaid: true, lateNames: [] };
+  const open = lines
+    .filter(
+      (line) =>
+        billIds.has(line.itemId) && (line.cents > 0 || line.shortBy > 0),
+    )
+    .map((line) => {
+      const list = facts.payments[line.itemId] ?? [];
+      const next = list.find((payment) => payment.dueOn >= day.on);
+      const ofPay = list.filter(
+        (payment) =>
+          payment === next ||
+          (payment.funded ?? []).some((entry) => entry.dayKey === day.dayKey),
+      );
+      return {
+        name: getLineTitle(line),
+        isUnpaid: ofPay.some(
+          (payment) =>
+            payment.paid === null &&
+            payment.dueOn >= (facts.sinceByBill[line.itemId] ?? 0),
+        ),
+        isLate: isLateOnPay(
+          line.itemId,
+          getOldestLate(line.itemId, facts),
+          { ...day, lines },
+          listedPays.filter((pay) => pay.dayKey !== day.dayKey),
+        ),
+      };
+    });
+  return {
+    hasUnpaid: open.some(({ isUnpaid }) => isUnpaid),
+    lateNames: [
+      ...new Set(open.filter(({ isLate }) => isLate).map(({ name }) => name)),
+    ],
+  };
+}
 
 export type DayOutcome =
   | { kind: 'short'; cents: Cents }
@@ -59,4 +149,74 @@ export function getDayOutcome({
     kind: 'allSet',
     hasBills: lines.some((line) => billIds.has(line.itemId)),
   };
+}
+
+/** What a pay with nothing short says under an Earlier heading: no all-clear while any bill is late. */
+export function getSettledNote({
+  late,
+  isAnyLate,
+  untickedCount,
+  hasUnpaid,
+  hasBills,
+}: {
+  late: string | null;
+  isAnyLate: boolean;
+  untickedCount: number;
+  hasUnpaid: boolean;
+  hasBills: boolean;
+}): {
+  words: 'late' | 'asPlanned' | 'billsCovered' | 'allBills' | 'allSet';
+  mark: 'late' | 'unticked' | 'plain' | 'done';
+} {
+  if (late !== null) return { words: 'late', mark: 'late' };
+  const mark = untickedCount > 0 ? 'unticked' : 'done';
+  if (isAnyLate)
+    return { words: 'asPlanned', mark: mark === 'done' ? 'plain' : mark };
+  if (mark === 'unticked')
+    return { words: hasBills ? 'billsCovered' : 'asPlanned', mark };
+  if (hasUnpaid) return { words: 'billsCovered', mark };
+  return { words: hasBills ? 'allBills' : 'allSet', mark };
+}
+
+/** A past pay's row says at most two facts, the worst first; what is not ticked off waits for its page. */
+export function describePayEnding({
+  outcome,
+  late,
+  isAnyLate,
+  untickedCount,
+  hasUnpaid,
+  isHidden,
+}: {
+  outcome: DayOutcome;
+  late: string | null;
+  isAnyLate: boolean;
+  untickedCount: number;
+  hasUnpaid: boolean;
+  isHidden: boolean;
+}): {
+  text: string;
+  mark: 'short' | 'light' | 'late' | 'unticked' | 'plain' | 'done';
+} {
+  if (outcome.kind === 'allSet') {
+    const note = getSettledNote({
+      late,
+      isAnyLate,
+      untickedCount,
+      hasUnpaid,
+      hasBills: outcome.hasBills,
+    });
+    const text = late ?? (note.words === 'late' ? '' : DAYS_WORDS[note.words]);
+    return { text, mark: note.mark };
+  }
+  const figure = isHidden ? null : formatCentsShort(outcome.cents);
+  if (outcome.kind === 'short') {
+    const text = [DAYS_WORDS.short(figure), late].filter(Boolean).join(' · ');
+    return { text, mark: 'short' };
+  }
+  const rest =
+    late ??
+    (outcome.coveredBy === null
+      ? DAYS_WORDS.nothingElse
+      : DAYS_WORDS.coveredBy(outcome.coveredBy));
+  return { text: DAYS_WORDS.light(figure, rest), mark: 'light' };
 }

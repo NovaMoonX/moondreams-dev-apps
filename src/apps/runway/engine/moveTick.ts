@@ -7,34 +7,27 @@ import {
   type CoveringPayment,
   type DueCard,
 } from './cards';
-import { getMainAccountId, keepOpenAccountId } from './accounts';
-import { getEffectiveSplit } from './correct';
 import { getCardName } from './cardNames';
 import { dayInZone, DAY_MS } from './dates';
 import type { ListedDay, ListedDays } from './depositDays';
 import { isTrackingLevel } from './level';
-import { getAccountMoves, getMoveWindow } from './moves';
+import { getMoveWindow } from './moves';
 import type { CardMoveInput, MoveBillInput, MoveCardInput } from './moves';
 import { resolveCurrentOrNext, resolveVersion } from './resolve';
 import type { BillPayment } from './demands';
-import { MAX_DONE_LINE_IDS } from './engineConstants';
-import { getPayTransfers, type PayTransfer } from './payTransfers';
 import type {
   BillVersion,
   Cents,
   DateOnly,
   Level,
-  MoneyRoute,
   OpenAccount,
   OpenCard,
   OpenCardStatement,
   OpenMove,
   OpenPurchase,
-  OpenRecord,
   OpenStartedPayment,
   OpenVersion,
   PayLineVersion,
-  PlanItemDoc,
 } from '@apps/runway/types';
 
 /** A card's statement, only while the card is linked and its link still works: a broken link's last statement goes stale with nothing to correct it. */
@@ -191,6 +184,10 @@ export interface DayMoveContext {
   /** Each bill due inside the day's window and not paid by a card, with the account it says it is paid from. */
   windowBillPayFrom: ReadonlyMap<string, string | null>;
   cardMoves?: readonly CardMoveInput[];
+  /** Every bill, paid or not: what the payday asked before any of them left. */
+  askedBills: MoveBillInput[];
+  /** Cash that has left an account: bills paid or past their day, and card payments marked. */
+  pulls: { accountId: string | null; on: DateOnly; cents: Cents }[];
 }
 
 /** What one confirmed day's moves are worked out from; null when the day is not confirmed. */
@@ -211,25 +208,49 @@ export function getDayMoveContext(
   const payLineVersions = input.versions.filter(
     (version): version is PayLineVersion => version.kind === 'payLine',
   );
-  const bills = Object.entries(input.billPayments).flatMap(
-    ([billId, payments]): MoveBillInput[] =>
+  const billRows = Object.entries(input.billPayments).flatMap(
+    ([billId, payments]) =>
       payments.flatMap((payment) => {
         const version = resolveVersion(billVersions, billId, payment.dueOn);
-        return payment.paid === null && version
-          ? [
-              {
-                id: billId,
-                name: version.payload.name,
-                dueOn: payment.payOn,
-                cents: payment.totalCents,
-                paidByCardId: isTrack
-                  ? (version.payload.paidByCardId ?? null)
-                  : null,
-                accountId: version.payload.accountId ?? null,
-              },
-            ]
-          : [];
+        if (!version) return [];
+        const bill: MoveBillInput = {
+          id: billId,
+          name: version.payload.name,
+          dueOn: payment.payOn,
+          cents: payment.totalCents,
+          paidByCardId: isTrack ? (version.payload.paidByCardId ?? null) : null,
+          accountId: version.payload.accountId ?? null,
+        };
+        return [{ bill, paid: payment.paid }];
       }),
+  );
+  const bills = billRows.flatMap((row) => (row.paid ? [] : [row.bill]));
+  const billPulls = billRows.flatMap(({ bill, paid }) => {
+    if (bill.paidByCardId !== null || paid?.cardId) return [];
+    if (!paid && bill.dueOn >= today) return [];
+    return [
+      {
+        accountId: bill.accountId,
+        on: paid?.paidOn ?? bill.dueOn,
+        cents: paid?.amountCents ?? bill.cents,
+      },
+    ];
+  });
+  const reversed = new Set(input.moves.map((move) => move.reversesMoveId));
+  const cardPulls = input.moves.flatMap((move) =>
+    move.kind === 'cardPayment' &&
+    move.reversesMoveId === null &&
+    !reversed.has(move.id)
+      ? [
+          {
+            accountId:
+              input.allCards.find((card) => card.id === move.refId)
+                ?.payFromAccountId ?? null,
+            on: move.date,
+            cents: move.payload.amountCents,
+          },
+        ]
+      : [],
   );
   const windowDays = Math.ceil((end - start) / DAY_MS);
   const listedCards = getListedCards(input.allCards, input.reserveByCard);
@@ -273,6 +294,8 @@ export function getDayMoveContext(
     bills,
     cards,
     cardMoves: input.cardMoves,
+    askedBills: billRows.map((row) => row.bill),
+    pulls: [...billPulls, ...cardPulls],
     windowBillPayFrom: new Map(
       bills
         .filter(
@@ -286,179 +309,3 @@ export function getDayMoveContext(
     ),
   };
 }
-
-export interface MoveTick {
-  dayKey: string;
-  lineId: string;
-  /** Ticks already on the day, which a tick is added to. */
-  doneIds: readonly string[];
-  isDone: boolean;
-}
-
-const NO_DONE: string[] = [];
-
-/** The plan's saved choices a payday's transfer list is drawn from. */
-export interface TransferPlan {
-  routes: readonly MoneyRoute[];
-  mainAccountId: string | null;
-  /** The confirmed days' records, so a day's own lines and Free to Spend decide its hops as they do on the phone. */
-  records: readonly OpenRecord[];
-}
-
-const isLiveOn = (item: PlanItemDoc, on: number) =>
-  (item.archivedAt === null || on < item.archivedAt) &&
-  (item.endedAt === null || on <= item.endedAt);
-
-/** The plan's main account from its live pay lines as they stand on `on`, read as the phone's resolved plan reads them. */
-export function getPlanMainAccountId(
-  savedId: string | null,
-  accounts: readonly OpenAccount[],
-  items: readonly PlanItemDoc[],
-  versions: readonly OpenVersion[],
-  on: number,
-): string | null {
-  const live = items.filter((item) => isLiveOn(item, on));
-  const sourceIds = new Set(
-    live
-      .filter(
-        (item) =>
-          item.kind === 'source' &&
-          resolveCurrentOrNext(
-            versions.filter((version) => version.kind === 'source'),
-            item.id,
-            on,
-          ) !== null,
-      )
-      .map((item) => item.id),
-  );
-  const payLines = versions.filter(
-    (version): version is PayLineVersion => version.kind === 'payLine',
-  );
-  return getMainAccountId(
-    savedId,
-    accounts,
-    live
-      .filter(
-        (item) =>
-          item.kind === 'payLine' &&
-          item.parentId !== null &&
-          sourceIds.has(item.parentId),
-      )
-      .flatMap((item) => {
-        const version = resolveCurrentOrNext(payLines, item.id, on);
-        return version
-          ? [{ accountId: version.payload.accountId ?? null }]
-          : [];
-      }),
-  );
-}
-
-/**
- * The hops one confirmed pay asks for, with the same ids and codes the payday list shows: its moves, the lines its
- * effective record funds and its Free to Spend, along the plan's routes from the account the pay landed in.
- */
-export function getDayTransfers(
-  input: DayMovesInput,
-  plan: TransferPlan,
-  dayKey: string,
-): readonly PayTransfer[] {
-  const context =
-    input.accounts.length === 0 ? null : getDayMoveContext(input, dayKey);
-  if (context === null) return [];
-  const split = getEffectiveSplit(
-    plan.records.filter((record) => record.dayId === dayKey),
-  );
-  return getPayTransfers({
-    dayKey,
-    accounts: input.accounts,
-    routes: plan.routes,
-    landingAccountId:
-      keepOpenAccountId(context.payAccountId, input.accounts) ??
-      plan.mainAccountId,
-    mainAccountId: plan.mainAccountId,
-    moves: getAccountMoves({
-      accounts: input.accounts,
-      dayOn: context.dayOn,
-      nextIncomeOn: context.nextIncomeOn,
-      payAccountId: context.payAccountId,
-      today: context.today,
-      bills: context.bills,
-      cards: context.cards,
-      cardMoves: context.cardMoves,
-    }),
-    windowBillPayFrom: context.windowBillPayFrom,
-    lines: (split?.lines ?? [])
-      .filter((line) => !line.repaysFree)
-      .map((line) => ({
-        itemId: line.itemId,
-        name: line.costName ?? line.name,
-        cents: line.cents,
-      })),
-    freeToSpendCents: split?.freeToSpendCents ?? 0,
-    accountNameById: {},
-  }).transfers;
-}
-
-/** The hop a transfer between two accounts ticks, picked as the payday list's own pairing picks it: a code in the bank text first, newest day first (a code that names a move between two accounts ticks nothing), else the confirmed day whose window holds the date and that has a hop into the account, from `fromAccountId` when one fits. */
-export const getTransferTick = (
-  input: DayMovesInput,
-  plan: TransferPlan,
-  openDays: readonly { id: string; doneLineIds: readonly string[] }[],
-  transfer: {
-    codes: readonly string[];
-    toAccountId: string;
-    fromAccountId: string | null;
-    on: number;
-  },
-): MoveTick | null => {
-  const { listed } = input;
-  const toTick = (dayKey: string, hop: PayTransfer): MoveTick => {
-    const doneIds =
-      openDays.find((entry) => entry.id === dayKey)?.doneLineIds ?? NO_DONE;
-    return {
-      dayKey,
-      lineId: hop.lineId,
-      doneIds,
-      isDone: doneIds.includes(hop.lineId),
-    };
-  };
-  const coded =
-    transfer.codes.length === 0
-      ? undefined
-      : listed.confirmed
-          .flatMap((entry) =>
-            getDayTransfers(input, plan, entry.dayKey)
-              .filter(
-                (hop) => hop.code !== null && transfer.codes.includes(hop.code),
-              )
-              .map((hop) => toTick(entry.dayKey, hop)),
-          )
-          .at(0);
-  if (coded) return coded;
-  if (transfer.codes.length > 0) return null;
-  const found = listed.confirmed.flatMap((entry) => {
-    const { start, end } = getMoveWindow(
-      entry.arrivedOn ?? entry.on,
-      getNextIncomeOn(listed, entry),
-    );
-    if (transfer.on < start || transfer.on >= end) return [];
-    const hops = getDayTransfers(input, plan, entry.dayKey);
-    const hop =
-      hops.find(
-        (candidate) =>
-          candidate.toAccountId === transfer.toAccountId &&
-          candidate.fromAccountId === transfer.fromAccountId,
-      ) ??
-      hops.find(
-        (candidate) =>
-          candidate.toAccountId === transfer.toAccountId &&
-          (transfer.fromAccountId === null || candidate.fromAccountId === null),
-      );
-    return hop ? [toTick(entry.dayKey, hop)] : [];
-  });
-  return found[0] ?? null;
-};
-
-/** Whether ticking one more line would fill the checklist. */
-export const isChecklistFull = (current: readonly string[], lineId: string) =>
-  new Set([...current, lineId]).size > MAX_DONE_LINE_IDS;

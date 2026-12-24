@@ -23,8 +23,10 @@ concurrency:
   group: mobile-qa-${{ github.head_ref }}
   cancel-in-progress: true
 env:
-  # The limit the check stays under: the job fails past it, and the summary reports the time each part took.
-  LIMIT_MINUTES: 40
+  # The limit the check stays under: the job fails past it, and the summary reports the time each part took. A PR with
+  # the all-screens label gets 70: with the renderer that draws pins (#1779) every screen in light takes about 11
+  # minutes on top of the build and the flows, and #1780's all-screens runs ran out of time at 40.
+  LIMIT_MINUTES: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') && 70 || 40 }}
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -60,7 +62,7 @@ jobs:
     outputs:
       outcome: ${{ steps.flows.outcome }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') && 70 || 40 }}
     defaults:
       run:
         working-directory: native/waybi
@@ -182,7 +184,9 @@ jobs:
           ram-size: 4096M
           disk-size: 6000M
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # swangle_indirect (ANGLE over SwiftShader): with swiftshader_indirect the map drew tiles and place rings but no
+          # symbol layer at all, so no street names and no people pins (#1779, Dec 23).
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: native/waybi
           script: bash scripts/ciFlows.sh
       - name: Time taken

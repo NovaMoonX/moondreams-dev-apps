@@ -4,6 +4,7 @@ import {
   CircleSlash,
   TrendingDown,
   TriangleAlert,
+  Wallet,
 } from 'lucide-react';
 
 import SensitiveValue from '@/components/SensitiveValue';
@@ -14,6 +15,8 @@ import { useAppSelector } from '@/store';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { useUntickedCount } from '@apps/runway/screens/days/payday/useTodoCount';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import {
   DAY_STATUS_LABELS,
@@ -21,9 +24,16 @@ import {
   MOVE_WORDS,
   NEEDS_LOOK_WORDS,
 } from '@apps/runway/constants';
-import { getDayOutcome } from '@apps/runway/utils/dayOutcome';
+import {
+  getDayOutcome,
+  describePayEnding,
+  getUnpaidFromPay,
+} from '@apps/runway/utils/dayOutcome';
+import { getOldestLate } from '@apps/runway/utils/billFill';
 import {
   selectEffectiveSplit,
+  selectHistorySplitsByDay,
+  selectSplitsByDay,
   selectProposedRecord,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -38,6 +48,15 @@ const weekdayFormatter = new Intl.DateTimeFormat(undefined, {
   timeZone: 'UTC',
 });
 
+const SETTLED_MARKS = {
+  late: TriangleAlert,
+  unticked: CircleDashed,
+  plain: Wallet,
+  done: CircleCheck,
+  short: TriangleAlert,
+  light: TrendingDown,
+};
+
 const getStatusLabel = (day: ListedDay) => {
   if (day.status === 'confirmed') return DAY_STATUS_LABELS.confirmed;
   return day.isOverdue ? DAY_STATUS_LABELS.overdue : null;
@@ -49,6 +68,8 @@ interface IncomeDayCardProps {
   shorts?: { name: string; shortBy: number }[];
   /** False under a heading of past pays: a confirmed one then says how it ended. */
   isConfirmedShown?: boolean;
+  /** The days of the list this row is in: a late bill is told on only one of them. */
+  listedPays?: readonly ListedDay[];
   /** One phrase in place of the weekday line. */
   phrase?: string;
   /** Words that lead the detail line ("Next income day"). */
@@ -59,16 +80,17 @@ interface IncomeDayCardProps {
   onOpen?: () => void;
 }
 
-/** One income day as a row: the date, where it comes from, one line and the take-home amount; it opens that day. */
-function IncomeDayCard({
+function DayRow({
   day,
   shorts = [],
   isConfirmedShown = true,
+  listedPays = [],
   phrase,
   lead,
   isPrivate = true,
+  untickedCount,
   onOpen,
-}: IncomeDayCardProps) {
+}: IncomeDayCardProps & { untickedCount: number }) {
   const { isHidden } = useValuesHidden();
   const stance = effectiveStance(
     useAppSelector(selectStance),
@@ -83,14 +105,33 @@ function IncomeDayCard({
       : null,
   );
   const items = useAppSelector((state) => state.runway.items);
+  const billFacts = useBillFillFacts(todayAsUtcDate(), null);
+  const splits = useAppSelector(selectSplitsByDay);
+  const olderSplits = useAppSelector(selectHistorySplitsByDay);
   const isSkipped = day.status === 'notArrived';
-  const untickedCount = useUntickedCount(day);
   const plannedCents = pick(stance, day.amount, 'income');
   const cents = isSkipped ? 0 : (record?.arrivedCents ?? plannedCents);
   const isRanged =
     day.status === 'coming' && day.amount.lowCents !== day.amount.highCents;
   const getOutcome = () => {
     if (!record) return null;
+    const billIds = new Set(
+      items.flatMap((item) => (item.kind === 'bill' ? [item.id] : [])),
+    );
+    const { hasUnpaid, lateNames } = getUnpaidFromPay(
+      day,
+      record.lines,
+      billIds,
+      billFacts,
+      listedPays.flatMap(({ dayKey, on }) => {
+        const split = splits.get(dayKey) ?? olderSplits.get(dayKey);
+        return split ? [{ dayKey, on, lines: split.lines }] : [];
+      }),
+    );
+    const late =
+      lateNames.length === 0
+        ? null
+        : DAYS_WORDS.billsLate(lateNames[0], lateNames.length);
     const outcome = getDayOutcome({
       expectedCents: proposed?.payload.expectedCents ?? null,
       arrivedCents: record.arrivedCents,
@@ -98,33 +139,19 @@ function IncomeDayCard({
       lines: record.lines,
       proposedLines: proposed?.payload.lines ?? [],
       freeName: MOVE_WORDS.freeToSpend,
-      billIds: new Set(
-        items.flatMap((item) => (item.kind === 'bill' ? [item.id] : [])),
-      ),
+      billIds,
     });
-    const unticked =
-      untickedCount > 0 ? DAYS_WORDS.notTicked(untickedCount) : null;
-    const join = (text: string | null) =>
-      [text, unticked].filter(Boolean).join(' · ');
-    if (outcome.kind === 'allSet') {
-      if (unticked !== null) {
-        return {
-          text: join(outcome.hasBills ? DAYS_WORDS.billsCovered : null),
-          Mark: CircleDashed,
-        };
-      }
-      return {
-        text: outcome.hasBills ? DAYS_WORDS.allBills : DAYS_WORDS.allSet,
-        Mark: CircleCheck,
-      };
-    }
-    const figure = isHidden ? null : formatCentsShort(outcome.cents);
-    return outcome.kind === 'short'
-      ? { text: join(DAYS_WORDS.short(figure)), Mark: TriangleAlert }
-      : {
-          text: join(DAYS_WORDS.light(figure, outcome.coveredBy)),
-          Mark: TrendingDown,
-        };
+    const ending = describePayEnding({
+      outcome,
+      late,
+      isAnyLate: [...billIds].some(
+        (id) => getOldestLate(id, billFacts) !== null,
+      ),
+      untickedCount,
+      hasUnpaid,
+      isHidden,
+    });
+    return { text: ending.text, Mark: SETTLED_MARKS[ending.mark] };
   };
   const getEnding = () => {
     if (isConfirmedShown) return null;
@@ -220,6 +247,20 @@ function IncomeDayCard({
       isPrivate={isPrivate}
       onOpen={onOpen}
     />
+  );
+}
+
+function SettledDayRow(props: IncomeDayCardProps) {
+  return <DayRow {...props} untickedCount={useUntickedCount(props.day)} />;
+}
+
+/** One income day as a row: the date, where it comes from, one line and the take-home amount; it opens that day. */
+function IncomeDayCard(props: IncomeDayCardProps) {
+  return props.day.status === 'confirmed' &&
+    props.isConfirmedShown === false ? (
+    <SettledDayRow {...props} />
+  ) : (
+    <DayRow {...props} untickedCount={0} />
   );
 }
 

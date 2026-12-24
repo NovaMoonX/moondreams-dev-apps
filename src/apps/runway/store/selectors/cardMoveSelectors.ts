@@ -1,6 +1,7 @@
 import { createSelector } from '@reduxjs/toolkit';
 
 import { resolvePayFromAccountId } from '@apps/runway/engine/accounts';
+import type { AccountShares } from '@apps/runway/engine/accountShares';
 import { getCardMoveCode } from '@apps/runway/engine/cardMoveCodes';
 import { getCardName } from '@apps/runway/engine/cardNames';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -69,45 +70,51 @@ export const selectCardDueOnByCard = createSelector(
     ),
 );
 
-/** At Link, the transfers each card's money still needs from where it waits to the card's pay-from account (already less the moves the bank shows); empty below Link. */
-export const selectCardMoveRows = createSelector(
-  [
-    selectLevel,
-    selectAccountShares,
-    selectItemNames,
-    selectAccounts,
-    selectCardDueOnByCard,
-  ],
-  (level, shares, names, accounts, dueOnByCard): CardMoveRow[] =>
-    level !== 'link'
-      ? NO_ROWS
-      : shares.cardNeeds.flatMap((need) =>
-          need.transfers.map((transfer) => {
-            const items = transfer.itemIds.flatMap((id) => {
-              const name = names.find((entry) => entry.id === id)?.name;
-              return name === undefined ? [] : [{ id, name }];
-            });
-            return {
-              cardId: need.cardId,
-              fromAccountId: transfer.fromAccountId,
-              toAccountId: transfer.toAccountId,
-              cents: transfer.cents,
-              envelopes: items.map((item) => item.name),
-              items,
-              hasOther: transfer.hasOther,
-              code:
-                dueOnByCard[need.cardId] === undefined
-                  ? null
-                  : getCardMoveCode(
-                      need.cardId,
-                      dueOnByCard[need.cardId],
-                      transfer,
-                      accounts,
-                    ),
-            };
-          }),
-        ),
-);
+/** The transfers each card's money still needs from where it waits to the card's pay-from account, read from the shares given; empty below Link. */
+export const createCardMoveRows = (
+  selectShares: (state: RootState) => AccountShares,
+) =>
+  createSelector(
+    [
+      selectLevel,
+      selectShares,
+      selectItemNames,
+      selectAccounts,
+      selectCardDueOnByCard,
+    ],
+    (level, shares, names, accounts, dueOnByCard): CardMoveRow[] =>
+      level !== 'link'
+        ? NO_ROWS
+        : shares.cardNeeds.flatMap((need) =>
+            need.transfers.map((transfer) => {
+              const items = transfer.itemIds.flatMap((id) => {
+                const name = names.find((entry) => entry.id === id)?.name;
+                return name === undefined ? [] : [{ id, name }];
+              });
+              return {
+                cardId: need.cardId,
+                fromAccountId: transfer.fromAccountId,
+                toAccountId: transfer.toAccountId,
+                cents: transfer.cents,
+                envelopes: items.map((item) => item.name),
+                items,
+                hasOther: transfer.hasOther,
+                code:
+                  dueOnByCard[need.cardId] === undefined
+                    ? null
+                    : getCardMoveCode(
+                        need.cardId,
+                        dueOnByCard[need.cardId],
+                        transfer,
+                        accounts,
+                      ),
+              };
+            }),
+          ),
+  );
+
+/** What a payday's plan is worked from. It can't see ticks, which are read against that plan; screens read `selectCardMoveRows`. */
+const selectPlannedCardMoveRows = createCardMoveRows(selectAccountShares);
 
 const NO_SAVED: CardMovesSealed = { records: [], done: [] };
 
@@ -119,7 +126,7 @@ export const selectCardMovesSaved = (state: RootState): CardMovesSealed =>
 export const selectCardMoveInputs = createSelector(
   [
     selectLevel,
-    selectCardMoveRows,
+    selectPlannedCardMoveRows,
     selectAllCards,
     selectAccountShares,
     selectAccounts,

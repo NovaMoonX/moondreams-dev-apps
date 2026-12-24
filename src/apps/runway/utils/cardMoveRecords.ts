@@ -1,6 +1,8 @@
+import type { DueCard } from '@apps/runway/engine/cards';
 import { getCardMoveCode } from '@apps/runway/engine/cardMoveCodes';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import { findCodesIn } from '@apps/runway/engine/transferCodes';
+import type { CardMoveRow } from '@apps/runway/store/selectors/cardMoveSelectors';
 import type {
   Cents,
   CardMoveDone,
@@ -13,37 +15,6 @@ import type {
 
 /** Records and "that's all for now" marks for a due day older than this are dropped when the next one is written. */
 export const CARD_MOVE_KEEP_DAYS = 60;
-
-interface MoveKey {
-  cardId: string;
-  dueOn: DateOnly;
-  fromAccountId: string;
-  toAccountId: string;
-}
-
-const NO_LANDED: ReadonlySet<string> = new Set();
-
-/** What a move still needs once the amounts recorded (and not yet landed) for the same card, due day and both accounts are taken off; several records add up, a record for another due day is ignored, and it never goes below 0. */
-export const getOpenMoveCents = (
-  needCents: Cents,
-  records: readonly CardMoveRecord[],
-  key: MoveKey,
-  landed: ReadonlySet<string> = NO_LANDED,
-): Cents =>
-  Math.max(
-    0,
-    needCents -
-      records
-        .filter(
-          (record) =>
-            !landed.has(record.id) &&
-            record.cardId === key.cardId &&
-            record.dueOn === key.dueOn &&
-            record.fromAccountId === key.fromAccountId &&
-            record.toAccountId === key.toAccountId,
-        )
-        .reduce((sum, record) => sum + record.cents, 0),
-  );
 
 /** A card's records for one due day, oldest first. */
 export const getMovedSoFar = (
@@ -234,3 +205,32 @@ export const getLandedMoveIds = (
       (match) => moves[match.moveIndex].id,
     ),
   );
+
+/** A card's moves still open for a due day; the rows already leave out what was recorded. */
+export const getOpenCardMoves = (
+  rows: readonly CardMoveRow[],
+  cardId: string,
+  dueOn: DateOnly | null,
+): CardMoveRow[] =>
+  dueOn === null ? [] : rows.filter((row) => row.cardId === cardId);
+
+/** The cards Home asks about: something still open and the due day not marked "That's all for now". */
+export const getWaitingCardMoves = <
+  Row extends { cardId: string; cents: number },
+>(
+  rows: readonly Row[],
+  saved: Pick<CardMovesSealed, 'done'>,
+  dueCards: readonly DueCard[],
+) =>
+  dueCards.flatMap((due) => {
+    const open = rows.filter((row) => row.cardId === due.card.id);
+    return open.length === 0 || isMoveDone(saved.done, due.card.id, due.dueOn)
+      ? []
+      : [
+          {
+            due,
+            count: open.length,
+            cents: open.reduce((sum, row) => sum + row.cents, 0),
+          },
+        ];
+  });

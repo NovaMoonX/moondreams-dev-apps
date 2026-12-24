@@ -50,6 +50,11 @@
           }
         }
       },
+      "liveWanted": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid"
+        }
+      },
       "stream": {
         "$uid": {
           ".read": "auth != null && (auth.uid === $uid || (!root.child('waybi/deletions/' + $uid).exists() && ((root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').isNumber() && root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').val() > now) || (root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + auth.uid).exists() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + $uid + '/level').val() === 'stream' && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + $uid + '/breakUntil').val() <= now)) || (root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + auth.uid).exists() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/level').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/level').val() !== 'nothing' && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/goLive/until').isNumber() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/goLive/until').val() > now && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/breakUntil').val() <= now)))))",
@@ -392,6 +397,40 @@
             "$pid": {
               ".write": "auth != null && auth.uid === $uid && $pid.matches(/^[A-Za-z0-9_-]{8,64}$/) && (!newData.exists() || (root.child('waybi/circles/' + $cid + '/members/' + $uid).exists() && root.child('waybi/circlePlaces/' + $cid + '/' + $pid).exists()))",
               ".validate": "newData.val() === true"
+            }
+          }
+        }
+      },
+      "myPhoto": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.hasChildren(['jpeg', 'updatedAt'])",
+          "jpeg": {
+            ".validate": "newData.isString() && newData.val().length >= 100 && newData.val().length <= 60000 && newData.val().beginsWith('/9j/')"
+          },
+          "updatedAt": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "circlePhotos": {
+        "$cid": {
+          ".read": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('waybi/circles/' + $cid + '/members/' + $uid).exists())",
+            ".validate": "newData.hasChildren(['jpeg', 'updatedAt'])",
+            "jpeg": {
+              ".validate": "newData.isString() && newData.val().length >= 100 && newData.val().length <= 60000 && newData.val().beginsWith('/9j/')"
+            },
+            "updatedAt": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
             }
           }
         }

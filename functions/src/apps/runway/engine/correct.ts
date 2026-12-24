@@ -1,4 +1,5 @@
 // Generated from src/apps/runway/engine/correct.ts by scripts/checks/serverCopies.ts. Do not edit; run npm run connections:vendor.
+import type { DayTickLists } from './moveDone.js';
 import type {
   Cents,
   CorrectionChange,
@@ -154,16 +155,6 @@ export function getCorrectionGap(
   return result;
 }
 
-/** What Free to Spend can give a correction's cover: Free to Spend now, less what the day left that the correction takes back. Null when Free to Spend is unknown. */
-export function getFreeForCorrection(
-  freeCents: Cents | null,
-  base: { freeToSpendCents: Cents },
-): Cents | null {
-  if (freeCents === null) return null;
-  const result = freeCents - Math.max(0, base.freeToSpendCents);
-  return result;
-}
-
 /** The most a corrected day may leave below nothing: the cover it had plus what the person chose to add from Free to Spend now. */
 export function getCorrectionCover(
   base: { freeToSpendCents: Cents },
@@ -185,4 +176,42 @@ export function keepTicks(
   const changed = new Set(changes.map((change) => change.lineId));
   const result = doneLineIds.filter((id) => !changed.has(id));
   return result;
+}
+
+/** The day's ticks once a correction is written: a changed line loses its own, and an undo's `restore` comes back unless the person has since ticked it off. */
+export function getCorrectedTicks(
+  lists: DayTickLists,
+  changes: readonly CorrectionChange[],
+  restore: DayTickLists | null,
+) {
+  const isHandUndone = new Set(lists.handUndoneLineIds);
+  const merge = (ids: readonly string[], back: readonly string[]) => [
+    ...new Set([...keepTicks(ids, changes), ...back]),
+  ];
+  const restored = (ids: readonly string[]) =>
+    ids.filter((id) => !isHandUndone.has(id));
+  const next: DayTickLists = {
+    doneLineIds: merge(lists.doneLineIds, restored(restore?.doneLineIds ?? [])),
+    handDoneLineIds: merge(
+      lists.handDoneLineIds,
+      restored(restore?.handDoneLineIds ?? []),
+    ),
+    handUndoneLineIds: merge(
+      lists.handUndoneLineIds,
+      restore?.handUndoneLineIds ?? [],
+    ),
+  };
+  const getDropped = (from: readonly string[], to: readonly string[]) =>
+    from.filter((id) => !to.includes(id));
+  return {
+    next,
+    removed: {
+      doneLineIds: getDropped(lists.doneLineIds, next.doneLineIds),
+      handDoneLineIds: getDropped(lists.handDoneLineIds, next.handDoneLineIds),
+      handUndoneLineIds: getDropped(
+        lists.handUndoneLineIds,
+        next.handUndoneLineIds,
+      ),
+    },
+  };
 }

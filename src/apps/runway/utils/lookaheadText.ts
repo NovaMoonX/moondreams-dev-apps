@@ -1,8 +1,12 @@
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import type { BillShort } from '@apps/runway/utils/homeCards';
 import {
   COVERAGE_WORDS,
+  DAYS_WORDS,
   FIX_WORDS,
+  HOME_CARD_WORDS,
+  NEEDS_LOOK_WORDS,
   HORIZON_WARN_DAYS,
 } from '@apps/runway/constants';
 import { DAY_MS } from '@apps/runway/engine/dates';
@@ -41,6 +45,76 @@ export function describeCoverage(lookahead: Lookahead, today: number) {
     };
   }
   return { isClear: true, text: COVERAGE_WORDS.clear };
+}
+
+/** The bills past due: what every warning calls late, a put-off one included. */
+export const getLateBills = (lookahead: Lookahead | null) =>
+  (lookahead?.due ?? []).filter((bill) => bill.isOverdue);
+
+/** The line at the top of Days: a shortfall with its figure first, then anything late, so no all-clear is drawn over a late bill. */
+export function describeDaysLine(
+  lookahead: Lookahead | null,
+  dueBills: Lookahead['due'],
+  shorts: readonly BillShort[],
+  isHidden: boolean,
+) {
+  const due = describeDueBills(dueBills, shorts, isHidden);
+  const late = getLateBills(lookahead);
+  const isLateSaid = isHidden && dueBills.some((bill) => bill.isOverdue);
+  if (late.length === 0 || due?.isShort || isLateSaid) return due;
+  const isListed = late.some((bill) =>
+    dueBills.some((entry) => entry.billId === bill.billId),
+  );
+  return {
+    isShort: true,
+    text: DAYS_WORDS.billsLate(late[0].name, late.length),
+    // A put-off bill isn't in the due list, so its own page opens.
+    claimedId: isListed ? null : late[0].billId,
+  };
+}
+
+/** The bills due today or late, or short because an older payment took their money, said in place of the coverage line so it never claims they are covered. Hidden amounts give no figure. */
+export function describeDueBills(
+  dueBills: Lookahead['due'],
+  shorts: readonly BillShort[],
+  isHidden: boolean,
+) {
+  const [first] = dueBills;
+  if (isHidden && first) {
+    const isPast = dueBills.some((bill) => bill.isOverdue);
+    const getText = () => {
+      if (dueBills.length > 1) {
+        return HOME_CARD_WORDS[isPast ? 'billsPast' : 'billsToday'](
+          dueBills.length,
+        );
+      }
+      return HOME_CARD_WORDS[isPast ? 'billPast' : 'billToday'](first.name);
+    };
+    return { isShort: false, text: getText(), claimedId: null };
+  }
+  const dueShort = shorts.filter((entry) =>
+    dueBills.some(
+      (bill) => bill.billId === entry.itemId && bill.dueOn === entry.dueOn,
+    ),
+  );
+  const unlisted = shorts.filter((entry) => entry.isUnlisted);
+  // Anything short is said, so this never gives way to the all-clear line.
+  const short = [dueShort, unlisted].find((list) => list.length > 0) ?? shorts;
+  if (short.length === 0) return null;
+  const claimedId = dueShort.length > 0 || first ? null : short[0].itemId;
+  if (isHidden)
+    return { isShort: false, text: NEEDS_LOOK_WORDS.title, claimedId };
+  const amount = formatCentsShort(
+    short.reduce((sum, entry) => sum + entry.shortCents, 0),
+  );
+  return {
+    isShort: true,
+    text:
+      short.length === 1
+        ? COVERAGE_WORDS.billShort(short[0].name, amount)
+        : COVERAGE_WORDS.billsShort(short.length, amount),
+    claimedId,
+  };
 }
 
 /** What a change does to how far the plan holds, as one sentence; null when there is nothing to say. */
@@ -456,10 +530,17 @@ export function describeHoldsBlocks(
       figure: null,
     };
   };
+  // "Your plan covers every bill" is never said while one is late.
+  const settled = () => {
+    const block = holds();
+    return block.tone === 'success' && getLateBills(after).length > 0
+      ? []
+      : [block];
+  };
   if (isSameLookahead(before, after)) {
     return after.holdsThrough === null && after.problems.length === 0
       ? []
-      : [holds()];
+      : settled();
   }
   const found = getCreatedProblems(before.problems, after.problems);
   const created = sortProblems(found.map((entry) => entry.problem)).flatMap(
@@ -490,7 +571,7 @@ export function describeHoldsBlocks(
   if (problem.length > 0 || after.problems.length > 0) return problem;
   return after.holdsThrough === null && after.problems.length === 0
     ? []
-    : [holds()];
+    : settled();
 }
 
 /** One problem in a few words, in the plan's terms: "The plan leaves Rent $30 short on Nov 1". */

@@ -1,17 +1,23 @@
 import { useState, type ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { CalendarDays, ChevronRight } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import ActionRow from '@/components/ActionRow';
+import DebugDetails from '@/components/DebugDetails';
 import HelpTip from '@/components/HelpTip';
 import SegmentedControl from '@/components/SegmentedControl';
 import SensitiveValue from '@/components/SensitiveValue';
+import { useAuth } from '@/hooks/useAuth';
+import { useKeptHeight } from '@/hooks/useKeptHeight';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
+import { useSteadyBusy } from '@/hooks/useSteadyBusy';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import { useAppSelector } from '@/store';
+import { useAppDispatch, useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   HOME_WORDS,
@@ -20,16 +26,30 @@ import {
 } from '@apps/runway/constants';
 import { getFreeToSpendFigure } from '@apps/runway/engine/balances';
 import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
-import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectAllMoneyCents,
+  selectBalances,
+} from '@apps/runway/store/selectors/billCoverSelectors';
+import { retryLastPay } from '@apps/runway/store/runwaySlice';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
   selectDraft,
   selectEffectiveSplit,
+  selectEnvelopes,
+  selectLastPay,
+  selectLastPayRead,
+  selectNeedsLastPay,
+  selectIsLedgerReady,
   selectListedDays,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly } from '@apps/runway/types';
-import { getPaySplit } from '@apps/runway/utils/homeCards';
+import {
+  getNextPayOn,
+  getPaySplit,
+  getWeekSpend,
+  pickThisPay,
+} from '@apps/runway/utils/homeCards';
 import { useIsAllCovered } from '@apps/runway/hooks/useIsAllCovered';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import { selectDrawnBankBacking } from '@apps/runway/store/selectors/billCoverSelectors';
@@ -47,10 +67,12 @@ interface MoneyCardProps {
   rangeNote: string | null;
   /** The walk ahead, once ready: what decides whether the line may say all is covered. */
   lookahead: Lookahead | null;
+  /** Drawn beside the figure switch, clear of the figure's own tap area. */
+  action?: ReactNode;
 }
 
-function MoneyCard({ today, rangeNote, lookahead }: MoneyCardProps) {
-  const isAllCovered = useIsAllCovered(today, lookahead);
+function MoneyCard({ today, rangeNote, lookahead, action }: MoneyCardProps) {
+  const { isAllCovered, isBeforeFirstPay } = useIsAllCovered(today, lookahead);
   const isBankBacked = useAppSelector(selectDrawnBankBacking).isBacked;
   const balances = useAppSelector(selectBalances);
   const isPlan = useAppSelector((state) => selectLevel(state) === 'plan');
@@ -80,7 +102,14 @@ function MoneyCard({ today, rangeNote, lookahead }: MoneyCardProps) {
         />
         <p className='text-muted-foreground text-sm text-pretty'>
           <SensitiveText
-            text={getMoneySentence(figure, nextDate, isHidden, isAllCovered)}
+            text={getMoneySentence(
+              figure,
+              nextDate,
+              isHidden,
+              isAllCovered,
+              isBeforeFirstPay,
+              isBankBacked,
+            )}
           />
           {rangeNote !== null && !isHidden && (
             <span className='ml-1 inline-block align-middle'>
@@ -108,18 +137,24 @@ function MoneyCard({ today, rangeNote, lookahead }: MoneyCardProps) {
       tabIndex={-1}
       className='bg-card border-border space-y-3 rounded-2xl border p-3'
     >
-      <SegmentedControl
-        label={MONEY_CARD_WORDS.figure}
-        options={[
-          { value: 'free', label: MONEY_CARD_WORDS.free },
-          {
-            value: 'other',
-            label: isPlan ? MONEY_CARD_WORDS.thisPay : MONEY_CARD_WORDS.all,
-          },
-        ]}
-        value={isOther ? 'other' : 'free'}
-        onChange={(next) => setIsOther(next === 'other')}
-      />
+      <div className='flex items-center gap-2'>
+        {/* Narrow phones give up the segments' side padding so the action fits without cutting a word. */}
+        <div className='min-w-0 flex-1 max-[389px]:[&_button]:px-0'>
+          <SegmentedControl
+            label={MONEY_CARD_WORDS.figure}
+            options={[
+              { value: 'free', label: MONEY_CARD_WORDS.free },
+              {
+                value: 'other',
+                label: isPlan ? MONEY_CARD_WORDS.thisPay : MONEY_CARD_WORDS.all,
+              },
+            ]}
+            value={isOther ? 'other' : 'free'}
+            onChange={(next) => setIsOther(next === 'other')}
+          />
+        </div>
+        {action}
+      </div>
       <div className='px-1'>
         {!isOther ? (
           getFree()
@@ -205,6 +240,7 @@ function AllMoney({
   onOpen: () => void;
 }) {
   const balances = useAppSelector(selectBalances);
+  const allCents = useAppSelector(selectAllMoneyCents);
   const missing = useAppSelector((state) =>
     selectAccounts(state)
       .filter((account) => account.balanceCents === null)
@@ -217,9 +253,7 @@ function AllMoney({
     <>
       <Figure
         label={MONEY_CARD_WORDS.all}
-        value={
-          isKnown ? formatCents(balances.moneyOnHandCents) : HOME_WORDS.notSet
-        }
+        value={isKnown ? formatCents(allCents) : HOME_WORDS.notSet}
         isSet={isKnown}
         onOpen={onOpen}
       />
@@ -249,19 +283,42 @@ function AllMoney({
 }
 
 function ThisPay({ today }: { today: DateOnly }) {
-  const { openDay } = useRunwayUrlState();
+  const { openDay, showTab } = useRunwayUrlState();
+  const dispatch = useAppDispatch();
+  const uid = useAuth().user?.uid ?? null;
+  const isRetrying = useSteadyBusy(
+    useAppSelector((state) => state.runway.isRetryingLastPay),
+  );
   const { isHidden } = useValuesHidden();
   const listed = useAppSelector((state) => selectListedDays(state, today));
-  const confirmed = listed.confirmed.find((day) => day.on <= today);
-  const landed =
-    listed.open
-      .filter((day) => day.on <= today && day.status !== 'notArrived')
-      .at(-1) ?? null;
-  const pay =
-    confirmed && (!landed || confirmed.on >= landed.on) ? confirmed : landed;
-  const record = useAppSelector((state) =>
+  const isLoaded = useAppSelector(selectIsLedgerReady);
+  const needsEarlier = useAppSelector(selectNeedsLastPay);
+  const read = useAppSelector(selectLastPayRead);
+  const last = useAppSelector((state) => selectLastPay(state, today).pay);
+  const lastSplit = useAppSelector(
+    (state) => selectLastPay(state, today).split,
+  );
+  const picked = pickThisPay({
+    today,
+    isLoaded,
+    confirmed: listed.confirmed,
+    open: listed.open,
+    needsEarlier,
+    earlier:
+      read === null
+        ? null
+        : {
+            pay: last,
+            hasFailed: read.error !== null,
+            isCapped: read.isCapped,
+          },
+  });
+  const pay = picked.kind === 'pay' ? picked.pay : null;
+  const isEarlier = pay !== null && pay.dayKey === last?.dayKey;
+  const windowRecord = useAppSelector((state) =>
     pay ? selectEffectiveSplit(state, pay.dayKey) : null,
   );
+  const record = isEarlier ? lastSplit : windowRecord;
   const view = useAppSelector((state) =>
     pay && pay.status !== 'confirmed'
       ? selectDraft(state, pay.dayKey, today)
@@ -270,80 +327,156 @@ function ThisPay({ today }: { today: DateOnly }) {
   const lines = record?.lines ?? view?.draft.lines ?? null;
   const freeCents =
     record?.freeToSpendCents ?? view?.draft.freeToSpend.cents ?? 0;
+  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
 
-  if (!pay || lines === null) {
-    const next = listed.open.find((day) => day.on > today);
-    return (
-      <p className='text-muted-foreground text-sm'>
-        {next
-          ? MONEY_CARD_WORDS.firstPay(formatDateOrdinalUTC(next.on))
-          : MONEY_CARD_WORDS.noPay}
-      </p>
-    );
-  }
+  const isSettled =
+    picked.kind === 'none' ||
+    picked.kind === 'unfound' ||
+    (picked.kind === 'pay' && lines !== null);
+  const { ref, minHeight } = useKeptHeight(
+    uid === null ? null : `runway.thisPayHeight.${uid}`,
+    isSettled,
+  );
 
-  const split = getPaySplit(lines, freeCents);
-  // Hidden amounts must not give away that the pay runs short.
-  const isShort = split.shortCents > 0 && !isHidden;
-  const parts = split.parts.map(({ part, cents }) => ({
-    part,
-    cents,
-    label: part === 'free' ? MONEY_CARD_WORDS.free : PRIORITY_LABELS[part],
-  }));
-  const date = formatDateOrdinalUTC(pay.on);
-
-  return (
-    <div className='space-y-2'>
-      <Figure
-        label={MONEY_CARD_WORDS.thisPay}
-        value={formatCents(split.totalCents)}
-        onOpen={() => openDay(pay.dayKey)}
-      />
-      <p className='text-muted-foreground text-sm'>
-        {MONEY_CARD_WORDS.thisPayLine(date)}
-      </p>
-      <div
-        className='bg-muted flex h-3 gap-0.5 overflow-hidden rounded-full'
-        aria-hidden='true'
-      >
-        {!isHidden &&
-          split.drawnCents > 0 &&
-          parts.map(({ part, cents }) =>
-            cents > 0 ? (
-              <span
-                key={part}
-                style={{
-                  width: `${(cents / split.drawnCents) * 100}%`,
-                  background: `var(--runway-${part}-ink)`,
-                }}
-              />
-            ) : null,
+  const getContent = () => {
+    if (picked.kind === 'none') {
+      return (
+        <p className='text-muted-foreground text-sm'>
+          {picked.next
+            ? MONEY_CARD_WORDS.firstPay(formatDateOrdinalUTC(picked.next.on))
+            : MONEY_CARD_WORDS.noPay}
+        </p>
+      );
+    }
+    if (picked.kind === 'unfound') {
+      return (
+        <ActionRow
+          hasChevron
+          icon={<CalendarDays />}
+          label={MONEY_CARD_WORDS.unfoundPay}
+          onClick={() => showTab('days')}
+        />
+      );
+    }
+    if (picked.kind === 'failed') {
+      return (
+        <div className='space-y-2'>
+          <p className='text-muted-foreground text-sm'>
+            {read?.isOffline
+              ? MONEY_CARD_WORDS.offlinePay
+              : MONEY_CARD_WORDS.failedPay}
+          </p>
+          {!read?.isOffline && (
+            <Button
+              type='button'
+              variant='secondary'
+              loading={isRetrying}
+              onClick={() => dispatch(retryLastPay())}
+            >
+              {MONEY_CARD_WORDS.tryAgain}
+            </Button>
           )}
-      </div>
-      <ul className='flex flex-wrap gap-x-3 gap-y-1 text-sm'>
-        {parts
-          .filter(({ part }) => part !== 'free' || !isShort)
-          .map(({ part, cents, label }) => (
-            <li key={part} className='flex items-center gap-1.5'>
-              <span
-                className='size-2 rounded-full'
-                style={{ background: `var(--runway-${part}-ink)` }}
-                aria-hidden='true'
-              />
-              {label}
-              <SensitiveValue className='font-medium tabular-nums'>
-                {formatCents(cents)}
+          <DebugDetails message={read?.error ?? ''} />
+        </div>
+      );
+    }
+    if (!pay || lines === null) {
+      return (
+        <p className='text-muted-foreground text-sm'>
+          {MONEY_CARD_WORDS.loadingPay}
+        </p>
+      );
+    }
+    const wantIds = new Set(
+      envelopes
+        .filter(({ version }) => version.payload.priority === 'want')
+        .map(({ item }) => item.id),
+    );
+    const weekCents = getWeekSpend({
+      payOn: pay.on,
+      nextOn: getNextPayOn(listed.open, pay.on),
+      freeCents,
+      wantCents: lines
+        .filter((line) => !line.repaysFree && wantIds.has(line.itemId))
+        .reduce((sum, line) => sum + line.cents, 0),
+    });
+    const split = getPaySplit(lines, freeCents);
+    // Hidden amounts must not give away that the pay runs short.
+    const isShort = split.shortCents > 0 && !isHidden;
+    const parts = split.parts.map(({ part, cents }) => ({
+      part,
+      cents,
+      label:
+        part === 'free' ? MONEY_CARD_WORDS.leftFromPay : PRIORITY_LABELS[part],
+    }));
+    const date = formatDateOrdinalUTC(pay.on);
+
+    return (
+      <div className='space-y-2'>
+        <Figure
+          label={MONEY_CARD_WORDS.thisPay}
+          value={formatCents(split.totalCents)}
+          onOpen={() => openDay(pay.dayKey)}
+        />
+        <p className='text-muted-foreground text-sm'>
+          {MONEY_CARD_WORDS.thisPayLine(date)}
+        </p>
+        {weekCents !== null && (
+          <p className='text-sm font-medium'>
+            <MaskedText>
+              {MONEY_CARD_WORDS.weekSpend(formatCentsShort(weekCents))}
+            </MaskedText>
+          </p>
+        )}
+        <div
+          className='bg-muted flex h-3 gap-0.5 overflow-hidden rounded-full'
+          aria-hidden='true'
+        >
+          {!isHidden &&
+            split.drawnCents > 0 &&
+            parts.map(({ part, cents }) =>
+              cents > 0 ? (
+                <span
+                  key={part}
+                  style={{
+                    width: `${(cents / split.drawnCents) * 100}%`,
+                    background: `var(--runway-${part}-ink)`,
+                  }}
+                />
+              ) : null,
+            )}
+        </div>
+        <ul className='flex flex-wrap gap-x-3 gap-y-1 text-sm'>
+          {parts
+            .filter(({ part }) => part !== 'free' || !isShort)
+            .map(({ part, cents, label }) => (
+              <li key={part} className='flex items-center gap-1.5'>
+                <span
+                  className='size-2 rounded-full'
+                  style={{ background: `var(--runway-${part}-ink)` }}
+                  aria-hidden='true'
+                />
+                {label}
+                <SensitiveValue className='font-medium tabular-nums'>
+                  {formatCents(cents)}
+                </SensitiveValue>
+              </li>
+            ))}
+          {isShort && (
+            <li className='font-medium text-(--runway-warning-ink)'>
+              <SensitiveValue>
+                {MONEY_CARD_WORDS.short(formatCents(split.shortCents))}
               </SensitiveValue>
             </li>
-          ))}
-        {isShort && (
-          <li className='font-medium text-(--runway-warning-ink)'>
-            <SensitiveValue>
-              {MONEY_CARD_WORDS.short(formatCents(split.shortCents))}
-            </SensitiveValue>
-          </li>
-        )}
-      </ul>
+          )}
+        </ul>
+      </div>
+    );
+  };
+
+  return (
+    <div ref={ref} style={{ minHeight }}>
+      {getContent()}
     </div>
   );
 }

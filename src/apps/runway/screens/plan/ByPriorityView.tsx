@@ -1,3 +1,4 @@
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useState } from 'react';
 import { ArrowUpDown, Info, ListOrdered, Loader } from 'lucide-react';
 
@@ -17,6 +18,11 @@ import GoalRow from '@apps/runway/components/GoalRow';
 import HorizonRow from '@apps/runway/components/HorizonRow';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import ShortNote from '@apps/runway/components/ShortNote';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
+import { getPaymentStanding } from '@apps/runway/utils/billFill';
+import { describeLateShort } from '@apps/runway/utils/homeCards';
 import {
   BILL_WORDS,
   BY_PRIORITY_WORDS,
@@ -35,10 +41,7 @@ import {
   type PriorityRow,
 } from '@apps/runway/hooks/usePriorityOrder';
 import { useShortItems } from '@apps/runway/hooks/useShortItems';
-import {
-  selectBalances,
-  selectBillCover,
-} from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   selectHeldByItem,
   selectPairedBy,
@@ -107,12 +110,24 @@ const useLaneTotals = (today: number): Record<Priority, MoneyRange> => {
 function ByPriorityView() {
   const today = todayAsUtcDate(useNow(60_000));
   const { openMoreEntry, showPlanSection } = useRunwayUrlState();
-  const { isLoaded, bills, envelopes, goals, horizons, payments, rows, order } =
-    usePriorityOrder(today);
+  const {
+    isLoaded,
+    bills,
+    envelopes,
+    goals,
+    horizons,
+    payments,
+    rows,
+    order,
+    lookahead,
+  } = usePriorityOrder(today);
+  const { isHidden } = useValuesHidden();
+  const dueBills = useDueBillEntries(lookahead, today);
+  const billShorts = useBillShorts(today, lookahead, dueBills);
+  const facts = useBillFillFacts(today, lookahead);
   const shorts = useShortItems(today);
   const totals = useLaneTotals(today);
   const balances = useAppSelector(selectBalances);
-  const billCover = useAppSelector(selectBillCover);
   const heldByItem = useAppSelector(selectHeldByItem);
   const pairedBy = useAppSelector((state) => selectPairedBy(state, today));
   const stance = useAppSelector(selectStance);
@@ -133,18 +148,26 @@ function ByPriorityView() {
   const getNextPayment = (billId: string) =>
     (payments[billId] ?? []).find((entry) => entry.dueOn >= today) ?? null;
 
+  const getLateLine = (billId: string) => {
+    const short = billShorts.find(({ itemId }) => itemId === billId);
+    return short?.late
+      ? describeLateShort(short.late, short.shortCents, isHidden)
+      : null;
+  };
+
   /** Whether the bill's own row already says it is short or needs a date. */
   const isSaidByBill = (billId: string) => {
     const bill = billById.get(billId);
     if (!bill) return false;
     if (isUndatedBill(bill.version.payload)) return true;
+    if (getLateLine(billId) !== null) return true;
     const payment = getNextPayment(billId);
-    if (payment === null) return false;
-    const cover =
-      billCover?.payments.find(
-        (entry) => entry.billId === billId && entry.dueOn === payment.dueOn,
-      ) ?? null;
-    return describeBillReadiness(payment, cover).lead?.isOver === true;
+    if (payment === null || !facts.isReady) return false;
+    const standing = getPaymentStanding(billId, payment, facts);
+    return (
+      describeBillReadiness(standing.payment, standing.cover).lead?.isOver ===
+      true
+    );
   };
 
   const isNoted = (row: PriorityRow) =>
@@ -181,6 +204,7 @@ function ByPriorityView() {
           billId={item.id}
           itemId={item.id}
           payment={getNextPayment(item.id)}
+          lateLine={getLateLine(item.id)}
           planStance={stance}
           today={today}
           startsOn={getBillStartsOn(

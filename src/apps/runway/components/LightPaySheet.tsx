@@ -54,8 +54,15 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents, RecordLine } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
+import { previewLightPay } from '@apps/runway/utils/lightPayPreview';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
 import {
+  createLedgerMemo,
+  getPayAwayNote,
+  selectIsPayAway,
+} from '@apps/runway/utils/savedPreview';
+import {
+  getRoom,
   getTotal,
   takeForPicks,
   takeFromWants,
@@ -65,6 +72,7 @@ import {
 
 const FREE_PLACE = 'free';
 const OTHERS_SHOWN = 4;
+const readPreview = createLedgerMemo<ReturnType<typeof previewLightPay>>();
 
 interface LightPaySheetProps {
   incomeDayKey: string;
@@ -111,9 +119,14 @@ function LightPaySheet({
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const planStance = useAppSelector(selectStance);
   const balances = useAppSelector(selectBalances);
+  const isPayAway = useAppSelector((state) =>
+    selectIsPayAway(state, incomeDayKey, today),
+  );
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const emojiOf = useRecordedEmojiResolver();
   const items = useAppSelector((state) => state.runway.items);
+  // The preview below reads the whole ledger, so any of it changing draws the sheet again.
+  const ledger = useAppSelector((state) => state.runway);
   const [picked, setPicked] = useState<string[] | null>(null);
   const [split, setSplit] = useState<{ need: Cents; amounts: Amounts } | null>(
     null,
@@ -163,6 +176,11 @@ function LightPaySheet({
   );
   const billLineIds = new Set(
     draft.lines.flatMap((line) => (line.bill === null ? [] : [line.lineId])),
+  );
+  const dueNowIds = new Set(
+    draft.lines.flatMap((line) =>
+      line.bill !== null && line.bill.dueOn <= today ? [line.lineId] : [],
+    ),
   );
   const linePlaces: LightPlace[] = lines
     .filter((line) => line.cents > 0 && !line.repaysFree)
@@ -222,37 +240,103 @@ function LightPaySheet({
     if (picked === null) return suggested;
     return takeForPicks(places, need, picked);
   };
-  const amounts = getAmounts();
+  const asked = getAmounts();
+  const { amounts, moved, also, freeAfterCents } = readPreview(
+    ledger,
+    [day, stance, view.fingerprint, arrivedOn, receivedCents, note, asked],
+    () =>
+      previewLightPay(store.getState(), {
+        dayId: incomeDayKey,
+        day,
+        draft,
+        names: view.items,
+        stance,
+        fingerprint: view.fingerprint,
+        arrivedOn: arrivedOn ?? today,
+        arrivedCents: receivedCents,
+        note,
+        freeId: FREE_PLACE,
+        amounts: asked,
+      }),
+  );
   const pickedIds =
     picked ??
     places
       .filter((place) => (suggested[place.id] ?? 0) > 0)
       .map((place) => place.id);
   const covered = getTotal(places, amounts);
-  const chosen = places.filter((place) => pickedIds.includes(place.id));
-  const others = places.filter((place) => !pickedIds.includes(place.id));
+  const chosenIds = [
+    ...pickedIds,
+    ...places.flatMap((place) =>
+      (amounts[place.id] ?? 0) > 0 && !pickedIds.includes(place.id)
+        ? [place.id]
+        : [],
+    ),
+  ];
+  const chosen = places.filter((place) => chosenIds.includes(place.id));
+  const others = places.filter((place) => !chosenIds.includes(place.id));
   const shownOthers = isAllShown ? others : others.slice(0, OTHERS_SHOWN);
   const isEssentialTaken = places.some(
-    (place) => place.rank >= 3 && (amounts[place.id] ?? 0) > 0,
+    (place) => place.line?.tier === 'must' && (amounts[place.id] ?? 0) > 0,
   );
+  const isEssentialForced =
+    places
+      .filter((place) => place.line?.tier !== 'must')
+      .reduce((sum, place) => sum + getRoom(place), 0) < need;
   const isOneTime = getOneTimePayIds(plan).has(day.payLineId);
   const hasHolds = countUnresolvedHolds(draft) > 0;
   const isCovered = covered === need;
+  const toPlace = need - covered;
+  const getEssentialText = () => {
+    if (isEssentialForced) return LIGHT_PAY_WORDS.takesEssential;
+    if (!isCovered) return null;
+    return isEssentialTaken
+      ? LIGHT_PAY_WORDS.usesEssential
+      : LIGHT_PAY_WORDS.essentialsWhole;
+  };
   const getLead = () => {
-    const needs = LIGHT_PAY_WORDS.needs(
-      isHidden ? null : formatCentsShort(need),
-    );
-    if (isEssentialTaken) return `${needs} ${LIGHT_PAY_WORDS.takesEssential}`;
-    return isCovered ? `${needs} ${LIGHT_PAY_WORDS.essentialsWhole}` : needs;
+    const amount = formatCentsShort(need);
+    // While something is left to place, the footer beside the button says how much.
+    const placing = isCovered
+      ? LIGHT_PAY_WORDS.placed(isHidden ? null : amount)
+      : null;
+    return [
+      need < short
+        ? LIGHT_PAY_WORDS.spareCovers(!isHidden && need * 2 < short)
+        : null,
+      placing,
+      getEssentialText(),
+    ]
+      .filter(Boolean)
+      .join(' ');
   };
   const leftBefore = draft.freeToSpend.cents;
+  const sumOf = (entries: readonly { cents: Cents }[]) =>
+    isHidden
+      ? null
+      : formatCentsShort(entries.reduce((sum, entry) => sum + entry.cents, 0));
+  const movedNames = moved.map(
+    (entry) =>
+      places.find((place) => place.id === entry.lineId)?.name ?? 'A bill',
+  );
+  const freeNotes = [
+    moved.length === 0
+      ? null
+      : LIGHT_PAY_WORDS.freeGives(movedNames, sumOf(moved)),
+    also.length === 0
+      ? null
+      : LIGHT_PAY_WORDS.freeAlso(
+          also.map((entry) => entry.name),
+          sumOf(also),
+        ),
+  ].flatMap((text) => (text === null ? [] : [text]));
 
   const toggle = (id: string) => {
     setCustom(null);
     setPicked(
-      pickedIds.includes(id)
-        ? pickedIds.filter((entry) => entry !== id)
-        : [...pickedIds, id],
+      chosenIds.includes(id)
+        ? chosenIds.filter((entry) => entry !== id)
+        : [...chosenIds, id],
     );
   };
 
@@ -304,7 +388,6 @@ function LightPaySheet({
         lineNotes: {},
         coverCents,
       });
-      addToast({ title: LIGHT_PAY_WORDS.done, type: 'success' });
       onDone();
     } catch (confirmError) {
       const message = isOfflineFailure(confirmError)
@@ -320,8 +403,30 @@ function LightPaySheet({
     }
   };
 
+  // Free to Spend's row says where saving leaves it, what it also holds for a bill included.
+  // Where it follows the bank the figure stays, and the chip is what this day takes from it.
+  const getAfter = (place: LightPlace) =>
+    place.id === FREE_PLACE
+      ? Math.max(0, freeAfterCents)
+      : place.hasCents - (amounts[place.id] ?? 0);
+  const getGiven = (place: LightPlace) => {
+    const after = getAfter(place);
+    return after === place.hasCents
+      ? (amounts[place.id] ?? 0)
+      : Math.max(0, place.hasCents - after);
+  };
+  const getPickedDetail = (place: LightPlace) => {
+    const after = getAfter(place);
+    return !isHidden && after === place.hasCents
+      ? LIGHT_PAY_WORDS.stays(formatCentsShort(after))
+      : LIGHT_PAY_WORDS.wasNow(
+          formatCentsShort(place.hasCents),
+          formatCentsShort(after),
+        );
+  };
+
   const getRow = (place: LightPlace, isPicked: boolean) => {
-    const take = amounts[place.id] ?? 0;
+    const take = isPicked ? getGiven(place) : 0;
     return (
       <li key={place.id}>
         <Button
@@ -345,10 +450,7 @@ function LightPaySheet({
             <span className='text-muted-foreground block text-sm font-normal'>
               <SensitiveValue>
                 {isPicked
-                  ? LIGHT_PAY_WORDS.wasNow(
-                      formatCentsShort(place.hasCents),
-                      formatCentsShort(place.hasCents - take),
-                    )
+                  ? getPickedDetail(place)
                   : place.line === null
                     ? LIGHT_PAY_WORDS.has(formatCentsShort(place.hasCents))
                     : LIGHT_PAY_WORDS.hasThisPay(
@@ -356,8 +458,23 @@ function LightPaySheet({
                       )}
               </SensitiveValue>
             </span>
+            {isPicked && place.id === FREE_PLACE && !isHidden && (
+              <span className='text-muted-foreground block text-sm font-normal'>
+                {getPayAwayNote(
+                  isPayAway,
+                  place.hasCents,
+                  getAfter(place),
+                  amounts[FREE_PLACE] ?? 0,
+                )}
+              </span>
+            )}
+            {dueNowIds.has(place.id) && (
+              <span className='text-warning block text-sm font-normal'>
+                {LIGHT_PAY_WORDS.dueNow}
+              </span>
+            )}
           </span>
-          {isPicked && (
+          {isPicked && take > 0 && (
             <span className='shrink-0 font-medium tabular-nums'>
               <SensitiveValue>{`-${formatCentsShort(take)}`}</SensitiveValue>
             </span>
@@ -378,7 +495,7 @@ function LightPaySheet({
     if (hasHolds) return CONFIRM_WORDS.holds;
     return isCovered ? undefined : (
       <MaskedText>
-        {SET_AMOUNTS_WORDS.toGo(formatCentsShort(need - covered))}
+        {SET_AMOUNTS_WORDS.toGo(formatCentsShort(toPlace))}
       </MaskedText>
     );
   };
@@ -444,7 +561,13 @@ function LightPaySheet({
           </ActionSection>
         )}
         {others.length > 0 && (
-          <ActionSection caption={LIGHT_PAY_WORDS.others}>
+          <ActionSection
+            caption={
+              chosen.length > 0
+                ? LIGHT_PAY_WORDS.others
+                : LIGHT_PAY_WORDS.pickFrom
+            }
+          >
             {getRows(shownOthers, false)}
             {others.length > shownOthers.length && (
               <Button
@@ -474,12 +597,17 @@ function LightPaySheet({
         actions={<ValuesEyeButton />}
       >
         <div className='space-y-4'>
-          {need > 0 && (
+          {need > 0 && getLead() !== '' && (
             <p className='text-sm'>
               <MaskedText>{getLead()}</MaskedText>
             </p>
           )}
           {getChoices()}
+          {freeNotes.map((text) => (
+            <p key={text} className='text-muted-foreground text-sm'>
+              <MaskedText>{text}</MaskedText>
+            </p>
+          ))}
           {need > 0 && isCovered && (
             <p role='status' className='text-success text-center font-medium'>
               <MaskedText>
@@ -492,11 +620,6 @@ function LightPaySheet({
           )}
           {need > 0 && (
             <>
-              {!custom && (
-                <p className='text-muted-foreground text-center text-xs'>
-                  {LIGHT_PAY_WORDS.shareHint}
-                </p>
-              )}
               <Button
                 variant='tertiary'
                 className='min-h-10 w-full gap-1'
@@ -532,8 +655,13 @@ function LightPaySheet({
             const isSuggested = places.every(
               (place) => (next[place.id] ?? 0) === place.suggestedCents,
             );
-            setPicked(null);
-            setCustom(isSuggested ? null : next);
+            const isSame = places.every(
+              (place) => (next[place.id] ?? 0) === (amounts[place.id] ?? 0),
+            );
+            if (isSuggested || !isSame) {
+              setPicked(null);
+              setCustom(isSuggested ? null : next);
+            }
             setIsSetting(false);
           }}
         />

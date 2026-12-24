@@ -1,9 +1,10 @@
-import { useAppSelector } from '@/store';
+import { store, useAppSelector } from '@/store';
 import { useNow } from '@/hooks/useNow';
 import PaidAmountSheet from '@apps/runway/components/PaidAmountSheet';
 import { toBillAmountPayment } from '@apps/runway/hooks/paidAmountPayment';
 import { useCorrectPaidAmount } from '@apps/runway/hooks/useAutoPay';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { readCorrectionEffect } from '@apps/runway/utils/paidPreview';
 import { selectBillPayments } from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly } from '@apps/runway/types';
 
@@ -40,6 +41,14 @@ function AutoAmountSheet({
         isPaid: false,
         heldMostCents: 0,
         getHeldCents: () => 0,
+        getEffect: (amountCents) =>
+          readCorrectionEffect(
+            store.getState(),
+            today,
+            billId,
+            payment,
+            amountCents,
+          ),
       }}
       onMark={(amountCents) =>
         correct({ billId, billName, dueOn, amountCents })

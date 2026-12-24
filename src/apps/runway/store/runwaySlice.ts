@@ -64,6 +64,15 @@ import type {
 
 export type RunwayKeyStatus = 'idle' | 'loading' | 'ready' | 'failed';
 
+export interface LastPayRead {
+  before: DateOnly;
+  day: OpenDay | null;
+  records: OpenRecord[];
+  isCapped: boolean;
+  error: string | null;
+  isOffline: boolean;
+}
+
 export interface RunwayState {
   keyStatus: RunwayKeyStatus;
   plan: OpenPlan | null;
@@ -199,6 +208,10 @@ export interface RunwayState {
   /** The confirmed day ids the history records were read for, as the selector joins them. */
   historyRecordsFor: string | null;
   historyFailedFor: string | null;
+  /** The last confirmed day from before the recent window, read once when the window holds none. Never summed: it is already inside a closing. */
+  lastPay: LastPayRead | null;
+  lastPayAttempt: number;
+  isRetryingLastPay: boolean;
   incoming: HeldLists;
   incomingNeedsHome: OpenPurchase[];
   incomingPeriod: OpenPurchase[];
@@ -445,6 +458,9 @@ const initialState: RunwayState = {
   historyRecords: [],
   historyFor: null,
   historyRecordsFor: null,
+  lastPay: null,
+  lastPayAttempt: 0,
+  isRetryingLastPay: false,
   historyFailedFor: null,
   incoming: { days: [], records: [], moves: [], purchases: [] },
   incomingNeedsHome: [],
@@ -813,6 +829,14 @@ export const runwaySlice = createSlice({
     setHistoryFailed: (state, action: PayloadAction<string>) => {
       state.historyFailedFor = action.payload;
     },
+    setLastPay: (state, action: PayloadAction<LastPayRead>) => {
+      state.lastPay = action.payload;
+      state.isRetryingLastPay = false;
+    },
+    retryLastPay: (state) => {
+      state.lastPayAttempt += 1;
+      state.isRetryingLastPay = true;
+    },
     clearHistory: (state) => {
       state.historyDays = [];
       state.historyRecords = [];
@@ -943,6 +967,8 @@ export const {
   setHistoryRecords,
   setHistoryFailed,
   clearHistory,
+  setLastPay,
+  retryLastPay,
   setClosing,
   setLoadDay,
   setGuessFrom,

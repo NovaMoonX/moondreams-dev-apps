@@ -31,6 +31,7 @@ import {
 import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import { SeenItemSheet } from '@apps/runway/components/DraftLine';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
 import EmailEventSheet from '@apps/runway/components/EmailEventSheet';
 import { describeNoticeWarning } from '@apps/runway/components/emailWords';
@@ -54,9 +55,12 @@ import {
   selectAccounts,
   selectAllCards,
   selectBillPayments,
+  selectHorizonItems,
+  selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import ProblemRow from '@apps/runway/components/ProblemRow';
+import HorizonSheet from '@apps/runway/screens/plan/HorizonSheet';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useOpenIncomeFix } from '@apps/runway/hooks/useOpenIncomeFix';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
@@ -155,11 +159,18 @@ function ShortRow({ title, line, onOpen }: ShortRowProps) {
 
 function PayShortRow({ short }: { short: ShortItem }) {
   const { openDay } = useRunwayUrlState();
+  const today = todayAsUtcDate();
+  const horizons = useAppSelector((state) => selectHorizonItems(state, today));
+  const stance = useAppSelector(selectStance);
+  const [isCovering, setIsCovering] = useState(false);
+  const found = short.isCost
+    ? (horizons.find(({ item }) => item.id === short.itemId) ?? null)
+    : null;
   const amount = formatCentsShort(short.firstShortBy);
   const date = formatDateOrdinalUTC(short.firstOn);
   const isOne = short.count === 1;
 
-  return (
+  const row = (
     <ShortRow
       title={
         isOne ? (
@@ -180,10 +191,27 @@ function PayShortRow({ short }: { short: ShortItem }) {
         )
       }
       onOpen={() => {
+        if (found) return setIsCovering(true);
         keepEntryFor('fixes');
         openDay(short.firstDayKey);
       }}
     />
+  );
+
+  return (
+    <>
+      {row}
+      {isCovering && found && (
+        <HorizonSheet
+          itemId={short.itemId}
+          horizon={found.version.payload}
+          today={today}
+          stance={stance}
+          coverCents={short.firstShortBy}
+          onClose={() => setIsCovering(false)}
+        />
+      )}
+    </>
   );
 }
 
@@ -206,7 +234,9 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
   const notSharedFixes = useNotSharedFixes();
   const [openAccount, setOpenAccount] =
     useReturnedSheet<OpenedAccount>(RETURN_KEY);
-  const [openShort, setOpenShort] = useState<BillShort | null>(null);
+  const [openShort, setOpenShort] = useState<
+    (BillShort & { isCover: boolean }) | null
+  >(null);
   const shortPayment = useAppSelector((state) =>
     openShort === null
       ? null
@@ -215,10 +245,12 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
         ) ?? null),
   );
   const hasSpare = useCoverPlaces(today, []).length > 0;
-  const allBillShorts = useBillShorts(today);
+  const dueBills = useDueBillEntries(lookahead, today);
+  const allBillShorts = useBillShorts(today, lookahead, dueBills);
   const { shorts, billShorts, groups } = splitFixes({
     problems: lookahead?.problems ?? [],
     billShorts: allBillShorts,
+    dueBills,
   });
   // A bank that stopped sharing leads: every figure for that card or account is stale until it is shared again.
   const rows: WarningRow[] = [
@@ -297,7 +329,10 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
                     )}
                     onOpen={() => {
                       closeFixes();
-                      setOpenShort(row.short);
+                      setOpenShort({
+                        ...row.short,
+                        isCover: hasSpare && row.short.coverCents > 0,
+                      });
                     }}
                   />
                 ) : row.kind === 'notShared' ? (
@@ -343,14 +378,15 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
         returnKey={RETURN_KEY}
       />
       {openShort !== null &&
-        (hasSpare ? (
+        (openShort.isCover ? (
           <CoverFromSheet
             target={{
               id: openShort.itemId,
               name: openShort.name,
-              cents: openShort.shortCents,
+              cents: openShort.coverCents,
             }}
             onClose={leaveShort}
+            onLeave={() => setOpenShort(null)}
           />
         ) : (
           <SeenItemSheet

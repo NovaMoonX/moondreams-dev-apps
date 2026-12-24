@@ -19,7 +19,6 @@ import { auth } from '@/lib/firebase/config';
 import { store, useAppDispatch, useAppSelector } from '@/store';
 import { waitUntil } from '@/utils/waitUntil';
 import {
-  CARD_DUE_WARN_DAYS,
   DONE_FOR_YOU_DAYS,
   DRAFT_PICK_UP_KEYS,
   EMAIL_PURCHASES_GATE_ID,
@@ -29,7 +28,7 @@ import {
   LINK_WORDS,
 } from '@apps/runway/constants';
 import { getHalfDonePay } from '@apps/runway/utils/paydaySteps';
-import { getMinimumDue, getDueCards } from '@apps/runway/engine/cards';
+import { getWaitingCardMoves } from '@apps/runway/utils/cardMoveRecords';
 import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getMissedPay } from '@apps/runway/utils/missedPay';
 import {
@@ -37,7 +36,7 @@ import {
   getTargetDateSetOn,
   shouldNudgeHorizon,
 } from '@apps/runway/engine/horizonGoal';
-import { getListedCards } from '@apps/runway/engine/moveTick';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
 import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
 import { useAutoChecks } from '@apps/runway/hooks/useAutoPay';
@@ -46,6 +45,7 @@ import {
   useNoticeWarnings,
   useSubscriptionTasks,
 } from '@apps/runway/hooks/useBankNotices';
+import { useDueCards } from '@apps/runway/hooks/useDueCards';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import {
@@ -57,7 +57,6 @@ import {
 import { useHoldsPrompt } from '@apps/runway/hooks/useHoldsPrompt';
 import { useMainAccountAsk } from '@apps/runway/hooks/useMainAccountAsk';
 import { useNotSharedFixes } from '@apps/runway/hooks/useNotSharedFixes';
-import { getWaitingCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { setClosedCards } from '@apps/runway/store/actions/planActions';
 import {
@@ -69,27 +68,16 @@ import {
   selectBillCover,
   selectDrawnBankBacking,
 } from '@apps/runway/store/selectors/billCoverSelectors';
-import {
-  selectCardMoveRows,
-  selectCardMovesSaved,
-  selectLandedMoveIds,
-} from '@apps/runway/store/selectors/cardMoveSelectors';
-import {
-  selectBankDueByCard,
-  selectCardsWithBankDue,
-} from '@apps/runway/store/selectors/cardStatementSelectors';
+import { selectCardMovesSaved } from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
-import {
-  getCardPendingCents,
-  getCardToPayCents,
-  selectPendingByCard,
-} from '@apps/runway/store/selectors/cardPendingSelectors';
 import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import {
   selectAllCards,
   selectComingDays,
   selectAllHorizonItems,
   selectBills,
+  selectConfirmedEver,
   selectClosedCardIds,
   selectEnvelopes,
   selectGoals,
@@ -116,9 +104,11 @@ import {
   withoutClosedCards,
   type HomeCardDraftKind,
 } from '@apps/runway/utils/homeCards';
-import { getCardName, getMinimumDueOn } from '@apps/runway/utils/cardText';
-import { getLinkedStatement } from '@apps/runway/engine/moveTick';
-import { getHomeHorizonShort } from '@apps/runway/utils/lookaheadText';
+import { getCardName } from '@apps/runway/utils/cardText';
+import {
+  getHomeHorizonShort,
+  getLateBills,
+} from '@apps/runway/utils/lookaheadText';
 import { useSkippedPicks } from '@apps/runway/hooks/useSkippedPicks';
 import { parseSetupAnswers } from '@apps/runway/utils/setupAnswers';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
@@ -179,16 +169,12 @@ export function useHomeCards() {
   const { checks } = useAutoChecks();
   const subscriptionTasks = useSubscriptionTasks();
 
-  const bankDueCards = useAppSelector(selectCardsWithBankDue);
-  const bankDue = useAppSelector(selectBankDueByCard);
   const allCards = useAppSelector(selectAllCards);
-  const moves = useAppSelector((state) => state.runway.moves);
   const homeMoves = useAppSelector((state) =>
     selectIsLedgerReady(state) ? selectHomeMoves(state, today) : null,
   );
   const moveRows = useAppSelector(selectCardMoveRows);
   const savedMoves = useAppSelector(selectCardMovesSaved);
-  const landedMoves = useAppSelector(selectLandedMoveIds);
 
   const intake = useEmailIntake();
   const emailEvents = useEmailEvents();
@@ -209,7 +195,8 @@ export function useHomeCards() {
   const rules = useAppSelector((state) => selectRulesNeedingHome(state, today));
   const bills = useAppSelector((state) => selectBills(state, today));
   const billCover = useAppSelector(selectBillCover);
-  const billShorts = useBillShorts(today);
+  const billShorts = useBillShorts(today, lookahead, dueBills);
+  const billFacts = useBillFillFacts(today, null);
   const hasSpare = useCoverPlaces(today, []).length > 0;
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
@@ -226,9 +213,6 @@ export function useHomeCards() {
   });
   const events = useAppSelector((state) => selectAllHorizonItems(state, today));
   const versions = useAppSelector((state) => state.runway.versions);
-  const hasConfirmedDay = useAppSelector((state) =>
-    state.runway.days.some((day) => day.status === 'confirmed'),
-  );
   // One string, so the store's answer compares equal until a day is confirmed.
   const confirmedDays = useAppSelector((state) =>
     state.runway.days
@@ -236,6 +220,7 @@ export function useHomeCards() {
       .map((day) => day.id)
       .join(),
   );
+  const confirmedEver = useAppSelector(selectConfirmedEver);
   const backing = useAppSelector(selectDrawnBankBacking);
   const isBankReady = useAppSelector(
     (state) =>
@@ -261,33 +246,9 @@ export function useHomeCards() {
   const [closedMarks] = useState(() => new Map<string, string[]>());
   const comingUp = useComingUp(today, listed.confirmed, listed.open);
 
-  const pendingByCard = useAppSelector(selectPendingByCard);
+  const { dueCards, listedDueCards } = useDueCards(today);
   const isTrack = level !== 'plan';
-  const dueCards =
-    isTrack && isLedgerReady
-      ? getDueCards(
-          getListedCards(bankDueCards, balances.reserveByCard),
-          balances.reserveByCard,
-          moves,
-          today,
-          CARD_DUE_WARN_DAYS,
-          plan?.startDate ?? 0,
-          bankDue,
-        )
-      : [];
   const shownDays = bankShown.split(',');
-  // One string, so the store's answer compares equal until a minimum really changes.
-  const minimums = useAppSelector((state) =>
-    dueCards
-      .map(
-        (due) =>
-          getMinimumDue(
-            getLinkedStatement(state.runway, due.card),
-            getMinimumDueOn(due.card, due, today),
-          ) ?? '',
-      )
-      .join(),
-  ).split(',');
   const paidDay = listed.confirmed.find(
     (day) => day.dayKey === homeMoves?.dayKey,
   );
@@ -419,9 +380,14 @@ export function useHomeCards() {
         comingDays,
         billPayments,
         billCover,
+        today,
+        balances.hasMoney ? balances.freeToSpendCents : null,
+        billFacts,
       );
       if (today >= until) return [];
       const shortCents = bills.reduce((sum, bill) => sum + bill.shortCents, 0);
+      // "Your bills are covered" is never said while one is late.
+      if (shortCents === 0 && getLateBills(lookahead).length > 0) return [];
       return [{ dayKey: day.dayKey, on: day.on, shortCents }];
     });
 
@@ -430,7 +396,7 @@ export function useHomeCards() {
     isHidden,
     level,
     freeCents: balances.hasMoney ? balances.freeToSpendCents : null,
-    hasConfirmedPay: listed.confirmed.length > 0,
+    hasConfirmedPay: confirmedEver === 'yes',
     openPays: listed.open
       .filter(
         (day) => day.status !== 'notArrived' && day.status !== 'confirmed',
@@ -466,18 +432,7 @@ export function useHomeCards() {
     })),
     autoChecks: checks,
     subscriptionTasks,
-    dueCards: dueCards.map((due, index) => ({
-      cardId: due.card.id,
-      name: getCardName(due.card, allCards),
-      dueOn: due.dueOn,
-      inDays: due.inDays,
-      isPastDue: due.isPastDue,
-      minimumCents: minimums[index] === '' ? null : Number(minimums[index]),
-      waitingCents: getCardToPayCents(
-        due.waitingCents,
-        getCardPendingCents(pendingByCard, due.card.id, due.waitingCents),
-      ),
-    })),
+    dueCards: listedDueCards,
     halfPay: getHalfDonePay(
       plan?.paydaySteps ?? null,
       new Set(confirmedDays.split(',')),
@@ -485,16 +440,13 @@ export function useHomeCards() {
     ),
     comingUp,
     payMoves: getPayMoves(),
-    cardMoves: getWaitingCardMoves(
-      moveRows,
-      savedMoves,
-      landedMoves,
-      dueCards,
-    ).map(({ due, cents }) => ({
-      cardId: due.card.id,
-      name: getCardName(due.card, allCards),
-      cents,
-    })),
+    cardMoves: getWaitingCardMoves(moveRows, savedMoves, dueCards).map(
+      ({ due, cents }) => ({
+        cardId: due.card.id,
+        name: getCardName(due.card, allCards),
+        cents,
+      }),
+    ),
     emailConfirm: getEmailConfirm(),
     overdueEmails: overdueEmails.length,
     toPlace:
@@ -521,7 +473,7 @@ export function useHomeCards() {
     horizonNudge: getHorizonNudge(),
     isTrackInvited:
       level === 'plan' &&
-      hasConfirmedDay &&
+      confirmedEver === 'yes' &&
       (plan?.trackingPeriods.length ?? 0) === 0 &&
       !isTrackDismissed,
     isBankBackedNew:

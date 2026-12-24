@@ -65,6 +65,7 @@ import {
 } from '@apps/runway/store/selectors/previewSelectors';
 import { selectHorizonVersionId } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenVersion, Priority } from '@apps/runway/types';
+import { getLateBills } from '@apps/runway/utils/lookaheadText';
 import {
   describeReorder,
   describeSaved,
@@ -451,7 +452,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
       );
     }
     if (lookahead.firstShortDay === null) {
-      if (isAnythingShort) return null;
+      if (isAnythingShort || getLateBills(lookahead).length > 0) return null;
       return (
         <p className='text-muted-foreground text-sm'>
           {PRIORITIES_WORDS.allCovered}

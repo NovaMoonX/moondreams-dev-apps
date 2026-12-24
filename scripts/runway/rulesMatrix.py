@@ -297,6 +297,15 @@ def main():
             check(f'{p} read [{a}]', get(p, tok), False)
             check(f'{p} write [{a}]', commit(tok, [put(p, {'x': 2})]), False)
 
+    day = f'{base}/days/day-marks'
+    old_day = dict(id='day-marks', status='confirmed', doneLineIds=['move:a'])
+    marks = dict(old_day, handDoneLineIds=['move:a'], handUndoneLineIds=None)
+    for a, tok in actors.items():
+        admin([put(day, old_day)])
+        check(f'day with no hand marks update [{a}]', commit(tok, [put(day, dict(old_day, doneLineIds=[]))]), a == 'o')
+        admin([put(day, old_day)])
+        check(f'day hand marks update [{a}]', commit(tok, [put(day, marks)]), a == 'o')
+
     if args.out:
         with open(args.out, 'w') as f: json.dump(dict(sorted(results.items())), f, indent=1)
     allowed = sum(1 for v in results.values() if v == 200)

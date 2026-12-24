@@ -32,7 +32,11 @@ import {
 import { BillSheet } from '@apps/runway/components/BillRow';
 import { resolveCurrentOrNext } from '@apps/runway/engine/resolve';
 import { DAY_MS } from '@apps/runway/engine/dates';
-import { getLineNote } from '@apps/runway/utils/paydaySteps';
+import {
+  canTopUp,
+  getShownNote,
+  isShortWarned,
+} from '@apps/runway/utils/paydaySteps';
 import {
   selectBillPayments,
   selectStance,
@@ -76,6 +80,7 @@ interface DraftLineProps {
   onResetShare?: (line: DraftLineData) => void;
   /** The shortfall is one of the plan's things to fix, so it wears the warning; any other short line stays neutral. */
   isWarning?: boolean;
+  dayLeftCents: number;
   /** Set where the day opens the line's sheet itself (a door from the footer). */
   isOpen?: boolean;
   onOpenChange?: (isOpen: boolean) => void;
@@ -100,6 +105,7 @@ function DraftLine({
   isDayOnly = false,
   onResetShare,
   isWarning = false,
+  dayLeftCents,
   isOpen: isOpenProp,
   onOpenChange,
   onOpenFunds,
@@ -197,9 +203,20 @@ function DraftLine({
     if (shortText) return { text: shortText, isStrong: isWarning };
     return { text: getPlainDetail(), isStrong: false };
   };
-  const detail = getDetail();
-  const note =
-    getLineNote(line, today) ?? (isWarning ? ('short' as const) : null);
+  const isWarned = isShortWarned(line);
+  // What it got of what it wanted, where the plan's own reason would only say the money ran out.
+  const shortShare =
+    isShort && !line.bill && !line.cost && !isDayOnly && state !== 'held'
+      ? LINE_NOTE_WORDS.ofTotal(
+          formatCentsShort(line.cents),
+          formatCentsShort(line.cents + line.shortBy),
+        )
+      : null;
+  const detail =
+    !isWarned && shortShare !== null
+      ? { text: shortShare, isStrong: false }
+      : getDetail();
+  const note = getShownNote(line, today, isWarning);
   const getNoteText = () => {
     if (note === null) return null;
     if (note === 'short') {
@@ -227,7 +244,7 @@ function DraftLine({
       return {
         text:
           line.cents === line.bill.totalCents
-            ? LINE_NOTE_WORDS.allOfIt
+            ? null
             : LINE_NOTE_WORDS.ofTotal(
                 formatCentsShort(line.cents),
                 formatCentsShort(line.bill.totalCents),
@@ -235,12 +252,12 @@ function DraftLine({
         isStrong: false,
       };
     }
-    return { text: getPlainDetail(), isStrong: false };
+    return { text: shortShare ?? getPlainDetail(), isStrong: false };
   };
   const rowDetail = getRowDetail();
   const amount = formatCents(line.cents);
   const helpLines = [
-    pairingShort || billShareShort ? reason : null,
+    pairingShort || shortText || billShareShort ? reason : null,
     pairingNote,
     line.bill?.ranged
       ? describeRange(
@@ -287,14 +304,17 @@ function DraftLine({
             },
           ]
         : [];
+  const offered = canTopUp(line, dayLeftCents)
+    ? choices
+    : choices.filter(({ choice }) => choice !== 'topUp');
   const canUndo =
     Boolean(onUndoChoice) && (state === 'toppedUp' || state === 'leftShort');
   const canResetShare =
     Boolean(onResetShare) && isDayOnly && line.bill !== null;
   const extra =
-    choices.length > 0 || canUndo || canResetShare ? (
+    offered.length > 0 || canUndo || canResetShare ? (
       <ActionGroup caption={ITEM_SHEET_WORDS.lineHeading}>
-        {choices.map(({ choice, label, subtitle, icon }) => (
+        {offered.map(({ choice, label, subtitle, icon }) => (
           <ActionRow
             key={choice}
             isGrouped
@@ -337,7 +357,7 @@ function DraftLine({
           figureLabel: ITEM_SHEET_WORDS.fromThisDay,
           figure: amount,
           factPriority: line.tier,
-          fact: `${PRIORITY_LABELS[line.tier]} · ${isHidden && (pairingShort || shortText) ? NEEDS_LOOK_WORDS.short : (pairingShort ?? billShareShort ?? (isDayOnly ? PAY_SHARE_WORDS.changedFor : reason))}`,
+          fact: `${PRIORITY_LABELS[line.tier]} · ${isHidden && (pairingShort || shortText) ? NEEDS_LOOK_WORDS.short : (pairingShort ?? ([shortText, billShareShort].filter(Boolean).join(' · ') || (isDayOnly ? PAY_SHARE_WORDS.changedFor : reason)))}`,
           help:
             helpLines.length > 0 ? (
               <span className='block space-y-2'>
@@ -378,7 +398,11 @@ function DraftLine({
         detail={rowDetail.text}
         isDetailStrong={rowDetail.isStrong && !isHidden}
         isDetailWarning={
-          noteText === null && isShort && state !== 'held' && !isHidden
+          noteText === null &&
+          isShort &&
+          isWarned &&
+          state !== 'held' &&
+          !isHidden
         }
         figure={amount}
         ariaLabel={`${name}: ${PRIORITY_LABELS[line.tier]}, ${amount}. ${[rowDetail.text, noteText].filter(Boolean).join('. ')}`}

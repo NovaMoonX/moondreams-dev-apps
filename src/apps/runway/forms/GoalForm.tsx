@@ -989,6 +989,7 @@ function GoalFormBody({
             )}
             {page ? (
               page({
+                changes: isDirty && !subpage ? changeSection : null,
                 steps: questions.steps,
                 name: formData.name.trim() || title,
                 emoji: formData.emoji,
@@ -1018,9 +1019,7 @@ function GoalFormBody({
                 <QuestionFlow flow={questions} />
               </>
             )}
-            {!(isQuick && quickStep) &&
-              (!page || (isDirty && !subpage)) &&
-              changeSection}
+            {!(isQuick && quickStep) && !page && changeSection}
             {subpage === undefined && (
               <div
                 className={

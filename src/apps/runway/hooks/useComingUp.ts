@@ -7,10 +7,7 @@ import { DAY_MS } from '@apps/runway/engine/dates';
 import type { ListedDay } from '@apps/runway/engine/depositDays';
 import { getListedCards } from '@apps/runway/engine/moveTick';
 import { selectSelfPayingBills } from '@apps/runway/store/selectors/autoPaySelectors';
-import {
-  selectBalances,
-  selectBillCover,
-} from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   getCardPendingCents,
   getCardToPayCents,
@@ -29,6 +26,7 @@ import {
   selectEffectiveSplit,
   selectHorizonItems,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { getCardName } from '@apps/runway/utils/cardText';
 import {
@@ -50,9 +48,14 @@ export function usePaydayContext(today: number) {
   const costPayments = useAppSelector((state) =>
     selectCostPayments(state, today),
   );
-  const billCover = useAppSelector(selectBillCover);
   const lookahead = useDeferredLookahead(today, true);
+  const { billCover, freeToSpendCents, sinceByBill } = useBillFillFacts(
+    today,
+    lookahead,
+  );
   return {
+    freeToSpendCents,
+    sinceByBill,
     today,
     billIds: new Set(
       items.filter((item) => item.kind === 'bill').map((item) => item.id),
@@ -125,7 +128,6 @@ export function useComingUp(
         dayKey: day.dayKey,
         on: day.on,
         lines: splits[index]?.lines ?? [],
-        doneLineIds: [],
       },
       nextPayOn: getNextPayOn(day.on, allDays),
     }))

@@ -55,6 +55,7 @@ import {
   createAccount,
   updateAccount,
 } from '@apps/runway/store/actions/accountActions';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAllAccounts,
   selectAllCards,
@@ -192,6 +193,20 @@ function AccountFormBody({
   const isMounted = useRef(true);
   const cards = useAppSelector(selectAllCards);
   const accounts = useAppSelector(selectAllAccounts);
+  const isPlan = useAppSelector((state) => selectLevel(state) === 'plan');
+  const pullWords = isPlan
+    ? {
+        title: ACCOUNT_WORDS.pullTitleAtPlan,
+        label: ACCOUNT_WORDS.pullLabelAtPlan,
+        yes: ACCOUNT_WORDS.pullYesAtPlan,
+        needs: ACCOUNT_WORDS.needsPullAtPlan,
+      }
+    : {
+        title: ACCOUNT_WORDS.pullTitle,
+        label: ACCOUNT_WORDS.pullLabel,
+        yes: ACCOUNT_WORDS.pullYes,
+        needs: ACCOUNT_WORDS.needsPull,
+      };
   const [startData] = useState(() => getInitialData(editing));
   const draftKey = `${FORM_DRAFT_PREFIX}account:${editing?.id ?? 'new'}`;
   const draftBase = editing ? startData : null;
@@ -357,22 +372,18 @@ function AccountFormBody({
     },
     {
       id: 'pull',
-      title: ACCOUNT_WORDS.pullTitle,
-      summaryLabel: ACCOUNT_WORDS.pullLabel,
+      title: pullWords.title,
+      summaryLabel: pullWords.label,
       summaryValue:
-        isPull === null
-          ? ''
-          : isPull
-            ? ACCOUNT_WORDS.pullYes
-            : ACCOUNT_WORDS.pullNo,
+        isPull === null ? '' : isPull ? pullWords.yes : ACCOUNT_WORDS.pullNo,
       isAnswered: isPull !== null,
       isPreAnswered: !isCheckingAsked,
-      blocker: ACCOUNT_WORDS.needsPull,
+      blocker: pullWords.needs,
       render: ({ moveOn }) => (
         <PillGroup
-          label={ACCOUNT_WORDS.pullLabel}
+          label={pullWords.label}
           options={[
-            { value: YES, label: ACCOUNT_WORDS.pullYes },
+            { value: YES, label: pullWords.yes },
             { value: NO, label: ACCOUNT_WORDS.pullNo },
           ]}
           value={isPull === null ? null : isPull ? YES : NO}
@@ -509,7 +520,7 @@ function AccountFormBody({
         : !isLastFourAnswered
           ? ACCOUNT_WORDS.needsFourDigits
           : isPull === null
-            ? ACCOUNT_WORDS.needsPull
+            ? pullWords.needs
             : !isBalanceValid
               ? ACCOUNT_WORDS.balanceNeeded
               : !isApyValid
@@ -544,7 +555,7 @@ function AccountFormBody({
         interestDay,
       };
       if (editing) {
-        const summary = describeAccountChanged(editing, sealed);
+        const summary = describeAccountChanged(editing, sealed, isPlan);
         if (summary !== null) {
           await updateAccount(
             user.uid,

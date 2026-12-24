@@ -27,6 +27,7 @@ import { startRoute } from '@/onboarding/startRoute';
 import { PermissionWatch } from '@/permissions/PermissionWatch';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { useVersionGate } from '@/versionGate/versionGate';
+import { useKeepPhotoInCircles } from '@/data/photos';
 
 // Pip's splash stays up until the fonts are in and any earlier sign-in is restored, so no screen draws in the
 // system font or flashes the sign-in screen first.
@@ -76,6 +77,8 @@ function Routes() {
   useAfterSignIn(ready && !gate.updateRequired);
   useDeviceToken(user?.uid ?? null);
   useRememberTimeZone(user?.uid ?? null);
+  // Your photo, copied into each circle you join or make (src/data/photos.ts).
+  useKeepPhotoInCircles(user?.uid ?? null);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
@@ -105,8 +108,15 @@ function Routes() {
         <Stack.Screen name='onboarding/start' />
         <Stack.Screen name='onboarding/join' />
         <Stack.Screen name='onboarding/ready' />
+        <Stack.Screen name='onboarding/photo' />
         <Stack.Screen name='circles/index' />
         <Stack.Screen name='circles/[cid]' />
+        <Stack.Screen name='places/add' />
+        {/* Leaving these asks Keep editing or Discard, so the iPhone's edge swipe can't skip the question. */}
+        <Stack.Screen name='places/edit' options={{ gestureEnabled: false }} />
+        <Stack.Screen name='places/circles' options={{ gestureEnabled: false }} />
+        <Stack.Screen name='places/yours' />
+        <Stack.Screen name='places/[key]' />
         <Stack.Screen name='tracking' />
         <Stack.Screen name='location-ask' />
         <Stack.Screen name='location-needed' />

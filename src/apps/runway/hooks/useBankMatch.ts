@@ -8,9 +8,6 @@ import {
   NEEDS_HOME_WORDS,
   PAIR_WORDS,
 } from '@apps/runway/constants';
-import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import { isAwaitedByTodo } from '@apps/runway/engine/holderMoves';
-import { selectHolderMoveTodos } from '@apps/runway/store/selectors/holderMoveSelectors';
 import { toMerchantKey } from '@apps/runway/engine/rules';
 import {
   describePurchaseMatch,
@@ -31,13 +28,11 @@ import {
   forgetMemory,
   rememberRoute,
 } from '@apps/runway/store/actions/memoryActions';
-import { setLinesDone } from '@apps/runway/store/actions/moveActions';
 import {
   linkDepositToDay,
   mergeBankPurchase,
   mergeEmailPurchase,
   pairAccountPurchases,
-  recordPairTick,
   splitBankPurchase,
   unlinkDeposit,
   unpairAccountPurchases,
@@ -45,25 +40,18 @@ import {
 } from '@apps/runway/store/actions/purchaseActions';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
-  selectCodeTick,
-  selectMoveTick,
-} from '@apps/runway/store/selectors/moveSelectors';
-import { findCodesIn } from '@apps/runway/engine/transferCodes';
-import { readTickRef } from '@apps/runway/engine/payTransfers';
-import { toMoveNotes } from '@apps/runway/utils/moveText';
-import {
   selectAllCards,
   selectItemLooks,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type {
   MergedPurchase,
   OpenPurchase,
-  RunwayEncryption,
   PurchaseAssignedBy,
   PurchasePairKind,
 } from '@apps/runway/types';
 import { getPurchaseTitle } from '@apps/runway/utils/purchaseText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { toTakenBack } from '@apps/runway/utils/purchaseUndo';
 
 interface MatchPair {
   bank: OpenPurchase;
@@ -278,80 +266,6 @@ interface DonePair extends AccountPairInput {
   names: { from: string; to: string };
 }
 
-/** Ticks the income day's transfer that a move between two accounts is, unless it was ticked already, and records the tick on the money in so every way out of the pair unticks it; a code in either side's bank text names the transfer (a code no payday names ticks nothing), else it is the hop into the receiving account that the day's window holds. Resolves with the money in as it now stands. A tick that does not save never fails the pairing. */
-async function tickMove(
-  uid: string,
-  encryption: RunwayEncryption,
-  out: OpenPurchase,
-  into: OpenPurchase,
-  /** The tick a lost pair's own had, which its pairing just took back though the store may still show it. */
-  untickedRef: string | null,
-): Promise<OpenPurchase> {
-  const state = store.getState();
-  const today = todayAsUtcDate();
-  const codes = [out, into].flatMap((side) =>
-    findCodesIn(`${side.merchant ?? ''} ${side.bankName ?? ''}`),
-  );
-  const isHolderMove =
-    out.accountId !== null &&
-    into.accountId !== null &&
-    isAwaitedByTodo(selectHolderMoveTodos(state), {
-      fromAccountId: out.accountId,
-      toAccountId: into.accountId,
-      cents: Math.abs(out.amountCents),
-      on: into.date,
-    });
-  const tick =
-    codes.length > 0
-      ? selectCodeTick(state, today, codes)
-      : into.accountId === null || isHolderMove
-        ? null
-        : selectMoveTick(
-            state,
-            today,
-            into.accountId,
-            into.date,
-            out.accountId,
-          );
-  const unticked =
-    untickedRef === null ? null : readTickRef(untickedRef, into.accountId);
-  if (
-    tick === null ||
-    (tick.isDone &&
-      !(unticked?.dayKey === tick.dayKey && unticked.lineId === tick.lineId))
-  ) {
-    return into;
-  }
-  try {
-    await setLinesDone(
-      uid,
-      tick.dayKey,
-      [tick.lineId],
-      true,
-      tick.doneIds,
-      toMoveNotes([tick.transfer], state.runway.accounts),
-    );
-  } catch (error) {
-    console.error('A move to an account was not ticked', error);
-    return into;
-  }
-  try {
-    return await recordPairTick(
-      uid,
-      encryption,
-      into,
-      tick.dayKey,
-      tick.lineId,
-    );
-  } catch (error) {
-    console.error('A move to an account was ticked but not recorded', error);
-    await setLinesDone(uid, tick.dayKey, [tick.lineId], false, []).catch(
-      () => undefined,
-    );
-    return into;
-  }
-}
-
 const getPairToastId = (outId: string) => `runway-paired-${outId}`;
 
 /** Pairs money out with the money in it is the other side of, one after another, and says so in one toast with an Undo that sends them all back to Needs a home; Resolves with how many paired; a pair another device changed first is skipped, or throws when `shouldThrow`. */
@@ -365,6 +279,7 @@ export function usePairAccountsWithUndo() {
   const undo = async (
     uid: string,
     done: readonly DonePair[],
+    matchedBy: PurchaseAssignedBy,
     memoryId: string | null,
   ) => {
     try {
@@ -383,6 +298,10 @@ export function usePairAccountsWithUndo() {
             entry.names,
             true,
           ),
+          {
+            out: toTakenBack(entry.out, matchedBy),
+            into: toTakenBack(entry.into, matchedBy),
+          },
         );
       }, Promise.resolve());
       if (memoryId !== null) {
@@ -436,17 +355,7 @@ export function usePairAccountsWithUndo() {
               selectBalances(store.getState()).reserveByCard,
             ),
           );
-          const into =
-            pair.kind === 'transfer'
-              ? await tickMove(
-                  uid,
-                  encryption,
-                  paired.out,
-                  paired.into,
-                  pair.into.tickedDayKey,
-                )
-              : paired.into;
-          return [...list, { ...pair, paired: { ...paired, into }, names }];
+          return [...list, { ...pair, paired, names }];
         } catch (error) {
           if (shouldThrow) throw error;
           console.error('Purchases were not paired', error);
@@ -477,7 +386,7 @@ export function usePairAccountsWithUndo() {
       duration: UNDO_WINDOW_MS,
       action: {
         label: NEEDS_HOME_WORDS.undo,
-        onClick: () => void undo(uid, done, memoryId),
+        onClick: () => void undo(uid, done, assignedBy, memoryId),
       },
     });
     return done.length;
@@ -503,6 +412,14 @@ export function useUnpairAccounts() {
       pair.into,
       describeAccountPair(pair.out, pair.into, pair.kind, names, true),
     );
+    const toLive = (side: OpenPurchase) => {
+      const { needsHome, purchases, periodPurchases } = store.getState().runway;
+      return (
+        [...needsHome, ...purchases, ...periodPurchases].find(
+          (entry) => entry.id === side.id,
+        ) ?? side
+      );
+    };
     // The pairing's own toast still offers to undo what was just undone.
     removeToast(getPairToastId(pair.out.id));
     addToast({
@@ -514,8 +431,14 @@ export function useUnpairAccounts() {
         onClick: () =>
           void pairAccounts(
             uid,
-            [{ out: back.out, into: back.into, kind: pair.kind }],
-            'person',
+            [
+              {
+                out: toLive(back.out),
+                into: toLive(back.into),
+                kind: pair.kind,
+              },
+            ],
+            pair.out.assignedBy ?? 'person',
             true,
           ).catch((undoError: unknown) =>
             addToast({

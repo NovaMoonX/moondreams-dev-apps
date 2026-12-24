@@ -5,12 +5,12 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import RevealChip from '@/components/RevealChip';
 import SensitiveValue from '@/components/SensitiveValue';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatCents } from '@/utils/moneyUtils';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import {
   CONFIRM_COVER_WORDS,
   CONFIRM_FLOW_WORDS,
-  CORRECT_COVER_WORDS,
   COVER_GROWN_WORDS,
 } from '@apps/runway/constants';
 import type { Cents } from '@apps/runway/types';
@@ -27,8 +27,12 @@ interface CoverCardProps {
   freeCents: Cents;
   /** Free to Spend once the cover is taken. */
   freeAfterCents: Cents;
+  /** Free to Spend as it reads today, which at Link a cover leaves where it is. */
+  freeNowCents: Cents;
   /** The words before the figure, when Free to Spend is not the plain figure ("Without this day's leftover, Free to Spend is"). */
   freeLead?: string;
+  /** Why Free to Spend drops further than the cover, when it needs saying. */
+  note?: string | null;
   isHidden: boolean;
   isDisabled: boolean;
   onCover: () => void;
@@ -43,20 +47,41 @@ export function CoverCard({
   coverCents,
   freeCents,
   freeAfterCents,
+  freeNowCents,
   freeLead = CONFIRM_FLOW_WORDS.coverLead,
+  note = null,
   isHidden,
   isDisabled,
   onCover,
   onUndo,
 }: CoverCardProps) {
+  const { toggle } = useValuesHidden();
+  // Whatever Free to Spend can do reads the same while amounts are hidden, so nothing gives its sign away.
+  const showDoor = (
+    <Button
+      id={id}
+      type='button'
+      variant='secondary'
+      className='w-full'
+      onClick={toggle}
+    >
+      {CONFIRM_COVER_WORDS.show}
+    </Button>
+  );
   if (coverCents > 0) {
     const covered = (
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <p className='min-w-0 flex-1 text-sm' role='status'>
           {CONFIRM_COVER_WORDS.coveredLead}{' '}
           <SensitiveValue>{formatCents(coverCents)}</SensitiveValue>{' '}
-          {CONFIRM_COVER_WORDS.coveredTail} {CONFIRM_FLOW_WORDS.coveredAfter}{' '}
+          {CONFIRM_COVER_WORDS.coveredTail}{' '}
+          {!isHidden && freeAfterCents === freeNowCents
+            ? CONFIRM_FLOW_WORDS.coveredStays
+            : CONFIRM_FLOW_WORDS.coveredAfter}{' '}
           <SensitiveValue>{formatCents(freeAfterCents)}</SensitiveValue>.
+          {!isHidden && note !== null && (
+            <span className='text-muted-foreground block'>{note}</span>
+          )}
         </p>
         <RevealChip
           icon={<Undo2 className='h-4 w-4' aria-hidden='true' />}
@@ -66,7 +91,10 @@ export function CoverCard({
         </RevealChip>
       </div>
     );
-    if (coverableCents <= coverCents) return covered;
+    const isGrown = isHidden
+      ? gapCents > coverCents
+      : coverableCents > coverCents;
+    if (!isGrown) return covered;
     return (
       <div className='space-y-3'>
         {covered}
@@ -75,42 +103,46 @@ export function CoverCard({
             ? COVER_GROWN_WORDS.grownHidden
             : COVER_GROWN_WORDS.grown(formatCents(gapCents))}
         </p>
-        <Button
-          id={id}
-          type='button'
-          variant='secondary'
-          className='w-full'
-          disabled={isDisabled}
-          onClick={onCover}
-        >
-          {isHidden
-            ? COVER_GROWN_WORDS.coverMoreHidden
-            : COVER_GROWN_WORDS.coverMore(formatCents(coverableCents))}
-        </Button>
+        {isHidden ? (
+          showDoor
+        ) : (
+          <Button
+            id={id}
+            type='button'
+            variant='secondary'
+            className='w-full'
+            disabled={isDisabled}
+            onClick={onCover}
+          >
+            {COVER_GROWN_WORDS.coverMore(formatCents(coverableCents))}
+          </Button>
+        )}
+      </div>
+    );
+  }
+  if (isHidden) {
+    return (
+      <div className='space-y-3'>
+        <p className='text-sm'>{CONFIRM_COVER_WORDS.coverHidden}</p>
+        {showDoor}
       </div>
     );
   }
   if (coverableCents === 0) {
     return (
       <p className='text-sm'>
-        {isHidden
-          ? CORRECT_COVER_WORDS.coverNoneHidden
-          : CONFIRM_FLOW_WORDS.coverNone(formatCents(gapCents))}
+        {CONFIRM_FLOW_WORDS.coverNone(formatCents(gapCents))}
       </p>
     );
   }
   return (
     <div className='space-y-3'>
-      {isHidden ? (
-        <p className='text-sm'>{CONFIRM_COVER_WORDS.coverHidden}</p>
-      ) : (
-        <p className='text-sm'>
-          {freeLead} <SensitiveValue>{formatCents(freeCents)}</SensitiveValue>
-          {coverableCents === gapCents
-            ? CONFIRM_COVER_WORDS.coverAll
-            : CONFIRM_COVER_WORDS.coverPart}
-        </p>
-      )}
+      <p className='text-sm'>
+        {freeLead} <SensitiveValue>{formatCents(freeCents)}</SensitiveValue>
+        {coverableCents === gapCents
+          ? CONFIRM_COVER_WORDS.coverAll
+          : CONFIRM_COVER_WORDS.coverPart}
+      </p>
       <Button
         id={id}
         type='button'
@@ -119,11 +151,9 @@ export function CoverCard({
         disabled={isDisabled}
         onClick={onCover}
       >
-        {isHidden
-          ? CONFIRM_COVER_WORDS.coverHiddenAction
-          : coverableCents === gapCents
-            ? CONFIRM_FLOW_WORDS.coverAction
-            : CONFIRM_FLOW_WORDS.coverPartAction}
+        {coverableCents === gapCents
+          ? CONFIRM_FLOW_WORDS.coverAction
+          : CONFIRM_FLOW_WORDS.coverPartAction}
       </Button>
     </div>
   );

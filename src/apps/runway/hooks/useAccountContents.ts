@@ -1,5 +1,11 @@
 import { useAppSelector } from '@/store';
-import { ACCOUNT_WORDS, joinNames } from '@apps/runway/constants';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCents } from '@/utils/moneyUtils';
+import { ACCOUNT_WORDS } from '@apps/runway/constants';
+import { getNextDueOn } from '@apps/runway/engine/cards';
+import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
+import { useWaitingCardIds } from '@apps/runway/hooks/useOpenCardMoves';
+import { selectCardDueOnByCard } from '@apps/runway/store/selectors/cardMoveSelectors';
 import {
   getAccountBreakdown,
   getHolderById,
@@ -11,7 +17,6 @@ import type {
 import { getCardNamer } from '@apps/runway/engine/pairing';
 import { selectBankBacking } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
-import { selectCardMoveRows } from '@apps/runway/store/selectors/cardMoveSelectors';
 import {
   selectAccountHoldings,
   selectAccounts,
@@ -19,17 +24,28 @@ import {
   selectBills,
   selectEnvelopes,
   selectGoals,
+  selectIsLedgerReady,
   selectItemLooks,
   selectItemNames,
   selectMainAccountId,
   selectOpenHorizonItems,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
+import {
+  selectAccountSharesWaiting,
+  selectCardMoveRows,
+} from '@apps/runway/store/selectors/waitingMoveSelectors';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import { selectStoppedHolding } from '@apps/runway/store/selectors/stoppedSelectors';
 import type { OpenAccount } from '@apps/runway/types';
 import {
   getArrivedCents,
+  getAskedArrivals,
+  getOtherCardMoves,
+  getSentOnCents,
+  getIncomingPassingOn,
   getBarCents,
+  isCardMoveAsked,
   isOffBar,
   mergeItems,
   splitPassing,
@@ -65,6 +81,10 @@ export function useAccountContents(account: OpenAccount, today: number) {
   const shares = useAppSelector((state) =>
     selectAccountSharesWaiting(state, today),
   );
+  const payday = useAppSelector((state) =>
+    selectIsLedgerReady(state) ? selectHomeMoves(state, today) : null,
+  );
+  const isLink = useAppSelector(selectLevel) === 'link';
   const balances = useAppSelector(selectBalances);
   const assignedByItem = balances.assignedByItem;
   const mainAccountId = useAppSelector(selectMainAccountId);
@@ -72,6 +92,9 @@ export function useAccountContents(account: OpenAccount, today: number) {
   const looks = useAppSelector(selectItemLooks);
   const allCards = useAppSelector(selectAllCards);
   const cardMoveRows = useAppSelector(selectCardMoveRows);
+  const waitingCardIds = useWaitingCardIds(cardMoveRows, today);
+  const dueOnByCard = useAppSelector(selectCardDueOnByCard);
+  const bankDueCards = useAppSelector(selectCardsWithBankDue);
   const cardNameOf = getCardNamer(allCards);
   const nameOf = (id: string) =>
     itemNames.find((item) => item.id === id)?.name ?? '';
@@ -130,12 +153,16 @@ export function useAccountContents(account: OpenAccount, today: number) {
             ].find((row) => row.itemId === line.id)?.fact,
           },
         ];
-  const cardOf = (cardId: string) => {
+  const cardOf = (cardId: string, alsoFrom?: string) => {
     const card = allCards.find((entry) => entry.id === cardId);
     return card === undefined
       ? undefined
-      : { id: card.id, issuer: card.issuer, linkId: card.linkId };
+      : { id: card.id, issuer: card.issuer, linkId: card.linkId, alsoFrom };
   };
+  const toShortNames = (names: readonly string[]) =>
+    names.length > 1
+      ? ACCOUNT_WORDS.firstAndMore(names[0], names.length - 1)
+      : (names[0] ?? '');
   const toWaitingRows = (
     list: readonly WaitingMove[],
     own: AccountShare,
@@ -185,7 +212,7 @@ export function useAccountContents(account: OpenAccount, today: number) {
         cents,
         kind,
         card: door.kind === 'card' ? cardOf(door.cardId) : undefined,
-        detail: names.length > 0 ? joinNames(names) : null,
+        detail: toShortNames(names) || null,
         route: {
           fromAccountId: kind === 'waiting' ? own.accountId : otherId,
           toAccountId: kind === 'waiting' ? otherId : own.accountId,
@@ -198,9 +225,64 @@ export function useAccountContents(account: OpenAccount, today: number) {
       };
     });
   };
+  const withPaydayNotes = (
+    rows: ContentsRow[],
+    own: AccountShare,
+  ): ContentsRow[] => {
+    const hops = isLink
+      ? (payday?.moves ?? []).filter(
+          (hop) => hop.fromAccountId === own.accountId,
+        )
+      : [];
+    if (hops.length === 0) return rows;
+    const asks = (cents: number) =>
+      ACCOUNT_WORDS.paydayAsks(formatCents(cents));
+    const cardIds = new Set(own.cardMoney.map((entry) => entry.cardId));
+    const askedForCard = (cardId: string) =>
+      hops
+        .flatMap((hop) => hop.parts)
+        .filter((part) => part.itemId === cardId)
+        .reduce((sum, part) => sum + part.cents, 0);
+    // What a hop asks beyond its cards' rows is what the waiting and passing rows to that account should add to.
+    const offBy = new Map(
+      hops.flatMap((hop) => {
+        const asked =
+          hop.cents -
+          hop.parts
+            .filter((part) => cardIds.has(part.itemId))
+            .reduce((sum, part) => sum + part.cents, 0);
+        const listed = own.waitingOut
+          .filter(
+            (move) =>
+              move.door.kind === 'payday' &&
+              move.otherAccountId === hop.toAccountId,
+          )
+          .reduce((sum, move) => sum + move.cents, 0);
+        const row = rows.find(
+          (entry) =>
+            (entry.kind === 'waiting' || entry.kind === 'passing') &&
+            entry.route?.toAccountId === hop.toAccountId,
+        );
+        return asked === listed || row === undefined
+          ? []
+          : [[row.id, asks(hop.cents)] as const];
+      }),
+    );
+    return rows.map((row) => {
+      if (row.kind !== 'card' || row.card === undefined) {
+        return { ...row, note: offBy.get(row.id) };
+      }
+      const asked = askedForCard(row.card.id);
+      return asked === 0 || asked === row.cents
+        ? row
+        : { ...row, note: asks(asked) };
+    });
+  };
   const getShareRows = (own: AccountShare): ContentsRow[] => {
-    const cardArrivals = own.waitingIn.filter(
-      (move) => move.door.kind === 'card',
+    const cardArrivals = getAskedArrivals(
+      own.waitingIn,
+      payday?.moves ?? [],
+      waitingCardIds,
     );
     const split = splitPassing(
       own.waitingIn.filter((move) => move.door.kind !== 'card'),
@@ -286,10 +368,6 @@ export function useAccountContents(account: OpenAccount, today: number) {
       items: entry.items,
       doors: entry.doors,
     }));
-    const cardCodeOf = (cardId: string) =>
-      cardMoveRows.find(
-        (row) => row.cardId === cardId && row.fromAccountId === own.accountId,
-      )?.code ?? null;
     const rows: ContentsRow[] = [
       ...own.held.flatMap((line) => toNamedRow(line, 'held').map(withArriving)),
       ...own.counted.flatMap((line) =>
@@ -297,26 +375,51 @@ export function useAccountContents(account: OpenAccount, today: number) {
       ),
       ...own.cardMoney.map((entry): ContentsRow => {
         const names = entry.itemIds.map(nameOf).filter((name) => name !== '');
-        const movesTo = shares.cardNeeds
-          .find((need) => need.cardId === entry.cardId)
-          ?.transfers.find(
-            (transfer) => transfer.fromAccountId === own.accountId,
-          )?.toAccountId;
-        const what =
-          names.length > 0 ? joinNames(names) : ACCOUNT_WORDS.cardMoneyOther;
+        const move = cardMoveRows.find(
+          (row) =>
+            row.cardId === entry.cardId && row.fromAccountId === own.accountId,
+        );
+        const isAsked = isCardMoveAsked(
+          payday?.moves ?? [],
+          own.accountId,
+          entry.cardId,
+          waitingCardIds,
+        );
+        const asked = isAsked ? move : undefined;
+        const others = move
+          ? getOtherCardMoves(cardMoveRows, entry.cardId, own.accountId)
+          : null;
+        const alsoFrom = others
+          ? ACCOUNT_WORDS.partsAlsoFrom(
+              formatCents(others.cents),
+              others.fromAccountIds.map(accountNameOf).join(', '),
+            )
+          : undefined;
+        const getCardDetail = () => {
+          if (asked) {
+            return ACCOUNT_WORDS.waitingMovesTo(
+              accountNameOf(asked.toAccountId),
+            );
+          }
+          const dueDay =
+            bankDueCards.find((card) => card.id === entry.cardId)?.dueDay ??
+            null;
+          const dueOn =
+            dueOnByCard[entry.cardId] ?? getNextDueOn(dueDay, today);
+          return move && dueOn !== null
+            ? ACCOUNT_WORDS.cardDue(formatDateOrdinalUTC(dueOn))
+            : toShortNames(names) || ACCOUNT_WORDS.cardMoneyOther;
+        };
         return {
           id: `card-${entry.cardId}`,
           name: ACCOUNT_WORDS.cardMoney(cardNameOf(entry.cardId)),
           emoji: null,
           cents: entry.cents,
           kind: 'card',
-          card: cardOf(entry.cardId),
+          card: cardOf(entry.cardId, alsoFrom),
           parts: entry.parts,
-          code: movesTo === undefined ? null : cardCodeOf(entry.cardId),
-          detail:
-            movesTo === undefined
-              ? what
-              : `${ACCOUNT_WORDS.waitingMovesTo(accountNameOf(movesTo))} · ${what}`,
+          code: asked?.code ?? null,
+          detail: getCardDetail(),
         };
       }),
       ...waitingWithBar,
@@ -356,7 +459,30 @@ export function useAccountContents(account: OpenAccount, today: number) {
         ...toWaitingRows(split.arriving, own, 'arriving'),
         ...toWaitingRows(cardArrivals, own, 'arriving'),
       ].map((row) => ({ ...row, barCents: 0 })),
+      ...own.moved.map((move): ContentsRow => {
+        const isComing = move.cents > 0;
+        return {
+          id: `moved-${move.id}`,
+          name: (isComing ? ACCOUNT_WORDS.movedFrom : ACCOUNT_WORDS.movedTo)(
+            accountNameOf(move.otherAccountId),
+          ),
+          emoji: null,
+          cents: Math.abs(move.cents),
+          kind: 'moved',
+          detail: ACCOUNT_WORDS.movedShort,
+          moved: {
+            fromAccountId: isComing ? move.otherAccountId : own.accountId,
+            toAccountId: isComing ? own.accountId : move.otherAccountId,
+            on: move.movedOn,
+            until: move.until,
+            isComing,
+          },
+          barCents: 0,
+        };
+      }),
     ];
+    // The rows hold money as moved; the balance does not yet, by what the moved rows list.
+    const movedNetCents = own.moved.reduce((sum, move) => sum + move.cents, 0);
     // Transfers through several accounts can leave a little no row covers; it is said, so the list always adds up.
     const restCents =
       own.freeCents === null || own.balanceCents === null
@@ -365,22 +491,49 @@ export function useAccountContents(account: OpenAccount, today: number) {
             .filter((row) => row.kind !== 'free' && !isOffBar(row))
             .reduce(
               (left, row) => left - getBarCents(row),
-              own.balanceCents - own.freeCents,
+              own.balanceCents + movedNetCents - own.freeCents,
             );
-    return restCents === 0
-      ? rows
-      : [
-          ...rows,
-          {
-            id: 'rest',
-            name: ACCOUNT_WORDS.sumOther,
-            chip: ACCOUNT_WORDS.sumOther,
-            detail: ACCOUNT_WORDS.whyRest,
-            emoji: null,
-            cents: restCents,
-            kind: 'unexplained',
-          },
-        ];
+    const movedOut = own.moved.filter((move) => move.cents < 0);
+    // Only a transfer whose money goes on to where this account already sent it fills the gap.
+    const incoming = getIncomingPassingOn(
+      isLink ? (payday?.moves ?? []) : [],
+      own.accountId,
+      movedOut.map((move) => move.otherAccountId),
+    );
+    const sentOnCents = getSentOnCents(
+      restCents,
+      incoming.reduce((sum, move) => sum + move.cents, 0),
+      -movedOut.reduce((sum, move) => sum + move.cents, 0),
+    );
+    const namesOf = (ids: string[]) =>
+      toShortNames([...new Set(ids.map(accountNameOf))]);
+    const waitingOn = namesOf(incoming.map((move) => move.fromAccountId));
+    const otherCents = restCents + sentOnCents;
+    const sentOnRow: ContentsRow = {
+      id: 'sent-on',
+      name: ACCOUNT_WORDS.sentOnWaiting(waitingOn),
+      chip: ACCOUNT_WORDS.sentOnWaiting(waitingOn),
+      detail: ACCOUNT_WORDS.sentOnAlready(
+        namesOf(incoming.map((move) => move.toAccountId)),
+      ),
+      emoji: null,
+      cents: -sentOnCents,
+      kind: 'sentOn',
+    };
+    const restRow: ContentsRow = {
+      id: 'rest',
+      name: ACCOUNT_WORDS.sumOther,
+      chip: ACCOUNT_WORDS.sumOther,
+      detail: ACCOUNT_WORDS.whyRest,
+      emoji: null,
+      cents: otherCents,
+      kind: 'unexplained',
+    };
+    return [
+      ...rows,
+      ...(sentOnCents === 0 ? [] : [sentOnRow]),
+      ...(otherCents === 0 ? [] : [restRow]),
+    ];
   };
   const notExplained = breakdown.notExplainedCents;
   const contentsRows: ContentsRow[] = [
@@ -421,7 +574,7 @@ export function useAccountContents(account: OpenAccount, today: number) {
       : [];
   const allContentsRows =
     share !== null
-      ? getShareRows(share)
+      ? withPaydayNotes(getShareRows(share), share)
       : [...contentsRows, ...freeRow, ...notExplainedRow];
   return {
     rows: allContentsRows,

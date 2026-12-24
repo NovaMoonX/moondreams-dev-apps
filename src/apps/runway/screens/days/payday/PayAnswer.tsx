@@ -215,14 +215,27 @@ function PayAnswer({
     </Button>
   );
 
+  const dateField = (
+    <FoldedDateField
+      label={PAYDAY_WORDS.arrivedOn}
+      value={arrivedOn}
+      onChange={setArrivedOn}
+      todayValue={toDateInputValue(today)}
+      max={toDateInputValue(today)}
+      disabled={isSaving}
+    />
+  );
+
   return (
     <StepGuide
       title={
         <MaskedText>
-          {PAYDAY_WORDS.payTitle(
-            formatCentsShort(draft.moneyCents),
-            day.sourceName ?? day.payLineName,
-          )}
+          {isVarying && deposit === null
+            ? PAYDAY_WORDS.payFrom(day.sourceName ?? day.payLineName)
+            : PAYDAY_WORDS.payTitle(
+                formatCentsShort(draft.moneyCents),
+                day.sourceName ?? day.payLineName,
+              )}
         </MaskedText>
       }
     >
@@ -279,6 +292,7 @@ function PayAnswer({
                 </Button>
               </InlineNotice>
             )}
+            {dateField}
             {primaryButton}
           </div>
         ) : (
@@ -292,14 +306,7 @@ function PayAnswer({
             {PAYDAY_WORDS.different}
           </Button>
         )}
-        <FoldedDateField
-          label={PAYDAY_WORDS.arrivedOn}
-          value={arrivedOn}
-          onChange={setArrivedOn}
-          todayValue={toDateInputValue(today)}
-          max={toDateInputValue(today)}
-          disabled={isSaving}
-        />
+        {!isAsking && dateField}
         {note && (
           <p role='alert' className='text-sm'>
             {note}

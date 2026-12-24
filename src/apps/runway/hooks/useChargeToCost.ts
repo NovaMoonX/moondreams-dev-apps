@@ -36,7 +36,10 @@ import {
   type ChargeOnCost,
   type NewCostVersion,
 } from '@apps/runway/store/actions/purchaseActions';
-import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectBalances,
+  selectSpokenFree,
+} from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectEmailTwins } from '@apps/runway/store/selectors/emailSelectors';
 import {
   selectCostPayments,
@@ -352,7 +355,7 @@ export function useSendChargeToCost() {
         ),
         description: moved
           ? mask(COVER_WORDS.movedIn(formatCents(moved.cents), names.item))
-          : fromFreeCents > 0
+          : fromFreeCents > 0 && selectSpokenFree(store.getState()) !== null
             ? mask(PURCHASE_COST_WORDS.fromFreeNote(formatCents(fromFreeCents)))
             : undefined,
         type: 'success',

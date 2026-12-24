@@ -74,6 +74,7 @@ import { getPendingCents, hasBankBalance } from '@apps/runway/engine/accounts';
 import type { WaitingDoor } from '@apps/runway/engine/accountShares';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getCardNamer } from '@apps/runway/engine/pairing';
+import { useWaitingCardIds } from '@apps/runway/hooks/useOpenCardMoves';
 import { useAccountContents } from '@apps/runway/hooks/useAccountContents';
 import { useAccountMoveEntries } from '@apps/runway/hooks/useAccountMoveEntries';
 import { useAccountInterest } from '@apps/runway/hooks/useAccountInterest';
@@ -110,12 +111,15 @@ import {
   selectOpenRoutes,
   selectRouteMemories,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import type { OpenAccount } from '@apps/runway/types';
 import {
   formatSigned,
   getContentsParts,
+  getCardHops,
   getMoveInNeed,
   hasBreakdown,
+  getToMoveCents,
 } from '@apps/runway/utils/accountContents';
 import type { ContentsRow } from '@apps/runway/utils/accountContents';
 import { formatApy } from '@apps/runway/utils/accountText';
@@ -195,6 +199,8 @@ function AccountSheet({
   const allCards = useAppSelector(selectAllCards);
   const bankOwedByCard = useAppSelector(selectBankOwedByCard);
   const cardNameOf = getCardNamer(allCards);
+  const cardMoveRows = useAppSelector(selectCardMoveRows);
+  const waitingCardIds = useWaitingCardIds(cardMoveRows, today);
   const allPurchases = useAppSelector(selectAllPurchases);
   const accountPairs = useAppSelector(selectAccountPairs);
   const [openPurchaseId, setOpenPurchaseId] = useState<string | null>(null);
@@ -291,7 +297,9 @@ function AccountSheet({
       ? ACCOUNT_WORDS.apyFact(formatApy(account.apyBps))
       : null,
     account.isPullAccount && !(isBankBalance && pendingCents > 0)
-      ? ACCOUNT_WORDS.pullsFrom
+      ? level === 'plan'
+        ? ACCOUNT_WORDS.pullsFromAtPlan
+        : ACCOUNT_WORDS.pullsFrom
       : null,
   ].filter((fact): fact is string => fact !== null);
   const bankLine =
@@ -649,12 +657,85 @@ function AccountSheet({
   };
   const waitingRows = allContentsRows.filter((row) => row.kind === 'waiting');
   const passingRows = allContentsRows.filter((row) => row.kind === 'passing');
+  const payHops =
+    level === 'link'
+      ? (movesIn?.moves ?? []).filter((hop) => hop.fromAccountId === account.id)
+      : [];
+  const otherMoves = isBacked
+    ? (share?.waitingOut ?? []).filter((move) => move.door.kind !== 'payday')
+    : [];
+  const otherCents = otherMoves.reduce((sum, move) => sum + move.cents, 0);
   const moving = [...waitingRows, ...passingRows];
+  const sumOf = (list: readonly { cents: number }[]) =>
+    list.reduce((sum, entry) => sum + entry.cents, 0);
+  // A card's money moves from here too, for the cards Home asks about.
+  const cardHops = getCardHops(
+    payHops,
+    isBacked ? cardMoveRows : [],
+    account.id,
+    waitingCardIds,
+  );
+  const cardHopCents = sumOf(cardHops);
+  const movingCents =
+    getToMoveCents(payHops, otherMoves, moving) + cardHopCents;
   const [biggest] = [...moving].sort((a, b) => b.cents - a.cents);
-  const movingCents = moving.reduce((sum, row) => sum + row.cents, 0);
+  const getMovingDetail = () => {
+    if (payHops.length > 0) {
+      const toNames = ACCOUNT_WORDS.actNames([
+        ...new Set(
+          [
+            ...payHops.map((hop) => hop.toAccountId),
+            ...otherMoves.map((move) => move.otherAccountId),
+            ...cardHops.map((hop) => hop.toAccountId),
+          ].map(accountNameOf),
+        ),
+      ]);
+      const names =
+        payHops.length === 1 && otherCents === 0
+          ? ACCOUNT_WORDS.actNames([
+              ...new Set([
+                ...payHops[0].parts.map((part) => part.name),
+                ...cardHops.map((hop) => cardNameOf(hop.cardId)),
+              ]),
+            ])
+          : '';
+      return [names, ACCOUNT_WORDS.actTo(toNames)].filter(Boolean).join(', ');
+    }
+    if (cardHops.length > 0) {
+      const names = ACCOUNT_WORDS.actNames([
+        ...moving.map((row) => row.chip ?? row.name),
+        ...new Set(cardHops.map((hop) => cardNameOf(hop.cardId))),
+      ]);
+      const toIds = [...new Set(cardHops.map((hop) => hop.toAccountId))];
+      return moving.length === 0 && toIds.length === 1
+        ? `${names}, ${ACCOUNT_WORDS.actTo(accountNameOf(toIds[0]))}`
+        : names;
+    }
+    return moving.length === 1 && biggest.route && waitingRows.length > 0
+      ? [
+          biggest.items
+            ? ACCOUNT_WORDS.actNames([
+                ...new Set(
+                  biggest.items.map((item) => item.name).filter(Boolean),
+                ),
+              ])
+            : biggest.detail,
+          ACCOUNT_WORDS.actTo(accountNameOf(biggest.route.toAccountId)),
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : ACCOUNT_WORDS.actNames(moving.map((row) => row.chip ?? row.name));
+  };
   const getOpenMoving = () => {
-    if (moving.length === 0) return null;
-    if (moving.length > 1) return () => openContents();
+    if (movingCents === 0) return null;
+    if (payHops.length > 0 && otherCents + cardHopCents === 0) {
+      const door = { kind: 'payday' as const, dayKey: movesIn?.dayKey ?? '' };
+      return () => openWaiting(door);
+    }
+    if (payHops.length > 0 || moving.length + cardHops.length > 1)
+      return () => openContents();
+    if (cardHops.length === 1)
+      return () => openWaiting({ kind: 'card', cardId: cardHops[0].cardId });
     const doors = biggest.doors ?? [];
     return doors.length === 1
       ? () => openWaiting(doors[0])
@@ -664,24 +745,14 @@ function AccountSheet({
         };
   };
   const openMoving = getOpenMoving();
+  const isPassingOnly =
+    waitingRows.length === 0 && sumOf(passingRows) === movingCents;
   const toMove = openMoving
     ? {
-        title: (waitingRows.length > 0
-          ? ACCOUNT_WORDS.frontToMove
-          : ACCOUNT_WORDS.frontPassing)(formatCents(movingCents)),
-        detail:
-          moving.length === 1 && biggest.route && waitingRows.length > 0
-            ? [
-                biggest.detail,
-                ACCOUNT_WORDS.actTo(
-                  openAccounts.find(
-                    (entry) => entry.id === biggest.route?.toAccountId,
-                  )?.name ?? '',
-                ),
-              ]
-                .filter(Boolean)
-                .join(', ')
-            : joinNames(moving.map((row) => row.chip ?? row.name)),
+        title: (isPassingOnly
+          ? ACCOUNT_WORDS.frontPassing
+          : ACCOUNT_WORDS.frontToMove)(formatCents(movingCents)),
+        detail: getMovingDetail(),
         open: openMoving,
       }
     : null;
@@ -1003,7 +1074,9 @@ function AccountSheet({
     ].filter((tile) => tile !== false);
     const hasContents =
       account.holds.length > 0 ||
-      (share?.waitingOut.length ?? 0) + (share?.waitingIn.length ?? 0) > 0;
+      allContentsRows.some((row) =>
+        ['waiting', 'passing', 'arriving'].includes(row.kind),
+      );
     return (
       <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
         <SheetHead

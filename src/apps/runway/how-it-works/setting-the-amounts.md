@@ -10,6 +10,8 @@ The same page opens wherever money has to come from somewhere else: a light pay,
 
 For a light pay: $2,140 was planned and $2,100 arrived, so $40 has to give. Fun money, the last Want, is picked, from $42 to $2. You can tick more places to share it.
 
+When nothing is set aside to move, the page says so and offers the bill, so you can change its due date.
+
 For a missed pay, nothing is picked: you choose among Free to Spend ($312), the emergency fund ($1,800) and your other goals.
 
 ## Setting your own

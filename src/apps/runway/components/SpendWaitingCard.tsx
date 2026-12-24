@@ -19,34 +19,55 @@ function SpendWaitingCard({ homelessCount }: { homelessCount: number }) {
   const placeCount = sections.charges.length;
   const twiceCount = sections.maybeTwice.length;
   const otherCount = sections.moves.length + sections.moneyIn.length;
-  const waiting = [
-    ...(placeCount > 0 ? [PLACE_WORDS.cardPlace(placeCount + twiceCount)] : []),
-    ...(twiceCount > 0 ? [PLACE_WORDS.cardTwice(twiceCount)] : []),
-    ...(otherCount > 0 ? [PLACE_WORDS.cardOther(otherCount)] : []),
-  ];
-  const lines =
-    waiting.length === 0 && homelessCount > 0
-      ? [RULE_WORDS.doorNeedsHome(homelessCount)]
-      : waiting;
-  const [title, ...rest] = lines;
-  const open = () => {
-    if (placeCount + twiceCount > 0) return setIsPlacing(true);
-    return openView(otherCount > 0 ? 'needsHome' : 'rules');
-  };
+  const toPlaceCount = placeCount + twiceCount;
+  const placeTitle =
+    placeCount > 0
+      ? PLACE_WORDS.cardPlace(toPlaceCount)
+      : PLACE_WORDS.cardTwice(twiceCount);
+  const rows = [
+    toPlaceCount > 0 && {
+      key: 'place',
+      title: placeTitle,
+      detail:
+        placeCount > 0 && twiceCount > 0
+          ? PLACE_WORDS.cardTwice(twiceCount)
+          : null,
+      emoji: '🏠',
+      open: () => setIsPlacing(true),
+    },
+    otherCount > 0 && {
+      key: 'other',
+      title: PLACE_WORDS.cardOther(otherCount),
+      detail: null,
+      emoji: '🔁',
+      open: () => openView('needsHome'),
+    },
+    toPlaceCount + otherCount === 0 &&
+      homelessCount > 0 && {
+        key: 'rules',
+        title: RULE_WORDS.doorNeedsHome(homelessCount),
+        detail: null,
+        emoji: '🏠',
+        open: () => openView('rules'),
+      },
+  ].filter((row) => row !== false);
 
   return (
     <>
-      {title !== undefined && (
-        <ul className='border-primary/40 bg-accent rounded-2xl border'>
-          <ItemRow
-            name={title}
-            nameLines={3}
-            leading={<ItemBadge name={title} emoji='🏠' />}
-            detail={rest.length > 0 ? PLACE_WORDS.cardAlso(rest) : null}
-            isPrivate={false}
-            ariaLabel={`${lines.join(', ')}. Open`}
-            onOpen={open}
-          />
+      {rows.length > 0 && (
+        <ul className='border-primary/40 bg-accent divide-primary/20 divide-y rounded-2xl border'>
+          {rows.map((row) => (
+            <ItemRow
+              key={row.key}
+              name={row.title}
+              nameLines={3}
+              leading={<ItemBadge name={row.title} emoji={row.emoji} />}
+              detail={row.detail}
+              isPrivate={false}
+              ariaLabel={`${[row.title, row.detail].filter(Boolean).join(', ')}. Open`}
+              onOpen={row.open}
+            />
+          ))}
         </ul>
       )}
       {isPlacing && (

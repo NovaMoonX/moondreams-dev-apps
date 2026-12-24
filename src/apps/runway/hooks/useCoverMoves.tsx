@@ -3,6 +3,11 @@ import { Wallet } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import {
+  getFreeDrawnCents,
+  getPaymentStanding,
+} from '@apps/runway/utils/billFill';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import type { SetAmountsPlace } from '@apps/runway/components/SetAmountsView';
 import {
@@ -25,6 +30,7 @@ import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors'
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
+  selectBills,
   selectEnvelopes,
   selectGoals,
   selectMainAccountId,
@@ -40,6 +46,26 @@ export interface CoverTarget {
   cents: Cents;
 }
 
+/** The Free to Spend already counted toward bills beyond what is held, and which bills; null when there is none. */
+export function useFreeDrawn(today: number) {
+  const facts = useBillFillFacts(today, null);
+  const bills = useAppSelector((state) => selectBills(state, today));
+  const cents = getFreeDrawnCents(facts);
+  if (cents <= 0) return null;
+  const names = bills
+    .filter(({ item }) =>
+      (facts.payments[item.id] ?? []).some((payment) => {
+        const entry = facts.billCover?.payments.find(
+          ({ billId, dueOn }) => billId === item.id && dueOn === payment.dueOn,
+        );
+        const { cover } = getPaymentStanding(item.id, payment, facts);
+        return (cover?.coveredCents ?? 0) > (entry?.coveredCents ?? 0);
+      }),
+    )
+    .map(({ version }) => version.payload.name);
+  return names.length === 0 ? null : { cents, names };
+}
+
 /** What money can come from: Free to Spend and every envelope or goal holding some, apart from the ones being covered. */
 export function useCoverPlaces(
   today: number,
@@ -48,6 +74,8 @@ export function useCoverPlaces(
   freeCents?: Cents,
 ): SetAmountsPlace[] {
   const balances = useAppSelector(selectBalances);
+  const facts = useBillFillFacts(today, null);
+  const drawnCents = getFreeDrawnCents(facts);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const emojiOf = useLiveEmojiResolver();
@@ -68,11 +96,12 @@ export function useCoverPlaces(
       </span>
     ),
     hasCents: balances.hasMoney
-      ? Math.max(0, freeCents ?? balances.freeToSpendCents)
+      ? Math.max(0, (freeCents ?? balances.freeToSpendCents) - drawnCents)
       : 0,
     floor: 0,
     suggestedCents: 0,
   };
+  if (!facts.isReady) return [];
   return [
     free,
     ...envelopes.map(({ item, version }) => ({

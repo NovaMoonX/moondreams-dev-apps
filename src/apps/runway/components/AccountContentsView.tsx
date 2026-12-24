@@ -2,10 +2,13 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   ArrowDown,
+  ArrowDownLeft,
+  ArrowUpRight,
   ChevronRight,
   CircleHelp,
   Clock,
   CreditCard,
+  Hourglass,
   ListChecks,
 } from 'lucide-react';
 
@@ -17,6 +20,7 @@ import SearchInput from '@/components/SearchInput';
 import SegmentedBar from '@/components/SegmentedBar';
 import CodeChip from '@/components/CodeChip';
 import SensitiveValue from '@/components/SensitiveValue';
+import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
@@ -37,6 +41,7 @@ import {
   formatSigned,
   getBarCents,
   getContentsParts,
+  getOffBarSign,
   hasBreakdown,
   isOffBar,
   BELOW_ID,
@@ -58,10 +63,20 @@ const WHY: Record<ContentsKind, string> = {
   waiting: ACCOUNT_WORDS.whyWaiting,
   arriving: ACCOUNT_WORDS.whyComing,
   passing: ACCOUNT_WORDS.whyPassing,
+  moved: ACCOUNT_WORDS.whyMoved,
+  sentOn: ACCOUNT_WORDS.whySentOn,
 };
+
+const VERY_SHORT_SCREEN_MAX_HEIGHT = 499;
 
 const ROWS =
   'border-border divide-border bg-card divide-y overflow-hidden rounded-2xl border [&_button:focus-visible]:-outline-offset-2';
+
+const getSearchText = (row: ContentsRow) =>
+  (row.kind === 'sentOn'
+    ? `${row.name} ${row.detail}`
+    : row.name
+  ).toLocaleLowerCase();
 
 const codesOf = (row: ContentsRow) => [
   ...(row.route?.codes ?? []),
@@ -128,6 +143,20 @@ function RowMark({ row }: { row: ContentsRow }) {
       </IconTile>
     );
   }
+  if (row.kind === 'moved') {
+    return (
+      <IconTile>
+        {row.moved?.isComing ? <ArrowDownLeft /> : <ArrowUpRight />}
+      </IconTile>
+    );
+  }
+  if (row.kind === 'sentOn') {
+    return (
+      <IconTile>
+        <Hourglass />
+      </IconTile>
+    );
+  }
   if (row.kind === 'pending') {
     return (
       <IconTile>
@@ -156,14 +185,16 @@ function RowFrame({
   children: ReactNode;
 }) {
   return open === null ? (
-    <div className='flex min-h-14 items-center gap-3 px-3 py-2'>{children}</div>
+    <div className='flex min-h-14 items-center gap-3 px-3 py-2 max-[359px]:gap-2 max-[359px]:px-2'>
+      {children}
+    </div>
   ) : (
     <Button
       type='button'
       variant='tertiary'
       data-row-frame
       className={join(
-        'text-foreground! h-auto min-h-14 w-full items-center justify-start gap-3 rounded-none px-3! py-2 font-normal whitespace-normal',
+        'text-foreground! h-auto min-h-14 w-full items-center justify-start gap-3 rounded-none px-3! py-2 font-normal whitespace-normal max-[359px]:gap-2 max-[359px]:px-2!',
         !isTintedByParent && 'hover:bg-muted/60',
       )}
       onClick={open}
@@ -201,11 +232,18 @@ export function WorkedSum({
       row.kind !== 'unexplained' &&
       row.kind !== 'arriving' &&
       row.kind !== 'passing' &&
-      (getBarCents(row) !== 0 || (row.comingIn ?? []).length > 0),
+      (row.moved !== undefined ||
+        getBarCents(row) !== 0 ||
+        (row.comingIn ?? []).length > 0),
   );
+  // Money moved and not in the balance yet is added when coming in, and taken out when going.
+  const getTakenCents = (row: ContentsRow) => {
+    if (!row.moved) return getBarCents(row);
+    return row.moved.isComing ? -row.cents : row.cents;
+  };
   const otherCents =
     (balanceCents ?? 0) -
-    operands.reduce((total, row) => total + getBarCents(row), 0) -
+    operands.reduce((total, row) => total + getTakenCents(row), 0) -
     resultCents;
   const frame =
     'border-border divide-border bg-card divide-y rounded-2xl border';
@@ -224,7 +262,7 @@ export function WorkedSum({
   const [search, setSearch] = useState('');
   const searchKey = search.trim().toLocaleLowerCase();
   const shown = operands.filter((row) =>
-    row.name.toLocaleLowerCase().includes(searchKey),
+    getSearchText(row).includes(searchKey),
   );
   const chevronRoom = (opensComing ||
     operands.some((row) => getOpener(row) !== null)) && (
@@ -270,7 +308,7 @@ export function WorkedSum({
             const open = getOpener(row);
             const comingIn = row.comingIn ?? [];
             const takenCents =
-              getBarCents(row) +
+              getTakenCents(row) +
               comingIn.reduce((sum, entry) => sum + entry.cents, 0);
             const comingLines = comingIn.map((entry) => {
               const arriving = rows.find(
@@ -285,7 +323,7 @@ export function WorkedSum({
                   <RowFrame open={comingOpen}>
                     {arriving !== undefined && <RowMark row={arriving} />}
                     <span className='min-w-0 flex-1 text-left'>
-                      <span className='block text-sm font-medium break-words'>
+                      <span className='line-clamp-2 text-sm font-medium break-words max-[359px]:line-clamp-3'>
                         {arriving?.name ?? ACCOUNT_WORDS.sumComingIn}
                       </span>
                       <span className='text-muted-foreground block text-xs break-words'>
@@ -312,7 +350,9 @@ export function WorkedSum({
                       : row.name}
                   </span>
                   <span className='shrink-0 text-sm whitespace-nowrap tabular-nums'>
-                    <SensitiveValue>{formatSigned(-takenCents)}</SensitiveValue>
+                    <SensitiveValue>
+                      {`${takenCents < 0 ? '+' : ''}${formatSigned(-takenCents)}`}
+                    </SensitiveValue>
                   </span>
                   {open !== null ? CHEVRON : chevronRoom}
                 </RowFrame>
@@ -394,17 +434,21 @@ function AccountContentsView({
 }: AccountContentsViewProps) {
   const { isHidden, isScrambled } = useValuesHidden();
   const isUnscaled = isHidden || isScrambled;
+  const isVeryShort = useIsShortScreen(VERY_SHORT_SCREEN_MAX_HEIGHT);
   const [search, setSearch] = useState('');
   const [pickedId, setPickedId] = useState<string | null>(null);
   const opened = rows.find((row) => row.id === openedIds.at(-1)) ?? null;
   const entries = getContentsParts(rows, isUnscaled);
-  const selected = entries.find((entry) => entry.part.id === pickedId) ?? null;
+  // The bar is left out on a very short screen, so the rows are on screen.
+  const selected = isVeryShort
+    ? null
+    : (entries.find((entry) => entry.part.id === pickedId) ?? null);
   const searchKey = search.trim().toLocaleLowerCase();
   const ordered = isUnscaled ? rows : byBiggest(rows);
   const shown = (selected?.rows ?? ordered)
     .slice()
     .sort((a, b) => ordered.indexOf(a) - ordered.indexOf(b))
-    .filter((row) => row.name.toLocaleLowerCase().includes(searchKey));
+    .filter((row) => getSearchText(row).includes(searchKey));
   // "Counted here" names the exception: per row where some items did choose this account, once under the list when none did.
   const hasCounted = rows.some((row) => row.kind === 'counted');
   const isCountedMixed = hasCounted && rows.some((row) => row.kind === 'held');
@@ -462,6 +506,7 @@ function AccountContentsView({
     );
   }
 
+  const hasOpeners = shown.some((row) => getOpener(row) !== null);
   const renderRow = (row: ContentsRow) => {
     const open = getOpener(row);
     const shownCents = isOffBar(row) ? row.cents : getBarCents(row);
@@ -483,7 +528,14 @@ function AccountContentsView({
               row.kind === 'unexplained' && 'text-muted-foreground',
             )}
           >
-            <span className='block font-medium'>{row.name}</span>
+            <span
+              className={join(
+                'line-clamp-2 font-medium',
+                (row.route || row.moved) && 'max-[359px]:line-clamp-3',
+              )}
+            >
+              {row.name}
+            </span>
             {row.kind === 'counted' && isCountedMixed && (
               <span className='text-muted-foreground block'>
                 {ACCOUNT_WORDS.countedHere}
@@ -496,8 +548,20 @@ function AccountContentsView({
                 </MaskedText>
               </span>
             )}
+            {row.note && (
+              <span className='text-muted-foreground block'>
+                <MaskedText>{row.note}</MaskedText>
+              </span>
+            )}
             {row.detail && (
-              <span className='text-muted-foreground line-clamp-3 min-[360px]:line-clamp-2'>
+              <span
+                className={join(
+                  'text-muted-foreground',
+                  row.kind === 'sentOn'
+                    ? 'block'
+                    : 'line-clamp-3 min-[360px]:line-clamp-2',
+                )}
+              >
                 {row.detail}
               </span>
             )}
@@ -505,12 +569,21 @@ function AccountContentsView({
           <span
             className={join(
               'shrink-0 text-sm whitespace-nowrap tabular-nums',
-              !isHidden && row.cents < 0 && 'text-destructive',
+              !isHidden &&
+                row.cents < 0 &&
+                row.kind !== 'sentOn' &&
+                'text-destructive',
             )}
           >
-            <SensitiveValue>{formatSigned(shownCents)}</SensitiveValue>
+            <SensitiveValue>
+              {`${getOffBarSign(row)}${formatSigned(shownCents)}`}
+            </SensitiveValue>
           </span>
-          {open !== null && CHEVRON}
+          {open !== null
+            ? CHEVRON
+            : hasOpeners && (
+                <span className='size-4 shrink-0' aria-hidden='true' />
+              )}
         </RowFrame>
         {codesOf(row).length > 0 && (
           <div className='flex flex-wrap gap-2 pr-3 pb-2.5 pl-16'>
@@ -535,7 +608,7 @@ function AccountContentsView({
           {ACCOUNT_WORDS.noBalance}
         </p>
       )}
-      {entries.length > 0 && (
+      {entries.length > 0 && !isVeryShort && (
         <SegmentedBar
           parts={entries.map((entry) => entry.part)}
           selectedId={selected?.part.id ?? null}
@@ -561,6 +634,7 @@ function AccountContentsView({
               value={search}
               onChange={setSearch}
               placeholder={ACCOUNT_WORDS.contentsSearch}
+              isCompact={isVeryShort}
             />
           )}
           {shown.length === 0 ? (

@@ -25,7 +25,7 @@ const getCardSpan = (anchor: HTMLElement | null) => {
 };
 
 interface FloatingActionProps {
-  /** Always the accessible name; drawn at rest and dropped to the icon while scrolling down. */
+  /** Always the accessible name; drawn at rest and dropped to the icon while scrolling down, and always on a screen under 420px tall. */
   label: string;
   icon: ReactNode;
   onClick: () => void;
@@ -153,6 +153,7 @@ function FloatingAction({
               <span
                 className={join(
                   'grid transition-[grid-template-columns,opacity] [transition-duration:300ms,120ms] ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none',
+                  '[@media(max-height:419px)]:grid-cols-[0fr] [@media(max-height:419px)]:opacity-0',
                   isCompact
                     ? 'grid-cols-[0fr] opacity-0'
                     : 'grid-cols-[1fr] opacity-100',

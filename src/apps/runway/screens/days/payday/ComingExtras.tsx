@@ -11,6 +11,8 @@ import CardSheets, {
 import ItemRow from '@apps/runway/components/ItemRow';
 import { NEEDS_LOOK_WORDS, PAYDAY_WORDS } from '@apps/runway/constants';
 import { useComingCards } from '@apps/runway/hooks/useComingUp';
+import { useDueCards } from '@apps/runway/hooks/useDueCards';
+import { omitPastCards } from '@apps/runway/utils/paydaySteps';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { getHomeHorizonShort } from '@apps/runway/utils/lookaheadText';
@@ -25,7 +27,12 @@ function ComingExtras({ today, nextPayOn, onOpenEvent }: ComingExtrasProps) {
   const { isHidden } = useValuesHidden();
   const [openCard, setOpenCard] = useState<OpenedCard | null>(null);
   const allCards = useAppSelector(selectAllCards);
-  const cards = useComingCards(today, nextPayOn);
+  const { listedDueCards } = useDueCards(today);
+  const cards = omitPastCards(
+    useComingCards(today, nextPayOn),
+    listedDueCards,
+    today,
+  );
   const lookahead = useDeferredLookahead(today, true);
   const shorts = getHomeHorizonShort(lookahead, today).filter(
     ({ dueOn }) => nextPayOn === null || dueOn <= nextPayOn,
@@ -34,7 +41,7 @@ function ComingExtras({ today, nextPayOn, onOpenEvent }: ComingExtrasProps) {
   return (
     <>
       {shorts.length > 0 && (
-        <div className='space-y-2'>
+        <div data-before-next-pay className='space-y-2'>
           <SectionDivider label={PAYDAY_WORDS.outside} />
           <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
             {shorts.map((short) => (
@@ -57,7 +64,7 @@ function ComingExtras({ today, nextPayOn, onOpenEvent }: ComingExtrasProps) {
         </div>
       )}
       {cards.length > 0 && (
-        <div className='space-y-2'>
+        <div data-before-next-pay className='space-y-2'>
           <SectionDivider label={PAYDAY_WORDS.cards} />
           <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
             {cards.map((due) => (

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Share, Text, useWindowDimensions, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { useMyPhoto } from '@/data/photos';
 import {
   AvatarStack,
   CodeBoxes,
@@ -36,7 +37,7 @@ const SEES: Record<SharingLevel, (name: string) => string> = {
   live: (name) =>
     `**${name}** sees your dot move on the map, whenever they look. You can change it any time.`,
   places: (name) =>
-    `**${name}** won't see your dot. They'll just get a note when you get to or leave places you share, like home. You can change it any time.`,
+    `**${name}** won't see your dot. They'll just be notified when you get to or leave places you share, like home. You can change it any time.`,
   nothing: (name) =>
     `You'll still see what people in **${name}** share with you, and they won't see where you are. You can change it any time.`,
 };
@@ -49,6 +50,7 @@ export default function Ready() {
   const { user } = useAuth();
   const showError = useShowError();
   const { cids, error: listError } = useMyCircleIds(user?.uid ?? null);
+  const { photo } = useMyPhoto(user?.uid ?? null);
   const circle = useCircle(cid);
   const name = circle.meta?.name ?? '';
   const readError = circle.error ?? listError;
@@ -61,7 +63,9 @@ export default function Ready() {
   const goOn = () => {
     const first = (cids?.length ?? 0) <= 1;
     router.dismissTo('/');
-    if (first && !user?.phoneNumber)
+    // After the first circle: your photo (skippable), then your phone number if there isn't one (onboarding/photo.tsx).
+    if (first && !photo) router.push('/onboarding/photo');
+    else if (first && !user?.phoneNumber)
       router.push({ pathname: '/add-phone', params: { from: 'onboarding' } });
   };
 

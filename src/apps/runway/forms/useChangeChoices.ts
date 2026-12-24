@@ -92,6 +92,14 @@ export function useChangeChoices({
     [settledJson, span?.kind, store, today],
   );
 
+  /** The first pay the change moves, the one the places are read on. */
+  const findFirstPay = () =>
+    basePays.find(
+      ({ effect }) =>
+        effect.moneyBeforeCents !== effect.moneyAfterCents ||
+        effect.lines.some((line) => line.itemId === itemId),
+    );
+
   const toSideEdit = (id: string): SideEdit | null => {
     const envelope = envelopes.find(({ item }) => item.id === id);
     const goal = goals.find(({ item }) => item.id === id);
@@ -99,13 +107,18 @@ export function useChangeChoices({
     if (!current) return null;
     const take = active.takes[id] ?? 0;
     const { amount } = current.funding;
+    // A short pay gives less than is asked, so money is only freed below what it gives.
+    const given = amount.kind === 'exact' ? findFirstPay()?.givenBefore[id] : 0;
     const reduced =
       take > 0 && amount.kind === 'exact'
         ? {
             ...current,
             funding: {
               ...current.funding,
-              amount: { kind: 'exact' as const, cents: amount.cents - take },
+              amount: {
+                kind: 'exact' as const,
+                cents: Math.min(amount.cents, given ?? amount.cents) - take,
+              },
             },
           }
         : current;
@@ -214,12 +227,7 @@ export function useChangeChoices({
   const listElsewhere = (): { need: Cents; places: ElsewherePlace[] } => {
     if (baseJson === null || span?.kind !== 'version')
       return { need: 0, places: [] };
-    const pays = basePays;
-    const first = pays.find(
-      ({ effect }) =>
-        effect.moneyBeforeCents !== effect.moneyAfterCents ||
-        effect.lines.some((line) => line.itemId === itemId),
-    );
+    const first = findFirstPay();
     if (!first) return { need: 0, places: [] };
     const sum = (id: string, field: 'beforeCents' | 'afterCents') =>
       first.effect.lines
@@ -245,6 +253,7 @@ export function useChangeChoices({
       ...goals.filter(({ version }) => isSavingFor(version.payload)),
     ].flatMap(({ item, version }) => {
       const { funding, name, priority } = version.payload;
+      const given = first.givenBefore[item.id] ?? 0;
       return item.id === itemId ||
         funding.cadence.kind !== 'everyIncomeDay' ||
         funding.amount.kind !== 'exact' ||
@@ -254,7 +263,7 @@ export function useChangeChoices({
             {
               id: item.id,
               name,
-              hasCents: funding.amount.cents,
+              hasCents: Math.min(funding.amount.cents, given),
               floor: 0,
               suggestedCents: Math.max(
                 0,

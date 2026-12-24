@@ -362,6 +362,8 @@ export async function openDay(
     confirmedAt: entry.confirmedAt ?? null,
     status: entry.status,
     doneLineIds: entry.doneLineIds ?? [],
+    handDoneLineIds: entry.handDoneLineIds ?? [],
+    handUndoneLineIds: entry.handUndoneLineIds ?? [],
     moveNotes: notes?.notes ?? {},
     override: {
       pairings: opened?.pairings ?? null,

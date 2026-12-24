@@ -46,6 +46,7 @@ import ItemRow from '@apps/runway/components/ItemRow';
 import LinkToBankRow from '@apps/runway/components/LinkToBankRow';
 import CardStatementSection from '@apps/runway/components/CardStatementSection';
 import { getBankDueDay, getMinimumDue } from '@apps/runway/engine/cards';
+import { selectCardNextStep } from '@apps/runway/store/selectors/cardNextStepSelectors';
 import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { useLinkedFact } from '@apps/runway/hooks/useLinkedFact';
 import { getCardOwnName } from '@apps/runway/utils/bankSharing';
@@ -367,19 +368,14 @@ function CardSheet({
   };
 
   const openCents = openMoves.open.reduce((sum, row) => sum + row.cents, 0);
-  const hasMoveFirst = openMoves.open.length > 0 && !openMoves.isDone;
   const sentCents = (bankOwed?.waiting ?? [])
     .filter((entry) => !entry.hasLeft)
     .reduce((sum, entry) => sum + entry.payment.amountCents, 0);
   const isCovered = bankOwed !== null && sentCents >= reserveCents;
   const isOwed = reserveCents > 0 && !isCovered;
-  const getPrimary = () => {
-    if (isReconnect) return 'reconnect';
-    if (sharing.isNotShared) return 'share';
-    if (hasMoveFirst) return 'move';
-    return isOwed ? 'pay' : null;
-  };
-  const primary = getPrimary();
+  const primary = useAppSelector((state) =>
+    selectCardNextStep(state, card.id, due?.dueOn ?? null, canLink),
+  );
   const isPayTile = (primary === 'move' || primary === 'share') && isOwed;
   const isPaidUp = reserveCents <= 0 && primary === null;
   const targets = [...new Set(openMoves.open.map((row) => row.toAccountId))];

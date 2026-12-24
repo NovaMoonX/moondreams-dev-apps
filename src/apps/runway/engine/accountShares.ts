@@ -9,6 +9,7 @@ import {
 } from '@apps/runway/engine/cards';
 import type { CashAccount, StartedOut } from '@apps/runway/engine/cash';
 import { DAY_MS } from '@apps/runway/engine/dates';
+import type { MovedMoney } from '@apps/runway/engine/movedMoney';
 import type {
   Cents,
   DateOnly,
@@ -40,6 +41,7 @@ export type SharePurchase = Pick<
   paidByCardId?: string | null;
   category?: string | null;
   emailWaiting?: boolean | null;
+  refundOfId?: string | null;
 };
 
 export interface AccountSharesInput {
@@ -152,6 +154,7 @@ export interface AccountShare {
   freeCents: Cents | null;
   waitingOut: WaitingMove[];
   waitingIn: WaitingMove[];
+  moved: MovedMoney[];
 }
 
 export interface CardTransfer {
@@ -221,6 +224,8 @@ const toTotals = (rows: readonly Row[]) =>
 const walkCharges = (
   owedCents: Cents,
   charges: readonly SharePurchase[],
+  /** What has come back on a charge and is not filed yet, by its id. */
+  returned: ReadonlyMap<string, Cents>,
 ): {
   lines: {
     purchaseId: string;
@@ -237,13 +242,34 @@ const walkCharges = (
       (b.createdAt ?? 0) - (a.createdAt ?? 0) ||
       b.id.localeCompare(a.id),
   );
-  const flat = ordered.flatMap((purchase) =>
-    purchase.lines.map((line) => ({
-      purchaseId: purchase.id,
-      itemId: line.envelopeId ?? NO_ITEM,
-      cents: line.cents,
-      date: purchase.date,
-    })),
+  const flat = ordered.flatMap(
+    (purchase) =>
+      purchase.lines.reduce<{
+        back: Cents;
+        lines: {
+          purchaseId: string;
+          itemId: string;
+          cents: Cents;
+          date: DateOnly;
+        }[];
+      }>(
+        ({ back, lines }, line) => {
+          const off = Math.max(0, Math.min(back, line.cents));
+          return {
+            back: back - off,
+            lines: [
+              ...lines,
+              {
+                purchaseId: purchase.id,
+                itemId: line.envelopeId ?? NO_ITEM,
+                cents: line.cents - off,
+                date: purchase.date,
+              },
+            ],
+          };
+        },
+        { back: returned.get(purchase.id) ?? 0, lines: [] },
+      ).lines,
   );
   const walked = flat.reduce<{
     leftCents: Cents;
@@ -573,7 +599,17 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
         purchase.lines.length > 0 &&
         !twinned.has(purchase.id),
     );
-    return [{ cardId, walked: walkCharges(owedCents, charges) }];
+    const returned = input.purchases.reduce(
+      (byCharge, { lines, amountCents, refundOfId }) =>
+        lines.length === 0 && amountCents < 0 && refundOfId
+          ? byCharge.set(
+              refundOfId,
+              (byCharge.get(refundOfId) ?? 0) - amountCents,
+            )
+          : byCharge,
+      new Map<string, Cents>(),
+    );
+    return [{ cardId, walked: walkCharges(owedCents, charges, returned) }];
   });
   // Bills take moved money too: when an account would read short, what else has left it since the transfers is not card money there.
   roomByAccount.forEach((room, accountId) => {
@@ -854,6 +890,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       freeCents: cash.cents === null ? null : cash.cents - placedCents,
       waitingOut: [],
       waitingIn: [],
+      moved: [],
     };
   });
 

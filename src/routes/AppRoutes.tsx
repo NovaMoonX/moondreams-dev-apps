@@ -6,6 +6,7 @@ import ErrorBoundary from '@screens/ErrorBoundary';
 import Home from '@screens/Home';
 import Layout from '@ui/Layout';
 import Loading from '@ui/Loading';
+import KeepPrerendered from '@/prerender/KeepPrerendered';
 
 export const router = createBrowserRouter([
   {
@@ -149,10 +150,11 @@ export const router = createBrowserRouter([
         },
       },
       // Waybi is a phone app: these are its product page, privacy policy and account deletion page, with its own
-      // header and no site menu (Layout's OWN_CHROME_PREFIXES).
+      // header and no site menu (Layout's OWN_CHROME_PREFIXES). They arrive prerendered (src/prerender/pages.ts), and
+      // KeepPrerendered keeps that HTML on screen while their code loads.
       {
         path: 'waybi',
-        HydrateFallback: Loading,
+        HydrateFallback: KeepPrerendered,
         lazy: async () => {
           const { WaybiHome } = await import('@screens/waybi');
           return { Component: WaybiHome };
@@ -160,7 +162,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'waybi/privacy',
-        HydrateFallback: Loading,
+        HydrateFallback: KeepPrerendered,
         lazy: async () => {
           const { WaybiPrivacy } = await import('@screens/waybi');
           return { Component: WaybiPrivacy };
@@ -168,7 +170,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'waybi/delete-account',
-        HydrateFallback: Loading,
+        HydrateFallback: KeepPrerendered,
         lazy: async () => {
           const { WaybiDeleteAccount } = await import('@screens/waybi');
           return { Component: WaybiDeleteAccount };

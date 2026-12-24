@@ -802,6 +802,8 @@ async function checkClosingParity(target: string) {
     createdAt: payDay,
     confirmedAt: payDay,
     doneLineIds: [],
+    handDoneLineIds: null,
+    handUndoneLineIds: null,
     moveNotes: null,
     sealed: null,
   };

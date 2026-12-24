@@ -35,6 +35,8 @@ export interface FormPageParts {
   fallbackEmoji: string | null;
   onEmoji: (emoji: string) => void;
   isDirty: boolean;
+  /** What an unsaved edit does, drawn under the fields so deleting stays last. */
+  changes: ReactNode;
   limit?: { isSet: boolean; onClear: () => void };
 }
 
@@ -134,6 +136,7 @@ export function EditPage({
   fallbackEmoji,
   onEmoji,
   isDirty,
+  changes,
   limit,
   itemId,
   order,
@@ -257,6 +260,7 @@ export function EditPage({
       {!shown.some((step) => step.id === keptInAfter) && (
         <KeptInSection itemId={itemId} name={name} />
       )}
+      {changes}
       {onDelete && (
         <div className='space-y-1 text-center'>
           <Button
