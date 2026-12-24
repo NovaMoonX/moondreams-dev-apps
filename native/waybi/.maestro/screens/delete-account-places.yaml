@@ -1,0 +1,23 @@
+# Delete account when you have places in your circles: the question under "Your places in your circles", nothing
+# picked, then with "Keep them" picked. Nothing is deleted: the flow stops before Delete my account.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- runFlow: ../ci/to-account.yaml
+- scrollUntilVisible:
+    element: Delete account
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn: Delete account
+- extendedWaitUntil:
+    visible: YOUR PLACES IN YOUR CIRCLES
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: places-choice-leave
+    direction: DOWN
+- takeScreenshot: 01-question
+- tapOn:
+    id: places-choice-leave
+- takeScreenshot: 02-keep-picked
