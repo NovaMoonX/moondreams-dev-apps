@@ -159,17 +159,23 @@ note "Waybi open: Live spots arriving."
 
 # 2. Swiped away from recents. The service keeps running; the app's screens and their timers are gone.
 # Recents can open with a tip over it ("Select text and images…") that takes the first swipe, so the swipe is tried up
-# to three times, from the middle of Waybi's card to the top, each time checking that Waybi's card is gone.
+# to three times, from the middle of Waybi's card to the top, each time checking that Waybi's card is gone. Maestro does
+# the first two swipes (adb's slower `input swipe` never closed the card), and a quick adb fling the last.
 in_recents() { adb shell dumpsys activity recents < /dev/null | grep -q "A=[0-9]*:$PKG"; }
 read -r W H < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
 for try in 1 2 3; do
   adb shell input keyevent KEYCODE_HOME; sleep 2
   adb shell input keyevent KEYCODE_APP_SWITCH; sleep 3
   adb exec-out screencap -p > "$OUT/live-closed-02-recents-$try.png" 2>/dev/null || true
-  adb shell input swipe $((W / 2)) $((H * 45 / 100)) $((W / 2)) $((H * 3 / 100)) 350; sleep 3
+  if [ "$try" -lt 3 ]; then
+    (cd .maestro/ci && maestro test live-closed-swipe.yaml > "../../$OUT/swipe-$try.log" 2>&1) || note "Maestro's swipe $try didn't finish (swipe-$try.log)."
+  else
+    adb shell input swipe $((W / 2)) $((H * 45 / 100)) $((W / 2)) $((H * 3 / 100)) 120
+  fi
+  sleep 3
   adb shell input keyevent KEYCODE_HOME; sleep 2
   in_recents || break
-  note "Waybi's card was still in recents after swipe $try."
+  note "Waybi's card was still in recents after swipe $try: $(adb shell dumpsys activity recents < /dev/null | grep -E "A=[0-9]*:$PKG" | head -n 2 | tr -s ' ' | tr -d '\r')"
 done
 in_recents && fail "Waybi was still in recents after three swipes."
 note "Waybi swiped away. Process: $(adb shell pidof $PKG | tr -d '\r' || echo none). Service: $(adb shell dumpsys activity services $PKG | grep -c TrackingService) running."
