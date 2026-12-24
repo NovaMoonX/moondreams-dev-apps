@@ -19,6 +19,20 @@ export const describeMoveEnvelopes = (
     : CARD_MOVE_WORDS.andLast(all.slice(0, -1).join(', '), all[all.length - 1]);
 };
 
+/** What a ticked move's note held for one card, by the line its name heads. */
+export const getNotedCardCents = (
+  parts: readonly { name: string; cents: number }[],
+  cardName: string,
+) =>
+  parts.reduce(
+    (total, part) =>
+      part.name === cardName ||
+      part.name.startsWith(CARD_MOVE_WORDS.label(cardName, ''))
+        ? total + part.cents
+        : total,
+    0,
+  );
+
 /** What a card's transfer is for, as its line in a move reads: the card, then the envelopes. */
 export const getCardMoveLabel = (
   cardName: string,

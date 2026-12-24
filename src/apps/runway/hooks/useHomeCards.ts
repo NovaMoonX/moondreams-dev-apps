@@ -28,6 +28,7 @@ import {
   LINK_WORDS,
 } from '@apps/runway/constants';
 import { getHalfDonePay } from '@apps/runway/utils/paydaySteps';
+import { getWaitingCardMoves } from '@apps/runway/utils/cardMoveRecords';
 import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getMissedPay } from '@apps/runway/utils/missedPay';
 import {
@@ -56,7 +57,6 @@ import {
 import { useHoldsPrompt } from '@apps/runway/hooks/useHoldsPrompt';
 import { useMainAccountAsk } from '@apps/runway/hooks/useMainAccountAsk';
 import { useNotSharedFixes } from '@apps/runway/hooks/useNotSharedFixes';
-import { getWaitingCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { setClosedCards } from '@apps/runway/store/actions/planActions';
 import {
@@ -68,11 +68,8 @@ import {
   selectBillCover,
   selectDrawnBankBacking,
 } from '@apps/runway/store/selectors/billCoverSelectors';
-import {
-  selectCardMoveRows,
-  selectCardMovesSaved,
-  selectLandedMoveIds,
-} from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectCardMovesSaved } from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import {
@@ -178,7 +175,6 @@ export function useHomeCards() {
   );
   const moveRows = useAppSelector(selectCardMoveRows);
   const savedMoves = useAppSelector(selectCardMovesSaved);
-  const landedMoves = useAppSelector(selectLandedMoveIds);
 
   const intake = useEmailIntake();
   const emailEvents = useEmailEvents();
@@ -444,16 +440,13 @@ export function useHomeCards() {
     ),
     comingUp,
     payMoves: getPayMoves(),
-    cardMoves: getWaitingCardMoves(
-      moveRows,
-      savedMoves,
-      landedMoves,
-      dueCards,
-    ).map(({ due, cents }) => ({
-      cardId: due.card.id,
-      name: getCardName(due.card, allCards),
-      cents,
-    })),
+    cardMoves: getWaitingCardMoves(moveRows, savedMoves, dueCards).map(
+      ({ due, cents }) => ({
+        cardId: due.card.id,
+        name: getCardName(due.card, allCards),
+        cents,
+      }),
+    ),
     emailConfirm: getEmailConfirm(),
     overdueEmails: overdueEmails.length,
     toPlace:

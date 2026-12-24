@@ -1819,11 +1819,11 @@ export const ACCOUNT_MOVE_WORDS = {
   ) =>
     `${account} held ${balance} on ${date}, so ${left} of the ${pulls} is left to move.`,
   staleBalance: (account: string, date: string) =>
-    `${account}'s balance was last updated ${date}, before this pay, so the move counts all of it. Enter what it holds today and the amount to move shrinks.`,
+    `${account}'s balance was last updated ${date}, before this pay, so none of it is counted. Enter what it holds today and the amount to move shrinks.`,
   noBalance: (account: string) =>
-    `${account} has no balance yet, so the move counts all of it. Enter what it holds today and the amount to move shrinks.`,
+    `${account} has no balance yet, so nothing it holds is counted. Enter what it holds today and the amount to move shrinks.`,
   staleBankBalance: (account: string, date: string) =>
-    `${account}'s balance from your bank is from ${date}, before this pay, so the move counts all of it. It updates the next time the bank syncs.`,
+    `${account}'s balance from your bank is from ${date}, before this pay, so none of it is counted. It updates the next time the bank syncs.`,
   updateBalance: (account: string) => `Update ${account}'s balance`,
   updateBalanceSub: 'What it holds today',
   hint: "Put each code in the transfer's memo, so you can always tell what the money was for. Transfers between banks take none.",
@@ -1833,6 +1833,17 @@ export const ACCOUNT_MOVE_WORDS = {
       : `Move ${amount} from ${from} to ${to}`,
   sheetTitle: (to: string) => `Move to ${to}`,
   partsHeading: 'What it is for',
+  covered: (whole: readonly string[], part: string | null) => {
+    if (part === null && whole.length <= 2)
+      return `Covered ${joinNames(whole)}`;
+    if (whole.length === 0) return `Covered part of ${part}`;
+    if (whole.length === 1) return `Covered ${whole[0]}, some ${part}`;
+    const [first, second, ...rest] = whole;
+    const lead = `Covered ${first}, ${second}`;
+    if (rest.length === 0) return `${lead} and part of 1 more`;
+    const more = `${lead} and ${rest.length} more`;
+    return part === null ? more : `${more}, and part of another`;
+  },
   movedSoFar: (amount: string) => `${amount} already moved`,
   movedAndLeft: (moved: string, left: string, hasPaidBills: boolean) =>
     `${moved} already moved${hasPaidBills ? ' and has paid bills' : ''}. ${left} is left.`,
@@ -5971,6 +5982,8 @@ export const ACCOUNT_WORDS = {
   frontToMove: (amount: string) => `${amount} to move`,
   paydayAsks: (amount: string) => `The payday asks ${amount}`,
   waitingMovesTo: (name: string) => `Moves to ${name}`,
+  cardDue: (day: string) => `Due ${day}`,
+  firstAndMore: (first: string, more: number) => `${first} and ${more} more`,
   whyWaiting:
     'Money here that is for something kept in another account, until you make the transfer.',
   whyComing:
@@ -6037,6 +6050,10 @@ export const ACCOUNT_WORDS = {
   update: 'Update',
   more: 'More',
   moveIt: 'Move it',
+  actNames: (names: readonly string[]) =>
+    names.length <= 2
+      ? joinNames(names)
+      : `${names[0]}, ${names[1]} and ${names.length - 2} more`,
   move: 'Move',
   moveIn: (amount: string) => `Move ${amount} in`,
   moveInSub: 'From another account',
@@ -6214,6 +6231,8 @@ export const ACCOUNT_WORDS = {
   partsRest: 'The rest',
   partsSearch: 'Search what makes this up',
   partsSeeCard: (card: string) => `See ${card}`,
+  partsAlsoFrom: (amount: string, from: string) =>
+    `Also ${amount} from ${from}`,
   partShareOf: (amount: string) => `part of ${amount}`,
   partAlreadyMoved: 'Already moved',
   partAlreadyHere: 'Already here',
@@ -6233,6 +6252,21 @@ export const ACCOUNT_WORDS = {
   partUnexplainedSub: 'See this card’s history',
   stillComing: (amount: string) => `${amount} more still coming`,
   notInBalanceYet: 'Not in this balance yet',
+  movedFrom: (name: string) => `Moved from ${name}`,
+  movedTo: (name: string) => `Moved to ${name}`,
+  movedShort: 'Not shown yet',
+  sentOnWaiting: (from: string) => `Waiting on ${from}`,
+  sentOnAlready: (to: string) => `Already sent to ${to}`,
+  whySentOn: 'Sent ahead of money that is still on its way here.',
+  movedOn: (day: string) => `Moved ${day}`,
+  movedRoute: (from: string, to: string) => `From ${from} to ${to}`,
+  movedUntil: {
+    shown: 'Counted until your bank shows it, for up to 3 days.',
+    balance: 'Counted until this balance catches up.',
+    typed: 'Counted until you enter a balance on a later day.',
+  },
+  whyMoved:
+    'Money you have already moved that this balance does not show yet. There is nothing left to do.',
   sumBalance: 'Balance',
   sumTakeOut: 'What the plan counts here',
   sumOther: 'Everything else',

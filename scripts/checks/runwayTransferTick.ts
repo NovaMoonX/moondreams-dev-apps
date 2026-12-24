@@ -8,11 +8,24 @@ import {
   type AccountShares,
   type SharePurchase,
 } from '../../src/apps/runway/engine/accountShares.ts';
+import { getHolderById } from '../../src/apps/runway/engine/accounts.ts';
+import {
+  applyMovedMoney,
+  toRecordedMove,
+} from '../../src/apps/runway/engine/movedMoney.ts';
 import { getHolderClaimedIds } from '../../src/apps/runway/engine/holderMoves.ts';
 import {
+  getCardHops,
+  getAskedArrivals,
+  getOtherCardMoves,
+  getSentOnCents,
+  getIncomingPassingOn,
   getToMoveCents,
+  isCardMoveAsked,
   splitPassing,
 } from '../../src/apps/runway/utils/accountContents.ts';
+import type { WaitingMove } from '../../src/apps/runway/engine/accountShares.ts';
+import { getWaitingCardMoves } from '../../src/apps/runway/utils/cardMoveRecords.ts';
 import {
   getDoneLines,
   getMatchedLine,
@@ -1343,5 +1356,477 @@ Array.from({ length: 4000 }, (_, at) => at + 1).forEach((seed) =>
 Array.from({ length: 4000 }, (_, at) => at + 1).forEach((seed) =>
   checkTimeline(seed, true),
 );
+
+const sheetTotal = (
+  hop: { toAccountId: string } | null,
+  rowCents: number,
+  isDone = false,
+) => {
+  const hops =
+    hop === null
+      ? []
+      : [
+          {
+            ...hop,
+            fromAccountId: 'a',
+            cents: 50_000,
+            parts: [
+              { itemId: 'rent', finalAccountId: 'b', cents: 30_000 },
+              { itemId: 'v', finalAccountId: 'b', cents: 20_000 },
+            ],
+          },
+        ];
+  const rows = [
+    { cardId: 'v', fromAccountId: 'a', toAccountId: 'b', cents: rowCents },
+  ];
+  const due = { card: { id: 'v' }, dueOn: payOn + 5 * DAY };
+  const waiting = getWaitingCardMoves(
+    rows,
+    { done: isDone ? [{ cardId: 'v', dueOn: due.dueOn }] : [] } as never,
+    [due] as never,
+  );
+  const cardHops = getCardHops(
+    hops,
+    rows,
+    'a',
+    new Set(waiting.map((entry) => entry.due.card.id)),
+  );
+  return (
+    getToMoveCents(hops, [], []) +
+    cardHops.reduce((sum, row) => sum + row.cents, 0)
+  );
+};
+assert.equal(
+  sheetTotal({ toAccountId: 'c' }, 20_000),
+  50_000,
+  'through a middle',
+);
+assert.equal(sheetTotal({ toAccountId: 'b' }, 20_000), 50_000, 'direct');
+assert.equal(sheetTotal({ toAccountId: 'c' }, 35_000), 65_000, 'more on card');
+assert.equal(sheetTotal(null, 20_000), 20_000, 'no payday transfer');
+assert.equal(sheetTotal(null, 20_000, true), 0, "That's all for now");
+
+const payHop = [{ fromAccountId: 'a', parts: [{ itemId: 'v' }] }];
+assert.equal(isCardMoveAsked([], 'a', 'v', new Set(['v'])), true, 'on Home');
+assert.equal(isCardMoveAsked(payHop, 'a', 'v', new Set()), true, 'on payday');
+assert.equal(isCardMoveAsked(payHop, 'w', 'v', new Set()), false, 'other hop');
+assert.equal(isCardMoveAsked([], 'a', 'v', new Set()), false, 'not due yet');
+
+const comingToB: WaitingMove = {
+  otherAccountId: 'a',
+  cents: 295_30,
+  items: [],
+  code: null,
+  door: { kind: 'card', cardId: 'v' },
+};
+assert.deepEqual(getAskedArrivals([comingToB], [], new Set()), [], 'unasked');
+assert.deepEqual(
+  getAskedArrivals([comingToB], payHop, new Set()),
+  [comingToB],
+  'asked on payday',
+);
+assert.deepEqual(
+  getAskedArrivals([comingToB], [], new Set(['v'])),
+  [comingToB],
+  'asked on Home',
+);
+// A ticked move is no longer waiting, so nothing is left to list as coming.
+assert.deepEqual(getAskedArrivals([], payHop, new Set(['v'])), [], 'ticked');
+
+// One card, pay-from b, its money held in a ($50), w ($20) and x ($30).
+const spread = [
+  { id: 'fun', from: 'a', cents: 50_00 },
+  { id: 'gas', from: 'w', cents: 20_00 },
+  { id: 'pet', from: 'x', cents: 30_00 },
+];
+const spreadAccounts = ['a', 'b', 'w', 'x'].map((id) => ({
+  ...account(id, true),
+  balanceCents: 1_000_00,
+  holds: spread.filter((entry) => entry.from === id).map((entry) => entry.id),
+}));
+const spreadCharges = spread.map((entry) => ({
+  id: `charge-${entry.id}`,
+  date: payOn,
+  source: 'link',
+  status: 'posted',
+  amountCents: entry.cents,
+  accountId: null,
+  paidByCardId: 'v',
+  lines: [{ envelopeId: entry.id, cents: entry.cents, via: 'chosen' }],
+  pairedWithId: null,
+  pairKind: null,
+  createdAt: payOn,
+})) as never;
+const spreadCard = { id: 'v', payFromAccountId: 'b' };
+const spreadShares = getAccountShares({
+  accounts: spreadAccounts,
+  cashAccounts: spreadAccounts.map((entry) => ({
+    ...entry,
+    cents: entry.balanceCents,
+  })) as never,
+  mainAccountId: 'a',
+  assignedByItem: {},
+  reserveByCard: { v: 100_00 },
+  items: spread.map(({ id }) => ({ id, kind: 'envelope', isReleased: false })),
+  horizonGoalIds: {},
+  cards: [spreadCard],
+  purchases: spreadCharges,
+  today: payOn,
+});
+const toCardRows = (shares: typeof spreadShares) =>
+  shares.cardNeeds.flatMap((need) =>
+    need.transfers.map((transfer) => ({
+      cardId: need.cardId,
+      fromAccountId: transfer.fromAccountId,
+      cents: transfer.cents,
+    })),
+  );
+assert.deepEqual(
+  getOtherCardMoves(toCardRows(spreadShares), 'v', 'a'),
+  { cents: 50_00, fromAccountIds: ['w', 'x'] },
+  'also from two, none moved',
+);
+const gasMoved = applyMovedMoney(spreadShares, {
+  accounts: spreadAccounts.map(({ id }) => ({
+    id,
+    balanceOn: null,
+    isFromBank: true,
+  })),
+  purchases: spreadCharges,
+  ticked: [
+    {
+      id: 'r',
+      fromAccountId: 'w',
+      toAccountId: 'b',
+      cents: 20_00,
+      matchedCents: 0,
+      tickedOn: payOn,
+      dayOn: payOn,
+      cardParts: [{ cardId: 'v', cents: 20_00 }],
+    },
+  ],
+  recordedPayments: [],
+  cards: [{ id: 'v', payFromId: 'b' }],
+  holderById: getHolderById(spreadAccounts),
+  mainAccountId: 'a',
+  today: payOn,
+});
+assert.deepEqual(
+  getOtherCardMoves(toCardRows(gasMoved), 'v', 'a'),
+  { cents: 30_00, fromAccountIds: ['x'] },
+  'a moved share leaves the line',
+);
+assert.equal(getOtherCardMoves(toCardRows(gasMoved), 'v', 'x')?.cents, 50_00);
+assert.equal(getOtherCardMoves([], 'v', 'a'), null, 'nothing else to send');
+
+// a sends to the card's pay-from b through m: two payday hops, one card move from a to b.
+const routePart = {
+  itemId: 'v',
+  name: 'Card',
+  cents: 40_00,
+  finalAccountId: 'b',
+};
+const routeHops = [
+  { fromAccountId: 'a', toAccountId: 'm', parts: [routePart] },
+  { fromAccountId: 'm', toAccountId: 'b', parts: [routePart] },
+];
+const emptyShare = (accountId: string) => ({
+  accountId,
+  held: [],
+  counted: [],
+  freeCents: 100_00,
+  waitingOut: [],
+  waitingIn: [],
+});
+const layRoute = (
+  hops: typeof routeHops,
+  cardFrom: string | null,
+): ReturnType<typeof applyWaitingMoves> =>
+  applyWaitingMoves(
+    {
+      accounts: ['a', 'm', 'b'].map(emptyShare),
+      unplaced: { cents: 0 },
+      freeCents: 300_00,
+    } as never,
+    [
+      ...hops.map((hop) => ({
+        ...hop,
+        door: { kind: 'payday' as const, dayKey: 'd' },
+        code: null,
+      })),
+      ...(cardFrom === null
+        ? []
+        : [
+            {
+              door: { kind: 'card' as const, cardId: 'v' },
+              fromAccountId: cardFrom,
+              toAccountId: 'b',
+              code: null,
+              parts: [{ ...routePart, itemId: 'card:v' }],
+            },
+          ]),
+    ],
+  );
+const arrivals = (
+  laid: ReturnType<typeof applyWaitingMoves>,
+  accountId: string,
+  hops: typeof routeHops,
+) =>
+  getAskedArrivals(
+    laid.accounts.find((entry) => entry.accountId === accountId)!.waitingIn,
+    hops,
+    new Set(),
+  ).map((entry) => [entry.otherAccountId, entry.cents]);
+const untouched = layRoute(routeHops, 'a');
+assert.deepEqual(arrivals(untouched, 'b', routeHops), [['a', 40_00]], 'asked');
+assert.deepEqual(arrivals(untouched, 'm', routeHops), [], 'middle');
+assert.deepEqual(arrivals(untouched, 'b', []), [], 'sender not asking');
+const firstLeg = routeHops.slice(1);
+const atMiddle = layRoute(firstLeg, 'm');
+assert.deepEqual(arrivals(atMiddle, 'b', firstLeg), [['m', 40_00]], 'from m');
+assert.deepEqual(arrivals(atMiddle, 'm', firstLeg), [], 'middle, one tick');
+const allTicked = layRoute([], null);
+assert.deepEqual(arrivals(allTicked, 'b', []), [], 'ticked, final');
+assert.deepEqual(arrivals(allTicked, 'm', []), [], 'ticked, middle');
+assert.equal(allTicked.freeCents, 300_00);
+
+// A to B to W: $600 of groceries kept in W. Balances A $1,000, B $650, W $200.
+const passed = (isFromBank: boolean, ticked: ('a' | 'b')[]) => {
+  const balances = { a: 1_000_00, b: 650_00, w: 200_00 };
+  const routeAccounts = (['a', 'b', 'w'] as const).map((id) => ({
+    ...account(id, true),
+    balanceCents: balances[id],
+    balanceOn: isFromBank ? payOn : payOn - 5 * DAY,
+    holds: id === 'w' ? ['food'] : [],
+  }));
+  const shares = getAccountShares({
+    accounts: routeAccounts,
+    cashAccounts: routeAccounts.map((entry) => ({
+      ...entry,
+      cents: entry.balanceCents,
+    })) as never,
+    mainAccountId: 'a',
+    assignedByItem: { food: 600_00 },
+    reserveByCard: {},
+    items: [{ id: 'food', kind: 'envelope', isReleased: false }],
+    horizonGoalIds: {},
+    cards: [],
+    purchases: [],
+    today: payOn,
+  });
+  const legs = { a: ['a', 'b'], b: ['b', 'w'] } as const;
+  const moved = applyMovedMoney(shares, {
+    accounts: routeAccounts.map(({ id, balanceOn }) => ({
+      id,
+      balanceOn,
+      isFromBank,
+    })),
+    purchases: [],
+    ticked: ticked.map((leg) => ({
+      id: leg,
+      fromAccountId: legs[leg][0],
+      toAccountId: legs[leg][1],
+      cents: 600_00,
+      matchedCents: 0,
+      tickedOn: payOn,
+      dayOn: payOn,
+      cardParts: [],
+    })),
+    recordedPayments: [],
+    cards: [],
+    holderById: getHolderById(routeAccounts),
+    mainAccountId: 'a',
+    today: payOn,
+  });
+  const hops = (['a', 'b'] as const)
+    .filter((leg) => !ticked.includes(leg))
+    .map((leg) => ({
+      door: { kind: 'payday' as const, dayKey: 'd' },
+      fromAccountId: legs[leg][0],
+      toAccountId: legs[leg][1],
+      code: null,
+      parts: [
+        { itemId: 'food', name: 'Food', cents: 600_00, finalAccountId: 'w' },
+      ],
+    }));
+  const laid = applyWaitingMoves(moved, hops);
+  const sheets = laid.accounts.map((share) => {
+    const movedNet = share.moved.reduce((sum, entry) => sum + entry.cents, 0);
+    const kept = [...share.held, ...share.counted]
+      .map((entry) => entry.cents)
+      .reduce((sum, cents) => sum + cents, 0);
+    const arriving = share.waitingIn.reduce((sum, m) => sum + m.cents, 0);
+    const bar = share.accountId === 'w' ? Math.max(0, kept - arriving) : kept;
+    const out = share.waitingOut.reduce((sum, m) => sum + m.cents, 0);
+    const leaving = Math.max(0, out - arriving);
+    const rest =
+      share.balanceCents! + movedNet - share.freeCents! - bar - leaving;
+    const sentOn = getSentOnCents(
+      rest,
+      getIncomingPassingOn(
+        hops,
+        share.accountId,
+        share.moved.flatMap((entry) =>
+          entry.cents < 0 ? [entry.otherAccountId] : [],
+        ),
+      ).reduce((sum, part) => sum + part.cents, 0),
+      -Math.min(0, movedNet),
+    );
+    return [
+      share.accountId,
+      share.freeCents,
+      movedNet,
+      0 - sentOn,
+      rest + sentOn,
+    ];
+  });
+  return { free: laid.freeCents, sheets };
+};
+// Each row: account, Free to Spend, moved and not shown, "Waiting on", "Everything else".
+[false, true].forEach((isFromBank) => {
+  const label = isFromBank ? 'linked' : 'typed';
+  assert.deepEqual(
+    passed(isFromBank, []),
+    {
+      free: 1_250_00,
+      sheets: [
+        ['a', 400_00, 0, 0, 0],
+        ['b', 650_00, 0, 0, 0],
+        ['w', 200_00, 0, 0, 0],
+      ],
+    },
+    `${label}: none ticked`,
+  );
+  assert.deepEqual(
+    passed(isFromBank, ['b']),
+    {
+      free: 1_250_00,
+      sheets: [
+        ['a', 400_00, 0, 0, 0],
+        ['b', 650_00, -600_00, -600_00, 0],
+        ['w', 200_00, 600_00, 0, 0],
+      ],
+    },
+    `${label}: onward ticked first`,
+  );
+  assert.deepEqual(
+    passed(isFromBank, ['a']),
+    {
+      free: 1_250_00,
+      sheets: [
+        ['a', 400_00, -600_00, 0, 0],
+        ['b', 650_00, 600_00, 0, 0],
+        ['w', 200_00, 0, 0, 0],
+      ],
+    },
+    `${label}: first leg ticked first`,
+  );
+  assert.deepEqual(
+    passed(isFromBank, ['a', 'b']),
+    {
+      free: 1_250_00,
+      sheets: [
+        ['a', 400_00, -600_00, 0, 0],
+        ['b', 650_00, 0, 0, 0],
+        ['w', 200_00, 600_00, 0, 0],
+      ],
+    },
+    `${label}: both ticked`,
+  );
+});
+// The onward leg recorded by hand as a card move: $100 for a card w pays, still in a, sent on by b.
+[false, true].forEach((isFromBank) => {
+  const routeAccounts = (['a', 'b', 'w'] as const).map((id) => ({
+    ...account(id, true),
+    balanceCents: { a: 1_000_00, b: 650_00, w: 200_00 }[id],
+    balanceOn: isFromBank ? payOn : payOn - 5 * DAY,
+  }));
+  const purchases = [
+    { ...(spreadCharges as object[])[0], amountCents: 100_00, lines: [] },
+  ] as never;
+  const shares = getAccountShares({
+    accounts: routeAccounts,
+    cashAccounts: routeAccounts.map((entry) => ({
+      ...entry,
+      cents: entry.balanceCents,
+    })) as never,
+    mainAccountId: 'a',
+    assignedByItem: {},
+    reserveByCard: { v: 100_00 },
+    items: [],
+    horizonGoalIds: {},
+    cards: [{ id: 'v', payFromAccountId: 'w' }],
+    purchases,
+    today: payOn,
+  });
+  const recorded = applyMovedMoney(shares, {
+    accounts: routeAccounts.map(({ id, balanceOn }) => ({
+      id,
+      balanceOn,
+      isFromBank,
+    })),
+    purchases,
+    ticked: [
+      toRecordedMove(
+        {
+          id: 'r',
+          cardId: 'v',
+          dueOn: payOn + 20 * DAY,
+          fromAccountId: 'b',
+          toAccountId: 'w',
+          cents: 100_00,
+          movedOn: payOn,
+          createdAt: payOn,
+        },
+        payOn,
+      ),
+    ],
+    recordedPayments: [],
+    cards: [{ id: 'v', payFromId: 'w' }],
+    holderById: getHolderById(routeAccounts),
+    mainAccountId: 'a',
+    today: payOn,
+  });
+  const b = recorded.accounts.find((entry) => entry.accountId === 'b')!;
+  const movedNet = b.moved.reduce((sum, entry) => sum + entry.cents, 0);
+  const rest = b.balanceCents! + movedNet - b.freeCents!;
+  // A card move takes b's own Free to Spend down, so nothing is left unexplained and no row is added.
+  assert.deepEqual(
+    [recorded.freeCents, b.freeCents, movedNet, rest],
+    [1_750_00, 550_00, -100_00, 0],
+  );
+  assert.equal(getSentOnCents(rest, 100_00, -movedNet), 0);
+  assert.deepEqual(
+    recorded.accounts.map((entry) => entry.freeCents),
+    [900_00, 550_00, 300_00],
+  );
+});
+const onward = (finalAccountId: string, cents: number) => ({
+  finalAccountId,
+  cents,
+});
+assert.deepEqual(
+  getIncomingPassingOn(
+    [
+      {
+        fromAccountId: 'a',
+        toAccountId: 'b',
+        parts: [onward('w', 600_00), onward('b', 50_00), onward('x', 20_00)],
+      },
+      { fromAccountId: 'w', toAccountId: 'b', parts: [onward('b', 56_40)] },
+      { fromAccountId: null, toAccountId: 'b', parts: [onward('w', 1_00)] },
+    ],
+    'b',
+    ['w', 'x'],
+  ),
+  [
+    { fromAccountId: 'a', toAccountId: 'w', cents: 600_00 },
+    { fromAccountId: 'a', toAccountId: 'x', cents: 20_00 },
+  ],
+);
+assert.equal(getSentOnCents(-700_00, 600_00, 700_00), 600_00, 'truly short');
+assert.equal(getSentOnCents(-600_00, 0, 600_00), 0, 'nothing coming');
+assert.equal(getSentOnCents(-600_00, 600_00, 0), 0, 'nothing sent');
+assert.equal(getSentOnCents(50_00, 600_00, 600_00), 0, 'not short');
 
 console.log('runwayTransferTick: all checks passed');

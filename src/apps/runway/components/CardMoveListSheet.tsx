@@ -16,13 +16,9 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getDueCards } from '@apps/runway/engine/cards';
 import { getListedCards } from '@apps/runway/engine/moveTick';
-import { getWaitingCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
-import {
-  selectCardMoveRows,
-  selectCardMovesSaved,
-  selectLandedMoveIds,
-} from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectCardMovesSaved } from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import {
   selectBankDueByCard,
   selectCardsWithBankDue,
@@ -32,7 +28,10 @@ import {
   selectAllCards,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
-import { getOpenCardMoves } from '@apps/runway/utils/cardMoveRecords';
+import {
+  getOpenCardMoves,
+  getWaitingCardMoves,
+} from '@apps/runway/utils/cardMoveRecords';
 import { describeCardDue } from '@apps/runway/utils/cardText';
 
 function MoveRow({
@@ -92,7 +91,6 @@ function CardMoveListSheet({ onClose, onPick }: CardMoveListSheetProps) {
   );
   const moveRows = useAppSelector(selectCardMoveRows);
   const savedMoves = useAppSelector(selectCardMovesSaved);
-  const landedMoves = useAppSelector(selectLandedMoveIds);
   const accounts = useAppSelector(selectAccounts);
   const mask = useMaskedText();
   const today = todayAsUtcDate(useNow(60_000));
@@ -105,39 +103,34 @@ function CardMoveListSheet({ onClose, onPick }: CardMoveListSheetProps) {
     startDate,
     bankDue,
   );
-  const entries = getWaitingCardMoves(
-    moveRows,
-    savedMoves,
-    landedMoves,
-    dueCards,
-  ).map(({ due, cents }) => {
-    const [largest, ...more] = getOpenCardMoves(
-      moveRows,
-      savedMoves,
-      landedMoves,
-      due.card.id,
-      due.dueOn,
-    ).sort((a, b) => b.cents - a.cents);
-    const nameOf = (id: string) => {
-      const account = accounts.find((entry) => entry.id === id);
-      return account ? getAccountMoveName(account, accounts) : '';
-    };
-    return {
-      route: {
-        fromId: largest.fromAccountId,
-        fromName: nameOf(largest.fromAccountId),
-        toId: largest.toAccountId,
-        toName: nameOf(largest.toAccountId),
-        moreCount: more.length,
-      },
-      id: due.card.id,
-      card: due.card,
-      name: getCardName(due.card, cards),
-      isOverdue: due.isPastDue,
-      amount: mask(formatCents(cents)),
-      due: describeCardDue(due.card, today, due, true),
-    };
-  });
+  const entries = getWaitingCardMoves(moveRows, savedMoves, dueCards).map(
+    ({ due, cents }) => {
+      const [largest, ...more] = getOpenCardMoves(
+        moveRows,
+        due.card.id,
+        due.dueOn,
+      ).sort((a, b) => b.cents - a.cents);
+      const nameOf = (id: string) => {
+        const account = accounts.find((entry) => entry.id === id);
+        return account ? getAccountMoveName(account, accounts) : '';
+      };
+      return {
+        route: {
+          fromId: largest.fromAccountId,
+          fromName: nameOf(largest.fromAccountId),
+          toId: largest.toAccountId,
+          toName: nameOf(largest.toAccountId),
+          moreCount: more.length,
+        },
+        id: due.card.id,
+        card: due.card,
+        name: getCardName(due.card, cards),
+        isOverdue: due.isPastDue,
+        amount: mask(formatCents(cents)),
+        due: describeCardDue(due.card, today, due, true),
+      };
+    },
+  );
 
   return (
     <DetailSheet isOpen onClose={onClose} title={CARD_MOVE_WORDS.listTitle}>

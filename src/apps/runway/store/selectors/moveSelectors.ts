@@ -1,3 +1,4 @@
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
 import { createSelector, lruMemoize } from '@reduxjs/toolkit';
 import { shallowEqual } from 'react-redux';
@@ -29,7 +30,17 @@ import {
   getOpenTransfer,
 } from '@apps/runway/engine/payTransfers';
 import { selectLedgerOnlyBalances as selectBalances } from '@apps/runway/store/selectors/balanceSelectors';
-import { selectCardMoveInputs } from '@apps/runway/store/selectors/cardMoveSelectors';
+import {
+  selectCardDueOnByCard,
+  selectCardMoveInputs,
+  selectCardMovesSaved,
+  selectLandedMoveIds,
+} from '@apps/runway/store/selectors/cardMoveSelectors';
+import {
+  getExpiredRecordIds,
+  getRecordedByLine,
+} from '@apps/runway/engine/movedMoney';
+import { hasBankBalance } from '@apps/runway/engine/accounts';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
@@ -38,6 +49,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccountPairs,
   selectAccounts,
+  selectIsLedgerReady,
   selectBillPayments,
   selectEffectiveSplit,
   selectListedDays,
@@ -237,7 +249,7 @@ const selectPaydayMoves = createSelector(
         selectPayTransfers(state, today, entry.dayKey),
       ),
   ],
-  (listed, plans): PaydayMoves[] =>
+  (listed, plans): (PaydayMoves & { hops: readonly PayTransfer[] })[] =>
     listed.confirmed.map((entry, index) => ({
       dayKey: entry.dayKey,
       ...getEntryWindow(listed, entry),
@@ -256,11 +268,113 @@ const selectRecordedTicks = createSelector(
   getRecordedTicks,
 );
 
+const selectConfirmedDays = createSelector(
+  [
+    selectListedDays,
+    (state: RootState) => state.runway.days,
+    (state: RootState) => state.runway.historyDays,
+  ],
+  (listed, days, historyDays) =>
+    listed.confirmed.map(({ dayKey, on }) => ({
+      dayKey,
+      on,
+      day:
+        days.find((entry) => entry.id === dayKey) ??
+        historyDays.find((entry) => entry.id === dayKey) ??
+        null,
+    })),
+);
+
+/** The card moves recorded for the current due days that the bank has not shown and that have not run out. */
+export const selectOpenRecords = createSelector(
+  [
+    selectCardMovesSaved,
+    selectLandedMoveIds,
+    selectCardDueOnByCard,
+    selectConfirmedDays,
+    selectAccounts,
+    (state: RootState) => state.runway.accountBalances,
+    selectAllPurchases,
+    selectIsLedgerReady,
+    (_state: RootState, today: number) => today,
+  ],
+  (
+    saved,
+    landed,
+    dueOnByCard,
+    days,
+    accounts,
+    balances,
+    purchases,
+    isReady,
+    today,
+  ) => {
+    const open = saved.records.filter(
+      (record) =>
+        !landed.has(record.id) && record.dueOn === dueOnByCard[record.cardId],
+    );
+    if (!isReady) return open;
+    const expired = getExpiredRecordIds(open, {
+      accounts: accounts.map((account) => ({
+        id: account.id,
+        balanceOn: account.balanceOn,
+        isFromBank: hasBankBalance(account, balances),
+      })),
+      purchases,
+      today,
+      ticked: days.flatMap(({ dayKey, on, day }) =>
+        (day?.doneLineIds ?? []).flatMap((lineId) => {
+          const note = day?.moveNotes[lineId];
+          return note
+            ? [
+                {
+                  id: toTickRef(dayKey, lineId),
+                  fromAccountId: note.fromAccountId,
+                  toAccountId: note.toAccountId,
+                  cents: note.cents,
+                  matchedCents: 0,
+                  tickedOn: todayAsUtcDate(note.tickedAt),
+                  dayOn: on,
+                  cardParts: [],
+                },
+              ]
+            : [];
+        }),
+      ),
+    });
+    return open.filter((record) => !expired.has(record.id));
+  },
+);
+
+const selectRecordedByLine = createSelector(
+  [selectOpenRecords, selectPaydayMoves, selectConfirmedDays],
+  (records, paydays, days) =>
+    getRecordedByLine(
+      records,
+      paydays.map((payday) => {
+        const day = days.find((entry) => entry.dayKey === payday.dayKey)?.day;
+        return {
+          ...payday,
+          tickedAt: Object.fromEntries(
+            (day?.doneLineIds ?? []).flatMap((lineId) => {
+              const note = day?.moveNotes[lineId];
+              return note ? [[lineId, note.tickedAt]] : [];
+            }),
+          ),
+        };
+      }),
+    ),
+);
+
 export interface DayMoveState {
   /** The lines of the day's checklist that are done. */
   done: ReadonlySet<string>;
-  /** The money matched to each transfer, by `toTickRef`. */
+  /** The money matched or recorded as moved toward each transfer, by `toTickRef`. */
   moved: ReadonlyMap<string, number>;
+  /** The money matched alone. */
+  matched: ReadonlyMap<string, number>;
+  /** What was recorded as moved toward each transfer, by card. */
+  recorded: ReadonlyMap<string, ReadonlyMap<string, number>>;
 }
 
 export const selectDayMoveState = createSelector(
@@ -270,18 +384,35 @@ export const selectDayMoveState = createSelector(
     selectPayTransfers,
     selectMovedByLine,
     selectRecordedTicks,
+    selectRecordedByLine,
     selectDayKey,
   ],
-  (day, plan, moved, recorded, dayKey): DayMoveState => ({
-    done: getDoneLines({
-      dayKey,
-      lists: day ?? NO_TICKS,
-      hops: plan.transfers,
+  (day, plan, matched, ticks, recorded, dayKey): DayMoveState => {
+    // The bank may be showing the recorded money itself, so the two are never added.
+    const moved = [...recorded].reduce(
+      (byLine, [ref, cards]) =>
+        byLine.set(
+          ref,
+          Math.max(
+            byLine.get(ref) ?? 0,
+            [...cards.values()].reduce((sum, cents) => sum + cents, 0),
+          ),
+        ),
+      new Map(matched),
+    );
+    return {
+      done: getDoneLines({
+        dayKey,
+        lists: day ?? NO_TICKS,
+        hops: plan.transfers,
+        moved,
+        recorded: ticks,
+      }),
       moved,
+      matched,
       recorded,
-    }),
-    moved,
-  }),
+    };
+  },
 );
 
 /** The latest confirmed day's transfers still to do, only while the window to the next income day is open. */
@@ -300,8 +431,12 @@ export const selectHomeMoves = createSelector(
     if (!latest || !state || end === null || end <= today) return null;
     const open = moves.flatMap((move) => {
       if (state.done.has(move.lineId)) return [];
-      const moved = state.moved.get(toTickRef(latest.dayKey, move.lineId)) ?? 0;
-      const left = getOpenTransfer(move, moved);
+      const ref = toTickRef(latest.dayKey, move.lineId);
+      const left = getOpenTransfer(
+        move,
+        state.moved.get(ref) ?? 0,
+        state.recorded.get(ref),
+      );
       return left === null ? [] : [left];
     });
     return open.length === 0 ? null : { dayKey: latest.dayKey, moves: open };

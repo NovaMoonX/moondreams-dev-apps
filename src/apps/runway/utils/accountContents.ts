@@ -5,6 +5,7 @@ import type {
   CardMoneyPart,
   WaitingMove,
 } from '@apps/runway/engine/accountShares';
+import type { MovedMoney } from '@apps/runway/engine/movedMoney';
 import type { Cents, Level } from '@apps/runway/types';
 
 const MAX_PARTS = 6;
@@ -21,7 +22,9 @@ export type ContentsKind =
   | 'started'
   | 'waiting'
   | 'arriving'
-  | 'passing';
+  | 'passing'
+  | 'moved'
+  | 'sentOn';
 
 export interface ContentsRow {
   id: string;
@@ -34,13 +37,25 @@ export interface ContentsRow {
   /** Why the row's amount is not the payday's, where the two differ. */
   note?: string;
   /** The card a row's money is for. */
-  card?: { id: string; issuer: string; linkId: string | null };
+  card?: {
+    id: string;
+    issuer: string;
+    linkId: string | null;
+    alsoFrom?: string;
+  };
   /** What a card's money is made of, here or on its way here, adding up to `cents`. */
   parts?: readonly CardMoneyPart[];
   /** What a transfer not made yet is for; money with no item is the rest of `cents`. */
   items?: readonly WaitingMove['items'][number][];
   chip?: string;
   code?: string | null;
+  moved?: {
+    fromAccountId: string;
+    toAccountId: string;
+    on: MovedMoney['movedOn'];
+    until: MovedMoney['until'];
+    isComing: boolean;
+  };
   route?: {
     fromAccountId: string;
     toAccountId: string;
@@ -61,7 +76,8 @@ export const hasBreakdown = (row: ContentsRow) =>
   row.kind === 'started' ||
   row.kind === 'waiting' ||
   row.kind === 'arriving' ||
-  row.kind === 'passing';
+  row.kind === 'passing' ||
+  row.kind === 'moved';
 
 /** What of a row's money is in the balance now. */
 export const getBarCents = (row: ContentsRow) => row.barCents ?? row.cents;
@@ -100,8 +116,17 @@ const getPartLabel = (row: ContentsRow) =>
 export const isOffBar = (row: ContentsRow) =>
   (row.kind === 'passing' ||
     row.kind === 'waiting' ||
-    row.kind === 'arriving') &&
+    row.kind === 'arriving' ||
+    row.kind === 'moved') &&
   getBarCents(row) === 0;
+
+/** The sign an amount listed outside the balance leads with: money coming in or going out. */
+export const getOffBarSign = (row: ContentsRow) => {
+  if (!isOffBar(row)) return '';
+  if (row.moved) return row.moved.isComing ? '+' : '−';
+  if (row.kind === 'arriving') return '+';
+  return row.kind === 'waiting' ? '−' : '';
+};
 
 export interface PassingThrough {
   fromAccountId: string;
@@ -123,6 +148,118 @@ export const getToMoveCents = (
     ? rows
     : [...hops, ...waitingOut.filter((move) => move.door.kind !== 'payday')]
   ).reduce((sum, entry) => sum + entry.cents, 0);
+
+/** An account's card moves still to ask for: the waiting cards' rows, less what a payday hop from it already sends for that card to the same end. */
+export const getCardHops = <
+  Row extends {
+    cardId: string;
+    fromAccountId: string;
+    toAccountId: string;
+    cents: number;
+  },
+>(
+  hops: readonly {
+    fromAccountId: string | null;
+    parts: readonly {
+      itemId: string | null;
+      finalAccountId: string;
+      cents: number;
+    }[];
+  }[],
+  rows: readonly Row[],
+  accountId: string,
+  waitingCardIds: ReadonlySet<string>,
+): Row[] =>
+  rows.flatMap((row) => {
+    if (row.fromAccountId !== accountId || !waitingCardIds.has(row.cardId)) {
+      return [];
+    }
+    // A hop through a middle account names it, so the card's money is matched by where it ends.
+    const asked = hops
+      .filter((hop) => hop.fromAccountId === accountId)
+      .flatMap((hop) => hop.parts)
+      .filter(
+        (part) =>
+          part.itemId === row.cardId && part.finalAccountId === row.toAccountId,
+      )
+      .reduce((sum, part) => sum + part.cents, 0);
+    return row.cents > asked ? [{ ...row, cents: row.cents - asked }] : [];
+  });
+
+/** Whether a card's move from an account is asked for now, by Home's card list or a payday transfer from it. */
+export const isCardMoveAsked = (
+  hops: readonly {
+    fromAccountId: string | null;
+    parts: readonly { itemId: string | null }[];
+  }[],
+  accountId: string,
+  cardId: string,
+  waitingCardIds: ReadonlySet<string>,
+) =>
+  waitingCardIds.has(cardId) ||
+  hops.some(
+    (hop) =>
+      hop.fromAccountId === accountId &&
+      hop.parts.some((part) => part.itemId === cardId),
+  );
+
+/** What of a shortfall is only money sent on ahead of a transfer still to come in; anything beyond it is a real one. */
+export const getSentOnCents = (
+  restCents: number,
+  incomingCents: number,
+  movedOutCents: number,
+) => Math.max(0, Math.min(-restCents, incomingCents, movedOutCents));
+
+/** The parts of the transfers still to come into an account that go on to where it already sent money. */
+export const getIncomingPassingOn = (
+  hops: readonly {
+    fromAccountId: string | null;
+    toAccountId: string;
+    parts: readonly { finalAccountId: string; cents: number }[];
+  }[],
+  accountId: string,
+  sentToIds: readonly string[],
+) =>
+  hops.flatMap(({ fromAccountId, toAccountId, parts }) =>
+    toAccountId !== accountId || fromAccountId === null
+      ? []
+      : parts
+          .filter((part) => sentToIds.includes(part.finalAccountId))
+          .map((part) => ({
+            fromAccountId,
+            toAccountId: part.finalAccountId,
+            cents: part.cents,
+          })),
+  );
+
+/** What accounts other than this one still have to send for a card, or `null` when none does. */
+export const getOtherCardMoves = (
+  rows: readonly { cardId: string; fromAccountId: string; cents: number }[],
+  cardId: string,
+  accountId: string,
+) => {
+  const others = rows.filter(
+    (row) => row.cardId === cardId && row.fromAccountId !== accountId,
+  );
+  return others.length === 0
+    ? null
+    : {
+        cents: others.reduce((sum, row) => sum + row.cents, 0),
+        fromAccountIds: others.map((row) => row.fromAccountId),
+      };
+};
+
+/** The card money listed as coming into an account: only what the account sending it is asked to move now. */
+export const getAskedArrivals = (
+  moves: readonly WaitingMove[],
+  hops: Parameters<typeof isCardMoveAsked>[0],
+  waitingCardIds: ReadonlySet<string>,
+) =>
+  moves.filter(
+    ({ door, otherAccountId }) =>
+      door.kind === 'card' &&
+      isCardMoveAsked(hops, otherAccountId, door.cardId, waitingCardIds),
+  );
 
 /** Money that arrives and leaves again for the same thing, taken out of both lists as one passing row, so the two never add to more than the account holds. */
 export const splitPassing = (
@@ -257,7 +394,9 @@ export const getContentsParts = (rows: ContentsRow[], isHidden: boolean) => {
             rows: folded,
           },
         ];
-  const below = isHidden ? [] : byBiggest(rows.filter((row) => row.cents < 0));
+  const below = isHidden
+    ? []
+    : byBiggest(rows.filter((row) => row.cents < 0 && row.kind !== 'sentOn'));
   const belowParts =
     below.length === 0
       ? []

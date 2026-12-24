@@ -1,11 +1,8 @@
 import type { RootState } from '@/store';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
-import {
-  selectCardMoveRows,
-  selectCardMovesSaved,
-  selectLandedMoveIds,
-} from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectCardMovesSaved } from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import type { DateOnly } from '@apps/runway/types';
 import { isNotShared } from '@apps/runway/utils/bankSharing';
 import {
@@ -32,13 +29,7 @@ export function selectCardNextStep(
   const sharing = state.runway.bankSharing[cardId] ?? null;
   if (isNotShared(sharing, linkId, link)) return 'share';
   const saved = selectCardMovesSaved(state);
-  const open = getOpenCardMoves(
-    selectCardMoveRows(state),
-    saved,
-    selectLandedMoveIds(state),
-    cardId,
-    dueOn,
-  );
+  const open = getOpenCardMoves(selectCardMoveRows(state), cardId, dueOn);
   const isMovingFirst =
     open.length > 0 && dueOn !== null && !isMoveDone(saved.done, cardId, dueOn);
   if (isMovingFirst) return 'move';

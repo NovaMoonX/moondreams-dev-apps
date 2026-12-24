@@ -33,6 +33,7 @@ The rest of the conventions live in `docs/conventions/`, one file per topic, so 
 | Checking your work (typecheck, browser, timezones, docs) | `validation.md` |
 | Every plan, MVP issue and PR (what a debug viewer sees: raw data, why it did or didn't, trails, Copy report) | `debug.md` |
 | Review agents, hooks, skills, the PR flow | `pipeline.md`, `agents.md` |
+| An app's status page for the owner | `status-pages.md` |
 | Something a past decision settled, or a key or non-obvious decision of your own | `docs/decisions/` (its `README.md` says when and how to write one; read a record before changing what it decided) |
 | Reviewing as an agent | technical: `code.md`, `data-contracts.md`, `state-data.md`, `firestore-rules.md`, `cloud-functions.md`, `security-privacy.md`, `validation.md`, `debug.md`; product: `product.md`, `design-ux.md`; design: `design-ux.md`, `forms-crud.md`, `app-look.md` |
 

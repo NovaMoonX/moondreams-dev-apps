@@ -11,6 +11,7 @@ import SensitiveValue from '@/components/SensitiveValue';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import AccountSheets, {
   type OpenedAccount,
@@ -43,6 +44,8 @@ interface MoveRowProps {
   leftCents?: number;
   /** The share of the moved money that has paid bills since. */
   usedCents?: number;
+  /** What the moved money covered, in the order it covered it. */
+  covered?: readonly { name: string; isWhole: boolean }[];
 }
 
 /** One transfer between the person's accounts: ticking it says it is done (Runway moves nothing), the code goes in the bank transfer's memo, and its chevron lists what the money is for. */
@@ -56,10 +59,12 @@ function MoveRow({
   movedCents = 0,
   leftCents = 0,
   usedCents = 0,
+  covered = [],
 }: MoveRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [account, setAccount] = useState<OpenedAccount | null>(null);
   const mask = useMaskedText();
+  const { isHidden } = useValuesHidden();
   const title = describeHopTitle(view);
   const join = (name: string, code: string | null) =>
     code === null ? name : `${name}. ${code}`;
@@ -76,6 +81,19 @@ function MoveRow({
       target !== undefined &&
       hasBankBalance(target, state.runway.accountBalances),
   );
+
+  // Whole or part compares two amounts, so nothing is said while they are hidden.
+  const coveredLine =
+    isHidden || covered.length === 0
+      ? null
+      : ACCOUNT_MOVE_WORDS.covered(
+          [
+            ...new Set(
+              covered.filter((part) => part.isWhole).map((part) => part.name),
+            ),
+          ],
+          covered.find((part) => !part.isWhole)?.name ?? null,
+        );
 
   // A bill that left after the balance was typed makes its sum disagree with the row, so it isn't told then.
   const onwardCents = view.parts.reduce(
@@ -167,9 +185,9 @@ function MoveRow({
                 {view.parts.map((part, index) => (
                   <li
                     key={`${part.name}:${part.finalName}:${index}`}
-                    className='flex items-start justify-between gap-3 p-3'
+                    className='flex flex-wrap items-start justify-between gap-x-3 p-3'
                   >
-                    <span className='min-w-0'>
+                    <span className='min-w-0 flex-1'>
                       <span className='block font-medium break-words'>
                         {part.name}
                       </span>
@@ -187,6 +205,11 @@ function MoveRow({
                         {formatCents(Math.abs(part.cents))}
                       </SensitiveValue>
                     </span>
+                    {part.cents < 0 && coveredLine !== null && (
+                      <span className='text-muted-foreground block basis-full text-sm'>
+                        {coveredLine}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

@@ -64,6 +64,7 @@ done
 
 imgs=""
 screens_table=""
+devices_table=""
 any_dark=false
 if [ ${#shots[@]} -gt 0 ]; then
   if SHA="$(publish_shots | tail -n1)" && [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
@@ -76,8 +77,16 @@ if [ ${#shots[@]} -gt 0 ]; then
           dark="$key--dark.png"
           darkcell="(no dark picture)"
           for m in "${names[@]}"; do [ "$m" = "$dark" ] && darkcell="<img alt=\"$key dark\" src=\"$base/$dark\" width=\"260\">" && any_dark=true; done
-          screens_table+="| \`${key//--/ · }\` | <img alt=\"$key light\" src=\"$base/$n\" width=\"260\"> | $darkcell |"$'\n' ;;
-        */screens/*--dark.png) ;;
+          screens_table+="| \`${key//--/ · }\` | <img alt=\"$key light\" src=\"$base/$n\" width=\"260\"> | $darkcell |"$'\n'
+          # The same picture on the Fold 8 folded and unfolded and with three-button navigation (foldables.md).
+          devrow=""; anydev=false
+          for dev in fold-folded fold-unfolded three-button; do
+            cell="(none)"
+            for m in "${names[@]}"; do [ "$m" = "$key--$dev.png" ] && cell="<img alt=\"$key $dev\" src=\"$base/$m\" width=\"200\">" && anydev=true; done
+            devrow+=" $cell |"
+          done
+          [ "$anydev" = true ] && devices_table+="| \`${key//--/ · }\` |$devrow"$'\n' ;;
+        */screens/*--dark.png|*/screens/*--fold-folded.png|*/screens/*--fold-unfolded.png|*/screens/*--three-button.png) ;;
         *) imgs+="<img alt=\"${n%.png}\" src=\"$base/$n\" width=\"220\"> " ;;
       esac
     done
@@ -125,6 +134,16 @@ elif [ -n "$screens_table" ]; then
 |---|---|
 $(printf '%s' "$screens_table" | sed 's/ | (no dark picture) |$/ |/')
 "
+fi
+if [ -n "$devices_table" ]; then
+  body+="
+
+#### Screens on a Galaxy Fold 8 and with three-button navigation
+Nothing should sit under Android's buttons or be cut off at either edge (docs/conventions/foldables.md).
+
+| Screen | Fold 8 folded | Fold 8 unfolded | Three-button navigation |
+|---|---|---|---|
+$devices_table"
 fi
 # A tap that did nothing the first time (the flow took a second-tap-<where> picture, then tapped again): could be the
 # emulator, could be a bug people would see, so it is always listed.
