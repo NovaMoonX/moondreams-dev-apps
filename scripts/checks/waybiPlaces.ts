@@ -10,7 +10,7 @@ import {
   distanceM,
   leavePlacesWrites,
   mergePlaces,
-  nearStreet,
+  pinAddress,
   placesAt,
   readCirclePlaces,
   readOwnPlaces,
@@ -386,8 +386,37 @@ check(
     assert.equal(cleared['userPlaces/me/p1/address'], null);
     assert.equal(cleanAddress('x'.repeat(250))?.length, 200);
     assert.equal(addressOf({ name: '12 Oak St', detail: '' }), '12 Oak St');
-    assert.equal(nearStreet('Maple Ave'), 'Near Maple Ave');
-    assert.equal(nearStreet(null), '');
+  },
+);
+
+check(
+  'a dropped pin reads as the street it is near, or the next largest thing with a name, out to the town',
+  () => {
+    assert.equal(
+      pinAddress({ street: 'Maple Avenue', town: 'Round Rock' }),
+      'Near Maple Avenue, Round Rock',
+    );
+    // A rural spot with no street: the neighborhood, else the county.
+    assert.equal(
+      pinAddress({ neighborhood: 'Pleasant Valley', town: 'Hutto' }),
+      'Near Pleasant Valley, Hutto',
+    );
+    assert.equal(
+      pinAddress({ area: 'Williamson County' }),
+      'Near Williamson County',
+    );
+    // A lake or a trail: its own name.
+    assert.equal(
+      pinAddress({ area: 'Lady Bird Lake', town: 'Austin' }),
+      'Near Lady Bird Lake, Austin',
+    );
+    assert.equal(pinAddress({ town: 'Austin' }), 'Near Austin');
+    assert.equal(
+      pinAddress({ street: 'Austin', town: 'Austin' }),
+      'Near Austin',
+    );
+    assert.equal(pinAddress({ street: '  ' }), '');
+    assert.equal(pinAddress(undefined), '');
   },
 );
 

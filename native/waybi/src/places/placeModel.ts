@@ -77,9 +77,29 @@ export const addressOf = (found: { name: string; detail: string }) =>
     .filter((part) => part.trim().length > 0)
     .join(', ');
 
-/** The line for a dropped pin: the street it's near, when Waybi could name one. */
-export const nearStreet = (street: string | null) =>
-  street && street.trim().length > 0 ? `Near ${street.trim()}` : '';
+/** What the server's street lookup names at a spot; each only when Geoapify had it. */
+export type SpotNames = {
+  street?: string;
+  town?: string;
+  neighborhood?: string;
+  area?: string;
+};
+
+/**
+ * The line for a dropped pin: the street it's near, or else the next largest thing that has a name (owner, Dec 23:
+ * "Fallback to the next largest key element... near a neighborhood, an area or the city"): the neighborhood, then the
+ * park, lake, trail or district, then the town, with the town after the rest when it adds something. '' when Waybi
+ * could name nothing, and the place page says so.
+ */
+export function pinAddress(names: SpotNames | null | undefined): string {
+  const clean = (value: string | undefined) => value?.trim() ?? '';
+  const town = clean(names?.town);
+  const near =
+    clean(names?.street) || clean(names?.neighborhood) || clean(names?.area);
+  if (near)
+    return town && town !== near ? `Near ${near}, ${town}` : `Near ${near}`;
+  return town ? `Near ${town}` : '';
+}
 
 /** `waybi/userPlaces/{uid}/{pid}`: the maker's own copy, with the circles it is in. */
 export type OwnPlace = PlaceFields & {

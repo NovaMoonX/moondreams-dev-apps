@@ -28,7 +28,7 @@ import {
   defaultRadius,
   distanceM,
   kindForName,
-  nearStreet,
+  pinAddress,
   PLACE_KINDS,
   type PlaceKind,
   QUICK_PLACE_NAMES,
@@ -114,7 +114,7 @@ export default function EditPlace() {
     if (startAddress && isNear) return startAddress;
     try {
       const answer = await streetAt(center);
-      return nearStreet(answer.places[0]?.name ?? null);
+      return pinAddress(answer.places[0]);
     } catch {
       return isNear ? startAddress : '';
     }
