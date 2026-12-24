@@ -5823,7 +5823,7 @@ export const ACCOUNT_WORDS = {
   notInBalanceYet: 'Not in this balance yet',
   movedFrom: (name: string) => `Moved from ${name}`,
   movedTo: (name: string) => `Moved to ${name}`,
-  movedShort: (day: string) => `Moved ${day} · not shown yet`,
+  movedShort: (day: string) => `${day} · not shown yet`,
   movedOn: (day: string) => `Moved ${day}`,
   movedRoute: (from: string, to: string) => `From ${from} to ${to}`,
   movedUntil: {
