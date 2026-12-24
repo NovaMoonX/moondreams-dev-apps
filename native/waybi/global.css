@@ -66,6 +66,11 @@
       /* The map's land and water (the canvas's land and water); roads and parks use road and park above. */
       --color-land: #F1EFF4;
       --color-water: #DCD6EA;
+      /* A day's routes on the History map, one hue each so routes on the same road stay apart (green is Live's). */
+      --color-route-1: #5B3F8C;
+      --color-route-2: #B8640F;
+      --color-route-3: #2470A8;
+      --color-route-4: #B43C6E;
     }
     @variant dark {
       --color-background: #16131D;
@@ -100,6 +105,10 @@
       --color-park: #1F2B24;
       --color-land: #1F1A28;
       --color-water: #2A2442;
+      --color-route-1: #B79CE8;
+      --color-route-2: #F0A64A;
+      --color-route-3: #6FB3E8;
+      --color-route-4: #EE7FAE;
     }
   }
 }
