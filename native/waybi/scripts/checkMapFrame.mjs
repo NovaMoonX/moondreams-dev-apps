@@ -2,6 +2,7 @@
 // the people sheet at its height, framed once the first spots are in and never again once the person moves the map
 // (found on the Mac emulator check, Dec 22: only the first spot to arrive was framed). Run: npm run -s map-frame:check
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { pinKey } from '../src/map/pinKey.ts';
 import { cameraFrame, FRAME_START, framePadding, nextFrameStep, SINGLE_SPOT_ZOOM } from '../src/map/frame.ts';
@@ -119,6 +120,12 @@ const cases = [
     assert.notEqual(pinKey({ ...base, name: null }), pinKey(base), '"?" to an initial once the name loads');
     assert.notEqual(pinKey(base), pinKey({ ...base, scheme: 'dark' }), 'a light/dark switch');
     assert.equal(pinKey(base), pinKey({ ...base, name: 'Samira' }), 'the same initial keeps the pin');
+  }],
+  // Owner, Dec 23: once zoomed in there was no way back to the view that fits everyone.
+  ['the map has a Show everyone button that frames everyone on show again', () => {
+    const map = readFileSync(new URL('../src/app/(tabs)/map.tsx', import.meta.url), 'utf8');
+    assert.match(map, /testID='show-everyone'/);
+    assert.match(map, /const showEveryone = \(\) => \{\n\s+const frame = cameraFrame\(latestSpots\.current/);
   }],
 ];
 
