@@ -264,4 +264,23 @@ if [ ${#screens[@]} -gt 0 ]; then
     if [ "$nav" = threebutton ]; then adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true; sleep 3; fi
   done
 fi
+# Live with Waybi closed (#1805), about 20 minutes, so only for releases (a version change in app.config.js), the live-closed label
+# and PRs that change tracking or Live (mobile-qa.yml sets LIVE_CLOSED). It runs last: it moves the phone's clock, and puts it back.
+if [ "${LIVE_CLOSED:-false}" = true ]; then
+  mkdir -p "$OUT/live-closed"
+  echo "::group::Live with Waybi closed: with Waybi open"
+  (cd .maestro/ci && maestro test live-closed.yaml --test-output-dir "../../$OUT/live-closed" > "../../$OUT/live-closed/maestro.log" 2>&1)
+  rc=$?
+  cat "$OUT/live-closed/maestro.log"
+  echo "::endgroup::"
+  if [ "$rc" -ne 0 ]; then
+    status=1
+    echo "::error::Live with Waybi closed: the part with Waybi open failed (live-closed/maestro.log)."
+    adb exec-out screencap -p > "$OUT/live-closed/stopped-open.png"
+    echo "::group::Live with Waybi closed: on screen when it stopped"; on_screen; echo "::endgroup::"
+    crash_log "Live with Waybi closed"
+  elif ! bash scripts/ciLiveClosed.sh; then
+    status=1
+  fi
+fi
 exit "$status"

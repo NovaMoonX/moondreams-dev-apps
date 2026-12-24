@@ -1,0 +1,16 @@
+# Live with Waybi closed (#1805): the first part, with Waybi open. The test person signs in, is put on Live in the
+# made-up Family circle, answers the location asks the way a person does (location-ask.yaml starts tracking), and
+# ends on the map. scripts/ciLiveClosed.sh then checks Live is sending, swipes Waybi away from recents and keeps
+# checking that Live spots arrive with Waybi closed.
+appId: dev.moondreams.waybi
+---
+- runFlow: ../screens/lib/start.yaml
+- runScript: scripts/liveClosedSeed.js
+- runFlow: location-ask.yaml
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- takeScreenshot: live-closed-01-open

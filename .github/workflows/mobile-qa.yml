@@ -36,6 +36,7 @@ jobs:
     outputs:
       app: ${{ steps.filter.outputs.app }}
       screens: ${{ steps.filter.outputs.screens_files }}
+      live: ${{ steps.filter.outputs.live }}
     steps:
       - uses: dorny/paths-filter@v3
         id: filter
@@ -45,6 +46,16 @@ jobs:
           filters: |
             screens:
               - added|modified: 'native/waybi/.maestro/screens/*.yaml'
+            # Tracking and Live code also runs the Live-with-Waybi-closed check (scripts/ciLiveClosed.sh, #1805).
+            live:
+              - 'native/waybi/modules/waybi-tracking/**'
+              - 'native/waybi/src/live/**'
+              - 'functions/src/apps/waybi/liveWanted.ts'
+              - 'functions/src/apps/waybi/syncSharing.ts'
+              - 'native/waybi/scripts/ciLiveClosed.sh'
+              - 'native/waybi/.maestro/ci/live-closed.yaml'
+              # A release changes the version here (and so does any app config change).
+              - 'native/waybi/app.config.js'
             app:
               - 'native/waybi/**'
               - 'packages/native-ui/**'
@@ -62,7 +73,10 @@ jobs:
     outputs:
       outcome: ${{ steps.flows.outcome }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') && 70 || 40 }}
+    timeout-minutes: ${{ ((needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) && contains(github.event.pull_request.labels.*.name, 'all-screens') && 90) || ((needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) && 60) || (contains(github.event.pull_request.labels.*.name, 'all-screens') && 70) || 40 }}
+    env:
+      # Live with Waybi closed adds about 20 minutes (13 of them real minutes with Waybi closed).
+      LIMIT_MINUTES: ${{ ((needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) && contains(github.event.pull_request.labels.*.name, 'all-screens') && 90) || ((needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) && 60) || (contains(github.event.pull_request.labels.*.name, 'all-screens') && 70) || 40 }}
     defaults:
       run:
         working-directory: native/waybi
@@ -173,6 +187,7 @@ jobs:
         env:
           SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
           ALL_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') }}
+          LIVE_CLOSED: ${{ (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) }}
           DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
           MAESTRO_CLI_NO_ANALYTICS: '1'
           MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'

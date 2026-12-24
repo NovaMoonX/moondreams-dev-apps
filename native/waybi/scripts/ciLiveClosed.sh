@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Live keeps going with Waybi closed (#1805). Nova's partner saw her "20 minutes ago" while she was on Live: the app
+# renewed a 10-minute Live lease, and once Android closed Waybi nothing renewed it. This check runs the app that way:
+#   1. Waybi open: the test person on Live in a circle (.maestro/ci/live-closed.yaml), Live spots arriving.
+#   2. Waybi swiped away from recents, as a person closes it (not a force stop, which Android treats differently),
+#      and 13 real minutes of new spots fed to the emulator: Live spots must keep arriving past the old 10 minutes.
+#   3. The phone's clock moved 2 hours on: the tracking service asks the server whether Live is still wanted and
+#      renews it for a day (its liveCheck.renewed counter), then 23 more hours on, past the end of the first day's
+#      lease: Live spots must still arrive.
+# What it doesn't prove: the screen stays on (a real phone dozes), so this is Android closing the app, not a day in a
+# pocket; and the clock jumps stand in for a real day, so it can't catch something that only goes wrong slowly.
+# Called by ciFlows.sh for a release (app.config.js changes), the live-closed label, or a change to tracking or Live code.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+OUT=.qa/ci/live-closed
+mkdir -p "$OUT"
+PKG=dev.moondreams.waybi
+PROJECT=moondreams-dev-apps
+DB="http://127.0.0.1:9000"
+NS="$PROJECT-default-rtdb"
+LOG="$OUT/live.txt"
+: > "$LOG"
+
+note() { echo "$*" | tee -a "$LOG"; }
+fail() {
+  echo "::error::Live with Waybi closed: $1"
+  echo "$1" > "$OUT/failure.txt"
+  adb exec-out screencap -p > "$OUT/stopped.png" 2>/dev/null || true
+  echo "::group::Live with Waybi closed: crashes on the phone"
+  adb logcat -d -b crash 2>/dev/null | tail -n 80 || true
+  echo "::endgroup::"
+  echo "::group::Live with Waybi closed: the tracking service's log"
+  adb logcat -d | grep -iE "waybi|tracking|LiveCheck" | tail -n 120 || true
+  echo "::endgroup::"
+  counters
+  restore_clock
+  exit 1
+}
+counters() {
+  echo "::group::Tracking counters on the phone"
+  adb shell run-as "$PKG" sh -c 'cat shared_prefs/*.xml' 2>/dev/null | grep -oE '(live|liveCheck)\.[a-zA-Z]+&quot;:[0-9]+' | sed 's/&quot;//' || true
+  echo "::endgroup::"
+}
+renewed() {
+  adb shell run-as "$PKG" sh -c 'cat shared_prefs/*.xml' 2>/dev/null | grep -oE 'liveCheck\.renewed&quot;:[0-9]+' | grep -oE '[0-9]+$' | head -1
+}
+
+host_ms() { echo $(( $(date +%s) * 1000 )); }
+phone_ms() { echo $(( $(adb shell date +%s | tr -d '\r') * 1000 )); }
+set_phone_clock() {
+  # Milliseconds since 1970. AlarmManager's own command tells the system the time changed, like a person setting it.
+  adb shell cmd alarm set-time "$1" >/dev/null 2>&1 || adb shell "date -u @$(( $1 / 1000 ))" >/dev/null 2>&1 || true
+}
+restore_clock() {
+  set_phone_clock "$(host_ms)"
+  adb shell settings put global auto_time 1 >/dev/null 2>&1 || true
+}
+
+# The test person's account, and when their Live record last reached the database (server time, ms).
+ME=$(curl -sf -H 'Authorization: Bearer owner' -H 'Content-Type: application/json' \
+  -d '{"email":["test.person@example.com"]}' \
+  "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/$PROJECT/accounts:lookup" | jq -r '.users[0].localId')
+[ -n "$ME" ] && [ "$ME" != null ] || fail "the test person's account wasn't found."
+stream_at() {
+  curl -sf -H 'Authorization: Bearer owner' "$DB/waybi/stream/$ME/updatedAt.json?ns=$NS" | tr -d '"' | grep -E '^[0-9]+$' || echo 0
+}
+
+# Spots along Fulton Street in Brooklyn, a few meters apart each step, so the phone sees someone walking.
+step=0
+feed() {
+  local lat lon
+  lat=$(awk -v s="$step" 'BEGIN { printf "%.6f", 40.6800 + s * 0.00008 }')
+  lon=$(awk -v s="$step" 'BEGIN { printf "%.6f", -73.9500 + s * 0.00010 }')
+  adb emu geo fix "$lon" "$lat" >/dev/null 2>&1 || true
+  step=$((step + 1))
+}
+# Feeds spots for $1 seconds and checks every minute that a Live spot arrived in the last 150 seconds (Live sends at
+# least once a minute, moving or still). $2 names the stage for the log.
+watch_live() {
+  local secs=$1 stage=$2 start now at age worst=0
+  start=$(date +%s)
+  while :; do
+    for _ in 1 2 3 4; do feed; sleep 15; done
+    now=$(host_ms); at=$(stream_at); age=$(( (now - at) / 1000 ))
+    [ "$age" -gt "$worst" ] && worst=$age
+    note "$stage, $(( ($(date +%s) - start) / 60 )) min: newest Live spot ${age} s old"
+    [ "$age" -le 150 ] || fail "$stage: no Live spot for ${age} seconds (the newest is from $(date -u -d @$((at / 1000)) +%H:%M:%S) UTC)."
+    [ $(( $(date +%s) - start )) -ge "$secs" ] && break
+  done
+  note "$stage: passed, newest spot never more than ${worst} s old."
+}
+
+adb shell svc power stayon true >/dev/null 2>&1 || true
+adb shell settings put global auto_time 0 >/dev/null 2>&1 || true
+
+# 1. Waybi open on the map, the test person on Live.
+for _ in $(seq 1 12); do
+  feed; sleep 10
+  [ $(( ($(host_ms) - $(stream_at)) / 1000 )) -le 60 ] && break
+done
+[ $(( ($(host_ms) - $(stream_at)) / 1000 )) -le 60 ] || fail "Live never started with Waybi open (no Live spot in 2 minutes)."
+note "Waybi open: Live spots arriving."
+
+# 2. Swiped away from recents. The service keeps running; the app's screens and their timers are gone.
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell input keyevent KEYCODE_APP_SWITCH; sleep 3
+adb exec-out screencap -p > "$OUT/live-closed-02-recents.png" 2>/dev/null || true
+read -r W H < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
+adb shell input swipe $((W / 2)) $((H * 6 / 10)) $((W / 2)) $((H / 10)) 200; sleep 3
+adb shell input keyevent KEYCODE_HOME; sleep 2
+if adb shell dumpsys activity recents | grep -q "A=[0-9]*:$PKG"; then
+  fail "Waybi was still in recents after the swipe."
+fi
+note "Waybi swiped away. Process: $(adb shell pidof $PKG | tr -d '\r' || echo none). Service: $(adb shell dumpsys activity services $PKG | grep -c TrackingService) running."
+adb exec-out screencap -p > "$OUT/live-closed-03-closed.png" 2>/dev/null || true
+watch_live 780 "Closed"
+
+# 3. The clock moved on. 2 hours: the lease has under 23 hours left, so the service asks and renews it.
+adb root >/dev/null 2>&1 && adb wait-for-device || true
+base=$(phone_ms)
+set_phone_clock $(( base + 2 * 3600 * 1000 ))
+note "Phone clock moved 2 hours on: $(adb shell date -u | tr -d '\r')."
+watch_live 120 "2 hours on"
+n=$(renewed)
+note "liveCheck.renewed on the phone: ${n:-0}"
+[ "${n:-0}" -ge 1 ] || fail "the tracking service didn't renew Live 2 hours on (liveCheck.renewed is ${n:-0})."
+set_phone_clock $(( base + 25 * 3600 * 1000 ))
+note "Phone clock moved 25 hours on from the start, past the first day's lease: $(adb shell date -u | tr -d '\r')."
+watch_live 120 "25 hours on"
+
+counters
+restore_clock
+note "Live kept going with Waybi closed: past 10 minutes, renewed, and past a day."
