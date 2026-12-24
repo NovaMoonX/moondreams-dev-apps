@@ -11,8 +11,19 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 - **The update screen's hard block** (#1671, build lane): the gate goes up as soon as Play has a build, hours before phones can update, so for a while people are told to update to a version they can't get yet. Should the gate wait until the update reaches phones (a delay or a check), or is the gap fine for the private beta?
 - **Cloud backup for failed builds** (Angelia PR #140): should Expo's cloud back up any failed build on GitHub's machines, PR builds included, or release builds only? PR builds spend the same monthly Expo allowance.
 - **What counts as Live on the map** (#1677, live lane): how recent a spot must be to show "Live". The live lane's pick: under 15 seconds while moving, under 90 seconds while still.
+- **Late visits** (#1708, live lane): which of the causes the live lane lists should show a late alert ("Kai arrived at 2:10 PM") and which none.
 
 ## Log
+
+### Dec 22, morning list (her answers at 8:54 AM ET)
+
+- **Who sees someone's day** (#1698, live lane): "By default, everyone, except those who are sharing Nothing. Respect "taking a break" as well. Give users the option to turn off personal history for specific users or circles."
+- **Visits that reach the server 30+ minutes late** (#1708, live lane): she asked "In what cases could this happen? Can we account for them?" The live lane answers with the cases and a plan; kept, not pushed, until she decides.
+- **Ask to check in, Not now and the cap** (#1711, live lane): "That's fine. We should give the person sending the request feedback that it was sent and track and display how many check ins were sent recently to each person." Not now stays private and at most 3 asks an hour reach one person.
+- **Point 4 on her list**: "Agreed", as suggested.
+- **Live at low battery** (#1686, live lane): "Go with "slowed" for now. In the UI, make it easily accessible for a user to understand what that means." Returning to Live at 25% stands.
+- **Units** (#1714 and every screen): miles by default, with kilometres as a choice in settings, and smaller units (feet, or metres for kilometre users) when close. A bare "m" is never used where minutes could be read; minutes are "min". Her words: "Is this 20 minutes or 20 miles? ... Design should've caught this." Design review and the CI screenshot review check units and abbreviations from now on.
+- **iPhone push setup** (#1705): "Make this a flag for me to do before that PR is merged." #1705 carries a merge-blocking checklist item for her.
 
 ### Dec 22
 
