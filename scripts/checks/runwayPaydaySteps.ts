@@ -307,12 +307,17 @@ const facts = (
   freeToSpendCents: 0,
   sinceByBill: {},
 });
-const unpaidFrom = (list: BillPayment[], isReady = true) =>
+const unpaidFrom = (
+  list: BillPayment[],
+  isReady = true,
+  others: { dayKey: string; on: number }[] = [],
+) =>
   getUnpaidFromPay(
     { dayKey: 'pay', on: day(-10) },
     [{ ...line('rent'), name: 'Rent', costName: null, shortBy: 0 }],
     new Set(['rent']),
     facts({ rent: list }, isReady),
+    others,
   );
 assert.deepEqual(unpaidFrom([payment(day(-3))]), {
   hasUnpaid: true,
@@ -322,11 +327,27 @@ assert.deepEqual(unpaidFrom([payment(day(3))]), {
   hasUnpaid: true,
   lateNames: [],
 });
-// A late payment left from before the pay still counts, as the pay's own page lists it.
+// With no earlier pay to tell it on, a late payment left from before this one is told here.
 assert.deepEqual(unpaidFrom([payment(day(-20)), payment(day(3))]), {
   hasUnpaid: true,
   lateNames: ['Rent'],
 });
+// A late bill is told on the pay that set it aside, else the last one before it was due.
+const lateOn = (due: number, on: number, funded?: string) =>
+  unpaidFrom(
+    [
+      payment(day(due), {
+        funded: funded ? [{ dayKey: funded, on: day(-40), cents: 1 }] : [],
+      }),
+    ],
+    true,
+    [{ dayKey: 'other', on: day(on) }],
+  ).lateNames;
+assert.deepEqual(lateOn(-3, -40), ['Rent']);
+assert.deepEqual(lateOn(-3, -5), []);
+assert.deepEqual(lateOn(-20, -40), []);
+assert.deepEqual(lateOn(-3, -40, 'other'), []);
+assert.deepEqual(lateOn(-3, -5, 'pay'), ['Rent']);
 assert.deepEqual(
   unpaidFrom([payment(day(-3), { paid: { paidOn: day(-3) } as never })]),
   { hasUnpaid: false, lateNames: [] },
