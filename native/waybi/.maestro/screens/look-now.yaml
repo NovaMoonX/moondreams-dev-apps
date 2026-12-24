@@ -74,12 +74,14 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Mom is looking at where you are.*
     timeout: 10000
-# Below the sign, the list of people with a Looking choice other than Ask me: Kai on Never, to change back here.
+# Below the sign, the list of people with a Looking choice other than Ask me: Sam on Always allow and Kai on Never,
+# each a row to change it (owner, Dec 23: both in one place).
 - scrollUntilVisible:
     element:
       id: look-choices
     timeout: 10000
 - assertVisible: .*Kai can't ask to look at you.*
+- assertVisible: .*Sam can see you Live for 5 min anytime.*
 - takeScreenshot: 04-sign-on-sharing
 
 # A tap on the line opens Mom's Look, with how long is left and Stop now.

@@ -14,13 +14,15 @@ const put = (path, value) => {
 };
 
 const me = output.me;
-const { kai, mom } = output.ids;
+const { kai, mom, sam } = output.ids;
 const now = Date.now();
 const look = (viewer, record) => {
   put(`waybi/looks/${me}/${viewer}`, record);
   put(`waybi/lookOut/${viewer}/${me}`, record);
 };
 
+// The test person lets Sam look anytime, so the Sharing tab's list shows an Always allow beside the Never set below.
+put(`waybi/lookSettings/${me}/${sam}`, 'always');
 // Kai sees the test person On the map in Family and asked a moment ago; the ask can be answered for 5 min.
 look(kai, { askedAt: now - 20 * 1000, state: 'ask' });
 // Mom asked, the test person said yes, and Mom's Look has 4 min left.
