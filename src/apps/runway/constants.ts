@@ -5651,6 +5651,7 @@ export const CONFIRM_FLOW_WORDS = {
   coverPartAction: 'Use Free\u00a0to\u00a0Spend for part',
   coveredAfter: 'Free\u00a0to\u00a0Spend will be',
   coveredStays: 'Free\u00a0to\u00a0Spend stays at',
+  notInBank: 'This pay isn’t in your bank yet.',
   undo: 'Undo',
   suggestCaption: 'What gets less',
   suggestDetail: (planned: string) => `Planned ${planned}`,
@@ -5676,9 +5677,8 @@ export const CONFIRM_FLOW_WORDS = {
 export const CONFIRM_COVER_WORDS = {
   coverAll: ', enough to cover it.',
   coverPart: ', which covers part of it.',
-  coverHidden:
-    'Free\u00a0to\u00a0Spend can cover some or all of the difference.',
-  coverHiddenAction: 'Use Free\u00a0to\u00a0Spend',
+  coverHidden: 'Show amounts to choose how to cover the difference.',
+  show: 'Show amounts',
   coveredLead: 'Covered',
   coveredTail: 'from Free\u00a0to\u00a0Spend.',
   needsCover: 'Cover it or give items less',
@@ -5709,8 +5709,6 @@ export const COMPACT_MOVE_WORDS = {
 
 // Round 7, package G9: a correction that leaves its day short offers the same cover and cuts as Confirm.
 export const CORRECT_COVER_WORDS = {
-  coverNoneHidden:
-    'Free\u00a0to\u00a0Spend has nothing to cover the difference, so some items get less this time.',
   shortTitle: (amount: string) => `${amount} short`,
   shortBody:
     'The items on this day would get more than arrived. Choose what covers it below.',
@@ -5802,7 +5800,6 @@ export const COVER_GROWN_WORDS = {
   grown: (gap: string) => `The difference is now ${gap}.`,
   grownHidden: 'The difference has grown since you covered it.',
   coverMore: (amount: string) => `Cover ${amount} instead`,
-  coverMoreHidden: 'Cover the larger difference',
 } as const;
 
 /** Round 7b package F2: a release Undo that finds the item changed since. */

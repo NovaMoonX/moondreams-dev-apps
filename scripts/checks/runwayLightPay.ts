@@ -21,7 +21,9 @@ import {
 import { previewLightPay } from '../../src/apps/runway/utils/lightPayPreview.ts';
 import {
   previewConfirm,
+  getPayAwayNote,
   previewConfirmCover,
+  selectIsPayAway,
   previewCorrection,
   previewCorrectionCover,
   stateWithConfirmed,
@@ -46,6 +48,7 @@ import type { RootState } from '../../src/store/index.ts';
 import type {
   OpenAccount,
   OpenAccountBalance,
+  OpenPurchase,
   OpenMove,
   OpenVersion,
   PlanItemDoc,
@@ -867,5 +870,41 @@ assert.deepEqual(correctionAt('link', 200_000, 120_000, 150_000), {
   const [first] = selectComingDays(state, today);
   assert.equal(selectPlanWithoutPay(state, first.dayKey).freeCents, 420_000);
 }
+// The reason beside a drop bigger than the cover: said at Link while the deposit is not in, never once it is, never at Plan or Track.
+(
+  [
+    ['link', false, 'This pay isn’t in your bank yet.'],
+    ['link', true, null],
+    ['track', false, null],
+    ['plan', false, null],
+  ] as const
+).forEach(([level, isDeposited, note]) => {
+  const state = levelState(level, 420_000);
+  const [first] = selectComingDays(state, today);
+  const deposit = {
+    id: 'deposit',
+    source: 'link',
+    status: 'posted',
+    accountId: 'checking',
+    amountCents: -120_000,
+    date: today,
+    needsHome: false,
+    incomeDayId: first.dayKey,
+    assignedBy: 'app',
+  } as unknown as OpenPurchase;
+  const read = {
+    ...state,
+    runway: { ...state.runway, purchases: isDeposited ? [deposit] : [] },
+  } as RootState;
+  assert.equal(
+    getPayAwayNote(
+      selectIsPayAway(read, first.dayKey, today),
+      270_000,
+      120_000,
+      30_000,
+    ),
+    note,
+  );
+});
 mock.timers.reset();
 console.log('cover card: the figures at Plan, Track and Link');

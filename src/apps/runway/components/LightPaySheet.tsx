@@ -56,7 +56,11 @@ import type { Cents, RecordLine } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { previewLightPay } from '@apps/runway/utils/lightPayPreview';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
-import { createLedgerMemo } from '@apps/runway/utils/savedPreview';
+import {
+  createLedgerMemo,
+  getPayAwayNote,
+  selectIsPayAway,
+} from '@apps/runway/utils/savedPreview';
 import {
   getRoom,
   getTotal,
@@ -115,6 +119,9 @@ function LightPaySheet({
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const planStance = useAppSelector(selectStance);
   const balances = useAppSelector(selectBalances);
+  const isPayAway = useAppSelector((state) =>
+    selectIsPayAway(state, incomeDayKey, today),
+  );
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const emojiOf = useRecordedEmojiResolver();
   const items = useAppSelector((state) => state.runway.items);
@@ -451,6 +458,16 @@ function LightPaySheet({
                       )}
               </SensitiveValue>
             </span>
+            {isPicked && place.id === FREE_PLACE && !isHidden && (
+              <span className='text-muted-foreground block text-sm font-normal'>
+                {getPayAwayNote(
+                  isPayAway,
+                  place.hasCents,
+                  getAfter(place),
+                  amounts[FREE_PLACE] ?? 0,
+                )}
+              </span>
+            )}
             {dueNowIds.has(place.id) && (
               <span className='text-warning block text-sm font-normal'>
                 {LIGHT_PAY_WORDS.dueNow}

@@ -82,6 +82,8 @@ import {
   describeHeld,
   previewConfirm,
   previewConfirmCover,
+  getPayAwayNote,
+  selectIsPayAway,
 } from '@apps/runway/utils/savedPreview';
 import { formatRange } from '@apps/runway/utils/rangeText';
 
@@ -142,6 +144,9 @@ function ConfirmSheet({
   const { day, draft } = view;
   const today = todayAsUtcDate();
   const balances = useAppSelector(selectBalances);
+  const isPayAway = useAppSelector((state) =>
+    selectIsPayAway(state, day.dayKey, today),
+  );
   // The preview below reads the whole ledger, so any of it changing draws the sheet again.
   const ledger = useAppSelector((state) => state.runway);
   const emojiOf = useRecordedEmojiResolver();
@@ -256,6 +261,8 @@ function ConfirmSheet({
   const cover = isCoverGone ? 0 : Math.min(coverChoice, gap);
   const rest = gap - cover;
   const isOfferingCover = rest > 0 && coverable > cover;
+  // Hidden, every gap asks the same way: what Free to Spend can do would give its sign away.
+  const isCoverAsked = isHidden ? rest > 0 : isOfferingCover;
   const isNoticeShown = hasAmount && difference < 0;
   const nextDayOn = comingDays.find((coming) => coming.on > day.on)?.on ?? null;
   const suggestion =
@@ -274,7 +281,7 @@ function ConfirmSheet({
     if (arrivedOn === null || arrivedOn > today)
       return { text: CONFIRM_WORDS.needsDate, door: null };
     if (hasBadLine) return { text: CONFIRM_WORDS.needsLineAmount, door: null };
-    if (isOfferingCover)
+    if (isCoverAsked)
       return {
         text: isNoticeShown
           ? CONFIRM_COVER_WORDS.needsCover
@@ -341,7 +348,7 @@ function ConfirmSheet({
     if (
       Object.keys(lineInputs).length === 0 &&
       suggested.length > 0 &&
-      !isOfferingCover
+      !isCoverAsked
     )
       applyCuts();
     setIsChoosing(true);
@@ -458,7 +465,7 @@ function ConfirmSheet({
       return CONFIRM_FLOW_WORDS.lessNothingLeft;
     return CONFIRM_FLOW_WORDS.lessGap(
       formatCents(gap),
-      isOfferingCover && cover === 0,
+      isCoverAsked && cover === 0,
     );
   };
 
@@ -551,6 +558,12 @@ function ConfirmSheet({
               freeCents={room < gap ? room : freeNowCents}
               freeAfterCents={covering?.freeAfterCents ?? freeNowCents}
               freeNowCents={freeNowCents}
+              note={getPayAwayNote(
+                isPayAway,
+                freeNowCents,
+                covering?.freeAfterCents ?? freeNowCents,
+                cover,
+              )}
               isHidden={isHidden}
               isDisabled={isSaving}
               onCover={() => setCoverChoice(coverable)}

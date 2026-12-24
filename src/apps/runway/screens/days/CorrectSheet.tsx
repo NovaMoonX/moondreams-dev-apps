@@ -80,6 +80,8 @@ import {
   describeHeld,
   previewCorrection,
   previewCorrectionCover,
+  getPayAwayNote,
+  selectIsPayAway,
 } from '@apps/runway/utils/savedPreview';
 import type { Cents, CorrectionChange, DateOnly } from '@apps/runway/types';
 import type { DayTickLists } from '@apps/runway/engine/moveDone';
@@ -128,6 +130,9 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const cutsId = useId();
   const { isHidden } = useValuesHidden();
   const balances = useAppSelector(selectBalances);
+  const isPayAway = useAppSelector((state) =>
+    selectIsPayAway(state, dayKey, todayAsUtcDate()),
+  );
   // The preview and the give-back read the whole ledger, so any of it changing draws the sheet again.
   const ledger = useAppSelector((state) => state.runway);
   const dayOn = useAppSelector(
@@ -240,6 +245,8 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const cover = isCoverGone ? 0 : Math.min(coverChoice, gap);
   const rest = gap - cover;
   const isOfferingCover = rest > 0 && coverable > cover;
+  // Hidden, every gap asks the same way: what Free to Spend can do would give its sign away.
+  const isCoverAsked = isHidden ? rest > 0 : isOfferingCover;
   const correctedLines = corrected?.lines ?? base.lines;
   const billLineIds = new Set(
     base.lines
@@ -270,7 +277,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const getBlocker = (): Blocker | null => {
     if (!hasAmount) return { text: CONFIRM_WORDS.needsAmount, door: null };
     if (hasBadLine) return { text: CONFIRM_WORDS.needsLineAmount, door: null };
-    if (isOfferingCover)
+    if (isCoverAsked)
       return { text: CONFIRM_COVER_WORDS.needsCover, door: 'cover' };
     if (rest > 0) return { text: CORRECT_COVER_WORDS.needsCuts, door: 'cuts' };
     if (!isChanged) return { text: CORRECT_WORDS.nothingChanged, door: null };
@@ -297,6 +304,15 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
     step === 'review' && saving !== null && blocker === null
       ? readPreview(ledger, [base.recordId, saving], () =>
           previewCorrection(store.getState(), base, saving),
+        )
+      : null;
+  const payNote =
+    saved !== null && freeCents !== null
+      ? getPayAwayNote(
+          isPayAway,
+          freeCents,
+          saved.freeAfterCents,
+          Math.max(0, -(saving?.freeToSpendCents ?? 0)),
         )
       : null;
   const heldNotes = describeHeld(
@@ -577,6 +593,12 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                   freeCents={isGivingBack || room < gap ? room : freeNowCents}
                   freeAfterCents={covering?.freeAfterCents ?? freeNowCents}
                   freeNowCents={freeNowCents}
+                  note={getPayAwayNote(
+                    isPayAway,
+                    freeNowCents,
+                    covering?.freeAfterCents ?? freeNowCents,
+                    cover,
+                  )}
                   freeLead={
                     isGivingBack ? CORRECT_COVER_WORDS.freeLead : undefined
                   }
@@ -675,15 +697,22 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                       beforeLabel={CORRECT_COVER_WORDS.now}
                       afterLabel={CORRECT_WORDS.corrected}
                       detail={
-                        saving.freeToSpendCents < 0 ? (
-                          <p className='text-muted-foreground text-sm'>
-                            <MaskedText>
-                              {CORRECT_COVER_WORDS.coversDay(
-                                formatCents(-saving.freeToSpendCents),
-                              )}
-                            </MaskedText>
-                          </p>
-                        ) : undefined
+                        <>
+                          {saving.freeToSpendCents < 0 && (
+                            <p className='text-muted-foreground text-sm'>
+                              <MaskedText>
+                                {CORRECT_COVER_WORDS.coversDay(
+                                  formatCents(-saving.freeToSpendCents),
+                                )}
+                              </MaskedText>
+                            </p>
+                          )}
+                          {!isHidden && payNote !== null && (
+                            <p className='text-muted-foreground text-sm'>
+                              {payNote}
+                            </p>
+                          )}
+                        </>
                       }
                     />
                   )}
