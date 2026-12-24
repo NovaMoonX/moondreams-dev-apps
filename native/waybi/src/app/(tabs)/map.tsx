@@ -54,6 +54,8 @@ import { isMoving, type WhereAccess, whereLine } from '@/map/whereLine';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
 import { photoUri } from '@/photos/photoModel';
+import { PlacesOnMap } from '@/places/PlacesOnMap';
+import { usePlaces } from '@/places/usePlaces';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
 // at their spot, and a sheet listing them with how fresh each spot is (src/data/freshness.ts), redrawn whenever what
@@ -286,8 +288,10 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
   useEffect(() => {
     if (idsKey === '' || !inFront) return;
     const stops = idsKey.split(',').flatMap((cid) => [
-      watchCircleMeta(
-        cid,
+      // Patient, as the spots are: being taken out of a circle refuses its reads a moment before the list of
+      // circles drops it, and that list's change stops this watch before anyone is told.
+      watchPatiently<CircleMeta | null>(
+        (onValue, onError) => watchCircleMeta(cid, onValue, onError),
         (meta) => {
           setMetas((all) => ({ ...all, [cid]: meta }));
           setFailures(settledOn(`meta:${cid}`));
@@ -297,8 +301,8 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
           showError("Couldn't load one of your circles.", error);
         },
       ),
-      watchCircleMembers(
-        cid,
+      watchPatiently<CircleMember[]>(
+        (onValue, onError) => watchCircleMembers(cid, onValue, onError),
         (list) => {
           setMembers((all) => ({ ...all, [cid]: list }));
           setFailures(settledOn(`members:${cid}`));
@@ -462,6 +466,11 @@ export default function MapHome() {
   const [explainingSlowed, setExplainingSlowed] = useState(false);
   const [mapsFor, setMapsFor] = useState<{ uid: string; isOpen: boolean } | null>(null);
   const circle = circles.list.find(({ cid }) => cid === pickedCid) ?? circles.list[0] ?? null;
+  const placesView = usePlaces(uid ?? '', { enabled: inFront });
+  // Away from the map nothing is read, so the list empties; the pictures keep the last full list until the map has
+  // read its places again, or MapLibre makes their annotations again and leaves a stray tap target (Android check).
+  const [places, setPlaces] = useState(placesView.places);
+  if (inFront && placesView.loaded && places !== placesView.places) setPlaces(placesView.places);
   // Photos of the people in the circle on show; anyone without one keeps their initial.
   const photos = useCirclePhotos(circle?.cid ?? null);
   const circleName = circle?.meta?.name ?? 'Your circle';
@@ -760,6 +769,7 @@ export default function MapHome() {
             {layers.map((layer) => (
               <Layer key={layer.id} {...layer} />
             ))}
+            <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} />
             {pinned.map((person) => {
               const spot = person.spot as LiveSpot;
               return (
