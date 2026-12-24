@@ -11,8 +11,8 @@ import {
   formatInviteCode,
   inviteUrl,
   isInviteCode,
-  WAYBI_TAGLINE,
 } from '@shared/waybi/invite';
+import { WAYBI_TAGLINE } from '@shared/waybi/copy';
 
 // The page an invite link opens when Waybi isn't on the phone, or on a computer (owner, Dec 22: a real link people can
 // tap, with a web page that sends them to the app). On a phone with Waybi, Android App Links and iOS universal links

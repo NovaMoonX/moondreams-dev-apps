@@ -65,7 +65,7 @@ export const LEVEL_CHOICES: readonly {
   {
     level: 'places',
     title: 'They hear when you come and go',
-    body: 'No dot. They get a note when you get to or leave places you share, like home.',
+    body: "No dot. They're notified when you get to or leave places you share, like home.",
     chip: 'Arrive & leave',
   },
   {
@@ -102,7 +102,7 @@ export const OFFLINE_LINE =
  * Resolves once the phone is connected to the database, or rejects after a few seconds. Offline, the database would
  * queue a write and send it whenever the phone is back, long after the person was told it failed or gave up on it.
  */
-function whenConnected(): Promise<void> {
+export function whenConnected(): Promise<void> {
   return new Promise((resolve, reject) => {
     const state = { settled: false, stop: () => {} };
     const settle = (finish: () => void) => {
@@ -131,7 +131,7 @@ function whenConnected(): Promise<void> {
 }
 
 /** `write`, or an `OfflineError` once it has gone unconfirmed for a while; the write itself still lands later. */
-const confirmedWithin = <T>(write: Promise<T>, what: string): Promise<T> =>
+export const confirmedWithin = <T>(write: Promise<T>, what: string): Promise<T> =>
   new Promise((resolve, reject) => {
     const timer = setTimeout(
       () =>

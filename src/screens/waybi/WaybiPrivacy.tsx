@@ -1,0 +1,183 @@
+import { Link } from 'react-router-dom';
+
+import { WAYBI_PATHS } from '@shared/waybi/copy';
+
+import { DocList, DocSection, WaybiDoc } from './WaybiDoc';
+import { WAYBI_POLICY_DATE, WAYBI_SUPPORT_EMAIL } from './waybiContent';
+
+// Waybi's privacy policy, the page Google Play and the App Store link to. Every line says what the app's code does
+// on main, never what is planned: a PR that changes what Waybi collects, keeps, shows or sends changes this page and
+// WAYBI_POLICY_DATE too (.claude/rules/waybi.md). Places' data and address search (Geoapify, through our server,
+// with the typed text and an area rounded to about 11 km or a spot to about 110 m) are on main (#1685) and now have
+// their screens (#1692), so their lines are below; the Live level's data (#1682) gets its lines with its screen PR.
+// The street lookup also names where someone is on the map's list (#1791). Leaving a circle and deleting your account
+// each ask what happens to your places there (#1695, #1774), and those PRs change the Keeping and deleting lines here
+// and on the deletion page. Lines waiting on their
+// PR: arrive and leave notes (#1604), the map from OpenFreeMap (#1653: it gets the IP address and the map area on screen, never the location),
+// notifications through Firebase and Apple, and Delete account (#1660, which this page and the deletion page already
+// describe). The 30-day path cleanup is on main (#1689, pruneWaybiPoints runs daily), so the path lines say 30 days.
+// Backups: Firestore daily, kept 14 days (owner, Dec 21); Realtime Database backups aren't on yet, and get a line when they are.
+
+const mail = (
+  <a href={`mailto:${WAYBI_SUPPORT_EMAIL}`}>{WAYBI_SUPPORT_EMAIL}</a>
+);
+
+export default function WaybiPrivacy() {
+  return (
+    <WaybiDoc
+      title='Privacy policy'
+      intro={
+        <>
+          <p className='waybi-muted text-[15px]'>
+            Effective {WAYBI_POLICY_DATE}
+          </p>
+          <p>
+            Waybi lets you share where you are with the people you pick. This
+            page says what Waybi collects, who sees it, and how to remove it.
+          </p>
+        </>
+      }
+    >
+      <DocSection title='What Waybi collects'>
+        <DocList>
+          <li>
+            <strong>Your account:</strong> your name, email address and profile
+            photo from Google or Apple when you sign in, and your phone number
+            if you add one.
+          </li>
+          <li>
+            <strong>Where you are:</strong> your phone&apos;s location,
+            including while Waybi is in the background, with how accurate it is
+            and how fast you&apos;re going, so your circles stay up to date.
+          </li>
+          <li>
+            <strong>Whether you&apos;re moving:</strong> your phone&apos;s
+            motion sensors tell Waybi when you&apos;re still, so it can check
+            your location less often and save battery.
+          </li>
+          <li>
+            <strong>Your path:</strong> each spot your phone sends is kept with
+            your account for 30 days, and only you can see it.
+          </li>
+          <li>
+            <strong>Your photo:</strong> if you add one, a small copy of the
+            photo you pick from your phone, kept for your own pin and for each
+            circle you&apos;re in. Waybi never uses your camera.
+          </li>
+          <li>
+            <strong>Your places:</strong> the name, spot and size of each place
+            you add, like Home or Work, and which circles you add it to.
+          </li>
+          <li>
+            <strong>Your circles:</strong> who is in them, what each circle can
+            see, any break you take, and anyone you share with one to one until
+            a time you set.
+          </li>
+        </DocList>
+      </DocSection>
+
+      <DocSection title='Location and motion access'>
+        <p>
+          Waybi asks before it reads your location, and asks again before it
+          reads it in the background. It asks before it uses your phone&apos;s
+          motion sensors too. You can turn either off in your phone&apos;s
+          settings at any time; your circles then see when you were last seen.
+        </p>
+      </DocSection>
+
+      <DocSection title='Who can see what'>
+        <p>
+          People in your circles see only what you picked for that circle: where
+          you are now, with how accurate it is, how fast you&apos;re going and
+          whether you&apos;re still, or nothing. People in a circle see the
+          places you add to it, with your name. Your photo, if you added one,
+          shows on your pin for everyone in your circles, whatever they see of
+          you. Nobody but you sees the path you took. A share with one person
+          ends at the time you set, at most 7 days later. A break, a change to
+          what a circle sees, or leaving a circle takes effect right away.
+        </p>
+      </DocSection>
+
+      <DocSection title='How Waybi uses it'>
+        <p>
+          To show your circles where you are, to keep your account working and
+          safe, and to fix problems. Waybi has no ads, and your location is
+          never sold or used to build an advertising profile.
+        </p>
+      </DocSection>
+
+      <DocSection title='Services Waybi uses'>
+        <DocList>
+          <li>
+            <strong>Google Firebase</strong> stores your account, circles and
+            location, signs you in and sends the texts with your sign-in codes.{' '}
+            <a href='https://policies.google.com/privacy'>
+              Google&apos;s privacy policy
+            </a>
+            .
+          </li>
+          <li>
+            <strong>Google Sign-In and Sign in with Apple</strong> share your
+            name and email with Waybi when you choose them.{' '}
+            <a href='https://www.apple.com/legal/privacy/'>
+              Apple&apos;s privacy policy
+            </a>
+            .
+          </li>
+          <li>
+            <strong>Google Play Integrity and Apple App Attest</strong> check
+            that each request comes from the real Waybi app.
+          </li>
+          <li>
+            <strong>Expo</strong> delivers app updates and receives your IP
+            address and basic app details, never your account.{' '}
+            <a href='https://expo.dev/privacy'>Expo&apos;s privacy policy</a>.
+          </li>
+          <li>
+            <strong>Geoapify</strong> finds the address you type when you add a
+            place, and names the street near a spot, so the people who can see
+            where you are read &quot;Near 2nd Street&quot; when the map on their
+            phone has no name there. Waybi&apos;s server sends it the words you
+            typed and a rough area, or the spot rounded to about 360 feet, never
+            who you are.{' '}
+            <a href='https://www.geoapify.com/privacy-policy/'>
+              Geoapify&apos;s privacy policy
+            </a>
+            .
+          </li>
+        </DocList>
+      </DocSection>
+
+      <DocSection title='Keeping and deleting'>
+        <p>
+          Your current spot is replaced each time it updates. Removing your
+          photo deletes it and every copy, and leaving a circle deletes your
+          copy there. Each spot on your path is removed about 30 days after your
+          phone sent it. Everything else is kept while your account is open.
+          When you delete your account in the app, your circles stop seeing you
+          right away, and within 14 days your Waybi data and phone number are
+          removed for good. Until then you can cancel. Daily backups of some
+          account details are kept for 14 days, so those copies go within 14
+          days after that. See{' '}
+          <Link to={WAYBI_PATHS.deleteAccount}>Delete your account</Link>.
+        </p>
+      </DocSection>
+
+      <DocSection title='Children'>
+        <p>
+          Waybi is not for children under 13, and we don't knowingly collect
+          information from them. If you think a child has an account, write to{' '}
+          {mail} and we'll delete it.
+        </p>
+      </DocSection>
+
+      <DocSection title='Changes to this policy'>
+        <p>When this policy changes, the date at the top changes too.</p>
+      </DocSection>
+
+      <DocSection title='Contact'>
+        <p>Questions about your privacy? Write to {mail}.</p>
+      </DocSection>
+    </WaybiDoc>
+  );
+}

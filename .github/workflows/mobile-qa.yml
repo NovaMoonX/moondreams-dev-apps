@@ -136,10 +136,13 @@ jobs:
           npm ci --prefix functions --no-audit --no-fund
           npm --prefix functions run build
           npx --yes tsx@4 scripts/appKeys/pinDevKeyrings.ts
+      # Without a signed-in Firebase CLI the Functions emulator can't look up the project's database, so its Admin SDK
+      # writes to the namespace `moondreams-dev-apps` while the app reads `moondreams-dev-apps-default-rtdb`: a callable's
+      # write (a deletion request, an invite join) never reached the app (#1660). DATABASE_URL points both at the same one.
       - name: Start the Firebase emulators and Metro
         if: github.event_name == 'pull_request'
         run: |
-          (cd ../.. && JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" npx --yes firebase-tools@15.27.0 emulators:start --only auth,firestore,database,functions --project moondreams-dev-apps > "$RUNNER_TEMP/emulators.log" 2>&1 &)
+          (cd ../.. && DATABASE_URL="https://moondreams-dev-apps-default-rtdb.firebaseio.com" JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" npx --yes firebase-tools@15.27.0 emulators:start --only auth,firestore,database,functions --project moondreams-dev-apps > "$RUNNER_TEMP/emulators.log" 2>&1 &)
           EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true CI=1 npx expo start --dev-client --port 8081 > "$RUNNER_TEMP/metro.log" 2>&1 &
           for i in $(seq 1 90); do curl -sf http://127.0.0.1:9099/ >/dev/null && curl -sf http://127.0.0.1:8081/status >/dev/null && break; sleep 2; done
           # Stop here, with the emulators' own log, when they didn't come up: the flows would only fail later at sign-in.
@@ -179,7 +182,9 @@ jobs:
           ram-size: 4096M
           disk-size: 6000M
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # swangle_indirect (ANGLE over SwiftShader): with swiftshader_indirect the map drew tiles and place rings but no
+          # symbol layer at all, so no street names and no people pins (#1779, Dec 23).
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: native/waybi
           script: bash scripts/ciFlows.sh
       - name: Time taken

@@ -67,6 +67,10 @@ jobs:
       - run: npm run open-in-maps:check
       # Where Waybi opens: the welcome on a fresh install, sign-in after it, home when signed in; every guard names its redirect.
       - run: npm run -s routing:check
+      # Your photo: its rules, the step after the first circle, Your account and the map (src/photos/).
+      - run: npm run -s photo:check
+      # Nothing sits under the system bars: the tab bar fits its labels, every screen uses Screen (docs/conventions/foldables.md).
+      - run: npm run -s bars:check
       # The invite code is on its way before its screen opens, and says so while it travels (src/data/inviteCache.ts).
       - run: npm run -s invite:check
       # Share end times and the "who sees you" list (src/data/shareTimes.ts).
@@ -79,10 +83,14 @@ jobs:
       - run: npm run live:check
       # What a viewer sees of a Live sharer: who is read, the Live label windows, slowed and paused, on a fixed clock.
       - run: npm run live-dot:check
+      # The line under each name on the map's list: places, roads and speed, "Near you", towns, miles, levels (src/map/whereLine.ts).
+      - run: npm run -s where-line:check
       # A spot's stopped reasons are one list in the rules, the app and both trackers.
       - run: npm run stopped:check
       # Debug details start closed: screens reach debug viewers only through DebugBlock's Details row or useShowError.
       - run: npm run debug:check
+      # React Native Firebase is patched so a start-up race on the database emulator can't crash a development build.
+      - run: npm run -s database-emulator:check
       # Whether the phone sends Live: circles, Go Live, breaks, Nothing and the battery rule, on a fixed clock.
       # Distances in miles or kilometres, minutes as "min", and no bare "m" after a number in src/ (src/lib/units.ts).
       - run: npm run -s units:check
