@@ -49,6 +49,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 0.1.4 goes to Play only on the owner's word. These come first:
 
 - [ ] **Required: Live keeps running with Waybi closed.** Today Live turns itself off about 10 minutes after Waybi is closed or put in the background. Close Waybi with Live on, leave the phone for 30 minutes, and the person watching still sees Live moving. A CI check covers it too (the Live lane's fix; the owner said 0.1.4 waits for it, Dec 23 10:17 PM ET).
+- [ ] **Required: the map opens without crashing on a cold start** ([#1770](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1770)). Close Waybi fully and open it three times: the map shows each time. CI's three-reopen check covers it too. Before this fix, CI's phone crashed now and then as the map loaded after a restart, and a real phone could too.
 - [ ] **Target: the missing-permission banner, Physical activity included** ([#1759](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1759)). Deny location, then Physical activity: the map and **Sharing** each say what's missing and how to turn it on. If it isn't ready, the owner decides whether 0.1.4 waits for it.
 
 ## Added in 0.1.4
