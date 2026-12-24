@@ -362,7 +362,7 @@ export interface ItemSheetProps {
   onClose: () => void;
   /** What the figure is ("Each income day", "Next payment", "Saved"). */
   figureLabel?: string;
-  /** The figure is the bill's next payment, which a later one paid past a late one replaces with what was paid. */
+  /** The figure is the bill's next payment, which once paid is headed by its date over what was paid. */
   isNextPayment?: boolean;
   /** Left out for an item with no amount of its own (an income source). */
   figure?: string;
@@ -2001,14 +2001,7 @@ function ItemSheet({
 
   const ownHero = getOwnHero();
   const markPaidSub = owed ? getMarkPaidSub(owed) : [];
-  // Once a later payment is paid past a late one, "next" would name the paid one.
-  const paidPastLate =
-    isNextPayment &&
-    oldestLate &&
-    payment?.paid &&
-    payment.dueOn > oldestLate.dueOn
-      ? payment.paid
-      : null;
+  const paidNext = isNextPayment ? (payment?.paid ?? null) : null;
   const quick =
     quickChange ?? (figureLabel === undefined ? ownQuick : undefined);
   const isPlainEdit =
@@ -2104,13 +2097,13 @@ function ItemSheet({
       )}
       <SheetHead
         label={
-          paidPastLate
-            ? formatDateOrdinalUTC(paidPastLate.dueOn)
+          paidNext
+            ? formatDateOrdinalUTC(paidNext.dueOn)
             : (figureLabel ?? ownHero.label)
         }
         figure={
-          paidPastLate
-            ? formatCents(paidPastLate.amountCents)
+          paidNext
+            ? formatCents(paidNext.amountCents)
             : (figure ?? ownHero.figure)
         }
         suffix={figureSuffix}

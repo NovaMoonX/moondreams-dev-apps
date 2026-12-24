@@ -165,7 +165,20 @@ function BillFillView({
         <>
           {lateSplit.late.map((payment) => (
             <div key={payment.dueOn} className='space-y-1 text-sm'>
-              <p className='font-medium'>
+              <p
+                className={join(
+                  'font-medium',
+                  payment.heldCents < payment.totalCents &&
+                    !isHidden &&
+                    'text-(--runway-warning-ink)',
+                )}
+              >
+                {payment.heldCents < payment.totalCents && (
+                  <AlertTriangle
+                    className='mr-1.5 inline-block h-4 w-4 align-[-3px]'
+                    aria-hidden='true'
+                  />
+                )}
                 <MaskedText>
                   {LATE_BILL_WORDS.group(
                     formatDateOrdinalUTC(payment.dueOn),
