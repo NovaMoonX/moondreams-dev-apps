@@ -33,10 +33,45 @@ if ! maestro test delete-account.yaml --test-output-dir "../../$OUT/delete-accou
   adb logcat -d | grep -E "ReactNativeJS" | tail -n 60
   echo "::endgroup::"
 fi
+# The map, the theme switch and the pin check (.maestro/ci/map-pins.yaml), on a fresh install after the smoke flow.
+# On Android MapLibre draws pins into the map, so the check compares the map area with Robin Map's spot (pins-on) and
+# without it (pins-off): too few changed pixels means no pin was drawn, a bug people would see (Dec 22, CI's run of
+# #1653's map drew no pins at all). The map area is the screen above the people sheet, rows 140 to 1120 on the
+# 1080 x 2400 emulator; the threshold of 400 pixels is well under one pin and well over the map's own noise.
+mkdir -p "../../$OUT/map"
+if ! maestro test map-pins.yaml --test-output-dir "../../$OUT/map" > "../../$OUT/map.log" 2>&1; then
+  status=1
+  echo "::error::The map flow failed (log: map.log)."
+  echo "::group::Map: on screen when it stopped"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
+  echo "::endgroup::"
+else
+  # Maestro writes a flow's pictures into --test-output-dir or beside the flow, depending on the version; look in both.
+  on_shot="$(find "../../$OUT/map" . -maxdepth 4 -name 'pins-on.png' 2>/dev/null | head -1 || true)"
+  off_shot="$(find "../../$OUT/map" . -maxdepth 4 -name 'pins-off.png' 2>/dev/null | head -1 || true)"
+  # GitHub's Ubuntu 24.04 machines don't come with ImageMagick.
+  command -v compare >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1 || true
+  if [ -z "$on_shot" ] || [ -z "$off_shot" ] || ! command -v compare >/dev/null; then
+    status=1
+    echo "::error::The pin check couldn't run: pins-on ${on_shot:-missing}, pins-off ${off_shot:-missing}, compare $(command -v compare || echo missing)."
+  else
+    # compare exits 1 when the pictures differ, which is the pass here; the script runs with set -e and pipefail.
+    changed=$(compare -metric AE -fuzz 8% <(convert "$on_shot" -crop 1080x980+0+140 +repage png:-) \
+      <(convert "$off_shot" -crop 1080x980+0+140 +repage png:-) null: 2>&1 | cut -d' ' -f1 || true)
+    echo "Pin check: ${changed:-?} pixels of the map changed when Robin Map's spot was taken away."
+    if ! [ "${changed%%.*}" -ge 400 ] 2>/dev/null; then
+      status=1
+      echo "::error::The map drew no pin for Robin Map: the map looked the same with and without the spot (a bug people would see)."
+    fi
+  fi
+  # The pin check's pictures are for the check, not for review.
+  mkdir -p "../../$OUT/checks"; mv "$on_shot" "$off_shot" "../../$OUT/checks/" 2>/dev/null || true
+fi
 cd ../..
 # The whole log goes in the job output too, since the run's artifact can be slow to reach.
 echo "::group::Maestro log"; cat "$OUT/maestro.log"; echo "::endgroup::"
 echo "::group::Delete account log"; cat "$OUT/delete-account.log" 2>/dev/null; echo "::endgroup::"
+echo "::group::Map log"; cat "$OUT/map.log" 2>/dev/null; echo "::endgroup::"
 # One line per step, in order and nested flows included, so a failure names the exact step it stopped at.
 for f in $(find "$OUT" -maxdepth 3 -name "commands*.json" 2>/dev/null); do
   echo "::group::Steps in $f"
