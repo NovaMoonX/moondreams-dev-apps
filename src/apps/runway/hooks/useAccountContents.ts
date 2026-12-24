@@ -455,9 +455,20 @@ export function useAccountContents(account: OpenAccount, today: number) {
                     emoji: null,
                     cents: partCents,
                     kind: 'moved',
-                    detail: ACCOUNT_WORDS.movedUntil[move.until](
+                    detail: ACCOUNT_WORDS.movedShort(
                       formatDateOrdinalUTC(move.movedOn),
                     ),
+                    moved: {
+                      fromAccountId: isComing
+                        ? move.otherAccountId
+                        : own.accountId,
+                      toAccountId: isComing
+                        ? own.accountId
+                        : move.otherAccountId,
+                      on: move.movedOn,
+                      until: move.until,
+                      isComing,
+                    },
                     ...(isInBalance ? {} : { barCents: 0 }),
                   },
                 ];

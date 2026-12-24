@@ -18,6 +18,7 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import HopRoute from '@apps/runway/components/HopRoute';
 import IconTile from '@apps/runway/components/IconTile';
 import ItemRow from '@apps/runway/components/ItemRow';
 import PurchaseRow from '@apps/runway/components/PurchaseRow';
@@ -36,6 +37,7 @@ import type { BankOwed } from '@apps/runway/engine/cards';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isOwnMoveKind } from '@apps/runway/engine/matching';
 import { selectCardDueOnByCard } from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectAccounts } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import {
   formatSigned,
@@ -121,6 +123,7 @@ function AccountRowBreakdown({
   // A card's move page exists only while it has a due day, so a door to it is promised only then.
   const dueOnByCard = useAppSelector(selectCardDueOnByCard);
   const isVeryShort = useIsShortScreen(VERY_SHORT_SCREEN_MAX_HEIGHT);
+  const accounts = useAppSelector(selectAccounts);
   const [search, setSearch] = useState('');
   const byId = new Map(purchases.map((purchase) => [purchase.id, purchase]));
   const nameOf = (itemId: string) => looks.get(itemId)?.name ?? '';
@@ -384,7 +387,11 @@ function AccountRowBreakdown({
 
   return (
     <div className='space-y-4 max-sm:min-h-[calc(92dvh-7.75rem)]'>
-      <BackHeading onBack={onBack} backLabel={backTitle} title={row.name} />
+      <BackHeading
+        onBack={onBack}
+        backLabel={backTitle}
+        title={<span className='line-clamp-2'>{row.name}</span>}
+      />
       <SheetHead
         label={headLabel}
         figure={formatSigned(row.cents)}
@@ -395,6 +402,28 @@ function AccountRowBreakdown({
         }
         isLabelDroppedWhenShort={headLabel === ACCOUNT_WORDS.inThisAccount}
       />
+      {row.moved && (
+        <div className='border-border bg-card space-y-2 rounded-2xl border p-3 text-sm'>
+          <p className='sr-only'>
+            {ACCOUNT_WORDS.movedRoute(
+              accountNameOf(row.moved.fromAccountId),
+              accountNameOf(row.moved.toAccountId),
+            )}
+          </p>
+          <HopRoute
+            fromAccountId={row.moved.fromAccountId}
+            fromName={accountNameOf(row.moved.fromAccountId)}
+            toAccountId={row.moved.toAccountId}
+            toName={accountNameOf(row.moved.toAccountId)}
+            accounts={accounts}
+            isStrong
+          />
+          <p>{ACCOUNT_WORDS.movedOn(formatDateOrdinalUTC(row.moved.on))}</p>
+          <p className='text-muted-foreground'>
+            {ACCOUNT_WORDS.movedUntil[row.moved.until]}
+          </p>
+        </div>
+      )}
       {doors.length > 0 && (
         <ActionGroup>
           {doors.map(([key, door]) => (
