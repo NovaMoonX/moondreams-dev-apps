@@ -25,6 +25,7 @@ export { claimWaybiDevice } from './apps/waybi/waybiDevices.js';
 export { askWaybiCheckIn } from './apps/waybi/checkInCallables.js';
 export { answerWaybiCheckIn } from './apps/waybi/checkInCallables.js';
 export { sendWaybiVisitAlerts } from './apps/waybi/sendVisitAlerts.js';
+export { nudgeQuietWaybiPhones } from './apps/waybi/nudgeQuietPhones.js';
 export { updateWaybiHistoryOnUpload } from './apps/waybi/syncHistory.js';
 export { updateWaybiHistoryOnZone } from './apps/waybi/syncHistory.js';
 export { sendEatSoonDigest } from './apps/pinch/sendEatSoonDigest.js';

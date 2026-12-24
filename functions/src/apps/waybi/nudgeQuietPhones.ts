@@ -1,0 +1,88 @@
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { getDatabase, type Reference } from 'firebase-admin/database';
+import { getMessaging } from 'firebase-admin/messaging';
+import { logger } from 'firebase-functions';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
+
+import { isSharing, planQuiet, quietPush, type QuietState } from './quietPhones.js';
+import { pushToWaybi } from './waybiDevices.js';
+import { readDevices } from './waybiPush.js';
+
+if (getApps().length === 0) {
+  initializeApp();
+}
+
+const keysOf = (value: unknown) => (value && typeof value === 'object' ? Object.keys(value) : []);
+
+/** One sharer: works out the plan from what the database holds, then carries it out. */
+async function checkOne(root: Reference, uid: string, live: unknown, nowMs: number) {
+  const record = live as { atMs?: unknown; stopped?: unknown } | null;
+  const spot =
+    record && typeof record.atMs === 'number'
+      ? { atMs: record.atMs, stopped: typeof record.stopped === 'string' ? record.stopped : null }
+      : null;
+  const [circles, direct, devicesRaw, setting, stateRaw] = await Promise.all([
+    root.child(`waybi/userCircles/${uid}`).get(),
+    root.child(`waybi/direct/${uid}`).get(),
+    root.child(`waybi/devices/${uid}`).get(),
+    root.child(`waybi/settings/${uid}/quietAlerts`).get(),
+    root.child(`waybi/quietPhones/${uid}`).get(),
+  ]);
+  const members = await Promise.all(
+    keysOf(circles.val()).map(async (cid) => (await root.child(`waybi/circles/${cid}/members/${uid}`).get()).val()),
+  );
+  const directUntils = Object.values((direct.val() ?? {}) as Record<string, { until?: unknown }>).map((d) => d?.until);
+  const devices = readDevices(uid, devicesRaw.val());
+  const state = stateRaw.val() as QuietState | null;
+  const plan = planQuiet({
+    nowMs,
+    spot,
+    sharing: isSharing(members, directUntils, nowMs),
+    platforms: devices.map((d) => d.platform),
+    alertsOn: setting.val() !== false,
+    state: state && typeof state.spotAt === 'number' ? state : null,
+  });
+  if (plan.silent) {
+    const tokens = devices.filter((d) => d.platform === 'android').map((d) => d.token);
+    // Data only, high priority: Android wakes Waybi for it and may let it start its tracking service. Nothing shows.
+    const answer = await getMessaging().sendEachForMulticast({
+      tokens,
+      data: { kind: 'waybi-quiet-check' },
+      android: { priority: 'high', ttl: 15 * 60 * 1000, collapseKey: 'waybi-quiet-check' },
+    });
+    logger.info('waybi.quiet.silent', { sent: answer.successCount, failed: answer.failureCount });
+  }
+  if (plan.notify) {
+    await pushToWaybi(root, [uid], quietPush(plan.notify));
+    logger.info('waybi.quiet.notified', { kind: plan.notify, count: plan.next?.notified ?? 0 });
+  }
+  const ref = root.child(`waybi/quietPhones/${uid}`);
+  if (plan.next === null) {
+    if (state !== null) await ref.remove();
+  } else if (JSON.stringify(plan.next) !== JSON.stringify(state)) {
+    await ref.set(plan.next);
+  }
+}
+
+/** Every 15 minutes: a silent push to a sharer's quiet phone, then a notification only if no spot follows (quietPhones.ts). */
+export const nudgeQuietWaybiPhones = onSchedule(
+  { schedule: 'every 15 minutes', region: 'us-central1', timeoutSeconds: 300 },
+  async () => {
+    const root = getDatabase().ref();
+    const nowMs = Date.now();
+    const [lives, kept] = await Promise.all([root.child('waybi/live').get(), root.child('waybi/quietPhones').get()]);
+    const all = (lives.val() ?? {}) as Record<string, unknown>;
+    // A person whose spot record is gone still has their kept state cleared.
+    const uids = [...new Set([...Object.keys(all), ...keysOf(kept.val())])];
+    let failed = 0;
+    for (const uid of uids) {
+      try {
+        await checkOne(root, uid, all[uid] ?? null, nowMs);
+      } catch (error) {
+        failed += 1;
+        logger.warn('waybi.quiet.failed', { error: String(error) });
+      }
+    }
+    logger.info('waybi.quiet.checked', { people: uids.length, failed });
+  },
+);
