@@ -45,7 +45,8 @@ async function save(uid: string, next: PendingSet) {
   current = next;
   listeners.forEach((listener) => listener());
   const now = Date.now();
-  holdTrackingUploads(Object.values(next).some((p) => holdsUploads(p, now)));
+  // The phone's tracking gets a copy, so it can send them itself once there's a signal, even with Waybi closed.
+  holdTrackingUploads(Object.values(next).some((p) => holdsUploads(p, now)), uid, Object.values(next));
   await (Object.keys(next).length === 0
     ? AsyncStorage.removeItem(storageKey(uid))
     : AsyncStorage.setItem(storageKey(uid), JSON.stringify(next)));

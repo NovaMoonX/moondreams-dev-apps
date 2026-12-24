@@ -3,6 +3,7 @@
 // their real times, a circle left drops its picks, and only picks that show a circle less hold the phone's uploads.
 // Run by `npm run pending:check` and the Mobile checks workflow.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { addPending, decide, holdsUploads, removeIfSame } from '../src/data/pendingModel.ts';
 
@@ -12,7 +13,22 @@ const level = (value, was, atMs = NOW) => ({ cid: 'family', field: 'level', valu
 const brk = (value, was, atMs = NOW) => ({ cid: 'family', field: 'breakUntil', value, was, atMs });
 const member = (lvl, breakUntil = null) => ({ level: lvl, breakUntil });
 
+// The same table drives the phone's own sender (core WaitingChoiceTest), so the two can't drift apart.
+const table = JSON.parse(readFileSync(new URL('../src/data/pendingCases.json', import.meta.url), 'utf8'));
+const at = (min) => (min === null ? null : NOW + min * MIN);
+const fromTable = (c) => {
+  const p = c.pick.field === 'level'
+    ? level(c.pick.value, c.pick.was)
+    : brk(at(c.pick.value), at(c.pick.was));
+  const server = c.server === null ? null : member(c.server.level, at(c.server.breakUntil));
+  return [`table: ${c.name}`, () => {
+    assert.equal(decide(p, server, NOW), c.decide);
+    assert.equal(holdsUploads(p, NOW), c.holds);
+  }];
+};
+
 const cases = [
+  ...table.cases.map(fromTable),
   ['only the newest pick for a circle counts, and it remembers what the server had first', () => {
     let all = addPending({}, level('nothing', 'live', NOW - 2 * MIN));
     all = addPending(all, level('places', 'nothing', NOW - MIN));

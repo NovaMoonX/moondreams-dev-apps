@@ -33,7 +33,8 @@ public final class WaybiTrackingModule: Module {
     // (src/lib/firebase/appCheck.ts), and uploads wait for it, so nothing touches the database before.
     Function("configureUploads") { (_: String?, _: Int?, _: Bool) in Uploader.firebaseConfigured = true }
 
-    Function("holdUploads") { (held: Bool) in TrackingController.shared.holdUploads(held) }
+    // iOS uploads nothing until Waybi opens, so the app sends the waiting picks itself; only the hold is kept here.
+    Function("holdUploads") { (held: Bool, _: String?, _: String?) in TrackingController.shared.holdUploads(held) }
 
     AsyncFunction("requestPermission") { (promise: Promise) in
       TrackingController.shared.requestPermission { promise.resolve($0) }
