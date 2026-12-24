@@ -572,7 +572,7 @@ export default function MapHome() {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const byUid: Record<string, Person> = Object.fromEntries(pinned.map((person) => [person.member.uid, person]));
   // A tap on a pile can reach the map under it too; that one mustn't close the pile it just opened.
-  const openedAt = useRef(0);
+  const justOpened = useRef(false);
   const pilePins: PilePin[] = [
     ...pinned.map((person) => {
       const spot = person.spot as LiveSpot;
@@ -586,7 +586,10 @@ export default function MapHome() {
     const tap = pileTap(pile, pilePins, zoom);
     touched.current = frameFor;
     if (tap.kind === 'open') {
-      openedAt.current = Date.now();
+      justOpened.current = true;
+      setTimeout(() => {
+        justOpened.current = false;
+      }, 400);
       setOpenKey(tap.key);
     } else camera.current?.flyTo({ center: tap.center, zoom: tap.zoom, duration: 600 });
   };
@@ -662,7 +665,7 @@ export default function MapHome() {
           }}
           onRegionDidChange={(event) => setZoom(event.nativeEvent.zoom)}
           onPress={() => {
-            if (Date.now() - openedAt.current > 400) setOpenKey(null);
+            if (!justOpened.current) setOpenKey(null);
           }}
           onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
         >
