@@ -54,6 +54,9 @@ const kaiPlace = (name, kind, lat, lng, radiusM, ago, address) => {
 };
 put(`waybi/circlePlaces/${fam}`, Object.assign(inCircle(fam), {
   'seed-kai-school': kaiPlace('School', 'school', 40.6745, -73.9567, 300, 15, '1 Fulton Park Pl, Brooklyn, NY'),
+  // Beside the test person's spot (about 25 m north-east of it), so the map's picture shows a place's picture next to
+  // a person's pin and which one is drawn on top (#1696).
+  'seed-kai-corner': kaiPlace('Corner store', 'pin', 40.68305, -73.94042, 100, 1, 'Near Halsey Street'),
   'seed-kai-pool': kaiPlace('Swim club', 'pin', 40.6865, -73.9776, 150, 6, 'Near Bedford Ave'),
 }));
 // Left with Friends by someone no longer in it, so anyone there can change it.

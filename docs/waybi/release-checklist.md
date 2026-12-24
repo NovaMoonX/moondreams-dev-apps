@@ -43,7 +43,11 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Which circles:** every circle starts off; turning one on says who will see the place; **Save place** shows it under **Yours**.
 - [ ] **A place from someone in your circle:** "Added by …", your **People can hear when I'm here** switch flips at once and stays, and only its maker can change it.
 - [ ] **Take your place out of a circle:** a toast with **Undo** puts it back.
+- [ ] **Your places** (from **Who hears** on the Yours group): each of your places shows the circles that hear about it, or **Only you**; tapping one opens a sheet with a switch per circle, and **Done** closes it.
+- [ ] **Take a place out of a circle, then Undo** (on its page or in **Your places**): a second phone in that circle sees the place come back.
 - [ ] **Remove a place:** asks first, then it's gone from Places and the screen goes back.
+- [ ] **Map with places:** the picked circle's places show as rings with their pictures, people's pins sit on top of them (also after switching light and dark), and tapping a place's picture opens it.
+- [ ] **Map tab:** the picked circle's places (yours among them) show as rings with their picture in the middle; switching circles changes which circle's places show; tapping a picture opens the place.
 
 ## Location and notifications
 
@@ -61,9 +65,10 @@ Each line names what to do and what should happen. A line that the Maestro flows
 
 0.1.4 goes to Play only on the owner's word. These come first:
 
-- [ ] **Required: Live keeps running with Waybi closed.** Today Live turns itself off about 10 minutes after Waybi is closed or put in the background. Close Waybi with Live on, leave the phone for 30 minutes, and the person watching still sees Live moving. A CI check covers it too (the Live lane's fix; the owner said 0.1.4 waits for it, Dec 23 10:17 PM ET).
+- [ ] **Required before release: Live keeps going with Waybi closed, on CI's Android emulator.** Go Live in a circle, close Waybi, and check that Live's day keeps renewing and its spot keeps reaching the server with Waybi closed. The fix is [#1805](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1805) (merged Dec 24, 12:18 AM ET); its checks cover the server and the renewal rules, and an emulator flow for the closed app is still to be added. No real phone has run this yet. The owner said 0.1.4 waits for this fix (Dec 23, 10:17 PM ET).
+- [ ] **After release: the same on a real phone.** Once 0.1.4 is on Play internal testing, go Live, swipe Waybi away, leave the phone for 30 minutes, and the person watching still sees **Live**. The owner only installs from Play, so this comes after the release. Tick it only on that test.
 - [ ] **Required: the map opens without crashing on a cold start** ([#1770](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1770)). Close Waybi fully and open it three times: the map shows each time. CI's three-reopen check covers it too. Before this fix, CI's phone crashed now and then as the map loaded after a restart, and a real phone could too.
-- [ ] **Required: the owner has reviewed the help answers on Live's limits** in [#1763](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1763) (why Live stops, leaving a circle, Live's battery), since she OK'd [#1805](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1805)'s limits as long as the help center makes them clear.
+- [x] **Required: the owner has reviewed the help answers on Live's limits** (approved Dec 23, 11:27 PM ET) in [#1763](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1763) (why Live stops, leaving a circle, Live's battery), since she OK'd [#1805](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1805)'s limits as long as the help center makes them clear.
 - [ ] **Target: the missing-permission banner, Physical activity included** ([#1759](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1759)). Deny location, then Physical activity: the map and **Sharing** each say what's missing and how to turn it on. If it isn't ready, the owner decides whether 0.1.4 waits for it.
 
 ## Added in 0.1.4

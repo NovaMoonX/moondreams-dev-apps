@@ -71,6 +71,7 @@ export const PERSON_NODES = [
   'historyShared', // the shared copy of their day history (#1698)
   'historyOff', // whom they turned day history off for (#1698)
   'breaks', // their breaks kept for day history, server-only (#1698)
+  'liveWanted', // their own level, break and Go Live per circle, for their phone's Live (server-only writes)
 ] as const;
 
 /**
