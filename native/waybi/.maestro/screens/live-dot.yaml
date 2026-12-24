@@ -20,7 +20,7 @@ appId: dev.moondreams.waybi
     env:
       STEP: '1'
 - extendedWaitUntil:
-    visible: 'On the move.*|On .* · \d+ (mph|km/h).*'
+    visible: 'On the move.*|On .* · [0-9]+ mph.*|On .* · [0-9]+ km/h.*'
     timeout: 10000
 - takeScreenshot: 01-live-dot
 
@@ -30,7 +30,7 @@ appId: dev.moondreams.waybi
     env:
       STEP: '2'
 - waitForAnimationToEnd
-- assertVisible: 'On the move.*|On .* · \d+ (mph|km/h).*'
+- assertVisible: 'On the move.*|On .* · [0-9]+ mph.*|On .* · [0-9]+ km/h.*'
 - takeScreenshot: 02-live-dot-moved
 
 # Kai's battery is low: Live is slowed, the list says why, and the info button explains it.
@@ -42,7 +42,7 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: 'Live slowed: their battery is low'
     timeout: 10000
-- assertNotVisible: 'On .* · \d+ (mph|km/h).*'
+- assertNotVisible: 'On .* · [0-9]+ mph.*|On .* · [0-9]+ km/h.*'
 - takeScreenshot: 03-live-slowed
 - tapOn:
     id: live-slowed-info
