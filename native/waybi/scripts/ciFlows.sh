@@ -24,7 +24,12 @@ crash_log() {
   adb logcat -d | grep -E -A12 "FATAL EXCEPTION|Fatal signal|ANR in dev.moondreams.waybi" | tail -n 80 || true
   echo "::endgroup::"
 }
+# Throwaway probe: draw each touch the phone receives (shows in screenshots), and keep input logs.
+adb shell settings put system pointer_location 1 || true
+adb logcat -c || true
 maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
+echo "::group::Probe: touches the phone dropped"; adb logcat -d | grep -iE "InputDispatch|Dropping event|dropped|ANR|Skipped [0-9]+ frames|Choreographer" | tail -n 120 || true; echo "::endgroup::"
+adb shell settings put system pointer_location 0 || true
 # Delete account end to end, cold start included (#1660), on its own phone account and in its own run, after the smoke
 # flow so the shared test person is untouched.
 mkdir -p "../../$OUT/delete-account"

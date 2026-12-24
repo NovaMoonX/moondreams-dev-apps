@@ -231,3 +231,238 @@ appId: dev.moondreams.waybi
     optional: true
 - assertVisible: The map shows who you see.*
 - takeScreenshot: probe-5-after-10s
+# Center-on-me round 1: on the map, Center on me, then Sharing after 400 ms
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: map-screen
+    commands:
+      - takeScreenshot: center-1-map-missed
+      - tapOn:
+          id: tab-map
+      - extendedWaitUntil:
+          visible:
+            id: map-screen
+          timeout: 8000
+- tapOn: Center on me
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 400
+    optional: true
+- tapOn:
+    id: tab-sharing
+- takeScreenshot: center-1-just-after-tap
+- extendedWaitUntil:
+    visible: The map shows who you see.*
+    timeout: 3000
+    optional: true
+- runFlow:
+    when:
+      notVisible: The map shows who you see.*
+    commands:
+      - takeScreenshot: center-1-missed
+      - tapOn:
+          id: tab-sharing
+      - extendedWaitUntil:
+          visible: The map shows who you see.*
+          timeout: 8000
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 5000
+    optional: true
+- assertVisible: The map shows who you see.*
+# Center-on-me round 2: on the map, Center on me, then Sharing after 400 ms
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: map-screen
+    commands:
+      - takeScreenshot: center-2-map-missed
+      - tapOn:
+          id: tab-map
+      - extendedWaitUntil:
+          visible:
+            id: map-screen
+          timeout: 8000
+- tapOn: Center on me
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 400
+    optional: true
+- tapOn:
+    id: tab-sharing
+- takeScreenshot: center-2-just-after-tap
+- extendedWaitUntil:
+    visible: The map shows who you see.*
+    timeout: 3000
+    optional: true
+- runFlow:
+    when:
+      notVisible: The map shows who you see.*
+    commands:
+      - takeScreenshot: center-2-missed
+      - tapOn:
+          id: tab-sharing
+      - extendedWaitUntil:
+          visible: The map shows who you see.*
+          timeout: 8000
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 5000
+    optional: true
+- assertVisible: The map shows who you see.*
+# Center-on-me round 3: on the map, Center on me, then Sharing after 400 ms
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: map-screen
+    commands:
+      - takeScreenshot: center-3-map-missed
+      - tapOn:
+          id: tab-map
+      - extendedWaitUntil:
+          visible:
+            id: map-screen
+          timeout: 8000
+- tapOn: Center on me
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 400
+    optional: true
+- tapOn:
+    id: tab-sharing
+- takeScreenshot: center-3-just-after-tap
+- extendedWaitUntil:
+    visible: The map shows who you see.*
+    timeout: 3000
+    optional: true
+- runFlow:
+    when:
+      notVisible: The map shows who you see.*
+    commands:
+      - takeScreenshot: center-3-missed
+      - tapOn:
+          id: tab-sharing
+      - extendedWaitUntil:
+          visible: The map shows who you see.*
+          timeout: 8000
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 5000
+    optional: true
+- assertVisible: The map shows who you see.*
+# Center-on-me round 4: on the map, Center on me, then Sharing after 3000 ms
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: map-screen
+    commands:
+      - takeScreenshot: center-4-map-missed
+      - tapOn:
+          id: tab-map
+      - extendedWaitUntil:
+          visible:
+            id: map-screen
+          timeout: 8000
+- tapOn: Center on me
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 3000
+    optional: true
+- tapOn:
+    id: tab-sharing
+- takeScreenshot: center-4-just-after-tap
+- extendedWaitUntil:
+    visible: The map shows who you see.*
+    timeout: 3000
+    optional: true
+- runFlow:
+    when:
+      notVisible: The map shows who you see.*
+    commands:
+      - takeScreenshot: center-4-missed
+      - tapOn:
+          id: tab-sharing
+      - extendedWaitUntil:
+          visible: The map shows who you see.*
+          timeout: 8000
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 5000
+    optional: true
+- assertVisible: The map shows who you see.*
+# Center-on-me round 5: on the map, Center on me, then Sharing after 3000 ms
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: map-screen
+    commands:
+      - takeScreenshot: center-5-map-missed
+      - tapOn:
+          id: tab-map
+      - extendedWaitUntil:
+          visible:
+            id: map-screen
+          timeout: 8000
+- tapOn: Center on me
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 3000
+    optional: true
+- tapOn:
+    id: tab-sharing
+- takeScreenshot: center-5-just-after-tap
+- extendedWaitUntil:
+    visible: The map shows who you see.*
+    timeout: 3000
+    optional: true
+- runFlow:
+    when:
+      notVisible: The map shows who you see.*
+    commands:
+      - takeScreenshot: center-5-missed
+      - tapOn:
+          id: tab-sharing
+      - extendedWaitUntil:
+          visible: The map shows who you see.*
+          timeout: 8000
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 5000
+    optional: true
+- assertVisible: The map shows who you see.*
