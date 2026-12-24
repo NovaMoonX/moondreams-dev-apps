@@ -127,7 +127,6 @@ function Routes() {
         <Stack.Screen name='dev/components' />
         <Stack.Screen name='dev/keyboard' />
         <Stack.Screen name='dev/theme' />
-        <Stack.Screen name='dev/offline' />
       </Stack.Protected>
       <Stack.Protected guard={user === null} redirectTo={start}>
         {/* Once the intro is seen (Skip, the last page or "I already have an account"), the welcome gives way to
