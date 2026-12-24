@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 
 import { PRIORITIES } from '@apps/runway/engine/engineConstants';
 import { buildComingDays } from '@apps/runway/engine/comingDays';
+import { runwaySlice } from '@apps/runway/store/runwaySlice';
+import { selectLookahead } from '@apps/runway/store/selectors/lookaheadSelectors';
 import { computeDraftView } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   applyFoundMoney,
@@ -72,6 +74,7 @@ import type {
   PlanItemDoc,
   Priority,
 } from '@apps/runway/types';
+import type { RootState } from '@/store';
 
 const day = (key: string) => Date.parse(`${key}T00:00:00Z`);
 const today = day('2026-12-22');
@@ -347,7 +350,7 @@ assert.ok(parseSetupAnswers(JSON.stringify(migrated), today));
 assert.equal(readDeviceSetup(null, null, today), null);
 
 /** The draft of a payday from documents numbered the way `commitSetup` writes them, over the incomes the plan already has. */
-const afterCommit = (answers: SetupAnswers, planSources: PlanSource[] = []) => {
+const savedPlan = (answers: SetupAnswers, planSources: PlanSource[] = []) => {
   const drafts = toDrafts(answers, today);
   const { fresh, keptSources } = planSetupWrites(
     drafts,
@@ -451,13 +454,18 @@ const afterCommit = (answers: SetupAnswers, planSources: PlanSource[] = []) => {
   writeAll('bill', fresh.bills);
   writeAll('envelope', fresh.envelopes);
   writeAll('goal', fresh.goals);
-  const first = buildComingDays(items, versions, today)[0];
   const isRecorded = answers.heldCents !== null || answers.level !== 'plan';
   const held = Object.fromEntries(
     [...fresh.envelopes, ...fresh.goals].flatMap(({ id, value }) =>
       isRecorded && value.startingCents ? [[id, value.startingCents]] : [],
     ),
   );
+  return { items, versions, held };
+};
+
+const afterCommit = (answers: SetupAnswers, planSources: PlanSource[] = []) => {
+  const { items, versions, held } = savedPlan(answers, planSources);
+  const first = buildComingDays(items, versions, today)[0];
   return computeDraftView(
     items,
     versions,
@@ -499,6 +507,202 @@ const assertMatchesDays = (
   return preview;
 };
 
+/** What Home's own selector lists as short on the first pay once the answers are saved. */
+const homeShorts = (answers: SetupAnswers) => {
+  const { items, versions, held } = savedPlan(answers);
+  const runway = {
+    ...runwaySlice.getInitialState(),
+    items,
+    versions,
+    isItemsLoaded: true,
+    isVersionsLoaded: true,
+  };
+  const { problems } = selectLookahead(
+    { runway } as unknown as RootState,
+    today,
+    held,
+  );
+  const [first, next] = buildComingDays(items, versions, today);
+  const listed = problems.reduce<Record<string, number>>(
+    (acc, problem) =>
+      problem.kind === 'short' && problem.on === first.on
+        ? {
+            ...acc,
+            [problem.itemId]: (acc[problem.itemId] ?? 0) + problem.shortBy,
+          }
+        : acc,
+    {},
+  );
+  const beforeNext = problems.flatMap((problem) =>
+    problem.on < (next?.on ?? Infinity) && problem.kind !== 'short'
+      ? [problem]
+      : [],
+  );
+  return { listed, beforeNext };
+};
+
+const assertSaysWhatHomeSays = (answers: SetupAnswers) => {
+  const preview = previewFirstPaycheck(answers, today)!;
+  const { listed, beforeNext } = homeShorts(answers);
+  assert.deepEqual(
+    Object.fromEntries(
+      preview.shortfalls.map((entry) => [entry.pickId, entry.shortCents]),
+    ),
+    listed,
+  );
+  // A bill due before payday has its own line in setup, and Home lists it as a payment no pay comes before.
+  const dueEarly = new Set(
+    preview.dueBeforePayday.map((entry) => entry.pickId),
+  );
+  preview.lesser
+    .filter((entry) => !dueEarly.has(entry.pickId))
+    .forEach((entry) =>
+      assert.ok(
+        !beforeNext.some(
+          (problem) => 'billId' in problem && problem.billId === entry.pickId,
+        ),
+        `${entry.name} is on Home`,
+      ),
+    );
+  return preview;
+};
+
+const weeklyFrom = (pay: number, picks: [string, Priority, number][]) =>
+  picks.reduce(
+    (answers, [name, priority, cents]) =>
+      add(answers, name, priority, 'envelope', { cents }),
+    setSchedule(
+      setPay(base({ payKind: 'steady' }), { lowCents: pay, highCents: pay }),
+      toPaySchedule('everyOtherWeek', day('2027-01-01')),
+    ),
+  );
+const namesOf = (preview: ReturnType<typeof assertSaysWhatHomeSays>) => [
+  preview.shortfalls.map((entry) => entry.name),
+  preview.lesser.map((entry) => entry.name),
+];
+const onlyWants = weeklyFrom(100000, [
+  ['Groceries', 'must', 85000],
+  ['Cat fund', 'should', 20000],
+  ['Fun money', 'want', 10000],
+]);
+assert.deepEqual(namesOf(assertSaysWhatHomeSays(onlyWants)), [
+  [],
+  ['Cat fund', 'Fun money'],
+]);
+const onlyMust = weeklyFrom(100000, [['Groceries', 'must', 168000]]);
+assert.deepEqual(namesOf(assertSaysWhatHomeSays(onlyMust)), [
+  ['Groceries'],
+  [],
+]);
+const bothShort = weeklyFrom(100000, [
+  ['Groceries', 'must', 120000],
+  ['Cat fund', 'should', 10000],
+  ['Fun money', 'want', 10000],
+]);
+assert.deepEqual(namesOf(assertSaysWhatHomeSays(bothShort)), [
+  ['Groceries'],
+  ['Cat fund', 'Fun money'],
+]);
+const billBeforeNext = add(
+  weeklyFrom(100000, [['Groceries', 'must', 100000]]),
+  'Streaming',
+  'want',
+  'bill',
+  { cents: 5000, dueOn: day('2027-01-10') },
+);
+assert.deepEqual(namesOf(assertSaysWhatHomeSays(billBeforeNext)), [
+  ['Streaming'],
+  [],
+]);
+const nothingShort = weeklyFrom(100000, [['Groceries', 'must', 20000]]);
+assert.deepEqual(namesOf(assertSaysWhatHomeSays(nothingShort)), [[], []]);
+
+// Two pays on one date: a bill Home marks short on the second is not one that only "gets less".
+const twoPays = withCarried(
+  add(
+    weeklyFrom(100000, [['Groceries', 'must', 100000]]),
+    'Streaming',
+    'want',
+    'bill',
+    { cents: 5000, dueOn: day('2027-01-10') },
+  ),
+  {
+    // The first takes the typed pay; the second keeps its own amount, on the same dates.
+    incomes: [
+      budget.incomes[0],
+      {
+        id: 'second',
+        value: {
+          ...budget.incomes[0].value,
+          sourceName: 'Side job',
+          amount: { lowCents: 10000, highCents: 10000 },
+        },
+      },
+    ],
+    bills: [],
+    envelopes: [],
+    goals: [],
+  },
+);
+const twoPaysSaved = savedPlan(twoPays);
+assert.equal(
+  buildComingDays(twoPaysSaved.items, twoPaysSaved.versions, today).filter(
+    (entry) => entry.on === day('2027-01-01'),
+  ).length,
+  2,
+);
+assert.deepEqual(namesOf(assertSaysWhatHomeSays(twoPays)), [
+  ['Groceries', 'Streaming'],
+  [],
+]);
+
+// Random plans: setup warns about exactly what Home lists for that pay.
+const nextRandom = (() => {
+  const state = { seed: 20261224 };
+  return (below: number) => {
+    state.seed = (state.seed * 48271) % 2147483647;
+    return state.seed % below;
+  };
+})();
+const seen = { short: 0, lesser: 0, both: 0 };
+Array.from({ length: 500 }, () => {
+  const payKind = (['steady', 'varies', 'monthly'] as const)[nextRandom(3)];
+  const lowCents = 20000 + nextRandom(200000);
+  const paid = setSchedule(
+    setPay(base({ payKind }), {
+      lowCents,
+      highCents: payKind === 'varies' ? lowCents + 20000 : lowCents,
+    }),
+    payKind === 'monthly'
+      ? { kind: 'monthly', anchor: day('2026-12-31'), monthDays: [31] }
+      : toPaySchedule(
+          (['weekly', 'everyOtherWeek'] as const)[nextRandom(2)],
+          day('2026-12-25') + nextRandom(10) * 86_400_000,
+        ),
+  );
+  const picked = Array.from({ length: 1 + nextRandom(6) }).reduce<SetupAnswers>(
+    (answers, _, index) => {
+      const kind = (['bill', 'envelope', 'goal'] as const)[nextRandom(3)];
+      return add(answers, `Item ${index}`, PRIORITIES[nextRandom(3)], kind, {
+        cents: 1000 + nextRandom(120000),
+        ...(kind === 'bill'
+          ? { dueOn: today + (1 + nextRandom(60)) * 86_400_000 }
+          : {}),
+        ...(kind === 'goal' ? { per: 'month' as const } : {}),
+      });
+    },
+    paid,
+  );
+  const answers =
+    nextRandom(3) === 0 ? setHeld(picked, nextRandom(200000)) : picked;
+  const preview = assertSaysWhatHomeSays(answers);
+  if (preview.shortfalls.length > 0) seen.short += 1;
+  if (preview.lesser.length > 0) seen.lesser += 1;
+  if (preview.shortfalls.length > 0 && preview.lesser.length > 0)
+    seen.both += 1;
+});
+assert.ok(seen.short > 50 && seen.lesser > 50 && seen.both > 20);
+
 // A steady pay that falls short, with a bill due before it.
 let short = setSchedule(
   setPay(base({ payKind: 'steady' }), {
@@ -534,7 +738,11 @@ assert.deepEqual(
 );
 assert.deepEqual(
   shortPreview.shortfalls.map((entry) => entry.shortCents),
-  [22500, 6667],
+  [22500],
+);
+assert.deepEqual(
+  shortPreview.lesser.map((entry) => entry.name),
+  ['Savings'],
 );
 assert.deepEqual(
   shortPreview.dueBeforePayday.map((entry) => entry.name),
@@ -1036,7 +1244,7 @@ assert.deepEqual(toDrafts(halfTyped, today).incomes, []);
 // Money typed covers a shortfall only after what is set aside and every bill due before payday.
 const coveredBy = (answers: SetupAnswers, heldCents: number) =>
   previewFirstPaycheck(setHeld(answers, heldCents), today)!.isShortCovered;
-const beforePay = 29167 + 5000;
+const beforePay = 22500 + 5000;
 assert.equal(coveredBy(short, beforePay), true);
 assert.equal(coveredBy(short, beforePay - 1), false);
 assert.equal(

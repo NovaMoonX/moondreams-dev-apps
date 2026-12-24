@@ -36,6 +36,8 @@ import {
 import type { SharingLevel } from '@/data/sharing';
 import { readMyPlaces, watchMyPlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
+import { NotSentYet } from '@/circles/NotSentYet';
+import { useWaitingLevel } from '@/data/pendingChoices';
 import { LeaveWithPlacesSheet, type PlacesChoice } from '@/places/LeaveChoice';
 import {
   leavePlacesWrites,
@@ -69,6 +71,7 @@ export default function CircleScreen() {
   const closeInvite = useCallback(() => setInviteOpen(false), []);
   const name = meta?.name ?? '';
   const mine = members?.find((member) => member.uid === uid);
+  const waitingLevel = useWaitingLevel(uid, cid);
   const lastOne = members !== null && members.length <= 1;
   useAndroidBack(goBack);
 
@@ -85,7 +88,7 @@ export default function CircleScreen() {
   }, [error, showError]);
 
   const pick = (level: SharingLevel) =>
-    setMyLevel(uid, cid, level).catch((failure: unknown) =>
+    setMyLevel(uid, cid, level, mine?.level ?? level).catch((failure: unknown) =>
       showError(`Couldn't change what ${name} sees. Try again.`, failure),
     );
 
@@ -184,7 +187,8 @@ export default function CircleScreen() {
       {mine ? (
         <>
           <GroupHeading>{`What ${name} can see`}</GroupHeading>
-          <LevelOptions value={mine.level} onChange={pick} circleName={name} />
+          <LevelOptions value={waitingLevel ?? mine.level} onChange={pick} circleName={name} />
+          <NotSentYet uid={uid} cid={cid} name={name} still={mine.level} />
         </>
       ) : null}
       <GroupHeading>In this circle</GroupHeading>
